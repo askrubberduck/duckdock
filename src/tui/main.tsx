@@ -248,4 +248,6 @@ if (process.env.DUCKDOCK_MOCK) client = (await import("../client/mock.ts")).crea
 else client = (await import("../client/conn.ts")).createClient(["local", ...(await import("../client/hosts.ts")).readHosts()]);
 connect(client);
 const renderer = await createCliRenderer({ exitOnCtrlC: false });
+// OpenTUI only destroys itself on SIGHUP/SIGTERM; host connections would keep an orphan TUI alive.
+renderer.on("destroy", () => process.exit(0));
 createRoot(renderer).render(<App client={client} />);
