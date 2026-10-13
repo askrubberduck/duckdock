@@ -1,0 +1,20 @@
+import pkg from "../package.json";
+
+const [cmd, ...rest] = process.argv.slice(2);
+switch (cmd) {
+  case "--version":
+    console.log(pkg.version);
+    break;
+  case "hostd":
+    await (await import("./hostd/main.ts")).main(rest);
+    break;
+  case "host":
+    await (await import("./client/hosts.ts")).main(rest);
+    break;
+  case undefined:
+    await import("./tui/main.tsx");
+    break;
+  default:
+    console.error("usage: duckdock [hostd [--bridge] | host add|rm <ssh-alias> | --version]");
+    process.exit(2);
+}

@@ -1,0 +1,89 @@
+import { existsSync } from "node:fs";
+import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { DiffStat } from "../protocol.ts";
+
+export async function git(dir: string, args: string[], env: Record<string, string> = {}): Promise<string> {
+  const p = Bun.spawn(["git", ...args], { cwd: dir, env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe" });
+  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+  if (code !== 0) throw new Error(`git ${args[0]}: ${err.trim()}`);
+  return out;
+}
+
+const tryGit = (dir: string, args: string[]) => git(dir, args).then((s) => s.trim(), () => null);
+
+export const head = (dir: string) => tryGit(dir, ["rev-parse", "-q", "--verify", "HEAD"]);
+export const toplevel = (dir: string) => tryGit(dir, ["rev-parse", "--show-toplevel"]);
+
+export async function worktreeAdd(repo: string, dir: string, branch: string) {
+  const exists = (await tryGit(repo, ["show-ref", "--verify", "-q", `refs/heads/${branch}`])) !== null;
+  await git(repo, exists ? ["worktree", "add", dir, branch] : ["worktree", "add", "-b", branch, dir]);
+}
+
+export const worktreeRemove = (repo: string, dir: string) => git(repo, ["worktree", "remove", "--force", dir]);
+
+// Tree of the current state (tracked + untracked, honoring .gitignore) built in a temp index, so
+// HEAD, the real index and files stay untouched. null outside git or while a merge/rebase runs.
+async function snapshot(dir: string): Promise<{ tree: string; head: string | null } | null> {
+  const gitDir = await tryGit(dir, ["rev-parse", "--absolute-git-dir"]);
+  if (!gitDir) return null;
+  const busy = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"];
+  if (busy.some((f) => existsSync(join(gitDir, f)))) return null;
+  const tmp = await mkdtemp(join(tmpdir(), "duckdock-index-"));
+  try {
+    const env = { GIT_INDEX_FILE: join(tmp, "index") };
+    const index = (await git(dir, ["rev-parse", "--git-path", "index"])).trim();
+    const indexPath = index.startsWith("/") ? index : join(dir, index);
+    if (existsSync(indexPath)) await copyFile(indexPath, env.GIT_INDEX_FILE); // seed: fast stat cache
+    await git(dir, ["add", "-A", "--", "."], env);
+    return { tree: (await git(dir, ["write-tree"], env)).trim(), head: await head(dir) };
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+}
+
+const ident = {
+  GIT_AUTHOR_NAME: "duckdock",
+  GIT_AUTHOR_EMAIL: "duckdock@noreply",
+  GIT_COMMITTER_NAME: "duckdock",
+  GIT_COMMITTER_EMAIL: "duckdock@noreply",
+};
+
+// Saves refs/duckdock-checkpoints/<name>; returns the commit, or null when skipped.
+export async function checkpoint(dir: string, name: string): Promise<string | null> {
+  const snap = await snapshot(dir);
+  if (!snap) return null;
+  const parent = snap.head ? ["-p", snap.head] : [];
+  const commit = (await git(dir, ["commit-tree", snap.tree, ...parent, "-m", `checkpoint:${name}`], ident)).trim();
+  await git(dir, ["update-ref", `refs/duckdock-checkpoints/${name}`, commit]);
+  return commit;
+}
+
+const empty = { patch: "", stat: [] as DiffStat[] };
+
+async function diffRange(dir: string, from: string, to: string) {
+  const args = ["diff", "--no-renames", "--no-ext-diff", from, to];
+  const [patch, numstat] = await Promise.all([git(dir, args), git(dir, [...args, "--numstat"])]);
+  const stat = numstat
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [added, removed, ...path] = line.split("\t");
+      return { path: path.join("\t"), added: Number(added) || 0, removed: Number(removed) || 0 };
+    });
+  return { patch, stat };
+}
+
+// base vs current state, including untracked files.
+export async function diffWorking(dir: string, base: string | null) {
+  if (!base) return empty;
+  const snap = await snapshot(dir);
+  return snap ? diffRange(dir, base, snap.tree) : empty;
+}
+
+export async function diffRefs(dir: string, from: string, to: string) {
+  const ok = async (name: string) => (await tryGit(dir, ["rev-parse", "-q", "--verify", `refs/duckdock-checkpoints/${name}`])) !== null;
+  if (!(await ok(from)) || !(await ok(to))) return empty;
+  return diffRange(dir, `refs/duckdock-checkpoints/${from}`, `refs/duckdock-checkpoints/${to}`);
+}

@@ -1,0 +1,50 @@
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { HostInfo } from "../protocol.ts";
+
+// DUCKDOCK_SSH replaces the ssh command (e.g. "ssh -F /tmp/cfg"; tests point it at a local script).
+export const ssh = () => [...(process.env.DUCKDOCK_SSH ?? "ssh").split(/\s+/).filter(Boolean), "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"];
+export const REMOTE_BIN = "~/.duckdock/bin/duckdock";
+const TARGETS: Record<string, string> = { "Linux x86_64": "linux-x64", "Linux aarch64": "linux-arm64", "Darwin arm64": "darwin-arm64" };
+
+async function run(argv: string[], stdin?: Blob) {
+  const p = Bun.spawn(argv, { stdin: stdin ?? "ignore", stdout: "pipe", stderr: "pipe" });
+  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+  if (code !== 0) throw new Error(`${argv.join(" ")}: ${err.trim() || `exit ${code}`}`);
+  return out.trim();
+}
+
+// One-shot host.info through the remote bridge. stdin stays open until the reply: the bridge
+// exits as soon as its stdin closes.
+export async function info(alias: string): Promise<HostInfo> {
+  const p = Bun.spawn([...ssh(), alias, REMOTE_BIN, "hostd", "--bridge"], { stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+  p.stdin.write('{"id":1,"method":"host.info","params":{}}\n');
+  p.stdin.flush();
+  let out = "";
+  for await (const c of p.stdout.pipeThrough(new TextDecoderStream())) if ((out += c).includes("\n")) break;
+  p.stdin.end();
+  if (!out.includes("\n")) throw new Error(`${alias}: ${(await new Response(p.stderr).text()).trim() || "no reply from hostd"}`);
+  const m = JSON.parse(out.split("\n")[0]!);
+  if (m.error) throw new Error(m.error.message);
+  return m.result;
+}
+
+// Copies the matching build to ~/.duckdock/bin/duckdock. The binary is streamed over ssh (not scp)
+// so DUCKDOCK_SSH covers every hop. A running old hostd is stopped via its pidfile
+// (ponytail: stale pidfile after kill -9 could hit a reused pid of the same user; rare).
+export async function deploy(alias: string, log: (s: string) => void = console.log) {
+  const uname = await run([...ssh(), alias, "uname", "-sm"]);
+  const target = TARGETS[uname];
+  if (!target) throw new Error(`${alias}: unsupported platform "${uname}"`);
+  const name = `duckdock-${target}`;
+  const bin = [join(dirname(process.execPath), name), join(import.meta.dir, "../../dist", name)].find(existsSync);
+  if (!bin) throw new Error(`no ${name} build found; run \`bun run dist\``);
+  log(`${alias}: deploying ${bin}`);
+  await run(
+    [...ssh(), alias, `mkdir -p ~/.duckdock/bin && cat > ${REMOTE_BIN}.tmp && chmod +x ${REMOTE_BIN}.tmp && mv ${REMOTE_BIN}.tmp ${REMOTE_BIN} && { p=$(cat ~/.duckdock/hostd.pid 2>/dev/null) && kill $p 2>/dev/null && for i in $(seq 20); do kill -0 $p 2>/dev/null || break; sleep 0.25; done; true; }`],
+    Bun.file(bin),
+  );
+  const { version, tools } = await info(alias);
+  const missing = Object.entries(tools).filter(([, v]) => !v).map(([k]) => k);
+  log(`${alias}: duckdock ${version}${missing.length ? `; missing: ${missing.join(", ")}` : ""}`);
+}

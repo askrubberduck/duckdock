@@ -1,0 +1,83 @@
+// TUI state: host/session rows from the client, events per session, unread counters.
+import type { Session, SessionEvent } from "../protocol.ts";
+import type { Client, HostState } from "../client/types.ts";
+
+export type Key = string; // "host/sessionId"
+export const key = (host: string, id: string): Key => `${host}/${id}`;
+
+export const state = {
+  hosts: [] as HostState[],
+  events: new Map<Key, SessionEvent[]>(),
+  unread: new Map<Key, number>(),
+  selected: null as Key | null,
+  notice: "",
+};
+
+let version = 0;
+const subs = new Set<() => void>();
+export const subscribe = (fn: () => void) => (subs.add(fn), () => void subs.delete(fn));
+export const getVersion = () => version;
+export const changed = () => { version++; subs.forEach((fn) => fn()); };
+
+export function rows(): { host: HostState; session: Session; key: Key }[] {
+  return state.hosts.flatMap((host) => host.sessions.map((session) => ({ host, session, key: key(host.name, session.id) })));
+}
+export const selectedRow = () => rows().find((r) => r.key === state.selected);
+
+export function select(k: Key | undefined) {
+  if (!k) return;
+  state.selected = k;
+  state.unread.delete(k);
+  changed();
+}
+
+export function notify(msg: string) {
+  state.notice = msg;
+  changed();
+}
+
+const COUNTS_AS_UNREAD = new Set(["assistant_text", "approval_request", "turn_end", "error"]);
+
+function append(k: Key, evs: SessionEvent[], live: boolean) {
+  // Live events can arrive before the backlog reply, so merge by seq instead of appending.
+  const arr = state.events.get(k) ?? [];
+  const seen = new Set(arr.map((e) => e.seq));
+  const fresh = evs.filter((e) => !seen.has(e.seq));
+  if (live && k !== state.selected) {
+    const n = fresh.filter((e) => COUNTS_AS_UNREAD.has(e.type)).length;
+    if (n) state.unread.set(k, (state.unread.get(k) ?? 0) + n);
+  }
+  state.events.set(k, [...arr, ...fresh].sort((a, b) => a.seq - b.seq));
+}
+
+export function pendingApproval(k: Key) {
+  const evs = state.events.get(k) ?? [];
+  const resolved = new Set(evs.flatMap((e) => (e.type === "approval_resolved" ? [e.id] : [])));
+  return evs.findLast((e): e is Extract<SessionEvent, { type: "approval_request" }> => e.type === "approval_request" && !resolved.has(e.id));
+}
+
+export function connect(client: Client) {
+  const subscribed = new Set<Key>();
+  const sync = () => {
+    state.hosts = client.hosts();
+    for (const { host, session, key: k } of rows()) {
+      if (subscribed.has(k) || !host.connected) continue;
+      subscribed.add(k);
+      const since = state.events.get(k)?.at(-1)?.seq ?? 0;
+      client.call(host.name, "session.events", { session: session.id, since })
+        .then((evs) => { append(k, evs, false); changed(); })
+        .catch((err) => { subscribed.delete(k); notify(String(err.message ?? err)); });
+    }
+    // Resubscribe on reconnect is the client's job (conn.ts replays events(since)).
+    const live = new Set(rows().map((r) => r.key));
+    for (const k of subscribed) if (!live.has(k)) (subscribed.delete(k), state.events.delete(k), state.unread.delete(k));
+    if (!state.selected || !selectedRow()) state.selected = rows()[0]?.key ?? null;
+    changed();
+  };
+  client.on((u) => {
+    if (u.type === "hosts") return sync();
+    append(key(u.host, u.event.session), [u.event], true);
+    changed();
+  });
+  sync();
+}

@@ -1,0 +1,33 @@
+// Live smoke: one turn per agent in a temp git dir. Costs a few cents. `bun src/adapters/smoke.ts [claude|codex] [ask]`
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { AdapterEvent, AdapterFactory, PermissionMode } from "../protocol.ts";
+import { claude } from "./claude.ts";
+import { codex } from "./codex.ts";
+
+const permission = (process.argv[3] ?? "bypass") as PermissionMode;
+const agents: Record<string, AdapterFactory> = { claude, codex };
+process.env.ANTHROPIC_MODEL ??= "haiku"; // claude adapter has no model option; the CLI reads this
+
+for (const name of process.argv[2] ? [process.argv[2]] : ["claude", "codex"]) {
+  const cwd = await mkdtemp(join(tmpdir(), `dd-smoke-${name}-`));
+  await Bun.$`git -C ${cwd} init -q`;
+  let beforeTool = 0;
+  const { promise: done, resolve } = Promise.withResolvers<void>();
+  const a = await agents[name]!({
+    cwd,
+    permission,
+    emit(e: AdapterEvent) {
+      console.log(name, JSON.stringify(e).slice(0, 200));
+      if (e.type === "approval_request") a.approve(e.id, "allow");
+      if (e.type === "turn_complete") resolve();
+    },
+    beforeTool: async () => void beforeTool++,
+  });
+  a.send("Run the shell command `touch hello.txt`, then reply with exactly: done");
+  await done;
+  console.log(name, "agentSessionId", a.agentSessionId, "beforeTool calls", beforeTool, "file", await Bun.file(join(cwd, "hello.txt")).exists());
+  await a.stop();
+}
+process.exit(0);

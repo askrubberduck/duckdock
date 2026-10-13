@@ -1,0 +1,11 @@
+{"method":"thread/started","params":{"thread":{"id":"th-1"}}}
+{"method":"turn/started","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"inProgress","error":null}}}
+{"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","completedAtMs":1,"item":{"type":"userMessage","id":"i0","clientId":null,"content":[{"type":"text","text":"hi","text_elements":[]}]}}}
+{"method":"item/started","params":{"threadId":"th-1","turnId":"tu-1","startedAtMs":1,"item":{"type":"commandExecution","id":"call_1","command":"/bin/zsh -lc 'touch a.txt'","cwd":"/tmp/x","status":"inProgress","aggregatedOutput":null,"exitCode":null}}}
+{"id":0,"method":"item/commandExecution/requestApproval","params":{"kind":"command","threadId":"th-1","turnId":"tu-1","itemId":"call_1","startedAtMs":1,"command":"/bin/zsh -lc 'touch a.txt'","cwd":"/tmp/x"}}
+{"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","completedAtMs":2,"item":{"type":"commandExecution","id":"call_1","command":"/bin/zsh -lc 'touch a.txt'","cwd":"/tmp/x","status":"completed","aggregatedOutput":"","exitCode":0,"durationMs":5}}}
+{"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","completedAtMs":3,"item":{"type":"commandExecution","id":"call_2","command":"false","cwd":"/tmp/x","status":"failed","aggregatedOutput":"nope\n","exitCode":1,"durationMs":5}}}
+{"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","completedAtMs":4,"item":{"type":"fileChange","id":"call_3","status":"completed","changes":[{"path":"/tmp/x/b.txt","kind":{"type":"add"},"diff":"+hello\n"}]}}}
+{"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","completedAtMs":5,"item":{"type":"agentMessage","id":"i4","text":"done","phase":"final_answer","memoryCitation":null,"delivery":null,"questions":null}}}
+{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"completed","error":null}}}
+{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-2","items":[],"status":"failed","error":{"message":"rate limited","codexErrorInfo":null,"additionalDetails":null}}}}

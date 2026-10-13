@@ -1,0 +1,68 @@
+import { afterAll, expect, test } from "bun:test";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fake } from "../adapters/fake.ts";
+import { startServer } from "../hostd/server.ts";
+import type { SessionEvent } from "../protocol.ts";
+import { createClient } from "./conn.ts";
+
+const MAIN = join(import.meta.dir, "../main.ts");
+const home = await mkdtemp(join(tmpdir(), "dd-conn-"));
+const server = (await startServer(home, () => fake))!;
+afterAll(async () => {
+  await server.stop();
+  await rm(home, { recursive: true, force: true });
+});
+
+async function until(cond: () => boolean, ms = 10000) {
+  for (const end = Date.now() + ms; !cond(); await Bun.sleep(20)) if (Date.now() > end) throw new Error("timeout");
+}
+
+test("bridge pipes stdio to hostd", async () => {
+  const p = Bun.spawn(["bun", MAIN, "hostd", "--bridge"], { env: { ...process.env, DUCKDOCK_HOME: home }, stdin: "pipe", stdout: "pipe" });
+  p.stdin.write('{"id":7,"method":"host.info","params":{}}\n');
+  p.stdin.flush();
+  const reader = p.stdout.getReader();
+  const line = new TextDecoder().decode((await reader.read()).value);
+  expect(JSON.parse(line)).toMatchObject({ id: 7, result: { version: expect.any(String) } });
+  p.stdin.end(); // bridge exits when stdin closes
+  expect(await p.exited).toBe(0);
+});
+
+test("reconnect replays events exactly once, in order", async () => {
+  // DUCKDOCK_SSH stands in for ssh: a script that runs the bridge locally and records its pid.
+  const pidfile = join(home, "bridge.pid");
+  const fakeSsh = join(home, "fake-ssh");
+  writeFileSync(fakeSsh, `#!/bin/sh\necho $$ > ${pidfile}\nexec env DUCKDOCK_HOME=${home} bun ${MAIN} hostd --bridge\n`);
+  chmodSync(fakeSsh, 0o755);
+  process.env.DUCKDOCK_SSH = fakeSsh;
+  process.env.DUCKDOCK_HOME = home;
+
+  const remote = createClient(["r"]);
+  const local = createClient(["local"]); // drives the session while "r" is down
+  const up = (c: typeof remote) => c.hosts()[0]!.connected;
+  await until(() => up(remote) && up(local));
+
+  const got: SessionEvent[] = [];
+  remote.on((u) => u.type === "event" && got.push(u.event));
+  const s = await remote.call("r", "session.create", { agent: "claude", path: home, mode: "folder" });
+  got.push(...(await remote.call("r", "session.events", { session: s.id, since: 0 })));
+
+  await remote.call("r", "session.send", { session: s.id, text: "one" });
+  process.kill(Number(readFileSync(pidfile, "utf8")), "SIGKILL"); // mid-turn
+  await until(() => !up(remote));
+  await expect(remote.call("r", "host.info", {})).rejects.toThrow("r is disconnected");
+  for (const text of ["two", "three"]) await local.call("local", "session.send", { session: s.id, text });
+
+  const all = () => local.call("local", "session.events", { session: s.id, since: 0 });
+  await until(() => up(remote));
+  let expected: number[] = [];
+  await until(() => {
+    void all().then((evs) => (expected = evs.map((e) => e.seq)), () => {});
+    return expected.length > 0 && expected.length === got.length && got.filter((e) => e.type === "turn_end").length === 3;
+  });
+  expect(got.map((e) => e.seq)).toEqual(expected);
+  expect(expected).toEqual(expected.map((_, i) => i + 1));
+});
