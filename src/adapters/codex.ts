@@ -5,7 +5,6 @@ import type { ThreadStartResponse } from "./codex-protocol/v2/ThreadStartRespons
 
 const CAP = 4000;
 const cap = (s: string) => (s.length > CAP ? s.slice(0, CAP) + "…" : s);
-const TOOL_ITEMS = new Set(["commandExecution", "fileChange", "mcpToolCall"]);
 
 export function mapCodexNotification(method: string, params: any): AdapterEvent[] {
   if (method === "turn/completed") {
@@ -77,14 +76,11 @@ export const codex: AdapterFactory = async (opts) => {
   let stopped = false;
   let threadId = "";
   let turn: Promise<string> | null = null; // resolves to the active turn id
-  let toolSeen = false;
   const pending = new Map<string, (d: ApprovalDecision) => void>();
 
   async function onRequest(id: number | string, method: string, params: any) {
     const a = approvalOf(method, params);
     if (!a) return write({ id, error: { code: -32601, message: `duckdock: unsupported request ${method}` } });
-    toolSeen = true;
-    await opts.beforeTool();
     let d: ApprovalDecision = "allow";
     if (opts.permission === "ask") {
       const key = String(id);
@@ -96,15 +92,7 @@ export const codex: AdapterFactory = async (opts) => {
   }
 
   function onNotification(method: string, params: any) {
-    // ponytail: no pre-tool hook in codex; checkpoint on item/started races the tool's first writes.
-    if (method === "item/started" && !toolSeen && TOOL_ITEMS.has(params.item?.type)) {
-      toolSeen = true;
-      opts.beforeTool().catch(() => {});
-    }
-    if (method === "turn/completed") {
-      turn = null;
-      toolSeen = false;
-    }
+    if (method === "turn/completed") turn = null;
     for (const e of mapCodexNotification(method, params)) opts.emit(e);
   }
 
@@ -160,7 +148,11 @@ export const codex: AdapterFactory = async (opts) => {
     },
     send(text: string) {
       if (!turn) {
-        turn = call<TurnStartResponse>("turn/start", { threadId, input: input(text) }).then((r) => r.turn.id);
+        // codex has no pre-tool hook without approvals, so the start checkpoint precedes the whole turn.
+        turn = opts
+          .beforeTool()
+          .then(() => call<TurnStartResponse>("turn/start", { threadId, input: input(text) }))
+          .then((r) => r.turn.id);
         turn.catch((e) => {
           turn = null;
           fail(e);

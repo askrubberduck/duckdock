@@ -1,24 +1,27 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { AdapterEvent } from "../protocol.ts";
 import { mapClaudeMessage } from "./claude.ts";
-import { approvalOf, decisionReply, mapCodexNotification } from "./codex.ts";
+import { approvalOf, codex, decisionReply, mapCodexNotification } from "./codex.ts";
 import { findAgentSession } from "./import.ts";
 
 const lines = async (name: string) =>
   (await Bun.file(join(import.meta.dir, "fixtures", name)).text()).trim().split("\n").map((l) => JSON.parse(l));
 
 test("claude SDK messages -> events", async () => {
-  expect((await lines("claude-turn.jsonl")).flatMap(mapClaudeMessage)).toEqual([
+  const cost = { total: 0 };
+  expect((await lines("claude-turn.jsonl")).flatMap((m) => mapClaudeMessage(m, cost))).toEqual([
     { type: "assistant_text", text: "Creating the file." },
     { type: "tool_call", id: "toolu_1", name: "Bash", input: { command: "touch a.txt" } },
     { type: "tool_result", id: "toolu_1", output: "", isError: false },
     { type: "tool_result", id: "toolu_2", output: "boom", isError: true },
     { type: "assistant_text", text: "done" },
-    { type: "turn_complete", costUsd: 0.0123 },
+    { type: "turn_complete", costUsd: 0.25 },
     { type: "error", message: "claude: error_during_execution aborted" },
-    { type: "turn_complete", costUsd: 0.02 },
+    { type: "turn_complete", costUsd: 0.125 }, // total_cost_usd is cumulative per query()
+    { type: "turn_complete", costUsd: 0.125 }, // total dropped: reset by /clear
   ]);
 });
 
@@ -26,7 +29,7 @@ test("claude tool_result output is capped", () => {
   const [e] = mapClaudeMessage({
     type: "user",
     message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "x".repeat(5000) }] },
-  } as any);
+  } as any, { total: 0 });
   expect((e as any).output.length).toBe(4001);
 });
 
@@ -44,6 +47,28 @@ test("codex notifications -> events", async () => {
     { type: "error", message: "codex: rate limited" },
     { type: "turn_complete" },
   ]);
+});
+
+test("codex takes the start checkpoint before the turn, so it precedes every tool", async () => {
+  const spawn = Bun.spawn;
+  const fake = spyOn(Bun, "spawn").mockImplementation(((_: string[], o: any) =>
+    spawn([process.execPath, join(import.meta.dir, "fixtures/fake-codex.ts")], o)) as any);
+  const log: string[] = [];
+  const { promise: done, resolve } = Promise.withResolvers<void>();
+  try {
+    const a = await codex({
+      cwd: tmpdir(),
+      permission: "bypass",
+      emit: (e: AdapterEvent) => (log.push(e.type), e.type === "turn_complete" && resolve()),
+      beforeTool: async () => (await Bun.sleep(50), void log.push("checkpoint")),
+    });
+    a.send("hi");
+    await done;
+    await a.stop();
+  } finally {
+    fake.mockRestore();
+  }
+  expect(log.slice(0, 3)).toEqual(["checkpoint", "tool_call", "tool_result"]);
 });
 
 test("codex approvals", async () => {

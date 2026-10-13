@@ -13,7 +13,9 @@ function stringify(content: unknown): string {
   return s.length > CAP ? s.slice(0, CAP) + "…" : s;
 }
 
-export function mapClaudeMessage(m: SDKMessage): AdapterEvent[] {
+// `cost` is per query(): result.total_cost_usd is that query's running total, so turn cost is the delta.
+// ponytail: on resume the first result also counts the transcript's earlier turns; the SDK exposes no baseline.
+export function mapClaudeMessage(m: SDKMessage, cost: { total: number }): AdapterEvent[] {
   const out: AdapterEvent[] = [];
   if (m.type === "assistant") {
     for (const b of m.message.content) {
@@ -27,7 +29,9 @@ export function mapClaudeMessage(m: SDKMessage): AdapterEvent[] {
     }
   } else if (m.type === "result") {
     if (m.subtype !== "success") out.push({ type: "error", message: `claude: ${m.subtype} ${m.errors.join("; ")}`.trim() });
-    out.push({ type: "turn_complete", costUsd: m.total_cost_usd });
+    const d = m.total_cost_usd - cost.total;
+    cost.total = m.total_cost_usd;
+    out.push({ type: "turn_complete", costUsd: d >= 0 ? d : cost.total }); // a drop means the total was reset (/clear)
   }
   return out;
 }
@@ -90,11 +94,12 @@ export const claude: AdapterFactory = async (opts) => {
     },
   });
 
+  const cost = { total: 0 };
   (async () => {
     try {
       for await (const m of q) {
         if (m.type === "system" && m.subtype === "init") agentSessionId = m.session_id;
-        for (const e of mapClaudeMessage(m)) opts.emit(e);
+        for (const e of mapClaudeMessage(m, cost)) opts.emit(e);
       }
       if (!closed) opts.emit({ type: "exit", message: "claude exited" });
     } catch (err) {
