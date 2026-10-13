@@ -1,6 +1,6 @@
-import { createCliRenderer, type KeyEvent } from "@opentui/core";
+import { createCliRenderer, type InputRenderable, type KeyEvent } from "@opentui/core";
 import { createRoot, useKeyboard, useRenderer } from "@opentui/react";
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import type { Client } from "../client/types.ts";
 import type { ApprovalDecision } from "../protocol.ts";
 import { changed, connect, getVersion, notify, pendingApproval, rows, select, selectedRow, state, subscribe } from "./store.ts";
@@ -26,6 +26,7 @@ function App({ client }: { client: Client }) {
   const r = useRenderer();
   const [mode, setMode] = useState<Mode>({ k: "chat" });
   const [text, setText] = useState("");
+  const inputRef = useRef<InputRenderable>(null);
   const cur = selectedRow();
   const pending = cur && pendingApproval(cur.key);
 
@@ -52,7 +53,7 @@ function App({ client }: { client: Client }) {
     const rel = await call(host, "session.release", { session: s.id });
     try {
       if (!rel.agentSessionId) throw new Error("agent has no session id yet");
-      const cmd = s.agent === "claude" ? ["claude", "--resume", rel.agentSessionId] : ["codex", "resume", rel.agentSessionId];
+      const cmd = s.agent === "claude" ? ["claude", "--resume", rel.agentSessionId] : ["codex", "resume", "--no-daemon", rel.agentSessionId];
       await suspended(() => client.interactive(host, ["tmux", "new", "-A", "-s", `dd-${s.id}-native`, "-c", rel.dir, ...cmd]));
     } finally {
       await call(host, "session.reclaim", { session: s.id });
@@ -68,6 +69,7 @@ function App({ client }: { client: Client }) {
           { key: "path", label: "path" },
           { key: "agent", label: "agent", choices: ["claude", "codex"] },
           { key: "mode", label: "workspace", choices: ["worktree", "folder"] },
+          { key: "permission", label: "permission", choices: ["bypass", "ask"] },
           { key: "branch", label: "branch" },
           { key: "prompt", label: "prompt" },
         ]
@@ -75,22 +77,24 @@ function App({ client }: { client: Client }) {
           { key: "host", label: "host", choices: hosts },
           { key: "agent", label: "agent", choices: ["claude", "codex"] },
           { key: "id", label: "session id" },
+          { key: "permission", label: "permission", choices: ["bypass", "ask"] },
         ];
-    const values = { host, agent: cur?.session.agent ?? "claude", mode: "worktree", path: cur?.session.workspace.repoPath ?? "" };
+    const values = { host, agent: cur?.session.agent ?? "claude", mode: "worktree", permission: "bypass", path: cur?.session.workspace.repoPath ?? "" };
     setMode({ k: "form", kind, fields, values, focus: fields.findIndex((f) => !f.choices) });
   }
 
   async function submitForm(m: Extract<Mode, { k: "form" }>, values: Record<string, string>) {
     const v = (k: string) => values[k]?.trim() ?? "";
     const agent = v("agent") as "claude" | "codex";
+    const permission = v("permission") as "bypass" | "ask";
     const missing = m.kind === "new" ? !v("path") && "path" : !v("id") && "session id";
     if (missing) throw new Error(`${missing} is required`);
     const s = m.kind === "new"
       ? await call(v("host"), "session.create", {
-          agent, path: v("path"), mode: v("mode") as "worktree" | "folder",
+          agent, permission, path: v("path"), mode: v("mode") as "worktree" | "folder",
           ...(v("branch") && { branch: v("branch") }), ...(v("prompt") && { prompt: v("prompt") }),
         })
-      : await call(v("host"), "session.import", { agent, agentSessionId: v("id") });
+      : await call(v("host"), "session.import", { agent, permission, agentSessionId: v("id") });
     toChat();
     select(`${v("host")}/${s.id}`);
   }
@@ -175,6 +179,7 @@ function App({ client }: { client: Client }) {
     }
     if (!value.trim() || !cur) return;
     setText("");
+    if (inputRef.current) inputRef.current.value = ""; // pasted text never reached onInput, so setText("") alone may not re-render
     run(call(cur.host.name, "session.send", { session: cur.session.id, text: value }));
   }
 
@@ -226,7 +231,7 @@ function App({ client }: { client: Client }) {
               </box>
               {mode.k === "confirm" && <text fg={C.err}>remove {cur?.session.id} ({cur?.session.title})? y/n</text>}
               <box border height={3} title={fz ? "filter" : pending ? "y/n/a to answer approval, or type" : "message"}>
-                <input focused={mode.k === "chat" || mode.k === "fuzzy"} value={text} onInput={setText} onSubmit={(v: unknown) => submit(v as string)}
+                <input ref={inputRef} focused={mode.k === "chat" || mode.k === "fuzzy"} value={text} onInput={setText} onSubmit={(v: unknown) => submit(v as string)}
                   placeholder={fz ? "type to filter, enter to switch, esc cancel" : "message (enter to send)"} />
               </box>
             </>

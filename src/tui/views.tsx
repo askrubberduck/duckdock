@@ -38,7 +38,7 @@ export function SessionList({ keys, highlight }: { keys?: Key[]; highlight: Key 
               const fg = !h.connected ? C.dim : s.status === "needs-approval" ? C.warn : C.text;
               return (
                 <box key={k} backgroundColor={sel ? C.selBg : undefined} flexDirection="row">
-                  <text fg={h.connected ? color : C.dim}> {g} </text>
+                  <text fg={h.connected ? color : C.dim} flexShrink={0}> {g} </text>
                   <text fg={fg} flexGrow={1} wrapMode="none">{s.id} {s.title}</text>
                   {unread ? <text fg={C.accent}> {unread}</text> : null}
                 </box>

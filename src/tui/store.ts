@@ -51,9 +51,11 @@ function append(k: Key, evs: SessionEvent[], live: boolean) {
 }
 
 export function pendingApproval(k: Key) {
+  // Requests die with their turn (hostd drops them on turn end, stop and restart).
   const evs = state.events.get(k) ?? [];
-  const resolved = new Set(evs.flatMap((e) => (e.type === "approval_resolved" ? [e.id] : [])));
-  return evs.findLast((e): e is Extract<SessionEvent, { type: "approval_request" }> => e.type === "approval_request" && !resolved.has(e.id));
+  const turn = evs.slice(evs.findLastIndex((e) => e.type === "turn_end") + 1);
+  const resolved = new Set(turn.flatMap((e) => (e.type === "approval_resolved" ? [e.id] : [])));
+  return turn.findLast((e): e is Extract<SessionEvent, { type: "approval_request" }> => e.type === "approval_request" && !resolved.has(e.id));
 }
 
 export function connect(client: Client) {
