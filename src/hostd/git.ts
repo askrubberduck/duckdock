@@ -23,6 +23,11 @@ export async function worktreeAdd(repo: string, dir: string, branch: string) {
 
 export const worktreeRemove = (repo: string, dir: string) => git(repo, ["worktree", "remove", "--force", dir]);
 
+export async function removeCheckpoints(dir: string, session: string) {
+  const refs = await tryGit(dir, ["for-each-ref", "--format=%(refname)", `refs/duckdock-checkpoints/${session}-*`]);
+  for (const r of refs?.split("\n").filter(Boolean) ?? []) await git(dir, ["update-ref", "-d", r]);
+}
+
 // Tree of the current state (tracked + untracked, honoring .gitignore) built in a temp index, so
 // HEAD, the real index and files stay untouched. null outside git or while a merge/rebase runs.
 async function snapshot(dir: string): Promise<{ tree: string; head: string | null } | null> {

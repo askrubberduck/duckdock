@@ -169,8 +169,10 @@ test("approval flow; restart while waiting marks idle", async () => {
   ]);
   expect((await c.call("session.diff", { session: s.id })).stat).toEqual([{ path: "fake.txt", added: 1, removed: 0 }]);
 
+  await expect(c.call("session.approve", { session: s.id, id: (req as any).id, decision: "allow" })).rejects.toThrow(/no pending approval/);
   await c.call("session.send", { session: s.id, text: "two" });
   await waitStatus(c, s.id, "needs-approval");
+  const req2 = c.events(s.id).findLast((e) => e.type === "approval_request")!;
   c.close();
   await server.stop();
   server = await start(home);
@@ -178,6 +180,9 @@ test("approval flow; restart while waiting marks idle", async () => {
   expect((await c2.call<Session[]>("session.list"))[0]!.status).toBe("idle");
   const last = (await c2.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).at(-1);
   expect(last).toMatchObject({ type: "error", message: "hostd restarted" });
+  await expect(c2.call("session.approve", { session: s.id, id: (req2 as any).id, decision: "allow" })).rejects.toThrow(/no pending approval/);
+  expect((await c2.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).at(-1)).toEqual(last);
+  expect((await c2.call<Session[]>("session.list"))[0]!.status).toBe("idle");
   c2.close();
 });
 
@@ -192,9 +197,29 @@ test("release, reclaim, remove", async () => {
   await expect(c.call("session.send", { session: s.id, text: "no" })).rejects.toThrow(/released/);
   await c.call("session.reclaim", { session: s.id });
   expect((await c.call<Session[]>("session.list"))[0]!.agentSessionId).toBe(r.agentSessionId);
+  const refs = () => git(src, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/", `refs/heads/duckdock/`]);
+  expect(await refs()).toContain(`refs/heads/duckdock/${s.id}`);
+  expect(await refs()).toContain(`refs/duckdock-checkpoints/${s.id}-1-end`);
   await c.call("session.remove", { session: s.id });
   expect(await c.call("session.list")).toEqual([]);
   expect(existsSync(s.workspace.dir)).toBe(false);
+  expect(await refs()).toBe("");
+  c.close();
+});
+
+test("remove folder session drops its checkpoints only", async () => {
+  const dir = await repo();
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const s = await c.call<Session>("session.create", { agent: "claude", path: dir, mode: "folder", prompt: "x" });
+  await waitStatus(c, s.id, "idle");
+  await checkpoint(dir, "other-1-end");
+  const branch = (await git(dir, ["branch", "--show-current"])).trim();
+  expect(await git(dir, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/"])).toContain(`${s.id}-1-end`);
+  await c.call("session.remove", { session: s.id });
+  expect(await git(dir, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/"])).toBe("refs/duckdock-checkpoints/other-1-end\n");
+  expect((await git(dir, ["branch", "--show-current"])).trim()).toBe(branch);
+  expect(readFileSync(join(dir, "fake.txt"), "utf8")).toBe("x\n");
   c.close();
 });
 

@@ -14,7 +14,7 @@ import type {
   Workspace,
 } from "../protocol.ts";
 import type { Db } from "./db.ts";
-import { checkpoint, diffRefs, diffWorking, head, toplevel, worktreeAdd, worktreeRemove } from "./git.ts";
+import { checkpoint, diffRefs, diffWorking, git, head, removeCheckpoints, toplevel, worktreeAdd, worktreeRemove } from "./git.ts";
 
 export interface Notify {
   event(e: SessionEvent): void;
@@ -28,6 +28,7 @@ interface Live {
   gen?: object; // identifies the current adapter; events from stopped ones are dropped
   turn: number;
   startTaken: boolean;
+  approvals: Set<string>; // pending approval_request ids of the current adapter
   ending?: Promise<void>;
 }
 
@@ -35,7 +36,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   const lives = new Map<string, Live>();
   const live = (id: string) => {
     let l = lives.get(id);
-    if (!l) lives.set(id, (l = { turn: db.turns(id), startTaken: false }));
+    if (!l) lives.set(id, (l = { turn: db.turns(id), startTaken: false, approvals: new Set() }));
     return l;
   };
   const must = (id: string) => {
@@ -83,11 +84,15 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return;
     }
     append(id, e);
-    if (e.type === "approval_request") setStatus(id, "needs-approval");
+    if (e.type === "approval_request") {
+      l.approvals.add(e.id);
+      setStatus(id, "needs-approval");
+    }
   }
 
   async function endTurn(id: string, costUsd?: number) {
     const l = live(id);
+    l.approvals.clear();
     const { dir } = must(id).workspace;
     const end = await safeCheckpoint(id, ref(id, l.turn, "end"));
     let diffstat;
@@ -134,6 +139,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const p = l?.adapter;
     if (!l || !p) return;
     l.adapter = l.instance = l.gen = undefined;
+    l.approvals.clear();
     await (await p.catch(() => null))?.stop();
   }
 
@@ -224,12 +230,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
     async approve(p: Params<"session.approve">) {
       must(p.session);
+      const l = lives.get(p.session);
+      // Pending requests die with their adapter (stop, exit, hostd restart).
+      if (!l?.adapter || !l.approvals.delete(p.id)) throw new Error(`no pending approval ${p.id} in session ${p.session}`);
       append(p.session, { type: "approval_resolved", id: p.id, decision: p.decision });
-      const a = await lives.get(p.session)?.adapter;
-      if (a) {
-        setStatus(p.session, "working");
-        a.approve(p.id, p.decision);
-      }
+      setStatus(p.session, "working");
+      (await l.adapter).approve(p.id, p.decision);
       return {};
     },
 
@@ -259,10 +265,14 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
     async remove(p: Params<"session.remove">) {
       const s = must(p.session);
+      const w = s.workspace;
       await stopAdapter(s.id);
-      if (s.workspace.mode === "worktree" && !p.keepWorktree) {
-        // Leaves files on failure (e.g. dir already gone) rather than blocking the removal.
-        await worktreeRemove(s.workspace.repoPath, s.workspace.dir).catch(() => {});
+      // Cleanup failures (e.g. dir already gone) leave leftovers rather than blocking the removal.
+      await removeCheckpoints(w.repoPath, s.id).catch(() => {});
+      if (w.mode === "worktree" && !p.keepWorktree) {
+        await worktreeRemove(w.repoPath, w.dir).catch(() => {});
+        await git(w.repoPath, ["worktree", "prune"]).catch(() => {}); // dir deleted by hand: unregister so branch -D works
+        if (w.branch === `duckdock/${s.id}`) await git(w.repoPath, ["branch", "-D", w.branch]).catch(() => {});
       }
       db.remove(s.id);
       lives.delete(s.id);
