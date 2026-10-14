@@ -1,5 +1,6 @@
 // `duckdock serve`: backend for the desktop webview. Runs the same Client as the TUI and exposes it,
 // plus PTYs, over one token-guarded WebSocket on 127.0.0.1 (wire.ts). Exits when stdin closes.
+import "./env.ts"; // first: fixes PATH before anything spawns
 import type { ServerWebSocket, Subprocess } from "bun";
 import { createClient, terminalArgv } from "../client/conn.ts";
 import { deploy } from "../client/deploy.ts";

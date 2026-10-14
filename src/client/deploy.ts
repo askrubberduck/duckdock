@@ -37,7 +37,8 @@ export async function deploy(alias: string, log: (s: string) => void = console.l
   const target = TARGETS[uname];
   if (!target) throw new Error(`${alias}: unsupported platform "${uname}"`);
   const name = `duckdock-${target}`;
-  const bin = [join(dirname(process.execPath), name), join(import.meta.dir, "../../dist", name)].find(existsSync);
+  const exeDir = dirname(process.execPath); // .app: sidecar in Contents/MacOS, host builds in Contents/Resources
+  const bin = [join(exeDir, name), join(exeDir, "../Resources", name), join(import.meta.dir, "../../dist", name)].find(existsSync);
   if (!bin) throw new Error(`no ${name} build found; run \`bun run dist\``);
   log(`${alias}: deploying ${bin}`);
   await run(
