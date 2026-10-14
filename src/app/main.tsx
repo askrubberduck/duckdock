@@ -11,7 +11,7 @@ import { nativeCmd } from "../client/native.ts";
 import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type Result, type ScriptState, type Session, type SessionEvent, type SessionStatus, type TrustMode, type WorkspaceMode } from "../protocol.ts";
 import { t, tn } from "../i18n/index.ts";
 import { Chat } from "./chat.tsx";
-import { ModelChips } from "./models.tsx";
+import { loadout, loadStatus, ModelMenu, nextEffort, peek, seedLoadout, setLoadout, SLOT_KEY, type Slot, useAvailability } from "./models.tsx";
 import { links } from "./markdown.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
 import { Panel, type PanelTab } from "./panel.tsx";
@@ -61,17 +61,18 @@ type Overlay =
   | { k: "project"; host: string; q: string }
   | { k: "workspace"; host: string; project: Project; mode: WorkspaceMode }
   | { k: "import" }
-  | { k: "settings"; tab: SettingsTab; host?: string; project?: string };
+  | { k: "settings"; tab: SettingsTab; host?: string; project?: string; agent?: AgentKind };
 
 // A keyboard command: key is e.key with ⌘ (an upper-case letter means ⌘⇧). off: not applicable now.
 interface Cmd { id: string; key?: string; label: string; run: () => void; off?: boolean; keywords?: string }
 const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 const [MOD, SHIFT, ALT] = MAC ? ["⌘", "⇧", "⌥"] : ["Ctrl+", "Shift+", "Alt+"];
-const kbd = (k?: string) => k && `${MOD}${k === "Backspace" ? "⌫" : /^[A-Z]$/.test(k) ? `${SHIFT}${k}` : k.toUpperCase()}`;
+const kbd = (k?: string) => k && `${MOD}${k === "Backspace" ? "⌫" : k === "?" ? `${SHIFT}/` : /^[A-Z]$/.test(k) ? `${SHIFT}${k}` : k.toUpperCase()}`;
 // The pressed key as Cmd.key: by physical position first, so shortcuts work on a Russian layout too.
 const PUNCT: Record<string, string> = { Period: ".", Comma: ",", Slash: "/" };
 function keyOf(e: KeyboardEvent) {
   const k = /^Key([A-Z])$/.exec(e.code)?.[1] ?? /^Digit(\d)$/.exec(e.code)?.[1] ?? PUNCT[e.code] ?? e.key;
+  if (k === "/" && e.shiftKey) return "?"; // ⌘⇧/ is its own command, not ⌘/
   return k.length === 1 ? (e.shiftKey ? k.toUpperCase() : k.toLowerCase()) : k;
 }
 
@@ -255,9 +256,8 @@ function App({ client }: { client: Client }) {
   const [scripts, setScripts] = useState<ScriptState[]>([]);
   // New chat composer: shown for a workspace without chats, or after ⌘N.
   const [compose, setCompose] = useState(false);
-  const [agent, setAgent] = useState<AgentKind>("claude");
   const [perm, setPerm] = useState<"" | PermissionMode>("");
-  const [mdl, setMdl] = useState<{ model: string; effort: string }>({ model: "", effort: "" });
+  const [sel, setSel] = useState<Slot | null>(null); // picked in the composer; null: the first slot this host can run
   const [noted, setNoted] = useState<Key | null>(null); // a chat whose model changed: "from the next turn" until then
   const [, bump] = useState(0);
   const nextTab = useRef(1);
@@ -278,14 +278,17 @@ function App({ client }: { client: Client }) {
   const wsRef = useRef(wsKey);
   wsRef.current = wsKey;
   const hostSettings = useHostSettings(call, wsRow?.host.name, overlay?.k);
+  const why = useAvailability(call, wsRow?.host.name, !!wsRow?.host.connected);
+  // The composer's model: the pick, else the first loadout slot this host can run, else the host's agent default.
+  const pickSel: Slot = sel ?? loadout().find((s) => !why(s)) ?? { agent: "claude", model: "" };
+  const agent = pickSel.agent;
   const defPerm = defaultPerm(hostSettings, agent, project?.trustMode === "unsafe");
 
   // Composer choices are per visit: a bypass picked here must not carry into an unsafe project.
   function resetComposer() {
     setCompose(false);
-    setAgent("claude");
     setPerm("");
-    setMdl({ model: "", effort: "" });
+    setSel(null);
   }
   function pickWs(host: string, wsId: string) {
     const k = key(host, wsId);
@@ -304,6 +307,19 @@ function App({ client }: { client: Client }) {
     select(key(host, s.id));
     toChat();
   }
+
+  // First run: the loadout is seeded once from the connected hosts' model settings (local's at least).
+  const seeding = useRef(false);
+  const connected = state.hosts.filter((h) => h.connected).map((h) => h.name);
+  useEffect(() => {
+    if (prefs().loadout || seeding.current || !connected.includes("local")) return;
+    seeding.current = true;
+    Promise.all(connected.map((h) => call(h, "settings.get", {}).then((v) => ({ name: h, settings: v.host }), () => null)))
+      .then((r) => void (!prefs().loadout && setLoadout(seedLoadout(r.filter((x) => x !== null)))))
+      .finally(() => (seeding.current = false));
+  }, [connected.join()]);
+  // Leaving settings: a login or install there may have changed what this host can run.
+  useEffect(() => void (!overlay && wsRow?.host.connected && loadStatus(call, wsRow.host.name, true)), [overlay?.k]);
 
   useEffect(() => {
     if (!state.notice) return;
@@ -338,6 +354,32 @@ function App({ client }: { client: Client }) {
   useEffect(() => {
     if (wsHost && !homes.has(wsHost)) call(wsHost, "fs.list", {}).then((r) => (homes.set(wsHost, r.home), bump((n) => n + 1)), () => {});
   }, [wsHost]);
+
+  // A running chat's model as a slot; configure changes it from the next turn.
+  const chatSel = (r: Row): Slot => ({ agent: r.session.agent, model: r.session.model ?? "", ...(r.session.effort && { effort: r.session.effort }), ...(r.session.fast && { fast: true }) });
+  const configure = (r: Row, m: Slot) =>
+    run(call(r.host.name, "session.configure", { session: r.session.id, model: m.model || null, effort: m.effort || null, fast: m.fast || null }).then(() => setNoted(r.key)));
+  // ^⌘1…5: a loadout slot this host can run; a running chat takes only its own agent's.
+  function pickSlot(i: number) {
+    const s = loadout()[i];
+    if (!s || why(s) || !wsRow) return;
+    if (composing) return setSel(s);
+    if (!cur) return;
+    if (s.agent !== cur.session.agent) return notify(`✕ ${t("models.otherAgent")}`);
+    configure(cur, s);
+  }
+  function cycleEffort() {
+    const r = composing ? null : cur;
+    const m = r ? chatSel(r) : pickSel;
+    const host = r?.host.name ?? wsRow?.host.name;
+    if (!host) return;
+    const list = peek(host, m.agent)?.models;
+    const info = list?.find((x) => (m.model ? x.id === m.model : x.isDefault));
+    if (!info?.efforts.length) return;
+    const next = { ...m, effort: nextEffort(info.efforts, m.effort ?? "") || undefined };
+    if (r) configure(r, next);
+    else setSel(next);
+  }
 
   const approve = (d: ApprovalDecision, id = pending?.id) => cur && id && run(call(cur.host.name, "session.approve", { session: cur.session.id, id, decision: d }));
 
@@ -397,7 +439,8 @@ function App({ client }: { client: Client }) {
     if (!wsRow || !text.trim()) return;
     if (composing) {
       const host = wsRow.host.name;
-      run(call(host, "session.create", { workspace: wsRow.ws.id, agent, ...(perm && { permission: perm }), ...(mdl.model && { model: mdl.model }), ...(mdl.effort && { effort: mdl.effort }), prompt: text }).then((s) => pickChat(host, s)));
+      const m = pickSel;
+      run(call(host, "session.create", { workspace: wsRow.ws.id, agent: m.agent, ...(perm && { permission: perm }), ...(m.model && { model: m.model }), ...(m.effort && { effort: m.effort }), ...(m.fast && { fast: true }), prompt: text }).then((s) => pickChat(host, s)));
     } else if (cur) run(call(cur.host.name, "session.send", { session: cur.session.id, text }));
     setText("");
   }
@@ -405,13 +448,14 @@ function App({ client }: { client: Client }) {
   const openEditor = (host: string, dir: string, file?: string, editor = prefs().editor) =>
     run(client.openEditor(host, dir, file, editor, prefs().editorTemplate).then((r) =>
       notify(r.fallback ? t("toast.editorFallback", { editor, dir }) : t("toast.editorOpened", { argv: r.argv.join(" ") }))));
-  const editorItems = (host: string, dir: string): MenuItems => [
-    ...(["code", "zed", "custom"] as const).map((e) => ({ label: EDITORS[e](), checked: e === prefs().editor, act: () => (setPrefs({ editor: e }), openEditor(host, dir, undefined, e)) })),
+  const editorItems = (host: string, dir: string, file?: string): MenuItems => [
+    ...(["code", "zed", "custom"] as const).map((e) => ({ label: EDITORS[e](), checked: e === prefs().editor, act: () => (setPrefs({ editor: e }), openEditor(host, dir, file, e)) })),
     null,
-    { label: t("menu.copyPath"), act: () => copy(dir) },
+    { label: t("menu.copyPath"), act: () => copy(file ? `${dir}/${file}` : dir) },
   ];
+  const split = (path: string) => [parent(path), path.slice(path.lastIndexOf("/") + 1)] as const;
 
-  const settings = (tab: SettingsTab = "hosts", extra: { host?: string; project?: string } = {}) =>
+  const settings = (tab: SettingsTab = "general", extra: { host?: string; project?: string; agent?: AgentKind } = {}) =>
     setOverlay({ k: "settings", tab, host: extra.host ?? wsRow?.host.name, ...extra });
   const projectSettings = (host: string, p: Project) => settings("project", { host, project: key(host, p.id) });
   // Exit 0 is confirmed by host.status (retried: the CLI may write its credentials late); a failed
@@ -434,7 +478,7 @@ function App({ client }: { client: Client }) {
         if (code === 0 && await authOk(host, agent)) {
           notify(t("login.ok", { agent, host }));
           closeTab(id);
-          return settings("hosts", { host });
+          return settings("agents", { host, agent });
         }
         notify(`✕ ${t(code === 0 ? "login.notYet" : "login.fail", { agent, host, code })}`);
       })()),
@@ -494,6 +538,7 @@ function App({ client }: { client: Client }) {
     { id: "addHost", label: t("cmd.addHost"), run: addHost, keywords: "ssh" },
     { id: "settings", key: ",", label: t("cmd.settings"), run: () => settings() },
     { id: "keys", key: "/", label: t("cmd.keys"), run: () => setOverlay({ k: "keys" }), keywords: "shortcuts hotkeys" },
+    { id: "effort", key: "?", label: t("cmd.cycleEffort"), run: cycleEffort, off: !wsRow || (!composing && !cur) },
   ];
   const cmd = (id: string) => cmds.find((c) => c.id === id)!;
   // Workspaces in sidebar order, for ⌘1…9.
@@ -508,6 +553,12 @@ function App({ client }: { client: Client }) {
       const typing = t !== input.current && t.matches?.("input, textarea, select");
       if (e.key === "Backspace" && (typing || (t === input.current && text))) return; // ⌘⌫ edits text there
       const k = keyOf(e);
+      // ^⌘1…5 (Ctrl+Alt off Mac): a loadout slot, while the composer or a chat is in view.
+      if ((MAC ? e.ctrlKey && e.metaKey : e.ctrlKey && e.altKey) && /^Digit[1-5]$/.test(e.code)) {
+        e.preventDefault();
+        if (!overlay && !inTerm && view === "chat") pickSlot(Number(e.code.slice(5)) - 1);
+        return;
+      }
       const c = mod && !e.altKey ? cmds.find((x) => x.key === k) : undefined;
       if (c && !(c.id === "settings" && overlay?.k === "settings")) { // open settings take ⌘, (to close)
         e.preventDefault();
@@ -515,7 +566,7 @@ function App({ client }: { client: Client }) {
         if (!overlay && !c.off) c.run();
         return;
       }
-      if (mod && !e.altKey && !overlay && /^[1-9]$/.test(k)) {
+      if (mod && !e.altKey && !(e.ctrlKey && e.metaKey) && !overlay && /^[1-9]$/.test(k)) {
         const x = wsOrder[Number(k) - 1];
         if (x) pickWs(x.h.name, x.w.id);
         return e.preventDefault();
@@ -557,7 +608,7 @@ function App({ client }: { client: Client }) {
   );
   const hostMenu = (h: HostState): MenuItems => [
     { label: t("menu.addProjectHere"), disabled: !h.connected, act: () => addProject(h.name) },
-    { label: t("menu.hostSettings"), act: () => settings("hosts", { host: h.name }) },
+    { label: t("menu.hostSettings"), act: () => settings("agents", { host: h.name }) },
     ...AGENTS.map((a) => ({ label: t("menu.login", { agent: a }), disabled: !h.connected, act: () => login(h.name, a) })),
     ...(h.name === "local" ? [] : [null, { label: t("side.removeHost"), danger: true, act: () => setOverlay({ k: "confirm", text: t("confirm.removeHost", { name: h.name }), act: () => client.removeHost(h.name) }) }]),
   ];
@@ -636,7 +687,7 @@ function App({ client }: { client: Client }) {
       ]).map((x) => ({ ...x, group: t("pal.projects"), keywords: h.name }))),
       ...state.hosts.flatMap((h) => [
         ...(h.connected ? [{ id: `ap${h.name}`, label: t("pal.addProjectOn", { host: h.name }), run: () => addProject(h.name) }] : []),
-        { id: `hs${h.name}`, label: t("pal.hostSettings", { host: h.name }), run: () => settings("hosts", { host: h.name }) },
+        { id: `hs${h.name}`, label: t("pal.hostSettings", { host: h.name }), run: () => settings("agents", { host: h.name }) },
         ...(h.connected ? AGENTS.map((a) => ({ id: `li${h.name}${a}`, label: t("pal.login", { agent: a, host: h.name }), run: () => login(h.name, a) })) : []),
       ].map((x) => ({ ...x, group: t("pal.hosts") }))),
     ];
@@ -758,13 +809,8 @@ function App({ client }: { client: Client }) {
             </span>
             {cur && !composing && (
               <span className="chips model-chips">
-                <ModelChips call={call} host={cur.host.name} agent={cur.session.agent} project={wsRow.ws.projectId} hs={hostSettings}
-                  model={cur.session.model ?? ""} effort={cur.session.effort ?? ""}
-                  set={(p) => run(call(cur.host.name, "session.configure", {
-                    session: cur.session.id,
-                    ...("model" in p && { model: p.model || null }),
-                    ...("effort" in p && { effort: p.effort || null }),
-                  }).then(() => setNoted(cur.key)))} note={noted === cur.key ? t("models.nextTurn") : undefined} />
+                <ModelMenu call={call} host={cur.host.name} fixed={cur.session.agent} value={chatSel(cur)} set={(m) => configure(cur, m)}
+                  editLoadout={() => settings("models")} openAgent={(a) => settings("agents", { host: cur.host.name, agent: a })} note={noted === cur.key ? t("models.nextTurn") : undefined} />
               </span>
             )}
             <button className="path-btn dim" title={t("bar.copyPathTip", { path: wsRow.ws.dir })} onClick={() => copy(wsRow.ws.dir)}>{tilde(wsRow.host.name, wsRow.ws.dir)}</button>
@@ -800,8 +846,7 @@ function App({ client }: { client: Client }) {
                     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) (e.preventDefault(), send());
                   }} />
                 <div className="box-row chips">
-                  <Chip title={t("common.agent")} value={agent} onChange={(a) => (setAgent(a), setMdl({ model: "", effort: "" }))} options={AGENT_CHOICES} />
-                  <ModelChips call={call} host={wsRow!.host.name} agent={agent} project={wsRow!.ws.projectId} hs={hostSettings} {...mdl} set={(p) => setMdl({ ...mdl, ...p })} />
+                  <ModelMenu call={call} host={wsRow!.host.name} value={pickSel} set={setSel} editLoadout={() => settings("models")} openAgent={(a) => settings("agents", { host: wsRow!.host.name, agent: a })} />
                   <PermChip value={perm} set={setPerm} def={defPerm} prefix={t("common.permission")} />
                   <span className="dim small hint">{t(cur ? "chat.composeHintBack" : "chat.composeHint")}</span>
                   <span className="grow" />
@@ -880,7 +925,7 @@ function App({ client }: { client: Client }) {
             <h3>{t("keys.title")}</h3>
             <dl>
               {cmds.filter((c) => c.key).map((c) => <Fragment key={c.id}><dt><kbd>{kbd(c.key)}</kbd></dt><dd>{c.label}</dd></Fragment>)}
-              {([[`${MOD}1…9`, "keys.ws"], [`${ALT}↑ ${ALT}↓`, "keys.switch"], [`${MOD}${ALT}↓`, "keys.nextApproval"], ["y n a", "keys.approve"], ["esc", "keys.back"]] as const).map(([k, m]) => (
+              {([[`${MOD}1…9`, "keys.ws"], [`${SLOT_KEY}1…5`, "keys.slot"], [`${ALT}↑ ${ALT}↓`, "keys.switch"], [`${MOD}${ALT}↓`, "keys.nextApproval"], ["y n a", "keys.approve"], ["esc", "keys.back"]] as const).map(([k, m]) => (
                 <Fragment key={k}><dt><kbd>{k}</kbd></dt><dd>{t(m)}</dd></Fragment>
               ))}
             </dl>
@@ -888,7 +933,8 @@ function App({ client }: { client: Client }) {
         </Dialog>
       )}
       {overlay?.k === "settings" && (
-        <Settings client={client} init={overlay} close={() => setOverlay(null)} login={login} addHost={addHost} />
+        <Settings client={client} init={overlay} close={() => setOverlay(null)} login={login} addHost={addHost}
+          openFile={(host, path) => openEditor(host, ...split(path))} fileItems={(host, path) => editorItems(host, ...split(path))} />
       )}
       {overlay?.k === "confirm" && (
         <Dialog onKeyDown={(e) => {

@@ -1,21 +1,38 @@
 import { expect, test } from "bun:test";
-import { groupModels, modelPatch } from "./models.tsx";
+import type { HostStatus } from "../protocol.ts";
+import { nextEffort, seedLoadout, unavailable } from "./models.tsx";
 
-test("groupModels: favorites first in their order (unlisted: unavailable), then providers in listing order", () => {
-  const m = (id: string, provider?: string) => ({ id, name: id.toUpperCase(), provider, efforts: [] });
-  const { favs, groups } = groupModels([m("a/1", "A"), m("b/1", "B"), m("a/2", "A"), m("x")], ["a/2", "gone"]);
-  expect(favs).toEqual([m("a/2", "A"), { id: "gone", name: "gone", efforts: [], unavailable: true }]);
-  expect(groups).toEqual([["A", [m("a/1", "A")]], ["B", [m("b/1", "B")]], ["", [m("x")]]]);
-  expect(groupModels([], undefined)).toEqual({ favs: [], groups: [] });
+test("seedLoadout: model then favorites per agent, local first, deduplicated, at most 5, with the host's effort", () => {
+  expect(seedLoadout([{ name: "local", settings: { agents: { claude: { model: "opus", favorites: ["sonnet"] } } } }]))
+    .toEqual([{ agent: "claude", model: "opus" }, { agent: "claude", model: "sonnet" }]);
+  const r = seedLoadout([
+    { name: "server-1", settings: { agents: { claude: { model: "haiku", favorites: ["opus"] } } } },
+    { name: "local", settings: { agents: { codex: { model: "gpt-6.1-sol", effort: "high" }, claude: { favorites: ["opus", "fable"] }, opencode: { favorites: ["a/b", "c/d"] } } } },
+  ]);
+  expect(r).toEqual([
+    { agent: "claude", model: "opus" }, { agent: "claude", model: "fable" }, { agent: "codex", model: "gpt-6.1-sol", effort: "high" },
+    { agent: "opencode", model: "a/b" }, { agent: "opencode", model: "c/d" },
+  ]); // server-1's haiku is the sixth: cut
+  expect(seedLoadout([{ name: "local", settings: {} }])).toEqual([]);
 });
 
-test("modelPatch: drops an effort the model that will run lacks; \"\" means the default model", () => {
-  const ms = [{ id: "big", name: "Big", efforts: ["low", "high"] }, { id: "small", name: "Small", efforts: [] }];
-  expect(modelPatch(ms, "small", "big", "high")).toEqual({ model: "small", effort: "" });
-  expect(modelPatch(ms, "big", "small", "high")).toEqual({ model: "big" });
-  expect(modelPatch(ms, "", "small", "high")).toEqual({ model: "", effort: "" }); // back to a default without efforts
-  expect(modelPatch(ms, "", "big", "high")).toEqual({ model: "" });
-  expect(modelPatch(ms, "small", "big", "")).toEqual({ model: "small" });
-  expect(modelPatch(undefined, "small", undefined, "high")).toEqual({ model: "small" }); // not listed: kept
-  expect(modelPatch(ms, "custom/x", "big", "high")).toEqual({ model: "custom/x" });
+test("unavailable: not installed, not signed in, not offered; unknown counts as available", () => {
+  const st = (codex: boolean, auth: "ok" | "missing" = "ok") => ({
+    tools: { git: null, tmux: null, claude: { path: "/c", version: "1" }, codex: codex ? { path: "/x", version: "1" } : null, opencode: null },
+    agents: { claude: { auth, detail: "" }, codex: { auth: "ok", detail: "" }, opencode: { auth: "unknown", detail: "" } },
+  }) as HostStatus;
+  const list = { models: [{ id: "opus", name: "Opus", efforts: [] }], fetchedAt: 0 };
+  expect(unavailable({ agent: "codex", model: "gpt" }, "server-1", st(false), undefined)).toBe("codex not installed on server-1");
+  expect(unavailable({ agent: "claude", model: "opus" }, "server-1", st(true, "missing"), list)).toBe("claude not signed in on server-1");
+  expect(unavailable({ agent: "claude", model: "sonnet" }, "server-1", st(true), list)).toBe("not offered on server-1");
+  expect(unavailable({ agent: "claude", model: "opus" }, "server-1", st(true), list)).toBeNull();
+  expect(unavailable({ agent: "claude", model: "sonnet" }, "h", undefined, null)).toBeNull();
+  expect(unavailable({ agent: "claude", model: "sonnet" }, "h", st(true), { ...list, error: "boom" })).toBeNull();
+});
+
+test("nextEffort cycles the model's levels, then back to the default", () => {
+  expect(nextEffort(["low", "high"], "")).toBe("low");
+  expect(nextEffort(["low", "high"], "low")).toBe("high");
+  expect(nextEffort(["low", "high"], "high")).toBe("");
+  expect(nextEffort(["low", "high"], "gone")).toBe("");
 });

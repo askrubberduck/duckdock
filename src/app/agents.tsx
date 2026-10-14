@@ -1,0 +1,276 @@
+/** @jsxImportSource react */
+// Settings › Agents (host): one tab per agent with its sign-in (CLI login or an API key kept as a hostd
+// secret behind a ${secret:NAME} env reference), details from the CLI, plan usage, defaults, executable
+// and the agent's own env. Everything here is the switched host's; the loadout is app-wide (models.tsx).
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { getVersion, subscribe } from "../client/store.ts";
+import type { Client, HostState } from "../client/types.ts";
+import { locale, t, type MsgKey } from "../i18n/index.ts";
+import { AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type UsageWindow } from "../protocol.ts";
+import { load, peek, slotsFor, windowLabel } from "./models.tsx";
+import { AutoField, Dirty, Err, KV, LOGIN, Mark, msg, objOf, patch, remember, rowsOf, Sec, useLoad, useSave, empty, type Rows } from "./settings.tsx";
+import { Icon } from "./ui/icons.tsx";
+import { MenuButton, Seg, type MenuItems } from "./ui/menu.tsx";
+import { Confirm, IconButton } from "./ui/ui.tsx";
+
+// API-key sign-in: the env name the agent reads and the hostd secret that holds the key. codex: app-server
+// reads neither CODEX_API_KEY nor OPENAI_API_KEY (account/read stays empty with either), and logging in with a
+// key would replace the host's ChatGPT login in ~/.codex/auth.json, so codex has no API-key mode.
+export const API_KEY: Partial<Record<AgentKind, { env: string; secret: string }>> = {
+  claude: { env: "ANTHROPIC_API_KEY", secret: "CLAUDE_API_KEY" },
+};
+// OpenCode reads provider keys from env; each is a secret named OPENCODE_<VAR>.
+const PROVIDER_KEYS = ["OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"];
+const ref = (name: string) => `\${secret:${name}}`;
+export const apiMode = (a: AgentKind, hs: HostSettings | null | undefined) => !!API_KEY[a] && hs?.agents?.[a]?.env?.[API_KEY[a]!.env] === ref(API_KEY[a]!.secret);
+
+// ok: signed in; err: missing or not installed; "": unknown.
+export const authDot = (st: HostStatus | null | undefined, a: AgentKind) =>
+  !st ? "" : !st.tools[a] || st.agents[a].auth === "missing" ? "err" : st.agents[a].auth === "ok" ? "ok" : "";
+
+// Usage display.
+const level = (w: UsageWindow) => (w.status === "rejected" || (w.usedPercent ?? 0) >= 100 ? "err" : (w.usedPercent ?? 0) >= 80 ? "warn" : "");
+// Local time; relative under a day.
+export function resetText(at: number, now = Date.now()) {
+  const d = at - now;
+  if (d < 0) return t("usage.resetsPast");
+  if (d < 86_400_000) {
+    const rtf = new Intl.RelativeTimeFormat(locale(), { style: "short" });
+    return t("usage.resets", { when: d < 3_600_000 ? rtf.format(Math.max(1, Math.round(d / 60_000)), "minute") : rtf.format(Math.round(d / 3_600_000), "hour") });
+  }
+  return t("usage.resets", { when: new Date(at).toLocaleString(locale(), { weekday: "short", hour: "2-digit", minute: "2-digit" }) });
+}
+const money = (x: number, currency = "USD") => new Intl.NumberFormat(locale(), { style: "currency", currency }).format(x);
+export function creditsText(c: NonNullable<AgentUsage["credits"]>) {
+  if (c.unlimited) return t("usage.unlimited");
+  if (c.source === "codex") return t("usage.balance", { n: c.balance ?? "0" });
+  if (c.source === "openrouter") return c.limit != null ? t("usage.remaining", { left: money(Number(c.balance ?? 0)), limit: money(c.limit) }) : t("usage.usedNoLimit", { used: money(c.used ?? 0) });
+  return t("usage.extra", { used: money(c.used ?? 0, c.currency ?? "USD"), limit: c.limit != null ? money(c.limit, c.currency ?? "USD") : "—" });
+}
+const ago = (ms: number) => {
+  const m = Math.round((Date.now() - ms) / 60_000);
+  return m < 1 ? t("usage.justNow") : new Intl.RelativeTimeFormat(locale(), { style: "short" }).format(-m, "minute");
+};
+
+// The agent's usage, fetched on open (hostd caches 60 s) and kept live by usage notifications.
+export function useUsage(client: Client, host: string, agent: AgentKind, on: boolean): [AgentUsage | null, (refresh?: boolean) => void] {
+  const [u, setU] = useState<{ k: string; u: AgentUsage } | null>(null);
+  const k = `${host}/${agent}`;
+  const get = (refresh = false) =>
+    void client.call(host, "agent.usage", { agent, ...(refresh && { refresh }) }).then((r) => setU({ k, u: r }), (e) => setU({ k, u: { windows: [], error: msg(e), fetchedAt: Date.now() } }));
+  useEffect(() => void (on && get()), [k, on]);
+  useEffect(() => client.on((x) => void (x.type === "usage" && x.host === host && x.agent === agent && setU({ k, u: x.usage }))), [k]);
+  return [u?.k === k ? u.u : null, get];
+}
+
+function Usage({ client, host, a, connected, api }: { client: Client; host: string; a: AgentKind; connected: boolean; api: boolean }) {
+  const [u, get] = useUsage(client, host, a, connected);
+  if (a === "opencode" && (!u || (u.error && !u.credits))) return null; // no usage API without an OpenRouter key
+  const head = u && <><span className="grow" /><span className="dim small">{t("usage.updated", { ago: ago(u.fetchedAt) })}{u.live ? ` · ${t("usage.live")}` : ""}</span>
+    <IconButton icon="refresh" label={t("usage.refresh")} disabled={!connected} onClick={() => get(true)} /></>;
+  const console = a === "codex" ? "platform.openai.com" : "console.anthropic.com";
+  return (
+    <Sec id="usage" title={t("usage.title")} head={head}>
+      {!u ? <div className="dim">{t("common.loading")}</div>
+        : api || u.account?.kind === "apiKey" ? <p className="dim">{t("usage.perToken")} <a href={`https://${console}`} target="_blank" rel="noreferrer">{console}</a></p>
+        : <>
+          {u.account?.plan && <div className="dim small">{t("usage.plan", { plan: u.account.plan })}</div>}
+          {u.windows.map((w) => (
+            <div key={w.label} className={`meter-row ${level(w)}`}>
+              <span className="meter-label">{windowLabel(w.label)}</span>
+              <span className="meter" role="meter" aria-label={windowLabel(w.label)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.usedPercent ?? undefined}>
+                <span style={{ width: `${Math.min(100, w.usedPercent ?? 0)}%` }} />
+              </span>
+              <span className="meter-pct mono">{w.usedPercent === null ? "?" : `${w.usedPercent}%`}</span>
+              <span className="dim small">{w.resetsAt ? resetText(w.resetsAt) : ""}</span>
+            </div>
+          ))}
+          {u.credits && <div className="meter-row"><span className="meter-label">{t("usage.credits")}</span><span>{creditsText(u.credits)}</span></div>}
+          {u.error && !u.windows.length && <p className="dim">{a === "claude" ? t("usage.afterReply") : u.error}</p>}
+        </>}
+    </Sec>
+  );
+}
+
+// A write-only key: a secret plus the agent env entry referencing it, saved together with one mark.
+function KeyField({ name, envVar, secrets, used, save }: {
+  name: string; envVar: string; secrets: { name: string; updatedAt: number }[] | null; used: boolean;
+  save: (value: string | null | undefined, use: boolean) => Promise<boolean>; // value undefined: the secret stays as it is
+}) {
+  const [v, setV] = useState("");
+  const [edit, setEdit] = useState(false);
+  const set = secrets?.find((x) => x.name === name);
+  if (set && used && !edit) {
+    return (
+      <div className="key-row">
+        <span className="mono">{envVar}</span>
+        <span className="dim small grow">{t("agents.keySet", { date: new Date(set.updatedAt).toLocaleDateString(locale()) })}</span>
+        <button onClick={() => setEdit(true)}>{t("settings.secrets.replace")}</button>
+        <Confirm label={t("common.remove")} act={() => save(null, false)} />
+      </div>
+    );
+  }
+  return (
+    <form className="key-row" onSubmit={(e) => (e.preventDefault(), save(v, true).then((ok) => ok && (setV(""), setEdit(false))))}>
+      <span className="mono">{envVar}</span>
+      <input type="password" className="grow" autoComplete="new-password" name={`key-${envVar}`} placeholder={t("agents.keyPlaceholder")} value={v} onChange={(e) => setV(e.target.value)} required={!set || used} />
+      {set && !used && !v ? <button type="button" className="primary" onClick={() => save(undefined, true)}>{t("agents.useSaved")}</button>
+        : <button className="primary">{t("common.save")}</button>}
+      {edit && <button type="button" onClick={() => setEdit(false)}>{t("settings.cancel")}</button>}
+    </form>
+  );
+}
+
+function AgentTab({ client, h, a, hs, st, setHost, recheck, reloadSettings, login, editModels }: {
+  client: Client; h: HostState; a: AgentKind; hs: HostSettings; st: HostStatus | null; setHost: (p: unknown) => Promise<unknown>; recheck: () => void; reloadSettings: () => void;
+  login: () => void; editModels: () => void;
+}) {
+  useSyncExternalStore(subscribe, getVersion);
+  const host = h.name;
+  const cur: AgentSettings = hs.agents?.[a] ?? {};
+  const auth: AgentAuth | undefined = st?.agents[a];
+  const tool = st?.tools[a];
+  const s = useSave();
+  const sign = useSave();
+  const envSave = useSave();
+  const [secrets, , reloadSecrets] = useLoad(() => remember(`${host}/secrets`, client.call(host, "secret.list", {})), [host, h.connected], [host]);
+  const [draft, setDraft] = useState<Rows | null>(null);
+  const api = apiMode(a, hs);
+  const [want, setWant] = useState<"cli" | "api" | null>(null);
+  const mode = want ?? (api ? "api" : "cli");
+  useEffect(() => void (h.connected && tool && load((...x) => client.call(...x), host, a)), [host, a, h.connected, !!tool]);
+  const set = (k: keyof AgentSettings) => (v: string) => s.go(() => setHost({ agents: { [a]: { [k]: v || null } } }));
+  // Secret and env entry in one action; the env draft below starts over (it was built on the old env).
+  const key = (envVar: string, name: string) => (value: string | null | undefined, use: boolean) =>
+    sign.go(async () => {
+      if (value) await client.call(host, "secret.set", { name, value });
+      else if (value === null) await client.call(host, "secret.delete", { name });
+      await setHost({ agents: { [a]: { env: { [envVar]: use ? ref(name) : null } } } });
+      setDraft(null);
+      setWant(null);
+      reloadSecrets();
+    });
+  const toCli = () => (setWant("cli"), api && key(API_KEY[a]!.env, API_KEY[a]!.secret)(undefined, false));
+  const list = peek(host, a);
+  const slot = slotsFor(a)[0];
+  const def = list?.models.find((m) => m.isDefault);
+  const name = (id: string) => list?.models.find((m) => m.id === id)?.name ?? id;
+  const envRows = draft ?? rowsOf(cur.env);
+  const envPatch = patch(cur.env, objOf(envRows));
+  const cmd = LOGIN[a](host !== "local").join(" ");
+  const dot = auth?.auth === "ok" ? "ok" : auth?.auth === "missing" || !tool ? "err" : "";
+  const status = !tool ? t("agents.notInstalled", { agent: a }) : t(`agents.status.${auth?.auth ?? "unknown"}` as MsgKey);
+  return (
+    <>
+      <Sec id="signin" title={t("agents.signin")} head={<><span className="grow" /><Mark s={sign} /></>}>
+        {a !== "opencode" && (
+          <div className="auth-cards" role="radiogroup" aria-label={t("agents.signin")}>
+            <button type="button" role="radio" aria-checked={mode === "cli"} className={`auth-card${mode === "cli" ? " on" : ""}`} onClick={toCli} disabled={sign.busy}>
+              <Icon name="terminal" size={18} /><b>{t("agents.cli")}</b>{mode === "cli" && <span className="tick"><Icon name="check" /></span>}
+            </button>
+            <button type="button" role="radio" aria-checked={mode === "api"} className={`auth-card${mode === "api" ? " on" : ""}`} disabled={!API_KEY[a] || sign.busy}
+              title={API_KEY[a] ? undefined : t("agents.apiCodex")} onClick={() => setWant("api")}>
+              <Icon name="key" size={18} /><b>{t("agents.api")}</b>{mode === "api" && <span className="tick"><Icon name="check" /></span>}
+            </button>
+          </div>
+        )}
+        {a === "codex" && <small className="dim">{t("agents.apiCodex")}</small>}
+        {mode === "api" && API_KEY[a] ? (
+          <KeyField name={API_KEY[a]!.secret} envVar={API_KEY[a]!.env} secrets={secrets} used={api} save={key(API_KEY[a]!.env, API_KEY[a]!.secret)} />
+        ) : (
+          <>
+            <div className="status-line">
+              <span className={`dot ${dot}`} /><span>{status}</span>
+              <span className="dim small grow">{auth?.auth !== "ok" && tool ? auth?.detail : ""}</span>
+              <button className="ghost" onClick={recheck}><Icon name="refresh" size={12} /> {t("agents.refresh")}</button>
+            </div>
+            {auth?.info && auth.info.length > 0 && (
+              <table className="table details">
+                <tbody>{auth.info.map(([k, v]) => <tr key={k}><th scope="row">{t(`agents.info.${k}` as MsgKey)}</th><td className={k === "version" ? "mono" : ""}>{v}</td></tr>)}</tbody>
+              </table>
+            )}
+            {a === "opencode" && (
+              <div className="field-block">
+                <b>{t("agents.providerKeys")}</b>
+                <small className="dim">{t("agents.providerKeysNote")}</small>
+                {PROVIDER_KEYS.map((v) => (
+                  <KeyField key={v} name={`OPENCODE_${v}`} envVar={v} secrets={secrets} used={cur.env?.[v] === ref(`OPENCODE_${v}`)} save={key(v, `OPENCODE_${v}`)} />
+                ))}
+              </div>
+            )}
+            <div className="row-actions">
+              <button disabled={!h.connected || !tool} title={t("settings.hosts.loginTip", { host, command: cmd })} onClick={login}><Icon name="play" size={10} /> {t("agents.run", { command: cmd })}</button>
+              {a === "opencode" && <span className="dim small">{t("agents.opencodeLogin")}</span>}
+            </div>
+            {auth?.warning && <div className="banner warn">{auth.warning}</div>}
+          </>
+        )}
+        <Err e={sign.err} />
+      </Sec>
+      <Usage client={client} host={host} a={a} connected={h.connected && !!tool} api={api} />
+      <Sec id="defaults" title={t("agents.defaults")} head={<><span className="grow" /><Mark s={s} /></>}>
+        <div className="field">
+          <span>{t("agents.defaultModel")}</span>
+          <span className="chips">
+            {slot ? <span>{name(slot.model)}{slot.effort ? ` · ${slot.effort}` : ""}{slot.fast ? ` · ${t("models.fast")}` : ""} <span className="dim">{t("agents.fromLoadout")}</span></span>
+              : <span>{def ? def.name : t("settings.agents.agentDefault")} <span className="dim">{t("agents.agentOwn")}</span></span>}
+            <button className="link" onClick={editModels}>{t("agents.editLoadout")}</button>
+          </span>
+          {(cur.model || cur.effort) && (
+            <small className="dim">{t("agents.hostOverride", { model: cur.model ? name(cur.model) : t("common.default"), effort: cur.effort ?? "—" })}{" "}
+              <button className="link" onClick={() => s.go(() => setHost({ agents: { [a]: { model: null, effort: null } } }))}>{t("agents.clear")}</button></small>
+          )}
+        </div>
+        <div className="field">
+          <span>{t("settings.agents.defaultPermission")}</span>
+          <Seg name={`${a}-permission`} value={cur.defaultPermission ?? ""} onChange={set("defaultPermission")}
+            options={[{ value: "", label: t("settings.agents.defaultBypass") }, { value: "bypass", label: "bypass" }, { value: "ask", label: "ask" }]} />
+        </div>
+        <div className="exe">
+          <AutoField label={t("agents.executable")} value={cur.binary ?? ""} save={(v) => s.go(() => setHost({ agents: { [a]: { binary: v || null } } }))}
+            placeholder={tool?.path ?? t("settings.agents.binaryPlaceholder")} className="mono" name={`${a}-binary`} />
+          <button disabled={!cur.binary} onClick={() => set("binary")("")}>{t("agents.useSystem")}</button>
+        </div>
+        <Err e={s.err} />
+      </Sec>
+      <details className="card adv" open={!!draft}>
+        <summary><b>{t("agents.envFor", { agent: a })}</b><span className="dim small">{t("agents.envNote")}</span><Mark s={envSave} /></summary>
+        <KV rows={envRows} set={setDraft} err={envSave.err} at={`host.agents.${a}.env`} />
+        <Dirty on={!empty(envPatch)} s={envSave} discard={() => setDraft(null)}
+          save={() => envSave.go(() => setHost({ agents: { [a]: { env: envPatch } } })).then((ok) => ok && (setDraft(null), reloadSettings()))} />
+      </details>
+    </>
+  );
+}
+
+export function AgentsPage({ client, h, agent, setAgent, login, openFile, fileItems, editModels }: {
+  client: Client; h: HostState; agent: AgentKind; setAgent: (a: AgentKind) => void; login: (a: AgentKind) => void;
+  openFile: (path: string) => void; fileItems: (path: string) => MenuItems; editModels: () => void;
+}) {
+  const host = h.name;
+  const [v, err, reload] = useLoad(() => remember(`${host}/settings`, client.call(host, "settings.get", {})), [host, h.connected], [host]);
+  const [st, stErr, recheck] = useLoad(() => remember(`${host}/status`, client.call(host, "host.status", {})), [host, h.connected], [host]);
+  const setHost = (p: unknown) => client.call(host, "settings.setHost", { patch: p }).then(reload);
+  const file = st?.agents[agent].configFile;
+  return (
+    <>
+      <div className="agent-tabs" role="tablist">
+        {AGENTS.map((a) => (
+          <button key={a} role="tab" aria-selected={a === agent} className={a === agent ? "on" : ""} onClick={() => setAgent(a)}>
+            <span className={`dot ${authDot(st, a)}`} />{a}
+          </button>
+        ))}
+        <span className="grow" />
+        {file && <span className="split">
+          <button onClick={() => openFile(file)}><Icon name="file" size={12} /> {t("agents.open", { file: file.split("/").pop()! })}</button>
+          <MenuButton title={t("bar.editorTip")} items={() => fileItems(file)}>▾</MenuButton>
+        </span>}
+      </div>
+      <Err e={err || stErr} />
+      {!v && !err ? <div className="dim">{t("common.loading")}</div> : (
+        <AgentTab key={`${host}/${agent}`} client={client} h={h} a={agent} hs={v?.host ?? {}} st={st} setHost={setHost} recheck={recheck} reloadSettings={reload}
+          login={() => login(agent)} editModels={editModels} />
+      )}
+    </>
+  );
+}

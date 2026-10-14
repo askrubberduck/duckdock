@@ -133,7 +133,8 @@ export function Seg<V extends string>({ value, options, onChange, name }: { valu
   );
 }
 
-export interface PickItem { id: string; label: string; group?: string; hint?: string; kbd?: string; badge?: string; glyph?: ReactNode; cls?: string; keywords?: string }
+// disabled: shown greyed, never picked. extra: a control at the row's end (its clicks stay its own).
+export interface PickItem { id: string; label: string; group?: string; hint?: string; kbd?: string; badge?: string; glyph?: ReactNode; cls?: string; keywords?: string; disabled?: boolean; extra?: ReactNode }
 
 // Matched characters of s (the fuzzy() subsequence, first fit) in bold.
 function hl(s: string, q: string): ReactNode {
@@ -172,7 +173,7 @@ export function PickList<T extends PickItem>({ items, q, setQ, filter = q, onPic
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
             setIdx(Math.max(0, Math.min(shown.length - 1, i + (e.key === "ArrowUp" ? -1 : 1))));
-          } else if (e.key === "Enter" && !e.nativeEvent.isComposing && sel) {
+          } else if (e.key === "Enter" && !e.nativeEvent.isComposing && sel && !sel.disabled) {
             e.preventDefault();
             onPick(sel);
           }
@@ -181,11 +182,12 @@ export function PickList<T extends PickItem>({ items, q, setQ, filter = q, onPic
         {shown.map((x, n) => (
           <Fragment key={x.id}>
             {x.group && x.group !== shown[n - 1]?.group && <div className="pick-group">{x.group}</div>}
-            <div role="option" aria-selected={n === i} className={`row ${x.cls ?? ""}${n === i ? " sel" : ""}`} onMouseMove={() => n !== i && setIdx(n)} onClick={() => onPick(x)}>
+            <div role="option" aria-selected={n === i} aria-disabled={x.disabled} className={`row ${x.cls ?? ""}${x.disabled ? " off" : ""}${n === i ? " sel" : ""}`} onMouseMove={() => n !== i && setIdx(n)} onClick={() => !x.disabled && onPick(x)}>
               {x.glyph !== undefined && <span className="glyph">{x.glyph}</span>}
               <span className="name">{hl(x.label, f)}{x.hint && <span className="dim small"> {x.hint}</span>}</span>
               {x.badge && <span className="badge">{x.badge}</span>}
               {x.kbd && <kbd>{x.kbd}</kbd>}
+              {x.extra}
             </div>
           </Fragment>
         ))}

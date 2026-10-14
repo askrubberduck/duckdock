@@ -49,6 +49,7 @@ export interface Session {
   // The chat's own choice (session.create / session.configure); absent: the agent settings' default.
   model?: string;
   effort?: string;
+  fast?: boolean; // fast mode, where the model has one (ModelInfo.fast)
 }
 
 // One model an agent offers on this host. id is what model settings take (opencode: provider/model).
@@ -59,6 +60,7 @@ export interface ModelInfo {
   efforts: string[]; // empty: the model takes no effort
   defaultEffort?: string;
   isDefault?: boolean; // what the agent runs when no model is set
+  fast?: string; // the model has a fast mode (claude: "fast"; codex: the service tier that is it)
 }
 
 // A path on one host the user added. git: the path is a git repo root (worktrees allowed).
@@ -143,7 +145,7 @@ export interface AgentSettings {
   effort?: string; // claude: low|medium|high|xhigh|max; codex: model_reasoning_effort; opencode: variant
   defaultPermission?: PermissionMode; // when session.create omits permission
   env?: Record<string, string>;
-  favorites?: string[]; // model ids pinned first in pickers; unique
+  favorites?: string[]; // deprecated: seeds the app's loadout once (models.tsx seedLoadout); dropped next release
 }
 export interface HostSettings {
   agents?: Partial<Record<AgentKind, AgentSettings>>;
@@ -248,12 +250,12 @@ export interface Methods {
   // permission defaults to "ask" in an unsafe project, else the agent's defaultPermission setting, else "bypass". env/model/effort
   // are the last settings layer and stay with the chat. Fails naming any missing secret.
   "session.create": [
-    { workspace: string; agent: AgentKind; permission?: PermissionMode; prompt?: string; env?: Record<string, string>; model?: string; effort?: string },
+    { workspace: string; agent: AgentKind; permission?: PermissionMode; prompt?: string; env?: Record<string, string>; model?: string; effort?: string; fast?: boolean },
     Session,
   ];
-  // Changes the chat's model/effort layer (null: back to the settings default). Persisted; a running agent
-  // picks it up from its next turn.
-  "session.configure": [{ session: string; model?: string | null; effort?: string | null }, Session];
+  // Changes the chat's model/effort/fast layer (null: back to the settings default). Persisted; a running agent
+  // picks it up from its next turn. fast on a model the cached listing says has no fast mode is refused.
+  "session.configure": [{ session: string; model?: string | null; effort?: string | null; fast?: boolean | null }, Session];
   // Lands in the folder workspace of the session's cwd, adding project/workspace as needed.
   "session.import": [{ agent: AgentKind; agentSessionId: string; permission?: PermissionMode }, Session];
   "session.list": [{}, Session[]];
@@ -351,6 +353,7 @@ export interface AdapterStart {
   binary?: string;
   model?: string;
   effort?: string;
+  fast?: boolean;
   instructions?: string; // project prompt
 
   resume?: string; // agent session id
@@ -363,8 +366,8 @@ export interface Adapter {
   send(text: string): void;
   interrupt(): Promise<void>;
   approve(id: string, decision: ApprovalDecision): void;
-  // The resolved model/effort for the next turns (undefined: the agent's own default).
-  configure?(c: { model?: string; effort?: string }): Promise<void>;
+  // The resolved model/effort/fast for the next turns (undefined: the agent's own default; fast: off).
+  configure?(c: { model?: string; effort?: string; fast?: boolean }): Promise<void>;
   stop(): Promise<void>;
 }
 export type AdapterFactory = (opts: AdapterStart) => Promise<Adapter>;

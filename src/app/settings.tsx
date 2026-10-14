@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
-// Settings screen (⌘,): full screen, left navigation App / Hosts → host / Projects → host / project, each
-// a page of sections. Atomic values (segments, radios, one-line fields on blur/Enter) save at once with a
+// Settings screen (⌘,): full screen. On the left a host switcher, search, and pages in scope groups: APP
+// (all hosts: general, appearance, default models, editor), HOST (the switched host: agents, environment,
+// git, advanced) and that host's projects. Switching the host keeps the page. Atomic values (segments, radios, one-line fields on blur/Enter) save at once with a
 // small saved/failed mark; composite edits (env tables, scripts, local overrides) collect in a draft
 // with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from the loaded copy to the edited
 // one; hostd validates and its error shows inline. App prefs live in this browser only.
@@ -9,10 +10,11 @@ import { createPortal } from "react-dom";
 import { changed, getVersion, key, notify, state, subscribe } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type HostSettings, type Project, type ProjectSettings, type TrustMode } from "../protocol.ts";
-import { load, ModelPicker, peek } from "./models.tsx";
+import { AGENTS, type AgentKind, type HostSettings, type Project, type ProjectSettings, type TrustMode } from "../protocol.ts";
+import { AgentsPage, authDot } from "./agents.tsx";
+import { Loadout, loadStatus, type Slot } from "./models.tsx";
 import { Icon } from "./ui/icons.tsx";
-import { Chip, Seg } from "./ui/menu.tsx";
+import { MenuButton, Seg, type MenuItems } from "./ui/menu.tsx";
 import { Confirm, IconButton } from "./ui/ui.tsx";
 
 export interface Prefs {
@@ -27,6 +29,7 @@ export interface Prefs {
   showCost: boolean; // turn cost in chat and the Status panel (an API-equivalent estimate)
   recent: string[]; // "host/workspaceId", last picked first (palette)
   recentDirs: Record<string, string[]>; // host -> parents of the last added project paths (folder picker)
+  loadout?: Slot[]; // Default models, slot 1 first; absent until seeded once from the hosts' model settings
 }
 const PREFS_KEY = "duckdock.prefs"; // index.html reads its theme before the first paint
 const DEFAULTS: Prefs = {
@@ -86,10 +89,10 @@ export function prune(v: unknown): any {
   const o = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, prune(x)]).filter(([, x]) => x !== undefined));
   return Object.keys(o).length ? o : undefined;
 }
-const patch = (a: unknown, b: unknown) => diffPatch(prune(a) ?? {}, prune(b) ?? {});
-const empty = (p: unknown) => JSON.stringify(p) === "{}";
+export const patch = (a: unknown, b: unknown) => diffPatch(prune(a) ?? {}, prune(b) ?? {});
+export const empty = (p: unknown) => JSON.stringify(p) === "{}";
 
-const msg = (e: any) => String(e?.message ?? e);
+export const msg = (e: any) => String(e?.message ?? e);
 // Fetches on deps change; reload fetches again and resolves once the new value is in. The value is
 // null until it lands only when `reset` changes; otherwise the old value (and any form built on it)
 // stays meanwhile. err: the failure's message; the value is null then.
@@ -107,7 +110,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[], reset = deps):
 }
 
 // Runs a save or an action: "saving…", then "saved ✓" for a moment, or hostd's error inline.
-function useSave() {
+export function useSave() {
   const [st, setSt] = useState<"" | "busy" | "ok">("");
   const [err, setErr] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -123,7 +126,7 @@ function useSave() {
   return { st, err, busy: st === "busy", go, reset: () => (clearTimeout(timer.current), setSt(""), setErr("")) };
 }
 type Save = ReturnType<typeof useSave>;
-const Mark = ({ s }: { s: Save }) =>
+export const Mark = ({ s }: { s: Save }) =>
   s.st === "busy" ? <span className="mark dim">{t("settings.saving")}</span>
   : s.st === "ok" ? <span className="mark ok">{t("settings.saved")}</span>
   : s.err ? <span className="mark err">{t("settings.failed")}</span> : null;
@@ -139,7 +142,7 @@ const Field = ({ label, value, set, hint, area, ...rest }: { label: string; valu
 // One-line field saved on blur or Enter when its trimmed text differs from the saved value. A failed
 // save leaves the text unsaved (marked; blur, Enter or unmount try again); an edit still pending when
 // the screen closes or the page changes is saved on unmount, with a toast if that fails too.
-function AutoField({ label, value, save, hint, className = "", ...rest }: { label: string; value: string; save: (v: string) => Promise<boolean>; hint?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+export function AutoField({ label, value, save, hint, className = "", ...rest }: { label: string; value: string; save: (v: string) => Promise<boolean>; hint?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
   const [v, setV] = useState(value);
   const [bad, setBad] = useState(false);
   useEffect(() => setV(value), [value]);
@@ -159,11 +162,11 @@ function AutoField({ label, value, save, hint, className = "", ...rest }: { labe
   return <Field label={label} value={v} set={setV} hint={hint} className={`${className}${bad ? " bad" : ""}`} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} {...rest} />;
 }
 
-type Rows = [string, string][];
-const rowsOf = (o?: Record<string, string>): Rows => Object.entries(o ?? {});
-const objOf = (r: Rows) => Object.fromEntries(r.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v]));
+export type Rows = [string, string][];
+export const rowsOf = (o?: Record<string, string>): Rows => Object.entries(o ?? {});
+export const objOf = (r: Rows) => Object.fromEntries(r.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v]));
 // at: where hostd's errors put this table ("local.env"), so a row its error names is marked.
-function KV({ rows, set, err = "", at = "" }: { rows: Rows; set: (r: Rows) => void; err?: string; at?: string }) {
+export function KV({ rows, set, err = "", at = "" }: { rows: Rows; set: (r: Rows) => void; err?: string; at?: string }) {
   const edit = (i: number, j: 0 | 1, v: string) => set(rows.map((r, n) => (n === i ? (j ? [r[0], v] : [v, r[1]]) : r)));
   return (
     <div className="kv">
@@ -182,13 +185,18 @@ function KV({ rows, set, err = "", at = "" }: { rows: Rows; set: (r: Rows) => vo
 // Text with a "\0" where ${secret:NAME} goes, shown as code.
 const withRef = (s: string) => s.split("\0").flatMap((x, i) => (i ? [<code key={i}>${"{secret:NAME}"}</code>, x] : [x]));
 
-const Err = ({ e }: { e: string }) => (e ? <div className="banner err">{e}</div> : null);
+export const Err = ({ e }: { e: string }) => (e ? <div className="banner err">{e}</div> : null);
 
 // The open page's section to scroll to, and the dirty-draft hookup between a page and the screen.
 // foot: the screen's footer slot, below the scrolling body.
+// Last values a host answered with: a disconnected host's pages show them, read-only.
+const known = new Map<string, unknown>();
+export const remember = <T,>(k: string, p: Promise<T>): Promise<T> =>
+  p.then((v) => (known.set(k, v), v), (e) => (known.has(k) ? (known.get(k) as T) : Promise.reject(e)));
+
 const Ctx = createContext<{ target: string; jump: number; foot: HTMLElement | null; setDirty: (on: boolean) => void; leaving: boolean; stay: () => void; leave: () => void }>(null!);
 
-function Sec({ id, title, note, head, children, className = "" }: { id: string; title: string; note?: string; head?: ReactNode; children: ReactNode; className?: string }) {
+export function Sec({ id, title, note, head, children, className = "" }: { id: string; title: string; note?: string; head?: ReactNode; children: ReactNode; className?: string }) {
   const c = useContext(Ctx);
   const ref = useRef<HTMLElement>(null);
   useLayoutEffect(() => void (c.target === id && ref.current?.scrollIntoView({ block: "start" })), [c.target, c.jump]);
@@ -202,7 +210,7 @@ function Sec({ id, title, note, head, children, className = "" }: { id: string; 
 
 // Sticky footer while a page's draft differs from the saved settings; ⌘S saves it. When the user
 // leaves the page meanwhile, it asks to discard first.
-function Dirty({ on, save, discard, s }: { on: boolean; save: () => void; discard: () => void; s: Save }) {
+export function Dirty({ on, save, discard, s }: { on: boolean; save: () => void; discard: () => void; s: Save }) {
   const c = useContext(Ctx);
   const ref = useRef(save);
   ref.current = s.busy ? () => {} : save;
@@ -232,88 +240,8 @@ function Dirty({ on, save, discard, s }: { on: boolean; save: () => void; discar
   </>, c.foot);
 }
 
-function AgentCard({ a, cur, auth, host, connected, installed, login, setHost, env, setEnv, err, call }: {
-  a: AgentKind; cur: AgentSettings; auth?: AgentAuth; host: string; connected: boolean; installed: boolean;
-  login: () => void; setHost: (patch: unknown) => Promise<unknown>; env: Rows; setEnv: (r: Rows) => void; err: string; call: Client["call"];
-}) {
-  const s = useSave();
-  const set = (k: keyof AgentSettings) => (v: string) => s.go(() => setHost({ agents: { [a]: { [k]: v || null } } }));
-  useSyncExternalStore(subscribe, getVersion);
-  const [picking, setPicking] = useState(false);
-  const list = peek(host, a);
-  const listed = !!list && !list.error;
-  const favs = cur.favorites ?? [];
-  const def = list?.models.find((m) => m.isDefault);
-  const chosen = list?.models.find((m) => m.id === (cur.model ?? def?.id));
-  const name = (id: string) => list?.models.find((m) => m.id === id)?.name ?? id;
-  const loginCmd = LOGIN[a](host !== "local").join(" ");
-  // Quick toggles build on each other: while saves run, the ref holds the favorites they will leave.
-  const latest = useRef(favs);
-  if (!s.busy) latest.current = favs;
-  const star = (id: string) => {
-    const f = latest.current;
-    const next = (latest.current = f.includes(id) ? f.filter((x) => x !== id) : [...f, id]);
-    s.go(() => setHost({ agents: { [a]: { favorites: next } } }));
-  };
-  const pickModel = (id: string) => {
-    const m = list?.models.find((x) => x.id === id);
-    s.go(() => setHost({ agents: { [a]: { model: id, ...(cur.effort && m && !m.efforts.includes(cur.effort) && { effort: null }) } } }));
-  };
-  return (
-    <div className="agent-card">
-      <header>
-        <b>{a}</b>
-        {auth && <span className={`badge ${AUTH[auth.auth]}`}>{t(`auth.${auth.auth}`)}</span>}
-        <span className="dim grow">{auth?.detail}</span>
-        <Mark s={s} />
-        <button disabled={!connected || !installed} title={t("settings.hosts.loginTip", { host, command: LOGIN[a](host !== "local").join(" ") })} onClick={login}>{t("settings.hosts.login")}</button>
-      </header>
-      {auth?.warning && <div className="banner warn">{auth.warning}</div>}
-      <AutoField label={t("settings.agents.binary")} value={cur.binary ?? ""} save={set("binary")} placeholder={t("settings.agents.binaryPlaceholder")} className="mono" name={`${a}-binary`} />
-      <div className="field">
-        <span>{t("settings.agents.model")}</span>
-        <span className="chips">
-          <button type="button" className="chip" name={`${a}-model`} disabled={!connected} onClick={() => (load(call, host, a), setPicking(true))}>
-            {cur.model ? name(cur.model) : `${t("settings.agents.agentDefault")}${def ? ` · ${def.name}` : ""}`}<Icon name="chevronDown" size={12} />
-          </button>
-          {cur.model && <IconButton icon="x" label={t("models.reset")} onClick={() => set("model")("")} />}
-          <IconButton icon="refresh" label={t("models.refresh")} disabled={!connected || !installed || list === null} onClick={() => load(call, host, a, undefined, true)} />
-          {favs.length > 0 && <span className="dim small">★ {favs.map((id) => (listed && !list.models.some((m) => m.id === id) ? `${id} (${t("models.unavailable")})` : name(id))).join(", ")}</span>}
-        </span>
-        {!installed ? <small className="dim">{t("models.cliMissing", { agent: a })}</small>
-          : list === null ? <small className="dim">{t("common.loading")}</small>
-          : list?.error ? <div className="banner err">{list.error}</div>
-          : a === "opencode" && listed && list.models.length > 0 && list.models.every((m) => m.id.startsWith("opencode/")) ? <small className="warn">{t("models.freeOnly", { command: loginCmd })}</small>
-          : auth?.auth === "missing" ? <small className="warn">{t("models.loginHint", { command: loginCmd })}</small>
-          : null}
-      </div>
-      {chosen ? (chosen.efforts.length > 0 || cur.effort) && (
-        <div className="field">
-          <span>{t("settings.agents.effort")}</span>
-          <span className="chips">
-            <Chip name={`${a}-effort`} value={cur.effort ?? ""} onChange={set("effort")}
-              options={[{ value: "", label: `${t("settings.agents.agentDefault")}${chosen.defaultEffort ? ` · ${chosen.defaultEffort}` : ""}` },
-                ...[...new Set([...chosen.efforts, ...(cur.effort ? [cur.effort] : [])])].map((e) => ({ value: e, label: e }))]} />
-          </span>
-        </div>
-      ) : (
-        <AutoField label={t("settings.agents.effort")} value={cur.effort ?? ""} save={set("effort")} placeholder={t("settings.agents.agentDefault")} name={`${a}-effort`}
-          hint={t("settings.agents.effortHint", { levels: "low|medium|high|xhigh|max" })} />
-      )}
-      {picking && <ModelPicker list={list} favorites={favs} value={cur.model ?? ""} pick={pickModel} star={star} close={() => setPicking(false)} />}
-      <div className="field">
-        <span>{t("settings.agents.defaultPermission")}</span>
-        <Seg name={`${a}-permission`} value={cur.defaultPermission ?? ""} onChange={set("defaultPermission")}
-          options={[{ value: "", label: t("settings.agents.defaultBypass") }, { value: "bypass", label: "bypass" }, { value: "ask", label: "ask" }]} />
-      </div>
-      <Err e={s.err} />
-      <div className="field"><span>{t("settings.tab.env")}</span><KV rows={env} set={setEnv} err={err} at={`host.agents.${a}.env`} /></div>
-    </div>
-  );
-}
-
 function Secrets({ client, host }: { client: Client; host: string }) {
-  const [list, err, reload] = useLoad(() => client.call(host, "secret.list", {}), [host]);
+  const [list, err, reload] = useLoad(() => remember(`${host}/secrets`, client.call(host, "secret.list", {})), [host]);
   const [name, setName] = useState("");
   const [value, setValue] = useState("");
   const [repl, setRepl] = useState<{ name: string; value: string } | null>(null);
@@ -350,63 +278,7 @@ function Secrets({ client, host }: { client: Client; host: string }) {
   );
 }
 
-function HostPage({ client, h, login, remove }: { client: Client; h: HostState; login: (host: string, a: AgentKind) => void; remove: () => void }) {
-  const host = h.name;
-  const [v, err, reload] = useLoad(() => client.call(host, "settings.get", {}), [host, h.connected], [host]);
-  const [st, stErr, recheck] = useLoad(() => client.call(host, "host.status", {}), [host, h.connected], [host]);
-  const [draft, setDraft] = useState<Record<"env" | AgentKind, Rows> | null>(null);
-  const save = useSave();
-  if ((!v && !err) || (!st && !stErr)) return <div className="dim">{t("common.loading")}</div>;
-  const hs: HostSettings = v?.host ?? {};
-  const d = draft ?? { env: rowsOf(hs.env), ...(Object.fromEntries(AGENTS.map((a) => [a, rowsOf(hs.agents?.[a]?.env)])) as Record<AgentKind, Rows>) };
-  const edit = (k: keyof typeof d) => (r: Rows) => setDraft({ ...d, [k]: r });
-  const env = patch(hs.env, objOf(d.env));
-  const agents = Object.fromEntries(AGENTS.map((a) => [a, { env: patch(hs.agents?.[a]?.env, objOf(d[a])) }]).filter(([, x]: any) => !empty(x.env)));
-  const next = { ...(!empty(env) && { env }), ...(!empty(agents) && { agents }) };
-  const setHost = (p: unknown) => client.call(host, "settings.setHost", { patch: p }).then(reload);
-  return (
-    <>
-      <Sec id="status" title={t("settings.sec.status")} head={<>{!h.connected && <span className="dim">{t("common.disconnected")}</span>}<span className="grow" /><IconButton icon="refresh" label={t("settings.hosts.recheck")} onClick={recheck} /></>}>
-        <Err e={stErr} />
-        {st && (
-          <table className="table tools">
-            <tbody>
-              {Object.entries(st.tools).map(([tool, s]) => (
-                <tr key={tool}>
-                  <td>{tool}</td>
-                  <td className="mono">{s ? s.version ?? "?" : <span className="err">{t("settings.hosts.missing")}</span>}</td>
-                  <td className="mono dim">{s?.path}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Sec>
-      <Sec id="agents" title={t("settings.tab.agents")}>
-        <Err e={err} />
-        {v && AGENTS.map((a) => (
-          <AgentCard key={a} a={a} cur={hs.agents?.[a] ?? {}} auth={st?.agents[a]} host={host} connected={h.connected} installed={!!st?.tools[a]}
-            login={() => login(host, a)} setHost={setHost} env={d[a]} setEnv={edit(a)} err={save.err} call={(...x) => client.call(...x)} />
-        ))}
-      </Sec>
-      <Secrets client={client} host={host} />
-      <Sec id="env" title={t("settings.tab.env")} head={<><span className="grow" /><Mark s={save} /></>}>
-        <p className="dim">{withRef(t("settings.env.intro", { host, ref: "\0" }))}</p>
-        <Err e={err} />
-        {v && <KV rows={d.env} set={edit("env")} err={save.err} at="host.env" />}
-      </Sec>
-      {host !== "local" && (
-        <Sec id="danger" title={t("settings.danger")} className="danger-zone">
-          <div className="danger-row"><span className="grow">{t("settings.removeHostNote")}</span><Confirm danger label={t("settings.hosts.remove")} act={remove} /></div>
-        </Sec>
-      )}
-      <Dirty on={!empty(next)} s={save} discard={() => setDraft(null)} save={() => save.go(() => setHost(next)).then((ok) => ok && setDraft((x) => (x === draft ? null : x)))} />
-    </>
-  );
-}
-
 const MODES: TrustMode[] = ["ask", "trusted", "unsafe"];
-const AUTH = { ok: "ok", missing: "err", unknown: "warn" } as const;
 const TRUST = { none: "", trusted: "ok", changed: "err", untrusted: "warn" } as const;
 
 function LocalForm({ cur, save, discard, s: sv }: { cur: ProjectSettings; save: (patch: unknown) => void; discard: () => void; s: Save }) {
@@ -537,39 +409,15 @@ function ProjectPage({ client, host, p, workspaces, removed }: { client: Client;
   );
 }
 
-function AppPage() {
+
+// APP pages (this browser's prefs, every host).
+function GeneralPage() {
   const p = prefs();
-  const n = (k: "fontSize" | "scrollback") => (e: React.ChangeEvent<HTMLInputElement>) => e.target.valueAsNumber > 0 && setPrefs({ [k]: e.target.valueAsNumber });
   return (
     <>
-      <Sec id="appearance" title={t("settings.app.appearance")}>
-        <div className="field">
-          <span>{t("settings.app.theme")}</span>
-          <Seg name="theme" value={p.theme} onChange={(theme) => setPrefs({ theme })}
-            options={[{ value: "system", label: t("settings.app.themeSystem") }, { value: "light", label: t("settings.app.themeLight") }, { value: "dark", label: t("settings.app.themeDark") }]} />
-        </div>
-      </Sec>
-      <Sec id="chat" title={t("settings.app.chat")}>
-        <label className="check">
-          <input type="checkbox" name="showCost" checked={p.showCost} onChange={(e) => setPrefs({ showCost: e.target.checked })} /> {t("settings.app.showCost")}
-        </label>
-        <small className="dim">{t("settings.app.showCostHint")}</small>
-      </Sec>
-      <Sec id="terminal" title={t("settings.app.terminal")}>
-        <label className="field"><span>{t("settings.app.fontSize")}</span><input name="fontSize" type="number" min={8} max={32} value={p.fontSize} onChange={n("fontSize")} /></label>
-        <Field label={t("settings.app.fontFamily")} value={p.fontFamily} set={(fontFamily) => setPrefs({ fontFamily })} name="fontFamily" />
-        <label className="field"><span>{t("settings.app.scrollback")}</span><input name="scrollback" type="number" min={100} step={1000} value={p.scrollback} onChange={n("scrollback")} /></label>
-      </Sec>
-      <Sec id="editor" title={t("settings.app.editor")}>
-        <div className="field">
-          <span>{t("settings.app.openWith")}</span>
-          <Seg name="editor" value={p.editor} onChange={(editor) => setPrefs({ editor })}
-            options={[{ value: "code", label: "VS Code" }, { value: "zed", label: "Zed" }, { value: "custom", label: t("settings.app.customCommand") }]} />
-        </div>
-        {p.editor === "custom" && (
-          <Field label={t("common.command")} value={p.editorTemplate} set={(editorTemplate) => setPrefs({ editorTemplate })} name="editorTemplate" className="mono"
-            hint={t("settings.app.commandHint")} />
-        )}
+      <Sec id="language" title={t("settings.app.language")}>
+        <Seg name="lang" value={p.lang} onChange={(lang) => setPrefs({ lang })}
+          options={[{ value: "auto", label: t("settings.app.langAuto") }, { value: "en", label: "English" }, { value: "ru", label: "Русский" }]} />
       </Sec>
       <Sec id="notifications" title={t("settings.app.notifications")} note={t("settings.app.notificationsNote")}>
         {([["approval", t("settings.app.notifyApproval")], ["turn", t("settings.app.notifyTurn")], ["error", t("settings.app.notifyError")]] as const).map(([k, label]) => (
@@ -578,71 +426,176 @@ function AppPage() {
           </label>
         ))}
       </Sec>
-      <Sec id="language" title={t("settings.app.language")}>
-        <Seg name="lang" value={p.lang} onChange={(lang) => setPrefs({ lang })}
-          options={[{ value: "auto", label: t("settings.app.langAuto") }, { value: "en", label: "English" }, { value: "ru", label: "Русский" }]} />
+      <Sec id="chat" title={t("settings.app.chat")}>
+        <label className="check">
+          <input type="checkbox" name="showCost" checked={p.showCost} onChange={(e) => setPrefs({ showCost: e.target.checked })} /> {t("settings.app.showCost")}
+        </label>
+        <small className="dim">{t("settings.app.showCostHint")}</small>
       </Sec>
     </>
   );
 }
 
-// The deep-link vocabulary main.tsx uses: a tab names a page and its section.
-export type SettingsTab = "hosts" | "agents" | "secrets" | "env" | "project" | "app";
-type Page = { k: "app" } | { k: "host"; host: string } | { k: "project"; key: string };
-const SECS = {
-  app: ["appearance", "chat", "terminal", "editor", "notifications", "language"],
-  host: ["status", "agents", "secrets", "env"],
-  project: ["trust", "file", "local", "effective"],
-} as const;
-const secTitle = (s: string) => t(({
-  appearance: "settings.app.appearance", chat: "settings.app.chat", terminal: "settings.app.terminal", editor: "settings.app.editor", notifications: "settings.app.notifications", language: "settings.app.language",
-  status: "settings.sec.status", agents: "settings.tab.agents", secrets: "settings.tab.secrets", env: "settings.tab.env",
-  trust: "settings.sec.trust", file: "settings.project.file", local: "settings.project.local", effective: "settings.project.effective",
-} as const)[s as "terminal"]);
-// Search terms per section beyond its title: the labels of its fields, in the current language.
-const TERMS: Record<string, () => string[]> = {
-  appearance: () => [t("settings.app.theme"), t("settings.app.themeLight"), t("settings.app.themeDark"), "theme dark light"],
-  chat: () => [t("settings.app.showCost"), "cost price usd $"],
-  terminal: () => [t("settings.app.fontSize"), t("settings.app.fontFamily"), t("settings.app.scrollback"), "font"],
-  editor: () => [t("settings.app.openWith"), t("settings.app.customCommand"), "vs code zed"],
-  notifications: () => [t("settings.app.notifyApproval"), t("settings.app.notifyTurn"), t("settings.app.notifyError")],
-  language: () => ["English Русский language язык"],
-  status: () => ["git tmux version", t("settings.hosts.missing")],
-  agents: () => [AGENTS.join(" "), t("settings.hosts.login"), t("settings.agents.binary"), t("settings.agents.model"), t("settings.agents.effort"), t("settings.agents.defaultPermission"), t("settings.tab.env")],
-  secrets: () => ["secret token key password", t("settings.secrets.value")],
-  env: () => ["environment variables PATH"],
-  trust: () => MODES.map((m) => t(`trust.mode.${m}`)),
-  file: () => ["settings.toml conductor hash", t("settings.project.approve")],
-  local: () => [t("settings.tab.env"), "setup teardown", t("settings.project.runMode"), t("settings.project.runScripts"), t("settings.project.files"), t("settings.project.branchPrefix"), t("common.prompt")],
-  effective: () => [t("settings.project.effectiveNote")],
-};
+function AppearancePage() {
+  const p = prefs();
+  const n = (k: "fontSize" | "scrollback") => (e: React.ChangeEvent<HTMLInputElement>) => e.target.valueAsNumber > 0 && setPrefs({ [k]: e.target.valueAsNumber });
+  return (
+    <>
+      <Sec id="theme" title={t("settings.app.theme")}>
+        <Seg name="theme" value={p.theme} onChange={(theme) => setPrefs({ theme })}
+          options={[{ value: "system", label: t("settings.app.themeSystem") }, { value: "light", label: t("settings.app.themeLight") }, { value: "dark", label: t("settings.app.themeDark") }]} />
+      </Sec>
+      <Sec id="terminal" title={t("settings.app.terminal")}>
+        <label className="field"><span>{t("settings.app.fontSize")}</span><input name="fontSize" type="number" min={8} max={32} value={p.fontSize} onChange={n("fontSize")} /></label>
+        <Field label={t("settings.app.fontFamily")} value={p.fontFamily} set={(fontFamily) => setPrefs({ fontFamily })} name="fontFamily" />
+        <label className="field"><span>{t("settings.app.scrollback")}</span><input name="scrollback" type="number" min={100} step={1000} value={p.scrollback} onChange={n("scrollback")} /></label>
+      </Sec>
+    </>
+  );
+}
 
-export function Settings({ client, init, close, login, addHost }: {
+function EditorPage() {
+  const p = prefs();
+  return (
+    <Sec id="editor" title={t("settings.app.openWith")}>
+      <Seg name="editor" value={p.editor} onChange={(editor) => setPrefs({ editor })}
+        options={[{ value: "code", label: "VS Code" }, { value: "zed", label: "Zed" }, { value: "custom", label: t("settings.app.customCommand") }]} />
+      {p.editor === "custom" && (
+        <Field label={t("common.command")} value={p.editorTemplate} set={(editorTemplate) => setPrefs({ editorTemplate })} name="editorTemplate" className="mono"
+          hint={t("settings.app.commandHint")} />
+      )}
+    </Sec>
+  );
+}
+
+// HOST pages. A disconnected host shows its last known values; its form controls are disabled.
+function useHostSettings(client: Client, h: HostState) {
+  const [v, err, reload] = useLoad(() => remember(`${h.name}/settings`, client.call(h.name, "settings.get", {})), [h.name, h.connected], [h.name]);
+  const setHost = (p: unknown) => client.call(h.name, "settings.setHost", { patch: p }).then(reload);
+  return { hs: v?.host, err, setHost };
+}
+
+function EnvPage({ client, h }: { client: Client; h: HostState }) {
+  const host = h.name;
+  const { hs, err, setHost } = useHostSettings(client, h);
+  const [draft, setDraft] = useState<Rows | null>(null);
+  const save = useSave();
+  const rows = draft ?? rowsOf(hs?.env);
+  const p = patch(hs?.env, objOf(rows));
+  return (
+    <>
+      <Sec id="env" title={t("settings.env.title")} head={<><span className="grow" /><Mark s={save} /></>}>
+        <p className="dim">{withRef(t("settings.env.intro", { host, ref: "\0" }))}</p>
+        <Err e={err} />
+        {hs && <KV rows={rows} set={setDraft} err={save.err} at="host.env" />}
+        <small className="dim">{t("settings.env.agentsNote")}</small>
+      </Sec>
+      <Secrets client={client} host={host} />
+      <Dirty on={!empty(p)} s={save} discard={() => setDraft(null)} save={() => save.go(() => setHost({ env: p })).then((ok) => ok && setDraft(null))} />
+    </>
+  );
+}
+
+function GitPage({ client, h }: { client: Client; h: HostState }) {
+  const { hs, err, setHost } = useHostSettings(client, h);
+  const s = useSave();
+  return (
+    <Sec id="git" title={t("settings.git.title")} head={<><span className="grow" /><Mark s={s} /></>}>
+      <Err e={err || s.err} />
+      {hs && <AutoField label={t("settings.project.branchPrefix")} value={hs.branchPrefix ?? ""} placeholder="duckdock/" className="mono" name="branchPrefix"
+        hint={t("settings.git.hint")} save={(v) => s.go(() => setHost({ branchPrefix: v || null }))} />}
+    </Sec>
+  );
+}
+
+function AdvancedPage({ client, h, remove }: { client: Client; h: HostState; remove: () => void }) {
+  const host = h.name;
+  const { hs, err, setHost } = useHostSettings(client, h);
+  const [st, stErr, recheck] = useLoad(() => remember(`${host}/status`, client.call(host, "host.status", {})), [host, h.connected], [host]);
+  const s = useSave();
+  return (
+    <>
+      <Sec id="shell" title={t("settings.adv.shell")} head={<><span className="grow" /><Mark s={s} /></>}>
+        <Err e={err || s.err} />
+        {hs && <AutoField label={t("settings.adv.shellLabel")} value={hs.shell ?? ""} placeholder="$SHELL" className="mono" name="shell"
+          hint={t("settings.adv.shellHint")} save={(v) => s.go(() => setHost({ shell: v || null }))} />}
+      </Sec>
+      <Sec id="tools" title={t("settings.adv.tools")} head={<><span className="grow" /><IconButton icon="refresh" label={t("settings.hosts.recheck")} onClick={recheck} /></>}>
+        <Err e={stErr} />
+        {st && (
+          <table className="table tools">
+            <tbody>
+              {Object.entries(st.tools).map(([tool, x]) => (
+                <tr key={tool}>
+                  <td>{tool}</td>
+                  <td className="mono">{x ? x.version ?? "?" : <span className="err">{t("settings.hosts.missing")}</span>}</td>
+                  <td className="mono dim">{x?.path}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Sec>
+      {host !== "local" && (
+        <Sec id="danger" title={t("settings.danger")} className="danger-zone">
+          <div className="danger-row"><span className="grow">{t("settings.removeHostNote")}</span><Confirm danger label={t("settings.hosts.remove")} act={remove} /></div>
+        </Sec>
+      )}
+    </>
+  );
+}
+
+// The deep-link vocabulary main.tsx uses: a page, plus the agent tab and the project.
+export type SettingsTab = "general" | "appearance" | "models" | "editor" | "agents" | "env" | "git" | "advanced" | "project";
+const APP_PAGES = ["general", "appearance", "models", "editor"] as const;
+const HOST_PAGES = ["agents", "env", "git", "advanced"] as const;
+type PageK = (typeof APP_PAGES)[number] | (typeof HOST_PAGES)[number];
+const ICON = { general: "settings", appearance: "sparkles", models: "listChecks", editor: "pencil", agents: "terminal", env: "key", git: "file", advanced: "wrench" } as const;
+const pageTitle = (k: PageK) => t(`settings.page.${k}`);
+// Search terms per page beyond its title: its field labels, in the current language.
+const TERMS: Record<PageK, () => string[]> = {
+  general: () => [t("settings.app.language"), "English Русский language язык", t("settings.app.notifications"), t("settings.app.notifyApproval"), t("settings.app.notifyTurn"), t("settings.app.notifyError"), t("settings.app.showCost"), "cost price usd $"],
+  appearance: () => [t("settings.app.theme"), t("settings.app.themeLight"), t("settings.app.themeDark"), "theme dark light", t("settings.app.terminal"), t("settings.app.fontSize"), t("settings.app.fontFamily"), t("settings.app.scrollback"), "font"],
+  models: () => [t("loadout.title"), "model loadout favorites slot effort fast", t("models.effort"), t("models.fast")],
+  editor: () => [t("settings.app.openWith"), t("settings.app.customCommand"), "vs code zed"],
+  agents: () => [AGENTS.join(" "), t("agents.signin"), t("agents.cli"), t("agents.api"), "api key login usage limit plan balance credits", t("usage.title"), t("agents.executable"), t("settings.agents.defaultPermission"), t("agents.defaultModel"), "settings.json config.toml"],
+  env: () => ["environment variables PATH secret token key password", t("settings.tab.secrets"), t("settings.secrets.value")],
+  git: () => [t("settings.project.branchPrefix"), "branch prefix"],
+  advanced: () => [t("settings.adv.shell"), "shell git tmux version tools", t("settings.hosts.missing"), t("settings.hosts.remove")],
+};
+type Page = { k: PageK } | { k: "project"; id: string };
+
+export function Settings({ client, init, close, login, addHost, openFile, fileItems }: {
   client: Client;
-  init: { tab: SettingsTab; host?: string; project?: string }; // project: "host/projectId"
+  init: { tab: SettingsTab; host?: string; project?: string; agent?: AgentKind }; // project: "host/projectId"
   close: () => void;
   login: (host: string, agent: AgentKind) => void;
   addHost: () => void;
+  openFile: (host: string, path: string) => void; // an agent's settings file, in the user's editor
+  fileItems: (host: string, path: string) => MenuItems;
 }) {
-  const projects = state.hosts.flatMap((h) => h.projects.map((p) => ({ h, p, k: key(h.name, p.id) })));
-  const [page, setPage] = useState<Page>(() => {
-    if (init.tab === "app") return { k: "app" };
-    const pk = init.project ?? projects[0]?.k;
-    if (init.tab === "project" && pk) return { k: "project", key: pk };
-    return { k: "host", host: state.hosts.some((h) => h.name === init.host) ? init.host! : state.hosts[0]?.name ?? "local" };
+  useSyncExternalStore(subscribe, getVersion);
+  const pk = init.project;
+  const [host, setHost] = useState(() => {
+    const want = pk ? pk.slice(0, pk.indexOf("/")) : init.host;
+    return state.hosts.some((h) => h.name === want) ? want! : state.hosts[0]?.name ?? "local";
   });
-  const [sec, setSec] = useState<string>(init.tab === "hosts" ? "status" : init.tab === "project" || init.tab === "app" ? "" : init.tab);
-  const [jump, setJump] = useState(0);
+  const [page, setPage] = useState<Page>(() => (init.tab === "project" && pk ? { k: "project", id: pk.slice(pk.indexOf("/") + 1) } : { k: init.tab === "project" ? "general" : init.tab }));
+  const [agent, setAgent] = useState<AgentKind>(init.agent ?? "claude");
   const [q, setQ] = useState("");
   const [dirty, setDirty] = useState(false);
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const [foot, setFoot] = useState<HTMLDivElement | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const guard = (go: () => void) => (dirty ? setLeaving(() => go) : go());
-  const same = (a: Page, b: Page) => JSON.stringify(a) === JSON.stringify(b);
-  const go = (to: Page, s = "") => {
-    if (same(to, page)) return (setSec(s), setJump(jump + 1));
-    guard(() => (setPage(to), setSec(s), setLeaving(null)));
+  const go = (to: Page, toHost = host, a?: AgentKind) => {
+    if (JSON.stringify(to) === JSON.stringify(page) && toHost === host) return a && setAgent(a);
+    guard(() => {
+      setPage(to);
+      setHost(toHost);
+      if (a) setAgent(a);
+      setLeaving(null);
+    });
   };
   const leave = () => {
     const f = leaving;
@@ -669,48 +622,62 @@ export function Settings({ client, init, close, login, addHost }: {
     return () => removeEventListener("keydown", onKey);
   });
 
-  const hostName = page.k === "host" ? page.host : "";
-  const h = state.hosts.find((x) => x.name === hostName);
-  const cur = page.k === "project" ? projects.find((x) => x.k === page.key) : undefined;
-  const gone = (page.k === "host" && !h) || (page.k === "project" && !cur);
+  const h = state.hosts.find((x) => x.name === host);
+  const projects = h?.projects ?? [];
+  const proj = page.k === "project" ? projects.find((p) => p.id === page.id) : undefined;
+  const hostPage = page.k === "project" || (HOST_PAGES as readonly string[]).includes(page.k);
+  const gone = hostPage && (!h || (page.k === "project" && !proj));
   useEffect(() => void (gone && dirty && notify(`✕ ${t("settings.lost")}`)), [gone]); // its page unmounted with the draft
-  const title = page.k === "app" ? t("settings.tab.app") : page.k === "host" ? hostName : cur ? `${cur.h.name} / ${cur.p.name}` : "";
-  // Every section of every page, for search.
-  const all: { page: Page; sec: string; path: string }[] = [
-    ...SECS.app.map((s) => ({ page: { k: "app" } as Page, sec: s, path: `${t("settings.tab.app")} › ${secTitle(s)}` })),
-    ...state.hosts.flatMap((x) => SECS.host.map((s) => ({ page: { k: "host", host: x.name } as Page, sec: s, path: `${x.name} › ${secTitle(s)}` }))),
-    ...projects.flatMap((x) => SECS.project.map((s) => ({ page: { k: "project", key: x.k } as Page, sec: s, path: `${x.h.name} / ${x.p.name} › ${secTitle(s)}` }))),
+  // Every page of every host, for search; a pick switches the host.
+  const all: { page: Page; host: string; agent?: AgentKind; path: string; terms: string }[] = [
+    ...APP_PAGES.map((k) => ({ page: { k } as Page, host, path: `${t("settings.group.app")} › ${pageTitle(k)}`, terms: TERMS[k]().join(" ") })),
+    ...state.hosts.flatMap((x) => [
+      ...AGENTS.map((a) => ({ page: { k: "agents" } as Page, host: x.name, agent: a, path: `${x.name} › ${pageTitle("agents")} › ${a}`, terms: TERMS.agents().join(" ") })),
+      ...HOST_PAGES.slice(1).map((k) => ({ page: { k } as Page, host: x.name, path: `${x.name} › ${pageTitle(k)}`, terms: TERMS[k]().join(" ") })),
+      ...x.projects.map((p) => ({ page: { k: "project", id: p.id } as Page, host: x.name, path: `${x.name} › ${t("settings.nav.projects")} › ${p.name}`, terms: [t("settings.sec.trust"), t("settings.project.file"), t("settings.project.local"), "settings.toml conductor setup teardown"].join(" ") })),
+    ]),
   ];
   const ql = q.trim().toLowerCase();
-  const found = ql ? all.filter((x) => `${x.path} ${TERMS[x.sec]!().join(" ")}`.toLowerCase().includes(ql)) : [];
-  const leaf = (p: Page, s: string) => (
-    <button key={s} className={`leaf${same(p, page) && sec === s ? " on" : ""}`} onClick={() => go(p, s)}>{secTitle(s)}</button>
+  const found = ql ? all.filter((x) => `${x.path} ${x.terms}`.toLowerCase().includes(ql)) : [];
+  const pick = (x: (typeof all)[number]) => (go(x.page, x.host, x.agent), setQ(""));
+  const item = (k: PageK) => (
+    <button key={k} className={`nav-item${page.k === k ? " on" : ""}`} aria-current={page.k === k ? "page" : undefined} onClick={() => go({ k })}>
+      <Icon name={ICON[k]} size={14} />{pageTitle(k)}
+    </button>
   );
-  const node = (p: Page, label: ReactNode, k: string, secs: readonly string[]) => (
-    <div key={k} className="node">
-      <button className={`nav-item${same(p, page) ? " on" : ""}`} onClick={() => go(p)}>{label}</button>
-      {same(p, page) && secs.map((s) => leaf(p, s))}
-    </div>
-  );
+  const title = page.k === "project" ? (proj ? `${proj.name} · ${host}` : "") : hostPage ? `${pageTitle(page.k)} · ${host}` : pageTitle(page.k);
+  const hostItems = (): MenuItems => [
+    ...state.hosts.map((x) => ({ label: x.name, hint: x.connected ? undefined : t("common.disconnected"), checked: x.name === host, act: () => go(page.k === "project" ? { k: "general" } : page, x.name) })),
+    null,
+    { label: t("settings.addHost"), act: () => guard(addHost) },
+  ];
 
   return (
     <div className="settings settings-screen" role="dialog" aria-label={t("settings.title")}>
       <nav className="settings-nav">
+        <MenuButton className="host-switch" title={t("settings.switchHost")} items={hostItems}>
+          <span className={`dot${h?.connected ? " ok" : ""}`} /><span className="grow">{host}</span><Icon name="chevronDown" size={12} />
+        </MenuButton>
         <input ref={search} className="settings-search" type="search" placeholder={t("settings.search")} value={q} spellCheck={false}
           onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && found[0] && (go(found[0].page, found[0].sec), setQ(""))} />
+          onKeyDown={(e) => e.key === "Enter" && found[0] && pick(found[0])} />
         {ql ? (
           <div className="found">
-            {found.map((x) => <button key={x.path} className="nav-item" onClick={() => (go(x.page, x.sec), setQ(""))}>{x.path}</button>)}
+            {found.map((x) => <button key={`${x.host}${x.path}`} className="nav-item" onClick={() => pick(x)}>{x.path}</button>)}
             {!found.length && <div className="dim pad">{t("settings.searchEmpty")}</div>}
           </div>
         ) : (
           <>
-            {node({ k: "app" }, t("settings.tab.app"), "app", SECS.app)}
-            <div className="nav-group">{t("settings.tab.hosts")}<span className="grow" /><IconButton icon="plus" label={t("side.addHost")} onClick={() => guard(addHost)} /></div>
-            {state.hosts.map((x) => node({ k: "host", host: x.name }, <><span className={`dot${x.connected ? " ok" : ""}`} />{x.name}</>, `h${x.name}`, SECS.host))}
-            <div className="nav-group">{t("settings.nav.projects")}</div>
-            {projects.map((x) => node({ k: "project", key: x.k }, <><span className={`trust t-${x.p.trustColor}`} /><span className="dim">{x.h.name}&nbsp;/&nbsp;</span>{x.p.name}</>, `p${x.k}`, SECS.project))}
+            <div className="nav-group">{t("settings.group.app")}</div>
+            {APP_PAGES.map(item)}
+            <div className="nav-group">{t("settings.group.host", { host })}</div>
+            {HOST_PAGES.map(item)}
+            <div className="nav-group">{t("settings.group.projects", { host })}</div>
+            {projects.map((p) => (
+              <button key={p.id} className={`nav-item${page.k === "project" && page.id === p.id ? " on" : ""}`} onClick={() => go({ k: "project", id: p.id })}>
+                <span className={`trust t-${p.trustColor}`} title={trustTip(p.trustColor)} />{p.name}
+              </button>
+            ))}
             {!projects.length && <div className="dim pad">{t("settings.noProjects")}</div>}
           </>
         )}
@@ -720,15 +687,23 @@ export function Settings({ client, init, close, login, addHost }: {
           <h2>{title}</h2>
           <IconButton icon="x" label={t("settings.close")} onClick={() => guard(close)} />
         </div>
-        <Ctx.Provider value={{ target: sec, jump, foot, setDirty, leaving: !!leaving, stay: () => setLeaving(null), leave }}>
+        <Ctx.Provider value={{ target: "", jump: 0, foot, setDirty, leaving: !!leaving, stay: () => setLeaving(null), leave }}>
           <div className="settings-body">
-            {page.k === "app" && <AppPage />}
-            {page.k === "host" && (h
-              ? <HostPage key={h.name} client={client} h={h} login={(host, a) => guard(() => login(host, a))} remove={() => client.removeHost(h.name).then(() => setPage({ k: "app" }), (e) => notify(`✕ ${msg(e)}`))} />
-              : <div className="dim">{t("settings.gone")}</div>)}
-            {page.k === "project" && (cur
-              ? <ProjectPage key={cur.k} client={client} host={cur.h.name} p={cur.p} workspaces={cur.h.workspaces.filter((w) => w.projectId === cur.p.id).length} removed={() => setPage({ k: "app" })} />
-              : <div className="dim">{t("settings.gone")}</div>)}
+            {hostPage && h && !h.connected && <div className="banner warn">{t("settings.offline", { host })}</div>}
+            {page.k === "general" && <GeneralPage />}
+            {page.k === "appearance" && <AppearancePage />}
+            {page.k === "editor" && <EditorPage />}
+            {page.k === "models" && <Loadout call={(...x) => client.call(...x)} host={host} setup={(a) => go({ k: "agents" }, host, a)} />}
+            {hostPage && (gone ? <div className="dim">{t("settings.gone")}</div> : (
+              <fieldset className="host-page" disabled={!h!.connected} key={host}>
+                {page.k === "agents" && <AgentsPage client={client} h={h!} agent={agent} setAgent={setAgent} login={(a) => guard(() => login(host, a))}
+                  openFile={(path) => openFile(host, path)} fileItems={(path) => fileItems(host, path)} editModels={() => go({ k: "models" })} />}
+                {page.k === "env" && <EnvPage client={client} h={h!} />}
+                {page.k === "git" && <GitPage client={client} h={h!} />}
+                {page.k === "advanced" && <AdvancedPage client={client} h={h!} remove={() => client.removeHost(host).then(() => (setHost(state.hosts[0]?.name ?? "local"), setPage({ k: "general" })), (e) => notify(`✕ ${msg(e)}`))} />}
+                {page.k === "project" && proj && <ProjectPage client={client} host={host} p={proj} workspaces={h!.workspaces.filter((w) => w.projectId === proj.id).length} removed={() => setPage({ k: "general" })} />}
+              </fieldset>
+            ))}
           </div>
           <div className="settings-foot" ref={setFoot} />
         </Ctx.Provider>

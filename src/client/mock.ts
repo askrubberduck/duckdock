@@ -54,7 +54,7 @@ function stat(patch: string) {
 const E = ["low", "medium", "high", "xhigh", "max"];
 const MODELS: Record<AgentKind, ModelInfo[]> = {
   claude: [
-    { id: "opus", name: "Opus 5.5", efforts: E, isDefault: true },
+    { id: "opus", name: "Opus 5.5", efforts: E, isDefault: true, fast: "fast" },
     { id: "fable", name: "Fable 5.1", efforts: E },
     { id: "sonnet", name: "Sonnet 5.5", efforts: E },
     { id: "haiku", name: "Haiku 5.5", efforts: E },
@@ -62,7 +62,7 @@ const MODELS: Record<AgentKind, ModelInfo[]> = {
     { id: "claude-haiku-4-5-20251001", name: "Haiku 4.5", efforts: [] },
   ],
   codex: [
-    { id: "gpt-6.1-sol", name: "GPT-6.1-Sol", efforts: [...E, "ultra"], defaultEffort: "medium", isDefault: true },
+    { id: "gpt-6.1-sol", name: "GPT-6.1-Sol", efforts: [...E, "ultra"], defaultEffort: "medium", isDefault: true, fast: "priority" },
     { id: "gpt-6-astra", name: "GPT-6-Astra", efforts: [...E, "ultra"], defaultEffort: "low" },
     { id: "gpt-6-luna", name: "GPT-6-Luna", efforts: E, defaultEffort: "medium" },
     { id: "gpt-5.6-terra", name: "GPT-5.6-Terra", efforts: [...E, "ultra"], defaultEffort: "medium" },
@@ -287,7 +287,8 @@ export function createMockClient(): Client {
   legacy.trustMode = "unsafe";
   [demo, app, notes, legacy].forEach(recolor);
 
-  const hostSettings = new Map<string, HostSettings>();
+  // local: a model and favorites as before the loadout, so the app seeds its loadout from them once.
+  const hostSettings = new Map<string, HostSettings>([["local", { agents: { claude: { model: "opus", favorites: ["sonnet"] }, codex: { favorites: ["gpt-6.1-sol"] } } }]]);
   const localSettings = new Map<string, ProjectSettings>(); // "host/project"
   const secrets = new Map<string, Map<string, number>>(); // host -> name -> updatedAt; values are dropped
   const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!;
@@ -405,6 +406,7 @@ export function createMockClient(): Client {
       s.agentSessionId = null;
       if (p.model) s.model = p.model;
       if (p.effort) s.effort = p.effort;
+      if (p.fast) s.fast = true;
       // hostd's default: ask in an unsafe project, else the agent's defaultPermission, else bypass
       s.permission = p.permission ?? (proj(host, w.projectId).trustMode === "unsafe" ? "ask" : hostSettings.get(host)?.agents?.[p.agent]?.defaultPermission ?? "bypass");
       H(host).sessions.push(s);
@@ -427,6 +429,8 @@ export function createMockClient(): Client {
         if (p[k] === null) delete s[k];
         else if (p[k] !== undefined) s[k] = p[k];
       }
+      if (p.fast) s.fast = true;
+      else if (p.fast !== undefined) delete s.fast;
       emit({ type: "hosts" });
       return s;
     },
