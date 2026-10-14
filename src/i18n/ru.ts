@@ -220,6 +220,11 @@ export const ru: Record<keyof typeof en, string> = {
   "settings.project.branchPrefix": "префикс ветки",
   "settings.project.promptPlaceholder": "добавляется к системному промпту агента",
 
+  "settings.app.appearance": "внешний вид",
+  "settings.app.theme": "тема",
+  "settings.app.themeSystem": "как в системе",
+  "settings.app.themeLight": "светлая",
+  "settings.app.themeDark": "тёмная",
   "settings.app.terminal": "терминал",
   "settings.app.fontSize": "размер шрифта",
   "settings.app.fontFamily": "шрифт",

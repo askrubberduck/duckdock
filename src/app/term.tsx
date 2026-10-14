@@ -11,6 +11,13 @@ import { prefs } from "./settings.tsx";
 // ponytail: no backpressure; a flood past 16 MB in xterm's queue just logs. Add pty.pause in wire.ts if it bites.
 const CEILING = 16 << 20;
 
+// xterm wants color values: the tokens are plain hex per scheme, so read the current ones.
+function theme() {
+  const v = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  return { background: v("--bg"), foreground: v("--fg"), cursor: v("--fg"), cursorAccent: v("--bg"), selectionBackground: `${v("--accent")}55` };
+}
+const DARK = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
+
 export function Term({ client, host, argv, active, onExit }: {
   client: ReturnType<typeof createWsClient>;
   host: string;
@@ -22,10 +29,10 @@ export function Term({ client, host, argv, active, onExit }: {
   const ref = useRef<{ term: Terminal; fit: FitAddon } | null>(null);
   const exit = useRef(onExit);
   exit.current = onExit;
-  const { fontSize, fontFamily, scrollback } = prefs();
+  const { fontSize, fontFamily, scrollback, theme: scheme } = prefs();
 
   useEffect(() => {
-    const term = new Terminal({ fontFamily, fontSize, scrollback, cursorBlink: true, theme: { background: "#0f1115" } });
+    const term = new Terminal({ fontFamily, fontSize, scrollback, cursorBlink: true, theme: theme() });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(el.current!);
@@ -65,6 +72,13 @@ export function Term({ client, host, argv, active, onExit }: {
     Object.assign(ref.current.term.options, { fontSize, fontFamily, scrollback });
     if (active) ref.current.fit.fit();
   }, [fontSize, fontFamily, scrollback]);
+
+  useEffect(() => {
+    const on = () => ref.current && (ref.current.term.options.theme = theme());
+    on();
+    DARK?.addEventListener("change", on);
+    return () => DARK?.removeEventListener("change", on);
+  }, [scheme]);
 
   useEffect(() => {
     if (!active || !ref.current) return;

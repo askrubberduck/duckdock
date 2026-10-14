@@ -220,6 +220,11 @@ export const en = {
   "settings.project.branchPrefix": "branch prefix",
   "settings.project.promptPlaceholder": "appended to the agent's system prompt",
 
+  "settings.app.appearance": "appearance",
+  "settings.app.theme": "theme",
+  "settings.app.themeSystem": "system",
+  "settings.app.themeLight": "light",
+  "settings.app.themeDark": "dark",
   "settings.app.terminal": "terminal",
   "settings.app.fontSize": "font size",
   "settings.app.fontFamily": "font family",

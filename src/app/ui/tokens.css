@@ -1,0 +1,93 @@
+/* Design tokens: the only file with color literals. Light is the base; dark comes from the OS unless
+   <html data-theme="light|dark"> (the theme pref) forces one. Two dark blocks instead of light-dark():
+   the Linux build runs on WebKitGTK, which may predate light-dark(). Keep the two dark blocks identical. */
+:root {
+  color-scheme: light;
+  /* bg = chat/content, 1 = chrome (sidebar, panel, code), 2 = raised (cards, popovers, inputs), 3 = user bubble, active tab */
+  --bg: #ffffff;
+  --surface-1: #f6f7f9;
+  --surface-2: #ffffff;
+  --surface-3: #eceef2;
+  --border: #e3e6eb;
+  --border-strong: #cfd4dc;
+  --fg: #1d2129;
+  --fg-muted: #5d6573;
+  --fg-faint: #8a919e; /* decoration only: bullets, separators, disabled */
+  --accent: #3358d4;
+  --accent-fg: #ffffff;
+  --ok: #1a7f45;
+  --warn: #9a6400;
+  --err: #c4314b;
+  --agent-claude: #c2571a;
+  --agent-codex: #0f7f73;
+  --agent-opencode: #7a4fd0;
+
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --ok-soft: color-mix(in srgb, var(--ok) 12%, transparent);
+  --warn-soft: color-mix(in srgb, var(--warn) 12%, transparent);
+  --err-soft: color-mix(in srgb, var(--err) 12%, transparent);
+  --ring: color-mix(in srgb, var(--accent) 70%, transparent);
+  --hover: color-mix(in srgb, var(--fg) 6%, transparent);
+  --selected: color-mix(in srgb, var(--fg) 10%, transparent);
+  --overlay: rgb(0 0 0 / .45);
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  --text-2xs: 10.5px; --lh-2xs: 14px;
+  --text-xs: 11.5px; --lh-xs: 16px;
+  --text-sm: 13px; --lh-sm: 18px; /* UI default */
+  --text-md: 14px; --lh-md: 22px; /* chat prose, composer */
+  --text-lg: 16px; --lh-lg: 24px;
+  --text-xl: 18px; --lh-xl: 26px;
+  --text-code: 12.5px; --lh-code: 19px;
+
+  --sp-0-5: 2px; --sp-1: 4px; --sp-1-5: 6px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-6: 24px; --sp-8: 32px;
+  --r-sm: 4px; --r-md: 6px; --r-lg: 10px; --r-full: 999px;
+  --h-sm: 22px; --h-md: 28px; --h-lg: 32px;
+  --shadow-pop: 0 1px 2px rgb(0 0 0 / .12), 0 8px 24px rgb(0 0 0 / .18);
+  --shadow-dialog: 0 2px 4px rgb(0 0 0 / .15), 0 24px 64px rgb(0 0 0 / .35);
+  --dur: 120ms; --ease: cubic-bezier(.2, 0, 0, 1);
+  --chat-col: 780px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f1115;
+    --surface-1: #15181e;
+    --surface-2: #1b1f27;
+    --surface-3: #242a35;
+    --border: #262b35;
+    --border-strong: #353c49;
+    --fg: #e3e6ed;
+    --fg-muted: #9aa1b2;
+    --fg-faint: #6b7282;
+    --accent: #7aa2ff;
+    --accent-fg: #0f1115;
+    --ok: #5fd38d;
+    --warn: #f2c35b;
+    --err: #f47c8a;
+    --agent-claude: #f5a97f;
+    --agent-codex: #7fdccb;
+    --agent-opencode: #c3a6ff;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1115;
+  --surface-1: #15181e;
+  --surface-2: #1b1f27;
+  --surface-3: #242a35;
+  --border: #262b35;
+  --border-strong: #353c49;
+  --fg: #e3e6ed;
+  --fg-muted: #9aa1b2;
+  --fg-faint: #6b7282;
+  --accent: #7aa2ff;
+  --accent-fg: #0f1115;
+  --ok: #5fd38d;
+  --warn: #f2c35b;
+  --err: #f47c8a;
+  --agent-claude: #f5a97f;
+  --agent-codex: #7fdccb;
+  --agent-opencode: #c3a6ff;
+}

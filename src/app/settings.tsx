@@ -20,13 +20,14 @@ export interface Prefs {
   editorTemplate: string; // custom: argv words, {dir} {file} {host} substituted by serve
   notify: { approval: boolean; turn: boolean; error: boolean };
   lang: "auto" | "en" | "ru"; // auto: the browser's language
+  theme: "system" | "light" | "dark"; // system: the OS scheme
   recent: string[]; // "host/workspaceId", last picked first (palette)
   recentDirs: Record<string, string[]>; // host -> parents of the last added project paths (folder picker)
 }
 const PREFS_KEY = "duckdock.prefs";
 const DEFAULTS: Prefs = {
   fontSize: 12, fontFamily: "Menlo, Monaco, monospace", scrollback: 5000, editor: "code", editorTemplate: "subl {file}",
-  notify: { approval: true, turn: true, error: true }, lang: "auto", recent: [], recentDirs: {},
+  notify: { approval: true, turn: true, error: true }, lang: "auto", theme: "system", recent: [], recentDirs: {},
 };
 let cached: Prefs | null = null;
 export function prefs(): Prefs {
@@ -35,23 +36,28 @@ export function prefs(): Prefs {
   try {
     saved = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}") ?? {};
   } catch {}
-  return applyLang(cached = { ...DEFAULTS, ...saved, notify: { ...DEFAULTS.notify, ...saved.notify } });
+  return apply(cached = { ...DEFAULTS, ...saved, notify: { ...DEFAULTS.notify, ...saved.notify } });
 }
 export function setPrefs(p: Partial<Prefs>) {
   cached = { ...prefs(), ...p };
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify(cached));
   } catch {}
-  applyLang(cached);
+  apply(cached);
   changed();
 }
-function applyLang(p: Prefs) {
+function apply(p: Prefs) {
   const l = p.lang === "auto" ? langOf(globalThis.navigator?.language) : p.lang;
   setLang(l);
-  if (typeof document !== "undefined") document.documentElement.lang = l;
+  if (typeof document !== "undefined") {
+    const el = document.documentElement;
+    el.lang = l;
+    if (p.theme === "system") delete el.dataset.theme;
+    else el.dataset.theme = p.theme;
+  }
   return p;
 }
-prefs(); // the language is set before the first render
+prefs(); // the language and theme are set before the first render
 
 export const trustTip = (c: Project["trustColor"]) => t(`trust.${c}`);
 
@@ -492,6 +498,13 @@ function AppPage() {
   const n = (k: "fontSize" | "scrollback") => (e: React.ChangeEvent<HTMLInputElement>) => e.target.valueAsNumber > 0 && setPrefs({ [k]: e.target.valueAsNumber });
   return (
     <>
+      <Sec id="appearance" title={t("settings.app.appearance")}>
+        <div className="field">
+          <span>{t("settings.app.theme")}</span>
+          <Seg name="theme" value={p.theme} onChange={(theme) => setPrefs({ theme })}
+            options={[{ value: "system", label: t("settings.app.themeSystem") }, { value: "light", label: t("settings.app.themeLight") }, { value: "dark", label: t("settings.app.themeDark") }]} />
+        </div>
+      </Sec>
       <Sec id="terminal" title={t("settings.app.terminal")}>
         <label className="field"><span>{t("settings.app.fontSize")}</span><input name="fontSize" type="number" min={8} max={32} value={p.fontSize} onChange={n("fontSize")} /></label>
         <Field label={t("settings.app.fontFamily")} value={p.fontFamily} set={(fontFamily) => setPrefs({ fontFamily })} name="fontFamily" />
@@ -527,17 +540,18 @@ function AppPage() {
 export type SettingsTab = "hosts" | "agents" | "secrets" | "env" | "project" | "app";
 type Page = { k: "app" } | { k: "host"; host: string } | { k: "project"; key: string };
 const SECS = {
-  app: ["terminal", "editor", "notifications", "language"],
+  app: ["appearance", "terminal", "editor", "notifications", "language"],
   host: ["status", "agents", "secrets", "env"],
   project: ["trust", "file", "local", "effective"],
 } as const;
 const secTitle = (s: string) => t(({
-  terminal: "settings.app.terminal", editor: "settings.app.editor", notifications: "settings.app.notifications", language: "settings.app.language",
+  appearance: "settings.app.appearance", terminal: "settings.app.terminal", editor: "settings.app.editor", notifications: "settings.app.notifications", language: "settings.app.language",
   status: "settings.sec.status", agents: "settings.tab.agents", secrets: "settings.tab.secrets", env: "settings.tab.env",
   trust: "settings.sec.trust", file: "settings.project.file", local: "settings.project.local", effective: "settings.project.effective",
 } as const)[s as "terminal"]);
 // Search terms per section beyond its title: the labels of its fields, in the current language.
 const TERMS: Record<string, () => string[]> = {
+  appearance: () => [t("settings.app.theme"), t("settings.app.themeLight"), t("settings.app.themeDark"), "theme dark light"],
   terminal: () => [t("settings.app.fontSize"), t("settings.app.fontFamily"), t("settings.app.scrollback"), "font"],
   editor: () => [t("settings.app.openWith"), t("settings.app.customCommand"), "vs code zed"],
   notifications: () => [t("settings.app.notifyApproval"), t("settings.app.notifyTurn"), t("settings.app.notifyError")],

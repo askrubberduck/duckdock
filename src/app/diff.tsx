@@ -8,6 +8,7 @@ import { notify, state, type Key } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { t } from "../i18n/index.ts";
 import type { DiffStat } from "../protocol.ts";
+import { prefs } from "./settings.tsx";
 
 // chat: the selected chat; its turns can be picked instead of the whole branch.
 export default function DiffView({ client, host, ws, chat, tick }: {
@@ -74,7 +75,7 @@ export default function DiffView({ client, host, ws, chat, tick }: {
       {f && (
         <div className="diff-body">
           {f.hunks.length
-            ? <FileDiff key={`${turn}-${f.name}`} fileDiff={f} options={{ theme: "pierre-dark", diffStyle: "unified" }} />
+            ? <FileDiff key={`${turn}-${f.name}`} fileDiff={f} options={{ theme: { dark: "pierre-dark", light: "pierre-light" }, themeType: prefs().theme, diffStyle: "unified" }} />
             : <div className="dim pad">{f.prevName ? t("diff.renamedFrom", { name: f.prevName }) : f.name}: {f.type === "rename-pure" ? t("diff.noContent") : t("diff.binary")}</div>}
         </div>
       )}
