@@ -66,10 +66,14 @@ export function prune(v: unknown): any {
 const patch = (a: unknown, b: unknown) => diffPatch(prune(a) ?? {}, prune(b) ?? {});
 
 const msg = (e: any) => String(e?.message ?? e);
-function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): [T | null, string, () => void] {
+// Fetches on deps change and on reload. The value is null until it lands only when `reset`
+// changes; otherwise the old value (and any form built on it) stays meanwhile.
+// err: the failure's message; the value is null then.
+export function useLoad<T>(fn: () => Promise<T>, deps: unknown[], reset = deps): [T | null, string, () => void] {
   const [v, setV] = useState<T | null>(null);
   const [err, setErr] = useState("");
   const [n, setN] = useState(0);
+  useEffect(() => setV(null), reset);
   useEffect(() => {
     let live = true;
     setErr("");
@@ -130,7 +134,7 @@ function KV({ rows, set }: { rows: Rows; set: (r: Rows) => void }) {
 const Err = ({ e }: { e: string }) => (e ? <div className="callout bad">{e}</div> : null);
 
 function HostCard({ client, host, connected, login }: { client: Client; host: string; connected: boolean; login: (host: string, a: AgentKind) => void }) {
-  const [st, err, reload] = useLoad(() => client.call(host, "host.status", {}), [host, connected]);
+  const [st, err, reload] = useLoad(() => client.call(host, "host.status", {}), [host, connected], [host]);
   return (
     <section className="card">
       <header>
@@ -325,7 +329,7 @@ function LocalForm({ cur, save, busy }: { cur: ProjectSettings; save: (patch: un
 }
 
 function ProjectPane({ client, host, p }: { client: Client; host: string; p: Project }) {
-  const [v, err, reload] = useLoad(() => client.call(host, "settings.get", { project: p.id }), [host, p.id, p.trustColor, p.trustMode]);
+  const [v, err, reload] = useLoad(() => client.call(host, "settings.get", { project: p.id }), [host, p.id, p.trustColor, p.trustMode], [host, p.id]);
   const act = useAct();
   const t = v?.trust;
   return (

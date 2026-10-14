@@ -3,11 +3,11 @@ import { existsSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import pkg from "../../package.json";
 import { adapters } from "../adapters/index.ts";
-import type { AdapterFactory, AgentAuth, AgentKind, HostInfo, HostSettings, HostStatus, Method, Params, Result, RpcRequest } from "../protocol.ts";
+import type { AdapterFactory, AgentAuth, AgentKind, HostInfo, HostSettings, HostStatus, Method, Params, Result, RpcRequest, SessionEvent } from "../protocol.ts";
 import { ensureHome, openDb } from "./db.ts";
 import { createScripts } from "./scripts.ts";
 import { createSessions } from "./sessions.ts";
-import { createSettings } from "./settings.ts";
+import { type Broadcast, createSettings } from "./settings.ts";
 
 interface Conn {
   dec: TextDecoder;
@@ -32,8 +32,8 @@ async function run(argv: string[], env?: Record<string, string | undefined>): Pr
 }
 const firstLine = (s: string) => s.split("\n")[0] ?? "";
 
-async function toolVersion(tool: string): Promise<string | null> {
-  const r = await run([tool, tool === "tmux" ? "-V" : "--version"]);
+async function toolVersion(tool: string, path = tool): Promise<string | null> {
+  const r = await run([path, tool === "tmux" ? "-V" : "--version"]);
   return r?.code === 0 ? firstLine(r.out) || null : null;
 }
 
@@ -70,9 +70,7 @@ async function codexAuth(path: string | null): Promise<AgentAuth> {
 async function hostStatus(s: HostSettings): Promise<HostStatus> {
   const tool = async (name: "git" | "tmux" | "claude" | "codex") => {
     const path = (name === "claude" || name === "codex" ? s.agents?.[name]?.binary : undefined) ?? Bun.which(name);
-    if (!path) return null;
-    const r = await run([path, name === "tmux" ? "-V" : "--version"]);
-    return { path, version: r?.code === 0 ? firstLine(r.out) || null : null };
+    return path ? { path, version: await toolVersion(name, path) } : null;
   };
   const [git, tmux, claude, codex] = await Promise.all([tool("git"), tool("tmux"), tool("claude"), tool("codex")]);
   const keySet = "ANTHROPIC_API_KEY" in { ...process.env, ...s.env, ...s.agents?.claude?.env };
@@ -81,7 +79,7 @@ async function hostStatus(s: HostSettings): Promise<HostStatus> {
 }
 
 async function hostInfo(): Promise<HostInfo> {
-  const [git, tmux, claude, codex] = await Promise.all(["git", "tmux", "claude", "codex"].map(toolVersion));
+  const [git, tmux, claude, codex] = await Promise.all(["git", "tmux", "claude", "codex"].map((t) => toolVersion(t)));
   return { version: pkg.version, platform: `${process.platform}-${process.arch}`, tools: { git: git ?? null, tmux: tmux ?? null, claude: claude ?? null, codex: codex ?? null } };
 }
 
@@ -122,24 +120,12 @@ export async function startServer(home: string, factory: (a: AgentKind) => Adapt
   };
 
   const db = openDb(home);
-  const broadcast = (method: string, params: unknown) => conns.forEach((s) => send(s, { method, params }));
-  const settings = createSettings(db, home, (project, trust) => broadcast("trust", { project, trust }), (p) => broadcast("project", p));
-  const workspaceNote = (w: unknown) => broadcast("workspace", w);
-  const scripts = createScripts(db, settings, {
-    workspace: workspaceNote,
-    // ponytail: output goes to every client; subscribe per workspace if it gets chatty.
-    script: (p) => broadcast("script", p),
-    scriptExit: (p) => broadcast("scriptExit", p),
-  });
-  const sessions = createSessions(db, home, factory, {
-    event: (e) => conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: "event", params: e })),
-    session: (x) => conns.forEach((s) => send(s, { method: "session", params: x })),
-    removed: (id) => conns.forEach((s) => send(s, { method: "removed", params: { session: id } })),
-    project: (p) => conns.forEach((s) => send(s, { method: "project", params: p })),
-    projectRemoved: (id) => conns.forEach((s) => send(s, { method: "projectRemoved", params: { project: id } })),
-    workspace: workspaceNote,
-    workspaceRemoved: (id) => conns.forEach((s) => send(s, { method: "workspaceRemoved", params: { workspace: id } })),
-  }, settings, scripts);
+  const broadcast: Broadcast = (method, params) => conns.forEach((s) => send(s, { method, params }));
+  const settings = createSettings(db, home, broadcast);
+  // ponytail: script output goes to every client; subscribe per workspace if it gets chatty.
+  const scripts = createScripts(db, settings, broadcast);
+  const event = (e: SessionEvent) => conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: "event", params: e }));
+  const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts);
 
   const handlers: { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> } = {
     "host.info": hostInfo,
@@ -165,7 +151,6 @@ export async function startServer(home: string, factory: (a: AgentKind) => Adapt
       s.data.subs.add(p.session); // same tick as the read: no gap, no duplicate
       return backlog;
     },
-    "session.diff": sessions.diff,
     "session.release": sessions.release,
     "session.reclaim": sessions.reclaim,
     "session.remove": sessions.remove,
@@ -178,7 +163,6 @@ export async function startServer(home: string, factory: (a: AgentKind) => Adapt
     "secret.set": settings.secretSet,
     "secret.delete": settings.secretDelete,
     "secret.list": settings.secretList,
-    "env.resolve": (p) => settings.envResolve(p.workspace),
     "script.run": scripts.run,
     "script.stop": scripts.stop,
     "script.list": scripts.list,

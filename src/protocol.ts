@@ -124,7 +124,7 @@ export interface HostSettings {
   agents?: Partial<Record<AgentKind, AgentSettings>>;
   env?: Record<string, string>;
   branchPrefix?: string; // default "duckdock/"
-  shell?: string; // terminal shell
+  shell?: string; // runs project scripts (`<shell> -lc <command>`); default $SHELL, else /bin/sh
 }
 export interface RunScript {
   command: string;
@@ -151,7 +151,6 @@ export interface Trust {
 }
 export interface SettingsView {
   host: HostSettings;
-  project?: ProjectSettings | null; // from the file; null when absent or invalid
   local?: ProjectSettings;
   effective: EffectiveSettings; // host + project (if trusted) + local; env values keep their ${secret:NAME} references
   source: SettingsSource;
@@ -190,7 +189,8 @@ export interface Methods {
   "workspace.list": [{ project?: string }, Workspace[]];
   // Removes its chats; worktree: also the worktree, checkpoints and the duckdock/<name> branch.
   "workspace.remove": [{ id: string }, {}];
-  // Whole workspace vs baseSha (incl. uncommitted + untracked), or one chat turn.
+  // Whole workspace vs baseSha (incl. uncommitted + untracked), or one chat turn. sessionId without
+  // turn: vs that chat's own base instead, if it has one (folder chats merged by a migration).
   "workspace.diff": [{ id: string; sessionId?: string; turn?: number }, { patch: string; stat: DiffStat[] }];
   "workspace.files": [{ id: string }, { files: string[]; truncated: boolean }];
   "workspace.read": [{ id: string; path: string }, FileContent];
@@ -209,7 +209,6 @@ export interface Methods {
   "session.approve": [{ session: string; id: string; decision: ApprovalDecision }, {}];
   // Returns events with seq > since, then the caller is subscribed to live ones.
   "session.events": [{ session: string; since: number }, SessionEvent[]];
-  "session.diff": [{ session: string; turn?: number }, { patch: string; stat: DiffStat[] }];
   // Hand the agent session to a native TUI and back.
   "session.release": [{ session: string }, { agentSessionId: string | null; dir: string }];
   "session.reclaim": [{ session: string }, {}];
@@ -228,9 +227,6 @@ export interface Methods {
   "secret.set": [{ name: string; value: string }, {}];
   "secret.delete": [{ name: string }, {}];
   "secret.list": [{}, { name: string; updatedAt: number }[]];
-  // For terminals, which the client spawns itself: env without any entry referencing a secret
-  // (named in withheld). Secrets reach agents only.
-  "env.resolve": [{ workspace: string }, { env: Record<string, string>; withheld: string[] }];
   // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or
   // unsafe project file runs nothing). Each runs as `<shell setting or $SHELL> -lc <command>` in its own
   // process group with env: hostd's + host/project/local env (secrets resolved, redacted from output) +
@@ -238,14 +234,14 @@ export interface Methods {
   // Trust covers the command text only: approving a command that runs repo files (`./setup.sh`,
   // `npm run dev`) trusts every branch's version of those files.
   // setup runs after workspace.create (worktrees only), teardown before workspace.remove (60s cap); both
-  // run unasked, so without secrets: env entries using one are left out, as in env.resolve.
+  // run unasked, so without secrets: env entries using one are left out.
   // Groups still running when hostd dies are killed on its next start; a process that leaves its group
   // (setsid, a daemon) escapes that and script.stop alike.
   // script.run: name defaults to the default (or only) run script; restarts it if running. runMode
   // "nonconcurrent" first stops the same-named script in the project's other workspaces.
   "script.run": [{ workspace: string; name?: string }, ScriptState];
   "script.stop": [{ workspace: string; name: string }, {}]; // SIGTERM to the group, SIGKILL after 5s
-  "script.list": [{ workspace: string }, { runMode: "concurrent" | "nonconcurrent"; setup: SetupState | null; run: ScriptState[] }];
+  "script.list": [{ workspace: string }, { run: ScriptState[] }];
   // The last 1 MB of output (stdout + stderr) of setup (default), teardown or a run script; kept in memory.
   "script.log": [{ workspace: string; name?: string }, { text: string; truncated: boolean }];
 }
@@ -263,7 +259,6 @@ export interface Notifications {
   projectRemoved: { project: string };
   workspace: Workspace; // created, or its setup state changed
   workspaceRemoved: { workspace: string };
-  trust: { project: string; trust: Trust }; // settings.trust / settings.untrust
   // Workspace setup state changes arrive as workspace notifications.
   script: { workspace: string; name: string; chunk: string }; // output, redacted, whole lines where possible, batched ~50ms
   scriptExit: { workspace: string; name: string; code: number | null };

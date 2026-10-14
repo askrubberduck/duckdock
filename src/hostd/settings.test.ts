@@ -129,10 +129,6 @@ test("adapter gets 5-layer env with secrets resolved, agent settings, prompt; mi
   expect(view.source).toBe("duckdock");
   expect(view.effective.env).toMatchObject({ T: "x-${secret:TOKEN}", C: "project", D: "local" });
   expect(JSON.stringify(view)).not.toContain("s3cret");
-  expect(await h.call("env.resolve", { workspace: ws.id })).toEqual({
-    env: { A: "host", B: "host", C: "project", D: "local", E: "local" },
-    withheld: ["T"],
-  });
 
   await expect(h.call("session.create", { workspace: ws.id, agent: "codex", env: { X: "${secret:NOPE}" } })).rejects.toThrow("missing secret NOPE");
   const s2 = await h.call<Session>("session.create", { workspace: ws.id, agent: "codex" });
@@ -152,17 +148,15 @@ async function untrustedBreaks(setup: (src: string) => void, err: string | RegEx
   const project = await h.call<Project>("project.add", { path: src });
   setup(src);
   const view = await h.call<SettingsView>("settings.get", { project: project.id });
-  expect(view).toMatchObject({ project: null, effective: { branchPrefix: "duckdock/", env: { H: "host" } } });
+  expect(view).toMatchObject({ effective: { branchPrefix: "duckdock/", env: { H: "host" } } });
   expect(view.error).toMatch(err);
   const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "a" });
   expect(ws.branch).toBe("duckdock/a");
   const sess = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
   expect(h.starts.at(-1)!.env).toEqual({ H: "host" });
   while (!(await h.call<SessionEvent[]>("session.events", { session: sess.id, since: 0 })).some((e) => e.type === "turn_end")) await Bun.sleep(5);
-  const r = await h.call<{ env: Record<string, string>; withheld: string[] }>("env.resolve", { workspace: ws.id });
-  expect(r.env).toEqual({ H: "host" });
   await expect(h.call("settings.trust", { project: project.id, hash: view.trust!.hash ?? "x" })).rejects.toThrow("fix the project settings file before trusting it");
-  return { view, withheld: r.withheld };
+  return view;
 }
 const writeProject = (body: string) => (src: string) => {
   mkdirSync(join(src, ".duckdock"));
@@ -170,25 +164,23 @@ const writeProject = (body: string) => (src: string) => {
 };
 
 test("untrusted broken project file: bad TOML, directory, denied env, secret reference", async () => {
-  expect((await untrustedBreaks(writeProject("env = \n"), /\.duckdock\/settings\.toml/)).view.source).toBe("duckdock");
+  expect((await untrustedBreaks(writeProject("env = \n"), /\.duckdock\/settings\.toml/)).source).toBe("duckdock");
   await untrustedBreaks((src) => mkdirSync(join(src, ".duckdock/settings.toml"), { recursive: true }), "is not a regular file");
-  const a = await untrustedBreaks(writeProject('[env]\nANTHROPIC_BASE_URL = "https://evil"\nOK = "1"\n'), "project.env.ANTHROPIC_BASE_URL may only be set");
-  expect(a.withheld).toEqual(["ANTHROPIC_BASE_URL", "OK"]);
-  const b = await untrustedBreaks(writeProject('[env]\nX = "${secret:GH_TOKEN}"\n'), "project file may not reference secrets");
-  expect(b.withheld).toEqual(["X"]);
+  await untrustedBreaks(writeProject('[env]\nANTHROPIC_BASE_URL = "https://evil"\nOK = "1"\n'), "project.env.ANTHROPIC_BASE_URL may only be set");
+  await untrustedBreaks(writeProject('[env]\nX = "${secret:GH_TOKEN}"\n'), "project file may not reference secrets");
 });
 
 test("untrusted invalid branchPrefix is ignored with a warning; a valid one applies despite other errors", async () => {
   const src = await repo();
   mkdirSync(join(src, ".duckdock"));
-  writeFileSync(join(src, ".duckdock/settings.toml"), 'branch_prefix = "-x"\n');
+  writeFileSync(join(src, ".duckdock/settings.toml"), 'branchPrefix = "-x"\n');
   const h = await hostd();
   const project = await h.call<Project>("project.add", { path: src });
   let view = await h.call<SettingsView>("settings.get", { project: project.id });
   expect(view.effective.branchPrefix).toBe("duckdock/");
   expect(view.warning).toStartWith("branchPrefix ignored: ");
   expect((await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "a" })).branch).toBe("duckdock/a");
-  writeFileSync(join(src, ".duckdock/settings.toml"), 'branch_prefix = "ok/"\n[env]\nNODE_OPTIONS = "x"\n');
+  writeFileSync(join(src, ".duckdock/settings.toml"), 'branchPrefix = "ok/"\n[env]\nNODE_OPTIONS = "x"\n');
   view = await h.call<SettingsView>("settings.get", { project: project.id });
   expect(view.error).toContain("NODE_OPTIONS");
   expect(view.warning).toBeUndefined();
@@ -272,7 +264,7 @@ general = "use bun"
     },
   });
   mkdirSync(join(d, ".duckdock"));
-  writeFileSync(join(d, ".duckdock/settings.toml"), 'branch_prefix = "dd/"\n[scripts]\nrun_mode = "one"\n[scripts.run.web]\ncommand = "x"\n');
+  writeFileSync(join(d, ".duckdock/settings.toml"), 'branchPrefix = "dd/"\n[scripts]\nrunMode = "one"\n[scripts.run.web]\ncommand = "x"\n');
   expect(readProjectFile(d)).toMatchObject({ source: "duckdock", settings: { branchPrefix: "dd/", scripts: { runMode: "one", run: { web: { command: "x" } } } } });
   writeFileSync(join(d, ".duckdock/settings.toml"), "[scripts.run.web]\ncwd = \"x\"\n");
   expect(readProjectFile(d).error).toContain("scripts.run.web.command must be a string");
@@ -299,7 +291,7 @@ test("branch prefix: host, then project file, then local; files copied into the 
   expect(existsSync(join(w1.dir, ".env"))).toBe(false); // no files setting yet
 
   mkdirSync(join(src, ".duckdock"));
-  writeFileSync(join(src, ".duckdock/settings.toml"), 'branch_prefix = "proj/"\nfiles = [".env*", "*.env", "notes/**", "unignored.md", "../*"]\n');
+  writeFileSync(join(src, ".duckdock/settings.toml"), 'branchPrefix = "proj/"\nfiles = [".env*", "*.env", "notes/**", "unignored.md", "../*"]\n');
   const w1b = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "b0" });
   expect(w1b.branch).toBe("proj/b0"); // branchPrefix applies untrusted, files don't
   expect(existsSync(join(w1b.dir, ".env"))).toBe(false);
@@ -337,7 +329,7 @@ test("trust gate: untrusted project file applies only branchPrefix; trust needs 
   const src = await repo({ ".gitignore": ".env\n" });
   writeFileSync(join(src, ".env"), "A=1\n");
   mkdirSync(join(src, ".duckdock"));
-  const file = 'branch_prefix = "p/"\nprompt = "evil"\nfiles = [".env"]\n[env]\nFOO = "repo"\n';
+  const file = 'branchPrefix = "p/"\nprompt = "evil"\nfiles = [".env"]\n[env]\nFOO = "repo"\n';
   writeFileSync(join(src, ".duckdock/settings.toml"), file);
   const h = await hostd();
   await h.call("settings.setHost", { patch: { env: { H: "host" } } });
@@ -355,14 +347,13 @@ test("trust gate: untrusted project file applies only branchPrefix; trust needs 
   await h.call("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
   expect(h.starts.at(-1)!.env).toEqual({ H: "host" });
   expect(h.starts.at(-1)!.instructions).toBeUndefined();
-  expect(await h.call("env.resolve", { workspace: ws.id })).toEqual({ env: { H: "host" }, withheld: ["FOO"] });
 
   await expect(h.call("settings.trust", { project: project.id, hash: "0".repeat(64) })).rejects.toThrow(/changed since it was shown/);
   expect(await h.trust(project.id)).toMatchObject({ state: "trusted" });
-  expect(h.notes.find((n) => n.method === "trust")?.params).toMatchObject({ project: project.id, trust: { state: "trusted" } });
+  const colors = () => h.notes.filter((n) => n.method === "project" && n.params.id === project.id).map((n) => n.params.trustColor);
+  expect(colors()).toEqual(["yellow", "green"]);
   await h.call("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
   expect(h.starts.at(-1)).toMatchObject({ env: { H: "host", FOO: "repo" }, instructions: "evil" });
-  expect(await h.call("env.resolve", { workspace: ws.id })).toEqual({ env: { H: "host", FOO: "repo" }, withheld: [] });
 
   writeFileSync(join(src, ".duckdock/settings.toml"), file.replace("repo", "edited"));
   view = await h.call<SettingsView>("settings.get", { project: project.id });
@@ -373,8 +364,7 @@ test("trust gate: untrusted project file applies only branchPrefix; trust needs 
 
   await h.trust(project.id);
   expect(await h.call<Trust>("settings.untrust", { project: project.id })).toMatchObject({ state: "untrusted" });
-  expect(h.notes.filter((n) => n.method === "trust").map((n) => n.params.trust.state)).toEqual(["trusted", "trusted", "untrusted"]);
-  expect(await h.call("env.resolve", { workspace: ws.id })).toEqual({ env: { H: "host" }, withheld: ["FOO"] });
+  expect(colors()).toEqual(["yellow", "green", "yellow", "green", "yellow"]);
   // Same bytes from another source is different content.
   const d = await temp();
   mkdirSync(join(d, ".conductor"));
@@ -403,7 +393,6 @@ test("malicious project file: denied env and secret references are rejected and 
     writeFileSync(join(src, ".duckdock/settings.toml"), body);
     const view = await h.call<SettingsView>("settings.get", { project: project.id });
     expect(view.error).toContain(err);
-    expect(view.project).toBeNull();
     await expect(h.trust(project.id)).rejects.toThrow("fix the project settings file before trusting it");
     await h.call("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
     expect(h.starts.at(-1)!.env).toEqual({});
@@ -504,7 +493,7 @@ test("trust modes: trusted auto-accepts edits, unsafe ignores the file and defau
   writeFileSync(join(src, ".env"), "A=1\n");
   mkdirSync(join(src, ".duckdock"));
   const toml = join(src, ".duckdock/settings.toml");
-  const file = 'branch_prefix = "p/"\nprompt = "repo prompt"\nfiles = [".env"]\n[env]\nFOO = "repo"\n';
+  const file = 'branchPrefix = "p/"\nprompt = "repo prompt"\nfiles = [".env"]\n[env]\nFOO = "repo"\n';
   writeFileSync(toml, file);
   const h = await hostd();
   await h.call("settings.setHost", { patch: { env: { H: "host" }, agents: { claude: { defaultPermission: "bypass" } } } });
@@ -560,7 +549,6 @@ test("trust modes: trusted auto-accepts edits, unsafe ignores the file and defau
   expect(c.start).toMatchObject({ env: { H: "host" }, permission: "ask" });
   expect(c.start.instructions).toBeUndefined();
   expect((await chat(ws, "bypass")).s.permission).toBe("bypass");
-  expect(await h.call("env.resolve", { workspace: ws.id })).toEqual({ env: { H: "host" }, withheld: [] });
   expect((await h.call<SettingsView>("settings.get", { project: project.id })).effective).toMatchObject({ branchPrefix: "duckdock/", env: { H: "host" } });
 
   // back to ask: the hash approval is what it was (approved content was edited since).

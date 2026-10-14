@@ -1,6 +1,6 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
 import type { AgentEvent, HostSettings, HostStatus, Method, Params, Project, ProjectSettings, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
-import { checkHost, checkProject, effective, merge } from "../hostd/settings.ts";
+import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
 type Step = [delayMs: number, e: AgentEvent];
@@ -195,14 +195,13 @@ export function createMockClient(): Client {
     return f ? Bun.hash(`${f.source}\0${f.text}`).toString(16) : null;
   };
   const trustOf = (p: Project): Trust => {
-    const f = files.get(p.id);
+    const source = files.get(p.id)?.source ?? null;
     const hash = hashOf(p.id);
-    if (f && p.trustMode === "trusted") return { state: "trusted", hash, source: f.source };
-    const a = approved.get(p.id);
-    return { state: !hash ? "none" : !a ? "untrusted" : a === hash ? "trusted" : "changed", hash, source: f?.source ?? null };
+    return { state: trustState(p.trustMode, source, hash, approved.get(p.id)), hash, source };
   };
   const recolor = (p: Project) => {
-    p.trustColor = p.trustMode === "unsafe" ? "red" : !files.has(p.id) ? "grey" : trustOf(p).state === "trusted" ? "green" : "yellow";
+    const t = trustOf(p);
+    p.trustColor = trustColor(p.trustMode, t.source, t.state);
     emit({ type: "hosts" });
     return p;
   };
@@ -371,11 +370,6 @@ export function createMockClient(): Client {
       find(host, p.session);
       return (log.get(p.session) ?? []).filter((e) => e.seq > p.since);
     },
-    "session.diff": (host, p) => {
-      find(host, p.session);
-      const patch = p.turn === undefined ? PATCH_BRANCH : PATCH_TURN;
-      return { patch, stat: stat(patch) };
-    },
     "session.release": (host, p) => {
       const { s } = find(host, p.session);
       push(host, p.session, { type: "status", status: "released" });
@@ -416,7 +410,7 @@ export function createMockClient(): Client {
       const local = localSettings.get(`${host}/${p.project}`) ?? {};
       const gated = x.trustMode !== "unsafe" && trust.state === "trusted" ? f?.settings : null;
       return {
-        host: h, project: f?.settings ?? null, local, effective: effective(h, gated, local), source: f?.source ?? null, trust,
+        host: h, local, effective: effective(h, gated, local), source: f?.source ?? null, trust,
         ...(f && { fileText: f.text }),
         ...(f?.error && { error: f.error }),
         ...(x.id === "p1" && trust.state !== "trusted" && { warning: "branchPrefix ignored: must be a valid git ref prefix" }),
@@ -446,16 +440,11 @@ export function createMockClient(): Client {
       return trustOf(recolor(x));
     },
     "secret.set": (host, p) => {
-      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(p.name)) throw new Error(`invalid secret name ${JSON.stringify(p.name)}`);
+      if (!SECRET_NAME.test(p.name)) throw new Error(`secret name must match ${SECRET_NAME.source}`);
       return secretsOf(host).set(p.name, Date.now()), {};
     },
     "secret.delete": (host, p) => (secretsOf(host).delete(p.name), {}),
     "secret.list": (host) => [...secretsOf(host)].map(([name, updatedAt]) => ({ name, updatedAt })),
-    "env.resolve": (host, p) => {
-      const env = { ...hostSettings.get(host)?.env, ...localSettings.get(`${host}/${ws(host, p.workspace).projectId}`)?.env };
-      const withheld = Object.keys(env).filter((k) => env[k]!.includes("${secret:"));
-      return { env: Object.fromEntries(Object.entries(env).filter(([k]) => !withheld.includes(k))), withheld };
-    },
     "script.run": (host, p) => {
       const w = ws(host, p.workspace);
       const name = p.name ?? "dev";
@@ -479,7 +468,7 @@ export function createMockClient(): Client {
     "script.stop": (host, p) => (ws(host, p.workspace), stopScript(host, p.workspace, p.name), {}),
     "script.list": (host, p) => {
       const w = ws(host, p.workspace);
-      return { runMode: "concurrent", setup: w.setup ?? null, run: RUN.map((s) => {
+      return { run: RUN.map((s) => {
         const k = `${host}/${w.id}/${s.name}`;
         return { ...s, running: running.has(k), ...(exits.has(k) && { code: exits.get(k) }) };
       }) };
