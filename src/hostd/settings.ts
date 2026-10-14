@@ -107,7 +107,8 @@ export const checkSessionOpts = (p: Obj) => {
   if (p.env !== undefined) env(p.env, "env");
   if (p.model !== undefined) str(p.model, "model");
   if (p.effort !== undefined) str(p.effort, "effort");
-  return { env: p.env as Record<string, string> | undefined, model: p.model as string | undefined, effort: p.effort as string | undefined };
+  if (p.fast !== undefined) bool(p.fast, "fast");
+  return { env: p.env as Record<string, string> | undefined, model: p.model as string | undefined, effort: p.effort as string | undefined, ...(p.fast && { fast: true }) };
 };
 
 // Drops undefined values and empty tables.
@@ -348,7 +349,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
 
   // What an adapter start gets from the layers. Throws on a missing secret. secrets: the resolved
   // values by name, never sent anywhere; hostd redacts them from agent output.
-  function spawn(a: AgentKind, projectId: string, s: { env?: Record<string, string>; model?: string; effort?: string }) {
+  function spawn(a: AgentKind, projectId: string, s: { env?: Record<string, string>; model?: string; effort?: string; fast?: boolean }) {
     const l = strict(projectId);
     const ag = l.host.agents?.[a] ?? {};
     const used: Record<string, string> = {};
@@ -357,6 +358,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       binary: ag.binary,
       model: s.model ?? ag.model,
       effort: s.effort ?? ag.effort,
+      ...(s.fast && { fast: true }),
       instructions: effective(l.host, l.gated, l.local).prompt,
       secrets: used,
     };

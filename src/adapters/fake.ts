@@ -4,10 +4,10 @@ import { join } from "node:path";
 import type { Adapter, AdapterFactory, ApprovalDecision, ListModels, ListUsage } from "../protocol.ts";
 
 // What hostd asked of fakes, in order: starts and configure calls with their model/effort.
-export const fakeCalls: { call: "start" | "configure"; model?: string; effort?: string }[] = [];
+export const fakeCalls: { call: "start" | "configure"; model?: string; effort?: string; fast?: boolean }[] = [];
 
-export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, beforeTool, model, effort }) => {
-  fakeCalls.push({ call: "start", model, effort });
+export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, beforeTool, model, effort, fast }) => {
+  fakeCalls.push({ call: "start", model, effort, ...(fast && { fast }) });
   let n = 0;
   let queue = Promise.resolve();
   const pending = new Map<string, (d: ApprovalDecision) => void>();
@@ -59,7 +59,7 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
 };
 
 export const listModels: ListModels = async () => [
-  { id: "fake-default", name: "Fake", efforts: ["low", "high"], defaultEffort: "low", isDefault: true },
+  { id: "fake-default", name: "Fake", efforts: ["low", "high"], defaultEffort: "low", isDefault: true, fast: "fast" },
   { id: "fake-big", name: "Fake Big", efforts: [] },
 ];
 

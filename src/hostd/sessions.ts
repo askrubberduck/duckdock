@@ -435,7 +435,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
     // check: refuses a model/effort pair (resolved: undefined is the agent's default). A running adapter
     // takes it before it is persisted, so a refusal there changes nothing.
-    async configure(p: Params<"session.configure">, check: (agent: AgentKind, project: string, model?: string, effort?: string) => void = () => {}) {
+    async configure(p: Params<"session.configure">, check: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) => void = () => {}) {
       const s = liveSession(p.session);
       const opts = db.sessionOpts(s.id);
       for (const k of ["model", "effort"] as const) {
@@ -446,12 +446,17 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
           opts[k] = v;
         }
       }
+      if (p.fast === null || p.fast === false) delete opts.fast;
+      else if (p.fast !== undefined) {
+        if (p.fast !== true) throw new Error("fast must be true, false or null");
+        opts.fast = true;
+      }
       if (s.agent === "opencode" && opts.model !== undefined && !/^[^/]+\/.+$/.test(opts.model)) throw new Error(`opencode model must be provider/model, got ${opts.model}`);
-      const { model, effort } = settings.spawn(s.agent, s.workspace.projectId, opts);
-      check(s.agent, s.workspace.projectId, model, effort);
+      const { model, effort, fast } = settings.spawn(s.agent, s.workspace.projectId, opts);
+      check(s.agent, s.workspace.projectId, model, effort, fast);
       const l = lives.get(s.id);
       const a = await l?.adapter?.catch(() => null);
-      await a?.configure?.({ model, effort }).catch((e: Error) => {
+      await a?.configure?.({ model, effort, ...(fast && { fast }) }).catch((e: Error) => {
         throw new Error(redact(e.message, l?.secrets));
       });
       db.setSessionOpts(s.id, opts);

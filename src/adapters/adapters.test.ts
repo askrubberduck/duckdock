@@ -246,7 +246,8 @@ async function withFake<T>(script: string, f: () => Promise<T>) {
 test("claude model list: the default row marks the alias it resolves to", async () => {
   const ms = claudeModels(await fixture("claude-models.json"));
   expect(ms.map((m) => m.id)).not.toContain("default");
-  expect(ms.filter((m) => m.isDefault)).toEqual([{ id: "opus", name: "Opus 5.5", efforts: ["low", "medium", "high", "xhigh", "max"], isDefault: true }]);
+  expect(ms.filter((m) => m.isDefault)).toEqual([{ id: "opus", name: "Opus 5.5", efforts: ["low", "medium", "high", "xhigh", "max"], isDefault: true, fast: "fast" }]);
+  expect(ms.filter((m) => m.fast).map((m) => m.id)).toEqual(["opus", "claude-opus-5", "claude-opus-4-8"]); // supportsFastMode only
   expect(ms.find((m) => m.id === "claude-haiku-4-5-20251001")).toEqual({ id: "claude-haiku-4-5-20251001", name: "Haiku 4.5", efforts: [] });
   expect(ms.find((m) => m.id === "claude-opus-4-6")?.efforts).toEqual(["low", "medium", "high", "max"]);
 });
@@ -254,7 +255,7 @@ test("claude model list: the default row marks the alias it resolves to", async 
 test("codex model/list is paged to the end and mapped", async () => {
   const ms = await withFake("fake-codex.ts", () => listCodexModels({ cwd: tmpdir() }));
   expect(ms.map((m) => m.id)).toEqual(["gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"]);
-  expect(ms[0]).toEqual({ id: "gpt-6.1-sol", name: "GPT-6.1-Sol", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "medium", isDefault: true });
+  expect(ms[0]).toEqual({ id: "gpt-6.1-sol", name: "GPT-6.1-Sol", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "medium", isDefault: true, fast: "priority" });
   expect(ms[1]).toMatchObject({ defaultEffort: "low" });
   expect(ms.filter((m) => m.isDefault)).toHaveLength(1);
 });

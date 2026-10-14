@@ -74,7 +74,10 @@ export const codexModels = (ms: Model[]): ModelInfo[] =>
     efforts: m.supportedReasoningEfforts.map((e) => e.reasoningEffort),
     defaultEffort: m.defaultReasoningEffort,
     ...(m.isDefault && { isDefault: true }),
+    ...(fastTier(m) && { fast: fastTier(m)! }),
   }));
+// Fast mode is a service tier other than the model's default one ("priority").
+const fastTier = (m: Model) => m.serviceTiers?.find((t) => t.id !== m.defaultServiceTier)?.id;
 
 const mins = (m: number | null) => (m === 300 ? "5h" : m === 10080 ? "week" : m === null ? null : m % 1440 ? `${Math.round(m / 60)}h` : `${m / 1440}d`);
 // A snapshot's windows and credits; a sparse update leaves out what it lacks.
@@ -203,7 +206,7 @@ export const codex: AdapterFactory = async (opts) => {
   }
 
   let model: string | undefined; // what the thread runs; turn/start overrides stick for later turns
-  let next: { model?: string; effort?: string } | null = null; // configure: overrides for the next turn/start
+  let next: { model?: string; effort?: string; serviceTier?: string | null } | null = null; // configure: overrides for the next turn/start
   let sent: string | undefined; // the model override of the running turn; it sticks once the turn ran
   function onNotification(method: string, params: any) {
     if (method === "turn/completed") {
@@ -225,9 +228,12 @@ export const codex: AdapterFactory = async (opts) => {
   });
 
   try {
+    // fast: the model's fast tier, looked up in the catalog (the default model's when none is set).
+    const tier = opts.fast ? await allModels(call).then((ms) => ms.find((m) => (opts.model ? m.model === opts.model : m.isDefault))).then((m) => m && fastTier(m)) : undefined;
     // Both take these; config keys are codex's config.toml names.
     const settings = {
       model: opts.model ?? null,
+      ...(tier && { serviceTier: tier }),
       developerInstructions: opts.instructions ?? null,
       config: opts.effort ? { model_reasoning_effort: opts.effort } : null,
     };
@@ -287,10 +293,10 @@ export const codex: AdapterFactory = async (opts) => {
     },
     // turn/start has no "back to default": a default model or effort is looked up in the catalog.
     // ponytail: the catalog default, not a model set in the user's codex config.toml.
-    async configure(c: { model?: string; effort?: string }) {
-      const list = c.model && c.effort ? [] : codexModels(await allModels(call));
+    async configure(c: { model?: string; effort?: string; fast?: boolean }) {
+      const list = c.model && c.effort && !c.fast ? [] : codexModels(await allModels(call));
       const m = c.model ?? list.find((x) => x.isDefault)?.id;
-      next = { model: m, effort: c.effort ?? list.find((x) => x.id === m)?.defaultEffort };
+      next = { model: m, effort: c.effort ?? list.find((x) => x.id === m)?.defaultEffort, serviceTier: (c.fast && list.find((x) => x.id === m)?.fast) || null };
     },
     async stop() {
       stopped = true;

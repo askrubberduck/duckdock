@@ -46,7 +46,7 @@ export function claudeModels(ms: SdkModel[]): ModelInfo[] {
   const def = ms.find((m) => m.value === "default");
   const rows = ms.filter((m) => m !== def);
   const d = def && rows.find((m) => (m.resolvedModel ?? m.value) === (def.resolvedModel ?? def.value));
-  return rows.map((m) => ({ id: m.value, name: m.displayName, efforts: m.supportedEffortLevels ?? [], ...(m === d && { isDefault: true }) }));
+  return rows.map((m) => ({ id: m.value, name: m.displayName, efforts: m.supportedEffortLevels ?? [], ...(m === d && { isDefault: true }), ...(m.supportsFastMode && { fast: "fast" }) }));
 }
 
 // A query() that never gets a prompt: the CLI answers control requests from its init, no model call.
@@ -138,6 +138,7 @@ export const claude: AdapterFactory = async (opts) => {
       env: { ...process.env, ...opts.env }, // replaces the child's env, so spread ours first
       model: opts.model,
       effort: opts.effort as EffortLevel | undefined, // validated by the CLI
+      ...(opts.fast && { settings: { fastMode: true } }),
       settingSources: ["user", "project", "local"],
       systemPrompt: { type: "preset", preset: "claude_code", append: opts.instructions },
       ...(opts.permission === "bypass"
@@ -199,7 +200,7 @@ export const claude: AdapterFactory = async (opts) => {
     // null clears the flag layer's effort: back to the model's default.
     async configure(c) {
       await q.setModel(c.model);
-      await q.applyFlagSettings({ effortLevel: (c.effort as EffortLevel | undefined) ?? null });
+      await q.applyFlagSettings({ effortLevel: (c.effort as EffortLevel | undefined) ?? null, fastMode: c.fast ? true : null });
     },
     async stop() {
       closed = true;

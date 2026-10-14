@@ -274,14 +274,15 @@ export async function startServer(
     "workspace.read": sessions.workspaceRead,
     "workspace.status": sessions.workspaceStatus,
     "session.create": sessions.create,
-    // An effort the cached listing says the model lacks is refused; an unlisted model is the CLI's to judge.
+    // An effort (or fast mode) the cached listing says the model lacks is refused; an unlisted model is the CLI's to judge.
     "session.configure": (p) =>
-      sessions.configure(p, (agent, project, model, effort) => {
+      sessions.configure(p, (agent, project, model, effort, fast) => {
         const models = modelCache.get(listing(agent, project).key)?.models;
         const m = models?.find((x) => (model === undefined ? x.isDefault : x.id === model));
         if (effort !== undefined && m && !m.efforts.includes(effort)) {
           throw new Error(`${m.id} takes no effort ${effort}${m.efforts.length ? `; one of ${m.efforts.join(", ")}` : ""}`);
         }
+        if (fast && m && !m.fast) throw new Error(`${m.id} has no fast mode`);
       }),
     "session.import": sessions.import,
     "session.list": sessions.list,

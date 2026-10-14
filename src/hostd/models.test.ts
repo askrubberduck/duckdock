@@ -269,3 +269,21 @@ test("agent.usage: a running chat's rate-limit event updates the cache and notif
   expect((await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).some((e) => (e.type as string) === "usage")).toBe(false); // not logged
   h.close();
 });
+
+test("fast mode: session.create and session.configure carry it to the adapter; refused where the listing has none", async () => {
+  const h = await hostd();
+  const s = await chat(h, { fast: true });
+  expect(s.fast).toBe(true);
+  await turn(h, s, "a");
+  expect(fakeCalls).toEqual([{ call: "start", fast: true }]);
+  await h.call("agent.models", { agent: "claude", project: s.workspace.projectId });
+  await expect(h.call("session.configure", { session: s.id, model: "fake-big" })).rejects.toThrow("fake-big has no fast mode");
+  const off = await h.call<Session>("session.configure", { session: s.id, fast: null });
+  expect(off.fast).toBeUndefined();
+  expect(fakeCalls.at(-1)).toEqual({ call: "configure" }); // fast off, model/effort the agent's own
+  expect((await h.call<Session>("session.configure", { session: s.id, fast: true })).fast).toBe(true);
+  expect(fakeCalls.at(-1)).toEqual({ call: "configure", fast: true });
+  await expect(h.call("session.configure", { session: s.id, fast: "yes" })).rejects.toThrow("fast must be true, false or null");
+  await expect(chat(h, { fast: 1 })).rejects.toThrow("fast must be true or false");
+  h.close();
+});
