@@ -317,8 +317,11 @@ export function createMockClient(): Client {
     },
     "session.create": (host, p) => {
       const id = rid();
-      const s = session(id, p.agent, "idle", p.prompt?.slice(0, 40) || "new session", ws(host, p.workspace));
+      const w = ws(host, p.workspace);
+      const s = session(id, p.agent, "idle", p.prompt?.slice(0, 40) || "new session", w);
       s.agentSessionId = null;
+      // hostd's default: ask in an unsafe project, else the agent's defaultPermission, else bypass
+      s.permission = p.permission ?? (proj(host, w.projectId).trustMode === "unsafe" ? "ask" : hostSettings.get(host)?.agents?.[p.agent]?.defaultPermission ?? "bypass");
       H(host).sessions.push(s);
       emit({ type: "hosts" });
       if (p.prompt) play(host, id, turn(host, id, p.prompt));
@@ -327,6 +330,7 @@ export function createMockClient(): Client {
     "session.import": (host, p) => {
       const s = session(rid(), p.agent, "idle", `imported ${p.agentSessionId.slice(0, 8)}`, wb);
       s.agentSessionId = p.agentSessionId;
+      s.permission = p.permission ?? hostSettings.get(host)?.agents?.[p.agent]?.defaultPermission ?? "bypass";
       hosts.find((h) => h.name === host)!.sessions.push(s);
       emit({ type: "hosts" });
       setTimeout(() => push(host, s.id, { type: "assistant_text", text: "(imported transcript tail) Done refactoring." }), 100);

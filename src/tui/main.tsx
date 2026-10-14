@@ -125,7 +125,7 @@ function App({ client }: { client: Client }) {
   function formFields(m: Extract<Mode, { k: "form" }>): Field[] {
     const host = { key: "host", label: t("common.host"), choices: connectedHosts() };
     const agent = { key: "agent", label: t("common.agent"), choices: ["claude", "codex"] };
-    const permission = { key: "permission", label: t("common.permission"), choices: ["bypass", "ask"] };
+    const permission = { key: "permission", label: t("common.permission"), choices: [t("common.default"), "bypass", "ask"] }; // default: omitted, hostd decides
     if (m.kind === "import") return [host, agent, { key: "id", label: t("common.sessionId") }, permission];
     const fresh = m.values.workspace === NEW()
       ? [{ key: "path", label: t("common.path") }, { key: "mode", label: t("common.mode"), choices: ["worktree", "folder"] }, { key: "branch", label: t("common.branch") }]
@@ -136,7 +136,7 @@ function App({ client }: { client: Client }) {
   function openForm(kind: "new" | "import") {
     const hosts = connectedHosts();
     const host = curWs && hosts.includes(curWs.host) ? curWs.host : hosts[0] ?? "";
-    const values = { host, workspace: defaultWs(host), agent: cur?.session.agent ?? "claude", mode: "worktree", permission: "bypass", path: curWs?.w.repoPath ?? "" };
+    const values = { host, workspace: defaultWs(host), agent: cur?.session.agent ?? "claude", mode: "worktree", permission: t("common.default"), path: curWs?.w.repoPath ?? "" };
     const m = { k: "form" as const, kind, values, focus: 0 };
     setMode({ ...m, focus: formFields(m).findIndex((f) => !f.choices) });
   }
@@ -144,19 +144,19 @@ function App({ client }: { client: Client }) {
   async function submitForm(m: Extract<Mode, { k: "form" }>, values: Record<string, string>) {
     const v = (k: string) => values[k]?.trim() ?? "";
     const agent = v("agent") as "claude" | "codex";
-    const permission = v("permission") as "bypass" | "ask";
+    const permission = v("permission") === "bypass" || v("permission") === "ask" ? { permission: v("permission") as "bypass" | "ask" } : {};
     const prompt = v("prompt") ? { prompt: v("prompt") } : {};
     let s;
     if (m.kind === "import") {
       if (!v("id")) throw new Error(t("tui.idRequired"));
-      s = await call(v("host"), "session.import", { agent, permission, agentSessionId: v("id") });
+      s = await call(v("host"), "session.import", { agent, ...permission, agentSessionId: v("id") });
     } else if (v("workspace") === NEW()) {
       if (!v("path")) throw new Error(t("tui.pathRequired"));
-      s = await newChat(client, v("host"), { agent, permission, path: v("path"), mode: v("mode") as "worktree" | "folder", ...(v("branch") && { branch: v("branch") }), ...prompt });
+      s = await newChat(client, v("host"), { agent, ...permission, path: v("path"), mode: v("mode") as "worktree" | "folder", ...(v("branch") && { branch: v("branch") }), ...prompt });
     } else {
       const ws = wsChoices(v("host")).find((c) => c.label === v("workspace"));
       if (!ws) throw new Error(t("tui.pickWs"));
-      s = await call(v("host"), "session.create", { workspace: ws.id, agent, permission, ...prompt });
+      s = await call(v("host"), "session.create", { workspace: ws.id, agent, ...permission, ...prompt });
     }
     toChat();
     setPick(null);

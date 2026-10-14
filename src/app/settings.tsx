@@ -173,7 +173,7 @@ function HostCard({ client, host, connected, login }: { client: Client; host: st
             return (
               <div key={a} className="auth">
                 <div className="auth-row">
-                  <span className={`pill auth-${x.auth}`}>{x.auth}</span>
+                  <span className={`pill auth-${x.auth}`}>{t(`auth.${x.auth}`)}</span>
                   <b>{a}</b>
                   <span className="dim grow">{x.detail}</span>
                   <button disabled={!connected || !st.tools[a]} title={t("settings.hosts.loginTip", { host, command: LOGIN[a](host !== "local").join(" ") })} onClick={() => login(host, a)}>{t("settings.hosts.login")}</button>
@@ -196,7 +196,7 @@ function AgentForm({ cur, save }: { cur: AgentSettings; save: (patch: unknown) =
     <>
       <Field label={t("settings.agents.binary")} value={d.binary} set={f("binary")} placeholder={t("settings.agents.binaryPlaceholder")} className="mono" />
       <Field label={t("settings.agents.model")} value={d.model} set={f("model")} placeholder={t("settings.agents.agentDefault")} />
-      <Field label={t("settings.agents.effort")} value={d.effort} set={f("effort")} placeholder={t("settings.agents.agentDefault")} hint="claude: low|medium|high|xhigh|max · codex: model_reasoning_effort" />
+      <Field label={t("settings.agents.effort")} value={d.effort} set={f("effort")} placeholder={t("settings.agents.agentDefault")} hint={t("settings.agents.effortHint", { levels: "low|medium|high|xhigh|max" })} />
       <label className="field">
         <span>{t("settings.agents.defaultPermission")}</span>
         <select value={d.defaultPermission} onChange={(e) => f("defaultPermission")(e.target.value)}>
@@ -305,7 +305,7 @@ function LocalForm({ cur, save, busy }: { cur: ProjectSettings; save: (patch: un
         <span>{t("settings.project.runMode")}</span>
         <select value={f.runMode} onChange={(e) => s("runMode")(e.target.value)}>
           <option value="">{t("settings.project.runModeDefault")}</option>
-          <option value="concurrent">concurrent</option>
+          <option value="concurrent">{t("settings.project.concurrent")}</option>
           <option value="nonconcurrent">{t("settings.project.nonconcurrent")}</option>
         </select>
       </label>
@@ -344,8 +344,8 @@ function ProjectPane({ client, host, p }: { client: Client; host: string; p: Pro
           {MODES.map((m) => (
             <label key={m} className={`mode${p.trustMode === m ? " on" : ""}`}>
               <input type="radio" name="mode" checked={p.trustMode === m} disabled={act.busy}
-                onChange={() => act.go(() => client.call(host, "project.setTrust", { project: p.id, mode: m }), t("settings.project.modeSet", { name: p.name, mode: m }))} />
-              <b>{m}</b> <span className="dim">{t(`settings.project.${m}`)}</span>
+                onChange={() => act.go(() => client.call(host, "project.setTrust", { project: p.id, mode: m }), t("settings.project.modeSet", { name: p.name, mode: t(`trust.mode.${m}`) }))} />
+              <b>{t(`trust.mode.${m}`)}</b> <span className="dim">{t(`settings.project.${m}`)}</span>
             </label>
           ))}
         </div>
