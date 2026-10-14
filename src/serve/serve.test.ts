@@ -91,6 +91,15 @@ test("pty: size, input, resize, exit code", async () => {
   await until(() => b.code() !== undefined);
   expect(b.out()).toContain("30 100");
   expect(b.code()).toBe(3);
+
+  // The child must own the pty as its controlling terminal: SIGWINCH on resize, SIGINT on ctrl-c.
+  const w = await run(["sh", "-c", "trap 'echo winch' WINCH; echo ready; while :; do sleep 0.1; done"], 80, 24);
+  await until(() => w.out().includes("ready"));
+  w.pty.resize(120, 35);
+  await until(() => w.out().includes("winch"));
+  w.pty.write("\x03");
+  await until(() => w.code() !== undefined);
+  expect(w.code()).toBe(130);
   c.disconnect();
 });
 
