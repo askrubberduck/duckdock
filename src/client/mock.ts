@@ -52,7 +52,9 @@ function stat(patch: string) {
 
 const rid = () => Math.random().toString(16).slice(2, 6);
 // Paths under /notes stand for plain (non-git) folders.
-const project = (id: string, path: string): Project => ({ id, path, name: path.split("/").pop()!, git: !path.includes("/notes"), createdAt: Date.now() });
+const project = (id: string, path: string): Project => ({
+  id, path, name: path.split("/").pop()!, git: !path.includes("/notes"), createdAt: Date.now(), trustMode: "ask", trustColor: "grey",
+});
 const FILES = ["README.md", "package.json", "src/app.ts", "src/log.ts", "src/lib/util.ts", "assets/logo.png", "data/big.log"];
 function workspace(id: string, p: Project, branch: string | null): Workspace {
   return {
@@ -196,6 +198,14 @@ export function createMockClient(): Client {
       h.projects = h.projects.filter((x) => x.id !== p.id);
       emit({ type: "hosts" });
       return {};
+    },
+    // No project files here, so grey unless unsafe.
+    "project.setTrust": (host, p) => {
+      const x = H(host).projects.find((x) => x.id === p.project);
+      if (!x) throw new Error(`no project ${p.project}`);
+      Object.assign(x, { trustMode: p.mode, trustColor: p.mode === "unsafe" ? "red" : "grey" });
+      emit({ type: "hosts" });
+      return x;
     },
     "workspace.create": (host, p) => {
       const h = H(host);
