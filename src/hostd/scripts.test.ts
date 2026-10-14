@@ -195,6 +195,8 @@ test("teardown runs before the worktree goes; a hung teardown is stopped and rem
 });
 
 test("ports: 10 per workspace, unique, busy ones skipped, released on remove", async () => {
+  // Real ports are host-wide: keep off 20000+, where other suites and hostds on this machine allocate.
+  limits.portFirst = 20000 + 10 * Math.floor(Math.random() * 990);
   const h = await hostd();
   const p = await h.project(await repo());
   const a = await h.worktree(p);
