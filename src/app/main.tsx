@@ -7,7 +7,8 @@ import { createRoot } from "react-dom/client";
 import { connect, getVersion, key, notify, pendingApproval, rows, select, selectedRow, setupText, state, subscribe, type Key } from "../client/store.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
-import type { AgentKind, ApprovalDecision, HostSettings, PermissionMode, Project, Result, ScriptState, Session, SessionEvent, SessionStatus, TrustMode, WorkspaceMode } from "../protocol.ts";
+import { nativeCmd } from "../client/native.ts";
+import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type Result, type ScriptState, type Session, type SessionEvent, type SessionStatus, type TrustMode, type WorkspaceMode } from "../protocol.ts";
 import { t, tn } from "../i18n/index.ts";
 import { Chat } from "./chat.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./menu.tsx";
@@ -129,7 +130,7 @@ function PermChip({ value, set, def, prefix }: { value: "" | PermissionMode; set
       options={[{ value: "", label: def ? t("chat.permDefault", { mode: def }) : t("common.default") }, { value: "bypass", label: "bypass" }, { value: "ask", label: "ask" }]} />
   );
 }
-const AGENTS = [{ value: "claude" as const, label: "claude" }, { value: "codex" as const, label: "codex" }];
+const AGENT_CHOICES = AGENTS.map((a) => ({ value: a, label: a }));
 
 function ImportModal({ call, hosts, host: init, close, done }: { call: Client["call"]; hosts: string[]; host: string; close: () => void; done: (host: string, s: Session) => void }) {
   const [host, setHost] = useState(init);
@@ -141,7 +142,7 @@ function ImportModal({ call, hosts, host: init, close, done }: { call: Client["c
       done(host, await call(host, "session.import", { agent, ...(perm && { permission: perm }), agentSessionId: v.id! }));
     }}>
       <div className="frow">{t("common.host")} <span className="chips"><Chip value={host} onChange={setHost} options={hosts.map((h) => ({ value: h, label: h }))} /></span></div>
-      <div className="frow">{t("common.agent")} <span className="chips"><Chip value={agent} onChange={setAgent} options={AGENTS} /></span></div>
+      <div className="frow">{t("common.agent")} <span className="chips"><Chip value={agent} onChange={setAgent} options={AGENT_CHOICES} /></span></div>
       <label>{t("common.sessionId")} <input name="id" className="mono" required autoFocus placeholder={t("modal.sessionIdPlaceholder")} /></label>
       <div className="frow">{t("common.permission")} <span className="chips"><PermChip value={perm} set={setPerm} def={def} /></span></div>
     </FormModal>
@@ -358,7 +359,7 @@ function App({ client }: { client: Client }) {
       throw new Error(t("err.noAgentSession"));
     }
     const name = `dd-${s.id}-native`;
-    const cmd = s.agent === "claude" ? ["claude", "--resume", rel.agentSessionId] : ["codex", "resume", "--no-daemon", rel.agentSessionId];
+    const cmd = nativeCmd(s.agent, rel.agentSessionId);
     const id = openTab({
       k, host, title: ["tab.native", { id: s.id }], argv: ["tmux", "new", "-A", "-s", name, "-c", rel.dir, ...cmd],
       onExit: () => run((async () => {
@@ -546,8 +547,7 @@ function App({ client }: { client: Client }) {
   const hostMenu = (h: HostState): MenuItems => [
     { label: t("menu.addProjectHere"), disabled: !h.connected, act: () => addProject(h.name) },
     { label: t("menu.hostSettings"), act: () => settings("hosts", { host: h.name }) },
-    { label: t("menu.login", { agent: "claude" }), disabled: !h.connected, act: () => login(h.name, "claude") },
-    { label: t("menu.login", { agent: "codex" }), disabled: !h.connected, act: () => login(h.name, "codex") },
+    ...AGENTS.map((a) => ({ label: t("menu.login", { agent: a }), disabled: !h.connected, act: () => login(h.name, a) })),
     ...(h.name === "local" ? [] : [null, { label: t("side.removeHost"), danger: true, act: () => setOverlay({ k: "confirm", text: t("confirm.removeHost", { name: h.name }), act: () => client.removeHost(h.name) }) }]),
   ];
   const setTrust = (h: string, p: Project, mode: TrustMode) => call(h, "project.setTrust", { project: p.id, mode });
@@ -626,7 +626,7 @@ function App({ client }: { client: Client }) {
       ...state.hosts.flatMap((h) => [
         ...(h.connected ? [{ id: `ap${h.name}`, label: t("pal.addProjectOn", { host: h.name }), run: () => addProject(h.name) }] : []),
         { id: `hs${h.name}`, label: t("pal.hostSettings", { host: h.name }), run: () => settings("hosts", { host: h.name }) },
-        ...(h.connected ? (["claude", "codex"] as const).map((a) => ({ id: `li${h.name}${a}`, label: t("pal.login", { agent: a, host: h.name }), run: () => login(h.name, a) })) : []),
+        ...(h.connected ? AGENTS.map((a) => ({ id: `li${h.name}${a}`, label: t("pal.login", { agent: a, host: h.name }), run: () => login(h.name, a) })) : []),
       ].map((x) => ({ ...x, group: t("pal.hosts") }))),
     ];
   }
@@ -766,7 +766,7 @@ function App({ client }: { client: Client }) {
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) (e.preventDefault(), send());
               }} />
             <div className="chips">
-              <Chip title={t("common.agent")} value={agent} onChange={setAgent} options={AGENTS} />
+              <Chip title={t("common.agent")} value={agent} onChange={setAgent} options={AGENT_CHOICES} />
               <PermChip value={perm} set={setPerm} def={defPerm} prefix={t("common.permission")} />
               <span className="dim small">{t(cur ? "chat.composeHintBack" : "chat.composeHint")}</span>
             </div>

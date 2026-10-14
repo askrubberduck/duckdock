@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { changed, key, notify, state } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import type { AgentAuth, AgentKind, AgentSettings, HostSettings, Project, ProjectSettings, TrustMode } from "../protocol.ts";
+import { AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type HostSettings, type Project, type ProjectSettings, type TrustMode } from "../protocol.ts";
 import { Seg } from "./menu.tsx";
 
 export interface Prefs {
@@ -58,6 +58,7 @@ export const trustTip = (c: Project["trustColor"]) => t(`trust.${c}`);
 export const LOGIN: Record<AgentKind, (remote: boolean) => string[]> = {
   claude: () => ["claude", "auth", "login"],
   codex: (remote) => (remote ? ["codex", "login", "--device-auth"] : ["codex", "login"]),
+  opencode: () => ["opencode", "auth", "login"],
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -231,8 +232,6 @@ function Dirty({ on, save, discard, s }: { on: boolean; save: () => void; discar
   </>, c.foot);
 }
 
-const AGENTS = ["claude", "codex"] as const;
-
 function AgentCard({ a, cur, auth, host, connected, installed, login, setHost, env, setEnv, err }: {
   a: AgentKind; cur: AgentSettings; auth?: AgentAuth; host: string; connected: boolean; installed: boolean;
   login: () => void; setHost: (patch: unknown) => Promise<unknown>; env: Rows; setEnv: (r: Rows) => void; err: string;
@@ -250,7 +249,8 @@ function AgentCard({ a, cur, auth, host, connected, installed, login, setHost, e
       </header>
       {auth?.warning && <div className="callout warn">{auth.warning}</div>}
       <AutoField label={t("settings.agents.binary")} value={cur.binary ?? ""} save={set("binary")} placeholder={t("settings.agents.binaryPlaceholder")} className="mono" name={`${a}-binary`} />
-      <AutoField label={t("settings.agents.model")} value={cur.model ?? ""} save={set("model")} placeholder={t("settings.agents.agentDefault")} name={`${a}-model`} />
+      <AutoField label={t("settings.agents.model")} value={cur.model ?? ""} save={set("model")} placeholder={t("settings.agents.agentDefault")} name={`${a}-model`}
+        hint={a === "opencode" ? t("settings.agents.modelHint") : undefined} />
       <AutoField label={t("settings.agents.effort")} value={cur.effort ?? ""} save={set("effort")} placeholder={t("settings.agents.agentDefault")} name={`${a}-effort`}
         hint={t("settings.agents.effortHint", { levels: "low|medium|high|xhigh|max" })} />
       <div className="field">
@@ -310,7 +310,7 @@ function HostPage({ client, h, login, remove }: { client: Client; h: HostState; 
   const save = useSave();
   if ((!v && !err) || (!st && !stErr)) return <div className="dim">{t("common.loading")}</div>;
   const hs: HostSettings = v?.host ?? {};
-  const d = draft ?? { env: rowsOf(hs.env), claude: rowsOf(hs.agents?.claude?.env), codex: rowsOf(hs.agents?.codex?.env) };
+  const d = draft ?? { env: rowsOf(hs.env), ...(Object.fromEntries(AGENTS.map((a) => [a, rowsOf(hs.agents?.[a]?.env)])) as Record<AgentKind, Rows>) };
   const edit = (k: keyof typeof d) => (r: Rows) => setDraft({ ...d, [k]: r });
   const env = patch(hs.env, objOf(d.env));
   const agents = Object.fromEntries(AGENTS.map((a) => [a, { env: patch(hs.agents?.[a]?.env, objOf(d[a])) }]).filter(([, x]: any) => !empty(x.env)));
@@ -543,7 +543,7 @@ const TERMS: Record<string, () => string[]> = {
   notifications: () => [t("settings.app.notifyApproval"), t("settings.app.notifyTurn"), t("settings.app.notifyError")],
   language: () => ["English Русский language язык"],
   status: () => ["git tmux version", t("settings.hosts.missing")],
-  agents: () => ["claude codex", t("settings.hosts.login"), t("settings.agents.binary"), t("settings.agents.model"), t("settings.agents.effort"), t("settings.agents.defaultPermission"), t("settings.tab.env")],
+  agents: () => [AGENTS.join(" "), t("settings.hosts.login"), t("settings.agents.binary"), t("settings.agents.model"), t("settings.agents.effort"), t("settings.agents.defaultPermission"), t("settings.tab.env")],
   secrets: () => ["secret token key password", t("settings.secrets.value")],
   env: () => ["environment variables PATH"],
   trust: () => MODES.map((m) => t(`trust.mode.${m}`)),

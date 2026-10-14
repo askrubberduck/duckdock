@@ -250,7 +250,7 @@ export function createMockClient(): Client {
   };
 
   const handlers: { [M in Method]: (host: string, p: Params<M>) => Result<M> } = {
-    "host.info": () => ({ version: "mock", platform: process.platform, tools: { git: "2", tmux: "3", claude: "2", codex: "0.1" } }),
+    "host.info": () => ({ version: "mock", platform: process.platform, tools: { git: "2", tmux: "3", claude: "2", codex: "0.1", opencode: "1.19.0" } }),
     "project.add": (host, p) => {
       const h = H(host);
       const path = expand(host, p.path);
@@ -416,13 +416,15 @@ export function createMockClient(): Client {
         tmux: { path: "/usr/bin/tmux", version: "tmux 3.5a" },
         claude: { path: "/usr/local/bin/claude", version: "2.1.0 (Claude Code)" },
         codex: host === "local" ? { path: "/opt/homebrew/bin/codex", version: "codex-cli 0.50.0" } : null,
+        opencode: host === "local" ? { path: "/opt/homebrew/bin/opencode", version: "1.19.0" } : null,
       };
       return host === "local"
         ? { tools, agents: {
             claude: { auth: "ok", detail: "claude.ai subscription (max)", warning: "ANTHROPIC_API_KEY is set in hostd's environment; it overrides the subscription login" },
             codex: { auth: "ok", detail: "Logged in using ChatGPT" },
+            opencode: { auth: "missing", detail: "0 credentials, 0 environment variables (duckdock env and secrets are not seen here); run `opencode auth login` on this host" },
           } }
-        : { tools, agents: { claude: { auth: "missing", detail: "Not logged in" }, codex: { auth: "unknown", detail: "codex not found" } } };
+        : { tools, agents: { claude: { auth: "missing", detail: "Not logged in" }, codex: { auth: "unknown", detail: "codex not found" }, opencode: { auth: "unknown", detail: "opencode not found" } } };
     },
     "settings.get": (host, p) => {
       const h = hostSettings.get(host) ?? {};

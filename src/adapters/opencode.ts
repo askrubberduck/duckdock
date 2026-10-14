@@ -1,0 +1,272 @@
+// One `opencode serve` per session, bound to loopback with a random Basic-auth password; HTTP + SSE.
+import type { Adapter, AdapterEvent, AdapterFactory, AdapterStart, AgentAuth, ApprovalDecision, PermissionMode } from "../protocol.ts";
+
+const CAP = 4000;
+const cap = (s: string) => (s.length > CAP ? s.slice(0, CAP) + "…" : s);
+
+// Session rules are appended after the user's config and PATCH appends too; the last match wins, so each
+// set starts with `*`. Task subagents get their own session without these rules, so ask denies them.
+export function opencodeRules(p: PermissionMode) {
+  const r = (permission: string, action: "allow" | "ask" | "deny") => ({ permission, pattern: "*", action });
+  if (p === "bypass") return [r("*", "allow"), r("question", "deny")];
+  return [
+    r("*", "ask"),
+    ...["read", "glob", "grep", "list", "lsp", "todoread", "todowrite", "skill"].map((x) => r(x, "allow")),
+    r("task", "deny"),
+    r("question", "deny"),
+  ];
+}
+export const replyOf = (d: ApprovalDecision) => (d === "allow" ? "once" : d === "always" ? "always" : "reject");
+
+export interface OpencodeState {
+  sid: string;
+  assistant: Set<string>; // message ids of real assistant replies (not compaction summaries)
+  seen: Set<string>; // part ids / tool call ids already emitted
+  cost: number; // this turn
+  busy: boolean;
+  compactions: number; // since the last tool call this turn
+}
+// A prompt near the model's input limit (often MCP tool definitions) compacts, continues and compacts again forever.
+export const COMPACTION_LOOP = "opencode: compaction loop (prompt too large for the model; check MCP servers)";
+export const newState = (sid = ""): OpencodeState => ({ sid, assistant: new Set(), seen: new Set(), cost: 0, busy: false, compactions: 0 });
+
+// SSE event -> adapter events. Permissions are handled by the adapter.
+export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
+  const p = ev.properties ?? {};
+  if (p.sessionID !== undefined && p.sessionID !== st.sid) return [];
+  switch (ev.type) {
+    case "message.updated":
+      // A compaction summary is an assistant message with summary === true; user messages carry a summary object.
+      if (p.info.role !== "assistant") return [];
+      if (p.info.summary !== true) {
+        st.assistant.add(p.info.id);
+        return [];
+      }
+      if (st.seen.has(p.info.id)) return [];
+      st.seen.add(p.info.id);
+      return ++st.compactions === 3 ? [{ type: "error", message: COMPACTION_LOOP }] : [];
+    case "session.status":
+      if (p.status.type === "busy") st.busy = true;
+      return [];
+    case "session.error":
+      return [{ type: "error", message: `opencode: ${p.error?.data?.message ?? p.error?.name ?? "error"}` }];
+    case "session.idle": {
+      if (!st.busy) return [];
+      const costUsd = st.cost;
+      st.busy = false;
+      st.cost = 0;
+      st.compactions = 0;
+      return [{ type: "turn_complete", costUsd }];
+    }
+    case "message.part.updated":
+      break;
+    default:
+      return [];
+  }
+  const part = p.part;
+  if (part.type === "text" && st.assistant.has(part.messageID) && !part.synthetic && part.time?.end && !st.seen.has(part.id)) {
+    st.seen.add(part.id);
+    return [{ type: "assistant_text", text: part.text }];
+  }
+  if (part.type === "step-finish" && !st.seen.has(part.id)) {
+    st.seen.add(part.id);
+    st.cost += part.cost ?? 0;
+  }
+  if (part.type !== "tool") return [];
+  const s = part.state;
+  const out: AdapterEvent[] = [];
+  if (s.status !== "pending" && !st.seen.has(part.callID)) {
+    st.seen.add(part.callID);
+    st.compactions = 0;
+    out.push({ type: "tool_call", id: part.callID, name: part.tool, input: s.input });
+  }
+  if (s.status === "completed") out.push({ type: "tool_result", id: part.callID, output: cap(s.output ?? ""), isError: (s.metadata?.exit ?? 0) !== 0 });
+  if (s.status === "error") out.push({ type: "tool_result", id: part.callID, output: cap(s.error ?? ""), isError: true });
+  return out;
+}
+
+// `opencode auth list` output (no TTY): "N credentials", plus "N environment variables" when provider keys are set.
+export function opencodeAuthOf(out: string): AgentAuth {
+  const s = out.replace(/\x1b\[[0-9;]*m/g, "");
+  const cred = /(\d+) credentials?/.exec(s)?.[1];
+  if (cred === undefined) return { auth: "unknown", detail: s.trim().split("\n")[0] || "opencode auth list failed" };
+  const envs = Number(/(\d+) environment variables?/.exec(s)?.[1] ?? 0);
+  const detail = `${cred} credentials, ${envs} environment variables (duckdock env and secrets are not seen here)`;
+  return Number(cred) + envs > 0 ? { auth: "ok", detail } : { auth: "missing", detail: `${detail}; run \`opencode auth login\` on this host` };
+}
+
+async function listening(stdout: ReadableStream<Uint8Array>): Promise<string> {
+  const dec = new TextDecoder();
+  let buf = "";
+  const reader = stdout.getReader();
+  const timer = setTimeout(() => reader.cancel(), 30000);
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error("opencode serve did not start");
+      buf += dec.decode(value, { stream: true });
+      const m = /listening on (http:\/\/\S+)/.exec(buf);
+      if (m) return m[1]!;
+    }
+  } finally {
+    clearTimeout(timer);
+    reader.releaseLock();
+  }
+}
+
+// Serves starting at once can fail on opencode.db ("database is locked"); one serve per session makes that likely.
+export const opencode: AdapterFactory = async (opts) => {
+  for (let i = 1; ; i++) {
+    try {
+      return await start(opts);
+    } catch (e) {
+      if (i === 3 || !/database is locked/i.test(String(e))) throw e;
+      await Bun.sleep(300 * i + Math.random() * 500);
+    }
+  }
+};
+
+async function start(opts: AdapterStart): Promise<Adapter> {
+  const model = opts.model?.match(/^([^/]+)\/(.+)$/);
+  if (opts.model && !model) throw new Error(`opencode model must be provider/model, got ${opts.model}`);
+  const password = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("hex");
+  const p = Bun.spawn([opts.binary ?? "opencode", "serve", "--port", "0", "--hostname", "127.0.0.1"], {
+    cwd: opts.cwd,
+    env: { ...process.env, ...opts.env, OPENCODE_SERVER_PASSWORD: password },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  let stderr = ""; // tail, for start errors
+  const drained = (async () => {
+    const dec = new TextDecoder();
+    for await (const c of p.stderr) stderr = (stderr + dec.decode(c, { stream: true })).slice(-2000);
+  })();
+  let stopped = false;
+  const st = newState();
+  const pending = new Map<string, string>(); // approval id -> permission request id
+  const auth = { authorization: `Basic ${btoa(`opencode:${password}`)}` };
+  let url = "";
+  const api = async (method: string, path: string, body?: unknown) => {
+    const r = await fetch(`${url}${path}?directory=${encodeURIComponent(opts.cwd)}`, {
+      method,
+      headers: { ...auth, "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${(await r.text()).slice(0, 200)}`);
+    return r.status === 204 ? null : r.json();
+  };
+  const fail = (e: Error) => opts.emit({ type: "error", message: `opencode: ${e.message}` });
+
+  function onEvent(ev: any) {
+    if (ev.type === "permission.asked") {
+      const q = ev.properties;
+      if (opts.permission === "bypass") return void api("POST", `/permission/${q.id}/reply`, { reply: "once" }).catch(fail);
+      const id: string = q.tool?.callID ?? q.id; // the tool's id, so the approval joins its tool row
+      pending.set(id, q.id);
+      return opts.emit({ type: "approval_request", id, tool: q.permission, input: { patterns: q.patterns, metadata: q.metadata } });
+    }
+    for (const e of mapOpencodeEvent(ev, st)) {
+      opts.emit(e);
+      // The abort ends the turn: session.error (Aborted) + idle follow.
+      if (e.type === "error" && e.message === COMPACTION_LOOP) api("POST", `/session/${st.sid}/abort`).catch(fail);
+    }
+  }
+
+  let gone = false;
+  const exit = (message: string) => {
+    if (gone || stopped || !st.sid) return; // before that, start fails instead
+    gone = true;
+    p.kill();
+    opts.emit({ type: "exit", message });
+  };
+  p.exited.then(() => exit("opencode serve exited"));
+
+  try {
+    url = await listening(p.stdout);
+    (async () => {
+      for await (const _ of p.stdout); // drain
+    })();
+    const events = await fetch(`${url}/event?directory=${encodeURIComponent(opts.cwd)}`, { headers: auth });
+    if (!events.ok || !events.body) throw new Error(`GET /event: ${events.status}`);
+    (async () => {
+      const dec = new TextDecoder();
+      let buf = "";
+      for await (const chunk of events.body!) {
+        buf += dec.decode(chunk, { stream: true });
+        let i;
+        while ((i = buf.indexOf("\n\n")) >= 0) {
+          const data = buf.slice(0, i).split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5)).join("\n");
+          buf = buf.slice(i + 2);
+          if (!data) continue;
+          try {
+            onEvent(JSON.parse(data));
+          } catch (e) {
+            fail(e as Error); // one bad event must not end the stream
+          }
+        }
+      }
+    })()
+      .catch(() => {})
+      .finally(() => exit("opencode event stream ended"));
+    const permission = opencodeRules(opts.permission);
+    // On resume (reclaim) PATCH appends to the stored rules; ours start with `*`, so they win. Grants made with
+    // "always" live in the old serve process and are gone after a reclaim, deliberately.
+    const s = opts.resume ? await api("PATCH", `/session/${opts.resume}`, { permission }) : await api("POST", "/session", { permission });
+    st.sid = s.id;
+  } catch (e) {
+    stopped = true;
+    p.kill();
+    await Promise.race([drained, Bun.sleep(1000)]);
+    const tail = stderr.trim().split("\n").slice(-5).join("\n");
+    throw new Error(`${(e as Error).message}${tail ? `\n${tail}` : ""}`);
+  }
+
+  let chain: Promise<unknown> = Promise.resolve(); // keeps prompts in order behind the checkpoint
+  const prompt = (text: string) =>
+    api("POST", `/session/${st.sid}/prompt_async`, {
+      parts: [{ type: "text", text }],
+      ...(model && { model: { providerID: model[1], modelID: model[2] } }),
+      ...(opts.effort && { variant: opts.effort }),
+      // Appended after the agent's prompt (opencode 1.19 session/llm/request.ts: `...(input.user.system ? [input.user.system] : [])`).
+      ...(opts.instructions && { system: opts.instructions }),
+    });
+
+  return {
+    get agentSessionId() {
+      return st.sid;
+    },
+    send(text) {
+      if (st.busy) {
+        // Mid-turn prompts join the running turn at its next step.
+        chain = chain.then(() => prompt(text)).catch(fail);
+        return;
+      }
+      st.busy = true;
+      // No pre-tool hook in bypass, so the start checkpoint precedes the whole turn.
+      chain = chain
+        .then(() => opts.beforeTool())
+        .then(() => prompt(text))
+        .catch((e) => {
+          st.busy = false;
+          fail(e);
+          opts.emit({ type: "turn_complete" });
+        });
+    },
+    async interrupt() {
+      if (st.busy) await api("POST", `/session/${st.sid}/abort`);
+    },
+    approve(id, decision) {
+      const req = pending.get(id);
+      pending.delete(id);
+      if (req) api("POST", `/permission/${req}/reply`, { reply: replyOf(decision) }).catch(fail);
+    },
+    async stop() {
+      stopped = true;
+      // SIGTERM alone orphans a running bash tool (own process group); abort kills it.
+      if (st.busy) await api("POST", `/session/${st.sid}/abort`).catch(() => {});
+      p.kill();
+      await p.exited;
+    },
+  };
+}

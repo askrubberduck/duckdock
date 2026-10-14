@@ -4,4 +4,5 @@ import type { AdapterFactory, AgentKind } from "../protocol.ts";
 export const adapters: Record<AgentKind, AdapterFactory> = {
   claude: async (o) => (await import("./claude.ts")).claude(o),
   codex: async (o) => (await import("./codex.ts")).codex(o),
+  opencode: async (o) => (await import("./opencode.ts")).opencode(o),
 };

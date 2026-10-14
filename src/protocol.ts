@@ -1,7 +1,9 @@
 // Wire contract between client and hostd, and between hostd and agent adapters.
 // Change this file first; every user follows in the same change.
 
-export type AgentKind = "claude" | "codex";
+export const AGENTS = ["claude", "codex", "opencode"] as const;
+export type AgentKind = (typeof AGENTS)[number];
+export type Tool = "git" | "tmux" | AgentKind;
 export type WorkspaceMode = "worktree" | "folder";
 export type PermissionMode = "bypass" | "ask";
 export type SessionStatus = "working" | "needs-approval" | "idle" | "error" | "released";
@@ -107,7 +109,7 @@ export interface FileContent {
 export interface HostInfo {
   version: string;
   platform: string; // e.g. "linux-x64"
-  tools: Record<"git" | "tmux" | "claude" | "codex", string | null>; // version or null if missing
+  tools: Record<Tool, string | null>; // version or null if missing
 }
 
 // Settings layers, later wins: host (hostd) -> project file (<project>/.duckdock/settings.toml, else a
@@ -116,7 +118,7 @@ export interface HostInfo {
 export interface AgentSettings {
   binary?: string; // executable path; default: PATH lookup
   model?: string;
-  effort?: string; // claude: low|medium|high|xhigh|max; codex: model_reasoning_effort
+  effort?: string; // claude: low|medium|high|xhigh|max; codex: model_reasoning_effort; opencode: variant
   defaultPermission?: PermissionMode; // when session.create omits permission
   env?: Record<string, string>;
 }
@@ -169,7 +171,7 @@ export interface AgentAuth {
   warning?: string; // e.g. ANTHROPIC_API_KEY set while logged in with a subscription
 }
 export interface HostStatus {
-  tools: Record<"git" | "tmux" | "claude" | "codex", ToolStatus | null>;
+  tools: Record<Tool, ToolStatus | null>;
   agents: Record<AgentKind, AgentAuth>;
 }
 

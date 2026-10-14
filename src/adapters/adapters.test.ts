@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { expect, spyOn, test } from "bun:test";
 import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,6 +7,7 @@ import type { AdapterEvent } from "../protocol.ts";
 import { mapClaudeMessage } from "./claude.ts";
 import { approvalOf, codex, decisionReply, mapCodexNotification } from "./codex.ts";
 import { findAgentSession } from "./import.ts";
+import { COMPACTION_LOOP, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeRules, replyOf } from "./opencode.ts";
 
 const lines = async (name: string) =>
   (await Bun.file(join(import.meta.dir, "fixtures", name)).text()).trim().split("\n").map((l) => JSON.parse(l));
@@ -102,4 +104,129 @@ test("findAgentSession on a fake home", async () => {
   expect(await findAgentSession("claude", "missing", home)).toBeNull();
   expect(await findAgentSession("codex", "../*", home)).toBeNull();
   expect(await findAgentSession("codex", "x", join(home, "nope"))).toBeNull();
+});
+
+test("opencode SSE events -> events", async () => {
+  const st = newState("ses_ec5989d43ffelTrTTizoNbx4bj");
+  expect((await lines("opencode-turn.jsonl")).flatMap((e) => mapOpencodeEvent(e, st))).toEqual([
+    { type: "tool_call", id: "call_00_p2fim8h03nwdju26ctbaph5g", name: "bash", input: { command: "sleep 6 && touch a.txt" } },
+    { type: "tool_result", id: "call_00_p2fim8h03nwdju26ctbaph5g", output: "(no output)", isError: false },
+    { type: "assistant_text", text: "first\nsecond" }, // the prompt sent mid-turn joined the same turn
+    { type: "turn_complete", costUsd: 0.375 }, // step-finish costs summed
+    { type: "tool_call", id: "call_00_0jah5v0pxrs611cqwisskx5i", name: "bash", input: { command: "touch b.txt" } },
+    { type: "tool_result", id: "call_00_0jah5v0pxrs611cqwisskx5i", output: "(no output)", isError: false },
+    { type: "assistant_text", text: "done" },
+    { type: "turn_complete", costUsd: 0.5 },
+    // the compaction summary's text is skipped
+    { type: "error", message: "opencode: Aborted" },
+    { type: "turn_complete", costUsd: 0 },
+  ]);
+  expect(mapOpencodeEvent({ type: "session.idle", properties: { sessionID: "other" } }, newState("s"))).toEqual([]);
+  // user messages carry a summary object ({diffs}); a prompt and two steers are no compaction loop
+  const s2 = newState("s");
+  const user = (id: string) => ({ type: "message.updated", properties: { sessionID: "s", info: { id, role: "user", summary: { diffs: [] } } } });
+  expect(["u1", "u2", "u3"].flatMap((id) => mapOpencodeEvent(user(id), s2))).toEqual([]);
+});
+
+test("opencode rules and replies", () => {
+  expect(opencodeRules("bypass")).toEqual([
+    { permission: "*", pattern: "*", action: "allow" },
+    { permission: "question", pattern: "*", action: "deny" },
+  ]);
+  expect(opencodeRules("ask").map((r) => `${r.permission}:${r.action}`)).toEqual([
+    "*:ask", "read:allow", "glob:allow", "grep:allow", "list:allow", "lsp:allow", "todoread:allow", "todowrite:allow", "skill:allow", "task:deny", "question:deny",
+  ]);
+  expect((["allow", "always", "deny"] as const).map(replyOf)).toEqual(["once", "always", "reject"]);
+});
+
+async function fakeOpencode(permission: "bypass" | "ask", text = "hi") {
+  const spawn = Bun.spawn;
+  const fake = spyOn(Bun, "spawn").mockImplementation(((_: string[], o: any) =>
+    spawn([process.execPath, join(import.meta.dir, "fixtures/fake-opencode.ts")], o)) as any);
+  const log: AdapterEvent[] = [];
+  const order: string[] = [];
+  const { promise: done, resolve } = Promise.withResolvers<void>();
+  try {
+    const a = await opencode({
+      cwd: tmpdir(),
+      permission,
+      emit(e: AdapterEvent) {
+        log.push(e);
+        order.push(e.type);
+        if (e.type === "approval_request") a.approve(e.id, "allow");
+        if (e.type === "turn_complete") resolve();
+      },
+      beforeTool: async () => (await Bun.sleep(50), void order.push("checkpoint")),
+    });
+    a.send(text);
+    await done;
+    await a.stop();
+  } finally {
+    fake.mockRestore();
+  }
+  return { log, order };
+}
+
+test("opencode takes the start checkpoint before the turn, so it precedes every tool", async () => {
+  const { order } = await fakeOpencode("bypass");
+  expect(order).toEqual(["checkpoint", "tool_call", "tool_result", "assistant_text", "turn_complete"]);
+});
+
+test("opencode ask: approval joins the tool row and replies once", async () => {
+  const { log } = await fakeOpencode("ask");
+  expect(log.map((e) => e.type)).toEqual(["approval_request", "tool_call", "tool_result", "assistant_text", "turn_complete"]);
+  expect(log[0]).toEqual({
+    type: "approval_request",
+    id: "call_00_0jah5v0pxrs611cqwisskx5i",
+    tool: "bash",
+    input: { patterns: ["touch b.txt"], metadata: { command: "touch b.txt" } },
+  }); // a reply other than "once" would have produced an error event
+});
+
+test("opencode aborts a compaction loop and closes the turn", async () => {
+  const { log } = await fakeOpencode("bypass", "loop"); // 5 summaries are sent; the 3rd trips the abort
+  expect(log).toEqual([
+    { type: "error", message: expect.stringContaining("opencode: JSON Parse error") }, // the stream survives it
+    { type: "error", message: COMPACTION_LOOP },
+    { type: "error", message: "opencode: Aborted" },
+    { type: "turn_complete", costUsd: 0 },
+  ]);
+});
+
+test("opencode retries a start that hit a locked opencode.db, and reports serve's stderr", async () => {
+  const spawn = Bun.spawn;
+  let n = 0;
+  const failing = (msg: string) => [process.execPath, "-e", `console.error(${JSON.stringify(msg)}); process.exit(1)`];
+  const fake = spyOn(Bun, "spawn").mockImplementation(((_: string[], o: any) =>
+    spawn(++n === 1 ? failing("Error: database is locked") : [process.execPath, join(import.meta.dir, "fixtures/fake-opencode.ts")], o)) as any);
+  try {
+    const a = await opencode({ cwd: tmpdir(), permission: "bypass", emit: () => {}, beforeTool: async () => {} });
+    expect(n).toBe(2);
+    await a.stop();
+    fake.mockImplementation(((_: string[], o: any) => spawn(failing("boom: bad config"), o)) as any);
+    await expect(opencode({ cwd: tmpdir(), permission: "bypass", emit: () => {}, beforeTool: async () => {} })).rejects.toThrow("did not start\nboom: bad config");
+  } finally {
+    fake.mockRestore();
+  }
+});
+
+test("findAgentSession opencode reads its sqlite db", async () => {
+  const home = await mkdtemp(join(tmpdir(), "dd-home-"));
+  expect(await findAgentSession("opencode", "ses_1", home)).toBeNull(); // no db
+  await mkdir(join(home, ".local/share/opencode"), { recursive: true });
+  const db = new Database(join(home, ".local/share/opencode/opencode.db"));
+  db.run("create table session (id text primary key, directory text not null)");
+  db.run("insert into session values ('ses_1', '/o')");
+  db.close();
+  expect(await findAgentSession("opencode", "ses_1", home)).toEqual({ cwd: "/o" });
+  expect(await findAgentSession("opencode", "ses_2", home)).toBeNull();
+  expect(await findAgentSession("opencode", "../*", home)).toBeNull();
+});
+
+test("opencode auth list parser", async () => {
+  const f = (n: string) => Bun.file(join(import.meta.dir, "fixtures", n)).text();
+  expect(opencodeAuthOf(await f("opencode-auth-none.txt"))).toMatchObject({ auth: "missing", detail: expect.stringContaining("opencode auth login") });
+  expect(opencodeAuthOf(await f("opencode-auth-env.txt"))).toMatchObject({ auth: "ok", detail: expect.stringMatching(/^0 credentials, 1 environment variables/) });
+  expect(opencodeAuthOf("\x1b[0m┌  Credentials\n└  2 credentials\n")).toMatchObject({ auth: "ok" });
+  expect(opencodeAuthOf("error: boom")).toEqual({ auth: "unknown", detail: "error: boom" });
 });

@@ -168,7 +168,8 @@ export const en = {
   "settings.agents.model": "model",
   "settings.agents.effort": "effort",
   "settings.agents.agentDefault": "agent default",
-  "settings.agents.effortHint": "claude: {levels} · codex: any model_reasoning_effort value",
+  "settings.agents.modelHint": "opencode: provider/model, e.g. anthropic/claude-sonnet-4-5",
+  "settings.agents.effortHint": "claude: {levels} · codex: any model_reasoning_effort value · opencode: model variant",
   "settings.agents.defaultPermission": "default permission",
   "settings.agents.defaultBypass": "default (bypass)",
 

@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import type { AgentKind, EffectiveSettings, HostSettings, Notifications, Params, Project, ProjectSettings, Result, SettingsSource, SettingsView, Trust, TrustMode } from "../protocol.ts";
+import { AGENTS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type Trust, type TrustMode } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -64,7 +64,7 @@ const agent = shape({
 });
 const runScript = shape({ command: str, cwd: str, default: bool });
 const branchPrefix: Check = (v, at) => void ((typeof v !== "string" || !BRANCH_PREFIX.test(v)) && bad(at, BRANCH_PREFIX_RULE));
-const checkHostShape = shape({ agents: shape({ claude: agent, codex: agent }), env, branchPrefix, shell: str });
+const checkHostShape = shape({ agents: shape(Object.fromEntries(AGENTS.map((a) => [a, agent]))), env, branchPrefix, shell: str });
 const checkProjectShape = shape({
   scripts: shape({
     setup: str,
