@@ -151,6 +151,9 @@ export function createWsClient(url: string) {
     openEditor(host: string, dir: string, file?: string, editor?: "code" | "zed" | "custom", template?: string): Promise<{ argv: string[]; fallback: boolean }> {
       return rpc({ op: "editor.open", host, dir, file, editor, template });
     },
+    openUrl(url: string): Promise<{ argv: string[] }> {
+      return rpc({ op: "url.open", url });
+    },
     reconnect,
     connected: () => sock !== null,
     disconnect() {

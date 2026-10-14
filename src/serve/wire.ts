@@ -11,6 +11,7 @@ export type ToServe =
   // custom: template split on whitespace into argv (no shell); {dir}, {file} (dir/file, else dir) and
   // {host} are substituted inside each word.
   | { id: number; op: "editor.open"; host: string; dir: string; file?: string; editor?: "code" | "zed" | "custom"; template?: string }
+  | { id: number; op: "url.open"; url: string } // http(s) only, in this machine's browser. Result {argv}.
   | { op: "pty.input"; pty: number; data: string }
   | { op: "pty.resize"; pty: number; cols: number; rows: number }
   | { op: "pty.close"; pty: number };

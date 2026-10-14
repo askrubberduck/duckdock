@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { notify, received, summary, type Key } from "../client/store.ts";
 import { locale, t, tn, usd } from "../i18n/index.ts";
 import type { AgentKind, ApprovalDecision, SessionEvent, SessionStatus } from "../protocol.ts";
+import { copy, Markdown } from "./markdown.tsx";
 
 type Ev<T extends SessionEvent["type"]> = Extract<SessionEvent, { type: T }>;
 // A tool_call, its tool_result and its approval share an id (claude: approval id = toolUseID); codex
@@ -125,7 +126,6 @@ export function Elapsed({ from }: { from: number }) {
   return <span className="mono">{clock(now - from)}</span>;
 }
 
-const copy = (s: string) => navigator.clipboard.writeText(s).then(() => notify(t("chat.copied")), (e) => notify(`✕ ${e?.message ?? e}`));
 const CopyBtn = ({ text }: { text: string }) => <button className="x copy" title={t("chat.copy")} onClick={() => copy(text)}>⧉</button>;
 
 const QUESTION: Record<string, "ap.bash" | "ap.edit" | "ap.web"> = { Bash: "ap.bash", Write: "ap.edit", Edit: "ap.edit", MultiEdit: "ap.edit", NotebookEdit: "ap.edit", WebFetch: "ap.web", WebSearch: "ap.web" };
@@ -177,7 +177,7 @@ function ItemView({ i, running, pending, keys, approve }: { i: Item; running: bo
         </div>
       );
     case "text":
-      return <div className="prose">{i.e.text}</div>;
+      return <Markdown text={i.e.text} />;
     case "error":
       return <div className="ev-err"><pre>{i.e.message}</pre><CopyBtn text={i.e.message} /></div>;
     case "tool":

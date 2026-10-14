@@ -17,6 +17,18 @@ export function customArgv(template: unknown, vars: Record<"dir" | "file" | "hos
   return template.trim().split(/\s+/).map((w) => w.replace(/\{(dir|file|host)\}/g, (_, k: keyof typeof vars) => vars[k]));
 }
 
+// http(s) URL -> argv for the OS opener (no shell); anything else is refused.
+export function urlArgv(url: unknown, platform = process.platform): string[] {
+  let u: URL;
+  try {
+    u = new URL(String(url));
+  } catch {
+    throw new Error(`invalid URL ${JSON.stringify(url)}`);
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error(`refusing to open ${u.protocol} URL`);
+  return [platform === "darwin" ? "open" : "xdg-open", u.href];
+}
+
 // No Origin = not a browser (Bun, tests); otherwise only our own webview/dev pages.
 const ORIGIN = /^(https?:\/\/localhost|http:\/\/127\.0\.0\.1)(:\d+)?$|^tauri:\/\/localhost$|^http:\/\/tauri\.localhost$/;
 
@@ -117,6 +129,11 @@ export async function main() {
       case "editor.open":
         known(m.host);
         return openEditor(m.host, m.dir, m.file, m.editor, m.template);
+      case "url.open": {
+        const argv = urlArgv(m.url);
+        if (!process.env.DUCKDOCK_MOCK) Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"] }).unref();
+        return { argv };
+      }
     }
   }
 

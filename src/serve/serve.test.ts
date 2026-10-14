@@ -84,6 +84,16 @@ test("editor.open: validates, builds argv (mock never spawns)", async () => {
   c.disconnect();
 });
 
+test("url.open: http(s) only, argv without a shell (mock never spawns)", async () => {
+  const c = await connect(s.url);
+  await expect(c.openUrl("javascript:alert(1)")).rejects.toThrow("refusing");
+  await expect(c.openUrl("file:///etc/passwd")).rejects.toThrow("refusing");
+  await expect(c.openUrl("not a url")).rejects.toThrow("invalid URL");
+  const r = await c.openUrl("https://example.com/a b?q=1;rm -rf");
+  expect(r.argv).toEqual([process.platform === "darwin" ? "open" : "xdg-open", "https://example.com/a%20b?q=1;rm%20-rf"]);
+  c.disconnect();
+});
+
 test("pty: size, input, resize, exit code", async () => {
   const c = await connect(s.url);
   const run = async (argv: string[], cols: number, rows: number) => {

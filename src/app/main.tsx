@@ -11,6 +11,7 @@ import { nativeCmd } from "../client/native.ts";
 import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type Result, type ScriptState, type Session, type SessionEvent, type SessionStatus, type TrustMode, type WorkspaceMode } from "../protocol.ts";
 import { t, tn } from "../i18n/index.ts";
 import { Chat } from "./chat.tsx";
+import { links } from "./markdown.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
 import { Panel, type PanelTab } from "./panel.tsx";
 import { LOGIN, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
@@ -927,6 +928,8 @@ endpoint().then(
     const client = createWsClient(`ws://127.0.0.1:${port}/?token=${token}`);
     client.ready.catch(() => client.reconnect()); // serve not up yet: keep retrying
     connect(client);
+    // Tauri ignores target=_blank: serve opens links in the system browser
+    if ((window as any).__TAURI_INTERNALS__) links.open = (url) => void run(client.openUrl(url));
     root.render(<App client={client} />);
   },
   (e) => root.render(<div className="pad err">{t("err.serve", { err: String(e?.message ?? e) })}</div>),
