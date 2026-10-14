@@ -1,6 +1,7 @@
 import type { SessionEvent, SessionStatus } from "../protocol.ts";
 import { key, state, summary, type Key } from "../client/store.ts";
 import type { HostState } from "../client/types.ts";
+import { t, tn, usd } from "../i18n/index.ts";
 
 export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", selBg: "#313244" };
 
@@ -42,10 +43,10 @@ export function SessionList({ keys, highlight }: { keys?: Key[]; highlight: stri
         if (shown && !projects.length) return null;
         return (
           <box key={h.name} flexDirection="column">
-            <text fg={on ? C.accent : C.dim}>{h.name}{on ? "" : " (disconnected)"}</text>
+            <text fg={on ? C.accent : C.dim}>{h.name}{on ? "" : ` (${t("common.disconnected")})`}</text>
             {projects.map(({ p, wss }) => (
               <box key={p.id} flexDirection="column">
-                <text fg={on ? C.text : C.dim} wrapMode="none"> {p.name}{p.git ? "" : <span fg={C.dim}> · folder</span>}</text>
+                <text fg={on ? C.text : C.dim} wrapMode="none"> {p.name}{p.git ? "" : <span fg={C.dim}> · {t("common.folder")}</span>}</text>
                 {wss.map(({ w, ss }) => {
                   const st = URGENCY.find((x) => ss.some((s) => s.status === x));
                   const [g, color] = st ? GLYPH[st] : ["·", C.dim];
@@ -53,7 +54,7 @@ export function SessionList({ keys, highlight }: { keys?: Key[]; highlight: stri
                     <box key={w.id} flexDirection="column">
                       <box backgroundColor={wsKey(h.name, w.id) === highlight ? C.selBg : undefined} flexDirection="row" height={1}>
                         <text fg={on ? color : C.dim} flexShrink={0}>  {g} </text>
-                        <text fg={on ? C.text : C.dim} flexGrow={1} wrapMode="none">{w.name} <span fg={C.dim}>{w.branch ?? "folder"}</span></text>
+                        <text fg={on ? C.text : C.dim} flexGrow={1} wrapMode="none">{w.name} <span fg={C.dim}>{w.branch ?? t("common.folder")}</span></text>
                       </box>
                       {ss.map((s) => {
                         const k = key(h.name, s.id);
@@ -90,24 +91,24 @@ export function EventLine({ e, pending }: { e: SessionEvent; pending: boolean })
       return <text fg={C.text}>⏺ {e.name} <span fg={C.dim}>{summary(e.input)}</span></text>;
     case "tool_result": {
       const lines = e.output.split("\n");
-      const more = lines.length > 1 ? ` (+${lines.length - 1} lines)` : "";
-      return <text fg={e.isError ? C.err : C.dim}>  ⎿ {lines[0] || "(no output)"}{more}</text>;
+      const more = lines.length > 1 ? ` (${tn("count.lines", lines.length - 1)})` : "";
+      return <text fg={e.isError ? C.err : C.dim}>  ⎿ {lines[0] || t("ev.noOutput")}{more}</text>;
     }
     case "approval_request":
       return pending
-        ? <text fg={C.warn} bg={C.selBg}>◐ allow {e.tool} {summary(e.input)} ?  [y] yes  [n] no  [a] always</text>
-        : <text fg={C.dim}>◐ approval: {e.tool} {summary(e.input)}</text>;
+        ? <text fg={C.warn} bg={C.selBg}>◐ {t("ev.allow")} {e.tool} {summary(e.input)} ?  {t("tui.approvalKeys")}</text>
+        : <text fg={C.dim}>◐ {t("ev.approval")}: {e.tool} {summary(e.input)}</text>;
     case "approval_resolved":
-      return <text fg={C.dim}>  ⎿ {e.decision}</text>;
+      return <text fg={C.dim}>  ⎿ {t(`decision.${e.decision}`)}</text>;
     case "turn_start":
       return null;
     case "turn_end": {
       const stat = e.diffstat ?? [];
       const add = stat.reduce((n, d) => n + d.added, 0);
       const del = stat.reduce((n, d) => n + d.removed, 0);
-      const parts = [`turn ${e.turn} done`];
-      if (e.costUsd !== undefined) parts.push(`$${e.costUsd.toFixed(4)}`);
-      if (stat.length) parts.push(`${stat.length} file${stat.length > 1 ? "s" : ""} +${add} -${del}`);
+      const parts = [t("ev.turnDone", { n: e.turn })];
+      if (e.costUsd !== undefined) parts.push(usd(e.costUsd));
+      if (stat.length) parts.push(`${tn("count.files", stat.length)} +${add} -${del}`);
       return <text fg={C.dim}>── {parts.join(" · ")}</text>;
     }
     case "status":
@@ -141,7 +142,7 @@ export function Form({ title, fields, values, focus, onInput, onSubmit }: {
             : <input focused={i === focus} value={values[f.key] ?? ""} flexGrow={1} onInput={(v) => onInput(f.key, v)} onSubmit={(v: unknown) => onSubmit(f.key, v as string)} />}
         </box>
       ))}
-      <text fg={C.dim}>{"\n"}tab/shift-tab field · left/right choice · enter submit · esc cancel</text>
+      <text fg={C.dim}>{"\n"}{t("tui.formKeys")}</text>
     </box>
   );
 }

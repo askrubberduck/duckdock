@@ -4,6 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef } from "react";
 import type { createWsClient, Pty } from "../client/ws.ts";
+import { t } from "../i18n/index.ts";
 import { prefs } from "./settings.tsx";
 
 // serve has no pause op, so output is never dropped; pending bytes are only watched.
@@ -40,7 +41,7 @@ export function Term({ client, host, argv, active, onExit }: {
       term.write(b, () => (pending -= b.length));
     };
     const onPtyExit = (code: number) => {
-      if (!disposed) term.write(`\r\n\x1b[2m[exited ${code}]\x1b[0m\r\n`);
+      if (!disposed) term.write(`\r\n\x1b[2m[${t("tab.exited", { code })}]\x1b[0m\r\n`);
       exit.current(code);
     };
     client.openPty(host, argv, term.cols, term.rows, onData, onPtyExit).then(

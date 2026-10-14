@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { changed, key, notify, state } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
+import { langOf, locale, setLang, t } from "../i18n/index.ts";
 import type { AgentKind, AgentSettings, Project, ProjectSettings, TrustMode } from "../protocol.ts";
 
 export interface Prefs {
@@ -14,11 +15,12 @@ export interface Prefs {
   editor: "code" | "zed" | "custom";
   editorTemplate: string; // custom: argv words, {dir} {file} {host} substituted by serve
   notify: { approval: boolean; turn: boolean; error: boolean };
+  lang: "auto" | "en" | "ru"; // auto: the browser's language
 }
 const PREFS_KEY = "duckdock.prefs";
 const DEFAULTS: Prefs = {
   fontSize: 12, fontFamily: "Menlo, Monaco, monospace", scrollback: 5000, editor: "code", editorTemplate: "subl {file}",
-  notify: { approval: true, turn: true, error: true },
+  notify: { approval: true, turn: true, error: true }, lang: "auto",
 };
 let cached: Prefs | null = null;
 export function prefs(): Prefs {
@@ -27,22 +29,26 @@ export function prefs(): Prefs {
   try {
     saved = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}") ?? {};
   } catch {}
-  return (cached = { ...DEFAULTS, ...saved, notify: { ...DEFAULTS.notify, ...saved.notify } });
+  return applyLang(cached = { ...DEFAULTS, ...saved, notify: { ...DEFAULTS.notify, ...saved.notify } });
 }
 export function setPrefs(p: Partial<Prefs>) {
   cached = { ...prefs(), ...p };
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify(cached));
   } catch {}
+  applyLang(cached);
   changed();
 }
+function applyLang(p: Prefs) {
+  const l = p.lang === "auto" ? langOf(globalThis.navigator?.language) : p.lang;
+  setLang(l);
+  if (typeof document !== "undefined") document.documentElement.lang = l;
+  return p;
+}
+prefs(); // the language is set before the first render
 
-export const TRUST_TIP: Record<Project["trustColor"], string> = {
-  green: "trusted",
-  yellow: "needs approval: settings file new or changed",
-  red: "unsafe: settings file ignored",
-  grey: "no settings file",
-};
+export const trustTip = (c: Project["trustColor"]) => t(`trust.${c}`);
+
 export const LOGIN: Record<AgentKind, (remote: boolean) => string[]> = {
   claude: () => ["claude", "auth", "login"],
   codex: (remote) => (remote ? ["codex", "login", "--device-auth"] : ["codex", "login"]),
@@ -98,8 +104,8 @@ function Confirm({ label, act }: { label: string; act: () => unknown }) {
   const [armed, setArmed] = useState(false);
   return armed ? (
     <span className="confirm">
-      <button className="danger" onClick={() => (setArmed(false), act())}>confirm {label}</button>
-      <button onClick={() => setArmed(false)}>cancel</button>
+      <button className="danger" onClick={() => (setArmed(false), act())}>{t("settings.confirm", { label })}</button>
+      <button onClick={() => setArmed(false)}>{t("settings.cancel")}</button>
     </span>
   ) : <button onClick={() => setArmed(true)}>{label}</button>;
 }
@@ -122,14 +128,17 @@ function KV({ rows, set }: { rows: Rows; set: (r: Rows) => void }) {
       {rows.map(([k, v], i) => (
         <div key={i} className="kv-row">
           <input className="mono" value={k} placeholder="NAME" onChange={(e) => edit(i, 0, e.target.value)} />
-          <input className="mono" value={v} placeholder="value, or ${secret:NAME}" onChange={(e) => edit(i, 1, e.target.value)} />
-          <button className="x" title="Remove" onClick={() => set(rows.filter((_, n) => n !== i))}>×</button>
+          <input className="mono" value={v} placeholder={t("settings.kvValue")} onChange={(e) => edit(i, 1, e.target.value)} />
+          <button className="x" title={t("common.remove")} onClick={() => set(rows.filter((_, n) => n !== i))}>×</button>
         </div>
       ))}
-      <button className="add-row" onClick={() => set([...rows, ["", ""]])}>+ variable</button>
+      <button className="add-row" onClick={() => set([...rows, ["", ""]])}>{t("settings.addVar")}</button>
     </div>
   );
 }
+
+// Text with a "\0" where ${secret:NAME} goes, shown as code.
+const withRef = (s: string) => s.split("\0").flatMap((x, i) => (i ? [<code key={i}>${"{secret:NAME}"}</code>, x] : [x]));
 
 const Err = ({ e }: { e: string }) => (e ? <div className="callout bad">{e}</div> : null);
 
@@ -139,21 +148,21 @@ function HostCard({ client, host, connected, login }: { client: Client; host: st
     <section className="card">
       <header>
         <b>{host}</b>
-        {!connected && <span className="dim">disconnected</span>}
+        {!connected && <span className="dim">{t("common.disconnected")}</span>}
         <span className="grow" />
-        <button title="Check again" onClick={reload}>↻</button>
-        {host !== "local" && <Confirm label="remove host" act={() => client.removeHost(host).catch((e) => notify(`✕ ${msg(e)}`))} />}
+        <button title={t("settings.hosts.recheck")} onClick={reload}>↻</button>
+        {host !== "local" && <Confirm label={t("settings.hosts.remove")} act={() => client.removeHost(host).catch((e) => notify(`✕ ${msg(e)}`))} />}
       </header>
       <Err e={err} />
-      {!st && !err && <div className="dim">checking…</div>}
+      {!st && !err && <div className="dim">{t("settings.hosts.checking")}</div>}
       {st && (
         <>
           <table className="tools">
             <tbody>
-              {Object.entries(st.tools).map(([t, s]) => (
-                <tr key={t}>
-                  <td>{t}</td>
-                  <td className="mono">{s ? s.version ?? "?" : <span className="err">missing</span>}</td>
+              {Object.entries(st.tools).map(([tool, s]) => (
+                <tr key={tool}>
+                  <td>{tool}</td>
+                  <td className="mono">{s ? s.version ?? "?" : <span className="err">{t("settings.hosts.missing")}</span>}</td>
                   <td className="mono dim">{s?.path}</td>
                 </tr>
               ))}
@@ -167,7 +176,7 @@ function HostCard({ client, host, connected, login }: { client: Client; host: st
                   <span className={`pill auth-${x.auth}`}>{x.auth}</span>
                   <b>{a}</b>
                   <span className="dim grow">{x.detail}</span>
-                  <button disabled={!connected || !st.tools[a]} title={`Open a terminal on ${host} running ${LOGIN[a](host !== "local").join(" ")}`} onClick={() => login(host, a)}>Login</button>
+                  <button disabled={!connected || !st.tools[a]} title={t("settings.hosts.loginTip", { host, command: LOGIN[a](host !== "local").join(" ") })} onClick={() => login(host, a)}>{t("settings.hosts.login")}</button>
                 </div>
                 {x.warning && <div className="callout warn">{x.warning}</div>}
               </div>
@@ -185,19 +194,19 @@ function AgentForm({ cur, save }: { cur: AgentSettings; save: (patch: unknown) =
   const f = (k: keyof typeof d) => (v: string) => setD({ ...d, [k]: v });
   return (
     <>
-      <Field label="binary" value={d.binary} set={f("binary")} placeholder="PATH lookup" className="mono" />
-      <Field label="model" value={d.model} set={f("model")} placeholder="agent default" />
-      <Field label="effort" value={d.effort} set={f("effort")} placeholder="agent default" hint="claude: low|medium|high|xhigh|max · codex: model_reasoning_effort" />
+      <Field label={t("settings.agents.binary")} value={d.binary} set={f("binary")} placeholder={t("settings.agents.binaryPlaceholder")} className="mono" />
+      <Field label={t("settings.agents.model")} value={d.model} set={f("model")} placeholder={t("settings.agents.agentDefault")} />
+      <Field label={t("settings.agents.effort")} value={d.effort} set={f("effort")} placeholder={t("settings.agents.agentDefault")} hint="claude: low|medium|high|xhigh|max · codex: model_reasoning_effort" />
       <label className="field">
-        <span>default permission</span>
+        <span>{t("settings.agents.defaultPermission")}</span>
         <select value={d.defaultPermission} onChange={(e) => f("defaultPermission")(e.target.value)}>
-          <option value="">default (bypass)</option>
+          <option value="">{t("settings.agents.defaultBypass")}</option>
           <option value="bypass">bypass</option>
           <option value="ask">ask</option>
         </select>
       </label>
-      <div className="field"><span>env</span><KV rows={env} set={setEnv} /></div>
-      <div className="actions"><button className="primary" onClick={() => save(patch(cur, { ...d, env: objOf(env) }))}>Save</button></div>
+      <div className="field"><span>{t("settings.tab.env")}</span><KV rows={env} set={setEnv} /></div>
+      <div className="actions"><button className="primary" onClick={() => save(patch(cur, { ...d, env: objOf(env) }))}>{t("common.save")}</button></div>
     </>
   );
 }
@@ -212,7 +221,7 @@ function Agents({ client, host }: { client: Client; host: string }) {
       {(["claude", "codex"] as const).map((a) => (
         <section key={`${host}/${a}/${JSON.stringify(v.host.agents?.[a])}`} className="card">
           <header><b>{a}</b></header>
-          <AgentForm cur={v.host.agents?.[a] ?? {}} save={(p) => act.go(() => client.call(host, "settings.setHost", { patch: { agents: { [a]: p } } }).then(reload), `${a} settings saved on ${host}`)} />
+          <AgentForm cur={v.host.agents?.[a] ?? {}} save={(p) => act.go(() => client.call(host, "settings.setHost", { patch: { agents: { [a]: p } } }).then(reload), t("settings.agents.saved", { agent: a, host }))} />
         </section>
       ))}
     </>
@@ -227,11 +236,11 @@ function HostEnv({ client, host }: { client: Client; host: string }) {
   if (!v || !rows) return <Err e={err} />;
   return (
     <section className="card">
-      <p className="dim">Environment for agents, scripts and terminals on {host}. Values may reference <code>${"{secret:NAME}"}</code>; those reach agents and scripts only.</p>
+      <p className="dim">{withRef(t("settings.env.intro", { host, ref: "\0" }))}</p>
       <KV rows={rows} set={setRows} />
       <Err e={act.err} />
       <div className="actions">
-        <button className="primary" disabled={act.busy} onClick={() => act.go(() => client.call(host, "settings.setHost", { patch: { env: patch(v.host.env, objOf(rows)) } }).then(reload), `env saved on ${host}`)}>Save</button>
+        <button className="primary" disabled={act.busy} onClick={() => act.go(() => client.call(host, "settings.setHost", { patch: { env: patch(v.host.env, objOf(rows)) } }).then(reload), t("settings.env.saved", { host }))}>{t("common.save")}</button>
       </div>
     </section>
   );
@@ -244,35 +253,30 @@ function Secrets({ client, host }: { client: Client; host: string }) {
   const act = useAct();
   return (
     <section className="card">
-      <p className="dim">Stored on {host} by hostd, write-only: a value is never shown again. Use as <code>${"{secret:NAME}"}</code> in an env value.</p>
+      <p className="dim">{withRef(t("settings.secrets.intro", { host, ref: "\0" }))}</p>
       <form className="secret-add" onSubmit={(e) => {
         e.preventDefault();
         const n = name.trim();
-        act.go(() => client.call(host, "secret.set", { name: n, value }).then(() => (setName(""), setValue(""), reload())), `secret ${n} saved`);
+        act.go(() => client.call(host, "secret.set", { name: n, value }).then(() => (setName(""), setValue(""), reload())), t("settings.secrets.saved", { name: n }));
       }}>
         <input className="mono" placeholder="NAME" value={name} onChange={(e) => setName(e.target.value)} required />
-        <input type="password" autoComplete="new-password" placeholder="value" value={value} onChange={(e) => setValue(e.target.value)} required />
-        <button className="primary" disabled={act.busy}>Save secret</button>
+        <input type="password" autoComplete="new-password" placeholder={t("settings.secrets.value")} value={value} onChange={(e) => setValue(e.target.value)} required />
+        <button className="primary" disabled={act.busy}>{t("settings.secrets.save")}</button>
       </form>
       <Err e={act.err || err} />
-      {list && !list.length && <div className="dim">no secrets</div>}
+      {list && !list.length && <div className="dim">{t("settings.secrets.none")}</div>}
       {list?.map((s) => (
         <div key={s.name} className="secret-row">
           <span className="mono grow">{s.name}</span>
-          <span className="dim small">updated {new Date(s.updatedAt).toLocaleString()}</span>
-          <Confirm label="delete" act={() => act.go(() => client.call(host, "secret.delete", { name: s.name }).then(reload), `secret ${s.name} deleted`)} />
+          <span className="dim small">{t("settings.secrets.updated", { date: new Date(s.updatedAt).toLocaleString(locale()) })}</span>
+          <Confirm label={t("settings.secrets.delete")} act={() => act.go(() => client.call(host, "secret.delete", { name: s.name }).then(reload), t("settings.secrets.deleted", { name: s.name }))} />
         </div>
       ))}
     </section>
   );
 }
 
-const MODES: [TrustMode, string][] = [
-  ["ask", "Apply the project file only once you approve its exact content; an edit needs approval again. Default."],
-  ["trusted", "Apply the project file as is, later edits included. A file that fails validation blocks new workspaces and chats."],
-  ["unsafe", "Ignore the project file entirely, branchPrefix too. Chats default to asking for permission."],
-];
-const STATE_TEXT = { none: "no settings file", trusted: "approved", changed: "file changed since approval", untrusted: "not approved" };
+const MODES: TrustMode[] = ["ask", "trusted", "unsafe"];
 
 function LocalForm({ cur, save, busy }: { cur: ProjectSettings; save: (patch: unknown) => void; busy: boolean }) {
   const [env, setEnv] = useState(rowsOf(cur.env));
@@ -294,36 +298,36 @@ function LocalForm({ cur, save, busy }: { cur: ProjectSettings; save: (patch: un
   };
   return (
     <>
-      <div className="field"><span>env</span><KV rows={env} set={setEnv} /></div>
-      <Field label="setup" value={f.setup} set={s("setup")} className="mono" placeholder="runs in each new worktree" />
-      <Field label="teardown" value={f.teardown} set={s("teardown")} className="mono" placeholder="runs before a workspace is removed" />
+      <div className="field"><span>{t("settings.tab.env")}</span><KV rows={env} set={setEnv} /></div>
+      <Field label="setup" value={f.setup} set={s("setup")} className="mono" placeholder={t("settings.project.setupPlaceholder")} />
+      <Field label="teardown" value={f.teardown} set={s("teardown")} className="mono" placeholder={t("settings.project.teardownPlaceholder")} />
       <label className="field">
-        <span>run mode</span>
+        <span>{t("settings.project.runMode")}</span>
         <select value={f.runMode} onChange={(e) => s("runMode")(e.target.value)}>
-          <option value="">default (concurrent)</option>
+          <option value="">{t("settings.project.runModeDefault")}</option>
           <option value="concurrent">concurrent</option>
-          <option value="nonconcurrent">nonconcurrent: one workspace at a time</option>
+          <option value="nonconcurrent">{t("settings.project.nonconcurrent")}</option>
         </select>
       </label>
       <div className="field">
-        <span>run scripts</span>
+        <span>{t("settings.project.runScripts")}</span>
         <div className="kv">
           {run.map((r, i) => (
             <div key={i} className="kv-row run-row">
-              <input className="mono" value={r.name} placeholder="name" onChange={(e) => editRun(i, { name: e.target.value })} />
-              <input className="mono" value={r.command} placeholder="command" onChange={(e) => editRun(i, { command: e.target.value })} />
+              <input className="mono" value={r.name} placeholder={t("common.name")} onChange={(e) => editRun(i, { name: e.target.value })} />
+              <input className="mono" value={r.command} placeholder={t("common.command")} onChange={(e) => editRun(i, { command: e.target.value })} />
               <input className="mono" value={r.cwd} placeholder="cwd" onChange={(e) => editRun(i, { cwd: e.target.value })} />
-              <label title="Default script (Run button)"><input type="radio" checked={r.default} onChange={() => setRun(run.map((x, n) => ({ ...x, default: n === i })))} /> default</label>
-              <button className="x" title="Remove" onClick={() => setRun(run.filter((_, n) => n !== i))}>×</button>
+              <label title={t("settings.project.defaultTip")}><input type="radio" checked={r.default} onChange={() => setRun(run.map((x, n) => ({ ...x, default: n === i })))} /> {t("common.default")}</label>
+              <button className="x" title={t("common.remove")} onClick={() => setRun(run.filter((_, n) => n !== i))}>×</button>
             </div>
           ))}
-          <button className="add-row" onClick={() => setRun([...run, { name: "", command: "", cwd: "", default: !run.length }])}>+ script</button>
+          <button className="add-row" onClick={() => setRun([...run, { name: "", command: "", cwd: "", default: !run.length }])}>{t("settings.project.addScript")}</button>
         </div>
       </div>
-      <Field label="files" area value={f.files} set={s("files")} placeholder={".env\nconfig/*.local.json"} hint="globs of gitignored files copied into new worktrees, one per line" />
-      <Field label="branch prefix" value={f.branchPrefix} set={s("branchPrefix")} placeholder="duckdock/" className="mono" />
-      <Field label="prompt" area value={f.prompt} set={s("prompt")} placeholder="appended to the agent's system prompt" />
-      <div className="actions"><button className="primary" disabled={busy} onClick={() => save(patch(cur, next))}>Save overrides</button></div>
+      <Field label={t("settings.project.files")} area value={f.files} set={s("files")} placeholder={".env\nconfig/*.local.json"} hint={t("settings.project.filesHint")} />
+      <Field label={t("settings.project.branchPrefix")} value={f.branchPrefix} set={s("branchPrefix")} placeholder="duckdock/" className="mono" />
+      <Field label={t("common.prompt")} area value={f.prompt} set={s("prompt")} placeholder={t("settings.project.promptPlaceholder")} />
+      <div className="actions"><button className="primary" disabled={busy} onClick={() => save(patch(cur, next))}>{t("settings.project.saveOverrides")}</button></div>
     </>
   );
 }
@@ -331,17 +335,17 @@ function LocalForm({ cur, save, busy }: { cur: ProjectSettings; save: (patch: un
 function ProjectPane({ client, host, p }: { client: Client; host: string; p: Project }) {
   const [v, err, reload] = useLoad(() => client.call(host, "settings.get", { project: p.id }), [host, p.id, p.trustColor, p.trustMode], [host, p.id]);
   const act = useAct();
-  const t = v?.trust;
+  const tr = v?.trust;
   return (
     <>
       <section className="card">
         <header><span className={`trust t-${p.trustColor}`} /> <b>{p.name}</b> <span className="dim mono">{host}:{p.path}</span></header>
         <div className="modes">
-          {MODES.map(([m, text]) => (
+          {MODES.map((m) => (
             <label key={m} className={`mode${p.trustMode === m ? " on" : ""}`}>
               <input type="radio" name="mode" checked={p.trustMode === m} disabled={act.busy}
-                onChange={() => act.go(() => client.call(host, "project.setTrust", { project: p.id, mode: m }), `${p.name}: ${m}`)} />
-              <b>{m}</b> <span className="dim">{text}</span>
+                onChange={() => act.go(() => client.call(host, "project.setTrust", { project: p.id, mode: m }), t("settings.project.modeSet", { name: p.name, mode: m }))} />
+              <b>{m}</b> <span className="dim">{t(`settings.project.${m}`)}</span>
             </label>
           ))}
         </div>
@@ -351,31 +355,31 @@ function ProjectPane({ client, host, p }: { client: Client; host: string; p: Pro
         <>
           <section className="card">
             <header>
-              <b>project file</b>
-              <span className="dim">{v.source ?? "none"}</span>
-              {t && <span className={`pill trust-${t.state}`}>{STATE_TEXT[t.state]}</span>}
-              {t?.hash && <span className="dim mono small" title={t.hash}>{t.hash.slice(0, 12)}</span>}
+              <b>{t("settings.project.file")}</b>
+              <span className="dim">{v.source ?? t("settings.project.none")}</span>
+              {tr && <span className={`pill trust-${tr.state}`}>{t(`settings.project.state.${tr.state}`)}</span>}
+              {tr?.hash && <span className="dim mono small" title={tr.hash}>{tr.hash.slice(0, 12)}</span>}
               <span className="grow" />
-              {p.trustMode === "ask" && t?.hash && t.state !== "trusted" && (
-                <button className="primary" disabled={act.busy || !!v.error} title="Approve exactly the content shown below"
-                  onClick={() => act.go(() => client.call(host, "settings.trust", { project: p.id, hash: t.hash! }).then(reload), `${p.name}: file approved`)}>Approve this file</button>
+              {p.trustMode === "ask" && tr?.hash && tr.state !== "trusted" && (
+                <button className="primary" disabled={act.busy || !!v.error} title={t("settings.project.approveTip")}
+                  onClick={() => act.go(() => client.call(host, "settings.trust", { project: p.id, hash: tr.hash! }).then(reload), t("settings.project.approved", { name: p.name }))}>{t("settings.project.approve")}</button>
               )}
-              {p.trustMode === "ask" && t?.state === "trusted" && (
-                <Confirm label="revoke approval" act={() => act.go(() => client.call(host, "settings.untrust", { project: p.id }).then(reload), `${p.name}: approval revoked`)} />
+              {p.trustMode === "ask" && tr?.state === "trusted" && (
+                <Confirm label={t("settings.project.revoke")} act={() => act.go(() => client.call(host, "settings.untrust", { project: p.id }).then(reload), t("settings.project.revoked", { name: p.name }))} />
               )}
             </header>
             {v.error && <div className="callout bad">{v.error}</div>}
             {v.warning && <div className="callout warn">{v.warning}</div>}
-            {p.trustMode === "unsafe" && v.fileText !== undefined && <div className="callout bad">unsafe mode: this file is ignored</div>}
-            {v.fileText !== undefined ? <pre className="code filetext">{v.fileText}</pre> : <div className="dim">No .duckdock/settings.toml or Conductor file in this project.</div>}
+            {p.trustMode === "unsafe" && v.fileText !== undefined && <div className="callout bad">{t("settings.project.unsafeIgnored")}</div>}
+            {v.fileText !== undefined ? <pre className="code filetext">{v.fileText}</pre> : <div className="dim">{t("settings.project.noFile")}</div>}
           </section>
           <section className="card">
-            <header><b>local overrides</b> <span className="dim">stored in hostd, never in the repo</span></header>
+            <header><b>{t("settings.project.local")}</b> <span className="dim">{t("settings.project.localNote")}</span></header>
             <LocalForm key={JSON.stringify(v.local)} cur={v.local ?? {}} busy={act.busy}
-              save={(patch) => act.go(() => client.call(host, "settings.setLocal", { project: p.id, patch }).then(reload), `${p.name}: overrides saved`)} />
+              save={(patch) => act.go(() => client.call(host, "settings.setLocal", { project: p.id, patch }).then(reload), t("settings.project.saved", { name: p.name }))} />
           </section>
           <section className="card">
-            <header><b>effective</b> <span className="dim">host + project file (if trusted) + local</span></header>
+            <header><b>{t("settings.project.effective")}</b> <span className="dim">{t("settings.project.effectiveNote")}</span></header>
             <pre className="code">{JSON.stringify(v.effective, null, 2)}</pre>
           </section>
         </>
@@ -390,33 +394,41 @@ function AppPrefs() {
   return (
     <>
       <section className="card">
-        <header><b>terminal</b></header>
-        <label className="field"><span>font size</span><input name="fontSize" type="number" min={8} max={32} value={p.fontSize} onChange={n("fontSize")} /></label>
-        <Field label="font family" value={p.fontFamily} set={(fontFamily) => setPrefs({ fontFamily })} name="fontFamily" />
-        <label className="field"><span>scrollback</span><input name="scrollback" type="number" min={100} step={1000} value={p.scrollback} onChange={n("scrollback")} /></label>
+        <header><b>{t("settings.app.terminal")}</b></header>
+        <label className="field"><span>{t("settings.app.fontSize")}</span><input name="fontSize" type="number" min={8} max={32} value={p.fontSize} onChange={n("fontSize")} /></label>
+        <Field label={t("settings.app.fontFamily")} value={p.fontFamily} set={(fontFamily) => setPrefs({ fontFamily })} name="fontFamily" />
+        <label className="field"><span>{t("settings.app.scrollback")}</span><input name="scrollback" type="number" min={100} step={1000} value={p.scrollback} onChange={n("scrollback")} /></label>
       </section>
       <section className="card">
-        <header><b>editor</b></header>
+        <header><b>{t("settings.app.editor")}</b></header>
         <label className="field">
-          <span>open with</span>
+          <span>{t("settings.app.openWith")}</span>
           <select name="editor" value={p.editor} onChange={(e) => setPrefs({ editor: e.target.value as Prefs["editor"] })}>
             <option value="code">VS Code</option>
             <option value="zed">Zed</option>
-            <option value="custom">custom command</option>
+            <option value="custom">{t("settings.app.customCommand")}</option>
           </select>
         </label>
         {p.editor === "custom" && (
-          <Field label="command" value={p.editorTemplate} set={(editorTemplate) => setPrefs({ editorTemplate })} name="editorTemplate" className="mono"
-            hint="run on this machine without a shell; words split on spaces; {dir}, {file}, {host} are replaced" />
+          <Field label={t("common.command")} value={p.editorTemplate} set={(editorTemplate) => setPrefs({ editorTemplate })} name="editorTemplate" className="mono"
+            hint={t("settings.app.commandHint")} />
         )}
       </section>
       <section className="card">
-        <header><b>notifications</b> <span className="dim">desktop app, when the chat is not in view</span></header>
-        {([["approval", "approval requests"], ["turn", "turn finished"], ["error", "agent errors"]] as const).map(([k, label]) => (
+        <header><b>{t("settings.app.notifications")}</b> <span className="dim">{t("settings.app.notificationsNote")}</span></header>
+        {([["approval", t("settings.app.notifyApproval")], ["turn", t("settings.app.notifyTurn")], ["error", t("settings.app.notifyError")]] as const).map(([k, label]) => (
           <label key={k} className="check">
             <input type="checkbox" name={`notify-${k}`} checked={p.notify[k]} onChange={(e) => setPrefs({ notify: { ...p.notify, [k]: e.target.checked } })} /> {label}
           </label>
         ))}
+      </section>
+      <section className="card">
+        <header><b>{t("settings.app.language")}</b></header>
+        <select name="lang" value={p.lang} onChange={(e) => setPrefs({ lang: e.target.value as Prefs["lang"] })}>
+          <option value="auto">{t("settings.app.langAuto")}</option>
+          <option value="en">English</option>
+          <option value="ru">Русский</option>
+        </select>
       </section>
     </>
   );
@@ -443,23 +455,23 @@ export function Settings({ client, init, close, login, addHost }: {
       <div className="modal settings">
         <div className="bar">
           <div className="tabs">
-            {TABS.map((t) => <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t}</button>)}
+            {TABS.map((x) => <button key={x} className={tab === x ? "on" : ""} onClick={() => setTab(x)}>{t(`settings.tab.${x}`)}</button>)}
           </div>
-          <div className="acts"><button className="x" title="Close (esc)" onClick={close}>×</button></div>
+          <div className="acts"><button className="x" title={t("settings.close")} onClick={close}>×</button></div>
         </div>
         <div className="settings-body">
           {(tab === "agents" || tab === "secrets" || tab === "env") && (
             <label className="field picker">
-              <span>host</span>
+              <span>{t("common.host")}</span>
               <select value={host} onChange={(e) => setHost(e.target.value)}>
-                {state.hosts.map((x) => <option key={x.name} value={x.name}>{x.name}{x.connected ? "" : " (disconnected)"}</option>)}
+                {state.hosts.map((x) => <option key={x.name} value={x.name}>{x.name}{x.connected ? "" : t("settings.disconnectedSuffix")}</option>)}
               </select>
             </label>
           )}
           {tab === "hosts" && (
             <>
               {state.hosts.map((x) => <HostCard key={x.name} client={client} host={x.name} connected={x.connected} login={login} />)}
-              <button onClick={addHost}>+ host</button>
+              <button onClick={addHost}>{t("side.addHost")}</button>
             </>
           )}
           {tab === "agents" && h && <Agents client={client} host={host} />}
@@ -468,12 +480,12 @@ export function Settings({ client, init, close, login, addHost }: {
           {tab === "project" && (
             <>
               <label className="field picker">
-                <span>project</span>
+                <span>{t("settings.project")}</span>
                 <select value={proj} onChange={(e) => setProj(e.target.value)}>
                   {projects.map((x) => <option key={x.k} value={x.k}>{x.host} / {x.p.name}</option>)}
                 </select>
               </label>
-              {cur ? <ProjectPane key={cur.k} client={client} host={cur.host} p={cur.p} /> : <div className="dim">no projects</div>}
+              {cur ? <ProjectPane key={cur.k} client={client} host={cur.host} p={cur.p} /> : <div className="dim">{t("settings.noProjects")}</div>}
             </>
           )}
           {tab === "app" && <AppPrefs />}
