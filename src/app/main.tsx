@@ -1,13 +1,15 @@
 /** @jsxImportSource react */
 // Desktop app UI (Tauri webview, or a browser in dev). Talks only to `duckdock serve` through ws.ts;
 // state lives in the TUI's store. Layout: hosts > projects > workspaces | a workspace's chats | panel.
-// Keys: ⌘/Ctrl outside a terminal, ⌘ only inside one.
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+// Keys: ⌘/Ctrl outside a terminal, ⌘ only inside one; the command list below is the one keymap.
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { connect, fuzzy, getVersion, key, notify, pendingApproval, rows, select, selectedRow, setupText, state, subscribe, summary, type Key } from "../client/store.ts";
+import { connect, getVersion, key, notify, pendingApproval, rows, select, selectedRow, setupText, state, subscribe, summary, type Key } from "../client/store.ts";
+import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
-import type { AgentKind, ApprovalDecision, PermissionMode, Project, ScriptState, Session, SessionEvent, SessionStatus, WorkspaceMode } from "../protocol.ts";
+import type { AgentKind, ApprovalDecision, HostSettings, PermissionMode, Project, Result, ScriptState, Session, SessionEvent, SessionStatus, TrustMode, WorkspaceMode } from "../protocol.ts";
 import { t, tn, usd } from "../i18n/index.ts";
+import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./menu.tsx";
 import { Panel, type PanelTab } from "./panel.tsx";
 import { LOGIN, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
 import { Term } from "./term.tsx";
@@ -38,22 +40,44 @@ function onAttention(row: Row, kind: Attention) {
 }
 
 const GLYPH: Record<SessionStatus, string> = { working: "●", "needs-approval": "◐", idle: "○", error: "✕", released: "◌" };
+const EDITORS: Record<Prefs["editor"], () => string> = { code: () => "VS Code", zed: () => "Zed", custom: () => t("settings.app.customCommand") };
 
 // k null: not tied to a chat (agent login), shown in every workspace.
 // title/note as t() arguments, rendered with the current language
 type Msg = Parameters<typeof t>;
 interface Tab { id: number; k: Key | null; host: string; title: Msg; argv: string[]; note?: Msg; onExit?: (code: number) => void }
 type Overlay =
-  | { k: "fuzzy"; q: string; idx: number }
-  | { k: "confirm"; text: string; act: () => Promise<unknown> }
+  | { k: "palette"; q: string }
+  | { k: "keys" }
+  | { k: "confirm"; text: string; act: () => Promise<unknown>; label?: string }
   | { k: "host"; alias: string; log: string; busy: boolean }
-  | { k: "project" }
+  | { k: "project"; host: string; q: string }
   | { k: "workspace"; host: string; project: Project; mode: WorkspaceMode }
-  | { k: "chat" }
   | { k: "import" }
   | { k: "settings"; tab: SettingsTab; host?: string; project?: string };
 
+// A keyboard command: key is e.key with ⌘ (an upper-case letter means ⌘⇧). off: not applicable now.
+interface Cmd { id: string; key?: string; label: string; run: () => void; off?: boolean; keywords?: string }
+const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
+const [MOD, SHIFT, ALT] = MAC ? ["⌘", "⇧", "⌥"] : ["Ctrl+", "Shift+", "Alt+"];
+const kbd = (k?: string) => k && `${MOD}${k === "Backspace" ? "⌫" : /^[A-Z]$/.test(k) ? `${SHIFT}${k}` : k.toUpperCase()}`;
+// The pressed key as Cmd.key: by physical position first, so shortcuts work on a Russian layout too.
+const PUNCT: Record<string, string> = { Period: ".", Comma: ",", Slash: "/" };
+function keyOf(e: KeyboardEvent) {
+  const k = /^Key([A-Z])$/.exec(e.code)?.[1] ?? /^Digit(\d)$/.exec(e.code)?.[1] ?? PUNCT[e.code] ?? e.key;
+  return k.length === 1 ? (e.shiftKey ? k.toUpperCase() : k.toLowerCase()) : k;
+}
+
 const run = (p: Promise<unknown>) => p.catch((e) => notify(`✕ ${e?.message ?? e}`));
+const copy = (text: string) => run(navigator.clipboard.writeText(text).then(() => notify(t("toast.copied", { text }))));
+
+// Home dir per host (from fs.list), to show paths as ~/…
+const homes = new Map<string, string>();
+const tilde = (host: string, p: string) => {
+  const h = homes.get(host);
+  return h && (p === h || p.startsWith(`${h}/`)) ? `~${p.slice(h.length)}` : p;
+};
+const parent = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 
 function EventLine({ e, pending, approve }: { e: SessionEvent; pending: boolean; approve: (d: ApprovalDecision) => void }) {
   switch (e.type) {
@@ -128,11 +152,120 @@ function FormModal({ title, label, submit, close, children }: {
   );
 }
 
-const sel = (name: string, choices: string[], def?: string, label = (c: string) => c) => (
-  <select name={name} defaultValue={def}>{choices.map((c) => <option key={c} value={c}>{label(c)}</option>)}</select>
-);
-// "" = omit permission: hostd applies the agent's defaultPermission ("ask" in an unsafe project).
-const permSel = () => sel("permission", ["", "bypass", "ask"], "", (c) => c || t("common.default"));
+// The permission a chat gets when session.create omits it: "ask" in an unsafe project, else the host's
+// agent setting, else bypass. null until the host settings load.
+function useDefaultPerm(call: Client["call"], host: string | undefined, agent: AgentKind, unsafe: boolean, reload: unknown): PermissionMode | null {
+  const [hs, setHs] = useState<{ host: string; s: HostSettings } | null>(null);
+  useEffect(() => {
+    if (!host) return;
+    let live = true;
+    call(host, "settings.get", {}).then((v) => live && setHs({ host, s: v.host }), () => {});
+    return () => void (live = false);
+  }, [host, reload]);
+  if (unsafe) return "ask";
+  return hs && hs.host === host ? hs.s.agents?.[agent]?.defaultPermission ?? "bypass" : null;
+}
+// "" = omit permission; the chip names what that resolves to without sending it.
+function PermChip({ value, set, def, prefix }: { value: "" | PermissionMode; set: (v: "" | PermissionMode) => void; def: PermissionMode | null; prefix?: string }) {
+  return (
+    <Chip prefix={prefix} value={value} onChange={set}
+      options={[{ value: "", label: def ? t("chat.permDefault", { mode: def }) : t("common.default") }, { value: "bypass", label: "bypass" }, { value: "ask", label: "ask" }]} />
+  );
+}
+const AGENTS = [{ value: "claude" as const, label: "claude" }, { value: "codex" as const, label: "codex" }];
+
+function ImportModal({ call, hosts, host: init, close, done }: { call: Client["call"]; hosts: string[]; host: string; close: () => void; done: (host: string, s: Session) => void }) {
+  const [host, setHost] = useState(init);
+  const [agent, setAgent] = useState<AgentKind>("claude");
+  const [perm, setPerm] = useState<"" | PermissionMode>("");
+  const def = useDefaultPerm(call, host, agent, false, null);
+  return (
+    <FormModal title={t("modal.import")} label={t("modal.importBtn")} close={close} submit={async (v) => {
+      done(host, await call(host, "session.import", { agent, ...(perm && { permission: perm }), agentSessionId: v.id! }));
+    }}>
+      <div className="frow">{t("common.host")} <span className="chips"><Chip value={host} onChange={setHost} options={hosts.map((h) => ({ value: h, label: h }))} /></span></div>
+      <div className="frow">{t("common.agent")} <span className="chips"><Chip value={agent} onChange={setAgent} options={AGENTS} /></span></div>
+      <label>{t("common.sessionId")} <input name="id" className="mono" required autoFocus placeholder={t("modal.sessionIdPlaceholder")} /></label>
+      <div className="frow">{t("common.permission")} <span className="chips"><PermChip value={perm} set={setPerm} def={def} /></span></div>
+    </FormModal>
+  );
+}
+
+// Folder picker over fs.list on any connected host. The input is the path; the list shows the folders of
+// its directory part, filtered by the rest.
+function AddProject({ call, host, q, set, add, close }: {
+  call: Client["call"];
+  host: string;
+  q: string;
+  set: (host: string, q: string) => void;
+  add: (host: string, path: string) => Promise<void>;
+  close: () => void;
+}) {
+  const cut = q.lastIndexOf("/");
+  const valid = q.startsWith("/") || q.startsWith("~");
+  const dir = !valid ? "~/" : cut < 0 ? "~" : q.slice(0, cut + 1);
+  const tail = !valid ? q : cut < 0 ? "" : q.slice(cut + 1);
+  const [ls, setLs] = useState<{ host: string; dir: string; r?: Result<"fs.list">; err?: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    call(host, "fs.list", { path: dir }).then(
+      (r) => live && (homes.set(host, r.home), setLs({ host, dir, r })),
+      (e) => live && setLs({ host, dir, err: String(e?.message ?? e) }),
+    );
+    return () => void (live = false);
+  }, [host, dir]);
+  const cur = ls?.host === host && ls.dir === dir ? ls : null;
+  const items = (cur?.r?.dirs ?? []).filter((d) => tail.startsWith(".") || !d.name.startsWith("."))
+    .map((d) => ({ id: d.name, label: `${d.name}/`, badge: d.git ? "git" : undefined, git: d.git }));
+  const target = (tail ? q : dir).replace(/(.)\/$/, "$1");
+  const git = tail ? cur?.r?.dirs.find((d) => d.name === tail)?.git : cur?.r?.git;
+  const h = state.hosts.find((x) => x.name === host);
+  const shortcuts = [...new Set(["~/", ...(prefs().recentDirs[host] ?? []), ...(h?.projects.map((p) => parent(p.path)) ?? [])].map((p) => (p === "~/" ? p : `${tilde(host, p).replace(/\/$/, "")}/`)))].slice(0, 8);
+  const go = (path: string) => {
+    if (busy) return;
+    setBusy(true);
+    add(host, path).catch((e) => (notify(`✕ ${e?.message ?? e}`), setBusy(false)));
+  };
+  const keepFocus = (e: React.MouseEvent) => e.preventDefault(); // chips leave the caret in the path input
+  const up = () => {
+    const d = dir.replace(/\/$/, "");
+    const base = d === "~" ? cur?.r?.home ?? "" : d;
+    if (base) set(host, `${parent(base)}/`.replace("//", "/"));
+  };
+  return (
+    <div className="modal-bg" onClick={close}>
+      <div className="modal picker" onClick={(e) => e.stopPropagation()}>
+        <h3>{t("modal.addProject")}</h3>
+        <div className="chips">
+          {state.hosts.map((x) => (
+            <button key={x.name} className={`chip${x.name === host ? " on" : ""}`} disabled={!x.connected} onMouseDown={keepFocus} onClick={() => set(x.name, "~/")}>
+              {x.name}{x.connected ? "" : ` · ${t("common.disconnected")}`}
+            </button>
+          ))}
+        </div>
+        <div className="chips small">{shortcuts.map((s) => <button key={s} className="chip" onMouseDown={keepFocus} onClick={() => set(host, s)}>{s}</button>)}</div>
+        <PickList items={items} q={q} setQ={(v) => set(host, v)} filter={tail} placeholder="~/code/repo"
+          empty={cur?.err ? <span className="err">{cur.err}</span> : cur ? t("pick.noDirs") : t("common.loading")}
+          onPick={(x) => (x.git ? go(dir + x.id) : set(host, `${dir}${x.id}/`))}
+          onKey={(e, sel) => {
+            const atEnd = e.currentTarget.selectionStart === q.length;
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey || !sel)) (e.preventDefault(), valid && go(target));
+            else if ((e.key === "Tab" && !e.shiftKey) || (e.key === "ArrowRight" && atEnd && sel)) {
+              e.preventDefault();
+              if (sel) set(host, `${dir}${sel.id}/`);
+            } else if (e.key === "Backspace" && !tail && atEnd && valid) (e.preventDefault(), up());
+          }} />
+        {cur?.r?.truncated && <div className="dim small">{t("pick.truncated")}</div>}
+        <div className="actions">
+          <button className="primary" disabled={busy || !valid} onClick={() => go(target)}>{busy ? "…" : t("pick.add", { path: target })}</button>
+          <span className="dim small">{git === undefined ? "" : git ? t("pick.gitNote") : t("pick.folderNote")}</span>
+        </div>
+        <div className="dim small">{t("pick.keys")}</div>
+      </div>
+    </div>
+  );
+}
 
 // Workspace status for the sidebar: the most urgent of its chats.
 const URGENCY: SessionStatus[] = ["needs-approval", "error", "working", "released", "idle"];
@@ -147,38 +280,60 @@ function App({ client }: { client: Client }) {
   useSyncExternalStore(subscribe, getVersion);
   const [view, setView] = useState<string>("chat"); // chat | t<id>
   const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems } | null>(null);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [text, setText] = useState("");
   const [wsSel, setWsSel] = useState<string | null>(null); // "host/workspaceId"
+  const [projSel, setProjSel] = useState<string | null>(null); // "host/projectId": a project picked without a workspace
   const [panel, setPanel] = useState<PanelTab | null>("changes");
   const [tick, setTick] = useState(0);
   const [scripts, setScripts] = useState<ScriptState[]>([]);
+  // New chat composer: shown for a workspace without chats, or after ⌘N.
+  const [compose, setCompose] = useState(false);
+  const [agent, setAgent] = useState<AgentKind>("claude");
+  const [perm, setPerm] = useState<"" | PermissionMode>("");
+  const [, bump] = useState(0);
   const nextTab = useRef(1);
   const chat = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const stick = useRef(true);
 
   const picked = selectedRow();
-  const wsKey = wsSel ?? (picked ? key(picked.host.name, picked.session.workspace.id) : null);
+  const wsKey = projSel ? null : wsSel ?? (picked ? key(picked.host.name, picked.session.workspace.id) : null);
+  const bare = state.hosts.flatMap((h) => h.projects.map((p) => ({ h, p }))).find((x) => key(x.h.name, x.p.id) === projSel);
   const wsRow = state.hosts.flatMap((host) => host.workspaces.map((ws) => ({ host, ws }))).find((r) => key(r.host.name, r.ws.id) === wsKey);
   const project = wsRow?.host.projects.find((p) => p.id === wsRow.ws.projectId);
   const chats = rows().filter((r) => wsRow && r.host.name === wsRow.host.name && r.session.workspace.id === wsRow.ws.id);
   const cur = chats.find((r) => r.key === state.selected);
+  const composing = !!wsRow && (compose || !cur);
   const pending = cur && pendingApproval(cur.key);
   const events = cur ? state.events.get(cur.key) ?? [] : [];
   const call: Client["call"] = (h, m, p) => client.call(h, m, p);
   const toChat = () => setView("chat");
   const wsRef = useRef(wsKey);
   wsRef.current = wsKey;
+  const defPerm = useDefaultPerm(call, composing ? wsRow?.host.name : undefined, agent, project?.trustMode === "unsafe", overlay?.k);
 
+  // Composer choices are per visit: a bypass picked here must not carry into an unsafe project.
+  function resetComposer() {
+    setCompose(false);
+    setAgent("claude");
+    setPerm("");
+  }
   function pickWs(host: string, wsId: string) {
-    setWsSel(key(host, wsId));
+    const k = key(host, wsId);
+    setWsSel(k);
+    setProjSel(null);
+    resetComposer();
+    setPrefs({ recent: [k, ...prefs().recent.filter((x) => x !== k)].slice(0, 5) });
     const first = rows().find((r) => r.host.name === host && r.session.workspace.id === wsId);
     if (first) select(first.key);
     toChat();
   }
   function pickChat(host: string, s: Session) {
     setWsSel(key(host, s.workspace.id));
+    setProjSel(null);
+    resetComposer();
     select(key(host, s.id));
     toChat();
   }
@@ -194,8 +349,8 @@ function App({ client }: { client: Client }) {
     return () => clearTimeout(t);
   }, [state.notice]);
   useEffect(() => {
-    if (view === "chat") input.current?.focus();
-  }, [view, state.selected]);
+    if (view === "chat" && !overlay) input.current?.focus();
+  }, [view, state.selected, composing, wsKey, overlay]);
   useEffect(() => {
     const off = client.on((u) => {
       if (u.type === "scriptExit" && key(u.host, u.workspace) === wsRef.current) return setTick((n) => n + 1);
@@ -216,9 +371,11 @@ function App({ client }: { client: Client }) {
     call(wsHost, "script.list", { workspace: wsRow.ws.id }).then((r) => live && setScripts(r.run), () => {}); // untrusted file etc.: no Run button
     return () => void (live = false);
   }, [wsKey, wsHost, tick]);
+  useEffect(() => {
+    if (wsHost && !homes.has(wsHost)) call(wsHost, "fs.list", {}).then((r) => (homes.set(wsHost, r.home), bump((n) => n + 1)), () => {});
+  }, [wsHost]);
 
   const approve = (d: ApprovalDecision) => cur && pending && run(call(cur.host.name, "session.approve", { session: cur.session.id, id: pending.id, decision: d }));
-  const matches = (q: string) => rows().filter((x) => fuzzy(q.toLowerCase(), `${x.host.name} ${x.session.workspace.name} ${x.session.id} ${x.session.title}`));
 
   function openTab(t: Omit<Tab, "id">) {
     const id = nextTab.current++;
@@ -232,17 +389,17 @@ function App({ client }: { client: Client }) {
     if (view === `t${id}`) toChat();
   }
 
-  function shell() {
-    if (!cur) return;
-    const { host, session: s } = cur;
-    openTab({ k: cur.key, host: host.name, title: ["tab.shell", { id: s.id }], argv: ["tmux", "new", "-A", "-s", `dd-${s.id}`, "-c", s.workspace.dir] });
+  function shell(r = cur) {
+    if (!r) return;
+    const { host, session: s } = r;
+    openTab({ k: r.key, host: host.name, title: ["tab.shell", { id: s.id }], argv: ["tmux", "new", "-A", "-s", `dd-${s.id}`, "-c", s.workspace.dir] });
   }
 
   // Native agent TUI in tmux `dd-<id>-native`. Reclaim only when that tmux session is gone; a detach
   // (or closing the tab) leaves the session released and reopening reattaches.
-  async function native() {
-    if (!cur) return;
-    const { host: { name: host }, session: s, key: k } = cur;
+  async function native(r = cur) {
+    if (!r) return;
+    const { host: { name: host }, session: s, key: k } = r;
     const rel = await call(host, "session.release", { session: s.id });
     if (!rel.agentSessionId) {
       await call(host, "session.reclaim", { session: s.id });
@@ -265,25 +422,30 @@ function App({ client }: { client: Client }) {
     });
   }
 
-  function remove() {
-    if (!cur) return;
-    const { host, session: s } = cur;
+  function remove(r = cur) {
+    if (!r) return;
+    const { host, session: s } = r;
     setOverlay({ k: "confirm", text: t("confirm.removeChat", { id: s.id, title: s.title }), act: () => call(host.name, "session.remove", { session: s.id }) });
   }
+  const interrupt = (r = cur) => r && run(call(r.host.name, "session.interrupt", { session: r.session.id }));
 
   function send() {
-    if (!cur || !text.trim()) return;
-    run(call(cur.host.name, "session.send", { session: cur.session.id, text }));
+    if (!wsRow || !text.trim()) return;
+    if (composing) {
+      const host = wsRow.host.name;
+      run(call(host, "session.create", { workspace: wsRow.ws.id, agent, ...(perm && { permission: perm }), prompt: text }).then((s) => pickChat(host, s)));
+    } else if (cur) run(call(cur.host.name, "session.send", { session: cur.session.id, text }));
     setText("");
   }
 
-  const { editor, editorTemplate } = prefs();
-  const openEditor = (file?: string) => {
-    if (!wsRow) return;
-    const { host, ws } = wsRow;
-    run(client.openEditor(host.name, ws.dir, file, editor, editorTemplate).then((r) =>
-      notify(r.fallback ? t("toast.editorFallback", { editor, dir: ws.dir }) : t("toast.editorOpened", { argv: r.argv.join(" ") }))));
-  };
+  const openEditor = (host: string, dir: string, file?: string, editor = prefs().editor) =>
+    run(client.openEditor(host, dir, file, editor, prefs().editorTemplate).then((r) =>
+      notify(r.fallback ? t("toast.editorFallback", { editor, dir }) : t("toast.editorOpened", { argv: r.argv.join(" ") }))));
+  const editorItems = (host: string, dir: string): MenuItems => [
+    ...(["code", "zed", "custom"] as const).map((e) => ({ label: EDITORS[e](), checked: e === prefs().editor, act: () => (setPrefs({ editor: e }), openEditor(host, dir, undefined, e)) })),
+    null,
+    { label: t("menu.copyPath"), act: () => copy(dir) },
+  ];
 
   const settings = (tab: SettingsTab = "hosts", extra: { host?: string; project?: string } = {}) =>
     setOverlay({ k: "settings", tab, host: extra.host ?? wsRow?.host.name, ...extra });
@@ -296,41 +458,93 @@ function App({ client }: { client: Client }) {
     if (!wsRow) return;
     run(call(wsRow.host.name, "script.run", { workspace: wsRow.ws.id, name }).then(() => (setTick((n) => n + 1), setPanel("scripts"))));
   }
-  function stopScripts() {
+  function stopScripts(only?: string) {
     if (!wsRow) return;
     const { host, ws } = wsRow;
-    run(Promise.all(scripts.filter((s) => s.running).map((s) => call(host.name, "script.stop", { workspace: ws.id, name: s.name }))).then(() => setTick((n) => n + 1)));
+    run(Promise.all(scripts.filter((s) => s.running && (!only || s.name === only)).map((s) => call(host.name, "script.stop", { workspace: ws.id, name: s.name }))).then(() => setTick((n) => n + 1)));
   }
+  const defScript = scripts.find((s) => s.default) ?? scripts[0];
 
-  const newChat = () => (wsRow ? setOverlay({ k: "chat" }) : setOverlay({ k: "project" }));
-  const actions: Record<string, () => void> = {
-    k: () => setOverlay({ k: "fuzzy", q: "", idx: 0 }),
-    n: newChat,
-    i: () => setOverlay({ k: "import" }),
-    d: () => setPanel((p) => (p ? null : "changes")),
-    t: shell,
-    o: () => run(native()),
-    ".": () => cur && run(call(cur.host.name, "session.interrupt", { session: cur.session.id })),
-    ",": () => settings(),
-    Backspace: remove,
-  };
+  const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name);
+  const curHost = wsRow && hostNames.includes(wsRow.host.name) ? wsRow.host.name : hostNames[0] ?? "local";
+  const addProject = (host = curHost, q = "~/") => setOverlay({ k: "project", host, q });
+  async function addProjectAt(host: string, path: string) {
+    const p = await call(host, "project.add", { path });
+    const dirs = prefs().recentDirs;
+    setPrefs({ recentDirs: { ...dirs, [host]: [parent(p.path), ...(dirs[host] ?? []).filter((x) => x !== parent(p.path))].slice(0, 5) } });
+    // Nothing is created here: an existing workspace opens, else the project's empty state offers one.
+    const ws = (await call(host, "workspace.list", { project: p.id }))[0];
+    setOverlay(null);
+    if (ws) pickWs(host, ws.id);
+    else pickProject(host, p.id);
+  }
+  function pickProject(host: string, id: string) {
+    setProjSel(key(host, id));
+    resetComposer();
+    toChat();
+  }
+  const canAddWs = (h: HostState, p: Project) => p.git || !h.workspaces.some((w) => w.projectId === p.id && w.mode === "folder");
+  // One click: a worktree (or the folder workspace) named by its id, then the composer.
+  const quickWs = (host: string, p: Project) =>
+    run(call(host, "workspace.create", { project: p.id, mode: p.git ? "worktree" : "folder" }).then((w) => pickWs(host, w.id)));
+  const newChat = () => (wsRow ? (setCompose(true), toChat()) : addProject());
+  const addHost = () => setOverlay({ k: "host", alias: "", log: "", busy: false });
+
+  const here = wsRow && project ? { h: wsRow.host, p: project } : bare; // the project ⌘⇧N adds to
+  const cmds: Cmd[] = [
+    { id: "palette", key: "k", label: t("cmd.palette"), run: () => setOverlay({ k: "palette", q: "" }) },
+    { id: "newChat", key: "n", label: t("cmd.newChat"), run: newChat, off: !wsRow },
+    { id: "newWs", key: "N", label: t("cmd.newWs"), run: () => here && quickWs(here.h.name, here.p), off: !here || !canAddWs(here.h, here.p) },
+    { id: "addProject", key: "O", label: t("cmd.addProject"), run: () => addProject(), keywords: "repo folder open" },
+    { id: "editor", key: "e", label: t("cmd.editor", { editor: EDITORS[prefs().editor]() }), run: () => wsRow && openEditor(wsRow.host.name, wsRow.ws.dir), off: !wsRow },
+    { id: "native", key: "o", label: t("cmd.native"), run: () => run(native()), off: !cur },
+    { id: "shell", key: "t", label: t("cmd.shell"), run: () => shell(), off: !cur },
+    { id: "run", key: "r", label: t("cmd.run", { name: defScript?.name ?? "" }), off: !defScript,
+      run: () => defScript && (defScript.running ? stopScripts(defScript.name) : runScript(defScript.name)) },
+    { id: "panel", key: "d", label: t("cmd.panel"), run: () => setPanel((p) => (p ? null : "changes")), off: !wsRow },
+    { id: "interrupt", key: ".", label: t("cmd.interrupt"), run: () => interrupt(), off: !cur },
+    { id: "remove", key: "Backspace", label: t("cmd.removeChat"), run: () => remove(), off: !cur || composing }, // the composer hides the chat
+    { id: "import", key: "i", label: t("cmd.import"), run: () => setOverlay({ k: "import" }) },
+    { id: "addHost", label: t("cmd.addHost"), run: addHost, keywords: "ssh" },
+    { id: "settings", key: ",", label: t("cmd.settings"), run: () => settings() },
+    { id: "keys", key: "/", label: t("cmd.keys"), run: () => setOverlay({ k: "keys" }), keywords: "shortcuts hotkeys" },
+  ];
+  const cmd = (id: string) => cmds.find((c) => c.id === id)!;
+  // Workspaces in sidebar order, for ⌘1…9.
+  const wsOrder = state.hosts.flatMap((h) => h.projects.flatMap((p) => h.workspaces.filter((w) => w.projectId === p.id).map((w) => ({ h, w }))));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
+      if (t.closest?.(".menu")) return; // the open menu has the keys
       const inTerm = !!t.closest?.(".xterm");
       const mod = e.metaKey || (e.ctrlKey && !inTerm); // Ctrl in a terminal belongs to the terminal
       const typing = t !== input.current && t.matches?.("input, textarea, select");
       if (e.key === "Backspace" && (typing || (t === input.current && text))) return; // ⌘⌫ edits text there
-      if (mod && !e.altKey && actions[e.key]) {
+      const k = keyOf(e);
+      const c = mod && !e.altKey ? cmds.find((x) => x.key === k) : undefined;
+      if (c) {
         e.preventDefault();
         e.stopPropagation();
-        if (!overlay) actions[e.key]!();
+        if (!overlay && !c.off) c.run();
         return;
+      }
+      if (mod && !e.altKey && !overlay && /^[1-9]$/.test(k)) {
+        const x = wsOrder[Number(k) - 1];
+        if (x) pickWs(x.h.name, x.w.id);
+        return e.preventDefault();
       }
       if (e.key === "Escape" && overlay && !(overlay.k === "host" && overlay.busy)) return setOverlay(null);
       if (overlay || inTerm) return;
       if (e.key === "Escape" && view !== "chat") return toChat();
+      if (e.key === "Escape" && compose && cur) return setCompose(false);
+      if (mod && e.altKey && e.key === "ArrowDown") { // next chat waiting for approval
+        const all = rows();
+        const i = all.findIndex((x) => x.key === state.selected);
+        const r = [...all.slice(i + 1), ...all.slice(0, i + 1)].find((x) => x.session.status === "needs-approval");
+        if (r) pickChat(r.host.name, r.session);
+        return e.preventDefault();
+      }
       if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
         const all = rows();
         const i = all.findIndex((x) => x.key === state.selected) + (e.key === "ArrowUp" ? -1 : 1);
@@ -338,7 +552,7 @@ function App({ client }: { client: Client }) {
         if (r) pickChat(r.host.name, r.session);
         return e.preventDefault();
       }
-      if (view === "chat" && pending && text === "" && !typing && !mod && !e.altKey && ["y", "n", "a"].includes(e.key)) {
+      if (view === "chat" && !composing && pending && text === "" && !typing && !mod && !e.altKey && ["y", "n", "a"].includes(e.key)) {
         e.preventDefault();
         approve(e.key === "y" ? "allow" : e.key === "n" ? "deny" : "always");
       }
@@ -347,11 +561,107 @@ function App({ client }: { client: Client }) {
     return () => window.removeEventListener("keydown", onKey, true);
   });
 
+  // Right-click and the hover ⋯ button open the same menu.
+  const menuOn = (items: () => MenuItems) => ({
+    onMouseDown: (e: React.MouseEvent) => e.button === 2 && e.preventDefault(), // keep focus (the composer) for the menu to return it
+    onContextMenu: (e: React.MouseEvent) => (e.preventDefault(), e.stopPropagation(), setCtx({ at: { x: e.clientX, y: e.clientY }, items: items() })),
+  });
+  const dots = (items: () => MenuItems) => (
+    <button className="x dots" title={t("menu.more")} onClick={(e) => (e.stopPropagation(), setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items() }))}>⋯</button>
+  );
+  const hostMenu = (h: HostState): MenuItems => [
+    { label: t("menu.addProjectHere"), disabled: !h.connected, act: () => addProject(h.name) },
+    { label: t("menu.hostSettings"), act: () => settings("hosts", { host: h.name }) },
+    { label: t("menu.login", { agent: "claude" }), disabled: !h.connected, act: () => login(h.name, "claude") },
+    { label: t("menu.login", { agent: "codex" }), disabled: !h.connected, act: () => login(h.name, "codex") },
+    ...(h.name === "local" ? [] : [null, { label: t("side.removeHost"), danger: true, act: () => setOverlay({ k: "confirm", text: t("confirm.removeHost", { name: h.name }), act: () => client.removeHost(h.name) }) }]),
+  ];
+  const setTrust = (h: string, p: Project, mode: TrustMode) => call(h, "project.setTrust", { project: p.id, mode });
+  const projectMenu = (h: HostState, p: Project): MenuItems => {
+    const wss = h.workspaces.filter((w) => w.projectId === p.id);
+    const add = canAddWs(h, p) && h.connected;
+    return [
+      { label: t("menu.newWs"), kbd: kbd("N"), disabled: !add, act: () => quickWs(h.name, p) },
+      { label: t("menu.newWsDetails"), disabled: !add, act: () => setOverlay({ k: "workspace", host: h.name, project: p, mode: p.git ? "worktree" : "folder" }) },
+      { label: t("menu.openEditor"), act: () => openEditor(h.name, p.path) },
+      { label: t("menu.copyPath"), act: () => copy(`${h.name}:${p.path}`) },
+      { label: t("menu.trust"), disabled: !h.connected, sub: (["ask", "trusted", "unsafe"] as const).map((m) => ({
+        label: t(`trust.mode.${m}`), checked: p.trustMode === m,
+        // trusted applies later edits unseen: confirm it like the TUI does
+        act: () => (m === "trusted" ? setOverlay({ k: "confirm", text: t("confirm.trusted", { name: p.name }), label: t("trust.mode.trusted"), act: () => setTrust(h.name, p, m) }) : run(setTrust(h.name, p, m))),
+      })) },
+      { label: t("menu.projectSettings"), act: () => projectSettings(h.name, p) },
+      null,
+      { label: t("side.removeProject"), danger: true, act: () => setOverlay({
+        k: "confirm",
+        text: wss.length ? tn("confirm.removeProjectWs", wss.length, { name: p.name }) : t("confirm.removeProject", { name: p.name }),
+        act: () => call(h.name, "project.remove", { id: p.id, force: true }),
+      }) },
+    ];
+  };
+  const wsMenu = (h: HostState, w: HostState["workspaces"][number]): MenuItems => {
+    const ss = rows().filter((r) => r.host.name === h.name && r.session.workspace.id === w.id);
+    const here = key(h.name, w.id) === wsKey;
+    return [
+      { label: t("cmd.newChat"), kbd: kbd("n"), disabled: !h.connected, act: () => (pickWs(h.name, w.id), setCompose(true)) },
+      { label: t("cmd.shell"), kbd: kbd("t"), disabled: !ss.length, act: () => shell(ss[0]) },
+      { label: t("menu.openEditor"), kbd: kbd("e"), act: () => openEditor(h.name, w.dir) },
+      ...(here && scripts.length ? [{ label: t("menu.run"), sub: scripts.map((s) => ({ label: `${s.running ? "● " : ""}${s.name}`, hint: s.command, act: () => runScript(s.name) })) }] : []),
+      { label: t("menu.copyPath"), act: () => copy(w.dir) },
+      ...(w.branch ? [{ label: t("menu.copyBranch"), act: () => copy(w.branch!) }] : []),
+      { label: t("menu.showChanges"), kbd: kbd("d"), act: () => (pickWs(h.name, w.id), setPanel("changes")) },
+      null,
+      { label: t("side.removeWs"), danger: true, act: () => setOverlay({
+        k: "confirm",
+        text: (ss.length ? tn("confirm.removeWsChats", ss.length, { name: w.name }) : t("confirm.removeWs", { name: w.name })) + (w.mode === "worktree" ? t("confirm.removeWsTree", { dir: w.dir }) : ""),
+        act: () => call(h.name, "workspace.remove", { id: w.id }),
+      }) },
+    ];
+  };
+  const chatMenu = (r: Row): MenuItems => [
+    { label: t("cmd.native"), kbd: kbd("o"), act: () => (pickChat(r.host.name, r.session), run(native(r))) },
+    { label: t("cmd.shell"), kbd: kbd("t"), act: () => shell(r) },
+    { label: t("cmd.interrupt"), kbd: kbd("."), disabled: r.session.status !== "working", act: () => interrupt(r) },
+    { label: t("menu.copyId"), act: () => copy(r.session.id) },
+    null,
+    { label: t("cmd.removeChat"), kbd: kbd("Backspace"), danger: true, act: () => remove(r) },
+  ];
+
+  // Palette: everything findable, in group order; recent workspaces first.
+  function paletteItems(q: string): (PickItem & { run: () => void })[] {
+    const wss = state.hosts.flatMap((h) => h.workspaces.map((w) => ({ h, w, p: h.projects.find((p) => p.id === w.projectId) })));
+    const wsItem = (group: string) => ({ h, w, p }: (typeof wss)[number]) => ({
+      id: `${group}${key(h.name, w.id)}`, group, label: `${p?.name ?? "?"} / ${w.name}`, hint: `${h.name}${w.branch ? ` · ${w.branch}` : ""}`,
+      keywords: h.name, run: () => pickWs(h.name, w.id),
+    });
+    const prio = (r: Row) => (r.session.status === "needs-approval" ? 0 : state.unread.get(r.key) ? 1 : 2);
+    return [
+      ...(q.startsWith("/") || q.startsWith("~") ? [{ id: "addAt", group: t("pal.actions"), label: t("pal.addAt", { path: q, host: curHost }), keywords: "", run: () => addProject(curHost, q) }] : []),
+      ...prefs().recent.flatMap((k) => wss.filter((x) => key(x.h.name, x.w.id) === k)).map(wsItem(t("pal.recent"))),
+      ...rows().sort((a, b) => prio(a) - prio(b)).map((r) => ({
+        id: `c${r.key}`, group: t("pal.chats"), label: r.session.title || r.session.id, hint: `${r.host.name}/${r.session.workspace.name}/${r.session.id}`,
+        glyph: GLYPH[r.session.status], cls: `st-${r.session.status}`, keywords: `${r.host.name} ${r.session.workspace.name} ${r.session.id} ${r.session.agent}`,
+        run: () => pickChat(r.host.name, r.session),
+      })),
+      ...wss.map(wsItem(t("pal.workspaces"))),
+      ...cmds.filter((c) => !c.off && c.id !== "palette").map((c) => ({ id: c.id, group: t("pal.actions"), label: c.label, kbd: kbd(c.key), keywords: c.keywords, run: c.run })),
+      ...state.hosts.flatMap((h) => h.projects.flatMap((p) => [
+        ...(canAddWs(h, p) && h.connected ? [{ id: `nw${h.name}/${p.id}`, label: t("pal.newWsIn", { name: p.name }), hint: h.name, run: () => quickWs(h.name, p) }] : []),
+        { id: `ps${h.name}/${p.id}`, label: t("pal.projectSettings", { name: p.name }), hint: h.name, run: () => projectSettings(h.name, p) },
+      ]).map((x) => ({ ...x, group: t("pal.projects"), keywords: h.name }))),
+      ...state.hosts.flatMap((h) => [
+        ...(h.connected ? [{ id: `ap${h.name}`, label: t("pal.addProjectOn", { host: h.name }), run: () => addProject(h.name) }] : []),
+        { id: `hs${h.name}`, label: t("pal.hostSettings", { host: h.name }), run: () => settings("hosts", { host: h.name }) },
+        ...(h.connected ? (["claude", "codex"] as const).map((a) => ({ id: `li${h.name}${a}`, label: t("pal.login", { agent: a, host: h.name }), run: () => login(h.name, a) })) : []),
+      ].map((x) => ({ ...x, group: t("pal.hosts") }))),
+    ];
+  }
+
   const chatKeys = new Set(chats.map((c) => c.key));
   const wsTabs = tabs.filter((t) => !t.k || chatKeys.has(t.k));
   const activeTab = wsTabs.find((t) => view === `t${t.id}`);
-  const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name);
   const close = (next?: Overlay | null) => setOverlay(next ?? null);
+  const noProjects = state.hosts.every((h) => !h.projects.length);
 
   return (
     <div className="app">
@@ -359,56 +669,49 @@ function App({ client }: { client: Client }) {
         <div className="side-head">
           <b>duckdock</b>
           <span className="grow" />
-          <button title={t("side.addProjectTip")} onClick={() => setOverlay({ k: "project" })}>{t("side.addProject")}</button>
+          <button title={`${t("side.addProjectTip")} (${kbd("O")})`} onClick={() => addProject()}>{t("side.addProject")}</button>
           <button className="gear" title={t("side.settingsTip")} onClick={() => settings()}>⚙</button>
         </div>
         <div className="side-list">
           {state.hosts.map((h) => (
             <div key={h.name} className={`host${h.connected ? "" : " off"}`}>
-              <div className="host-name">
-                {h.name}{h.connected ? "" : ` · ${t("common.disconnected")}`}
-                {h.name !== "local" && (
-                  <button className="x" title={t("side.removeHost")} onClick={() => setOverlay({ k: "confirm", text: t("confirm.removeHost", { name: h.name }), act: () => client.removeHost(h.name) })}>×</button>
-                )}
+              <div className="host-name" {...menuOn(() => hostMenu(h))}>
+                <span className="grow">{h.name}{h.connected ? "" : ` · ${t("common.disconnected")}`}</span>
+                {dots(() => hostMenu(h))}
               </div>
               {h.projects.map((p) => {
                 const wss = h.workspaces.filter((w) => w.projectId === p.id);
-                const canAdd = p.git || !wss.some((w) => w.mode === "folder");
                 return (
                   <div key={p.id} className="project">
-                    <div className="proj-name" title={p.path}>
+                    <div className={`proj-name${key(h.name, p.id) === projSel ? " sel" : ""}`} title={`${h.name}:${p.path}`} {...menuOn(() => projectMenu(h, p))}
+                      onClick={() => !wss.length && pickProject(h.name, p.id)}>
                       <TrustDot p={p} open={() => projectSettings(h.name, p)} />
                       <span className="name">{p.name}{p.git ? "" : <span className="dim"> · {t("common.folder")}</span>}</span>
-                      {canAdd && <button className="x" title={t("side.newWs")} onClick={() => setOverlay({ k: "workspace", host: h.name, project: p, mode: p.git ? "worktree" : "folder" })}>+</button>}
-                      <button className="x" title={t("side.removeProject")} onClick={() => setOverlay({
-                        k: "confirm",
-                        text: wss.length ? tn("confirm.removeProjectWs", wss.length, { name: p.name }) : t("confirm.removeProject", { name: p.name }),
-                        act: () => call(h.name, "project.remove", { id: p.id, force: true }),
-                      })}>×</button>
+                      {canAddWs(h, p) && h.connected && (
+                        <button className="x" title={t("side.newWsTip")} onClick={(e) => (e.altKey
+                          ? setOverlay({ k: "workspace", host: h.name, project: p, mode: p.git ? "worktree" : "folder" })
+                          : quickWs(h.name, p))}>+</button>
+                      )}
+                      {dots(() => projectMenu(h, p))}
                     </div>
                     {wss.map((w) => {
                       const ss = h.sessions.filter((s) => s.workspace.id === w.id);
                       const st = aggregate(ss);
                       const unread = ss.reduce((n, s) => n + (state.unread.get(key(h.name, s.id)) ?? 0), 0);
+                      // a branch that just repeats the name (<prefix><name>) is left out
+                      const branch = w.branch === null ? t("common.folder") : w.branch === w.name || w.branch.endsWith(`/${w.name}`) ? "" : w.branch;
                       return (
                         <div key={w.id} className={`row ws st-${st}${key(h.name, w.id) === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)}
-                          title={`${w.dir} · ${tn("count.chats", ss.length)} · ${t(`status.${st}`)}`}>
+                          {...menuOn(() => wsMenu(h, w))} title={`${w.branch ?? t("common.folder")} · ${w.dir} · ${tn("count.chats", ss.length)} · ${t(`status.${st}`)}`}>
                           <span className="glyph">{ss.length ? GLYPH[st] : "·"}</span>
-                          <span className="name">{w.name} <span className="dim small">{w.branch ?? t("common.folder")}</span></span>
+                          <span className="name">{w.name} <span className="dim small">{branch}</span></span>
                           {w.setup?.state === "failed" && (
                             <span className="setup-bad" title={t("side.setupFailedTip", { state: setupText(w.setup) })}
                               onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("scripts"))}>{t("side.setupFailed")}</span>
                           )}
                           {w.setup?.state === "running" && <span className="dim small" title={t("side.setupRunningTip")}>{t("side.setupRunning")}</span>}
                           {unread ? <span className="badge">{unread}</span> : null}
-                          <button className="x" title={t("side.removeWs")} onClick={(e) => {
-                            e.stopPropagation();
-                            setOverlay({
-                              k: "confirm",
-                              text: (ss.length ? tn("confirm.removeWsChats", ss.length, { name: w.name }) : t("confirm.removeWs", { name: w.name })) + (w.mode === "worktree" ? t("confirm.removeWsTree", { dir: w.dir }) : ""),
-                              act: () => call(h.name, "workspace.remove", { id: w.id }),
-                            });
-                          }}>×</button>
+                          {dots(() => wsMenu(h, w))}
                         </div>
                       );
                     })}
@@ -418,7 +721,7 @@ function App({ client }: { client: Client }) {
             </div>
           ))}
         </div>
-        <button className="side-foot" onClick={() => setOverlay({ k: "host", alias: "", log: "", busy: false })}>{t("side.addHost")}</button>
+        <button className="side-foot" onClick={addHost}>{t("side.addHost")}</button>
       </aside>
 
       <main className="main">
@@ -427,14 +730,14 @@ function App({ client }: { client: Client }) {
             {chats.map((c) => {
               const unread = state.unread.get(c.key);
               return (
-                <button key={c.key} className={`chat-tab st-${c.session.status}${view === "chat" && c === cur ? " on" : ""}`} title={`${c.session.agent} · ${t(`status.${c.session.status}`)}`}
-                  onClick={() => pickChat(c.host.name, c.session)}>
+                <button key={c.key} className={`chat-tab st-${c.session.status}${view === "chat" && !composing && c === cur ? " on" : ""}`} title={`${c.session.agent} · ${t(`status.${c.session.status}`)}`}
+                  onClick={() => pickChat(c.host.name, c.session)} {...menuOn(() => chatMenu(c))}>
                   <span className="glyph">{GLYPH[c.session.status]}</span> {c.session.title || c.session.id}
                   {unread ? <span className="badge">{unread}</span> : null}
                 </button>
               );
             })}
-            <button disabled={!wsRow} title={t("bar.newChatTip")} onClick={newChat}>{t("bar.newChat")}</button>
+            <button className={composing && view === "chat" ? "on" : ""} disabled={!wsRow} title={`${t("cmd.newChat")} (${kbd("n")})`} onClick={newChat}>{t("bar.newChat")}</button>
             {wsTabs.map((x) => (
               <span key={x.id} className={`tab${view === `t${x.id}` ? " on" : ""}`}>
                 <button onClick={() => setView(`t${x.id}`)}>{t(...x.title)}</button>
@@ -443,12 +746,12 @@ function App({ client }: { client: Client }) {
             ))}
           </div>
           <div className="acts">
-            <button disabled={!cur} title={t("bar.shellTip")} onClick={shell}>{t("bar.shell")}</button>
-            <button disabled={!cur} title={t("bar.nativeTip")} onClick={() => run(native())}>{t("bar.native")}</button>
-            <button disabled={!cur} title={t("bar.interruptTip")} onClick={actions["."]}>{t("bar.interrupt")}</button>
-            <button title={t("bar.importTip")} onClick={actions.i}>{t("bar.import")}</button>
-            <button disabled={!cur} title={t("bar.removeTip")} onClick={remove}>{t("bar.remove")}</button>
-            <button className={panel ? "on" : ""} disabled={!wsRow} title={t("bar.panelTip")} onClick={actions.d}>{t("bar.panel")}</button>
+            <button className={panel ? "on" : ""} disabled={!wsRow} title={`${t("cmd.panel")} (${kbd("d")})`} onClick={cmd("panel").run}>{t("bar.panel")}</button>
+            <MenuButton title={t("menu.more")} items={() => [
+              ...(["shell", "native", "interrupt", "import"] as const).map((id) => ({ label: cmd(id).label, kbd: kbd(cmd(id).key), disabled: cmd(id).off, act: cmd(id).run })),
+              null,
+              { label: cmd("remove").label, kbd: kbd("Backspace"), danger: true, disabled: cmd("remove").off, act: () => remove() },
+            ]}>⋯</MenuButton>
           </div>
         </div>
         {!client.connected() && <div className="banner">{t("bar.disconnected")}</div>}
@@ -456,36 +759,45 @@ function App({ client }: { client: Client }) {
         {wsRow && (
           <div className="sub">
             {project && <TrustDot p={project} open={() => projectSettings(wsRow.host.name, project)} />}
-            <span className="path dim">
-              {project?.name ?? "?"} / {wsRow.ws.name} · {wsRow.ws.branch ?? t("common.folder")} · {wsRow.ws.dir}{cur ? ` · ${cur.session.agent} · ${cur.session.permission}` : ""}
+            <span className="where">
+              <b>{wsRow.host.name}</b> · {project?.name ?? "?"} / {wsRow.ws.name}
+              <span className="dim"> · {wsRow.ws.branch ?? t("common.folder")}{cur && !composing ? ` · ${cur.session.agent} · ${cur.session.permission}` : ""}</span>
             </span>
+            <button className="path-btn dim" title={t("bar.copyPathTip", { path: wsRow.ws.dir })} onClick={() => copy(wsRow.ws.dir)}>{tilde(wsRow.host.name, wsRow.ws.dir)}</button>
             {wsRow.ws.port !== undefined && <span className="dim" title={t("bar.portTip", { port: wsRow.ws.port })}>:{wsRow.ws.port}</span>}
-            {scripts.length > 0 && (() => {
-              const def = scripts.find((s) => s.default) ?? scripts[0]!;
-              const live = scripts.filter((s) => s.running);
-              return (
-                <span className="runbar">
-                  {live.length > 0 && <span className="run-dot" title={t("bar.runningTip", { names: live.map((s) => s.name).join(", ") })}>●</span>}
-                  <button title={t("bar.runTip", { name: def.name, command: def.command })} onClick={() => runScript(def.name)}>▶ {def.name}</button>
-                  {scripts.length > 1 && (
-                    <select value="" title={t("bar.runPick")} onChange={(e) => e.target.value && runScript(e.target.value)}>
-                      <option value="">{t("bar.runMenu")}</option>
-                      {scripts.map((s) => <option key={s.name} value={s.name}>{s.name}{s.running ? t("bar.running") : ""}</option>)}
-                    </select>
-                  )}
-                  <button disabled={!live.length} title={t("bar.stopTip")} onClick={stopScripts}>{t("bar.stop")}</button>
-                </span>
-              );
-            })()}
-            <select value={editor} title={t("bar.editorTip")} onChange={(e) => setPrefs({ editor: e.target.value as Prefs["editor"] })}>
-              <option value="code">VS Code</option>
-              <option value="zed">Zed</option>
-              <option value="custom">{t("bar.custom")}</option>
-            </select>
-            <button title={t("bar.openEditorTip")} onClick={() => openEditor()}>{t("bar.openEditor")}</button>
+            <span className="grow" />
+            {defScript && (
+              <span className="split">
+                <button title={`${t("bar.runTip", { name: defScript.name, command: defScript.command })} (${kbd("r")})`} onClick={cmd("run").run}>
+                  {defScript.running ? <span className="run-dot">●</span> : "▶"} {defScript.name}
+                </button>
+                <MenuButton title={t("bar.runMenu")} items={() => [
+                  ...scripts.map((s) => ({ label: `${s.running ? "● " : ""}${s.name}`, hint: s.command, act: () => runScript(s.name) })),
+                  null,
+                  { label: t("bar.stopAll"), disabled: !scripts.some((s) => s.running), act: () => stopScripts() },
+                ]}>▾</MenuButton>
+              </span>
+            )}
+            <span className="split">
+              <button title={`${t("bar.openEditorTip")} (${kbd("e")})`} onClick={() => openEditor(wsRow.host.name, wsRow.ws.dir)}>{t("bar.openIn", { editor: EDITORS[prefs().editor]() })}</button>
+              <MenuButton title={t("bar.editorTip")} items={() => editorItems(wsRow.host.name, wsRow.ws.dir)}>▾</MenuButton>
+            </span>
           </div>
         )}
-        {view === "chat" && (cur ? (
+        {view === "chat" && (composing ? (
+          <div className="compose">
+            <textarea ref={input} className="input" rows={4} value={text} placeholder={t("chat.whatToDo", { name: wsRow!.ws.name })}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) (e.preventDefault(), send());
+              }} />
+            <div className="chips">
+              <Chip title={t("common.agent")} value={agent} onChange={setAgent} options={AGENTS} />
+              <PermChip value={perm} set={setPerm} def={defPerm} prefix={t("common.permission")} />
+              <span className="dim small">{t(cur ? "chat.composeHintBack" : "chat.composeHint")}</span>
+            </div>
+          </div>
+        ) : cur ? (
           <>
             <div className="chat" ref={chat} onScroll={(e) => {
               const c = e.currentTarget;
@@ -504,10 +816,22 @@ function App({ client }: { client: Client }) {
               }} />
           </>
         ) : (
-          <div className="empty dim">
-            {wsRow
-              ? <>{t("chat.empty", { name: wsRow.ws.name })} <button onClick={newChat}>{t("bar.newChat")}</button> <kbd>⌘N</kbd></>
-              : <>{t("chat.pick")} <button onClick={() => setOverlay({ k: "project" })}>{t("side.addProject")}</button></>}
+          <div className="empty">
+            {bare ? (
+              <>
+                <p><b>{bare.p.name}</b> <span className="dim">{bare.h.name}:{bare.p.path}</span></p>
+                <p className="dim">{t("empty.noWs")}</p>
+                <div className="actions">
+                  <button className="primary" disabled={!bare.h.connected || !canAddWs(bare.h, bare.p)} onClick={() => quickWs(bare.h.name, bare.p)}>{t("empty.newWs")} <kbd>{kbd("N")}</kbd></button>
+                  <button disabled={!bare.h.connected} onClick={() => setOverlay({ k: "workspace", host: bare.h.name, project: bare.p, mode: bare.p.git ? "worktree" : "folder" })}>{t("menu.newWsDetails")}</button>
+                </div>
+              </>
+            ) : noProjects ? <p>{t("empty.noProjects")}</p> : <p className="dim">{t("chat.pick")}</p>}
+            {!bare && <div className="actions">
+              <button className="primary" onClick={() => addProject("local")}>{t("empty.addLocal")} <kbd>{kbd("O")}</kbd></button>
+              <button onClick={addHost}>{t("side.addHost")}</button>
+            </div>}
+            <p className="dim">{t("empty.paletteHint")}</p>
           </div>
         ))}
         <div className="terms" style={{ display: activeTab ? "flex" : "none" }}>
@@ -517,69 +841,57 @@ function App({ client }: { client: Client }) {
           ))}
           {activeTab?.note && <div className="note">{t(...activeTab.note)}</div>}
         </div>
-        <div className="keys dim">{t("bar.keys")}</div>
+        <div className="keys dim">{t("bar.hint")}</div>
       </main>
 
       {panel && wsRow && (
         <Panel client={client} host={wsRow.host.name} ws={wsRow.ws} chat={cur && { id: cur.session.id, k: cur.key }} tick={tick}
-          tab={panel} setTab={setPanel} refresh={() => setTick((n) => n + 1)} editor={openEditor} close={() => setPanel(null)} />
+          tab={panel} setTab={setPanel} refresh={() => setTick((n) => n + 1)} editor={(file) => openEditor(wsRow.host.name, wsRow.ws.dir, file)} close={() => setPanel(null)} />
       )}
 
-      {overlay?.k === "fuzzy" && (() => {
-        const m = matches(overlay.q);
-        const idx = Math.min(overlay.idx, m.length - 1);
-        const pick = (r?: Row) => (r && pickChat(r.host.name, r.session), setOverlay(null));
-        return (
-          <div className="modal-bg" onClick={() => setOverlay(null)}>
-            <div className="modal" onClick={(e) => e.stopPropagation()}>
-              <input autoFocus value={overlay.q} placeholder={t("chat.find")} onChange={(e) => setOverlay({ ...overlay, q: e.target.value, idx: 0 })}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") pick(m[idx]);
-                  else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-                    e.preventDefault();
-                    setOverlay({ ...overlay, idx: Math.max(0, idx + (e.key === "ArrowUp" ? -1 : 1)) });
-                  }
-                }} />
-              {m.map((r, i) => (
-                <div key={r.key} className={`row st-${r.session.status}${i === idx ? " sel" : ""}`} onClick={() => pick(r)}>
-                  <span className="glyph">{GLYPH[r.session.status]}</span>
-                  <span className="name"><span className="dim">{r.host.name}/{r.session.workspace.name}/</span>{r.session.id} {r.session.title}</span>
-                </div>
-              ))}
-            </div>
+      {ctx && <Menu anchor={ctx.at} items={ctx.items} close={() => setCtx(null)} />}
+      {overlay?.k === "palette" && (
+        <div className="modal-bg" onClick={() => setOverlay(null)}>
+          <div className="modal palette" onClick={(e) => e.stopPropagation()}>
+            <PickList items={paletteItems(overlay.q)} q={overlay.q} setQ={(q) => setOverlay({ k: "palette", q })} placeholder={t("pal.placeholder")} empty={t("pal.empty")}
+              onPick={(x) => (setOverlay(null), x.run())} />
           </div>
-        );
-      })()}
+        </div>
+      )}
+      {overlay?.k === "keys" && (
+        <div className="modal-bg" onClick={() => setOverlay(null)}>
+          <div className="modal keymap" onClick={(e) => e.stopPropagation()}>
+            <h3>{t("keys.title")}</h3>
+            <dl>
+              {cmds.filter((c) => c.key).map((c) => <Fragment key={c.id}><dt><kbd>{kbd(c.key)}</kbd></dt><dd>{c.label}</dd></Fragment>)}
+              {([[`${MOD}1…9`, "keys.ws"], [`${ALT}↑ ${ALT}↓`, "keys.switch"], [`${MOD}${ALT}↓`, "keys.nextApproval"], ["y n a", "keys.approve"], ["esc", "keys.back"]] as const).map(([k, m]) => (
+                <Fragment key={k}><dt><kbd>{k}</kbd></dt><dd>{t(m)}</dd></Fragment>
+              ))}
+            </dl>
+            <p className="dim small">{t("keys.note")}</p>
+          </div>
+        </div>
+      )}
       {overlay?.k === "settings" && (
-        <Settings client={client} init={overlay} close={() => setOverlay(null)} login={login}
-          addHost={() => setOverlay({ k: "host", alias: "", log: "", busy: false })} />
+        <Settings client={client} init={overlay} close={() => setOverlay(null)} login={login} addHost={addHost} />
       )}
       {overlay?.k === "confirm" && (
         <div className="modal-bg">
           <div className="modal" tabIndex={-1} ref={(el) => el?.focus()} onKeyDown={(e) => {
-            if (e.key === "y" || e.key === "Enter") (run(overlay.act()), setOverlay(null));
-            else if (e.key === "n") setOverlay(null);
+            // preventDefault: the key must not land in the composer that takes focus next
+            if (e.key === "y" || e.key === "Enter") (e.preventDefault(), run(overlay.act()), setOverlay(null));
+            else if (e.key === "n") (e.preventDefault(), setOverlay(null));
           }}>
             <p>{overlay.text}</p>
             <div className="actions">
-              <button className="danger" onClick={() => (run(overlay.act()), setOverlay(null))}>{t("common.remove")} <kbd>y</kbd></button>
+              <button className="danger" onClick={() => (run(overlay.act()), setOverlay(null))}>{overlay.label ?? t("common.remove")} <kbd>y</kbd></button>
               <button onClick={() => setOverlay(null)}>{t("common.cancel")} <kbd>n</kbd></button>
             </div>
           </div>
         </div>
       )}
       {overlay?.k === "project" && (
-        <FormModal title={t("modal.addProject")} label={t("modal.add")} close={close} submit={async (v) => {
-          const p = await call(v.host!, "project.add", { path: v.path! });
-          let ws = (await call(v.host!, "workspace.list", { project: p.id }))[0];
-          // A plain folder has exactly one workspace: the folder itself.
-          if (!ws && !p.git) ws = await call(v.host!, "workspace.create", { project: p.id, mode: "folder" });
-          if (ws) pickWs(v.host!, ws.id);
-          else return { k: "workspace", host: v.host!, project: p, mode: "worktree" };
-        }}>
-          <label>{t("common.host")} {sel("host", hostNames, wsRow && hostNames.includes(wsRow.host.name) ? wsRow.host.name : hostNames[0])}</label>
-          <label>{t("common.path")} <input name="path" required autoFocus placeholder={t("modal.pathPlaceholder")} /></label>
-        </FormModal>
+        <AddProject call={call} host={overlay.host} q={overlay.q} set={(host, q) => setOverlay({ k: "project", host, q })} add={addProjectAt} close={() => setOverlay(null)} />
       )}
       {overlay?.k === "workspace" && (() => {
         const { host, project: p, mode } = overlay;
@@ -589,39 +901,19 @@ function App({ client }: { client: Client }) {
             const w = await call(host, "workspace.create", { project: p.id, mode, ...(v.name && { name: v.name }), ...(mode === "worktree" && v.branch && { branch: v.branch }) });
             pickWs(host, w.id);
           }}>
-            <label>{t("common.mode")}
-              <select value={mode} onChange={(e) => setOverlay({ ...overlay, mode: e.target.value as WorkspaceMode })}>
-                {p.git && <option value="worktree">{t("modal.worktree")}</option>}
-                <option value="folder" disabled={hasFolder}>{t("modal.folderMode")}{hasFolder ? t("modal.exists") : ""}</option>
-              </select>
-            </label>
+            <div className="frow">{t("common.mode")}
+              <Seg value={mode} onChange={(m) => setOverlay({ ...overlay, mode: m })} options={[
+                { value: "worktree", label: t("modal.worktree"), disabled: !p.git, title: p.git ? undefined : t("modal.notGit") },
+                { value: "folder", label: t("modal.folderMode"), disabled: hasFolder, title: hasFolder ? t("modal.exists") : undefined },
+              ]} />
+            </div>
             <label>{t("common.name")} <input name="name" autoFocus placeholder={mode === "folder" ? p.name : t("common.optional")} /></label>
-            {mode === "worktree" && <label>{t("common.branch")} <input name="branch" placeholder="duckdock/<name>" /></label>}
+            {mode === "worktree" && <label>{t("common.branch")} <input name="branch" className="mono" placeholder="duckdock/<name>" /></label>}
           </FormModal>
         );
       })()}
-      {overlay?.k === "chat" && wsRow && (
-        <FormModal title={t("modal.newChat", { name: wsRow.ws.name })} label={t("modal.start")} close={close} submit={async (v) => {
-          const s = await call(wsRow.host.name, "session.create", {
-            workspace: wsRow.ws.id, agent: v.agent as AgentKind, ...(v.permission && { permission: v.permission as PermissionMode }), ...(v.prompt && { prompt: v.prompt }),
-          });
-          pickChat(wsRow.host.name, s);
-        }}>
-          <label>{t("common.agent")} {sel("agent", ["claude", "codex"], cur?.session.agent ?? "claude")}</label>
-          <label>{t("common.permission")} {permSel()}</label>
-          <label>{t("common.prompt")} <textarea name="prompt" rows={3} autoFocus placeholder={t("modal.firstMessage")} /></label>
-        </FormModal>
-      )}
       {overlay?.k === "import" && (
-        <FormModal title={t("modal.import")} label={t("modal.importBtn")} close={close} submit={async (v) => {
-          const s = await call(v.host!, "session.import", { agent: v.agent as AgentKind, ...(v.permission && { permission: v.permission as PermissionMode }), agentSessionId: v.id! });
-          pickChat(v.host!, s);
-        }}>
-          <label>{t("common.host")} {sel("host", hostNames, wsRow && hostNames.includes(wsRow.host.name) ? wsRow.host.name : hostNames[0])}</label>
-          <label>{t("common.agent")} {sel("agent", ["claude", "codex"], "claude")}</label>
-          <label>{t("common.sessionId")} <input name="id" required autoFocus placeholder={t("modal.sessionIdPlaceholder")} /></label>
-          <label>{t("common.permission")} {permSel()}</label>
-        </FormModal>
+        <ImportModal call={call} hosts={hostNames} host={curHost} close={() => setOverlay(null)} done={(h, s) => pickChat(h, s)} />
       )}
       {overlay?.k === "host" && (
         <div className="modal-bg">

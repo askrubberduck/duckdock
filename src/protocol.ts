@@ -176,9 +176,13 @@ export interface HostStatus {
 // JSON-RPC methods: name -> [params, result].
 export interface Methods {
   "host.info": [{}, HostInfo];
-  // Returns the existing project when the path is already added.
+  // Returns the existing project when the path is already added. A leading ~ is hostd's home.
   "project.add": [{ path: string }, Project];
   "project.list": [{}, Project[]];
+  // Subdirectories of path (default and leading ~: hostd's home; absolute otherwise), to pick a project.
+  // Names only, never file contents; symlinks to directories count, other entries are skipped. git: the
+  // dir has a .git entry. Sorted git first, then by name, hidden last; at most 500 (truncated).
+  "fs.list": [{ path?: string }, { path: string; home: string; git: boolean; dirs: { name: string; git: boolean }[]; truncated: boolean }];
   // Refuses while workspaces exist unless force, which removes them (and their chats) first.
   "project.remove": [{ id: string; force?: boolean }, {}];
   "project.setTrust": [{ project: string; mode: TrustMode }, Project];
