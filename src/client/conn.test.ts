@@ -47,7 +47,9 @@ test("reconnect replays events exactly once, in order", async () => {
 
   const got: SessionEvent[] = [];
   remote.on((u) => u.type === "event" && got.push(u.event));
-  const s = await remote.call("r", "session.create", { agent: "claude", path: home, mode: "folder" });
+  const project = await remote.call("r", "project.add", { path: home });
+  const ws = await remote.call("r", "workspace.create", { project: project.id, mode: "folder" });
+  const s = await remote.call("r", "session.create", { workspace: ws.id, agent: "claude", permission: "bypass" });
   got.push(...(await remote.call("r", "session.events", { session: s.id, since: 0 })));
 
   await remote.call("r", "session.send", { session: s.id, text: "one" });

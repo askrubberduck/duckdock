@@ -68,6 +68,19 @@ test("hosts, calls, live events, alias validation", async () => {
   c.disconnect();
 });
 
+test("editor.open: validates, builds argv (mock never spawns)", async () => {
+  const c = await connect(s.url);
+  await until(() => c.hosts().length > 0);
+  await expect(c.openEditor("local", "rel/dir")).rejects.toThrow("absolute");
+  await expect(c.openEditor("local", "/x", undefined, "vim" as "code")).rejects.toThrow("unknown editor");
+  await expect(c.openEditor("local", "/x", "../etc/passwd")).rejects.toThrow("escapes");
+  await expect(c.openEditor("nope", "/x")).rejects.toThrow("unknown host");
+  const r = await c.openEditor("server-1", "/srv/app", "src/a.ts", "code").catch((e) => e.message as string);
+  if (typeof r === "string") expect(r).toBe("code not found on PATH");
+  else expect(r.argv).toEqual(["code", "--remote", "ssh-remote+server-1", "/srv/app", "-g", "/srv/app/src/a.ts"]);
+  c.disconnect();
+});
+
 test("pty: size, input, resize, exit code", async () => {
   const c = await connect(s.url);
   const run = async (argv: string[], cols: number, rows: number) => {

@@ -2,7 +2,7 @@
 // Owns reconnects: tracks subscribed sessions + last seq and replays events(since) after a drop.
 import pkg from "../../package.json";
 import { connectHostd } from "../hostd/bridge.ts";
-import type { Method, Params, Result, RpcMessage, Session, SessionEvent } from "../protocol.ts";
+import type { Method, Params, Project, Result, RpcMessage, Session, SessionEvent, Workspace } from "../protocol.ts";
 import { deploy, REMOTE_BIN, ssh } from "./deploy.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
@@ -45,7 +45,7 @@ export function createClient(names: string[]): Client {
 
   const host = (name: string) => {
     let removed = false;
-    const state: HostState = { name, connected: false, sessions: [] };
+    const state: HostState = { name, connected: false, projects: [], workspaces: [], sessions: [] };
     let t: Transport | null = null;
     let id = 0;
     let delay = 1000;
@@ -91,6 +91,22 @@ export function createClient(names: string[]): Client {
           state.sessions = state.sessions.filter((x) => x.id !== session);
           subs.delete(session);
           emit({ type: "hosts" });
+        } else if (m.method === "project") {
+          const p = m.params as Project;
+          state.projects = [...state.projects.filter((x) => x.id !== p.id), p];
+          emit({ type: "hosts" });
+        } else if (m.method === "projectRemoved") {
+          const { project } = m.params as { project: string };
+          state.projects = state.projects.filter((x) => x.id !== project);
+          emit({ type: "hosts" });
+        } else if (m.method === "workspace") {
+          const w = m.params as Workspace;
+          state.workspaces = [...state.workspaces.filter((x) => x.id !== w.id), w];
+          emit({ type: "hosts" });
+        } else if (m.method === "workspaceRemoved") {
+          const { workspace } = m.params as { workspace: string };
+          state.workspaces = state.workspaces.filter((x) => x.id !== workspace);
+          emit({ type: "hosts" });
         }
       }
     };
@@ -130,7 +146,9 @@ export function createClient(names: string[]): Client {
           if (!closed) t?.close(); // -> onClose -> reconnect
           return;
         }
-        state.sessions = await rpc("session.list", {});
+        [state.projects, state.workspaces, state.sessions] = await Promise.all([
+          rpc("project.list", {}), rpc("workspace.list", {}), rpc("session.list", {}),
+        ]);
         for (const s of subs.keys()) if (!state.sessions.some((x) => x.id === s)) subs.delete(s);
         await Promise.all([...subs].map(([session, since]) => rpc("session.events", { session, since }).then((evs) => evs.forEach(deliver))));
         state.connected = true;

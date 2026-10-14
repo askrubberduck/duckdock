@@ -40,13 +40,44 @@ export interface Session {
   createdAt: number;
 }
 
+// A path on one host the user added. git: the path is a git repo root (worktrees allowed).
+export interface Project {
+  id: string;
+  path: string; // realpath, unique per host
+  name: string;
+  git: boolean;
+  createdAt: number;
+}
+
+// Where chats run. A project has any number of worktree workspaces and at most one folder
+// workspace (dir = the project path itself).
 export interface Workspace {
   id: string;
-  repoPath: string; // source repo or folder the user pointed at
-  dir: string; // where the agent runs
+  projectId: string;
+  name: string;
+  repoPath: string; // the project path
+  dir: string; // where the agents run
   mode: WorkspaceMode;
   branch: string | null;
   baseSha: string | null; // null outside git
+}
+
+export interface WorkspaceStatus {
+  branch: string | null; // checked out in dir now
+  baseBranch: string | null; // worktree: branch checked out in the project path
+  baseSha: string | null;
+  ahead: number | null; // vs baseBranch, else baseSha
+  behind: number | null;
+  dirty: number | null; // changed + untracked paths; null outside git
+  sessions: { id: string; agent: AgentKind; title: string; status: SessionStatus; costUsd: number }[];
+}
+
+export interface FileContent {
+  path: string;
+  size: number;
+  binary: boolean;
+  truncated: boolean; // only the first 1 MB is returned
+  text: string | null; // null when binary
 }
 
 export interface HostInfo {
@@ -58,10 +89,23 @@ export interface HostInfo {
 // JSON-RPC methods: name -> [params, result].
 export interface Methods {
   "host.info": [{}, HostInfo];
-  "session.create": [
-    { agent: AgentKind; path: string; mode: WorkspaceMode; branch?: string; permission?: PermissionMode; prompt?: string },
-    Session,
-  ];
+  // Returns the existing project when the path is already added.
+  "project.add": [{ path: string }, Project];
+  "project.list": [{}, Project[]];
+  // Refuses while workspaces exist unless force, which removes them (and their chats) first.
+  "project.remove": [{ id: string; force?: boolean }, {}];
+  // worktree: needs a git project; branch defaults to duckdock/<name>, name to the workspace id.
+  "workspace.create": [{ project: string; mode: WorkspaceMode; name?: string; branch?: string }, Workspace];
+  "workspace.list": [{ project?: string }, Workspace[]];
+  // Removes its chats; worktree: also the worktree, checkpoints and the duckdock/<name> branch.
+  "workspace.remove": [{ id: string }, {}];
+  // Whole workspace vs baseSha (incl. uncommitted + untracked), or one chat turn.
+  "workspace.diff": [{ id: string; sessionId?: string; turn?: number }, { patch: string; stat: DiffStat[] }];
+  "workspace.files": [{ id: string }, { files: string[]; truncated: boolean }];
+  "workspace.read": [{ id: string; path: string }, FileContent];
+  "workspace.status": [{ id: string }, WorkspaceStatus];
+  "session.create": [{ workspace: string; agent: AgentKind; permission: PermissionMode; prompt?: string }, Session];
+  // Lands in the folder workspace of the session's cwd, adding project/workspace as needed.
   "session.import": [{ agent: AgentKind; agentSessionId: string; permission?: PermissionMode }, Session];
   "session.list": [{}, Session[]];
   "session.send": [{ session: string; text: string }, {}];
@@ -73,7 +117,8 @@ export interface Methods {
   // Hand the agent session to a native TUI and back.
   "session.release": [{ session: string }, { agentSessionId: string | null; dir: string }];
   "session.reclaim": [{ session: string }, {}];
-  "session.remove": [{ session: string; keepWorktree?: boolean }, {}];
+  // Removes the chat only; its workspace stays.
+  "session.remove": [{ session: string }, {}];
 }
 export type Method = keyof Methods;
 export type Params<M extends Method> = Methods[M][0];
@@ -84,6 +129,10 @@ export interface Notifications {
   event: SessionEvent;
   session: Session; // any change to a session row (status, title, agentSessionId)
   removed: { session: string };
+  project: Project; // added
+  projectRemoved: { project: string };
+  workspace: Workspace; // created
+  workspaceRemoved: { workspace: string };
 }
 
 export type RpcRequest = { id: number; method: string; params: unknown };

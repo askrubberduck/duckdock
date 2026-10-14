@@ -2,6 +2,7 @@
 // plus PTYs, over one token-guarded WebSocket on 127.0.0.1 (wire.ts). Exits when stdin closes.
 import "./env.ts"; // first: fixes PATH before anything spawns
 import type { ServerWebSocket, Subprocess } from "bun";
+import { posix } from "node:path";
 import { createClient, terminalArgv } from "../client/conn.ts";
 import { deploy } from "../client/deploy.ts";
 import { addAlias, readHosts, removeAlias, validAlias } from "../client/hosts.ts";
@@ -39,6 +40,28 @@ export async function main() {
     if (!validAlias(a)) throw new Error(`invalid host alias ${JSON.stringify(a)}`);
   };
 
+  // argv only (no shell). Missing local editor falls back to `open <dir>`; a remote one is an error.
+  function openEditor(host: string, dir: string, file: string | undefined, editor: "code" | "zed" = "code") {
+    if (editor !== "code" && editor !== "zed") throw new Error(`unknown editor ${JSON.stringify(editor)}`);
+    if (typeof dir !== "string" || !posix.isAbsolute(dir)) throw new Error("dir must be an absolute path");
+    const path = file ? posix.join(dir, file) : dir;
+    if (file && !path.startsWith(posix.join(dir, "/"))) throw new Error(`file escapes dir: ${file}`);
+    let argv: string[];
+    if (host === "local") argv = editor === "code" ? ["code", dir, ...(file ? ["-g", path] : [])] : ["zed", path];
+    else {
+      alias(host);
+      argv = editor === "code" ? ["code", "--remote", `ssh-remote+${host}`, dir, ...(file ? ["-g", path] : [])] : ["zed", `ssh://${host}${path}`];
+    }
+    let fallback = false;
+    if (!Bun.which(editor)) {
+      if (host !== "local" || process.platform !== "darwin") throw new Error(`${editor} not found on PATH`);
+      argv = ["open", dir];
+      fallback = true;
+    }
+    if (!process.env.DUCKDOCK_MOCK) Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"] }).unref(); // mock paths don't exist
+    return { argv, fallback };
+  }
+
   async function handle(m: Extract<ToServe, { id: number }>): Promise<unknown> {
     switch (m.op) {
       case "call":
@@ -75,6 +98,9 @@ export async function main() {
         });
         return { pty: id };
       }
+      case "editor.open":
+        known(m.host);
+        return openEditor(m.host, m.dir, m.file, m.editor);
     }
   }
 

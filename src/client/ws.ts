@@ -147,6 +147,9 @@ export function createWsClient(url: string) {
         close: () => send({ op: "pty.close", pty }),
       };
     },
+    openEditor(host: string, dir: string, file?: string, editor?: "code" | "zed"): Promise<{ argv: string[]; fallback: boolean }> {
+      return rpc({ op: "editor.open", host, dir, file, editor });
+    },
     reconnect,
     connected: () => sock !== null,
     disconnect() {

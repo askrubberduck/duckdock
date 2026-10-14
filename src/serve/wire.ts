@@ -7,6 +7,8 @@ export type ToServe =
   | { id: number; op: "call"; host: string; method: string; params: unknown }
   | { id: number; op: "host.add" | "host.rm"; alias: string } // host.add deploys (log frames), then saves and connects
   | { id: number; op: "pty.open"; host: string; argv: string[]; cols: number; rows: number } // result {pty}
+  // Opens dir (or dir/file) in an editor on this machine; remote hosts over ssh. Result {argv, fallback}.
+  | { id: number; op: "editor.open"; host: string; dir: string; file?: string; editor?: "code" | "zed" }
   | { op: "pty.input"; pty: number; data: string }
   | { op: "pty.resize"; pty: number; cols: number; rows: number }
   | { op: "pty.close"; pty: number };

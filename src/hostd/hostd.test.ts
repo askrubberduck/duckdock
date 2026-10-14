@@ -1,10 +1,10 @@
-import { afterEach, expect, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { afterEach, expect, mock, test } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
-import type { Session, SessionEvent } from "../protocol.ts";
+import type { FileContent, Project, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { checkpoint, git } from "./git.ts";
 import { startServer } from "./server.ts";
 
@@ -80,6 +80,13 @@ async function waitStatus(c: Client, id: string, status: string) {
 
 const types = (es: SessionEvent[]) => es.map((e) => e.type);
 
+// project.add + a fresh workspace + one chat in it.
+async function chat(c: Client, path: string, mode: "worktree" | "folder", extra: { permission?: string; prompt?: string; agent?: string } = {}) {
+  const project = await c.call<Project>("project.add", { path });
+  const ws = await c.call<Workspace>("workspace.create", { project: project.id, mode });
+  return c.call<Session>("session.create", { workspace: ws.id, agent: "claude", permission: "bypass", ...extra });
+}
+
 test("worktree session: send, events, diff, second client, restart", async () => {
   const src = await repo();
   const home = await temp();
@@ -87,9 +94,10 @@ test("worktree session: send, events, diff, second client, restart", async () =>
   let server = await start(home);
   const c1 = await client(server.path);
 
-  const s = await c1.call<Session>("session.create", { agent: "claude", path: src, mode: "worktree" });
-  expect(s.workspace.dir).toBe(join(home, "wt", `${src.split("/").pop()}-${s.id}`));
-  expect(s.workspace.branch).toBe(`duckdock/${s.id}`);
+  const s = await chat(c1, src, "worktree");
+  const wid = s.workspace.id;
+  expect(s.workspace.dir).toBe(join(home, "wt", `${realpathSync(src).split("/").pop()}-${wid}`));
+  expect(s.workspace.branch).toBe(`duckdock/${wid}`);
   expect(s.workspace.baseSha).toBe(srcHead);
   expect(await c1.call("session.events", { session: s.id, since: 0 })).toEqual([]);
 
@@ -139,8 +147,8 @@ test("folder outside git: works, checkpoints skipped", async () => {
   const dir = await temp();
   const server = await start(await temp());
   const c = await client(server.path);
-  const s = await c.call<Session>("session.create", { agent: "codex", path: dir, mode: "folder", prompt: "plain" });
-  expect(s.workspace).toMatchObject({ mode: "folder", dir, baseSha: null, branch: null });
+  const s = await chat(c, dir, "folder", { agent: "codex", prompt: "plain" });
+  expect(s.workspace).toMatchObject({ mode: "folder", dir: realpathSync(dir), baseSha: null, branch: null });
   await waitStatus(c, s.id, "idle");
   const es = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
   expect(types(es)).toEqual(["user", "turn_start", "assistant_text", "tool_call", "tool_result", "turn_end"]);
@@ -155,7 +163,7 @@ test("approval flow; restart while waiting marks idle", async () => {
   const home = await temp();
   let server = await start(home);
   const c = await client(server.path);
-  const s = await c.call<Session>("session.create", { agent: "claude", path: dir, mode: "folder", permission: "ask" });
+  const s = await chat(c, dir, "folder", { permission: "ask" });
   await c.call("session.events", { session: s.id, since: 0 });
 
   await c.call("session.send", { session: s.id, text: "one" });
@@ -190,7 +198,7 @@ test("release, reclaim, remove", async () => {
   const src = await repo();
   const server = await start(await temp());
   const c = await client(server.path);
-  const s = await c.call<Session>("session.create", { agent: "claude", path: src, mode: "worktree", prompt: "x" });
+  const s = await chat(c, src, "worktree", { prompt: "x" });
   await waitStatus(c, s.id, "idle");
   const r = await c.call("session.release", { session: s.id });
   expect(r).toEqual({ agentSessionId: expect.stringMatching(/^fake-/), dir: s.workspace.dir });
@@ -198,12 +206,13 @@ test("release, reclaim, remove", async () => {
   await c.call("session.reclaim", { session: s.id });
   expect((await c.call<Session[]>("session.list"))[0]!.agentSessionId).toBe(r.agentSessionId);
   const refs = () => git(src, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/", `refs/heads/duckdock/`]);
-  expect(await refs()).toContain(`refs/heads/duckdock/${s.id}`);
+  expect(await refs()).toContain(`refs/heads/duckdock/${s.workspace.id}`);
   expect(await refs()).toContain(`refs/duckdock-checkpoints/${s.id}-1-end`);
   await c.call("session.remove", { session: s.id });
   expect(await c.call("session.list")).toEqual([]);
-  expect(existsSync(s.workspace.dir)).toBe(false);
-  expect(await refs()).toBe("");
+  // The chat is gone, the workspace stays.
+  expect(existsSync(s.workspace.dir)).toBe(true);
+  expect(await refs()).toBe(`refs/heads/duckdock/${s.workspace.id}\n`);
   c.close();
 });
 
@@ -211,7 +220,7 @@ test("remove folder session drops its checkpoints only", async () => {
   const dir = await repo();
   const server = await start(await temp());
   const c = await client(server.path);
-  const s = await c.call<Session>("session.create", { agent: "claude", path: dir, mode: "folder", prompt: "x" });
+  const s = await chat(c, dir, "folder", { prompt: "x" });
   await waitStatus(c, s.id, "idle");
   await checkpoint(dir, "other-1-end");
   const branch = (await git(dir, ["branch", "--show-current"])).trim();
@@ -252,7 +261,7 @@ test("error is logged and turn continues; exit marks error and next send resumes
   const dir = await temp();
   await start(home);
   const c = await client(join(home, "hostd.sock"));
-  const s = await c.call<Session>("session.create", { agent: "claude", path: dir, mode: "folder" });
+  const s = await chat(c, dir, "folder");
 
   await c.call("session.send", { session: s.id, text: "!error" });
   await waitStatus(c, s.id, "idle");
@@ -268,4 +277,350 @@ test("error is logged and turn continues; exit marks error and next send resumes
   await Bun.sleep(20);
   expect(c.notes.some((n) => n.method === "removed" && n.params.session === s.id)).toBe(true);
   c.close();
+});
+
+test("projects: git and non-git add, idempotent add, folder workspace limit, remove guard", async () => {
+  const src = await repo();
+  const plain = await temp();
+  const server = await start(await temp());
+  const c = await client(server.path);
+  await expect(c.call("project.add", { path: join(plain, "nope") })).rejects.toThrow(/no such directory/);
+
+  const g = await c.call<Project>("project.add", { path: src });
+  expect(g).toMatchObject({ path: realpathSync(src), name: realpathSync(src).split("/").pop(), git: true });
+  expect(await c.call<Project>("project.add", { path: src + "/." })).toEqual(g);
+  const p = await c.call<Project>("project.add", { path: plain });
+  expect(p.git).toBe(false);
+  expect((await c.call<Project[]>("project.list")).map((x) => x.id)).toEqual([g.id, p.id]); // listed with zero workspaces
+
+  await expect(c.call("workspace.create", { project: p.id, mode: "worktree" })).rejects.toThrow(/not a git repo/);
+  const f = await c.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
+  expect(f).toMatchObject({ projectId: p.id, dir: realpathSync(plain), mode: "folder", baseSha: null });
+  await expect(c.call("workspace.create", { project: p.id, mode: "folder" })).rejects.toThrow(/already has a folder workspace/);
+  await expect(c.call("workspace.create", { project: g.id, mode: "worktree", branch: "--force" })).rejects.toThrow(/invalid branch/);
+  await expect(c.call("workspace.create", { project: g.id, mode: "worktree", branch: "a..b" })).rejects.toThrow(/invalid branch/);
+  const w1 = await c.call<Workspace>("workspace.create", { project: g.id, mode: "worktree", name: "feat" });
+  expect(w1).toMatchObject({ name: "feat", branch: "duckdock/feat", mode: "worktree" });
+  await c.call<Workspace>("workspace.create", { project: g.id, mode: "folder" });
+  expect((await c.call<Workspace[]>("workspace.list", { project: g.id })).length).toBe(2);
+  expect((await c.call<Workspace[]>("workspace.list")).length).toBe(3);
+
+  await expect(c.call("project.remove", { id: g.id })).rejects.toThrow(/workspace/);
+  await c.call("project.remove", { id: g.id, force: true });
+  expect(existsSync(w1.dir)).toBe(false);
+  expect(existsSync(src)).toBe(true); // folder workspace never deletes its dir
+  expect(await git(src, ["branch", "--list", "duckdock/*"])).toBe("");
+  expect((await c.call<Project[]>("project.list")).map((x) => x.id)).toEqual([p.id]);
+  expect((await c.call<Workspace[]>("workspace.list")).map((x) => x.id)).toEqual([f.id]);
+  await Bun.sleep(20);
+  const methods = c.notes.map((n) => n.method);
+  for (const m of ["project", "workspace", "workspaceRemoved", "projectRemoved"]) expect(methods).toContain(m);
+  c.close();
+});
+
+test("two chats share a workspace; workspace.remove cleans worktree, branch and refs", async () => {
+  const src = await repo();
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const proj = await c.call<Project>("project.add", { path: src });
+  const w = await c.call<Workspace>("workspace.create", { project: proj.id, mode: "worktree" });
+  const a = await c.call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "bypass", prompt: "one" });
+  await waitStatus(c, a.id, "idle");
+  const b = await c.call<Session>("session.create", { workspace: w.id, agent: "codex", permission: "ask" });
+  expect(b.workspace).toEqual(a.workspace);
+  expect(b).toMatchObject({ agent: "codex", permission: "ask" });
+  await c.call("session.send", { session: b.id, text: "two" });
+  await waitStatus(c, b.id, "needs-approval");
+  const req = (await c.call<SessionEvent[]>("session.events", { session: b.id, since: 0 })).find((e) => e.type === "approval_request")!;
+  await c.call("session.approve", { session: b.id, id: (req as any).id, decision: "allow" });
+  await waitStatus(c, b.id, "idle");
+  expect(readFileSync(join(w.dir, "fake.txt"), "utf8")).toBe("one\ntwo\n");
+
+  const whole = await c.call("workspace.diff", { id: w.id });
+  expect(whole.stat).toEqual([{ path: "fake.txt", added: 2, removed: 0 }]);
+  expect((await c.call("workspace.diff", { id: w.id, sessionId: b.id, turn: 1 })).patch).toContain("+two");
+  await expect(c.call("workspace.diff", { id: w.id, turn: 1 })).rejects.toThrow(/needs a session/);
+
+  await git(src, ["tag", `duckdock/${w.id}`]); // same-named tag: --short would print heads/duckdock/...
+  const st = await c.call<WorkspaceStatus>("workspace.status", { id: w.id });
+  expect(st).toMatchObject({ branch: `duckdock/${w.id}`, baseSha: w.baseSha, ahead: 0, behind: 0, dirty: 1 });
+  expect(st.baseBranch).toBeString();
+  expect(st.sessions.map((s) => [s.id, s.costUsd])).toEqual([[a.id, 0.01], [b.id, 0.01]]);
+
+  const refs = () => git(src, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/", "refs/heads/duckdock/"]);
+  expect(await refs()).toContain(`${b.id}-1-end`);
+  await git(src, ["tag", "-d", `duckdock/${w.id}`]);
+  await c.call("workspace.remove", { id: w.id });
+  expect(await c.call("session.list")).toEqual([]);
+  expect(await c.call("workspace.list")).toEqual([]);
+  expect(existsSync(w.dir)).toBe(false);
+  expect(await refs()).toBe("");
+  expect(await git(src, ["worktree", "list"])).not.toContain(w.dir);
+  c.close();
+});
+
+test("workspace.files honors .gitignore; non-git walk skips .git/node_modules", async () => {
+  const src = await repo();
+  writeFileSync(join(src, ".gitignore"), "ignored.txt\n");
+  writeFileSync(join(src, "ignored.txt"), "no\n");
+  writeFileSync(join(src, "new.txt"), "yes\n");
+  writeFileSync(join(src, " lead.txt"), ""); // sorts first: a trimmed listing would lose the space
+  const plain = await temp();
+  mkdirSync(join(plain, "node_modules/x"), { recursive: true });
+  mkdirSync(join(plain, "sub"));
+  writeFileSync(join(plain, "node_modules/x/i.js"), "");
+  writeFileSync(join(plain, "sub/a.txt"), "");
+  writeFileSync(join(plain, "b.txt"), "");
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const folder = async (path: string) => {
+    const p = await c.call<Project>("project.add", { path });
+    return c.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
+  };
+  const g = await c.call("workspace.files", { id: (await folder(src)).id });
+  expect(g).toEqual({ files: expect.arrayContaining([" lead.txt", ".gitignore", "README.md", "new.txt"]), truncated: false });
+  expect(g.files).not.toContain("ignored.txt");
+  const n = await c.call("workspace.files", { id: (await folder(plain)).id });
+  expect(n.files.sort()).toEqual(["b.txt", "sub/a.txt"]);
+  c.close();
+});
+
+test("workspace.read: text, binary, size cap; rejects escaping paths incl. symlinks", async () => {
+  const dir = await temp();
+  const outside = await temp();
+  writeFileSync(join(outside, "secret"), "s\n");
+  writeFileSync(join(dir, "a.txt"), "hello\n");
+  writeFileSync(join(dir, "bin"), Buffer.from([1, 0, 2]));
+  writeFileSync(join(dir, "big"), "x".repeat((1 << 20) + 5));
+  symlinkSync(join(outside, "secret"), join(dir, "link"));
+  symlinkSync(outside, join(dir, "dirlink"));
+  symlinkSync(join(dir, "a.txt"), join(dir, "inlink"));
+  Bun.spawnSync(["mkfifo", join(dir, "fifo")]);
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const p = await c.call<Project>("project.add", { path: dir });
+  const { id } = await c.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
+  const read = (path: string) => c.call<FileContent>("workspace.read", { id, path });
+  expect(await read("a.txt")).toEqual({ path: "a.txt", size: 6, binary: false, truncated: false, text: "hello\n" });
+  expect(await read("inlink")).toMatchObject({ text: "hello\n" });
+  expect(await read("bin")).toMatchObject({ binary: true, text: null, size: 3 });
+  const big = await read("big");
+  expect(big).toMatchObject({ truncated: true, size: (1 << 20) + 5 });
+  expect(big.text!.length).toBe(1 << 20);
+  for (const bad of ["../" + outside.split("/").pop() + "/secret", join(outside, "secret"), "link", "dirlink/secret", "sub/../../x"]) {
+    await expect(read(bad)).rejects.toThrow(/escapes|relative|no such file/);
+  }
+  await expect(read("link")).rejects.toThrow(/escapes/);
+  await expect(read("dirlink/secret")).rejects.toThrow(/escapes/);
+  await expect(read(join(outside, "secret"))).rejects.toThrow(/relative/);
+  await expect(read("fifo")).rejects.toThrow(/not a file/); // opened non-blocking: no hang
+  c.close();
+});
+
+test("import lands in the project's folder workspace, creating both on demand", async () => {
+  const dir = await repo();
+  const fakeHome = await temp();
+  mkdirSync(join(fakeHome, ".claude/projects/x"), { recursive: true });
+  for (const id of ["abc-123", "abc-456"]) writeFileSync(join(fakeHome, `.claude/projects/x/${id}.jsonl`), JSON.stringify({ cwd: dir }) + "\n");
+  const real = await import("../adapters/import.ts");
+  const find = real.findAgentSession;
+  mock.module("../adapters/import.ts", () => ({ findAgentSession: (a: any, id: string) => find(a, id, fakeHome) }));
+  try {
+    const server = await start(await temp());
+    const c = await client(server.path);
+    // Concurrent: both race to create the folder workspace; the loser joins the winner's.
+    const [a, b] = await Promise.all(["abc-123", "abc-456"].map((id) => c.call<Session>("session.import", { agent: "claude", agentSessionId: id })));
+    expect(a!.workspace).toMatchObject({ mode: "folder", dir: realpathSync(dir) });
+    const [p] = await c.call<Project[]>("project.list");
+    expect(p).toMatchObject({ path: realpathSync(dir), git: true, id: a!.workspace.projectId });
+    expect(b!.workspace.id).toBe(a!.workspace.id);
+    expect((await c.call<Workspace[]>("workspace.list")).length).toBe(1);
+    c.close();
+  } finally {
+    mock.module("../adapters/import.ts", () => ({ findAgentSession: find }));
+  }
+});
+
+test("migration: old one-workspace-per-session DB gets projects; idempotent", async () => {
+  const src = await repo();
+  const plain = await temp();
+  const home = await temp();
+  const { Database } = await import("bun:sqlite");
+  const old = new Database(join(home, "state.db"), { create: true });
+  old.run(`CREATE TABLE workspaces (id TEXT PRIMARY KEY, repo_path TEXT NOT NULL, dir TEXT NOT NULL, mode TEXT NOT NULL, branch TEXT, base_sha TEXT)`);
+  old.run(`CREATE TABLE sessions (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id), agent TEXT NOT NULL,
+    agent_session_id TEXT, status TEXT NOT NULL, permission TEXT NOT NULL, title TEXT NOT NULL, created_at INTEGER NOT NULL)`);
+  old.run(`CREATE TABLE events (session_id TEXT NOT NULL, seq INTEGER NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY (session_id, seq))`);
+  const sha = (await git(src, ["rev-parse", "HEAD"])).trim();
+  const wt = join(home, "wt", "r-aaaa");
+  await git(src, ["worktree", "add", "-q", "-b", "duckdock/aaaa", wt]);
+  writeFileSync(join(src, "y.txt"), "y\n");
+  await git(src, ["add", "y.txt"]);
+  await git(src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "y"]);
+  const shaY = (await git(src, ["rev-parse", "HEAD"])).trim();
+  const ws = old.query("INSERT INTO workspaces VALUES (?, ?, ?, ?, ?, ?)");
+  ws.run("aaaa", src, wt, "worktree", "duckdock/aaaa", sha);
+  ws.run("bbbb", src, src, "folder", null, sha);
+  ws.run("cccc", src, src, "folder", null, shaY); // second folder session on the same path, later base
+  ws.run("dddd", plain, plain, "folder", null, null);
+  const ss = old.query("INSERT INTO sessions VALUES (?, ?, 'claude', NULL, 'idle', 'bypass', ?, ?)");
+  for (const [i, id] of ["aaaa", "bbbb", "cccc", "dddd"].entries()) ss.run(id, id, `t-${id}`, i);
+  old.query("INSERT INTO events VALUES ('aaaa', 1, 1, 'user', ?)").run(JSON.stringify({ type: "user", text: "hi" }));
+  old.close();
+
+  for (let round = 0; round < 2; round++) {
+    const server = await start(home);
+    const c = await client(server.path);
+    const projects = await c.call<Project[]>("project.list");
+    expect(projects.map((p) => [p.path, p.git])).toEqual([[realpathSync(src), true], [realpathSync(plain), false]]);
+    const wsl = await c.call<Workspace[]>("workspace.list");
+    expect(wsl.map((w) => [w.id, w.mode, w.name])).toEqual([
+      ["aaaa", "worktree", "aaaa"],
+      ["bbbb", "folder", projects[0]!.name],
+      ["dddd", "folder", projects[1]!.name],
+    ]);
+    const sessions = await c.call<Session[]>("session.list");
+    expect(sessions.map((s) => [s.id, s.workspace.id])).toEqual([["aaaa", "aaaa"], ["bbbb", "bbbb"], ["cccc", "bbbb"], ["dddd", "dddd"]]);
+    expect(sessions[0]!.workspace.projectId).toBe(projects[0]!.id);
+    expect(await c.call("session.events", { session: "aaaa", since: 0 })).toMatchObject([{ type: "user", text: "hi" }]);
+    // Merged chat keeps its own base: cccc saw y.txt committed already, bbbb did not.
+    expect((await c.call("session.diff", { session: "bbbb" })).stat).toEqual([{ path: "y.txt", added: 1, removed: 0 }]);
+    expect((await c.call("session.diff", { session: "cccc" })).stat).toEqual([]);
+    c.close();
+    await servers.pop()!.stop();
+  }
+  // The migrated worktree keeps the old cleanup: workspace.remove drops worktree + duckdock/<id>.
+  const server = await start(home);
+  const c = await client(server.path);
+  await c.call("workspace.remove", { id: "aaaa" });
+  expect(existsSync(wt)).toBe(false);
+  expect(await git(src, ["branch", "--list", "duckdock/*"])).toBe("");
+  c.close();
+});
+
+test("workspace.remove refuses chats created meanwhile; double removes share one run", async () => {
+  const src = await repo();
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const s = await chat(c, src, "worktree", { prompt: "x" });
+  await waitStatus(c, s.id, "idle");
+  const w = s.workspace;
+  const rm1 = c.call("workspace.remove", { id: w.id });
+  const late = c.call("session.create", { workspace: w.id, agent: "claude", permission: "bypass" });
+  const rm2 = c.call("workspace.remove", { id: w.id });
+  await expect(late).rejects.toThrow(/being removed/);
+  expect(await Promise.all([rm1, rm2])).toEqual([{}, {}]);
+  expect(await c.call("session.list")).toEqual([]);
+  expect(await c.call("workspace.list")).toEqual([]);
+  await Bun.sleep(20);
+  expect(c.notes.filter((n) => n.method === "workspaceRemoved").length).toBe(1);
+
+  const w2 = await c.call<Workspace>("workspace.create", { project: w.projectId, mode: "folder" });
+  const t = await c.call<Session>("session.create", { workspace: w2.id, agent: "claude", permission: "bypass" });
+  expect(await Promise.all([c.call("session.remove", { session: t.id }), c.call("session.remove", { session: t.id })])).toEqual([{}, {}]);
+  c.close();
+});
+
+test("workspace.create vs project.remove: never leaves an orphan workspace or worktree", async () => {
+  const src = await repo();
+  const home = await temp();
+  const server = await start(home);
+  const c = await client(server.path);
+  // create starts first (awaits git), remove completes meanwhile: create rolls back.
+  let p = await c.call<Project>("project.add", { path: src });
+  const create = c.call("workspace.create", { project: p.id, mode: "worktree", name: "race" });
+  await c.call("project.remove", { id: p.id });
+  await expect(create).rejects.toThrow(/no project|being removed/);
+  expect(await c.call("workspace.list")).toEqual([]);
+  expect(await git(src, ["branch", "--list", "duckdock/*"])).toBe("");
+  expect(await git(src, ["worktree", "list"])).not.toContain(join(home, "wt"));
+  // remove (force, with a workspace) starts first: create is refused.
+  p = await c.call<Project>("project.add", { path: src });
+  await c.call("workspace.create", { project: p.id, mode: "worktree" });
+  const rm = c.call("project.remove", { id: p.id, force: true });
+  await expect(c.call("workspace.create", { project: p.id, mode: "folder" })).rejects.toThrow(/being removed/);
+  await rm;
+  expect(await c.call("workspace.list")).toEqual([]);
+  c.close();
+});
+
+test("workspace.remove keeps an adopted branch; validates name/branch; missing dir is a clear error", async () => {
+  const src = await repo();
+  await git(src, ["branch", "duckdock/x"]);
+  const gone = await temp();
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const p = await c.call<Project>("project.add", { path: src });
+  const w = await c.call<Workspace>("workspace.create", { project: p.id, mode: "worktree", name: "x" });
+  expect(w.branch).toBe("duckdock/x");
+  await c.call("workspace.remove", { id: w.id });
+  expect((await git(src, ["branch", "--list", "duckdock/*"])).trim()).toBe("duckdock/x");
+
+  for (const bad of [{ name: 5 }, { name: "n".repeat(101) }, { branch: 1 }]) {
+    await expect(c.call("workspace.create", { project: p.id, mode: "worktree", ...bad })).rejects.toThrow(/must be a string/);
+  }
+
+  const q = await c.call<Project>("project.add", { path: gone });
+  const f = await c.call<Workspace>("workspace.create", { project: q.id, mode: "folder" });
+  await rm(gone, { recursive: true, force: true });
+  for (const [m, extra] of [["workspace.read", { path: "a" }], ["workspace.files", {}], ["workspace.status", {}], ["workspace.diff", {}]] as const) {
+    await expect(c.call(m, { id: f.id, ...extra })).rejects.toThrow(`workspace dir missing: ${f.dir}`);
+  }
+  c.close();
+});
+
+test("session.remove: send/reclaim/approve meanwhile are refused and leave no live adapter", async () => {
+  const src = await repo();
+  let alive = 0;
+  const counting: typeof fake = async (o) => {
+    const a = await fake(o);
+    alive++;
+    return { ...a, stop: async () => (alive--, a.stop()) };
+  };
+  const server = (await startServer(await temp(), () => counting))!;
+  servers.push(server);
+  const c = await client(server.path);
+  for (const late of ["session.send", "session.reclaim", "session.approve"]) {
+    const s = await chat(c, src, "folder", { prompt: "x" });
+    await waitStatus(c, s.id, "idle");
+    expect(alive).toBe(1);
+    // remove stops the adapter, then awaits git; the late call lands in that window.
+    const rm = c.call("session.remove", { session: s.id });
+    const res = c.call(late, { session: s.id, text: "y", id: "t1", decision: "allow" });
+    await expect(res).rejects.toThrow(/being removed|no session|no pending approval/);
+    expect(await rm).toEqual({});
+    expect(alive).toBe(0);
+    await c.call("workspace.remove", { id: s.workspace.id });
+  }
+  c.close();
+});
+
+test("workspace.read: a parent dir swapped for an outside link after the check is refused", async () => {
+  const dir = await temp();
+  const outside = await temp();
+  mkdirSync(join(dir, "sub"));
+  writeFileSync(join(dir, "sub/f"), "inside\n");
+  writeFileSync(join(outside, "f"), "secret\n");
+  const fs = await import("node:fs");
+  const open = fs.openSync;
+  mock.module("node:fs", () => ({
+    ...fs,
+    openSync: (path: string, ...rest: any[]) => {
+      if (typeof path === "string" && path.endsWith("/sub/f") && !path.startsWith(outside)) {
+        fs.renameSync(join(dir, "sub"), join(dir, "sub.old"));
+        fs.symlinkSync(outside, join(dir, "sub"));
+      }
+      return (open as any)(path, ...rest);
+    },
+  }));
+  try {
+    const server = await start(await temp());
+    const c = await client(server.path);
+    const p = await c.call<Project>("project.add", { path: dir });
+    const { id } = await c.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
+    await expect(c.call("workspace.read", { id, path: "sub/f" })).rejects.toThrow(/escapes/);
+    c.close();
+  } finally {
+    mock.module("node:fs", () => ({ ...fs, openSync: open }));
+  }
 });

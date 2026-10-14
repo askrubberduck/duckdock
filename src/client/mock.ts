@@ -1,5 +1,5 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
-import type { AgentEvent, Method, Params, Result, Session, SessionEvent, SessionStatus } from "../protocol.ts";
+import type { AgentEvent, Method, Params, Project, Result, Session, SessionEvent, SessionStatus, Workspace } from "../protocol.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
 type Step = [delayMs: number, e: AgentEvent];
@@ -49,21 +49,47 @@ function stat(patch: string) {
   });
 }
 
-function session(id: string, agent: Session["agent"], status: SessionStatus, title: string, dir: string, branch: string | null): Session {
+const rid = () => Math.random().toString(16).slice(2, 6);
+// Paths under /notes stand for plain (non-git) folders.
+const project = (id: string, path: string): Project => ({ id, path, name: path.split("/").pop()!, git: !path.includes("/notes"), createdAt: Date.now() });
+const FILES = ["README.md", "package.json", "src/app.ts", "src/log.ts", "src/lib/util.ts", "assets/logo.png", "data/big.log"];
+function workspace(id: string, p: Project, branch: string | null): Workspace {
   return {
-    id, agent, agentSessionId: `${agent}-${id}-0000`, status, permission: "ask", title, lastSeq: 0, createdAt: Date.now(),
-    workspace: { id, repoPath: dir, dir: branch ? `${dir}/.duckdock/${id}` : dir, mode: branch ? "worktree" : "folder", branch, baseSha: branch ? "abc1234" : null },
+    id, projectId: p.id, name: branch ? id : p.name, repoPath: p.path, dir: branch ? `${p.path}/.duckdock/${id}` : p.path,
+    mode: branch ? "worktree" : "folder", branch, baseSha: branch ? "abc1234" : null,
   };
+}
+function session(id: string, agent: Session["agent"], status: SessionStatus, title: string, workspace: Workspace): Session {
+  return { id, agent, agentSessionId: `${agent}-${id}-0000`, status, permission: "ask", title, lastSeq: 0, createdAt: Date.now(), workspace };
 }
 
 export function createMockClient(): Client {
+  const demo = project("p1", "/Users/me/code/demo");
+  const app = project("p2", "/srv/app");
+  const wa = workspace("a3f9", demo, "dd/a3f9");
+  const wb = workspace("b004", demo, null);
+  const wc = workspace("7c21", app, "dd/7c21");
+  const notes = project("p3", "/Users/me/notes");
+  const wn = workspace("n001", notes, null);
   const hosts: HostState[] = [
-    { name: "local", connected: true, sessions: [
-      session("a3f9", "claude", "working", "add request logging", "/Users/me/code/demo", "dd/a3f9"),
-      session("b004", "codex", "idle", "explain build", "/Users/me/code/demo", null),
+    { name: "local", connected: true, projects: [demo, notes], workspaces: [wa, wb, wn], sessions: [
+      session("a3f9", "claude", "working", "add request logging", wa),
+      session("b004", "codex", "idle", "explain build", wb),
     ] },
-    { name: "server-1", connected: true, sessions: [session("7c21", "claude", "working", "clean build dir", "/srv/app", "dd/7c21")] },
+    { name: "server-1", connected: true, projects: [app], workspaces: [wc], sessions: [session("7c21", "claude", "working", "clean build dir", wc)] },
   ];
+  const H = (host: string) => hosts.find((h) => h.name === host)!;
+  const ws = (host: string, id: string) => {
+    const w = H(host).workspaces.find((x) => x.id === id);
+    if (!w) throw new Error(`no workspace ${host}/${id}`);
+    return w;
+  };
+  const dropWorkspace = (host: string, id: string) => {
+    const h = H(host);
+    for (const s of h.sessions) if (s.workspace.id === id) log.delete(s.id);
+    h.sessions = h.sessions.filter((s) => s.workspace.id !== id);
+    h.workspaces = h.workspaces.filter((w) => w.id !== id);
+  };
   const log = new Map<string, SessionEvent[]>();
   const turns = new Map<string, number>();
   const listeners = new Set<(u: ClientUpdate) => void>();
@@ -147,17 +173,75 @@ export function createMockClient(): Client {
 
   const handlers: { [M in Method]: (host: string, p: Params<M>) => Result<M> } = {
     "host.info": () => ({ version: "mock", platform: process.platform, tools: { git: "2", tmux: "3", claude: "2", codex: "0.1" } }),
+    "project.add": (host, p) => {
+      const h = H(host);
+      let x = h.projects.find((x) => x.path === p.path);
+      if (!x) h.projects.push((x = project(rid(), p.path)));
+      emit({ type: "hosts" });
+      return x;
+    },
+    "project.list": (host) => H(host).projects,
+    "project.remove": (host, p) => {
+      const h = H(host);
+      const inside = h.workspaces.filter((w) => w.projectId === p.id);
+      if (inside.length && !p.force) throw new Error("project has workspaces; pass force");
+      inside.forEach((w) => dropWorkspace(host, w.id));
+      h.projects = h.projects.filter((x) => x.id !== p.id);
+      emit({ type: "hosts" });
+      return {};
+    },
+    "workspace.create": (host, p) => {
+      const h = H(host);
+      const proj = h.projects.find((x) => x.id === p.project);
+      if (!proj) throw new Error(`no project ${p.project}`);
+      if (p.mode === "worktree" && !proj.git) throw new Error(`not a git repo root: ${proj.path}`);
+      if (p.mode === "folder" && h.workspaces.some((w) => w.projectId === proj.id && w.mode === "folder")) throw new Error("already has a folder workspace");
+      const id = rid();
+      const w = { ...workspace(id, proj, p.mode === "worktree" ? (p.branch ?? `dd/${p.name ?? id}`) : null), ...(p.name && { name: p.name }) };
+      h.workspaces.push(w);
+      emit({ type: "hosts" });
+      return w;
+    },
+    "workspace.list": (host, p) => H(host).workspaces.filter((w) => !p.project || w.projectId === p.project),
+    "workspace.remove": (host, p) => {
+      ws(host, p.id);
+      dropWorkspace(host, p.id);
+      emit({ type: "hosts" });
+      return {};
+    },
+    "workspace.diff": (host, p) => {
+      ws(host, p.id);
+      const patch = p.turn === undefined ? PATCH_BRANCH : PATCH_TURN;
+      return { patch, stat: stat(patch) };
+    },
+    "workspace.files": (host, p) => (ws(host, p.id), { files: FILES, truncated: false }),
+    "workspace.read": (host, p) => {
+      ws(host, p.id);
+      if (!FILES.includes(p.path)) throw new Error(`no such file: ${p.path}`);
+      if (p.path.endsWith(".png")) return { path: p.path, size: 4096, binary: true, truncated: false, text: null };
+      const big = p.path.endsWith(".log");
+      const text = big ? "line\n".repeat(2000) : `// mock contents of ${p.path}\nexport const x = 1;\n`;
+      return { path: p.path, size: big ? 3 << 20 : text.length, binary: false, truncated: big, text };
+    },
+    "workspace.status": (host, p) => {
+      const w = ws(host, p.id);
+      return {
+        branch: w.branch, baseBranch: w.branch ? "main" : null, baseSha: w.baseSha, ahead: w.branch ? 1 : null, behind: w.branch ? 0 : null, dirty: 2,
+        sessions: H(host).sessions.filter((s) => s.workspace.id === w.id).map((s) => ({ id: s.id, agent: s.agent, title: s.title, status: s.status,
+          costUsd: (log.get(s.id) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? (e.costUsd ?? 0) : 0), 0) })),
+      };
+    },
     "session.create": (host, p) => {
-      const id = Math.random().toString(16).slice(2, 6);
-      const s = session(id, p.agent, "idle", p.prompt?.slice(0, 40) || "new session", p.path, p.mode === "worktree" ? (p.branch ?? `dd/${id}`) : null);
+      const id = rid();
+      const s = session(id, p.agent, "idle", p.prompt?.slice(0, 40) || "new session", ws(host, p.workspace));
       s.agentSessionId = null;
-      hosts.find((h) => h.name === host)!.sessions.push(s);
+      H(host).sessions.push(s);
       emit({ type: "hosts" });
       if (p.prompt) play(host, id, turn(host, id, p.prompt));
       return s;
     },
     "session.import": (host, p) => {
-      const s = session(Math.random().toString(16).slice(2, 6), p.agent, "idle", `imported ${p.agentSessionId.slice(0, 8)}`, "/Users/me/code/demo", null);
+      const s = session(rid(), p.agent, "idle", `imported ${p.agentSessionId.slice(0, 8)}`, wb);
       s.agentSessionId = p.agentSessionId;
       hosts.find((h) => h.name === host)!.sessions.push(s);
       emit({ type: "hosts" });
@@ -242,7 +326,7 @@ export function createMockClient(): Client {
       return Bun.spawn(["sh", "-c", 'echo "[mock $0] \\$ $*"; sleep 1', host, ...argv], { stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited;
     },
     async addHost(name) {
-      if (!hosts.some((h) => h.name === name)) hosts.push({ name, connected: true, sessions: [] });
+      if (!hosts.some((h) => h.name === name)) hosts.push({ name, connected: true, projects: [], workspaces: [], sessions: [] });
       emit({ type: "hosts" });
     },
     async removeHost(name) {

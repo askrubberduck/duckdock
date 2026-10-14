@@ -1,14 +1,14 @@
 /** @jsxImportSource react */
 // Desktop app UI (Tauri webview, or a browser in dev). Talks only to `duckdock serve` through ws.ts;
-// state lives in the TUI's store. Keys: ⌘/Ctrl outside a terminal, ⌘ only inside one.
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+// state lives in the TUI's store. Layout: hosts > projects > workspaces | a workspace's chats | panel.
+// Keys: ⌘/Ctrl outside a terminal, ⌘ only inside one.
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { connect, fuzzy, getVersion, key, notify, pendingApproval, rows, select, selectedRow, state, subscribe, summary, type Key } from "../client/store.ts";
 import { createWsClient } from "../client/ws.ts";
-import type { ApprovalDecision, Session, SessionEvent, SessionStatus } from "../protocol.ts";
+import type { AgentKind, ApprovalDecision, PermissionMode, Project, Session, SessionEvent, SessionStatus, WorkspaceMode } from "../protocol.ts";
+import { Panel, type PanelTab } from "./panel.tsx";
 import { Term } from "./term.tsx";
-
-const DiffView = lazy(() => import("./diff.tsx"));
 
 async function endpoint(): Promise<{ port: number; token: string }> {
   const tauri = (window as any).__TAURI_INTERNALS__;
@@ -36,7 +36,11 @@ interface Tab { id: number; k: Key; host: string; title: string; argv: string[];
 type Overlay =
   | { k: "fuzzy"; q: string; idx: number }
   | { k: "confirm"; text: string; act: () => Promise<unknown> }
-  | { k: "host"; alias: string; log: string; busy: boolean };
+  | { k: "host"; alias: string; log: string; busy: boolean }
+  | { k: "project" }
+  | { k: "workspace"; host: string; project: Project; mode: WorkspaceMode }
+  | { k: "chat" }
+  | { k: "import" };
 
 const run = (p: Promise<unknown>) => p.catch((e) => notify(`✕ ${e?.message ?? e}`));
 
@@ -84,67 +88,92 @@ function EventLine({ e, pending, approve }: { e: SessionEvent; pending: boolean;
   }
 }
 
-function SessionForm({ kind, cur, onCancel, onSubmit }: {
-  kind: "new" | "import";
-  cur: Row | undefined;
-  onCancel: () => void;
-  onSubmit: (v: Record<string, string>) => Promise<void>;
+// Modal form; FormData values arrive trimmed. On success shows the overlay submit returns (or none);
+// on failure toasts and stays open.
+function FormModal({ title, label, submit, close, children }: {
+  title: string;
+  label: string;
+  submit: (v: Record<string, string>) => Promise<Overlay | void>;
+  close: (next?: Overlay | null) => void;
+  children: React.ReactNode;
 }) {
-  const hosts = state.hosts.filter((h) => h.connected).map((h) => h.name);
   const [busy, setBusy] = useState(false);
-  const sel = (name: string, choices: string[], def?: string) => (
-    <select name={name} defaultValue={def}>{choices.map((c) => <option key={c}>{c}</option>)}</select>
-  );
-  const host = sel("host", hosts, cur && hosts.includes(cur.host.name) ? cur.host.name : hosts[0]);
-  const agent = sel("agent", ["claude", "codex"], cur?.session.agent ?? "claude");
-  const permission = sel("permission", ["bypass", "ask"], "bypass");
   return (
-    <form className="form" onSubmit={(e) => {
-      e.preventDefault();
-      setBusy(true);
-      run(onSubmit(Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>)).finally(() => setBusy(false));
-    }}>
-      <h2>{kind === "new" ? "New session" : "Import session"}</h2>
-      <label>host {host}</label>
-      {kind === "new" ? (
-        <>
-          <label>path <input name="path" required autoFocus defaultValue={cur?.session.workspace.repoPath ?? ""} placeholder="/path/to/repo" /></label>
-          <label>agent {agent}</label>
-          <label>workspace {sel("mode", ["worktree", "folder"])}</label>
-          <label>permission {permission}</label>
-          <label>branch <input name="branch" placeholder="dd/<id> by default" /></label>
-          <label>prompt <textarea name="prompt" rows={3} /></label>
-        </>
-      ) : (
-        <>
-          <label>agent {agent}</label>
-          <label>session id <input name="id" required autoFocus placeholder="agent session id" /></label>
-          <label>permission {permission}</label>
-        </>
-      )}
-      <div className="actions">
-        <button type="submit" disabled={busy || !hosts.length}>{busy ? "…" : kind === "new" ? "Create" : "Import"}</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
-      </div>
-    </form>
+    <div className="modal-bg">
+      <form className="modal form-modal" onSubmit={(e) => {
+        e.preventDefault();
+        setBusy(true);
+        const v = Object.fromEntries([...new FormData(e.currentTarget)].map(([k, x]) => [k, String(x).trim()]));
+        submit(v).then((next) => close(next ?? null), (err) => (notify(`✕ ${err?.message ?? err}`), setBusy(false)));
+      }}>
+        <h3>{title}</h3>
+        {children}
+        <div className="actions">
+          <button type="submit" disabled={busy}>{busy ? "…" : label}</button>
+          <button type="button" disabled={busy} onClick={() => close()}>Cancel</button>
+        </div>
+      </form>
+    </div>
   );
+}
+
+const sel = (name: string, choices: string[], def?: string) => (
+  <select name={name} defaultValue={def}>{choices.map((c) => <option key={c}>{c}</option>)}</select>
+);
+
+// Workspace status for the sidebar: the most urgent of its chats.
+const URGENCY: SessionStatus[] = ["needs-approval", "error", "working", "released", "idle"];
+const aggregate = (ss: Session[]) => URGENCY.find((s) => ss.some((x) => x.status === s)) ?? "idle";
+
+type Editor = "code" | "zed";
+const EDITOR_KEY = "duckdock.editor";
+function savedEditor(): Editor {
+  try {
+    return localStorage.getItem(EDITOR_KEY) === "zed" ? "zed" : "code";
+  } catch {
+    return "code";
+  }
 }
 
 function App({ client }: { client: Client }) {
   useSyncExternalStore(subscribe, getVersion);
-  const [view, setView] = useState<string>("chat"); // chat | diff | new | import | t<id>
+  const [view, setView] = useState<string>("chat"); // chat | t<id>
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [text, setText] = useState("");
+  const [wsSel, setWsSel] = useState<string | null>(null); // "host/workspaceId"
+  const [panel, setPanel] = useState<PanelTab | null>("changes");
+  const [tick, setTick] = useState(0);
+  const [editor, setEditor] = useState<Editor>(savedEditor);
   const nextTab = useRef(1);
   const chat = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const stick = useRef(true);
-  const cur = selectedRow();
+
+  const picked = selectedRow();
+  const wsKey = wsSel ?? (picked ? key(picked.host.name, picked.session.workspace.id) : null);
+  const wsRow = state.hosts.flatMap((host) => host.workspaces.map((ws) => ({ host, ws }))).find((r) => key(r.host.name, r.ws.id) === wsKey);
+  const project = wsRow?.host.projects.find((p) => p.id === wsRow.ws.projectId);
+  const chats = rows().filter((r) => wsRow && r.host.name === wsRow.host.name && r.session.workspace.id === wsRow.ws.id);
+  const cur = chats.find((r) => r.key === state.selected);
   const pending = cur && pendingApproval(cur.key);
   const events = cur ? state.events.get(cur.key) ?? [] : [];
   const call: Client["call"] = (h, m, p) => client.call(h, m, p);
   const toChat = () => setView("chat");
+  const wsRef = useRef(wsKey);
+  wsRef.current = wsKey;
+
+  function pickWs(host: string, wsId: string) {
+    setWsSel(key(host, wsId));
+    const first = rows().find((r) => r.host.name === host && r.session.workspace.id === wsId);
+    if (first) select(first.key);
+    toChat();
+  }
+  function pickChat(host: string, s: Session) {
+    setWsSel(key(host, s.workspace.id));
+    select(key(host, s.id));
+    toChat();
+  }
 
   // Autoscroll unless the user scrolled up; switching sessions re-sticks.
   useLayoutEffect(() => void (stick.current = true), [state.selected]);
@@ -164,13 +193,14 @@ function App({ client }: { client: Client }) {
       if (u.type !== "event" || (u.event.type !== "approval_request" && u.event.type !== "turn_end")) return;
       const k = key(u.host, u.event.session);
       const row = rows().find((r) => r.key === k);
+      if (u.event.type === "turn_end" && row && key(u.host, row.session.workspace.id) === wsRef.current) setTick((n) => n + 1);
       if (row && (k !== state.selected || !document.hasFocus())) onAttention(row, u.event.type);
     });
     return () => void off();
   }, []);
 
   const approve = (d: ApprovalDecision) => cur && pending && run(call(cur.host.name, "session.approve", { session: cur.session.id, id: pending.id, decision: d }));
-  const matches = (q: string) => rows().filter((x) => fuzzy(q.toLowerCase(), `${x.host.name} ${x.session.id} ${x.session.title}`));
+  const matches = (q: string) => rows().filter((x) => fuzzy(q.toLowerCase(), `${x.host.name} ${x.session.workspace.name} ${x.session.id} ${x.session.title}`));
 
   function openTab(t: Omit<Tab, "id">) {
     const id = nextTab.current++;
@@ -217,24 +247,10 @@ function App({ client }: { client: Client }) {
     });
   }
 
-  async function submitForm(kind: "new" | "import", v: Record<string, string>) {
-    const g = (k: string) => v[k]?.trim() ?? "";
-    const agent = g("agent") as "claude" | "codex";
-    const permission = g("permission") as "bypass" | "ask";
-    const s: Session = kind === "new"
-      ? await call(g("host"), "session.create", {
-          agent, permission, path: g("path"), mode: g("mode") as "worktree" | "folder",
-          ...(g("branch") && { branch: g("branch") }), ...(g("prompt") && { prompt: g("prompt") }),
-        })
-      : await call(g("host"), "session.import", { agent, permission, agentSessionId: g("id") });
-    toChat();
-    select(key(g("host"), s.id));
-  }
-
   function remove() {
     if (!cur) return;
     const { host, session: s } = cur;
-    setOverlay({ k: "confirm", text: `Remove session ${s.id} (${s.title})?`, act: () => call(host.name, "session.remove", { session: s.id }) });
+    setOverlay({ k: "confirm", text: `Remove chat ${s.id} (${s.title})?`, act: () => call(host.name, "session.remove", { session: s.id }) });
   }
 
   function send() {
@@ -243,11 +259,25 @@ function App({ client }: { client: Client }) {
     setText("");
   }
 
+  function chooseEditor(e: Editor) {
+    setEditor(e);
+    try {
+      localStorage.setItem(EDITOR_KEY, e);
+    } catch {}
+  }
+  const openEditor = (file?: string) => {
+    if (!wsRow) return;
+    const { host, ws } = wsRow;
+    run(client.openEditor(host.name, ws.dir, file, editor).then((r) =>
+      notify(r.fallback ? `${editor} not found; opened ${ws.dir}` : `opened: ${r.argv.join(" ")}`)));
+  };
+
+  const newChat = () => (wsRow ? setOverlay({ k: "chat" }) : setOverlay({ k: "project" }));
   const actions: Record<string, () => void> = {
     k: () => setOverlay({ k: "fuzzy", q: "", idx: 0 }),
-    n: () => setView("new"),
-    i: () => setView("import"),
-    d: () => cur && setView("diff"),
+    n: newChat,
+    i: () => setOverlay({ k: "import" }),
+    d: () => setPanel((p) => (p ? null : "changes")),
     t: shell,
     o: () => run(native()),
     ".": () => cur && run(call(cur.host.name, "session.interrupt", { session: cur.session.id })),
@@ -273,7 +303,8 @@ function App({ client }: { client: Client }) {
       if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
         const all = rows();
         const i = all.findIndex((x) => x.key === state.selected) + (e.key === "ArrowUp" ? -1 : 1);
-        select(all[(i + all.length) % all.length]?.key);
+        const r = all[(i + all.length) % all.length];
+        if (r) pickChat(r.host.name, r.session);
         return e.preventDefault();
       }
       if (view === "chat" && pending && text === "" && !typing && !mod && !e.altKey && ["y", "n", "a"].includes(e.key)) {
@@ -285,15 +316,18 @@ function App({ client }: { client: Client }) {
     return () => window.removeEventListener("keydown", onKey, true);
   });
 
-  const ws = cur?.session.workspace;
-  const activeTab = tabs.find((t) => view === `t${t.id}`);
+  const chatKeys = new Set(chats.map((c) => c.key));
+  const wsTabs = tabs.filter((t) => chatKeys.has(t.k));
+  const activeTab = wsTabs.find((t) => view === `t${t.id}`);
+  const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name);
+  const close = (next?: Overlay | null) => setOverlay(next ?? null);
 
   return (
     <div className="app">
       <aside className="side">
         <div className="side-head">
           <b>duckdock</b>
-          <button title="New session (⌘N)" onClick={() => setView("new")}>+ new</button>
+          <button title="Add a project" onClick={() => setOverlay({ k: "project" })}>+ project</button>
         </div>
         <div className="side-list">
           {state.hosts.map((h) => (
@@ -304,14 +338,41 @@ function App({ client }: { client: Client }) {
                   <button className="x" title="Remove host" onClick={() => setOverlay({ k: "confirm", text: `Remove host ${h.name}?`, act: () => client.removeHost(h.name) })}>×</button>
                 )}
               </div>
-              {h.sessions.map((s) => {
-                const k = key(h.name, s.id);
-                const unread = state.unread.get(k);
+              {h.projects.map((p) => {
+                const wss = h.workspaces.filter((w) => w.projectId === p.id);
+                const canAdd = p.git || !wss.some((w) => w.mode === "folder");
                 return (
-                  <div key={k} className={`row st-${s.status}${k === state.selected ? " sel" : ""}`} onClick={() => select(k)} title={`${s.status} · ${s.workspace.dir}`}>
-                    <span className="glyph">{GLYPH[s.status]}</span>
-                    <span className="name"><span className="sid">{s.id}</span> {s.title}</span>
-                    {unread ? <span className="badge">{unread}</span> : null}
+                  <div key={p.id} className="project">
+                    <div className="proj-name" title={p.path}>
+                      <span className="name">{p.name}{p.git ? "" : <span className="dim"> · folder</span>}</span>
+                      {canAdd && <button className="x" title="New workspace" onClick={() => setOverlay({ k: "workspace", host: h.name, project: p, mode: p.git ? "worktree" : "folder" })}>+</button>}
+                      <button className="x" title="Remove project" onClick={() => setOverlay({
+                        k: "confirm",
+                        text: wss.length ? `Remove project ${p.name} and its ${wss.length} workspace(s) with their chats (worktrees and duckdock branches are deleted)?` : `Remove project ${p.name}?`,
+                        act: () => call(h.name, "project.remove", { id: p.id, force: true }),
+                      })}>×</button>
+                    </div>
+                    {wss.map((w) => {
+                      const ss = h.sessions.filter((s) => s.workspace.id === w.id);
+                      const st = aggregate(ss);
+                      const unread = ss.reduce((n, s) => n + (state.unread.get(key(h.name, s.id)) ?? 0), 0);
+                      return (
+                        <div key={w.id} className={`row ws st-${st}${key(h.name, w.id) === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)}
+                          title={`${w.dir} · ${ss.length} chat(s) · ${st}`}>
+                          <span className="glyph">{ss.length ? GLYPH[st] : "·"}</span>
+                          <span className="name">{w.name} <span className="dim small">{w.branch ?? "folder"}</span></span>
+                          {unread ? <span className="badge">{unread}</span> : null}
+                          <button className="x" title="Remove workspace" onClick={(e) => {
+                            e.stopPropagation();
+                            setOverlay({
+                              k: "confirm",
+                              text: `Remove workspace ${w.name}${ss.length ? ` and its ${ss.length} chat(s)` : ""}?${w.mode === "worktree" ? ` Deletes the worktree ${w.dir}.` : ""}`,
+                              act: () => call(h.name, "workspace.remove", { id: w.id }),
+                            });
+                          }}>×</button>
+                        </div>
+                      );
+                    })}
                   </div>
                 );
               })}
@@ -324,9 +385,18 @@ function App({ client }: { client: Client }) {
       <main className="main">
         <div className="bar">
           <div className="tabs">
-            <button className={view === "chat" ? "on" : ""} onClick={toChat}>{cur ? `${cur.session.id} · ${cur.host.name} · ${cur.session.agent}` : "no session"}</button>
-            <button className={view === "diff" ? "on" : ""} disabled={!cur} onClick={() => setView("diff")}>diff</button>
-            {tabs.map((t) => (
+            {chats.map((c) => {
+              const unread = state.unread.get(c.key);
+              return (
+                <button key={c.key} className={`chat-tab st-${c.session.status}${view === "chat" && c === cur ? " on" : ""}`} title={`${c.session.agent} · ${c.session.status}`}
+                  onClick={() => pickChat(c.host.name, c.session)}>
+                  <span className="glyph">{GLYPH[c.session.status]}</span> {c.session.title || c.session.id}
+                  {unread ? <span className="badge">{unread}</span> : null}
+                </button>
+              );
+            })}
+            <button disabled={!wsRow} title="New chat (⌘N)" onClick={newChat}>+ chat</button>
+            {wsTabs.map((t) => (
               <span key={t.id} className={`tab${view === `t${t.id}` ? " on" : ""}`}>
                 <button onClick={() => setView(`t${t.id}`)}>{t.title}</button>
                 <button className="x" title="Close tab" onClick={() => closeTab(t.id)}>×</button>
@@ -337,30 +407,34 @@ function App({ client }: { client: Client }) {
             <button disabled={!cur} title="Shell in the workspace (⌘T)" onClick={shell}>shell</button>
             <button disabled={!cur} title="Native agent TUI (⌘O)" onClick={() => run(native())}>native</button>
             <button disabled={!cur} title="Interrupt (⌘.)" onClick={actions["."]}>interrupt</button>
-            <button title="Import (⌘I)" onClick={() => setView("import")}>import</button>
-            <button disabled={!cur} title="Remove session (⌘⌫)" onClick={remove}>remove</button>
+            <button title="Import (⌘I)" onClick={actions.i}>import</button>
+            <button disabled={!cur} title="Remove chat (⌘⌫)" onClick={remove}>remove</button>
+            <button className={panel ? "on" : ""} disabled={!wsRow} title="Side panel (⌘D)" onClick={actions.d}>panel</button>
           </div>
         </div>
         {!client.connected() && <div className="banner">serve disconnected — reconnecting…</div>}
 
-        {(view === "new" || view === "import") && (
-          <SessionForm key={view} kind={view} cur={cur} onCancel={toChat} onSubmit={(v) => submitForm(view as "new", v)} />
+        {wsRow && (
+          <div className="sub">
+            <span className="path dim">
+              {project?.name ?? "?"} / {wsRow.ws.name} · {wsRow.ws.branch ?? "folder"} · {wsRow.ws.dir}{cur ? ` · ${cur.session.agent} · ${cur.session.permission}` : ""}
+            </span>
+            <select value={editor} title="Editor" onChange={(e) => chooseEditor(e.target.value as Editor)}>
+              <option value="code">VS Code</option>
+              <option value="zed">Zed</option>
+            </select>
+            <button title="Open the workspace in the editor" onClick={() => openEditor()}>open in editor</button>
+          </div>
         )}
-        {view === "diff" && cur && (
-          <Suspense fallback={<div className="dim pad">loading diff…</div>}>
-            <DiffView key={cur.key} client={client} host={cur.host.name} session={cur.session.id} k={cur.key} />
-          </Suspense>
-        )}
-        {view === "chat" && (
+        {view === "chat" && (cur ? (
           <>
-            <div className="sub dim">{ws ? `${ws.branch ?? ws.mode} · ${ws.dir} · ${cur!.session.permission}` : ""}</div>
             <div className="chat" ref={chat} onScroll={(e) => {
               const c = e.currentTarget;
               stick.current = c.scrollHeight - c.scrollTop - c.clientHeight < 40;
             }}>
               {events.map((e) => <EventLine key={e.seq} e={e} pending={e === pending} approve={approve} />)}
             </div>
-            <textarea ref={input} className="input" rows={Math.min(8, text.split("\n").length)} value={text} disabled={!cur}
+            <textarea ref={input} className="input" rows={Math.min(8, text.split("\n").length)} value={text}
               placeholder={pending ? "y / n / a to answer the approval, or type a message" : "message (Enter send, Shift+Enter newline)"}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
@@ -370,7 +444,13 @@ function App({ client }: { client: Client }) {
                 }
               }} />
           </>
-        )}
+        ) : (
+          <div className="empty dim">
+            {wsRow
+              ? <>No chat in {wsRow.ws.name}. <button onClick={newChat}>+ chat</button> <kbd>⌘N</kbd></>
+              : <>Pick a workspace, or <button onClick={() => setOverlay({ k: "project" })}>+ project</button></>}
+          </div>
+        ))}
         <div className="terms" style={{ display: activeTab ? "flex" : "none" }}>
           {tabs.map((t) => (
             <Term key={t.id} client={client} host={t.host} argv={t.argv} active={t === activeTab}
@@ -378,17 +458,22 @@ function App({ client }: { client: Client }) {
           ))}
           {activeTab?.note && <div className="note">{activeTab.note}</div>}
         </div>
-        <div className="keys dim">⌘K find · ⌘N new · ⌘I import · ⌘D diff · ⌘T shell · ⌘O native · ⌘. interrupt · ⌘⌫ remove · ⌥↑↓ switch · esc back</div>
+        <div className="keys dim">⌘K find · ⌘N new chat · ⌘I import · ⌘D panel · ⌘T shell · ⌘O native · ⌘. interrupt · ⌘⌫ remove · ⌥↑↓ switch · esc back</div>
       </main>
+
+      {panel && wsRow && (
+        <Panel client={client} host={wsRow.host.name} ws={wsRow.ws} chat={cur && { id: cur.session.id, k: cur.key }} tick={tick}
+          tab={panel} setTab={setPanel} refresh={() => setTick((n) => n + 1)} editor={openEditor} close={() => setPanel(null)} />
+      )}
 
       {overlay?.k === "fuzzy" && (() => {
         const m = matches(overlay.q);
         const idx = Math.min(overlay.idx, m.length - 1);
-        const pick = (r?: Row) => (r && select(r.key), setOverlay(null), toChat());
+        const pick = (r?: Row) => (r && pickChat(r.host.name, r.session), setOverlay(null));
         return (
           <div className="modal-bg" onClick={() => setOverlay(null)}>
             <div className="modal" onClick={(e) => e.stopPropagation()}>
-              <input autoFocus value={overlay.q} placeholder="find session" onChange={(e) => setOverlay({ ...overlay, q: e.target.value, idx: 0 })}
+              <input autoFocus value={overlay.q} placeholder="find chat" onChange={(e) => setOverlay({ ...overlay, q: e.target.value, idx: 0 })}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") pick(m[idx]);
                   else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
@@ -399,7 +484,7 @@ function App({ client }: { client: Client }) {
               {m.map((r, i) => (
                 <div key={r.key} className={`row st-${r.session.status}${i === idx ? " sel" : ""}`} onClick={() => pick(r)}>
                   <span className="glyph">{GLYPH[r.session.status]}</span>
-                  <span className="name"><span className="dim">{r.host.name}/</span>{r.session.id} {r.session.title}</span>
+                  <span className="name"><span className="dim">{r.host.name}/{r.session.workspace.name}/</span>{r.session.id} {r.session.title}</span>
                 </div>
               ))}
             </div>
@@ -419,6 +504,61 @@ function App({ client }: { client: Client }) {
             </div>
           </div>
         </div>
+      )}
+      {overlay?.k === "project" && (
+        <FormModal title="Add project" label="Add" close={close} submit={async (v) => {
+          const p = await call(v.host!, "project.add", { path: v.path! });
+          let ws = (await call(v.host!, "workspace.list", { project: p.id }))[0];
+          // A plain folder has exactly one workspace: the folder itself.
+          if (!ws && !p.git) ws = await call(v.host!, "workspace.create", { project: p.id, mode: "folder" });
+          if (ws) pickWs(v.host!, ws.id);
+          else return { k: "workspace", host: v.host!, project: p, mode: "worktree" };
+        }}>
+          <label>host {sel("host", hostNames, wsRow && hostNames.includes(wsRow.host.name) ? wsRow.host.name : hostNames[0])}</label>
+          <label>path <input name="path" required autoFocus placeholder="/path/to/repo or folder" /></label>
+        </FormModal>
+      )}
+      {overlay?.k === "workspace" && (() => {
+        const { host, project: p, mode } = overlay;
+        const hasFolder = state.hosts.find((h) => h.name === host)?.workspaces.some((w) => w.projectId === p.id && w.mode === "folder");
+        return (
+          <FormModal title={`New workspace in ${p.name}`} label="Create" close={close} submit={async (v) => {
+            const w = await call(host, "workspace.create", { project: p.id, mode, ...(v.name && { name: v.name }), ...(mode === "worktree" && v.branch && { branch: v.branch }) });
+            pickWs(host, w.id);
+          }}>
+            <label>mode
+              <select value={mode} onChange={(e) => setOverlay({ ...overlay, mode: e.target.value as WorkspaceMode })}>
+                {p.git && <option value="worktree">worktree (own branch)</option>}
+                <option value="folder" disabled={hasFolder}>folder (project dir){hasFolder ? " — exists" : ""}</option>
+              </select>
+            </label>
+            <label>name <input name="name" autoFocus placeholder={mode === "folder" ? p.name : "optional"} /></label>
+            {mode === "worktree" && <label>branch <input name="branch" placeholder="duckdock/<name>" /></label>}
+          </FormModal>
+        );
+      })()}
+      {overlay?.k === "chat" && wsRow && (
+        <FormModal title={`New chat in ${wsRow.ws.name}`} label="Start" close={close} submit={async (v) => {
+          const s = await call(wsRow.host.name, "session.create", {
+            workspace: wsRow.ws.id, agent: v.agent as AgentKind, permission: v.permission as PermissionMode, ...(v.prompt && { prompt: v.prompt }),
+          });
+          pickChat(wsRow.host.name, s);
+        }}>
+          <label>agent {sel("agent", ["claude", "codex"], cur?.session.agent ?? "claude")}</label>
+          <label>permission {sel("permission", ["bypass", "ask"], "bypass")}</label>
+          <label>prompt <textarea name="prompt" rows={3} autoFocus placeholder="optional first message" /></label>
+        </FormModal>
+      )}
+      {overlay?.k === "import" && (
+        <FormModal title="Import agent session" label="Import" close={close} submit={async (v) => {
+          const s = await call(v.host!, "session.import", { agent: v.agent as AgentKind, permission: v.permission as PermissionMode, agentSessionId: v.id! });
+          pickChat(v.host!, s);
+        }}>
+          <label>host {sel("host", hostNames, wsRow && hostNames.includes(wsRow.host.name) ? wsRow.host.name : hostNames[0])}</label>
+          <label>agent {sel("agent", ["claude", "codex"], "claude")}</label>
+          <label>session id <input name="id" required autoFocus placeholder="agent session id" /></label>
+          <label>permission {sel("permission", ["bypass", "ask"], "bypass")}</label>
+        </FormModal>
       )}
       {overlay?.k === "host" && (
         <div className="modal-bg">

@@ -62,10 +62,43 @@ button.x:hover { color: var(--err); }
 .form label { display: grid; grid-template-columns: 90px 1fr; align-items: center; color: var(--dim); }
 .actions { display: flex; gap: 8px; margin-top: 8px; }
 
-.diff { flex: 1; min-height: 0; display: flex; outline: none; }
-.diff-files { width: 260px; flex-shrink: 0; overflow: auto; border-right: 1px solid var(--line); padding: 6px 0; font: 12px var(--mono); }
-.diff-files select { margin: 0 10px 6px; }
+.small { font-size: 11px; }
+.mono { font-family: var(--mono); }
+.add { color: var(--ok); } .del { color: var(--err); }
+.project { margin-bottom: 4px; }
+.proj-name { display: flex; align-items: center; padding: 4px 10px 0 14px; font-size: 12px; font-weight: 600; }
+.proj-name .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row.ws { padding-left: 20px; }
+.row.ws button.x { visibility: hidden; }
+.row.ws:hover button.x { visibility: visible; }
+.chat-tab { display: flex; gap: 4px; align-items: center; max-width: 220px; overflow: hidden; white-space: nowrap; }
+.tabs button.chat-tab.on { border-color: var(--accent); color: var(--accent); }
+.acts button.on { border-color: var(--accent); }
+.sub { display: flex; gap: 6px; align-items: center; }
+.sub .path { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.sub select, .sub button { font-size: 11px; padding: 1px 6px; }
+.empty { flex: 1; padding: 24px; }
+.form-modal h3 { margin: 0 0 6px; font-size: 14px; }
+.form-modal label { display: grid; grid-template-columns: 90px 1fr; }
+
+.panel { width: 440px; flex-shrink: 0; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--panel); }
+.panel-tools { display: flex; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.panel-tools .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.changes { flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; }
+.diff-files { max-height: 35%; flex-shrink: 0; overflow: auto; border-bottom: 1px solid var(--line); padding: 4px 0; font: 12px var(--mono); }
 .diff-body { flex: 1; overflow: auto; }
+.files, .status, .fileview { flex: 1; min-height: 0; overflow: auto; font-size: 12px; }
+.files { padding: 4px 0; font-family: var(--mono); }
+.files .dir > summary { cursor: pointer; padding: 1px 10px; color: var(--accent); }
+.files .dir .dir, .files .dir .row { margin-left: 12px; }
+.files .row { padding: 1px 10px; }
+.fileview { display: flex; flex-direction: column; }
+.code { margin: 0; padding: 8px; flex: 1; overflow: auto; font: 12px/1.4 var(--mono); white-space: pre; }
+.status dl { display: grid; grid-template-columns: 110px 1fr; gap: 4px 8px; margin: 0 0 12px; }
+.status dt { color: var(--dim); }
+.status dd { margin: 0; word-break: break-all; }
+.status h4 { margin: 8px 0 4px; font-size: 12px; color: var(--dim); }
+.status .row { padding: 2px 0; gap: 8px; }
 .ct { font-size: 10px; text-transform: uppercase; color: var(--dim); }
 .ct-new { color: var(--ok); } .ct-deleted { color: var(--err); } .ct-change { color: var(--warn); }
 

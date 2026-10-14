@@ -3,17 +3,18 @@ import { createRoot, useKeyboard, useRenderer } from "@opentui/react";
 import { useRef, useState, useSyncExternalStore } from "react";
 import type { Client } from "../client/types.ts";
 import type { ApprovalDecision } from "../protocol.ts";
-import { changed, connect, fuzzy, getVersion, notify, pendingApproval, rows, select, selectedRow, state, subscribe } from "../client/store.ts";
-import { C, EventLine, Form, SessionList, type Field } from "./views.tsx";
+import { changed, connect, fuzzy, getVersion, newChat, notify, pendingApproval, rows, select, selectedRow, state, subscribe } from "../client/store.ts";
+import { C, EventLine, Form, navKeys, SessionList, wsKey, type Field } from "./views.tsx";
 
-const KEYS = "↑↓ switch  ^k find  ^n new  ^g import  ^d diff  ^t shell  ^o native  ^c interrupt  ^x remove  ^q quit";
+const KEYS = "↑↓ switch  ^k find  ^n new  ^g import  ^d diff  ^t shell  ^o native  ^c interrupt  ^x remove  ^r rm workspace  ^q quit"
+const NEW = "+ new";;
 
 type Mode =
   | { k: "chat" }
   | { k: "fuzzy"; idx: number }
-  | { k: "form"; kind: "new" | "import"; fields: Field[]; values: Record<string, string>; focus: number }
+  | { k: "form"; kind: "new" | "import"; values: Record<string, string>; focus: number }
   | { k: "diff"; files: string[]; idx: number; turn: number | undefined }
-  | { k: "confirm" };
+  | { k: "confirm"; text: string; act: () => Promise<unknown> };
 
 function App({ client }: { client: Client }) {
   useSyncExternalStore(subscribe, getVersion);
@@ -21,7 +22,11 @@ function App({ client }: { client: Client }) {
   const [mode, setMode] = useState<Mode>({ k: "chat" });
   const [text, setText] = useState("");
   const inputRef = useRef<InputRenderable>(null);
-  const cur = selectedRow();
+  // A chat-less workspace row (wsKey) when one is selected; otherwise the selected chat.
+  const [pick, setPick] = useState<string | null>(null);
+  const picked = pick ? state.hosts.flatMap((h) => h.workspaces.filter((w) => wsKey(h.name, w.id) === pick).map((w) => ({ host: h.name, w })))[0] : undefined;
+  const cur = picked ? undefined : selectedRow();
+  const curWs = picked ?? (cur && { host: cur.host.name, w: cur.session.workspace });
   const pending = cur && pendingApproval(cur.key);
 
   const run = (p: Promise<unknown>) => p.catch((e) => notify(`✕ ${e?.message ?? e}`));
@@ -61,42 +66,52 @@ function App({ client }: { client: Client }) {
     }
   }
 
+  const connectedHosts = () => state.hosts.filter((h) => h.connected).map((h) => h.name);
+  function wsChoices(host: string) {
+    const h = state.hosts.find((x) => x.name === host);
+    return (h?.workspaces ?? []).map((w) => ({ id: w.id, label: `${h!.projects.find((p) => p.id === w.projectId)?.name ?? "?"}/${w.name}` }));
+  }
+  const defaultWs = (host: string) =>
+    wsChoices(host).find((c) => curWs?.host === host && c.id === curWs.w.id)?.label ?? wsChoices(host)[0]?.label ?? NEW;
+
+  function formFields(m: Extract<Mode, { k: "form" }>): Field[] {
+    const host = { key: "host", label: "host", choices: connectedHosts() };
+    const agent = { key: "agent", label: "agent", choices: ["claude", "codex"] };
+    const permission = { key: "permission", label: "permission", choices: ["bypass", "ask"] };
+    if (m.kind === "import") return [host, agent, { key: "id", label: "session id" }, permission];
+    const fresh = m.values.workspace === NEW
+      ? [{ key: "path", label: "path" }, { key: "mode", label: "mode", choices: ["worktree", "folder"] }, { key: "branch", label: "branch" }]
+      : [];
+    return [host, { key: "workspace", label: "workspace", choices: [...wsChoices(m.values.host ?? "").map((c) => c.label), NEW] }, ...fresh, agent, permission, { key: "prompt", label: "prompt" }];
+  }
+
   function openForm(kind: "new" | "import") {
-    const hosts = state.hosts.filter((h) => h.connected).map((h) => h.name);
-    const host = cur && hosts.includes(cur.host.name) ? cur.host.name : hosts[0] ?? "";
-    const fields: Field[] = kind === "new"
-      ? [
-          { key: "host", label: "host", choices: hosts },
-          { key: "path", label: "path" },
-          { key: "agent", label: "agent", choices: ["claude", "codex"] },
-          { key: "mode", label: "workspace", choices: ["worktree", "folder"] },
-          { key: "permission", label: "permission", choices: ["bypass", "ask"] },
-          { key: "branch", label: "branch" },
-          { key: "prompt", label: "prompt" },
-        ]
-      : [
-          { key: "host", label: "host", choices: hosts },
-          { key: "agent", label: "agent", choices: ["claude", "codex"] },
-          { key: "id", label: "session id" },
-          { key: "permission", label: "permission", choices: ["bypass", "ask"] },
-        ];
-    const values = { host, agent: cur?.session.agent ?? "claude", mode: "worktree", permission: "bypass", path: cur?.session.workspace.repoPath ?? "" };
-    setMode({ k: "form", kind, fields, values, focus: fields.findIndex((f) => !f.choices) });
+    const hosts = connectedHosts();
+    const host = curWs && hosts.includes(curWs.host) ? curWs.host : hosts[0] ?? "";
+    const values = { host, workspace: defaultWs(host), agent: cur?.session.agent ?? "claude", mode: "worktree", permission: "bypass", path: curWs?.w.repoPath ?? "" };
+    const m = { k: "form" as const, kind, values, focus: 0 };
+    setMode({ ...m, focus: formFields(m).findIndex((f) => !f.choices) });
   }
 
   async function submitForm(m: Extract<Mode, { k: "form" }>, values: Record<string, string>) {
     const v = (k: string) => values[k]?.trim() ?? "";
     const agent = v("agent") as "claude" | "codex";
     const permission = v("permission") as "bypass" | "ask";
-    const missing = m.kind === "new" ? !v("path") && "path" : !v("id") && "session id";
-    if (missing) throw new Error(`${missing} is required`);
-    const s = m.kind === "new"
-      ? await call(v("host"), "session.create", {
-          agent, permission, path: v("path"), mode: v("mode") as "worktree" | "folder",
-          ...(v("branch") && { branch: v("branch") }), ...(v("prompt") && { prompt: v("prompt") }),
-        })
-      : await call(v("host"), "session.import", { agent, permission, agentSessionId: v("id") });
+    const prompt = v("prompt") ? { prompt: v("prompt") } : {};
+    let s;
+    if (m.kind === "import") {
+      if (!v("id")) throw new Error("session id is required");
+      s = await call(v("host"), "session.import", { agent, permission, agentSessionId: v("id") });
+    } else if (v("workspace") === NEW) {
+      if (!v("path")) throw new Error("path is required");
+      s = await newChat(client, v("host"), { agent, permission, path: v("path"), mode: v("mode") as "worktree" | "folder", ...(v("branch") && { branch: v("branch") }), ...prompt });
+    } else {
+      const ws = wsChoices(v("host")).find((c) => c.label === v("workspace"));
+      if (!ws) throw new Error("pick a workspace");
+      s = await call(v("host"), "session.create", { workspace: ws.id, agent, permission, ...prompt });
+    }
     toChat();
+    setPick(null);
     select(`${v("host")}/${s.id}`);
   }
 
@@ -115,20 +130,22 @@ function App({ client }: { client: Client }) {
       return true;
     }
     if (mode.k === "form") {
-      const f = mode.fields[mode.focus]!;
+      const fields = formFields(mode);
+      const f = fields[Math.min(mode.focus, fields.length - 1)]!;
       if (k.name === "escape") toChat();
       else if (k.name === "tab" || k.name === "up" || k.name === "down") {
         const d = k.name === "up" || (k.name === "tab" && k.shift) ? -1 : 1;
-        setMode({ ...mode, focus: (mode.focus + d + mode.fields.length) % mode.fields.length });
+        setMode({ ...mode, focus: (mode.focus + d + fields.length) % fields.length });
       } else if (f.choices && (k.name === "left" || k.name === "right")) {
         const i = f.choices.indexOf(mode.values[f.key] ?? "") + (k.name === "left" ? -1 : 1);
-        setMode({ ...mode, values: { ...mode.values, [f.key]: f.choices[(i + f.choices.length) % f.choices.length]! } });
+        const c = f.choices[(i + f.choices.length) % f.choices.length]!;
+        setMode({ ...mode, values: { ...mode.values, [f.key]: c, ...(f.key === "host" && { workspace: defaultWs(c) }) } });
       } else if (f.choices && (k.name === "return" || k.name === "enter")) run(submitForm(mode, mode.values));
       else return false;
       return true;
     }
     if (mode.k === "confirm") {
-      if (k.name === "y" && cur) run(call(cur.host.name, "session.remove", { session: cur.session.id }));
+      if (k.name === "y") run(mode.act());
       setMode({ k: "chat" });
       return true;
     }
@@ -140,9 +157,11 @@ function App({ client }: { client: Client }) {
     }
     // chat
     if (k.name === "up" || k.name === "down") {
-      const all = rows();
-      const i = all.findIndex((x) => x.key === state.selected) + (k.name === "up" ? -1 : 1);
-      select(all[(i + all.length) % all.length]?.key);
+      const all = navKeys();
+      const i = all.indexOf((picked ? pick : state.selected) ?? "") + (k.name === "up" ? -1 : 1);
+      const next = all[(i + all.length) % all.length];
+      setPick(next?.startsWith("ws:") ? next : null);
+      if (!next?.startsWith("ws:")) select(next);
       return true;
     }
     if (pending && cur && text === "" && !k.ctrl && !k.meta && ["y", "n", "a"].includes(k.name)) {
@@ -161,7 +180,20 @@ function App({ client }: { client: Client }) {
         break;
       case "o": run(native()); break;
       case "c": if (cur) run(call(cur.host.name, "session.interrupt", { session: cur.session.id })); break;
-      case "x": if (cur) setMode({ k: "confirm" }); break;
+      case "x": {
+        if (!cur) break;
+        const { host, session: s } = cur;
+        setMode({ k: "confirm", text: `remove ${s.id} (${s.title})?`, act: () => call(host.name, "session.remove", { session: s.id }) });
+        break;
+      }
+      case "r": {
+        if (!curWs) break;
+        const { host, w } = curWs;
+        const n = state.hosts.find((h) => h.name === host)?.sessions.filter((s) => s.workspace.id === w.id).length ?? 0;
+        const text = `remove workspace ${w.name}${n ? ` and its ${n} chat(s)` : ""}?${w.mode === "worktree" ? ` deletes worktree ${w.dir}` : ""}`;
+        setMode({ k: "confirm", text, act: () => call(host, "workspace.remove", { id: w.id }).then(() => setPick(null)) });
+        break;
+      }
       default: return false;
     }
     return true;
@@ -175,6 +207,7 @@ function App({ client }: { client: Client }) {
   function submit(value: string) {
     if (mode.k === "fuzzy") {
       const m = matches();
+      setPick(null);
       select(m[Math.min(mode.idx, m.length - 1)]?.key);
       return toChat();
     }
@@ -207,19 +240,20 @@ function App({ client }: { client: Client }) {
 
   const fz = mode.k === "fuzzy" ? matches() : null;
   const ws = cur?.session.workspace;
-  const header = cur ? `${cur.session.id} · ${cur.host.name} · ${cur.session.agent} · ${ws?.branch ?? ws?.dir}` : "no session";
+  const header = cur ? `${cur.session.id} · ${cur.host.name} · ${cur.session.agent} · ${ws?.branch ?? ws?.dir}`
+    : picked ? `${picked.w.name} · ${picked.host} · ${picked.w.branch ?? picked.w.dir} · no chats` : "no session";
 
   return (
     <box flexDirection="column" width="100%" height="100%">
       <box flexDirection="row" flexGrow={1}>
         <box border title={fz ? "find" : "sessions"} width={32}>
-          <SessionList keys={fz?.map((x) => x.key)} highlight={fz && mode.k === "fuzzy" ? fz[Math.min(mode.idx, fz.length - 1)]?.key : state.selected} />
+          <SessionList keys={fz?.map((x) => x.key)} highlight={fz && mode.k === "fuzzy" ? fz[Math.min(mode.idx, fz.length - 1)]?.key : picked ? pick : state.selected} />
         </box>
         <box flexDirection="column" flexGrow={1}>
           {mode.k === "form" ? (
             <Form
               title={mode.kind === "new" ? "new session" : "import session"}
-              fields={mode.fields} values={mode.values} focus={mode.focus}
+              fields={formFields(mode)} values={mode.values} focus={mode.focus}
               onInput={(k, v) => setMode((m) => (m.k === "form" ? { ...m, values: { ...m.values, [k]: v } } : m))}
               onSubmit={(k, v) => run(submitForm(mode, { ...mode.values, [k]: v }))}
             />
@@ -230,7 +264,7 @@ function App({ client }: { client: Client }) {
                   {(cur ? state.events.get(cur.key) ?? [] : []).map((e) => <EventLine key={e.seq} e={e} pending={e === pending} />)}
                 </scrollbox>
               </box>
-              {mode.k === "confirm" && <text fg={C.err}>remove {cur?.session.id} ({cur?.session.title})? y/n</text>}
+              {mode.k === "confirm" && <text fg={C.err}>{mode.text} y/n</text>}
               <box border height={3} title={fz ? "filter" : pending ? "y/n/a to answer approval, or type" : "message"}>
                 <input ref={inputRef} focused={mode.k === "chat" || mode.k === "fuzzy"} value={text} onInput={setText} onSubmit={(v: unknown) => submit(v as string)}
                   placeholder={fz ? "type to filter, enter to switch, esc cancel" : "message (enter to send)"} />
