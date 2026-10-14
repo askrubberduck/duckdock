@@ -101,7 +101,10 @@ export function createWsClient(url: string) {
       const h = held ?? [];
       held = null;
       h.sort((a, b) => a.event.seq - b.event.seq).forEach(deliver);
-    })().finally(() => (reconnecting = null)));
+    })().finally(() => {
+      reconnecting = null;
+      if (!sock && !stopped) void reconnect(); // dropped again during the replay: its onclose found us still busy
+    }));
 
   const client = {
     ready: open(), // first connection; rejects (no retry) if serve refuses it
@@ -125,7 +128,7 @@ export function createWsClient(url: string) {
       s.seq = Math.max(s.seq, evs.at(-1)?.seq ?? 0);
       return evs as Result<M>;
     },
-    async interactive(): Promise<void> {
+    async interactive(): Promise<number> {
       throw new Error("interactive() is not available over serve; use openPty");
     },
     async addHost(alias: string, onLog: (s: string) => void = () => {}) {
@@ -145,6 +148,7 @@ export function createWsClient(url: string) {
       };
     },
     reconnect,
+    connected: () => sock !== null,
     disconnect() {
       stopped = true;
       sock?.close();

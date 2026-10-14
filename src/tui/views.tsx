@@ -1,5 +1,5 @@
 import type { SessionEvent, SessionStatus } from "../protocol.ts";
-import { rows, state, type Key } from "../client/store.ts";
+import { rows, state, summary, type Key } from "../client/store.ts";
 
 export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", selBg: "#313244" };
 
@@ -10,16 +10,6 @@ const GLYPH: Record<SessionStatus, [string, string]> = {
   error: ["✕", C.err],
   released: ["◌", C.dim],
 };
-
-export function summary(input: unknown): string {
-  if (typeof input === "string") return input.slice(0, 60);
-  if (input && typeof input === "object") {
-    const o = input as Record<string, unknown>;
-    const v = o.command ?? o.file_path ?? o.path ?? o.pattern ?? o.url ?? Object.values(o).find((x) => typeof x === "string");
-    if (typeof v === "string") return v.split("\n")[0]!.slice(0, 60);
-  }
-  return "";
-}
 
 export function SessionList({ keys, highlight }: { keys?: Key[]; highlight: Key | null | undefined }) {
   const shown = keys ? new Set(keys) : null;

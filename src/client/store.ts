@@ -31,6 +31,22 @@ export function select(k: Key | undefined) {
   changed();
 }
 
+export const fuzzy = (q: string, s: string) => {
+  let i = 0;
+  for (const ch of s.toLowerCase()) if (ch === q[i]) i++;
+  return i === q.length;
+};
+
+export function summary(input: unknown): string {
+  if (typeof input === "string") return input.slice(0, 60);
+  if (input && typeof input === "object") {
+    const o = input as Record<string, unknown>;
+    const v = o.command ?? o.file_path ?? o.path ?? o.pattern ?? o.url ?? Object.values(o).find((x) => typeof x === "string");
+    if (typeof v === "string") return v.split("\n")[0]!.slice(0, 60);
+  }
+  return "";
+}
+
 export function notify(msg: string) {
   state.notice = msg;
   changed();

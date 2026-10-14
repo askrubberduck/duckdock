@@ -16,8 +16,9 @@ export interface Client {
   on(fn: (u: ClientUpdate) => void): () => void;
   // "session.events" also subscribes the caller to that session's live events (see protocol.ts).
   call<M extends Method>(host: string, method: M, params: Params<M>): Promise<Result<M>>;
-  // Runs argv on the host with the terminal attached (real client: ssh -t). Caller suspends the UI.
-  interactive(host: string, argv: string[]): Promise<void>;
+  // Runs argv on the host with the terminal attached (real client: ssh -t); resolves to its exit code.
+  // Caller suspends the UI.
+  interactive(host: string, argv: string[]): Promise<number>;
   // Adds/drops a host connection at runtime (removeHost stops reconnecting for good).
   addHost(name: string): Promise<void>;
   removeHost(name: string): Promise<void>;
