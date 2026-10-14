@@ -145,6 +145,14 @@ test("second hostd on the same home refuses to start", async () => {
   expect(await startServer(home, () => fake)).toBeNull();
 });
 
+test("start clears temp indexes a killed hostd left in <home>/tmp", async () => {
+  const home = await temp();
+  mkdirSync(join(home, "tmp", "index-stale"), { recursive: true });
+  await start(home);
+  expect(existsSync(join(home, "tmp"))).toBe(true);
+  expect(existsSync(join(home, "tmp", "index-stale"))).toBe(false);
+});
+
 test("folder outside git: works, checkpoints skipped", async () => {
   const dir = await temp();
   const server = await start(await temp());
@@ -224,7 +232,7 @@ test("remove folder session drops its checkpoints only", async () => {
   const c = await client(server.path);
   const s = await chat(c, dir, "folder", { prompt: "x" });
   await waitStatus(c, s.id, "idle");
-  await checkpoint(dir, "other-1-end");
+  await checkpoint(dir, "other-1-end", tmpdir());
   const branch = (await git(dir, ["branch", "--show-current"])).trim();
   expect(await git(dir, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/"])).toContain(`${s.id}-1-end`);
   await c.call("session.remove", { session: s.id });
@@ -245,7 +253,7 @@ test("checkpoint leaves HEAD, index and files alone; captures untracked; skips b
   const state = () => Promise.all([git(d, ["status", "--porcelain"]), git(d, ["rev-parse", "HEAD"]), git(d, ["diff", "--cached"])]);
   const before = await state();
 
-  const commit = await checkpoint(d, "abcd-1-start");
+  const commit = await checkpoint(d, "abcd-1-start", tmpdir());
   expect(commit).toMatch(/^[0-9a-f]{40}$/);
   expect(await state()).toEqual(before);
   expect(readFileSync(join(d, "README.md"), "utf8")).toBe("changed\n");
@@ -255,7 +263,7 @@ test("checkpoint leaves HEAD, index and files alone; captures untracked; skips b
   await expect(git(d, ["show", `${ref}:ignored.txt`])).rejects.toThrow();
 
   writeFileSync(join(d, ".git", "MERGE_HEAD"), before[1]);
-  expect(await checkpoint(d, "abcd-1-end")).toBeNull();
+  expect(await checkpoint(d, "abcd-1-end", tmpdir())).toBeNull();
 });
 
 test("error is logged and turn continues; exit marks error and next send resumes; remove notifies", async () => {

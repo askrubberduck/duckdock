@@ -129,6 +129,26 @@ test("pty: size, input, resize, exit code", async () => {
   c.disconnect();
 });
 
+test("pty (mock): tmux and ssh never spawn; tmux new is a local shell", async () => {
+  const c = await connect(s.url);
+  await until(() => c.hosts().length > 1);
+  let out = "";
+  let code: number | undefined;
+  const dec = new TextDecoder();
+  const pty = await c.openPty("server-1", ["tmux", "new", "-A", "-s", "dd-mocktest", "-c", "/Users/me/code/demo"], 80, 24, (b) => (out += dec.decode(b, { stream: true })), (n) => (code = n));
+  await until(() => out.includes("[mock] tmux new"));
+  const kids = (await Bun.$`pgrep -P ${s.p.pid}`.nothrow().text()).split("\n").filter(Boolean);
+  const argvs = await Promise.all(kids.map((k) => Bun.$`ps -o command= -p ${k}`.nothrow().text()));
+  expect(argvs.some((a) => /^sh\b/.test(a))).toBe(true);
+  expect(argvs.filter((a) => /^(\S*\/)?(tmux|ssh)\b/.test(a))).toEqual([]);
+  pty.write("exit 4\n");
+  await until(() => code !== undefined);
+  expect(code).toBe(4);
+  const has = await new Promise<number>((res) => void c.openPty("local", ["tmux", "has-session", "-t", "dd-mocktest"], 80, 24, () => {}, res));
+  expect(has).toBe(1);
+  c.disconnect();
+});
+
 test("reconnect replays events missed while the socket was down, once", async () => {
   const c = await connect(s.url);
   await until(() => c.hosts().length > 0);

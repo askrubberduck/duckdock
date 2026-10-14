@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
 import { copyFile, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DiffStat } from "../protocol.ts";
 
@@ -32,12 +31,13 @@ export async function removeCheckpoints(dir: string, session: string) {
 
 // Tree of the current state (tracked + untracked, honoring .gitignore) built in a temp index, so
 // HEAD, the real index and files stay untouched. null outside git or while a merge/rebase runs.
-async function snapshot(dir: string): Promise<{ tree: string; head: string | null } | null> {
+// tmpRoot is hostd's <home>/tmp, wiped at start: a killed hostd can't run the finally.
+async function snapshot(dir: string, tmpRoot: string): Promise<{ tree: string; head: string | null } | null> {
   const gitDir = await tryGit(dir, ["rev-parse", "--absolute-git-dir"]);
   if (!gitDir) return null;
   const busy = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"];
   if (busy.some((f) => existsSync(join(gitDir, f)))) return null;
-  const tmp = await mkdtemp(join(tmpdir(), "duckdock-index-"));
+  const tmp = await mkdtemp(join(tmpRoot, "index-"));
   try {
     const env = { GIT_INDEX_FILE: join(tmp, "index") };
     const index = (await git(dir, ["rev-parse", "--git-path", "index"])).trim();
@@ -58,8 +58,8 @@ const ident = {
 };
 
 // Saves refs/duckdock-checkpoints/<name>; returns the commit, or null when skipped.
-export async function checkpoint(dir: string, name: string): Promise<string | null> {
-  const snap = await snapshot(dir);
+export async function checkpoint(dir: string, name: string, tmpRoot: string): Promise<string | null> {
+  const snap = await snapshot(dir, tmpRoot);
   if (!snap) return null;
   const parent = snap.head ? ["-p", snap.head] : [];
   const commit = (await git(dir, ["commit-tree", snap.tree, ...parent, "-m", `checkpoint:${name}`], ident)).trim();
@@ -83,9 +83,9 @@ async function diffRange(dir: string, from: string, to: string) {
 }
 
 // base vs current state, including untracked files.
-export async function diffWorking(dir: string, base: string | null) {
+export async function diffWorking(dir: string, base: string | null, tmpRoot: string) {
   if (!base) return empty;
-  const snap = await snapshot(dir);
+  const snap = await snapshot(dir, tmpRoot);
   return snap ? diffRange(dir, base, snap.tree) : empty;
 }
 

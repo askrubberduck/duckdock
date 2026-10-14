@@ -16,7 +16,7 @@ test("diff stat: renames name the new path; spaces and untracked files survive",
   writeFileSync(join(dir, "new.txt"), "a\nb\nc\nd\n");
   writeFileSync(join(dir, "sp ace.txt"), "x\ny\n");
   writeFileSync(join(dir, "untracked.txt"), "n\n");
-  const d = await diffWorking(dir, await head(dir));
+  const d = await diffWorking(dir, await head(dir), tmpdir());
   expect(d.stat).toEqual([
     { path: "new.txt", added: 1, removed: 0 },
     { path: "sp ace.txt", added: 1, removed: 0 },

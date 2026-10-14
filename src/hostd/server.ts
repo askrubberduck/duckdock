@@ -1,6 +1,6 @@
 import type { Socket } from "bun";
 import { createHash } from "node:crypto";
-import { existsSync, unlinkSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { adapters, listers } from "../adapters/index.ts";
@@ -118,6 +118,9 @@ export async function startServer(
     if (alive) return null;
     unlinkSync(path);
   }
+  const tmp = join(home, "tmp"); // git snapshot indexes; whatever is here was left by a killed hostd
+  rmSync(tmp, { recursive: true, force: true });
+  mkdirSync(tmp, { mode: 0o700 });
 
   const conns = new Set<Sock>();
   const flush = (s: Sock) => {

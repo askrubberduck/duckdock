@@ -142,7 +142,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   const ref = (id: string, turn: number, at: "start" | "end") => `${id}-${turn}-${at}`;
   async function safeCheckpoint(id: string, name: string) {
     try {
-      return await checkpoint(must(id).workspace.dir, name);
+      return await checkpoint(must(id).workspace.dir, name, join(home, "tmp"));
     } catch (e) {
       append(id, { type: "error", message: `checkpoint ${name} failed: ${(e as Error).message}` });
       return null;
@@ -350,7 +350,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     dirOf(w);
     if (p.sessionId !== undefined && must(p.sessionId).workspace.id !== w.id) throw new Error(`session ${p.sessionId} is not in workspace ${w.id}`);
     // A folder chat merged by the migration keeps its own base (see db.ts).
-    if (p.turn === undefined) return diffWorking(w.dir, (p.sessionId ? db.sessionBase(p.sessionId) : null) ?? w.baseSha);
+    if (p.turn === undefined) return diffWorking(w.dir, (p.sessionId ? db.sessionBase(p.sessionId) : null) ?? w.baseSha, join(home, "tmp"));
     if (!Number.isInteger(p.turn)) throw new Error("turn must be an integer");
     if (!p.sessionId) throw new Error(`a turn diff needs a session of workspace ${w.id}`);
     return diffRefs(w.dir, ref(p.sessionId, p.turn, "start"), ref(p.sessionId, p.turn, "end"));

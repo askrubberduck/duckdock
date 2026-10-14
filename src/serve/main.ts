@@ -2,6 +2,7 @@
 // plus PTYs, over one token-guarded WebSocket on 127.0.0.1 (wire.ts). Exits when stdin closes.
 import "./env.ts"; // first: fixes PATH before anything spawns
 import type { ServerWebSocket, Subprocess } from "bun";
+import { tmpdir } from "node:os";
 import { posix } from "node:path";
 import { createClient, terminalArgv } from "../client/conn.ts";
 import { deploy } from "../client/deploy.ts";
@@ -106,11 +107,18 @@ export async function main() {
         known(m.host);
         const id = ++ptyId;
         const eof = Promise.withResolvers<void>();
-        // mock: agent logins print and exit (codex fails) instead of running the real CLI on a real host
-        const argv = process.env.DUCKDOCK_MOCK && m.argv.includes("login")
-          ? ["sh", "-c", `echo "[mock] $0 $*"; sleep 3; exit ${m.argv[0] === "codex" ? 1 : 0}`, ...m.argv]
-          : terminalArgv(m.host, m.argv);
+        // mock: never ssh or tmux (mock hosts and paths aren't real). Agent logins print and exit (codex
+        // fails), `tmux new` is a plain shell in a temp dir, other tmux commands report "no session".
+        const mock = !!process.env.DUCKDOCK_MOCK;
+        const argv = !mock
+          ? terminalArgv(m.host, m.argv)
+          : m.argv.includes("login")
+            ? ["sh", "-c", `echo "[mock] $0 $*"; sleep 3; exit ${m.argv[0] === "codex" ? 1 : 0}`, ...m.argv]
+            : m.argv[0] === "tmux"
+              ? m.argv[1] === "new" ? ["sh", "-c", 'echo "[mock] $0 $*"; exec sh', ...m.argv] : ["sh", "-c", "exit 1"]
+              : m.argv;
         const p = Bun.spawn(argv, {
+          cwd: mock ? tmpdir() : undefined,
           env: { ...process.env, TERM: "xterm-256color" },
           terminal: {
             cols: m.cols,
