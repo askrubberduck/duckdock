@@ -4,6 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef } from "react";
 import type { createWsClient, Pty } from "../client/ws.ts";
+import { prefs } from "./settings.tsx";
 
 // serve has no pause op, so output is never dropped; pending bytes are only watched.
 // ponytail: no backpressure; a flood past 16 MB in xterm's queue just logs. Add pty.pause in wire.ts if it bites.
@@ -20,9 +21,10 @@ export function Term({ client, host, argv, active, onExit }: {
   const ref = useRef<{ term: Terminal; fit: FitAddon } | null>(null);
   const exit = useRef(onExit);
   exit.current = onExit;
+  const { fontSize, fontFamily, scrollback } = prefs();
 
   useEffect(() => {
-    const term = new Terminal({ fontFamily: "Menlo, Monaco, monospace", fontSize: 12, cursorBlink: true, theme: { background: "#0f1115" } });
+    const term = new Terminal({ fontFamily, fontSize, scrollback, cursorBlink: true, theme: { background: "#0f1115" } });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(el.current!);
@@ -56,6 +58,12 @@ export function Term({ client, host, argv, active, onExit }: {
       term.dispose();
     };
   }, []);
+
+  useEffect(() => {
+    if (!ref.current) return;
+    Object.assign(ref.current.term.options, { fontSize, fontFamily, scrollback });
+    if (active) ref.current.fit.fit();
+  }, [fontSize, fontFamily, scrollback]);
 
   useEffect(() => {
     if (!active || !ref.current) return;

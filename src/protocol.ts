@@ -70,6 +70,20 @@ export interface Workspace {
   mode: WorkspaceMode;
   branch: string | null;
   baseSha: string | null; // null outside git
+  port?: number; // first of 10 consecutive ports (DUCKDOCK_PORT..+9) reserved for its scripts
+  setup?: SetupState; // absent: no setup script ran (folder workspace, none set, or project file not trusted)
+}
+// code: exit code; null when killed, failed to start, or interrupted by a hostd restart.
+export interface SetupState {
+  state: "running" | "ok" | "failed";
+  code?: number | null;
+}
+export interface ScriptState {
+  name: string;
+  command: string;
+  default: boolean;
+  running: boolean;
+  code?: number | null; // last exit, once one ran
 }
 
 export interface WorkspaceStatus {
@@ -217,21 +231,42 @@ export interface Methods {
   // For terminals, which the client spawns itself: env without any entry referencing a secret
   // (named in withheld). Secrets reach agents only.
   "env.resolve": [{ workspace: string }, { env: Record<string, string>; withheld: string[] }];
+  // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or
+  // unsafe project file runs nothing). Each runs as `<shell setting or $SHELL> -lc <command>` in its own
+  // process group with env: hostd's + host/project/local env (secrets resolved, redacted from output) +
+  // DUCKDOCK_WORKSPACE_NAME/_PATH, DUCKDOCK_ROOT_PATH, DUCKDOCK_BRANCH, DUCKDOCK_PORT.
+  // Trust covers the command text only: approving a command that runs repo files (`./setup.sh`,
+  // `npm run dev`) trusts every branch's version of those files.
+  // setup runs after workspace.create (worktrees only), teardown before workspace.remove (60s cap); both
+  // run unasked, so without secrets: env entries using one are left out, as in env.resolve.
+  // Groups still running when hostd dies are killed on its next start; a process that leaves its group
+  // (setsid, a daemon) escapes that and script.stop alike.
+  // script.run: name defaults to the default (or only) run script; restarts it if running. runMode
+  // "nonconcurrent" first stops the same-named script in the project's other workspaces.
+  "script.run": [{ workspace: string; name?: string }, ScriptState];
+  "script.stop": [{ workspace: string; name: string }, {}]; // SIGTERM to the group, SIGKILL after 5s
+  "script.list": [{ workspace: string }, { runMode: "concurrent" | "nonconcurrent"; setup: SetupState | null; run: ScriptState[] }];
+  // The last 1 MB of output (stdout + stderr) of setup (default), teardown or a run script; kept in memory.
+  "script.log": [{ workspace: string; name?: string }, { text: string; truncated: boolean }];
 }
 export type Method = keyof Methods;
 export type Params<M extends Method> = Methods[M][0];
 export type Result<M extends Method> = Methods[M][1];
 
-// Server -> client notifications.
+// Server -> client notifications. A client more than 8 MB behind in reading is disconnected; it
+// reconnects and resyncs.
 export interface Notifications {
   event: SessionEvent;
   session: Session; // any change to a session row (status, title, agentSessionId)
   removed: { session: string };
   project: Project; // added, or its trustMode / trustColor changed
   projectRemoved: { project: string };
-  workspace: Workspace; // created
+  workspace: Workspace; // created, or its setup state changed
   workspaceRemoved: { workspace: string };
   trust: { project: string; trust: Trust }; // settings.trust / settings.untrust
+  // Workspace setup state changes arrive as workspace notifications.
+  script: { workspace: string; name: string; chunk: string }; // output, redacted, whole lines where possible, batched ~50ms
+  scriptExit: { workspace: string; name: string; code: number | null };
 }
 
 export type RpcRequest = { id: number; method: string; params: unknown };

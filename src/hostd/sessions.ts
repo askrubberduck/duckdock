@@ -15,7 +15,8 @@ import type {
   Workspace,
 } from "../protocol.ts";
 import { type Db, newId as newRowId, type ProjectRow } from "./db.ts";
-import { checkSessionOpts, copyIgnored, type Settings } from "./settings.ts";
+import { checkSessionOpts, copyIgnored, redact, type Settings } from "./settings.ts";
+import type { Scripts } from "./scripts.ts";
 import { checkpoint, diffRefs, diffWorking, git, head, removeCheckpoints, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
 
 export interface Notify {
@@ -42,23 +43,7 @@ interface Live {
   secrets?: Record<string, string>; // resolved secret values the adapter was started with, by name
 }
 
-// Secret values (8+ chars; shorter ones would mangle ordinary text) become ${secret:NAME} in
-// everything stored or broadcast: every string, however deeply nested, longest secret first.
-function redact<T>(v: T, secrets: Record<string, string> = {}): T {
-  const found = Object.entries(secrets).filter(([, x]) => x.length >= 8).sort((a, b) => b[1].length - a[1].length);
-  if (!found.length) return v;
-  const walk = (x: unknown): unknown =>
-    typeof x === "string"
-      ? found.reduce((s, [n, secret]) => s.replaceAll(secret, () => `\${secret:${n}}`), x)
-      : Array.isArray(x)
-        ? x.map(walk)
-        : typeof x === "object" && x !== null
-          ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, walk(y)]))
-          : x;
-  return walk(v) as T;
-}
-
-export function createSessions(db: Db, home: string, factory: (a: AgentKind) => AdapterFactory, notify: Notify, settings: Settings) {
+export function createSessions(db: Db, home: string, factory: (a: AgentKind) => AdapterFactory, notify: Notify, settings: Settings, scripts: Scripts) {
   const lives = new Map<string, Live>();
   const live = (id: string) => {
     let l = lives.get(id);
@@ -297,9 +282,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       }
     } else throw new Error(`unknown mode ${p.mode}`);
     liveProject(proj.id);
+    w.port = scripts.allocPort(); // same tick as the insert, see allocPort
     db.insertWorkspace(w, ownsBranch);
     notify.workspace(w);
-    return files ? { ...w, files } : w;
+    scripts.setup(w);
+    const out = db.workspace(id)!;
+    return files ? { ...out, files } : out;
   }
 
   function removeWorkspace(id: string) {
@@ -310,9 +298,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         for (let s; (s = db.list().find((x) => x.workspace.id === id)); ) await api.remove({ session: s.id });
       };
       await dropChats();
+      await scripts.teardown(w);
       if (w.mode === "worktree") await dropWorktree(w.repoPath, w.dir, w.branch, db.ownsBranch(id));
       await dropChats();
       db.removeWorkspace(id);
+      scripts.forget(id);
       notify.workspaceRemoved(id);
     });
   }

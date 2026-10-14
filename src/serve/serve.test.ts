@@ -78,6 +78,9 @@ test("editor.open: validates, builds argv (mock never spawns)", async () => {
   const r = await c.openEditor("server-1", "/srv/app", "src/a.ts", "code").catch((e) => e.message as string);
   if (typeof r === "string") expect(r).toBe("code not found on PATH");
   else expect(r.argv).toEqual(["code", "--remote", "ssh-remote+server-1", "/srv/app", "-g", "/srv/app/src/a.ts"]);
+  await expect(c.openEditor("local", "/x", undefined, "custom", "  ")).rejects.toThrow("empty");
+  const cu = await c.openEditor("server-1", "/my dir", "a b.ts", "custom", "subl  --host={host} {file};rm {dir}");
+  expect(cu.argv).toEqual(["subl", "--host=server-1", "/my dir/a b.ts;rm", "/my dir"]);
   c.disconnect();
 });
 

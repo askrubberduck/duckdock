@@ -107,6 +107,7 @@ export function connect(client: Client) {
   };
   client.on((u) => {
     if (u.type === "hosts") return sync();
+    if (u.type !== "event") return; // script output: not shown in the TUI yet
     append(key(u.host, u.event.session), [u.event], true);
     changed();
   });

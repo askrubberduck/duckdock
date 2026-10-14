@@ -10,6 +10,13 @@ import { createMockClient } from "../client/mock.ts";
 import type { Method } from "../protocol.ts";
 import type { FromServe, ToServe } from "./wire.ts";
 
+// Editor command template -> argv: whitespace-split words, placeholders replaced inside each word, so a
+// path with spaces stays one argument and nothing is ever parsed by a shell.
+export function customArgv(template: unknown, vars: Record<"dir" | "file" | "host", string>): string[] {
+  if (typeof template !== "string" || !template.trim()) throw new Error("custom editor command is empty");
+  return template.trim().split(/\s+/).map((w) => w.replace(/\{(dir|file|host)\}/g, (_, k: keyof typeof vars) => vars[k]));
+}
+
 // No Origin = not a browser (Bun, tests); otherwise only our own webview/dev pages.
 const ORIGIN = /^(https?:\/\/localhost|http:\/\/127\.0\.0\.1)(:\d+)?$|^tauri:\/\/localhost$|^http:\/\/tauri\.localhost$/;
 
@@ -41,15 +48,20 @@ export async function main() {
   };
 
   // argv only (no shell). Missing local editor falls back to `open <dir>`; a remote one is an error.
-  function openEditor(host: string, dir: string, file: string | undefined, editor: "code" | "zed" = "code") {
-    if (editor !== "code" && editor !== "zed") throw new Error(`unknown editor ${JSON.stringify(editor)}`);
+  function openEditor(host: string, dir: string, file: string | undefined, editor: "code" | "zed" | "custom" = "code", template?: string) {
+    if (editor !== "code" && editor !== "zed" && editor !== "custom") throw new Error(`unknown editor ${JSON.stringify(editor)}`);
     if (typeof dir !== "string" || !posix.isAbsolute(dir)) throw new Error("dir must be an absolute path");
     const path = file ? posix.join(dir, file) : dir;
     if (file && !path.startsWith(posix.join(dir, "/"))) throw new Error(`file escapes dir: ${file}`);
+    if (host !== "local") alias(host);
     let argv: string[];
+    if (editor === "custom") {
+      argv = customArgv(template, { dir, file: path, host });
+      if (!process.env.DUCKDOCK_MOCK) Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"] }).unref();
+      return { argv, fallback: false };
+    }
     if (host === "local") argv = editor === "code" ? ["code", dir, ...(file ? ["-g", path] : [])] : ["zed", path];
     else {
-      alias(host);
       argv = editor === "code" ? ["code", "--remote", `ssh-remote+${host}`, dir, ...(file ? ["-g", path] : [])] : ["zed", `ssh://${host}${path}`];
     }
     let fallback = false;
@@ -100,7 +112,7 @@ export async function main() {
       }
       case "editor.open":
         known(m.host);
-        return openEditor(m.host, m.dir, m.file, m.editor);
+        return openEditor(m.host, m.dir, m.file, m.editor, m.template);
     }
   }
 
