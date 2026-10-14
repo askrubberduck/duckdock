@@ -61,6 +61,11 @@ const agent = shape({
   effort: str,
   defaultPermission: (v, at) => void (v !== "bypass" && v !== "ask" && bad(at, `"bypass" or "ask"`)),
   env,
+  favorites: (v, at) => {
+    if (!Array.isArray(v)) bad(at, "a list of model ids");
+    (v as unknown[]).forEach((x, i) => void ((typeof x !== "string" || !x) && bad(`${at}[${i}]`, "a non-empty string")));
+    if (new Set(v as unknown[]).size !== (v as unknown[]).length) bad(at, "a list without duplicates");
+  },
 });
 const runScript = shape({ command: str, cwd: str, default: bool });
 const branchPrefix: Check = (v, at) => void ((typeof v !== "string" || !BRANCH_PREFIX.test(v)) && bad(at, BRANCH_PREFIX_RULE));
@@ -341,6 +346,22 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     return l;
   };
 
+  // What an adapter start gets from the layers. Throws on a missing secret. secrets: the resolved
+  // values by name, never sent anywhere; hostd redacts them from agent output.
+  function spawn(a: AgentKind, projectId: string, s: { env?: Record<string, string>; model?: string; effort?: string }) {
+    const l = strict(projectId);
+    const ag = l.host.agents?.[a] ?? {};
+    const used: Record<string, string> = {};
+    return {
+      env: secrets.resolve({ ...l.host.env, ...ag.env, ...l.gated?.env, ...l.local.env, ...s.env }, used),
+      binary: ag.binary,
+      model: s.model ?? ag.model,
+      effort: s.effort ?? ag.effort,
+      instructions: effective(l.host, l.gated, l.local).prompt,
+      secrets: used,
+    };
+  }
+
   return {
     secretSet: secrets.set,
     secretDelete: secrets.delete,
@@ -404,20 +425,17 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       return effective(l.host, l.gated, l.local);
     },
     defaultPermission: (a: AgentKind, projectId: string) => (modeOf(projectId) === "unsafe" ? "ask" : host().agents?.[a]?.defaultPermission),
-    // What an adapter start gets from the layers. Throws on a missing secret. secrets: the resolved
-    // values by name, never sent anywhere; hostd redacts them from agent output.
-    spawn(a: AgentKind, projectId: string, s: { env?: Record<string, string>; model?: string; effort?: string }) {
-      const l = strict(projectId);
-      const ag = l.host.agents?.[a] ?? {};
+    spawn,
+    // agent.models: what an agent of this project, else one from the host layers alone, starts with.
+    // trusted: the project file is trusted (green); only then does a listing read the project's own config.
+    listEnv(a: AgentKind, projectId?: string) {
+      if (projectId !== undefined) {
+        const l = layers(projectId);
+        return { ...spawn(a, projectId, {}), trusted: l.mode !== "unsafe" && l.trust.state === "trusted" };
+      }
+      const h = host();
       const used: Record<string, string> = {};
-      return {
-        env: secrets.resolve({ ...l.host.env, ...ag.env, ...l.gated?.env, ...l.local.env, ...s.env }, used),
-        binary: ag.binary,
-        model: s.model ?? ag.model,
-        effort: s.effort ?? ag.effort,
-        instructions: effective(l.host, l.gated, l.local).prompt,
-        secrets: used,
-      };
+      return { env: secrets.resolve({ ...h.env, ...h.agents?.[a]?.env }, used), binary: h.agents?.[a]?.binary, secrets: used, trusted: false };
     },
     // Project scripts: the commands come from the gated settings (effective), the env from the same
     // layers as an agent's minus agent/session ones. Secrets resolve here: they can only come from the

@@ -1,5 +1,5 @@
-import { query, type EffortLevel, type PermissionResult, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { AdapterEvent, AdapterFactory, ApprovalDecision } from "../protocol.ts";
+import { query, type EffortLevel, type ModelInfo as SdkModel, type PermissionResult, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { AdapterEvent, AdapterFactory, ApprovalDecision, ListModels, ModelInfo } from "../protocol.ts";
 
 const CAP = 4000;
 
@@ -15,9 +15,11 @@ function stringify(content: unknown): string {
 
 // `cost` is per query(): result.total_cost_usd is that query's running total, so turn cost is the delta.
 // ponytail: on resume the first result also counts the transcript's earlier turns; the SDK exposes no baseline.
-export function mapClaudeMessage(m: SDKMessage, cost: { total: number }): AdapterEvent[] {
+// cost.model: the main thread's last answering model (subagents may run another).
+export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: string }): AdapterEvent[] {
   const out: AdapterEvent[] = [];
   if (m.type === "assistant") {
+    if (!m.parent_tool_use_id && m.message.model) cost.model = m.message.model;
     for (const b of m.message.content) {
       if (b.type === "text") out.push({ type: "assistant_text", text: b.text });
       else if (b.type === "tool_use") out.push({ type: "tool_call", id: b.id, name: b.name, input: b.input });
@@ -31,10 +33,37 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number }): Adapte
     if (m.subtype !== "success") out.push({ type: "error", message: `claude: ${m.subtype} ${m.errors.join("; ")}`.trim() });
     const d = m.total_cost_usd - cost.total;
     cost.total = m.total_cost_usd;
-    out.push({ type: "turn_complete", costUsd: d >= 0 ? d : cost.total }); // a drop means the total was reset (/clear)
+    out.push({ type: "turn_complete", costUsd: d >= 0 ? d : cost.total, ...(cost.model && { model: cost.model }) }); // a drop means the total was reset (/clear)
   }
   return out;
 }
+
+// The "default" row names no model of its own: it marks the first row resolving to the same model.
+export function claudeModels(ms: SdkModel[]): ModelInfo[] {
+  const def = ms.find((m) => m.value === "default");
+  const rows = ms.filter((m) => m !== def);
+  const d = def && rows.find((m) => (m.resolvedModel ?? m.value) === (def.resolvedModel ?? def.value));
+  return rows.map((m) => ({ id: m.value, name: m.displayName, efforts: m.supportedEffortLevels ?? [], ...(m === d && { isDefault: true }) }));
+}
+
+// The CLI answers supportedModels from its init, before any prompt: no model call.
+export const listModels: ListModels = async (o) => {
+  const exe = o.binary ?? Bun.which("claude");
+  if (!exe) throw new Error("claude executable not found on PATH");
+  const abortController = new AbortController();
+  o.signal?.addEventListener("abort", () => abortController.abort());
+  const q = query({
+    prompt: (async function* () {
+      await new Promise(() => {});
+    })(),
+    options: { pathToClaudeCodeExecutable: exe, cwd: o.cwd, env: { ...process.env, ...o.env }, settingSources: o.untrusted ? ["user"] : ["user", "project", "local"], abortController },
+  });
+  try {
+    return claudeModels(await q.supportedModels());
+  } finally {
+    q.close();
+  }
+};
 
 export const claude: AdapterFactory = async (opts) => {
   const exe = opts.binary ?? Bun.which("claude");
@@ -124,6 +153,11 @@ export const claude: AdapterFactory = async (opts) => {
     approve(id, decision) {
       pending.get(id)?.(decision);
       pending.delete(id);
+    },
+    // null clears the flag layer's effort: back to the model's default.
+    async configure(c) {
+      await q.setModel(c.model);
+      await q.applyFlagSettings({ effortLevel: (c.effort as EffortLevel | undefined) ?? null });
     },
     async stop() {
       closed = true;

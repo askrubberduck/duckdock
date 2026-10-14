@@ -30,7 +30,7 @@ export type AgentEvent =
   | { type: "approval_request"; id: string; tool: string; input: unknown }
   | { type: "approval_resolved"; id: string; decision: ApprovalDecision }
   | { type: "turn_start"; turn: number }
-  | { type: "turn_end"; turn: number; costUsd?: number; diffstat?: DiffStat[] }
+  | { type: "turn_end"; turn: number; costUsd?: number; diffstat?: DiffStat[]; model?: string } // model: as the agent reported it
   | { type: "status"; status: SessionStatus }
   | { type: "error"; message: string };
 
@@ -46,6 +46,19 @@ export interface Session {
   title: string;
   lastSeq: number;
   createdAt: number;
+  // The chat's own choice (session.create / session.configure); absent: the agent settings' default.
+  model?: string;
+  effort?: string;
+}
+
+// One model an agent offers on this host. id is what model settings take (opencode: provider/model).
+export interface ModelInfo {
+  id: string;
+  name: string;
+  provider?: string; // opencode: the provider's name
+  efforts: string[]; // empty: the model takes no effort
+  defaultEffort?: string;
+  isDefault?: boolean; // what the agent runs when no model is set
 }
 
 // A path on one host the user added. git: the path is a git repo root (worktrees allowed).
@@ -130,6 +143,7 @@ export interface AgentSettings {
   effort?: string; // claude: low|medium|high|xhigh|max; codex: model_reasoning_effort; opencode: variant
   defaultPermission?: PermissionMode; // when session.create omits permission
   env?: Record<string, string>;
+  favorites?: string[]; // model ids pinned first in pickers; unique
 }
 export interface HostSettings {
   agents?: Partial<Record<AgentKind, AgentSettings>>;
@@ -219,6 +233,9 @@ export interface Methods {
     { workspace: string; agent: AgentKind; permission?: PermissionMode; prompt?: string; env?: Record<string, string>; model?: string; effort?: string },
     Session,
   ];
+  // Changes the chat's model/effort layer (null: back to the settings default). Persisted; a running agent
+  // picks it up from its next turn.
+  "session.configure": [{ session: string; model?: string | null; effort?: string | null }, Session];
   // Lands in the folder workspace of the session's cwd, adding project/workspace as needed.
   "session.import": [{ agent: AgentKind; agentSessionId: string; permission?: PermissionMode }, Session];
   "session.list": [{}, Session[]];
@@ -234,6 +251,11 @@ export interface Methods {
   "session.remove": [{ session: string }, {}];
   // Login state is checked with the agent CLIs; credential files are never read.
   "host.status": [{}, HostStatus];
+  // What the agent CLI offers, asked with the env an agent of that project would start with (no model
+  // call). A project whose file is not trusted is listed from the host user's home with user-level agent
+  // config only, so opening a picker runs none of its hooks, plugins or MCP servers. Cached 10 min per agent, binary, cwd and env; refresh skips the cache. A failure returns
+  // error (secrets redacted) and no models.
+  "agent.models": [{ agent: AgentKind; project?: string; refresh?: boolean }, { models: ModelInfo[]; error?: string; fetchedAt: number }];
   "settings.get": [{ project?: string }, SettingsView];
   // JSON merge patch: null deletes a key. Returns the new host settings.
   "settings.setHost": [{ patch: unknown }, HostSettings];
@@ -291,7 +313,7 @@ export type RpcMessage = RpcRequest | RpcResponse | RpcNotification;
 // reports that the agent finished its turn.
 export type AdapterEvent =
   | Extract<AgentEvent, { type: "assistant_text" | "tool_call" | "tool_result" | "approval_request" | "error" }>
-  | { type: "turn_complete"; costUsd?: number }
+  | { type: "turn_complete"; costUsd?: number; model?: string }
   // The agent process is gone; hostd drops the adapter and resumes a fresh one on next send.
   // `error` events, by contrast, are logged and the session keeps going.
   | { type: "exit"; message: string };
@@ -316,6 +338,11 @@ export interface Adapter {
   send(text: string): void;
   interrupt(): Promise<void>;
   approve(id: string, decision: ApprovalDecision): void;
+  // The resolved model/effort for the next turns (undefined: the agent's own default).
+  configure?(c: { model?: string; effort?: string }): Promise<void>;
   stop(): Promise<void>;
 }
 export type AdapterFactory = (opts: AdapterStart) => Promise<Adapter>;
+// Each adapter module exports one as listModels. Must not call a model; dies with signal. untrusted: cwd is
+// not a trusted project, read no project-level agent config (claude: user settings only).
+export type ListModels = (o: { binary?: string; env?: Record<string, string>; cwd: string; signal?: AbortSignal; untrusted?: boolean }) => Promise<ModelInfo[]>;

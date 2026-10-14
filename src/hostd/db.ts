@@ -46,17 +46,22 @@ export function openDb(home: string) {
   const sessionSql = `SELECT s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_sha AS ws_base_sha, w.project_id, w.name AS workspace_name,
     (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id) AS last_seq
     FROM sessions s JOIN workspaces w ON w.id = s.workspace_id`;
-  const toSession = (r: Row): Session => ({
-    id: r.id,
-    agent: r.agent,
-    agentSessionId: r.agent_session_id,
-    status: r.status,
-    permission: r.permission,
-    title: r.title,
-    lastSeq: r.last_seq,
-    createdAt: r.created_at,
-    workspace: toWorkspace({ ...r, id: r.workspace_id, name: r.workspace_name, base_sha: r.ws_base_sha }),
-  });
+  const toSession = (r: Row): Session => {
+    const o = JSON.parse(r.opts ?? "{}");
+    return {
+      id: r.id,
+      agent: r.agent,
+      agentSessionId: r.agent_session_id,
+      status: r.status,
+      permission: r.permission,
+      title: r.title,
+      lastSeq: r.last_seq,
+      createdAt: r.created_at,
+      workspace: toWorkspace({ ...r, id: r.workspace_id, name: r.workspace_name, base_sha: r.ws_base_sha }),
+      ...(o.model !== undefined && { model: o.model }),
+      ...(o.effort !== undefined && { effort: o.effort }),
+    };
+  };
   const toEvent = (r: Row): SessionEvent => ({ ...JSON.parse(r.payload), session: r.session_id, seq: r.seq, ts: r.ts });
 
   const append = db.transaction((session: string, e: AgentEvent): SessionEvent => {
@@ -107,6 +112,7 @@ export function openDb(home: string) {
       db.query("INSERT INTO settings VALUES (?, ?) ON CONFLICT (scope) DO UPDATE SET json = excluded.json").run(scope, JSON.stringify(v)),
     // session.create's settings layer (env/model/effort), kept for every later adapter start.
     sessionOpts: (id: string) => JSON.parse((db.query("SELECT opts FROM sessions WHERE id = ?").get(id) as Row | null)?.opts ?? "{}"),
+    setSessionOpts: (id: string, opts: object) => db.query("UPDATE sessions SET opts = ? WHERE id = ?").run(JSON.stringify(opts), id),
 
     workspaces: (project?: string) =>
       (project === undefined

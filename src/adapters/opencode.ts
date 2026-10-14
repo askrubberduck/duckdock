@@ -1,5 +1,5 @@
 // One `opencode serve` per session, bound to loopback with a random Basic-auth password; HTTP + SSE.
-import type { Adapter, AdapterEvent, AdapterFactory, AdapterStart, AgentAuth, ApprovalDecision, PermissionMode } from "../protocol.ts";
+import type { Adapter, AdapterEvent, AdapterFactory, AdapterStart, AgentAuth, ApprovalDecision, ListModels, ModelInfo, PermissionMode } from "../protocol.ts";
 
 const CAP = 4000;
 const cap = (s: string) => (s.length > CAP ? s.slice(0, CAP) + "…" : s);
@@ -25,6 +25,7 @@ export interface OpencodeState {
   cost: number; // this turn
   busy: boolean;
   compactions: number; // since the last tool call this turn
+  model?: string; // provider/model of the last assistant reply
 }
 // A prompt near the model's input limit (often MCP tool definitions) compacts, continues and compacts again forever.
 export const COMPACTION_LOOP = "opencode: compaction loop (prompt too large for the model; check MCP servers)";
@@ -40,6 +41,7 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
       if (p.info.role !== "assistant") return [];
       if (p.info.summary !== true) {
         st.assistant.add(p.info.id);
+        if (p.info.providerID && p.info.modelID) st.model = `${p.info.providerID}/${p.info.modelID}`;
         return [];
       }
       if (st.seen.has(p.info.id)) return [];
@@ -56,7 +58,7 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
       st.busy = false;
       st.cost = 0;
       st.compactions = 0;
-      return [{ type: "turn_complete", costUsd }];
+      return [{ type: "turn_complete", costUsd, ...(st.model && { model: st.model }) }];
     }
     case "message.part.updated":
       break;
@@ -95,6 +97,21 @@ export function opencodeAuthOf(out: string): AgentAuth {
   return Number(cred) + envs > 0 ? { auth: "ok", detail } : { auth: "missing", detail: `${detail}; run \`opencode auth login\` on this host` };
 }
 
+// GET /config/providers: the connected providers only. Picks fields: a provider row carries its API key.
+// default maps each provider to its own default; which provider wins is opencode's call, so a default is
+// marked only when one provider is connected.
+export function opencodeModels(j: { providers: any[]; default: Record<string, string> }): ModelInfo[] {
+  return j.providers.flatMap((p) =>
+    Object.values(p.models as Record<string, any>).map((m) => ({
+      id: `${p.id}/${m.id}`,
+      name: m.name,
+      provider: p.name,
+      efforts: Object.keys(m.variants ?? {}),
+      ...(j.providers.length === 1 && j.default[p.id] === m.id && { isDefault: true }),
+    })),
+  );
+}
+
 async function listening(stdout: ReadableStream<Uint8Array>): Promise<string> {
   const dec = new TextDecoder();
   let buf = "";
@@ -115,47 +132,85 @@ async function listening(stdout: ReadableStream<Uint8Array>): Promise<string> {
 }
 
 // Serves starting at once can fail on opencode.db ("database is locked"); one serve per session makes that likely.
-export const opencode: AdapterFactory = async (opts) => {
+async function retryLocked<T>(f: () => Promise<T>): Promise<T> {
   for (let i = 1; ; i++) {
     try {
-      return await start(opts);
+      return await f();
     } catch (e) {
       if (i === 3 || !/database is locked/i.test(String(e))) throw e;
       await Bun.sleep(300 * i + Math.random() * 500);
     }
   }
+}
+export const opencode: AdapterFactory = (opts) => retryLocked(() => start(opts));
+
+const splitModel = (m?: string) => {
+  const x = m?.match(/^([^/]+)\/(.+)$/);
+  if (m && !x) throw new Error(`opencode model must be provider/model, got ${m}`);
+  return x ? { providerID: x[1]!, modelID: x[2]! } : undefined;
 };
 
-async function start(opts: AdapterStart): Promise<Adapter> {
-  const model = opts.model?.match(/^([^/]+)\/(.+)$/);
-  if (opts.model && !model) throw new Error(`opencode model must be provider/model, got ${opts.model}`);
+// `opencode serve` on loopback with a random password. url is set once it listens (see listening).
+function serve(o: { binary?: string; cwd: string; env?: Record<string, string>; signal?: AbortSignal }) {
   const password = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("hex");
-  const p = Bun.spawn([opts.binary ?? "opencode", "serve", "--port", "0", "--hostname", "127.0.0.1"], {
-    cwd: opts.cwd,
-    env: { ...process.env, ...opts.env, OPENCODE_SERVER_PASSWORD: password },
+  const p = Bun.spawn([o.binary ?? "opencode", "serve", "--port", "0", "--hostname", "127.0.0.1"], {
+    cwd: o.cwd,
+    env: { ...process.env, ...o.env, OPENCODE_SERVER_PASSWORD: password },
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
+    signal: o.signal,
   });
-  let stderr = ""; // tail, for start errors
+  const s = {
+    p,
+    url: "",
+    stderr: "", // tail, for start errors
+    auth: { authorization: `Basic ${btoa(`opencode:${password}`)}` },
+    api: async (method: string, path: string, body?: unknown) => {
+      const r = await fetch(`${s.url}${path}?directory=${encodeURIComponent(o.cwd)}`, {
+        method,
+        headers: { ...s.auth, "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${(await r.text()).slice(0, 200)}`);
+      return r.status === 204 ? null : r.json();
+    },
+    // Kills serve; the error gains stderr's tail.
+    async failed(e: unknown): Promise<never> {
+      p.kill();
+      await Promise.race([drained, Bun.sleep(1000)]);
+      const tail = s.stderr.trim().split("\n").slice(-5).join("\n");
+      throw new Error(`${(e as Error).message}${tail ? `\n${tail}` : ""}`);
+    },
+  };
   const drained = (async () => {
     const dec = new TextDecoder();
-    for await (const c of p.stderr) stderr = (stderr + dec.decode(c, { stream: true })).slice(-2000);
+    for await (const c of p.stderr) s.stderr = (s.stderr + dec.decode(c, { stream: true })).slice(-2000);
   })();
+  return s;
+}
+
+export const listModels: ListModels = (o) =>
+  retryLocked(async () => {
+    const s = serve(o);
+    try {
+      s.url = await listening(s.p.stdout);
+      return opencodeModels(await s.api("GET", "/config/providers"));
+    } catch (e) {
+      return s.failed(e);
+    } finally {
+      s.p.kill();
+    }
+  });
+
+async function start(opts: AdapterStart): Promise<Adapter> {
+  let model = splitModel(opts.model);
+  let effort = opts.effort;
+  const srv = serve(opts);
+  const { p, auth, api } = srv;
   let stopped = false;
   const st = newState();
   const pending = new Map<string, string>(); // approval id -> permission request id
-  const auth = { authorization: `Basic ${btoa(`opencode:${password}`)}` };
-  let url = "";
-  const api = async (method: string, path: string, body?: unknown) => {
-    const r = await fetch(`${url}${path}?directory=${encodeURIComponent(opts.cwd)}`, {
-      method,
-      headers: { ...auth, "content-type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${(await r.text()).slice(0, 200)}`);
-    return r.status === 204 ? null : r.json();
-  };
   const fail = (e: Error) => opts.emit({ type: "error", message: `opencode: ${e.message}` });
 
   function onEvent(ev: any) {
@@ -183,7 +238,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   p.exited.then(() => exit("opencode serve exited"));
 
   try {
-    url = await listening(p.stdout);
+    const url = (srv.url = await listening(p.stdout));
     (async () => {
       for await (const _ of p.stdout); // drain
     })();
@@ -216,18 +271,15 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     st.sid = s.id;
   } catch (e) {
     stopped = true;
-    p.kill();
-    await Promise.race([drained, Bun.sleep(1000)]);
-    const tail = stderr.trim().split("\n").slice(-5).join("\n");
-    throw new Error(`${(e as Error).message}${tail ? `\n${tail}` : ""}`);
+    return srv.failed(e);
   }
 
   let chain: Promise<unknown> = Promise.resolve(); // keeps prompts in order behind the checkpoint
   const prompt = (text: string) =>
     api("POST", `/session/${st.sid}/prompt_async`, {
       parts: [{ type: "text", text }],
-      ...(model && { model: { providerID: model[1], modelID: model[2] } }),
-      ...(opts.effort && { variant: opts.effort }),
+      ...(model && { model }),
+      ...(effort && { variant: effort }),
       // Appended after the agent's prompt (opencode 1.19 session/llm/request.ts: `...(input.user.system ? [input.user.system] : [])`).
       ...(opts.instructions && { system: opts.instructions }),
     });
@@ -260,6 +312,11 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       const req = pending.get(id);
       pending.delete(id);
       if (req) api("POST", `/permission/${req}/reply`, { reply: replyOf(decision) }).catch(fail);
+    },
+    // Each prompt names its model and variant.
+    async configure(c) {
+      model = splitModel(c.model);
+      effort = c.effort;
     },
     async stop() {
       stopped = true;

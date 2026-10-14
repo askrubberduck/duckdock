@@ -48,6 +48,7 @@ const server = Bun.serve({
       } else setTimeout(replay, 10);
       return new Response(null, { status: 204 });
     }
+    if (pathname === "/config/providers") return new Response(Bun.file(join(import.meta.dir, "opencode-providers.json")));
     if (pathname.endsWith("/abort")) {
       send(of("session.error")[0]!);
       send(of("session.idle").at(-1)!);

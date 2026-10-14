@@ -1,4 +1,6 @@
-import type { AdapterEvent, AdapterFactory, ApprovalDecision } from "../protocol.ts";
+import type { AdapterEvent, AdapterFactory, ApprovalDecision, ListModels, ModelInfo } from "../protocol.ts";
+import type { Model } from "./codex-protocol/v2/Model.ts";
+import type { ModelListResponse } from "./codex-protocol/v2/ModelListResponse.ts";
 import type { ThreadItem } from "./codex-protocol/v2/ThreadItem.ts";
 import type { TurnStartResponse } from "./codex-protocol/v2/TurnStartResponse.ts";
 import type { ThreadStartResponse } from "./codex-protocol/v2/ThreadStartResponse.ts";
@@ -58,13 +60,27 @@ export function decisionReply(d: ApprovalDecision, legacy: boolean): unknown {
   return { decision: d === "allow" ? "accept" : d === "always" ? "acceptForSession" : "decline" };
 }
 
-export const codex: AdapterFactory = async (opts) => {
-  const p = Bun.spawn([opts.binary ?? "codex", "app-server", "--listen", "stdio://"], {
-    cwd: opts.cwd,
-    env: { ...process.env, ...opts.env },
+export const codexModels = (ms: Model[]): ModelInfo[] =>
+  ms.map((m) => ({
+    id: m.model,
+    name: m.displayName,
+    efforts: m.supportedReasoningEfforts.map((e) => e.reasoningEffort),
+    defaultEffort: m.defaultReasoningEffort,
+    ...(m.isDefault && { isDefault: true }),
+  }));
+
+// `codex app-server` over stdio, handshake done. onExit runs once stdout ends; pending calls fail then.
+async function appServer(
+  o: { binary?: string; cwd: string; env?: Record<string, string>; signal?: AbortSignal },
+  on: { request?: (id: number | string, method: string, params: any) => void; notification?: (method: string, params: any) => void; exit?: () => void } = {},
+) {
+  const p = Bun.spawn([o.binary ?? "codex", "app-server", "--listen", "stdio://"], {
+    cwd: o.cwd,
+    env: { ...process.env, ...o.env },
     stdin: "pipe",
     stdout: "pipe",
     stderr: "ignore",
+    signal: o.signal,
   });
   const write = (m: unknown) => {
     p.stdin.write(JSON.stringify(m) + "\n");
@@ -78,13 +94,69 @@ export const codex: AdapterFactory = async (opts) => {
       calls.set(id, { ok, fail });
       write({ id, method, params });
     });
+  (async () => {
+    let buf = "";
+    const dec = new TextDecoder();
+    for await (const chunk of p.stdout) {
+      buf += dec.decode(chunk, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i);
+        buf = buf.slice(i + 1);
+        if (!line.trim()) continue;
+        const m = JSON.parse(line);
+        if (m.method && m.id !== undefined) on.request ? on.request(m.id, m.method, m.params) : write({ id: m.id, error: { code: -32601, message: `duckdock: unsupported request ${m.method}` } });
+        else if (m.method) on.notification?.(m.method, m.params);
+        else {
+          const c = calls.get(m.id);
+          calls.delete(m.id);
+          if (m.error) c?.fail(new Error(m.error.message));
+          else c?.ok(m.result);
+        }
+      }
+    }
+  })().finally(() => {
+    for (const c of calls.values()) c.fail(new Error("codex app-server exited"));
+    on.exit?.();
+  });
+  try {
+    await call("initialize", { clientInfo: { name: "duckdock", title: null, version: "0" }, capabilities: null });
+  } catch (e) {
+    p.kill();
+    throw e;
+  }
+  write({ method: "initialized" });
+  return { p, write, call };
+}
 
+async function allModels(call: <T>(method: string, params: unknown) => Promise<T>) {
+  const out: Model[] = [];
+  let cursor: string | null = null;
+  do {
+    const r: ModelListResponse = await call("model/list", { includeHidden: false, cursor });
+    out.push(...r.data);
+    cursor = r.nextCursor;
+  } while (cursor);
+  return out;
+}
+
+export const listModels: ListModels = async (o) => {
+  const { p, call } = await appServer(o);
+  try {
+    return codexModels(await allModels(call));
+  } finally {
+    p.kill();
+  }
+};
+
+export const codex: AdapterFactory = async (opts) => {
   let stopped = false;
   let threadId = "";
   let turn: Promise<string> | null = null; // resolves to the active turn id
   const pending = new Map<string, (d: ApprovalDecision) => void>();
 
   async function onRequest(id: number | string, method: string, params: any) {
+    const { write } = await server;
     const a = approvalOf(method, params);
     if (!a) return write({ id, error: { code: -32601, message: `duckdock: unsupported request ${method}` } });
     let d: ApprovalDecision = "allow";
@@ -97,40 +169,29 @@ export const codex: AdapterFactory = async (opts) => {
     write({ id, result: decisionReply(d, a.legacy) });
   }
 
+  let model: string | undefined; // what the thread runs; turn/start overrides stick for later turns
+  let next: { model?: string; effort?: string } | null = null; // configure: overrides for the next turn/start
+  let sent: string | undefined; // the model override of the running turn; it sticks once the turn ran
   function onNotification(method: string, params: any) {
-    if (method === "turn/completed") turn = null;
-    for (const e of mapCodexNotification(method, params)) opts.emit(e);
+    if (method === "turn/completed") {
+      turn = null;
+      model = sent ?? model;
+      sent = undefined;
+    }
+    for (const e of mapCodexNotification(method, params)) opts.emit(e.type === "turn_complete" && model ? { ...e, model } : e);
   }
 
-  (async () => {
-    let buf = "";
-    const dec = new TextDecoder();
-    for await (const chunk of p.stdout) {
-      buf += dec.decode(chunk, { stream: true });
-      let i;
-      while ((i = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, i);
-        buf = buf.slice(i + 1);
-        if (!line.trim()) continue;
-        const m = JSON.parse(line);
-        if (m.method && m.id !== undefined) onRequest(m.id, m.method, m.params).catch((e) => opts.emit({ type: "error", message: `codex: ${e.message}` }));
-        else if (m.method) onNotification(m.method, m.params);
-        else {
-          const c = calls.get(m.id);
-          calls.delete(m.id);
-          if (m.error) c?.fail(new Error(m.error.message));
-          else c?.ok(m.result);
-        }
-      }
-    }
-  })().finally(() => {
-    for (const c of calls.values()) c.fail(new Error("codex app-server exited"));
-    if (!stopped) opts.emit({ type: "exit", message: "codex app-server exited" });
+  const server = appServer(opts, {
+    request: (id, method, params) => void onRequest(id, method, params).catch((e) => opts.emit({ type: "error", message: `codex: ${e.message}` })),
+    notification: onNotification,
+    exit: () => !stopped && opts.emit({ type: "exit", message: "codex app-server exited" }),
+  });
+  const { p, call } = await server.catch((e) => {
+    stopped = true;
+    throw e;
   });
 
   try {
-    await call("initialize", { clientInfo: { name: "duckdock", title: null, version: "0" }, capabilities: null });
-    write({ method: "initialized" });
     // Both take these; config keys are codex's config.toml names.
     const settings = {
       model: opts.model ?? null,
@@ -146,6 +207,7 @@ export const codex: AdapterFactory = async (opts) => {
           sandbox: opts.permission === "bypass" ? "danger-full-access" : "workspace-write",
         });
     threadId = r.thread.id;
+    model = r.model;
   } catch (e) {
     stopped = true;
     p.kill();
@@ -162,11 +224,16 @@ export const codex: AdapterFactory = async (opts) => {
     send(text: string) {
       if (!turn) {
         // codex has no pre-tool hook without approvals, so the start checkpoint precedes the whole turn.
+        const o = next;
+        next = null;
+        sent = o?.model;
         turn = opts
           .beforeTool()
-          .then(() => call<TurnStartResponse>("turn/start", { threadId, input: input(text) }))
+          .then(() => call<TurnStartResponse>("turn/start", { threadId, input: input(text), ...o }))
           .then((r) => r.turn.id);
         turn.catch((e) => {
+          next ??= o; // not applied: the next turn tries again
+          sent = undefined;
           turn = null;
           fail(e);
           opts.emit({ type: "turn_complete" }); // no turn/completed will follow
@@ -184,6 +251,13 @@ export const codex: AdapterFactory = async (opts) => {
     approve(id: string, decision: ApprovalDecision) {
       pending.get(id)?.(decision);
       pending.delete(id);
+    },
+    // turn/start has no "back to default": a default model or effort is looked up in the catalog.
+    // ponytail: the catalog default, not a model set in the user's codex config.toml.
+    async configure(c: { model?: string; effort?: string }) {
+      const list = c.model && c.effort ? [] : codexModels(await allModels(call));
+      const m = c.model ?? list.find((x) => x.isDefault)?.id;
+      next = { model: m, effort: c.effort ?? list.find((x) => x.id === m)?.defaultEffort };
     },
     async stop() {
       stopped = true;

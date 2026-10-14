@@ -4,10 +4,10 @@ import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AdapterEvent } from "../protocol.ts";
-import { mapClaudeMessage } from "./claude.ts";
-import { approvalOf, codex, decisionReply, mapCodexNotification } from "./codex.ts";
+import { claudeModels, mapClaudeMessage } from "./claude.ts";
+import { approvalOf, codex, decisionReply, listModels as listCodexModels, mapCodexNotification } from "./codex.ts";
 import { findAgentSession } from "./import.ts";
-import { COMPACTION_LOOP, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeRules, replyOf } from "./opencode.ts";
+import { COMPACTION_LOOP, listModels as listOpencodeModels, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
 
 const lines = async (name: string) =>
   (await Bun.file(join(import.meta.dir, "fixtures", name)).text()).trim().split("\n").map((l) => JSON.parse(l));
@@ -20,10 +20,10 @@ test("claude SDK messages -> events", async () => {
     { type: "tool_result", id: "toolu_1", output: "", isError: false },
     { type: "tool_result", id: "toolu_2", output: "boom", isError: true },
     { type: "assistant_text", text: "done" },
-    { type: "turn_complete", costUsd: 0.25 },
+    { type: "turn_complete", costUsd: 0.25, model: "claude-haiku" },
     { type: "error", message: "claude: error_during_execution aborted" },
-    { type: "turn_complete", costUsd: 0.125 }, // total_cost_usd is cumulative per query()
-    { type: "turn_complete", costUsd: 0.125 }, // total dropped: reset by /clear
+    { type: "turn_complete", costUsd: 0.125, model: "claude-haiku" }, // total_cost_usd is cumulative per query()
+    { type: "turn_complete", costUsd: 0.125, model: "claude-haiku" }, // total dropped: reset by /clear
   ]);
 });
 
@@ -112,14 +112,14 @@ test("opencode SSE events -> events", async () => {
     { type: "tool_call", id: "call_00_p2fim8h03nwdju26ctbaph5g", name: "bash", input: { command: "sleep 6 && touch a.txt" } },
     { type: "tool_result", id: "call_00_p2fim8h03nwdju26ctbaph5g", output: "(no output)", isError: false },
     { type: "assistant_text", text: "first\nsecond" }, // the prompt sent mid-turn joined the same turn
-    { type: "turn_complete", costUsd: 0.375 }, // step-finish costs summed
+    { type: "turn_complete", costUsd: 0.375, model: "opencode/big-pickle" }, // step-finish costs summed
     { type: "tool_call", id: "call_00_0jah5v0pxrs611cqwisskx5i", name: "bash", input: { command: "touch b.txt" } },
     { type: "tool_result", id: "call_00_0jah5v0pxrs611cqwisskx5i", output: "(no output)", isError: false },
     { type: "assistant_text", text: "done" },
-    { type: "turn_complete", costUsd: 0.5 },
+    { type: "turn_complete", costUsd: 0.5, model: "opencode/big-pickle" },
     // the compaction summary's text is skipped
     { type: "error", message: "opencode: Aborted" },
-    { type: "turn_complete", costUsd: 0 },
+    { type: "turn_complete", costUsd: 0, model: "opencode/big-pickle" },
   ]);
   expect(mapOpencodeEvent({ type: "session.idle", properties: { sessionID: "other" } }, newState("s"))).toEqual([]);
   // user messages carry a summary object ({diffs}); a prompt and two steers are no compaction loop
@@ -229,4 +229,66 @@ test("opencode auth list parser", async () => {
   expect(opencodeAuthOf(await f("opencode-auth-env.txt"))).toMatchObject({ auth: "ok", detail: expect.stringMatching(/^0 credentials, 1 environment variables/) });
   expect(opencodeAuthOf("\x1b[0m┌  Credentials\n└  2 credentials\n")).toMatchObject({ auth: "ok" });
   expect(opencodeAuthOf("error: boom")).toEqual({ auth: "unknown", detail: "error: boom" });
+});
+
+const fixture = (name: string) => Bun.file(join(import.meta.dir, "fixtures", name)).json();
+// Runs the fake CLI in place of any Bun.spawn while f runs.
+async function withFake<T>(script: string, f: () => Promise<T>) {
+  const spawn = Bun.spawn;
+  const fake = spyOn(Bun, "spawn").mockImplementation(((_: string[], o: any) => spawn([process.execPath, join(import.meta.dir, "fixtures", script)], o)) as any);
+  try {
+    return await f();
+  } finally {
+    fake.mockRestore();
+  }
+}
+
+test("claude model list: the default row marks the alias it resolves to", async () => {
+  const ms = claudeModels(await fixture("claude-models.json"));
+  expect(ms.map((m) => m.id)).not.toContain("default");
+  expect(ms.filter((m) => m.isDefault)).toEqual([{ id: "opus", name: "Opus 5.5", efforts: ["low", "medium", "high", "xhigh", "max"], isDefault: true }]);
+  expect(ms.find((m) => m.id === "claude-haiku-4-5-20251001")).toEqual({ id: "claude-haiku-4-5-20251001", name: "Haiku 4.5", efforts: [] });
+  expect(ms.find((m) => m.id === "claude-opus-4-6")?.efforts).toEqual(["low", "medium", "high", "max"]);
+});
+
+test("codex model/list is paged to the end and mapped", async () => {
+  const ms = await withFake("fake-codex.ts", () => listCodexModels({ cwd: tmpdir() }));
+  expect(ms.map((m) => m.id)).toEqual(["gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"]);
+  expect(ms[0]).toEqual({ id: "gpt-6.1-sol", name: "GPT-6.1-Sol", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "medium", isDefault: true });
+  expect(ms[1]).toMatchObject({ defaultEffort: "low" });
+  expect(ms.filter((m) => m.isDefault)).toHaveLength(1);
+});
+
+test("codex configure overrides the next turn/start; a default comes from the catalog", async () => {
+  const run = (c: { model?: string; effort?: string }) =>
+    withFake("fake-codex.ts", async () => {
+      const { promise, resolve } = Promise.withResolvers<AdapterEvent>();
+      const a = await codex({ cwd: tmpdir(), permission: "bypass", emit: (e) => e.type === "turn_complete" && resolve(e), beforeTool: async () => {} });
+      await a.configure!(c);
+      a.send("hi");
+      const e = await promise;
+      await a.stop();
+      return e;
+    });
+  expect(await run({ model: "gpt-6-luna", effort: "low" })).toEqual({ type: "turn_complete", model: "gpt-6-luna" });
+  expect(await run({})).toEqual({ type: "turn_complete", model: "gpt-6.1-sol" });
+});
+
+test("opencode providers -> models, never a provider's key", async () => {
+  const j = await fixture("opencode-providers.json");
+  const ms = opencodeModels(j);
+  expect(ms.map((m) => m.id)).toEqual([
+    "openai/chatgpt-image-latest", "openai/gpt-5.4", "openai/gpt-5.6-terra-pro", "opencode/exo-free", "opencode/cat-jam-free", "opencode/big-pickle",
+  ]);
+  expect(ms.find((m) => m.id === "openai/gpt-5.4")).toEqual({ id: "openai/gpt-5.4", name: "GPT-5.4", provider: "OpenAI", efforts: ["none", "low", "medium", "high", "xhigh"] });
+  expect(ms.find((m) => m.id === "opencode/big-pickle")?.efforts).toEqual([]);
+  expect(ms.some((m) => m.isDefault)).toBe(false); // two providers: opencode picks which default wins
+  const one = opencodeModels({ ...j, providers: j.providers.filter((p: any) => p.id === "opencode") });
+  expect(one.filter((m) => m.isDefault).map((m) => m.id)).toEqual(["opencode/big-pickle"]);
+  expect(JSON.stringify(opencodeModels({ ...j, providers: j.providers.map((p: any) => ({ ...p, key: "sk-secret" })) }))).not.toContain("sk-secret");
+});
+
+test("opencode listModels asks a serve for /config/providers", async () => {
+  const ms = await withFake("fake-opencode.ts", () => listOpencodeModels({ cwd: tmpdir() }));
+  expect(ms).toHaveLength(6);
 });

@@ -1,13 +1,15 @@
 import type { Socket } from "bun";
+import { createHash } from "node:crypto";
 import { existsSync, unlinkSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
-import { adapters } from "../adapters/index.ts";
+import { adapters, listers } from "../adapters/index.ts";
 import { opencodeAuthOf } from "../adapters/opencode.ts";
-import { AGENTS, type AdapterFactory, type AgentAuth, type AgentKind, type HostInfo, type HostSettings, type HostStatus, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, VERSION } from "../protocol.ts";
+import { AGENTS, type AdapterFactory, type AgentAuth, type AgentKind, type HostInfo, type HostSettings, type HostStatus, type ListModels, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, VERSION } from "../protocol.ts";
 import { ensureHome, openDb } from "./db.ts";
 import { createScripts } from "./scripts.ts";
 import { createSessions, listDirs } from "./sessions.ts";
-import { type Broadcast, createSettings } from "./settings.ts";
+import { type Broadcast, createSettings, redact } from "./settings.ts";
 
 interface Conn {
   dec: TextDecoder;
@@ -16,8 +18,9 @@ interface Conn {
   outBytes: number;
   subs: Set<string>;
 }
-// Mutable for tests. A client this far behind is dropped; it reconnects and resyncs.
-export const limits = { outBytes: 8 << 20 };
+// Mutable for tests. A client this far behind is dropped; it reconnects and resyncs. agent.models: cache
+// lifetime and how long one listing may take (a cold `opencode serve` alone took 17-30 s on a dev Mac).
+export const limits = { outBytes: 8 << 20, modelsTtl: 10 * 60_000, modelsTimeout: 60_000 };
 type Sock = Socket<Conn>;
 
 // null when it can't be spawned. out: stdout, else stderr, trimmed.
@@ -99,7 +102,12 @@ async function hostInfo(busy: HostInfo["busy"]): Promise<HostInfo> {
 
 // Starts hostd on <home>/hostd.sock. Returns null when another hostd already listens there.
 // onShutdown runs after host.shutdown stopped the server (hostd main exits the process).
-export async function startServer(home: string, factory: (a: AgentKind) => AdapterFactory = (a) => adapters[a], onShutdown = () => {}) {
+export async function startServer(
+  home: string,
+  factory: (a: AgentKind) => AdapterFactory = (a) => adapters[a],
+  onShutdown = () => {},
+  lister: (a: AgentKind) => ListModels = (a) => listers[a],
+) {
   ensureHome(home);
   const path = join(home, "hostd.sock");
   if (existsSync(path)) {
@@ -142,6 +150,51 @@ export async function startServer(home: string, factory: (a: AgentKind) => Adapt
   const event = (e: SessionEvent) => conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: "event", params: e }));
   const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts);
 
+  // agent.models: by agent + binary + cwd + env (hashed: it holds secrets). One listing per key at a time.
+  type Models = Result<"agent.models">;
+  const modelCache = new Map<string, Models>();
+  const modelRuns = new Map<string, Promise<Models>>();
+  const listing = (agent: AgentKind, project?: string) => {
+    if (!AGENTS.includes(agent)) throw new Error(`unknown agent ${agent}`);
+    const path = project === undefined ? homedir() : db.project(project)?.path;
+    if (!path) throw new Error(`no project ${project}`);
+    const { env, binary, secrets, trusted } = settings.listEnv(agent, project);
+    const cwd = trusted ? path : homedir();
+    const key = createHash("sha256").update(JSON.stringify([agent, binary, cwd, trusted, Object.entries(env).sort()])).digest("hex");
+    return { env, binary, secrets, cwd, untrusted: !trusted, key };
+  };
+  function agentModels(p: Params<"agent.models">): Models | Promise<Models> {
+    const { env, binary, secrets, cwd, untrusted, key } = listing(p.agent, p.project);
+    const hit = modelCache.get(key);
+    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.modelsTtl) return hit;
+    let run = modelRuns.get(key);
+    if (!run) {
+      const ac = new AbortController();
+      let timer: Timer | undefined;
+      const timeout = new Promise<never>((_, fail) => {
+        timer = setTimeout(() => {
+          ac.abort();
+          fail(new Error(`no answer from ${p.agent} within ${limits.modelsTimeout / 1000} s`));
+        }, limits.modelsTimeout);
+      });
+      run = Promise.race([lister(p.agent)({ binary, env, cwd, signal: ac.signal, untrusted }), timeout])
+        .then(
+          (models) => {
+            const r = { models, fetchedAt: Date.now() };
+            modelCache.set(key, r);
+            return r;
+          },
+          (e) => ({ models: [], error: redact(String((e as Error)?.message ?? e), secrets).slice(0, 2000), fetchedAt: Date.now() }),
+        )
+        .finally(() => {
+          clearTimeout(timer);
+          modelRuns.delete(key);
+        });
+      modelRuns.set(key, run);
+    }
+    return run;
+  }
+
   const busy = () => ({ sessions: sessions.list().filter((s) => s.status === "working" || s.status === "needs-approval").length, scripts: scripts.running() });
   const handlers: { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> } = {
     "host.info": () => hostInfo(busy()),
@@ -164,6 +217,15 @@ export async function startServer(home: string, factory: (a: AgentKind) => Adapt
     "workspace.read": sessions.workspaceRead,
     "workspace.status": sessions.workspaceStatus,
     "session.create": sessions.create,
+    // An effort the cached listing says the model lacks is refused; an unlisted model is the CLI's to judge.
+    "session.configure": (p) =>
+      sessions.configure(p, (agent, project, model, effort) => {
+        const models = modelCache.get(listing(agent, project).key)?.models;
+        const m = models?.find((x) => (model === undefined ? x.isDefault : x.id === model));
+        if (effort !== undefined && m && !m.efforts.includes(effort)) {
+          throw new Error(`${m.id} takes no effort ${effort}${m.efforts.length ? `; one of ${m.efforts.join(", ")}` : ""}`);
+        }
+      }),
     "session.import": sessions.import,
     "session.list": sessions.list,
     "session.send": sessions.send,
@@ -178,6 +240,7 @@ export async function startServer(home: string, factory: (a: AgentKind) => Adapt
     "session.reclaim": sessions.reclaim,
     "session.remove": sessions.remove,
     "host.status": () => hostStatus(settings.get({}).host),
+    "agent.models": agentModels,
     "settings.get": settings.get,
     "settings.setHost": settings.setHost,
     "settings.setLocal": settings.setLocal,

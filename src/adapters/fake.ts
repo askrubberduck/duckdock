@@ -1,9 +1,13 @@
 // Scripted adapter for hostd tests: each send is one turn that appends the text to fake.txt.
 import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Adapter, AdapterFactory, ApprovalDecision } from "../protocol.ts";
+import type { Adapter, AdapterFactory, ApprovalDecision, ListModels } from "../protocol.ts";
 
-export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, beforeTool }) => {
+// What hostd asked of fakes, in order: starts and configure calls with their model/effort.
+export const fakeCalls: { call: "start" | "configure"; model?: string; effort?: string }[] = [];
+
+export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, beforeTool, model, effort }) => {
+  fakeCalls.push({ call: "start", model, effort });
   let n = 0;
   let queue = Promise.resolve();
   const pending = new Map<string, (d: ApprovalDecision) => void>();
@@ -26,7 +30,7 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
     await beforeTool();
     await appendFile(join(cwd, "fake.txt"), `${text}\n`);
     emit({ type: "tool_result", id, output: "ok", isError: false });
-    emit({ type: "turn_complete", costUsd: 0.01 });
+    emit({ type: "turn_complete", costUsd: 0.01, model: model ?? "fake-default" });
   }
 
   const adapter: Adapter = {
@@ -42,9 +46,18 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
       pending.get(id)?.(decision);
       pending.delete(id);
     },
+    async configure(c) {
+      fakeCalls.push({ call: "configure", ...c });
+      ({ model, effort } = c);
+    },
     async stop() {
       await adapter.interrupt();
     },
   };
   return adapter;
 };
+
+export const listModels: ListModels = async () => [
+  { id: "fake-default", name: "Fake", efforts: ["low", "high"], defaultEffort: "low", isDefault: true },
+  { id: "fake-big", name: "Fake Big", efforts: [] },
+];

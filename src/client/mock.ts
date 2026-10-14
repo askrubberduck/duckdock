@@ -1,5 +1,5 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
-import type { AgentEvent, HostSettings, HostStatus, Method, Params, Project, ProjectSettings, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
+import type { AgentEvent, AgentKind, HostSettings, HostStatus, Method, ModelInfo, Params, Project, ProjectSettings, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
@@ -49,6 +49,39 @@ function stat(patch: string) {
     };
   });
 }
+
+// Shaped like real listings (adapters/fixtures/*-models.json, opencode-providers.json).
+const E = ["low", "medium", "high", "xhigh", "max"];
+const MODELS: Record<AgentKind, ModelInfo[]> = {
+  claude: [
+    { id: "opus", name: "Opus 5.5", efforts: E, isDefault: true },
+    { id: "fable", name: "Fable 5.1", efforts: E },
+    { id: "sonnet", name: "Sonnet 5.5", efforts: E },
+    { id: "haiku", name: "Haiku 5.5", efforts: E },
+    { id: "claude-opus-4-6", name: "Opus 4.6", efforts: ["low", "medium", "high", "max"] },
+    { id: "claude-haiku-4-5-20251001", name: "Haiku 4.5", efforts: [] },
+  ],
+  codex: [
+    { id: "gpt-6.1-sol", name: "GPT-6.1-Sol", efforts: [...E, "ultra"], defaultEffort: "medium", isDefault: true },
+    { id: "gpt-6-astra", name: "GPT-6-Astra", efforts: [...E, "ultra"], defaultEffort: "low" },
+    { id: "gpt-6-luna", name: "GPT-6-Luna", efforts: E, defaultEffort: "medium" },
+    { id: "gpt-5.6-terra", name: "GPT-5.6-Terra", efforts: [...E, "ultra"], defaultEffort: "medium" },
+  ],
+  opencode: [
+    { id: "openai/gpt-5.6-terra-pro", name: "GPT-5.6 Terra Pro", provider: "OpenAI", efforts: ["none", "low", "medium", "high", "xhigh"] },
+    { id: "openai/gpt-5.4", name: "GPT-5.4", provider: "OpenAI", efforts: ["none", "low", "medium", "high", "xhigh"] },
+    { id: "opencode/big-pickle", name: "Big Pickle", provider: "OpenCode", efforts: [] },
+    { id: "opencode/cat-jam-free", name: "Cat Jam Free", provider: "OpenCode", efforts: E },
+  ],
+};
+// local: opencode without a login sees only its free models (then one provider: its default is known).
+const modelsOf = (host: string, agent: AgentKind): Result<"agent.models"> => {
+  if (host !== "local" && agent !== "claude") return { models: [], error: `${agent} executable not found on PATH`, fetchedAt: Date.now() };
+  const models = host === "local" && agent === "opencode"
+    ? MODELS.opencode.filter((m) => m.provider === "OpenCode").map((m) => (m.id === "opencode/big-pickle" ? { ...m, isDefault: true } : m))
+    : MODELS[agent];
+  return { models, fetchedAt: Date.now() };
+};
 
 const rid = () => Math.random().toString(16).slice(2, 6);
 // Paths under /notes stand for plain (non-git) folders.
@@ -138,6 +171,10 @@ export function createMockClient(): Client {
     for (const [d, e] of steps) arr.push(setTimeout(() => push(host, id, e), (t += d)));
     timers.set(id, arr);
   };
+  const modelNow = (host: string, id: string) => {
+    const s = H(host).sessions.find((x) => x.id === id);
+    return s && (s.model ?? MODELS[s.agent].find((m) => m.isDefault)?.id);
+  };
   const turn = (host: string, id: string, text: string, prompt = true): Step[] => {
     const n = (turns.get(id) ?? 0) + 1;
     turns.set(id, n);
@@ -148,7 +185,7 @@ export function createMockClient(): Client {
       [400, { type: "tool_call", id: `r${n}`, name: "Read", input: { file_path: "src/app.ts" } }],
       [300, { type: "tool_result", id: `r${n}`, output: "import { serve } from \"bun\";\n\nserve({ ... })", isError: false }],
       [400, { type: "assistant_text", text: `echo: ${text}` }],
-      [200, { type: "turn_end", turn: n, costUsd: 0.0123 * n, diffstat: stat(PATCH_TURN) }],
+      [200, { type: "turn_end", turn: n, costUsd: 0.0123 * n, diffstat: stat(PATCH_TURN), model: modelNow(host, id) }],
       [0, { type: "status", status: "idle" }],
     ];
   };
@@ -340,6 +377,8 @@ export function createMockClient(): Client {
       const w = ws(host, p.workspace);
       const s = session(id, p.agent, "idle", p.prompt?.slice(0, 40) || "new session", w);
       s.agentSessionId = null;
+      if (p.model) s.model = p.model;
+      if (p.effort) s.effort = p.effort;
       // hostd's default: ask in an unsafe project, else the agent's defaultPermission, else bypass
       s.permission = p.permission ?? (proj(host, w.projectId).trustMode === "unsafe" ? "ask" : hostSettings.get(host)?.agents?.[p.agent]?.defaultPermission ?? "bypass");
       H(host).sessions.push(s);
@@ -356,6 +395,16 @@ export function createMockClient(): Client {
       setTimeout(() => push(host, s.id, { type: "assistant_text", text: "(imported transcript tail) Done refactoring." }), 100);
       return s;
     },
+    "session.configure": (host, p) => {
+      const { s } = find(host, p.session);
+      for (const k of ["model", "effort"] as const) {
+        if (p[k] === null) delete s[k];
+        else if (p[k] !== undefined) s[k] = p[k];
+      }
+      emit({ type: "hosts" });
+      return s;
+    },
+    "agent.models": (host, p) => modelsOf(host, p.agent),
     "session.list": (host) => hosts.find((h) => h.name === host)!.sessions,
     "session.send": (host, p) => {
       const { s } = find(host, p.session);

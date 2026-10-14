@@ -161,7 +161,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const l = live(id);
     if (l.instance) syncAgentId(id, l.instance);
     if (e.type === "turn_complete") {
-      l.ending = endTurn(id, e.costUsd);
+      l.ending = endTurn(id, e.costUsd, e.model);
       return;
     }
     if (e.type === "exit") {
@@ -177,7 +177,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     }
   }
 
-  async function endTurn(id: string, costUsd?: number) {
+  async function endTurn(id: string, costUsd?: number, model?: string) {
     const l = live(id);
     l.approvals.clear();
     const { dir } = must(id).workspace;
@@ -187,7 +187,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       diffstat = await diffRefs(dir, ref(id, l.turn, "start"), ref(id, l.turn, "end")).then((d) => d.stat, () => undefined);
     }
     if (!db.has(id)) return;
-    append(id, { type: "turn_end", turn: l.turn, costUsd, diffstat });
+    append(id, { type: "turn_end", turn: l.turn, costUsd, diffstat, model });
     setStatus(id, "idle");
   }
 
@@ -428,6 +428,32 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       setStatus(p.session, "working");
       (await l.adapter).approve(p.id, p.decision);
       return {};
+    },
+
+    // check: refuses a model/effort pair (resolved: undefined is the agent's default). A running adapter
+    // takes it before it is persisted, so a refusal there changes nothing.
+    async configure(p: Params<"session.configure">, check: (agent: AgentKind, project: string, model?: string, effort?: string) => void = () => {}) {
+      const s = liveSession(p.session);
+      const opts = db.sessionOpts(s.id);
+      for (const k of ["model", "effort"] as const) {
+        const v = p[k];
+        if (v === null) delete opts[k];
+        else if (v !== undefined) {
+          if (typeof v !== "string" || !v || v.length > 200) throw new Error(`${k} must be a non-empty string or null`);
+          opts[k] = v;
+        }
+      }
+      if (s.agent === "opencode" && opts.model !== undefined && !/^[^/]+\/.+$/.test(opts.model)) throw new Error(`opencode model must be provider/model, got ${opts.model}`);
+      const { model, effort } = settings.spawn(s.agent, s.workspace.projectId, opts);
+      check(s.agent, s.workspace.projectId, model, effort);
+      const l = lives.get(s.id);
+      const a = await l?.adapter?.catch(() => null);
+      await a?.configure?.({ model, effort }).catch((e: Error) => {
+        throw new Error(redact(e.message, l?.secrets));
+      });
+      db.setSessionOpts(s.id, opts);
+      broadcast("session", must(s.id));
+      return must(s.id);
     },
 
     // Synchronous on purpose, see append.
