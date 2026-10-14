@@ -2,13 +2,14 @@
 // Desktop app UI (Tauri webview, or a browser in dev). Talks only to `duckdock serve` through ws.ts;
 // state lives in the TUI's store. Layout: hosts > projects > workspaces | a workspace's chats | panel.
 // Keys: ⌘/Ctrl outside a terminal, ⌘ only inside one; the command list below is the one keymap.
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { connect, getVersion, key, notify, pendingApproval, rows, select, selectedRow, setupText, state, subscribe, summary, type Key } from "../client/store.ts";
+import { connect, getVersion, key, notify, pendingApproval, rows, select, selectedRow, setupText, state, subscribe, type Key } from "../client/store.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
 import type { AgentKind, ApprovalDecision, HostSettings, PermissionMode, Project, Result, ScriptState, Session, SessionEvent, SessionStatus, TrustMode, WorkspaceMode } from "../protocol.ts";
-import { t, tn, usd } from "../i18n/index.ts";
+import { t, tn } from "../i18n/index.ts";
+import { Chat } from "./chat.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./menu.tsx";
 import { Panel, type PanelTab } from "./panel.tsx";
 import { LOGIN, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
@@ -78,50 +79,6 @@ const tilde = (host: string, p: string) => {
   return h && (p === h || p.startsWith(`${h}/`)) ? `~${p.slice(h.length)}` : p;
 };
 const parent = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
-
-function EventLine({ e, pending, approve }: { e: SessionEvent; pending: boolean; approve: (d: ApprovalDecision) => void }) {
-  switch (e.type) {
-    case "user":
-      return <div className="ev user">› {e.text}</div>;
-    case "assistant_text":
-      return <div className="ev text">{e.text}</div>;
-    case "tool_call":
-      return <div className="ev">⏺ {e.name} <span className="dim">{summary(e.input)}</span></div>;
-    case "tool_result": {
-      const [first, ...rest] = e.output.split("\n");
-      const cls = `ev ${e.isError ? "err" : "dim"}`;
-      if (!rest.length) return <div className={cls}>{"  ⎿ "}{first || t("ev.noOutput")}</div>;
-      return (
-        <details className={cls}>
-          <summary>{"  ⎿ "}{first} ({tn("count.lines", rest.length)})</summary>
-          <pre>{rest.join("\n")}</pre>
-        </details>
-      );
-    }
-    case "approval_request":
-      return pending ? (
-        <div className="ev approval">
-          ◐ {t("ev.allow")} {e.tool} <span className="mono-strong">{summary(e.input)}</span> ?
-          <button onClick={() => approve("allow")}>{t("ev.allowBtn")} <kbd>y</kbd></button>
-          <button onClick={() => approve("deny")}>{t("ev.denyBtn")} <kbd>n</kbd></button>
-          <button onClick={() => approve("always")}>{t("ev.alwaysBtn")} <kbd>a</kbd></button>
-        </div>
-      ) : <div className="ev dim">◐ {t("ev.approval")}: {e.tool} {summary(e.input)}</div>;
-    case "approval_resolved":
-      return <div className="ev dim">{"  ⎿ "}{t(`decision.${e.decision}`)}</div>;
-    case "turn_end": {
-      const stat = e.diffstat ?? [];
-      const parts = [t("ev.turnDone", { n: e.turn })];
-      if (e.costUsd !== undefined) parts.push(usd(e.costUsd));
-      if (stat.length) parts.push(`${tn("count.files", stat.length)} +${stat.reduce((n, d) => n + d.added, 0)} -${stat.reduce((n, d) => n + d.removed, 0)}`);
-      return <div className="ev dim turn">── {parts.join(" · ")}</div>;
-    }
-    case "error":
-      return <div className="ev err">✕ {e.message}</div>;
-    default: // turn_start, status
-      return null;
-  }
-}
 
 // Modal form; FormData values arrive trimmed. On success shows the overlay submit returns (or none);
 // on failure toasts and stays open.
@@ -282,6 +239,8 @@ function App({ client }: { client: Client }) {
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems } | null>(null);
   const [tabs, setTabs] = useState<Tab[]>([]);
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
   const [text, setText] = useState("");
   const [wsSel, setWsSel] = useState<string | null>(null); // "host/workspaceId"
   const [projSel, setProjSel] = useState<string | null>(null); // "host/projectId": a project picked without a workspace
@@ -294,9 +253,7 @@ function App({ client }: { client: Client }) {
   const [perm, setPerm] = useState<"" | PermissionMode>("");
   const [, bump] = useState(0);
   const nextTab = useRef(1);
-  const chat = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const stick = useRef(true);
 
   const picked = selectedRow();
   const wsKey = projSel ? null : wsSel ?? (picked ? key(picked.host.name, picked.session.workspace.id) : null);
@@ -338,11 +295,6 @@ function App({ client }: { client: Client }) {
     toChat();
   }
 
-  // Autoscroll unless the user scrolled up; switching sessions re-sticks.
-  useLayoutEffect(() => void (stick.current = true), [state.selected]);
-  useLayoutEffect(() => {
-    if (stick.current && chat.current) chat.current.scrollTop = chat.current.scrollHeight;
-  });
   useEffect(() => {
     if (!state.notice) return;
     const t = setTimeout(() => notify(""), 6000);
@@ -375,7 +327,7 @@ function App({ client }: { client: Client }) {
     if (wsHost && !homes.has(wsHost)) call(wsHost, "fs.list", {}).then((r) => (homes.set(wsHost, r.home), bump((n) => n + 1)), () => {});
   }, [wsHost]);
 
-  const approve = (d: ApprovalDecision) => cur && pending && run(call(cur.host.name, "session.approve", { session: cur.session.id, id: pending.id, decision: d }));
+  const approve = (d: ApprovalDecision, id = pending?.id) => cur && id && run(call(cur.host.name, "session.approve", { session: cur.session.id, id, decision: d }));
 
   function openTab(t: Omit<Tab, "id">) {
     const id = nextTab.current++;
@@ -386,7 +338,7 @@ function App({ client }: { client: Client }) {
   const patchTab = (id: number, p: Partial<Tab>) => setTabs((ts) => ts.map((t) => (t.id === id ? { ...t, ...p } : t)));
   function closeTab(id: number) {
     setTabs((ts) => ts.filter((t) => t.id !== id));
-    if (view === `t${id}`) toChat();
+    setView((v) => (v === `t${id}` ? "chat" : v)); // functional: login's onExit holds an old closure
   }
 
   function shell(r = cur) {
@@ -450,9 +402,31 @@ function App({ client }: { client: Client }) {
   const settings = (tab: SettingsTab = "hosts", extra: { host?: string; project?: string } = {}) =>
     setOverlay({ k: "settings", tab, host: extra.host ?? wsRow?.host.name, ...extra });
   const projectSettings = (host: string, p: Project) => settings("project", { host, project: key(host, p.id) });
+  // Exit 0 is confirmed by host.status (retried: the CLI may write its credentials late); a failed
+  // login keeps its tab, whose output is the only diagnostics. Closing the tab kills the login; serve still
+  // reports that exit, which is not a result (tabsRef: the closure's tabs are stale).
+  async function authOk(host: string, agent: AgentKind) {
+    for (const ms of [0, 500, 1000, 2000]) {
+      await new Promise((r) => setTimeout(r, ms));
+      if ((await call(host, "host.status", {}).catch(() => null))?.agents[agent].auth === "ok") return true;
+    }
+    return false;
+  }
   function login(host: string, agent: AgentKind) {
     setOverlay(null);
-    openTab({ k: null, host, title: ["tab.login", { agent, host }], argv: LOGIN[agent](host !== "local") });
+    const id = openTab({
+      k: null, host, title: ["tab.login", { agent, host }], argv: LOGIN[agent](host !== "local"),
+      onExit: (code) => run((async () => {
+        if (!tabsRef.current.some((x) => x.id === id)) return;
+        if (code === -1) return notify(`✕ ${t("login.lost", { agent, host })}`);
+        if (code === 0 && await authOk(host, agent)) {
+          notify(t("login.ok", { agent, host }));
+          closeTab(id);
+          return settings("hosts", { host });
+        }
+        notify(`✕ ${t(code === 0 ? "login.notYet" : "login.fail", { agent, host, code })}`);
+      })()),
+    });
   }
   function runScript(name: string) {
     if (!wsRow) return;
@@ -799,21 +773,21 @@ function App({ client }: { client: Client }) {
           </div>
         ) : cur ? (
           <>
-            <div className="chat" ref={chat} onScroll={(e) => {
-              const c = e.currentTarget;
-              stick.current = c.scrollHeight - c.scrollTop - c.clientHeight < 40;
-            }}>
-              {events.map((e) => <EventLine key={e.seq} e={e} pending={e === pending} approve={approve} />)}
+            <Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsRow!.ws.name} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={approve} changes={() => setPanel("changes")} />
+            <div className="composer">
+              <textarea ref={input} className="input" rows={Math.min(8, text.split("\n").length)} value={text}
+                placeholder={pending ? t("chat.approvalPlaceholder") : t("chat.placeholder")}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    send();
+                  }
+                }} />
+              {cur.session.status === "working" && !text.trim()
+                ? <button className="send stop" title={`${t("cmd.interrupt")} (${kbd(".")})`} onClick={() => interrupt()}>{t("chat.stop")} ■</button>
+                : <button className="send" disabled={!text.trim()} onClick={send}>{t("chat.send")} ↵</button>}
             </div>
-            <textarea ref={input} className="input" rows={Math.min(8, text.split("\n").length)} value={text}
-              placeholder={pending ? t("chat.approvalPlaceholder") : t("chat.placeholder")}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  send();
-                }
-              }} />
           </>
         ) : (
           <div className="empty">

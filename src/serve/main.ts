@@ -94,7 +94,11 @@ export async function main() {
         known(m.host);
         const id = ++ptyId;
         const eof = Promise.withResolvers<void>();
-        const p = Bun.spawn(terminalArgv(m.host, m.argv), {
+        // mock: agent logins print and exit (codex fails) instead of running the real CLI on a real host
+        const argv = process.env.DUCKDOCK_MOCK && m.argv.includes("login")
+          ? ["sh", "-c", `echo "[mock] $0 $*"; sleep 3; exit ${m.argv[0] === "codex" ? 1 : 0}`, ...m.argv]
+          : terminalArgv(m.host, m.argv);
+        const p = Bun.spawn(argv, {
           env: { ...process.env, TERM: "xterm-256color" },
           terminal: {
             cols: m.cols,
