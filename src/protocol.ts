@@ -47,7 +47,17 @@ export interface Project {
   name: string;
   git: boolean;
   createdAt: number;
+  trustMode: TrustMode;
+  // green: trusted mode, or ask with the file approved; yellow: ask with the file not (or no longer)
+  // approved; red: unsafe; grey: no project file. Recomputed when hostd next reads the file
+  // (settings.get, chat start, workspace.create); a change is sent as a project notification.
+  trustColor: "green" | "yellow" | "red" | "grey";
 }
+// How the project file is gated. ask (default): applies once the user approved this exact content
+// (settings.trust). trusted: applies as is, edits included; a file that fails validation blocks
+// workspace creation and chat starts. unsafe: ignored entirely (branchPrefix too), and chats default
+// to permission "ask" whatever the agent's defaultPermission.
+export type TrustMode = "trusted" | "ask" | "unsafe";
 
 // Where chats run. A project has any number of worktree workspaces and at most one folder
 // workspace (dir = the project path itself).
@@ -117,8 +127,9 @@ export interface ProjectSettings {
 export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string };
 export type SettingsSource = "duckdock" | "conductor" | "conductor.json" | null;
 // The project file is repo content. Its env, prompt, files and scripts apply only while "trusted":
-// the user approved this exact content (hash: sha256 of source name + file bytes). "changed": approved
-// once, edited since. "none": no project file. branchPrefix applies regardless.
+// the user approved this exact content (hash: sha256 of source name + file bytes), or the project's
+// trustMode is "trusted". "changed": approved once, edited since. "none": no project file.
+// branchPrefix applies regardless, except in an unsafe project.
 export interface Trust {
   state: "none" | "trusted" | "changed" | "untrusted";
   hash: string | null;
@@ -157,6 +168,7 @@ export interface Methods {
   "project.list": [{}, Project[]];
   // Refuses while workspaces exist unless force, which removes them (and their chats) first.
   "project.remove": [{ id: string; force?: boolean }, {}];
+  "project.setTrust": [{ project: string; mode: TrustMode }, Project];
   // worktree: needs a git project; branch defaults to <branchPrefix setting><name>, name to the
   // workspace id. Copies the project's `files` (gitignored only; at most 1000 files / 100 MB) into
   // the new worktree; files: how many were copied and skipped.
@@ -169,7 +181,7 @@ export interface Methods {
   "workspace.files": [{ id: string }, { files: string[]; truncated: boolean }];
   "workspace.read": [{ id: string; path: string }, FileContent];
   "workspace.status": [{ id: string }, WorkspaceStatus];
-  // permission defaults to the agent's defaultPermission setting, else "bypass". env/model/effort
+  // permission defaults to "ask" in an unsafe project, else the agent's defaultPermission setting, else "bypass". env/model/effort
   // are the last settings layer and stay with the chat. Fails naming any missing secret.
   "session.create": [
     { workspace: string; agent: AgentKind; permission?: PermissionMode; prompt?: string; env?: Record<string, string>; model?: string; effort?: string },
@@ -215,7 +227,7 @@ export interface Notifications {
   event: SessionEvent;
   session: Session; // any change to a session row (status, title, agentSessionId)
   removed: { session: string };
-  project: Project; // added
+  project: Project; // added, or its trustMode / trustColor changed
   projectRemoved: { project: string };
   workspace: Workspace; // created
   workspaceRemoved: { workspace: string };

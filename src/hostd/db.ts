@@ -33,7 +33,8 @@ export function openDb(home: string) {
   db.run(`CREATE TABLE IF NOT EXISTS events (
     session_id TEXT NOT NULL, seq INTEGER NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL,
     payload TEXT NOT NULL, PRIMARY KEY (session_id, seq))`);
-  // scope: "host", "local:<project id>" or "trust:<project id>"; json: HostSettings / ProjectSettings / {hash}.
+  // scope: "host", "local:<project id>", "trust:<project id>" or "mode:<project id>"; json: HostSettings /
+  // ProjectSettings / {hash} / {mode: TrustMode} (absent: "ask").
   db.run("CREATE TABLE IF NOT EXISTS settings (scope TEXT PRIMARY KEY, json TEXT NOT NULL)");
 
   migrate(db);
@@ -90,10 +91,10 @@ export function openDb(home: string) {
     projects: () => (db.query("SELECT * FROM projects ORDER BY created_at").all() as Row[]).map(toProject),
     project: (id: string) => one(db.query("SELECT * FROM projects WHERE id = ?").get(id), toProject),
     projectByPath: (path: string) => one(db.query("SELECT * FROM projects WHERE path = ?").get(path), toProject),
-    insertProject: (p: Project) =>
+    insertProject: (p: ProjectRow) =>
       db.query("INSERT INTO projects VALUES (?, ?, ?, ?, ?)").run(p.id, p.path, p.name, p.git ? 1 : 0, p.createdAt),
     removeProject: (id: string) => {
-      db.query("DELETE FROM settings WHERE scope IN (?, ?)").run(`local:${id}`, `trust:${id}`);
+      db.query("DELETE FROM settings WHERE scope IN (?, ?, ?)").run(`local:${id}`, `trust:${id}`, `mode:${id}`);
       db.query("DELETE FROM projects WHERE id = ?").run(id);
     },
     deleteSettings: (scope: string) => db.query("DELETE FROM settings WHERE scope = ?").run(scope),
@@ -127,7 +128,9 @@ export type Db = ReturnType<typeof openDb>;
 
 export const newId = () => randomBytes(4).toString("hex");
 const one = <T>(r: unknown, f: (r: Row) => T) => (r ? f(r as Row) : null);
-const toProject = (r: Row): Project => ({ id: r.id, path: r.path, name: r.name, git: !!r.git, createdAt: r.created_at });
+// Project without the trust fields, which settings computes from the project file.
+export type ProjectRow = Omit<Project, "trustMode" | "trustColor">;
+const toProject = (r: Row): ProjectRow => ({ id: r.id, path: r.path, name: r.name, git: !!r.git, createdAt: r.created_at });
 const toWorkspace = (r: Row): Workspace => ({
   id: r.id, projectId: r.project_id, name: r.name, repoPath: r.repo_path, dir: r.dir, mode: r.mode, branch: r.branch, baseSha: r.base_sha,
 });

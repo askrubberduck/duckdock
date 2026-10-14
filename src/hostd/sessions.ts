@@ -14,7 +14,7 @@ import type {
   SessionStatus,
   Workspace,
 } from "../protocol.ts";
-import { type Db, newId as newRowId } from "./db.ts";
+import { type Db, newId as newRowId, type ProjectRow } from "./db.ts";
 import { checkSessionOpts, copyIgnored, type Settings } from "./settings.ts";
 import { checkpoint, diffRefs, diffWorking, git, head, removeCheckpoints, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
 
@@ -243,9 +243,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if (!statSync(real).isDirectory()) throw new Error(`not a directory: ${real}`);
     const gitRoot = (await toplevel(real)) === real;
     const known = db.projectByPath(real); // after the await: a concurrent add may have won
-    if (known) return known;
-    const p: Project = { id: newRowId(), path: real, name: basename(real) || real, git: gitRoot, createdAt: Date.now() };
-    db.insertProject(p);
+    if (known) return settings.view(known);
+    const row: ProjectRow = { id: newRowId(), path: real, name: basename(real) || real, git: gitRoot, createdAt: Date.now() };
+    db.insertProject(row);
+    const p = settings.view(row);
     notify.project(p);
     return p;
   }
@@ -341,7 +342,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const opts = checkSessionOpts(p);
       settings.spawn(p.agent, w.projectId, opts); // fail now, naming a missing secret, rather than on first send
       const id = newId();
-      const permission = p.permission ?? settings.defaultPermission(p.agent) ?? "bypass";
+      const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? "bypass";
       insert(id, p.agent, permission, w.id, p.prompt?.slice(0, 60) || w.name, null, opts);
       if (p.prompt) await api.send({ session: id, text: p.prompt });
       return must(id);
@@ -361,7 +362,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       }));
       const w = liveWs(created.id);
       const id = newId();
-      const s = insert(id, p.agent, p.permission ?? settings.defaultPermission(p.agent) ?? "bypass", w.id, `${p.agent} ${p.agentSessionId.slice(0, 8)}`, p.agentSessionId);
+      const s = insert(id, p.agent, p.permission ?? settings.defaultPermission(p.agent, proj.id) ?? "bypass", w.id, `${p.agent} ${p.agentSessionId.slice(0, 8)}`, p.agentSessionId);
       await adapterFor(s);
       return must(id);
     },
@@ -437,7 +438,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     },
 
     projectAdd: (p: Params<"project.add">) => addProject(p.path),
-    projectList: () => db.projects(),
+    projectList: () => db.projects().map(settings.view),
     projectRemove(p: Params<"project.remove">) {
       return once(removingProjects, p.id, async () => {
         const proj = mustProject(p.id);

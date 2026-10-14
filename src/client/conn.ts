@@ -93,7 +93,9 @@ export function createClient(names: string[]): Client {
           emit({ type: "hosts" });
         } else if (m.method === "project") {
           const p = m.params as Project;
-          state.projects = [...state.projects.filter((x) => x.id !== p.id), p];
+          const i = state.projects.findIndex((x) => x.id === p.id);
+          if (i < 0) state.projects.push(p);
+          else state.projects[i] = p;
           emit({ type: "hosts" });
         } else if (m.method === "projectRemoved") {
           const { project } = m.params as { project: string };

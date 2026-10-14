@@ -107,7 +107,8 @@ export async function startServer(home: string, factory: (a: AgentKind) => Adapt
   };
 
   const db = openDb(home);
-  const settings = createSettings(db, home, (project, trust) => conns.forEach((s) => send(s, { method: "trust", params: { project, trust } })));
+  const broadcast = (method: string, params: unknown) => conns.forEach((s) => send(s, { method, params }));
+  const settings = createSettings(db, home, (project, trust) => broadcast("trust", { project, trust }), (p) => broadcast("project", p));
   const sessions = createSessions(db, home, factory, {
     event: (e) => conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: "event", params: e })),
     session: (x) => conns.forEach((s) => send(s, { method: "session", params: x })),
@@ -123,6 +124,7 @@ export async function startServer(home: string, factory: (a: AgentKind) => Adapt
     "project.add": sessions.projectAdd,
     "project.list": sessions.projectList,
     "project.remove": sessions.projectRemove,
+    "project.setTrust": settings.setTrust,
     "workspace.create": sessions.workspaceCreate,
     "workspace.list": sessions.workspaceList,
     "workspace.remove": sessions.workspaceRemove,

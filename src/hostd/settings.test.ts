@@ -498,3 +498,89 @@ test("copyIgnored caps at 1000 files and 100 MB, counting the rest as skipped", 
   truncateSync(join(src, "big.bin"), (100 << 20) + 1); // sparse
   expect(await copyIgnored(src, await temp(), ["big.bin"])).toEqual({ copied: [], skipped: 1 });
 });
+
+test("trust modes: trusted auto-accepts edits, unsafe ignores the file and defaults chats to ask; colors follow", async () => {
+  const src = await repo({ ".gitignore": ".env\n" });
+  writeFileSync(join(src, ".env"), "A=1\n");
+  mkdirSync(join(src, ".duckdock"));
+  const toml = join(src, ".duckdock/settings.toml");
+  const file = 'branch_prefix = "p/"\nprompt = "repo prompt"\nfiles = [".env"]\n[env]\nFOO = "repo"\n';
+  writeFileSync(toml, file);
+  const h = await hostd();
+  await h.call("settings.setHost", { patch: { env: { H: "host" }, agents: { claude: { defaultPermission: "bypass" } } } });
+  let project = await h.call<Project>("project.add", { path: src });
+  expect(project).toMatchObject({ trustMode: "ask", trustColor: "yellow" });
+  const colors = () => h.notes.filter((n) => n.method === "project" && n.params.id === project.id).map((n) => `${n.params.trustMode}:${n.params.trustColor}`);
+  const listed = async () => (await h.call<Project[]>("project.list")).find((p) => p.id === project.id)!;
+  const chat = async (ws: Workspace, permission?: string) => {
+    const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", prompt: "hi", ...(permission && { permission }) });
+    return { s, start: h.starts.at(-1)! };
+  };
+
+  // ask: approved -> green; file edited -> yellow, noticed lazily by settings.get.
+  await h.trust(project.id);
+  expect((await listed()).trustColor).toBe("green");
+  writeFileSync(toml, file.replace("repo", "edited"));
+  await h.call("settings.get", { project: project.id });
+  expect(colors()).toEqual(["ask:yellow", "ask:green", "ask:yellow"]); // add, trust, edit
+  expect((await listed()).trustColor).toBe("yellow");
+  await h.trust(project.id);
+  writeFileSync(toml, file);
+  await h.call("project.list"); // any re-read notices
+  expect(colors()).toEqual(["ask:yellow", "ask:green", "ask:yellow", "ask:green", "ask:yellow"]);
+
+  // trusted: the edited file applies without approval, and keeps applying after more edits.
+  project = await h.call<Project>("project.setTrust", { project: project.id, mode: "trusted" });
+  expect(project).toMatchObject({ trustMode: "trusted", trustColor: "green" });
+  expect(colors().at(-1)).toBe("trusted:green");
+  let ws = await h.call<Workspace & { files?: { copied: number } }>("workspace.create", { project: project.id, mode: "worktree", name: "t" });
+  expect(ws.branch).toBe("p/t");
+  expect(ws.files?.copied).toBe(1);
+  let c = await chat(ws);
+  expect(c.start).toMatchObject({ env: { H: "host", FOO: "repo" }, instructions: "repo prompt", permission: "bypass" });
+  writeFileSync(toml, file.replace("repo prompt", "new prompt"));
+  expect((await h.call<SettingsView>("settings.get", { project: project.id })).trust!.state).toBe("trusted");
+  expect((await chat(ws)).start.instructions).toBe("new prompt");
+  // An invalid file in trusted mode blocks rather than silently dropping to host settings.
+  writeFileSync(toml, file + 'NODE_OPTIONS = "x"\n');
+  expect((await h.call<SettingsView>("settings.get", { project: project.id })).error).toContain("NODE_OPTIONS");
+  await expect(h.call("workspace.create", { project: project.id, mode: "worktree", name: "x" })).rejects.toThrow("project settings: ");
+  await expect(h.call("session.create", { workspace: ws.id, agent: "claude" })).rejects.toThrow("NODE_OPTIONS");
+  expect((await listed()).trustColor).toBe("green");
+
+  // unsafe: nothing from the file, branchPrefix included, errors included; chats default to ask.
+  project = await h.call<Project>("project.setTrust", { project: project.id, mode: "unsafe" });
+  expect(project).toMatchObject({ trustMode: "unsafe", trustColor: "red" });
+  ws = await h.call("workspace.create", { project: project.id, mode: "worktree", name: "u" });
+  expect(ws.branch).toBe("duckdock/u");
+  expect(ws.files).toBeUndefined();
+  expect(existsSync(join(ws.dir, ".env"))).toBe(false);
+  c = await chat(ws);
+  expect(c.s.permission).toBe("ask");
+  expect(c.start).toMatchObject({ env: { H: "host" }, permission: "ask" });
+  expect(c.start.instructions).toBeUndefined();
+  expect((await chat(ws, "bypass")).s.permission).toBe("bypass");
+  expect(await h.call("env.resolve", { workspace: ws.id })).toEqual({ env: { H: "host" }, withheld: [] });
+  expect((await h.call<SettingsView>("settings.get", { project: project.id })).effective).toMatchObject({ branchPrefix: "duckdock/", env: { H: "host" } });
+
+  // back to ask: the hash approval is what it was (approved content was edited since).
+  writeFileSync(toml, file.replace("repo", "other"));
+  project = await h.call<Project>("project.setTrust", { project: project.id, mode: "ask" });
+  expect(project).toMatchObject({ trustMode: "ask", trustColor: "yellow" });
+  expect((await chat(ws)).s.permission).toBe("bypass");
+
+  // grey: no file, unless unsafe.
+  rmSync(join(src, ".duckdock"), { recursive: true });
+  await h.call("settings.get", { project: project.id });
+  expect(colors().at(-1)).toBe("ask:grey");
+  expect((await h.call<Project>("project.setTrust", { project: project.id, mode: "trusted" })).trustColor).toBe("grey");
+  expect((await h.call<Project>("project.setTrust", { project: project.id, mode: "unsafe" })).trustColor).toBe("red");
+  await expect(h.call("project.setTrust", { project: project.id, mode: "yolo" })).rejects.toThrow(/mode must be/);
+
+  while ((await h.call<Session[]>("session.list")).some((x) => x.status === "working")) await Bun.sleep(5);
+  await h.call("project.remove", { id: project.id, force: true });
+  const { Database } = await import("bun:sqlite");
+  const db = new Database(join(h.home, "state.db"), { readonly: true });
+  expect(db.query("SELECT scope FROM settings WHERE scope LIKE ?").all(`%:${project.id}`)).toEqual([]);
+  db.close();
+});

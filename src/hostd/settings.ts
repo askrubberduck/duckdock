@@ -2,8 +2,8 @@
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import type { AgentKind, EffectiveSettings, HostSettings, Params, ProjectSettings, Result, SettingsSource, SettingsView, Trust } from "../protocol.ts";
-import type { Db } from "./db.ts";
+import type { AgentKind, EffectiveSettings, HostSettings, Params, Project, ProjectSettings, Result, SettingsSource, SettingsView, Trust, TrustMode } from "../protocol.ts";
+import type { Db, ProjectRow } from "./db.ts";
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const SECRET_NAME = /^[A-Z_][A-Z0-9_]*$/;
@@ -275,7 +275,7 @@ export function secretStore(home: string) {
   };
 }
 
-export function createSettings(db: Db, home: string, onTrust: (project: string, trust: Trust) => void = () => {}) {
+export function createSettings(db: Db, home: string, onTrust: (project: string, trust: Trust) => void = () => {}, onProject: (p: Project) => void = () => {}) {
   const secrets = secretStore(home);
   const host = (): HostSettings => db.settings("host");
   const project = (id: string) => {
@@ -283,30 +283,46 @@ export function createSettings(db: Db, home: string, onTrust: (project: string, 
     if (!p) throw new Error(`no project ${id}`);
     return p;
   };
+  const modeOf = (projectId: string): TrustMode => db.settings(`mode:${projectId}`).mode ?? "ask";
   const trustOf = (projectId: string, file: ProjectFile): Trust => {
+    if (file.source && modeOf(projectId) === "trusted") return { state: "trusted", hash: file.hash ?? null, source: file.source };
     const approved: string | undefined = db.settings(`trust:${projectId}`).hash;
     const state = !file.hash ? "none" : !approved ? "untrusted" : approved === file.hash ? "trusted" : "changed";
     return { state, hash: file.hash ?? null, source: file.source };
   };
+  // Last trustColor each project was shown with; any re-read that changes it notifies every client.
+  const colors = new Map<string, Project["trustColor"]>();
+  const view = (p: ProjectRow, file = readProjectFile(p.path)): Project => {
+    const trustMode = modeOf(p.id);
+    const trustColor = trustMode === "unsafe" ? "red" : !file.source ? "grey" : trustOf(p.id, file).state === "trusted" ? "green" : "yellow";
+    const v = { ...p, trustMode, trustColor } as const;
+    if (colors.has(p.id) && colors.get(p.id) !== trustColor) onProject(v);
+    colors.set(p.id, trustColor);
+    return v;
+  };
   // The project file is repo content: until the user trusts this exact content (settings.trust) only
   // a valid branchPrefix applies, and nothing else in it, broken or not, affects the project.
   const layers = (projectId: string) => {
-    const file = readProjectFile(project(projectId).path);
+    const p = project(projectId);
+    const file = readProjectFile(p.path);
+    const mode = view(p, file).trustMode;
     const trust = trustOf(projectId, file);
     let gated: ProjectSettings | null = null;
     let warning: string | undefined;
-    if (trust.state === "trusted") gated = file.settings;
+    if (mode === "unsafe") {} // ignored entirely
+    else if (trust.state === "trusted") gated = file.settings;
     else if (file.parsed?.branchPrefix !== undefined) {
       const bp = file.parsed.branchPrefix;
       if (typeof bp === "string" && BRANCH_PREFIX.test(bp)) gated = { branchPrefix: bp };
       else warning = `branchPrefix ignored: must be ${BRANCH_PREFIX_RULE}`;
     }
-    return { host: host(), project: file.settings, local: db.settings(`local:${projectId}`) as ProjectSettings, file, trust, gated, warning };
+    return { host: host(), project: file.settings, local: db.settings(`local:${projectId}`) as ProjectSettings, file, trust, gated, warning, mode };
   };
-  // Backstop: a trusted file that no longer validates (say, a newly denied env name) is an error.
+  // Backstop: a trusted file that no longer validates (say, a newly denied env name, or any error
+  // in trusted mode) is an error.
   const strict = (projectId: string) => {
     const l = layers(projectId);
-    if (l.trust.state === "trusted" && l.file.error) throw new Error(`project settings: ${l.file.error}`);
+    if (l.mode !== "unsafe" && l.trust.state === "trusted" && l.file.error) throw new Error(`project settings: ${l.file.error}`);
     return l;
   };
 
@@ -349,13 +365,27 @@ export function createSettings(db: Db, home: string, onTrust: (project: string, 
       db.setSettings(`trust:${p.project}`, { hash: p.hash });
       const t = trustOf(p.project, l.file);
       onTrust(p.project, t);
+      view(project(p.project), l.file);
       return t;
     },
     untrust(p: Params<"settings.untrust">) {
       db.deleteSettings(`trust:${project(p.project).id}`);
-      const t = trustOf(p.project, readProjectFile(project(p.project).path));
+      const file = readProjectFile(project(p.project).path);
+      const t = trustOf(p.project, file);
       onTrust(p.project, t);
+      view(project(p.project), file);
       return t;
+    },
+    view: (p: ProjectRow) => view(p),
+    setTrust(p: Params<"project.setTrust">) {
+      const row = project(p.project);
+      if (p.mode !== "trusted" && p.mode !== "ask" && p.mode !== "unsafe") throw new Error(`mode must be "trusted", "ask" or "unsafe"`);
+      if (p.mode === "ask") db.deleteSettings(`mode:${row.id}`);
+      else db.setSettings(`mode:${row.id}`, { mode: p.mode });
+      colors.delete(row.id); // notified below either way
+      const v = view(row);
+      onProject(v);
+      return v;
     },
 
     // Gated by trust: what workspace setup and (later) scripts may use.
@@ -363,7 +393,7 @@ export function createSettings(db: Db, home: string, onTrust: (project: string, 
       const l = strict(projectId);
       return effective(l.host, l.gated, l.local);
     },
-    defaultPermission: (a: AgentKind) => host().agents?.[a]?.defaultPermission,
+    defaultPermission: (a: AgentKind, projectId: string) => (modeOf(projectId) === "unsafe" ? "ask" : host().agents?.[a]?.defaultPermission),
     // What an adapter start gets from the layers. Throws on a missing secret. secrets: the resolved
     // values by name, never sent anywhere; hostd redacts them from agent output.
     spawn(a: AgentKind, projectId: string, s: { env?: Record<string, string>; model?: string; effort?: string }) {
@@ -391,7 +421,7 @@ export function createSettings(db: Db, home: string, onTrust: (project: string, 
         if (new RegExp(SECRET_REF.source).test(v)) withheld.push(k);
         else out[k] = v;
       }
-      const fileEnv = l.trust.state !== "trusted" && isObj(l.file.parsed?.env) ? l.file.parsed.env : {};
+      const fileEnv = l.mode !== "unsafe" && l.trust.state !== "trusted" && isObj(l.file.parsed?.env) ? l.file.parsed.env : {};
       for (const k of Object.keys(fileEnv)) {
         if (!(k in out) && !withheld.includes(k)) withheld.push(k);
       }
