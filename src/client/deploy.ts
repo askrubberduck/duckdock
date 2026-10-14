@@ -38,11 +38,13 @@ export async function deploy(alias: string, log: (s: string) => void = console.l
   if (!target) throw new Error(`${alias}: unsupported platform "${uname}"`);
   const name = `duckdock-${target}`;
   const exeDir = dirname(process.execPath); // .app: sidecar in Contents/MacOS, host builds in Contents/Resources
-  const bin = [join(exeDir, name), join(exeDir, "../Resources", name), join(import.meta.dir, "../../dist", name)].find(existsSync);
+  // A compiled duckdock deploys itself to hosts of its own platform (the .app ships only its sidecar for darwin).
+  const self = Bun.main.includes("$bunfs") && target === `${process.platform}-${process.arch}` ? [process.execPath] : [];
+  const bin = [...self, ...[join(exeDir, name), join(exeDir, "../Resources", name), join(import.meta.dir, "../../dist", name)].flatMap((p) => [p, p + ".gz"])].find(existsSync);
   if (!bin) throw new Error(`no ${name} build found; run \`bun run dist\``);
   log(`${alias}: deploying ${bin}`);
   await run(
-    [...ssh(), alias, `mkdir -p ~/.duckdock/bin && cat > ${REMOTE_BIN}.tmp && chmod +x ${REMOTE_BIN}.tmp && mv ${REMOTE_BIN}.tmp ${REMOTE_BIN} && { p=$(cat ~/.duckdock/hostd.pid 2>/dev/null) && kill $p 2>/dev/null && for i in $(seq 20); do kill -0 $p 2>/dev/null || break; sleep 0.25; done; true; }`],
+    [...ssh(), alias, `mkdir -p ~/.duckdock/bin && ${bin.endsWith(".gz") ? "gunzip -c" : "cat"} > ${REMOTE_BIN}.tmp && chmod +x ${REMOTE_BIN}.tmp && mv ${REMOTE_BIN}.tmp ${REMOTE_BIN} && { p=$(cat ~/.duckdock/hostd.pid 2>/dev/null) && kill $p 2>/dev/null && for i in $(seq 20); do kill -0 $p 2>/dev/null || break; sleep 0.25; done; true; }`],
     Bun.file(bin),
   );
   const { version, tools } = await info(alias);

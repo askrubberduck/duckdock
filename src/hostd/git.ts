@@ -68,15 +68,15 @@ export async function checkpoint(dir: string, name: string): Promise<string | nu
 const empty = { patch: "", stat: [] as DiffStat[] };
 
 async function diffRange(dir: string, from: string, to: string) {
-  const args = ["diff", "--no-renames", "--no-ext-diff", from, to];
-  const [patch, numstat] = await Promise.all([git(dir, args), git(dir, [...args, "--numstat"])]);
-  const stat = numstat
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const [added, removed, ...path] = line.split("\t");
-      return { path: path.join("\t"), added: Number(added) || 0, removed: Number(removed) || 0 };
-    });
+  const args = ["diff", "-M", "--no-ext-diff", from, to];
+  const [patch, numstat] = await Promise.all([git(dir, args), git(dir, [...args, "--numstat", "-z"])]);
+  // -z: "added\tremoved\tpath\0", or for a rename "added\tremoved\t\0old\0new\0"; stat names the new path.
+  const f = numstat.split("\0");
+  const stat: DiffStat[] = [];
+  for (let i = 0; i < f.length - 1; i++) {
+    const [added, removed, path] = f[i]!.split("\t");
+    stat.push({ path: path || (i += 2, f[i]!), added: Number(added) || 0, removed: Number(removed) || 0 });
+  }
   return { patch, stat };
 }
 

@@ -19,8 +19,8 @@
     "icon": ["icons/icon.icns", "icons/icon.png"],
     "externalBin": ["binaries/duckdock"],
     "resources": {
-      "../../dist/duckdock-linux-x64": "duckdock-linux-x64",
-      "../../dist/duckdock-linux-arm64": "duckdock-linux-arm64"
+      "../../dist/duckdock-linux-x64.gz": "duckdock-linux-x64.gz",
+      "../../dist/duckdock-linux-arm64.gz": "duckdock-linux-arm64.gz"
     }
   }
 }
