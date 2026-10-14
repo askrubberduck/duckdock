@@ -11,12 +11,12 @@ use tauri_plugin_notification::NotificationExt;
 const STARTUP: Duration = Duration::from_secs(15);
 
 // Ok(serve's first stdout line: {"port","token"}) or why it did not start.
-struct Endpoint(Result<String, String>);
+struct Endpoint(Mutex<Result<String, String>>);
 struct Sidecar(Mutex<Option<Child>>);
 
 #[tauri::command]
 fn endpoint(state: tauri::State<Endpoint>) -> Result<String, String> {
-    state.0.clone()
+    state.0.lock().unwrap().clone()
 }
 
 // UI: invoke("notify", { title, body }) — approval_request / turn_end while unfocused.
@@ -68,14 +68,30 @@ fn main() {
         .setup(|app| {
             let (child, ep) = start();
             if let Err(e) = &ep { eprintln!("{e}"); }
-            app.manage(Endpoint(ep));
+            app.manage(Endpoint(Mutex::new(ep)));
             app.manage(Sidecar(Mutex::new(child)));
+            // serve died under us (crash, kill): start a new one and reload, so the UI fetches the new endpoint.
+            // On app exit the child is taken out first, so this never restarts during shutdown.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(1));
+                let dead = match handle.state::<Sidecar>().0.lock().unwrap().as_mut() {
+                    Some(c) => matches!(c.try_wait(), Ok(Some(_))),
+                    None => false,
+                };
+                if !dead { continue; }
+                eprintln!("duckdock serve exited; restarting");
+                let (child, ep) = start();
+                *handle.state::<Endpoint>().0.lock().unwrap() = ep;
+                *handle.state::<Sidecar>().0.lock().unwrap() = child;
+                if let Some(w) = handle.get_webview_window("main") { let _ = w.eval("location.reload()"); }
+            });
             Ok(())
         })
         .on_page_load(|webview, payload| {
             // a failed start shows its reason instead of a UI waiting forever
             if payload.event() != PageLoadEvent::Finished { return; }
-            if let Some(Err(e)) = webview.try_state::<Endpoint>().map(|s| s.0.clone()) {
+            if let Some(Err(e)) = webview.try_state::<Endpoint>().map(|s| s.0.lock().unwrap().clone()) {
                 let js = format!("document.body.innerHTML='<pre style=\"padding:2em;white-space:pre-wrap\"></pre>';document.body.firstChild.textContent={};", serde_json::to_string(&e).unwrap());
                 let _ = webview.eval(js);
             }

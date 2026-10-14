@@ -120,6 +120,7 @@ export async function main() {
   });
 
   const shutdown = async () => {
+    ui = null; // removing hosts below must not reach the UI as an empty host list
     closePtys();
     await Promise.all([...client.hosts()].map((h) => client.removeHost(h.name))); // kills ssh bridges; hostd/tmux stay
     server.stop(true);
