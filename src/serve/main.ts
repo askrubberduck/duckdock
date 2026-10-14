@@ -82,12 +82,12 @@ export async function main() {
       case "host.add":
         alias(m.alias);
         await deploy(m.alias, (text) => send({ type: "log", text }));
-        addAlias(m.alias);
+        if (!process.env.DUCKDOCK_MOCK) addAlias(m.alias); // mock hosts never reach the user's hosts file
         await client.addHost(m.alias);
         return {};
       case "host.rm":
         alias(m.alias);
-        removeAlias(m.alias);
+        if (!process.env.DUCKDOCK_MOCK) removeAlias(m.alias);
         await client.removeHost(m.alias);
         return {};
       case "pty.open": {

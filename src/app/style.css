@@ -168,8 +168,6 @@ button.danger { border-color: var(--err); color: var(--err); }
 .runbar { display: flex; gap: 4px; align-items: center; }
 .run-dot { color: var(--ok); }
 
-.modal.settings { width: min(920px, 94vw); height: 80vh; max-height: none; padding: 0; gap: 0; }
-.settings .bar { position: sticky; top: 0; background: var(--panel); }
 .settings-body { flex: 1; overflow: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
 .settings .card { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; background: var(--bg); }
 .settings .card header { display: flex; gap: 8px; align-items: center; }
@@ -177,7 +175,6 @@ button.danger { border-color: var(--err); color: var(--err); }
 .settings label.field, .settings div.field { display: grid; grid-template-columns: 150px 1fr; gap: 2px 8px; align-items: start; color: var(--dim); }
 .settings .field > span { padding-top: 4px; }
 .settings .field small { grid-column: 2; }
-.settings .field.picker { max-width: 420px; }
 .settings label { display: grid; }
 .settings label.check, .settings label.mode { display: flex; gap: 6px; align-items: baseline; color: var(--text); }
 .settings input[type=radio], .settings input[type=checkbox] { flex: none; margin: 0; }
@@ -192,8 +189,6 @@ button.danger { border-color: var(--err); color: var(--err); }
 .add-row { font-size: 11px; }
 .tools { border-collapse: collapse; font-size: 12px; }
 .tools td { padding: 1px 12px 1px 0; }
-.auth { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); padding-top: 6px; }
-.auth-row { display: flex; gap: 8px; align-items: center; }
 .pill { font-size: 11px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--line); color: var(--dim); }
 .auth-ok, .trust-trusted { color: var(--ok); border-color: var(--ok); }
 .auth-missing, .trust-changed { color: var(--err); border-color: var(--err); }
@@ -265,3 +260,44 @@ button.chip.on, button.chip[aria-expanded="true"] { border-color: var(--accent);
 .chat-tab { min-width: 48px; flex-shrink: 1; text-overflow: ellipsis; }
 @media (max-width: 960px) { .sub > span.dim { display: none; } } /* the port goes first */
 .proj-name.sel { background: var(--sel); }
+
+/* settings screen (settings.tsx): left navigation, a page of section cards, a footer for drafts */
+.settings-screen { position: fixed; inset: 0; z-index: 20; display: flex; background: var(--bg); }
+.toast { z-index: 30; }
+.settings-nav { width: 240px; flex-shrink: 0; border-right: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 10px 8px; display: flex; flex-direction: column; gap: 1px; }
+.settings-search { width: 100%; margin-bottom: 6px; }
+.settings-nav button { border: none; background: none; text-align: left; padding: 3px 8px; border-radius: 4px; display: flex; align-items: center; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+.settings-nav button:hover:not(:disabled) { background: var(--sel); }
+.settings-nav .nav-item.on { color: var(--accent); }
+.settings-nav .leaf { padding-left: 24px; color: var(--dim); }
+.settings-nav .leaf.on { color: var(--text); background: var(--sel); }
+.settings-nav .pad { padding: 4px 8px; }
+.nav-group { display: flex; align-items: center; margin: 10px 8px 2px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; }
+.settings-nav .nav-group button.x { width: auto; padding: 0 4px; font-size: 14px; }
+.settings-nav .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dim); margin-right: 8px; flex-shrink: 0; }
+.settings-nav .dot.on { background: var(--ok); }
+.settings-nav .trust { cursor: inherit; }
+.settings-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.settings-head { display: flex; align-items: center; padding: 12px 16px 0; }
+.settings-head h2 { flex: 1; margin: 0; font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-screen .settings-body > * { width: 100%; max-width: 880px; flex-shrink: 0; }
+.settings .card { scroll-margin-top: 8px; }
+.settings-foot { border-top: 1px solid var(--line); background: var(--panel); padding: 8px 16px; display: flex; flex-direction: column; gap: 6px; }
+.settings-foot:empty { display: none; }
+.settings-foot > * { max-width: 880px; }
+.dirty { display: flex; gap: 8px; align-items: center; max-width: 880px; }
+.dirty button { white-space: nowrap; }
+.mark { font-size: 11px; white-space: nowrap; }
+.mark.ok { color: var(--ok); }
+.kv-row.bad input, .settings .field input.bad { border-color: var(--err); }
+.settings .agent-card { border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.settings .agent-card header { display: flex; gap: 8px; align-items: center; }
+.settings .danger-zone { border-color: #f38ba866; }
+.danger-row { display: flex; gap: 8px; align-items: center; }
+.callout.ask { display: flex; gap: 8px; align-items: center; white-space: normal; }
+.settings .hash { word-break: break-all; }
+.secret-row .confirm input { width: 180px; }
+@media (max-width: 960px) {
+  .settings-nav { width: 200px; }
+  .settings label.field, .settings div.field { grid-template-columns: 110px 1fr; }
+}

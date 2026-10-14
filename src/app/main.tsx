@@ -497,7 +497,7 @@ function App({ client }: { client: Client }) {
       if (e.key === "Backspace" && (typing || (t === input.current && text))) return; // ⌘⌫ edits text there
       const k = keyOf(e);
       const c = mod && !e.altKey ? cmds.find((x) => x.key === k) : undefined;
-      if (c) {
+      if (c && !(c.id === "settings" && overlay?.k === "settings")) { // open settings take ⌘, (to close)
         e.preventDefault();
         e.stopPropagation();
         if (!overlay && !c.off) c.run();
@@ -508,7 +508,7 @@ function App({ client }: { client: Client }) {
         if (x) pickWs(x.h.name, x.w.id);
         return e.preventDefault();
       }
-      if (e.key === "Escape" && overlay && !(overlay.k === "host" && overlay.busy)) return setOverlay(null);
+      if (e.key === "Escape" && overlay && overlay.k !== "settings" && !(overlay.k === "host" && overlay.busy)) return setOverlay(null); // settings guards its draft
       if (overlay || inTerm) return;
       if (e.key === "Escape" && view !== "chat") return toChat();
       if (e.key === "Escape" && compose && cur) return setCompose(false);
