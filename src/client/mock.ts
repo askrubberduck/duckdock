@@ -251,6 +251,7 @@ export function createMockClient(): Client {
 
   const handlers: { [M in Method]: (host: string, p: Params<M>) => Result<M> } = {
     "host.info": () => ({ version: "mock", platform: process.platform, tools: { git: "2", tmux: "3", claude: "2", codex: "0.1", opencode: "1.19.0" } }),
+    "host.shutdown": () => ({}),
     "project.add": (host, p) => {
       const h = H(host);
       const path = expand(host, p.path);

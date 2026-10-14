@@ -334,6 +334,8 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       return { text: text(k), truncated: logs.get(k)?.truncated ?? false };
     },
 
+    running: () => procs.size,
+
     stopAll() {
       shutting = true;
       return Promise.all([...procs.values()].map(stop));

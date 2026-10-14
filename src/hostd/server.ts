@@ -1,10 +1,9 @@
 import type { Socket } from "bun";
 import { existsSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import pkg from "../../package.json";
 import { adapters } from "../adapters/index.ts";
 import { opencodeAuthOf } from "../adapters/opencode.ts";
-import { AGENTS, type AdapterFactory, type AgentAuth, type AgentKind, type HostInfo, type HostSettings, type HostStatus, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool } from "../protocol.ts";
+import { AGENTS, type AdapterFactory, type AgentAuth, type AgentKind, type HostInfo, type HostSettings, type HostStatus, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, VERSION } from "../protocol.ts";
 import { ensureHome, openDb } from "./db.ts";
 import { createScripts } from "./scripts.ts";
 import { createSessions, listDirs } from "./sessions.ts";
@@ -93,13 +92,14 @@ async function hostStatus(s: HostSettings): Promise<HostStatus> {
   return { tools, agents: { claude, codex, opencode } };
 }
 
-async function hostInfo(): Promise<HostInfo> {
+async function hostInfo(busy: HostInfo["busy"]): Promise<HostInfo> {
   const v = await Promise.all(TOOLS.map((t) => toolVersion(t)));
-  return { version: pkg.version, platform: `${process.platform}-${process.arch}`, tools: Object.fromEntries(TOOLS.map((t, i) => [t, v[i] ?? null])) as HostInfo["tools"] };
+  return { version: VERSION, platform: `${process.platform}-${process.arch}`, tools: Object.fromEntries(TOOLS.map((t, i) => [t, v[i] ?? null])) as HostInfo["tools"], pid: process.pid, busy };
 }
 
 // Starts hostd on <home>/hostd.sock. Returns null when another hostd already listens there.
-export async function startServer(home: string, factory: (a: AgentKind) => AdapterFactory = (a) => adapters[a]) {
+// onShutdown runs after host.shutdown stopped the server (hostd main exits the process).
+export async function startServer(home: string, factory: (a: AgentKind) => AdapterFactory = (a) => adapters[a], onShutdown = () => {}) {
   ensureHome(home);
   const path = join(home, "hostd.sock");
   if (existsSync(path)) {
@@ -142,8 +142,15 @@ export async function startServer(home: string, factory: (a: AgentKind) => Adapt
   const event = (e: SessionEvent) => conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: "event", params: e }));
   const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts);
 
+  const busy = () => ({ sessions: sessions.list().filter((s) => s.status === "working" || s.status === "needs-approval").length, scripts: scripts.running() });
   const handlers: { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> } = {
-    "host.info": hostInfo,
+    "host.info": () => hostInfo(busy()),
+    "host.shutdown": (p) => {
+      const b = busy();
+      if (!p.force && b.sessions + b.scripts) throw new Error(`hostd is busy: ${b.sessions} working sessions, ${b.scripts} running scripts`);
+      setTimeout(() => void server.stop().then(onShutdown)); // after the reply is written
+      return {};
+    },
     "project.add": sessions.projectAdd,
     "project.list": sessions.projectList,
     "fs.list": listDirs,
@@ -224,14 +231,19 @@ export async function startServer(home: string, factory: (a: AgentKind) => Adapt
     },
   });
 
-  return {
+  let stopped: Promise<void> | undefined;
+  const server = {
     path,
-    async stop() {
-      listener.stop(true);
-      conns.clear();
-      await Promise.all([sessions.stopAll(), scripts.stopAll()]);
-      db.close();
-      if (existsSync(path)) unlinkSync(path);
-    },
+    // Idempotent: host.shutdown and a signal may both stop it.
+    stop: () =>
+      (stopped ??= (async () => {
+        listener.stop(true);
+        // Now, not after stopAll: a successor hostd may bind the path while this one winds down.
+        if (existsSync(path)) unlinkSync(path);
+        conns.clear();
+        await Promise.all([sessions.stopAll(), scripts.stopAll()]);
+        db.close();
+      })()),
   };
+  return server;
 }

@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { duckdockHome } from "./db.ts";
 import { startServer } from "./server.ts";
@@ -13,20 +13,22 @@ export async function main(args: string[]) {
     }
   }
   const home = duckdockHome();
-  const server = await startServer(home);
+  const pidfile = join(home, "hostd.pid");
+  const exit = () => {
+    try {
+      if (readFileSync(pidfile, "utf8") === String(process.pid)) rmSync(pidfile); // not a successor's
+    } catch {}
+    process.exit(0);
+  };
+  const server = await startServer(home, undefined, exit);
   if (!server) {
     console.error("duckdock hostd: already running");
     process.exit(0);
   }
   // Lets deploy stop an old hostd with plain `kill` (no pkill on minimal hosts).
-  const pidfile = join(home, "hostd.pid");
   writeFileSync(pidfile, String(process.pid));
   console.error(`duckdock hostd listening on ${server.path}`);
   for (const sig of ["SIGINT", "SIGTERM"] as const) {
-    process.on(sig, async () => {
-      await server.stop();
-      rmSync(pidfile, { force: true });
-      process.exit(0);
-    });
+    process.on(sig, () => void server.stop().then(exit));
   }
 }

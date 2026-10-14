@@ -653,6 +653,14 @@ function App({ client }: { client: Client }) {
                 <span className="grow">{h.name}{h.connected ? "" : ` · ${t("common.disconnected")}`}</span>
                 {dots(() => hostMenu(h))}
               </div>
+              {h.outdated && h.connected && (
+                <div className={`banner${h.outdated === "client" ? " quiet" : ""}`}>
+                  {t(h.outdated === "hostd" ? "side.outdated" : "side.clientOlder")} — <button className="link" onClick={() =>
+                    setOverlay({ k: "confirm", text: t(h.outdated === "hostd" ? "confirm.restartHostd" : "confirm.restartNewerHostd", { name: h.name }), act: () => client.call(h.name, "host.shutdown", { force: true }) })}>
+                    {t(h.outdated === "hostd" ? "side.restartHostd" : "side.restartAnyway")}
+                  </button>
+                </div>
+              )}
               {h.projects.map((p) => {
                 const wss = h.workspaces.filter((w) => w.projectId === p.id);
                 return (

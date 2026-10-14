@@ -45,7 +45,7 @@ export function SessionList({ keys, highlight }: { keys?: Key[]; highlight: stri
         if (shown && !projects.length) return null;
         return (
           <box key={h.name} flexDirection="column">
-            <text fg={on ? C.accent : C.dim}>{h.name}{on ? "" : ` (${t("common.disconnected")})`}</text>
+            <text fg={on ? C.accent : C.dim}>{h.name}{on ? "" : ` (${t("common.disconnected")})`}{h.outdated === "hostd" && <span fg={C.warn}> · {t("side.outdated")}</span>}{h.outdated === "client" && <span fg={C.dim}> · {t("side.clientOlder")}</span>}</text>
             {projects.map(({ p, wss }) => (
               <box key={p.id} flexDirection="column">
                 <text fg={on ? C.text : C.dim} wrapMode="none"> <span fg={on ? TRUST[p.trustColor] : C.dim}>●</span> {p.name}{p.git ? "" : <span fg={C.dim}> · {t("common.folder")}</span>}</text>

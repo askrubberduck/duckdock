@@ -1,8 +1,10 @@
 // Real Client: one NDJSON connection per host (local socket, or ssh running `hostd --bridge`).
 // Owns reconnects: tracks subscribed sessions + last seq and replays events(since) after a drop.
-import pkg from "../../package.json";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { connectHostd } from "../hostd/bridge.ts";
-import type { Method, Params, Project, Result, RpcMessage, Session, SessionEvent, Workspace } from "../protocol.ts";
+import { duckdockHome } from "../hostd/db.ts";
+import { type HostInfo, type Method, type Params, type Project, type Result, type RpcMessage, type Session, type SessionEvent, type Workspace, VERSION } from "../protocol.ts";
 import { deploy, REMOTE_BIN, ssh } from "./deploy.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
@@ -39,6 +41,27 @@ const quote = (a: string) => `'${a.replaceAll("'", `'\\''`)}'`;
 // argv that runs `argv` on host with a terminal attached (TUI interactive(), serve PTYs).
 export const terminalArgv = (host: string, argv: string[]) => (host === "local" ? argv : [...ssh(), "-t", host, argv.map(quote).join(" ")]);
 
+const isDev = (v: string) => v.split("+")[1]?.startsWith("dev") ?? false;
+const built = (v: string) => Number(/\+(\d+)\./.exec(v)?.[1] ?? 0); // 0: from source, or predates build times
+// What a client at `self` does about a hostd at `version` (unless it's busy): nothing, replace it,
+// leave it flagged outdated, or leave it alone as newer than the client. Only older builds are
+// replaced, so two installed clients (app, CLI) never take turns replacing one hostd. A client run
+// from source replaces only hostds run from source, never an installed app's (it flags it "outdated");
+// the installed app does replace a hostd run from source (build time 0).
+export function verdict(version: string, self = VERSION): "ok" | "restart" | "outdated" | "newer" {
+  if (version === self) return "ok";
+  if (isDev(self)) return isDev(version) ? "restart" : "outdated";
+  return built(version) < built(self) ? "restart" : "newer";
+}
+
+const alive = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
 export function createClient(names: string[]): Client {
   const listeners = new Set<(u: ClientUpdate) => void>();
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u));
@@ -49,7 +72,9 @@ export function createClient(names: string[]): Client {
     let t: Transport | null = null;
     let id = 0;
     let delay = 1000;
-    let deployed = false;
+    let info: HostInfo | null = null;
+    let replaced = false; // replaced since the last connect at VERSION: don't again (stale dist on a remote)
+    let stopping: Promise<void> | null = null; // the replaced local hostd, until its process is gone
     const pending = new Map<number, { res: (r: any) => void; rej: (e: Error) => void }>();
     const subs = new Map<string, number>(); // session -> last seq delivered
 
@@ -132,33 +157,67 @@ export function createClient(names: string[]): Client {
       delay = Math.min(Math.max(delay * 2, 1000), 30000);
     };
 
+    // Older hostds report no busy: count from their lists.
+    const isBusy = async () => {
+      const b = info?.busy;
+      if (b) return b.sessions + b.scripts > 0;
+      if (state.sessions.some((s) => s.status === "working" || s.status === "needs-approval")) return true;
+      const runs: Result<"script.list">[] = await Promise.all(state.workspaces.map((w) => rpc("script.list", { workspace: w.id })));
+      return runs.some((r) => r.run.some((x) => x.running));
+    };
+
+    // Stops hostd (remote: deploys this build first) and lets the reconnect start the new one.
+    // hostds with host.shutdown recheck busy themselves; older ones are stopped by pid (pidfile).
+    const replace = async (force: boolean) => {
+      const legacy = !info?.pid;
+      if (legacy && !force && (await isBusy())) throw new Error("hostd is busy");
+      if (name !== "local") {
+        await deploy(name, () => {}, legacy);
+        if (!legacy) await rpc("host.shutdown", { force });
+      } else {
+        const pid = info?.pid ?? Number(readFileSync(join(duckdockHome(), "hostd.pid"), "utf8"));
+        if (!legacy) await rpc("host.shutdown", { force });
+        else {
+          const cmd = Bun.spawnSync(["ps", "-p", String(pid), "-o", "command="]).stdout.toString().trim();
+          if (!/duckdock.*\shostd$/.test(cmd)) throw new Error(`hostd.pid ${pid} is not a duckdock hostd (${cmd || "no such process"}); restart hostd by hand`);
+          process.kill(pid, "SIGTERM"); // what host.shutdown does
+        }
+        // Older hostds unlink the socket only on exit, which would take down a successor's.
+        stopping = (async () => {
+          for (let i = 0; i < 100 && alive(pid); i++) await Bun.sleep(100);
+          stopping = null;
+        })();
+      }
+      replaced = true;
+      delay = 0;
+      t?.close(); // -> onClose -> reconnect
+    };
+    let reconnected: (() => void) | null = null;
+
     async function connect() {
       let closed = false;
       try {
+        await stopping;
         t = await open(name, onData, () => {
           closed = true;
           onClose();
         });
         if (removed) return t.close();
-        const info = await rpc("host.info", {});
-        if (info.version !== pkg.version && name !== "local") {
-          // ponytail: a stale local hostd is not replaced; restart it by hand after upgrading.
-          if (deployed) throw new Error(`${name}: still version ${info.version} after deploy`);
-          deployed = true;
-          await deploy(name, () => {}); // kills the old hostd
-          delay = 0;
-          if (!closed) t?.close(); // -> onClose -> reconnect
-          return;
-        }
+        info = await rpc("host.info", {});
         [state.projects, state.workspaces, state.sessions] = await Promise.all([
           rpc("project.list", {}), rpc("workspace.list", {}), rpc("session.list", {}),
         ]);
+        const v = verdict(info!.version);
+        // A failed replace (busy meanwhile, deploy error) leaves it flagged; tried again on the next connect.
+        if (v === "restart" && !replaced && !(await isBusy()) && (await replace(false).then(() => true, () => false))) return;
+        state.outdated = v === "ok" ? undefined : v === "newer" ? "client" : "hostd";
+        if (v === "ok") replaced = false;
         for (const s of subs.keys()) if (!state.sessions.some((x) => x.id === s)) subs.delete(s);
         await Promise.all([...subs].map(([session, since]) => rpc("session.events", { session, since }).then((evs) => evs.forEach(deliver))));
         state.connected = true;
         delay = 1000;
-        deployed = false;
         emit({ type: "hosts" });
+        reconnected?.();
       } catch {
         if (closed) return; // onClose already scheduled the retry
         if (t) return t.close(); // -> onClose
@@ -171,6 +230,19 @@ export function createClient(names: string[]): Client {
       state,
       async call(method: string, params: any) {
         if (!state.connected) throw new Error(`${name} is disconnected`);
+        // Also replaces hostds that predate host.shutdown (and remote binaries). Resolves once
+        // reconnected to the new hostd.
+        if (method === "host.shutdown") {
+          const old = info!.version;
+          await replace(!!params.force); // the reconnect starts on a timer: after the next line
+          let timer: Timer | undefined;
+          await new Promise<void>((res, rej) => {
+            reconnected = res;
+            timer = setTimeout(() => rej(new Error(`${name}: hostd did not come back`)), 30000);
+          }).finally(() => ((reconnected = null), clearTimeout(timer)));
+          if (info!.version === old) throw new Error(name === "local" ? `hostd is still ${old}` : `deploy didn't change the version (${old}); is dist outdated?`);
+          return {};
+        }
         if (method !== "session.events") return rpc(method, params);
         const known = subs.has(params.session);
         subs.set(params.session, Math.max(subs.get(params.session) ?? 0, params.since));

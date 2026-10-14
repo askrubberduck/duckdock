@@ -5,11 +5,11 @@
   "scripts": {
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "build": "bun build --compile src/main.ts --outfile dist/duckdock",
+    "build": "bun build --compile --define DUCKDOCK_BUILD=\\\"$(sh scripts/build-id.sh)\\\" src/main.ts --outfile dist/duckdock",
     "app:dev": "bun src/app/dev.ts",
     "app:build": "bun build ./src/app/index.html --outdir dist/app --minify --splitting",
-    "dist": "for t in darwin-arm64 linux-x64 linux-arm64; do bun build --compile --target=bun-$t src/main.ts --outfile dist/duckdock-$t || exit 1; done",
-    "desktop:sidecar": "bun build --compile src/main.ts --outfile desktop/src-tauri/binaries/duckdock-aarch64-apple-darwin",
+    "dist": "b=$(sh scripts/build-id.sh); for t in darwin-arm64 linux-x64 linux-arm64; do bun build --compile --target=bun-$t --define DUCKDOCK_BUILD=\\\"$b\\\" src/main.ts --outfile dist/duckdock-$t || exit 1; done",
+    "desktop:sidecar": "bun build --compile --define DUCKDOCK_BUILD=\\\"$(sh scripts/build-id.sh)\\\" src/main.ts --outfile desktop/src-tauri/binaries/duckdock-aarch64-apple-darwin",
     "desktop:dev": "bun run desktop:sidecar && bun run app:build && cd desktop && bunx @tauri-apps/cli@2.12.2 dev",
     "desktop:build": "bun run dist && gzip -kf9 dist/duckdock-linux-x64 dist/duckdock-linux-arm64 && mkdir -p desktop/src-tauri/binaries && cp dist/duckdock-darwin-arm64 desktop/src-tauri/binaries/duckdock-aarch64-apple-darwin && bun run app:build && cd desktop && bunx @tauri-apps/cli@2.12.2 build"
   },
