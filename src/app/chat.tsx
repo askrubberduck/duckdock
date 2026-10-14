@@ -232,6 +232,7 @@ function TurnFooter({ turn, live, changes }: { turn: Turn; live: boolean; change
   return (
     <div className="foot" title={t("chat.turnTip", { n: end.turn, start: fullTime(turn.start), end: fullTime(end.ts) })}>
       {fmtDuration(duration(turn))} · {fmtTime(end.ts)}
+      {end.model && ` · ${end.model}`}
       {prefs().showCost && end.costUsd !== undefined && ` · ${usd(end.costUsd)}`}
       {stat.length > 0 && <> · <button className="link" title={stat.map((d) => d.path).join("\n")} onClick={changes}>{tn("count.files", stat.length)} <span className="add">+{stat.reduce((n, d) => n + d.added, 0)}</span> <span className="del">−{stat.reduce((n, d) => n + d.removed, 0)}</span></button></>}
       {final?.k === "text" && <CopyBtn text={final.e.text} />}

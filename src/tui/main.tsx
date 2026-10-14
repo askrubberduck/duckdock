@@ -331,8 +331,10 @@ function App({ client }: { client: Client }) {
 
   const fz = mode.k === "fuzzy" ? matches() : null;
   const ws = cur?.session.workspace;
+  // the chat's own choice, else what its last turn reported
+  const model = cur && (cur.session.model ?? state.events.get(cur.key)?.flatMap((e) => (e.type === "turn_end" && e.model ? [e.model] : [])).at(-1));
   const port = curWs?.w.port === undefined ? "" : ` · ${t("tui.port", { port: curWs.w.port })}`;
-  const header = cur ? `${cur.session.id} · ${cur.host.name} · ${cur.session.agent} · ${ws?.branch ?? ws?.dir}${port}`
+  const header = cur ? `${cur.session.id} · ${cur.host.name} · ${cur.session.agent}${model ? ` · ${model}` : ""} · ${ws?.branch ?? ws?.dir}${port}`
     : picked ? `${picked.w.name} · ${picked.host} · ${picked.w.branch ?? picked.w.dir}${port} · ${t("tui.noChats")}` : t("tui.noSession");
   const scriptsWs = mode.k === "scripts" ? findWs(mode.host, mode.ws) : undefined;
   const trustProject = mode.k === "trust" ? findProject(mode.host, mode.project) : undefined;

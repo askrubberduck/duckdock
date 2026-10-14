@@ -51,17 +51,29 @@
 .tab.on > button:first-child { background-color: transparent; color: var(--fg); }
 .chat-tab { display: flex; gap: var(--sp-1); align-items: center; max-width: 220px; overflow: hidden; white-space: nowrap; }
 .sub { display: flex; gap: var(--sp-1-5); align-items: center; padding: var(--sp-1) var(--sp-3); font-size: var(--text-xs); line-height: var(--lh-xs); border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; }
-.sub .where { overflow: hidden; text-overflow: ellipsis; min-width: 12ch; flex-shrink: 1; }
+.sub .where { overflow: hidden; text-overflow: ellipsis; min-width: 4ch; flex: 0 1000 auto; }
 .sub button { min-height: var(--h-sm); padding: 0 var(--sp-2); font-size: var(--text-xs); font-weight: 400; }
 .sub .path-btn { border-color: transparent; background-color: transparent; font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1000 auto; display: block; line-height: var(--h-sm); }
 .sub .path-btn:hover { color: var(--fg); }
+.sub .model-chips { flex-shrink: 0; flex-wrap: nowrap; }
+.sub .chip-val { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
+.sub .editor-btn > .icon { display: none; }
 .runbar { display: flex; gap: var(--sp-1); align-items: center; }
 .run-dot { color: var(--ok); }
 /* narrow windows: buttons keep one line; chat tabs and the path give way first */
 .bar button, .sub button, .side-head button { white-space: nowrap; }
 .tabs > button:not(.chat-tab), .tab, .acts, .sub .split, .sub > span.dim { flex-shrink: 0; }
 .chat-tab { min-width: 48px; flex-shrink: 1; text-overflow: ellipsis; }
-@media (max-width: 960px) { .sub > span.dim { display: none; } } /* the port goes first */
+/* sized by the row, not the window (the side panels take its width): the port and chip prefixes go first,
+   then the editor label and long model names, then the effort chip; titles keep the meaning */
+.sub { container-type: inline-size; }
+@container (max-width: 620px) { .sub > span.dim, .sub .model-chips .dim { display: none; } }
+@container (max-width: 480px) {
+  .sub .editor-btn > span { display: none; }
+  .sub .editor-btn > .icon { display: block; }
+  .sub .chip-val { max-width: 10ch; }
+}
+@container (max-width: 400px) { .sub .model-chips > .chip + .chip { display: none; } }
 
 /* chat (chat.tsx): a centered column; hierarchy from type and color, not borders */
 .chat-wrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
@@ -161,6 +173,8 @@ details.tool { display: block; }
 .modal.palette { width: min(640px, 92vw); padding: var(--sp-2); }
 .modal.picker { width: min(600px, 92vw); }
 .modal.picker .pick-list { height: 40vh; }
+.pick-list .star { border: 0; background: none; padding: 0; min-height: 0; color: var(--fg-faint); }
+.pick-list .star.on { color: var(--warn); }
 .keymap dl { display: grid; grid-template-columns: 110px 1fr; gap: var(--sp-1) var(--sp-3); margin: var(--sp-1) 0; align-items: center; }
 .keymap dt { text-align: right; }
 .keymap dd { margin: 0; }

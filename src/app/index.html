@@ -4,6 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>duckdock</title>
+  <!-- settings.tsx apply() sets the theme again; this copy runs before the CSS so the first paint has it -->
+  <script>try { var t = JSON.parse(localStorage.getItem("duckdock.prefs") || "{}").theme; if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}</script>
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>

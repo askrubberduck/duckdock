@@ -11,6 +11,7 @@ import { nativeCmd } from "../client/native.ts";
 import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type Result, type ScriptState, type Session, type SessionEvent, type SessionStatus, type TrustMode, type WorkspaceMode } from "../protocol.ts";
 import { t, tn } from "../i18n/index.ts";
 import { Chat } from "./chat.tsx";
+import { ModelChips } from "./models.tsx";
 import { links } from "./markdown.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
 import { Panel, type PanelTab } from "./panel.tsx";
@@ -114,9 +115,8 @@ function FormModal({ title, label, submit, close, children }: {
   );
 }
 
-// The permission a chat gets when session.create omits it: "ask" in an unsafe project, else the host's
-// agent setting, else bypass. null until the host settings load.
-function useDefaultPerm(call: Client["call"], host: string | undefined, agent: AgentKind, unsafe: boolean, reload: unknown): PermissionMode | null {
+// The host's settings, fetched again when reload changes. null until they load.
+function useHostSettings(call: Client["call"], host: string | undefined, reload: unknown): HostSettings | null {
   const [hs, setHs] = useState<{ host: string; s: HostSettings } | null>(null);
   useEffect(() => {
     if (!host) return;
@@ -124,9 +124,12 @@ function useDefaultPerm(call: Client["call"], host: string | undefined, agent: A
     call(host, "settings.get", {}).then((v) => live && setHs({ host, s: v.host }), () => {});
     return () => void (live = false);
   }, [host, reload]);
-  if (unsafe) return "ask";
-  return hs && hs.host === host ? hs.s.agents?.[agent]?.defaultPermission ?? "bypass" : null;
+  return hs && hs.host === host ? hs.s : null;
 }
+// The permission a chat gets when session.create omits it: "ask" in an unsafe project, else the host's
+// agent setting, else bypass. null until the host settings load.
+const defaultPerm = (hs: HostSettings | null, agent: AgentKind, unsafe: boolean): PermissionMode | null =>
+  unsafe ? "ask" : hs ? hs.agents?.[agent]?.defaultPermission ?? "bypass" : null;
 // "" = omit permission; the chip names what that resolves to without sending it.
 function PermChip({ value, set, def, prefix }: { value: "" | PermissionMode; set: (v: "" | PermissionMode) => void; def: PermissionMode | null; prefix?: string }) {
   return (
@@ -140,7 +143,7 @@ function ImportModal({ call, hosts, host: init, close, done }: { call: Client["c
   const [host, setHost] = useState(init);
   const [agent, setAgent] = useState<AgentKind>("claude");
   const [perm, setPerm] = useState<"" | PermissionMode>("");
-  const def = useDefaultPerm(call, host, agent, false, null);
+  const def = defaultPerm(useHostSettings(call, host, null), agent, false);
   return (
     <FormModal title={t("modal.import")} label={t("modal.importBtn")} close={close} submit={async (v) => {
       done(host, await call(host, "session.import", { agent, ...(perm && { permission: perm }), agentSessionId: v.id! }));
@@ -254,6 +257,8 @@ function App({ client }: { client: Client }) {
   const [compose, setCompose] = useState(false);
   const [agent, setAgent] = useState<AgentKind>("claude");
   const [perm, setPerm] = useState<"" | PermissionMode>("");
+  const [mdl, setMdl] = useState<{ model: string; effort: string }>({ model: "", effort: "" });
+  const [noted, setNoted] = useState<Key | null>(null); // a chat whose model changed: "from the next turn" until then
   const [, bump] = useState(0);
   const nextTab = useRef(1);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -272,13 +277,15 @@ function App({ client }: { client: Client }) {
   const toChat = () => setView("chat");
   const wsRef = useRef(wsKey);
   wsRef.current = wsKey;
-  const defPerm = useDefaultPerm(call, composing ? wsRow?.host.name : undefined, agent, project?.trustMode === "unsafe", overlay?.k);
+  const hostSettings = useHostSettings(call, wsRow?.host.name, overlay?.k);
+  const defPerm = defaultPerm(hostSettings, agent, project?.trustMode === "unsafe");
 
   // Composer choices are per visit: a bypass picked here must not carry into an unsafe project.
   function resetComposer() {
     setCompose(false);
     setAgent("claude");
     setPerm("");
+    setMdl({ model: "", effort: "" });
   }
   function pickWs(host: string, wsId: string) {
     const k = key(host, wsId);
@@ -309,8 +316,10 @@ function App({ client }: { client: Client }) {
   useEffect(() => {
     const off = client.on((u) => {
       if (u.type === "scriptExit" && key(u.host, u.workspace) === wsRef.current) return setTick((n) => n + 1);
-      if (u.type !== "event" || (u.event.type !== "approval_request" && u.event.type !== "turn_end" && u.event.type !== "error")) return;
+      if (u.type !== "event") return;
       const k = key(u.host, u.event.session);
+      if (u.event.type === "turn_start") return setNoted((x) => (x === k ? null : x)); // the turn that runs the new model
+      if (u.event.type !== "approval_request" && u.event.type !== "turn_end" && u.event.type !== "error") return;
       const row = rows().find((r) => r.key === k);
       if (u.event.type === "turn_end" && row && key(u.host, row.session.workspace.id) === wsRef.current) setTick((n) => n + 1);
       if (row && (k !== state.selected || !document.hasFocus())) onAttention(row, u.event.type);
@@ -388,7 +397,7 @@ function App({ client }: { client: Client }) {
     if (!wsRow || !text.trim()) return;
     if (composing) {
       const host = wsRow.host.name;
-      run(call(host, "session.create", { workspace: wsRow.ws.id, agent, ...(perm && { permission: perm }), prompt: text }).then((s) => pickChat(host, s)));
+      run(call(host, "session.create", { workspace: wsRow.ws.id, agent, ...(perm && { permission: perm }), ...(mdl.model && { model: mdl.model }), ...(mdl.effort && { effort: mdl.effort }), prompt: text }).then((s) => pickChat(host, s)));
     } else if (cur) run(call(cur.host.name, "session.send", { session: cur.session.id, text }));
     setText("");
   }
@@ -747,6 +756,17 @@ function App({ client }: { client: Client }) {
               <b>{wsRow.host.name}</b> · {project?.name ?? "?"} / {wsRow.ws.name}
               <span className="dim"> · {wsRow.ws.branch ?? t("common.folder")}{cur && !composing ? ` · ${cur.session.agent} · ${cur.session.permission}` : ""}</span>
             </span>
+            {cur && !composing && (
+              <span className="chips model-chips">
+                <ModelChips call={call} host={cur.host.name} agent={cur.session.agent} project={wsRow.ws.projectId} hs={hostSettings}
+                  model={cur.session.model ?? ""} effort={cur.session.effort ?? ""}
+                  set={(p) => run(call(cur.host.name, "session.configure", {
+                    session: cur.session.id,
+                    ...("model" in p && { model: p.model || null }),
+                    ...("effort" in p && { effort: p.effort || null }),
+                  }).then(() => setNoted(cur.key)))} note={noted === cur.key ? t("models.nextTurn") : undefined} />
+              </span>
+            )}
             <button className="path-btn dim" title={t("bar.copyPathTip", { path: wsRow.ws.dir })} onClick={() => copy(wsRow.ws.dir)}>{tilde(wsRow.host.name, wsRow.ws.dir)}</button>
             {wsRow.ws.port !== undefined && <span className="dim" title={t("bar.portTip", { port: wsRow.ws.port })}>:{wsRow.ws.port}</span>}
             <span className="grow" />
@@ -763,7 +783,9 @@ function App({ client }: { client: Client }) {
               </span>
             )}
             <span className="split">
-              <button title={`${t("bar.openEditorTip")} (${kbd("e")})`} onClick={() => openEditor(wsRow.host.name, wsRow.ws.dir)}>{t("bar.openIn", { editor: EDITORS[prefs().editor]() })}</button>
+              <button className="editor-btn" title={`${t("bar.openEditorTip")} (${kbd("e")})`} aria-label={t("bar.openIn", { editor: EDITORS[prefs().editor]() })} onClick={() => openEditor(wsRow.host.name, wsRow.ws.dir)}>
+                <Icon name="file" size={12} /><span>{t("bar.openIn", { editor: EDITORS[prefs().editor]() })}</span>
+              </button>
               <MenuButton title={t("bar.editorTip")} items={() => editorItems(wsRow.host.name, wsRow.ws.dir)}>▾</MenuButton>
             </span>
           </div>
@@ -778,10 +800,12 @@ function App({ client }: { client: Client }) {
                     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) (e.preventDefault(), send());
                   }} />
                 <div className="box-row chips">
-                  <Chip title={t("common.agent")} value={agent} onChange={setAgent} options={AGENT_CHOICES} />
+                  <Chip title={t("common.agent")} value={agent} onChange={(a) => (setAgent(a), setMdl({ model: "", effort: "" }))} options={AGENT_CHOICES} />
+                  <ModelChips call={call} host={wsRow!.host.name} agent={agent} project={wsRow!.ws.projectId} hs={hostSettings} {...mdl} set={(p) => setMdl({ ...mdl, ...p })} />
                   <PermChip value={perm} set={setPerm} def={defPerm} prefix={t("common.permission")} />
                   <span className="dim small hint">{t(cur ? "chat.composeHintBack" : "chat.composeHint")}</span>
                   <span className="grow" />
+                  <button className="x" title={t("bar.hint")} aria-label={t("cmd.keys")} onClick={() => setOverlay({ k: "keys" })}>?</button>
                   <button className="primary sm" disabled={!text.trim()} onClick={send}>{t("chat.send")}<Icon name="arrowUp" size={12} /></button>
                 </div>
               </div>

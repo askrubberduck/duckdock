@@ -4,13 +4,15 @@
 // small saved/failed mark; composite edits (env tables, scripts, local overrides) collect in a draft
 // with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from the loaded copy to the edited
 // one; hostd validates and its error shows inline. App prefs live in this browser only.
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { changed, key, notify, state } from "../client/store.ts";
+import { changed, getVersion, key, notify, state, subscribe } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type HostSettings, type Project, type ProjectSettings, type TrustMode } from "../protocol.ts";
-import { Seg } from "./ui/menu.tsx";
+import { load, ModelPicker, peek } from "./models.tsx";
+import { Icon } from "./ui/icons.tsx";
+import { Chip, Seg } from "./ui/menu.tsx";
 import { Confirm, IconButton } from "./ui/ui.tsx";
 
 export interface Prefs {
@@ -26,7 +28,7 @@ export interface Prefs {
   recent: string[]; // "host/workspaceId", last picked first (palette)
   recentDirs: Record<string, string[]>; // host -> parents of the last added project paths (folder picker)
 }
-const PREFS_KEY = "duckdock.prefs";
+const PREFS_KEY = "duckdock.prefs"; // index.html reads its theme before the first paint
 const DEFAULTS: Prefs = {
   fontSize: 12, fontFamily: "Menlo, Monaco, monospace", scrollback: 5000, editor: "code", editorTemplate: "subl {file}",
   notify: { approval: true, turn: true, error: true }, lang: "auto", theme: "system", showCost: false, recent: [], recentDirs: {},
@@ -230,12 +232,33 @@ function Dirty({ on, save, discard, s }: { on: boolean; save: () => void; discar
   </>, c.foot);
 }
 
-function AgentCard({ a, cur, auth, host, connected, installed, login, setHost, env, setEnv, err }: {
+function AgentCard({ a, cur, auth, host, connected, installed, login, setHost, env, setEnv, err, call }: {
   a: AgentKind; cur: AgentSettings; auth?: AgentAuth; host: string; connected: boolean; installed: boolean;
-  login: () => void; setHost: (patch: unknown) => Promise<unknown>; env: Rows; setEnv: (r: Rows) => void; err: string;
+  login: () => void; setHost: (patch: unknown) => Promise<unknown>; env: Rows; setEnv: (r: Rows) => void; err: string; call: Client["call"];
 }) {
   const s = useSave();
   const set = (k: keyof AgentSettings) => (v: string) => s.go(() => setHost({ agents: { [a]: { [k]: v || null } } }));
+  useSyncExternalStore(subscribe, getVersion);
+  const [picking, setPicking] = useState(false);
+  const list = peek(host, a);
+  const listed = !!list && !list.error;
+  const favs = cur.favorites ?? [];
+  const def = list?.models.find((m) => m.isDefault);
+  const chosen = list?.models.find((m) => m.id === (cur.model ?? def?.id));
+  const name = (id: string) => list?.models.find((m) => m.id === id)?.name ?? id;
+  const loginCmd = LOGIN[a](host !== "local").join(" ");
+  // Quick toggles build on each other: while saves run, the ref holds the favorites they will leave.
+  const latest = useRef(favs);
+  if (!s.busy) latest.current = favs;
+  const star = (id: string) => {
+    const f = latest.current;
+    const next = (latest.current = f.includes(id) ? f.filter((x) => x !== id) : [...f, id]);
+    s.go(() => setHost({ agents: { [a]: { favorites: next } } }));
+  };
+  const pickModel = (id: string) => {
+    const m = list?.models.find((x) => x.id === id);
+    s.go(() => setHost({ agents: { [a]: { model: id, ...(cur.effort && m && !m.efforts.includes(cur.effort) && { effort: null }) } } }));
+  };
   return (
     <div className="agent-card">
       <header>
@@ -247,10 +270,37 @@ function AgentCard({ a, cur, auth, host, connected, installed, login, setHost, e
       </header>
       {auth?.warning && <div className="banner warn">{auth.warning}</div>}
       <AutoField label={t("settings.agents.binary")} value={cur.binary ?? ""} save={set("binary")} placeholder={t("settings.agents.binaryPlaceholder")} className="mono" name={`${a}-binary`} />
-      <AutoField label={t("settings.agents.model")} value={cur.model ?? ""} save={set("model")} placeholder={t("settings.agents.agentDefault")} name={`${a}-model`}
-        hint={a === "opencode" ? t("settings.agents.modelHint") : undefined} />
-      <AutoField label={t("settings.agents.effort")} value={cur.effort ?? ""} save={set("effort")} placeholder={t("settings.agents.agentDefault")} name={`${a}-effort`}
-        hint={t("settings.agents.effortHint", { levels: "low|medium|high|xhigh|max" })} />
+      <div className="field">
+        <span>{t("settings.agents.model")}</span>
+        <span className="chips">
+          <button type="button" className="chip" name={`${a}-model`} disabled={!connected} onClick={() => (load(call, host, a), setPicking(true))}>
+            {cur.model ? name(cur.model) : `${t("settings.agents.agentDefault")}${def ? ` · ${def.name}` : ""}`}<Icon name="chevronDown" size={12} />
+          </button>
+          {cur.model && <IconButton icon="x" label={t("models.reset")} onClick={() => set("model")("")} />}
+          <IconButton icon="refresh" label={t("models.refresh")} disabled={!connected || !installed || list === null} onClick={() => load(call, host, a, undefined, true)} />
+          {favs.length > 0 && <span className="dim small">★ {favs.map((id) => (listed && !list.models.some((m) => m.id === id) ? `${id} (${t("models.unavailable")})` : name(id))).join(", ")}</span>}
+        </span>
+        {!installed ? <small className="dim">{t("models.cliMissing", { agent: a })}</small>
+          : list === null ? <small className="dim">{t("common.loading")}</small>
+          : list?.error ? <div className="banner err">{list.error}</div>
+          : a === "opencode" && listed && list.models.length > 0 && list.models.every((m) => m.id.startsWith("opencode/")) ? <small className="warn">{t("models.freeOnly", { command: loginCmd })}</small>
+          : auth?.auth === "missing" ? <small className="warn">{t("models.loginHint", { command: loginCmd })}</small>
+          : null}
+      </div>
+      {chosen ? (chosen.efforts.length > 0 || cur.effort) && (
+        <div className="field">
+          <span>{t("settings.agents.effort")}</span>
+          <span className="chips">
+            <Chip name={`${a}-effort`} value={cur.effort ?? ""} onChange={set("effort")}
+              options={[{ value: "", label: `${t("settings.agents.agentDefault")}${chosen.defaultEffort ? ` · ${chosen.defaultEffort}` : ""}` },
+                ...[...new Set([...chosen.efforts, ...(cur.effort ? [cur.effort] : [])])].map((e) => ({ value: e, label: e }))]} />
+          </span>
+        </div>
+      ) : (
+        <AutoField label={t("settings.agents.effort")} value={cur.effort ?? ""} save={set("effort")} placeholder={t("settings.agents.agentDefault")} name={`${a}-effort`}
+          hint={t("settings.agents.effortHint", { levels: "low|medium|high|xhigh|max" })} />
+      )}
+      {picking && <ModelPicker list={list} favorites={favs} value={cur.model ?? ""} pick={pickModel} star={star} close={() => setPicking(false)} />}
       <div className="field">
         <span>{t("settings.agents.defaultPermission")}</span>
         <Seg name={`${a}-permission`} value={cur.defaultPermission ?? ""} onChange={set("defaultPermission")}
@@ -336,7 +386,7 @@ function HostPage({ client, h, login, remove }: { client: Client; h: HostState; 
         <Err e={err} />
         {v && AGENTS.map((a) => (
           <AgentCard key={a} a={a} cur={hs.agents?.[a] ?? {}} auth={st?.agents[a]} host={host} connected={h.connected} installed={!!st?.tools[a]}
-            login={() => login(host, a)} setHost={setHost} env={d[a]} setEnv={edit(a)} err={save.err} />
+            login={() => login(host, a)} setHost={setHost} env={d[a]} setEnv={edit(a)} err={save.err} call={(...x) => client.call(...x)} />
         ))}
       </Sec>
       <Secrets client={client} host={host} />

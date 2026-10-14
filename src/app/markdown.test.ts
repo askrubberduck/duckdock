@@ -59,3 +59,37 @@ test("partial input: unclosed fence is a code block, unclosed bold stays literal
   expect(html("**unclosed bold")).toBe('<div class="prose"><p>**unclosed bold</p></div>');
   expect(html("")).toBe('<div class="prose"></div>');
 });
+
+const timed = (text: string) => {
+  const t = performance.now();
+  const h = html(text);
+  return { h, ms: performance.now() - t };
+};
+
+test("pathological input renders in bounded time", () => {
+  let seed = 1;
+  const rand = (n: number) => Array.from({ length: n }, () => "ab []()!*_`<>\\#-|~\n:&"[(seed = (seed * 16807) % 2147483647) % 22]).join("");
+  for (const text of ["![a](".repeat(1000), "[a](".repeat(2000), "_a\n".repeat(3000), ("![a](".repeat(60) + "\n\n").repeat(150), rand(200_000), rand(60_000)]) {
+    const { h, ms } = timed(text);
+    expect(ms).toBeLessThan(200);
+    expect(h.length).toBeGreaterThan(0);
+  }
+  expect(html("![a](".repeat(1000))).toContain("![a](![a](");
+});
+
+test("deep nesting is capped instead of overflowing the stack", () => {
+  const indented = Array.from({ length: 200 }, (_, i) => `${" ".repeat(2 * i)}- x`).join("\n");
+  for (const text of ["- ".repeat(2000) + "x", "> ".repeat(3000) + "x", "- ".repeat(20000) + "x", "1. > ".repeat(5000) + "x", ">".repeat(20000) + "x", indented]) {
+    const { h, ms } = timed(text);
+    expect(ms).toBeLessThan(1000);
+    expect(h).toContain("x");
+    expect((h.match(/<(ul|blockquote)>/g) ?? []).length).toBeLessThanOrEqual(34);
+  }
+});
+
+test("entities in text decode as text, not in code", () => {
+  const h = html("a &amp; b &lt;i&gt; &quot;q&quot; &#39;s&#39; &#x41;&#66;&nbsp;! &bogus; &#0; `&amp;`\n\n```\n&lt;\n```");
+  expect(h).toContain("a &amp; b &lt;i&gt; &quot;q&quot; &#x27;s&#x27; AB ! &amp;bogus; &amp;#0; <code>&amp;amp;</code>");
+  expect(h).toContain("<pre><code>&amp;lt;</code></pre>");
+  expect(h).not.toContain("<i>");
+});
