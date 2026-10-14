@@ -1,6 +1,6 @@
-// TUI state: host/session rows from the client, events per session, unread counters.
+// UI state (TUI and web app): host/session rows from the client, events per session, unread counters.
 import type { Session, SessionEvent } from "../protocol.ts";
-import type { Client, HostState } from "../client/types.ts";
+import type { Client, HostState } from "./types.ts";
 
 export type Key = string; // "host/sessionId"
 export const key = (host: string, id: string): Key => `${host}/${id}`;

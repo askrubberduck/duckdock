@@ -1,0 +1,154 @@
+// Client over `duckdock serve` (wire.ts), for the web UI and tests. Browser-safe: global WebSocket only.
+// A dropped socket rejects pending calls (never retried) and reconnects with backoff; then every
+// session subscribed through call("session.events") is replayed from its last seen seq, once.
+import type { Method, Params, Result, SessionEvent } from "../protocol.ts";
+import type { FromServe, ToServe } from "../serve/wire.ts";
+import type { Client, ClientUpdate, HostState } from "./types.ts";
+
+type Req = ToServe extends infer T ? (T extends { id: number } ? Omit<T, "id"> : never) : never;
+type EventUpdate = Extract<ClientUpdate, { type: "event" }>;
+export interface Pty {
+  write(data: string): void;
+  resize(cols: number, rows: number): void;
+  close(): void;
+}
+
+export function createWsClient(url: string) {
+  let sock: WebSocket | null = null;
+  let hosts: HostState[] = [];
+  let id = 0;
+  let stopped = false;
+  let delay = 250;
+  let held: EventUpdate[] | null = null; // live events parked while a reconnect replays backlogs
+  let reconnecting: Promise<void> | null = null;
+  let log = (_: string) => {};
+  const pending = new Map<number, { res: (r: any) => void; rej: (e: Error) => void }>();
+  const listeners = new Set<(u: ClientUpdate) => void>();
+  const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u));
+  const ptys = new Map<number, { onData: (b: Uint8Array) => void; onExit: (code: number) => void }>();
+  const subs = new Map<string, { host: string; session: string; seq: number }>(); // "host/session" -> last seq delivered
+
+  const deliver = (u: EventUpdate) => {
+    const s = subs.get(`${u.host}/${u.event.session}`);
+    if (s && u.event.seq <= s.seq) return;
+    if (s) s.seq = u.event.seq;
+    emit(u);
+  };
+  const send = (m: ToServe) => sock?.send(JSON.stringify(m));
+  const rpc = (m: Req) =>
+    new Promise<any>((res, rej) => {
+      if (!sock) return rej(new Error("serve is disconnected"));
+      pending.set(++id, { res, rej });
+      send({ ...m, id } as ToServe);
+    });
+
+  const onMessage = (e: MessageEvent) => {
+    const m = JSON.parse(e.data) as FromServe;
+    if ("id" in m) {
+      const p = pending.get(m.id);
+      pending.delete(m.id);
+      if ("error" in m) p?.rej(new Error(m.error));
+      else p?.res(m.result);
+    } else if (m.type === "hosts") {
+      hosts = m.hosts;
+      for (const [k, s] of subs) if (!hosts.some((h) => h.name === s.host && h.sessions.some((x) => x.id === s.session))) subs.delete(k);
+      emit({ type: "hosts" });
+    } else if (m.type === "event") held ? held.push(m) : deliver(m);
+    else if (m.type === "log") log(m.text);
+    else if (m.type === "pty.data") ptys.get(m.pty)?.onData(Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0)));
+    else if (m.type === "pty.exit") {
+      ptys.get(m.pty)?.onExit(m.code);
+      ptys.delete(m.pty);
+    }
+  };
+
+  const open = () =>
+    new Promise<void>((res, rej) => {
+      const ws = new WebSocket(url);
+      ws.onmessage = onMessage;
+      ws.onopen = () => ((sock = ws), res());
+      ws.onclose = () => {
+        if (sock !== ws) return rej(new Error(`cannot connect to ${url}`));
+        sock = null;
+        for (const p of pending.values()) p.rej(new Error("serve is disconnected"));
+        pending.clear();
+        for (const p of ptys.values()) p.onExit(-1); // serve kills a UI's PTYs with its socket
+        ptys.clear();
+        hosts = hosts.map((h) => ({ ...h, connected: false }));
+        emit({ type: "hosts" });
+        if (!stopped) void reconnect();
+      };
+    });
+
+  const reconnect = () =>
+    (reconnecting ??= (async () => {
+      stopped = false;
+      while (!sock && !stopped) {
+        held = [];
+        await open().catch(async () => {
+          await new Promise((r) => setTimeout(r, delay));
+          delay = Math.min(delay * 2, 5000);
+        });
+      }
+      delay = 250;
+      await Promise.all(
+        [...subs.values()].map((s) =>
+          rpc({ op: "call", host: s.host, method: "session.events", params: { session: s.session, since: s.seq } })
+            .then((evs: SessionEvent[]) => evs.forEach((event) => deliver({ type: "event", host: s.host, event })))
+            .catch(() => {}), // host down: conn.ts on the serve side replays when it returns
+        ),
+      );
+      const h = held ?? [];
+      held = null;
+      h.sort((a, b) => a.event.seq - b.event.seq).forEach(deliver);
+    })().finally(() => (reconnecting = null)));
+
+  const client = {
+    ready: open(), // first connection; rejects (no retry) if serve refuses it
+    hosts: () => hosts,
+    on(fn: (u: ClientUpdate) => void) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    async call<M extends Method>(host: string, method: M, params: Params<M>): Promise<Result<M>> {
+      if (method !== "session.events") return rpc({ op: "call", host, method, params });
+      const p = params as Params<"session.events">;
+      const k = `${host}/${p.session}`;
+      const s = subs.get(k) ?? { host, session: p.session, seq: 0 };
+      const known = subs.has(k);
+      s.seq = Math.max(s.seq, p.since);
+      subs.set(k, s);
+      const evs: SessionEvent[] = await rpc({ op: "call", host, method, params }).catch((e) => {
+        if (!known) subs.delete(k);
+        throw e;
+      });
+      s.seq = Math.max(s.seq, evs.at(-1)?.seq ?? 0);
+      return evs as Result<M>;
+    },
+    async interactive(): Promise<void> {
+      throw new Error("interactive() is not available over serve; use openPty");
+    },
+    async addHost(alias: string, onLog: (s: string) => void = () => {}) {
+      log = onLog; // ponytail: one log sink; concurrent host.adds share it
+      await rpc({ op: "host.add", alias });
+    },
+    async removeHost(alias: string) {
+      await rpc({ op: "host.rm", alias });
+    },
+    async openPty(host: string, argv: string[], cols: number, rows: number, onData: (b: Uint8Array) => void, onExit: (code: number) => void): Promise<Pty> {
+      const { pty } = await rpc({ op: "pty.open", host, argv, cols, rows });
+      ptys.set(pty, { onData, onExit });
+      return {
+        write: (data) => send({ op: "pty.input", pty, data }),
+        resize: (cols, rows) => send({ op: "pty.resize", pty, cols, rows }),
+        close: () => send({ op: "pty.close", pty }),
+      };
+    },
+    reconnect,
+    disconnect() {
+      stopped = true;
+      sock?.close();
+    },
+  };
+  return client satisfies Client;
+}

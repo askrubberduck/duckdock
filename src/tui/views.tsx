@@ -1,5 +1,5 @@
 import type { SessionEvent, SessionStatus } from "../protocol.ts";
-import { rows, state, type Key } from "./store.ts";
+import { rows, state, type Key } from "../client/store.ts";
 
 export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", selBg: "#313244" };
 

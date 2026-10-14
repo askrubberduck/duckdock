@@ -3,7 +3,7 @@ import { createRoot, useKeyboard, useRenderer } from "@opentui/react";
 import { useRef, useState, useSyncExternalStore } from "react";
 import type { Client } from "../client/types.ts";
 import type { ApprovalDecision } from "../protocol.ts";
-import { changed, connect, getVersion, notify, pendingApproval, rows, select, selectedRow, state, subscribe } from "./store.ts";
+import { changed, connect, getVersion, notify, pendingApproval, rows, select, selectedRow, state, subscribe } from "../client/store.ts";
 import { C, EventLine, Form, SessionList, type Field } from "./views.tsx";
 
 const KEYS = "↑↓ switch  ^k find  ^n new  ^g import  ^d diff  ^t shell  ^o native  ^c interrupt  ^x remove  ^q quit";

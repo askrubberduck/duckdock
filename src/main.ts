@@ -11,10 +11,13 @@ switch (cmd) {
   case "host":
     await (await import("./client/hosts.ts")).main(rest);
     break;
+  case "serve":
+    await (await import("./serve/main.ts")).main();
+    break;
   case undefined:
     await import("./tui/main.tsx");
     break;
   default:
-    console.error("usage: duckdock [hostd [--bridge] | host add|rm <ssh-alias> | --version]");
+    console.error("usage: duckdock [hostd [--bridge] | host add|rm <ssh-alias> | serve | --version]");
     process.exit(2);
 }
