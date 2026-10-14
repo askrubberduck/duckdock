@@ -10,7 +10,7 @@ export type ClientUpdate =
   | { type: "hosts" } // connection state or a session row changed; re-read hosts()
   | { type: "event"; host: string; event: SessionEvent };
 
-// What the TUI consumes. Implemented by mock.ts now and conn.ts (P3).
+// What the TUI and web app consume. Implemented by conn.ts, mock.ts and ws.ts (over `duckdock serve`).
 export interface Client {
   hosts(): HostState[];
   on(fn: (u: ClientUpdate) => void): () => void;
@@ -18,4 +18,7 @@ export interface Client {
   call<M extends Method>(host: string, method: M, params: Params<M>): Promise<Result<M>>;
   // Runs argv on the host with the terminal attached (real client: ssh -t). Caller suspends the UI.
   interactive(host: string, argv: string[]): Promise<void>;
+  // Adds/drops a host connection at runtime (removeHost stops reconnecting for good).
+  addHost(name: string): Promise<void>;
+  removeHost(name: string): Promise<void>;
 }

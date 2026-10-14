@@ -1,0 +1,134 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createWsClient } from "../client/ws.ts";
+import type { SessionEvent } from "../protocol.ts";
+
+const MAIN = join(import.meta.dir, "../main.ts");
+const home = await mkdtemp(join(tmpdir(), "dd-serve-"));
+const env = { ...process.env, DUCKDOCK_MOCK: "1", HOME: home, XDG_CONFIG_HOME: home, DUCKDOCK_HOME: home };
+const procs: Bun.Subprocess[] = [];
+const clients: ReturnType<typeof createWsClient>[] = [];
+afterAll(async () => {
+  clients.forEach((c) => c.disconnect());
+  procs.forEach((p) => p.kill("SIGKILL"));
+  await rm(home, { recursive: true, force: true });
+});
+
+async function serve() {
+  const p = Bun.spawn(["bun", MAIN, "serve"], { env, stdin: "pipe", stdout: "pipe", stderr: "inherit" });
+  procs.push(p);
+  const reader = p.stdout.getReader();
+  let line = "";
+  while (!line.includes("\n")) line += new TextDecoder().decode((await reader.read()).value);
+  reader.releaseLock();
+  const { port, token } = JSON.parse(line) as { port: number; token: string };
+  return { p, port, token, url: `ws://127.0.0.1:${port}/?token=${token}` };
+}
+const connect = async (url: string) => {
+  const c = createWsClient(url);
+  clients.push(c);
+  await c.ready;
+  return c;
+};
+async function until(cond: () => boolean, ms = 5000) {
+  for (const end = Date.now() + ms; !cond(); await Bun.sleep(20)) if (Date.now() > end) throw new Error("timeout");
+}
+const alive = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+const s = await serve();
+
+test("admission: token and origin", async () => {
+  expect(createWsClient(`ws://127.0.0.1:${s.port}/?token=nope`).ready).rejects.toThrow();
+  const hostile = await fetch(`http://127.0.0.1:${s.port}/?token=${s.token}`, { headers: { Origin: "https://evil.example", Upgrade: "websocket", Connection: "Upgrade", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Version": "13" } });
+  expect(hostile.status).toBe(403);
+});
+
+test("hosts, calls, live events, alias validation", async () => {
+  const c = await connect(s.url);
+  await until(() => c.hosts().length > 0);
+  expect(c.hosts().map((h) => h.name)).toContain("local");
+  const list = await c.call("local", "session.list", {});
+  expect(list.map((x) => x.id)).toContain("b004");
+  await expect(c.call("nope", "session.list", {})).rejects.toThrow("unknown host nope");
+  await expect(c.addHost("-oProxyCommand=x")).rejects.toThrow("invalid host alias");
+  await expect(c.openPty("-oProxyCommand=x", ["true"], 80, 24, () => {}, () => {})).rejects.toThrow("unknown host");
+
+  const got: SessionEvent[] = [];
+  c.on((u) => u.type === "event" && u.event.session === "b004" && got.push(u.event));
+  await c.call("local", "session.send", { session: "b004", text: "ping" });
+  await until(() => got.some((e) => e.type === "user" && e.text === "ping"));
+  c.disconnect();
+});
+
+test("pty: size, input, resize, exit code", async () => {
+  const c = await connect(s.url);
+  const run = async (argv: string[], cols: number, rows: number) => {
+    let out = "";
+    let code: number | undefined;
+    const dec = new TextDecoder();
+    const pty = await c.openPty("local", argv, cols, rows, (b) => (out += dec.decode(b, { stream: true })), (n) => (code = n));
+    return { pty, out: () => out, code: () => code };
+  };
+  const a = await run(["sh", "-c", "stty size; read x; echo got-$x"], 90, 20);
+  await until(() => a.out().includes("20 90"));
+  a.pty.write("hi\n");
+  await until(() => a.code() !== undefined);
+  expect(a.out()).toContain("got-hi");
+  expect(a.code()).toBe(0);
+
+  const b = await run(["sh", "-c", "read x; stty size; exit 3"], 80, 24);
+  b.pty.resize(100, 30);
+  await Bun.sleep(100); // resize and input are separate frames; keep them ordered for the shell
+  b.pty.write("\n");
+  await until(() => b.code() !== undefined);
+  expect(b.out()).toContain("30 100");
+  expect(b.code()).toBe(3);
+  c.disconnect();
+});
+
+test("reconnect replays events missed while the socket was down, once", async () => {
+  const c = await connect(s.url);
+  await until(() => c.hosts().length > 0);
+  const got: SessionEvent[] = [];
+  c.on((u) => u.type === "event" && u.event.session === "a3f9" && got.push(u.event));
+  const backlog = await c.call("local", "session.events", { session: "a3f9", since: 0 });
+  await c.call("local", "session.send", { session: "a3f9", text: "while down" });
+  await until(() => got.some((e) => e.type === "user" && e.text === "while down"));
+  c.disconnect(); // the mock turn keeps emitting for ~1.3s
+  await Bun.sleep(1500);
+  await c.reconnect();
+  const all = await c.call("local", "session.events", { session: "a3f9", since: 0 });
+  const seqs = () => got.map((e) => e.seq);
+  await until(() => new Set([...backlog.map((e) => e.seq), ...seqs()]).size >= all.length);
+  expect(new Set(seqs()).size).toBe(seqs().length); // no live/replayed event twice
+  // live events may overlap the backlog reply (store.ts merges by seq); none may go missing
+  expect([...new Set([...backlog.map((e) => e.seq), ...seqs()])].sort((a, b) => a - b)).toEqual(all.map((e) => e.seq));
+  expect(got.some((e) => e.type === "turn_end" && e.turn === 2)).toBe(true);
+  c.disconnect();
+});
+
+test("stdin EOF: serve exits and takes its children along", async () => {
+  const t = await serve();
+  const c = await connect(t.url);
+  let pid = 0;
+  let out = "";
+  await c.openPty("local", ["sh", "-c", "sleep 100 & echo bg=$!; sleep 100"], 80, 24, (b) => (out += new TextDecoder().decode(b)), () => {});
+  await until(() => /bg=\d+/.test(out));
+  pid = Number(/bg=(\d+)/.exec(out)![1]);
+  const kids = (await Bun.$`pgrep -P ${t.p.pid}`.nothrow().text()).split("\n").filter(Boolean).map(Number);
+  expect(kids.length).toBeGreaterThan(0);
+  const t0 = Date.now();
+  t.p.stdin.end();
+  await t.p.exited;
+  expect(Date.now() - t0).toBeLessThan(2000);
+  await Bun.sleep(100);
+  for (const k of [...kids, pid]) expect(alive(k)).toBe(false);
+});

@@ -36,12 +36,15 @@ async function open(host: string, onData: (s: string) => void, onClose: () => vo
 }
 
 const quote = (a: string) => `'${a.replaceAll("'", `'\\''`)}'`;
+// argv that runs `argv` on host with a terminal attached (TUI interactive(), serve PTYs).
+export const terminalArgv = (host: string, argv: string[]) => (host === "local" ? argv : [...ssh(), "-t", host, argv.map(quote).join(" ")]);
 
 export function createClient(names: string[]): Client {
   const listeners = new Set<(u: ClientUpdate) => void>();
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u));
 
-  const hosts = names.map((name) => {
+  const host = (name: string) => {
+    let removed = false;
     const state: HostState = { name, connected: false, sessions: [] };
     let t: Transport | null = null;
     let id = 0;
@@ -104,6 +107,7 @@ export function createClient(names: string[]): Client {
       retry();
     };
     const retry = () => {
+      if (removed) return;
       setTimeout(connect, delay);
       delay = Math.min(Math.max(delay * 2, 1000), 30000);
     };
@@ -115,6 +119,7 @@ export function createClient(names: string[]): Client {
           closed = true;
           onClose();
         });
+        if (removed) return t.close();
         const info = await rpc("host.info", {});
         if (info.version !== pkg.version && name !== "local") {
           // ponytail: a stale local hostd is not replaced; restart it by hand after upgrading.
@@ -154,8 +159,13 @@ export function createClient(names: string[]): Client {
         subs.set(params.session, Math.max(subs.get(params.session) ?? 0, evs.at(-1)?.seq ?? 0));
         return evs;
       },
+      stop() {
+        removed = true;
+        t?.close();
+      },
     };
-  });
+  };
+  const hosts = names.map(host);
   const byName = (h: string) => {
     const x = hosts.find((x) => x.state.name === h);
     if (!x) throw new Error(`unknown host ${h}`);
@@ -170,8 +180,18 @@ export function createClient(names: string[]): Client {
     },
     call: <M extends Method>(host: string, method: M, params: Params<M>) => byName(host).call(method, params) as Promise<Result<M>>,
     async interactive(host, argv) {
-      const cmd = host === "local" ? argv : [...ssh(), "-t", host, argv.map(quote).join(" ")];
-      await Bun.spawn(cmd, { stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited;
+      await Bun.spawn(terminalArgv(host, argv), { stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited;
+    },
+    async addHost(name) {
+      if (hosts.some((x) => x.state.name === name)) return;
+      hosts.push(host(name));
+      emit({ type: "hosts" });
+    },
+    async removeHost(name) {
+      const i = hosts.findIndex((x) => x.state.name === name);
+      if (i < 0) return;
+      hosts.splice(i, 1)[0]!.stop();
+      emit({ type: "hosts" });
     },
   };
 }

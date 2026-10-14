@@ -14,6 +14,18 @@ const save = (hosts: string[]) => {
   writeFileSync(FILE, hosts.map((h) => h + "\n").join(""));
 };
 
+// Aliases end up in ssh argv: no option-looking, blank or control-char names.
+export const validAlias = (a: string) => a !== "local" && /^[^-\s\p{Cc}][^\s\p{Cc}]*$/u.test(a);
+export const addAlias = (alias: string) => {
+  const hosts = readHosts();
+  if (!hosts.includes(alias)) save([...hosts, alias]);
+};
+export const removeAlias = (alias: string) => {
+  const hosts = readHosts();
+  if (!hosts.includes(alias)) throw new Error(`${alias} is not in ${FILE}`);
+  save(hosts.filter((h) => h !== alias));
+};
+
 export async function main([cmd, alias]: string[]) {
   const hosts = readHosts();
   try {
@@ -25,14 +37,11 @@ export async function main([cmd, alias]: string[]) {
       }
       return;
     }
-    if (!alias || alias === "local" || (cmd !== "add" && cmd !== "rm")) throw new Error("usage: duckdock host add|rm <ssh-alias> | host ls");
+    if (!alias || !validAlias(alias) || (cmd !== "add" && cmd !== "rm")) throw new Error("usage: duckdock host add|rm <ssh-alias> | host ls");
     if (cmd === "add") {
       await deploy(alias);
-      if (!hosts.includes(alias)) save([...hosts, alias]);
-    } else {
-      if (!hosts.includes(alias)) throw new Error(`${alias} is not in ${FILE}`);
-      save(hosts.filter((h) => h !== alias));
-    }
+      addAlias(alias);
+    } else removeAlias(alias);
   } catch (e) {
     console.error((e as Error).message);
     process.exit(1);

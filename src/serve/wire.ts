@@ -1,0 +1,21 @@
+// `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
+// Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
+import type { HostState } from "../client/types.ts";
+import type { SessionEvent } from "../protocol.ts";
+
+export type ToServe =
+  | { id: number; op: "call"; host: string; method: string; params: unknown }
+  | { id: number; op: "host.add" | "host.rm"; alias: string } // host.add deploys (log frames), then saves and connects
+  | { id: number; op: "pty.open"; host: string; argv: string[]; cols: number; rows: number } // result {pty}
+  | { op: "pty.input"; pty: number; data: string }
+  | { op: "pty.resize"; pty: number; cols: number; rows: number }
+  | { op: "pty.close"; pty: number };
+
+export type FromServe =
+  | { id: number; result: unknown }
+  | { id: number; error: string }
+  | { type: "hosts"; hosts: HostState[] } // on connect and on every change
+  | { type: "event"; host: string; event: SessionEvent }
+  | { type: "log"; text: string }
+  | { type: "pty.data"; pty: number; data: string } // base64
+  | { type: "pty.exit"; pty: number; code: number };

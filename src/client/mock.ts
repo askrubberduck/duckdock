@@ -138,10 +138,11 @@ export function createMockClient(): Client {
   turns.set("7c21", 1);
 
   // server-1 drops for 8s every 60s to exercise the disconnected look.
+  const s1 = hosts[1]!;
   setInterval(() => {
-    hosts[1]!.connected = false;
+    s1.connected = false;
     emit({ type: "hosts" });
-    setTimeout(() => { hosts[1]!.connected = true; emit({ type: "hosts" }); }, 8000);
+    setTimeout(() => { s1.connected = true; emit({ type: "hosts" }); }, 8000);
   }, 60000);
 
   const handlers: { [M in Method]: (host: string, p: Params<M>) => Result<M> } = {
@@ -238,6 +239,15 @@ export function createMockClient(): Client {
     },
     async interactive(host, argv) {
       await Bun.spawn(["sh", "-c", 'echo "[mock $0] \\$ $*"; sleep 1', host, ...argv], { stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited;
+    },
+    async addHost(name) {
+      if (!hosts.some((h) => h.name === name)) hosts.push({ name, connected: true, sessions: [] });
+      emit({ type: "hosts" });
+    },
+    async removeHost(name) {
+      const i = hosts.findIndex((h) => h.name === name);
+      if (i >= 0) hosts.splice(i, 1);
+      emit({ type: "hosts" });
     },
   };
 }
