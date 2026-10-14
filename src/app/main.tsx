@@ -11,10 +11,12 @@ import { nativeCmd } from "../client/native.ts";
 import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type Result, type ScriptState, type Session, type SessionEvent, type SessionStatus, type TrustMode, type WorkspaceMode } from "../protocol.ts";
 import { t, tn } from "../i18n/index.ts";
 import { Chat } from "./chat.tsx";
-import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./menu.tsx";
+import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
 import { Panel, type PanelTab } from "./panel.tsx";
 import { LOGIN, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
 import { Term } from "./term.tsx";
+import { Icon } from "./ui/icons.tsx";
+import { Dialog, IconButton } from "./ui/ui.tsx";
 
 async function endpoint(): Promise<{ port: number; token: string }> {
   const tauri = (window as any).__TAURI_INTERNALS__;
@@ -92,8 +94,8 @@ function FormModal({ title, label, submit, close, children }: {
 }) {
   const [busy, setBusy] = useState(false);
   return (
-    <div className="modal-bg">
-      <form className="modal form-modal" onSubmit={(e) => {
+    <Dialog className="form-modal">
+      <form onSubmit={(e) => {
         e.preventDefault();
         setBusy(true);
         const v = Object.fromEntries([...new FormData(e.currentTarget)].map(([k, x]) => [k, String(x).trim()]));
@@ -102,11 +104,11 @@ function FormModal({ title, label, submit, close, children }: {
         <h3>{title}</h3>
         {children}
         <div className="actions">
-          <button type="submit" disabled={busy}>{busy ? "…" : label}</button>
           <button type="button" disabled={busy} onClick={() => close()}>{t("common.cancel")}</button>
+          <button type="submit" className="primary" disabled={busy}>{busy ? "…" : label}</button>
         </div>
       </form>
-    </div>
+    </Dialog>
   );
 }
 
@@ -192,8 +194,7 @@ function AddProject({ call, host, q, set, add, close }: {
     if (base) set(host, `${parent(base)}/`.replace("//", "/"));
   };
   return (
-    <div className="modal-bg" onClick={close}>
-      <div className="modal picker" onClick={(e) => e.stopPropagation()}>
+    <Dialog className="picker" onClose={close}>
         <h3>{t("modal.addProject")}</h3>
         <div className="chips">
           {state.hosts.map((x) => (
@@ -220,8 +221,7 @@ function AddProject({ call, host, q, set, add, close }: {
           <span className="dim small">{git === undefined ? "" : git ? t("pick.gitNote") : t("pick.folderNote")}</span>
         </div>
         <div className="dim small">{t("pick.keys")}</div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -542,7 +542,7 @@ function App({ client }: { client: Client }) {
     onContextMenu: (e: React.MouseEvent) => (e.preventDefault(), e.stopPropagation(), setCtx({ at: { x: e.clientX, y: e.clientY }, items: items() })),
   });
   const dots = (items: () => MenuItems) => (
-    <button className="x dots" title={t("menu.more")} onClick={(e) => (e.stopPropagation(), setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items() }))}>⋯</button>
+    <IconButton icon="more" className="dots" label={t("menu.more")} onClick={(e) => (e.stopPropagation(), setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items() }))} />
   );
   const hostMenu = (h: HostState): MenuItems => [
     { label: t("menu.addProjectHere"), disabled: !h.connected, act: () => addProject(h.name) },
@@ -644,7 +644,7 @@ function App({ client }: { client: Client }) {
           <b>duckdock</b>
           <span className="grow" />
           <button title={`${t("side.addProjectTip")} (${kbd("O")})`} onClick={() => addProject()}>{t("side.addProject")}</button>
-          <button className="gear" title={t("side.settingsTip")} onClick={() => settings()}>⚙</button>
+          <IconButton icon="settings" label={t("side.settingsTip")} onClick={() => settings()} />
         </div>
         <div className="side-list">
           {state.hosts.map((h) => (
@@ -654,7 +654,7 @@ function App({ client }: { client: Client }) {
                 {dots(() => hostMenu(h))}
               </div>
               {h.outdated && h.connected && (
-                <div className={`banner${h.outdated === "client" ? " quiet" : ""}`}>
+                <div className={`banner ${h.outdated === "client" ? "quiet" : "warn"}`}>
                   {t(h.outdated === "hostd" ? "side.outdated" : "side.clientOlder")} — <button className="link" onClick={() =>
                     setOverlay({ k: "confirm", text: t(h.outdated === "hostd" ? "confirm.restartHostd" : "confirm.restartNewerHostd", { name: h.name }), act: () => client.call(h.name, "host.shutdown", { force: true }) })}>
                     {t(h.outdated === "hostd" ? "side.restartHostd" : "side.restartAnyway")}
@@ -670,9 +670,9 @@ function App({ client }: { client: Client }) {
                       <TrustDot p={p} open={() => projectSettings(h.name, p)} />
                       <span className="name">{p.name}{p.git ? "" : <span className="dim"> · {t("common.folder")}</span>}</span>
                       {canAddWs(h, p) && h.connected && (
-                        <button className="x" title={t("side.newWsTip")} onClick={(e) => (e.altKey
+                        <IconButton icon="plus" className="add-ws" label={t("side.newWsTip")} onClick={(e) => (e.altKey
                           ? setOverlay({ k: "workspace", host: h.name, project: p, mode: p.git ? "worktree" : "folder" })
-                          : quickWs(h.name, p))}>+</button>
+                          : quickWs(h.name, p))} />
                       )}
                       {dots(() => projectMenu(h, p))}
                     </div>
@@ -692,7 +692,7 @@ function App({ client }: { client: Client }) {
                               onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("scripts"))}>{t("side.setupFailed")}</span>
                           )}
                           {w.setup?.state === "running" && <span className="dim small" title={t("side.setupRunningTip")}>{t("side.setupRunning")}</span>}
-                          {unread ? <span className="badge">{unread}</span> : null}
+                          {unread ? <span className="badge solid">{unread}</span> : null}
                           {dots(() => wsMenu(h, w))}
                         </div>
                       );
@@ -715,7 +715,7 @@ function App({ client }: { client: Client }) {
                 <button key={c.key} className={`chat-tab st-${c.session.status}${view === "chat" && !composing && c === cur ? " on" : ""}`} title={`${c.session.agent} · ${t(`status.${c.session.status}`)}`}
                   onClick={() => pickChat(c.host.name, c.session)} {...menuOn(() => chatMenu(c))}>
                   <span className="glyph">{GLYPH[c.session.status]}</span> {c.session.title || c.session.id}
-                  {unread ? <span className="badge">{unread}</span> : null}
+                  {unread ? <span className="badge solid">{unread}</span> : null}
                 </button>
               );
             })}
@@ -723,7 +723,7 @@ function App({ client }: { client: Client }) {
             {wsTabs.map((x) => (
               <span key={x.id} className={`tab${view === `t${x.id}` ? " on" : ""}`}>
                 <button onClick={() => setView(`t${x.id}`)}>{t(...x.title)}</button>
-                <button className="x" title={t("tab.close")} onClick={() => closeTab(x.id)}>×</button>
+                <IconButton icon="x" className="rm" label={t("tab.close")} onClick={() => closeTab(x.id)} />
               </span>
             ))}
           </div>
@@ -733,10 +733,10 @@ function App({ client }: { client: Client }) {
               ...(["shell", "native", "interrupt", "import"] as const).map((id) => ({ label: cmd(id).label, kbd: kbd(cmd(id).key), disabled: cmd(id).off, act: cmd(id).run })),
               null,
               { label: cmd("remove").label, kbd: kbd("Backspace"), danger: true, disabled: cmd("remove").off, act: () => remove() },
-            ]}>⋯</MenuButton>
+            ]}><Icon name="more" /></MenuButton>
           </div>
         </div>
-        {!client.connected() && <div className="banner">{t("bar.disconnected")}</div>}
+        {!client.connected() && <div className="banner warn flat">{t("bar.disconnected")}</div>}
 
         {wsRow && (
           <div className="sub">
@@ -821,7 +821,7 @@ function App({ client }: { client: Client }) {
             <Term key={x.id} client={client} host={x.host} argv={x.argv} active={x === activeTab}
               onExit={(code) => (patchTab(x.id, { note: x.note ?? ["tab.exited", { code }] }), x.onExit?.(code))} />
           ))}
-          {activeTab?.note && <div className="note">{t(...activeTab.note)}</div>}
+          {activeTab?.note && <div className="banner warn flat">{t(...activeTab.note)}</div>}
         </div>
         <div className="keys dim">{t("bar.hint")}</div>
       </main>
@@ -833,16 +833,13 @@ function App({ client }: { client: Client }) {
 
       {ctx && <Menu anchor={ctx.at} items={ctx.items} close={() => setCtx(null)} />}
       {overlay?.k === "palette" && (
-        <div className="modal-bg" onClick={() => setOverlay(null)}>
-          <div className="modal palette" onClick={(e) => e.stopPropagation()}>
-            <PickList items={paletteItems(overlay.q)} q={overlay.q} setQ={(q) => setOverlay({ k: "palette", q })} placeholder={t("pal.placeholder")} empty={t("pal.empty")}
-              onPick={(x) => (setOverlay(null), x.run())} />
-          </div>
-        </div>
+        <Dialog className="palette" onClose={() => setOverlay(null)}>
+          <PickList items={paletteItems(overlay.q)} q={overlay.q} setQ={(q) => setOverlay({ k: "palette", q })} placeholder={t("pal.placeholder")} empty={t("pal.empty")}
+            onPick={(x) => (setOverlay(null), x.run())} />
+        </Dialog>
       )}
       {overlay?.k === "keys" && (
-        <div className="modal-bg" onClick={() => setOverlay(null)}>
-          <div className="modal keymap" onClick={(e) => e.stopPropagation()}>
+        <Dialog className="keymap" onClose={() => setOverlay(null)}>
             <h3>{t("keys.title")}</h3>
             <dl>
               {cmds.filter((c) => c.key).map((c) => <Fragment key={c.id}><dt><kbd>{kbd(c.key)}</kbd></dt><dd>{c.label}</dd></Fragment>)}
@@ -851,26 +848,23 @@ function App({ client }: { client: Client }) {
               ))}
             </dl>
             <p className="dim small">{t("keys.note")}</p>
-          </div>
-        </div>
+        </Dialog>
       )}
       {overlay?.k === "settings" && (
         <Settings client={client} init={overlay} close={() => setOverlay(null)} login={login} addHost={addHost} />
       )}
       {overlay?.k === "confirm" && (
-        <div className="modal-bg">
-          <div className="modal" tabIndex={-1} ref={(el) => el?.focus()} onKeyDown={(e) => {
+        <Dialog onKeyDown={(e) => {
             // preventDefault: the key must not land in the composer that takes focus next
             if (e.key === "y" || e.key === "Enter") (e.preventDefault(), run(overlay.act()), setOverlay(null));
             else if (e.key === "n") (e.preventDefault(), setOverlay(null));
           }}>
             <p>{overlay.text}</p>
             <div className="actions">
-              <button className="danger" onClick={() => (run(overlay.act()), setOverlay(null))}>{overlay.label ?? t("common.remove")} <kbd>y</kbd></button>
               <button onClick={() => setOverlay(null)}>{t("common.cancel")} <kbd>n</kbd></button>
+              <button className="danger" onClick={() => (run(overlay.act()), setOverlay(null))}>{overlay.label ?? t("common.remove")} <kbd>y</kbd></button>
             </div>
-          </div>
-        </div>
+        </Dialog>
       )}
       {overlay?.k === "project" && (
         <AddProject call={call} host={overlay.host} q={overlay.q} set={(host, q) => setOverlay({ k: "project", host, q })} add={addProjectAt} close={() => setOverlay(null)} />
@@ -898,8 +892,8 @@ function App({ client }: { client: Client }) {
         <ImportModal call={call} hosts={hostNames} host={curHost} close={() => setOverlay(null)} done={(h, s) => pickChat(h, s)} />
       )}
       {overlay?.k === "host" && (
-        <div className="modal-bg">
-          <form className="modal" onSubmit={(e) => {
+        <Dialog>
+          <form onSubmit={(e) => {
             e.preventDefault();
             const o = { ...overlay, busy: true, log: "" };
             setOverlay(o);
@@ -912,13 +906,17 @@ function App({ client }: { client: Client }) {
             <label>{t("modal.sshAlias")} <input autoFocus value={overlay.alias} disabled={overlay.busy} onChange={(e) => setOverlay({ ...overlay, alias: e.target.value })} /></label>
             {overlay.log && <pre className="log">{overlay.log}</pre>}
             <div className="actions">
-              <button type="submit" disabled={overlay.busy || !overlay.alias.trim()}>{overlay.busy ? t("modal.deploying") : t("modal.addHost")}</button>
               <button type="button" disabled={overlay.busy} onClick={() => setOverlay(null)}>{t("common.cancel")}</button>
+              <button type="submit" className="primary" disabled={overlay.busy || !overlay.alias.trim()}>{overlay.busy ? t("modal.deploying") : t("modal.addHost")}</button>
             </div>
           </form>
+        </Dialog>
+      )}
+      {state.notice && (
+        <div className={`toast${state.notice.startsWith("✕") ? " bad" : ""}`} role="status" onClick={() => notify("")}>
+          <Icon name={state.notice.startsWith("✕") ? "x" : "check"} />{state.notice.replace(/^✕ /, "")}
         </div>
       )}
-      {state.notice && <div className={`toast${state.notice.startsWith("✕") ? " bad" : ""}`} onClick={() => notify("")}>{state.notice}</div>}
     </div>
   );
 }

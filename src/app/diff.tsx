@@ -10,6 +10,8 @@ import { t } from "../i18n/index.ts";
 import type { DiffStat } from "../protocol.ts";
 import { prefs } from "./settings.tsx";
 
+const CT: Record<string, string> = { new: "ok", deleted: "err", change: "warn" };
+
 // chat: the selected chat; its turns can be picked instead of the whole branch.
 export default function DiffView({ client, host, ws, chat, tick }: {
   client: Client;
@@ -65,7 +67,7 @@ export default function DiffView({ client, host, ws, chat, tick }: {
           return (
             <div key={i} className={`row${x === f ? " sel" : ""}`} onClick={() => setIdx(x === f ? null : i)} title={x.name}
               ref={x === f ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}>
-              <span className={`ct ct-${x.type}`}>{x.type[0]}</span>
+              <span className={`ct ${CT[x.type] ?? ""}`}>{x.type[0]}</span>
               <span className="name">{x.prevName ? `${x.prevName} → ` : ""}{x.name}</span>
               {s && <span className="small"><span className="add">+{s.added}</span> <span className="del">-{s.removed}</span></span>}
             </div>

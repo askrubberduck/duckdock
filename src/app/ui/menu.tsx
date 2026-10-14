@@ -2,8 +2,9 @@
 // Popup menu (dropdowns, right-click, chips), segmented buttons, and a filterable pick list (palette,
 // folder picker). Menus are position:fixed at their anchor and flip to stay on screen.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { fuzzy } from "../client/store.ts";
-import { t } from "../i18n/index.ts";
+import { fuzzy } from "../../client/store.ts";
+import { t } from "../../i18n/index.ts";
+import { Icon } from "./icons.tsx";
 
 // checked set: a radio item. null in a list: separator. sub: a submenu (→ / hover opens it).
 export interface MenuItem { label: string; hint?: string; kbd?: string; danger?: boolean; disabled?: boolean; checked?: boolean; sub?: MenuItems; act?: () => void }
@@ -80,10 +81,10 @@ export function Menu({ anchor, items, close, back }: { anchor: Anchor; items: Me
           <div key={i} ref={(el) => void (rows.current[i] = el)} role={it.checked === undefined ? "menuitem" : "menuitemradio"} aria-checked={it.checked}
             aria-disabled={it.disabled} className={`mi${i === idx ? " on" : ""}${it.danger ? " danger" : ""}${it.disabled ? " off" : ""}`}
             onMouseEnter={() => (setIdx(i), it.sub && !it.disabled ? openSub(i) : setOpen(null))} onClick={() => pick(i)}>
-            {radio && <span className="mi-check">{it.checked ? "✓" : ""}</span>}
+            {radio && <span className="mi-check">{it.checked && <Icon name="check" />}</span>}
             <span className="mi-label">{it.label}{it.hint && <span className="dim"> {it.hint}</span>}</span>
             {it.kbd && <kbd>{it.kbd}</kbd>}
-            {it.sub && <span className="dim">▸</span>}
+            {it.sub && <span className="dim"><Icon name="chevronRight" /></span>}
           </div>
         ) : <div key={i} className="mi-sep" role="separator" />,
       )}
@@ -114,7 +115,7 @@ export function Chip<V extends string>({ value, options, onChange, prefix, name,
     <>
       {name && <input type="hidden" name={name} value={value} />}
       <MenuButton className="chip" title={title} items={() => options.map((o) => ({ label: o.label, hint: o.hint, disabled: o.disabled, checked: o.value === value, act: () => onChange(o.value) }))}>
-        {prefix && <span className="dim">{prefix} </span>}{label} ▾
+        {prefix && <span className="dim">{prefix}</span>}{label}<Icon name="chevronDown" size={12} />
       </MenuButton>
     </>
   );
@@ -183,7 +184,7 @@ export function PickList<T extends PickItem>({ items, q, setQ, filter = q, onPic
             <div role="option" aria-selected={n === i} className={`row ${x.cls ?? ""}${n === i ? " sel" : ""}`} onMouseMove={() => n !== i && setIdx(n)} onClick={() => onPick(x)}>
               {x.glyph !== undefined && <span className="glyph">{x.glyph}</span>}
               <span className="name">{hl(x.label, f)}{x.hint && <span className="dim small"> {x.hint}</span>}</span>
-              {x.badge && <span className="pill">{x.badge}</span>}
+              {x.badge && <span className="badge">{x.badge}</span>}
               {x.kbd && <kbd>{x.kbd}</kbd>}
             </div>
           </Fragment>

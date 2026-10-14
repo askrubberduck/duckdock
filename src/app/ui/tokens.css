@@ -44,6 +44,7 @@
   --sp-0-5: 2px; --sp-1: 4px; --sp-1-5: 6px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-6: 24px; --sp-8: 32px;
   --r-sm: 4px; --r-md: 6px; --r-lg: 10px; --r-full: 999px;
   --h-sm: 22px; --h-md: 28px; --h-lg: 32px;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / .15);
   --shadow-pop: 0 1px 2px rgb(0 0 0 / .12), 0 8px 24px rgb(0 0 0 / .18);
   --shadow-dialog: 0 2px 4px rgb(0 0 0 / .15), 0 24px 64px rgb(0 0 0 / .35);
   --dur: 120ms; --ease: cubic-bezier(.2, 0, 0, 1);

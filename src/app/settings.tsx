@@ -10,7 +10,8 @@ import { changed, key, notify, state } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type HostSettings, type Project, type ProjectSettings, type TrustMode } from "../protocol.ts";
-import { Seg } from "./menu.tsx";
+import { Seg } from "./ui/menu.tsx";
+import { Confirm, IconButton } from "./ui/ui.tsx";
 
 export interface Prefs {
   fontSize: number;
@@ -124,16 +125,6 @@ const Mark = ({ s }: { s: Save }) =>
   : s.st === "ok" ? <span className="mark ok">{t("settings.saved")}</span>
   : s.err ? <span className="mark err">{t("settings.failed")}</span> : null;
 
-function Confirm({ label, act, danger }: { label: string; act: () => unknown; danger?: boolean }) {
-  const [armed, setArmed] = useState(false);
-  return armed ? (
-    <span className="confirm" onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setArmed(false))}>
-      <button className="danger" onClick={() => (setArmed(false), act())}>{t("settings.confirm", { label })}</button>
-      <button autoFocus onClick={() => setArmed(false)}>{t("settings.cancel")}</button>
-    </span>
-  ) : <button className={danger ? "danger" : undefined} onClick={() => setArmed(true)}>{label}</button>;
-}
-
 const Field = ({ label, value, set, hint, area, ...rest }: { label: string; value: string; set: (v: string) => void; hint?: string; area?: boolean } & React.InputHTMLAttributes<HTMLInputElement>) => (
   <label className="field">
     <span>{label}</span>
@@ -177,7 +168,7 @@ function KV({ rows, set, err = "", at = "" }: { rows: Rows; set: (r: Rows) => vo
         <div key={i} className={`kv-row${at && k.trim() && err.includes(`${at}.${k.trim()} `) ? " bad" : ""}`}>
           <input className="mono" value={k} placeholder="NAME" spellCheck={false} onChange={(e) => edit(i, 0, e.target.value)} />
           <input className="mono" value={v} placeholder={t("settings.kvValue")} spellCheck={false} onChange={(e) => edit(i, 1, e.target.value)} />
-          <button className="x" title={t("common.remove")} onClick={() => set(rows.filter((_, n) => n !== i))}>×</button>
+          <IconButton icon="x" className="rm" label={t("common.remove")} onClick={() => set(rows.filter((_, n) => n !== i))} />
         </div>
       ))}
       <button className="add-row" onClick={() => set([...rows, ["", ""]])}>{t("settings.addVar")}</button>
@@ -188,7 +179,7 @@ function KV({ rows, set, err = "", at = "" }: { rows: Rows; set: (r: Rows) => vo
 // Text with a "\0" where ${secret:NAME} goes, shown as code.
 const withRef = (s: string) => s.split("\0").flatMap((x, i) => (i ? [<code key={i}>${"{secret:NAME}"}</code>, x] : [x]));
 
-const Err = ({ e }: { e: string }) => (e ? <div className="callout bad">{e}</div> : null);
+const Err = ({ e }: { e: string }) => (e ? <div className="banner err">{e}</div> : null);
 
 // The open page's section to scroll to, and the dirty-draft hookup between a page and the screen.
 // foot: the screen's footer slot, below the scrolling body.
@@ -221,7 +212,7 @@ function Dirty({ on, save, discard, s }: { on: boolean; save: () => void; discar
   }, [on]);
   if (!on || !c.foot) return null;
   return createPortal(<>
-    {s.err && <div className="callout bad">{s.err}</div>}
+    {s.err && <div className="banner err">{s.err}</div>}
     {c.leaving ? (
     <div className="dirty">
       <span className="grow">{t("settings.leaveQ")}</span>
@@ -248,12 +239,12 @@ function AgentCard({ a, cur, auth, host, connected, installed, login, setHost, e
     <div className="agent-card">
       <header>
         <b>{a}</b>
-        {auth && <span className={`pill auth-${auth.auth}`}>{t(`auth.${auth.auth}`)}</span>}
+        {auth && <span className={`badge ${AUTH[auth.auth]}`}>{t(`auth.${auth.auth}`)}</span>}
         <span className="dim grow">{auth?.detail}</span>
         <Mark s={s} />
         <button disabled={!connected || !installed} title={t("settings.hosts.loginTip", { host, command: LOGIN[a](host !== "local").join(" ") })} onClick={login}>{t("settings.hosts.login")}</button>
       </header>
-      {auth?.warning && <div className="callout warn">{auth.warning}</div>}
+      {auth?.warning && <div className="banner warn">{auth.warning}</div>}
       <AutoField label={t("settings.agents.binary")} value={cur.binary ?? ""} save={set("binary")} placeholder={t("settings.agents.binaryPlaceholder")} className="mono" name={`${a}-binary`} />
       <AutoField label={t("settings.agents.model")} value={cur.model ?? ""} save={set("model")} placeholder={t("settings.agents.agentDefault")} name={`${a}-model`}
         hint={a === "opencode" ? t("settings.agents.modelHint") : undefined} />
@@ -324,10 +315,10 @@ function HostPage({ client, h, login, remove }: { client: Client; h: HostState; 
   const setHost = (p: unknown) => client.call(host, "settings.setHost", { patch: p }).then(reload);
   return (
     <>
-      <Sec id="status" title={t("settings.sec.status")} head={<>{!h.connected && <span className="dim">{t("common.disconnected")}</span>}<span className="grow" /><button title={t("settings.hosts.recheck")} onClick={recheck}>↻</button></>}>
+      <Sec id="status" title={t("settings.sec.status")} head={<>{!h.connected && <span className="dim">{t("common.disconnected")}</span>}<span className="grow" /><IconButton icon="refresh" label={t("settings.hosts.recheck")} onClick={recheck} /></>}>
         <Err e={stErr} />
         {st && (
-          <table className="tools">
+          <table className="table tools">
             <tbody>
               {Object.entries(st.tools).map(([tool, s]) => (
                 <tr key={tool}>
@@ -364,6 +355,8 @@ function HostPage({ client, h, login, remove }: { client: Client; h: HostState; 
 }
 
 const MODES: TrustMode[] = ["ask", "trusted", "unsafe"];
+const AUTH = { ok: "ok", missing: "err", unknown: "warn" } as const;
+const TRUST = { none: "", trusted: "ok", changed: "err", untrusted: "warn" } as const;
 
 function LocalForm({ cur, save, discard, s: sv }: { cur: ProjectSettings; save: (patch: unknown) => void; discard: () => void; s: Save }) {
   const [env, setEnv] = useState(rowsOf(cur.env));
@@ -406,7 +399,7 @@ function LocalForm({ cur, save, discard, s: sv }: { cur: ProjectSettings; save: 
               <input className="mono" value={r.command} placeholder={t("common.command")} onChange={(e) => editRun(i, { command: e.target.value })} />
               <input className="mono" value={r.cwd} placeholder="cwd" onChange={(e) => editRun(i, { cwd: e.target.value })} />
               <label title={t("settings.project.defaultTip")}><input type="radio" checked={r.default} onChange={() => setRun(run.map((x, n) => ({ ...x, default: n === i })))} /> {t("common.default")}</label>
-              <button className="x" title={t("common.remove")} onClick={() => setRun(run.filter((_, n) => n !== i))}>×</button>
+              <IconButton icon="x" className="rm" label={t("common.remove")} onClick={() => setRun(run.filter((_, n) => n !== i))} />
             </div>
           ))}
           <button className="add-row" onClick={() => setRun([...run, { name: "", command: "", cwd: "", default: !run.length }])}>{t("settings.project.addScript")}</button>
@@ -441,7 +434,7 @@ function ProjectPage({ client, host, p, workspaces, removed }: { client: Client;
           ))}
         </div>
         {ask && (
-          <div className="callout warn ask" onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setAsk(false))}>
+          <div className="banner warn ask" onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setAsk(false))}>
             <span className="grow">{t("confirm.trusted", { name: p.name })}</span>
             <button className="danger" onClick={() => setMode("trusted")}>{t("trust.mode.trusted")}</button>
             <button autoFocus onClick={() => setAsk(false)}>{t("settings.cancel")}</button>
@@ -455,7 +448,7 @@ function ProjectPage({ client, host, p, workspaces, removed }: { client: Client;
           <Sec id="file" title={t("settings.project.file")} head={
             <>
               <span className="dim">{v.source ?? t("settings.project.none")}</span>
-              {tr && <span className={`pill trust-${tr.state}`}>{t(`settings.project.state.${tr.state}`)}</span>}
+              {tr && <span className={`badge ${TRUST[tr.state]}`}>{t(`settings.project.state.${tr.state}`)}</span>}
               <span className="grow" />
               <Mark s={file} />
               {p.trustMode === "ask" && tr?.hash && tr.state !== "trusted" && (
@@ -469,9 +462,9 @@ function ProjectPage({ client, host, p, workspaces, removed }: { client: Client;
           }>
             {tr?.hash && <div className="dim small mono hash">{t("settings.hash")} {tr.hash}</div>}
             <Err e={file.err} />
-            {v.error && <div className="callout bad">{v.error}</div>}
-            {v.warning && <div className="callout warn">{v.warning}</div>}
-            {p.trustMode === "unsafe" && v.fileText !== undefined && <div className="callout bad">{t("settings.project.unsafeIgnored")}</div>}
+            {v.error && <div className="banner err">{v.error}</div>}
+            {v.warning && <div className="banner warn">{v.warning}</div>}
+            {p.trustMode === "unsafe" && v.fileText !== undefined && <div className="banner err">{t("settings.project.unsafeIgnored")}</div>}
             {v.fileText !== undefined ? <pre className="code filetext">{v.fileText}</pre> : <div className="dim">{t("settings.project.noFile")}</div>}
           </Sec>
           <Sec id="local" title={t("settings.project.local")} note={t("settings.project.localNote")} head={<><span className="grow" /><Mark s={local} /></>}>
@@ -656,8 +649,8 @@ export function Settings({ client, init, close, login, addHost }: {
         ) : (
           <>
             {node({ k: "app" }, t("settings.tab.app"), "app", SECS.app)}
-            <div className="nav-group">{t("settings.tab.hosts")}<span className="grow" /><button className="x" title={t("side.addHost")} onClick={() => guard(addHost)}>+</button></div>
-            {state.hosts.map((x) => node({ k: "host", host: x.name }, <><span className={`dot${x.connected ? " on" : ""}`} />{x.name}</>, `h${x.name}`, SECS.host))}
+            <div className="nav-group">{t("settings.tab.hosts")}<span className="grow" /><IconButton icon="plus" label={t("side.addHost")} onClick={() => guard(addHost)} /></div>
+            {state.hosts.map((x) => node({ k: "host", host: x.name }, <><span className={`dot${x.connected ? " ok" : ""}`} />{x.name}</>, `h${x.name}`, SECS.host))}
             <div className="nav-group">{t("settings.nav.projects")}</div>
             {projects.map((x) => node({ k: "project", key: x.k }, <><span className={`trust t-${x.p.trustColor}`} /><span className="dim">{x.h.name}&nbsp;/&nbsp;</span>{x.p.name}</>, `p${x.k}`, SECS.project))}
             {!projects.length && <div className="dim pad">{t("settings.noProjects")}</div>}
@@ -667,7 +660,7 @@ export function Settings({ client, init, close, login, addHost }: {
       <main className="settings-main">
         <div className="settings-head">
           <h2>{title}</h2>
-          <button className="x" title={t("settings.close")} onClick={() => guard(close)}>×</button>
+          <IconButton icon="x" label={t("settings.close")} onClick={() => guard(close)} />
         </div>
         <Ctx.Provider value={{ target: sec, jump, foot, setDirty, leaving: !!leaving, stay: () => setLeaving(null), leave }}>
           <div className="settings-body">

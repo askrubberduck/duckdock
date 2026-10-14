@@ -7,6 +7,7 @@ import type { Client } from "../client/types.ts";
 import { locale, t, usd } from "../i18n/index.ts";
 import type { FileContent, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { useLoad } from "./settings.tsx";
+import { IconButton } from "./ui/ui.tsx";
 
 const DiffView = lazy(() => import("./diff.tsx"));
 const bytes = (n: number) => new Intl.NumberFormat(locale(), { style: "unit", unit: "byte", unitDisplay: "long" }).format(n);
@@ -71,7 +72,7 @@ function Files({ client, host, ws, tick, editor }: { client: Client; host: strin
         {!file ? <div className="dim pad">{t("common.loading")}</div>
           : file.binary ? <div className="dim pad">{t("panel.binary", { size: bytes(file.size) })}</div>
           : <>
-              {file.truncated && <div className="note">{t("panel.truncated", { size: bytes(file.size) })}</div>}
+              {file.truncated && <div className="banner warn flat">{t("panel.truncated", { size: bytes(file.size) })}</div>}
               <pre className="code">{file.text}</pre>
             </>}
       </div>
@@ -112,6 +113,8 @@ function Status({ client, host, ws, tick }: { client: Client; host: string; ws: 
   );
 }
 
+const SETUP: Record<string, string> = { running: "accent", ok: "ok", failed: "err" };
+
 function Log({ text }: { text?: string }) {
   return text ? <pre className="log" ref={(el) => void (el && (el.scrollTop = el.scrollHeight))}>{text}</pre> : <div className="dim small">{t("panel.noOutput")}</div>;
 }
@@ -151,7 +154,7 @@ function Scripts({ client, host, ws, tick, refresh }: { client: Client; host: st
     <div className="scripts">
       <section>
         <div className="script-head">
-          <span className={`sstate s-${setup?.state ?? "none"}`}>{setupText(setup)}</span>
+          <span className={`badge ${SETUP[setup?.state ?? "none"] ?? ""}`}>{setupText(setup)}</span>
           <b>setup</b>
         </div>
         <Log text={logs.setup} />
@@ -160,7 +163,7 @@ function Scripts({ client, host, ws, tick, refresh }: { client: Client; host: st
       {list.run.map((s) => (
         <section key={s.name}>
           <div className="script-head">
-            <span className={`sstate s-${s.running ? "running" : s.code == null ? "none" : s.code === 0 ? "ok" : "failed"}`}>
+            <span className={`badge ${s.running ? "accent" : s.code == null ? "" : s.code === 0 ? "ok" : "err"}`}>
               {s.running ? t("script.running") : s.code === undefined ? t("script.idle") : s.code === null ? t("script.stopped") : t("script.exit", { code: s.code })}
             </span>
             <b>{s.name}</b>{s.default && <span className="dim small">{t("common.default")}</span>}
@@ -200,8 +203,8 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
           ))}
         </div>
         <div className="acts">
-          <button title={t("panel.refresh")} onClick={refresh}>↻</button>
-          <button className="x" title={t("panel.hide")} onClick={close}>×</button>
+          <IconButton icon="refresh" label={t("panel.refresh")} onClick={refresh} />
+          <IconButton icon="x" label={t("panel.hide")} onClick={close} />
         </div>
       </div>
       {tab === "changes" && (
