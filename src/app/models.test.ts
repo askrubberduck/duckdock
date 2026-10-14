@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { HostStatus } from "../protocol.ts";
-import { nextEffort, seedLoadout, unavailable } from "./models.tsx";
+import { canSeed, nextEffort, outside, seedLoadout, unavailable } from "./models.tsx";
 
 test("seedLoadout: model then favorites per agent, local first, deduplicated, at most 5, with the host's effort", () => {
   expect(seedLoadout([{ name: "local", settings: { agents: { claude: { model: "opus", favorites: ["sonnet"] } } } }]))
@@ -35,4 +35,22 @@ test("nextEffort cycles the model's levels, then back to the default", () => {
   expect(nextEffort(["low", "high"], "low")).toBe("high");
   expect(nextEffort(["low", "high"], "high")).toBe("");
   expect(nextEffort(["low", "high"], "gone")).toBe("");
+});
+
+test("canSeed: local when it has a row, else any connected host", () => {
+  const h = (name: string, connected: boolean) => ({ name, connected });
+  expect(canSeed([])).toBe(false);
+  expect(canSeed([h("local", false), h("server-1", true)])).toBe(false);
+  expect(canSeed([h("local", true), h("server-1", false)])).toBe(true);
+  expect(canSeed([h("server-1", true)])).toBe(true);
+  expect(canSeed([h("server-1", false)])).toBe(false);
+});
+
+test("outside: a slot dragged off the slots row; an edge pixel counts as left", () => {
+  const r = { left: 10, right: 110, top: 20, bottom: 60 };
+  expect(outside(r, 50, 40)).toBe(false);
+  expect(outside(r, 10, 20)).toBe(false);
+  expect(outside(r, 110, 40)).toBe(true);
+  expect(outside(r, 50, 19)).toBe(true);
+  expect(outside(r, 0, 0)).toBe(true);
 });

@@ -370,10 +370,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   const api = {
     list: () => db.list(),
 
-    async create(p: Params<"session.create">) {
+    // check: as configure's.
+    async create(p: Params<"session.create">, check: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) => void = () => {}) {
       const w = liveWs(p.workspace);
       const opts = checkSessionOpts(p);
-      settings.spawn(p.agent, w.projectId, opts); // fail now, naming a missing secret, rather than on first send
+      const { model, effort, fast } = settings.spawn(p.agent, w.projectId, opts); // fail now, naming a missing secret, rather than on first send
+      check(p.agent, w.projectId, model, effort, fast);
       const id = newId();
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? "bypass";
       insert(id, p.agent, permission, w.id, p.prompt?.slice(0, 60) || w.name, null, opts);

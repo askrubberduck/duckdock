@@ -78,6 +78,14 @@ export const codexModels = (ms: Model[]): ModelInfo[] =>
   }));
 // Fast mode is a service tier other than the model's default one ("priority").
 const fastTier = (m: Model) => m.serviceTiers?.find((t) => t.id !== m.defaultServiceTier)?.id;
+// configure's turn/start overrides. turn/start has no "back to default": a default model, effort or tier is
+// looked up in the catalog; fast off sends the model's default tier (null when it has none, which clears it).
+// ponytail: the catalog default, not a model set in the user's codex config.toml.
+export function nextTurn(ms: Model[], c: { model?: string; effort?: string; fast?: boolean }) {
+  const model = c.model ?? ms.find((x) => x.isDefault)?.model;
+  const m = ms.find((x) => x.model === model);
+  return { model, effort: c.effort ?? m?.defaultReasoningEffort, serviceTier: (c.fast && m && fastTier(m)) || m?.defaultServiceTier || null };
+}
 
 const mins = (m: number | null) => (m === 300 ? "5h" : m === 10080 ? "week" : m === null ? null : m % 1440 ? `${Math.round(m / 60)}h` : `${m / 1440}d`);
 // A snapshot's windows and credits; a sparse update leaves out what it lacks.
@@ -291,12 +299,8 @@ export const codex: AdapterFactory = async (opts) => {
       pending.get(id)?.(decision);
       pending.delete(id);
     },
-    // turn/start has no "back to default": a default model or effort is looked up in the catalog.
-    // ponytail: the catalog default, not a model set in the user's codex config.toml.
     async configure(c: { model?: string; effort?: string; fast?: boolean }) {
-      const list = c.model && c.effort && !c.fast ? [] : codexModels(await allModels(call));
-      const m = c.model ?? list.find((x) => x.isDefault)?.id;
-      next = { model: m, effort: c.effort ?? list.find((x) => x.id === m)?.defaultEffort, serviceTier: (c.fast && list.find((x) => x.id === m)?.fast) || null };
+      next = nextTurn(await allModels(call), c);
     },
     async stop() {
       stopped = true;

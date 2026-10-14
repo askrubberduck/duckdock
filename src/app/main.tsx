@@ -11,7 +11,7 @@ import { nativeCmd } from "../client/native.ts";
 import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type Result, type ScriptState, type Session, type SessionEvent, type SessionStatus, type TrustMode, type WorkspaceMode } from "../protocol.ts";
 import { t, tn } from "../i18n/index.ts";
 import { Chat } from "./chat.tsx";
-import { loadout, loadStatus, ModelMenu, nextEffort, peek, seedLoadout, setLoadout, SLOT_KEY, type Slot, useAvailability } from "./models.tsx";
+import { canSeed, loadout, loadStatus, ModelMenu, nextEffort, peek, seedLoadout, setLoadout, SLOT_KEY, type Slot, useAvailability } from "./models.tsx";
 import { links } from "./markdown.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
 import { Panel, type PanelTab } from "./panel.tsx";
@@ -278,7 +278,7 @@ function App({ client }: { client: Client }) {
   const wsRef = useRef(wsKey);
   wsRef.current = wsKey;
   const hostSettings = useHostSettings(call, wsRow?.host.name, overlay?.k);
-  const why = useAvailability(call, wsRow?.host.name, !!wsRow?.host.connected);
+  const why = useAvailability(call, wsRow?.host.name, !!wsRow?.host.connected, project?.id);
   // The composer's model: the pick, else the first loadout slot this host can run, else the host's agent default.
   const pickSel: Slot = sel ?? loadout().find((s) => !why(s)) ?? { agent: "claude", model: "" };
   const agent = pickSel.agent;
@@ -308,11 +308,11 @@ function App({ client }: { client: Client }) {
     toChat();
   }
 
-  // First run: the loadout is seeded once from the connected hosts' model settings (local's at least).
+  // First run: the loadout is seeded once from the connected hosts' model settings (local's, when it has a row).
   const seeding = useRef(false);
   const connected = state.hosts.filter((h) => h.connected).map((h) => h.name);
   useEffect(() => {
-    if (prefs().loadout || seeding.current || !connected.includes("local")) return;
+    if (prefs().loadout || seeding.current || !canSeed(state.hosts)) return;
     seeding.current = true;
     Promise.all(connected.map((h) => call(h, "settings.get", {}).then((v) => ({ name: h, settings: v.host }), () => null)))
       .then((r) => void (!prefs().loadout && setLoadout(seedLoadout(r.filter((x) => x !== null)))))
@@ -373,7 +373,7 @@ function App({ client }: { client: Client }) {
     const m = r ? chatSel(r) : pickSel;
     const host = r?.host.name ?? wsRow?.host.name;
     if (!host) return;
-    const list = peek(host, m.agent)?.models;
+    const list = peek(host, m.agent, project?.id)?.models;
     const info = list?.find((x) => (m.model ? x.id === m.model : x.isDefault));
     if (!info?.efforts.length) return;
     const next = { ...m, effort: nextEffort(info.efforts, m.effort ?? "") || undefined };
@@ -440,7 +440,9 @@ function App({ client }: { client: Client }) {
     if (composing) {
       const host = wsRow.host.name;
       const m = pickSel;
-      run(call(host, "session.create", { workspace: wsRow.ws.id, agent: m.agent, ...(perm && { permission: perm }), ...(m.model && { model: m.model }), ...(m.effort && { effort: m.effort }), ...(m.fast && { fast: true }), prompt: text }).then((s) => pickChat(host, s)));
+      // A slot's fast is dropped where this host's listing says the model has none (hostd would refuse it).
+      const fast = m.fast && peek(host, m.agent, project?.id)?.models.find((x) => (m.model ? x.id === m.model : x.isDefault))?.fast;
+      run(call(host, "session.create", { workspace: wsRow.ws.id, agent: m.agent, ...(perm && { permission: perm }), ...(m.model && { model: m.model }), ...(m.effort && { effort: m.effort }), ...(fast && { fast: true }), prompt: text }).then((s) => pickChat(host, s)));
     } else if (cur) run(call(cur.host.name, "session.send", { session: cur.session.id, text }));
     setText("");
   }
@@ -809,7 +811,7 @@ function App({ client }: { client: Client }) {
             </span>
             {cur && !composing && (
               <span className="chips model-chips">
-                <ModelMenu call={call} host={cur.host.name} fixed={cur.session.agent} value={chatSel(cur)} set={(m) => configure(cur, m)}
+                <ModelMenu call={call} host={cur.host.name} project={project?.id} fixed={cur.session.agent} value={chatSel(cur)} set={(m) => configure(cur, m)}
                   editLoadout={() => settings("models")} openAgent={(a) => settings("agents", { host: cur.host.name, agent: a })} note={noted === cur.key ? t("models.nextTurn") : undefined} />
               </span>
             )}
@@ -846,7 +848,7 @@ function App({ client }: { client: Client }) {
                     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) (e.preventDefault(), send());
                   }} />
                 <div className="box-row chips">
-                  <ModelMenu call={call} host={wsRow!.host.name} value={pickSel} set={setSel} editLoadout={() => settings("models")} openAgent={(a) => settings("agents", { host: wsRow!.host.name, agent: a })} />
+                  <ModelMenu call={call} host={wsRow!.host.name} project={project?.id} value={pickSel} set={setSel} editLoadout={() => settings("models")} openAgent={(a) => settings("agents", { host: wsRow!.host.name, agent: a })} />
                   <PermChip value={perm} set={setPerm} def={defPerm} prefix={t("common.permission")} />
                   <span className="dim small hint">{t(cur ? "chat.composeHintBack" : "chat.composeHint")}</span>
                   <span className="grow" />

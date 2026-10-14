@@ -588,8 +588,9 @@ export function Settings({ client, init, close, login, addHost, openFile, fileIt
   const [foot, setFoot] = useState<HTMLDivElement | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const guard = (go: () => void) => (dirty ? setLeaving(() => go) : go());
+  const pickAgent = (a: AgentKind) => a !== agent && guard(() => setAgent(a)); // the draft is the shown agent's
   const go = (to: Page, toHost = host, a?: AgentKind) => {
-    if (JSON.stringify(to) === JSON.stringify(page) && toHost === host) return a && setAgent(a);
+    if (JSON.stringify(to) === JSON.stringify(page) && toHost === host) return a && pickAgent(a);
     guard(() => {
       setPage(to);
       setHost(toHost);
@@ -696,7 +697,7 @@ export function Settings({ client, init, close, login, addHost, openFile, fileIt
             {page.k === "models" && <Loadout call={(...x) => client.call(...x)} host={host} setup={(a) => go({ k: "agents" }, host, a)} />}
             {hostPage && (gone ? <div className="dim">{t("settings.gone")}</div> : (
               <fieldset className="host-page" disabled={!h!.connected} key={host}>
-                {page.k === "agents" && <AgentsPage client={client} h={h!} agent={agent} setAgent={setAgent} login={(a) => guard(() => login(host, a))}
+                {page.k === "agents" && <AgentsPage client={client} h={h!} agent={agent} setAgent={pickAgent} login={(a) => guard(() => login(host, a))}
                   openFile={(path) => openFile(host, path)} fileItems={(path) => fileItems(host, path)} editModels={() => go({ k: "models" })} />}
                 {page.k === "env" && <EnvPage client={client} h={h!} />}
                 {page.k === "git" && <GitPage client={client} h={h!} />}

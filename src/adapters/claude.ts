@@ -70,15 +70,14 @@ async function idle<T>(o: Parameters<ListModels>[0], f: (q: ReturnType<typeof qu
 export const listModels: ListModels = (o) => idle(o, async (q) => claudeModels(await q.supportedModels()));
 
 const WINDOWS = { five_hour: "5h", seven_day: "week", seven_day_opus: "week:Opus", seven_day_sonnet: "week:Sonnet" } as const;
-// utilization: a percentage in the usage answer; rate_limit_event's may be a 0..1 fraction.
-// ponytail: a fraction of exactly 1 reads as 1%; the event's unit is undocumented.
+// utilization: rate_limit_event's is a 0..1 fraction (the usage answer's is a percentage, see claudeUsage).
 export function rateLimitWindow(r: SDKRateLimitInfo): UsageWindow | null {
   const label = WINDOWS[r.rateLimitType as keyof typeof WINDOWS];
   if (!label) return null;
   const u = r.utilization;
   return {
     label,
-    usedPercent: u === undefined ? null : u < 1 ? Math.round(u * 100) : u,
+    usedPercent: u === undefined ? null : Math.round(u * 100),
     resetsAt: r.resetsAt === undefined ? null : r.resetsAt < 1e12 ? r.resetsAt * 1000 : r.resetsAt,
     status: r.status === "allowed" ? "ok" : r.status === "allowed_warning" ? "warning" : "rejected",
   };

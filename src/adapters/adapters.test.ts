@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AdapterEvent } from "../protocol.ts";
 import { claudeModels, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
-import { approvalOf, codex, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification } from "./codex.ts";
+import { approvalOf, codex, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
 import { findAgentSession } from "./import.ts";
 import { COMPACTION_LOOP, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
 
@@ -275,6 +275,16 @@ test("codex configure overrides the next turn/start; a default comes from the ca
   expect(await run({})).toEqual({ type: "turn_complete", model: "gpt-6.1-sol" });
 });
 
+test("codex nextTurn: catalog defaults; fast off sends the model's default tier, not a leftover", async () => {
+  const ms = ((await fixture("codex-models.json")) as { data: any[] }[]).flatMap((p) => p.data);
+  expect(nextTurn(ms, {})).toEqual({ model: "gpt-6.1-sol", effort: "medium", serviceTier: null });
+  expect(nextTurn(ms, { model: "gpt-6-luna", effort: "low", fast: true })).toEqual({ model: "gpt-6-luna", effort: "low", serviceTier: "priority" });
+  const tiered = ms.map((m) => ({ ...m, defaultServiceTier: "flex", serviceTiers: [{ id: "flex" }, { id: "priority" }] }));
+  expect(nextTurn(tiered, { model: "gpt-6-luna" }).serviceTier).toBe("flex");
+  expect(nextTurn(tiered, { model: "gpt-6-luna", fast: true }).serviceTier).toBe("priority");
+  expect(nextTurn(ms, { model: "unlisted", fast: true }).serviceTier).toBeNull();
+});
+
 test("opencode providers -> models, never a provider's key", async () => {
   const j = await fixture("opencode-providers.json");
   const ms = opencodeModels(j);
@@ -305,6 +315,8 @@ test("claude usage: plan windows with reset times, per-model weeks deduped, acco
     { label: "week:Fable", usedPercent: 15, resetsAt: Date.parse("2026-10-15T21:59:59.942515+00:00") },
   ]);
   expect(u.credits).toBeUndefined(); // extra usage off
+  const low = { ...usage.rate_limits, five_hour: { ...usage.rate_limits.five_hour, utilization: 1 } };
+  expect(claudeUsage(accountInfo, { ...usage, rate_limits: low }).windows[0]?.usedPercent).toBe(1); // the answer's 1 is 1%
   const on = { ...usage.rate_limits, extra_usage: { is_enabled: true, monthly_limit: 50, used_credits: 12.4, utilization: 25, currency: "USD" } };
   expect(claudeUsage(accountInfo, { ...usage, rate_limits: on }).credits).toEqual({ used: 12.4, limit: 50, currency: "USD", source: "claude extra usage" });
   // API key: no plan limits; the experimental call failing: the account still shows
@@ -316,7 +328,8 @@ test("claude usage: plan windows with reset times, per-model weeks deduped, acco
 test("claude rate_limit_event -> a usage window", () => {
   expect(rateLimitWindow({ status: "allowed_warning", rateLimitType: "seven_day", utilization: 0.81, resetsAt: 1792000000 }))
     .toEqual({ label: "week", usedPercent: 81, resetsAt: 1792000000000, status: "warning" });
-  expect(rateLimitWindow({ status: "rejected", rateLimitType: "five_hour", utilization: 100 })).toEqual({ label: "5h", usedPercent: 100, resetsAt: null, status: "rejected" });
+  expect(rateLimitWindow({ status: "rejected", rateLimitType: "five_hour", utilization: 1 })).toEqual({ label: "5h", usedPercent: 100, resetsAt: null, status: "rejected" });
+  expect(rateLimitWindow({ status: "allowed", rateLimitType: "five_hour", utilization: 0.004 })?.usedPercent).toBe(0); // a fraction by source, not by size
   expect(rateLimitWindow({ status: "allowed", rateLimitType: "overage" })).toBeNull();
   const e = mapClaudeMessage({ type: "rate_limit_event", rate_limit_info: { status: "allowed", rateLimitType: "five_hour", utilization: 0.4 }, uuid: "u", session_id: "s" } as any, { total: 0 });
   expect(e).toEqual([{ type: "usage", windows: [{ label: "5h", usedPercent: 40, resetsAt: null, status: "ok" }] }]);

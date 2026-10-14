@@ -47,10 +47,6 @@ export function creditsText(c: NonNullable<AgentUsage["credits"]>) {
   if (c.source === "openrouter") return c.limit != null ? t("usage.remaining", { left: money(Number(c.balance ?? 0)), limit: money(c.limit) }) : t("usage.usedNoLimit", { used: money(c.used ?? 0) });
   return t("usage.extra", { used: money(c.used ?? 0, c.currency ?? "USD"), limit: c.limit != null ? money(c.limit, c.currency ?? "USD") : "—" });
 }
-const ago = (ms: number) => {
-  const m = Math.round((Date.now() - ms) / 60_000);
-  return m < 1 ? t("usage.justNow") : new Intl.RelativeTimeFormat(locale(), { style: "short" }).format(-m, "minute");
-};
 
 // The agent's usage, fetched on open (hostd caches 60 s) and kept live by usage notifications.
 export function useUsage(client: Client, host: string, agent: AgentKind, on: boolean): [AgentUsage | null, (refresh?: boolean) => void] {
@@ -66,7 +62,7 @@ export function useUsage(client: Client, host: string, agent: AgentKind, on: boo
 function Usage({ client, host, a, connected, api }: { client: Client; host: string; a: AgentKind; connected: boolean; api: boolean }) {
   const [u, get] = useUsage(client, host, a, connected);
   if (a === "opencode" && (!u || (u.error && !u.credits))) return null; // no usage API without an OpenRouter key
-  const head = u && <><span className="grow" /><span className="dim small">{t("usage.updated", { ago: ago(u.fetchedAt) })}{u.live ? ` · ${t("usage.live")}` : ""}</span>
+  const head = u && <><span className="grow" /><span className="dim small">{t("usage.updated", { time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })}{u.live ? ` · ${t("usage.live")}` : ""}</span>
     <IconButton icon="refresh" label={t("usage.refresh")} disabled={!connected} onClick={() => get(true)} /></>;
   const console = a === "codex" ? "platform.openai.com" : "console.anthropic.com";
   return (
@@ -86,7 +82,7 @@ function Usage({ client, host, a, connected, api }: { client: Client; host: stri
             </div>
           ))}
           {u.credits && <div className="meter-row"><span className="meter-label">{t("usage.credits")}</span><span>{creditsText(u.credits)}</span></div>}
-          {u.error && !u.windows.length && <p className="dim">{a === "claude" ? t("usage.afterReply") : u.error}</p>}
+          {u.error && !u.windows.length && <p className="dim">{u.error === "plan limits unavailable" ? t("usage.afterReply") : u.error}</p>}
         </>}
     </Sec>
   );

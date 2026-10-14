@@ -46,7 +46,13 @@ export const loadout = (): Slot[] => prefs().loadout ?? [];
 export const setLoadout = (l: Slot[]) => setPrefs({ loadout: l.slice(0, MAX_SLOTS) });
 export const slotsFor = (a: AgentKind) => loadout().filter((s) => s.agent === a);
 const same = (a: Slot, b: Slot) => a.agent === b.agent && a.model === b.model;
+// A slot dragged out of the slots row is removed; dragleave fires for children too, so the pointer decides.
+export const outside = (r: { left: number; right: number; top: number; bottom: number }, x: number, y: number) =>
+  x < r.left || x >= r.right || y < r.top || y >= r.bottom;
 
+// Seeding waits for local, unless there is no local host row: then any connected host seeds.
+export const canSeed = (hosts: { name: string; connected: boolean }[]) =>
+  hosts.some((h) => h.connected) && (hosts.find((h) => h.name === "local")?.connected ?? true);
 // First run: the hosts' model + favorites (local first; claude, codex, opencode), deduplicated, at most 5,
 // each with its host's effort. Seeded once; favorites are not read again.
 export function seedLoadout(hosts: { name: string; settings: HostSettings }[]): Slot[] {
@@ -70,20 +76,21 @@ export function unavailable(s: Slot, host: string, st: HostStatus | null | undef
   if (list && !list.error && !list.models.some((m) => m.id === s.model)) return t("loadout.notOffered", { host });
   return null;
 }
-// Loads what availability needs on host: its status and the listings of the loadout's agents.
-export function useAvailability(call: Call, host: string | undefined, on = true) {
+// Loads what availability needs on host: its status and the listings of the loadout's agents (for project:
+// the composer's workspace; Settings lists the home).
+export function useAvailability(call: Call, host: string | undefined, on = true, project?: string) {
   useSyncExternalStore(subscribe, getVersion);
   const slots = loadout();
   useEffect(() => {
     if (!host || !on) return;
     loadStatus(call, host);
-    for (const a of new Set(slots.map((s) => s.agent))) load(call, host, a);
-  }, [host, on, slots.map((s) => s.agent).join()]);
-  return (s: Slot) => (host ? unavailable(s, host, peekStatus(host), peek(host, s.agent)) : null);
+    for (const a of new Set(slots.map((s) => s.agent))) load(call, host, a, project);
+  }, [host, on, project, slots.map((s) => s.agent).join()]);
+  return (s: Slot) => (host ? unavailable(s, host, peekStatus(host), peek(host, s.agent, project)) : null);
 }
 
-const modelOf = (host: string, s: Pick<Slot, "agent" | "model">) => peek(host, s.agent)?.models.find((m) => m.id === s.model);
-const nameOf = (host: string, s: Pick<Slot, "agent" | "model">) => modelOf(host, s)?.name ?? s.model;
+const modelOf = (host: string, s: Pick<Slot, "agent" | "model">, project?: string) => peek(host, s.agent, project)?.models.find((m) => m.id === s.model);
+const nameOf = (host: string, s: Pick<Slot, "agent" | "model">, project?: string) => modelOf(host, s, project)?.name ?? s.model;
 // "Opus 5.5 · high · Fast"
 export const slotLabel = (host: string, s: Slot) => [nameOf(host, s), s.effort, s.fast && t("models.fast")].filter(Boolean).join(" · ");
 
@@ -107,8 +114,8 @@ function effortItems(m: ModelInfo | undefined, effort: string, set: (e: string) 
 // The full picker: every listed model of every agent on the host, grouped by agent then provider. Picking
 // uses a model once; "+" adds it to the loadout. A typed id that is not listed can be used as is (agent:
 // the current selection's).
-export function ModelPicker({ host, agents, agent, value, pick, close }: {
-  host: string; agents: AgentKind[]; agent: AgentKind; value?: Slot; pick: (s: Slot) => void; close: () => void;
+export function ModelPicker({ host, project, agents, agent, value, pick, close }: {
+  host: string; project?: string; agents: AgentKind[]; agent: AgentKind; value?: Slot; pick: (s: Slot) => void; close: () => void;
 }) {
   useSyncExternalStore(subscribe, getVersion);
   const [q, setQ] = useState("");
@@ -118,7 +125,7 @@ export function ModelPicker({ host, agents, agent, value, pick, close }: {
     setLoadout([...slots, s]);
   };
   const items: (PickItem & { slot: Slot })[] = agents.flatMap((a) => {
-    const l = peek(host, a);
+    const l = peek(host, a, project);
     return (l?.models ?? []).map((m) => {
       const slot = { agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) };
       const inLoadout = slots.some((x) => same(x, slot));
@@ -135,8 +142,8 @@ export function ModelPicker({ host, agents, agent, value, pick, close }: {
   });
   const typed = q.trim();
   if (typed && !items.some((x) => x.slot.model === typed)) items.push({ id: `custom\0${typed}`, label: t("models.use", { id: typed }), group: t("models.custom"), slot: { agent, model: typed } });
-  const loading = agents.some((a) => peek(host, a) === null);
-  const errors = agents.map((a) => peek(host, a)?.error).filter(Boolean).join("\n");
+  const loading = agents.some((a) => peek(host, a, project) === null);
+  const errors = agents.map((a) => peek(host, a, project)?.error).filter(Boolean).join("\n");
   return (
     <Dialog className="picker" onClose={close} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), close())}>
       <PickList items={items} q={q} setQ={setQ} placeholder={t("models.search")} onPick={(x) => (close(), pick(x.slot))}
@@ -148,16 +155,16 @@ export function ModelPicker({ host, agents, agent, value, pick, close }: {
 // The one model menu: the loadout (greyed where this host can't run a slot), search over every listed model,
 // effort and fast for the current model, and the current agent's usage line. fixed: a running chat's agent;
 // other agents' rows stay visible but disabled.
-export function ModelMenu({ call, host, value, set, fixed, editLoadout, openAgent, note }: {
-  call: Call; host: string; value: Slot; set: (s: Slot) => void; fixed?: AgentKind; editLoadout: () => void; openAgent: (a: AgentKind) => void; note?: string;
+export function ModelMenu({ call, host, project, value, set, fixed, editLoadout, openAgent, note }: {
+  call: Call; host: string; project?: string; value: Slot; set: (s: Slot) => void; fixed?: AgentKind; editLoadout: () => void; openAgent: (a: AgentKind) => void; note?: string;
 }) {
   useSyncExternalStore(subscribe, getVersion);
   const [at, setAt] = useState<DOMRect | null>(null);
   const [all, setAll] = useState(false);
-  const why = useAvailability(call, host);
-  useEffect(() => void (value.model && load(call, host, value.agent)), [host, value.agent, value.model]);
-  const m = modelOf(host, value) ?? (value.model ? undefined : peek(host, value.agent)?.models.find((x) => x.isDefault));
-  const label = [value.model ? nameOf(host, value) : m ? t("models.defaultIs", { name: m.name }) : t("common.default"), value.effort, value.fast && t("models.fast")].filter(Boolean).join(" · ");
+  const why = useAvailability(call, host, true, project);
+  useEffect(() => void (value.model && load(call, host, value.agent, project)), [host, project, value.agent, value.model]);
+  const m = modelOf(host, value, project) ?? (value.model ? undefined : peek(host, value.agent, project)?.models.find((x) => x.isDefault));
+  const label = [value.model ? nameOf(host, value, project) : m ? t("models.defaultIs", { name: m.name }) : t("common.default"), value.effort, value.fast && t("models.fast")].filter(Boolean).join(" · ");
   const st = peekStatus(host);
   const installed = AGENTS.filter((a) => !st || st.tools[a]);
   return (
@@ -166,14 +173,14 @@ export function ModelMenu({ call, host, value, set, fixed, editLoadout, openAgen
         onMouseDown={(e) => e.preventDefault()} onClick={(e) => setAt(at ? null : e.currentTarget.getBoundingClientRect())}>
         <AgentGlyph agent={value.agent} /><span className="chip-val">{label}</span><Icon name="chevronDown" size={12} />
       </button>
-      {at && <MenuPanel anchor={at} close={() => setAt(null)} {...{ call, host, value, set, fixed, editLoadout, openAgent, why, installed, m }} more={() => (setAt(null), setAll(true))} />}
-      {all && <ModelPicker host={host} agents={fixed ? [fixed] : installed} agent={value.agent} value={value} pick={set} close={() => setAll(false)} />}
+      {at && <MenuPanel anchor={at} close={() => setAt(null)} {...{ call, host, project, value, set, fixed, editLoadout, openAgent, why, installed, m }} more={() => (setAt(null), setAll(true))} />}
+      {all && <ModelPicker host={host} project={project} agents={fixed ? [fixed] : installed} agent={value.agent} value={value} pick={set} close={() => setAll(false)} />}
     </>
   );
 }
 
-function MenuPanel({ anchor, close, call, host, value, set, fixed, editLoadout, openAgent, why, installed, m, more }: {
-  anchor: DOMRect; close: () => void; call: Call; host: string; value: Slot; set: (s: Slot) => void; fixed?: AgentKind;
+function MenuPanel({ anchor, close, call, host, project, value, set, fixed, editLoadout, openAgent, why, installed, m, more }: {
+  anchor: DOMRect; close: () => void; call: Call; host: string; project?: string; value: Slot; set: (s: Slot) => void; fixed?: AgentKind;
   editLoadout: () => void; openAgent: (a: AgentKind) => void; why: (s: Slot) => string | null; installed: AgentKind[]; m: ModelInfo | undefined; more: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -193,23 +200,23 @@ function MenuPanel({ anchor, close, call, host, value, set, fixed, editLoadout, 
     document.addEventListener("mousedown", down, true);
     return () => document.removeEventListener("mousedown", down, true);
   }, []);
-  useEffect(() => void (q && installed.forEach((a) => load(call, host, a))), [!!q]);
+  useEffect(() => void (q && installed.forEach((a) => load(call, host, a, project))), [!!q]);
   const pick = (s: Slot) => (close(), set(s));
   const slots = loadout();
   const off = (s: Slot) => why(s) ?? (fixed && s.agent !== fixed ? t("models.otherAgent") : null);
   const row = (s: Slot, i?: number): PickItem & { slot: Slot } => {
     const reason = off(s);
     return {
-      id: i === undefined ? `${s.agent}\0${s.model}` : `slot${i}`, slot: s, label: nameOf(host, s), keywords: `${s.model} ${s.agent}`,
+      id: i === undefined ? `${s.agent}\0${s.model}` : `slot${i}`, slot: s, label: nameOf(host, s, project), keywords: `${s.model} ${s.agent}`,
       glyph: <AgentGlyph agent={s.agent} />, hint: [s.effort, s.fast && t("models.fast"), same(s, value) && "✓"].filter(Boolean).join(" ") || undefined,
       badge: reason ?? undefined, disabled: !!reason, cls: reason ? "off" : "",
       kbd: i === undefined ? undefined : `${SLOT_KEY}${i + 1}`,
-      group: i === undefined ? (peek(host, s.agent)?.models.find((x) => x.id === s.model)?.provider ? `${s.agent} · ${modelOf(host, s)!.provider}` : s.agent) : undefined,
+      group: i === undefined ? (modelOf(host, s, project)?.provider ? `${s.agent} · ${modelOf(host, s, project)!.provider}` : s.agent) : undefined,
     };
   };
   const items = [
     ...slots.map(row),
-    ...(q ? (fixed ? [fixed] : installed).flatMap((a) => (peek(host, a)?.models ?? []).map((x) => row({ agent: a, model: x.id, ...(x.defaultEffort && { effort: x.defaultEffort }) }))) : []),
+    ...(q ? (fixed ? [fixed] : installed).flatMap((a) => (peek(host, a, project)?.models ?? []).map((x) => row({ agent: a, model: x.id, ...(x.defaultEffort && { effort: x.defaultEffort }) }))) : []),
   ];
   const efforts = m?.efforts ?? [];
   return (
@@ -254,6 +261,7 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
   const slots = loadout();
   const [q, setQ] = useState("");
   const [drag, setDrag] = useState(false);
+  const left = useRef(false); // the dragged slot's pointer is out of the slots row
   const [menu, setMenu] = useState<{ at: DOMRect; items: MenuItems } | null>(null);
   const why = useAvailability(call, host);
   const st = peekStatus(host);
@@ -299,7 +307,8 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
     <>
       <section className="card">
         <header><b>{t("loadout.title")}</b><span className="dim">{t("loadout.note")}</span></header>
-        <div className="slots" role="list" aria-label={t("loadout.title")}>
+        <div className="slots" role="list" aria-label={t("loadout.title")} onDragOver={() => (left.current = false)}
+          onDragLeave={(e) => (left.current = outside(e.currentTarget.getBoundingClientRect(), e.clientX, e.clientY))}>
           {Array.from({ length: MAX_SLOTS }, (_, i) => {
             const s = slots[i];
             const reason = s && why(s);
@@ -321,8 +330,8 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
             return (
               <div key={i} role="listitem" tabIndex={0} className={`slot${reason ? " off" : ""}`} draggable title={reason ?? undefined}
                 aria-label={`${i + 1}: ${slotLabel(host, s)}${reason ? ` (${reason})` : ""}`} {...drop}
-                onDragStart={(e) => (e.dataTransfer.setData("text/x-dd-slot", String(i)), (e.dataTransfer.effectAllowed = "move"), setDrag(true))}
-                onDragEnd={(e) => (setDrag(false), e.dataTransfer.dropEffect === "none" && remove(i))}
+                onDragStart={(e) => (e.dataTransfer.setData("text/x-dd-slot", String(i)), (e.dataTransfer.effectAllowed = "move"), (left.current = false), setDrag(true))}
+                onDragEnd={(e) => (setDrag(false), e.dataTransfer.dropEffect === "none" && left.current && remove(i))}
                 onClick={(e) => setMenu({ at: e.currentTarget.getBoundingClientRect(), items: slotMenu(i) })}
                 onKeyDown={(e) => {
                   if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {

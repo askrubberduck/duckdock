@@ -9,7 +9,7 @@ import { AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type Ag
 import { ensureHome, openDb } from "./db.ts";
 import { createScripts } from "./scripts.ts";
 import { createSessions, listDirs } from "./sessions.ts";
-import { type Broadcast, createSettings, redact } from "./settings.ts";
+import { type Broadcast, createSettings, redact, usesSecret } from "./settings.ts";
 
 interface Conn {
   dec: TextDecoder;
@@ -83,11 +83,13 @@ async function opencodeAuth(path: string | null): Promise<AgentAuth> {
 
 const TOOLS: Tool[] = ["git", "tmux", ...AGENTS];
 
-// Paths only: neither file is read. env: the host env layers over hostd's (secret refs left as they are).
-function configFiles(env: Record<string, string | undefined>): Record<AgentKind, string | undefined> {
+// Paths only: neither file is read. env: the host env layers over hostd's (secret refs left as they are);
+// a path built from a ${secret:…} value is no path.
+export function configFiles(env: Record<string, string | undefined>): Record<AgentKind, string | undefined> {
   const home = env.HOME || homedir();
   const oc = join(env.XDG_CONFIG_HOME || join(home, ".config"), "opencode", "opencode");
-  return { claude: undefined, codex: join(env.CODEX_HOME || join(home, ".codex"), "config.toml"), opencode: existsSync(`${oc}.jsonc`) ? `${oc}.jsonc` : `${oc}.json` };
+  const ok = (p: string) => (usesSecret(p) ? undefined : p);
+  return { claude: undefined, codex: ok(join(env.CODEX_HOME || join(home, ".codex"), "config.toml")), opencode: ok(existsSync(`${oc}.jsonc`) ? `${oc}.jsonc` : `${oc}.json`) };
 }
 
 async function hostStatus(s: HostSettings): Promise<HostStatus> {
@@ -199,6 +201,14 @@ export async function startServer(
     const key = createHash("sha256").update(JSON.stringify([agent, binary, cwd, trusted, Object.entries(env).sort()])).digest("hex");
     return { env, binary, secrets, cwd, untrusted: !trusted, key };
   };
+  // An effort (or fast mode) the cached listing says the model lacks is refused; an unlisted model is the CLI's to judge.
+  function checkModel(agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) {
+    const m = modelCache.get(listing(agent, project).key)?.models.find((x) => (model === undefined ? x.isDefault : x.id === model));
+    if (effort !== undefined && m && !m.efforts.includes(effort)) {
+      throw new Error(`${m.id} takes no effort ${effort}${m.efforts.length ? `; one of ${m.efforts.join(", ")}` : ""}`);
+    }
+    if (fast && m && !m.fast) throw new Error(`${m.id} has no fast mode`);
+  }
   function agentModels(p: Params<"agent.models">): Models | Promise<Models> {
     const { env, binary, secrets, cwd, untrusted, key } = listing(p.agent, p.project);
     const hit = modelCache.get(key);
@@ -273,17 +283,8 @@ export async function startServer(
     "workspace.files": sessions.workspaceFiles,
     "workspace.read": sessions.workspaceRead,
     "workspace.status": sessions.workspaceStatus,
-    "session.create": sessions.create,
-    // An effort (or fast mode) the cached listing says the model lacks is refused; an unlisted model is the CLI's to judge.
-    "session.configure": (p) =>
-      sessions.configure(p, (agent, project, model, effort, fast) => {
-        const models = modelCache.get(listing(agent, project).key)?.models;
-        const m = models?.find((x) => (model === undefined ? x.isDefault : x.id === model));
-        if (effort !== undefined && m && !m.efforts.includes(effort)) {
-          throw new Error(`${m.id} takes no effort ${effort}${m.efforts.length ? `; one of ${m.efforts.join(", ")}` : ""}`);
-        }
-        if (fast && m && !m.fast) throw new Error(`${m.id} has no fast mode`);
-      }),
+    "session.create": (p) => sessions.create(p, checkModel),
+    "session.configure": (p) => sessions.configure(p, checkModel),
     "session.import": sessions.import,
     "session.list": sessions.list,
     "session.send": sessions.send,

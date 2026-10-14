@@ -5,7 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fake, fakeCalls, listModels as fakeModels, listUsage as fakeUsage } from "../adapters/fake.ts";
 import type { AdapterFactory, AgentUsage, ListModels, ListUsage, Project, Session, SessionEvent, SettingsView, Workspace } from "../protocol.ts";
-import { limits, startServer } from "./server.ts";
+import { configFiles, limits, startServer } from "./server.ts";
 
 const temps: string[] = [];
 const servers: { stop(): Promise<void> }[] = [];
@@ -278,6 +278,7 @@ test("fast mode: session.create and session.configure carry it to the adapter; r
   expect(fakeCalls).toEqual([{ call: "start", fast: true }]);
   await h.call("agent.models", { agent: "claude", project: s.workspace.projectId });
   await expect(h.call("session.configure", { session: s.id, model: "fake-big" })).rejects.toThrow("fake-big has no fast mode");
+  await expect(h.call("session.create", { workspace: s.workspace.id, agent: "claude", model: "fake-big", fast: true })).rejects.toThrow("fake-big has no fast mode");
   const off = await h.call<Session>("session.configure", { session: s.id, fast: null });
   expect(off.fast).toBeUndefined();
   expect(fakeCalls.at(-1)).toEqual({ call: "configure" }); // fast off, model/effort the agent's own
@@ -286,4 +287,11 @@ test("fast mode: session.create and session.configure carry it to the adapter; r
   await expect(h.call("session.configure", { session: s.id, fast: "yes" })).rejects.toThrow("fast must be true, false or null");
   await expect(chat(h, { fast: 1 })).rejects.toThrow("fast must be true or false");
   h.close();
+});
+
+test("configFiles: no path built from a ${secret:…} value", () => {
+  expect(configFiles({ HOME: "/h", CODEX_HOME: "/c", XDG_CONFIG_HOME: "/x" })).toEqual({ claude: undefined, codex: "/c/config.toml", opencode: "/x/opencode/opencode.json" });
+  const s = configFiles({ HOME: "/h", CODEX_HOME: "${secret:dir}", XDG_CONFIG_HOME: "/${secret:x}" });
+  expect([s.codex, s.opencode]).toEqual([undefined, undefined]);
+  expect(configFiles({ HOME: "${secret:home}" }).codex).toBeUndefined();
 });
