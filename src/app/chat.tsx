@@ -1,11 +1,14 @@
 /** @jsxImportSource react */
 // The chat feed: events grouped into turns (user bubble, one agent head, tool rows, footer), runs of
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { notify, received, summary, type Key } from "../client/store.ts";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { received, summary, type Key } from "../client/store.ts";
 import { locale, t, tn, usd } from "../i18n/index.ts";
 import type { AgentKind, ApprovalDecision, SessionEvent, SessionStatus } from "../protocol.ts";
 import { copy, Markdown } from "./markdown.tsx";
+import { prefs } from "./settings.tsx";
+import { Icon, type IconName } from "./ui/icons.tsx";
+import { IconButton } from "./ui/ui.tsx";
 
 type Ev<T extends SessionEvent["type"]> = Extract<SessionEvent, { type: T }>;
 // A tool_call, its tool_result and its approval share an id (claude: approval id = toolUseID); codex
@@ -123,12 +126,23 @@ export function Elapsed({ from }: { from: number }) {
     const i = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(i);
   }, []);
-  return <span className="mono">{clock(now - from)}</span>;
+  return <span className="clock">{clock(now - from)}</span>;
 }
 
-const CopyBtn = ({ text }: { text: string }) => <button className="x copy" title={t("chat.copy")} onClick={() => copy(text)}>⧉</button>;
+const CopyBtn = ({ text }: { text: string }) => <IconButton icon="copy" className="copy reveal" label={t("chat.copy")} onClick={() => copy(text)} />;
 
 const QUESTION: Record<string, "ap.bash" | "ap.edit" | "ap.web"> = { Bash: "ap.bash", Write: "ap.edit", Edit: "ap.edit", MultiEdit: "ap.edit", NotebookEdit: "ap.edit", WebFetch: "ap.web", WebSearch: "ap.web" };
+// Tool name (any agent's spelling, case-insensitive) → row icon; the rest get the wrench.
+const ICONS: [RegExp, IconName][] = [
+  [/^(bash|shell|local_shell|exec_command|command_execution)$/, "terminal"],
+  [/^read$/, "file"],
+  [/^(edit|write|multiedit|notebookedit|apply_patch|patch|file_change)$/, "pencil"],
+  [/^(grep|glob|ls|list)$/, "search"],
+  [/^(webfetch|websearch|web_search)$/, "globe"],
+  [/^(task|agent)$/, "sparkles"],
+  [/^(todowrite|todoread|update_plan)$/, "listChecks"],
+];
+const toolIcon = (name: string): IconName => ICONS.find(([re]) => re.test(name.toLowerCase()))?.[1] ?? "wrench";
 
 function Approval({ x, keys, approve }: { x: Tool; keys: boolean; approve: (d: ApprovalDecision, id: string) => void }) {
   const { tool, input } = x.ask!;
@@ -138,30 +152,34 @@ function Approval({ x, keys, approve }: { x: Tool; keys: boolean; approve: (d: A
       <div className="ask-q">{QUESTION[tool] ? t(QUESTION[tool]) : t("ap.tool", { tool })}</div>
       <pre className="ask-what">{typeof cmd === "string" ? cmd : `${tool} ${summary(input)}`}</pre>
       <div className="actions">
-        <button className="primary" onClick={() => approve("allow", x.id)}>{t("ev.allowBtn")}{keys && <kbd>y</kbd>}</button>
-        <button onClick={() => approve("deny", x.id)}>{t("ev.denyBtn")}{keys && <kbd>n</kbd>}</button>
-        <button onClick={() => approve("always", x.id)}>{t("ev.alwaysBtn")}{keys && <kbd>a</kbd>}</button>
+        <button className="primary sm" onClick={() => approve("allow", x.id)}>{t("ev.allowBtn")}{keys && <kbd>y</kbd>}</button>
+        <button className="sm" onClick={() => approve("deny", x.id)}>{t("ev.denyBtn")}{keys && <kbd>n</kbd>}</button>
+        <button className="ghost sm" onClick={() => approve("always", x.id)}>{t("ev.alwaysBtn")}{keys && <kbd>a</kbd>}</button>
       </div>
     </div>
   );
 }
 
+// One line: [icon or state] Name summary … hint. Output of more than one line folds open below.
 function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   const bad = !!x.result?.isError || x.decision === "deny";
-  const mark = bad ? "✕" : !x.call && x.ask ? "◐" : !x.result && running ? "◌" : "●";
+  const asking = !x.call && !!x.ask && !x.decision;
+  const spin = !x.result && running && !asking;
+  const name = toolName(x);
   const out = x.result?.output ?? "";
   const [first, ...rest] = out.split("\n");
   const head = (
     <>
-      <span className={`mark${bad ? " err" : mark === "◌" ? " run" : ""}`} title={mark === "◌" ? t("chat.running") : undefined}>{mark}</span>
-      {" "}{toolName(x)} <span className="dim">{summary(x.call?.input ?? x.ask?.input)}</span>
-      {x.decision && <span className={x.decision === "deny" ? "err" : "dim"}> · {t(`decision.${x.decision}`)}</span>}
-      {!rest.length && first && <span className="res"> {first}</span>}
+      {spin ? <span className="spin" title={t("chat.running")} /> : asking ? <span className="dot warn" /> : <Icon name={toolIcon(name)} />}
+      <b>{name}</b>
+      <span className="sum">{summary(x.call?.input ?? x.ask?.input)}</span>
+      {x.decision && <span className={x.decision === "deny" ? "err" : "faint"}>{t(`decision.${x.decision}`)}</span>}
+      <span className="hint">{first}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</span>
     </>
   );
   return rest.length
-    ? <details className={`tool${x.result?.isError ? " bad" : ""}`}><summary>{head} <span className="dim">({tn("count.lines", rest.length)})</span></summary><pre>{out}</pre></details>
-    : <div className="tool">{head}</div>;
+    ? <details className={`tool${bad ? " bad" : ""}`}><summary>{head}</summary><pre className="log">{out}</pre></details>
+    : <div className={`tool${bad ? " bad" : ""}`}>{head}</div>;
 }
 
 type Approve = (d: ApprovalDecision, id: string) => void;
@@ -169,17 +187,19 @@ function ItemView({ i, running, pending, keys, approve }: { i: Item; running: bo
   switch (i.k) {
     case "user":
       return (
-        <div className="msg-user">
+        <div className={`msg-user${i.steer ? " steer" : ""}`}>
           <div className="bubble">{i.e.text}</div>
-          <div className="who dim">
-            {i.steer && `${t("chat.steer")} · `}{t("chat.you")} · <span title={fullTime(i.e.ts)}>{fmtTime(i.e.ts)}</span> <CopyBtn text={i.e.text} />
+          <div className="who">
+            {i.steer && <span>{t("chat.steer")} ·</span>}
+            <span title={fullTime(i.e.ts)}>{fmtTime(i.e.ts)}</span>
+            <CopyBtn text={i.e.text} />
           </div>
         </div>
       );
     case "text":
       return <Markdown text={i.e.text} />;
     case "error":
-      return <div className="ev-err"><pre>{i.e.message}</pre><CopyBtn text={i.e.message} /></div>;
+      return <div className="banner err"><pre>{i.e.message}</pre><CopyBtn text={i.e.message} /></div>;
     case "tool":
       return pending && i.ask && !i.decision ? <Approval x={i} keys={i === keys} approve={approve} /> : <ToolRow x={i} running={running} />;
   }
@@ -190,9 +210,10 @@ function GroupRow({ g, open, toggle, running }: { g: Group; open: boolean; toggl
   return (
     <div className="group">
       <button className="group-head" aria-expanded={open} onClick={toggle}>
-        {open ? "▾" : "▸"} {tn("chat.tools", g.tools)} · <span className="mono">{names}</span>
-        {g.failed ? <span className="err" title={t("chat.failed", { n: g.failed })}> ✕{g.failed}</span> : null}
-        {g.msgs ? <span> · {tn("chat.msgs", g.msgs)}</span> : null}
+        <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
+        {tn("chat.tools", g.tools)} · {names}
+        {g.failed ? <span className="err" title={t("chat.failed", { n: g.failed })}>✕{g.failed}</span> : null}
+        {g.msgs ? <span>· {tn("chat.msgs", g.msgs)}</span> : null}
       </button>
       {open && <div className="group-body">{g.items.map((i) => <ItemView key={i.seq} i={i} running={running} pending={false} approve={() => {}} />)}</div>}
     </div>
@@ -209,14 +230,16 @@ function TurnFooter({ turn, live, changes }: { turn: Turn; live: boolean; change
   const stat = end.diffstat ?? [];
   const final = turn.items.findLast((i) => i.k === "text");
   return (
-    <div className="foot dim" title={t("chat.turnTip", { n: end.turn, start: fullTime(turn.start), end: fullTime(end.ts) })}>
+    <div className="foot" title={t("chat.turnTip", { n: end.turn, start: fullTime(turn.start), end: fullTime(end.ts) })}>
       {fmtDuration(duration(turn))} · {fmtTime(end.ts)}
-      {end.costUsd !== undefined && ` · ${usd(end.costUsd)}`}
+      {prefs().showCost && end.costUsd !== undefined && ` · ${usd(end.costUsd)}`}
       {stat.length > 0 && <> · <button className="link" title={stat.map((d) => d.path).join("\n")} onClick={changes}>{tn("count.files", stat.length)} <span className="add">+{stat.reduce((n, d) => n + d.added, 0)}</span> <span className="del">−{stat.reduce((n, d) => n + d.removed, 0)}</span></button></>}
       {final?.k === "text" && <CopyBtn text={final.e.text} />}
     </div>
   );
 }
+
+const AgentMark = ({ agent }: { agent: AgentKind }) => <i className={`agent-mark a-${agent}`} />;
 
 export function Chat({ k, events, agent, status, ws, dir, approve, changes }: {
   k: Key;
@@ -257,34 +280,42 @@ export function Chat({ k, events, agent, status, ws, dir, approve, changes }: {
   return (
     <div className="chat-wrap">
       <div className="chat" ref={el} onScroll={onScroll}>
-        {!events.length && (
-          <div className="chat-start">
-            <b>{agent} · {ws}</b>
-            <p className="dim">{t("chat.start", { agent, dir })}</p>
-          </div>
-        )}
-        {turns.map(({ turn, shown }, n) => {
-          const live = busy && n === turns.length - 1;
-          const head = shown.findIndex((i) => i.k !== "user");
-          return (
-            <section key={turn.seq} className="turn">
-              {shown.map((i, j) => (
-                <div key={i.seq} className="turn-row">
-                  {j === head && <div className={`agent a-${agent}`}>◆ {agent}{!turn.end && turn.started && <span className="dim"> · {fmtTime(turn.start)}</span>}</div>}
-                  {i.k === "group"
-                    ? <GroupRow g={i} open={open.has(i.seq)} toggle={() => toggle(i.seq)} running={live} />
-                    : <ItemView i={i} running={live} pending={live && !turn.end} keys={keys} approve={approve} />}
-                </div>
-              ))}
-              <TurnFooter turn={turn} live={live} changes={changes} />
-            </section>
-          );
-        })}
-        {busy && <div className="working dim">{status === "working" ? "◌" : "◐"} {t(status === "working" ? "chat.working" : "chat.waiting")} <Elapsed from={lastStart} /></div>}
-        {status === "released" && <div className="working dim">◌ {t("chat.released")}</div>}
+        <div className="chat-col">
+          {!events.length && (
+            <div className="chat-start">
+              <AgentMark agent={agent} />
+              <h2>{agent} · {ws}</h2>
+              <p className="dim">{t("chat.start", { agent, dir })}</p>
+            </div>
+          )}
+          {turns.map(({ turn, shown }, n) => {
+            const live = busy && n === turns.length - 1;
+            const head = shown.findIndex((i) => i.k !== "user");
+            return (
+              <section key={turn.seq} className="turn">
+                {shown.map((i, j) => (
+                  <Fragment key={i.seq}>
+                    {j === head && <div className="agent"><AgentMark agent={agent} />{agent}{!turn.end && turn.started && <span>· {fmtTime(turn.start)}</span>}</div>}
+                    {i.k === "group"
+                      ? <GroupRow g={i} open={open.has(i.seq)} toggle={() => toggle(i.seq)} running={live} />
+                      : <ItemView i={i} running={live} pending={live && !turn.end} keys={keys} approve={approve} />}
+                  </Fragment>
+                ))}
+                <TurnFooter turn={turn} live={live} changes={changes} />
+              </section>
+            );
+          })}
+          {busy && (
+            <div className="working">
+              {status === "working" ? <span className="spin" /> : <span className="dot warn" />}
+              {t(status === "working" ? "chat.working" : "chat.waiting")} <Elapsed from={lastStart} />
+            </div>
+          )}
+          {status === "released" && <div className="working"><span className="dot" />{t("chat.released")}</div>}
+        </div>
       </div>
       {!stuck && (
-        <button className="jump" onClick={() => (el.current!.scrollTop = el.current!.scrollHeight, setStuck(true))}>
+        <button className="jump sm" onClick={() => (el.current!.scrollTop = el.current!.scrollHeight, setStuck(true))}>
           {t("chat.jump")}{events.length > seen.current ? ` · ${events.length - seen.current}` : ""}
         </button>
       )}

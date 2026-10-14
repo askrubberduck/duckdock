@@ -6,7 +6,7 @@ import { ANSI, notify, setupText, tail, type Key } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { locale, t, usd } from "../i18n/index.ts";
 import type { FileContent, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
-import { useLoad } from "./settings.tsx";
+import { prefs, useLoad } from "./settings.tsx";
 import { IconButton } from "./ui/ui.tsx";
 
 const DiffView = lazy(() => import("./diff.tsx"));
@@ -106,7 +106,7 @@ function Status({ client, host, ws, tick }: { client: Client; host: string; ws: 
       {st.sessions.map((s) => (
         <div key={s.id} className={`row st-${s.status}`}>
           <span className="name"><span className="sid">{s.id}</span> {s.title}</span>
-          <span className="dim small">{s.agent} · {t(`status.${s.status}`)} · {usd(s.costUsd)}</span>
+          <span className="dim small">{s.agent} · {t(`status.${s.status}`)}{prefs().showCost ? ` · ${usd(s.costUsd)}` : ""}</span>
         </div>
       ))}
     </div>

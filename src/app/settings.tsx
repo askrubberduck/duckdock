@@ -22,13 +22,14 @@ export interface Prefs {
   notify: { approval: boolean; turn: boolean; error: boolean };
   lang: "auto" | "en" | "ru"; // auto: the browser's language
   theme: "system" | "light" | "dark"; // system: the OS scheme
+  showCost: boolean; // turn cost in chat and the Status panel (an API-equivalent estimate)
   recent: string[]; // "host/workspaceId", last picked first (palette)
   recentDirs: Record<string, string[]>; // host -> parents of the last added project paths (folder picker)
 }
 const PREFS_KEY = "duckdock.prefs";
 const DEFAULTS: Prefs = {
   fontSize: 12, fontFamily: "Menlo, Monaco, monospace", scrollback: 5000, editor: "code", editorTemplate: "subl {file}",
-  notify: { approval: true, turn: true, error: true }, lang: "auto", theme: "system", recent: [], recentDirs: {},
+  notify: { approval: true, turn: true, error: true }, lang: "auto", theme: "system", showCost: false, recent: [], recentDirs: {},
 };
 let cached: Prefs | null = null;
 export function prefs(): Prefs {
@@ -498,6 +499,12 @@ function AppPage() {
             options={[{ value: "system", label: t("settings.app.themeSystem") }, { value: "light", label: t("settings.app.themeLight") }, { value: "dark", label: t("settings.app.themeDark") }]} />
         </div>
       </Sec>
+      <Sec id="chat" title={t("settings.app.chat")}>
+        <label className="check">
+          <input type="checkbox" name="showCost" checked={p.showCost} onChange={(e) => setPrefs({ showCost: e.target.checked })} /> {t("settings.app.showCost")}
+        </label>
+        <small className="dim">{t("settings.app.showCostHint")}</small>
+      </Sec>
       <Sec id="terminal" title={t("settings.app.terminal")}>
         <label className="field"><span>{t("settings.app.fontSize")}</span><input name="fontSize" type="number" min={8} max={32} value={p.fontSize} onChange={n("fontSize")} /></label>
         <Field label={t("settings.app.fontFamily")} value={p.fontFamily} set={(fontFamily) => setPrefs({ fontFamily })} name="fontFamily" />
@@ -533,18 +540,19 @@ function AppPage() {
 export type SettingsTab = "hosts" | "agents" | "secrets" | "env" | "project" | "app";
 type Page = { k: "app" } | { k: "host"; host: string } | { k: "project"; key: string };
 const SECS = {
-  app: ["appearance", "terminal", "editor", "notifications", "language"],
+  app: ["appearance", "chat", "terminal", "editor", "notifications", "language"],
   host: ["status", "agents", "secrets", "env"],
   project: ["trust", "file", "local", "effective"],
 } as const;
 const secTitle = (s: string) => t(({
-  appearance: "settings.app.appearance", terminal: "settings.app.terminal", editor: "settings.app.editor", notifications: "settings.app.notifications", language: "settings.app.language",
+  appearance: "settings.app.appearance", chat: "settings.app.chat", terminal: "settings.app.terminal", editor: "settings.app.editor", notifications: "settings.app.notifications", language: "settings.app.language",
   status: "settings.sec.status", agents: "settings.tab.agents", secrets: "settings.tab.secrets", env: "settings.tab.env",
   trust: "settings.sec.trust", file: "settings.project.file", local: "settings.project.local", effective: "settings.project.effective",
 } as const)[s as "terminal"]);
 // Search terms per section beyond its title: the labels of its fields, in the current language.
 const TERMS: Record<string, () => string[]> = {
   appearance: () => [t("settings.app.theme"), t("settings.app.themeLight"), t("settings.app.themeDark"), "theme dark light"],
+  chat: () => [t("settings.app.showCost"), "cost price usd $"],
   terminal: () => [t("settings.app.fontSize"), t("settings.app.fontFamily"), t("settings.app.scrollback"), "font"],
   editor: () => [t("settings.app.openWith"), t("settings.app.customCommand"), "vs code zed"],
   notifications: () => [t("settings.app.notifyApproval"), t("settings.app.notifyTurn"), t("settings.app.notifyError")],

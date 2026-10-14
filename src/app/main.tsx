@@ -769,33 +769,45 @@ function App({ client }: { client: Client }) {
         )}
         {view === "chat" && (composing ? (
           <div className="compose">
-            <textarea ref={input} className="input" rows={4} value={text} placeholder={t("chat.whatToDo", { name: wsRow!.ws.name })}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) (e.preventDefault(), send());
-              }} />
-            <div className="chips">
-              <Chip title={t("common.agent")} value={agent} onChange={setAgent} options={AGENT_CHOICES} />
-              <PermChip value={perm} set={setPerm} def={defPerm} prefix={t("common.permission")} />
-              <span className="dim small">{t(cur ? "chat.composeHintBack" : "chat.composeHint")}</span>
+            <div className="composer">
+              <div className="box">
+                <textarea ref={input} rows={Math.max(4, Math.min(12, text.split("\n").length))} value={text} placeholder={t("chat.whatToDo", { name: wsRow!.ws.name })}
+                  onChange={(e) => setText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) (e.preventDefault(), send());
+                  }} />
+                <div className="box-row chips">
+                  <Chip title={t("common.agent")} value={agent} onChange={setAgent} options={AGENT_CHOICES} />
+                  <PermChip value={perm} set={setPerm} def={defPerm} prefix={t("common.permission")} />
+                  <span className="dim small hint">{t(cur ? "chat.composeHintBack" : "chat.composeHint")}</span>
+                  <span className="grow" />
+                  <button className="primary sm" disabled={!text.trim()} onClick={send}>{t("chat.send")}<Icon name="arrowUp" size={12} /></button>
+                </div>
+              </div>
             </div>
           </div>
         ) : cur ? (
           <>
             <Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsRow!.ws.name} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={approve} changes={() => setPanel("changes")} />
             <div className="composer">
-              <textarea ref={input} className="input" rows={Math.min(8, text.split("\n").length)} value={text}
-                placeholder={pending ? t("chat.approvalPlaceholder") : t("chat.placeholder")}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    send();
-                  }
-                }} />
-              {cur.session.status === "working" && !text.trim()
-                ? <button className="send stop" title={`${t("cmd.interrupt")} (${kbd(".")})`} onClick={() => interrupt()}>{t("chat.stop")} ■</button>
-                : <button className="send" disabled={!text.trim()} onClick={send}>{t("chat.send")} ↵</button>}
+              <div className="box">
+                <textarea ref={input} rows={Math.min(12, text.split("\n").length)} value={text}
+                  placeholder={pending ? t("chat.approvalPlaceholder") : t("chat.placeholder")}
+                  onChange={(e) => setText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      send();
+                    }
+                  }} />
+                <div className="box-row">
+                  <span className="grow" />
+                  <button className="x" title={t("bar.hint")} aria-label={t("cmd.keys")} onClick={() => setOverlay({ k: "keys" })}>?</button>
+                  {cur.session.status === "working" && !text.trim()
+                    ? <button className="danger sm" title={`${t("cmd.interrupt")} (${kbd(".")})`} onClick={() => interrupt()}>{t("chat.stop")}<Icon name="stop" size={10} /></button>
+                    : <button className="primary sm" disabled={!text.trim()} onClick={send}>{t("chat.send")}<Icon name="arrowUp" size={12} /></button>}
+                </div>
+              </div>
             </div>
           </>
         ) : (
@@ -824,7 +836,6 @@ function App({ client }: { client: Client }) {
           ))}
           {activeTab?.note && <div className="banner warn flat">{t(...activeTab.note)}</div>}
         </div>
-        <div className="keys dim">{t("bar.hint")}</div>
       </main>
 
       {panel && wsRow && (
