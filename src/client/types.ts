@@ -1,4 +1,4 @@
-import type { Method, Params, Result, Project, Session, SessionEvent, Workspace } from "../protocol.ts";
+import type { Method, Notifications, Params, Result, Project, Session, SessionEvent, Workspace } from "../protocol.ts";
 
 export interface HostState {
   name: string;
@@ -10,7 +10,9 @@ export interface HostState {
 
 export type ClientUpdate =
   | { type: "hosts" } // connection state or a project/workspace/session row changed; re-read hosts()
-  | { type: "event"; host: string; event: SessionEvent };
+  | { type: "event"; host: string; event: SessionEvent }
+  | ({ type: "script"; host: string } & Notifications["script"]) // script output chunk
+  | ({ type: "scriptExit"; host: string } & Notifications["scriptExit"]);
 
 // What the TUI and web app consume. Implemented by conn.ts, mock.ts and ws.ts (over `duckdock serve`).
 export interface Client {

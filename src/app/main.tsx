@@ -6,8 +6,9 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { createRoot } from "react-dom/client";
 import { connect, fuzzy, getVersion, key, notify, pendingApproval, rows, select, selectedRow, state, subscribe, summary, type Key } from "../client/store.ts";
 import { createWsClient } from "../client/ws.ts";
-import type { AgentKind, ApprovalDecision, PermissionMode, Project, Session, SessionEvent, SessionStatus, WorkspaceMode } from "../protocol.ts";
-import { Panel, type PanelTab } from "./panel.tsx";
+import type { AgentKind, ApprovalDecision, PermissionMode, Project, ScriptState, Session, SessionEvent, SessionStatus, WorkspaceMode } from "../protocol.ts";
+import { Panel, setupText, type PanelTab } from "./panel.tsx";
+import { LOGIN, prefs, setPrefs, Settings, TRUST_TIP, type Prefs, type SettingsTab } from "./settings.tsx";
 import { Term } from "./term.tsx";
 
 async function endpoint(): Promise<{ port: number; token: string }> {
@@ -23,16 +24,21 @@ async function endpoint(): Promise<{ port: number; token: string }> {
 type Row = ReturnType<typeof rows>[number];
 type Client = ReturnType<typeof createWsClient>;
 
-// Desktop notification for live approval requests / turn ends the user isn't looking at (no-op in a browser).
-function onAttention(row: Row, kind: "approval_request" | "turn_end") {
+// Desktop notification for live approval requests / turn ends / errors the user isn't looking at, as
+// enabled in app prefs (no-op in a browser).
+type Attention = "approval_request" | "turn_end" | "error";
+const NOTIFY: Record<Attention, [keyof Prefs["notify"], string]> = { approval_request: ["approval", "needs approval"], turn_end: ["turn", "turn finished"], error: ["error", "error"] };
+function onAttention(row: Row, kind: Attention) {
+  const [pref, body] = NOTIFY[kind];
+  if (!prefs().notify[pref]) return;
   const title = `${row.session.id} · ${row.host.name}`;
-  const body = kind === "approval_request" ? "needs approval" : "turn finished";
   (window as any).__TAURI_INTERNALS__?.invoke("notify", { title, body }).catch(() => {});
 }
 
 const GLYPH: Record<SessionStatus, string> = { working: "●", "needs-approval": "◐", idle: "○", error: "✕", released: "◌" };
 
-interface Tab { id: number; k: Key; host: string; title: string; argv: string[]; note?: string; onExit?: (code: number) => void }
+// k null: not tied to a chat (agent login), shown in every workspace.
+interface Tab { id: number; k: Key | null; host: string; title: string; argv: string[]; note?: string; onExit?: (code: number) => void }
 type Overlay =
   | { k: "fuzzy"; q: string; idx: number }
   | { k: "confirm"; text: string; act: () => Promise<unknown> }
@@ -40,7 +46,8 @@ type Overlay =
   | { k: "project" }
   | { k: "workspace"; host: string; project: Project; mode: WorkspaceMode }
   | { k: "chat" }
-  | { k: "import" };
+  | { k: "import" }
+  | { k: "settings"; tab: SettingsTab; host?: string; project?: string };
 
 const run = (p: Promise<unknown>) => p.catch((e) => notify(`✕ ${e?.message ?? e}`));
 
@@ -125,14 +132,9 @@ const sel = (name: string, choices: string[], def?: string) => (
 const URGENCY: SessionStatus[] = ["needs-approval", "error", "working", "released", "idle"];
 const aggregate = (ss: Session[]) => URGENCY.find((s) => ss.some((x) => x.status === s)) ?? "idle";
 
-type Editor = "code" | "zed";
-const EDITOR_KEY = "duckdock.editor";
-function savedEditor(): Editor {
-  try {
-    return localStorage.getItem(EDITOR_KEY) === "zed" ? "zed" : "code";
-  } catch {
-    return "code";
-  }
+function TrustDot({ p, open }: { p: Project; open: () => void }) {
+  return <span className={`trust t-${p.trustColor}`} title={`${TRUST_TIP[p.trustColor]} · ${p.trustMode} mode — project settings`}
+    onClick={(e) => (e.stopPropagation(), open())} />;
 }
 
 function App({ client }: { client: Client }) {
@@ -144,7 +146,7 @@ function App({ client }: { client: Client }) {
   const [wsSel, setWsSel] = useState<string | null>(null); // "host/workspaceId"
   const [panel, setPanel] = useState<PanelTab | null>("changes");
   const [tick, setTick] = useState(0);
-  const [editor, setEditor] = useState<Editor>(savedEditor);
+  const [scripts, setScripts] = useState<ScriptState[]>([]);
   const nextTab = useRef(1);
   const chat = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -190,7 +192,8 @@ function App({ client }: { client: Client }) {
   }, [view, state.selected]);
   useEffect(() => {
     const off = client.on((u) => {
-      if (u.type !== "event" || (u.event.type !== "approval_request" && u.event.type !== "turn_end")) return;
+      if (u.type === "scriptExit" && key(u.host, u.workspace) === wsRef.current) return setTick((n) => n + 1);
+      if (u.type !== "event" || (u.event.type !== "approval_request" && u.event.type !== "turn_end" && u.event.type !== "error")) return;
       const k = key(u.host, u.event.session);
       const row = rows().find((r) => r.key === k);
       if (u.event.type === "turn_end" && row && key(u.host, row.session.workspace.id) === wsRef.current) setTick((n) => n + 1);
@@ -198,6 +201,15 @@ function App({ client }: { client: Client }) {
     });
     return () => void off();
   }, []);
+  // Run scripts for the header; tick also moves on a script exit here and after run/stop.
+  const wsHost = wsRow?.host.connected ? wsRow.host.name : null;
+  useEffect(() => {
+    setScripts([]);
+    if (!wsHost || !wsRow) return;
+    let live = true;
+    call(wsHost, "script.list", { workspace: wsRow.ws.id }).then((r) => live && setScripts(r.run), () => {}); // untrusted file etc.: no Run button
+    return () => void (live = false);
+  }, [wsKey, wsHost, tick]);
 
   const approve = (d: ApprovalDecision) => cur && pending && run(call(cur.host.name, "session.approve", { session: cur.session.id, id: pending.id, decision: d }));
   const matches = (q: string) => rows().filter((x) => fuzzy(q.toLowerCase(), `${x.host.name} ${x.session.workspace.name} ${x.session.id} ${x.session.title}`));
@@ -259,18 +271,30 @@ function App({ client }: { client: Client }) {
     setText("");
   }
 
-  function chooseEditor(e: Editor) {
-    setEditor(e);
-    try {
-      localStorage.setItem(EDITOR_KEY, e);
-    } catch {}
-  }
+  const { editor, editorTemplate } = prefs();
   const openEditor = (file?: string) => {
     if (!wsRow) return;
     const { host, ws } = wsRow;
-    run(client.openEditor(host.name, ws.dir, file, editor).then((r) =>
+    run(client.openEditor(host.name, ws.dir, file, editor, editorTemplate).then((r) =>
       notify(r.fallback ? `${editor} not found; opened ${ws.dir}` : `opened: ${r.argv.join(" ")}`)));
   };
+
+  const settings = (tab: SettingsTab = "hosts", extra: { host?: string; project?: string } = {}) =>
+    setOverlay({ k: "settings", tab, host: extra.host ?? wsRow?.host.name, ...extra });
+  const projectSettings = (host: string, p: Project) => settings("project", { host, project: key(host, p.id) });
+  function login(host: string, agent: AgentKind) {
+    setOverlay(null);
+    openTab({ k: null, host, title: `${agent} login · ${host}`, argv: LOGIN[agent](host !== "local") });
+  }
+  function runScript(name: string) {
+    if (!wsRow) return;
+    run(call(wsRow.host.name, "script.run", { workspace: wsRow.ws.id, name }).then(() => (setTick((n) => n + 1), setPanel("scripts"))));
+  }
+  function stopScripts() {
+    if (!wsRow) return;
+    const { host, ws } = wsRow;
+    run(Promise.all(scripts.filter((s) => s.running).map((s) => call(host.name, "script.stop", { workspace: ws.id, name: s.name }))).then(() => setTick((n) => n + 1)));
+  }
 
   const newChat = () => (wsRow ? setOverlay({ k: "chat" }) : setOverlay({ k: "project" }));
   const actions: Record<string, () => void> = {
@@ -281,6 +305,7 @@ function App({ client }: { client: Client }) {
     t: shell,
     o: () => run(native()),
     ".": () => cur && run(call(cur.host.name, "session.interrupt", { session: cur.session.id })),
+    ",": () => settings(),
     Backspace: remove,
   };
 
@@ -317,7 +342,7 @@ function App({ client }: { client: Client }) {
   });
 
   const chatKeys = new Set(chats.map((c) => c.key));
-  const wsTabs = tabs.filter((t) => chatKeys.has(t.k));
+  const wsTabs = tabs.filter((t) => !t.k || chatKeys.has(t.k));
   const activeTab = wsTabs.find((t) => view === `t${t.id}`);
   const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name);
   const close = (next?: Overlay | null) => setOverlay(next ?? null);
@@ -327,7 +352,9 @@ function App({ client }: { client: Client }) {
       <aside className="side">
         <div className="side-head">
           <b>duckdock</b>
+          <span className="grow" />
           <button title="Add a project" onClick={() => setOverlay({ k: "project" })}>+ project</button>
+          <button className="gear" title="Settings (⌘,)" onClick={() => settings()}>⚙</button>
         </div>
         <div className="side-list">
           {state.hosts.map((h) => (
@@ -344,6 +371,7 @@ function App({ client }: { client: Client }) {
                 return (
                   <div key={p.id} className="project">
                     <div className="proj-name" title={p.path}>
+                      <TrustDot p={p} open={() => projectSettings(h.name, p)} />
                       <span className="name">{p.name}{p.git ? "" : <span className="dim"> · folder</span>}</span>
                       {canAdd && <button className="x" title="New workspace" onClick={() => setOverlay({ k: "workspace", host: h.name, project: p, mode: p.git ? "worktree" : "folder" })}>+</button>}
                       <button className="x" title="Remove project" onClick={() => setOverlay({
@@ -361,6 +389,11 @@ function App({ client }: { client: Client }) {
                           title={`${w.dir} · ${ss.length} chat(s) · ${st}`}>
                           <span className="glyph">{ss.length ? GLYPH[st] : "·"}</span>
                           <span className="name">{w.name} <span className="dim small">{w.branch ?? "folder"}</span></span>
+                          {w.setup?.state === "failed" && (
+                            <span className="setup-bad" title={`setup ${setupText(w.setup)} — see Scripts`}
+                              onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("scripts"))}>setup ✕</span>
+                          )}
+                          {w.setup?.state === "running" && <span className="dim small" title="setup running">setup…</span>}
                           {unread ? <span className="badge">{unread}</span> : null}
                           <button className="x" title="Remove workspace" onClick={(e) => {
                             e.stopPropagation();
@@ -416,12 +449,32 @@ function App({ client }: { client: Client }) {
 
         {wsRow && (
           <div className="sub">
+            {project && <TrustDot p={project} open={() => projectSettings(wsRow.host.name, project)} />}
             <span className="path dim">
               {project?.name ?? "?"} / {wsRow.ws.name} · {wsRow.ws.branch ?? "folder"} · {wsRow.ws.dir}{cur ? ` · ${cur.session.agent} · ${cur.session.permission}` : ""}
             </span>
-            <select value={editor} title="Editor" onChange={(e) => chooseEditor(e.target.value as Editor)}>
+            {wsRow.ws.port !== undefined && <span className="dim" title={`DUCKDOCK_PORT=${wsRow.ws.port} (…+9 reserved for this workspace's scripts)`}>:{wsRow.ws.port}</span>}
+            {scripts.length > 0 && (() => {
+              const def = scripts.find((s) => s.default) ?? scripts[0]!;
+              const live = scripts.filter((s) => s.running);
+              return (
+                <span className="runbar">
+                  {live.length > 0 && <span className="run-dot" title={`running: ${live.map((s) => s.name).join(", ")}`}>●</span>}
+                  <button title={`Run ${def.name}: ${def.command}`} onClick={() => runScript(def.name)}>▶ {def.name}</button>
+                  {scripts.length > 1 && (
+                    <select value="" title="Run a script" onChange={(e) => e.target.value && runScript(e.target.value)}>
+                      <option value="">run…</option>
+                      {scripts.map((s) => <option key={s.name} value={s.name}>{s.name}{s.running ? " (running)" : ""}</option>)}
+                    </select>
+                  )}
+                  <button disabled={!live.length} title="Stop running scripts" onClick={stopScripts}>■ stop</button>
+                </span>
+              );
+            })()}
+            <select value={editor} title="Editor" onChange={(e) => setPrefs({ editor: e.target.value as Prefs["editor"] })}>
               <option value="code">VS Code</option>
               <option value="zed">Zed</option>
+              <option value="custom">custom</option>
             </select>
             <button title="Open the workspace in the editor" onClick={() => openEditor()}>open in editor</button>
           </div>
@@ -458,7 +511,7 @@ function App({ client }: { client: Client }) {
           ))}
           {activeTab?.note && <div className="note">{activeTab.note}</div>}
         </div>
-        <div className="keys dim">⌘K find · ⌘N new chat · ⌘I import · ⌘D panel · ⌘T shell · ⌘O native · ⌘. interrupt · ⌘⌫ remove · ⌥↑↓ switch · esc back</div>
+        <div className="keys dim">⌘, settings · ⌘K find · ⌘N new chat · ⌘I import · ⌘D panel · ⌘T shell · ⌘O native · ⌘. interrupt · ⌘⌫ remove · ⌥↑↓ switch · esc back</div>
       </main>
 
       {panel && wsRow && (
@@ -491,6 +544,10 @@ function App({ client }: { client: Client }) {
           </div>
         );
       })()}
+      {overlay?.k === "settings" && (
+        <Settings client={client} init={overlay} close={() => setOverlay(null)} login={login}
+          addHost={() => setOverlay({ k: "host", alias: "", log: "", busy: false })} />
+      )}
       {overlay?.k === "confirm" && (
         <div className="modal-bg">
           <div className="modal" tabIndex={-1} ref={(el) => el?.focus()} onKeyDown={(e) => {

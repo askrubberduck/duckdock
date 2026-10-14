@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import type { AgentEvent, Project, Session, SessionEvent, SessionStatus, Workspace } from "../protocol.ts";
+import type { AgentEvent, Project, Session, SessionEvent, SessionStatus, SetupState, Workspace } from "../protocol.ts";
 
 export const duckdockHome = () => process.env.DUCKDOCK_HOME ?? join(homedir(), ".duckdock");
 // Holds the DB, secrets and the socket: owner only, also when it already existed wider.
@@ -36,6 +36,10 @@ export function openDb(home: string) {
   // scope: "host", "local:<project id>", "trust:<project id>" or "mode:<project id>"; json: HostSettings /
   // ProjectSettings / {hash} / {mode: TrustMode} (absent: "ask").
   db.run("CREATE TABLE IF NOT EXISTS settings (scope TEXT PRIMARY KEY, json TEXT NOT NULL)");
+
+  // Running script process groups (pgid = leader pid) and the leader's `ps -o lstart=`, so a hostd
+  // that died without stopping them can kill them on its next start.
+  db.run("CREATE TABLE IF NOT EXISTS script_procs (pgid INTEGER PRIMARY KEY, started TEXT NOT NULL)");
 
   migrate(db);
 
@@ -111,11 +115,17 @@ export function openDb(home: string) {
       ).map(toWorkspace),
     workspace: (id: string) => one(db.query("SELECT * FROM workspaces WHERE id = ?").get(id), toWorkspace),
     insertWorkspace: (w: Workspace, ownsBranch: boolean) =>
-      db.query("INSERT INTO workspaces (id, repo_path, dir, mode, branch, base_sha, project_id, name, owns_branch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(w.id, w.repoPath, w.dir, w.mode, w.branch, w.baseSha, w.projectId, w.name, ownsBranch ? 1 : 0),
+      db.query("INSERT INTO workspaces (id, repo_path, dir, mode, branch, base_sha, project_id, name, owns_branch, port) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(w.id, w.repoPath, w.dir, w.mode, w.branch, w.baseSha, w.projectId, w.name, ownsBranch ? 1 : 0, w.port ?? null),
+    ports: () => (db.query("SELECT port FROM workspaces WHERE port IS NOT NULL").all() as Row[]).map((r) => r.port as number),
+    setPort: (id: string, port: number) => db.query("UPDATE workspaces SET port = ? WHERE id = ?").run(port, id),
+    setSetup: (id: string, s: SetupState) => db.query("UPDATE workspaces SET setup = ? WHERE id = ?").run(JSON.stringify(s), id),
     // The branch was created by workspace.create (not adopted), so workspace.remove may delete it.
     ownsBranch: (id: string) => !!(db.query("SELECT owns_branch FROM workspaces WHERE id = ?").get(id) as Row | null)?.owns_branch,
     removeWorkspace: (id: string) => db.query("DELETE FROM workspaces WHERE id = ?").run(id),
+    scriptProcs: () => db.query("SELECT * FROM script_procs").all() as { pgid: number; started: string }[],
+    addScriptProc: (pgid: number, started: string) => db.query("INSERT OR REPLACE INTO script_procs VALUES (?, ?)").run(pgid, started),
+    removeScriptProc: (pgid: number) => db.query("DELETE FROM script_procs WHERE pgid = ?").run(pgid),
     appendEvent: append,
     events: (session: string, since: number) =>
       (db.query("SELECT * FROM events WHERE session_id = ? AND seq > ? ORDER BY seq").all(session, since) as Row[]).map(toEvent),
@@ -133,6 +143,8 @@ export type ProjectRow = Omit<Project, "trustMode" | "trustColor">;
 const toProject = (r: Row): ProjectRow => ({ id: r.id, path: r.path, name: r.name, git: !!r.git, createdAt: r.created_at });
 const toWorkspace = (r: Row): Workspace => ({
   id: r.id, projectId: r.project_id, name: r.name, repoPath: r.repo_path, dir: r.dir, mode: r.mode, branch: r.branch, baseSha: r.base_sha,
+  ...(r.port != null && { port: r.port }),
+  ...(r.setup && { setup: JSON.parse(r.setup) }),
 });
 
 // Pre-project databases: workspaces had no project (one workspace per session). Give each distinct
@@ -147,6 +159,11 @@ function migrate(db: Database) {
     // Keeps the previous rule: only duckdock/<name> was deleted (<name> = the old session id = workspace id).
     db.run("UPDATE workspaces SET owns_branch = 1 WHERE mode = 'worktree' AND branch = 'duckdock/' || coalesce(name, id)");
   }
+  if (!cols.includes("port")) db.run("ALTER TABLE workspaces ADD COLUMN port INTEGER");
+  if (!cols.includes("setup")) db.run("ALTER TABLE workspaces ADD COLUMN setup TEXT");
+  db.run("CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)");
+  // A setup still running when hostd stopped was killed with it.
+  db.run(`UPDATE workspaces SET setup = '{"state":"failed","code":null}' WHERE json_extract(setup, '$.state') = 'running'`);
   const scols = (db.query("PRAGMA table_info(sessions)").all() as Row[]).map((c) => c.name);
   if (!scols.includes("base_sha")) db.run("ALTER TABLE sessions ADD COLUMN base_sha TEXT");
   if (!scols.includes("opts")) db.run("ALTER TABLE sessions ADD COLUMN opts TEXT");

@@ -72,6 +72,7 @@ const checkProjectShape = shape({
     run: (v, at) => {
       if (!isObj(v)) bad(at, "a table");
       for (const [k, x] of Object.entries(v as Obj)) {
+        if (k === "setup" || k === "teardown") throw new Error(`${at}.${k}: "setup" and "teardown" are reserved names`);
         runScript(x, `${at}.${k}`);
         str((x as Obj).command, `${at}.${k}.command`);
       }
@@ -208,6 +209,22 @@ export function readProjectFile(dir: string): ProjectFile {
     }
   }
   return { settings: null, source: null };
+}
+
+// Secret values (8+ chars; shorter ones would mangle ordinary text) become ${secret:NAME} in
+// everything stored or broadcast: every string, however deeply nested, longest secret first.
+export function redact<T>(v: T, secrets: Record<string, string> = {}): T {
+  const found = Object.entries(secrets).filter(([, x]) => x.length >= 8).sort((a, b) => b[1].length - a[1].length);
+  if (!found.length) return v;
+  const walk = (x: unknown): unknown =>
+    typeof x === "string"
+      ? found.reduce((s, [n, secret]) => s.replaceAll(secret, () => `\${secret:${n}}`), x)
+      : Array.isArray(x)
+        ? x.map(walk)
+        : typeof x === "object" && x !== null
+          ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, walk(y)]))
+          : x;
+  return walk(v) as T;
 }
 
 export const effective = (host: HostSettings, project?: ProjectSettings | null, local?: ProjectSettings): EffectiveSettings =>
@@ -408,6 +425,18 @@ export function createSettings(db: Db, home: string, onTrust: (project: string, 
         instructions: effective(l.host, l.gated, l.local).prompt,
         secrets: used,
       };
+    },
+    // Project scripts: the commands come from the gated settings (effective), the env from the same
+    // layers as an agent's minus agent/session ones. Secrets resolve here: they can only come from the
+    // host and local layers (checkProject refuses them in the repo file), which the user wrote, and the
+    // command is repo content the user approved (or trusted) and chose to run.
+    // withSecrets false (setup/teardown, which run unasked): entries using a secret are left out.
+    scriptEnv(projectId: string, withSecrets: boolean) {
+      const l = strict(projectId);
+      const all = { ...l.host.env, ...l.gated?.env, ...l.local.env };
+      if (!withSecrets) return { env: Object.fromEntries(Object.entries(all).filter(([, v]) => !new RegExp(SECRET_REF.source).test(v))), secrets: {} };
+      const used: Record<string, string> = {};
+      return { env: secrets.resolve(all, used), secrets: used };
     },
     // Terminals are spawned by the client, outside hostd: entries using a secret, and project-file
     // entries not (yet) trusted, are left out and named in withheld.

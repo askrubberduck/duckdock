@@ -5,15 +5,19 @@ import pkg from "../../package.json";
 import { adapters } from "../adapters/index.ts";
 import type { AdapterFactory, AgentAuth, AgentKind, HostInfo, HostSettings, HostStatus, Method, Params, Result, RpcRequest } from "../protocol.ts";
 import { ensureHome, openDb } from "./db.ts";
+import { createScripts } from "./scripts.ts";
 import { createSessions } from "./sessions.ts";
 import { createSettings } from "./settings.ts";
 
 interface Conn {
   dec: TextDecoder;
   buf: string;
-  out: Uint8Array; // unsent bytes, flushed on drain
+  out: Uint8Array[]; // unsent messages, flushed on drain
+  outBytes: number;
   subs: Set<string>;
 }
+// Mutable for tests. A client this far behind is dropped; it reconnects and resyncs.
+export const limits = { outBytes: 8 << 20 };
 type Sock = Socket<Conn>;
 
 // null when it can't be spawned. out: stdout, else stderr, trimmed.
@@ -96,28 +100,46 @@ export async function startServer(home: string, factory: (a: AgentKind) => Adapt
 
   const conns = new Set<Sock>();
   const flush = (s: Sock) => {
-    if (!s.data.out.length) return;
-    const n = s.write(s.data.out);
-    s.data.out = s.data.out.subarray(Math.max(n, 0));
+    const d = s.data;
+    while (d.out.length) {
+      const c = d.out[0]!;
+      const n = Math.max(s.write(c), 0);
+      d.outBytes -= n;
+      if (n < c.length) return void (d.out[0] = c.subarray(n));
+      d.out.shift();
+    }
   };
   const send = (s: Sock, msg: unknown) => {
+    if (!conns.has(s)) return;
     const line = new TextEncoder().encode(JSON.stringify(msg) + "\n");
-    s.data.out = s.data.out.length ? Buffer.concat([s.data.out, line]) : line;
+    s.data.out.push(line);
+    s.data.outBytes += line.length;
     flush(s);
+    if (s.data.outBytes > limits.outBytes) {
+      conns.delete(s);
+      s.terminate();
+    }
   };
 
   const db = openDb(home);
   const broadcast = (method: string, params: unknown) => conns.forEach((s) => send(s, { method, params }));
   const settings = createSettings(db, home, (project, trust) => broadcast("trust", { project, trust }), (p) => broadcast("project", p));
+  const workspaceNote = (w: unknown) => broadcast("workspace", w);
+  const scripts = createScripts(db, settings, {
+    workspace: workspaceNote,
+    // ponytail: output goes to every client; subscribe per workspace if it gets chatty.
+    script: (p) => broadcast("script", p),
+    scriptExit: (p) => broadcast("scriptExit", p),
+  });
   const sessions = createSessions(db, home, factory, {
     event: (e) => conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: "event", params: e })),
     session: (x) => conns.forEach((s) => send(s, { method: "session", params: x })),
     removed: (id) => conns.forEach((s) => send(s, { method: "removed", params: { session: id } })),
     project: (p) => conns.forEach((s) => send(s, { method: "project", params: p })),
     projectRemoved: (id) => conns.forEach((s) => send(s, { method: "projectRemoved", params: { project: id } })),
-    workspace: (w) => conns.forEach((s) => send(s, { method: "workspace", params: w })),
+    workspace: workspaceNote,
     workspaceRemoved: (id) => conns.forEach((s) => send(s, { method: "workspaceRemoved", params: { workspace: id } })),
-  }, settings);
+  }, settings, scripts);
 
   const handlers: { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> } = {
     "host.info": hostInfo,
@@ -157,6 +179,10 @@ export async function startServer(home: string, factory: (a: AgentKind) => Adapt
     "secret.delete": settings.secretDelete,
     "secret.list": settings.secretList,
     "env.resolve": (p) => settings.envResolve(p.workspace),
+    "script.run": scripts.run,
+    "script.stop": scripts.stop,
+    "script.list": scripts.list,
+    "script.log": scripts.log,
   };
 
   function handle(s: Sock, line: string) {
@@ -183,7 +209,7 @@ export async function startServer(home: string, factory: (a: AgentKind) => Adapt
     unix: path,
     socket: {
       open(s) {
-        s.data = { dec: new TextDecoder(), buf: "", out: new Uint8Array(), subs: new Set() };
+        s.data = { dec: new TextDecoder(), buf: "", out: [], outBytes: 0, subs: new Set() };
         conns.add(s);
       },
       data(s, chunk) {
@@ -203,7 +229,7 @@ export async function startServer(home: string, factory: (a: AgentKind) => Adapt
     async stop() {
       listener.stop(true);
       conns.clear();
-      await sessions.stopAll();
+      await Promise.all([sessions.stopAll(), scripts.stopAll()]);
       db.close();
       if (existsSync(path)) unlinkSync(path);
     },

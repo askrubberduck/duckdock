@@ -1,13 +1,13 @@
 /** @jsxImportSource react */
-// Right panel for the selected workspace: Changes (diff.tsx), Files, Status. Refetches when `tick` moves
-// (manual refresh or a turn_end in this workspace).
+// Right panel for the selected workspace: Changes (diff.tsx), Files, Status, Scripts. Refetches when
+// `tick` moves (manual refresh, a turn_end or a script exit in this workspace, or a script run).
 import { lazy, Suspense, useEffect, useState } from "react";
 import { notify, type Key } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
-import type { FileContent, Workspace, WorkspaceStatus } from "../protocol.ts";
+import type { FileContent, Result, SetupState, Workspace, WorkspaceStatus } from "../protocol.ts";
 
 const DiffView = lazy(() => import("./diff.tsx"));
-export type PanelTab = "changes" | "files" | "status";
+export type PanelTab = "changes" | "files" | "status" | "scripts";
 
 // Fetch on deps change; null while loading or after an error (toasted).
 function useCall<T>(fn: () => Promise<T>, deps: unknown[]): T | null {
@@ -119,6 +119,80 @@ function Status({ client, host, ws, tick }: { client: Client; host: string; ws: 
   );
 }
 
+// Script output is shown as plain text: escape sequences and CRs dropped, the last 200 KB kept.
+const ANSI = /\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-_]|\r/g;
+const CAP = 200_000;
+const tail = (s: string) => (s.length > CAP ? s.slice(-CAP) : s);
+export const setupText = (s?: SetupState | null) =>
+  !s ? "not run" : s.state === "failed" ? `failed (${s.code == null ? "killed" : `exit ${s.code}`})` : s.state;
+
+function Log({ text }: { text?: string }) {
+  return text ? <pre className="log" ref={(el) => void (el && (el.scrollTop = el.scrollHeight))}>{text}</pre> : <div className="dim small">no output</div>;
+}
+
+// The log fetched via script.log replaces what streamed in before it: one socket keeps order, so later
+// chunks arrive after the reply and append.
+function Scripts({ client, host, ws, tick, refresh }: { client: Client; host: string; ws: Workspace; tick: number; refresh: () => void }) {
+  const [list, setList] = useState<Result<"script.list"> | null>(null);
+  const [err, setErr] = useState("");
+  const [logs, setLogs] = useState<Record<string, string>>({});
+  useEffect(() => {
+    setList(null);
+    setLogs({});
+    return client.on((u) => {
+      if (u.type === "script" && u.host === host && u.workspace === ws.id) setLogs((l) => ({ ...l, [u.name]: tail((l[u.name] ?? "") + u.chunk.replace(ANSI, "")) }));
+    });
+  }, [host, ws.id]);
+  useEffect(() => {
+    let live = true;
+    client.call(host, "script.list", { workspace: ws.id }).then((r) => live && (setList(r), setErr("")), (e) => live && setErr(String(e?.message ?? e)));
+    return () => void (live = false);
+  }, [host, ws.id, tick]);
+  const names = list ? ["setup", "teardown", ...list.run.map((r) => r.name)] : [];
+  useEffect(() => {
+    let live = true;
+    for (const name of names) {
+      client.call(host, "script.log", { workspace: ws.id, name }).then((r) => live && setLogs((l) => ({ ...l, [name]: tail(r.text.replace(ANSI, "")) })), () => {});
+    }
+    return () => void (live = false);
+  }, [host, ws.id, tick, names.join("\0")]);
+  const act = (p: Promise<unknown>) => p.then(refresh, (e) => notify(`✕ ${e?.message ?? e}`));
+  const setup = ws.setup ?? list?.setup;
+
+  if (err) return <div className="pad err">{err}</div>;
+  if (!list) return <div className="dim pad">loading…</div>;
+  return (
+    <div className="scripts">
+      <section>
+        <div className="script-head">
+          <span className={`sstate s-${setup?.state ?? "none"}`}>{setupText(setup)}</span>
+          <b>setup</b>
+        </div>
+        <Log text={logs.setup} />
+      </section>
+      {!list.run.length && <div className="dim pad">no run scripts; add them in the project file or local overrides (⌘,)</div>}
+      {list.run.map((s) => (
+        <section key={s.name}>
+          <div className="script-head">
+            <span className={`sstate s-${s.running ? "running" : s.code == null ? "none" : s.code === 0 ? "ok" : "failed"}`}>
+              {s.running ? "running" : s.code === undefined ? "idle" : s.code === null ? "stopped" : `exit ${s.code}`}
+            </span>
+            <b>{s.name}</b>{s.default && <span className="dim small">default</span>}
+            <span className="mono dim name" title={s.command}>{s.command}</span>
+            <button onClick={() => act(client.call(host, "script.run", { workspace: ws.id, name: s.name }))}>{s.running ? "restart" : "run"}</button>
+            {s.running && <button onClick={() => act(client.call(host, "script.stop", { workspace: ws.id, name: s.name }))}>stop</button>}
+          </div>
+          <Log text={logs[s.name]} />
+        </section>
+      ))}
+      <section>
+        <div className="script-head"><b>teardown</b> <span className="dim small">runs before the workspace is removed</span></div>
+        <Log text={logs.teardown} />
+      </section>
+    </div>
+  );
+}
+
 export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, editor, close }: {
   client: Client;
   host: string;
@@ -135,7 +209,7 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
     <aside className="panel">
       <div className="bar">
         <div className="tabs">
-          {(["changes", "files", "status"] as const).map((t) => (
+          {(["changes", "files", "status", "scripts"] as const).map((t) => (
             <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t}</button>
           ))}
         </div>
@@ -151,6 +225,7 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
       )}
       {tab === "files" && <Files client={client} host={host} ws={ws} tick={tick} editor={editor} />}
       {tab === "status" && <Status client={client} host={host} ws={ws} tick={tick} />}
+      {tab === "scripts" && <Scripts client={client} host={host} ws={ws} tick={tick} refresh={refresh} />}
     </aside>
   );
 }

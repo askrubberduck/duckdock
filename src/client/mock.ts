@@ -1,6 +1,6 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
-import type { AgentEvent, HostSettings, Method, Params, Project, ProjectSettings, Result, Session, SessionEvent, SessionStatus, Workspace } from "../protocol.ts";
-import { effective, merge } from "../hostd/settings.ts";
+import type { AgentEvent, HostSettings, HostStatus, Method, Params, Project, ProjectSettings, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
+import { checkHost, checkProject, effective, merge } from "../hostd/settings.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
 type Step = [delayMs: number, e: AgentEvent];
@@ -55,11 +55,12 @@ const rid = () => Math.random().toString(16).slice(2, 6);
 const project = (id: string, path: string): Project => ({
   id, path, name: path.split("/").pop()!, git: !path.includes("/notes"), createdAt: Date.now(), trustMode: "ask", trustColor: "grey",
 });
+let nextPort = 41000;
 const FILES = ["README.md", "package.json", "src/app.ts", "src/log.ts", "src/lib/util.ts", "assets/logo.png", "data/big.log"];
 function workspace(id: string, p: Project, branch: string | null): Workspace {
   return {
     id, projectId: p.id, name: branch ? id : p.name, repoPath: p.path, dir: branch ? `${p.path}/.duckdock/${id}` : p.path,
-    mode: branch ? "worktree" : "folder", branch, baseSha: branch ? "abc1234" : null,
+    mode: branch ? "worktree" : "folder", branch, baseSha: branch ? "abc1234" : null, port: (nextPort += 10),
   };
 }
 function session(id: string, agent: Session["agent"], status: SessionStatus, title: string, workspace: Workspace): Session {
@@ -72,10 +73,14 @@ export function createMockClient(): Client {
   const wa = workspace("a3f9", demo, "dd/a3f9");
   const wb = workspace("b004", demo, null);
   const wc = workspace("7c21", app, "dd/7c21");
+  wa.setup = { state: "ok", code: 0 };
+  wc.setup = { state: "failed", code: 1 }; // shows the failed-setup flag
   const notes = project("p3", "/Users/me/notes");
   const wn = workspace("n001", notes, null);
+  const legacy = project("p4", "/Users/me/code/legacy");
+  const wl = workspace("l001", legacy, null);
   const hosts: HostState[] = [
-    { name: "local", connected: true, projects: [demo, notes], workspaces: [wa, wb, wn], sessions: [
+    { name: "local", connected: true, projects: [demo, notes, legacy], workspaces: [wa, wb, wn, wl], sessions: [
       session("a3f9", "claude", "working", "add request logging", wa),
       session("b004", "codex", "idle", "explain build", wb),
     ] },
@@ -174,11 +179,66 @@ export function createMockClient(): Client {
     setTimeout(() => { s1.connected = true; emit({ type: "hosts" }); }, 8000);
   }, 60000);
 
-  // Settings per host; no validation or project files here.
+  // Project files (no parsing): demo asks for approval, app is approved, legacy is unsafe, notes has none.
+  const files = new Map<string, { source: SettingsSource; text: string; settings: ProjectSettings | null; error?: string }>([
+    ["p1", {
+      source: "duckdock",
+      text: '[scripts]\nsetup = "bun install"\nrun.dev = { command = "bun run dev", default = true }\nrun.test = { command = "bun test" }\n\n[env]\nLOG_LEVEL = "debug"\n',
+      settings: { scripts: { setup: "bun install", run: { dev: { command: "bun run dev", default: true }, test: { command: "bun test" } } }, env: { LOG_LEVEL: "debug" } },
+    }],
+    ["p2", { source: "conductor.json", text: '{ "scripts": { "setup": "make deps" } }\n', settings: { scripts: { setup: "make deps" } } }],
+    ["p4", { source: "duckdock", text: '[scripts]\nbogus = "rm -rf /"\n', settings: null, error: "unknown setting project.scripts.bogus" }],
+  ]);
+  const approved = new Map<string, string>(); // project -> approved hash
+  const hashOf = (id: string) => {
+    const f = files.get(id);
+    return f ? Bun.hash(`${f.source}\0${f.text}`).toString(16) : null;
+  };
+  const trustOf = (p: Project): Trust => {
+    const f = files.get(p.id);
+    const hash = hashOf(p.id);
+    if (f && p.trustMode === "trusted") return { state: "trusted", hash, source: f.source };
+    const a = approved.get(p.id);
+    return { state: !hash ? "none" : !a ? "untrusted" : a === hash ? "trusted" : "changed", hash, source: f?.source ?? null };
+  };
+  const recolor = (p: Project) => {
+    p.trustColor = p.trustMode === "unsafe" ? "red" : !files.has(p.id) ? "grey" : trustOf(p).state === "trusted" ? "green" : "yellow";
+    emit({ type: "hosts" });
+    return p;
+  };
+  const proj = (host: string, id: string) => {
+    const p = H(host).projects.find((x) => x.id === id);
+    if (!p) throw new Error(`no project ${id}`);
+    return p;
+  };
+  approved.set("p2", hashOf("p2")!);
+  legacy.trustMode = "unsafe";
+  [demo, app, notes, legacy].forEach(recolor);
+
   const hostSettings = new Map<string, HostSettings>();
   const localSettings = new Map<string, ProjectSettings>(); // "host/project"
   const secrets = new Map<string, Map<string, number>>(); // host -> name -> updatedAt; values are dropped
   const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!;
+
+  // Scripts: one "dev" run script per workspace that prints a line a second while running.
+  const scriptLogs = new Map<string, string>(); // "host/workspace/name"
+  const running = new Map<string, Timer>();
+  const exits = new Map<string, number | null>();
+  const RUN = [{ name: "dev", command: "bun run dev", default: true }, { name: "test", command: "bun test", default: false }];
+  const scriptOut = (host: string, workspace: string, name: string, chunk: string, delay = 0) =>
+    setTimeout(() => {
+      const k = `${host}/${workspace}/${name}`;
+      scriptLogs.set(k, (scriptLogs.get(k) ?? "") + chunk);
+      emit({ type: "script", host, workspace, name, chunk });
+    }, delay);
+  const stopScript = (host: string, workspace: string, name: string) => {
+    const k = `${host}/${workspace}/${name}`;
+    if (!running.has(k)) return;
+    clearInterval(running.get(k));
+    running.delete(k);
+    exits.set(k, null);
+    emit({ type: "scriptExit", host, workspace, name, code: null });
+  };
 
   const handlers: { [M in Method]: (host: string, p: Params<M>) => Result<M> } = {
     "host.info": () => ({ version: "mock", platform: process.platform, tools: { git: "2", tmux: "3", claude: "2", codex: "0.1" } }),
@@ -199,13 +259,11 @@ export function createMockClient(): Client {
       emit({ type: "hosts" });
       return {};
     },
-    // No project files here, so grey unless unsafe.
     "project.setTrust": (host, p) => {
-      const x = H(host).projects.find((x) => x.id === p.project);
-      if (!x) throw new Error(`no project ${p.project}`);
-      Object.assign(x, { trustMode: p.mode, trustColor: p.mode === "unsafe" ? "red" : "grey" });
-      emit({ type: "hosts" });
-      return x;
+      const x = proj(host, p.project);
+      if (!["trusted", "ask", "unsafe"].includes(p.mode)) throw new Error(`mode must be "trusted", "ask" or "unsafe"`);
+      x.trustMode = p.mode;
+      return recolor(x);
     },
     "workspace.create": (host, p) => {
       const h = H(host);
@@ -214,8 +272,18 @@ export function createMockClient(): Client {
       if (p.mode === "worktree" && !proj.git) throw new Error(`not a git repo root: ${proj.path}`);
       if (p.mode === "folder" && h.workspaces.some((w) => w.projectId === proj.id && w.mode === "folder")) throw new Error("already has a folder workspace");
       const id = rid();
-      const w = { ...workspace(id, proj, p.mode === "worktree" ? (p.branch ?? `dd/${p.name ?? id}`) : null), ...(p.name && { name: p.name }) };
+      const w: Workspace = { ...workspace(id, proj, p.mode === "worktree" ? (p.branch ?? `dd/${p.name ?? id}`) : null), ...(p.name && { name: p.name }) };
       h.workspaces.push(w);
+      if (w.mode === "worktree") {
+        w.setup = { state: "running" };
+        scriptOut(host, w.id, "setup", "$ bun install\n", 300);
+        scriptOut(host, w.id, "setup", "installed 42 packages\n", 1200);
+        setTimeout(() => {
+          w.setup = { state: "ok", code: 0 };
+          emit({ type: "scriptExit", host, workspace: w.id, name: "setup", code: 0 });
+          emit({ type: "hosts" });
+        }, 1500);
+      }
       emit({ type: "hosts" });
       return w;
     },
@@ -325,40 +393,102 @@ export function createMockClient(): Client {
       emit({ type: "hosts" });
       return {};
     },
-    "host.status": () => ({
-      tools: {
-        git: { path: "/usr/bin/git", version: "git version 2" },
-        tmux: { path: "/usr/bin/tmux", version: "tmux 3" },
-        claude: { path: "/usr/local/bin/claude", version: "2" },
-        codex: null,
-      },
-      agents: { claude: { auth: "ok", detail: "claude.ai (max)" }, codex: { auth: "unknown", detail: "codex not found" } },
-    }),
+    "host.status": (host): HostStatus => {
+      const tools: HostStatus["tools"] = {
+        git: { path: "/usr/bin/git", version: "git version 2.47.0" },
+        tmux: { path: "/usr/bin/tmux", version: "tmux 3.5a" },
+        claude: { path: "/usr/local/bin/claude", version: "2.1.0 (Claude Code)" },
+        codex: host === "local" ? { path: "/opt/homebrew/bin/codex", version: "codex-cli 0.50.0" } : null,
+      };
+      return host === "local"
+        ? { tools, agents: {
+            claude: { auth: "ok", detail: "claude.ai subscription (max)", warning: "ANTHROPIC_API_KEY is set in hostd's environment; it overrides the subscription login" },
+            codex: { auth: "ok", detail: "Logged in using ChatGPT" },
+          } }
+        : { tools, agents: { claude: { auth: "missing", detail: "Not logged in" }, codex: { auth: "unknown", detail: "codex not found" } } };
+    },
     "settings.get": (host, p) => {
       const h = hostSettings.get(host) ?? {};
       if (!p.project) return { host: h, effective: effective(h), source: null };
+      const x = proj(host, p.project);
+      const f = files.get(x.id);
+      const trust = trustOf(x);
       const local = localSettings.get(`${host}/${p.project}`) ?? {};
-      return { host: h, project: null, local, effective: effective(h, null, local), source: null };
+      const gated = x.trustMode !== "unsafe" && trust.state === "trusted" ? f?.settings : null;
+      return {
+        host: h, project: f?.settings ?? null, local, effective: effective(h, gated, local), source: f?.source ?? null, trust,
+        ...(f && { fileText: f.text }),
+        ...(f?.error && { error: f.error }),
+        ...(x.id === "p1" && trust.state !== "trusted" && { warning: "branchPrefix ignored: must be a valid git ref prefix" }),
+      };
     },
     "settings.setHost": (host, p) => {
-      const v = merge(hostSettings.get(host) ?? {}, p.patch);
+      const v = checkHost(merge(hostSettings.get(host) ?? {}, p.patch));
       hostSettings.set(host, v);
       return v;
     },
     "settings.setLocal": (host, p) => {
-      const v = merge(localSettings.get(`${host}/${p.project}`) ?? {}, p.patch);
+      const v = checkProject(merge(localSettings.get(`${host}/${proj(host, p.project).id}`) ?? {}, p.patch), "local");
       localSettings.set(`${host}/${p.project}`, v);
       return v;
     },
-    "settings.trust": () => ({ state: "none", hash: null, source: null }),
-    "settings.untrust": () => ({ state: "none", hash: null, source: null }),
-    "secret.set": (host, p) => (secretsOf(host).set(p.name, Date.now()), {}),
+    "settings.trust": (host, p) => {
+      const x = proj(host, p.project);
+      if (files.get(x.id)?.error) throw new Error("fix the project settings file before trusting it");
+      if (!hashOf(x.id)) throw new Error("project has no settings file to trust");
+      if (p.hash !== hashOf(x.id)) throw new Error("project settings file changed since it was shown; review it again");
+      approved.set(x.id, p.hash);
+      return trustOf(recolor(x));
+    },
+    "settings.untrust": (host, p) => {
+      const x = proj(host, p.project);
+      approved.delete(x.id);
+      return trustOf(recolor(x));
+    },
+    "secret.set": (host, p) => {
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(p.name)) throw new Error(`invalid secret name ${JSON.stringify(p.name)}`);
+      return secretsOf(host).set(p.name, Date.now()), {};
+    },
     "secret.delete": (host, p) => (secretsOf(host).delete(p.name), {}),
     "secret.list": (host) => [...secretsOf(host)].map(([name, updatedAt]) => ({ name, updatedAt })),
     "env.resolve": (host, p) => {
       const env = { ...hostSettings.get(host)?.env, ...localSettings.get(`${host}/${ws(host, p.workspace).projectId}`)?.env };
       const withheld = Object.keys(env).filter((k) => env[k]!.includes("${secret:"));
       return { env: Object.fromEntries(Object.entries(env).filter(([k]) => !withheld.includes(k))), withheld };
+    },
+    "script.run": (host, p) => {
+      const w = ws(host, p.workspace);
+      const name = p.name ?? "dev";
+      const s = RUN.find((r) => r.name === name);
+      if (!s) throw new Error(`no run script ${name}`);
+      stopScript(host, w.id, name);
+      const k = `${host}/${w.id}/${name}`;
+      scriptLogs.set(k, "");
+      let n = 0;
+      scriptOut(host, w.id, name, `$ ${s.command}\n`);
+      running.set(k, setInterval(() => {
+        if (name === "dev") return scriptOut(host, w.id, name, `\x1b[32mlistening\x1b[0m on http://localhost:${w.port} (tick ${++n})\n`);
+        scriptOut(host, w.id, name, "\x1b[1m3 pass\x1b[0m, 0 fail\n");
+        clearInterval(running.get(k));
+        running.delete(k);
+        exits.set(k, 0);
+        emit({ type: "scriptExit", host, workspace: w.id, name, code: 0 });
+      }, 1000));
+      return { ...s, running: true };
+    },
+    "script.stop": (host, p) => (ws(host, p.workspace), stopScript(host, p.workspace, p.name), {}),
+    "script.list": (host, p) => {
+      const w = ws(host, p.workspace);
+      return { runMode: "concurrent", setup: w.setup ?? null, run: RUN.map((s) => {
+        const k = `${host}/${w.id}/${s.name}`;
+        return { ...s, running: running.has(k), ...(exits.has(k) && { code: exits.get(k) }) };
+      }) };
+    },
+    "script.log": (host, p) => {
+      const w = ws(host, p.workspace);
+      const name = p.name ?? "setup";
+      const fallback = name === "setup" && w.setup?.state === "failed" ? "$ bun install\nerror: lockfile out of date\n" : "";
+      return { text: scriptLogs.get(`${host}/${w.id}/${name}`) ?? fallback, truncated: false };
     },
   };
 

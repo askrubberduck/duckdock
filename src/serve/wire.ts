@@ -1,6 +1,6 @@
 // `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
 // Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
-import type { HostState } from "../client/types.ts";
+import type { ClientUpdate, HostState } from "../client/types.ts";
 import type { SessionEvent } from "../protocol.ts";
 
 export type ToServe =
@@ -8,7 +8,9 @@ export type ToServe =
   | { id: number; op: "host.add" | "host.rm"; alias: string } // host.add deploys (log frames), then saves and connects
   | { id: number; op: "pty.open"; host: string; argv: string[]; cols: number; rows: number } // result {pty}
   // Opens dir (or dir/file) in an editor on this machine; remote hosts over ssh. Result {argv, fallback}.
-  | { id: number; op: "editor.open"; host: string; dir: string; file?: string; editor?: "code" | "zed" }
+  // custom: template split on whitespace into argv (no shell); {dir}, {file} (dir/file, else dir) and
+  // {host} are substituted inside each word.
+  | { id: number; op: "editor.open"; host: string; dir: string; file?: string; editor?: "code" | "zed" | "custom"; template?: string }
   | { op: "pty.input"; pty: number; data: string }
   | { op: "pty.resize"; pty: number; cols: number; rows: number }
   | { op: "pty.close"; pty: number };
@@ -18,6 +20,7 @@ export type FromServe =
   | { id: number; error: string }
   | { type: "hosts"; hosts: HostState[] } // on connect and on every change
   | { type: "event"; host: string; event: SessionEvent }
+  | Extract<ClientUpdate, { type: "script" | "scriptExit" }>
   | { type: "log"; text: string }
   | { type: "pty.data"; pty: number; data: string } // base64
   | { type: "pty.exit"; pty: number; code: number };
