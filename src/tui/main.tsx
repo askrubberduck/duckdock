@@ -4,10 +4,10 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import type { Client } from "../client/types.ts";
 import type { ApprovalDecision } from "../protocol.ts";
 import { changed, connect, fuzzy, getVersion, newChat, notify, pendingApproval, rows, select, selectedRow, state, subscribe } from "../client/store.ts";
+import { langOf, setLang, t, tn } from "../i18n/index.ts";
 import { C, EventLine, Form, navKeys, SessionList, wsKey, type Field } from "./views.tsx";
 
-const KEYS = "↑↓ switch  ^k find  ^n new  ^g import  ^d diff  ^t shell  ^o native  ^c interrupt  ^x remove  ^r rm workspace  ^q quit"
-const NEW = "+ new";;
+const NEW = () => t("tui.new");
 
 type Mode =
   | { k: "chat" }
@@ -53,7 +53,7 @@ function App({ client }: { client: Client }) {
     // Reclaim only once the native tmux session is gone; a detach keeps it released (^o reattaches).
     let gone = true;
     try {
-      if (!rel.agentSessionId) throw new Error("agent has no session id yet");
+      if (!rel.agentSessionId) throw new Error(t("err.noAgentSession"));
       const cmd = s.agent === "claude" ? ["claude", "--resume", rel.agentSessionId] : ["codex", "resume", "--no-daemon", rel.agentSessionId];
       const name = `dd-${s.id}-native`;
       await suspended(async () => {
@@ -62,7 +62,7 @@ function App({ client }: { client: Client }) {
       });
     } finally {
       if (gone) await call(host, "session.reclaim", { session: s.id });
-      else notify(`${s.id}: native detached; ^o to reattach`);
+      else notify(t("tui.nativeDetached", { id: s.id }));
     }
   }
 
@@ -72,17 +72,17 @@ function App({ client }: { client: Client }) {
     return (h?.workspaces ?? []).map((w) => ({ id: w.id, label: `${h!.projects.find((p) => p.id === w.projectId)?.name ?? "?"}/${w.name}` }));
   }
   const defaultWs = (host: string) =>
-    wsChoices(host).find((c) => curWs?.host === host && c.id === curWs.w.id)?.label ?? wsChoices(host)[0]?.label ?? NEW;
+    wsChoices(host).find((c) => curWs?.host === host && c.id === curWs.w.id)?.label ?? wsChoices(host)[0]?.label ?? NEW();
 
   function formFields(m: Extract<Mode, { k: "form" }>): Field[] {
-    const host = { key: "host", label: "host", choices: connectedHosts() };
-    const agent = { key: "agent", label: "agent", choices: ["claude", "codex"] };
-    const permission = { key: "permission", label: "permission", choices: ["bypass", "ask"] };
-    if (m.kind === "import") return [host, agent, { key: "id", label: "session id" }, permission];
-    const fresh = m.values.workspace === NEW
-      ? [{ key: "path", label: "path" }, { key: "mode", label: "mode", choices: ["worktree", "folder"] }, { key: "branch", label: "branch" }]
+    const host = { key: "host", label: t("common.host"), choices: connectedHosts() };
+    const agent = { key: "agent", label: t("common.agent"), choices: ["claude", "codex"] };
+    const permission = { key: "permission", label: t("common.permission"), choices: ["bypass", "ask"] };
+    if (m.kind === "import") return [host, agent, { key: "id", label: t("common.sessionId") }, permission];
+    const fresh = m.values.workspace === NEW()
+      ? [{ key: "path", label: t("common.path") }, { key: "mode", label: t("common.mode"), choices: ["worktree", "folder"] }, { key: "branch", label: t("common.branch") }]
       : [];
-    return [host, { key: "workspace", label: "workspace", choices: [...wsChoices(m.values.host ?? "").map((c) => c.label), NEW] }, ...fresh, agent, permission, { key: "prompt", label: "prompt" }];
+    return [host, { key: "workspace", label: t("common.workspace"), choices: [...wsChoices(m.values.host ?? "").map((c) => c.label), NEW()] }, ...fresh, agent, permission, { key: "prompt", label: t("common.prompt") }];
   }
 
   function openForm(kind: "new" | "import") {
@@ -100,14 +100,14 @@ function App({ client }: { client: Client }) {
     const prompt = v("prompt") ? { prompt: v("prompt") } : {};
     let s;
     if (m.kind === "import") {
-      if (!v("id")) throw new Error("session id is required");
+      if (!v("id")) throw new Error(t("tui.idRequired"));
       s = await call(v("host"), "session.import", { agent, permission, agentSessionId: v("id") });
-    } else if (v("workspace") === NEW) {
-      if (!v("path")) throw new Error("path is required");
+    } else if (v("workspace") === NEW()) {
+      if (!v("path")) throw new Error(t("tui.pathRequired"));
       s = await newChat(client, v("host"), { agent, permission, path: v("path"), mode: v("mode") as "worktree" | "folder", ...(v("branch") && { branch: v("branch") }), ...prompt });
     } else {
       const ws = wsChoices(v("host")).find((c) => c.label === v("workspace"));
-      if (!ws) throw new Error("pick a workspace");
+      if (!ws) throw new Error(t("tui.pickWs"));
       s = await call(v("host"), "session.create", { workspace: ws.id, agent, permission, ...prompt });
     }
     toChat();
@@ -183,14 +183,14 @@ function App({ client }: { client: Client }) {
       case "x": {
         if (!cur) break;
         const { host, session: s } = cur;
-        setMode({ k: "confirm", text: `remove ${s.id} (${s.title})?`, act: () => call(host.name, "session.remove", { session: s.id }) });
+        setMode({ k: "confirm", text: t("tui.removeChat", { id: s.id, title: s.title }), act: () => call(host.name, "session.remove", { session: s.id }) });
         break;
       }
       case "r": {
         if (!curWs) break;
         const { host, w } = curWs;
         const n = state.hosts.find((h) => h.name === host)?.sessions.filter((s) => s.workspace.id === w.id).length ?? 0;
-        const text = `remove workspace ${w.name}${n ? ` and its ${n} chat(s)` : ""}?${w.mode === "worktree" ? ` deletes worktree ${w.dir}` : ""}`;
+        const text = (n ? tn("tui.removeWsChats", n, { name: w.name }) : t("tui.removeWs", { name: w.name })) + (w.mode === "worktree" ? t("tui.removeWsTree", { dir: w.dir }) : "");
         setMode({ k: "confirm", text, act: () => call(host, "workspace.remove", { id: w.id }).then(() => setPick(null)) });
         break;
       }
@@ -222,18 +222,18 @@ function App({ client }: { client: Client }) {
     return (
       <box flexDirection="column" width="100%" height="100%">
         <box flexDirection="row" flexGrow={1}>
-          <box border title={`diff · ${mode.turn === undefined ? "branch" : `turn ${mode.turn}`}`} width={32} flexDirection="column">
+          <box border title={mode.turn === undefined ? t("tui.diffBranch") : t("tui.diffTurn", { n: mode.turn })} width={32} flexDirection="column">
             {mode.files.length ? mode.files.map((f, i) => (
               <text key={i} fg={i === mode.idx ? C.accent : C.text} bg={i === mode.idx ? C.selBg : undefined} wrapMode="none">
                 {f.match(/^diff --git a\/\S+ b\/(\S+)/)?.[1] ?? "?"}
               </text>
-            )) : <text fg={C.dim}>no changes</text>}
+            )) : <text fg={C.dim}>{t("diff.noChanges")}</text>}
           </box>
           <box border flexGrow={1}>
             <diff key={`${mode.turn}-${mode.idx}`} diff={file} view="unified" showLineNumbers flexGrow={1} />
           </box>
         </box>
-        <text fg={state.notice ? C.err : C.dim}>{state.notice || "↑↓ file  ←→ branch / turn N  esc close  ^q quit"}</text>
+        <text fg={state.notice ? C.err : C.dim}>{state.notice || t("tui.diffKeys")}</text>
       </box>
     );
   }
@@ -241,18 +241,18 @@ function App({ client }: { client: Client }) {
   const fz = mode.k === "fuzzy" ? matches() : null;
   const ws = cur?.session.workspace;
   const header = cur ? `${cur.session.id} · ${cur.host.name} · ${cur.session.agent} · ${ws?.branch ?? ws?.dir}`
-    : picked ? `${picked.w.name} · ${picked.host} · ${picked.w.branch ?? picked.w.dir} · no chats` : "no session";
+    : picked ? `${picked.w.name} · ${picked.host} · ${picked.w.branch ?? picked.w.dir} · ${t("tui.noChats")}` : t("tui.noSession");
 
   return (
     <box flexDirection="column" width="100%" height="100%">
       <box flexDirection="row" flexGrow={1}>
-        <box border title={fz ? "find" : "sessions"} width={32}>
+        <box border title={fz ? t("tui.find") : t("tui.sessions")} width={32}>
           <SessionList keys={fz?.map((x) => x.key)} highlight={fz && mode.k === "fuzzy" ? fz[Math.min(mode.idx, fz.length - 1)]?.key : picked ? pick : state.selected} />
         </box>
         <box flexDirection="column" flexGrow={1}>
           {mode.k === "form" ? (
             <Form
-              title={mode.kind === "new" ? "new session" : "import session"}
+              title={mode.kind === "new" ? t("tui.newSession") : t("tui.importSession")}
               fields={formFields(mode)} values={mode.values} focus={mode.focus}
               onInput={(k, v) => setMode((m) => (m.k === "form" ? { ...m, values: { ...m.values, [k]: v } } : m))}
               onSubmit={(k, v) => run(submitForm(mode, { ...mode.values, [k]: v }))}
@@ -265,19 +265,22 @@ function App({ client }: { client: Client }) {
                 </scrollbox>
               </box>
               {mode.k === "confirm" && <text fg={C.err}>{mode.text} y/n</text>}
-              <box border height={3} title={fz ? "filter" : pending ? "y/n/a to answer approval, or type" : "message"}>
+              <box border height={3} title={fz ? t("tui.filter") : pending ? t("tui.approvalTitle") : t("tui.message")}>
                 <input ref={inputRef} focused={mode.k === "chat" || mode.k === "fuzzy"} value={text} onInput={setText} onSubmit={(v: unknown) => submit(v as string)}
-                  placeholder={fz ? "type to filter, enter to switch, esc cancel" : "message (enter to send)"} />
+                  placeholder={fz ? t("tui.filterPlaceholder") : t("tui.messagePlaceholder")} />
               </box>
             </>
           )}
         </box>
       </box>
-      <text fg={state.notice ? C.err : C.dim}>{state.notice || KEYS}</text>
+      <text fg={state.notice ? C.err : C.dim}>{state.notice || t("tui.keys")}</text>
     </box>
   );
 }
 
+// POSIX order: LC_ALL, then LC_MESSAGES, then LANG; DUCKDOCK_LANG overrides.
+const env = process.env;
+setLang(langOf(env.DUCKDOCK_LANG || env.LC_ALL || env.LC_MESSAGES || env.LANG));
 let client: Client;
 if (process.env.DUCKDOCK_MOCK) client = (await import("../client/mock.ts")).createMockClient();
 else client = (await import("../client/conn.ts")).createClient(["local", ...(await import("../client/hosts.ts")).readHosts()]);

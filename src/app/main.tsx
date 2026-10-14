@@ -7,8 +7,9 @@ import { createRoot } from "react-dom/client";
 import { connect, fuzzy, getVersion, key, notify, pendingApproval, rows, select, selectedRow, state, subscribe, summary, type Key } from "../client/store.ts";
 import { createWsClient } from "../client/ws.ts";
 import type { AgentKind, ApprovalDecision, PermissionMode, Project, ScriptState, Session, SessionEvent, SessionStatus, WorkspaceMode } from "../protocol.ts";
+import { t, tn, usd } from "../i18n/index.ts";
 import { Panel, setupText, type PanelTab } from "./panel.tsx";
-import { LOGIN, prefs, setPrefs, Settings, TRUST_TIP, type Prefs, type SettingsTab } from "./settings.tsx";
+import { LOGIN, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
 import { Term } from "./term.tsx";
 
 async function endpoint(): Promise<{ port: number; token: string }> {
@@ -27,10 +28,11 @@ type Client = ReturnType<typeof createWsClient>;
 // Desktop notification for live approval requests / turn ends / errors the user isn't looking at, as
 // enabled in app prefs (no-op in a browser).
 type Attention = "approval_request" | "turn_end" | "error";
-const NOTIFY: Record<Attention, [keyof Prefs["notify"], string]> = { approval_request: ["approval", "needs approval"], turn_end: ["turn", "turn finished"], error: ["error", "error"] };
+const NOTIFY: Record<Attention, keyof Prefs["notify"]> = { approval_request: "approval", turn_end: "turn", error: "error" };
 function onAttention(row: Row, kind: Attention) {
-  const [pref, body] = NOTIFY[kind];
+  const pref = NOTIFY[kind];
   if (!prefs().notify[pref]) return;
+  const body = t(`notify.${pref}`);
   const title = `${row.session.id} · ${row.host.name}`;
   (window as any).__TAURI_INTERNALS__?.invoke("notify", { title, body }).catch(() => {});
 }
@@ -62,10 +64,10 @@ function EventLine({ e, pending, approve }: { e: SessionEvent; pending: boolean;
     case "tool_result": {
       const [first, ...rest] = e.output.split("\n");
       const cls = `ev ${e.isError ? "err" : "dim"}`;
-      if (!rest.length) return <div className={cls}>{"  ⎿ "}{first || "(no output)"}</div>;
+      if (!rest.length) return <div className={cls}>{"  ⎿ "}{first || t("ev.noOutput")}</div>;
       return (
         <details className={cls}>
-          <summary>{"  ⎿ "}{first} (+{rest.length} lines)</summary>
+          <summary>{"  ⎿ "}{first} ({tn("count.lines", rest.length)})</summary>
           <pre>{rest.join("\n")}</pre>
         </details>
       );
@@ -73,19 +75,19 @@ function EventLine({ e, pending, approve }: { e: SessionEvent; pending: boolean;
     case "approval_request":
       return pending ? (
         <div className="ev approval">
-          ◐ allow {e.tool} <span className="mono-strong">{summary(e.input)}</span> ?
-          <button onClick={() => approve("allow")}>Allow <kbd>y</kbd></button>
-          <button onClick={() => approve("deny")}>Deny <kbd>n</kbd></button>
-          <button onClick={() => approve("always")}>Always <kbd>a</kbd></button>
+          ◐ {t("ev.allow")} {e.tool} <span className="mono-strong">{summary(e.input)}</span> ?
+          <button onClick={() => approve("allow")}>{t("ev.allowBtn")} <kbd>y</kbd></button>
+          <button onClick={() => approve("deny")}>{t("ev.denyBtn")} <kbd>n</kbd></button>
+          <button onClick={() => approve("always")}>{t("ev.alwaysBtn")} <kbd>a</kbd></button>
         </div>
-      ) : <div className="ev dim">◐ approval: {e.tool} {summary(e.input)}</div>;
+      ) : <div className="ev dim">◐ {t("ev.approval")}: {e.tool} {summary(e.input)}</div>;
     case "approval_resolved":
-      return <div className="ev dim">{"  ⎿ "}{e.decision}</div>;
+      return <div className="ev dim">{"  ⎿ "}{t(`decision.${e.decision}`)}</div>;
     case "turn_end": {
       const stat = e.diffstat ?? [];
-      const parts = [`turn ${e.turn} done`];
-      if (e.costUsd !== undefined) parts.push(`$${e.costUsd.toFixed(4)}`);
-      if (stat.length) parts.push(`${stat.length} file${stat.length > 1 ? "s" : ""} +${stat.reduce((n, d) => n + d.added, 0)} -${stat.reduce((n, d) => n + d.removed, 0)}`);
+      const parts = [t("ev.turnDone", { n: e.turn })];
+      if (e.costUsd !== undefined) parts.push(usd(e.costUsd));
+      if (stat.length) parts.push(`${tn("count.files", stat.length)} +${stat.reduce((n, d) => n + d.added, 0)} -${stat.reduce((n, d) => n + d.removed, 0)}`);
       return <div className="ev dim turn">── {parts.join(" · ")}</div>;
     }
     case "error":
@@ -117,7 +119,7 @@ function FormModal({ title, label, submit, close, children }: {
         {children}
         <div className="actions">
           <button type="submit" disabled={busy}>{busy ? "…" : label}</button>
-          <button type="button" disabled={busy} onClick={() => close()}>Cancel</button>
+          <button type="button" disabled={busy} onClick={() => close()}>{t("common.cancel")}</button>
         </div>
       </form>
     </div>
@@ -133,7 +135,7 @@ const URGENCY: SessionStatus[] = ["needs-approval", "error", "working", "release
 const aggregate = (ss: Session[]) => URGENCY.find((s) => ss.some((x) => x.status === s)) ?? "idle";
 
 function TrustDot({ p, open }: { p: Project; open: () => void }) {
-  return <span className={`trust t-${p.trustColor}`} title={`${TRUST_TIP[p.trustColor]} · ${p.trustMode} mode — project settings`}
+  return <span className={`trust t-${p.trustColor}`} title={t("trust.dot", { tip: trustTip(p.trustColor), mode: p.trustMode })}
     onClick={(e) => (e.stopPropagation(), open())} />;
 }
 
@@ -229,7 +231,7 @@ function App({ client }: { client: Client }) {
   function shell() {
     if (!cur) return;
     const { host, session: s } = cur;
-    openTab({ k: cur.key, host: host.name, title: `shell ${s.id}`, argv: ["tmux", "new", "-A", "-s", `dd-${s.id}`, "-c", s.workspace.dir] });
+    openTab({ k: cur.key, host: host.name, title: t("tab.shell", { id: s.id }), argv: ["tmux", "new", "-A", "-s", `dd-${s.id}`, "-c", s.workspace.dir] });
   }
 
   // Native agent TUI in tmux `dd-<id>-native`. Reclaim only when that tmux session is gone; a detach
@@ -240,20 +242,20 @@ function App({ client }: { client: Client }) {
     const rel = await call(host, "session.release", { session: s.id });
     if (!rel.agentSessionId) {
       await call(host, "session.reclaim", { session: s.id });
-      throw new Error("agent has no session id yet");
+      throw new Error(t("err.noAgentSession"));
     }
     const name = `dd-${s.id}-native`;
     const cmd = s.agent === "claude" ? ["claude", "--resume", rel.agentSessionId] : ["codex", "resume", "--no-daemon", rel.agentSessionId];
     const id = openTab({
-      k, host, title: `native ${s.id}`, argv: ["tmux", "new", "-A", "-s", name, "-c", rel.dir, ...cmd],
+      k, host, title: t("tab.native", { id: s.id }), argv: ["tmux", "new", "-A", "-s", name, "-c", rel.dir, ...cmd],
       onExit: () => run((async () => {
         const code = await new Promise<number>((res, rej) => client.openPty(host, ["tmux", "has-session", "-t", name], 80, 24, () => {}, res).catch(rej));
         if (code === 1) {
           await call(host, "session.reclaim", { session: s.id });
-          patchTab(id, { note: "native exited; session reclaimed" });
+          patchTab(id, { note: t("tab.nativeExited") });
         } else {
-          patchTab(id, { note: "detached — reopen native (⌘O) to attach" });
-          notify(`${s.id}: native detached — reopen to attach`);
+          patchTab(id, { note: t("tab.nativeDetached") });
+          notify(t("toast.nativeDetached", { id: s.id }));
         }
       })()),
     });
@@ -262,7 +264,7 @@ function App({ client }: { client: Client }) {
   function remove() {
     if (!cur) return;
     const { host, session: s } = cur;
-    setOverlay({ k: "confirm", text: `Remove chat ${s.id} (${s.title})?`, act: () => call(host.name, "session.remove", { session: s.id }) });
+    setOverlay({ k: "confirm", text: t("confirm.removeChat", { id: s.id, title: s.title }), act: () => call(host.name, "session.remove", { session: s.id }) });
   }
 
   function send() {
@@ -276,7 +278,7 @@ function App({ client }: { client: Client }) {
     if (!wsRow) return;
     const { host, ws } = wsRow;
     run(client.openEditor(host.name, ws.dir, file, editor, editorTemplate).then((r) =>
-      notify(r.fallback ? `${editor} not found; opened ${ws.dir}` : `opened: ${r.argv.join(" ")}`)));
+      notify(r.fallback ? t("toast.editorFallback", { editor, dir: ws.dir }) : t("toast.editorOpened", { argv: r.argv.join(" ") }))));
   };
 
   const settings = (tab: SettingsTab = "hosts", extra: { host?: string; project?: string } = {}) =>
@@ -284,7 +286,7 @@ function App({ client }: { client: Client }) {
   const projectSettings = (host: string, p: Project) => settings("project", { host, project: key(host, p.id) });
   function login(host: string, agent: AgentKind) {
     setOverlay(null);
-    openTab({ k: null, host, title: `${agent} login · ${host}`, argv: LOGIN[agent](host !== "local") });
+    openTab({ k: null, host, title: t("tab.login", { agent, host }), argv: LOGIN[agent](host !== "local") });
   }
   function runScript(name: string) {
     if (!wsRow) return;
@@ -353,16 +355,16 @@ function App({ client }: { client: Client }) {
         <div className="side-head">
           <b>duckdock</b>
           <span className="grow" />
-          <button title="Add a project" onClick={() => setOverlay({ k: "project" })}>+ project</button>
-          <button className="gear" title="Settings (⌘,)" onClick={() => settings()}>⚙</button>
+          <button title={t("side.addProjectTip")} onClick={() => setOverlay({ k: "project" })}>{t("side.addProject")}</button>
+          <button className="gear" title={t("side.settingsTip")} onClick={() => settings()}>⚙</button>
         </div>
         <div className="side-list">
           {state.hosts.map((h) => (
             <div key={h.name} className={`host${h.connected ? "" : " off"}`}>
               <div className="host-name">
-                {h.name}{h.connected ? "" : " · disconnected"}
+                {h.name}{h.connected ? "" : ` · ${t("common.disconnected")}`}
                 {h.name !== "local" && (
-                  <button className="x" title="Remove host" onClick={() => setOverlay({ k: "confirm", text: `Remove host ${h.name}?`, act: () => client.removeHost(h.name) })}>×</button>
+                  <button className="x" title={t("side.removeHost")} onClick={() => setOverlay({ k: "confirm", text: t("confirm.removeHost", { name: h.name }), act: () => client.removeHost(h.name) })}>×</button>
                 )}
               </div>
               {h.projects.map((p) => {
@@ -372,11 +374,11 @@ function App({ client }: { client: Client }) {
                   <div key={p.id} className="project">
                     <div className="proj-name" title={p.path}>
                       <TrustDot p={p} open={() => projectSettings(h.name, p)} />
-                      <span className="name">{p.name}{p.git ? "" : <span className="dim"> · folder</span>}</span>
-                      {canAdd && <button className="x" title="New workspace" onClick={() => setOverlay({ k: "workspace", host: h.name, project: p, mode: p.git ? "worktree" : "folder" })}>+</button>}
-                      <button className="x" title="Remove project" onClick={() => setOverlay({
+                      <span className="name">{p.name}{p.git ? "" : <span className="dim"> · {t("common.folder")}</span>}</span>
+                      {canAdd && <button className="x" title={t("side.newWs")} onClick={() => setOverlay({ k: "workspace", host: h.name, project: p, mode: p.git ? "worktree" : "folder" })}>+</button>}
+                      <button className="x" title={t("side.removeProject")} onClick={() => setOverlay({
                         k: "confirm",
-                        text: wss.length ? `Remove project ${p.name} and its ${wss.length} workspace(s) with their chats (worktrees and duckdock branches are deleted)?` : `Remove project ${p.name}?`,
+                        text: wss.length ? tn("confirm.removeProjectWs", wss.length, { name: p.name }) : t("confirm.removeProject", { name: p.name }),
                         act: () => call(h.name, "project.remove", { id: p.id, force: true }),
                       })}>×</button>
                     </div>
@@ -386,20 +388,20 @@ function App({ client }: { client: Client }) {
                       const unread = ss.reduce((n, s) => n + (state.unread.get(key(h.name, s.id)) ?? 0), 0);
                       return (
                         <div key={w.id} className={`row ws st-${st}${key(h.name, w.id) === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)}
-                          title={`${w.dir} · ${ss.length} chat(s) · ${st}`}>
+                          title={`${w.dir} · ${tn("count.chats", ss.length)} · ${st}`}>
                           <span className="glyph">{ss.length ? GLYPH[st] : "·"}</span>
-                          <span className="name">{w.name} <span className="dim small">{w.branch ?? "folder"}</span></span>
+                          <span className="name">{w.name} <span className="dim small">{w.branch ?? t("common.folder")}</span></span>
                           {w.setup?.state === "failed" && (
-                            <span className="setup-bad" title={`setup ${setupText(w.setup)} — see Scripts`}
-                              onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("scripts"))}>setup ✕</span>
+                            <span className="setup-bad" title={t("side.setupFailedTip", { state: setupText(w.setup) })}
+                              onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("scripts"))}>{t("side.setupFailed")}</span>
                           )}
-                          {w.setup?.state === "running" && <span className="dim small" title="setup running">setup…</span>}
+                          {w.setup?.state === "running" && <span className="dim small" title={t("side.setupRunningTip")}>{t("side.setupRunning")}</span>}
                           {unread ? <span className="badge">{unread}</span> : null}
-                          <button className="x" title="Remove workspace" onClick={(e) => {
+                          <button className="x" title={t("side.removeWs")} onClick={(e) => {
                             e.stopPropagation();
                             setOverlay({
                               k: "confirm",
-                              text: `Remove workspace ${w.name}${ss.length ? ` and its ${ss.length} chat(s)` : ""}?${w.mode === "worktree" ? ` Deletes the worktree ${w.dir}.` : ""}`,
+                              text: (ss.length ? tn("confirm.removeWsChats", ss.length, { name: w.name }) : t("confirm.removeWs", { name: w.name })) + (w.mode === "worktree" ? t("confirm.removeWsTree", { dir: w.dir }) : ""),
                               act: () => call(h.name, "workspace.remove", { id: w.id }),
                             });
                           }}>×</button>
@@ -412,7 +414,7 @@ function App({ client }: { client: Client }) {
             </div>
           ))}
         </div>
-        <button className="side-foot" onClick={() => setOverlay({ k: "host", alias: "", log: "", busy: false })}>+ host</button>
+        <button className="side-foot" onClick={() => setOverlay({ k: "host", alias: "", log: "", busy: false })}>{t("side.addHost")}</button>
       </aside>
 
       <main className="main">
@@ -428,55 +430,55 @@ function App({ client }: { client: Client }) {
                 </button>
               );
             })}
-            <button disabled={!wsRow} title="New chat (⌘N)" onClick={newChat}>+ chat</button>
-            {wsTabs.map((t) => (
-              <span key={t.id} className={`tab${view === `t${t.id}` ? " on" : ""}`}>
-                <button onClick={() => setView(`t${t.id}`)}>{t.title}</button>
-                <button className="x" title="Close tab" onClick={() => closeTab(t.id)}>×</button>
+            <button disabled={!wsRow} title={t("bar.newChatTip")} onClick={newChat}>{t("bar.newChat")}</button>
+            {wsTabs.map((x) => (
+              <span key={x.id} className={`tab${view === `t${x.id}` ? " on" : ""}`}>
+                <button onClick={() => setView(`t${x.id}`)}>{x.title}</button>
+                <button className="x" title={t("tab.close")} onClick={() => closeTab(x.id)}>×</button>
               </span>
             ))}
           </div>
           <div className="acts">
-            <button disabled={!cur} title="Shell in the workspace (⌘T)" onClick={shell}>shell</button>
-            <button disabled={!cur} title="Native agent TUI (⌘O)" onClick={() => run(native())}>native</button>
-            <button disabled={!cur} title="Interrupt (⌘.)" onClick={actions["."]}>interrupt</button>
-            <button title="Import (⌘I)" onClick={actions.i}>import</button>
-            <button disabled={!cur} title="Remove chat (⌘⌫)" onClick={remove}>remove</button>
-            <button className={panel ? "on" : ""} disabled={!wsRow} title="Side panel (⌘D)" onClick={actions.d}>panel</button>
+            <button disabled={!cur} title={t("bar.shellTip")} onClick={shell}>{t("bar.shell")}</button>
+            <button disabled={!cur} title={t("bar.nativeTip")} onClick={() => run(native())}>{t("bar.native")}</button>
+            <button disabled={!cur} title={t("bar.interruptTip")} onClick={actions["."]}>{t("bar.interrupt")}</button>
+            <button title={t("bar.importTip")} onClick={actions.i}>{t("bar.import")}</button>
+            <button disabled={!cur} title={t("bar.removeTip")} onClick={remove}>{t("bar.remove")}</button>
+            <button className={panel ? "on" : ""} disabled={!wsRow} title={t("bar.panelTip")} onClick={actions.d}>{t("bar.panel")}</button>
           </div>
         </div>
-        {!client.connected() && <div className="banner">serve disconnected — reconnecting…</div>}
+        {!client.connected() && <div className="banner">{t("bar.disconnected")}</div>}
 
         {wsRow && (
           <div className="sub">
             {project && <TrustDot p={project} open={() => projectSettings(wsRow.host.name, project)} />}
             <span className="path dim">
-              {project?.name ?? "?"} / {wsRow.ws.name} · {wsRow.ws.branch ?? "folder"} · {wsRow.ws.dir}{cur ? ` · ${cur.session.agent} · ${cur.session.permission}` : ""}
+              {project?.name ?? "?"} / {wsRow.ws.name} · {wsRow.ws.branch ?? t("common.folder")} · {wsRow.ws.dir}{cur ? ` · ${cur.session.agent} · ${cur.session.permission}` : ""}
             </span>
-            {wsRow.ws.port !== undefined && <span className="dim" title={`DUCKDOCK_PORT=${wsRow.ws.port} (…+9 reserved for this workspace's scripts)`}>:{wsRow.ws.port}</span>}
+            {wsRow.ws.port !== undefined && <span className="dim" title={t("bar.portTip", { port: wsRow.ws.port })}>:{wsRow.ws.port}</span>}
             {scripts.length > 0 && (() => {
               const def = scripts.find((s) => s.default) ?? scripts[0]!;
               const live = scripts.filter((s) => s.running);
               return (
                 <span className="runbar">
-                  {live.length > 0 && <span className="run-dot" title={`running: ${live.map((s) => s.name).join(", ")}`}>●</span>}
-                  <button title={`Run ${def.name}: ${def.command}`} onClick={() => runScript(def.name)}>▶ {def.name}</button>
+                  {live.length > 0 && <span className="run-dot" title={t("bar.runningTip", { names: live.map((s) => s.name).join(", ") })}>●</span>}
+                  <button title={t("bar.runTip", { name: def.name, command: def.command })} onClick={() => runScript(def.name)}>▶ {def.name}</button>
                   {scripts.length > 1 && (
-                    <select value="" title="Run a script" onChange={(e) => e.target.value && runScript(e.target.value)}>
-                      <option value="">run…</option>
-                      {scripts.map((s) => <option key={s.name} value={s.name}>{s.name}{s.running ? " (running)" : ""}</option>)}
+                    <select value="" title={t("bar.runPick")} onChange={(e) => e.target.value && runScript(e.target.value)}>
+                      <option value="">{t("bar.runMenu")}</option>
+                      {scripts.map((s) => <option key={s.name} value={s.name}>{s.name}{s.running ? t("bar.running") : ""}</option>)}
                     </select>
                   )}
-                  <button disabled={!live.length} title="Stop running scripts" onClick={stopScripts}>■ stop</button>
+                  <button disabled={!live.length} title={t("bar.stopTip")} onClick={stopScripts}>{t("bar.stop")}</button>
                 </span>
               );
             })()}
-            <select value={editor} title="Editor" onChange={(e) => setPrefs({ editor: e.target.value as Prefs["editor"] })}>
+            <select value={editor} title={t("bar.editorTip")} onChange={(e) => setPrefs({ editor: e.target.value as Prefs["editor"] })}>
               <option value="code">VS Code</option>
               <option value="zed">Zed</option>
-              <option value="custom">custom</option>
+              <option value="custom">{t("bar.custom")}</option>
             </select>
-            <button title="Open the workspace in the editor" onClick={() => openEditor()}>open in editor</button>
+            <button title={t("bar.openEditorTip")} onClick={() => openEditor()}>{t("bar.openEditor")}</button>
           </div>
         )}
         {view === "chat" && (cur ? (
@@ -488,7 +490,7 @@ function App({ client }: { client: Client }) {
               {events.map((e) => <EventLine key={e.seq} e={e} pending={e === pending} approve={approve} />)}
             </div>
             <textarea ref={input} className="input" rows={Math.min(8, text.split("\n").length)} value={text}
-              placeholder={pending ? "y / n / a to answer the approval, or type a message" : "message (Enter send, Shift+Enter newline)"}
+              placeholder={pending ? t("chat.approvalPlaceholder") : t("chat.placeholder")}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -500,18 +502,18 @@ function App({ client }: { client: Client }) {
         ) : (
           <div className="empty dim">
             {wsRow
-              ? <>No chat in {wsRow.ws.name}. <button onClick={newChat}>+ chat</button> <kbd>⌘N</kbd></>
-              : <>Pick a workspace, or <button onClick={() => setOverlay({ k: "project" })}>+ project</button></>}
+              ? <>{t("chat.empty", { name: wsRow.ws.name })} <button onClick={newChat}>{t("bar.newChat")}</button> <kbd>⌘N</kbd></>
+              : <>{t("chat.pick")} <button onClick={() => setOverlay({ k: "project" })}>{t("side.addProject")}</button></>}
           </div>
         ))}
         <div className="terms" style={{ display: activeTab ? "flex" : "none" }}>
-          {tabs.map((t) => (
-            <Term key={t.id} client={client} host={t.host} argv={t.argv} active={t === activeTab}
-              onExit={(code) => (patchTab(t.id, { note: t.note ?? `exited ${code}` }), t.onExit?.(code))} />
+          {tabs.map((x) => (
+            <Term key={x.id} client={client} host={x.host} argv={x.argv} active={x === activeTab}
+              onExit={(code) => (patchTab(x.id, { note: x.note ?? t("tab.exited", { code }) }), x.onExit?.(code))} />
           ))}
           {activeTab?.note && <div className="note">{activeTab.note}</div>}
         </div>
-        <div className="keys dim">⌘, settings · ⌘K find · ⌘N new chat · ⌘I import · ⌘D panel · ⌘T shell · ⌘O native · ⌘. interrupt · ⌘⌫ remove · ⌥↑↓ switch · esc back</div>
+        <div className="keys dim">{t("bar.keys")}</div>
       </main>
 
       {panel && wsRow && (
@@ -526,7 +528,7 @@ function App({ client }: { client: Client }) {
         return (
           <div className="modal-bg" onClick={() => setOverlay(null)}>
             <div className="modal" onClick={(e) => e.stopPropagation()}>
-              <input autoFocus value={overlay.q} placeholder="find chat" onChange={(e) => setOverlay({ ...overlay, q: e.target.value, idx: 0 })}
+              <input autoFocus value={overlay.q} placeholder={t("chat.find")} onChange={(e) => setOverlay({ ...overlay, q: e.target.value, idx: 0 })}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") pick(m[idx]);
                   else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
@@ -556,14 +558,14 @@ function App({ client }: { client: Client }) {
           }}>
             <p>{overlay.text}</p>
             <div className="actions">
-              <button className="danger" onClick={() => (run(overlay.act()), setOverlay(null))}>Remove <kbd>y</kbd></button>
-              <button onClick={() => setOverlay(null)}>Cancel <kbd>n</kbd></button>
+              <button className="danger" onClick={() => (run(overlay.act()), setOverlay(null))}>{t("common.remove")} <kbd>y</kbd></button>
+              <button onClick={() => setOverlay(null)}>{t("common.cancel")} <kbd>n</kbd></button>
             </div>
           </div>
         </div>
       )}
       {overlay?.k === "project" && (
-        <FormModal title="Add project" label="Add" close={close} submit={async (v) => {
+        <FormModal title={t("modal.addProject")} label={t("modal.add")} close={close} submit={async (v) => {
           const p = await call(v.host!, "project.add", { path: v.path! });
           let ws = (await call(v.host!, "workspace.list", { project: p.id }))[0];
           // A plain folder has exactly one workspace: the folder itself.
@@ -571,50 +573,50 @@ function App({ client }: { client: Client }) {
           if (ws) pickWs(v.host!, ws.id);
           else return { k: "workspace", host: v.host!, project: p, mode: "worktree" };
         }}>
-          <label>host {sel("host", hostNames, wsRow && hostNames.includes(wsRow.host.name) ? wsRow.host.name : hostNames[0])}</label>
-          <label>path <input name="path" required autoFocus placeholder="/path/to/repo or folder" /></label>
+          <label>{t("common.host")} {sel("host", hostNames, wsRow && hostNames.includes(wsRow.host.name) ? wsRow.host.name : hostNames[0])}</label>
+          <label>{t("common.path")} <input name="path" required autoFocus placeholder={t("modal.pathPlaceholder")} /></label>
         </FormModal>
       )}
       {overlay?.k === "workspace" && (() => {
         const { host, project: p, mode } = overlay;
         const hasFolder = state.hosts.find((h) => h.name === host)?.workspaces.some((w) => w.projectId === p.id && w.mode === "folder");
         return (
-          <FormModal title={`New workspace in ${p.name}`} label="Create" close={close} submit={async (v) => {
+          <FormModal title={t("modal.newWs", { name: p.name })} label={t("modal.create")} close={close} submit={async (v) => {
             const w = await call(host, "workspace.create", { project: p.id, mode, ...(v.name && { name: v.name }), ...(mode === "worktree" && v.branch && { branch: v.branch }) });
             pickWs(host, w.id);
           }}>
-            <label>mode
+            <label>{t("common.mode")}
               <select value={mode} onChange={(e) => setOverlay({ ...overlay, mode: e.target.value as WorkspaceMode })}>
-                {p.git && <option value="worktree">worktree (own branch)</option>}
-                <option value="folder" disabled={hasFolder}>folder (project dir){hasFolder ? " — exists" : ""}</option>
+                {p.git && <option value="worktree">{t("modal.worktree")}</option>}
+                <option value="folder" disabled={hasFolder}>{t("modal.folderMode")}{hasFolder ? t("modal.exists") : ""}</option>
               </select>
             </label>
-            <label>name <input name="name" autoFocus placeholder={mode === "folder" ? p.name : "optional"} /></label>
-            {mode === "worktree" && <label>branch <input name="branch" placeholder="duckdock/<name>" /></label>}
+            <label>{t("common.name")} <input name="name" autoFocus placeholder={mode === "folder" ? p.name : t("common.optional")} /></label>
+            {mode === "worktree" && <label>{t("common.branch")} <input name="branch" placeholder="duckdock/<name>" /></label>}
           </FormModal>
         );
       })()}
       {overlay?.k === "chat" && wsRow && (
-        <FormModal title={`New chat in ${wsRow.ws.name}`} label="Start" close={close} submit={async (v) => {
+        <FormModal title={t("modal.newChat", { name: wsRow.ws.name })} label={t("modal.start")} close={close} submit={async (v) => {
           const s = await call(wsRow.host.name, "session.create", {
             workspace: wsRow.ws.id, agent: v.agent as AgentKind, permission: v.permission as PermissionMode, ...(v.prompt && { prompt: v.prompt }),
           });
           pickChat(wsRow.host.name, s);
         }}>
-          <label>agent {sel("agent", ["claude", "codex"], cur?.session.agent ?? "claude")}</label>
-          <label>permission {sel("permission", ["bypass", "ask"], "bypass")}</label>
-          <label>prompt <textarea name="prompt" rows={3} autoFocus placeholder="optional first message" /></label>
+          <label>{t("common.agent")} {sel("agent", ["claude", "codex"], cur?.session.agent ?? "claude")}</label>
+          <label>{t("common.permission")} {sel("permission", ["bypass", "ask"], "bypass")}</label>
+          <label>{t("common.prompt")} <textarea name="prompt" rows={3} autoFocus placeholder={t("modal.firstMessage")} /></label>
         </FormModal>
       )}
       {overlay?.k === "import" && (
-        <FormModal title="Import agent session" label="Import" close={close} submit={async (v) => {
+        <FormModal title={t("modal.import")} label={t("modal.importBtn")} close={close} submit={async (v) => {
           const s = await call(v.host!, "session.import", { agent: v.agent as AgentKind, permission: v.permission as PermissionMode, agentSessionId: v.id! });
           pickChat(v.host!, s);
         }}>
-          <label>host {sel("host", hostNames, wsRow && hostNames.includes(wsRow.host.name) ? wsRow.host.name : hostNames[0])}</label>
-          <label>agent {sel("agent", ["claude", "codex"], "claude")}</label>
-          <label>session id <input name="id" required autoFocus placeholder="agent session id" /></label>
-          <label>permission {sel("permission", ["bypass", "ask"], "bypass")}</label>
+          <label>{t("common.host")} {sel("host", hostNames, wsRow && hostNames.includes(wsRow.host.name) ? wsRow.host.name : hostNames[0])}</label>
+          <label>{t("common.agent")} {sel("agent", ["claude", "codex"], "claude")}</label>
+          <label>{t("common.sessionId")} <input name="id" required autoFocus placeholder={t("modal.sessionIdPlaceholder")} /></label>
+          <label>{t("common.permission")} {sel("permission", ["bypass", "ask"], "bypass")}</label>
         </FormModal>
       )}
       {overlay?.k === "host" && (
@@ -629,11 +631,11 @@ function App({ client }: { client: Client }) {
               (err) => (log(`✕ ${err?.message ?? err}`), setOverlay((x) => (x?.k === "host" ? { ...x, busy: false } : x))),
             );
           }}>
-            <label>ssh alias <input autoFocus value={overlay.alias} disabled={overlay.busy} onChange={(e) => setOverlay({ ...overlay, alias: e.target.value })} /></label>
+            <label>{t("modal.sshAlias")} <input autoFocus value={overlay.alias} disabled={overlay.busy} onChange={(e) => setOverlay({ ...overlay, alias: e.target.value })} /></label>
             {overlay.log && <pre className="log">{overlay.log}</pre>}
             <div className="actions">
-              <button type="submit" disabled={overlay.busy || !overlay.alias.trim()}>{overlay.busy ? "deploying…" : "Add host"}</button>
-              <button type="button" disabled={overlay.busy} onClick={() => setOverlay(null)}>Cancel</button>
+              <button type="submit" disabled={overlay.busy || !overlay.alias.trim()}>{overlay.busy ? t("modal.deploying") : t("modal.addHost")}</button>
+              <button type="button" disabled={overlay.busy} onClick={() => setOverlay(null)}>{t("common.cancel")}</button>
             </div>
           </form>
         </div>
@@ -651,5 +653,5 @@ endpoint().then(
     connect(client);
     root.render(<App client={client} />);
   },
-  (e) => root.render(<div className="pad err">cannot find duckdock serve: {String(e?.message ?? e)}</div>),
+  (e) => root.render(<div className="pad err">{t("err.serve", { err: String(e?.message ?? e) })}</div>),
 );

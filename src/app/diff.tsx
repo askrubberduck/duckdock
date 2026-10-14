@@ -6,6 +6,7 @@ import { FileDiff } from "@pierre/diffs/react";
 import { useEffect, useMemo, useState } from "react";
 import { notify, state, type Key } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
+import { t } from "../i18n/index.ts";
 import type { DiffStat } from "../protocol.ts";
 
 // chat: the selected chat; its turns can be picked instead of the whole branch.
@@ -51,13 +52,13 @@ export default function DiffView({ client, host, ws, chat, tick }: {
     <div className="changes" tabIndex={0} onKeyDown={onKey}>
       <div className="panel-tools">
         <select value={turn ?? ""} onChange={(e) => setTurn(e.target.value ? Number(e.target.value) : undefined)}>
-          <option value="">whole branch</option>
-          {turns.map((t) => <option key={t} value={t}>{chat!.id} · turn {t}</option>)}
+          <option value="">{t("diff.wholeBranch")}</option>
+          {turns.map((n) => <option key={n} value={n}>{t("diff.turn", { id: chat!.id, n })}</option>)}
         </select>
-        {turn !== undefined && <span className="dim small">may include other chats' edits from the same time</span>}
+        {turn !== undefined && <span className="dim small">{t("diff.turnNote")}</span>}
       </div>
       <div className="diff-files">
-        {res === null ? <div className="dim pad">loading…</div> : !files.length ? <div className="dim pad">no changes</div> : null}
+        {res === null ? <div className="dim pad">{t("common.loading")}</div> : !files.length ? <div className="dim pad">{t("diff.noChanges")}</div> : null}
         {files.map((x, i) => {
           const s = stat(x.name);
           return (
@@ -74,7 +75,7 @@ export default function DiffView({ client, host, ws, chat, tick }: {
         <div className="diff-body">
           {f.hunks.length
             ? <FileDiff key={`${turn}-${f.name}`} fileDiff={f} options={{ theme: "pierre-dark", diffStyle: "unified" }} />
-            : <div className="dim pad">{f.prevName ? `renamed from ${f.prevName}` : f.name}: {f.type === "rename-pure" ? "no content change" : "binary or mode-only change"}</div>}
+            : <div className="dim pad">{f.prevName ? t("diff.renamedFrom", { name: f.prevName }) : f.name}: {f.type === "rename-pure" ? t("diff.noContent") : t("diff.binary")}</div>}
         </div>
       )}
     </div>
