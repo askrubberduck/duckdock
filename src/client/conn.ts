@@ -130,7 +130,7 @@ export function createClient(names: string[]): Client {
           const w = m.params as Workspace;
           state.workspaces = [...state.workspaces.filter((x) => x.id !== w.id), w];
           emit({ type: "hosts" });
-        } else if (m.method === "script" || m.method === "scriptExit") {
+        } else if (m.method === "script" || m.method === "scriptExit" || m.method === "usage") {
           emit({ type: m.method, host: name, ...(m.params as any) });
         } else if (m.method === "workspaceRemoved") {
           const { workspace } = m.params as { workspace: string };

@@ -1,5 +1,5 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
-import type { AgentEvent, AgentKind, HostSettings, HostStatus, Method, ModelInfo, Params, Project, ProjectSettings, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
+import type { AgentEvent, AgentKind, AgentUsage, HostSettings, HostStatus, Method, ModelInfo, Params, Project, ProjectSettings, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
@@ -83,6 +83,24 @@ const modelsOf = (host: string, agent: AgentKind): Result<"agent.models"> => {
   return { models, fetchedAt: Date.now() };
 };
 
+// Plan limits as the adapters map them (fixtures: claude-usage.json, codex-rate-limits.json).
+const HOUR = 3600_000;
+const usageOf = (host: string, agent: AgentKind): AgentUsage => {
+  const at = (h: number) => Math.round((Date.now() + h * HOUR) / 60_000) * 60_000;
+  if (host !== "local") return { windows: [], error: agent === "claude" ? "not signed in" : `${agent} executable not found on PATH`, fetchedAt: Date.now() };
+  if (agent === "claude") return {
+    account: { kind: "subscription", plan: "max", email: "me@example.com" },
+    windows: [{ label: "5h", usedPercent: 42, resetsAt: at(2.3) }, { label: "week", usedPercent: 61, resetsAt: at(90) }, { label: "week:Fable", usedPercent: 18, resetsAt: at(90) }],
+    credits: { used: 12.4, limit: 50, currency: "USD", source: "claude extra usage" }, fetchedAt: Date.now() - 120_000,
+  };
+  if (agent === "codex") return {
+    account: { kind: "subscription", plan: "plus", email: "me@example.com" },
+    windows: [{ label: "5h", usedPercent: 23, resetsAt: at(4) }, { label: "week", usedPercent: 87, resetsAt: at(51) }],
+    credits: { balance: "120", unlimited: false, source: "codex" }, fetchedAt: Date.now(),
+  };
+  return { windows: [], error: "no usage API for opencode", fetchedAt: Date.now() };
+};
+
 const rid = () => Math.random().toString(16).slice(2, 6);
 // Paths under /notes stand for plain (non-git) folders.
 const project = (id: string, path: string): Project => ({
@@ -142,6 +160,7 @@ export function createMockClient(): Client {
     h.workspaces = h.workspaces.filter((w) => w.id !== id);
   };
   const log = new Map<string, SessionEvent[]>();
+  const usage = new Map<string, AgentUsage>(); // "host/agent", once a live update came
   const turns = new Map<string, number>();
   const listeners = new Set<(u: ClientUpdate) => void>();
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u));
@@ -162,6 +181,13 @@ export function createMockClient(): Client {
     log.set(id, arr);
     if (e.type === "status") s.status = e.status;
     emit({ type: "event", host, event: ev });
+    if (e.type === "turn_end" && host === "local" && s.agent !== "opencode") { // a running chat's rate-limit update
+      const u = usage.get(`${host}/${s.agent}`) ?? usageOf(host, s.agent);
+      const windows = u.windows.map((w) => (w.label === "5h" ? { ...w, usedPercent: Math.min(100, (w.usedPercent ?? 0) + 3) } : w));
+      const next = { ...u, windows, fetchedAt: Date.now(), live: true };
+      usage.set(`${host}/${s.agent}`, next);
+      emit({ type: "usage", host, agent: s.agent, usage: next });
+    }
     emit({ type: "hosts" });
   };
   const timers = new Map<string, Timer[]>();
@@ -405,6 +431,7 @@ export function createMockClient(): Client {
       return s;
     },
     "agent.models": (host, p) => modelsOf(host, p.agent),
+    "agent.usage": (host, p) => (p.refresh && usage.delete(`${host}/${p.agent}`), usage.get(`${host}/${p.agent}`) ?? usageOf(host, p.agent)),
     "session.list": (host) => hosts.find((h) => h.name === host)!.sessions,
     "session.send": (host, p) => {
       const { s } = find(host, p.session);
@@ -468,13 +495,21 @@ export function createMockClient(): Client {
         codex: host === "local" ? { path: "/opt/homebrew/bin/codex", version: "codex-cli 0.50.0" } : null,
         opencode: host === "local" ? { path: "/opt/homebrew/bin/opencode", version: "1.19.0" } : null,
       };
+      const home = HOME(host);
+      const files = { claude: `${home}/.claude/settings.json`, codex: `${home}/.codex/config.toml`, opencode: `${home}/.config/opencode/opencode.json` };
+      const v = (a: AgentKind): [string, string][] => (tools[a] ? [["version", tools[a]!.version!]] : []);
       return host === "local"
         ? { tools, agents: {
-            claude: { auth: "ok", detail: "claude.ai subscription (max)", warning: "ANTHROPIC_API_KEY is set in hostd's environment; it overrides the subscription login" },
-            codex: { auth: "ok", detail: "Logged in using ChatGPT" },
-            opencode: { auth: "missing", detail: "0 credentials, 0 environment variables (duckdock env and secrets are not seen here); run `opencode auth login` on this host" },
+            claude: { auth: "ok", detail: "claude.ai (max)", warning: "ANTHROPIC_API_KEY is set in hostd's environment; it overrides the subscription login",
+              info: [...v("claude"), ["provider", "firstParty"], ["login", "claude.ai (max)"], ["org", "Example Org"], ["email", "me@example.com"]], configFile: files.claude },
+            codex: { auth: "ok", detail: "Logged in using ChatGPT", info: [...v("codex"), ["login", "Logged in using ChatGPT"]], configFile: files.codex },
+            opencode: { auth: "missing", detail: "0 credentials, 0 environment variables (duckdock env and secrets are not seen here); run `opencode auth login` on this host",
+              info: [...v("opencode"), ["credentials", "0"], ["envKeys", "0"]], configFile: files.opencode },
           } }
-        : { tools, agents: { claude: { auth: "missing", detail: "Not logged in" }, codex: { auth: "unknown", detail: "codex not found" }, opencode: { auth: "unknown", detail: "opencode not found" } } };
+        : { tools, agents: {
+            claude: { auth: "missing", detail: "not logged in; run `claude auth login` on this host", info: v("claude"), configFile: files.claude },
+            codex: { auth: "unknown", detail: "codex not found" }, opencode: { auth: "unknown", detail: "opencode not found" },
+          } };
     },
     "settings.get": (host, p) => {
       const h = hostSettings.get(host) ?? {};

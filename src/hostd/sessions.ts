@@ -79,7 +79,9 @@ interface Live {
   secrets?: Record<string, string>; // resolved secret values the adapter was started with, by name
 }
 
-export function createSessions(db: Db, home: string, factory: (a: AgentKind) => AdapterFactory, event: (e: SessionEvent) => void, broadcast: Broadcast, settings: Settings, scripts: Scripts) {
+// usage: a running agent's rate-limit update; not logged, the server merges it into agent.usage.
+export function createSessions(db: Db, home: string, factory: (a: AgentKind) => AdapterFactory, event: (e: SessionEvent) => void, broadcast: Broadcast, settings: Settings, scripts: Scripts,
+  usage: (agent: AgentKind, e: Extract<AdapterEvent, { type: "usage" }>) => void = () => {}) {
   const lives = new Map<string, Live>();
   const live = (id: string) => {
     let l = lives.get(id);
@@ -164,6 +166,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       l.ending = endTurn(id, e.costUsd, e.model);
       return;
     }
+    if (e.type === "usage") return usage(must(id).agent, e);
     if (e.type === "exit") {
       append(id, { type: "error", message: e.message });
       setStatus(id, "error");

@@ -192,6 +192,24 @@ export interface AgentAuth {
   auth: "ok" | "missing" | "unknown";
   detail: string;
   warning?: string; // e.g. ANTHROPIC_API_KEY set while logged in with a subscription
+  info?: [label: string, value: string][]; // details table, from CLI output only (label: an i18n-free key, e.g. "email")
+  configFile?: string; // the agent's own settings file on the host; opened in an editor, never read by hostd
+}
+// One plan limit window. label: "5h", "week", "week:<model>", else "<n>h" / "<n>d" / the provider's name.
+export interface UsageWindow {
+  label: string;
+  usedPercent: number | null;
+  resetsAt: number | null; // ms
+  status?: "ok" | "warning" | "rejected";
+}
+// What an agent's account reports about plan limits and balance (agent.usage). No model call makes it.
+export interface AgentUsage {
+  account?: { plan?: string; email?: string; kind: "subscription" | "apiKey" | "other" };
+  windows: UsageWindow[];
+  credits?: { balance?: string; used?: number; limit?: number | null; currency?: string; unlimited?: boolean; source: "codex" | "claude extra usage" | "openrouter" };
+  fetchedAt: number;
+  live?: boolean; // the last update came from a running chat's event
+  error?: string; // secrets redacted
 }
 export interface HostStatus {
   tools: Record<Tool, ToolStatus | null>;
@@ -256,6 +274,10 @@ export interface Methods {
   // config only, so opening a picker runs none of its hooks, plugins or MCP servers. Cached 10 min per agent, binary, cwd and env; refresh skips the cache. A failure returns
   // error (secrets redacted) and no models.
   "agent.models": [{ agent: AgentKind; project?: string; refresh?: boolean }, { models: ModelInfo[]; error?: string; fetchedAt: number }];
+  // Plan limits and balance of the host's agent account, asked with the host's env from the user's home (no
+  // model call). Cached 60 s per agent (refresh skips it); running chats' rate-limit events update the cache
+  // and go out as usage notifications. A failure returns error (secrets redacted) and no windows.
+  "agent.usage": [{ agent: AgentKind; refresh?: boolean }, AgentUsage];
   "settings.get": [{ project?: string }, SettingsView];
   // JSON merge patch: null deletes a key. Returns the new host settings.
   "settings.setHost": [{ patch: unknown }, HostSettings];
@@ -302,6 +324,7 @@ export interface Notifications {
   // Workspace setup state changes arrive as workspace notifications.
   script: { workspace: string; name: string; chunk: string }; // output, redacted, whole lines where possible, batched ~50ms
   scriptExit: { workspace: string; name: string; code: number | null };
+  usage: { agent: AgentKind; usage: AgentUsage }; // the cached agent.usage after a live update
 }
 
 export type RpcRequest = { id: number; method: string; params: unknown };
@@ -314,6 +337,8 @@ export type RpcMessage = RpcRequest | RpcResponse | RpcNotification;
 export type AdapterEvent =
   | Extract<AgentEvent, { type: "assistant_text" | "tool_call" | "tool_result" | "approval_request" | "error" }>
   | { type: "turn_complete"; costUsd?: number; model?: string }
+  // Plan limit windows (merged by label) and credits as the agent reported them mid-chat.
+  | { type: "usage"; windows: UsageWindow[]; credits?: AgentUsage["credits"] }
   // The agent process is gone; hostd drops the adapter and resumes a fresh one on next send.
   // `error` events, by contrast, are logged and the session keeps going.
   | { type: "exit"; message: string };
@@ -346,3 +371,5 @@ export type AdapterFactory = (opts: AdapterStart) => Promise<Adapter>;
 // Each adapter module exports one as listModels. Must not call a model; dies with signal. untrusted: cwd is
 // not a trusted project, read no project-level agent config (claude: user settings only).
 export type ListModels = (o: { binary?: string; env?: Record<string, string>; cwd: string; signal?: AbortSignal; untrusted?: boolean }) => Promise<ModelInfo[]>;
+// Each adapter module exports one as listUsage, under the same rules as ListModels (always untrusted).
+export type ListUsage = (o: { binary?: string; env?: Record<string, string>; cwd: string; signal?: AbortSignal }) => Promise<Omit<AgentUsage, "fetchedAt">>;

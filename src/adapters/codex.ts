@@ -1,4 +1,7 @@
-import type { AdapterEvent, AdapterFactory, ApprovalDecision, ListModels, ModelInfo } from "../protocol.ts";
+import type { AdapterEvent, AdapterFactory, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, UsageWindow } from "../protocol.ts";
+import type { GetAccountRateLimitsResponse } from "./codex-protocol/v2/GetAccountRateLimitsResponse.ts";
+import type { GetAccountResponse } from "./codex-protocol/v2/GetAccountResponse.ts";
+import type { RateLimitSnapshot } from "./codex-protocol/v2/RateLimitSnapshot.ts";
 import type { Model } from "./codex-protocol/v2/Model.ts";
 import type { ModelListResponse } from "./codex-protocol/v2/ModelListResponse.ts";
 import type { ThreadItem } from "./codex-protocol/v2/ThreadItem.ts";
@@ -9,6 +12,10 @@ const CAP = 4000;
 const cap = (s: string) => (s.length > CAP ? s.slice(0, CAP) + "…" : s);
 
 export function mapCodexNotification(method: string, params: any): AdapterEvent[] {
+  if (method === "account/rateLimits/updated") {
+    const { windows, credits } = rateLimitsOf(params.rateLimits);
+    return windows.length || credits ? [{ type: "usage", windows, ...(credits && { credits }) }] : [];
+  }
   if (method === "turn/completed") {
     const t = params.turn;
     return [
@@ -68,6 +75,21 @@ export const codexModels = (ms: Model[]): ModelInfo[] =>
     defaultEffort: m.defaultReasoningEffort,
     ...(m.isDefault && { isDefault: true }),
   }));
+
+const mins = (m: number | null) => (m === 300 ? "5h" : m === 10080 ? "week" : m === null ? null : m % 1440 ? `${Math.round(m / 60)}h` : `${m / 1440}d`);
+// A snapshot's windows and credits; a sparse update leaves out what it lacks.
+export function rateLimitsOf(r: RateLimitSnapshot): Pick<AgentUsage, "windows" | "credits"> {
+  const windows = [r.primary, r.secondary].flatMap((w): UsageWindow[] =>
+    w ? [{ label: mins(w.windowDurationMins) ?? r.limitName ?? "limit", usedPercent: w.usedPercent, resetsAt: w.resetsAt === null ? null : w.resetsAt * 1000 }] : []);
+  const c = r.credits;
+  return { windows, ...(c && { credits: { ...(c.balance !== null && { balance: c.balance }), unlimited: c.unlimited, source: "codex" as const } }) };
+}
+export function codexUsage(a: GetAccountResponse, r: GetAccountRateLimitsResponse | null): Omit<AgentUsage, "fetchedAt"> {
+  const x = a.account;
+  if (!x) return { windows: [], error: "not signed in" };
+  if (x.type !== "chatgpt") return { account: { kind: x.type === "apiKey" ? "apiKey" : "other" }, windows: [] };
+  return { account: { kind: "subscription", plan: x.planType, ...(x.email && { email: x.email }) }, ...(r ? rateLimitsOf(r.rateLimits) : { windows: [] }) };
+}
 
 // `codex app-server` over stdio, handshake done. onExit runs once stdout ends; pending calls fail then.
 async function appServer(
@@ -144,6 +166,17 @@ export const listModels: ListModels = async (o) => {
   const { p, call } = await appServer(o);
   try {
     return codexModels(await allModels(call));
+  } finally {
+    p.kill();
+  }
+};
+
+// account/read only reads the stored login; it never logs in (account/login/start would replace it).
+export const listUsage: ListUsage = async (o) => {
+  const { p, call } = await appServer(o);
+  try {
+    const a = await call<GetAccountResponse>("account/read", {});
+    return codexUsage(a, a.account?.type === "chatgpt" ? await call<GetAccountRateLimitsResponse>("account/rateLimits/read", undefined) : null);
   } finally {
     p.kill();
   }

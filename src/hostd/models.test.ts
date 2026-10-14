@@ -3,8 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { fake, fakeCalls, listModels as fakeModels } from "../adapters/fake.ts";
-import type { AdapterFactory, ListModels, Project, Session, SessionEvent, SettingsView, Workspace } from "../protocol.ts";
+import { fake, fakeCalls, listModels as fakeModels, listUsage as fakeUsage } from "../adapters/fake.ts";
+import type { AdapterFactory, AgentUsage, ListModels, ListUsage, Project, Session, SessionEvent, SettingsView, Workspace } from "../protocol.ts";
 import { limits, startServer } from "./server.ts";
 
 const temps: string[] = [];
@@ -23,9 +23,9 @@ async function temp() {
 }
 
 // hostd on home with the fake adapter and lister; call() goes through the real client.
-async function hostd(lister: ListModels = fakeModels, home?: string, adapter: AdapterFactory = fake) {
+async function hostd(lister: ListModels = fakeModels, home?: string, adapter: AdapterFactory = fake, usage: ListUsage = fakeUsage) {
   home ??= await temp();
-  const s = (await startServer(home, () => adapter, () => {}, () => lister))!;
+  const s = (await startServer(home, () => adapter, () => {}, () => lister, () => usage))!;
   servers.push(s);
   const notes: { method: string; params: any }[] = [];
   let id = 0;
@@ -222,5 +222,50 @@ test("session.configure refuses before persisting: bad opencode id, an effort th
   refuse = true;
   await expect(h.call("session.configure", { session: s.id, model: "m9" })).rejects.toThrow("nope");
   expect((await h.call<Session[]>("session.list")).find((x) => x.id === s.id)).toMatchObject({ model: "unlisted", effort: "x" });
+  h.close();
+});
+
+test("agent.usage: cached 60 s per agent, refresh re-asks, one run in flight, failures redacted", async () => {
+  const seen: { env?: Record<string, string>; cwd: string }[] = [];
+  let fail = false;
+  const h = await hostd(fakeModels, undefined, fake, async (o) => {
+    seen.push({ env: o.env, cwd: o.cwd });
+    if (fail) throw new Error(`denied for ${o.env?.KEY}`);
+    return fakeUsage(o);
+  });
+  const [a, b] = await Promise.all([h.call<AgentUsage>("agent.usage", { agent: "claude" }), h.call<AgentUsage>("agent.usage", { agent: "claude" })]);
+  expect(a).toEqual(b);
+  expect(a).toMatchObject({ account: { kind: "subscription", plan: "max" }, windows: [{ label: "5h", usedPercent: 10 }, { label: "week", usedPercent: 20 }] });
+  expect(seen).toHaveLength(1);
+  expect(seen[0]!.cwd).toBe(homedir());
+  await h.call("agent.usage", { agent: "claude" });
+  expect(seen).toHaveLength(1);
+  await h.call("agent.usage", { agent: "codex" });
+  expect(seen).toHaveLength(2); // per agent
+  limits.usageTtl = 0;
+  await h.call("agent.usage", { agent: "claude" });
+  expect(seen).toHaveLength(3);
+  limits.usageTtl = 60_000;
+  await h.call("secret.set", { name: "KEY", value: "sk-very-secret-2" });
+  await h.call("settings.setHost", { patch: { agents: { claude: { env: { KEY: "${secret:KEY}" } } } } });
+  fail = true;
+  const r = await h.call<AgentUsage>("agent.usage", { agent: "claude", refresh: true });
+  expect(r).toMatchObject({ windows: [], error: "denied for ${secret:KEY}" });
+  expect(seen.at(-1)!.env?.KEY).toBe("sk-very-secret-2"); // hostd resolves it; nothing returns it
+  await expect(h.call("agent.usage", { agent: "nope" })).rejects.toThrow("unknown agent nope");
+  h.close();
+});
+
+test("agent.usage: a running chat's rate-limit event updates the cache and notifies every client", async () => {
+  let asked = 0;
+  const h = await hostd(fakeModels, undefined, fake, async (o) => (asked++, fakeUsage(o)));
+  await h.call("agent.usage", { agent: "claude" });
+  const s = await chat(h);
+  await turn(h, s, "!usage");
+  const note = h.notes.find((n) => n.method === "usage");
+  expect(note?.params).toMatchObject({ agent: "claude", usage: { live: true, windows: [{ label: "week", usedPercent: 20 }, { label: "5h", usedPercent: 90, status: "warning" }] } });
+  expect(await h.call<AgentUsage>("agent.usage", { agent: "claude" })).toEqual(note!.params.usage);
+  expect(asked).toBe(1); // no polling, no re-ask
+  expect((await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).some((e) => (e.type as string) === "usage")).toBe(false); // not logged
   h.close();
 });

@@ -1,0 +1,24 @@
+{
+ "accountInfo": { "email": "me@example.com", "organization": "Example Org", "subscriptionType": "Claude Max", "apiProvider": "firstParty" },
+ "usage": {
+  "session": { "total_cost_usd": 0, "total_api_duration_ms": 0, "total_duration_ms": 1660, "total_lines_added": 0, "total_lines_removed": 0, "model_usage": {} },
+  "subscription_type": "max",
+  "rate_limits_available": true,
+  "rate_limits": {
+   "five_hour": { "utilization": 35, "resets_at": "2026-10-14T17:49:59.942317+00:00", "limit_dollars": null, "used_dollars": null, "remaining_dollars": null, "locked_reason": null },
+   "seven_day": { "utilization": 82, "resets_at": "2026-10-15T21:59:59.942339+00:00", "limit_dollars": null, "used_dollars": null, "remaining_dollars": null, "locked_reason": null },
+   "seven_day_oauth_apps": null,
+   "seven_day_opus": null,
+   "seven_day_sonnet": null,
+   "seven_day_cowork": null,
+   "extra_usage": { "is_enabled": false, "monthly_limit": null, "used_credits": null, "utilization": null, "currency": null, "decimal_places": null, "disabled_reason": null, "user_disabled": true, "spend_limit_reached": false, "credits_ever_enabled": true, "daily": null, "weekly": null },
+   "limits": [
+    { "kind": "session", "group": "session", "percent": 35, "severity": "normal", "resets_at": "2026-10-14T17:49:59.942317+00:00", "scope": null, "is_active": false },
+    { "kind": "weekly_all", "group": "weekly", "percent": 82, "severity": "warning", "resets_at": "2026-10-15T21:59:59.942339+00:00", "scope": null, "is_active": true },
+    { "kind": "weekly_scoped", "group": "weekly", "percent": 15, "severity": "normal", "resets_at": "2026-10-15T21:59:59.942515+00:00", "scope": { "model": { "id": null, "display_name": "Fable" }, "surface": null }, "is_active": false }
+   ],
+   "model_scoped": [ { "display_name": "Fable", "utilization": 15, "resets_at": "2026-10-15T21:59:59.942515+00:00" } ]
+  },
+  "behaviors": null
+ }
+}

@@ -1,5 +1,5 @@
-import { query, type EffortLevel, type ModelInfo as SdkModel, type PermissionResult, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { AdapterEvent, AdapterFactory, ApprovalDecision, ListModels, ModelInfo } from "../protocol.ts";
+import { query, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type PermissionResult, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { AdapterEvent, AdapterFactory, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, UsageWindow } from "../protocol.ts";
 
 const CAP = 4000;
 
@@ -29,6 +29,9 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: s
       if (b.type === "tool_result")
         out.push({ type: "tool_result", id: b.tool_use_id, output: stringify(b.content), isError: b.is_error ?? false });
     }
+  } else if (m.type === "rate_limit_event") {
+    const w = rateLimitWindow(m.rate_limit_info);
+    if (w) out.push({ type: "usage", windows: [w] });
   } else if (m.type === "result") {
     if (m.subtype !== "success") out.push({ type: "error", message: `claude: ${m.subtype} ${m.errors.join("; ")}`.trim() });
     const d = m.total_cost_usd - cost.total;
@@ -46,8 +49,8 @@ export function claudeModels(ms: SdkModel[]): ModelInfo[] {
   return rows.map((m) => ({ id: m.value, name: m.displayName, efforts: m.supportedEffortLevels ?? [], ...(m === d && { isDefault: true }) }));
 }
 
-// The CLI answers supportedModels from its init, before any prompt: no model call.
-export const listModels: ListModels = async (o) => {
+// A query() that never gets a prompt: the CLI answers control requests from its init, no model call.
+async function idle<T>(o: Parameters<ListModels>[0], f: (q: ReturnType<typeof query>) => Promise<T>) {
   const exe = o.binary ?? Bun.which("claude");
   if (!exe) throw new Error("claude executable not found on PATH");
   const abortController = new AbortController();
@@ -59,11 +62,50 @@ export const listModels: ListModels = async (o) => {
     options: { pathToClaudeCodeExecutable: exe, cwd: o.cwd, env: { ...process.env, ...o.env }, settingSources: o.untrusted ? ["user"] : ["user", "project", "local"], abortController },
   });
   try {
-    return claudeModels(await q.supportedModels());
+    return await f(q);
   } finally {
     q.close();
   }
-};
+}
+export const listModels: ListModels = (o) => idle(o, async (q) => claudeModels(await q.supportedModels()));
+
+const WINDOWS = { five_hour: "5h", seven_day: "week", seven_day_opus: "week:Opus", seven_day_sonnet: "week:Sonnet" } as const;
+// utilization: a percentage in the usage answer; rate_limit_event's may be a 0..1 fraction.
+// ponytail: a fraction of exactly 1 reads as 1%; the event's unit is undocumented.
+export function rateLimitWindow(r: SDKRateLimitInfo): UsageWindow | null {
+  const label = WINDOWS[r.rateLimitType as keyof typeof WINDOWS];
+  if (!label) return null;
+  const u = r.utilization;
+  return {
+    label,
+    usedPercent: u === undefined ? null : u < 1 ? Math.round(u * 100) : u,
+    resetsAt: r.resetsAt === undefined ? null : r.resetsAt < 1e12 ? r.resetsAt * 1000 : r.resetsAt,
+    status: r.status === "allowed" ? "ok" : r.status === "allowed_warning" ? "warning" : "rejected",
+  };
+}
+export function claudeUsage(a: AccountInfo, u: SDKControlGetUsageResponse | null): Omit<AgentUsage, "fetchedAt"> {
+  const plan = u?.subscription_type ?? undefined;
+  const account = { kind: plan ? "subscription" : a.apiKeySource ? "apiKey" : "other", ...(plan && { plan }), ...(a.email && { email: a.email }) } as const;
+  const r = u?.rate_limits;
+  if (!r) return { account, windows: [], ...(account.kind === "subscription" && { error: "plan limits unavailable" }) };
+  const win = (label: string, w?: { utilization: number | null; resets_at: string | null } | null): UsageWindow[] =>
+    w ? [{ label, usedPercent: w.utilization, resetsAt: w.resets_at ? Date.parse(w.resets_at) : null }] : [];
+  const windows = [
+    ...Object.entries(WINDOWS).flatMap(([k, label]) => win(label, r[k as keyof typeof WINDOWS])),
+    ...(r.model_scoped ?? []).flatMap((m) => win(`week:${m.display_name}`, m)),
+  ].filter((w, i, all) => all.findIndex((x) => x.label === w.label) === i);
+  const x = r.extra_usage;
+  // ponytail: amounts taken as the account's currency units; scale by decimal_places if they turn out minor units.
+  const credits = x?.is_enabled ? { used: x.used_credits ?? 0, limit: x.monthly_limit, ...(x.currency && { currency: x.currency }), source: "claude extra usage" as const } : undefined;
+  return { account, windows, ...(credits && { credits }) };
+}
+// Usage is experimental in the SDK: a failure there still reports the account.
+export const listUsage: ListUsage = (o) =>
+  idle({ ...o, untrusted: true }, async (q) => {
+    const a = await q.accountInfo();
+    const u = await q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }).catch(() => null);
+    return claudeUsage(a, u);
+  });
 
 export const claude: AdapterFactory = async (opts) => {
   const exe = opts.binary ?? Bun.which("claude");

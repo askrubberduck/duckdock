@@ -4,10 +4,10 @@ import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AdapterEvent } from "../protocol.ts";
-import { claudeModels, mapClaudeMessage } from "./claude.ts";
-import { approvalOf, codex, decisionReply, listModels as listCodexModels, mapCodexNotification } from "./codex.ts";
+import { claudeModels, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
+import { approvalOf, codex, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification } from "./codex.ts";
 import { findAgentSession } from "./import.ts";
-import { COMPACTION_LOOP, listModels as listOpencodeModels, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
+import { COMPACTION_LOOP, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
 
 const lines = async (name: string) =>
   (await Bun.file(join(import.meta.dir, "fixtures", name)).text()).trim().split("\n").map((l) => JSON.parse(l));
@@ -291,4 +291,52 @@ test("opencode providers -> models, never a provider's key", async () => {
 test("opencode listModels asks a serve for /config/providers", async () => {
   const ms = await withFake("fake-opencode.ts", () => listOpencodeModels({ cwd: tmpdir() }));
   expect(ms).toHaveLength(6);
+});
+
+test("claude usage: plan windows with reset times, per-model weeks deduped, account without a model call", async () => {
+  const { accountInfo, usage } = await fixture("claude-usage.json");
+  expect(usage.session.total_cost_usd).toBe(0); // recorded from a real idle query: nothing was billed
+  const u = claudeUsage(accountInfo, usage);
+  expect(u.account).toEqual({ kind: "subscription", plan: "max", email: "me@example.com" });
+  expect(u.windows).toEqual([
+    { label: "5h", usedPercent: 35, resetsAt: Date.parse("2026-10-14T17:49:59.942317+00:00") },
+    { label: "week", usedPercent: 82, resetsAt: Date.parse("2026-10-15T21:59:59.942339+00:00") },
+    { label: "week:Fable", usedPercent: 15, resetsAt: Date.parse("2026-10-15T21:59:59.942515+00:00") },
+  ]);
+  expect(u.credits).toBeUndefined(); // extra usage off
+  const on = { ...usage.rate_limits, extra_usage: { is_enabled: true, monthly_limit: 50, used_credits: 12.4, utilization: 25, currency: "USD" } };
+  expect(claudeUsage(accountInfo, { ...usage, rate_limits: on }).credits).toEqual({ used: 12.4, limit: 50, currency: "USD", source: "claude extra usage" });
+  // API key: no plan limits; the experimental call failing: the account still shows
+  expect(claudeUsage({ apiKeySource: "ANTHROPIC_API_KEY" }, { ...usage, subscription_type: null, rate_limits_available: false, rate_limits: null }))
+    .toEqual({ account: { kind: "apiKey" }, windows: [] });
+  expect(claudeUsage(accountInfo, null)).toEqual({ account: { kind: "other", email: "me@example.com" }, windows: [] });
+});
+
+test("claude rate_limit_event -> a usage window", () => {
+  expect(rateLimitWindow({ status: "allowed_warning", rateLimitType: "seven_day", utilization: 0.81, resetsAt: 1792000000 }))
+    .toEqual({ label: "week", usedPercent: 81, resetsAt: 1792000000000, status: "warning" });
+  expect(rateLimitWindow({ status: "rejected", rateLimitType: "five_hour", utilization: 100 })).toEqual({ label: "5h", usedPercent: 100, resetsAt: null, status: "rejected" });
+  expect(rateLimitWindow({ status: "allowed", rateLimitType: "overage" })).toBeNull();
+  const e = mapClaudeMessage({ type: "rate_limit_event", rate_limit_info: { status: "allowed", rateLimitType: "five_hour", utilization: 0.4 }, uuid: "u", session_id: "s" } as any, { total: 0 });
+  expect(e).toEqual([{ type: "usage", windows: [{ label: "5h", usedPercent: 40, resetsAt: null, status: "ok" }] }]);
+});
+
+test("codex usage: account/read then account/rateLimits/read; sparse live updates", async () => {
+  const u = await withFake("fake-codex.ts", () => codexListUsage({ cwd: tmpdir() }));
+  expect(u).toEqual({
+    account: { kind: "subscription", plan: "team", email: "me@example.com" },
+    windows: [{ label: "5h", usedPercent: 100, resetsAt: 1791999147000 }, { label: "week", usedPercent: 56, resetsAt: 1792479072000 }],
+    credits: { balance: "0", unlimited: false, source: "codex" },
+  });
+  expect(codexUsage({ account: { type: "apiKey" }, requiresOpenaiAuth: true }, null)).toEqual({ account: { kind: "apiKey" }, windows: [] });
+  expect(codexUsage({ account: null, requiresOpenaiAuth: true }, null)).toEqual({ windows: [], error: "not signed in" });
+  const sparse = { limitId: "codex", limitName: null, primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 10 }, secondary: null, credits: null };
+  expect(mapCodexNotification("account/rateLimits/updated", { rateLimits: sparse })).toEqual([{ type: "usage", windows: [{ label: "5h", usedPercent: 12, resetsAt: 10000 }] }]);
+  expect(mapCodexNotification("account/rateLimits/updated", { rateLimits: { ...sparse, primary: null } })).toEqual([]);
+});
+
+test("opencode usage: OpenRouter key credits only with a key in duckdock's env", async () => {
+  expect(await opencodeListUsage({ cwd: tmpdir() })).toEqual({ windows: [], error: "no usage API for opencode" });
+  expect(openrouterUsage({ data: { limit: 20, limit_remaining: 7.5, usage: 12.5 } })).toEqual({ windows: [], credits: { used: 12.5, limit: 20, balance: "7.50", currency: "USD", source: "openrouter" } });
+  expect(openrouterUsage({ data: { limit: null, limit_remaining: null, usage: 3 } }).credits).toEqual({ used: 3, limit: null, currency: "USD", source: "openrouter" });
 });

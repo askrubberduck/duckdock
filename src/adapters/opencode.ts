@@ -1,5 +1,5 @@
 // One `opencode serve` per session, bound to loopback with a random Basic-auth password; HTTP + SSE.
-import type { Adapter, AdapterEvent, AdapterFactory, AdapterStart, AgentAuth, ApprovalDecision, ListModels, ModelInfo, PermissionMode } from "../protocol.ts";
+import type { Adapter, AdapterEvent, AdapterFactory, AdapterStart, AgentAuth, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, PermissionMode } from "../protocol.ts";
 
 const CAP = 4000;
 const cap = (s: string) => (s.length > CAP ? s.slice(0, CAP) + "…" : s);
@@ -94,7 +94,8 @@ export function opencodeAuthOf(out: string): AgentAuth {
   if (cred === undefined) return { auth: "unknown", detail: s.trim().split("\n")[0] || "opencode auth list failed" };
   const envs = Number(/(\d+) environment variables?/.exec(s)?.[1] ?? 0);
   const detail = `${cred} credentials, ${envs} environment variables (duckdock env and secrets are not seen here)`;
-  return Number(cred) + envs > 0 ? { auth: "ok", detail } : { auth: "missing", detail: `${detail}; run \`opencode auth login\` on this host` };
+  const info: [string, string][] = [["credentials", cred], ["envKeys", String(envs)]];
+  return Number(cred) + envs > 0 ? { auth: "ok", detail, info } : { auth: "missing", detail: `${detail}; run \`opencode auth login\` on this host`, info };
 }
 
 // GET /config/providers: the connected providers only. Picks fields: a provider row carries its API key.
@@ -111,6 +112,20 @@ export function opencodeModels(j: { providers: any[]; default: Record<string, st
     })),
   );
 }
+
+// OpenCode has no account API. With an OpenRouter key in duckdock's env, the key's own credits are known;
+// a key stored by `opencode auth login` is never read.
+export function openrouterUsage(j: { data: { limit: number | null; limit_remaining: number | null; usage: number } }): Omit<AgentUsage, "fetchedAt"> {
+  const d = j.data;
+  return { windows: [], credits: { used: d.usage, limit: d.limit, ...(d.limit_remaining !== null && { balance: d.limit_remaining.toFixed(2) }), currency: "USD", source: "openrouter" } };
+}
+export const listUsage: ListUsage = async (o) => {
+  const key = o.env?.OPENROUTER_API_KEY;
+  if (!key) return { windows: [], error: "no usage API for opencode" };
+  const r = await fetch("https://openrouter.ai/api/v1/key", { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.any([AbortSignal.timeout(10_000), ...(o.signal ? [o.signal] : [])]) });
+  if (!r.ok) throw new Error(`openrouter: ${r.status}`);
+  return openrouterUsage(await r.json());
+};
 
 async function listening(stdout: ReadableStream<Uint8Array>): Promise<string> {
   const dec = new TextDecoder();

@@ -1,0 +1,14 @@
+{
+ "ordinaryUsageAllowed": false,
+ "rateLimits": {
+  "limitId": "codex", "limitName": null, "normalModelSlug": null,
+  "primary": { "usedPercent": 100, "windowDurationMins": 300, "resetsAt": 1791999147 },
+  "secondary": { "usedPercent": 56, "windowDurationMins": 10080, "resetsAt": 1792479072 },
+  "credits": { "hasCredits": false, "unlimited": false, "balance": "0" },
+  "individualLimit": null, "spendControlReached": false, "planType": "team", "rateLimitReachedType": "workspace_owner_credits_depleted"
+ },
+ "rateLimitsByLimitId": null,
+ "rateLimitResetCredits": { "availableCount": 1, "credits": [ { "id": "RateLimitResetCredit_example", "resetType": "codexRateLimits", "status": "available", "grantedAt": 1791416233, "expiresAt": 1794008233, "title": "Full reset (Weekly + 5 hr)", "description": "Example." } ] },
+ "accountId": "00000000-0000-0000-0000-000000000000",
+ "rateLimitUpsell": null
+}

@@ -54,7 +54,7 @@ export function createWsClient(url: string) {
       for (const [k, s] of subs) if (!hosts.some((h) => h.name === s.host && h.sessions.some((x) => x.id === s.session))) subs.delete(k);
       emit({ type: "hosts" });
     } else if (m.type === "event") held ? held.push(m) : deliver(m);
-    else if (m.type === "script" || m.type === "scriptExit") emit(m);
+    else if (m.type === "script" || m.type === "scriptExit" || m.type === "usage") emit(m);
     else if (m.type === "log") log(m.text);
     else if (m.type === "pty.data") ptys.get(m.pty)?.onData(Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0)));
     else if (m.type === "pty.exit") {

@@ -1,7 +1,7 @@
 // Scripted adapter for hostd tests: each send is one turn that appends the text to fake.txt.
 import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Adapter, AdapterFactory, ApprovalDecision, ListModels } from "../protocol.ts";
+import type { Adapter, AdapterFactory, ApprovalDecision, ListModels, ListUsage } from "../protocol.ts";
 
 // What hostd asked of fakes, in order: starts and configure calls with their model/effort.
 export const fakeCalls: { call: "start" | "configure"; model?: string; effort?: string }[] = [];
@@ -16,6 +16,7 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
     const id = `t${++n}`;
     if (text === "!exit") return emit({ type: "exit", message: "fake died" });
     if (text === "!error") emit({ type: "error", message: "fake hiccup" });
+    if (text === "!usage") emit({ type: "usage", windows: [{ label: "5h", usedPercent: 90, resetsAt: 1, status: "warning" }] });
     emit({ type: "assistant_text", text: `echo: ${text}` });
     const input = { file: "fake.txt", text };
     emit({ type: "tool_call", id, name: "write", input });
@@ -61,3 +62,8 @@ export const listModels: ListModels = async () => [
   { id: "fake-default", name: "Fake", efforts: ["low", "high"], defaultEffort: "low", isDefault: true },
   { id: "fake-big", name: "Fake Big", efforts: [] },
 ];
+
+export const listUsage: ListUsage = async () => ({
+  account: { kind: "subscription", plan: "max" },
+  windows: [{ label: "5h", usedPercent: 10, resetsAt: 1 }, { label: "week", usedPercent: 20, resetsAt: 2 }],
+});

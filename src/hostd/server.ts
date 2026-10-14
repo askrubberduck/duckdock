@@ -3,9 +3,9 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { adapters, listers } from "../adapters/index.ts";
+import { adapters, listers, usages } from "../adapters/index.ts";
 import { opencodeAuthOf } from "../adapters/opencode.ts";
-import { AGENTS, type AdapterFactory, type AgentAuth, type AgentKind, type HostInfo, type HostSettings, type HostStatus, type ListModels, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, VERSION } from "../protocol.ts";
+import { AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, VERSION } from "../protocol.ts";
 import { ensureHome, openDb } from "./db.ts";
 import { createScripts } from "./scripts.ts";
 import { createSessions, listDirs } from "./sessions.ts";
@@ -20,7 +20,7 @@ interface Conn {
 }
 // Mutable for tests. A client this far behind is dropped; it reconnects and resyncs. agent.models: cache
 // lifetime and how long one listing may take (a cold `opencode serve` alone took 17-30 s on a dev Mac).
-export const limits = { outBytes: 8 << 20, modelsTtl: 10 * 60_000, modelsTimeout: 60_000 };
+export const limits = { outBytes: 8 << 20, modelsTtl: 10 * 60_000, modelsTimeout: 60_000, usageTtl: 60_000 };
 type Sock = Socket<Conn>;
 
 // null when it can't be spawned. out: stdout, else stderr, trimmed.
@@ -40,7 +40,8 @@ async function toolVersion(tool: string, path = tool): Promise<string | null> {
   return r?.code === 0 ? firstLine(r.out) || null : null;
 }
 
-// Login state comes from the CLIs' own status commands; credential files are never opened.
+// Login state comes from the CLIs' own status commands; credential files are never opened. info: the
+// details table, configFile: the agent's settings file (only its path: the user opens it in an editor).
 async function claudeAuth(path: string | null, keySet: boolean): Promise<AgentAuth> {
   if (!path) return { auth: "unknown", detail: "claude not found" };
   // Without the key, so the result shows the login itself; the key is reported as a warning.
@@ -54,10 +55,14 @@ async function claudeAuth(path: string | null, keySet: boolean): Promise<AgentAu
   }
   if (!j.loggedIn) return { auth: "missing", detail: "not logged in; run `claude auth login` on this host" };
   const sub = j.authMethod === "claude.ai";
+  const login = `${j.authMethod}${j.subscriptionType ? ` (${j.subscriptionType})` : ""}`;
+  const rows: [string, unknown][] = [["provider", j.apiProvider], ["login", login], ["org", j.orgName], ["email", j.email]];
   return {
     auth: "ok",
-    detail: `${j.authMethod}${j.subscriptionType ? ` (${j.subscriptionType})` : ""}`,
+    detail: login,
     ...(sub && keySet && { warning: "ANTHROPIC_API_KEY is set; claude will use the API key instead of the subscription" }),
+    info: rows.filter((r): r is [string, string] => typeof r[1] === "string" && !!r[1]),
+    ...(typeof j.configDirectory === "string" && { configFile: join(j.configDirectory, "settings.json") }),
   };
 }
 
@@ -66,7 +71,7 @@ async function codexAuth(path: string | null): Promise<AgentAuth> {
   const r = await run([path, "login", "status"]);
   if (!r) return { auth: "unknown", detail: "codex login status failed" };
   const detail = r.out.split("\n").findLast(Boolean) ?? ""; // skips warnings printed before the status
-  if (r.code === 0) return { auth: "ok", detail };
+  if (r.code === 0) return { auth: "ok", detail, info: [["login", detail]] };
   return /not logged in/i.test(r.out) ? { auth: "missing", detail: `${detail}; run \`codex login\` on this host` } : { auth: "unknown", detail };
 }
 
@@ -78,6 +83,13 @@ async function opencodeAuth(path: string | null): Promise<AgentAuth> {
 
 const TOOLS: Tool[] = ["git", "tmux", ...AGENTS];
 
+// Paths only: neither file is read. env: the host env layers over hostd's (secret refs left as they are).
+function configFiles(env: Record<string, string | undefined>): Record<AgentKind, string | undefined> {
+  const home = env.HOME || homedir();
+  const oc = join(env.XDG_CONFIG_HOME || join(home, ".config"), "opencode", "opencode");
+  return { claude: undefined, codex: join(env.CODEX_HOME || join(home, ".codex"), "config.toml"), opencode: existsSync(`${oc}.jsonc`) ? `${oc}.jsonc` : `${oc}.json` };
+}
+
 async function hostStatus(s: HostSettings): Promise<HostStatus> {
   const found = await Promise.all(
     TOOLS.map(async (name) => {
@@ -87,12 +99,18 @@ async function hostStatus(s: HostSettings): Promise<HostStatus> {
   );
   const tools = Object.fromEntries(TOOLS.map((t, i) => [t, found[i]!])) as HostStatus["tools"];
   const keySet = "ANTHROPIC_API_KEY" in { ...process.env, ...s.env, ...s.agents?.claude?.env };
-  const [claude, codex, opencode] = await Promise.all([
+  const auths = await Promise.all([
     claudeAuth(tools.claude?.path ?? null, keySet),
     codexAuth(tools.codex?.path ?? null),
     opencodeAuth(tools.opencode?.path ?? null),
   ]);
-  return { tools, agents: { claude, codex, opencode } };
+  const agents = Object.fromEntries(AGENTS.map((a, i) => {
+    const x = auths[i]!;
+    const v = tools[a]?.version;
+    const configFile = x.configFile ?? configFiles({ ...process.env, ...s.env, ...s.agents?.[a]?.env })[a];
+    return [a, { ...x, info: [...(v ? [["version", v] as [string, string]] : []), ...(x.info ?? [])], ...(configFile && { configFile }) }];
+  })) as HostStatus["agents"];
+  return { tools, agents };
 }
 
 async function hostInfo(busy: HostInfo["busy"]): Promise<HostInfo> {
@@ -107,6 +125,7 @@ export async function startServer(
   factory: (a: AgentKind) => AdapterFactory = (a) => adapters[a],
   onShutdown = () => {},
   lister: (a: AgentKind) => ListModels = (a) => listers[a],
+  usager: (a: AgentKind) => ListUsage = (a) => usages[a],
 ) {
   ensureHome(home);
   const path = join(home, "hostd.sock");
@@ -151,7 +170,21 @@ export async function startServer(
   // ponytail: script output goes to every client; subscribe per workspace if it gets chatty.
   const scripts = createScripts(db, settings, broadcast);
   const event = (e: SessionEvent) => conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: "event", params: e }));
-  const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts);
+  const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts, (agent, e) => liveUsage(agent, e));
+
+  // Runs f, aborting it when it takes longer than modelsTimeout.
+  const timed = <T>(agent: AgentKind, f: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+    const ac = new AbortController();
+    let timer: Timer | undefined;
+    const timeout = new Promise<never>((_, fail) => {
+      timer = setTimeout(() => {
+        ac.abort();
+        fail(new Error(`no answer from ${agent} within ${limits.modelsTimeout / 1000} s`));
+      }, limits.modelsTimeout);
+    });
+    return Promise.race([f(ac.signal), timeout]).finally(() => clearTimeout(timer));
+  };
+  const failure = (e: unknown, secrets: Record<string, string>) => redact(String((e as Error)?.message ?? e), secrets).slice(0, 2000);
 
   // agent.models: by agent + binary + cwd + env (hashed: it holds secrets). One listing per key at a time.
   type Models = Result<"agent.models">;
@@ -172,30 +205,51 @@ export async function startServer(
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.modelsTtl) return hit;
     let run = modelRuns.get(key);
     if (!run) {
-      const ac = new AbortController();
-      let timer: Timer | undefined;
-      const timeout = new Promise<never>((_, fail) => {
-        timer = setTimeout(() => {
-          ac.abort();
-          fail(new Error(`no answer from ${p.agent} within ${limits.modelsTimeout / 1000} s`));
-        }, limits.modelsTimeout);
-      });
-      run = Promise.race([lister(p.agent)({ binary, env, cwd, signal: ac.signal, untrusted }), timeout])
+      run = timed(p.agent, (signal) => lister(p.agent)({ binary, env, cwd, signal, untrusted }))
         .then(
           (models) => {
             const r = { models, fetchedAt: Date.now() };
             modelCache.set(key, r);
             return r;
           },
-          (e) => ({ models: [], error: redact(String((e as Error)?.message ?? e), secrets).slice(0, 2000), fetchedAt: Date.now() }),
+          (e) => ({ models: [], error: failure(e, secrets), fetchedAt: Date.now() }),
         )
-        .finally(() => {
-          clearTimeout(timer);
-          modelRuns.delete(key);
-        });
+        .finally(() => modelRuns.delete(key));
       modelRuns.set(key, run);
     }
     return run;
+  }
+
+  // agent.usage: per agent (the host's account), from the user's home with the host layers' env.
+  const usageCache = new Map<AgentKind, AgentUsage>();
+  const usageRuns = new Map<AgentKind, Promise<AgentUsage>>();
+  function agentUsage(p: Params<"agent.usage">): AgentUsage | Promise<AgentUsage> {
+    if (!AGENTS.includes(p.agent)) throw new Error(`unknown agent ${p.agent}`);
+    const hit = usageCache.get(p.agent);
+    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.usageTtl) return hit;
+    let run = usageRuns.get(p.agent);
+    if (!run) {
+      const { env, binary, secrets } = settings.listEnv(p.agent);
+      run = timed(p.agent, (signal) => usager(p.agent)({ binary, env, cwd: homedir(), signal }))
+        .then((u) => redact(u, secrets), (e) => ({ windows: [], error: failure(e, secrets) }))
+        .then((u) => {
+          const r = { ...u, fetchedAt: Date.now() };
+          usageCache.set(p.agent, r);
+          return r;
+        })
+        .finally(() => usageRuns.delete(p.agent));
+      usageRuns.set(p.agent, run);
+    }
+    return run;
+  }
+  // A running chat's update: windows replace theirs by label, credits replace; everyone is told.
+  function liveUsage(agent: AgentKind, e: Extract<AdapterEvent, { type: "usage" }>) {
+    const old = usageCache.get(agent) ?? { windows: [], fetchedAt: 0 };
+    const windows = [...old.windows.filter((w) => !e.windows.some((x) => x.label === w.label)), ...e.windows];
+    const { error: _, ...rest } = old;
+    const usage: AgentUsage = { ...rest, windows, ...(e.credits && { credits: e.credits }), fetchedAt: Date.now(), live: true };
+    usageCache.set(agent, usage);
+    broadcast("usage", { agent, usage });
   }
 
   const busy = () => ({ sessions: sessions.list().filter((s) => s.status === "working" || s.status === "needs-approval").length, scripts: scripts.running() });
@@ -244,6 +298,7 @@ export async function startServer(
     "session.remove": sessions.remove,
     "host.status": () => hostStatus(settings.get({}).host),
     "agent.models": agentModels,
+    "agent.usage": agentUsage,
     "settings.get": settings.get,
     "settings.setHost": settings.setHost,
     "settings.setLocal": settings.setLocal,
