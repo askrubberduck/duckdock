@@ -238,7 +238,8 @@ export function createMockClient(): Client {
       return (handlers[method] as (h: string, p: typeof params) => Result<typeof method>)(host, params);
     },
     async interactive(host, argv) {
-      await Bun.spawn(["sh", "-c", 'echo "[mock $0] \\$ $*"; sleep 1', host, ...argv], { stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited;
+      if (argv[1] === "has-session") return 1; // tmux gone: native reclaims
+      return Bun.spawn(["sh", "-c", 'echo "[mock $0] \\$ $*"; sleep 1', host, ...argv], { stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited;
     },
     async addHost(name) {
       if (!hosts.some((h) => h.name === name)) hosts.push({ name, connected: true, sessions: [] });

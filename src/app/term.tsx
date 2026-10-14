@@ -1,0 +1,67 @@
+/** @jsxImportSource react */
+// One xterm per terminal tab, wired to a serve PTY. Stays mounted (hidden) while another tab shows.
+import { FitAddon } from "@xterm/addon-fit";
+import { Terminal } from "@xterm/xterm";
+import { useEffect, useRef } from "react";
+import type { createWsClient, Pty } from "../client/ws.ts";
+
+// serve has no pause op, so output is never dropped; pending bytes are only watched.
+// ponytail: no backpressure; a flood past 16 MB in xterm's queue just logs. Add pty.pause in wire.ts if it bites.
+const CEILING = 16 << 20;
+
+export function Term({ client, host, argv, active, onExit }: {
+  client: ReturnType<typeof createWsClient>;
+  host: string;
+  argv: string[];
+  active: boolean;
+  onExit: (code: number) => void;
+}) {
+  const el = useRef<HTMLDivElement>(null);
+  const ref = useRef<{ term: Terminal; fit: FitAddon } | null>(null);
+  const exit = useRef(onExit);
+  exit.current = onExit;
+
+  useEffect(() => {
+    const term = new Terminal({ fontFamily: "Menlo, Monaco, monospace", fontSize: 12, cursorBlink: true, theme: { background: "#0f1115" } });
+    const fit = new FitAddon();
+    term.loadAddon(fit);
+    term.open(el.current!);
+    fit.fit();
+    ref.current = { term, fit };
+    let pty: Pty | null = null;
+    let disposed = false;
+    let pending = 0;
+    let warned = false;
+    const onData = (b: Uint8Array) => {
+      pending += b.length;
+      if (pending > CEILING && !warned) (warned = true), console.warn(`terminal ${argv.join(" ")}: ${pending} bytes pending`);
+      term.write(b, () => (pending -= b.length));
+    };
+    const onPtyExit = (code: number) => {
+      if (!disposed) term.write(`\r\n\x1b[2m[exited ${code}]\x1b[0m\r\n`);
+      exit.current(code);
+    };
+    client.openPty(host, argv, term.cols, term.rows, onData, onPtyExit).then(
+      (p) => (disposed ? p.close() : (pty = p)),
+      (e) => onPtyExit((term.write(`\x1b[31m${e?.message ?? e}\x1b[0m\r\n`), -1)),
+    );
+    const subs = [term.onData((d) => pty?.write(d)), term.onResize(({ cols, rows }) => pty?.resize(cols, rows))];
+    const ro = new ResizeObserver(() => el.current?.offsetWidth && fit.fit());
+    ro.observe(el.current!);
+    return () => {
+      disposed = true;
+      ro.disconnect();
+      subs.forEach((s) => s.dispose());
+      pty?.close();
+      term.dispose();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!active || !ref.current) return;
+    ref.current.fit.fit();
+    ref.current.term.focus();
+  }, [active]);
+
+  return <div className="term" ref={el} style={{ display: active ? "block" : "none" }} />;
+}

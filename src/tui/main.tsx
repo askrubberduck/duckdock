@@ -3,7 +3,7 @@ import { createRoot, useKeyboard, useRenderer } from "@opentui/react";
 import { useRef, useState, useSyncExternalStore } from "react";
 import type { Client } from "../client/types.ts";
 import type { ApprovalDecision } from "../protocol.ts";
-import { changed, connect, getVersion, notify, pendingApproval, rows, select, selectedRow, state, subscribe } from "../client/store.ts";
+import { changed, connect, fuzzy, getVersion, notify, pendingApproval, rows, select, selectedRow, state, subscribe } from "../client/store.ts";
 import { C, EventLine, Form, SessionList, type Field } from "./views.tsx";
 
 const KEYS = "↑↓ switch  ^k find  ^n new  ^g import  ^d diff  ^t shell  ^o native  ^c interrupt  ^x remove  ^q quit";
@@ -14,12 +14,6 @@ type Mode =
   | { k: "form"; kind: "new" | "import"; fields: Field[]; values: Record<string, string>; focus: number }
   | { k: "diff"; files: string[]; idx: number; turn: number | undefined }
   | { k: "confirm" };
-
-const fuzzy = (q: string, s: string) => {
-  let i = 0;
-  for (const ch of s.toLowerCase()) if (ch === q[i]) i++;
-  return i === q.length;
-};
 
 function App({ client }: { client: Client }) {
   useSyncExternalStore(subscribe, getVersion);
@@ -35,7 +29,7 @@ function App({ client }: { client: Client }) {
   const matches = () => rows().filter((x) => fuzzy(text.toLowerCase(), `${x.host.name} ${x.session.id} ${x.session.title}`));
   const toChat = () => { setMode({ k: "chat" }); setText(""); };
 
-  async function suspended(fn: () => Promise<void>) {
+  async function suspended(fn: () => Promise<unknown>) {
     r.suspend();
     try { await fn(); } finally { r.resume(); }
   }
@@ -51,12 +45,19 @@ function App({ client }: { client: Client }) {
     if (!cur) return;
     const { host: { name: host }, session: s } = cur;
     const rel = await call(host, "session.release", { session: s.id });
+    // Reclaim only once the native tmux session is gone; a detach keeps it released (^o reattaches).
+    let gone = true;
     try {
       if (!rel.agentSessionId) throw new Error("agent has no session id yet");
       const cmd = s.agent === "claude" ? ["claude", "--resume", rel.agentSessionId] : ["codex", "resume", "--no-daemon", rel.agentSessionId];
-      await suspended(() => client.interactive(host, ["tmux", "new", "-A", "-s", `dd-${s.id}-native`, "-c", rel.dir, ...cmd]));
+      const name = `dd-${s.id}-native`;
+      await suspended(async () => {
+        await client.interactive(host, ["tmux", "new", "-A", "-s", name, "-c", rel.dir, ...cmd]);
+        gone = (await client.interactive(host, ["tmux", "has-session", "-t", name])) === 1;
+      });
     } finally {
-      await call(host, "session.reclaim", { session: s.id });
+      if (gone) await call(host, "session.reclaim", { session: s.id });
+      else notify(`${s.id}: native detached; ^o to reattach`);
     }
   }
 
