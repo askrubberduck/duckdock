@@ -2,10 +2,10 @@
 // Right panel for the selected workspace: Changes (diff.tsx), Files, Status, Scripts. Refetches when
 // `tick` moves (manual refresh, a turn_end or a script exit in this workspace, or a script run).
 import { lazy, Suspense, useEffect, useState } from "react";
-import { notify, type Key } from "../client/store.ts";
+import { ANSI, notify, setupText, tail, type Key } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { locale, t, usd } from "../i18n/index.ts";
-import type { FileContent, Result, SetupState, Workspace, WorkspaceStatus } from "../protocol.ts";
+import type { FileContent, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { useLoad } from "./settings.tsx";
 
 const DiffView = lazy(() => import("./diff.tsx"));
@@ -111,13 +111,6 @@ function Status({ client, host, ws, tick }: { client: Client; host: string; ws: 
     </div>
   );
 }
-
-// Script output is shown as plain text: escape sequences and CRs dropped, the last 200 KB kept.
-const ANSI = /\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-_]|\r/g;
-const CAP = 200_000;
-const tail = (s: string) => (s.length > CAP ? s.slice(-CAP) : s);
-export const setupText = (s?: SetupState | null) =>
-  !s ? t("script.notRun") : s.state === "failed" ? t("script.failed", { why: s.code == null ? t("script.killed") : t("script.exit", { code: s.code }) }) : t(`script.${s.state}`);
 
 function Log({ text }: { text?: string }) {
   return text ? <pre className="log" ref={(el) => void (el && (el.scrollTop = el.scrollHeight))}>{text}</pre> : <div className="dim small">{t("panel.noOutput")}</div>;
