@@ -44,7 +44,8 @@ function onAttention(row: Row, kind: Attention) {
   (window as any).__TAURI_INTERNALS__?.invoke("notify", { title, body }).catch(() => {});
 }
 
-const GLYPH: Record<SessionStatus, string> = { working: "●", "needs-approval": "◐", idle: "○", error: "✕", released: "◌" };
+const DOT: Record<SessionStatus, string> = { working: "ok pulse", "needs-approval": "warn", idle: "", error: "err", released: "hollow" };
+const StatusDot = ({ s }: { s?: SessionStatus }) => <span className="glyph"><span className={`dot ${s ? DOT[s] : "none"}`} /></span>;
 const EDITORS: Record<Prefs["editor"], () => string> = { code: () => "VS Code", zed: () => "Zed", custom: () => t("settings.app.customCommand") };
 
 // k null: not tied to a chat (agent login), shown in every workspace.
@@ -615,7 +616,7 @@ function App({ client }: { client: Client }) {
       ...prefs().recent.flatMap((k) => wss.filter((x) => key(x.h.name, x.w.id) === k)).map(wsItem(t("pal.recent"))),
       ...rows().sort((a, b) => prio(a) - prio(b)).map((r) => ({
         id: `c${r.key}`, group: t("pal.chats"), label: r.session.title || r.session.id, hint: `${r.host.name}/${r.session.workspace.name}/${r.session.id}`,
-        glyph: GLYPH[r.session.status], cls: `st-${r.session.status}`, keywords: `${r.host.name} ${r.session.workspace.name} ${r.session.id} ${r.session.agent}`,
+        glyph: <span className={`dot ${DOT[r.session.status]}`} />, cls: `st-${r.session.status}`, keywords: `${r.host.name} ${r.session.workspace.name} ${r.session.id} ${r.session.agent}`,
         run: () => pickChat(r.host.name, r.session),
       })),
       ...wss.map(wsItem(t("pal.workspaces"))),
@@ -686,7 +687,7 @@ function App({ client }: { client: Client }) {
                       return (
                         <div key={w.id} className={`row ws st-${st}${key(h.name, w.id) === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)}
                           {...menuOn(() => wsMenu(h, w))} title={`${w.branch ?? t("common.folder")} · ${w.dir} · ${tn("count.chats", ss.length)} · ${t(`status.${st}`)}`}>
-                          <span className="glyph">{ss.length ? GLYPH[st] : "·"}</span>
+                          <StatusDot s={ss.length ? st : undefined} />
                           <span className="name">{w.name} <span className="dim small">{branch}</span></span>
                           {w.setup?.state === "failed" && (
                             <span className="setup-bad" title={t("side.setupFailedTip", { state: setupText(w.setup) })}
@@ -715,7 +716,7 @@ function App({ client }: { client: Client }) {
               return (
                 <button key={c.key} className={`chat-tab st-${c.session.status}${view === "chat" && !composing && c === cur ? " on" : ""}`} title={`${c.session.agent} · ${t(`status.${c.session.status}`)}`}
                   onClick={() => pickChat(c.host.name, c.session)} {...menuOn(() => chatMenu(c))}>
-                  <span className="glyph">{GLYPH[c.session.status]}</span> {c.session.title || c.session.id}
+                  <StatusDot s={c.session.status} />{c.session.title || c.session.id}
                   {unread ? <span className="badge solid">{unread}</span> : null}
                 </button>
               );

@@ -9,6 +9,7 @@ import type { Client } from "../client/types.ts";
 import { t } from "../i18n/index.ts";
 import type { DiffStat } from "../protocol.ts";
 import { prefs } from "./settings.tsx";
+import { Chip } from "./ui/menu.tsx";
 
 const CT: Record<string, string> = { new: "ok", deleted: "err", change: "warn" };
 
@@ -46,7 +47,7 @@ export default function DiffView({ client, host, ws, chat, tick }: {
 
   function onKey(e: React.KeyboardEvent) {
     const d = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-    if (!d || e.target instanceof HTMLSelectElement || !files.length) return;
+    if (!d || (e.target as Element).closest?.("button") || !files.length) return;
     e.preventDefault();
     setIdx((i) => ((i ?? -1) + d + files.length) % files.length);
   }
@@ -54,10 +55,8 @@ export default function DiffView({ client, host, ws, chat, tick }: {
   return (
     <div className="changes" tabIndex={0} onKeyDown={onKey}>
       <div className="panel-tools">
-        <select value={turn ?? ""} onChange={(e) => setTurn(e.target.value ? Number(e.target.value) : undefined)}>
-          <option value="">{t("diff.wholeBranch")}</option>
-          {turns.map((n) => <option key={n} value={n}>{t("diff.turn", { id: chat!.id, n })}</option>)}
-        </select>
+        <Chip value={turn === undefined ? "" : String(turn)} onChange={(v) => setTurn(v ? Number(v) : undefined)}
+          options={[{ value: "", label: t("diff.wholeBranch") }, ...turns.map((n) => ({ value: String(n), label: t("diff.turn", { id: chat!.id, n }) }))]} />
         {turn !== undefined && <span className="dim small">{t("diff.turnNote")}</span>}
       </div>
       <div className="diff-files">
