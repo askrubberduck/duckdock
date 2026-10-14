@@ -60,6 +60,10 @@ export function notify(msg: string) {
   changed();
 }
 
+// When a live turn_start reached this UI ("host/session#seq"), for the running-turn timer.
+// ponytail: never pruned; one entry per turn.
+export const received = new Map<string, number>();
+
 const COUNTS_AS_UNREAD = new Set(["assistant_text", "approval_request", "turn_end", "error"]);
 
 function append(k: Key, evs: SessionEvent[], live: boolean) {
@@ -67,6 +71,7 @@ function append(k: Key, evs: SessionEvent[], live: boolean) {
   const arr = state.events.get(k) ?? [];
   const seen = new Set(arr.map((e) => e.seq));
   const fresh = evs.filter((e) => !seen.has(e.seq));
+  if (live) for (const e of fresh) if (e.type === "turn_start") received.set(`${k}#${e.seq}`, Date.now());
   if (live && k !== state.selected) {
     const n = fresh.filter((e) => COUNTS_AS_UNREAD.has(e.type)).length;
     if (n) state.unread.set(k, (state.unread.get(k) ?? 0) + n);

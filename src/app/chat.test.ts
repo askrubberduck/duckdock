@@ -1,0 +1,123 @@
+import { afterEach, expect, test } from "bun:test";
+import { setLang } from "../i18n/index.ts";
+import type { AgentEvent, SessionEvent } from "../protocol.ts";
+import { clock, collapse, duration, fmtDuration, fmtTime, groupTurns } from "./chat.tsx";
+
+afterEach(() => setLang("en"));
+
+// Events one second apart from ts 1000.
+const evs = (...es: AgentEvent[]) => es.map((e, i) => ({ ...e, session: "s", seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent);
+const call = (id: string, name = "Bash"): AgentEvent => ({ type: "tool_call", id, name, input: { command: id } });
+const res = (id: string, isError = false): AgentEvent => ({ type: "tool_result", id, output: "ok", isError });
+const kinds = (xs: { k: string }[]) => xs.map((x) => x.k);
+
+test("turns: user opens, steering inside, import tail without turn_start, footer duration", () => {
+  const ts = groupTurns(evs(
+    { type: "assistant_text", text: "imported" },
+    { type: "user", text: "go" },
+    { type: "status", status: "working" },
+    { type: "turn_start", turn: 1 },
+    { type: "user", text: "also this" },
+    { type: "assistant_text", text: "done" },
+    { type: "turn_end", turn: 1, costUsd: 0.01 },
+  ));
+  expect(ts.map((x) => [x.n, x.started, kinds(x.items)])).toEqual([[undefined, false, ["text"]], [1, true, ["user", "user", "text"]]]);
+  expect(ts[1]!.items.map((i) => i.k === "user" && i.steer)).toEqual([false, true, false]);
+  expect(duration(ts[1]!)).toBe(7000 - 4000); // turn_start → turn_end
+  // no turn_start: from the first event
+  expect(duration(groupTurns(evs({ type: "assistant_text", text: "a" }, { type: "turn_end", turn: 1 }))[0]!)).toBe(1000);
+});
+
+test("tools: call+result by id, orphan result, approval merged by id or its own row", () => {
+  const [turn] = groupTurns(evs(
+    { type: "turn_start", turn: 1 },
+    { type: "approval_request", id: "a", tool: "Bash", input: { command: "rm" } }, // claude: id = tool_call id
+    { type: "approval_resolved", id: "a", decision: "allow" },
+    call("a"), res("a", true),
+    res("orphan"),
+    { type: "approval_request", id: "codex-key", tool: "Edit", input: {} }, // codex: own id
+    call("c2"),
+  ));
+  const tools = turn!.items.filter((i) => i.k === "tool");
+  expect(tools.map((x) => [x.id, !!x.call, x.result?.isError, x.ask?.tool, x.decision])).toEqual([
+    ["a", true, true, "Bash", "allow"],
+    ["orphan", false, false, undefined, undefined],
+    ["codex-key", false, undefined, "Edit", undefined],
+    ["c2", true, undefined, undefined, undefined],
+  ]);
+});
+
+test("collapse: ≥3 tools fold, the last text stays, a running turn keeps its last call and pending approval", () => {
+  const done = groupTurns(evs(
+    { type: "turn_start", turn: 1 },
+    { type: "assistant_text", text: "first" },
+    call("1", "Read"), res("1"), call("2", "Edit"), res("2", true), call("3", "Read"), res("3"),
+    { type: "assistant_text", text: "last" },
+    { type: "turn_end", turn: 1 },
+  ))[0]!;
+  const shown = collapse(done);
+  expect(kinds(shown)).toEqual(["group", "text"]);
+  expect(shown[0]).toMatchObject({ tools: 3, msgs: 1, failed: 1, names: ["Read", "Edit"] });
+
+  const two = groupTurns(evs({ type: "turn_start", turn: 1 }, call("1"), res("1"), call("2"), res("2"), { type: "turn_end", turn: 1 }))[0]!;
+  expect(kinds(collapse(two))).toEqual(["tool", "tool"]);
+
+  const running = groupTurns(evs(
+    { type: "turn_start", turn: 1 }, call("1"), res("1"), call("2"), res("2"), call("3"), res("3"), call("4"),
+  ))[0]!;
+  const r = collapse(running);
+  expect(kinds(r)).toEqual(["group", "tool"]);
+  expect(r[1]).toMatchObject({ id: "4" });
+  expect(r[1]!.k === "tool" && r[1]!.result).toBe(undefined);
+
+  const asking = groupTurns(evs(
+    { type: "turn_start", turn: 1 }, call("1"), call("2"), call("3"),
+    { type: "approval_request", id: "q", tool: "Bash", input: {} }, call("5"),
+  ))[0]!;
+  expect(collapse(asking).map((x) => (x.k === "tool" ? x.id : x.k))).toEqual(["group", "q", "5"]);
+});
+
+test("fmtDuration and clock", () => {
+  expect([12_000, 72_000, 3_900_000].map(fmtDuration)).toEqual(["12s", "1m 12s", "1h 05m"]);
+  setLang("ru");
+  expect([12_000, 72_000, 3_900_000].map(fmtDuration)).toEqual(["12с", "1м 12с", "1ч 05м"]);
+  expect([7_000, 723_000, 3_723_000].map(clock)).toEqual(["0:07", "12:03", "1:02:03"]);
+});
+
+test("fmtTime: today, this week, older, another year", () => {
+  const now = new Date(2026, 9, 14, 18, 0).getTime(); // Wed
+  const at = [new Date(2026, 9, 14, 14, 32), new Date(2026, 9, 12, 9, 5), new Date(2026, 9, 1, 14, 32), new Date(2025, 9, 14, 14, 32)].map((d) => fmtTime(d.getTime(), now));
+  expect(at).toEqual(["14:32", "Mon 09:05", "Oct 1, 14:32", "Oct 14, 2025, 14:32"]);
+  setLang("ru");
+  const ru = [new Date(2026, 9, 12, 9, 5), new Date(2026, 9, 1, 14, 32)].map((d) => fmtTime(d.getTime(), now));
+  expect(ru).toEqual(["Пн 09:05", "1 окт., 14:32"]);
+});
+
+test("ids are per turn: codex reuses approval id 0 in the next turn", () => {
+  const ask: AgentEvent = { type: "approval_request", id: "0", tool: "Bash", input: { command: "ls" } };
+  const ts = groupTurns(evs(
+    { type: "turn_start", turn: 1 }, ask, { type: "approval_resolved", id: "0", decision: "allow" }, { type: "turn_end", turn: 1 },
+    { type: "turn_start", turn: 2 }, ask,
+  ));
+  expect(ts.map((x) => x.items.map((i) => i.k === "tool" && [i.id, i.decision]))).toEqual([[["0", "allow"]], [["0", undefined]]]);
+  expect(collapse(ts[1]!).map((i) => i.k)).toEqual(["tool"]);
+});
+
+test("two pending approvals both stay cards", () => {
+  const [turn] = groupTurns(evs(
+    { type: "turn_start", turn: 1 }, call("1"), call("2"), call("3"),
+    { type: "approval_request", id: "p1", tool: "Bash", input: {} },
+    { type: "approval_request", id: "p2", tool: "Edit", input: {} },
+  ));
+  expect(collapse(turn!).map((x) => (x.k === "tool" ? x.id : x.k))).toEqual(["group", "p1", "p2"]);
+});
+
+test("a turn without turn_end is cut by the next turn_start; its trailing user message moves on", () => {
+  const ts = groupTurns(evs(
+    { type: "user", text: "a" }, { type: "turn_start", turn: 1 }, call("1"),
+    { type: "user", text: "b" }, // hostd restarted: no turn_end
+    { type: "turn_start", turn: 2 }, { type: "assistant_text", text: "ok" }, { type: "turn_end", turn: 2 },
+  ));
+  expect(ts.map((x) => [x.n, !!x.cut, kinds(x.items)])).toEqual([[1, true, ["user", "tool"]], [2, false, ["user", "text"]]]);
+  expect(ts[1]!.items[0]).toMatchObject({ k: "user", steer: false });
+});
