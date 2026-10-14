@@ -37,10 +37,10 @@ export async function deploy(alias: string, log: (s: string) => void = console.l
   const target = TARGETS[uname];
   if (!target) throw new Error(`${alias}: unsupported platform "${uname}"`);
   const name = `duckdock-${target}`;
-  const exeDir = dirname(process.execPath); // .app: sidecar in Contents/MacOS, host builds in Contents/Resources
+  const exeDir = dirname(process.execPath); // .app: sidecar in Contents/MacOS, host builds in Contents/Resources; .deb: /usr/bin, /usr/lib/duckdock
   // A compiled duckdock deploys itself to hosts of its own platform (the .app ships only its sidecar for darwin).
   const self = Bun.main.includes("$bunfs") && target === `${process.platform}-${process.arch}` ? [process.execPath] : [];
-  const bin = [...self, ...[join(exeDir, name), join(exeDir, "../Resources", name), join(import.meta.dir, "../../dist", name)].flatMap((p) => [p, p + ".gz"])].find(existsSync);
+  const bin = [...self, ...[join(exeDir, name), join(exeDir, "../Resources", name), join(exeDir, "../lib/duckdock", name), join(import.meta.dir, "../../dist", name)].flatMap((p) => [p, p + ".gz"])].find(existsSync);
   if (!bin) throw new Error(`no ${name} build found; run \`bun run dist\``);
   log(`${alias}: deploying ${bin}`);
   await run(

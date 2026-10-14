@@ -18,3 +18,12 @@ Commands for the UI (`invoke` from `@tauri-apps/api/core`):
 - `invoke("notify", { title, body })` -> system notification (for approval_request / turn_end while unfocused).
 
 Launched from Finder, serve takes PATH from the login shell (`src/serve/env.ts`).
+
+Linux (.deb for docker's own arch; `desktop/src-tauri/tauri.linux.conf.json` overrides the bundle targets):
+
+```sh
+desktop/linux/build.sh   # -> dist/linux/duckdock_<ver>_<arch>.deb; cache in docker volume duckdock-linux-cache
+```
+
+The .deb installs `/usr/bin/duckdock-app` + sidecar `/usr/bin/duckdock`, host builds in `/usr/lib/duckdock`.
+No AppImage: linuxdeploy patchelfs the bun-compiled sidecar and corrupts it.
