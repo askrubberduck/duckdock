@@ -1,8 +1,9 @@
 import { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
-import type { AgentEvent, Session, SessionEvent, SessionStatus, Workspace } from "../protocol.ts";
+import { basename, join } from "node:path";
+import type { AgentEvent, Project, Session, SessionEvent, SessionStatus, Workspace } from "../protocol.ts";
 
 export const duckdockHome = () => process.env.DUCKDOCK_HOME ?? join(homedir(), ".duckdock");
 
@@ -12,18 +13,23 @@ export function openDb(home: string) {
   mkdirSync(home, { recursive: true });
   const db = new Database(join(home, "state.db"), { create: true, strict: true });
   db.run("PRAGMA journal_mode = WAL");
+  db.run(`CREATE TABLE IF NOT EXISTS projects (
+    id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, name TEXT NOT NULL, git INTEGER NOT NULL,
+    created_at INTEGER NOT NULL)`);
   db.run(`CREATE TABLE IF NOT EXISTS workspaces (
     id TEXT PRIMARY KEY, repo_path TEXT NOT NULL, dir TEXT NOT NULL, mode TEXT NOT NULL,
-    branch TEXT, base_sha TEXT)`);
+    branch TEXT, base_sha TEXT, project_id TEXT REFERENCES projects(id), name TEXT, owns_branch INTEGER NOT NULL DEFAULT 0)`);
   db.run(`CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id), agent TEXT NOT NULL,
     agent_session_id TEXT, status TEXT NOT NULL, permission TEXT NOT NULL, title TEXT NOT NULL,
-    created_at INTEGER NOT NULL)`);
+    created_at INTEGER NOT NULL, base_sha TEXT)`);
   db.run(`CREATE TABLE IF NOT EXISTS events (
     session_id TEXT NOT NULL, seq INTEGER NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL,
     payload TEXT NOT NULL, PRIMARY KEY (session_id, seq))`);
 
-  const sessionSql = `SELECT s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_sha,
+  migrate(db);
+
+  const sessionSql = `SELECT s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_sha AS ws_base_sha, w.project_id, w.name AS workspace_name,
     (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id) AS last_seq
     FROM sessions s JOIN workspaces w ON w.id = s.workspace_id`;
   const toSession = (r: Row): Session => ({
@@ -35,7 +41,7 @@ export function openDb(home: string) {
     title: r.title,
     lastSeq: r.last_seq,
     createdAt: r.created_at,
-    workspace: { id: r.workspace_id, repoPath: r.repo_path, dir: r.dir, mode: r.mode, branch: r.branch, baseSha: r.base_sha },
+    workspace: toWorkspace({ ...r, id: r.workspace_id, name: r.workspace_name, base_sha: r.ws_base_sha }),
   });
   const toEvent = (r: Row): SessionEvent => ({ ...JSON.parse(r.payload), session: r.session_id, seq: r.seq, ts: r.ts });
 
@@ -54,24 +60,43 @@ export function openDb(home: string) {
       return r ? toSession(r) : null;
     },
     list: () => (db.query(`${sessionSql} ORDER BY s.created_at`).all() as Row[]).map(toSession),
-    insert(s: Omit<Session, "lastSeq">) {
-      const w: Workspace = s.workspace;
-      db.transaction(() => {
-        db.query("INSERT INTO workspaces VALUES (?, ?, ?, ?, ?, ?)").run(w.id, w.repoPath, w.dir, w.mode, w.branch, w.baseSha);
-        db.query("INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-          .run(s.id, w.id, s.agent, s.agentSessionId, s.status, s.permission, s.title, s.createdAt);
-      })();
+    insert(s: Omit<Session, "lastSeq" | "workspace">, workspaceId: string) {
+      db.query("INSERT INTO sessions (id, workspace_id, agent, agent_session_id, status, permission, title, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(s.id, workspaceId, s.agent, s.agentSessionId, s.status, s.permission, s.title, s.createdAt);
     },
+    // Set only for chats merged into another folder workspace by migrate: their diff base.
+    sessionBase: (id: string) => ((db.query("SELECT base_sha FROM sessions WHERE id = ?").get(id) as Row | null)?.base_sha ?? null) as string | null,
     setStatus: (id: string, status: SessionStatus) => db.query("UPDATE sessions SET status = ? WHERE id = ?").run(status, id),
     setAgentSessionId: (id: string, a: string) => db.query("UPDATE sessions SET agent_session_id = ? WHERE id = ?").run(a, id),
     remove(id: string) {
       db.transaction(() => {
-        const r = db.query("SELECT workspace_id FROM sessions WHERE id = ?").get(id) as Row | null;
         db.query("DELETE FROM events WHERE session_id = ?").run(id);
         db.query("DELETE FROM sessions WHERE id = ?").run(id);
-        if (r) db.query("DELETE FROM workspaces WHERE id = ?").run(r.workspace_id);
       })();
     },
+    cost: (session: string) =>
+      (db.query("SELECT coalesce(sum(json_extract(payload, '$.costUsd')), 0) AS c FROM events WHERE session_id = ? AND type = 'turn_end'")
+        .get(session) as Row).c as number,
+
+    projects: () => (db.query("SELECT * FROM projects ORDER BY created_at").all() as Row[]).map(toProject),
+    project: (id: string) => one(db.query("SELECT * FROM projects WHERE id = ?").get(id), toProject),
+    projectByPath: (path: string) => one(db.query("SELECT * FROM projects WHERE path = ?").get(path), toProject),
+    insertProject: (p: Project) =>
+      db.query("INSERT INTO projects VALUES (?, ?, ?, ?, ?)").run(p.id, p.path, p.name, p.git ? 1 : 0, p.createdAt),
+    removeProject: (id: string) => db.query("DELETE FROM projects WHERE id = ?").run(id),
+
+    workspaces: (project?: string) =>
+      (project === undefined
+        ? (db.query("SELECT * FROM workspaces ORDER BY rowid").all() as Row[])
+        : (db.query("SELECT * FROM workspaces WHERE project_id = ? ORDER BY rowid").all(project) as Row[])
+      ).map(toWorkspace),
+    workspace: (id: string) => one(db.query("SELECT * FROM workspaces WHERE id = ?").get(id), toWorkspace),
+    insertWorkspace: (w: Workspace, ownsBranch: boolean) =>
+      db.query("INSERT INTO workspaces (id, repo_path, dir, mode, branch, base_sha, project_id, name, owns_branch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(w.id, w.repoPath, w.dir, w.mode, w.branch, w.baseSha, w.projectId, w.name, ownsBranch ? 1 : 0),
+    // The branch was created by workspace.create (not adopted), so workspace.remove may delete it.
+    ownsBranch: (id: string) => !!(db.query("SELECT owns_branch FROM workspaces WHERE id = ?").get(id) as Row | null)?.owns_branch,
+    removeWorkspace: (id: string) => db.query("DELETE FROM workspaces WHERE id = ?").run(id),
     appendEvent: append,
     events: (session: string, since: number) =>
       (db.query("SELECT * FROM events WHERE session_id = ? AND seq > ? ORDER BY seq").all(session, since) as Row[]).map(toEvent),
@@ -81,3 +106,47 @@ export function openDb(home: string) {
 }
 
 export type Db = ReturnType<typeof openDb>;
+
+export const newId = () => randomBytes(4).toString("hex");
+const one = <T>(r: unknown, f: (r: Row) => T) => (r ? f(r as Row) : null);
+const toProject = (r: Row): Project => ({ id: r.id, path: r.path, name: r.name, git: !!r.git, createdAt: r.created_at });
+const toWorkspace = (r: Row): Workspace => ({
+  id: r.id, projectId: r.project_id, name: r.name, repoPath: r.repo_path, dir: r.dir, mode: r.mode, branch: r.branch, baseSha: r.base_sha,
+});
+
+// Pre-project databases: workspaces had no project (one workspace per session). Give each distinct
+// repo_path a project and link its workspaces; folder workspaces of one project merge into the first,
+// its chats moving along. Only touches unlinked rows, so it runs on every open.
+function migrate(db: Database) {
+  const cols = (db.query("PRAGMA table_info(workspaces)").all() as Row[]).map((c) => c.name);
+  if (!cols.includes("project_id")) db.run("ALTER TABLE workspaces ADD COLUMN project_id TEXT REFERENCES projects(id)");
+  if (!cols.includes("name")) db.run("ALTER TABLE workspaces ADD COLUMN name TEXT");
+  if (!cols.includes("owns_branch")) {
+    db.run("ALTER TABLE workspaces ADD COLUMN owns_branch INTEGER NOT NULL DEFAULT 0");
+    // Keeps the previous rule: only duckdock/<name> was deleted (<name> = the old session id = workspace id).
+    db.run("UPDATE workspaces SET owns_branch = 1 WHERE mode = 'worktree' AND branch = 'duckdock/' || coalesce(name, id)");
+  }
+  if (!(db.query("PRAGMA table_info(sessions)").all() as Row[]).some((c) => c.name === "base_sha")) db.run("ALTER TABLE sessions ADD COLUMN base_sha TEXT");
+  db.transaction(() => {
+    for (const w of db.query("SELECT * FROM workspaces WHERE project_id IS NULL ORDER BY rowid").all() as Row[]) {
+      let path = w.repo_path as string;
+      try {
+        path = realpathSync(path);
+      } catch {} // gone: keep the recorded path
+      let p = db.query("SELECT * FROM projects WHERE path = ?").get(path) as Row | null;
+      if (!p) {
+        p = { id: newId(), path, name: basename(path) || path, git: w.mode === "worktree" || existsSync(join(path, ".git")) ? 1 : 0, created_at: Date.now() };
+        db.query("INSERT INTO projects VALUES (?, ?, ?, ?, ?)").run(p.id, p.path, p.name, p.git, p.created_at);
+      }
+      const folder = w.mode === "folder" && (db.query("SELECT id FROM workspaces WHERE project_id = ? AND mode = 'folder'").get(p.id) as Row | null);
+      if (folder) {
+        // Each old folder chat had its own base; keep it so session.diff still shows that chat's changes.
+        db.query("UPDATE sessions SET workspace_id = ?, base_sha = coalesce(base_sha, ?) WHERE workspace_id = ?").run(folder.id, w.base_sha, w.id);
+        db.query("DELETE FROM workspaces WHERE id = ?").run(w.id);
+      } else {
+        // Worktree name = old session id keeps the duckdock/<name> branch cleanup rule intact.
+        db.query("UPDATE workspaces SET project_id = ?, name = ? WHERE id = ?").run(p.id, w.mode === "folder" ? p.name : w.id, w.id);
+      }
+    }
+  })();
+}

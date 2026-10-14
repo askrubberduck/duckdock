@@ -1,5 +1,6 @@
 import type { SessionEvent, SessionStatus } from "../protocol.ts";
-import { rows, state, summary, type Key } from "../client/store.ts";
+import { key, state, summary, type Key } from "../client/store.ts";
+import type { HostState } from "../client/types.ts";
 
 export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", selBg: "#313244" };
 
@@ -11,29 +12,67 @@ const GLYPH: Record<SessionStatus, [string, string]> = {
   released: ["◌", C.dim],
 };
 
-export function SessionList({ keys, highlight }: { keys?: Key[]; highlight: Key | null | undefined }) {
+// Workspace glyph: the most urgent of its chats.
+const URGENCY: SessionStatus[] = ["needs-approval", "error", "working", "released", "idle"];
+
+// Key of a workspace row; only chat-less workspaces are selectable as rows of their own.
+export const wsKey = (host: string, id: string) => `ws:${host}/${id}`;
+
+// Display order: host > project > workspace > chats.
+function tree(h: HostState) {
+  return h.projects.map((p) => ({
+    p,
+    wss: h.workspaces.filter((w) => w.projectId === p.id).map((w) => ({ w, ss: h.sessions.filter((s) => s.workspace.id === w.id) })),
+  }));
+}
+
+// What up/down walks: chats, plus chat-less workspaces.
+export const navKeys = () =>
+  state.hosts.flatMap((h) => tree(h).flatMap(({ wss }) => wss.flatMap(({ w, ss }) => (ss.length ? ss.map((s) => key(h.name, s.id)) : [wsKey(h.name, w.id)]))));
+
+export function SessionList({ keys, highlight }: { keys?: Key[]; highlight: string | null | undefined }) {
   const shown = keys ? new Set(keys) : null;
   return (
     <box flexDirection="column">
       {state.hosts.map((h) => {
-        const items = rows().filter((r) => r.host === h && (!shown || shown.has(r.key)));
-        if (shown && !items.length) return null;
+        const on = h.connected;
+        const projects = tree(h)
+          .map(({ p, wss }) => ({ p, wss: wss.map(({ w, ss }) => ({ w, ss: ss.filter((s) => !shown || shown.has(key(h.name, s.id))) })).filter(({ ss }) => !shown || ss.length) }))
+          .filter(({ wss }) => !shown || wss.length);
+        if (shown && !projects.length) return null;
         return (
           <box key={h.name} flexDirection="column">
-            <text fg={h.connected ? C.accent : C.dim}>{h.name}{h.connected ? "" : " (disconnected)"}</text>
-            {items.map(({ session: s, key: k }) => {
-              const [g, color] = GLYPH[s.status];
-              const sel = k === highlight;
-              const unread = state.unread.get(k);
-              const fg = !h.connected ? C.dim : s.status === "needs-approval" ? C.warn : C.text;
-              return (
-                <box key={k} backgroundColor={sel ? C.selBg : undefined} flexDirection="row">
-                  <text fg={h.connected ? color : C.dim} flexShrink={0}> {g} </text>
-                  <text fg={fg} flexGrow={1} wrapMode="none">{s.id} {s.title}</text>
-                  {unread ? <text fg={C.accent}> {unread}</text> : null}
-                </box>
-              );
-            })}
+            <text fg={on ? C.accent : C.dim}>{h.name}{on ? "" : " (disconnected)"}</text>
+            {projects.map(({ p, wss }) => (
+              <box key={p.id} flexDirection="column">
+                <text fg={on ? C.text : C.dim} wrapMode="none"> {p.name}{p.git ? "" : <span fg={C.dim}> · folder</span>}</text>
+                {wss.map(({ w, ss }) => {
+                  const st = URGENCY.find((x) => ss.some((s) => s.status === x));
+                  const [g, color] = st ? GLYPH[st] : ["·", C.dim];
+                  return (
+                    <box key={w.id} flexDirection="column">
+                      <box backgroundColor={wsKey(h.name, w.id) === highlight ? C.selBg : undefined} flexDirection="row" height={1}>
+                        <text fg={on ? color : C.dim} flexShrink={0}>  {g} </text>
+                        <text fg={on ? C.text : C.dim} flexGrow={1} wrapMode="none">{w.name} <span fg={C.dim}>{w.branch ?? "folder"}</span></text>
+                      </box>
+                      {ss.map((s) => {
+                        const k = key(h.name, s.id);
+                        const [g, color] = GLYPH[s.status];
+                        const unread = state.unread.get(k);
+                        const fg = !on ? C.dim : s.status === "needs-approval" ? C.warn : C.text;
+                        return (
+                          <box key={k} backgroundColor={k === highlight ? C.selBg : undefined} flexDirection="row" height={1}>
+                            <text fg={on ? color : C.dim} flexShrink={0}>    {g} </text>
+                            <text fg={fg} flexGrow={1} wrapMode="none">{s.id} {s.title}</text>
+                            {unread ? <text fg={C.accent}> {unread}</text> : null}
+                          </box>
+                        );
+                      })}
+                    </box>
+                  );
+                })}
+              </box>
+            ))}
           </box>
         );
       })}

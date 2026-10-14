@@ -11,14 +11,16 @@ export async function git(dir: string, args: string[], env: Record<string, strin
   return out;
 }
 
-const tryGit = (dir: string, args: string[]) => git(dir, args).then((s) => s.trim(), () => null);
+export const tryGit = (dir: string, args: string[]) => git(dir, args).then((s) => s.trim(), () => null);
 
 export const head = (dir: string) => tryGit(dir, ["rev-parse", "-q", "--verify", "HEAD"]);
 export const toplevel = (dir: string) => tryGit(dir, ["rev-parse", "--show-toplevel"]);
 
+// Returns whether the branch was created (true) or an existing one adopted (false).
 export async function worktreeAdd(repo: string, dir: string, branch: string) {
   const exists = (await tryGit(repo, ["show-ref", "--verify", "-q", `refs/heads/${branch}`])) !== null;
   await git(repo, exists ? ["worktree", "add", dir, branch] : ["worktree", "add", "-b", branch, dir]);
+  return !exists;
 }
 
 export const worktreeRemove = (repo: string, dir: string) => git(repo, ["worktree", "remove", "--force", dir]);

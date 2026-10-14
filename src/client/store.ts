@@ -1,5 +1,5 @@
 // UI state (TUI and web app): host/session rows from the client, events per session, unread counters.
-import type { Session, SessionEvent } from "../protocol.ts";
+import type { AgentKind, PermissionMode, Session, SessionEvent, WorkspaceMode } from "../protocol.ts";
 import type { Client, HostState } from "./types.ts";
 
 export type Key = string; // "host/sessionId"
@@ -72,6 +72,19 @@ export function pendingApproval(k: Key) {
   const turn = evs.slice(evs.findLastIndex((e) => e.type === "turn_end") + 1);
   const resolved = new Set(turn.flatMap((e) => (e.type === "approval_resolved" ? [e.id] : [])));
   return turn.findLast((e): e is Extract<SessionEvent, { type: "approval_request" }> => e.type === "approval_request" && !resolved.has(e.id));
+}
+
+// Old-style "new session at path": add (or reuse) the project, reuse its folder workspace or make a
+// worktree, then start a chat there. ponytail: stands in until the UI grows project/workspace views.
+export async function newChat(
+  client: Client,
+  host: string,
+  p: { path: string; mode: WorkspaceMode; branch?: string; agent: AgentKind; permission: PermissionMode; prompt?: string },
+): Promise<Session> {
+  const project = await client.call(host, "project.add", { path: p.path });
+  const folder = p.mode === "folder" ? (await client.call(host, "workspace.list", { project: project.id })).find((w) => w.mode === "folder") : undefined;
+  const ws = folder ?? (await client.call(host, "workspace.create", { project: project.id, mode: p.mode, ...(p.branch && { branch: p.branch }) }));
+  return client.call(host, "session.create", { workspace: ws.id, agent: p.agent, permission: p.permission, ...(p.prompt && { prompt: p.prompt }) });
 }
 
 export function connect(client: Client) {

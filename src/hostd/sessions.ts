@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { closeSync, constants, existsSync, fstatSync, openSync, readdirSync, readSync, realpathSync, statSync } from "node:fs";
+import { basename, isAbsolute, join, resolve, sep } from "node:path";
 import type {
   Adapter,
   AdapterEvent,
@@ -8,19 +8,27 @@ import type {
   AgentEvent,
   AgentKind,
   Params,
+  Project,
   Session,
   SessionEvent,
   SessionStatus,
   Workspace,
 } from "../protocol.ts";
-import type { Db } from "./db.ts";
-import { checkpoint, diffRefs, diffWorking, git, head, removeCheckpoints, toplevel, worktreeAdd, worktreeRemove } from "./git.ts";
+import { type Db, newId as newRowId } from "./db.ts";
+import { checkpoint, diffRefs, diffWorking, git, head, removeCheckpoints, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
 
 export interface Notify {
   event(e: SessionEvent): void;
   session(s: Session): void;
   removed(id: string): void;
+  project(p: Project): void;
+  projectRemoved(id: string): void;
+  workspace(w: Workspace): void;
+  workspaceRemoved(id: string): void;
 }
+
+const MAX_FILES = 20000;
+const MAX_READ = 1 << 20;
 
 interface Live {
   adapter?: Promise<Adapter>;
@@ -43,6 +51,46 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const s = db.get(id);
     if (!s) throw new Error(`no session ${id}`);
     return s;
+  };
+  const mustWs = (id: string) => {
+    const w = db.workspace(id);
+    if (!w) throw new Error(`no workspace ${id}`);
+    return w;
+  };
+  const mustProject = (id: string) => {
+    const p = db.project(id);
+    if (!p) throw new Error(`no project ${id}`);
+    return p;
+  };
+  // In-flight removals by id: a second remove gets the same promise; creates under them are refused.
+  // f validates inside, so a repeat never fails on a row the first call is deleting.
+  const removingProjects = new Map<string, Promise<{}>>();
+  const removingWorkspaces = new Map<string, Promise<{}>>();
+  const removingSessions = new Map<string, Promise<{}>>();
+  const once = (m: Map<string, Promise<{}>>, id: string, f: () => Promise<unknown>) => {
+    let p = m.get(id);
+    if (!p) m.set(id, (p = f().then(() => ({})).finally(() => m.delete(id))));
+    return p;
+  };
+  const liveProject = (id: string) => {
+    const p = mustProject(id);
+    if (removingProjects.has(id)) throw new Error(`project ${p.name} is being removed`);
+    return p;
+  };
+  // Every adapter-touching path goes through this: a removal stops the adapter and must stay last.
+  const liveSession = (id: string) => {
+    const s = must(id);
+    if (removingSessions.has(id)) throw new Error(`session ${id} is being removed`);
+    return s;
+  };
+  const liveWs = (id: string) => {
+    const w = mustWs(id);
+    if (removingWorkspaces.has(id)) throw new Error(`workspace ${w.name} is being removed`);
+    return w;
+  };
+  const dirOf = (w: Workspace) => {
+    if (!existsSync(w.dir)) throw new Error(`workspace dir missing: ${w.dir}`);
+    return w.dir;
   };
   // append and notify stay synchronous together: session.events reads the backlog and subscribes
   // in one tick, so a subscriber can neither miss nor double-see an event.
@@ -105,6 +153,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   }
 
   function adapterFor(s: Session): Promise<Adapter> {
+    liveSession(s.id);
     const l = live(s.id);
     if (l.adapter) return l.adapter;
     const gen = (l.gen = {});
@@ -151,11 +200,97 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     return id;
   }
 
-  async function insert(id: string, agent: AgentKind, permission: Session["permission"], workspace: Workspace, title: string, agentSessionId: string | null) {
-    db.insert({ id, agent, agentSessionId, status: "idle", permission, workspace, title, createdAt: Date.now() });
+  function insert(id: string, agent: AgentKind, permission: Session["permission"], workspace: string, title: string, agentSessionId: string | null) {
+    db.insert({ id, agent, agentSessionId, status: "idle", permission, title, createdAt: Date.now() }, workspace);
     const s = must(id);
     notify.session(s);
     return s;
+  }
+
+  async function addProject(path: string) {
+    if (typeof path !== "string" || !path) throw new Error("path is required");
+    let real: string;
+    try {
+      real = realpathSync(resolve(path));
+    } catch {
+      throw new Error(`no such directory: ${path}`);
+    }
+    if (!statSync(real).isDirectory()) throw new Error(`not a directory: ${real}`);
+    const gitRoot = (await toplevel(real)) === real;
+    const known = db.projectByPath(real); // after the await: a concurrent add may have won
+    if (known) return known;
+    const p: Project = { id: newRowId(), path: real, name: basename(real) || real, git: gitRoot, createdAt: Date.now() };
+    db.insertProject(p);
+    notify.project(p);
+    return p;
+  }
+
+  async function dropWorktree(repo: string, dir: string, branch: string | null, ownsBranch: boolean) {
+    // Cleanup failures (e.g. dir already gone) leave leftovers rather than blocking the removal.
+    await worktreeRemove(repo, dir).catch(() => {});
+    await git(repo, ["worktree", "prune"]).catch(() => {}); // dir deleted by hand: unregister so branch -D works
+    if (ownsBranch && branch) await git(repo, ["branch", "-D", branch]).catch(() => {});
+  }
+
+  async function createWorkspace(p: Params<"workspace.create">) {
+    for (const [k, v] of [["name", p.name], ["branch", p.branch]] as const) {
+      if (v !== undefined && (typeof v !== "string" || v.length > 100)) throw new Error(`${k} must be a string of at most 100 characters`);
+    }
+    const proj = liveProject(p.project);
+    const id = newRowId();
+    let w: Workspace;
+    let ownsBranch = false;
+    if (p.mode === "folder") {
+      const baseSha = await head(proj.path);
+      if (db.workspaces(proj.id).some((x) => x.mode === "folder")) throw new Error(`project ${proj.name} already has a folder workspace`);
+      w = { id, projectId: proj.id, name: p.name || proj.name, repoPath: proj.path, dir: proj.path, mode: "folder", branch: null, baseSha };
+    } else if (p.mode === "worktree") {
+      if (!proj.git) throw new Error(`not a git repo root: ${proj.path}`);
+      const name = p.name || id;
+      const branch = p.branch ?? `duckdock/${name}`;
+      // Path params are a trust boundary: no option-looking or non-branch names reach git.
+      if (branch.startsWith("-") || (await tryGit(proj.path, ["check-ref-format", "--branch", branch])) !== branch) {
+        throw new Error(`invalid branch name ${JSON.stringify(branch)}`);
+      }
+      const dir = join(home, "wt", `${basename(proj.path)}-${id}`);
+      const baseSha = await head(proj.path);
+      ownsBranch = await worktreeAdd(proj.path, dir, branch);
+      w = { id, projectId: proj.id, name, repoPath: proj.path, dir, mode: "worktree", branch, baseSha };
+      try {
+        liveProject(proj.id); // project.remove may have started (or finished) while git ran
+      } catch (e) {
+        await dropWorktree(proj.path, dir, branch, ownsBranch);
+        throw e;
+      }
+    } else throw new Error(`unknown mode ${p.mode}`);
+    liveProject(proj.id);
+    db.insertWorkspace(w, ownsBranch);
+    notify.workspace(w);
+    return w;
+  }
+
+  function removeWorkspace(id: string) {
+    return once(removingWorkspaces, id, async () => {
+      const w = mustWs(id);
+      // liveWs refuses new chats from here on; the second pass is a safety net before the row goes.
+      const dropChats = async () => {
+        for (let s; (s = db.list().find((x) => x.workspace.id === id)); ) await api.remove({ session: s.id });
+      };
+      await dropChats();
+      if (w.mode === "worktree") await dropWorktree(w.repoPath, w.dir, w.branch, db.ownsBranch(id));
+      await dropChats();
+      db.removeWorkspace(id);
+      notify.workspaceRemoved(id);
+    });
+  }
+
+  async function workspaceDiff(p: Params<"workspace.diff">) {
+    const w = mustWs(p.id);
+    dirOf(w);
+    if (p.turn === undefined) return diffWorking(w.dir, w.baseSha);
+    if (!Number.isInteger(p.turn)) throw new Error("turn must be an integer");
+    if (!p.sessionId || must(p.sessionId).workspace.id !== w.id) throw new Error(`a turn diff needs a session of workspace ${w.id}`);
+    return diffRefs(w.dir, ref(p.sessionId, p.turn, "start"), ref(p.sessionId, p.turn, "end"));
   }
 
   // hostd restarted: nothing is running any more.
@@ -170,45 +305,35 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     list: () => db.list(),
 
     async create(p: Params<"session.create">) {
+      const w = liveWs(p.workspace);
       const id = newId();
-      try {
-        const path = resolve(p.path);
-        if (!existsSync(path)) throw new Error(`no such directory: ${path}`);
-        let ws: Workspace;
-        if (p.mode === "worktree") {
-          const repo = await toplevel(path);
-          if (!repo) throw new Error(`not a git repo: ${path}`);
-          const branch = p.branch ?? `duckdock/${id}`;
-          const dir = join(home, "wt", `${basename(repo)}-${id}`);
-          const baseSha = await head(repo);
-          await worktreeAdd(repo, dir, branch);
-          ws = { id, repoPath: repo, dir, mode: "worktree", branch, baseSha };
-        } else {
-          ws = { id, repoPath: path, dir: path, mode: "folder", branch: null, baseSha: await head(path) };
-        }
-        await insert(id, p.agent, p.permission ?? "bypass", ws, p.prompt?.slice(0, 60) || basename(ws.dir), null);
-        if (p.prompt) await api.send({ session: id, text: p.prompt });
-        return must(id);
-      } catch (e) {
-        if (!db.has(id)) lives.delete(id);
-        throw e;
-      }
+      insert(id, p.agent, p.permission ?? "bypass", w.id, p.prompt?.slice(0, 60) || w.name, null);
+      if (p.prompt) await api.send({ session: id, text: p.prompt });
+      return must(id);
     },
 
     async import(p: Params<"session.import">) {
       const { findAgentSession } = await import("../adapters/import.ts");
       const found = await findAgentSession(p.agent, p.agentSessionId);
       if (!found) throw new Error(`${p.agent} session ${p.agentSessionId} not found`);
+      const proj = await addProject(found.cwd);
+      const folder = () => db.workspaces(proj.id).find((x) => x.mode === "folder");
+      // A concurrent import may create the folder workspace first: use theirs.
+      const created = folder() ?? (await createWorkspace({ project: proj.id, mode: "folder" }).catch((e) => {
+        const w = folder();
+        if (!w || removingProjects.has(proj.id)) throw e;
+        return w;
+      }));
+      const w = liveWs(created.id);
       const id = newId();
-      const ws: Workspace = { id, repoPath: found.cwd, dir: found.cwd, mode: "folder", branch: null, baseSha: await head(found.cwd) };
-      const s = await insert(id, p.agent, p.permission ?? "bypass", ws, `${p.agent} ${p.agentSessionId.slice(0, 8)}`, p.agentSessionId);
+      const s = insert(id, p.agent, p.permission ?? "bypass", w.id, `${p.agent} ${p.agentSessionId.slice(0, 8)}`, p.agentSessionId);
       await adapterFor(s);
       return must(id);
     },
 
     async send(p: Params<"session.send">) {
       await live(p.session).ending;
-      const s = must(p.session);
+      const s = liveSession(p.session);
       if (s.status === "released") throw new Error(`session ${s.id} is released; reclaim it first`);
       append(s.id, { type: "user", text: p.text });
       if (s.status !== "working" && s.status !== "needs-approval") {
@@ -229,7 +354,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     },
 
     async approve(p: Params<"session.approve">) {
-      must(p.session);
+      liveSession(p.session);
       const l = lives.get(p.session);
       // Pending requests die with their adapter (stop, exit, hostd restart).
       if (!l?.adapter || !l.approvals.delete(p.id)) throw new Error(`no pending approval ${p.id} in session ${p.session}`);
@@ -242,10 +367,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     // Synchronous on purpose, see append.
     events: (p: Params<"session.events">) => (must(p.session), db.events(p.session, p.since)),
 
-    async diff(p: Params<"session.diff">) {
-      const { workspace: w } = must(p.session);
-      if (p.turn === undefined) return diffWorking(w.dir, w.baseSha);
-      return diffRefs(w.dir, ref(p.session, p.turn, "start"), ref(p.session, p.turn, "end"));
+    diff(p: Params<"session.diff">) {
+      const s = must(p.session);
+      const base = p.turn === undefined ? db.sessionBase(s.id) : null;
+      if (base) return diffWorking(dirOf(s.workspace), base);
+      return workspaceDiff({ id: s.workspace.id, sessionId: s.id, turn: p.turn });
     },
 
     async release(p: Params<"session.release">) {
@@ -256,28 +382,140 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     },
 
     async reclaim(p: Params<"session.reclaim">) {
-      const s = must(p.session);
+      const s = liveSession(p.session);
       await stopAdapter(s.id);
       setStatus(s.id, "idle");
       await adapterFor(s);
       return {};
     },
 
-    async remove(p: Params<"session.remove">) {
-      const s = must(p.session);
-      const w = s.workspace;
-      await stopAdapter(s.id);
-      // Cleanup failures (e.g. dir already gone) leave leftovers rather than blocking the removal.
-      await removeCheckpoints(w.repoPath, s.id).catch(() => {});
-      if (w.mode === "worktree" && !p.keepWorktree) {
-        await worktreeRemove(w.repoPath, w.dir).catch(() => {});
-        await git(w.repoPath, ["worktree", "prune"]).catch(() => {}); // dir deleted by hand: unregister so branch -D works
-        if (w.branch === `duckdock/${s.id}`) await git(w.repoPath, ["branch", "-D", w.branch]).catch(() => {});
+    remove(p: Params<"session.remove">) {
+      return once(removingSessions, p.session, async () => {
+        const s = must(p.session);
+        await stopAdapter(s.id);
+        await removeCheckpoints(s.workspace.repoPath, s.id).catch(() => {}); // outside git: nothing to drop
+        await stopAdapter(s.id); // belt: liveSession should have kept any new one from starting
+        db.remove(s.id);
+        lives.delete(s.id);
+        notify.removed(s.id);
+      });
+    },
+
+    projectAdd: (p: Params<"project.add">) => addProject(p.path),
+    projectList: () => db.projects(),
+    projectRemove(p: Params<"project.remove">) {
+      return once(removingProjects, p.id, async () => {
+        const proj = mustProject(p.id);
+        const n = db.workspaces(proj.id).length;
+        if (n && !p.force) throw new Error(`project ${proj.name} has ${n} workspace(s); pass force to remove them`);
+        // Re-read each time: liveProject refuses new workspaces, so this ends.
+        for (let w; (w = db.workspaces(proj.id)[0]); ) await removeWorkspace(w.id);
+        db.removeProject(proj.id);
+        notify.projectRemoved(proj.id);
+      });
+    },
+
+    workspaceCreate: createWorkspace,
+    workspaceList: (p: Params<"workspace.list">) => db.workspaces(p.project),
+    workspaceRemove: (p: Params<"workspace.remove">) => removeWorkspace(p.id).then(() => ({})),
+    workspaceDiff,
+
+    async workspaceFiles(p: Params<"workspace.files">) {
+      const w = mustWs(p.id);
+      // Untrimmed: tryGit's trim would eat spaces at the ends of the first/last names.
+      const out = await git(dirOf(w), ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]).catch(() => null);
+      if (out !== null) {
+        const files = [...new Set(out.split("\0").filter(Boolean))]; // a conflicted path is listed per stage
+        return { files: files.slice(0, MAX_FILES), truncated: files.length > MAX_FILES };
       }
-      db.remove(s.id);
-      lives.delete(s.id);
-      notify.removed(s.id);
-      return {};
+      const files: string[] = [];
+      let truncated = false;
+      const walk = (rel: string) => {
+        let entries;
+        try {
+          entries = readdirSync(join(w.dir, rel), { withFileTypes: true });
+        } catch {
+          return; // unreadable: skip
+        }
+        for (const e of entries) {
+          if (files.length >= MAX_FILES) return void (truncated = true);
+          const r = rel ? `${rel}/${e.name}` : e.name;
+          if (!e.isDirectory()) files.push(r); // symlinks are listed, never followed
+          else if (e.name !== ".git" && e.name !== "node_modules") walk(r);
+        }
+      };
+      walk("");
+      return { files, truncated };
+    },
+
+    async workspaceRead(p: Params<"workspace.read">) {
+      const w = mustWs(p.id);
+      if (typeof p.path !== "string" || !p.path || isAbsolute(p.path)) throw new Error("path must be relative to the workspace");
+      const root = realpathSync(dirOf(w));
+      let real: string;
+      try {
+        real = realpathSync(resolve(root, p.path));
+      } catch {
+        throw new Error(`no such file: ${p.path}`);
+      }
+      // realpath resolves .. and symlinks, so this also catches links pointing outside.
+      if (real !== root && !real.startsWith(root + sep)) throw new Error(`path escapes the workspace: ${p.path}`);
+      // One fd for check and read: the path can't be swapped for a link, and a FIFO can't block us.
+      let fd: number;
+      try {
+        fd = openSync(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      } catch {
+        throw new Error(`no such file: ${p.path}`);
+      }
+      try {
+        const st = fstatSync(fd);
+        // O_NOFOLLOW guards only the last component: a parent swapped for a link after the
+        // realpath check would escape. Re-resolve and require the same, still-contained inode.
+        let again: string, st2;
+        try {
+          again = realpathSync(resolve(root, p.path));
+          st2 = statSync(again);
+        } catch {
+          throw new Error(`no such file: ${p.path}`);
+        }
+        if ((again !== root && !again.startsWith(root + sep)) || st2.dev !== st.dev || st2.ino !== st.ino) {
+          throw new Error(`path escapes the workspace: ${p.path}`);
+        }
+        if (!st.isFile()) throw new Error(`not a file: ${p.path}`);
+        const buf = Buffer.alloc(Math.min(st.size, MAX_READ));
+        let n = 0;
+        for (let r; n < buf.length && (r = readSync(fd, buf, n, buf.length - n, n)); ) n += r;
+        const data = buf.subarray(0, n);
+        const binary = data.subarray(0, 8000).includes(0);
+        return { path: p.path, size: st.size, binary, truncated: st.size > MAX_READ, text: binary ? null : data.toString("utf8") };
+      } finally {
+        closeSync(fd);
+      }
+    },
+
+    async workspaceStatus(p: Params<"workspace.status">) {
+      const w = mustWs(p.id);
+      // Full refs: --short turns a branch that shares its name with a tag into "heads/<name>".
+      const [branchRef, porcelain, baseRef] = await Promise.all([
+        tryGit(dirOf(w), ["symbolic-ref", "-q", "HEAD"]),
+        tryGit(w.dir, ["status", "--porcelain"]),
+        w.mode === "worktree" ? tryGit(w.repoPath, ["symbolic-ref", "-q", "HEAD"]) : null,
+      ]);
+      const short = (r: string | null) => r?.replace(/^refs\/heads\//, "") || null;
+      const [branch, baseBranch] = [short(branchRef), short(baseRef)];
+      const base = baseRef || w.baseSha;
+      const counts = base ? await tryGit(w.dir, ["rev-list", "--left-right", "--count", `HEAD...${base}`]) : null;
+      const [ahead = null, behind = null] = counts?.split(/\s+/).map(Number) ?? [];
+      return {
+        branch,
+        baseBranch,
+        baseSha: w.baseSha,
+        ahead,
+        behind,
+        dirty: porcelain === null ? null : porcelain.split("\n").filter(Boolean).length,
+        sessions: db.list().filter((s) => s.workspace.id === w.id)
+          .map((s) => ({ id: s.id, agent: s.agent, title: s.title, status: s.status, costUsd: db.cost(s.id) })),
+      };
     },
 
     async stopAll() {
