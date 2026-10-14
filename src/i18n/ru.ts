@@ -168,7 +168,8 @@ export const ru: Record<keyof typeof en, string> = {
   "settings.agents.model": "модель",
   "settings.agents.effort": "effort",
   "settings.agents.agentDefault": "как у агента",
-  "settings.agents.effortHint": "claude: {levels} · codex: любое значение model_reasoning_effort",
+  "settings.agents.modelHint": "opencode: провайдер/модель, например anthropic/claude-sonnet-4-5",
+  "settings.agents.effortHint": "claude: {levels} · codex: любое значение model_reasoning_effort · opencode: вариант модели",
   "settings.agents.defaultPermission": "права по умолчанию",
   "settings.agents.defaultBypass": "по умолчанию (bypass)",
 

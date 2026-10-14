@@ -1,13 +1,14 @@
-// Live smoke: one turn per agent in a temp git dir. Costs a few cents. `bun src/adapters/smoke.ts [claude|codex] [ask]`
+// Live smoke: one turn per agent in a temp git dir. Costs a few cents. `bun src/adapters/smoke.ts [claude|codex|opencode] [ask]`
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AdapterEvent, AdapterFactory, PermissionMode } from "../protocol.ts";
 import { claude } from "./claude.ts";
 import { codex } from "./codex.ts";
+import { opencode } from "./opencode.ts";
 
 const permission = (process.argv[3] ?? "bypass") as PermissionMode;
-const agents: Record<string, AdapterFactory> = { claude, codex };
+const agents: Record<string, AdapterFactory> = { claude, codex, opencode };
 process.env.ANTHROPIC_MODEL ??= "haiku"; // claude adapter has no model option; the CLI reads this
 
 for (const name of process.argv[2] ? [process.argv[2]] : ["claude", "codex"]) {
@@ -18,6 +19,7 @@ for (const name of process.argv[2] ? [process.argv[2]] : ["claude", "codex"]) {
   const a = await agents[name]!({
     cwd,
     permission,
+    model: name === "opencode" ? (process.env.OPENCODE_SMOKE_MODEL ?? "opencode/big-pickle") : undefined, // free, no login
     emit(e: AdapterEvent) {
       console.log(name, JSON.stringify(e).slice(0, 200));
       if (e.type === "approval_request") a.approve(e.id, "allow");

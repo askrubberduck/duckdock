@@ -3,7 +3,8 @@ import { existsSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import pkg from "../../package.json";
 import { adapters } from "../adapters/index.ts";
-import type { AdapterFactory, AgentAuth, AgentKind, HostInfo, HostSettings, HostStatus, Method, Params, Result, RpcRequest, SessionEvent } from "../protocol.ts";
+import { opencodeAuthOf } from "../adapters/opencode.ts";
+import { AGENTS, type AdapterFactory, type AgentAuth, type AgentKind, type HostInfo, type HostSettings, type HostStatus, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool } from "../protocol.ts";
 import { ensureHome, openDb } from "./db.ts";
 import { createScripts } from "./scripts.ts";
 import { createSessions, listDirs } from "./sessions.ts";
@@ -67,20 +68,34 @@ async function codexAuth(path: string | null): Promise<AgentAuth> {
   return /not logged in/i.test(r.out) ? { auth: "missing", detail: `${detail}; run \`codex login\` on this host` } : { auth: "unknown", detail };
 }
 
+async function opencodeAuth(path: string | null): Promise<AgentAuth> {
+  if (!path) return { auth: "unknown", detail: "opencode not found" };
+  const r = await run([path, "auth", "list"]);
+  return r ? opencodeAuthOf(r.out) : { auth: "unknown", detail: "opencode auth list failed" };
+}
+
+const TOOLS: Tool[] = ["git", "tmux", ...AGENTS];
+
 async function hostStatus(s: HostSettings): Promise<HostStatus> {
-  const tool = async (name: "git" | "tmux" | "claude" | "codex") => {
-    const path = (name === "claude" || name === "codex" ? s.agents?.[name]?.binary : undefined) ?? Bun.which(name);
-    return path ? { path, version: await toolVersion(name, path) } : null;
-  };
-  const [git, tmux, claude, codex] = await Promise.all([tool("git"), tool("tmux"), tool("claude"), tool("codex")]);
+  const found = await Promise.all(
+    TOOLS.map(async (name) => {
+      const path = (name === "git" || name === "tmux" ? undefined : s.agents?.[name]?.binary) ?? Bun.which(name);
+      return path ? { path, version: await toolVersion(name, path) } : null;
+    }),
+  );
+  const tools = Object.fromEntries(TOOLS.map((t, i) => [t, found[i]!])) as HostStatus["tools"];
   const keySet = "ANTHROPIC_API_KEY" in { ...process.env, ...s.env, ...s.agents?.claude?.env };
-  const [ca, xa] = await Promise.all([claudeAuth(claude?.path ?? null, keySet), codexAuth(codex?.path ?? null)]);
-  return { tools: { git, tmux, claude, codex }, agents: { claude: ca, codex: xa } };
+  const [claude, codex, opencode] = await Promise.all([
+    claudeAuth(tools.claude?.path ?? null, keySet),
+    codexAuth(tools.codex?.path ?? null),
+    opencodeAuth(tools.opencode?.path ?? null),
+  ]);
+  return { tools, agents: { claude, codex, opencode } };
 }
 
 async function hostInfo(): Promise<HostInfo> {
-  const [git, tmux, claude, codex] = await Promise.all(["git", "tmux", "claude", "codex"].map((t) => toolVersion(t)));
-  return { version: pkg.version, platform: `${process.platform}-${process.arch}`, tools: { git: git ?? null, tmux: tmux ?? null, claude: claude ?? null, codex: codex ?? null } };
+  const v = await Promise.all(TOOLS.map((t) => toolVersion(t)));
+  return { version: pkg.version, platform: `${process.platform}-${process.arch}`, tools: Object.fromEntries(TOOLS.map((t, i) => [t, v[i] ?? null])) as HostInfo["tools"] };
 }
 
 // Starts hostd on <home>/hostd.sock. Returns null when another hostd already listens there.

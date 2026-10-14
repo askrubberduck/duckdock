@@ -2,7 +2,8 @@ import { createCliRenderer, pathToFiletype, SyntaxStyle, type InputRenderable, t
 import { createRoot, useKeyboard, useRenderer } from "@opentui/react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Client } from "../client/types.ts";
-import type { ApprovalDecision, ScriptState, SettingsView, TrustMode } from "../protocol.ts";
+import { nativeCmd } from "../client/native.ts";
+import { AGENTS, type AgentKind, type ApprovalDecision, type ScriptState, type SettingsView, type TrustMode } from "../protocol.ts";
 import { ANSI, changed, connect, fuzzy, getVersion, newChat, notify, pendingApproval, rows, select, selectedRow, state, subscribe, tail } from "../client/store.ts";
 import { langOf, setLang, t, tn } from "../i18n/index.ts";
 import { C, EventLine, Form, navKeys, Scripts, SessionList, Trust, wsKey, type Field } from "./views.tsx";
@@ -102,7 +103,7 @@ function App({ client }: { client: Client }) {
     let gone = true;
     try {
       if (!rel.agentSessionId) throw new Error(t("err.noAgentSession"));
-      const cmd = s.agent === "claude" ? ["claude", "--resume", rel.agentSessionId] : ["codex", "resume", "--no-daemon", rel.agentSessionId];
+      const cmd = nativeCmd(s.agent, rel.agentSessionId);
       const name = `dd-${s.id}-native`;
       await suspended(async () => {
         await client.interactive(host, ["tmux", "new", "-A", "-s", name, "-c", rel.dir, ...cmd]);
@@ -124,7 +125,7 @@ function App({ client }: { client: Client }) {
 
   function formFields(m: Extract<Mode, { k: "form" }>): Field[] {
     const host = { key: "host", label: t("common.host"), choices: connectedHosts() };
-    const agent = { key: "agent", label: t("common.agent"), choices: ["claude", "codex"] };
+    const agent = { key: "agent", label: t("common.agent"), choices: [...AGENTS] };
     const permission = { key: "permission", label: t("common.permission"), choices: [t("common.default"), "bypass", "ask"] }; // default: omitted, hostd decides
     if (m.kind === "import") return [host, agent, { key: "id", label: t("common.sessionId") }, permission];
     const fresh = m.values.workspace === NEW()
@@ -143,7 +144,7 @@ function App({ client }: { client: Client }) {
 
   async function submitForm(m: Extract<Mode, { k: "form" }>, values: Record<string, string>) {
     const v = (k: string) => values[k]?.trim() ?? "";
-    const agent = v("agent") as "claude" | "codex";
+    const agent = v("agent") as AgentKind;
     const permission = v("permission") === "bypass" || v("permission") === "ask" ? { permission: v("permission") as "bypass" | "ask" } : {};
     const prompt = v("prompt") ? { prompt: v("prompt") } : {};
     let s;
