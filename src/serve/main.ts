@@ -130,6 +130,9 @@ export async function main() {
         closePtys();
         ui = ws;
         send({ type: "hosts", hosts: client.hosts() });
+        // The client's projects date from its connect; a reload re-lists them so hostd re-reads each
+        // project file and notifies any trust color that changed since.
+        for (const h of client.hosts()) if (h.connected) client.call(h.name, "project.list", {}).catch(() => {});
       },
       close(ws) {
         if (ws !== ui) return;

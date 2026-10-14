@@ -87,12 +87,12 @@ export function pendingApproval(k: Key) {
 export async function newChat(
   client: Client,
   host: string,
-  p: { path: string; mode: WorkspaceMode; branch?: string; agent: AgentKind; permission: PermissionMode; prompt?: string },
+  p: { path: string; mode: WorkspaceMode; branch?: string; agent: AgentKind; permission?: PermissionMode; prompt?: string },
 ): Promise<Session> {
   const project = await client.call(host, "project.add", { path: p.path });
   const folder = p.mode === "folder" ? (await client.call(host, "workspace.list", { project: project.id })).find((w) => w.mode === "folder") : undefined;
   const ws = folder ?? (await client.call(host, "workspace.create", { project: project.id, mode: p.mode, ...(p.branch && { branch: p.branch }) }));
-  return client.call(host, "session.create", { workspace: ws.id, agent: p.agent, permission: p.permission, ...(p.prompt && { prompt: p.prompt }) });
+  return client.call(host, "session.create", { workspace: ws.id, agent: p.agent, ...(p.permission && { permission: p.permission }), ...(p.prompt && { prompt: p.prompt }) });
 }
 
 export function connect(client: Client) {

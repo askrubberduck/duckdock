@@ -183,7 +183,7 @@ export function Trust({ p, v, ask }: { p: Project; v: SettingsView | null; ask?:
     <box border title={t("tui.trust", { name: p.name })} flexDirection="column" flexGrow={1}>
       <text flexShrink={0} fg={TRUST[p.trustColor]}>● {t(`trust.${p.trustColor}`)}</text>
       {(["trusted", "ask", "unsafe"] as const).map((m) => (
-        <text key={m} flexShrink={0} fg={m === p.trustMode ? C.accent : C.dim} wrapMode="none">{m === p.trustMode ? "›" : " "} [{m[0]}] {m} <span fg={C.dim}>{t(`settings.project.${m}`)}</span></text>
+        <text key={m} flexShrink={0} fg={m === p.trustMode ? C.accent : C.dim} wrapMode="none">{m === p.trustMode ? "›" : " "} [{m[0]}] {t(`trust.mode.${m}`)} <span fg={C.dim}>{t(`settings.project.${m}`)}</span></text>
       ))}
       {v ? (
         <>

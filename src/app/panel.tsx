@@ -105,7 +105,7 @@ function Status({ client, host, ws, tick }: { client: Client; host: string; ws: 
       {st.sessions.map((s) => (
         <div key={s.id} className={`row st-${s.status}`}>
           <span className="name"><span className="sid">{s.id}</span> {s.title}</span>
-          <span className="dim small">{s.agent} · {s.status} · {usd(s.costUsd)}</span>
+          <span className="dim small">{s.agent} · {t(`status.${s.status}`)} · {usd(s.costUsd)}</span>
         </div>
       ))}
     </div>

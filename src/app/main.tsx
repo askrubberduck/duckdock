@@ -40,7 +40,9 @@ function onAttention(row: Row, kind: Attention) {
 const GLYPH: Record<SessionStatus, string> = { working: "●", "needs-approval": "◐", idle: "○", error: "✕", released: "◌" };
 
 // k null: not tied to a chat (agent login), shown in every workspace.
-interface Tab { id: number; k: Key | null; host: string; title: string; argv: string[]; note?: string; onExit?: (code: number) => void }
+// title/note as t() arguments, rendered with the current language
+type Msg = Parameters<typeof t>;
+interface Tab { id: number; k: Key | null; host: string; title: Msg; argv: string[]; note?: Msg; onExit?: (code: number) => void }
 type Overlay =
   | { k: "fuzzy"; q: string; idx: number }
   | { k: "confirm"; text: string; act: () => Promise<unknown> }
@@ -126,16 +128,18 @@ function FormModal({ title, label, submit, close, children }: {
   );
 }
 
-const sel = (name: string, choices: string[], def?: string) => (
-  <select name={name} defaultValue={def}>{choices.map((c) => <option key={c}>{c}</option>)}</select>
+const sel = (name: string, choices: string[], def?: string, label = (c: string) => c) => (
+  <select name={name} defaultValue={def}>{choices.map((c) => <option key={c} value={c}>{label(c)}</option>)}</select>
 );
+// "" = omit permission: hostd applies the agent's defaultPermission ("ask" in an unsafe project).
+const permSel = () => sel("permission", ["", "bypass", "ask"], "", (c) => c || t("common.default"));
 
 // Workspace status for the sidebar: the most urgent of its chats.
 const URGENCY: SessionStatus[] = ["needs-approval", "error", "working", "released", "idle"];
 const aggregate = (ss: Session[]) => URGENCY.find((s) => ss.some((x) => x.status === s)) ?? "idle";
 
 function TrustDot({ p, open }: { p: Project; open: () => void }) {
-  return <span className={`trust t-${p.trustColor}`} title={t("trust.dot", { tip: trustTip(p.trustColor), mode: p.trustMode })}
+  return <span className={`trust t-${p.trustColor}`} title={t("trust.dot", { tip: trustTip(p.trustColor), mode: t(`trust.mode.${p.trustMode}`) })}
     onClick={(e) => (e.stopPropagation(), open())} />;
 }
 
@@ -231,7 +235,7 @@ function App({ client }: { client: Client }) {
   function shell() {
     if (!cur) return;
     const { host, session: s } = cur;
-    openTab({ k: cur.key, host: host.name, title: t("tab.shell", { id: s.id }), argv: ["tmux", "new", "-A", "-s", `dd-${s.id}`, "-c", s.workspace.dir] });
+    openTab({ k: cur.key, host: host.name, title: ["tab.shell", { id: s.id }], argv: ["tmux", "new", "-A", "-s", `dd-${s.id}`, "-c", s.workspace.dir] });
   }
 
   // Native agent TUI in tmux `dd-<id>-native`. Reclaim only when that tmux session is gone; a detach
@@ -247,14 +251,14 @@ function App({ client }: { client: Client }) {
     const name = `dd-${s.id}-native`;
     const cmd = s.agent === "claude" ? ["claude", "--resume", rel.agentSessionId] : ["codex", "resume", "--no-daemon", rel.agentSessionId];
     const id = openTab({
-      k, host, title: t("tab.native", { id: s.id }), argv: ["tmux", "new", "-A", "-s", name, "-c", rel.dir, ...cmd],
+      k, host, title: ["tab.native", { id: s.id }], argv: ["tmux", "new", "-A", "-s", name, "-c", rel.dir, ...cmd],
       onExit: () => run((async () => {
         const code = await new Promise<number>((res, rej) => client.openPty(host, ["tmux", "has-session", "-t", name], 80, 24, () => {}, res).catch(rej));
         if (code === 1) {
           await call(host, "session.reclaim", { session: s.id });
-          patchTab(id, { note: t("tab.nativeExited") });
+          patchTab(id, { note: ["tab.nativeExited"] });
         } else {
-          patchTab(id, { note: t("tab.nativeDetached") });
+          patchTab(id, { note: ["tab.nativeDetached"] });
           notify(t("toast.nativeDetached", { id: s.id }));
         }
       })()),
@@ -286,7 +290,7 @@ function App({ client }: { client: Client }) {
   const projectSettings = (host: string, p: Project) => settings("project", { host, project: key(host, p.id) });
   function login(host: string, agent: AgentKind) {
     setOverlay(null);
-    openTab({ k: null, host, title: t("tab.login", { agent, host }), argv: LOGIN[agent](host !== "local") });
+    openTab({ k: null, host, title: ["tab.login", { agent, host }], argv: LOGIN[agent](host !== "local") });
   }
   function runScript(name: string) {
     if (!wsRow) return;
@@ -388,7 +392,7 @@ function App({ client }: { client: Client }) {
                       const unread = ss.reduce((n, s) => n + (state.unread.get(key(h.name, s.id)) ?? 0), 0);
                       return (
                         <div key={w.id} className={`row ws st-${st}${key(h.name, w.id) === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)}
-                          title={`${w.dir} · ${tn("count.chats", ss.length)} · ${st}`}>
+                          title={`${w.dir} · ${tn("count.chats", ss.length)} · ${t(`status.${st}`)}`}>
                           <span className="glyph">{ss.length ? GLYPH[st] : "·"}</span>
                           <span className="name">{w.name} <span className="dim small">{w.branch ?? t("common.folder")}</span></span>
                           {w.setup?.state === "failed" && (
@@ -423,7 +427,7 @@ function App({ client }: { client: Client }) {
             {chats.map((c) => {
               const unread = state.unread.get(c.key);
               return (
-                <button key={c.key} className={`chat-tab st-${c.session.status}${view === "chat" && c === cur ? " on" : ""}`} title={`${c.session.agent} · ${c.session.status}`}
+                <button key={c.key} className={`chat-tab st-${c.session.status}${view === "chat" && c === cur ? " on" : ""}`} title={`${c.session.agent} · ${t(`status.${c.session.status}`)}`}
                   onClick={() => pickChat(c.host.name, c.session)}>
                   <span className="glyph">{GLYPH[c.session.status]}</span> {c.session.title || c.session.id}
                   {unread ? <span className="badge">{unread}</span> : null}
@@ -433,7 +437,7 @@ function App({ client }: { client: Client }) {
             <button disabled={!wsRow} title={t("bar.newChatTip")} onClick={newChat}>{t("bar.newChat")}</button>
             {wsTabs.map((x) => (
               <span key={x.id} className={`tab${view === `t${x.id}` ? " on" : ""}`}>
-                <button onClick={() => setView(`t${x.id}`)}>{x.title}</button>
+                <button onClick={() => setView(`t${x.id}`)}>{t(...x.title)}</button>
                 <button className="x" title={t("tab.close")} onClick={() => closeTab(x.id)}>×</button>
               </span>
             ))}
@@ -509,9 +513,9 @@ function App({ client }: { client: Client }) {
         <div className="terms" style={{ display: activeTab ? "flex" : "none" }}>
           {tabs.map((x) => (
             <Term key={x.id} client={client} host={x.host} argv={x.argv} active={x === activeTab}
-              onExit={(code) => (patchTab(x.id, { note: x.note ?? t("tab.exited", { code }) }), x.onExit?.(code))} />
+              onExit={(code) => (patchTab(x.id, { note: x.note ?? ["tab.exited", { code }] }), x.onExit?.(code))} />
           ))}
-          {activeTab?.note && <div className="note">{activeTab.note}</div>}
+          {activeTab?.note && <div className="note">{t(...activeTab.note)}</div>}
         </div>
         <div className="keys dim">{t("bar.keys")}</div>
       </main>
@@ -599,24 +603,24 @@ function App({ client }: { client: Client }) {
       {overlay?.k === "chat" && wsRow && (
         <FormModal title={t("modal.newChat", { name: wsRow.ws.name })} label={t("modal.start")} close={close} submit={async (v) => {
           const s = await call(wsRow.host.name, "session.create", {
-            workspace: wsRow.ws.id, agent: v.agent as AgentKind, permission: v.permission as PermissionMode, ...(v.prompt && { prompt: v.prompt }),
+            workspace: wsRow.ws.id, agent: v.agent as AgentKind, ...(v.permission && { permission: v.permission as PermissionMode }), ...(v.prompt && { prompt: v.prompt }),
           });
           pickChat(wsRow.host.name, s);
         }}>
           <label>{t("common.agent")} {sel("agent", ["claude", "codex"], cur?.session.agent ?? "claude")}</label>
-          <label>{t("common.permission")} {sel("permission", ["bypass", "ask"], "bypass")}</label>
+          <label>{t("common.permission")} {permSel()}</label>
           <label>{t("common.prompt")} <textarea name="prompt" rows={3} autoFocus placeholder={t("modal.firstMessage")} /></label>
         </FormModal>
       )}
       {overlay?.k === "import" && (
         <FormModal title={t("modal.import")} label={t("modal.importBtn")} close={close} submit={async (v) => {
-          const s = await call(v.host!, "session.import", { agent: v.agent as AgentKind, permission: v.permission as PermissionMode, agentSessionId: v.id! });
+          const s = await call(v.host!, "session.import", { agent: v.agent as AgentKind, ...(v.permission && { permission: v.permission as PermissionMode }), agentSessionId: v.id! });
           pickChat(v.host!, s);
         }}>
           <label>{t("common.host")} {sel("host", hostNames, wsRow && hostNames.includes(wsRow.host.name) ? wsRow.host.name : hostNames[0])}</label>
           <label>{t("common.agent")} {sel("agent", ["claude", "codex"], "claude")}</label>
           <label>{t("common.sessionId")} <input name="id" required autoFocus placeholder={t("modal.sessionIdPlaceholder")} /></label>
-          <label>{t("common.permission")} {sel("permission", ["bypass", "ask"], "bypass")}</label>
+          <label>{t("common.permission")} {permSel()}</label>
         </FormModal>
       )}
       {overlay?.k === "host" && (
