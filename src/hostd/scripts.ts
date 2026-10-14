@@ -8,10 +8,8 @@ import type { Db } from "./db.ts";
 import { type Broadcast, inside, redact, type Settings } from "./settings.ts";
 
 // Mutable for tests.
-export const limits = { teardownMs: 60_000, killMs: 5_000, logChars: 1 << 20 };
-// Below the OS ephemeral ranges (Linux 32768+, macOS 49152+), so outgoing connections don't take them.
-const PORT_FIRST = 20000;
-const PORT_LAST = 30000;
+// Ports: below the OS ephemeral ranges (Linux 32768+, macOS 49152+), so outgoing connections don't take them.
+export const limits = { teardownMs: 60_000, killMs: 5_000, logChars: 1 << 20, portFirst: 20000, portLast: 30000 };
 // Output notifications are batched per script for NOTE_MS, or until NOTE_CHARS: a client gets a burst
 // in pieces it can take, not one message bigger than its send cap.
 const NOTE_MS = 50;
@@ -88,13 +86,13 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
   // pick the same block (the unique index backs this up).
   function allocPort() {
     const used = new Set(db.ports());
-    for (let p = PORT_FIRST; p + PORTS - 1 <= PORT_LAST; p += PORTS) {
+    for (let p = limits.portFirst; p + PORTS - 1 <= limits.portLast; p += PORTS) {
       if (used.has(p)) continue;
       let ok = true;
       for (let i = 0; i < PORTS && ok; i++) ok = free(p + i);
       if (ok) return p;
     }
-    throw new Error(`no free block of ${PORTS} ports in ${PORT_FIRST}-${PORT_LAST}`);
+    throw new Error(`no free block of ${PORTS} ports in ${limits.portFirst}-${limits.portLast}`);
   }
   // Workspaces created before ports existed get theirs on first use.
   const portOf = (w: Workspace) => {
