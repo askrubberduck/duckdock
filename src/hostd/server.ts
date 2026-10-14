@@ -1,11 +1,12 @@
 import type { Socket } from "bun";
-import { existsSync, mkdirSync, unlinkSync } from "node:fs";
+import { existsSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import pkg from "../../package.json";
 import { adapters } from "../adapters/index.ts";
-import type { AdapterFactory, AgentKind, HostInfo, Method, Params, Result, RpcRequest } from "../protocol.ts";
-import { openDb } from "./db.ts";
+import type { AdapterFactory, AgentAuth, AgentKind, HostInfo, HostSettings, HostStatus, Method, Params, Result, RpcRequest } from "../protocol.ts";
+import { ensureHome, openDb } from "./db.ts";
 import { createSessions } from "./sessions.ts";
+import { createSettings } from "./settings.ts";
 
 interface Conn {
   dec: TextDecoder;
@@ -15,14 +16,64 @@ interface Conn {
 }
 type Sock = Socket<Conn>;
 
-async function toolVersion(tool: string): Promise<string | null> {
+// null when it can't be spawned. out: stdout, else stderr, trimmed.
+async function run(argv: string[], env?: Record<string, string | undefined>): Promise<{ code: number; out: string } | null> {
   try {
-    const p = Bun.spawn([tool, tool === "tmux" ? "-V" : "--version"], { stdout: "pipe", stderr: "ignore" });
-    const out = (await new Response(p.stdout).text()).trim();
-    return (await p.exited) === 0 ? out.split("\n")[0] ?? null : null;
+    const p = Bun.spawn(argv, { stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 15000, env });
+    const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
+    return { code: await p.exited, out: (out.trim() || err.trim()) };
   } catch {
     return null;
   }
+}
+const firstLine = (s: string) => s.split("\n")[0] ?? "";
+
+async function toolVersion(tool: string): Promise<string | null> {
+  const r = await run([tool, tool === "tmux" ? "-V" : "--version"]);
+  return r?.code === 0 ? firstLine(r.out) || null : null;
+}
+
+// Login state comes from the CLIs' own status commands; credential files are never opened.
+async function claudeAuth(path: string | null, keySet: boolean): Promise<AgentAuth> {
+  if (!path) return { auth: "unknown", detail: "claude not found" };
+  // Without the key, so the result shows the login itself; the key is reported as a warning.
+  const { ANTHROPIC_API_KEY: _, ...env } = process.env;
+  const r = await run([path, "auth", "status", "--json"], env);
+  let j: any;
+  try {
+    j = JSON.parse(r!.out);
+  } catch {
+    return { auth: "unknown", detail: firstLine(r?.out ?? "") || "claude auth status failed" };
+  }
+  if (!j.loggedIn) return { auth: "missing", detail: "not logged in; run `claude auth login` on this host" };
+  const sub = j.authMethod === "claude.ai";
+  return {
+    auth: "ok",
+    detail: `${j.authMethod}${j.subscriptionType ? ` (${j.subscriptionType})` : ""}`,
+    ...(sub && keySet && { warning: "ANTHROPIC_API_KEY is set; claude will use the API key instead of the subscription" }),
+  };
+}
+
+async function codexAuth(path: string | null): Promise<AgentAuth> {
+  if (!path) return { auth: "unknown", detail: "codex not found" };
+  const r = await run([path, "login", "status"]);
+  if (!r) return { auth: "unknown", detail: "codex login status failed" };
+  const detail = r.out.split("\n").findLast(Boolean) ?? ""; // skips warnings printed before the status
+  if (r.code === 0) return { auth: "ok", detail };
+  return /not logged in/i.test(r.out) ? { auth: "missing", detail: `${detail}; run \`codex login\` on this host` } : { auth: "unknown", detail };
+}
+
+async function hostStatus(s: HostSettings): Promise<HostStatus> {
+  const tool = async (name: "git" | "tmux" | "claude" | "codex") => {
+    const path = (name === "claude" || name === "codex" ? s.agents?.[name]?.binary : undefined) ?? Bun.which(name);
+    if (!path) return null;
+    const r = await run([path, name === "tmux" ? "-V" : "--version"]);
+    return { path, version: r?.code === 0 ? firstLine(r.out) || null : null };
+  };
+  const [git, tmux, claude, codex] = await Promise.all([tool("git"), tool("tmux"), tool("claude"), tool("codex")]);
+  const keySet = "ANTHROPIC_API_KEY" in { ...process.env, ...s.env, ...s.agents?.claude?.env };
+  const [ca, xa] = await Promise.all([claudeAuth(claude?.path ?? null, keySet), codexAuth(codex?.path ?? null)]);
+  return { tools: { git, tmux, claude, codex }, agents: { claude: ca, codex: xa } };
 }
 
 async function hostInfo(): Promise<HostInfo> {
@@ -32,7 +83,7 @@ async function hostInfo(): Promise<HostInfo> {
 
 // Starts hostd on <home>/hostd.sock. Returns null when another hostd already listens there.
 export async function startServer(home: string, factory: (a: AgentKind) => AdapterFactory = (a) => adapters[a]) {
-  mkdirSync(home, { recursive: true });
+  ensureHome(home);
   const path = join(home, "hostd.sock");
   if (existsSync(path)) {
     const alive = await Bun.connect({ unix: path, socket: { data() {} } }).then(
@@ -56,6 +107,7 @@ export async function startServer(home: string, factory: (a: AgentKind) => Adapt
   };
 
   const db = openDb(home);
+  const settings = createSettings(db, home, (project, trust) => conns.forEach((s) => send(s, { method: "trust", params: { project, trust } })));
   const sessions = createSessions(db, home, factory, {
     event: (e) => conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: "event", params: e })),
     session: (x) => conns.forEach((s) => send(s, { method: "session", params: x })),
@@ -64,7 +116,7 @@ export async function startServer(home: string, factory: (a: AgentKind) => Adapt
     projectRemoved: (id) => conns.forEach((s) => send(s, { method: "projectRemoved", params: { project: id } })),
     workspace: (w) => conns.forEach((s) => send(s, { method: "workspace", params: w })),
     workspaceRemoved: (id) => conns.forEach((s) => send(s, { method: "workspaceRemoved", params: { workspace: id } })),
-  });
+  }, settings);
 
   const handlers: { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> } = {
     "host.info": hostInfo,
@@ -93,6 +145,16 @@ export async function startServer(home: string, factory: (a: AgentKind) => Adapt
     "session.release": sessions.release,
     "session.reclaim": sessions.reclaim,
     "session.remove": sessions.remove,
+    "host.status": () => hostStatus(settings.get({}).host),
+    "settings.get": settings.get,
+    "settings.setHost": settings.setHost,
+    "settings.setLocal": settings.setLocal,
+    "settings.trust": settings.trust,
+    "settings.untrust": settings.untrust,
+    "secret.set": settings.secretSet,
+    "secret.delete": settings.secretDelete,
+    "secret.list": settings.secretList,
+    "env.resolve": (p) => settings.envResolve(p.workspace),
   };
 
   function handle(s: Sock, line: string) {

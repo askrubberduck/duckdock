@@ -1,4 +1,4 @@
-import { query, type PermissionResult, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import { query, type EffortLevel, type PermissionResult, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { AdapterEvent, AdapterFactory, ApprovalDecision } from "../protocol.ts";
 
 const CAP = 4000;
@@ -37,7 +37,7 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number }): Adapte
 }
 
 export const claude: AdapterFactory = async (opts) => {
-  const exe = Bun.which("claude");
+  const exe = opts.binary ?? Bun.which("claude");
   if (!exe) throw new Error("claude executable not found on PATH");
 
   const queue: string[] = [];
@@ -64,8 +64,11 @@ export const claude: AdapterFactory = async (opts) => {
       pathToClaudeCodeExecutable: exe,
       cwd: opts.cwd,
       resume: opts.resume,
+      env: { ...process.env, ...opts.env }, // replaces the child's env, so spread ours first
+      model: opts.model,
+      effort: opts.effort as EffortLevel | undefined, // validated by the CLI
       settingSources: ["user", "project", "local"],
-      systemPrompt: { type: "preset", preset: "claude_code" },
+      systemPrompt: { type: "preset", preset: "claude_code", append: opts.instructions },
       ...(opts.permission === "bypass"
         ? { permissionMode: "bypassPermissions", allowDangerouslySkipPermissions: true }
         : {

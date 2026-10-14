@@ -15,6 +15,7 @@ import type {
   Workspace,
 } from "../protocol.ts";
 import { type Db, newId as newRowId } from "./db.ts";
+import { checkSessionOpts, copyIgnored, type Settings } from "./settings.ts";
 import { checkpoint, diffRefs, diffWorking, git, head, removeCheckpoints, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
 
 export interface Notify {
@@ -38,9 +39,26 @@ interface Live {
   startTaken: boolean;
   approvals: Set<string>; // pending approval_request ids of the current adapter
   ending?: Promise<void>;
+  secrets?: Record<string, string>; // resolved secret values the adapter was started with, by name
 }
 
-export function createSessions(db: Db, home: string, factory: (a: AgentKind) => AdapterFactory, notify: Notify) {
+// Secret values (8+ chars; shorter ones would mangle ordinary text) become ${secret:NAME} in
+// everything stored or broadcast: every string, however deeply nested, longest secret first.
+function redact<T>(v: T, secrets: Record<string, string> = {}): T {
+  const found = Object.entries(secrets).filter(([, x]) => x.length >= 8).sort((a, b) => b[1].length - a[1].length);
+  if (!found.length) return v;
+  const walk = (x: unknown): unknown =>
+    typeof x === "string"
+      ? found.reduce((s, [n, secret]) => s.replaceAll(secret, () => `\${secret:${n}}`), x)
+      : Array.isArray(x)
+        ? x.map(walk)
+        : typeof x === "object" && x !== null
+          ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, walk(y)]))
+          : x;
+  return walk(v) as T;
+}
+
+export function createSessions(db: Db, home: string, factory: (a: AgentKind) => AdapterFactory, notify: Notify, settings: Settings) {
   const lives = new Map<string, Live>();
   const live = (id: string) => {
     let l = lives.get(id);
@@ -94,7 +112,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   };
   // append and notify stay synchronous together: session.events reads the backlog and subscribes
   // in one tick, so a subscriber can neither miss nor double-see an event.
-  const append = (id: string, e: AgentEvent) => notify.event(db.appendEvent(id, e));
+  const append = (id: string, e: AgentEvent) => notify.event(db.appendEvent(id, redact(e, lives.get(id)?.secrets)));
   const setStatus = (id: string, status: SessionStatus) => {
     db.setStatus(id, status);
     notify.session(must(id));
@@ -157,17 +175,23 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const l = live(s.id);
     if (l.adapter) return l.adapter;
     const gen = (l.gen = {});
-    const p = factory(s.agent)({
-      cwd: s.workspace.dir,
-      permission: s.permission,
-      resume: s.agentSessionId ?? undefined,
-      emit: (e) => l.gen === gen && onEvent(s.id, e),
-      beforeTool: async () => {
-        if (l.gen !== gen || l.startTaken) return;
-        l.startTaken = true;
-        await safeCheckpoint(s.id, ref(s.id, l.turn, "start"));
-      },
-    }).then(
+    // async: a settings failure (missing secret, broken project file) takes the start-failed path.
+    const p = (async () => {
+      const { secrets, ...start } = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id));
+      l.secrets = secrets; // before the factory runs: its errors are redacted too
+      return factory(s.agent)({
+        cwd: s.workspace.dir,
+        permission: s.permission,
+        resume: s.agentSessionId ?? undefined,
+        ...start,
+        emit: (e) => l.gen === gen && onEvent(s.id, e),
+        beforeTool: async () => {
+          if (l.gen !== gen || l.startTaken) return;
+          l.startTaken = true;
+          await safeCheckpoint(s.id, ref(s.id, l.turn, "start"));
+        },
+      });
+    })().then(
       (a) => {
         l.instance = a;
         syncAgentId(s.id, a);
@@ -175,9 +199,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       },
       (e) => {
         l.adapter = l.gen = undefined;
-        append(s.id, { type: "error", message: `agent start failed: ${(e as Error).message}` });
+        const message = redact((e as Error).message, l.secrets);
+        append(s.id, { type: "error", message: `agent start failed: ${message}` });
         setStatus(s.id, "error");
-        throw e;
+        throw new Error(message);
       },
     );
     return (l.adapter = p);
@@ -200,8 +225,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     return id;
   }
 
-  function insert(id: string, agent: AgentKind, permission: Session["permission"], workspace: string, title: string, agentSessionId: string | null) {
-    db.insert({ id, agent, agentSessionId, status: "idle", permission, title, createdAt: Date.now() }, workspace);
+  function insert(id: string, agent: AgentKind, permission: Session["permission"], workspace: string, title: string, agentSessionId: string | null, opts?: object) {
+    db.insert({ id, agent, agentSessionId, status: "idle", permission, title, createdAt: Date.now() }, workspace, opts);
     const s = must(id);
     notify.session(s);
     return s;
@@ -240,6 +265,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const id = newRowId();
     let w: Workspace;
     let ownsBranch = false;
+    let files: { copied: number; skipped: number } | undefined;
     if (p.mode === "folder") {
       const baseSha = await head(proj.path);
       if (db.workspaces(proj.id).some((x) => x.mode === "folder")) throw new Error(`project ${proj.name} already has a folder workspace`);
@@ -247,7 +273,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     } else if (p.mode === "worktree") {
       if (!proj.git) throw new Error(`not a git repo root: ${proj.path}`);
       const name = p.name || id;
-      const branch = p.branch ?? `duckdock/${name}`;
+      const eff = settings.effective(proj.id);
+      const branch = p.branch ?? `${eff.branchPrefix}${name}`;
       // Path params are a trust boundary: no option-looking or non-branch names reach git.
       if (branch.startsWith("-") || (await tryGit(proj.path, ["check-ref-format", "--branch", branch])) !== branch) {
         throw new Error(`invalid branch name ${JSON.stringify(branch)}`);
@@ -255,6 +282,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const dir = join(home, "wt", `${basename(proj.path)}-${id}`);
       const baseSha = await head(proj.path);
       ownsBranch = await worktreeAdd(proj.path, dir, branch);
+      if (eff.files?.length) {
+        // Best effort: the worktree is usable without them.
+        const r = await copyIgnored(proj.path, dir, eff.files).catch(() => null);
+        files = r ? { copied: r.copied.length, skipped: r.skipped } : undefined;
+      }
       w = { id, projectId: proj.id, name, repoPath: proj.path, dir, mode: "worktree", branch, baseSha };
       try {
         liveProject(proj.id); // project.remove may have started (or finished) while git ran
@@ -266,7 +298,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     liveProject(proj.id);
     db.insertWorkspace(w, ownsBranch);
     notify.workspace(w);
-    return w;
+    return files ? { ...w, files } : w;
   }
 
   function removeWorkspace(id: string) {
@@ -306,8 +338,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
     async create(p: Params<"session.create">) {
       const w = liveWs(p.workspace);
+      const opts = checkSessionOpts(p);
+      settings.spawn(p.agent, w.projectId, opts); // fail now, naming a missing secret, rather than on first send
       const id = newId();
-      insert(id, p.agent, p.permission ?? "bypass", w.id, p.prompt?.slice(0, 60) || w.name, null);
+      const permission = p.permission ?? settings.defaultPermission(p.agent) ?? "bypass";
+      insert(id, p.agent, permission, w.id, p.prompt?.slice(0, 60) || w.name, null, opts);
       if (p.prompt) await api.send({ session: id, text: p.prompt });
       return must(id);
     },
@@ -326,7 +361,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       }));
       const w = liveWs(created.id);
       const id = newId();
-      const s = insert(id, p.agent, p.permission ?? "bypass", w.id, `${p.agent} ${p.agentSessionId.slice(0, 8)}`, p.agentSessionId);
+      const s = insert(id, p.agent, p.permission ?? settings.defaultPermission(p.agent) ?? "bypass", w.id, `${p.agent} ${p.agentSessionId.slice(0, 8)}`, p.agentSessionId);
       await adapterFor(s);
       return must(id);
     },

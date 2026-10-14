@@ -59,7 +59,13 @@ export function decisionReply(d: ApprovalDecision, legacy: boolean): unknown {
 }
 
 export const codex: AdapterFactory = async (opts) => {
-  const p = Bun.spawn(["codex", "app-server", "--listen", "stdio://"], { cwd: opts.cwd, stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+  const p = Bun.spawn([opts.binary ?? "codex", "app-server", "--listen", "stdio://"], {
+    cwd: opts.cwd,
+    env: { ...process.env, ...opts.env },
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "ignore",
+  });
   const write = (m: unknown) => {
     p.stdin.write(JSON.stringify(m) + "\n");
     p.stdin.flush();
@@ -125,9 +131,16 @@ export const codex: AdapterFactory = async (opts) => {
   try {
     await call("initialize", { clientInfo: { name: "duckdock", title: null, version: "0" }, capabilities: null });
     write({ method: "initialized" });
+    // Both take these; config keys are codex's config.toml names.
+    const settings = {
+      model: opts.model ?? null,
+      developerInstructions: opts.instructions ?? null,
+      config: opts.effort ? { model_reasoning_effort: opts.effort } : null,
+    };
     const r = opts.resume
-      ? await call<ThreadStartResponse>("thread/resume", { threadId: opts.resume })
+      ? await call<ThreadStartResponse>("thread/resume", { threadId: opts.resume, ...settings })
       : await call<ThreadStartResponse>("thread/start", {
+          ...settings,
           cwd: opts.cwd,
           approvalPolicy: opts.permission === "bypass" ? "never" : "untrusted",
           sandbox: opts.permission === "bypass" ? "danger-full-access" : "workspace-write",

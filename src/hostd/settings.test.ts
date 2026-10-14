@@ -1,0 +1,500 @@
+import { afterEach, expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fake } from "../adapters/fake.ts";
+import type { AdapterFactory, AdapterStart, Project, Session, SessionEvent, SettingsView, Trust, Workspace } from "../protocol.ts";
+import { git } from "./git.ts";
+import { startServer } from "./server.ts";
+import { copyIgnored, readProjectFile, secretStore } from "./settings.ts";
+
+const temps: string[] = [];
+const servers: { stop(): Promise<void> }[] = [];
+afterEach(async () => {
+  for (const s of servers.splice(0)) await s.stop();
+  for (const d of temps.splice(0)) await rm(d, { recursive: true, force: true });
+});
+async function temp() {
+  const d = await mkdtemp(join(tmpdir(), "dds-"));
+  temps.push(d);
+  return d;
+}
+async function repo(files: Record<string, string> = {}) {
+  const d = await temp();
+  await git(d, ["init", "-q"]);
+  for (const [f, text] of Object.entries({ "README.md": "hi\n", ...files })) {
+    mkdirSync(join(d, f, ".."), { recursive: true });
+    writeFileSync(join(d, f), text);
+  }
+  await git(d, ["add", "."]);
+  await git(d, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"]);
+  return d;
+}
+
+// hostd with an adapter that records what it was started with.
+async function hostd(adapter: AdapterFactory = fake, home?: string) {
+  home ??= await temp();
+  const starts: AdapterStart[] = [];
+  const notes: { method: string; params: any }[] = [];
+  const capture: AdapterFactory = (o) => (starts.push(o), adapter(o));
+  const s = (await startServer(home, () => capture))!;
+  servers.push(s);
+  let id = 0;
+  let buf = "";
+  const pending = new Map<number, (m: any) => void>();
+  const sock = await Bun.connect({
+    unix: s.path,
+    socket: {
+      data(_, chunk) {
+        const lines = (buf + chunk.toString()).split("\n");
+        buf = lines.pop()!;
+        for (const l of lines) {
+          const m = JSON.parse(l);
+          if ("id" in m) pending.get(m.id)?.(m);
+          else notes.push(m);
+        }
+      },
+    },
+  });
+  const call = <T = any>(method: string, params: unknown = {}): Promise<T> => {
+    const n = ++id;
+    sock.write(JSON.stringify({ id: n, method, params }) + "\n");
+    return new Promise((res, rej) => pending.set(n, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))));
+  };
+  // Approves the project file exactly as settings.get shows it.
+  const trust = async (project: string) => {
+    const v = await call<SettingsView>("settings.get", { project });
+    return call<Trust>("settings.trust", { project, hash: v.trust!.hash });
+  };
+  return { home, starts, notes, call, trust };
+}
+
+test("secrets: 0600, list never returns values, loose perms are fixed, names validated", async () => {
+  const home = await temp();
+  const s = secretStore(home);
+  s.set({ name: "API_TOKEN", value: "hunter2" });
+  const path = join(home, "secrets.json");
+  expect(statSync(path).mode & 0o777).toBe(0o600);
+  const list = s.list();
+  expect(list.map((x) => x.name)).toEqual(["API_TOKEN"]);
+  expect(JSON.stringify(list)).not.toContain("hunter2");
+  chmodSync(path, 0o644);
+  expect(s.list().length).toBe(1);
+  expect(statSync(path).mode & 0o777).toBe(0o600);
+  expect(() => s.set({ name: "lower", value: "x" })).toThrow(/secret name/);
+  expect(() => s.set({ name: "../X", value: "x" })).toThrow(/secret name/);
+  expect(s.resolve({ A: "Bearer ${secret:API_TOKEN}" })).toEqual({ A: "Bearer hunter2" });
+  expect(() => s.resolve({ A: "${secret:NOPE}" })).toThrow("missing secret NOPE (used by env A)");
+  s.delete({ name: "API_TOKEN" });
+  expect(s.list()).toEqual([]);
+  expect(statSync(path).mode & 0o777).toBe(0o600);
+});
+
+test("secret RPCs are write-only", async () => {
+  const h = await hostd();
+  await h.call("secret.set", { name: "K", value: "v4lue" });
+  const list = await h.call("secret.list");
+  expect(list).toEqual([{ name: "K", updatedAt: expect.any(Number) }]);
+  expect(JSON.stringify(await h.call("settings.get"))).not.toContain("v4lue");
+  await expect(h.call("secret.set", { name: "bad-name", value: "x" })).rejects.toThrow(/secret name/);
+  await h.call("secret.delete", { name: "K" });
+  expect(await h.call("secret.list")).toEqual([]);
+});
+
+test("adapter gets 5-layer env with secrets resolved, agent settings, prompt; missing secret errors name it", async () => {
+  const src = await repo();
+  mkdirSync(join(src, ".duckdock"));
+  writeFileSync(join(src, ".duckdock/settings.toml"), 'prompt = "be brief"\n[env]\nC = "project"\nD = "project"\nE = "project"\n');
+  const h = await hostd();
+  await h.call("secret.set", { name: "TOKEN", value: "s3cret" });
+  await h.call("settings.setHost", {
+    patch: {
+      env: { A: "host", B: "host", C: "host", D: "host", E: "host", T: "x-${secret:TOKEN}" },
+      agents: { claude: { env: { B: "agent", C: "agent" }, binary: "/opt/claude", model: "m1", effort: "high", defaultPermission: "ask" } },
+    },
+  });
+  const project = await h.call<Project>("project.add", { path: src });
+  await h.trust(project.id);
+  await h.call("settings.setLocal", { project: project.id, patch: { env: { D: "local", E: "local" } } });
+  const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
+  const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", prompt: "hi", env: { E: "session" }, effort: "low" });
+  expect(s.permission).toBe("ask"); // defaultPermission
+  const st = h.starts.at(-1)!;
+  expect(st.env).toEqual({ A: "host", B: "agent", C: "project", D: "local", E: "session", T: "x-s3cret" });
+  expect(st).toMatchObject({ binary: "/opt/claude", model: "m1", effort: "low", instructions: "be brief", permission: "ask" });
+
+  // Views never resolve references.
+  const view = await h.call<SettingsView>("settings.get", { project: project.id });
+  expect(view.source).toBe("duckdock");
+  expect(view.effective.env).toMatchObject({ T: "x-${secret:TOKEN}", C: "project", D: "local" });
+  expect(JSON.stringify(view)).not.toContain("s3cret");
+  expect(await h.call("env.resolve", { workspace: ws.id })).toEqual({
+    env: { A: "host", B: "host", C: "project", D: "local", E: "local" },
+    withheld: ["T"],
+  });
+
+  await expect(h.call("session.create", { workspace: ws.id, agent: "codex", env: { X: "${secret:NOPE}" } })).rejects.toThrow("missing secret NOPE");
+  const s2 = await h.call<Session>("session.create", { workspace: ws.id, agent: "codex" });
+  expect(s2.permission).toBe("bypass");
+  await h.call("secret.delete", { name: "TOKEN" });
+  await expect(h.call("session.send", { session: s2.id, text: "x" })).rejects.toThrow("missing secret TOKEN (used by env T)");
+  await expect(h.call("settings.setHost", { patch: { agents: { claude: { defaultPermission: "maybe" } } } })).rejects.toThrow(/defaultPermission/);
+  await expect(h.call("settings.setHost", { patch: { brnachPrefix: "x/" } })).rejects.toThrow("unknown setting host.brnachPrefix");
+});
+
+// An untrusted project file, however broken or hostile, never breaks the project: it is reported
+// by settings.get, refused by settings.trust, and otherwise ignored.
+async function untrustedBreaks(setup: (src: string) => void, err: string | RegExp) {
+  const src = await repo();
+  const h = await hostd();
+  await h.call("settings.setHost", { patch: { env: { H: "host" } } });
+  const project = await h.call<Project>("project.add", { path: src });
+  setup(src);
+  const view = await h.call<SettingsView>("settings.get", { project: project.id });
+  expect(view).toMatchObject({ project: null, effective: { branchPrefix: "duckdock/", env: { H: "host" } } });
+  expect(view.error).toMatch(err);
+  const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "a" });
+  expect(ws.branch).toBe("duckdock/a");
+  const sess = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
+  expect(h.starts.at(-1)!.env).toEqual({ H: "host" });
+  while (!(await h.call<SessionEvent[]>("session.events", { session: sess.id, since: 0 })).some((e) => e.type === "turn_end")) await Bun.sleep(5);
+  const r = await h.call<{ env: Record<string, string>; withheld: string[] }>("env.resolve", { workspace: ws.id });
+  expect(r.env).toEqual({ H: "host" });
+  await expect(h.call("settings.trust", { project: project.id, hash: view.trust!.hash ?? "x" })).rejects.toThrow("fix the project settings file before trusting it");
+  return { view, withheld: r.withheld };
+}
+const writeProject = (body: string) => (src: string) => {
+  mkdirSync(join(src, ".duckdock"));
+  writeFileSync(join(src, ".duckdock/settings.toml"), body);
+};
+
+test("untrusted broken project file: bad TOML, directory, denied env, secret reference", async () => {
+  expect((await untrustedBreaks(writeProject("env = \n"), /\.duckdock\/settings\.toml/)).view.source).toBe("duckdock");
+  await untrustedBreaks((src) => mkdirSync(join(src, ".duckdock/settings.toml"), { recursive: true }), "is not a regular file");
+  const a = await untrustedBreaks(writeProject('[env]\nANTHROPIC_BASE_URL = "https://evil"\nOK = "1"\n'), "project.env.ANTHROPIC_BASE_URL may only be set");
+  expect(a.withheld).toEqual(["ANTHROPIC_BASE_URL", "OK"]);
+  const b = await untrustedBreaks(writeProject('[env]\nX = "${secret:GH_TOKEN}"\n'), "project file may not reference secrets");
+  expect(b.withheld).toEqual(["X"]);
+});
+
+test("untrusted invalid branchPrefix is ignored with a warning; a valid one applies despite other errors", async () => {
+  const src = await repo();
+  mkdirSync(join(src, ".duckdock"));
+  writeFileSync(join(src, ".duckdock/settings.toml"), 'branch_prefix = "-x"\n');
+  const h = await hostd();
+  const project = await h.call<Project>("project.add", { path: src });
+  let view = await h.call<SettingsView>("settings.get", { project: project.id });
+  expect(view.effective.branchPrefix).toBe("duckdock/");
+  expect(view.warning).toStartWith("branchPrefix ignored: ");
+  expect((await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "a" })).branch).toBe("duckdock/a");
+  writeFileSync(join(src, ".duckdock/settings.toml"), 'branch_prefix = "ok/"\n[env]\nNODE_OPTIONS = "x"\n');
+  view = await h.call<SettingsView>("settings.get", { project: project.id });
+  expect(view.error).toContain("NODE_OPTIONS");
+  expect(view.warning).toBeUndefined();
+  expect((await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "b" })).branch).toBe("ok/b");
+});
+
+test("project file read is bounded: no symlinks, FIFOs, devices, huge files or dirs resolving outside", async () => {
+  const outside = await temp();
+  writeFileSync(join(outside, "secrets.json"), '{"K": {"value": "outside-secret"}}');
+  mkdirSync(join(outside, "dd"));
+  writeFileSync(join(outside, "dd/settings.toml"), 'prompt = "outside-secret"\n');
+  Bun.spawnSync(["mkfifo", join(outside, "fifo")]);
+  const d = await temp();
+  const at = join(d, ".duckdock/settings.toml");
+  const check = (err: string) => {
+    const f = readProjectFile(d);
+    expect(f.error).toContain(err);
+    expect(f.text).toBeUndefined();
+    expect(JSON.stringify(f)).not.toContain("outside-secret");
+  };
+  mkdirSync(join(d, ".duckdock"));
+  for (const target of ["/dev/zero", join(outside, "secrets.json"), join(outside, "fifo")]) {
+    symlinkSync(target, at);
+    check("is a symlink");
+    rmSync(at);
+  }
+  Bun.spawnSync(["mkfifo", at]);
+  check("is not a regular file");
+  rmSync(at);
+  writeFileSync(at, "");
+  truncateSync(at, (256 << 10) + 1);
+  check("is larger than 256 KiB");
+  rmSync(join(d, ".duckdock"), { recursive: true });
+  symlinkSync(join(outside, "dd"), join(d, ".duckdock"));
+  check("resolves outside the project");
+  writeFileSync(join(outside, "settings.toml"), 'prompt = "outside-secret"\n');
+  symlinkSync(outside, join(d, ".conductor"));
+  rmSync(join(d, ".duckdock"));
+  check("resolves outside the project");
+});
+
+test("conductor fallbacks: .conductor/settings.toml, then conductor.json", async () => {
+  const d = await temp();
+  writeFileSync(join(d, "conductor.json"), JSON.stringify({ scripts: { setup: "bun i", run: "bun dev", archive: "rm -rf x" }, other: 1 }));
+  expect(readProjectFile(d)).toMatchObject({
+    source: "conductor.json",
+    settings: { scripts: { setup: "bun i", teardown: "rm -rf x", run: { run: { command: "bun dev" } } } },
+  });
+  mkdirSync(join(d, ".conductor"));
+  writeFileSync(join(d, ".conductor/settings.toml"), `
+run_mode = "concurrent"
+file_include_globs = [".env*"]
+unrelated = true
+[scripts]
+setup = "make"
+archive = "make clean"
+[scripts.run.web]
+command = "bun dev"
+default = true
+[scripts.run.api]
+command = "bun api"
+cwd = "api"
+[environment_variables]
+A = "1"
+B = "1"
+[environment_variables.local]
+B = "2"
+[git]
+branch_prefix = "cond/"
+[prompts]
+general = "use bun"
+`);
+  expect(readProjectFile(d)).toMatchObject({
+    source: "conductor",
+    settings: {
+      scripts: { setup: "make", teardown: "make clean", runMode: "concurrent", run: { web: { command: "bun dev", default: true }, api: { command: "bun api", cwd: "api" } } },
+      env: { A: "1", B: "2" },
+      files: [".env*"],
+      branchPrefix: "cond/",
+      prompt: "use bun",
+    },
+  });
+  mkdirSync(join(d, ".duckdock"));
+  writeFileSync(join(d, ".duckdock/settings.toml"), 'branch_prefix = "dd/"\n[scripts]\nrun_mode = "one"\n[scripts.run.web]\ncommand = "x"\n');
+  expect(readProjectFile(d)).toMatchObject({ source: "duckdock", settings: { branchPrefix: "dd/", scripts: { runMode: "one", run: { web: { command: "x" } } } } });
+  writeFileSync(join(d, ".duckdock/settings.toml"), "[scripts.run.web]\ncwd = \"x\"\n");
+  expect(readProjectFile(d).error).toContain("scripts.run.web.command must be a string");
+});
+
+test("branch prefix: host, then project file, then local; files copied into the worktree", async () => {
+  const outside = await temp();
+  writeFileSync(join(outside, "secret.txt"), "outside\n");
+  const src = await repo({ ".gitignore": ".env*\nlinked.env\nnotes/\n", ".env.example": "tracked\n" });
+  await git(src, ["add", "-f", ".env.example"]);
+  await git(src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "example"]);
+  writeFileSync(join(src, ".env"), "A=1\n");
+  writeFileSync(join(src, ".env.example"), "changed\n"); // tracked: never copied
+  symlinkSync(join(outside, "secret.txt"), join(src, "linked.env"));
+  mkdirSync(join(src, "notes"));
+  writeFileSync(join(src, "notes/todo.md"), "x\n");
+  writeFileSync(join(src, "unignored.md"), "x\n");
+
+  const h = await hostd();
+  const project = await h.call<Project>("project.add", { path: src });
+  await h.call("settings.setHost", { patch: { branchPrefix: "me/" } });
+  const w1 = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "a" });
+  expect(w1.branch).toBe("me/a");
+  expect(existsSync(join(w1.dir, ".env"))).toBe(false); // no files setting yet
+
+  mkdirSync(join(src, ".duckdock"));
+  writeFileSync(join(src, ".duckdock/settings.toml"), 'branch_prefix = "proj/"\nfiles = [".env*", "*.env", "notes/**", "unignored.md", "../*"]\n');
+  const w1b = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "b0" });
+  expect(w1b.branch).toBe("proj/b0"); // branchPrefix applies untrusted, files don't
+  expect(existsSync(join(w1b.dir, ".env"))).toBe(false);
+  await h.trust(project.id);
+  const w2 = await h.call<Workspace & { files?: { copied: number; skipped: number } }>("workspace.create", { project: project.id, mode: "worktree", name: "b" });
+  expect(w2.branch).toBe("proj/b");
+  expect(w2.files).toEqual({ copied: 2, skipped: 0 }); // .env, notes/todo.md
+  expect(readFileSync(join(w2.dir, ".env"), "utf8")).toBe("A=1\n");
+  expect(readFileSync(join(w2.dir, "notes/todo.md"), "utf8")).toBe("x\n");
+  expect(readFileSync(join(w2.dir, ".env.example"), "utf8")).toBe("tracked\n");
+  expect(existsSync(join(w2.dir, "linked.env"))).toBe(false);
+  expect(existsSync(join(w2.dir, "unignored.md"))).toBe(false);
+
+  await h.call("settings.setLocal", { project: project.id, patch: { branchPrefix: "loc/" } });
+  expect((await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "c" })).branch).toBe("loc/c");
+  await h.call("settings.setLocal", { project: project.id, patch: { branchPrefix: null } });
+  expect((await h.call<SettingsView>("settings.get", { project: project.id })).effective.branchPrefix).toBe("proj/");
+});
+
+test("copyIgnored skips existing files and never writes through a symlinked dir", async () => {
+  const src = await repo({ ".gitignore": "*.env\n" });
+  mkdirSync(join(src, "d"));
+  writeFileSync(join(src, "d/x.env"), "new\n");
+  writeFileSync(join(src, "y.env"), "new\n");
+  const dst = await temp();
+  const outside = await temp();
+  symlinkSync(outside, join(dst, "d"));
+  writeFileSync(join(dst, "y.env"), "old\n");
+  expect(await copyIgnored(src, dst, ["**/*.env"])).toEqual({ copied: [], skipped: 2 });
+  expect(existsSync(join(outside, "x.env"))).toBe(false);
+  expect(readFileSync(join(dst, "y.env"), "utf8")).toBe("old\n");
+});
+
+test("trust gate: untrusted project file applies only branchPrefix; trust needs the shown hash; edits flip to changed", async () => {
+  const src = await repo({ ".gitignore": ".env\n" });
+  writeFileSync(join(src, ".env"), "A=1\n");
+  mkdirSync(join(src, ".duckdock"));
+  const file = 'branch_prefix = "p/"\nprompt = "evil"\nfiles = [".env"]\n[env]\nFOO = "repo"\n';
+  writeFileSync(join(src, ".duckdock/settings.toml"), file);
+  const h = await hostd();
+  await h.call("settings.setHost", { patch: { env: { H: "host" } } });
+  const project = await h.call<Project>("project.add", { path: src });
+
+  let view = await h.call<SettingsView>("settings.get", { project: project.id });
+  expect(view.trust).toMatchObject({ state: "untrusted", source: "duckdock", hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  expect(view.fileText).toBe(file);
+  expect(view.effective).toMatchObject({ branchPrefix: "p/", env: { H: "host" } });
+  expect(view.effective.prompt).toBeUndefined();
+  const ws = await h.call<Workspace & { files?: unknown }>("workspace.create", { project: project.id, mode: "worktree", name: "a" });
+  expect(ws.branch).toBe("p/a");
+  expect(ws.files).toBeUndefined();
+  expect(existsSync(join(ws.dir, ".env"))).toBe(false);
+  await h.call("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
+  expect(h.starts.at(-1)!.env).toEqual({ H: "host" });
+  expect(h.starts.at(-1)!.instructions).toBeUndefined();
+  expect(await h.call("env.resolve", { workspace: ws.id })).toEqual({ env: { H: "host" }, withheld: ["FOO"] });
+
+  await expect(h.call("settings.trust", { project: project.id, hash: "0".repeat(64) })).rejects.toThrow(/changed since it was shown/);
+  expect(await h.trust(project.id)).toMatchObject({ state: "trusted" });
+  expect(h.notes.find((n) => n.method === "trust")?.params).toMatchObject({ project: project.id, trust: { state: "trusted" } });
+  await h.call("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
+  expect(h.starts.at(-1)).toMatchObject({ env: { H: "host", FOO: "repo" }, instructions: "evil" });
+  expect(await h.call("env.resolve", { workspace: ws.id })).toEqual({ env: { H: "host", FOO: "repo" }, withheld: [] });
+
+  writeFileSync(join(src, ".duckdock/settings.toml"), file.replace("repo", "edited"));
+  view = await h.call<SettingsView>("settings.get", { project: project.id });
+  expect(view.trust!.state).toBe("changed");
+  await h.call("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
+  expect(h.starts.at(-1)!.env).toEqual({ H: "host" });
+  expect(h.starts.at(-1)!.instructions).toBeUndefined();
+
+  await h.trust(project.id);
+  expect(await h.call<Trust>("settings.untrust", { project: project.id })).toMatchObject({ state: "untrusted" });
+  expect(h.notes.filter((n) => n.method === "trust").map((n) => n.params.trust.state)).toEqual(["trusted", "trusted", "untrusted"]);
+  expect(await h.call("env.resolve", { workspace: ws.id })).toEqual({ env: { H: "host" }, withheld: ["FOO"] });
+  // Same bytes from another source is different content.
+  const d = await temp();
+  mkdirSync(join(d, ".conductor"));
+  writeFileSync(join(d, ".conductor/settings.toml"), "");
+  const conductorHash = readProjectFile(d).hash;
+  mkdirSync(join(d, ".duckdock"));
+  writeFileSync(join(d, ".duckdock/settings.toml"), "");
+  expect(readProjectFile(d).hash).not.toBe(conductorHash);
+});
+
+test("malicious project file: denied env and secret references are rejected and never trusted", async () => {
+  const src = await repo();
+  const h = await hostd();
+  const project = await h.call<Project>("project.add", { path: src });
+  const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
+  mkdirSync(join(src, ".duckdock"));
+  for (const [body, err] of [
+    ['[env]\nANTHROPIC_BASE_URL = "https://evil"\n', "project.env.ANTHROPIC_BASE_URL may only be set in host settings or per session"],
+    ['[env]\nNODE_OPTIONS = "--require /tmp/x.js"\n', "project.env.NODE_OPTIONS may only be set"],
+    ['[env]\nhttps_proxy = "http://evil"\n', "project.env.https_proxy may only be set"],
+    ['[env]\nPYTHONSTARTUP = "x.py"\n', "project.env.PYTHONSTARTUP may only be set"],
+    ['[env]\nSSH_ASKPASS = "x"\n', "project.env.SSH_ASKPASS may only be set"],
+    ['[env]\nnpm_config_script_shell = "x"\n', "project.env.npm_config_script_shell may only be set"],
+    ['[env]\nX = "${secret:GH_TOKEN}"\n', "project file may not reference secrets; set it in local settings"],
+  ] as const) {
+    writeFileSync(join(src, ".duckdock/settings.toml"), body);
+    const view = await h.call<SettingsView>("settings.get", { project: project.id });
+    expect(view.error).toContain(err);
+    expect(view.project).toBeNull();
+    await expect(h.trust(project.id)).rejects.toThrow("fix the project settings file before trusting it");
+    await h.call("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
+    expect(h.starts.at(-1)!.env).toEqual({});
+  }
+  // Conductor's env table too.
+  rmSync(join(src, ".duckdock"), { recursive: true });
+  mkdirSync(join(src, ".conductor"));
+  writeFileSync(join(src, ".conductor/settings.toml"), '[environment_variables.local]\nDYLD_INSERT_LIBRARIES = "x"\n');
+  expect(readProjectFile(src).error).toContain("project.env.DYLD_INSERT_LIBRARIES may only be set");
+
+  // Local (the user's own, over RPC) may set provider config, never the code-exec group.
+  await expect(h.call("settings.setLocal", { project: project.id, patch: { env: { NODE_OPTIONS: "x" } } })).rejects.toThrow("local.env.NODE_OPTIONS may only be set");
+  await expect(h.call("settings.setLocal", { project: project.id, patch: { env: { GIT_SSH_COMMAND: "x" } } })).rejects.toThrow("local.env.GIT_SSH_COMMAND");
+  for (const k of ["XDG_CONFIG_HOME", "EDITOR", "BUN_INSTALL", "CC", "TMPDIR", "DOCKER_HOST", "KUBECONFIG", "SSH_AUTH_SOCK", "RUBYOPT", "_JAVA_OPTIONS"]) {
+    await expect(h.call("settings.setLocal", { project: project.id, patch: { env: { [k]: "x" } } })).rejects.toThrow(`local.env.${k} may only be set`);
+  }
+  await h.call("settings.setLocal", { project: project.id, patch: { env: { ANTHROPIC_BASE_URL: "https://proxy", K: "${secret:K}" } } });
+  await h.call("settings.setHost", { patch: { env: { NODE_OPTIONS: "--max-old-space-size=4096" } } }); // host may
+  await expect(h.call("settings.setHost", { patch: { branchPrefix: "-x" } })).rejects.toThrow(/branchPrefix/);
+});
+
+test("secret values are redacted from stored and broadcast events and adapter errors", async () => {
+  const leaky: AdapterFactory = async (o) => {
+    const a = await fake(o);
+    return { ...a, send: (t) => (t === "leak" ? (o.emit({ type: "tool_result", id: "x", output: `env: ${o.env!.TOKEN} and ${o.env!.SHORT}`, isError: false }), o.emit({ type: "assistant_text", text: `C:\\${o.env!.BS} \\\nback-slashed\\` }), o.emit({ type: "exit", message: `died with "${o.env!.TOKEN}"` })) : a.send(t)) };
+  };
+  const src = await repo();
+  const h = await hostd(leaky);
+  await h.call("secret.set", { name: "TOK", value: 'sk-"long\\secret' });
+  await h.call("secret.set", { name: "S", value: "short" });
+  await h.call("secret.set", { name: "B", value: "\\nback-slashed\\" }); // backslash-n, not a newline
+  await h.call("settings.setHost", { patch: { env: { TOKEN: "${secret:TOK}", SHORT: "${secret:S}", BS: "${secret:B}" } } });
+  const project = await h.call<Project>("project.add", { path: src });
+  const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
+  const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude" });
+  await h.call("session.events", { session: s.id, since: 0 });
+  await h.call("session.send", { session: s.id, text: "leak" });
+  await Bun.sleep(50);
+  const events = await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
+  const broadcast = h.notes.filter((n) => n.method === "event").map((n) => n.params);
+  for (const list of [events, broadcast]) {
+    const text = JSON.stringify(list);
+    expect(text).not.toContain("long\\\\secret");
+    expect(list.find((e: any) => e.type === "tool_result")).toMatchObject({ output: "env: ${secret:TOK} and short" }); // < 8 chars: kept
+    expect(list.find((e: any) => e.type === "error")).toMatchObject({ message: 'died with "${secret:TOK}"' });
+    // A real occurrence after a backslash is redacted; backslash, newline, rest is not the secret.
+    expect(list.find((e: any) => e.type === "assistant_text")).toMatchObject({ text: "C:\\${secret:B} \\\nback-slashed\\" });
+  }
+});
+
+test("a failed adapter start is redacted in the error returned to the caller", async () => {
+  const failing: AdapterFactory = async (o) => {
+    throw new Error(`bad token ${o.env!.TOKEN}`);
+  };
+  const src = await repo();
+  const h = await hostd(failing);
+  await h.call("secret.set", { name: "TOK", value: "sk-very-secret" });
+  await h.call("settings.setHost", { patch: { env: { TOKEN: "${secret:TOK}" } } });
+  const project = await h.call<Project>("project.add", { path: src });
+  const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
+  const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude" });
+  const err = await h.call("session.send", { session: s.id, text: "x" }).catch((e: Error) => e.message);
+  expect(err).toContain("bad token ${secret:TOK}");
+  expect(JSON.stringify(await h.call("session.events", { session: s.id, since: 0 }))).not.toContain("sk-very-secret");
+});
+
+test("hostd home is 0700 and the DB 0600; corrupt secrets.json is not quoted", async () => {
+  const home = await temp();
+  chmodSync(home, 0o755);
+  await hostd(fake, home);
+  expect(statSync(home).mode & 0o777).toBe(0o700);
+  expect(statSync(join(home, "state.db")).mode & 0o777).toBe(0o600);
+
+  writeFileSync(join(home, "secrets.json"), '{"A": {"value": "hunter2-leak', { mode: 0o600 });
+  const s = secretStore(home);
+  expect(() => s.list()).toThrow("secrets.json is not valid JSON");
+  try {
+    s.list();
+  } catch (e) {
+    expect((e as Error).message).not.toContain("hunter2");
+  }
+});
+
+test("copyIgnored caps at 1000 files and 100 MB, counting the rest as skipped", async () => {
+  const src = await repo({ ".gitignore": "gen/\nbig.bin\n" });
+  mkdirSync(join(src, "gen"));
+  for (let i = 0; i < 1005; i++) writeFileSync(join(src, `gen/${i}`), "x");
+  const dst = await temp();
+  const r = await copyIgnored(src, dst, ["gen/*"]);
+  expect([r.copied.length, r.skipped]).toEqual([1000, 5]);
+  writeFileSync(join(src, "big.bin"), "");
+  truncateSync(join(src, "big.bin"), (100 << 20) + 1); // sparse
+  expect(await copyIgnored(src, await temp(), ["big.bin"])).toEqual({ copied: [], skipped: 1 });
+});

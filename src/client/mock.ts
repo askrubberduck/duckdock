@@ -1,5 +1,6 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
-import type { AgentEvent, Method, Params, Project, Result, Session, SessionEvent, SessionStatus, Workspace } from "../protocol.ts";
+import type { AgentEvent, HostSettings, Method, Params, Project, ProjectSettings, Result, Session, SessionEvent, SessionStatus, Workspace } from "../protocol.ts";
+import { effective, merge } from "../hostd/settings.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
 type Step = [delayMs: number, e: AgentEvent];
@@ -171,6 +172,12 @@ export function createMockClient(): Client {
     setTimeout(() => { s1.connected = true; emit({ type: "hosts" }); }, 8000);
   }, 60000);
 
+  // Settings per host; no validation or project files here.
+  const hostSettings = new Map<string, HostSettings>();
+  const localSettings = new Map<string, ProjectSettings>(); // "host/project"
+  const secrets = new Map<string, Map<string, number>>(); // host -> name -> updatedAt; values are dropped
+  const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!;
+
   const handlers: { [M in Method]: (host: string, p: Params<M>) => Result<M> } = {
     "host.info": () => ({ version: "mock", platform: process.platform, tools: { git: "2", tmux: "3", claude: "2", codex: "0.1" } }),
     "project.add": (host, p) => {
@@ -307,6 +314,41 @@ export function createMockClient(): Client {
       log.delete(p.session);
       emit({ type: "hosts" });
       return {};
+    },
+    "host.status": () => ({
+      tools: {
+        git: { path: "/usr/bin/git", version: "git version 2" },
+        tmux: { path: "/usr/bin/tmux", version: "tmux 3" },
+        claude: { path: "/usr/local/bin/claude", version: "2" },
+        codex: null,
+      },
+      agents: { claude: { auth: "ok", detail: "claude.ai (max)" }, codex: { auth: "unknown", detail: "codex not found" } },
+    }),
+    "settings.get": (host, p) => {
+      const h = hostSettings.get(host) ?? {};
+      if (!p.project) return { host: h, effective: effective(h), source: null };
+      const local = localSettings.get(`${host}/${p.project}`) ?? {};
+      return { host: h, project: null, local, effective: effective(h, null, local), source: null };
+    },
+    "settings.setHost": (host, p) => {
+      const v = merge(hostSettings.get(host) ?? {}, p.patch);
+      hostSettings.set(host, v);
+      return v;
+    },
+    "settings.setLocal": (host, p) => {
+      const v = merge(localSettings.get(`${host}/${p.project}`) ?? {}, p.patch);
+      localSettings.set(`${host}/${p.project}`, v);
+      return v;
+    },
+    "settings.trust": () => ({ state: "none", hash: null, source: null }),
+    "settings.untrust": () => ({ state: "none", hash: null, source: null }),
+    "secret.set": (host, p) => (secretsOf(host).set(p.name, Date.now()), {}),
+    "secret.delete": (host, p) => (secretsOf(host).delete(p.name), {}),
+    "secret.list": (host) => [...secretsOf(host)].map(([name, updatedAt]) => ({ name, updatedAt })),
+    "env.resolve": (host, p) => {
+      const env = { ...hostSettings.get(host)?.env, ...localSettings.get(`${host}/${ws(host, p.workspace).projectId}`)?.env };
+      const withheld = Object.keys(env).filter((k) => env[k]!.includes("${secret:"));
+      return { env: Object.fromEntries(Object.entries(env).filter(([k]) => !withheld.includes(k))), withheld };
     },
   };
 

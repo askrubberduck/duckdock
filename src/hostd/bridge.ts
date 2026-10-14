@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
-import { mkdirSync, openSync } from "node:fs";
+import { openSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { join } from "node:path";
-import { duckdockHome } from "./db.ts";
+import { duckdockHome, ensureHome } from "./db.ts";
 
 // Compiled binary: execPath is duckdock itself. From source: bun + src/main.ts (not Bun.main:
 // a script importing this would respawn itself and fork-bomb).
@@ -21,8 +21,8 @@ export async function connectHostd(): Promise<Socket> {
   const path = join(home, "hostd.sock");
   let s = await tryConnect(path);
   if (s) return s;
-  mkdirSync(home, { recursive: true });
-  const log = openSync(join(home, "hostd.log"), "a");
+  ensureHome(home);
+  const log = openSync(join(home, "hostd.log"), "a", 0o600);
   const [cmd, ...args] = self();
   spawn(cmd!, [...args, "hostd"], { detached: true, stdio: ["ignore", log, log] }).unref();
   for (let i = 0; i < 50; i++) {
