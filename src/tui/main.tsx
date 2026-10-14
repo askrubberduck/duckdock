@@ -1,11 +1,11 @@
-import { createCliRenderer, type InputRenderable, type KeyEvent } from "@opentui/core";
+import { createCliRenderer, pathToFiletype, SyntaxStyle, type InputRenderable, type KeyEvent } from "@opentui/core";
 import { createRoot, useKeyboard, useRenderer } from "@opentui/react";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Client } from "../client/types.ts";
-import type { ApprovalDecision } from "../protocol.ts";
-import { changed, connect, fuzzy, getVersion, newChat, notify, pendingApproval, rows, select, selectedRow, state, subscribe } from "../client/store.ts";
+import type { ApprovalDecision, ScriptState, SettingsView, TrustMode } from "../protocol.ts";
+import { ANSI, changed, connect, fuzzy, getVersion, newChat, notify, pendingApproval, rows, select, selectedRow, state, subscribe, tail } from "../client/store.ts";
 import { langOf, setLang, t, tn } from "../i18n/index.ts";
-import { C, EventLine, Form, navKeys, SessionList, wsKey, type Field } from "./views.tsx";
+import { C, EventLine, Form, navKeys, Scripts, SessionList, Trust, wsKey, type Field } from "./views.tsx";
 
 const NEW = () => t("tui.new");
 
@@ -14,7 +14,10 @@ type Mode =
   | { k: "fuzzy"; idx: number }
   | { k: "form"; kind: "new" | "import"; values: Record<string, string>; focus: number }
   | { k: "diff"; files: string[]; idx: number; turn: number | undefined }
-  | { k: "confirm"; text: string; act: () => Promise<unknown> };
+  | { k: "confirm"; text: string; act: () => Promise<unknown> }
+  // idx 0 is setup, then list[idx - 1].
+  | { k: "scripts"; host: string; ws: string; list: ScriptState[] | null; err: string; idx: number }
+  | { k: "trust"; host: string; project: string; v: SettingsView | null; ask?: { text: string; act: () => Promise<unknown> } };
 
 function App({ client }: { client: Client }) {
   useSyncExternalStore(subscribe, getVersion);
@@ -28,11 +31,56 @@ function App({ client }: { client: Client }) {
   const cur = picked ? undefined : selectedRow();
   const curWs = picked ?? (cur && { host: cur.host.name, w: cur.session.workspace });
   const pending = cur && pendingApproval(cur.key);
+  const [logs, setLogs] = useState<Record<string, string>>({});
+  // Diff highlighting: OpenTUI's bundled tree-sitter grammars (js/ts/tsx/markdown/zig); other files get +/- colors only.
+  const syntax = useMemo(() => SyntaxStyle.fromStyles({
+    default: { fg: C.text }, keyword: { fg: "#cba6f7" }, string: { fg: C.ok }, comment: { fg: C.dim, italic: true }, number: { fg: "#fab387" },
+    boolean: { fg: "#fab387" }, constant: { fg: "#fab387" }, function: { fg: C.accent }, type: { fg: C.warn }, operator: { fg: "#89dceb" },
+  }, r.nativeScene), [r]);
 
   const run = (p: Promise<unknown>) => p.catch((e) => notify(`✕ ${e?.message ?? e}`));
   const call: Client["call"] = (host, m, p) => client.call(host, m, p);
   const matches = () => rows().filter((x) => fuzzy(text.toLowerCase(), `${x.host.name} ${x.session.id} ${x.session.title}`));
   const toChat = () => { setMode({ k: "chat" }); setText(""); };
+  const findWs = (host: string, id: string) => state.hosts.find((h) => h.name === host)?.workspaces.find((w) => w.id === id);
+  const findProject = (host: string, id: string) => state.hosts.find((h) => h.name === host)?.projects.find((p) => p.id === id);
+
+  // An untrusted project file etc. lists nothing; the error is shown in place of the run scripts.
+  const loadScripts = (host: string, ws: string) => call(host, "script.list", { workspace: ws }).then(
+    (r) => setMode((m) => (m.k === "scripts" && m.ws === ws ? { ...m, list: r.run, err: "" } : m)),
+    (e) => setMode((m) => (m.k === "scripts" && m.ws === ws ? { ...m, list: [], err: String(e?.message ?? e) } : m)));
+  const loadTrust = (host: string, project: string) => call(host, "settings.get", { project })
+    .then((v) => setMode((m) => (m.k === "trust" && m.project === project ? { ...m, v, ask: undefined } : m)));
+
+  // Live script output; the log fetched on selecting a script replaces what streamed in before it.
+  const sw = mode.k === "scripts" ? `${mode.host}/${mode.ws}` : "";
+  const scriptName = mode.k === "scripts" ? (mode.idx ? mode.list?.[mode.idx - 1]?.name : "setup") : undefined;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  useEffect(() => {
+    if (mode.k !== "scripts") return;
+    const { host, ws } = mode;
+    setLogs({});
+    return client.on((u) => {
+      if ((u.type !== "script" && u.type !== "scriptExit") || u.host !== host || u.workspace !== ws) return;
+      if (u.type === "scriptExit") return void loadScripts(host, ws);
+      setLogs((l) => ({ ...l, [u.name]: tail((l[u.name] ?? "") + u.chunk.replace(ANSI, "")) }));
+      // Started elsewhere (web app, another TUI): re-list so it shows as running and can be stopped.
+      const m = modeRef.current;
+      if (m.k === "scripts" && m.list && u.name !== "setup" && u.name !== "teardown" && !m.list.some((x) => x.name === u.name && x.running)) void loadScripts(host, ws);
+    });
+  }, [sw]);
+  // The workspace or project went away (removed, host disconnected): back to the chat.
+  useEffect(() => {
+    if ((mode.k === "scripts" && !findWs(mode.host, mode.ws)) || (mode.k === "trust" && !findProject(mode.host, mode.project))) toChat();
+  });
+  useEffect(() => {
+    if (mode.k !== "scripts" || !scriptName) return;
+    let live = true;
+    call(mode.host, "script.log", { workspace: mode.ws, name: scriptName })
+      .then((x) => live && setLogs((l) => ({ ...l, [scriptName]: tail(x.text.replace(ANSI, "")) })), () => {});
+    return () => void (live = false);
+  }, [sw, scriptName]);
 
   async function suspended(fn: () => Promise<unknown>) {
     r.suspend();
@@ -149,6 +197,37 @@ function App({ client }: { client: Client }) {
       setMode({ k: "chat" });
       return true;
     }
+    if (mode.k === "scripts") {
+      const s = mode.idx ? mode.list?.[mode.idx - 1] : undefined;
+      const n = 1 + (mode.list?.length ?? 0);
+      const { host, ws } = mode;
+      if (k.ctrl || k.meta) return false;
+      if (k.name === "escape") toChat();
+      else if (k.name === "up" || k.name === "down") setMode({ ...mode, idx: (mode.idx + (k.name === "up" ? -1 : 1) + n) % n });
+      else if ((k.name === "return" || k.name === "enter") && s) run(call(host, "script.run", { workspace: ws, name: s.name }).then(() => loadScripts(host, ws)));
+      else if (k.name === "s" && s?.running) run(call(host, "script.stop", { workspace: ws, name: s.name }).then(() => loadScripts(host, ws)));
+      else return false;
+      return true;
+    }
+    if (mode.k === "trust") {
+      const { host, project, v, ask } = mode;
+      const p = findProject(host, project);
+      const setTrust = (m: TrustMode) => () => call(host, "project.setTrust", { project, mode: m });
+      if (k.ctrl || k.meta) return false;
+      if (ask) {
+        setMode({ ...mode, ask: undefined });
+        // Reload either way: a refusal (file changed since shown) must show the current file, not the stale hash.
+        if (k.name === "y") run(ask.act().finally(() => loadTrust(host, project)));
+      } else if (k.name === "escape") toChat();
+      else if (k.name === "a" || k.name === "u") run(setTrust(k.name === "a" ? "ask" : "unsafe")().then(() => loadTrust(host, project)));
+      else if (k.name === "t" && p?.trustMode !== "trusted") setMode({ ...mode, ask: { text: t("tui.setTrusted", { name: p?.name ?? "" }), act: setTrust("trusted") } });
+      else if (k.name === "return" || k.name === "enter") {
+        const tr = v?.trust;
+        if (p?.trustMode !== "ask" || !tr?.hash || tr.state === "trusted" || v?.error) notify(t("tui.nothingToApprove"));
+        else setMode({ ...mode, ask: { text: t("tui.approveFile", { name: p.name, hash: tr.hash.slice(0, 12) }), act: () => call(host, "settings.trust", { project, hash: tr.hash! }) } });
+      } else return false;
+      return true;
+    }
     if (mode.k === "fuzzy") {
       if (k.name === "escape") toChat();
       else if (k.name === "up" || k.name === "down") setMode({ k: "fuzzy", idx: Math.max(0, mode.idx + (k.name === "up" ? -1 : 1)) });
@@ -179,6 +258,16 @@ function App({ client }: { client: Client }) {
         if (cur) run(suspended(() => client.interactive(cur.host.name, ["tmux", "new", "-A", "-s", `dd-${cur.session.id}`, "-c", cur.session.workspace.dir])));
         break;
       case "o": run(native()); break;
+      case "s":
+        if (!curWs) break;
+        setMode({ k: "scripts", host: curWs.host, ws: curWs.w.id, list: null, err: "", idx: 0 });
+        run(loadScripts(curWs.host, curWs.w.id));
+        break;
+      case "p":
+        if (!curWs) break;
+        setMode({ k: "trust", host: curWs.host, project: curWs.w.projectId, v: null });
+        run(loadTrust(curWs.host, curWs.w.projectId));
+        break;
       case "c": if (cur) run(call(cur.host.name, "session.interrupt", { session: cur.session.id })); break;
       case "x": {
         if (!cur) break;
@@ -230,7 +319,8 @@ function App({ client }: { client: Client }) {
             )) : <text fg={C.dim}>{t("diff.noChanges")}</text>}
           </box>
           <box border flexGrow={1}>
-            <diff key={`${mode.turn}-${mode.idx}`} diff={file} view="unified" showLineNumbers flexGrow={1} />
+            <diff key={`${mode.turn}-${mode.idx}`} diff={file} view="unified" showLineNumbers flexGrow={1}
+              filetype={pathToFiletype(file.match(/^diff --git a\/\S+ b\/(\S+)/)?.[1] ?? "")} syntaxStyle={syntax} />
           </box>
         </box>
         <text fg={state.notice ? C.err : C.dim}>{state.notice || t("tui.diffKeys")}</text>
@@ -240,8 +330,12 @@ function App({ client }: { client: Client }) {
 
   const fz = mode.k === "fuzzy" ? matches() : null;
   const ws = cur?.session.workspace;
-  const header = cur ? `${cur.session.id} · ${cur.host.name} · ${cur.session.agent} · ${ws?.branch ?? ws?.dir}`
-    : picked ? `${picked.w.name} · ${picked.host} · ${picked.w.branch ?? picked.w.dir} · ${t("tui.noChats")}` : t("tui.noSession");
+  const port = curWs?.w.port === undefined ? "" : ` · ${t("tui.port", { port: curWs.w.port })}`;
+  const header = cur ? `${cur.session.id} · ${cur.host.name} · ${cur.session.agent} · ${ws?.branch ?? ws?.dir}${port}`
+    : picked ? `${picked.w.name} · ${picked.host} · ${picked.w.branch ?? picked.w.dir}${port} · ${t("tui.noChats")}` : t("tui.noSession");
+  const scriptsWs = mode.k === "scripts" ? findWs(mode.host, mode.ws) : undefined;
+  const trustProject = mode.k === "trust" ? findProject(mode.host, mode.project) : undefined;
+  const keys = mode.k === "scripts" ? t("tui.scriptsKeys") : mode.k === "trust" ? t("tui.trustKeys") : t("tui.keys");
 
   return (
     <box flexDirection="column" width="100%" height="100%">
@@ -257,6 +351,10 @@ function App({ client }: { client: Client }) {
               onInput={(k, v) => setMode((m) => (m.k === "form" ? { ...m, values: { ...m.values, [k]: v } } : m))}
               onSubmit={(k, v) => run(submitForm(mode, { ...mode.values, [k]: v }))}
             />
+          ) : mode.k === "scripts" && scriptsWs ? (
+            <Scripts w={scriptsWs} list={mode.list} err={mode.err} idx={mode.idx} log={scriptName && logs[scriptName]} />
+          ) : mode.k === "trust" && trustProject ? (
+            <Trust p={trustProject} v={mode.v} ask={mode.ask?.text} />
           ) : (
             <>
               <box border title={header} flexGrow={1}>
@@ -273,7 +371,7 @@ function App({ client }: { client: Client }) {
           )}
         </box>
       </box>
-      <text fg={state.notice ? C.err : C.dim}>{state.notice || t("tui.keys")}</text>
+      <text fg={state.notice ? C.err : C.dim}>{state.notice || keys}</text>
     </box>
   );
 }

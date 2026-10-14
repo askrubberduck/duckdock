@@ -4,11 +4,11 @@
 // Keys: ⌘/Ctrl outside a terminal, ⌘ only inside one.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { connect, fuzzy, getVersion, key, notify, pendingApproval, rows, select, selectedRow, state, subscribe, summary, type Key } from "../client/store.ts";
+import { connect, fuzzy, getVersion, key, notify, pendingApproval, rows, select, selectedRow, setupText, state, subscribe, summary, type Key } from "../client/store.ts";
 import { createWsClient } from "../client/ws.ts";
 import type { AgentKind, ApprovalDecision, PermissionMode, Project, ScriptState, Session, SessionEvent, SessionStatus, WorkspaceMode } from "../protocol.ts";
 import { t, tn, usd } from "../i18n/index.ts";
-import { Panel, setupText, type PanelTab } from "./panel.tsx";
+import { Panel, type PanelTab } from "./panel.tsx";
 import { LOGIN, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
 import { Term } from "./term.tsx";
 

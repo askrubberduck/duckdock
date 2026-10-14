@@ -1,9 +1,11 @@
-import type { SessionEvent, SessionStatus } from "../protocol.ts";
-import { key, state, summary, type Key } from "../client/store.ts";
+import type { Project, ScriptState, SessionEvent, SessionStatus, SettingsView, Workspace } from "../protocol.ts";
+import { key, setupText, state, summary, type Key } from "../client/store.ts";
 import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 
 export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", selBg: "#313244" };
+
+export const TRUST: Record<Project["trustColor"], string> = { green: C.ok, yellow: C.warn, red: C.err, grey: C.dim };
 
 const GLYPH: Record<SessionStatus, [string, string]> = {
   working: ["●", C.ok],
@@ -46,7 +48,7 @@ export function SessionList({ keys, highlight }: { keys?: Key[]; highlight: stri
             <text fg={on ? C.accent : C.dim}>{h.name}{on ? "" : ` (${t("common.disconnected")})`}</text>
             {projects.map(({ p, wss }) => (
               <box key={p.id} flexDirection="column">
-                <text fg={on ? C.text : C.dim} wrapMode="none"> {p.name}{p.git ? "" : <span fg={C.dim}> · {t("common.folder")}</span>}</text>
+                <text fg={on ? C.text : C.dim} wrapMode="none"> <span fg={on ? TRUST[p.trustColor] : C.dim}>●</span> {p.name}{p.git ? "" : <span fg={C.dim}> · {t("common.folder")}</span>}</text>
                 {wss.map(({ w, ss }) => {
                   const st = URGENCY.find((x) => ss.some((s) => s.status === x));
                   const [g, color] = st ? GLYPH[st] : ["·", C.dim];
@@ -55,6 +57,7 @@ export function SessionList({ keys, highlight }: { keys?: Key[]; highlight: stri
                       <box backgroundColor={wsKey(h.name, w.id) === highlight ? C.selBg : undefined} flexDirection="row" height={1}>
                         <text fg={on ? color : C.dim} flexShrink={0}>  {g} </text>
                         <text fg={on ? C.text : C.dim} flexGrow={1} wrapMode="none">{w.name} <span fg={C.dim}>{w.branch ?? t("common.folder")}</span></text>
+                        {w.setup?.state === "failed" ? <text fg={C.err} flexShrink={0}> {t("tui.setupFailed")}</text> : null}
                       </box>
                       {ss.map((s) => {
                         const k = key(h.name, s.id);
@@ -143,6 +146,57 @@ export function Form({ title, fields, values, focus, onInput, onSubmit }: {
         </box>
       ))}
       <text fg={C.dim}>{"\n"}{t("tui.formKeys")}</text>
+    </box>
+  );
+}
+
+const scriptState = (s: ScriptState) =>
+  s.running ? t("script.running") : s.code === undefined ? t("script.idle") : s.code === null ? t("script.stopped") : t("script.exit", { code: s.code });
+
+// setup first, then the run scripts; the selected one's log below.
+export function Scripts({ w, list, err, idx, log }: { w: Workspace; list: ScriptState[] | null; err: string; idx: number; log?: string }) {
+  const port = w.port === undefined ? "" : ` · ${t("tui.port", { port: w.port })}`;
+  const row = (i: number, state: string, name: string, extra = "") => (
+    <box key={name} flexDirection="row" height={1} flexShrink={0} backgroundColor={i === idx ? C.selBg : undefined}>
+      <text fg={C.dim} width={16} flexShrink={0} wrapMode="none">{state}</text>
+      <text fg={i === idx ? C.accent : C.text} wrapMode="none">{name}<span fg={C.dim}>{extra}</span></text>
+    </box>
+  );
+  return (
+    <box border title={t("tui.scripts", { name: w.name }) + port} flexDirection="column" flexGrow={1}>
+      {row(0, setupText(w.setup), "setup")}
+      {list === null ? <text flexShrink={0} fg={C.dim}>…</text> : null}
+      {err ? <text flexShrink={0} fg={C.err}>{err}</text> : list && !list.length ? <text flexShrink={0} fg={C.dim}>{t("tui.noRun")}</text> : null}
+      {(list ?? []).map((s, i) => row(i + 1, scriptState(s), s.name, `${s.default ? ` (${t("common.default")})` : ""}  ${s.command}`))}
+      <box border flexGrow={1}>
+        <scrollbox key={idx} stickyScroll stickyStart="bottom" flexGrow={1}>
+          <text fg={log ? C.text : C.dim}>{log || t("panel.noOutput")}</text>
+        </scrollbox>
+      </box>
+    </box>
+  );
+}
+
+export function Trust({ p, v, ask }: { p: Project; v: SettingsView | null; ask?: string }) {
+  const tr = v?.trust;
+  return (
+    <box border title={t("tui.trust", { name: p.name })} flexDirection="column" flexGrow={1}>
+      <text flexShrink={0} fg={TRUST[p.trustColor]}>● {t(`trust.${p.trustColor}`)}</text>
+      {(["trusted", "ask", "unsafe"] as const).map((m) => (
+        <text key={m} flexShrink={0} fg={m === p.trustMode ? C.accent : C.dim} wrapMode="none">{m === p.trustMode ? "›" : " "} [{m[0]}] {m} <span fg={C.dim}>{t(`settings.project.${m}`)}</span></text>
+      ))}
+      {v ? (
+        <>
+          <text flexShrink={0} marginTop={1} fg={C.text}>{v.source ?? t("settings.project.none")}{tr ? ` · ${t(`settings.project.state.${tr.state}`)}` : ""}{tr?.hash ? ` · ${tr.hash.slice(0, 12)}` : ""}</text>
+          {v.error ? <text flexShrink={0} fg={C.err}>{v.error}</text> : null}
+          {v.warning ? <text flexShrink={0} fg={C.warn}>{v.warning}</text> : null}
+          {p.trustMode === "unsafe" && v.fileText !== undefined ? <text flexShrink={0} fg={C.err}>{t("settings.project.unsafeIgnored")}</text> : null}
+          <box border flexGrow={1}>
+            <scrollbox flexGrow={1}><text flexShrink={0} fg={v.fileText === undefined ? C.dim : C.text}>{v.fileText ?? t("settings.project.noFile")}</text></scrollbox>
+          </box>
+        </>
+      ) : <text flexShrink={0} fg={C.dim}>…</text>}
+      {ask ? <text flexShrink={0} fg={C.err}>{ask} y/n</text> : null}
     </box>
   );
 }

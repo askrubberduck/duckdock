@@ -1,5 +1,6 @@
 // UI state (TUI and web app): host/session rows from the client, events per session, unread counters.
-import type { AgentKind, PermissionMode, Session, SessionEvent, WorkspaceMode } from "../protocol.ts";
+import { t } from "../i18n/index.ts";
+import type { AgentKind, PermissionMode, Session, SessionEvent, SetupState, WorkspaceMode } from "../protocol.ts";
 import type { Client, HostState } from "./types.ts";
 
 export type Key = string; // "host/sessionId"
@@ -46,6 +47,13 @@ export function summary(input: unknown): string {
   }
   return "";
 }
+
+// Script output is shown as plain text: escape sequences and CRs dropped, the last 200 KB kept.
+export const ANSI = /\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-_]|\r/g;
+const CAP = 200_000;
+export const tail = (s: string) => (s.length > CAP ? s.slice(-CAP) : s);
+export const setupText = (s?: SetupState | null) =>
+  !s ? t("script.notRun") : s.state === "failed" ? t("script.failed", { why: s.code == null ? t("script.killed") : t("script.exit", { code: s.code }) }) : t(`script.${s.state}`);
 
 export function notify(msg: string) {
   state.notice = msg;
