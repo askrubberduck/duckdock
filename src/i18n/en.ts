@@ -90,6 +90,12 @@ export const en = {
   "side.setupRunningTip": "setup running",
   "side.setupRunning": "setup…",
   "side.addHost": "+ host",
+  "side.outdated": "hostd outdated",
+  "side.restartHostd": "restart",
+  "side.clientOlder": "client older than hostd",
+  "side.restartAnyway": "restart anyway",
+  "confirm.restartNewerHostd": "hostd on {name} is a newer build than this client. Replace it with this client's older build? Running turns and scripts stop; a newer client will replace it again when it connects.",
+  "confirm.restartHostd": "Restart hostd on {name}? Running turns and scripts stop; chats resume after the restart.",
 
   "bar.newChat": "+ chat",
   "bar.panel": "panel",

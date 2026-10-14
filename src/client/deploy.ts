@@ -29,10 +29,13 @@ export async function info(alias: string): Promise<HostInfo> {
   return m.result;
 }
 
+const STOP = " && { p=$(cat ~/.duckdock/hostd.pid 2>/dev/null) && kill $p 2>/dev/null && for i in $(seq 20); do kill -0 $p 2>/dev/null || break; sleep 0.25; done; true; }";
+
 // Copies the matching build to ~/.duckdock/bin/duckdock. The binary is streamed over ssh (not scp)
-// so DUCKDOCK_SSH covers every hop. A running old hostd is stopped via its pidfile
+// so DUCKDOCK_SSH covers every hop. Unless kill is false (the caller stops it with host.shutdown), a
+// running old hostd is stopped via its pidfile
 // (ponytail: stale pidfile after kill -9 could hit a reused pid of the same user; rare).
-export async function deploy(alias: string, log: (s: string) => void = console.log) {
+export async function deploy(alias: string, log: (s: string) => void = console.log, kill = true) {
   const uname = await run([...ssh(), alias, "uname", "-sm"]);
   const target = TARGETS[uname];
   if (!target) throw new Error(`${alias}: unsupported platform "${uname}"`);
@@ -44,7 +47,7 @@ export async function deploy(alias: string, log: (s: string) => void = console.l
   if (!bin) throw new Error(`no ${name} build found; run \`bun run dist\``);
   log(`${alias}: deploying ${bin}`);
   await run(
-    [...ssh(), alias, `mkdir -p ~/.duckdock/bin && ${bin.endsWith(".gz") ? "gunzip -c" : "cat"} > ${REMOTE_BIN}.tmp && chmod +x ${REMOTE_BIN}.tmp && mv ${REMOTE_BIN}.tmp ${REMOTE_BIN} && { p=$(cat ~/.duckdock/hostd.pid 2>/dev/null) && kill $p 2>/dev/null && for i in $(seq 20); do kill -0 $p 2>/dev/null || break; sleep 0.25; done; true; }`],
+    [...ssh(), alias, `mkdir -p ~/.duckdock/bin && ${bin.endsWith(".gz") ? "gunzip -c" : "cat"} > ${REMOTE_BIN}.tmp && chmod +x ${REMOTE_BIN}.tmp && mv ${REMOTE_BIN}.tmp ${REMOTE_BIN}${kill ? STOP : ""}`],
     Bun.file(bin),
   );
   const { version, tools } = await info(alias);

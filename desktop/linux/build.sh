@@ -5,17 +5,18 @@
 set -eu
 cd "$(dirname "$0")/../.."
 mkdir -p dist/linux
+build=$(sh scripts/build-id.sh) # here: in the container a worktree's .git points nowhere
 docker build -t duckdock-linux-build desktop/linux
 docker run --rm --cpus 3 --memory 3g -v "$PWD:/src:ro" -v "$PWD/dist/linux:/out" -v duckdock-linux-cache:/cache \
-  -e CARGO_HOME=/cache/cargo -e CARGO_TARGET_DIR=/cache/target -e CARGO_BUILD_JOBS=2 \
+  -e CARGO_HOME=/cache/cargo -e CARGO_TARGET_DIR=/cache/target -e CARGO_BUILD_JOBS=2 -e BUILD="$build" \
   duckdock-linux-build sh -euc '
     rsync -a --delete --exclude node_modules --exclude dist --exclude target --exclude binaries /src/ /cache/src/
     cd /cache/src && bun install --frozen-lockfile --os="*" --cpu="*"
     triple=$(rustc -vV | sed -n "s/^host: //p")
-    for t in linux-x64 linux-arm64; do bun build --compile --target=bun-$t src/main.ts --outfile dist/duckdock-$t; done
+    for t in linux-x64 linux-arm64; do bun build --compile --target=bun-$t --define DUCKDOCK_BUILD=\"$BUILD\" src/main.ts --outfile dist/duckdock-$t; done
     gzip -kf9 dist/duckdock-linux-x64 dist/duckdock-linux-arm64
     mkdir -p desktop/src-tauri/binaries
-    bun build --compile src/main.ts --outfile desktop/src-tauri/binaries/duckdock-$triple
+    bun build --compile --define DUCKDOCK_BUILD=\"$BUILD\" src/main.ts --outfile desktop/src-tauri/binaries/duckdock-$triple
     bun run app:build
     cd desktop && bunx @tauri-apps/cli@2.12.2 build
     cp /cache/target/release/bundle/deb/*.deb /out/'

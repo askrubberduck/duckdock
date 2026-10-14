@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
 import { startServer } from "../hostd/server.ts";
 import type { SessionEvent } from "../protocol.ts";
-import { createClient } from "./conn.ts";
+import { createClient, verdict } from "./conn.ts";
 
 const MAIN = join(import.meta.dir, "../main.ts");
 const home = await mkdtemp(join(tmpdir(), "dd-conn-"));
@@ -67,4 +67,17 @@ test("reconnect replays events exactly once, in order", async () => {
   });
   expect(got.map((e) => e.seq)).toEqual(expected);
   expect(expected).toEqual(expected.map((_, i) => i + 1));
+});
+
+test("verdict: replace only an older build; leave a newer one; from source, only hostds from source", () => {
+  const A = "0.1.0+1700000000.aaa", B = "0.1.0+1800000000.bbb";
+  expect(verdict(A, A)).toBe("ok");
+  expect(verdict(A, B)).toBe("restart"); // hostd older
+  expect(verdict(B, A)).toBe("newer"); // hostd newer: the older client must not replace it back
+  expect(verdict("0.1.0+1700000000.ccc-dirty.1", A)).toBe("newer"); // same time: neither replaces
+  expect(verdict("0.1.0", A)).toBe("restart"); // predates build ids
+  expect(verdict("0.1.0+dev", A)).toBe("restart");
+  expect(verdict(A, "0.1.0+dev")).toBe("outdated");
+  expect(verdict("0.1.0", "0.1.0+dev")).toBe("outdated");
+  expect(verdict("0.1.0+dev-old", "0.1.0+dev")).toBe("restart");
 });

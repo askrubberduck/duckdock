@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
 import type { FileContent, Project, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
+import { createClient } from "../client/conn.ts";
+import { VERSION } from "../protocol.ts";
 import { checkpoint, git } from "./git.ts";
 import { startServer } from "./server.ts";
 
@@ -629,6 +631,109 @@ test("session.remove: send/reclaim/approve meanwhile are refused and leave no li
     await c.call("workspace.remove", { id: s.workspace.id });
   }
   c.close();
+});
+
+test("host.info: pid and busy; host.shutdown refuses while busy unless force", async () => {
+  const dir = await repo();
+  let shut = 0;
+  const server = (await startServer(await temp(), () => fake, () => void shut++))!;
+  servers.push(server);
+  const c = await client(server.path);
+  expect(await c.call("host.info")).toMatchObject({ version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 } });
+  const s = await chat(c, dir, "folder", { permission: "ask" });
+  await c.call("session.send", { session: s.id, text: "one" });
+  await waitStatus(c, s.id, "needs-approval");
+  expect((await c.call("host.info")).busy).toEqual({ sessions: 1, scripts: 0 });
+  await expect(c.call("host.shutdown")).rejects.toThrow("hostd is busy: 1 working sessions, 0 running scripts");
+  expect(await c.call("host.shutdown", { force: true })).toEqual({});
+  for (let i = 0; i < 100 && !shut; i++) await Bun.sleep(20);
+  expect(shut).toBe(1);
+  expect(existsSync(server.path)).toBe(false);
+});
+
+// A real hostd process from source, faking an older build.
+async function oldHostd(home: string, build = "dev-old") {
+  const p = Bun.spawn(["bun", join(import.meta.dir, "../main.ts"), "hostd"], { env: { ...process.env, DUCKDOCK_HOME: home, DUCKDOCK_BUILD: build }, stderr: "ignore" });
+  for (let i = 0; i < 100 && !existsSync(join(home, "hostd.sock")); i++) await Bun.sleep(50);
+  return p;
+}
+// createClient(["local"]) on home; stops it and the hostd it ends up on.
+async function localClient(home: string, f: (c: ReturnType<typeof createClient>) => Promise<void>) {
+  const saved = process.env.DUCKDOCK_HOME;
+  process.env.DUCKDOCK_HOME = home;
+  const c = createClient(["local"]);
+  try {
+    await f(c);
+  } finally {
+    const pid = Number(readFileSync(join(home, "hostd.pid"), "utf8"));
+    await c.removeHost("local");
+    process.kill(pid, "SIGTERM");
+    if (saved === undefined) delete process.env.DUCKDOCK_HOME;
+    else process.env.DUCKDOCK_HOME = saved;
+  }
+}
+async function until(cond: () => boolean) {
+  for (let i = 0; i < 300 && !cond(); i++) await Bun.sleep(50);
+  expect(cond()).toBe(true);
+}
+
+test("client replaces an outdated idle local hostd", async () => {
+  const home = await temp();
+  const old = await oldHostd(home);
+  await localClient(home, async (c) => {
+    await old.exited; // replaced, not just reported
+    await until(() => c.hosts()[0]!.connected);
+    const info = await c.call("local", "host.info", {});
+    expect(info.version).toBe(VERSION);
+    expect(info.pid).not.toBe(old.pid);
+    expect(c.hosts()[0]!.outdated).toBeUndefined();
+  });
+});
+
+test("installed builds: a client leaves a newer hostd alone and replaces an older one", async () => {
+  const home = await temp();
+  const hostd = await oldHostd(home, "1800000000.b");
+  // `serve` is the app's client; build ids as --define would bake them.
+  const serve = (build: string) =>
+    Bun.spawn(["bun", join(import.meta.dir, "../main.ts"), "serve"], { env: { ...process.env, DUCKDOCK_HOME: home, DUCKDOCK_BUILD: build }, stdin: "pipe", stdout: "ignore", stderr: "ignore" });
+  const older = serve("1700000000.a");
+  await Bun.sleep(3000);
+  expect(hostd.exitCode).toBeNull();
+  older.kill();
+  const newer = serve("1900000000.c");
+  await hostd.exited;
+  let pid = 0;
+  for (let i = 0; i < 100 && !(pid = existsSync(join(home, "hostd.sock")) ? Number(readFileSync(join(home, "hostd.pid"), "utf8")) : 0); i++) await Bun.sleep(50);
+  expect(pid).not.toBe(hostd.pid);
+  newer.kill();
+  process.kill(pid, "SIGTERM");
+});
+
+test("busy outdated hostd is left running and flagged; host.shutdown needs force, then replaces it", async () => {
+  const home = await temp();
+  const dir = await temp();
+  mkdirSync(join(dir, ".duckdock"));
+  writeFileSync(join(dir, ".duckdock/settings.toml"), '[scripts.run.srv]\ncommand = "sleep 60"\n');
+  const old = await oldHostd(home);
+  const raw = await client(join(home, "hostd.sock"));
+  await raw.call("settings.setHost", { patch: { shell: "/bin/sh" } });
+  const p = await raw.call<Project>("project.add", { path: dir });
+  await raw.call("project.setTrust", { project: p.id, mode: "trusted" });
+  const w = await raw.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
+  await raw.call("script.run", { workspace: w.id, name: "srv" });
+  expect((await raw.call("host.info")).busy).toEqual({ sessions: 0, scripts: 1 });
+  raw.close();
+
+  await localClient(home, async (c) => {
+    await until(() => c.hosts()[0]!.connected);
+    expect(c.hosts()[0]!.outdated).toBe("hostd");
+    await expect(c.call("local", "host.shutdown", {})).rejects.toThrow("hostd is busy");
+    expect(old.exitCode).toBeNull();
+    await c.call("local", "host.shutdown", { force: true });
+    await old.exited;
+    await until(() => c.hosts()[0]!.connected && !c.hosts()[0]!.outdated);
+    expect(c.hosts()[0]!.workspaces.map((x) => x.id)).toEqual([w.id]); // state lives in the DB
+  });
 });
 
 test("workspace.read: a parent dir swapped for an outside link after the check is refused", async () => {

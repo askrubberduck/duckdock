@@ -3,6 +3,9 @@ import type { Method, Notifications, Params, Result, Project, Session, SessionEv
 export interface HostState {
   name: string;
   connected: boolean;
+  // Versions differ. "hostd": left running (busy, or not ours to replace); call(host, "host.shutdown",
+  // { force }) replaces it. "client": hostd is the newer build; left alone.
+  outdated?: "hostd" | "client";
   projects: Project[];
   workspaces: Workspace[];
   sessions: Session[]; // last known rows; kept (read-only) while disconnected

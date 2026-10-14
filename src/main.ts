@@ -1,9 +1,9 @@
-import pkg from "../package.json";
+import { VERSION } from "./protocol.ts";
 
 const [cmd, ...rest] = process.argv.slice(2);
 switch (cmd) {
   case "--version":
-    console.log(pkg.version);
+    console.log(VERSION);
     break;
   case "hostd":
     await (await import("./hostd/main.ts")).main(rest);

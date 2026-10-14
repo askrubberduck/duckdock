@@ -1,5 +1,11 @@
 // Wire contract between client and hostd, and between hostd and agent adapters.
 // Change this file first; every user follows in the same change.
+import pkg from "../package.json";
+
+// "<package version>+<build id>". Compiled builds get the id via --define (scripts/build-id.sh);
+// from source it is "dev", overridable by DUCKDOCK_BUILD (tests fake an older hostd with it).
+declare const DUCKDOCK_BUILD: string;
+export const VERSION = `${pkg.version}+${typeof DUCKDOCK_BUILD === "string" ? DUCKDOCK_BUILD : (globalThis.process?.env.DUCKDOCK_BUILD ?? "dev")}`;
 
 export const AGENTS = ["claude", "codex", "opencode"] as const;
 export type AgentKind = (typeof AGENTS)[number];
@@ -110,6 +116,9 @@ export interface HostInfo {
   version: string;
   platform: string; // e.g. "linux-x64"
   tools: Record<Tool, string | null>; // version or null if missing
+  // Absent from hostds older than VERSION's build id.
+  pid?: number;
+  busy?: { sessions: number; scripts: number }; // turns working or awaiting approval; running script processes
 }
 
 // Settings layers, later wins: host (hostd) -> project file (<project>/.duckdock/settings.toml, else a
@@ -178,6 +187,9 @@ export interface HostStatus {
 // JSON-RPC methods: name -> [params, result].
 export interface Methods {
   "host.info": [{}, HostInfo];
+  // Stops hostd (sessions resume from the DB on the next start; scripts die). Refused while
+  // host.info's busy is non-zero unless force.
+  "host.shutdown": [{ force?: boolean }, {}];
   // Returns the existing project when the path is already added. A leading ~ is hostd's home.
   "project.add": [{ path: string }, Project];
   "project.list": [{}, Project[]];

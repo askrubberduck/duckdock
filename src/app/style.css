@@ -82,7 +82,9 @@ details.tool { white-space: normal; }
 .ev-err { display: flex; gap: 6px; align-items: flex-start; border-left: 3px solid var(--err); background: #f38ba81a; color: var(--err); padding: 6px 8px; border-radius: 0 4px 4px 0; }
 .ev-err pre { margin: 0; flex: 1; font: 12.5px var(--mono); }
 .foot { font-size: 12px; }
-.foot button.link { border: none; background: none; padding: 0; font-size: 12px; color: inherit; }
+.foot button.link, .banner button.link { border: none; background: none; padding: 0; font-size: 12px; color: inherit; }
+.banner button.link { text-decoration: underline; }
+.banner.quiet { background: none; color: var(--dim); }
 .foot button.link:hover { color: var(--text); text-decoration: underline; }
 .working { padding: 0 0 8px; font-size: 12.5px; }
 .working .mono { color: var(--text); }

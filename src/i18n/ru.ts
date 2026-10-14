@@ -90,6 +90,12 @@ export const ru: Record<keyof typeof en, string> = {
   "side.setupRunningTip": "setup выполняется",
   "side.setupRunning": "setup…",
   "side.addHost": "+ хост",
+  "side.outdated": "hostd устарел",
+  "side.restartHostd": "перезапустить",
+  "side.clientOlder": "клиент старее hostd",
+  "side.restartAnyway": "перезапустить всё равно",
+  "confirm.restartNewerHostd": "hostd на {name} собран новее этого клиента. Заменить его более старой сборкой этого клиента? Идущие ходы и скрипты остановятся; более новый клиент при подключении снова его заменит.",
+  "confirm.restartHostd": "Перезапустить hostd на {name}? Идущие ходы и скрипты остановятся; чаты продолжатся после перезапуска.",
 
   "bar.newChat": "+ чат",
   "bar.panel": "панель",
