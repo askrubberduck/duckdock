@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { closeSync, constants, existsSync, fstatSync, openSync, readdirSync, readSync, realpathSync, statSync } from "node:fs";
-import { basename, isAbsolute, join, resolve, sep } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import type {
   Adapter,
   AdapterEvent,
@@ -8,26 +8,15 @@ import type {
   AgentEvent,
   AgentKind,
   Params,
-  Project,
   Session,
   SessionEvent,
   SessionStatus,
   Workspace,
 } from "../protocol.ts";
 import { type Db, newId as newRowId, type ProjectRow } from "./db.ts";
-import { checkSessionOpts, copyIgnored, redact, type Settings } from "./settings.ts";
+import { type Broadcast, checkSessionOpts, copyIgnored, inside, redact, type Settings } from "./settings.ts";
 import type { Scripts } from "./scripts.ts";
 import { checkpoint, diffRefs, diffWorking, git, head, removeCheckpoints, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
-
-export interface Notify {
-  event(e: SessionEvent): void;
-  session(s: Session): void;
-  removed(id: string): void;
-  project(p: Project): void;
-  projectRemoved(id: string): void;
-  workspace(w: Workspace): void;
-  workspaceRemoved(id: string): void;
-}
 
 const MAX_FILES = 20000;
 const MAX_READ = 1 << 20;
@@ -43,7 +32,7 @@ interface Live {
   secrets?: Record<string, string>; // resolved secret values the adapter was started with, by name
 }
 
-export function createSessions(db: Db, home: string, factory: (a: AgentKind) => AdapterFactory, notify: Notify, settings: Settings, scripts: Scripts) {
+export function createSessions(db: Db, home: string, factory: (a: AgentKind) => AdapterFactory, event: (e: SessionEvent) => void, broadcast: Broadcast, settings: Settings, scripts: Scripts) {
   const lives = new Map<string, Live>();
   const live = (id: string) => {
     let l = lives.get(id);
@@ -97,10 +86,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   };
   // append and notify stay synchronous together: session.events reads the backlog and subscribes
   // in one tick, so a subscriber can neither miss nor double-see an event.
-  const append = (id: string, e: AgentEvent) => notify.event(db.appendEvent(id, redact(e, lives.get(id)?.secrets)));
+  const append = (id: string, e: AgentEvent) => event(db.appendEvent(id, redact(e, lives.get(id)?.secrets)));
   const setStatus = (id: string, status: SessionStatus) => {
     db.setStatus(id, status);
-    notify.session(must(id));
+    broadcast("session", must(id));
   };
 
   const ref = (id: string, turn: number, at: "start" | "end") => `${id}-${turn}-${at}`;
@@ -117,7 +106,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const s = db.get(id);
     if (s && a.agentSessionId && a.agentSessionId !== s.agentSessionId) {
       db.setAgentSessionId(id, a.agentSessionId);
-      notify.session(must(id));
+      broadcast("session", must(id));
     }
   }
 
@@ -213,7 +202,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   function insert(id: string, agent: AgentKind, permission: Session["permission"], workspace: string, title: string, agentSessionId: string | null, opts?: object) {
     db.insert({ id, agent, agentSessionId, status: "idle", permission, title, createdAt: Date.now() }, workspace, opts);
     const s = must(id);
-    notify.session(s);
+    broadcast("session", s);
     return s;
   }
 
@@ -232,7 +221,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const row: ProjectRow = { id: newRowId(), path: real, name: basename(real) || real, git: gitRoot, createdAt: Date.now() };
     db.insertProject(row);
     const p = settings.view(row);
-    notify.project(p);
+    broadcast("project", p);
     return p;
   }
 
@@ -284,7 +273,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     liveProject(proj.id);
     w.port = scripts.allocPort(); // same tick as the insert, see allocPort
     db.insertWorkspace(w, ownsBranch);
-    notify.workspace(w);
+    broadcast("workspace", w);
     scripts.setup(w);
     const out = db.workspace(id)!;
     return files ? { ...out, files } : out;
@@ -303,16 +292,18 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       await dropChats();
       db.removeWorkspace(id);
       scripts.forget(id);
-      notify.workspaceRemoved(id);
+      broadcast("workspaceRemoved", { workspace: id });
     });
   }
 
   async function workspaceDiff(p: Params<"workspace.diff">) {
     const w = mustWs(p.id);
     dirOf(w);
-    if (p.turn === undefined) return diffWorking(w.dir, w.baseSha);
+    if (p.sessionId !== undefined && must(p.sessionId).workspace.id !== w.id) throw new Error(`session ${p.sessionId} is not in workspace ${w.id}`);
+    // A folder chat merged by the migration keeps its own base (see db.ts).
+    if (p.turn === undefined) return diffWorking(w.dir, (p.sessionId ? db.sessionBase(p.sessionId) : null) ?? w.baseSha);
     if (!Number.isInteger(p.turn)) throw new Error("turn must be an integer");
-    if (!p.sessionId || must(p.sessionId).workspace.id !== w.id) throw new Error(`a turn diff needs a session of workspace ${w.id}`);
+    if (!p.sessionId) throw new Error(`a turn diff needs a session of workspace ${w.id}`);
     return diffRefs(w.dir, ref(p.sessionId, p.turn, "start"), ref(p.sessionId, p.turn, "end"));
   }
 
@@ -393,13 +384,6 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     // Synchronous on purpose, see append.
     events: (p: Params<"session.events">) => (must(p.session), db.events(p.session, p.since)),
 
-    diff(p: Params<"session.diff">) {
-      const s = must(p.session);
-      const base = p.turn === undefined ? db.sessionBase(s.id) : null;
-      if (base) return diffWorking(dirOf(s.workspace), base);
-      return workspaceDiff({ id: s.workspace.id, sessionId: s.id, turn: p.turn });
-    },
-
     async release(p: Params<"session.release">) {
       await stopAdapter(must(p.session).id);
       setStatus(p.session, "released");
@@ -423,7 +407,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         await stopAdapter(s.id); // belt: liveSession should have kept any new one from starting
         db.remove(s.id);
         lives.delete(s.id);
-        notify.removed(s.id);
+        broadcast("removed", { session: s.id });
       });
     },
 
@@ -437,7 +421,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         // Re-read each time: liveProject refuses new workspaces, so this ends.
         for (let w; (w = db.workspaces(proj.id)[0]); ) await removeWorkspace(w.id);
         db.removeProject(proj.id);
-        notify.projectRemoved(proj.id);
+        broadcast("projectRemoved", { project: proj.id });
       });
     },
 
@@ -485,7 +469,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         throw new Error(`no such file: ${p.path}`);
       }
       // realpath resolves .. and symlinks, so this also catches links pointing outside.
-      if (real !== root && !real.startsWith(root + sep)) throw new Error(`path escapes the workspace: ${p.path}`);
+      if (!inside(root, real)) throw new Error(`path escapes the workspace: ${p.path}`);
       // One fd for check and read: the path can't be swapped for a link, and a FIFO can't block us.
       let fd: number;
       try {
@@ -504,7 +488,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         } catch {
           throw new Error(`no such file: ${p.path}`);
         }
-        if ((again !== root && !again.startsWith(root + sep)) || st2.dev !== st.dev || st2.ino !== st.ino) {
+        if (!inside(root, again) || st2.dev !== st.dev || st2.ino !== st.ino) {
           throw new Error(`path escapes the workspace: ${p.path}`);
         }
         if (!st.isFile()) throw new Error(`not a file: ${p.path}`);

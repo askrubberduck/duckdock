@@ -2,12 +2,13 @@
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import type { AgentKind, EffectiveSettings, HostSettings, Params, Project, ProjectSettings, Result, SettingsSource, SettingsView, Trust, TrustMode } from "../protocol.ts";
+import type { AgentKind, EffectiveSettings, HostSettings, Notifications, Params, Project, ProjectSettings, Result, SettingsSource, SettingsView, Trust, TrustMode } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const SECRET_NAME = /^[A-Z_][A-Z0-9_]*$/;
+export const SECRET_NAME = /^[A-Z_][A-Z0-9_]*$/;
 const SECRET_REF = /\$\{secret:([^}]*)\}/g;
+export const usesSecret = (v: string) => v.includes("${secret:");
 // Env names that run code, redirect TLS/network or reach into git/tmux/the shell. Only the host and
 // session layers may set them; the local layer may still set provider config (PROVIDER_ENV).
 const EXEC_ENV = /^(PATH|HOME|SHELL|USER|NODE_OPTIONS|NODE_PATH|NODE_EXTRA_CA_CERTS|NODE_TLS_REJECT_UNAUTHORIZED|LD_.*|DYLD_.*|BASH_ENV|ENV|ZDOTDIR|PROMPT_COMMAND|GIT_.*|SSL_CERT_.*|REQUESTS_CA_BUNDLE|CURL_CA_BUNDLE|.*_PROXY|.*_proxy|TMUX.*|TERM.*|XDG_.*|PYTHON.*|PERL5OPT|PERL5LIB|RUBYOPT|RUBYLIB|JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|EDITOR|VISUAL|PAGER|LESSOPEN|LESSCLOSE|.*ASKPASS|SHELLOPTS|BASHOPTS|PS4|npm_config_.*|NPM_CONFIG_.*|BUN_.*|CC|CXX|RUSTC_WRAPPER|RUSTC|TMPDIR|DOCKER_HOST|KUBECONFIG|SSH_AUTH_SOCK)$/;
@@ -18,7 +19,7 @@ const MAX_PROJECT_FILE = 256 << 10;
 
 type Obj = Record<string, any>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
-const inside = (root: string, p: string) => p === root || p.startsWith(root + sep);
+export const inside = (root: string, p: string) => p === root || p.startsWith(root + sep);
 
 // JSON merge patch (RFC 7386): objects merge, null deletes, anything else replaces. Also layers settings.
 export function merge(a: unknown, b: unknown): any {
@@ -94,7 +95,7 @@ export const checkProject = (v: unknown, at: "project" | "local" = "project"): P
   for (const k of Object.keys(p.env ?? {})) {
     if (EXEC_ENV.test(k) || (at === "project" && PROVIDER_ENV.test(k))) throw new Error(`${at}.env.${k} may only be set in host settings or per session`);
   }
-  if (at === "project" && JSON.stringify(p).includes("${secret:")) throw new Error("project file may not reference secrets; set it in local settings");
+  if (at === "project" && usesSecret(JSON.stringify(p))) throw new Error("project file may not reference secrets; set it in local settings");
   return p;
 };
 export const checkSessionOpts = (p: Obj) => {
@@ -107,18 +108,7 @@ export const checkSessionOpts = (p: Obj) => {
 // Drops undefined values and empty tables.
 const prune = (o: Obj): Obj => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && !(isObj(v) && !Object.keys(v).length)));
 
-function duckdockFile(text: string) {
-  const t: Obj = Bun.TOML.parse(text);
-  if (isObj(t.scripts) && "run_mode" in t.scripts) {
-    t.scripts.runMode = t.scripts.run_mode;
-    delete t.scripts.run_mode;
-  }
-  if ("branch_prefix" in t) {
-    t.branchPrefix = t.branch_prefix;
-    delete t.branch_prefix;
-  }
-  return t;
-}
+const duckdockFile = (text: string): Obj => Bun.TOML.parse(text);
 
 // Conductor: only scripts, env, file globs, branch prefix and the general prompt carry over.
 const runs = (r: unknown) =>
@@ -227,6 +217,12 @@ export function redact<T>(v: T, secrets: Record<string, string> = {}): T {
   return walk(v) as T;
 }
 
+// Pure trust rules, shared with the mock client. approved: the hash the user approved, if any.
+export const trustState = (mode: TrustMode, source: SettingsSource, hash: string | null | undefined, approved: string | undefined): Trust["state"] =>
+  source && mode === "trusted" ? "trusted" : !hash ? "none" : !approved ? "untrusted" : approved === hash ? "trusted" : "changed";
+export const trustColor = (mode: TrustMode, source: SettingsSource, state: Trust["state"]): Project["trustColor"] =>
+  mode === "unsafe" ? "red" : !source ? "grey" : state === "trusted" ? "green" : "yellow";
+
 export const effective = (host: HostSettings, project?: ProjectSettings | null, local?: ProjectSettings): EffectiveSettings =>
   merge(merge({ branchPrefix: "duckdock/", ...host }, project ?? {}), local ?? {});
 
@@ -292,7 +288,10 @@ export function secretStore(home: string) {
   };
 }
 
-export function createSettings(db: Db, home: string, onTrust: (project: string, trust: Trust) => void = () => {}, onProject: (p: Project) => void = () => {}) {
+// A notification to every client.
+export type Broadcast = <M extends keyof Notifications>(m: M, p: Notifications[M]) => void;
+
+export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const secrets = secretStore(home);
   const host = (): HostSettings => db.settings("host");
   const project = (id: string) => {
@@ -301,20 +300,19 @@ export function createSettings(db: Db, home: string, onTrust: (project: string, 
     return p;
   };
   const modeOf = (projectId: string): TrustMode => db.settings(`mode:${projectId}`).mode ?? "ask";
-  const trustOf = (projectId: string, file: ProjectFile): Trust => {
-    if (file.source && modeOf(projectId) === "trusted") return { state: "trusted", hash: file.hash ?? null, source: file.source };
-    const approved: string | undefined = db.settings(`trust:${projectId}`).hash;
-    const state = !file.hash ? "none" : !approved ? "untrusted" : approved === file.hash ? "trusted" : "changed";
-    return { state, hash: file.hash ?? null, source: file.source };
-  };
+  const trustOf = (projectId: string, file: ProjectFile): Trust => ({
+    state: trustState(modeOf(projectId), file.source, file.hash, db.settings(`trust:${projectId}`).hash),
+    hash: file.hash ?? null,
+    source: file.source,
+  });
   // Last trustColor each project was shown with; any re-read that changes it notifies every client.
   const colors = new Map<string, Project["trustColor"]>();
   const view = (p: ProjectRow, file = readProjectFile(p.path)): Project => {
     const trustMode = modeOf(p.id);
-    const trustColor = trustMode === "unsafe" ? "red" : !file.source ? "grey" : trustOf(p.id, file).state === "trusted" ? "green" : "yellow";
-    const v = { ...p, trustMode, trustColor } as const;
-    if (colors.has(p.id) && colors.get(p.id) !== trustColor) onProject(v);
-    colors.set(p.id, trustColor);
+    const color = trustColor(trustMode, file.source, trustOf(p.id, file).state);
+    const v = { ...p, trustMode, trustColor: color };
+    if (colors.has(p.id) && colors.get(p.id) !== color) broadcast("project", v);
+    colors.set(p.id, color);
     return v;
   };
   // The project file is repo content: until the user trusts this exact content (settings.trust) only
@@ -333,7 +331,7 @@ export function createSettings(db: Db, home: string, onTrust: (project: string, 
       if (typeof bp === "string" && BRANCH_PREFIX.test(bp)) gated = { branchPrefix: bp };
       else warning = `branchPrefix ignored: must be ${BRANCH_PREFIX_RULE}`;
     }
-    return { host: host(), project: file.settings, local: db.settings(`local:${projectId}`) as ProjectSettings, file, trust, gated, warning, mode };
+    return { host: host(), local: db.settings(`local:${projectId}`) as ProjectSettings, file, trust, gated, warning, mode };
   };
   // Backstop: a trusted file that no longer validates (say, a newly denied env name, or any error
   // in trusted mode) is an error.
@@ -353,7 +351,6 @@ export function createSettings(db: Db, home: string, onTrust: (project: string, 
       const l = layers(p.project);
       return {
         host: l.host,
-        project: l.project,
         local: l.local,
         effective: effective(l.host, l.gated, l.local),
         source: l.file.source,
@@ -380,18 +377,14 @@ export function createSettings(db: Db, home: string, onTrust: (project: string, 
       if (!l.trust.hash) throw new Error("project has no settings file to trust");
       if (p.hash !== l.trust.hash) throw new Error("project settings file changed since it was shown; review it again");
       db.setSettings(`trust:${p.project}`, { hash: p.hash });
-      const t = trustOf(p.project, l.file);
-      onTrust(p.project, t);
       view(project(p.project), l.file);
-      return t;
+      return trustOf(p.project, l.file);
     },
     untrust(p: Params<"settings.untrust">) {
       db.deleteSettings(`trust:${project(p.project).id}`);
       const file = readProjectFile(project(p.project).path);
-      const t = trustOf(p.project, file);
-      onTrust(p.project, t);
       view(project(p.project), file);
-      return t;
+      return trustOf(p.project, file);
     },
     view: (p: ProjectRow) => view(p),
     setTrust(p: Params<"project.setTrust">) {
@@ -401,7 +394,7 @@ export function createSettings(db: Db, home: string, onTrust: (project: string, 
       else db.setSettings(`mode:${row.id}`, { mode: p.mode });
       colors.delete(row.id); // notified below either way
       const v = view(row);
-      onProject(v);
+      broadcast("project", v);
       return v;
     },
 
@@ -434,27 +427,9 @@ export function createSettings(db: Db, home: string, onTrust: (project: string, 
     scriptEnv(projectId: string, withSecrets: boolean) {
       const l = strict(projectId);
       const all = { ...l.host.env, ...l.gated?.env, ...l.local.env };
-      if (!withSecrets) return { env: Object.fromEntries(Object.entries(all).filter(([, v]) => !new RegExp(SECRET_REF.source).test(v))), secrets: {} };
+      if (!withSecrets) return { env: Object.fromEntries(Object.entries(all).filter(([, v]) => !usesSecret(v))), secrets: {} };
       const used: Record<string, string> = {};
       return { env: secrets.resolve(all, used), secrets: used };
-    },
-    // Terminals are spawned by the client, outside hostd: entries using a secret, and project-file
-    // entries not (yet) trusted, are left out and named in withheld.
-    envResolve(workspace: string): Result<"env.resolve"> {
-      const w = db.workspace(workspace);
-      if (!w) throw new Error(`no workspace ${workspace}`);
-      const l = strict(w.projectId);
-      const out: Record<string, string> = {};
-      const withheld: string[] = [];
-      for (const [k, v] of Object.entries({ ...l.host.env, ...l.gated?.env, ...l.local.env })) {
-        if (new RegExp(SECRET_REF.source).test(v)) withheld.push(k);
-        else out[k] = v;
-      }
-      const fileEnv = l.mode !== "unsafe" && l.trust.state !== "trusted" && isObj(l.file.parsed?.env) ? l.file.parsed.env : {};
-      for (const k of Object.keys(fileEnv)) {
-        if (!(k in out) && !withheld.includes(k)) withheld.push(k);
-      }
-      return { env: out, withheld };
     },
   };
 }

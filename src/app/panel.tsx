@@ -5,21 +5,10 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { notify, type Key } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import type { FileContent, Result, SetupState, Workspace, WorkspaceStatus } from "../protocol.ts";
+import { useLoad } from "./settings.tsx";
 
 const DiffView = lazy(() => import("./diff.tsx"));
 export type PanelTab = "changes" | "files" | "status" | "scripts";
-
-// Fetch on deps change; null while loading or after an error (toasted).
-function useCall<T>(fn: () => Promise<T>, deps: unknown[]): T | null {
-  const [v, setV] = useState<T | null>(null);
-  useEffect(() => {
-    let live = true;
-    setV(null);
-    fn().then((r) => live && setV(r), (e) => live && notify(`✕ ${e?.message ?? e}`));
-    return () => void (live = false);
-  }, deps);
-  return v;
-}
 
 type Tree = Map<string, Tree | null>; // null = file
 function tree(files: string[]): Tree {
@@ -53,7 +42,8 @@ function TreeView({ t, prefix, open }: { t: Tree; prefix: string; open: (path: s
 }
 
 function Files({ client, host, ws, tick, editor }: { client: Client; host: string; ws: Workspace; tick: number; editor: (file?: string) => void }) {
-  const list = useCall(() => client.call(host, "workspace.files", { id: ws.id }), [host, ws.id, tick]);
+  const [list, err] = useLoad(() => client.call(host, "workspace.files", { id: ws.id }), [host, ws.id, tick]);
+  useEffect(() => void (err && notify(`✕ ${err}`)), [err]);
   const [path, setPath] = useState<string | null>(null);
   const [file, setFile] = useState<FileContent | null>(null);
   useEffect(() => setPath(null), [ws.id]);
@@ -94,7 +84,8 @@ function Files({ client, host, ws, tick, editor }: { client: Client; host: strin
 }
 
 function Status({ client, host, ws, tick }: { client: Client; host: string; ws: Workspace; tick: number }) {
-  const st = useCall<WorkspaceStatus>(() => client.call(host, "workspace.status", { id: ws.id }), [host, ws.id, tick]);
+  const [st, err] = useLoad<WorkspaceStatus>(() => client.call(host, "workspace.status", { id: ws.id }), [host, ws.id, tick]);
+  useEffect(() => void (err && notify(`✕ ${err}`)), [err]);
   if (!st) return <div className="dim pad">loading…</div>;
   const n = (x: number | null) => (x === null ? "—" : String(x));
   return (
@@ -157,7 +148,7 @@ function Scripts({ client, host, ws, tick, refresh }: { client: Client; host: st
     return () => void (live = false);
   }, [host, ws.id, tick, names.join("\0")]);
   const act = (p: Promise<unknown>) => p.then(refresh, (e) => notify(`✕ ${e?.message ?? e}`));
-  const setup = ws.setup ?? list?.setup;
+  const setup = ws.setup;
 
   if (err) return <div className="pad err">{err}</div>;
   if (!list) return <div className="dim pad">loading…</div>;

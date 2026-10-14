@@ -2,10 +2,10 @@
 // Commands are read from the gated settings each time one starts, never cached from approval time.
 import { type ChildProcess, spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { resolve, sep } from "node:path";
+import { resolve } from "node:path";
 import type { Notifications, Params, Result, ScriptState, SetupState, Workspace } from "../protocol.ts";
 import type { Db } from "./db.ts";
-import { redact, type Settings } from "./settings.ts";
+import { type Broadcast, inside, redact, type Settings } from "./settings.ts";
 
 // Mutable for tests.
 export const limits = { teardownMs: 60_000, killMs: 5_000, logChars: 1 << 20 };
@@ -17,12 +17,6 @@ const PORT_LAST = 30000;
 const NOTE_MS = 50;
 const NOTE_CHARS = 64 << 10;
 const PORTS = 10;
-
-export interface ScriptNotify {
-  workspace(w: Workspace): void;
-  script(p: Notifications["script"]): void;
-  scriptExit(p: Notifications["scriptExit"]): void;
-}
 
 interface Proc {
   ws: string;
@@ -69,7 +63,7 @@ function free(port: number) {
   return true;
 }
 
-export function createScripts(db: Db, settings: Settings, notify: ScriptNotify) {
+export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) {
   reap(db);
   const procs = new Map<string, Proc>(); // "ws/name" -> running process
   // "ws/name" -> output; chunks with their total length, trimmed from the front past limits.logChars.
@@ -86,7 +80,7 @@ export function createScripts(db: Db, settings: Settings, notify: ScriptNotify) 
   function sendNotes() {
     clearTimeout(timer);
     timer = undefined;
-    for (const n of notes.values()) notify.script(n);
+    for (const n of notes.values()) broadcast("script", n);
     notes.clear();
   }
 
@@ -142,7 +136,7 @@ export function createScripts(db: Db, settings: Settings, notify: ScriptNotify) 
       } catch {
         throw new Error(`script ${name}: no such cwd ${cwd}`);
       }
-      if (dir !== root && !dir.startsWith(root + sep)) throw new Error(`script ${name}: cwd escapes the workspace: ${cwd}`);
+      if (!inside(root, dir)) throw new Error(`script ${name}: cwd escapes the workspace: ${cwd}`);
     }
     const { env, secrets } = settings.scriptEnv(w.projectId, withSecrets);
     // Output is redacted line by line; a multi-line secret is matched per line too.
@@ -193,7 +187,7 @@ export function createScripts(db: Db, settings: Settings, notify: ScriptNotify) 
         if (procs.get(k) === p) procs.delete(k);
         if (started) db.removeScriptProc(pid);
         sendNotes();
-        notify.scriptExit({ workspace: w.id, name, code: c });
+        broadcast("scriptExit", { workspace: w.id, name, code: c });
         res(c);
       }),
     );
@@ -211,7 +205,7 @@ export function createScripts(db: Db, settings: Settings, notify: ScriptNotify) 
       append(w.id, name, `${(e as Error).message}\n`);
       codes.set(key(w.id, name), null);
       sendNotes();
-      notify.scriptExit({ workspace: w.id, name, code: null });
+      broadcast("scriptExit", { workspace: w.id, name, code: null });
       return null;
     }
   }
@@ -232,7 +226,7 @@ export function createScripts(db: Db, settings: Settings, notify: ScriptNotify) 
   const setSetup = (id: string, s: SetupState) => {
     db.setSetup(id, s);
     const w = db.workspace(id);
-    if (w) notify.workspace(w);
+    if (w) broadcast("workspace", w);
   };
 
   const mustWs = (id: string) => {
@@ -322,8 +316,6 @@ export function createScripts(db: Db, settings: Settings, notify: ScriptNotify) 
       const runs = sc?.run ?? {};
       const names = new Set([...Object.keys(runs), ...[...procs.values()].filter((x) => x.ws === w.id && x.name !== "setup" && x.name !== "teardown").map((x) => x.name)]);
       return {
-        runMode: sc?.runMode === "nonconcurrent" ? "nonconcurrent" : "concurrent",
-        setup: w.setup ?? null,
         run: [...names].map((name) => {
           const k = key(w.id, name);
           return {

@@ -41,7 +41,7 @@ function App({ client }: { client: Client }) {
 
   async function openDiff(turn: number | undefined, idx = 0) {
     if (!cur) return;
-    const { patch } = await call(cur.host.name, "session.diff", { session: cur.session.id, turn });
+    const { patch } = await call(cur.host.name, "workspace.diff", { id: cur.session.workspace.id, sessionId: cur.session.id, turn });
     const files = patch.split(/^(?=diff --git )/m).filter((f) => f.trim());
     setMode({ k: "diff", files, idx: Math.min(idx, Math.max(files.length - 1, 0)), turn });
   }

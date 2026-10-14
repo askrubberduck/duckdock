@@ -109,10 +109,10 @@ test("worktree session: send, events, diff, second client, restart", async () =>
   expect(all.at(-1)).toMatchObject({ type: "turn_end", turn: 1, costUsd: 0.01, diffstat: [{ path: "fake.txt", added: 1, removed: 0 }] });
   expect(c1.events(s.id)).toEqual(all); // live notifications match the log
 
-  const diff = await c1.call("session.diff", { session: s.id });
+  const diff = await c1.call("workspace.diff", { id: s.workspace.id, sessionId: s.id });
   expect(diff.patch).toContain("+hello");
   expect(diff.stat).toEqual([{ path: "fake.txt", added: 1, removed: 0 }]);
-  expect((await c1.call("session.diff", { session: s.id, turn: 1 })).stat).toEqual(diff.stat);
+  expect((await c1.call("workspace.diff", { id: s.workspace.id, sessionId: s.id, turn: 1 })).stat).toEqual(diff.stat);
 
   const c2 = await client(server.path);
   expect(await c2.call("session.events", { session: s.id, since: 6 })).toEqual([]);
@@ -123,7 +123,7 @@ test("worktree session: send, events, diff, second client, restart", async () =>
   expect(types(fresh)).toEqual(["user", "turn_start", "assistant_text", "tool_call", "tool_result", "turn_end"]);
   expect(c2.events(s.id)).toEqual(fresh);
   expect(c2.notes.some((n) => n.method === "session" && n.params.status === "working")).toBe(true);
-  expect((await c1.call("session.diff", { session: s.id, turn: 2 })).patch).toContain("+again");
+  expect((await c1.call("workspace.diff", { id: s.workspace.id, sessionId: s.id, turn: 2 })).patch).toContain("+again");
   expect((await git(src, ["rev-parse", "HEAD"])).trim()).toBe(srcHead);
 
   c1.close();
@@ -154,7 +154,7 @@ test("folder outside git: works, checkpoints skipped", async () => {
   expect(types(es)).toEqual(["user", "turn_start", "assistant_text", "tool_call", "tool_result", "turn_end"]);
   expect(es.at(-1)).not.toHaveProperty("diffstat");
   expect(readFileSync(join(dir, "fake.txt"), "utf8")).toBe("plain\n");
-  expect(await c.call("session.diff", { session: s.id })).toEqual({ patch: "", stat: [] });
+  expect(await c.call("workspace.diff", { id: s.workspace.id, sessionId: s.id })).toEqual({ patch: "", stat: [] });
   c.close();
 });
 
@@ -175,7 +175,7 @@ test("approval flow; restart while waiting marks idle", async () => {
   expect(types(c.events(s.id))).toEqual([
     "user", "turn_start", "assistant_text", "tool_call", "approval_request", "approval_resolved", "tool_result", "turn_end",
   ]);
-  expect((await c.call("session.diff", { session: s.id })).stat).toEqual([{ path: "fake.txt", added: 1, removed: 0 }]);
+  expect((await c.call("workspace.diff", { id: s.workspace.id, sessionId: s.id })).stat).toEqual([{ path: "fake.txt", added: 1, removed: 0 }]);
 
   await expect(c.call("session.approve", { session: s.id, id: (req as any).id, decision: "allow" })).rejects.toThrow(/no pending approval/);
   await c.call("session.send", { session: s.id, text: "two" });
@@ -484,8 +484,8 @@ test("migration: old one-workspace-per-session DB gets projects; idempotent", as
     expect(sessions[0]!.workspace.projectId).toBe(projects[0]!.id);
     expect(await c.call("session.events", { session: "aaaa", since: 0 })).toMatchObject([{ type: "user", text: "hi" }]);
     // Merged chat keeps its own base: cccc saw y.txt committed already, bbbb did not.
-    expect((await c.call("session.diff", { session: "bbbb" })).stat).toEqual([{ path: "y.txt", added: 1, removed: 0 }]);
-    expect((await c.call("session.diff", { session: "cccc" })).stat).toEqual([]);
+    expect((await c.call("workspace.diff", { id: "bbbb", sessionId: "bbbb" })).stat).toEqual([{ path: "y.txt", added: 1, removed: 0 }]);
+    expect((await c.call("workspace.diff", { id: "bbbb", sessionId: "cccc" })).stat).toEqual([]);
     c.close();
     await servers.pop()!.stop();
   }

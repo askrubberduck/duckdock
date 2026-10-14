@@ -113,7 +113,6 @@ setup = "sleep 0.2; pwd -P; env | grep '^DUCKDOCK_' | sort; echo token=$TOKEN; e
   expect(w.setup).toEqual({ state: "running" }); // create returns before setup ends
   const done = await h.setupDone(w);
   expect(done.setup).toEqual({ state: "failed", code: 3 });
-  expect((await h.list(w)).setup).toEqual({ state: "failed", code: 3 });
   const { text, truncated } = await h.log(w);
   expect(truncated).toBe(false);
   expect(text).toBe(
@@ -219,7 +218,7 @@ test("ports: 10 per workspace, unique, busy ones skipped, released on remove", a
 
 test("run scripts: default, list, process group stop, nonconcurrent and concurrent, cwd checks, stopped on remove", async () => {
   const src = await repo(`[scripts]
-run_mode = "nonconcurrent"
+runMode = "nonconcurrent"
 [scripts.run.dev]
 command = "echo started in $(pwd -P); sleep 300 & echo $! > child.pid; wait"
 cwd = "sub"

@@ -180,7 +180,7 @@ function migrate(db: Database) {
       }
       const folder = w.mode === "folder" && (db.query("SELECT id FROM workspaces WHERE project_id = ? AND mode = 'folder'").get(p.id) as Row | null);
       if (folder) {
-        // Each old folder chat had its own base; keep it so session.diff still shows that chat's changes.
+        // Each old folder chat had its own base; keep it so workspace.diff with its sessionId still shows that chat's changes.
         db.query("UPDATE sessions SET workspace_id = ?, base_sha = coalesce(base_sha, ?) WHERE workspace_id = ?").run(folder.id, w.base_sha, w.id);
         db.query("DELETE FROM workspaces WHERE id = ?").run(w.id);
       } else {
