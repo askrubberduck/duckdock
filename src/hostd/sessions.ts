@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { closeSync, constants, existsSync, fstatSync, openSync, readdirSync, readSync, realpathSync, statSync } from "node:fs";
+import { closeSync, constants, type Dirent, existsSync, fstatSync, openSync, readdirSync, readSync, realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import type {
   Adapter,
@@ -8,6 +9,7 @@ import type {
   AgentEvent,
   AgentKind,
   Params,
+  Result,
   Session,
   SessionEvent,
   SessionStatus,
@@ -20,6 +22,51 @@ import { checkpoint, diffRefs, diffWorking, git, head, removeCheckpoints, toplev
 
 const MAX_FILES = 20000;
 const MAX_READ = 1 << 20;
+const MAX_DIRS = 500;
+
+const userHome = () => process.env.HOME || homedir();
+const expandHome = (p: string) => (p === "~" ? userHome() : p.startsWith("~/") ? join(userHome(), p.slice(2)) : p);
+
+// The folder picker's view of the host: what the hostd user could `ls` over ssh anyway.
+export function listDirs(p: Params<"fs.list">): Result<"fs.list"> {
+  const raw = p.path ?? "~";
+  if (typeof raw !== "string" || !raw || raw.length > 4096) throw new Error("path must be a non-empty string");
+  const abs = expandHome(raw);
+  if (!isAbsolute(abs)) throw new Error(`path must be absolute or start with ~: ${raw}`);
+  let real: string;
+  try {
+    real = realpathSync(abs);
+  } catch {
+    throw new Error(`no such directory: ${raw}`);
+  }
+  if (!statSync(real).isDirectory()) throw new Error(`not a directory: ${raw}`);
+  // No stat per entry: dirent types sort out plain dirs and files; only symlinks met before the bound
+  // are stat'ed. readdir itself still reads every name.
+  const byName = new Intl.Collator("en").compare;
+  const cands = readdirSync(real, { withFileTypes: true }).filter((d) => d.name.length <= 255 && (d.isDirectory() || d.isSymbolicLink()))
+    .sort((a, b) => Number(a.name.startsWith(".")) - Number(b.name.startsWith(".")) || byName(a.name, b.name));
+  const isDir = (d: Dirent) => {
+    if (d.isDirectory()) return true;
+    try {
+      return statSync(join(real, d.name)).isDirectory(); // symlink: a link to a dir counts
+    } catch {
+      return false; // dangling
+    }
+  };
+  const names: string[] = [];
+  let truncated = false;
+  for (const d of cands) {
+    if (!isDir(d)) continue;
+    if (names.length === MAX_DIRS) {
+      truncated = true;
+      break;
+    }
+    names.push(d.name);
+  }
+  const dirs = names.map((name) => ({ name, git: existsSync(join(real, name, ".git")) }));
+  dirs.sort((a, b) => Number(b.git) - Number(a.git)); // stable: name order kept within each group
+  return { path: real, home: userHome(), git: existsSync(join(real, ".git")), dirs, truncated };
+}
 
 interface Live {
   adapter?: Promise<Adapter>;
@@ -208,9 +255,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
   async function addProject(path: string) {
     if (typeof path !== "string" || !path) throw new Error("path is required");
+    const abs = expandHome(path);
+    if (!isAbsolute(abs)) throw new Error(`path must be absolute or start with ~: ${path}`);
     let real: string;
     try {
-      real = realpathSync(resolve(path));
+      real = realpathSync(abs);
     } catch {
       throw new Error(`no such directory: ${path}`);
     }

@@ -55,6 +55,16 @@ const rid = () => Math.random().toString(16).slice(2, 6);
 const project = (id: string, path: string): Project => ({
   id, path, name: path.split("/").pop()!, git: !path.includes("/notes"), createdAt: Date.now(), trustMode: "ask", trustColor: "grey",
 });
+// Folder tree for fs.list, the same on every host; "name*" is a git repo.
+const TREE: Record<string, string[]> = {
+  "/": ["Users", "home", "srv"], "/Users": ["me"], "/home": ["me"], "/srv": ["app*", "data"],
+  "/Users/me": ["code", "notes", "Documents", ".config"], "/Users/me/code": ["demo*", "legacy*", "web*", "scratch", "tools"],
+  "/Users/me/code/tools": ["lint*", "deploy*"], "/home/me": ["src", ".cache"], "/home/me/src": ["api*", "worker*", "sandbox"],
+};
+const HOME = (host: string) => (host === "local" ? "/Users/me" : "/home/me");
+const expand = (host: string, p: string) => (p === "~" || p.startsWith("~/") ? HOME(host) + p.slice(1) : p).replace(/(.)\/+$/, "$1");
+const entry = (p: string) => (TREE[p.slice(0, p.lastIndexOf("/")) || "/"] ?? []).find((k) => k.replace("*", "") === p.split("/").pop());
+const isGit = (p: string) => !!entry(p)?.endsWith("*");
 let nextPort = 41000;
 const FILES = ["README.md", "package.json", "src/app.ts", "src/log.ts", "src/lib/util.ts", "assets/logo.png", "data/big.log"];
 function workspace(id: string, p: Project, branch: string | null): Workspace {
@@ -243,12 +253,21 @@ export function createMockClient(): Client {
     "host.info": () => ({ version: "mock", platform: process.platform, tools: { git: "2", tmux: "3", claude: "2", codex: "0.1" } }),
     "project.add": (host, p) => {
       const h = H(host);
-      let x = h.projects.find((x) => x.path === p.path);
-      if (!x) h.projects.push((x = project(rid(), p.path)));
+      const path = expand(host, p.path);
+      if (!path.startsWith("/")) throw new Error(`path must be absolute or start with ~: ${p.path}`);
+      let x = h.projects.find((x) => x.path === path);
+      if (!x) h.projects.push((x = { ...project(rid(), path), ...(entry(path) && { git: isGit(path) }) }));
       emit({ type: "hosts" });
       return x;
     },
     "project.list": (host) => H(host).projects,
+    "fs.list": (host, p) => {
+      const path = expand(host, p.path ?? "~");
+      const kids = TREE[path] ?? (entry(path) ? [] : null);
+      if (!kids) throw new Error(`no such directory: ${p.path}`);
+      const dirs = kids.map((k) => ({ name: k.replace("*", ""), git: k.endsWith("*") }));
+      return { path, home: HOME(host), git: isGit(path), truncated: false, dirs: dirs.sort((a, b) => Number(b.git) - Number(a.git)) };
+    },
     "project.remove": (host, p) => {
       const h = H(host);
       const inside = h.workspaces.filter((w) => w.projectId === p.id);

@@ -7,6 +7,7 @@ import { changed, key, notify, state } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { langOf, locale, setLang, t } from "../i18n/index.ts";
 import type { AgentKind, AgentSettings, Project, ProjectSettings, TrustMode } from "../protocol.ts";
+import { Seg } from "./menu.tsx";
 
 export interface Prefs {
   fontSize: number;
@@ -16,11 +17,13 @@ export interface Prefs {
   editorTemplate: string; // custom: argv words, {dir} {file} {host} substituted by serve
   notify: { approval: boolean; turn: boolean; error: boolean };
   lang: "auto" | "en" | "ru"; // auto: the browser's language
+  recent: string[]; // "host/workspaceId", last picked first (palette)
+  recentDirs: Record<string, string[]>; // host -> parents of the last added project paths (folder picker)
 }
 const PREFS_KEY = "duckdock.prefs";
 const DEFAULTS: Prefs = {
   fontSize: 12, fontFamily: "Menlo, Monaco, monospace", scrollback: 5000, editor: "code", editorTemplate: "subl {file}",
-  notify: { approval: true, turn: true, error: true }, lang: "auto",
+  notify: { approval: true, turn: true, error: true }, lang: "auto", recent: [], recentDirs: {},
 };
 let cached: Prefs | null = null;
 export function prefs(): Prefs {
@@ -197,14 +200,11 @@ function AgentForm({ cur, save }: { cur: AgentSettings; save: (patch: unknown) =
       <Field label={t("settings.agents.binary")} value={d.binary} set={f("binary")} placeholder={t("settings.agents.binaryPlaceholder")} className="mono" />
       <Field label={t("settings.agents.model")} value={d.model} set={f("model")} placeholder={t("settings.agents.agentDefault")} />
       <Field label={t("settings.agents.effort")} value={d.effort} set={f("effort")} placeholder={t("settings.agents.agentDefault")} hint={t("settings.agents.effortHint", { levels: "low|medium|high|xhigh|max" })} />
-      <label className="field">
+      <div className="field">
         <span>{t("settings.agents.defaultPermission")}</span>
-        <select value={d.defaultPermission} onChange={(e) => f("defaultPermission")(e.target.value)}>
-          <option value="">{t("settings.agents.defaultBypass")}</option>
-          <option value="bypass">bypass</option>
-          <option value="ask">ask</option>
-        </select>
-      </label>
+        <Seg value={d.defaultPermission} onChange={f("defaultPermission")}
+          options={[{ value: "", label: t("settings.agents.defaultBypass") }, { value: "bypass", label: "bypass" }, { value: "ask", label: "ask" }]} />
+      </div>
       <div className="field"><span>{t("settings.tab.env")}</span><KV rows={env} set={setEnv} /></div>
       <div className="actions"><button className="primary" onClick={() => save(patch(cur, { ...d, env: objOf(env) }))}>{t("common.save")}</button></div>
     </>
@@ -301,14 +301,14 @@ function LocalForm({ cur, save, busy }: { cur: ProjectSettings; save: (patch: un
       <div className="field"><span>{t("settings.tab.env")}</span><KV rows={env} set={setEnv} /></div>
       <Field label="setup" value={f.setup} set={s("setup")} className="mono" placeholder={t("settings.project.setupPlaceholder")} />
       <Field label="teardown" value={f.teardown} set={s("teardown")} className="mono" placeholder={t("settings.project.teardownPlaceholder")} />
-      <label className="field">
+      <div className="field">
         <span>{t("settings.project.runMode")}</span>
-        <select value={f.runMode} onChange={(e) => s("runMode")(e.target.value)}>
-          <option value="">{t("settings.project.runModeDefault")}</option>
-          <option value="concurrent">{t("settings.project.concurrent")}</option>
-          <option value="nonconcurrent">{t("settings.project.nonconcurrent")}</option>
-        </select>
-      </label>
+        <Seg value={f.runMode} onChange={s("runMode")} options={[
+          { value: "", label: t("settings.project.runModeDefault") },
+          { value: "concurrent", label: t("settings.project.concurrent") },
+          { value: "nonconcurrent", label: t("settings.project.nonconcurrent") },
+        ]} />
+      </div>
       <div className="field">
         <span>{t("settings.project.runScripts")}</span>
         <div className="kv">
@@ -401,14 +401,11 @@ function AppPrefs() {
       </section>
       <section className="card">
         <header><b>{t("settings.app.editor")}</b></header>
-        <label className="field">
+        <div className="field">
           <span>{t("settings.app.openWith")}</span>
-          <select name="editor" value={p.editor} onChange={(e) => setPrefs({ editor: e.target.value as Prefs["editor"] })}>
-            <option value="code">VS Code</option>
-            <option value="zed">Zed</option>
-            <option value="custom">{t("settings.app.customCommand")}</option>
-          </select>
-        </label>
+          <Seg name="editor" value={p.editor} onChange={(editor) => setPrefs({ editor })}
+            options={[{ value: "code", label: "VS Code" }, { value: "zed", label: "Zed" }, { value: "custom", label: t("settings.app.customCommand") }]} />
+        </div>
         {p.editor === "custom" && (
           <Field label={t("common.command")} value={p.editorTemplate} set={(editorTemplate) => setPrefs({ editorTemplate })} name="editorTemplate" className="mono"
             hint={t("settings.app.commandHint")} />
@@ -424,11 +421,8 @@ function AppPrefs() {
       </section>
       <section className="card">
         <header><b>{t("settings.app.language")}</b></header>
-        <select name="lang" value={p.lang} onChange={(e) => setPrefs({ lang: e.target.value as Prefs["lang"] })}>
-          <option value="auto">{t("settings.app.langAuto")}</option>
-          <option value="en">English</option>
-          <option value="ru">Русский</option>
-        </select>
+        <Seg name="lang" value={p.lang} onChange={(lang) => setPrefs({ lang })}
+          options={[{ value: "auto", label: t("settings.app.langAuto") }, { value: "en", label: "English" }, { value: "ru", label: "Русский" }]} />
       </section>
     </>
   );

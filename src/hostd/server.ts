@@ -6,7 +6,7 @@ import { adapters } from "../adapters/index.ts";
 import type { AdapterFactory, AgentAuth, AgentKind, HostInfo, HostSettings, HostStatus, Method, Params, Result, RpcRequest, SessionEvent } from "../protocol.ts";
 import { ensureHome, openDb } from "./db.ts";
 import { createScripts } from "./scripts.ts";
-import { createSessions } from "./sessions.ts";
+import { createSessions, listDirs } from "./sessions.ts";
 import { type Broadcast, createSettings } from "./settings.ts";
 
 interface Conn {
@@ -131,6 +131,7 @@ export async function startServer(home: string, factory: (a: AgentKind) => Adapt
     "host.info": hostInfo,
     "project.add": sessions.projectAdd,
     "project.list": sessions.projectList,
+    "fs.list": listDirs,
     "project.remove": sessions.projectRemove,
     "project.setTrust": settings.setTrust,
     "workspace.create": sessions.workspaceCreate,

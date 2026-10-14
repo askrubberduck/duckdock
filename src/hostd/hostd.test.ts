@@ -318,6 +318,42 @@ test("projects: git and non-git add, idempotent add, folder workspace limit, rem
   c.close();
 });
 
+test("fs.list: dirs only (symlinked ones too), git flag, ~, bounded; project.add expands ~", async () => {
+  const d = await temp();
+  for (const x of ["r/.git", "b", ".hid"]) mkdirSync(join(d, x), { recursive: true });
+  writeFileSync(join(d, "f.txt"), "secret\n");
+  symlinkSync(join(d, "b"), join(d, "l"));
+  symlinkSync(join(d, "f.txt"), join(d, "lf"));
+  symlinkSync(join(d, "gone"), join(d, "dangling"));
+  Bun.spawnSync(["mkfifo", join(d, "pipe")]);
+  for (let i = 0; i < 5000; i++) mkdirSync(join(d, "many", `d${String(i).padStart(4, "0")}`), { recursive: true });
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const home = process.env.HOME;
+  process.env.HOME = d;
+  try {
+    const r = await c.call("fs.list", { path: d });
+    expect(r).toEqual({
+      path: realpathSync(d), home: d, git: false, truncated: false,
+      dirs: [{ name: "r", git: true }, { name: "b", git: false }, { name: "l", git: false }, { name: "many", git: false }, { name: ".hid", git: false }],
+    });
+    expect((await c.call("fs.list", {})).path).toBe(realpathSync(d));
+    expect((await c.call("fs.list", { path: "~/r" })).git).toBe(true);
+    const t0 = performance.now();
+    const many = await c.call("fs.list", { path: join(d, "many") });
+    expect(performance.now() - t0).toBeLessThan(5000);
+    expect([many.dirs.length, many.truncated, many.dirs[0].name, many.dirs.at(-1).name]).toEqual([500, true, "d0000", "d0499"]);
+    await expect(c.call("fs.list", { path: "rel/x" })).rejects.toThrow(/absolute/);
+    await expect(c.call("fs.list", { path: join(d, "f.txt") })).rejects.toThrow(/not a directory/);
+    await expect(c.call("fs.list", { path: join(d, "nope") })).rejects.toThrow(/no such directory/);
+    expect((await c.call<Project>("project.add", { path: "~/r" })).path).toBe(realpathSync(join(d, "r")));
+    await expect(c.call("project.add", { path: "r" })).rejects.toThrow(/absolute/);
+  } finally {
+    process.env.HOME = home;
+  }
+  c.close();
+});
+
 test("two chats share a workspace; workspace.remove cleans worktree, branch and refs", async () => {
   const src = await repo();
   const server = await start(await temp());
