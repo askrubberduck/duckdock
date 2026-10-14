@@ -95,10 +95,12 @@ async function hostd(home?: string) {
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
-    return true;
   } catch {
     return false;
   }
+  // An exited orphan stays signalable until launchd reaps it.
+  const stat = Bun.spawnSync(["ps", "-o", "stat=", "-p", String(pid)]).stdout.toString().trim();
+  return stat !== "" && !/^[ZE]/.test(stat);
 };
 
 test("setup: env vars, cwd, no secrets, async; failure flagged; log capped; folder workspaces skip it", async () => {
@@ -316,11 +318,11 @@ test("a restarted hostd kills script groups its predecessor left running", async
   const pidFile = join(await temp(), "child.pid");
   const proc = Bun.spawn(["bun", "-e", `const { startServer } = await import(${JSON.stringify(join(import.meta.dir, "server.ts"))}); await startServer(${JSON.stringify(home)});`], { stdout: "ignore", stderr: "inherit" });
   try {
-    for (let i = 0; i < 500 && !existsSync(join(home, "hostd.sock")); i++) await Bun.sleep(10);
     // A client of the child hostd, without the in-process server.
     let buf = "";
     const pending = new Map<number, (m: any) => void>();
-    const sock = await Bun.connect({
+    // Retried until it listens: the socket file appears at bind, before listen.
+    const connect = () => Bun.connect({
       unix: join(home, "hostd.sock"),
       socket: {
         data(_, chunk) {
@@ -333,6 +335,8 @@ test("a restarted hostd kills script groups its predecessor left running", async
         },
       },
     });
+    let sock: Awaited<ReturnType<typeof connect>> | undefined;
+    for (let i = 0; !sock; i++) sock = await connect().catch((e) => (i < 500 ? Bun.sleep(10).then(() => undefined) : Promise.reject(e)));
     let id = 0;
     const call = (method: string, params: unknown = {}): Promise<any> => {
       const n = ++id;
