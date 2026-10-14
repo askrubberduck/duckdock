@@ -1,18 +1,25 @@
 import { Database } from "bun:sqlite";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, realpathSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import type { AgentEvent, Project, Session, SessionEvent, SessionStatus, Workspace } from "../protocol.ts";
 
 export const duckdockHome = () => process.env.DUCKDOCK_HOME ?? join(homedir(), ".duckdock");
+// Holds the DB, secrets and the socket: owner only, also when it already existed wider.
+export function ensureHome(home: string) {
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  chmodSync(home, 0o700);
+}
 
 type Row = Record<string, any>;
 
 export function openDb(home: string) {
-  mkdirSync(home, { recursive: true });
-  const db = new Database(join(home, "state.db"), { create: true, strict: true });
+  ensureHome(home);
+  const file = join(home, "state.db");
+  const db = new Database(file, { create: true, strict: true });
   db.run("PRAGMA journal_mode = WAL");
+  for (const f of [file, `${file}-wal`, `${file}-shm`]) if (existsSync(f)) chmodSync(f, 0o600);
   db.run(`CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, name TEXT NOT NULL, git INTEGER NOT NULL,
     created_at INTEGER NOT NULL)`);
@@ -26,6 +33,8 @@ export function openDb(home: string) {
   db.run(`CREATE TABLE IF NOT EXISTS events (
     session_id TEXT NOT NULL, seq INTEGER NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL,
     payload TEXT NOT NULL, PRIMARY KEY (session_id, seq))`);
+  // scope: "host", "local:<project id>" or "trust:<project id>"; json: HostSettings / ProjectSettings / {hash}.
+  db.run("CREATE TABLE IF NOT EXISTS settings (scope TEXT PRIMARY KEY, json TEXT NOT NULL)");
 
   migrate(db);
 
@@ -60,9 +69,9 @@ export function openDb(home: string) {
       return r ? toSession(r) : null;
     },
     list: () => (db.query(`${sessionSql} ORDER BY s.created_at`).all() as Row[]).map(toSession),
-    insert(s: Omit<Session, "lastSeq" | "workspace">, workspaceId: string) {
-      db.query("INSERT INTO sessions (id, workspace_id, agent, agent_session_id, status, permission, title, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(s.id, workspaceId, s.agent, s.agentSessionId, s.status, s.permission, s.title, s.createdAt);
+    insert(s: Omit<Session, "lastSeq" | "workspace">, workspaceId: string, opts: object = {}) {
+      db.query("INSERT INTO sessions (id, workspace_id, agent, agent_session_id, status, permission, title, created_at, opts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(s.id, workspaceId, s.agent, s.agentSessionId, s.status, s.permission, s.title, s.createdAt, JSON.stringify(opts));
     },
     // Set only for chats merged into another folder workspace by migrate: their diff base.
     sessionBase: (id: string) => ((db.query("SELECT base_sha FROM sessions WHERE id = ?").get(id) as Row | null)?.base_sha ?? null) as string | null,
@@ -83,7 +92,16 @@ export function openDb(home: string) {
     projectByPath: (path: string) => one(db.query("SELECT * FROM projects WHERE path = ?").get(path), toProject),
     insertProject: (p: Project) =>
       db.query("INSERT INTO projects VALUES (?, ?, ?, ?, ?)").run(p.id, p.path, p.name, p.git ? 1 : 0, p.createdAt),
-    removeProject: (id: string) => db.query("DELETE FROM projects WHERE id = ?").run(id),
+    removeProject: (id: string) => {
+      db.query("DELETE FROM settings WHERE scope IN (?, ?)").run(`local:${id}`, `trust:${id}`);
+      db.query("DELETE FROM projects WHERE id = ?").run(id);
+    },
+    deleteSettings: (scope: string) => db.query("DELETE FROM settings WHERE scope = ?").run(scope),
+    settings: (scope: string) => JSON.parse((db.query("SELECT json FROM settings WHERE scope = ?").get(scope) as Row | null)?.json ?? "{}"),
+    setSettings: (scope: string, v: object) =>
+      db.query("INSERT INTO settings VALUES (?, ?) ON CONFLICT (scope) DO UPDATE SET json = excluded.json").run(scope, JSON.stringify(v)),
+    // session.create's settings layer (env/model/effort), kept for every later adapter start.
+    sessionOpts: (id: string) => JSON.parse((db.query("SELECT opts FROM sessions WHERE id = ?").get(id) as Row | null)?.opts ?? "{}"),
 
     workspaces: (project?: string) =>
       (project === undefined
@@ -126,7 +144,9 @@ function migrate(db: Database) {
     // Keeps the previous rule: only duckdock/<name> was deleted (<name> = the old session id = workspace id).
     db.run("UPDATE workspaces SET owns_branch = 1 WHERE mode = 'worktree' AND branch = 'duckdock/' || coalesce(name, id)");
   }
-  if (!(db.query("PRAGMA table_info(sessions)").all() as Row[]).some((c) => c.name === "base_sha")) db.run("ALTER TABLE sessions ADD COLUMN base_sha TEXT");
+  const scols = (db.query("PRAGMA table_info(sessions)").all() as Row[]).map((c) => c.name);
+  if (!scols.includes("base_sha")) db.run("ALTER TABLE sessions ADD COLUMN base_sha TEXT");
+  if (!scols.includes("opts")) db.run("ALTER TABLE sessions ADD COLUMN opts TEXT");
   db.transaction(() => {
     for (const w of db.query("SELECT * FROM workspaces WHERE project_id IS NULL ORDER BY rowid").all() as Row[]) {
       let path = w.repo_path as string;

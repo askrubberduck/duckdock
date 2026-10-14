@@ -86,6 +86,69 @@ export interface HostInfo {
   tools: Record<"git" | "tmux" | "claude" | "codex", string | null>; // version or null if missing
 }
 
+// Settings layers, later wins: host (hostd) -> project file (<project>/.duckdock/settings.toml, else a
+// Conductor file) -> project local override (hostd) -> session.create params. Env values may reference
+// ${secret:NAME}; only hostd resolves them, when it spawns an agent. No RPC returns a secret value.
+export interface AgentSettings {
+  binary?: string; // executable path; default: PATH lookup
+  model?: string;
+  effort?: string; // claude: low|medium|high|xhigh|max; codex: model_reasoning_effort
+  defaultPermission?: PermissionMode; // when session.create omits permission
+  env?: Record<string, string>;
+}
+export interface HostSettings {
+  agents?: Partial<Record<AgentKind, AgentSettings>>;
+  env?: Record<string, string>;
+  branchPrefix?: string; // default "duckdock/"
+  shell?: string; // terminal shell
+}
+export interface RunScript {
+  command: string;
+  cwd?: string;
+  default?: boolean;
+}
+export interface ProjectSettings {
+  scripts?: { setup?: string; teardown?: string; runMode?: string; run?: Record<string, RunScript> };
+  env?: Record<string, string>;
+  files?: string[]; // globs of gitignored files copied into new worktrees
+  branchPrefix?: string;
+  prompt?: string; // general instructions, appended to the agent's system prompt
+}
+export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string };
+export type SettingsSource = "duckdock" | "conductor" | "conductor.json" | null;
+// The project file is repo content. Its env, prompt, files and scripts apply only while "trusted":
+// the user approved this exact content (hash: sha256 of source name + file bytes). "changed": approved
+// once, edited since. "none": no project file. branchPrefix applies regardless.
+export interface Trust {
+  state: "none" | "trusted" | "changed" | "untrusted";
+  hash: string | null;
+  source: SettingsSource;
+}
+export interface SettingsView {
+  host: HostSettings;
+  project?: ProjectSettings | null; // from the file; null when absent or invalid
+  local?: ProjectSettings;
+  effective: EffectiveSettings; // host + project (if trusted) + local; env values keep their ${secret:NAME} references
+  source: SettingsSource;
+  trust?: Trust; // with project
+  fileText?: string; // the raw project file, for review before settings.trust
+  error?: string; // unreadable or invalid project file
+  warning?: string; // e.g. an untrusted file's invalid branchPrefix, ignored
+}
+export interface ToolStatus {
+  path: string;
+  version: string | null;
+}
+export interface AgentAuth {
+  auth: "ok" | "missing" | "unknown";
+  detail: string;
+  warning?: string; // e.g. ANTHROPIC_API_KEY set while logged in with a subscription
+}
+export interface HostStatus {
+  tools: Record<"git" | "tmux" | "claude" | "codex", ToolStatus | null>;
+  agents: Record<AgentKind, AgentAuth>;
+}
+
 // JSON-RPC methods: name -> [params, result].
 export interface Methods {
   "host.info": [{}, HostInfo];
@@ -94,8 +157,10 @@ export interface Methods {
   "project.list": [{}, Project[]];
   // Refuses while workspaces exist unless force, which removes them (and their chats) first.
   "project.remove": [{ id: string; force?: boolean }, {}];
-  // worktree: needs a git project; branch defaults to duckdock/<name>, name to the workspace id.
-  "workspace.create": [{ project: string; mode: WorkspaceMode; name?: string; branch?: string }, Workspace];
+  // worktree: needs a git project; branch defaults to <branchPrefix setting><name>, name to the
+  // workspace id. Copies the project's `files` (gitignored only; at most 1000 files / 100 MB) into
+  // the new worktree; files: how many were copied and skipped.
+  "workspace.create": [{ project: string; mode: WorkspaceMode; name?: string; branch?: string }, Workspace & { files?: { copied: number; skipped: number } }];
   "workspace.list": [{ project?: string }, Workspace[]];
   // Removes its chats; worktree: also the worktree, checkpoints and the duckdock/<name> branch.
   "workspace.remove": [{ id: string }, {}];
@@ -104,7 +169,12 @@ export interface Methods {
   "workspace.files": [{ id: string }, { files: string[]; truncated: boolean }];
   "workspace.read": [{ id: string; path: string }, FileContent];
   "workspace.status": [{ id: string }, WorkspaceStatus];
-  "session.create": [{ workspace: string; agent: AgentKind; permission: PermissionMode; prompt?: string }, Session];
+  // permission defaults to the agent's defaultPermission setting, else "bypass". env/model/effort
+  // are the last settings layer and stay with the chat. Fails naming any missing secret.
+  "session.create": [
+    { workspace: string; agent: AgentKind; permission?: PermissionMode; prompt?: string; env?: Record<string, string>; model?: string; effort?: string },
+    Session,
+  ];
   // Lands in the folder workspace of the session's cwd, adding project/workspace as needed.
   "session.import": [{ agent: AgentKind; agentSessionId: string; permission?: PermissionMode }, Session];
   "session.list": [{}, Session[]];
@@ -119,6 +189,22 @@ export interface Methods {
   "session.reclaim": [{ session: string }, {}];
   // Removes the chat only; its workspace stays.
   "session.remove": [{ session: string }, {}];
+  // Login state is checked with the agent CLIs; credential files are never read.
+  "host.status": [{}, HostStatus];
+  "settings.get": [{ project?: string }, SettingsView];
+  // JSON merge patch: null deletes a key. Returns the new host settings.
+  "settings.setHost": [{ patch: unknown }, HostSettings];
+  "settings.setLocal": [{ project: string; patch: unknown }, ProjectSettings];
+  // hash: Trust.hash as shown by settings.get; refused if the file changed since.
+  "settings.trust": [{ project: string; hash: string }, Trust];
+  "settings.untrust": [{ project: string }, Trust];
+  // Write-only: values never leave hostd.
+  "secret.set": [{ name: string; value: string }, {}];
+  "secret.delete": [{ name: string }, {}];
+  "secret.list": [{}, { name: string; updatedAt: number }[]];
+  // For terminals, which the client spawns itself: env without any entry referencing a secret
+  // (named in withheld). Secrets reach agents only.
+  "env.resolve": [{ workspace: string }, { env: Record<string, string>; withheld: string[] }];
 }
 export type Method = keyof Methods;
 export type Params<M extends Method> = Methods[M][0];
@@ -133,6 +219,7 @@ export interface Notifications {
   projectRemoved: { project: string };
   workspace: Workspace; // created
   workspaceRemoved: { workspace: string };
+  trust: { project: string; trust: Trust }; // settings.trust / settings.untrust
 }
 
 export type RpcRequest = { id: number; method: string; params: unknown };
@@ -153,6 +240,12 @@ export type AdapterEvent =
 export interface AdapterStart {
   cwd: string;
   permission: PermissionMode;
+  env?: Record<string, string>; // merged and secret-resolved; added on top of hostd's own env
+  binary?: string;
+  model?: string;
+  effort?: string;
+  instructions?: string; // project prompt
+
   resume?: string; // agent session id
   emit: (e: AdapterEvent) => void;
   // Awaited before each tool runs; hostd takes the turn's start checkpoint on the first call.
