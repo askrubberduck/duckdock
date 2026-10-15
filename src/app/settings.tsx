@@ -30,6 +30,8 @@ export interface Prefs {
   recent: string[]; // "host/workspaceId", last picked first (palette)
   recentDirs: Record<string, string[]>; // host -> parents of the last added project paths (folder picker)
   loadout?: Slot[]; // Default models, slot 1 first; absent until seeded once from the hosts' model settings
+  sideWidth?: number; // px, dragged; absent: the stylesheet's default
+  panelWidth?: number;
 }
 const PREFS_KEY = "duckdock.prefs"; // index.html reads its theme before the first paint
 const DEFAULTS: Prefs = {

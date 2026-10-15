@@ -19,7 +19,7 @@ import { Panel, type PanelTab } from "./panel.tsx";
 import { LOGIN, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
 import { Term } from "./term.tsx";
 import { Icon } from "./ui/icons.tsx";
-import { Dialog, IconButton } from "./ui/ui.tsx";
+import { Dialog, IconButton, Resizer } from "./ui/ui.tsx";
 
 async function endpoint(): Promise<{ port: number; token: string }> {
   const tauri = (window as any).__TAURI_INTERNALS__;
@@ -747,7 +747,8 @@ function App({ client }: { client: Client }) {
 
   return (
     <div className="app">
-      <aside className="side">
+      <aside className="side" style={{ width: prefs().sideWidth }}>
+        <Resizer edge="right" set={(w) => setPrefs({ sideWidth: w })} min={180} max={() => 480} label={t("side.resize")} />
         <div className="side-head">
           <b>duckdock</b>
           <span className="grow" />

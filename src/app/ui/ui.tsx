@@ -41,6 +41,42 @@ export function Dialog({ className = "", onClose, children, onKeyDown, ...rest }
   );
 }
 
+// Drag handle on the inner edge of a side column (its parent): edge is the column's edge it sits on. The
+// width is set live while dragging and saved on release; double-click resets it (undefined), ←/→ step 16px.
+export function Resizer({ edge, set, min, max, label }: {
+  edge: "left" | "right"; set: (w: number | undefined) => void; min: number; max: () => number; label: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; w: number; moved?: boolean } | null>(null); // moved: a click alone saves nothing
+  const col = () => ref.current!.parentElement!;
+  const cur = () => col().getBoundingClientRect().width;
+  const fit = (w: number) => Math.round(Math.min(Math.max(w, min), Math.max(min, max())));
+  const toChat = edge === "right" ? 1 : -1; // moving toward the chat widens the column
+  const show = (w: number) => (col().style.width = `${w}px`, ref.current!.setAttribute("aria-valuenow", String(w)));
+  const end = () => {
+    if (drag.current?.moved) set(fit(cur()));
+    drag.current = null;
+  };
+  useLayoutEffect(() => void ref.current!.setAttribute("aria-valuenow", String(Math.round(cur()))));
+  return (
+    <div ref={ref} role="separator" aria-orientation="vertical" aria-label={label} aria-valuemin={min} aria-valuemax={Math.round(max())} tabIndex={0}
+      className={`resizer at-${edge}`} onDoubleClick={() => set(undefined)}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current = { x: e.clientX, w: cur() };
+      }}
+      onPointerMove={(e) => drag.current && e.clientX !== drag.current.x && (drag.current.moved = true, show(fit(drag.current.w + toChat * (e.clientX - drag.current.x))))}
+      onPointerUp={end} onPointerCancel={end}
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        set(fit(cur() + (e.key === "ArrowRight" ? 16 : -16) * toChat));
+      }} />
+  );
+}
+
 // A button that asks once more in place: label → "label?" + cancel (Esc cancels).
 export function Confirm({ label, act, danger }: { label: string; act: () => unknown; danger?: boolean }) {
   const [armed, setArmed] = useState(false);

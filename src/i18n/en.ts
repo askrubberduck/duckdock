@@ -572,6 +572,8 @@ export const en = {
   "loadout.edit": "Edit loadout",
   "loadout.emptyMenu": "No models in the loadout yet; search, or add some",
   "models.fast": "Fast",
+  "side.resize": "Resize sidebar",
+  "panel.resize": "Resize panel",
   "cmd.handoff": "Continue with…",
   "handoff.title": "Continue in a new chat with {target}",
   "handoff.note": "The full conversation is passed as context.",

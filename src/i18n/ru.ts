@@ -572,6 +572,8 @@ export const ru: Record<keyof typeof en, string> = {
   "loadout.edit": "Изменить набор",
   "loadout.emptyMenu": "В наборе пока нет моделей; найдите или добавьте",
   "models.fast": "Быстро",
+  "side.resize": "Ширина боковой панели",
+  "panel.resize": "Ширина панели",
   "cmd.handoff": "Продолжить с…",
   "handoff.title": "Продолжить в новом чате с {target}",
   "handoff.note": "Вся переписка передаётся как контекст.",

@@ -6,8 +6,8 @@ import { ANSI, notify, setupText, tail, type Key } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { locale, t, usd } from "../i18n/index.ts";
 import type { FileContent, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
-import { prefs, useLoad } from "./settings.tsx";
-import { IconButton } from "./ui/ui.tsx";
+import { prefs, setPrefs, useLoad } from "./settings.tsx";
+import { IconButton, Resizer } from "./ui/ui.tsx";
 
 const DiffView = lazy(() => import("./diff.tsx"));
 const bytes = (n: number) => new Intl.NumberFormat(locale(), { style: "unit", unit: "byte", unitDisplay: "long" }).format(n);
@@ -195,7 +195,8 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
   close: () => void;
 }) {
   return (
-    <aside className="panel">
+    <aside className="panel" style={{ width: prefs().panelWidth }}>
+      <Resizer edge="left" set={(w) => setPrefs({ panelWidth: w })} min={280} max={() => innerWidth * 0.6} label={t("panel.resize")} />
       <div className="bar">
         <div className="tabs">
           {(["changes", "files", "status", "scripts"] as const).map((x) => (
