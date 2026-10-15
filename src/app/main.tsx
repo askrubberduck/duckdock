@@ -338,7 +338,8 @@ function NewWorkspace({ client, host, p, close, create, jump }: {
 
 // Move a worktree workspace to another connected host (serve runs move.ts). The project there: one with the same
 // origin, a clone, or a folder added as a project; a branch that diverged there can be overwritten or renamed.
-function MoveModal({ client, host, w, close, done }: { client: Client; host: string; w: Workspace; close: () => void; done: (host: string, w: Workspace) => void }) {
+// done's warnings: what the copy lacks there (secrets, chat env left behind), for the toast.
+function MoveModal({ client, host, w, close, done }: { client: Client; host: string; w: Workspace; close: () => void; done: (host: string, w: Workspace, warnings: string[]) => void }) {
   const others = state.hosts.filter((x) => x.connected && x.name !== host).map((x) => x.name);
   const [to, setTo] = useState(others[0] ?? "");
   const [info, setInfo] = useState<{ to: string; origin: string | null; matches: Project[]; missing: string[] } | null>(null);
@@ -385,7 +386,8 @@ function MoveModal({ client, host, w, close, done }: { client: Client; host: str
       }
       const r = await client.moveWorkspace(host, to, { workspace: w.id, project, chats, ...(onDiverged && { onDiverged }) }, setLog);
       if ("diverged" in r) setDiverged(r.diverged);
-      else return done(to, r.workspace);
+      else return done(to, r.workspace, [...(r.missingSecrets.length ? [t("move.secretsShort", { host: to, names: r.missingSecrets.join(", ") })] : []),
+        ...(r.envDropped.length ? [t("move.envDropped", { names: r.envDropped.join(", ") })] : [])]);
     } catch (e) {
       setLog(`✕ ${(e as Error)?.message ?? e}`);
     }
@@ -1284,7 +1286,7 @@ function App({ client }: { client: Client }) {
       )}
       {overlay?.k === "move" && (
         <MoveModal client={client} host={overlay.host} w={overlay.ws} close={() => setOverlay(null)}
-          done={(to, w) => (setOverlay(null), notify(t("move.done", { name: overlay.ws.name, host: to })), pickWs(to, w.id))} />
+          done={(to, w, warn) => (setOverlay(null), notify([t("move.done", { name: overlay.ws.name, host: to }), ...warn].join(" · ")), pickWs(to, w.id))} />
       )}
       {overlay?.k === "import" && (
         <ImportModal call={call} hosts={hostNames} host={curHost} close={() => setOverlay(null)} done={(h, s) => pickChat(h, s)} />

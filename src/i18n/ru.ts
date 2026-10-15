@@ -705,6 +705,8 @@ export const ru: Record<keyof typeof en, string> = {
   "move.rename": "Импортировать как {branch}-moved-N",
   "move.overwrite": "Перезаписать",
   "move.done": "{name} перенесён на {host}",
+  "move.secretsShort": "на {host} нет: {names}",
+  "move.envDropped": "env не перенесён: {names}",
   "move.movedTo": "перенесён на {host}",
   "move.archivedNote": "Этот воркспейс перенесён на {host}; здесь он в архиве, ветка и чаты сохранены.",
   "tui.k.moveWs": "перенести на хост",

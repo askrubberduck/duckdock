@@ -155,6 +155,8 @@ export interface MoveMeta {
   ownsBranch: boolean;
   origin: string | null;
   secretNames: string[];
+  envDropped: string[]; // chat env names not carried: literal values (maybe keys) stay on the source; ${secret:…} refs go
+  lastSeqs: Record<string, number>; // each chat's lastSeq at export, for workspace.archive's expectSeqs
   movedFrom?: { host: string; workspace: string };
 }
 // One carried chat in the chats blob: its row and every event as stored (seq and ts kept).
@@ -330,14 +332,20 @@ export interface Methods {
   ];
   "workspace.list": [{ project?: string }, Workspace[]];
   // Removes its chats; worktree: also the worktree, checkpoints and the duckdock/<name> branch. Archived ones too.
-  "workspace.remove": [{ id: string }, {}];
+  // undoImport (a move's rollback): a branch workspace.import created here is deleted, one it moved goes back to its
+  // old tip; known only until hostd restarts.
+  "workspace.remove": [{ id: string; undoImport?: boolean }, {}];
   // Worktree only. Stops its chats' agents and its scripts, saves uncommitted work (untracked files too) to
   // refs/duckdock-checkpoints/archive-<id>, runs teardown, deletes the worktree and frees its ports. The branch
   // and chats stay: chats can be read, not sent to; scripts don't run. Refused while a chat works or awaits
   // approval or a script runs, unless force; and during a merge or rebase.
   // expectTree + expectHead (a move's last step, from its export): refused before anything changes unless the tree as
-  // it is now (tracked + untracked) and HEAD are still those. movedTo: kept on the row until restore.
-  "workspace.archive": [{ id: string; force?: boolean; expectTree?: string; expectHead?: string; movedTo?: { host: string; workspace: string } }, Workspace];
+  // it is now (tracked + untracked) and HEAD are still those, and expectSeqs: no chat got events past these (or is new).
+  // movedTo: kept on the row until restore.
+  "workspace.archive": [
+    { id: string; force?: boolean; expectTree?: string; expectHead?: string; expectSeqs?: Record<string, number>; movedTo?: { host: string; workspace: string } },
+    Workspace,
+  ];
   // Checks the branch out again at the same dir (chats resume there), puts the saved work back with everything
   // unstaged (what was staged too), copies `files` and runs setup, which rebuilds ignored files (node_modules...)
   // the worktree removal deleted. Refused when the branch is gone or checked out elsewhere.

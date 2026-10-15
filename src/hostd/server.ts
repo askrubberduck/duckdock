@@ -173,8 +173,8 @@ export async function startServer(
   // ponytail: script output goes to every client; subscribe per workspace if it gets chatty.
   const scripts = createScripts(db, settings, broadcast);
   const event = (e: SessionEvent) => conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: "event", params: e }));
-  const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts, (agent, e) => liveUsage(agent, e));
   const blobs = createBlobs(tmp);
+  const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts, blobs, (agent, e) => liveUsage(agent, e));
 
   // Runs f, aborting it when it takes longer than modelsTimeout.
   const timed = <T>(agent: AgentKind, f: (signal: AbortSignal) => Promise<T>): Promise<T> => {

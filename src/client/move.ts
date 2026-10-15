@@ -11,7 +11,8 @@ export interface MoveOpts {
   onDiverged?: "overwrite" | "rename";
 }
 // diverged: the target's branch has commits the moved one lacks; nothing changed. Retry with onDiverged.
-export type MoveResult = { workspace: Workspace; missingSecrets: string[] } | { diverged: string };
+// envDropped: chat env names left behind (literal values; ${secret:…} references go).
+export type MoveResult = { workspace: Workspace; missingSecrets: string[]; envDropped: string[] } | { diverged: string };
 
 const MiB = 1 << 20;
 const mib = (n: number) => (n / MiB).toFixed(1);
@@ -39,6 +40,7 @@ export async function moveWorkspace(call: Call, from: string, to: string, o: Mov
     const x = await call(from, "workspace.export", { id: o.workspace, chats: o.chats ?? true, ...(full && { full }) });
     const missingSecrets = x.meta.secretNames.filter((n) => !have.has(n));
     if (missingSecrets.length) log(`missing on ${to}: ${missingSecrets.join(", ")}`);
+    if (x.meta.envDropped.length) log(`env not carried: ${x.meta.envDropped.join(", ")}`);
     const size = x.bundle.size + x.chats.size;
     if (size > MAX_MOVE_BYTES) throw new Error(`the move is ${mib(size)} MiB, over ${mib(MAX_MOVE_BYTES)} MiB; push the branch, then retry the move`);
     const bundle = await relay(call, from, to, x.bundle, "bundle", log);
@@ -57,16 +59,17 @@ export async function moveWorkspace(call: Call, from: string, to: string, o: Mov
     }
     log(`archiving on ${from}…`);
     try {
-      await call(from, "workspace.archive", { id: o.workspace, expectTree: x.meta.tree, expectHead: x.meta.headSha, movedTo: { host: to, workspace: w.id } });
+      await call(from, "workspace.archive", { id: o.workspace, expectTree: x.meta.tree, expectHead: x.meta.headSha, expectSeqs: x.meta.lastSeqs, movedTo: { host: to, workspace: w.id } });
     } catch (e) {
       // A lost reply may hide an archive that happened: keep both copies rather than guess.
       if (/disconnected/.test(message(e))) throw new Error(`moved to ${to}, but ${from} did not confirm archiving the original (${message(e)}); check both`);
-      // Refused (edited meanwhile, busy): the source stays as it is and the copy goes; a revived one is archived again.
+      // Refused (edited meanwhile, a chat went on): the source stays as it is and the copy goes, its branch back where
+      // it was; a revived one is archived again (its branch stays: its saved work builds on it).
       await (w.revived
         ? call(to, "workspace.archive", { id: w.id, force: true, movedTo: { host: from, workspace: o.workspace } })
-        : call(to, "workspace.remove", { id: w.id })).catch(() => {});
+        : call(to, "workspace.remove", { id: w.id, undoImport: true })).catch(() => {});
       throw new Error(`${from} kept the workspace: ${message(e)}`);
     }
-    return { workspace: w, missingSecrets };
+    return { workspace: w, missingSecrets, envDropped: x.meta.envDropped };
   }
 }

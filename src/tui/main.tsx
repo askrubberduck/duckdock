@@ -478,7 +478,8 @@ function App({ client }: { client: Client }) {
       const ps = origin ? await call(to, "project.match", { origin }) : [];
       if (ps.length !== 1) return notify(`✕ ${t("tui.moveNoProject", { origin: origin ?? "?", host: to })}`);
       const r = await moveWorkspace(call, host, to, { workspace: ws.id, project: ps[0]!.id }, (l) => notify(l));
-      notify("diverged" in r ? `✕ ${t("move.diverged", { branch: r.diverged, host: to })}` : t("move.done", { name: ws.name, host: to }));
+      notify("diverged" in r ? `✕ ${t("move.diverged", { branch: r.diverged, host: to })}`
+        : [t("move.done", { name: ws.name, host: to }), ...(r.envDropped.length ? [t("move.envDropped", { names: r.envDropped.join(", ") })] : [])].join(" · "));
     })());
     setPop({ k: "choose", at: Date.now(), text: t("tui.moveTo", { name: ws.name, hosts: others.map((h, i) => `${i + 1} ${h.name}`).join("  ") }),
       hint: t("tui.moveKeys"), opts: Object.fromEntries(others.map((h, i) => [String(i + 1), () => go(h.name)])) });

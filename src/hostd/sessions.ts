@@ -19,9 +19,9 @@ import {
   secretNames,
   type Workspace,
 } from "../protocol.ts";
-import { createBlobs } from "./blob.ts";
+import type { Blobs } from "./blob.ts";
 import { type Db, newId as newRowId, type ProjectRow } from "./db.ts";
-import { type Broadcast, checkSessionOpts, copyIgnored, inside, redact, type Settings } from "./settings.ts";
+import { type Broadcast, checkSessionOpts, copyIgnored, inside, redact, type Settings, usesSecret } from "./settings.ts";
 import type { Scripts } from "./scripts.ts";
 import { checkBranch, checkpoint, cleanOrigin, diffRefs, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, snapshot, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
 import { resolveTarget } from "./gh.ts";
@@ -88,10 +88,9 @@ interface Live {
 }
 
 // usage: a running agent's rate-limit update; not logged, the server merges it into agent.usage.
-export function createSessions(db: Db, home: string, factory: (a: AgentKind) => AdapterFactory, event: (e: SessionEvent) => void, broadcast: Broadcast, settings: Settings, scripts: Scripts,
+export function createSessions(db: Db, home: string, factory: (a: AgentKind) => AdapterFactory, event: (e: SessionEvent) => void, broadcast: Broadcast, settings: Settings, scripts: Scripts, blobs: Blobs,
   usage: (agent: AgentKind, e: Extract<AdapterEvent, { type: "usage" }>) => void = () => {}) {
   const lives = new Map<string, Live>();
-  const blobs = createBlobs(join(home, "tmp"));
   const live = (id: string) => {
     let l = lives.get(id);
     if (!l) lives.set(id, (l = { turn: db.turns(id), startTaken: false, approvals: new Set() }));
@@ -439,6 +438,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         const now = there ? await snapshot(w.dir, join(home, "tmp")) : null;
         if (now?.tree !== p.expectTree || now?.head !== p.expectHead) throw new Error(`workspace ${w.name} changed since it was exported; not archived`);
       }
+      if (p.expectSeqs !== undefined && chatsIn(w.id).some((s) => !(s.lastSeq <= (p.expectSeqs![s.id] ?? -1)))) {
+        throw new Error(`a chat in workspace ${w.name} went on since it was exported; not archived`);
+      }
       await stopChats(w.id, "workspace archived");
       // Before teardown: the work as the user left it.
       if (there && (await dirty(w.dir))) await checkpoint(w.dir, `archive-${w.id}`, join(home, "tmp"));
@@ -566,22 +568,29 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       // checkpoint is always a new commit, so the bundle is never empty. Its parent is the branch tip.
       const bundle = blobs.create();
       await git(w.repoPath, ["bundle", "create", "-q", blobs.path(bundle), `refs/duckdock-checkpoints/move-${w.id}`, ...(p.full ? [] : ["--not", "--remotes=origin"])]);
-      const chats: MovedChat[] = p.chats === false ? [] : chatsIn(w.id).map((s) => ({
-        id: s.id, agent: s.agent, permission: s.permission, title: s.title, createdAt: s.createdAt, opts: db.sessionOpts(s.id), events: db.events(s.id, 0),
-        ...(s.movedFrom && { movedFrom: s.movedFrom }),
-      }));
+      // A chat's env goes as ${secret:NAME} references only: a literal value may be a pasted key, and secrets stay here.
+      const envDropped = new Set<string>();
+      const chats: MovedChat[] = p.chats === false ? [] : chatsIn(w.id).map((s) => {
+        const { env, ...opts } = db.sessionOpts(s.id);
+        const refs = Object.entries((env ?? {}) as Record<string, string>).filter(([k, v]) => usesSecret(v) || (envDropped.add(k), false));
+        return {
+          id: s.id, agent: s.agent, permission: s.permission, title: s.title, createdAt: s.createdAt, opts: { ...opts, ...(refs.length && { env: Object.fromEntries(refs) }) },
+          events: db.events(s.id, 0), ...(s.movedFrom && { movedFrom: s.movedFrom }),
+        };
+      });
       const chatsBlob = blobs.create();
       writeFileSync(blobs.path(chatsBlob), JSON.stringify(chats));
-      let secrets: string[] = [];
+      let secrets = chats.flatMap((c) => secretNames({ env: c.opts.env }));
       try {
-        secrets = secretNames(settings.effective(w.projectId));
-      } catch {} // a broken trusted file: nothing to tell
+        secrets = [...new Set([...secrets, ...secretNames(settings.effective(w.projectId))])].sort();
+      } catch {} // a broken trusted file: the chats' names only
       return {
         bundle: await blobs.info(bundle),
         chats: await blobs.info(chatsBlob),
         meta: {
           workspace: w.id, name: w.name, branch, baseSha: w.baseSha, headSha: headSha.trim(), checkpoint: checkpointSha, tree: tree.trim(),
-          ownsBranch: db.ownsBranch(w.id), origin: origin && cleanOrigin(origin), secretNames: secrets, ...(w.movedFrom && { movedFrom: w.movedFrom }),
+          ownsBranch: db.ownsBranch(w.id), origin: origin && cleanOrigin(origin), secretNames: secrets, envDropped: [...envDropped].sort(),
+          lastSeqs: Object.fromEntries(chatsIn(w.id).map((s) => [s.id, s.lastSeq])), ...(w.movedFrom && { movedFrom: w.movedFrom }),
         },
       };
     });
@@ -611,7 +620,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if (p.onDiverged !== undefined && p.onDiverged !== "overwrite" && p.onDiverged !== "rename") throw new Error('onDiverged must be "overwrite" or "rename"');
     const repo = proj.path;
     const tmpRef = `refs/duckdock-move/${p.bundle?.token}`;
-    try {
+    // One import of a branch into a project at a time: the branch checks below hold until it is done.
+    return serial(`import:${proj.id}:${m.branch}`, async () => { try {
       await checkBranch(repo, m.branch);
       for (const b of [p.bundle, p.chats]) if ((await blobs.info(b?.token)).sha256 !== b.sha256) throw new Error("a blob does not match its checksum; retry the move");
       const chats = movedChats(readFileSync(blobs.path(p.chats.token), "utf8"));
@@ -647,11 +657,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       } else if (tip) {
         const trees = await git(repo, ["worktree", "list", "--porcelain"]);
         if (trees.split("\n").includes(`branch refs/heads/${branch}`)) throw new Error(`branch ${branch} is checked out in another worktree here`);
-        if (diverged) {
-          const holder = db.workspaces(proj.id).find((x) => x.archivedAt && x.branch === branch && x.id !== old?.id);
-          if (holder) throw new Error(`branch ${branch} belongs to archived workspace ${holder.name} here; not overwritten`);
-          await git(repo, ["update-ref", `refs/duckdock/overwritten/${branch}-${Date.now()}`, tip]);
-        }
+        const holder = tip !== m.headSha && db.workspaces(proj.id).find((x) => x.archivedAt && x.branch === branch && x.id !== old?.id);
+        if (holder) throw new Error(`branch ${branch} belongs to archived workspace ${holder.name} here; not moved`);
+        if (diverged) await git(repo, ["update-ref", `refs/duckdock/overwritten/${branch}-${Date.now()}`, tip]);
         if (tip !== m.headSha) {
           await git(repo, ["update-ref", `refs/heads/${branch}`, m.headSha, tip]);
           undo = () => git(repo, ["update-ref", `refs/heads/${branch}`, tip]).then(() => {});
@@ -665,6 +673,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
       // The row as an archived one whose saved work is the move's checkpoint: restore does the rest.
       let w: Workspace;
+      const saved = old && (await tryGit(repo, ["rev-parse", "-q", "--verify", `refs/duckdock-checkpoints/archive-${old.id}`]));
       try {
         if (old) {
           w = old;
@@ -685,6 +694,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
           db.removeWorkspace(w.id);
           await git(repo, ["update-ref", "-d", `refs/duckdock-checkpoints/archive-${w.id}`]).catch(() => {});
         }
+        if (old) await git(repo, saved ? ["update-ref", `refs/duckdock-checkpoints/archive-${old.id}`, saved] : ["update-ref", "-d", `refs/duckdock-checkpoints/archive-${old.id}`]).catch(() => {});
         await undo().catch(() => {});
         throw e;
       }
@@ -707,6 +717,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         append(id, { type: "moved", fromHost: p.fromHost });
         broadcast("session", must(id));
       }
+      if (!old) imported.set(w.id, { branch, tip: created ? null : tip });
       const out = db.workspace(w.id)!;
       return old ? { ...out, revived: true as const } : out;
     } finally {
@@ -716,10 +727,13 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
           blobs.remove(b.token);
         } catch {} // an invalid token: nothing was written for it
       }
-    }
+    } });
   }
 
-  function removeWorkspace(id: string) {
+  // Branch tips before each import here (null: it made the branch), for workspace.remove's undoImport.
+  // ponytail: in memory, so a hostd restart between import and rollback leaves the branch moved.
+  const imported = new Map<string, { branch: string; tip: string | null }>();
+  function removeWorkspace(id: string, undoImport = false) {
     return once(removingWorkspaces, id, () => serial(id, async () => {
       const w = mustWs(id);
       // liveWs refuses new chats from here on; the second pass is a safety net before the row goes.
@@ -733,7 +747,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         await git(w.repoPath, ["update-ref", "-d", `refs/duckdock-checkpoints/archive-${id}`]).catch(() => {});
         await git(w.repoPath, ["update-ref", "-d", `refs/duckdock-checkpoints/move-${id}`]).catch(() => {});
         await removeCheckpoints(w.repoPath, `switch-${id}`).catch(() => {});
+        const u = undoImport ? imported.get(id) : undefined;
+        if (u) await git(w.repoPath, u.tip ? ["update-ref", `refs/heads/${u.branch}`, u.tip] : ["branch", "-D", u.branch]).catch(() => {});
       }
+      imported.delete(id);
       await dropChats();
       db.removeWorkspace(id);
       scripts.forget(id);
@@ -992,7 +1009,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     },
     workspaceCreate: createWorkspace,
     workspaceList: (p: Params<"workspace.list">) => db.workspaces(p.project),
-    workspaceRemove: (p: Params<"workspace.remove">) => removeWorkspace(p.id).then(() => ({})),
+    workspaceRemove: (p: Params<"workspace.remove">) => removeWorkspace(p.id, p.undoImport === true).then(() => ({})),
     workspaceArchive: (p: Params<"workspace.archive">) => archiveWorkspace(p),
     workspaceRestore: restoreWorkspace,
     workspaceSwitch: switchWorkspace,

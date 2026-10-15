@@ -1,11 +1,12 @@
 // blob.read / blob.write: temp files a move relays through the client in chunks (see protocol.ts).
 import { randomBytes } from "node:crypto";
-import { appendFileSync, closeSync, existsSync, openSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type BlobInfo, MAX_MOVE_BYTES, type Params, type Result } from "../protocol.ts";
 
 const TOKEN = /^[0-9a-f]{32}$/;
 const CHUNK = 1 << 20;
+const MAX_LIVE = 16; // blobs at once: each move holds two, read ones are gone
 
 // tmp: hostd's <home>/tmp, wiped at start.
 export function createBlobs(tmp: string) {
@@ -25,6 +26,7 @@ export function createBlobs(tmp: string) {
   };
   // An empty blob for hostd itself to fill (export).
   const create = () => {
+    if (readdirSync(tmp).filter((f) => f.startsWith("blob-")).length >= MAX_LIVE) throw new Error(`${MAX_LIVE} blobs pending already; finish or retry the moves under way`);
     const token = randomBytes(16).toString("hex");
     writeFileSync(path(token), "", { mode: 0o600 });
     return token;
@@ -55,14 +57,16 @@ export function createBlobs(tmp: string) {
       return { data: buf.subarray(0, n).toString("base64"), eof };
     },
     write(p: Params<"blob.write">): Result<"blob.write"> {
-      const token = p.token === undefined ? create() : p.token;
-      const f = must(token);
+      // Checked before a new blob's file exists, so a bad first write leaves nothing behind.
       const offset = offsetOf(p.offset);
       if (typeof p.data !== "string") throw new Error("data must be base64");
+      if (p.token === undefined && offset !== 0) throw new Error("a new blob starts at offset 0");
+      const data = Buffer.from(p.data, "base64");
+      if (offset + data.length > MAX_MOVE_BYTES) throw new Error(`blob over ${MAX_MOVE_BYTES >> 20} MB`);
+      const token = p.token === undefined ? create() : p.token;
+      const f = must(token);
       const size = statSync(f).size;
       if (offset !== size) throw new Error(`offset ${offset} is not the blob's end (${size})`);
-      const data = Buffer.from(p.data, "base64");
-      if (size + data.length > MAX_MOVE_BYTES) throw new Error(`blob over ${MAX_MOVE_BYTES >> 20} MB`);
       appendFileSync(f, data);
       return { token };
     },

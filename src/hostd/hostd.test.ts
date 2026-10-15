@@ -1230,6 +1230,11 @@ test("workspace.archive with expectTree/expectHead refuses a changed tree; moved
   expect(existsSync(w.dir)).toBe(true);
   expect((await c.call<Session[]>("session.list"))[0]!.workspace.archivedAt).toBeUndefined();
 
+  await c.call("session.send", { session: s.id, text: "after the export" });
+  await waitStatus(c, s.id, "idle");
+  await expect(c.call("workspace.archive", { id: w.id, expectSeqs: meta.lastSeqs })).rejects.toThrow(/went on since it was exported/);
+  const again = (await c.call("workspace.export", { id: w.id })).meta;
+  Object.assign(expect_, { expectTree: again.tree, expectHead: again.headSha, expectSeqs: again.lastSeqs });
   const archived = await c.call<Workspace>("workspace.archive", { id: w.id, ...expect_ });
   expect(archived.movedTo).toEqual(expect_.movedTo);
   expect(c.notes.some((n) => n.method === "workspace" && n.params.movedTo?.workspace === "beef0001")).toBe(true);
@@ -1272,7 +1277,7 @@ test("move: chats carried, source archived with movedTo, full bundle when the ta
 });
 
 test("move: a target dropped mid-upload leaves both sides as they were; a refused archive removes the copy", async () => {
-  const { src, a, b, bPath, pb } = await twoHosts();
+  const { src, a, b, bPath, dst, pb } = await twoHosts();
   const sa = await chat(a, src, "worktree");
   const w = sa.workspace;
   await dirtyTree(w.dir);
@@ -1291,11 +1296,20 @@ test("move: a target dropped mid-upload leaves both sides as they were; a refuse
   const b2 = await client(bPath);
   expect(await b2.call("workspace.list")).toEqual([]);
 
+  // dst has the branch at an ancestor: the import fast-forwards it, and the rollback puts it back.
+  await git(dst, ["branch", w.branch!, "origin/main"]);
+  const before = (await git(dst, ["rev-parse", w.branch!])).trim();
   const edit = caller(a, b2, (host, method) => {
     if (host === "a" && method === "workspace.archive") writeFileSync(join(w.dir, "new.txt"), "edited meanwhile\n");
   });
   await expect(moveWorkspace(edit, "a", "b", { workspace: w.id, project: pb.id })).rejects.toThrow(/a kept the workspace: .*changed since it was exported/);
   expect(await b2.call("workspace.list")).toEqual([]);
+  expect((await git(dst, ["rev-parse", w.branch!])).trim()).toBe(before);
+  // A branch the import created goes with the rollback.
+  await git(dst, ["branch", "-D", w.branch!]);
+  writeFileSync(join(w.dir, "new.txt"), "untracked\n");
+  await expect(moveWorkspace(edit, "a", "b", { workspace: w.id, project: pb.id })).rejects.toThrow(/a kept the workspace/);
+  expect(await git(dst, ["branch", "--list", w.branch!])).toBe("");
   expect((await a.call<Workspace[]>("workspace.list"))[0]!.archivedAt).toBeUndefined();
   a.close();
   b2.close();
@@ -1370,4 +1384,30 @@ test("move while another chat on the source streams events", async () => {
   expect(a.events(busy.id).map((e) => e.seq)).toEqual(all.map((e) => e.seq)); // the connection never dropped
   a.close();
   b.close();
+});
+
+test("export carries a chat's ${secret:…} env only; literal values stay and are named", async () => {
+  const { src } = await moveRig();
+  const c = await client((await start(await temp())).path);
+  await c.call("secret.set", { name: "TOK", value: "tok-value-123" });
+  const s = await chat(c, src, "worktree", { env: { LIT: "sk-pasted-key-123", REF: "Bearer ${secret:TOK}" } } as any);
+  const r = await c.call("workspace.export", { id: s.workspace.id });
+  expect(r.meta).toMatchObject({ envDropped: ["LIT"], secretNames: ["TOK"], lastSeqs: { [s.id]: 0 } });
+  const chats = JSON.parse((await readBlob(c, r.chats.token)).toString());
+  expect(chats[0].opts.env).toEqual({ REF: "Bearer ${secret:TOK}" });
+  expect(JSON.stringify(chats)).not.toContain("sk-pasted");
+  c.close();
+});
+
+test("blob.write: a bad first write leaves no file; at most 16 blobs at once", async () => {
+  const home = await temp();
+  const c = await client((await start(home)).path);
+  const blobs = () => require("node:fs").readdirSync(join(home, "tmp")).filter((f: string) => f.startsWith("blob-")).length;
+  await expect(c.call("blob.write", { offset: 3, data: "" })).rejects.toThrow(/offset 0/);
+  await expect(c.call("blob.write", { offset: 0, data: 5 })).rejects.toThrow(/base64/);
+  expect(blobs()).toBe(0);
+  for (let i = 0; i < 16; i++) await c.call("blob.write", { offset: 0, data: "" });
+  await expect(c.call("blob.write", { offset: 0, data: "" })).rejects.toThrow(/16 blobs/);
+  expect(blobs()).toBe(16);
+  c.close();
 });

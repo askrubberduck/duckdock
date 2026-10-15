@@ -759,7 +759,8 @@ export function createMockClient(): Client {
       return {
         bundle: blob("bundle"), chats: blob(JSON.stringify(moved)),
         meta: { workspace: w.id, name: w.name, branch: w.branch!, baseSha: w.baseSha, headSha: "abc1234", checkpoint: "def5678", tree: "0123abc", ownsBranch: true,
-          origin: originOf(proj(host, w.projectId)), secretNames: secretNames(hostSettings.get(host) ?? {}) },
+          origin: originOf(proj(host, w.projectId)), secretNames: secretNames(hostSettings.get(host) ?? {}), envDropped: [],
+          lastSeqs: Object.fromEntries(chats.map((s) => [s.id, s.lastSeq])) },
       };
     },
     // Diverged: the project here has a workspace on that branch (live: overwrite is refused as checked out). No revive.

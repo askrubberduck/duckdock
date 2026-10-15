@@ -705,6 +705,8 @@ export const en = {
   "move.rename": "Import as {branch}-moved-N",
   "move.overwrite": "Overwrite it",
   "move.done": "Moved {name} to {host}",
+  "move.secretsShort": "missing on {host}: {names}",
+  "move.envDropped": "env not carried: {names}",
   "move.movedTo": "moved to {host}",
   "move.archivedNote": "This workspace was moved to {host}; here it is archived, its branch and chats kept.",
   "tui.k.moveWs": "move to host",
