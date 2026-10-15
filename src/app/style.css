@@ -189,6 +189,8 @@ details.tool { display: block; }
 .modal.palette { width: min(640px, 92vw); padding: var(--sp-2); }
 .modal.picker { width: min(600px, 92vw); }
 .modal.picker .pick-list { height: 40vh; }
+.modal.move .frow > button { justify-self: start; }
+.modal.move .pick-list { max-height: 30vh; }
 .pick-list .row.off { opacity: .5; cursor: default; }
 .pick-list .add-slot { min-height: 0; padding: 2px; border-color: transparent; background-color: transparent; color: var(--fg-muted); }
 .keymap dl { display: grid; grid-template-columns: 110px 1fr; gap: var(--sp-1) var(--sp-3); margin: var(--sp-1) 0; align-items: center; }

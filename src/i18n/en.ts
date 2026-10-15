@@ -697,6 +697,8 @@ export const en = {
   "move.noOrigin": "This project has no origin; pick its folder on {host}.",
   "move.url": "Repository URL",
   "move.path": "Folder on {host}",
+  "move.browse": "Browse…",
+  "move.browseHide": "Hide folders",
   "move.chats": "Carry chats: their history goes along, and each agent starts fresh with the transcript",
   "move.secrets": "Missing on {host}: {names}. Add these secrets there, or what uses them fails.",
   "move.note": "Commits, uncommitted and untracked files go along; ignored files (.env) don't, and setup runs there. The original is archived once the copy is ready.",

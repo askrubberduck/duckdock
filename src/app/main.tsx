@@ -182,22 +182,13 @@ function ImportModal({ call, hosts, host: init, close, done }: { call: Client["c
   );
 }
 
-// Folder picker over fs.list on any connected host. The input is the path; the list shows the folders of
-// its directory part, filtered by the rest.
-function AddProject({ call, host, q, set, add, close }: {
-  call: Client["call"];
-  host: string;
-  q: string;
-  set: (host: string, q: string) => void;
-  add: (host: string, path: string) => Promise<void>;
-  close: () => void;
-}) {
+// Folders of q's directory part on host (fs.list), filtered by the rest; shared by the add-project and move pickers.
+function useFolders(call: Client["call"], host: string, q: string) {
   const cut = q.lastIndexOf("/");
   const valid = q.startsWith("/") || q.startsWith("~");
   const dir = !valid ? "~/" : cut < 0 ? "~" : q.slice(0, cut + 1);
   const tail = !valid ? q : cut < 0 ? "" : q.slice(cut + 1);
   const [ls, setLs] = useState<{ host: string; dir: string; r?: Result<"fs.list">; err?: string } | null>(null);
-  const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
     call(host, "fs.list", { path: dir }).then(
@@ -209,6 +200,26 @@ function AddProject({ call, host, q, set, add, close }: {
   const cur = ls?.host === host && ls.dir === dir ? ls : null;
   const items = (cur?.r?.dirs ?? []).filter((d) => tail.startsWith(".") || !d.name.startsWith("."))
     .map((d) => ({ id: d.name, label: `${d.name}/`, badge: d.git ? "git" : undefined, git: d.git }));
+  const empty = cur?.err ? <span className="err">{cur.err}</span> : cur ? t("pick.noDirs") : t("common.loading");
+  // The parent of dir, or "" while home is unknown.
+  const d = dir.replace(/\/$/, "");
+  const base = d === "~" ? cur?.r?.home ?? "" : d;
+  const up = base && `${parent(base)}/`.replace("//", "/");
+  return { valid, dir, tail, cur, items, empty, up };
+}
+
+// Folder picker over fs.list on any connected host. The input is the path; the list shows the folders of
+// its directory part, filtered by the rest.
+function AddProject({ call, host, q, set, add, close }: {
+  call: Client["call"];
+  host: string;
+  q: string;
+  set: (host: string, q: string) => void;
+  add: (host: string, path: string) => Promise<void>;
+  close: () => void;
+}) {
+  const { valid, dir, tail, cur, items, empty, up } = useFolders(call, host, q);
+  const [busy, setBusy] = useState(false);
   const target = (tail ? q : dir).replace(/(.)\/$/, "$1");
   const git = tail ? cur?.r?.dirs.find((d) => d.name === tail)?.git : cur?.r?.git;
   const h = state.hosts.find((x) => x.name === host);
@@ -219,11 +230,6 @@ function AddProject({ call, host, q, set, add, close }: {
     add(host, path).catch((e) => (notify(`✕ ${e?.message ?? e}`), setBusy(false)));
   };
   const keepFocus = (e: React.MouseEvent) => e.preventDefault(); // chips leave the caret in the path input
-  const up = () => {
-    const d = dir.replace(/\/$/, "");
-    const base = d === "~" ? cur?.r?.home ?? "" : d;
-    if (base) set(host, `${parent(base)}/`.replace("//", "/"));
-  };
   return (
     <Dialog className="picker" onClose={close}>
         <h3>{t("modal.addProject")}</h3>
@@ -236,7 +242,7 @@ function AddProject({ call, host, q, set, add, close }: {
         </div>
         <div className="chips small">{shortcuts.map((s) => <button key={s} className="chip" onMouseDown={keepFocus} onClick={() => set(host, s)}>{s}</button>)}</div>
         <PickList items={items} q={q} setQ={(v) => set(host, v)} filter={tail} placeholder="~/code/repo"
-          empty={cur?.err ? <span className="err">{cur.err}</span> : cur ? t("pick.noDirs") : t("common.loading")}
+          empty={empty}
           onPick={(x) => (x.git ? go(dir + x.id) : set(host, `${dir}${x.id}/`))}
           onKey={(e, sel) => {
             const atEnd = e.currentTarget.selectionStart === q.length;
@@ -244,7 +250,7 @@ function AddProject({ call, host, q, set, add, close }: {
             else if ((e.key === "Tab" && !e.shiftKey) || (e.key === "ArrowRight" && atEnd && sel)) {
               e.preventDefault();
               if (sel) set(host, `${dir}${sel.id}/`);
-            } else if (e.key === "Backspace" && !tail && atEnd && valid) (e.preventDefault(), up());
+            } else if (e.key === "Backspace" && !tail && atEnd && valid) (e.preventDefault(), up && set(host, up));
           }} />
         {cur?.r?.truncated && <div className="dim small">{t("pick.truncated")}</div>}
         <div className="actions">
@@ -336,6 +342,20 @@ function NewWorkspace({ client, host, p, close, create, jump }: {
   );
 }
 
+// The move dialog's folder field: path input plus the target host's folders; picking one enters it.
+function FolderPick({ call, host, q, set }: { call: Client["call"]; host: string; q: string; set: (q: string) => void }) {
+  const { valid, dir, tail, items, empty, up } = useFolders(call, host, q);
+  return (
+    <PickList items={items} q={q} setQ={set} filter={tail} placeholder="~/code/repo" empty={empty}
+      onPick={(x) => set(`${dir}${x.id}/`)}
+      onKey={(e, sel) => {
+        const atEnd = e.currentTarget.selectionStart === q.length;
+        if ((e.key === "Tab" && !e.shiftKey && sel) || (e.key === "ArrowRight" && atEnd && sel)) (e.preventDefault(), set(`${dir}${sel.id}/`));
+        else if (e.key === "Backspace" && !tail && atEnd && valid && up) (e.preventDefault(), set(up));
+      }} />
+  );
+}
+
 // Move a worktree workspace to another connected host (serve runs move.ts). The project there: one with the same
 // origin, a clone, or a folder added as a project; a branch that diverged there can be overwritten or renamed.
 // done's warnings: what the copy lacks there (secrets, chat env left behind), for the toast.
@@ -348,6 +368,7 @@ function MoveModal({ client, host, w, close, done }: { client: Client; host: str
   const [url, setUrl] = useState("");
   const [path, setPath] = useState("");
   const [chats, setChats] = useState(true);
+  const [browse, setBrowse] = useState(false);
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState("");
   const [diverged, setDiverged] = useState<string | null>(null);
@@ -377,9 +398,10 @@ function MoveModal({ client, host, w, close, done }: { client: Client; host: str
     if (!onDiverged) setDiverged(null); // a refused overwrite still offers rename
     try {
       let project = pick;
+      const dest = path.replace(/(.)\/$/, "$1"); // picked folders end in /
       if (how !== "match") {
         // Kept as a match: a retry after a diverged branch must not clone again.
-        const p = how === "clone" ? await client.call(to, "project.clone", { url, path }) : await client.call(to, "project.add", { path });
+        const p = how === "clone" ? await client.call(to, "project.clone", { url, path: dest }) : await client.call(to, "project.add", { path: dest });
         setInfo((x) => x && { ...x, matches: [...x.matches.filter((m) => m.id !== p.id), p] });
         setHow("match");
         setPick((project = p.id));
@@ -414,7 +436,12 @@ function MoveModal({ client, host, w, close, done }: { client: Client; host: str
             ))}</span>
           )}
           {how === "clone" && <label>{t("move.url")} <input className="mono" value={url} onChange={(e) => setUrl(e.target.value)} /></label>}
-          {how !== "match" && <label>{t("move.path", { host: to })} <input className="mono" value={path} onChange={(e) => setPath(e.target.value)} placeholder="~/code/repo" /></label>}
+          {how !== "match" && (
+            <div className="frow">{t("move.path", { host: to })}
+              <button type="button" className="small" aria-expanded={browse} onClick={() => setBrowse(!browse)}>{t(browse ? "move.browseHide" : "move.browse")}</button>
+            </div>
+          )}
+          {how !== "match" && (browse ? <FolderPick call={client.call} host={to} q={path} set={setPath} /> : <input className="mono" value={path} onChange={(e) => setPath(e.target.value)} placeholder="~/code/repo" aria-label={t("move.path", { host: to })} />)}
           <label className="check"><input type="checkbox" checked={chats} onChange={(e) => setChats(e.target.checked)} /> {t("move.chats")}</label>
           {cur.missing.length > 0 && <div className="banner warn">{t("move.secrets", { host: to, names: cur.missing.join(", ") })}</div>}
           <p className="dim small">{t("move.note")}</p>
