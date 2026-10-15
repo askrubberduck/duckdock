@@ -106,8 +106,8 @@ function App({ client }: { client: Client }) {
   const [trust, setTrust] = useState<{ for: string; v: SettingsView } | null>(null);
   // Diff highlighting: OpenTUI's bundled tree-sitter grammars (js/ts/tsx/markdown/zig); other files get +/- colors and plain C.text.
   const syntax = useMemo(() => SyntaxStyle.fromStyles({
-    default: { fg: C.text }, keyword: { fg: "#cba6f7" }, string: { fg: C.ok }, comment: { fg: C.dim, italic: true }, number: { fg: "#fab387" },
-    boolean: { fg: "#fab387" }, constant: { fg: "#fab387" }, function: { fg: C.accent }, type: { fg: C.warn }, operator: { fg: "#89dceb" },
+    default: { fg: C.text }, keyword: { fg: C.synKeyword }, string: { fg: C.ok }, comment: { fg: C.dim, italic: true }, number: { fg: C.synNumber },
+    boolean: { fg: C.synNumber }, constant: { fg: C.synNumber }, function: { fg: C.accent }, type: { fg: C.warn }, operator: { fg: C.synOperator },
     // Markdown: a scope falls back only to its first segment ("markup"), so the dotted ones are spelled out.
     ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`markup.heading.${n}`, { fg: C.accent, bold: true }])),
     "markup.strong": { bold: true }, "markup.italic": { italic: true }, "markup.raw": { fg: C.ok }, "markup.raw.block": { fg: C.ok },
@@ -876,7 +876,7 @@ function App({ client }: { client: Client }) {
     body = file ? (
       <scrollbox ref={mainRef} key={`${diffKey}-${file.path}`} flexGrow={1}>
         <diff diff={file.patch} view="unified" showLineNumbers filetype={pathToFiletype(file.path)} syntaxStyle={syntax} fg={C.text}
-          lineNumberFg={C.dim} addedSignColor={C.ok} removedSignColor={C.err} addedBg="#2a3a2f" removedBg="#3f2a33" />
+          lineNumberFg={C.dim} addedSignColor={C.ok} removedSignColor={C.err} addedBg={C.diffAdd} removedBg={C.diffDel} />
       </scrollbox>
     ) : <text fg={C.dim}>{files ? t("diff.noChanges") : "…"}</text>;
   } else {
