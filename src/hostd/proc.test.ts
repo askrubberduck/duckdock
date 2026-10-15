@@ -1,17 +1,20 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { procLimits, procStats, runFile, settle } from "./proc.ts";
 
 const saved = { ...procLimits };
+const temps: string[] = [];
+const temp = () => (temps[temps.push(mkdtempSync(join(tmpdir(), "dd-proc-"))) - 1])!;
 afterEach(() => {
+  for (const d of temps.splice(0)) rmSync(d, { recursive: true, force: true });
   Object.assign(procLimits, saved);
 });
 
 test("settle: a lost exit event is caught by the poll and counted; no code after exit or past the cap is null", async () => {
   procLimits.pollMs = 20;
-  const rc = join(mkdtempSync(join(tmpdir(), "dd-proc-")), "rc");
+  const rc = join(temp(), "rc");
   const lost = new Promise(() => {}); // the exit event that never comes
   const before = procStats.polled;
   setTimeout(() => writeFileSync(rc, "3\n"), 50);
@@ -28,7 +31,7 @@ test("settle: a lost exit event is caught by the poll and counted; no code after
 });
 
 test("runFile: output, stdin and exit code; the cap kills the whole process group", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "dd-proc-"));
+  const cwd = temp();
   expect(await runFile(["sh", "-c", 'cat; echo err >&2; pwd -P; exit 4'], { cwd, stdin: "in\0put\n" })).toEqual({
     code: 4,
     stdout: `in\0put\n${realpathSync(cwd)}\n`,

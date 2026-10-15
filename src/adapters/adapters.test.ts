@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
-import { expect, spyOn, test } from "bun:test";
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { afterEach, expect, spyOn, test } from "bun:test";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AdapterEvent } from "../protocol.ts";
@@ -8,6 +8,11 @@ import { claudeModels, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./
 import { approvalOf, codex, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
 import { findAgentSession } from "./import.ts";
 import { COMPACTION_LOOP, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
+
+const homes: string[] = [];
+afterEach(async () => {
+  for (const d of homes.splice(0)) await rm(d, { recursive: true, force: true });
+});
 
 const lines = async (name: string) =>
   (await Bun.file(join(import.meta.dir, "fixtures", name)).text()).trim().split("\n").map((l) => JSON.parse(l));
@@ -134,6 +139,7 @@ test("codex approvals", async () => {
 
 test("findAgentSession on a fake home", async () => {
   const home = await mkdtemp(join(tmpdir(), "dd-home-"));
+  homes.push(home);
   await mkdir(join(home, ".claude/projects/-w"), { recursive: true });
   await writeFile(
     join(home, ".claude/projects/-w/abc-1.jsonl"),
@@ -267,6 +273,7 @@ test("opencode retries a start that hit a locked opencode.db, and reports serve'
 
 test("findAgentSession opencode reads its sqlite db", async () => {
   const home = await mkdtemp(join(tmpdir(), "dd-home-"));
+  homes.push(home);
   expect(await findAgentSession("opencode", "ses_1", home)).toBeNull(); // no db
   await mkdir(join(home, ".local/share/opencode"), { recursive: true });
   const db = new Database(join(home, ".local/share/opencode/opencode.db"));

@@ -1,11 +1,17 @@
-import { expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { afterEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { diffWorking, head } from "./git.ts";
 
+const temps: string[] = [];
+afterEach(() => {
+  for (const d of temps.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
 test("diff stat: renames name the new path; spaces and untracked files survive", async () => {
   const dir = mkdtempSync(join(tmpdir(), "dd-git-"));
+  temps.push(dir);
   const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir });
   git("init", "-q");
   writeFileSync(join(dir, "old.txt"), "a\nb\nc\n");
