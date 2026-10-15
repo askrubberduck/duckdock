@@ -3,10 +3,11 @@ import { createRoot, useKeyboard, usePaste, useRenderer, useTerminalDimensions }
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Client } from "../client/types.ts";
 import { nativeCmd } from "../client/native.ts";
-import { AGENTS, type AgentKind, type AgentUsage, type ApprovalDecision, type ScriptState, type SettingsView, type TrustMode } from "../protocol.ts";
-import { ANSI, changed, connect, fuzzy, getVersion, key, newChat, notify, pendingApproval, rows, select, selectedRow, setupText, state, subscribe, tail, type Key } from "../client/store.ts";
-import { langOf, setLang, t, tn } from "../i18n/index.ts";
-import { answer, BURST, burst, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, SEP, shownKeys, showKey, SIDES, statusSegs, type Binding, type Screen, type Side } from "./keys.ts";
+import { AGENTS, type AgentKind, type AgentUsage, type ApprovalDecision, type ModelInfo, type Result, type ScriptState, type SettingsView, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
+import { ANSI, changed, connect, ctxLevel, ctxPct, fuzzy, getVersion, key, newChat, notify, pendingApproval, rows, select, selectedRow, setupText, span, state, subscribe, tail, tokens, windowLevel, type Key } from "../client/store.ts";
+import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
+import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
+import { answer, bar, BURST, burst, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, pathParts, SEP, shownKeys, showKey, SIDES, statusSegs, type Binding, type Screen, type Side } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, chatRow, EventLine, Form, MenuList, Panel, Popup, scriptState, textRow, Trust, WsInfo, wsRows, type Field, type Row } from "./views.tsx";
 
@@ -16,11 +17,16 @@ const NEW = () => t("tui.new");
 type Focus = Side | "main" | "composer";
 // at: when the question opened (a y needs CONFIRM_DELAY after it).
 type Ask = { text: string; act: () => Promise<unknown>; at: number };
+type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, string>; focus: number };
+// Menus: help (?), activity (@), models (m; back: the new-chat form it fills), add (add project; q is the path).
 type Pop =
-  | { k: "menu"; kind: "help" | "log"; q: string; idx: number }
+  | { k: "menu"; kind: "help" | "log" | "models" | "add"; q: string; idx: number; back?: FormPop; host?: string }
   | { k: "confirm"; text: string; act: () => Promise<unknown>; at: number }
-  | { k: "form"; kind: "new" | "import"; values: Record<string, string>; focus: number }
-  | { k: "trust"; host: string; project: string; ask?: Ask };
+  | FormPop
+  | { k: "trust"; host: string; project: string; ask?: Ask }
+  | { k: "usage" };
+// A menu row; keep: running it leaves the menu open (effort, fast).
+type Item = { left: string; right: string; run?: () => unknown; keep?: boolean; fg?: string };
 type DiffFile = { path: string; patch: string; added?: number; removed?: number };
 
 // Activity log (@): every RPC this TUI made, with its host and outcome, and script exits.
@@ -41,6 +47,17 @@ function place(id: string | undefined) {
   return h && p ? { h, p, w } : undefined;
 }
 const wsId = (host: string, id: string) => `w:${host}/${id}`;
+
+// agent.models per host, agent and project, fetched on first need (hostd caches 10 min). A failure lists nothing.
+const listings = new Map<string, ModelInfo[] | null>(); // null: in flight
+function listing(call: Client["call"], host: string, agent: AgentKind, project?: string) {
+  const k = `${host}/${agent}/${project ?? ""}`;
+  if (!listings.has(k)) {
+    listings.set(k, null);
+    call(host, "agent.models", { agent, ...(project && { project }) }).then((r) => r.models, () => []).then((m) => (listings.set(k, m), changed()));
+  }
+  return listings.get(k) ?? [];
+}
 // Diff and script loads wait this long after the selection last changed.
 const LOAD_DELAY = 150;
 const ctxOf = (f: Focus) => (f === "composer" ? "chats" : f);
@@ -140,6 +157,17 @@ function App({ client }: { client: Client }) {
   useEffect(() => setTurn(undefined), [cur?.key]);
   const files = diff?.for === diffKey ? diff.files : null;
   const file = files?.[Math.min(fileIdx, files.length - 1)];
+  // workspace.status (ahead/behind, dirty, chat costs) of the selected workspace, for the changes title (also
+  // collapsed) and the workspace view; again with each diff load.
+  const statusKey = w ? `${at.h.name}/${w.id}` : "";
+  const [wsStatus, setWsStatus] = useState<{ for: string; st: WorkspaceStatus } | null>(null);
+  useEffect(() => {
+    if (!statusKey || !at || !w) return;
+    let live = true;
+    const timer = setTimeout(() => call(at.h.name, "workspace.status", { id: w.id }).then((st) => live && setWsStatus({ for: statusKey, st }), () => {}), LOAD_DELAY);
+    return () => { live = false; clearTimeout(timer); };
+  }, [statusKey, diff?.for]);
+  const st = wsStatus?.for === statusKey ? wsStatus.st : null;
 
   // Scripts of the selected workspace. An untrusted project file etc. lists nothing; the error shows instead.
   const scriptsKey = w && visible("scripts") ? `${at.h.name}/${w.id}` : "";
@@ -187,7 +215,7 @@ function App({ client }: { client: Client }) {
   const findProject = (host: string, id: string) => state.hosts.find((h) => h.name === host)?.projects.find((p) => p.id === id);
   // The project went away (removed, host disconnected): close its popup.
   useEffect(() => {
-    if (pop?.k === "trust" && !findProject(pop.host, pop.project)) setPop(null);
+    if ((pop?.k === "trust" && !findProject(pop.host, pop.project)) || (pop?.k === "usage" && !cur)) setPop(null);
   });
 
   async function suspended(fn: () => Promise<unknown>) {
@@ -218,12 +246,105 @@ function App({ client }: { client: Client }) {
   const connectedHosts = () => state.hosts.filter((h) => h.connected).map((h) => h.name);
   function wsChoices(host: string) {
     const h = state.hosts.find((x) => x.name === host);
-    return (h?.workspaces ?? []).map((w) => ({ id: w.id, label: `${h!.projects.find((p) => p.id === w.projectId)?.name ?? "?"}/${w.name}` }));
+    return (h?.workspaces ?? []).map((w) => ({ id: w.id, projectId: w.projectId, label: `${h!.projects.find((p) => p.id === w.projectId)?.name ?? "?"}/${w.name}` }));
+  }
+
+  // Loadout: the app keeps its slots in the browser; the TUI seeds the same slots from the hosts' model settings.
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const online = connectedHosts().join();
+  useEffect(() => {
+    if (slots.length || !canSeed(state.hosts)) return;
+    let live = true;
+    Promise.all(connectedHosts().map((h) => call(h, "settings.get", {}).then((v) => ({ name: h, settings: v.host }), () => null)))
+      .then((r) => live && setSlots(seedLoadout(r.filter((x) => x !== null))));
+    return () => void (live = false);
+  }, [online]);
+  // What m edits: the new-chat form's loadout (back), else the selected chat's.
+  function modelTarget(back?: FormPop): { host: string; project?: string; slot: Slot } | undefined {
+    if (back) {
+      const v = back.values;
+      const agent = v.agent as AgentKind;
+      return { host: v.host ?? "", project: wsChoices(v.host ?? "").find((c) => c.label === v.workspace)?.projectId,
+        slot: { agent, model: v.model ?? "", ...(v.effort && { effort: v.effort }), ...(v.fast && { fast: true }) } };
+    }
+    if (!cur) return;
+    const s = cur.session;
+    return { host: cur.host.name, project: s.workspace.projectId, slot: { agent: s.agent, model: s.model ?? "", ...(s.effort && { effort: s.effort }), ...(s.fast && { fast: true }) } };
+  }
+  // "Opus 5.5 · high · Fast"; no model: the agent's default.
+  const slotLabel = (host: string, s: Slot, project?: string) =>
+    [(s.model ? listing(call, host, s.agent, project).find((m) => m.id === s.model)?.name ?? s.model : t("common.default")), s.effort, s.fast && t("models.fast")].filter(Boolean).join(" · ");
+  // A pick: into the form; for a chat, its own agent's in place (session.configure), another agent's in a new
+  // chat (session.handoff) after a y.
+  function setModel(s: Slot, back: FormPop | undefined, keep: boolean) {
+    if (back) {
+      const f = { ...back, values: { ...back.values, agent: s.agent, model: s.model, effort: s.effort ?? "", fast: s.fast ? "1" : "" } };
+      const m = popRef.current;
+      return setPop(keep && m?.k === "menu" ? { ...m, back: f } : f);
+    }
+    const r = cur;
+    if (!r) return;
+    const how = switchBy(r.session.agent, r.session.status, s);
+    if (how === "busy") return notify(`✕ ${t("handoff.busy")}`);
+    if (how === "configure") return void run(call(r.host.name, "session.configure", { session: r.session.id, model: s.model || null, effort: s.effort || null, fast: s.fast || null }));
+    const host = r.host.name;
+    // a slot's fast is dropped where the listing says the model has none (hostd would refuse it), as in the app
+    const fast = s.fast && listing(call, host, s.agent, r.session.workspace.projectId).find((x) => x.id === s.model)?.fast;
+    setPop({ k: "confirm", at: Date.now(), text: `${t("handoff.title", { target: `${s.agent} · ${slotLabel(host, s, r.session.workspace.projectId)}` })}? ${t("handoff.note")}`,
+      act: () => call(host, "session.handoff", { session: r.session.id, agent: s.agent, ...(s.model && { model: s.model }), ...(s.effort && { effort: s.effort }), ...(fast && { fast: true }) })
+        .then((n) => pickChat(key(host, n.id))) });
+  }
+  // The models menu: effort and fast of the current model, then the loadout (★), then every agent's listing
+  // (a chat's own agent first; another agent's continues in a new chat).
+  function modelItems(back?: FormPop): Item[] {
+    const tg = modelTarget(back);
+    if (!tg) return [];
+    const { host, project, slot } = tg;
+    const info = listing(call, host, slot.agent, project).find((m) => (slot.model ? m.id === slot.model : m.isDefault));
+    const pick = (s: Slot, keep = false) => ({ run: () => setModel(s, back, keep), keep });
+    const fixed = back ? undefined : slot.agent;
+    const row = (s: Slot, star: boolean): Item => ({
+      left: `${star ? "★" : " "} ${s.agent} · ${slotLabel(host, s, project)}`,
+      right: [same(s, slot) && "✓", fixed && s.agent !== fixed && `→ ${t("tui.newChatRow")}`].filter(Boolean).join(" "), ...pick(s),
+    });
+    return [
+      ...(info?.efforts.length || slot.effort ? [{ left: `${t("models.effort")}: ${slot.effort || t("common.default")}`, right: "↻", ...pick({ ...slot, effort: nextEffort(info?.efforts ?? [], slot.effort ?? "") || undefined }, true) }] : []),
+      ...(info?.fast ? [{ left: `${t("models.fast")}: ${slot.fast ? t("tui.on") : t("tui.off")}`, right: "↻", ...pick({ ...slot, fast: !slot.fast || undefined }, true) }] : []),
+      ...slots.map((s) => row(s, true)),
+      ...(fixed ? [fixed, ...AGENTS.filter((a) => a !== fixed)] : AGENTS).flatMap((a) =>
+        listing(call, host, a, project).map((m) => row({ agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }, false))),
+    ];
+  }
+
+  // Add project: fs.list of the typed path's directory on the popup's host.
+  const add = pop?.k === "menu" && pop.kind === "add" ? pop : null;
+  const dirsKey = add ? `${add.host}\0${pathParts(add.q).dir}` : "";
+  const [dirs, setDirs] = useState<{ for: string; r?: Result<"fs.list">; err?: string } | null>(null);
+  useEffect(() => {
+    if (!dirsKey) return;
+    const [host, dir] = dirsKey.split("\0") as [string, string];
+    let live = true;
+    call(host, "fs.list", { path: dir }).then((r) => live && setDirs({ for: dirsKey, r }), (e) => live && setDirs({ for: dirsKey, err: String(e?.message ?? e) }));
+    return () => void (live = false);
+  }, [dirsKey]);
+  function dirItems(m: Extract<Pop, { k: "menu" }>): Item[] {
+    const { dir, tail } = pathParts(m.q);
+    const d = dirs?.for === `${m.host}\0${dir}` ? dirs : null;
+    if (d?.err) return [{ left: d.err, right: "", fg: C.err }];
+    return (d?.r?.dirs ?? []).filter((x) => (tail.startsWith(".") || !x.name.startsWith(".")) && fuzzy(tail.toLowerCase(), x.name.toLowerCase()))
+      .map((x) => ({ left: `${x.name}/`, right: x.git ? "git" : "", run: () => setPop({ ...m, q: `${dir}${x.name}/`, idx: 0 }), keep: true }));
+  }
+  function addProject(m: Extract<Pop, { k: "menu" }>) {
+    const { dir, tail } = pathParts(m.q);
+    const host = m.host!;
+    const path = (tail ? m.q : dir).replace(/(.)\/$/, "$1");
+    setPop(null);
+    run(call(host, "project.add", { path }).then((p) => (setWsPick(`p:${host}/${p.id}`), focusOn("ws"))));
   }
   const defaultWs = (host: string) =>
     wsChoices(host).find((c) => at?.h.name === host && c.id === w?.id)?.label ?? wsChoices(host)[0]?.label ?? NEW();
 
-  function formFields(m: Extract<Pop, { k: "form" }>): Field[] {
+  function formFields(m: FormPop): Field[] {
     const host = { key: "host", label: t("common.host"), choices: connectedHosts() };
     const agent = { key: "agent", label: t("common.agent"), choices: [...AGENTS] };
     const permission = { key: "permission", label: t("common.permission"), choices: [t("common.default"), "bypass", "ask"] }; // default: omitted, hostd decides
@@ -231,33 +352,35 @@ function App({ client }: { client: Client }) {
     const fresh = m.values.workspace === NEW()
       ? [{ key: "path", label: t("common.path") }, { key: "mode", label: t("common.mode"), choices: ["worktree", "folder"] }, { key: "branch", label: t("common.branch") }]
       : [];
-    return [host, { key: "workspace", label: t("common.workspace"), choices: [...wsChoices(m.values.host ?? "").map((c) => c.label), NEW()] }, ...fresh, agent, permission, { key: "prompt", label: t("common.prompt") }];
+    const tg = modelTarget(m)!;
+    const model = { key: "model", label: t("models.model"), shown: `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` };
+    return [host, { key: "workspace", label: t("common.workspace"), choices: [...wsChoices(m.values.host ?? "").map((c) => c.label), NEW()] }, ...fresh, agent, model, permission, { key: "prompt", label: t("common.prompt") }];
   }
 
   function openForm(kind: "new" | "import") {
     const hosts = connectedHosts();
     const host = at && hosts.includes(at.h.name) ? at.h.name : hosts[0] ?? "";
     const values = { host, workspace: defaultWs(host), agent: cur?.session.agent ?? "claude", mode: "worktree", permission: t("common.default"), path: w?.repoPath ?? at?.p.path ?? "" };
-    const m = { k: "form" as const, kind, values, focus: 0 };
-    setPop({ ...m, focus: formFields(m).findIndex((f) => !f.choices) });
+    const m: FormPop = { k: "form", kind, values, focus: 0 };
+    setPop({ ...m, focus: formFields(m).findIndex((f) => !f.choices && f.shown === undefined) });
   }
 
-  async function submitForm(m: Extract<Pop, { k: "form" }>, values: Record<string, string>) {
+  async function submitForm(m: FormPop, values: Record<string, string>) {
     const v = (k: string) => values[k]?.trim() ?? "";
     const agent = v("agent") as AgentKind;
     const permission = v("permission") === "bypass" || v("permission") === "ask" ? { permission: v("permission") as "bypass" | "ask" } : {};
-    const prompt = v("prompt") ? { prompt: v("prompt") } : {};
+    const opts = { ...(v("prompt") && { prompt: v("prompt") }), ...(v("model") && { model: v("model") }), ...(v("effort") && { effort: v("effort") }), ...(v("fast") && { fast: true }) };
     let s;
     if (m.kind === "import") {
       if (!v("id")) throw new Error(t("tui.idRequired"));
       s = await call(v("host"), "session.import", { agent, ...permission, agentSessionId: v("id") });
     } else if (v("workspace") === NEW()) {
       if (!v("path")) throw new Error(t("tui.pathRequired"));
-      s = await newChat(client, v("host"), { agent, ...permission, path: v("path"), mode: v("mode") as "worktree" | "folder", ...(v("branch") && { branch: v("branch") }), ...prompt });
+      s = await newChat(client, v("host"), { agent, ...permission, path: v("path"), mode: v("mode") as "worktree" | "folder", ...(v("branch") && { branch: v("branch") }), ...opts });
     } else {
       const ws = wsChoices(v("host")).find((c) => c.label === v("workspace"));
       if (!ws) throw new Error(t("tui.pickWs"));
-      s = await call(v("host"), "session.create", { workspace: ws.id, agent, ...permission, ...prompt });
+      s = await call(v("host"), "session.create", { workspace: ws.id, agent, ...permission, ...opts });
     }
     setPop(null);
     setFilter(null);
@@ -343,6 +466,35 @@ function App({ client }: { client: Client }) {
     deny: () => approve("deny"),
     always: () => approve("always"),
     open: () => (w ? focusOn("chats") : at ? setFocus("main") : false),
+    newWs: () => {
+      if (!at) return false;
+      const host = at.h.name, p = at.p;
+      run(call(host, "workspace.create", { project: p.id, mode: p.git ? "worktree" : "folder" }).then((x) => setWsPick(wsId(host, x.id))));
+    },
+    addProject: () => {
+      const hosts = connectedHosts();
+      const host = at && hosts.includes(at.h.name) ? at.h.name : hosts[0];
+      if (!host) return false;
+      setPop({ k: "menu", kind: "add", q: "~/", idx: 0, host });
+    },
+    // $EDITOR (else $VISUAL, vi) on the host, in the workspace or project dir; from changes, on the file.
+    editor: () => {
+      if (!at || (focusRef.current === "changes" && !file)) return false;
+      const host = at.h.name, dir = w?.dir ?? at.p.path, f = focusRef.current === "changes" ? file!.path : ".";
+      run(suspended(() => client.interactive(host, ["sh", "-lc", 'cd "$1" && exec ${VISUAL:-${EDITOR:-vi}} "$2"', "sh", dir, f])));
+    },
+    model: () => (cur ? setPop({ k: "menu", kind: "models", q: "", idx: 0 }) : false),
+    usage: () => (cur ? setPop({ k: "usage" }) : false),
+    // The next chat waiting for approval after the selected one, on any host.
+    jump: () => {
+      const all = rows();
+      const i = all.findIndex((x) => x.key === state.selected);
+      const r = [...all.slice(i + 1), ...all.slice(0, i + 1)].find((x) => x.session.status === "needs-approval");
+      if (!r) return void notify(t("tui.noWaiting"));
+      setFilter(null);
+      pickChat(r.key);
+      focusOn("chats");
+    },
     trust: () => {
       if (!at) return false;
       setPop({ k: "trust", host: at.h.name, project: at.p.id });
@@ -391,9 +543,9 @@ function App({ client }: { client: Client }) {
   const cycle = (d: number) => focusOn(order[(order.indexOf(focusRef.current) + d + order.length) % order.length]!);
   const ctx = ctxOf(focus);
 
-  const helpItems = () => forCtx(KEYS, ctx).map((b) => ({ left: `${shownKeys(b).padEnd(7)} ${t(b.label)}`, right: "", b }));
-  const menuItems = (m: Extract<Pop, { k: "menu" }>): { left: string; right: string; b?: Binding }[] =>
-    (m.kind === "help" ? helpItems() : activity.map((a) => ({ left: a, right: "" })))
+  const helpItems = (): Item[] => forCtx(KEYS, ctx).map((b) => ({ left: `${shownKeys(b).padEnd(7)} ${t(b.label)}`, right: "", run: () => ACT[b.id]?.() }));
+  const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m)
+    : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : activity.map((a) => ({ left: a, right: "" })))
       .filter((x) => fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()));
 
   function popKey(id: string, k: KeyEvent): boolean {
@@ -401,15 +553,34 @@ function App({ client }: { client: Client }) {
     if (!pop) return false;
     if (pop.k === "menu") {
       const items = menuItems(pop);
-      if (id === "escape") setPop(null);
+      const it = items[pop.idx];
+      if (id === "escape") setPop(pop.back ?? null);
       else if (id === "down" || id === "up") setPop({ ...pop, idx: Math.max(0, Math.min(items.length - 1, pop.idx + (id === "up" ? -1 : 1))) });
-      else if (id === "return") {
-        setPop(null);
-        const b = items[pop.idx]?.b;
-        if (b) ACT[b.id]?.();
+      else if (pop.kind === "add" && id === "return") addProject(pop);
+      else if (pop.kind === "add" && id === "tab") it?.run?.();
+      else if (pop.kind === "add" && (id === "left" || id === "right")) {
+        const hosts = connectedHosts();
+        const host = hosts[(hosts.indexOf(pop.host!) + (id === "left" ? -1 : 1) + hosts.length) % hosts.length];
+        if (host) setPop({ ...pop, host, idx: 0 });
+      } else if (id === "return") {
+        if (!it?.keep) setPop(pop.back ?? null);
+        it?.run?.();
       } else if (id === "backspace") setPop((m) => m?.k === "menu" ? { ...m, q: m.q.slice(0, -1), idx: 0 } : m);
       // Functional: keys typed in one burst arrive before the next render.
       else if (k.sequence.length === 1 && k.sequence >= " " && !k.ctrl && !k.meta) setPop((m) => m?.k === "menu" ? { ...m, q: m.q + k.sequence, idx: 0 } : m);
+      return true;
+    }
+    if (pop.k === "usage") {
+      if (id === "escape") setPop(null);
+      else if (id === "C" && cur) {
+        const c = cur.session.context, host = cur.host.name, sid = cur.session.id;
+        if (midTurn(cur.session.status)) notify(`✕ ${t("ctx.busy")}`);
+        else if (!c) notify(`✕ ${t("ctx.none")}`);
+        else setPop({ k: "confirm", text: t("tui.compactAsk", { id: sid }), act: () => call(host, "session.compact", { session: sid }), at: Date.now() });
+      } else if (id === "r" && cur) {
+        const k = uKey!;
+        run(call(cur.host.name, "agent.usage", { agent: cur.session.agent, refresh: true }).then((u) => setUsage((m) => ({ ...m, [k]: u }))));
+      }
       return true;
     }
     // Confirm and trust take their letters through flush(); enter never confirms.
@@ -420,13 +591,15 @@ function App({ client }: { client: Client }) {
     const fields = formFields(pop);
     const f = fields[Math.min(pop.focus, fields.length - 1)]!;
     if (id === "escape") setPop(null);
+    else if (f.shown !== undefined && (id === "return" || id === "m")) setPop({ k: "menu", kind: "models", q: "", idx: 0, back: pop });
     else if (id === "tab" || id === "shift+tab" || id === "up" || id === "down") {
       const d = id === "up" || id === "shift+tab" ? -1 : 1;
       setPop({ ...pop, focus: (pop.focus + d + fields.length) % fields.length });
     } else if (f.choices && (id === "left" || id === "right")) {
       const i = f.choices.indexOf(pop.values[f.key] ?? "") + (id === "left" ? -1 : 1);
       const c = f.choices[(i + f.choices.length) % f.choices.length]!;
-      setPop({ ...pop, values: { ...pop.values, [f.key]: c, ...(f.key === "host" && { workspace: defaultWs(c) }) } });
+      // another agent: its default model, until m picks one
+      setPop({ ...pop, values: { ...pop.values, [f.key]: c, ...(f.key === "host" && { workspace: defaultWs(c) }), ...(f.key === "agent" && { model: "", effort: "", fast: "" }) } });
     } else if (f.choices && id === "return") run(submitForm(pop, pop.values));
     else return false;
     return true;
@@ -459,8 +632,9 @@ function App({ client }: { client: Client }) {
     // The trust popup's own keys only: j, 1 or q do nothing over it.
     if (pop?.k === "trust") return void (buf.length === 1 && matches(KEYS, "trust", keyOf(buf)).some((b) => b.ctx.includes("trust") && trustAct(b.id) !== false));
     if (pop) return;
-    if (pending && !asking && ["y", "a", "x"].includes(buf)) return void notify(t("tui.approvalElsewhere"));
     const ctx = ctxOf(focusRef.current);
+    // y/a/x where they answer nothing here (a panel's own a is add project): point at the chat.
+    if (pending && !asking && ["y", "a", "x"].includes(buf) && !matches(KEYS, ctx, buf).some((b) => !["allow", "always", "deny"].includes(b.id))) return void notify(t("tui.approvalElsewhere"));
     if (burst(buf, ctx) === "compose") return compose(buf);
     dispatch(KEYS, ctx, keyOf(buf), (b) => ACT[b.id]?.() as boolean);
   }
@@ -541,12 +715,16 @@ function App({ client }: { client: Client }) {
       : list && !list.length ? [{ node: () => <text key="none" fg={C.dim}>{t("tui.noRun")}</text> }] : []),
     ...(list ?? []).map((s, i) => textRow(String(i + 1), `${s.name}${s.default ? ` (${t("common.default")})` : ""}  ${s.command}`, scriptState(s), s.running ? C.ok : C.text)),
   ];
+  // ↑ahead ↓behind · dirty · the diff's +/- (branch or turn).
+  const sum = (k: "added" | "removed") => files?.reduce((n, f) => n + (f[k] ?? 0), 0) ?? 0;
+  const changesNote = (st?.ahead == null ? "" : ` · ↑${st.ahead}${st.behind ? ` ↓${st.behind}` : ""}`) + (st?.dirty ? ` · ${t("tui.dirty", { n: st.dirty })}` : "")
+    + (files?.length ? ` · +${sum("added")} -${sum("removed")}` : "");
   const filterNote = (s: "ws" | "chats") => (filter?.side === s ? ` · /${filter.q}` : "");
   const port = w?.port === undefined ? "" : ` · ${t("tui.port", { port: w.port })}`;
   const panels: Record<Side, { title: string; rows: Row[]; sel: string | undefined }> = {
     ws: { title: t("tui.p.ws") + filterNote("ws"), rows: wsList, sel: wsCur },
     chats: { title: t("tui.p.chats") + (filter?.side === "chats" ? filterNote("chats") : at ? ` · ${w?.name ?? at.p.name}` : ""), rows: chats.map((k) => chatRow(state.hosts.find((h) => k.startsWith(`${h.name}/`))!, k)), sel: cur?.key },
-    changes: { title: t("tui.p.changes") + (turn === undefined ? "" : ` · ${t("tui.diffTurn", { n: turn })}`) + (files?.length ? ` · ${files.length}` : ""), rows: fileRows, sel: file && String(files!.indexOf(file)) },
+    changes: { title: t("tui.p.changes") + (turn === undefined ? "" : ` · ${t("tui.diffTurn", { n: turn })}`) + changesNote, rows: fileRows, sel: file && String(files!.indexOf(file)) },
     scripts: { title: t("tui.p.scripts") + port, rows: scriptRows, sel: String(scriptIdx) },
   };
 
@@ -560,7 +738,10 @@ function App({ client }: { client: Client }) {
     const model = cur && (cur.session.model ?? state.events.get(cur.key)?.flatMap((e) => (e.type === "turn_end" && e.model ? [e.model] : [])).at(-1));
     const from = cur?.session.handoffFrom; // this chat continues that one (session.handoff)
     const src = from ? chatNear(cur!.session.id, from) : undefined;
-    title = cur ? `${cur.session.id} ${cur.session.title} · ${cur.host.name} · ${cur.session.agent}${model ? ` · ${model}` : ""} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
+    const effort = [cur?.session.effort, cur?.session.fast && t("models.fast")].filter(Boolean).join(" · ");
+    const lo = [model, effort].filter(Boolean).join(" · ");
+    // Narrow (accordion): the chat's title gives way to the loadout.
+    title = cur ? `${cur.session.id}${L.accordion ? "" : ` ${cur.session.title}`} · ${cur.host.name} · ${cur.session.agent}${lo ? ` · ${lo}` : ""} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
     body = (
       <scrollbox ref={mainRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1}>
         {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
@@ -568,12 +749,12 @@ function App({ client }: { client: Client }) {
       </scrollbox>
     );
     if (cur) {
-      const segs = statusSegs({ model: model ?? cur.session.agent, effort: cur.session.effort, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, now: Date.now() }, mainW - 2);
+      const segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, now: Date.now() }, mainW - 2);
       body = <>{body}<text height={1} flexShrink={0} wrapMode="none">{segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : C.dim}>{x.text}</span>])}</text></>;
     }
   } else if (view === "ws") {
     title = w ? `${w.name} · ${at.h.name} · ${w.branch ?? w.dir}${port}` : t("tui.trust", { name: at.p.name });
-    body = w ? <scrollbox ref={mainRef} key={wsCur} flexGrow={1}><WsInfo h={at.h} w={w} /></scrollbox>
+    body = w ? <scrollbox ref={mainRef} key={wsCur} flexGrow={1}><WsInfo h={at.h} w={w} st={st} /></scrollbox>
       : <Trust p={at.p} v={trustV} />;
   } else if (view === "changes") {
     title = `${turn === undefined ? t("tui.diffBranch") : t("tui.diffTurn", { n: turn })}${file ? ` · ${file.path}` : ""}`;
@@ -599,12 +780,38 @@ function App({ client }: { client: Client }) {
   if (pop?.k === "menu") {
     const items = menuItems(pop);
     const h = Math.min(lines - 2, Math.max(items.length, 1) + 4);
+    const tg = pop.kind === "models" ? modelTarget(pop.back) : undefined;
+    const title = pop.kind === "help" ? t("tui.helpTitle", { panel: t(`tui.p.${ctx === "main" ? "main" : ctx}`) })
+      : pop.kind === "models" ? `${t("models.model")} · ${tg ? `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ""}`
+      : pop.kind === "add" ? t("modal.addProject") : t("tui.k.log");
+    keysHint = pop.kind === "add" ? t("tui.addKeys") : t("tui.menuKeys");
     popup = (
-      <Popup title={pop.kind === "help" ? t("tui.helpTitle", { panel: t(`tui.p.${ctx === "main" ? "main" : ctx}`) }) : t("tui.k.log")} cols={cols} rows={lines} height={h} width={pop.kind === "help" ? 64 : 100} hint={t("tui.menuKeys")}>
-        <MenuList q={pop.q} items={items} idx={pop.idx} height={h - 4} />
+      <Popup title={title} cols={cols} rows={lines} height={h} width={pop.kind === "help" ? 64 : pop.kind === "log" ? 100 : 72} hint={keysHint}>
+        <MenuList q={pop.q} items={items} idx={pop.idx} height={h - 4} prompt={pop.kind === "add" ? `${pop.host}:` : "/"} />
       </Popup>
     );
-    keysHint = t("tui.menuKeys");
+  } else if (pop?.k === "usage" && cur) {
+    const u = usage[uKey!], c = cur.session.context, pct = c ? ctxPct(c) : 0, now = Date.now();
+    const lvl = (l: string) => (l === "err" ? C.err : l === "warn" ? C.warn : C.text);
+    const L = (text: string, fg: string = C.text): [string, string] => [text, fg];
+    const out = [
+      L(`${t("ctx.title")}  ${c ? `${bar(pct, 10)} ${tokens(c.used)} / ${tokens(c.window)} (${pct}%)` : "—"}`, c ? lvl(ctxLevel(pct)) : C.text),
+      L(`${!c ? t("ctx.none") : c.compactAt ? t("ctx.untilCompact", { n: tokens(Math.max(0, c.compactAt - c.used)) }) : t("ctx.left", { n: tokens(Math.max(0, c.window - c.used)) })} · ${t("ctx.age", { d: span(now - cur.session.createdAt) })}`, C.dim),
+      L(""),
+      L(`${t("ctx.limits")}${u?.account?.plan ? ` · ${u.account.plan}` : ""}`),
+      ...(!u ? [L(t("common.loading"), C.dim)] : u.account?.kind === "apiKey" ? [L(t("usage.perToken"), C.dim)] : [
+        ...u.windows.map((x, _, ws) => L(`${windowLabel(x.label).padEnd(Math.max(...ws.map((y) => windowLabel(y.label).length)))} ${bar(x.usedPercent ?? 0, 10)} ${x.usedPercent === null ? "?" : `${x.usedPercent}%`}  ${x.resetsAt ? resetText(x.resetsAt, now) : ""}`, lvl(windowLevel(x)))),
+        ...(u.credits ? [L(`${t("usage.credits")}  ${creditsText(u.credits)}`)] : []),
+        ...(!u.windows.length && !u.credits ? [L(!u.error || u.error === "plan limits unavailable" ? t("usage.afterReply") : u.error, C.dim)] : []),
+        L(t("usage.updated", { time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) }) + (u.live ? ` · ${t("usage.live")}` : ""), C.dim),
+      ]),
+    ];
+    keysHint = t("tui.usageKeys");
+    popup = (
+      <Popup title={t("tui.usageTitle", { agent: cur.session.agent, host: cur.host.name })} cols={cols} rows={lines} height={out.length + 3} width={72} hint={keysHint}>
+        {out.map(([text, fg], i) => <text key={i} fg={fg} flexShrink={0} wrapMode="none">{text}</text>)}
+      </Popup>
+    );
   } else if (pop?.k === "confirm") {
     popup = <Popup title={t("tui.confirm")} cols={cols} rows={lines} height={3 + Math.ceil(pop.text.length / (Math.min(cols - 4, 72) - 2))} width={72} hint={t("tui.confirmKeys")}><text fg={C.err}>{pop.text}</text></Popup>;
     keysHint = t("tui.confirmKeys");
@@ -627,7 +834,7 @@ function App({ client }: { client: Client }) {
 
   // Status line: notice, else INSERT / waiting approvals; then the focused context's keys, cut to fit.
   const waiting = rows().filter((x) => x.session.status === "needs-approval").length;
-  const left = state.notice || (focus === "composer" ? t("tui.insert") : waiting ? `◐ ${tn("tui.waiting", waiting)}` : "");
+  const left = state.notice || (focus === "composer" ? t("tui.insert") : waiting ? `◐ ${tn("tui.waiting", waiting)} !` : "");
   const shown = (b: Binding) =>
     b.footer && (["allow", "deny", "always"].includes(b.id) ? asking : true);
   const keys = keysHint ?? (filter?.typing ? t("tui.filterKeys") : focus === "composer" ? t("tui.composerKeys")

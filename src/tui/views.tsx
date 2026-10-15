@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from "react";
-import type { Project, ScriptState, SessionEvent, SessionStatus, SettingsView, Workspace } from "../protocol.ts";
+import type { Project, ScriptState, SessionEvent, SessionStatus, SettingsView, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { fuzzy, key, setupText, state, summary, type Key } from "../client/store.ts";
 import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -159,8 +159,8 @@ export const EventLine = memo(function EventLine({ e, pending }: { e: SessionEve
   }
 });
 
-// Main view on a workspace row: what the tree knows about it.
-export function WsInfo({ h, w }: { h: HostState; w: Workspace }) {
+// Main view on a workspace row: what the tree knows about it, then workspace.status once loaded.
+export function WsInfo({ h, w, st }: { h: HostState; w: Workspace; st: WorkspaceStatus | null }) {
   const ss = h.sessions.filter((s) => s.workspace.id === w.id);
   const line = (k: string, v: string) => <text key={k} fg={C.text} flexShrink={0}><span fg={C.dim}>{k}: </span>{v}</text>;
   return (
@@ -170,8 +170,13 @@ export function WsInfo({ h, w }: { h: HostState; w: Workspace }) {
       {line(t("common.path"), w.dir)}
       {w.port === undefined ? null : line(t("tui.portLabel"), String(w.port))}
       {line("setup", setupText(w.setup))}
+      {st && (st.baseBranch ?? st.baseSha) ? line(t("tui.base"), `${st.baseBranch ?? st.baseSha!.slice(0, 8)}${st.ahead === null ? "" : ` ↑${st.ahead} ↓${st.behind ?? 0}`}`) : null}
+      {st?.dirty ? <text fg={C.warn} flexShrink={0}>{t("tui.dirty", { n: st.dirty })}</text> : null}
       <text fg={C.dim} marginTop={1} flexShrink={0}>{tn("count.chats", ss.length)}</text>
-      {ss.map((s) => <text key={s.id} fg={C.text} flexShrink={0}>  {GLYPH[s.status][0]} {s.id} {s.title} <span fg={C.dim}>{s.agent}</span></text>)}
+      {ss.map((s) => {
+        const cost = st?.sessions.find((x) => x.id === s.id)?.costUsd;
+        return <text key={s.id} fg={C.text} flexShrink={0}>  {GLYPH[s.status][0]} {s.id} {s.title} <span fg={C.dim}>{s.agent}{cost ? ` · ${usd(cost)}` : ""}</span></text>;
+      })}
     </box>
   );
 }
@@ -180,6 +185,7 @@ export interface Field {
   key: string;
   label: string;
   choices?: string[]; // cycled with left/right
+  shown?: string; // read-only text; enter opens a menu for it
 }
 
 export function Form({ fields, values, focus, onInput, onSubmit }: {
@@ -195,7 +201,8 @@ export function Form({ fields, values, focus, onInput, onSubmit }: {
       {fields.map((f, i) => (
         <box key={f.key} flexDirection="row" height={1}>
           <text fg={i === focus ? C.accent : C.dim} width={lw} flexShrink={0} wrapMode="none">{i === focus ? "›" : " "} {f.label}</text>
-          {f.choices
+          {f.shown !== undefined ? <text fg={C.text} wrapMode="none">{f.shown}{i === focus ? <span fg={C.dim}>  enter ›</span> : null}</text>
+            : f.choices
             ? <text fg={C.text} wrapMode="none">{f.choices.map((c) => (c === values[f.key] ? `[${c}]` : ` ${c} `)).join(" ")}</text>
             : <input focused={i === focus} value={values[f.key] ?? ""} flexGrow={1} onInput={(v) => onInput(f.key, v)} onSubmit={(v: unknown) => onSubmit(f.key, v as string)} />}
         </box>
@@ -246,13 +253,13 @@ export function Popup({ title, cols, rows, height, width = 100, hint, children }
   );
 }
 
-// Menu body: a filter line, then the matching items with the selection in view.
-export function MenuList({ q, items, idx, height }: { q: string; items: { left: string; right: string }[]; idx: number; height: number }) {
+// Menu body: a filter (or path) line, then the matching items with the selection in view.
+export function MenuList({ q, items, idx, height, prompt = "/" }: { q: string; items: { left: string; right: string; fg?: string }[]; idx: number; height: number; prompt?: string }) {
   const start = windowStart(idx, items.length, height);
   return (
     <>
-      <text fg={q ? C.text : C.dim} flexShrink={0}>/ {q}</text>
-      {items.length ? items.slice(start, start + height).map((it, i) => textRow(String(start + i), it.left, it.right).node(start + i === idx, true))
+      <text fg={q ? C.text : C.dim} flexShrink={0} wrapMode="none">{prompt} {q}</text>
+      {items.length ? items.slice(start, start + height).map((it, i) => textRow(String(start + i), it.left, it.right, it.fg).node(start + i === idx, true))
         : <text fg={C.dim} flexShrink={0}>{t("tui.nothing")}</text>}
     </>
   );

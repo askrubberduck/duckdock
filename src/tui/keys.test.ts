@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { en } from "../i18n/en.ts";
 import { ru } from "../i18n/ru.ts";
-import { answer, burst, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, KEYS, layout, matches, SEP, shownKeys, SIDES, statusSegs, windowStart, type Ctx } from "./keys.ts";
+import { answer, burst, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, KEYS, layout, matches, SEP, shownKeys, SIDES, statusSegs, windowStart, type Ctx } from "./keys.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });
@@ -98,7 +98,8 @@ test("burst: a lone bound key is a verb; a word, or a key no verb takes, is typi
   expect(burst("j", "trust")).toBe("dispatch"); // matches global; the trust popup filters to its own keys
   for (const w of ["deploy", "dy", "yes", "nd", "ad"]) for (const c of [...SIDES, "main"] as Ctx[]) expect([w, c, burst(w, c)]).toEqual([w, c, "compose"]);
   expect(burst("z", "chats")).toBe("compose");
-  expect(burst("e", "ws")).toBe("compose");
+  expect(burst("e", "scripts")).toBe("compose");
+  expect(burst("e", "ws")).toBe("dispatch");
   expect(burst(" ", "scripts")).toBe("dispatch");
   expect(burst(" ", "chats")).toBe("compose");
   // A held j or K moves; a held d or y does not repeat its verb.
@@ -143,4 +144,13 @@ test("status bar: model, limits, age, context; drops segments right to left to f
   expect(line(20)).toBe("claude-opus-5-5 · h…");
   const full = { ...o, context: { used: 196_000, window: 200_000 }, windows: [] };
   expect(statusSegs(full, 120).map((s) => [s.text, s.level]).at(-1)).toEqual(["ctx ▕█████▏98%", "err"]);
+});
+
+test("pathParts: the directory fs.list lists and the part that filters it", () => {
+  expect(pathParts("~/")).toEqual({ dir: "~/", tail: "" });
+  expect(pathParts("~/co")).toEqual({ dir: "~/", tail: "co" });
+  expect(pathParts("~/code/app")).toEqual({ dir: "~/code/", tail: "app" });
+  expect(pathParts("/srv/")).toEqual({ dir: "/srv/", tail: "" });
+  expect(pathParts("~")).toEqual({ dir: "~", tail: "" });
+  expect(pathParts("code")).toEqual({ dir: "~/", tail: "code" });
 });

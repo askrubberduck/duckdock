@@ -18,9 +18,13 @@ export const KEYS: Binding[] = [
   { id: "always", ctx: ["chats", "main"], keys: ["a"], label: "tui.k.always", footer: true },
   { id: "deny", ctx: ["chats", "main"], keys: ["x"], label: "tui.k.deny", footer: true },
   { id: "open", ctx: ["ws"], keys: ["return"], label: "tui.k.open", footer: true },
+  { id: "newWs", ctx: ["ws"], keys: ["n"], label: "tui.k.newWs", footer: true },
+  { id: "addProject", ctx: ["ws"], keys: ["a"], label: "tui.k.addProject", footer: true },
   { id: "trust", ctx: ["ws"], keys: ["p", "ctrl+p"], label: "tui.k.trust", footer: true },
   { id: "removeWs", ctx: ["ws"], keys: ["d", "ctrl+r"], label: "tui.k.removeWs", footer: true },
   { id: "compose", ctx: ["chats"], keys: ["return"], label: "tui.k.compose", footer: true },
+  { id: "model", ctx: ["chats", "main"], keys: ["m"], label: "tui.k.model", footer: true },
+  { id: "usage", ctx: ["chats", "main"], keys: ["u"], label: "tui.k.usage", footer: true },
   { id: "newChat", ctx: ["chats"], keys: ["n", "ctrl+n"], label: "tui.k.newChat", footer: true },
   { id: "removeChat", ctx: ["chats"], keys: ["d", "ctrl+x"], label: "tui.k.removeChat", footer: true },
   { id: "interrupt", ctx: ["chats", "main"], keys: ["c", "ctrl+c"], label: "tui.k.interrupt", footer: true },
@@ -30,6 +34,7 @@ export const KEYS: Binding[] = [
   { id: "showMain", ctx: ["changes"], keys: ["return"], label: "tui.k.showDiff", footer: true },
   { id: "turnPrev", ctx: ["changes"], keys: ["["], label: "tui.k.turnPrev", footer: true },
   { id: "turnNext", ctx: ["changes"], keys: ["]"], label: "tui.k.turnNext", footer: true },
+  { id: "editor", ctx: ["ws", "changes"], keys: ["e"], label: "tui.k.editor", footer: true },
   { id: "toggle", ctx: ["scripts"], keys: ["space"], label: "tui.k.toggle", footer: true },
   { id: "restart", ctx: ["scripts"], keys: ["r"], label: "tui.k.restart", footer: true },
   { id: "showMain", ctx: ["scripts"], keys: ["return"], label: "tui.k.showLog", footer: true },
@@ -54,6 +59,7 @@ export const KEYS: Binding[] = [
   { id: "back", ctx: G, keys: ["escape"], label: "tui.k.back" },
   { id: "bigger", ctx: G, keys: ["+"], label: "tui.k.bigger" },
   { id: "smaller", ctx: G, keys: ["_"], label: "tui.k.smaller" },
+  { id: "jump", ctx: G, keys: ["!"], label: "tui.k.jump" },
   { id: "log", ctx: G, keys: ["@"], label: "tui.k.log" },
   { id: "help", ctx: G, keys: ["?"], label: "tui.k.help" },
   { id: "quit", ctx: G, keys: ["q", "ctrl+q"], label: "tui.k.quit" },
@@ -107,6 +113,14 @@ export const CONFIRM_DELAY = 400;
 export const answer = (buf: string, start: number, opened: number) =>
   buf !== "y" ? "no" : start - opened >= CONFIRM_DELAY ? "yes" : "wait";
 
+// Add project: the typed path's directory (listed with fs.list) and the part after it (filters that list).
+// Anything not starting with / or ~ filters the home directory.
+export function pathParts(q: string): { dir: string; tail: string } {
+  const i = q.lastIndexOf("/");
+  if (!q.startsWith("/") && !q.startsWith("~")) return { dir: "~/", tail: q };
+  return i < 0 ? { dir: "~", tail: "" } : { dir: q.slice(0, i + 1), tail: q.slice(i + 1) };
+}
+
 // One line: parts joined by two spaces, dropped from the end until `last` fits after them.
 export function fit(parts: string[], width: number, last = ""): string {
   const out = [...parts];
@@ -151,7 +165,7 @@ export const windowStart = (sel: number, count: number, height: number) =>
 // drop from the right until the line fits width (joined by SEP).
 export interface Seg { text: string; level: string } // level: "", "warn" or "err"
 export const SEP = " │ ";
-const bar = (pct: number, n = 5) => `▕${"█".repeat(Math.round((Math.min(100, pct) / 100) * n)).padEnd(n, "░")}▏`;
+export const bar = (pct: number, n = 5) => `▕${"█".repeat(Math.round((Math.min(100, pct) / 100) * n)).padEnd(n, "░")}▏`;
 export function statusSegs(o: { model?: string; effort?: string; windows: UsageWindow[]; createdAt: number; context?: ContextUsage; now: number }, width: number): Seg[] {
   const LABEL: Record<string, MsgKey> = { "5h": "tui.5h", week: "tui.week" };
   const segs: Seg[] = [
