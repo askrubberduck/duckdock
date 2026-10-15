@@ -281,6 +281,7 @@ export const en = {
   "tui.setTrusted": "trust {name}'s project file as is, later edits included?",
   "tui.setUnsafe": "ignore {name}'s project file entirely? Chats will default to asking for permission",
   "tui.approveFile": "approve this exact file ({hash}) for {name}? Its scripts and env will apply",
+  "tui.approvalElsewhere": "approval waiting in chat — press 2",
   "tui.nothingToApprove": "nothing to approve: needs ask mode and an unapproved, valid file",
   "tui.new": "+ new",
   "tui.idRequired": "session id is required",

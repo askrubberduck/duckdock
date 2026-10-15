@@ -6,7 +6,7 @@ import { nativeCmd } from "../client/native.ts";
 import { AGENTS, type AgentKind, type ApprovalDecision, type ScriptState, type SettingsView, type TrustMode } from "../protocol.ts";
 import { ANSI, changed, connect, fuzzy, getVersion, key, newChat, notify, pendingApproval, rows, select, selectedRow, setupText, state, subscribe, tail, type Key } from "../client/store.ts";
 import { langOf, setLang, t, tn } from "../i18n/index.ts";
-import { BURST, burst, confirmed, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, shownKeys, showKey, SIDES, type Binding, type Screen, type Side } from "./keys.ts";
+import { answer, BURST, burst, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, shownKeys, showKey, SIDES, type Binding, type Screen, type Side } from "./keys.ts";
 import { C, chatRow, EventLine, Form, MenuList, Panel, Popup, scriptState, textRow, Trust, WsInfo, wsRows, type Field, type Row } from "./views.tsx";
 
 const NEW = () => t("tui.new");
@@ -62,7 +62,9 @@ function App({ client }: { client: Client }) {
   const textRef = useRef("");
   const inputRef = useRef<InputRenderable>(null);
   const mainRef = useRef<ScrollBoxRenderable>(null);
-  const [wsPick, setWsPick] = useState<string | null>(null);
+  const [wsPick, setWsPickState] = useState<string | null>(null);
+  const wsPickRef = useRef(wsPick);
+  const setWsPick = (id: string | null) => setWsPickState((wsPickRef.current = id));
   const [turn, setTurn] = useState<number | undefined>();
   const [fileIdx, setFileIdx] = useState(0);
   const [diff, setDiff] = useState<{ for: string; files: DiffFile[] } | null>(null);
@@ -271,10 +273,12 @@ function App({ client }: { client: Client }) {
   }
   const scrollMain = (d: number) => mainRef.current?.scrollBy(d);
   const step = <T,>(arr: T[], cur: T | undefined, d: number) => arr[Math.max(0, Math.min(arr.length - 1, (cur === undefined ? -1 : arr.indexOf(cur)) + d))];
+  // From live state (refs, the store): several keys in one stdin chunk run before the next render.
   function move(d: number) {
     const focus = focusRef.current;
-    if (focus === "ws") pickWs(step(wsIds, wsCur, d));
-    else if (focus === "chats") pickChat(step(chats, cur?.key, d));
+    const pick = wsPickRef.current;
+    if (focus === "ws") pickWs(step(wsIds, pick && wsIds.includes(pick) ? pick : wsCur, d));
+    else if (focus === "chats") pickChat(step(chats, selectedRow()?.key, d));
     else if (focus === "changes") setFileIdx((i) => Math.max(0, Math.min((files?.length ?? 1) - 1, i + d)));
     else if (focus === "scripts") setScriptIdx((i) => Math.max(0, Math.min(list?.length ?? 0, i + d)));
     else scrollMain(d);
@@ -428,17 +432,19 @@ function App({ client }: { client: Client }) {
     const pop = popRef.current;
     if (pop?.k === "confirm" || (pop?.k === "trust" && pop.ask)) {
       const q = pop.k === "confirm" ? pop : pop.ask!;
-      if (confirmed(buf, start, q.at)) {
+      const r = answer(buf, start, q.at);
+      if (r === "yes") {
         if (pop.k === "confirm") run(pop.act());
         // Reload after: a refusal (file changed since shown) must show the current file, not the stale hash.
         else run(q.act().finally(() => loadTrust(pop.host, pop.project)));
       }
-      if (confirmed(buf, start, q.at) || buf === "n") setPop(pop.k === "trust" ? { ...pop, ask: undefined } : null);
+      if (r !== "wait") setPop(pop.k === "trust" ? { ...pop, ask: undefined } : null);
       return;
     }
     // The trust popup's own keys only: j, 1 or q do nothing over it.
     if (pop?.k === "trust") return void (buf.length === 1 && matches(KEYS, "trust", keyOf(buf)).some((b) => b.ctx.includes("trust") && trustAct(b.id) !== false));
     if (pop) return;
+    if (pending && !asking && ["y", "a", "x"].includes(buf)) return void notify(t("tui.approvalElsewhere"));
     const ctx = ctxOf(focusRef.current);
     if (burst(buf, ctx) === "compose") return compose(buf);
     dispatch(KEYS, ctx, keyOf(buf), (b) => ACT[b.id]?.() as boolean);

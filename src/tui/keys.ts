@@ -99,9 +99,11 @@ export function burst(buf: string, ctx: Ctx): "dispatch" | "compose" {
   if (buf.length === 1) return m.length ? "dispatch" : "compose";
   return [...buf].every((c) => c === buf[0]) && m.some((b) => REPEATS.includes(b.id)) ? "dispatch" : "compose";
 }
-// Destructive and trust confirms: only a lone y, pressed CONFIRM_DELAY ms or more after the question opened.
+// Destructive and trust confirms: only a lone y, pressed CONFIRM_DELAY ms or more after the question opened,
+// says yes; an early y waits; any other key says no, so the rest of a word typed slowly ("deploy") cancels.
 export const CONFIRM_DELAY = 400;
-export const confirmed = (buf: string, start: number, opened: number) => buf === "y" && start - opened >= CONFIRM_DELAY;
+export const answer = (buf: string, start: number, opened: number) =>
+  buf !== "y" ? "no" : start - opened >= CONFIRM_DELAY ? "yes" : "wait";
 
 // One line: parts joined by two spaces, dropped from the end until `last` fits after them.
 export function fit(parts: string[], width: number, last = ""): string {

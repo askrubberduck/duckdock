@@ -281,6 +281,7 @@ export const ru: Record<keyof typeof en, string> = {
   "tui.setTrusted": "доверять файлу проекта {name} как есть, включая будущие правки?",
   "tui.setUnsafe": "полностью игнорировать файл проекта {name}? Чаты по умолчанию будут спрашивать разрешения",
   "tui.approveFile": "одобрить именно этот файл ({hash}) для {name}? Его скрипты и env начнут применяться",
+  "tui.approvalElsewhere": "запрос ждёт в чате — нажмите 2",
   "tui.nothingToApprove": "нечего одобрять: нужен режим ask и неодобренный корректный файл",
   "tui.new": "+ новый",
   "tui.idRequired": "нужен id сессии",

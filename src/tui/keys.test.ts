@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { en } from "../i18n/en.ts";
 import { ru } from "../i18n/ru.ts";
-import { burst, confirmed, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, KEYS, layout, matches, shownKeys, SIDES, windowStart, type Ctx } from "./keys.ts";
+import { answer, burst, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, KEYS, layout, matches, shownKeys, SIDES, windowStart, type Ctx } from "./keys.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });
@@ -108,11 +108,22 @@ test("burst: a lone bound key is a verb; a word, or a key no verb takes, is typi
   expect(burst("yy", "main")).toBe("compose");
 });
 
-test("confirmed: only a lone y, not before CONFIRM_DELAY", () => {
-  expect(confirmed("y", 1000 + CONFIRM_DELAY, 1000)).toBe(true);
-  expect(confirmed("y", 1000 + CONFIRM_DELAY - 1, 1000)).toBe(false);
-  expect(confirmed("deploy", 5000, 1000)).toBe(false);
-  expect(confirmed("yy", 5000, 1000)).toBe(false);
-  expect(confirmed("Y", 5000, 1000)).toBe(false);
-  expect(confirmed("return", 5000, 1000)).toBe(false);
+test("answer: only a lone y after CONFIRM_DELAY says yes; any other key cancels", () => {
+  expect(answer("y", 1000 + CONFIRM_DELAY, 1000)).toBe("yes");
+  expect(answer("y", 1000 + CONFIRM_DELAY - 1, 1000)).toBe("wait");
+  for (const b of ["deploy", "yy", "Y", "e", "n", "p"]) expect([b, answer(b, 5000, 1000)]).toEqual([b, "no"]);
+  // "deploy" at human speed: d opened the confirm, each later key arrives alone. e cancels; y never confirms.
+  const slow = (keys: string, gap: number) => {
+    let open = true, yes = false;
+    [...keys].forEach((c, i) => {
+      if (!open) return;
+      const r = answer(c, 1000 + (i + 1) * gap, 1000);
+      if (r !== "wait") open = false;
+      if (r === "yes") yes = true;
+    });
+    return { open, yes };
+  };
+  for (const gap of [100, 250]) expect(slow("eploy", gap)).toEqual({ open: false, yes: false });
+  expect(slow("y", 500)).toEqual({ open: false, yes: true });
+  expect(slow("y", 100)).toEqual({ open: true, yes: false });
 });
