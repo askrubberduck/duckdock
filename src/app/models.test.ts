@@ -18,7 +18,7 @@ test("seedLoadout: model then favorites per agent, local first, deduplicated, at
 
 test("unavailable: not installed, not signed in, not offered; unknown counts as available", () => {
   const st = (codex: boolean, auth: "ok" | "missing" = "ok") => ({
-    tools: { git: null, tmux: null, claude: { path: "/c", version: "1" }, codex: codex ? { path: "/x", version: "1" } : null, opencode: null },
+    tools: { git: null, tmux: null, gh: null, claude: { path: "/c", version: "1" }, codex: codex ? { path: "/x", version: "1" } : null, opencode: null },
     agents: { claude: { auth, detail: "" }, codex: { auth: "ok", detail: "" }, opencode: { auth: "unknown", detail: "" } },
   }) as HostStatus;
   const list = { models: [{ id: "opus", name: "Opus", efforts: [] }], fetchedAt: 0 };

@@ -1,5 +1,5 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
-import type { AgentEvent, AgentKind, AgentUsage, HostSettings, HostStatus, Method, ModelInfo, Params, Project, ProjectSettings, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
+import type { AgentEvent, AgentKind, AgentUsage, HostSettings, HostStatus, Method, ModelInfo, Params, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
@@ -101,6 +101,21 @@ const usageOf = (host: string, agent: AgentKind): AgentUsage => {
   };
   return { windows: [], error: "no usage API for opencode", fetchedAt: Date.now() };
 };
+
+// demo's PRs: a stack main <- #41 <- #42 (workspace a3f9's branch) <- #43, a lone PR, a fork PR and a merged one.
+const ago = (h: number) => new Date(Date.now() - h * HOUR).toISOString();
+const pr = (number: number, head: string, base: string, title: string, o: Partial<PullRequest> = {}): PullRequest => ({
+  number, title, url: `https://github.com/me/demo/pull/${number}`, author: "me", head, base, state: "open", draft: false, crossRepo: false,
+  review: null, checks: "pass", mergeable: "clean", updatedAt: ago(number - 40), ...o,
+});
+const DEMO_PRS: PullRequest[] = [
+  pr(41, "feat/logger", "main", "Add a logger module", { review: "approved" }),
+  pr(42, "dd/a3f9", "feat/logger", "Log every request", { checks: "pending", mergeable: "blocked", review: "required" }),
+  pr(43, "feat/log-rotate", "dd/a3f9", "Rotate log files", { draft: true, checks: "fail", mergeable: "blocked" }),
+  pr(44, "fix/readme", "main", "Fix README typos", { checks: null }),
+  pr(45, "patch-1", "main", "Support Windows paths", { crossRepo: true, author: "someone", mergeable: "conflict" }),
+  pr(40, "dd/old-cleanup", "main", "Remove dead code", { state: "merged", checks: null, mergeable: "unknown", mergedAt: ago(30) }),
+];
 
 const rid = () => Math.random().toString(16).slice(2, 6);
 // Paths under /notes stand for plain (non-git) folders.
@@ -319,7 +334,7 @@ export function createMockClient(): Client {
   };
 
   const handlers: { [M in Method]: (host: string, p: Params<M>) => Result<M> } = {
-    "host.info": () => ({ version: "mock", platform: process.platform, tools: { git: "2", tmux: "3", claude: "2", codex: "0.1", opencode: "1.19.0" } }),
+    "host.info": () => ({ version: "mock", platform: process.platform, tools: { git: "2", tmux: "3", gh: "2.102.0", claude: "2", codex: "0.1", opencode: "1.19.0" } }),
     "host.shutdown": () => ({}),
     "project.add": (host, p) => {
       const h = H(host);
@@ -451,6 +466,12 @@ export function createMockClient(): Client {
       emit({ type: "hosts" });
       return s;
     },
+    "pr.list": (host, p) => {
+      if (host !== "local") return { prs: [], error: "gh is not logged in; run `gh auth login` on this host", fetchedAt: Date.now() };
+      const x = proj(host, p.project);
+      if (!x.git) return { prs: [], error: "fatal: not a git repository (or any of the parent directories): .git", fetchedAt: Date.now() };
+      return { prs: x.id === demo.id ? DEMO_PRS : [], fetchedAt: Date.now() };
+    },
     "agent.models": (host, p) => modelsOf(host, p.agent),
     "agent.usage": (host, p) => (p.refresh && usage.delete(`${host}/${p.agent}`), usage.get(`${host}/${p.agent}`) ?? usageOf(host, p.agent)),
     "session.list": (host) => hosts.find((h) => h.name === host)!.sessions,
@@ -528,6 +549,7 @@ export function createMockClient(): Client {
       const tools: HostStatus["tools"] = {
         git: { path: "/usr/bin/git", version: "git version 2.47.0" },
         tmux: { path: "/usr/bin/tmux", version: "tmux 3.5a" },
+        gh: host === "local" ? { path: "/opt/homebrew/bin/gh", version: "gh version 2.102.0 (2026-09-30)" } : null,
         claude: { path: "/usr/local/bin/claude", version: "2.1.0 (Claude Code)" },
         codex: host === "local" ? { path: "/opt/homebrew/bin/codex", version: "codex-cli 0.50.0" } : null,
         opencode: host === "local" ? { path: "/opt/homebrew/bin/opencode", version: "1.19.0" } : null,

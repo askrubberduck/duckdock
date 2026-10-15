@@ -7,6 +7,7 @@ import { adapters, listers, usages } from "../adapters/index.ts";
 import { opencodeAuthOf } from "../adapters/opencode.ts";
 import { AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, VERSION } from "../protocol.ts";
 import { ensureHome, openDb } from "./db.ts";
+import { listPrs } from "./gh.ts";
 import { runFile } from "./proc.ts";
 import { createScripts } from "./scripts.ts";
 import { createSessions, listDirs } from "./sessions.ts";
@@ -21,7 +22,7 @@ interface Conn {
 }
 // Mutable for tests. A client this far behind is dropped; it reconnects and resyncs. agent.models: cache
 // lifetime and how long one listing may take (a cold `opencode serve` alone took 17-30 s on a dev Mac).
-export const limits = { outBytes: 8 << 20, modelsTtl: 10 * 60_000, modelsTimeout: 60_000, usageTtl: 60_000 };
+export const limits = { outBytes: 8 << 20, modelsTtl: 10 * 60_000, modelsTimeout: 60_000, usageTtl: 60_000, prsTtl: 30_000 };
 type Sock = Socket<Conn>;
 
 // null when it can't be run. out: stdout, else stderr, trimmed. code null: killed after 15 s.
@@ -80,7 +81,7 @@ async function opencodeAuth(path: string | null): Promise<AgentAuth> {
   return r ? opencodeAuthOf(r.out) : { auth: "unknown", detail: "opencode auth list failed" };
 }
 
-const TOOLS: Tool[] = ["git", "tmux", ...AGENTS];
+const TOOLS: Tool[] = ["git", "tmux", "gh", ...AGENTS];
 
 // Paths only: neither file is read. env: the host env layers over hostd's (secret refs left as they are);
 // a path built from a ${secret:…} value is no path.
@@ -94,7 +95,7 @@ export function configFiles(env: Record<string, string | undefined>): Record<Age
 async function hostStatus(s: HostSettings): Promise<HostStatus> {
   const found = await Promise.all(
     TOOLS.map(async (name) => {
-      const path = (name === "git" || name === "tmux" ? undefined : s.agents?.[name]?.binary) ?? Bun.which(name);
+      const path = (name === "git" || name === "tmux" || name === "gh" ? undefined : s.agents?.[name]?.binary) ?? Bun.which(name);
       return path ? { path, version: await toolVersion(name, path) } : null;
     }),
   );
@@ -261,6 +262,31 @@ export async function startServer(
     broadcast("usage", { agent, usage });
   }
 
+  // pr.list: per project, gh run with the host env (GH_TOKEN may be a secret). One listing per project at a time.
+  type Prs = Result<"pr.list">;
+  const prCache = new Map<string, Prs>();
+  const prRuns = new Map<string, Promise<Prs>>();
+  function prList(p: Params<"pr.list">): Prs | Promise<Prs> {
+    const proj = db.project(p.project);
+    if (!proj) throw new Error(`no project ${p.project}`);
+    const hit = prCache.get(proj.id);
+    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.prsTtl) return hit;
+    let run = prRuns.get(proj.id);
+    if (!run) {
+      let secrets: Record<string, string> = {};
+      run = (async () => {
+        const h = settings.hostEnv();
+        secrets = h.secrets;
+        return listPrs(proj.path, h.env);
+      })()
+        .then((prs) => ({ prs, fetchedAt: Date.now() }), (e) => ({ prs: [], error: failure(e, secrets), fetchedAt: Date.now() }))
+        .then((r) => (prCache.set(proj.id, r), r))
+        .finally(() => prRuns.delete(proj.id));
+      prRuns.set(proj.id, run);
+    }
+    return run;
+  }
+
   const busy = () => ({ sessions: sessions.list().filter((s) => s.status === "working" || s.status === "needs-approval").length, scripts: scripts.running() });
   const handlers: { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> } = {
     "host.info": () => hostInfo(busy()),
@@ -302,6 +328,7 @@ export async function startServer(
     "host.status": () => hostStatus(settings.get({}).host),
     "agent.models": agentModels,
     "agent.usage": agentUsage,
+    "pr.list": prList,
     "settings.get": settings.get,
     "settings.setHost": settings.setHost,
     "settings.setLocal": settings.setLocal,

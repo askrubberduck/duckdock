@@ -440,6 +440,11 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       const used: Record<string, string> = {};
       return { env: secrets.resolve({ ...h.env, ...h.agents?.[a]?.env }, used), binary: h.agents?.[a]?.binary, secrets: used, trusted: false };
     },
+    // The host env layer, secrets resolved: what host-side tools (gh) run with. secrets: for redacting their output.
+    hostEnv() {
+      const used: Record<string, string> = {};
+      return { env: secrets.resolve({ ...host().env }, used), secrets: used };
+    },
     // Project scripts: the commands come from the gated settings (effective), the env from the same
     // layers as an agent's minus agent/session ones. Secrets resolve here: they can only come from the
     // host and local layers (checkProject refuses them in the repo file), which the user wrote, and the

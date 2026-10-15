@@ -9,7 +9,7 @@ export const VERSION = `${pkg.version}+${typeof DUCKDOCK_BUILD === "string" ? DU
 
 export const AGENTS = ["claude", "codex", "opencode"] as const;
 export type AgentKind = (typeof AGENTS)[number];
-export type Tool = "git" | "tmux" | AgentKind;
+export type Tool = "git" | "tmux" | "gh" | AgentKind;
 export type WorkspaceMode = "worktree" | "folder";
 export type PermissionMode = "bypass" | "ask";
 export type SessionStatus = "working" | "needs-approval" | "idle" | "error" | "released";
@@ -127,6 +127,24 @@ export interface WorkspaceStatus {
   behind: number | null;
   dirty: number | null; // changed + untracked paths; null outside git
   sessions: { id: string; agent: AgentKind; title: string; status: SessionStatus; costUsd: number }[];
+}
+
+// A GitHub pull request as `gh pr list` reports it. head/base: branch names; crossRepo: head is in a fork.
+export interface PullRequest {
+  number: number;
+  title: string;
+  url: string;
+  author: string; // login
+  head: string;
+  base: string;
+  state: "open" | "merged" | "closed";
+  draft: boolean;
+  crossRepo: boolean;
+  review: "approved" | "changes" | "required" | null;
+  checks: "pass" | "fail" | "pending" | null; // null: no checks
+  mergeable: "clean" | "blocked" | "conflict" | "unknown";
+  updatedAt: string; // ISO 8601, as gh prints it
+  mergedAt?: string;
 }
 
 export interface FileContent {
@@ -302,6 +320,10 @@ export interface Methods {
   // model call). Cached 60 s per agent (refresh skips it); running chats' rate-limit events update the cache
   // and go out as usage notifications. A failure returns error (secrets redacted) and no windows.
   "agent.usage": [{ agent: AgentKind; refresh?: boolean }, AgentUsage];
+  // The project's open PRs (at most 100) and its 20 latest merged ones, from `gh` on the host (its own login, or
+  // GH_TOKEN in the host env). Cached 30 s per project; refresh skips the cache. A failure (gh missing, not logged
+  // in, not a GitHub repo) returns error and no prs.
+  "pr.list": [{ project: string; refresh?: boolean }, { prs: PullRequest[]; error?: string; fetchedAt: number }];
   "settings.get": [{ project?: string }, SettingsView];
   // JSON merge patch: null deletes a key. Returns the new host settings.
   "settings.setHost": [{ patch: unknown }, HostSettings];
