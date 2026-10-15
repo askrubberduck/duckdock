@@ -789,6 +789,41 @@ test("busy outdated hostd is left running and flagged; host.shutdown needs force
   });
 });
 
+// A hostd from before host.info had pid and host.shutdown: only the pidfile and SIGTERM stop it.
+const LEGACY = `
+import { rmSync, writeFileSync } from "node:fs";
+const home = process.env.DUCKDOCK_HOME, sock = home + "/hostd.sock";
+const reply = { "host.info": { version: "0.1.0+dev-old", tools: {} }, "project.list": [], "workspace.list": [],
+  "session.list": process.env.BUSY ? [{ id: "s", status: "working" }] : [] };
+Bun.listen({ unix: sock, socket: { data(s, d) {
+  for (const m of d.toString().split("\\n").filter(Boolean).map((l) => JSON.parse(l))) s.write(JSON.stringify({ id: m.id, result: reply[m.method] ?? null }) + "\\n");
+} } });
+writeFileSync(home + "/hostd.pid", String(process.pid));
+process.on("SIGTERM", () => (rmSync(sock, { force: true }), process.exit(0)));
+`;
+
+test("legacy hostd from a binary not named duckdock: replaced when idle, left running and flagged when busy", async () => {
+  for (const busy of [false, true]) {
+    const home = await temp();
+    const bin = join(await temp(), "old.ts"); // the command line ps shows has no "duckdock" in it
+    writeFileSync(bin, LEGACY);
+    const old = Bun.spawn(["bun", bin, "hostd"], { env: { ...process.env, DUCKDOCK_HOME: home, BUSY: busy ? "1" : "" }, stderr: "ignore" });
+    await until(() => existsSync(join(home, "hostd.sock")));
+    await localClient(home, async (c) => {
+      if (busy) {
+        await until(() => c.hosts()[0]!.connected);
+        expect(c.hosts()[0]!.outdated).toBe("hostd");
+        expect(old.exitCode).toBeNull();
+        return;
+      }
+      await until(() => old.exitCode !== null);
+      await until(() => c.hosts()[0]!.connected);
+      expect((await c.call("local", "host.info", {})).version).toBe(VERSION);
+      expect(c.hosts()[0]!.outdated).toBeUndefined();
+    });
+  }
+}, 30000);
+
 test("session.handoff: new chat in the workspace starts with the condensed transcript; linked both ways; refused mid-turn", async () => {
   const src = await repo();
   const server = await start(await temp());

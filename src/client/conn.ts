@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { connectHostd } from "../hostd/bridge.ts";
 import { duckdockHome } from "../hostd/db.ts";
-import { exitOf } from "../hostd/proc.ts";
+import { exitOf, runFile } from "../hostd/proc.ts";
 import { type HostInfo, type Method, type Params, type Project, type Result, type RpcMessage, type Session, type SessionEvent, type Workspace, VERSION } from "../protocol.ts";
 import { deploy, REMOTE_BIN, ssh } from "./deploy.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
@@ -186,8 +186,14 @@ export function createClient(names: string[]): Client {
         const pid = info?.pid ?? Number(readFileSync(join(duckdockHome(), "hostd.pid"), "utf8"));
         if (!legacy) await rpc("host.shutdown", { force });
         else {
-          const cmd = Bun.spawnSync(["ps", "-p", String(pid), "-o", "command="]).stdout.toString().trim();
-          if (!/duckdock.*\shostd$/.test(cmd)) throw new Error(`hostd.pid ${pid} is not a duckdock hostd (${cmd || "no such process"}); restart hostd by hand`);
+          // A binary renamed (or a checkout dir) without "duckdock" in it fails the ps match; the process
+          // listening on hostd.sock is hostd whatever its name.
+          const [ps, lsof] = await Promise.all([
+            runFile(["ps", "-p", String(pid), "-o", "command="], {}),
+            runFile(["lsof", "-t", join(duckdockHome(), "hostd.sock")], {}),
+          ]);
+          const cmd = ps.stdout.trim();
+          if (!/duckdock.*\shostd$/.test(cmd) && !lsof.stdout.split("\n").includes(String(pid))) throw new Error(`hostd.pid ${pid} is not a duckdock hostd (${cmd || "no such process"}); restart hostd by hand`);
           process.kill(pid, "SIGTERM"); // what host.shutdown does
         }
         // Older hostds unlink the socket only on exit, which would take down a successor's.
