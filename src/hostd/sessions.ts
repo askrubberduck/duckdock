@@ -19,7 +19,7 @@ import { type Db, newId as newRowId, type ProjectRow } from "./db.ts";
 import { type Broadcast, checkSessionOpts, copyIgnored, inside, redact, type Settings } from "./settings.ts";
 import type { Scripts } from "./scripts.ts";
 import { checkpoint, diffRefs, diffWorking, git, head, removeCheckpoints, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
-import { handoffText, handoffTitle } from "./handoff.ts";
+import { handoffText, handoffTitle, MAX_HANDOFF_PROMPT } from "./handoff.ts";
 
 const MAX_FILES = 20000;
 const MAX_READ = 1 << 20;
@@ -387,6 +387,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
     async handoff(p: Params<"session.handoff">, check?: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) => void) {
       if (p.prompt !== undefined && typeof p.prompt !== "string") throw new Error("prompt must be a string");
+      if (p.prompt && p.prompt.length > MAX_HANDOFF_PROMPT) throw new Error(`handoff instruction is too long (${p.prompt.length} characters, at most ${MAX_HANDOFF_PROMPT})`);
       const { workspace: w } = liveSession(p.session);
       const base = db.sessionBase(p.session) ?? w.baseSha;
       const [status, diff] = await Promise.all([

@@ -101,7 +101,7 @@ function FormModal({ title, label, submit, close, children }: {
 }) {
   const [busy, setBusy] = useState(false);
   return (
-    <Dialog className="form-modal">
+    <Dialog className="form-modal" aria-busy={busy}>
       <form onSubmit={(e) => {
         e.preventDefault();
         setBusy(true);
@@ -157,7 +157,7 @@ function HandoffModal({ call, r, slot, def, close, done }: {
         ...(slot.effort && { effort: slot.effort }), ...(fast && { fast: true }), ...(perm && { permission: perm }), ...(v.prompt && { prompt: v.prompt }) }));
     }}>
       <p className="dim">{t("handoff.note")}</p>
-      <input name="prompt" autoFocus placeholder={t("handoff.prompt")} />
+      <input name="prompt" autoFocus maxLength={8000} placeholder={t("handoff.prompt")} />
       <div className="frow">{t("common.permission")} <span className="chips"><PermChip value={perm} set={setPerm} def={def} /></span></div>
     </FormModal>
   );
@@ -624,7 +624,8 @@ function App({ client }: { client: Client }) {
         if (x) pickWs(x.h.name, x.w.id);
         return e.preventDefault();
       }
-      if (e.key === "Escape" && ov && ov.k !== "settings" && !(ov.k === "host" && ov.busy)) return setOverlay(null); // settings guards its draft
+      // settings guards its draft; a form waits for its submit
+      if (e.key === "Escape" && ov && ov.k !== "settings" && !(ov.k === "host" && ov.busy) && !document.querySelector(".modal[aria-busy=true]")) return setOverlay(null);
       if (ov || inTerm) return;
       if (e.key === "Escape" && view !== "chat") return toChat();
       if (e.key === "Escape" && compose && cur) return setCompose(false);

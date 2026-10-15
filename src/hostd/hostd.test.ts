@@ -801,6 +801,7 @@ test("session.handoff: new chat in the workspace starts with the condensed trans
   expect(t2).toStartWith("You are continuing a conversation started with codex (fake-big)");
   expect(t2).toEndWith("Continue from here.");
   await expect(c.call("session.handoff", { session: "nope", agent: "claude" })).rejects.toThrow("no session nope");
+  await expect(c.call("session.handoff", { session: h2.id, agent: "codex", prompt: "x".repeat(8001) })).rejects.toThrow("handoff instruction is too long (8001 characters, at most 8000)");
   c.close();
 });
 
