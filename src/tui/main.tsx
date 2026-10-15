@@ -104,10 +104,14 @@ function App({ client }: { client: Client }) {
   const [scripts, setScripts] = useState<{ for: string; list: ScriptState[] | null; err: string } | null>(null);
   const [logs, setLogs] = useState<Record<string, string>>({});
   const [trust, setTrust] = useState<{ for: string; v: SettingsView } | null>(null);
-  // Diff highlighting: OpenTUI's bundled tree-sitter grammars (js/ts/tsx/markdown/zig); other files get +/- colors only.
+  // Diff highlighting: OpenTUI's bundled tree-sitter grammars (js/ts/tsx/markdown/zig); other files get +/- colors and plain C.text.
   const syntax = useMemo(() => SyntaxStyle.fromStyles({
     default: { fg: C.text }, keyword: { fg: "#cba6f7" }, string: { fg: C.ok }, comment: { fg: C.dim, italic: true }, number: { fg: "#fab387" },
     boolean: { fg: "#fab387" }, constant: { fg: "#fab387" }, function: { fg: C.accent }, type: { fg: C.warn }, operator: { fg: "#89dceb" },
+    // Markdown: a scope falls back only to its first segment ("markup"), so the dotted ones are spelled out.
+    ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`markup.heading.${n}`, { fg: C.accent, bold: true }])),
+    "markup.strong": { bold: true }, "markup.italic": { italic: true }, "markup.raw": { fg: C.ok }, "markup.raw.block": { fg: C.ok },
+    "markup.link": { fg: C.accent }, "markup.link.url": { fg: C.accent, underline: true }, "markup.list": { fg: C.warn }, "markup.quote": { fg: C.dim, italic: true },
   }, r.nativeScene), [r]);
 
   const run = (p: Promise<unknown>) => p.catch((e) => notify(`✕ ${e?.message ?? e}`));
@@ -871,7 +875,8 @@ function App({ client }: { client: Client }) {
     title = `${turn === undefined ? t("tui.diffBranch") : t("tui.diffTurn", { n: turn })}${file ? ` · ${file.path}` : ""}`;
     body = file ? (
       <scrollbox ref={mainRef} key={`${diffKey}-${file.path}`} flexGrow={1}>
-        <diff diff={file.patch} view="unified" showLineNumbers filetype={pathToFiletype(file.path)} syntaxStyle={syntax} />
+        <diff diff={file.patch} view="unified" showLineNumbers filetype={pathToFiletype(file.path)} syntaxStyle={syntax} fg={C.text}
+          lineNumberFg={C.dim} addedSignColor={C.ok} removedSignColor={C.err} addedBg="#2a3a2f" removedBg="#3f2a33" />
       </scrollbox>
     ) : <text fg={C.dim}>{files ? t("diff.noChanges") : "…"}</text>;
   } else {
