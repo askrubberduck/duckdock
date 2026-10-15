@@ -466,6 +466,13 @@ function App({ client }: { client: Client }) {
       r: remove,
     } });
   }
+  // r on an archived worktree: workspace.restore after a y, as the app's Restore; a refusal (branch gone) is the notice.
+  function restoreWs() {
+    if (!at || !w || !onWs() || !w.archivedAt || w.mode !== "worktree") return false;
+    const host = at.h.name, ws = w;
+    setPop({ k: "confirm", at: Date.now(), text: t("tui.restoreWs", { name: ws.name, branch: ws.branch ?? "?" }),
+      act: () => call(host, "workspace.restore", { id: ws.id }).then(() => notify(t("toast.restored", { name: ws.name }))) });
+  }
   // m: the worktree to another connected host (move.ts in this process), picked by number. Only into the one project
   // there with the same origin; diverged branches and the rest are the app's.
   function moveWs() {
@@ -573,6 +580,7 @@ function App({ client }: { client: Client }) {
       setPop({ k: "trust", host: at.h.name, project: at.p.id });
     },
     removeWs,
+    restoreWs,
     moveWs,
     stackDown: () => stackStep(-1),
     stackUp: () => stackStep(1),
@@ -942,7 +950,7 @@ function App({ client }: { client: Client }) {
   const waiting = rows().filter((x) => x.session.status === "needs-approval").length;
   const left = state.notice || (focus === "composer" && asking ? t("tui.approvalTitle") : waiting ? `◐ ${tn("tui.waiting", waiting)} !` : "");
   const shown = (b: Binding) =>
-    b.footer && (["allow", "deny", "always"].includes(b.id) ? asking : true);
+    b.footer && (["allow", "deny", "always"].includes(b.id) ? asking : b.id === "restoreWs" ? !!w?.archivedAt : true);
   const keys = keysHint ?? (filter?.typing ? t("tui.filterKeys") : focus === "composer" ? t("tui.composerKeys")
     : fit(KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)).map((b) => `${showKey(b.keys[0]!)} ${t(b.label)}`), cols - left.length - 3, `? ${t("tui.k.help")}`));
   const status = cut(left ? `${left} │ ${keys}` : keys, cols);

@@ -710,6 +710,8 @@ export const en = {
   "move.movedTo": "moved to {host}",
   "move.archivedNote": "This workspace was moved to {host}; here it is archived, its branch and chats kept.",
   "tui.k.moveWs": "move to host",
+  "tui.k.restoreWs": "restore",
+  "tui.restoreWs": "restore {name}? Its worktree comes back on {branch}.",
   "tui.moveTo": "move {name} to: {hosts}",
   "tui.moveKeys": "1-9 host  esc cancel",
   "tui.moveNoHost": "no other connected host",

@@ -710,6 +710,8 @@ export const ru: Record<keyof typeof en, string> = {
   "move.movedTo": "перенесён на {host}",
   "move.archivedNote": "Этот воркспейс перенесён на {host}; здесь он в архиве, ветка и чаты сохранены.",
   "tui.k.moveWs": "перенести на хост",
+  "tui.k.restoreWs": "восстановить",
+  "tui.restoreWs": "восстановить {name}? Его worktree вернётся на {branch}.",
   "tui.moveTo": "перенести {name} на: {hosts}",
   "tui.moveKeys": "1-9 хост  esc отмена",
   "tui.moveNoHost": "нет другого подключённого хоста",
