@@ -7,6 +7,7 @@ import { adapters, listers, usages } from "../adapters/index.ts";
 import { opencodeAuthOf } from "../adapters/opencode.ts";
 import { AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, VERSION } from "../protocol.ts";
 import { ensureHome, openDb } from "./db.ts";
+import { runFile } from "./proc.ts";
 import { createScripts } from "./scripts.ts";
 import { createSessions, listDirs } from "./sessions.ts";
 import { type Broadcast, createSettings, redact, usesSecret } from "./settings.ts";
@@ -23,12 +24,11 @@ interface Conn {
 export const limits = { outBytes: 8 << 20, modelsTtl: 10 * 60_000, modelsTimeout: 60_000, usageTtl: 60_000 };
 type Sock = Socket<Conn>;
 
-// null when it can't be spawned. out: stdout, else stderr, trimmed.
-async function run(argv: string[], env?: Record<string, string | undefined>): Promise<{ code: number; out: string } | null> {
+// null when it can't be run. out: stdout, else stderr, trimmed. code null: killed after 15 s.
+async function run(argv: string[], env?: Record<string, string | undefined>): Promise<{ code: number | null; out: string } | null> {
   try {
-    const p = Bun.spawn(argv, { stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 15000, env });
-    const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
-    return { code: await p.exited, out: (out.trim() || err.trim()) };
+    const { code, stdout, stderr } = await runFile(argv, { env, timeoutMs: 15000 });
+    return { code, out: stdout.trim() || stderr.trim() };
   } catch {
     return null;
   }
@@ -45,8 +45,7 @@ async function toolVersion(tool: string, path = tool): Promise<string | null> {
 async function claudeAuth(path: string | null, keySet: boolean): Promise<AgentAuth> {
   if (!path) return { auth: "unknown", detail: "claude not found" };
   // Without the key, so the result shows the login itself; the key is reported as a warning.
-  const { ANTHROPIC_API_KEY: _, ...env } = process.env;
-  const r = await run([path, "auth", "status", "--json"], env);
+  const r = await run([path, "auth", "status", "--json"], { ANTHROPIC_API_KEY: undefined });
   let j: any;
   try {
     j = JSON.parse(r!.out);

@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { exitOf, runFile } from "../hostd/proc.ts";
 import type { HostInfo } from "../protocol.ts";
 
 // DUCKDOCK_SSH replaces the ssh command (e.g. "ssh -F /tmp/cfg"; tests point it at a local script).
@@ -8,10 +9,9 @@ export const REMOTE_BIN = "~/.duckdock/bin/duckdock";
 const TARGETS: Record<string, string> = { "Linux x86_64": "linux-x64", "Linux aarch64": "linux-arm64", "Darwin arm64": "darwin-arm64" };
 
 async function run(argv: string[], stdin?: Blob) {
-  const p = Bun.spawn(argv, { stdin: stdin ?? "ignore", stdout: "pipe", stderr: "pipe" });
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-  if (code !== 0) throw new Error(`${argv.join(" ")}: ${err.trim() || `exit ${code}`}`);
-  return out.trim();
+  const { code, stdout, stderr } = await runFile(argv, { stdin });
+  if (code !== 0) throw new Error(`${argv.join(" ")}: ${stderr.trim() || `exit ${code}`}`);
+  return stdout.trim();
 }
 
 // One-shot host.info through the remote bridge. stdin stays open until the reply: the bridge
@@ -21,9 +21,14 @@ export async function info(alias: string): Promise<HostInfo> {
   p.stdin.write('{"id":1,"method":"host.info","params":{}}\n');
   p.stdin.flush();
   let out = "";
-  for await (const c of p.stdout.pipeThrough(new TextDecoderStream())) if ((out += c).includes("\n")) break;
-  p.stdin.end();
-  if (!out.includes("\n")) throw new Error(`${alias}: ${(await new Response(p.stderr).text()).trim() || "no reply from hostd"}`);
+  const read = (async () => {
+    for await (const c of p.stdout.pipeThrough(new TextDecoderStream())) if ((out += c).includes("\n")) break;
+  })();
+  await Promise.race([read, exitOf(p).then(() => Bun.sleep(1000))]); // ssh gone with its stdout EOF lost
+  try {
+    p.stdin.end();
+  } catch {} // ssh already gone
+  if (!out.includes("\n")) throw new Error(`${alias}: ${(await Promise.race([new Response(p.stderr).text(), Bun.sleep(1000).then(() => "")])).trim() || "no reply from hostd"}`);
   const m = JSON.parse(out.split("\n")[0]!);
   if (m.error) throw new Error(m.error.message);
   return m.result;

@@ -1,4 +1,5 @@
 // One `opencode serve` per session, bound to loopback with a random Basic-auth password; HTTP + SSE.
+import { exitOf } from "../hostd/proc.ts";
 import type { Adapter, AdapterEvent, AdapterFactory, AdapterStart, AgentAuth, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, PermissionMode } from "../protocol.ts";
 
 const CAP = 4000;
@@ -257,7 +258,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     p.kill();
     opts.emit({ type: "exit", message });
   };
-  p.exited.then(() => exit("opencode serve exited"));
+  void exitOf(p).then(() => exit("opencode serve exited"));
 
   try {
     const url = (srv.url = await listening(p.stdout));
@@ -361,7 +362,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       // SIGTERM alone orphans a running bash tool (own process group); abort kills it.
       if (st.busy) await api("POST", `/session/${st.sid}/abort`).catch(() => {});
       p.kill();
-      await p.exited;
+      await exitOf(p);
     },
   };
 }

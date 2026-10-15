@@ -1,4 +1,4 @@
-// Short-lived helper processes (git) run to completion without trusting Bun's exit or pipe-EOF
+// Short-lived helper processes (git, tool probes, ssh) run to completion without trusting Bun's exit or pipe-EOF
 // events: on macOS Bun can drop either (oven-sh/bun#41024, still in 1.4.4 canary), leaving the
 // promise pending with the child long gone. Revert to plain Bun.spawn pipes once that is fixed.
 // Output goes to files and sh writes the exit code to one; that file is what says "done".
@@ -6,20 +6,22 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export const procLimits = { pollMs: 1000, capMs: 10 * 60_000 };
+// ps: the command psRows runs (tests swap it).
+export const procLimits = { pollMs: 1000, capMs: 10 * 60_000, watchMs: 3000, ps: "ps" };
 // Completions noticed by the poll rather than the exit event: each is a lost (or late) event.
-export const procStats = { polled: 0 };
+// onLost: hostd and serve log it; the TUI, whose screen stderr would garble, sets it quiet.
+export const procStats = { polled: 0, onLost: (n: number) => console.error(`duckdock: exit event lost, caught by poll (#${n})`) };
 
 // The exit code sh wrote to rc, or null when sh died without writing one (killed, or over the cap).
-export async function settle(rc: string, exited: Promise<unknown>, kill: () => void): Promise<number | null> {
+export async function settle(rc: string, exited: Promise<unknown>, kill: () => void, capMs = procLimits.capMs): Promise<number | null> {
   let gone = false;
   void exited.then(() => (gone = true));
-  const deadline = Date.now() + procLimits.capMs;
+  const deadline = Date.now() + capMs;
   for (;;) {
     const woke = await Promise.race([exited.then(() => "exit"), Bun.sleep(procLimits.pollMs).then(() => "poll")]);
     const code = await readFile(rc, "utf8").catch(() => "");
     if (code.endsWith("\n")) { // sh writes it after the command, before exiting
-      if (woke === "poll" && !gone) console.error(`duckdock: exit event lost, caught by poll (#${++procStats.polled})`);
+      if (woke === "poll" && !gone) procStats.onLost(++procStats.polled);
       return Number(code);
     }
     if (gone) return null;
@@ -32,16 +34,16 @@ export async function settle(rc: string, exited: Promise<unknown>, kill: () => v
 
 // code: the command's exit status (a signalled command is 128+N, as sh reports it); null when sh itself
 // died (the cap, or an outside kill). Detached, so a stopping hostd doesn't take these with it; they're
-// short local git calls.
-export async function runFile(argv: string[], o: { cwd: string; env?: Record<string, string>; stdin?: string }) {
+// short local calls. env: layered over hostd's, undefined unsets. timeoutMs: the cap for this call.
+export async function runFile(argv: string[], o: { cwd?: string; env?: Record<string, string | undefined>; stdin?: string | Blob; timeoutMs?: number }) {
   const tmp = await mkdtemp(join(tmpdir(), "duckdock-run-"));
   const [out, err, rc, input] = ["out", "err", "rc", "in"].map((f) => join(tmp, f)) as [string, string, string, string];
   try {
-    if (o.stdin !== undefined) await writeFile(input, o.stdin);
+    if (typeof o.stdin === "string") await writeFile(input, o.stdin);
     const p = Bun.spawn(["sh", "-c", 'rc=$1; shift; "$@"; echo $? > "$rc"', argv[0]!, rc, ...argv], {
       cwd: o.cwd,
       env: { ...process.env, ...o.env },
-      stdin: o.stdin === undefined ? "ignore" : Bun.file(input),
+      stdin: o.stdin === undefined ? "ignore" : typeof o.stdin === "string" ? Bun.file(input) : o.stdin,
       stdout: Bun.file(out),
       stderr: Bun.file(err),
       detached: true, // own process group: the cap kills sh and what it runs
@@ -50,10 +52,86 @@ export async function runFile(argv: string[], o: { cwd: string; env?: Record<str
       try {
         process.kill(-p.pid, "SIGKILL");
       } catch {}
-    });
+    }, o.timeoutMs);
     const [stdout, stderr] = await Promise.all([readFile(out, "utf8"), readFile(err, "utf8")]);
     return { code, stdout, stderr };
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
+}
+
+// Every process: pid, pgid and the last column asked for (it may hold spaces). -A, not -p: busybox has no -p.
+// null when ps can't run (missing, failing).
+export function psRows(last: string): { pid: number; pgid: number; rest: string }[] | null {
+  try {
+    const r = Bun.spawnSync([procLimits.ps, "-A", "-o", `pid=,pgid=,${last}=`], { stdout: "pipe", stderr: "ignore" });
+    if (!r.success) return null;
+    return r.stdout.toString().split("\n").flatMap((l) => {
+      const m = /^\s*(\d+)\s+(\d+)\s+(.*\S)/.exec(l);
+      return m ? [{ pid: Number(m[1]), pgid: Number(m[2]), rest: m[3]! }] : [];
+    });
+  } catch {
+    return null;
+  }
+}
+
+// One ps for all watchers each watchMs, while there are any. A zombie counts as gone: an unreaped child is
+// what a lost exit event leaves, and kill(pid, 0) still succeeds on one. Without ps nothing is ever gone.
+interface Watcher {
+  pid: number;
+  group: boolean;
+  gone: () => void;
+}
+const watchers = new Set<Watcher>();
+let ticker: ReturnType<typeof setInterval> | undefined;
+function unwatch(w: Watcher) {
+  watchers.delete(w);
+  if (watchers.size) return;
+  clearInterval(ticker);
+  ticker = undefined;
+}
+function tick() {
+  const rows = psRows("stat");
+  if (!rows) return;
+  const live = rows.filter((r) => !r.rest.startsWith("Z"));
+  const pids = new Set(live.map((r) => r.pid));
+  const groups = new Set(live.map((r) => r.pgid));
+  for (const w of watchers) {
+    if ((w.group ? groups : pids).has(w.pid)) continue;
+    unwatch(w);
+    w.gone();
+  }
+}
+
+// Long-lived children: p's exit code from its exit event, or null once the poll finds it gone without one.
+// group: wait for the child's whole process group (its exited waits for that too). One watch per p: a
+// second call returns the first one's promise.
+const exits = new WeakMap<object, Promise<number | null>>();
+export function exitOf(p: { pid: number; exited: Promise<number | null> }, group = false): Promise<number | null> {
+  let e = exits.get(p);
+  if (e) return e;
+  e = new Promise((done) => {
+    let seen = false;
+    // The event of a child that just exited may still be on its way; one coming later than pollMs after
+    // the poll saw the child gone is dropped (its code with it).
+    const w: Watcher = {
+      pid: p.pid,
+      group,
+      gone: () =>
+        setTimeout(() => {
+          if (seen) return;
+          procStats.onLost(++procStats.polled);
+          done(null);
+        }, procLimits.pollMs).unref(),
+    };
+    watchers.add(w);
+    if (!ticker) (ticker = setInterval(tick, procLimits.watchMs)).unref();
+    void p.exited.then((c) => {
+      seen = true;
+      unwatch(w);
+      done(c);
+    });
+  });
+  exits.set(p, e);
+  return e;
 }

@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { procLimits, procStats, runFile, settle } from "./proc.ts";
+import { exitOf, procLimits, procStats, runFile, settle } from "./proc.ts";
 
 const saved = { ...procLimits };
 const temps: string[] = [];
@@ -53,4 +53,62 @@ test("runFile: output, stdin and exit code; the cap kills the whole process grou
   };
   for (let i = 0; i < 100 && alive(); i++) await Bun.sleep(20);
   expect(alive()).toBe(false);
+});
+
+test("exitOf: the exit code, or null once a poll finds the child (a zombie too, or its whole group) gone without its event", async () => {
+  procLimits.pollMs = 20;
+  procLimits.watchMs = 20;
+  const lost = new Promise<number>(() => {});
+  expect(await exitOf(Bun.spawn(["sh", "-c", "exit 3"]))).toBe(3);
+
+  const p = Bun.spawn(["sleep", "30"]);
+  const w = exitOf({ pid: p.pid, exited: lost });
+  p.kill();
+  expect(await w).toBeNull();
+
+  // `sleep 30` never reaps its child: a zombie, which kill(pid, 0) still finds.
+  const parent = Bun.spawn(["sh", "-c", "sleep 0.2 & echo $!; exec sleep 30"], { stdout: "pipe" });
+  try {
+    const zombie = Number(new TextDecoder().decode((await parent.stdout.getReader().read()).value));
+    expect(await exitOf({ pid: zombie, exited: lost })).toBeNull();
+    expect(process.kill(zombie, 0)).toBe(true);
+  } finally {
+    parent.kill();
+  }
+
+  const leader = Bun.spawn(["sh", "-c", "sleep 0.3 & exit 0"], { detached: true });
+  const t = Date.now();
+  expect(await exitOf({ pid: leader.pid, exited: lost }, true)).toBeNull();
+  expect(Date.now() - t).toBeGreaterThanOrEqual(250); // waited for the group's sleep, not just sh
+});
+
+test("exitOf: one ps per tick for every watcher, one watch per child; a missing or failing ps counts as running", async () => {
+  procLimits.pollMs = 20;
+  procLimits.watchMs = 20;
+  const dir = temp();
+  const log = join(dir, "log");
+  writeFileSync(join(dir, "ps"), `#!/bin/sh\necho >> ${log}\nexec ps "$@"\n`, { mode: 0o755 });
+  writeFileSync(join(dir, "fail"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const lost = new Promise<number>(() => {});
+  const kids = [1, 2, 3].map(() => Bun.spawn(["sleep", "30"]));
+  try {
+    for (const bad of [join(dir, "none"), join(dir, "fail")]) {
+      procLimits.ps = bad;
+      const p = { pid: kids.pop()!.pid, exited: lost };
+      const w = exitOf(p);
+      expect(exitOf(p)).toBe(w);
+      process.kill(p.pid);
+      expect(await Promise.race([w, Bun.sleep(200).then(() => "pending")])).toBe("pending");
+      procLimits.ps = "ps"; // let the watch end
+      expect(await w).toBeNull();
+    }
+    const more = [...kids, ...[1, 2].map(() => Bun.spawn(["sleep", "30"]))];
+    more.forEach((k) => k.kill());
+    await Bun.sleep(50);
+    procLimits.ps = join(dir, "ps");
+    expect(await Promise.all(more.map((k) => exitOf({ pid: k.pid, exited: lost })))).toEqual([null, null, null]);
+    expect(readFileSync(log, "utf8")).toBe("\n");
+  } finally {
+    for (const k of kids) k.kill();
+  }
 });

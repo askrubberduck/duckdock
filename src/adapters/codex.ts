@@ -1,3 +1,4 @@
+import { exitOf } from "../hostd/proc.ts";
 import type { AdapterEvent, AdapterFactory, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, UsageWindow } from "../protocol.ts";
 import type { GetAccountRateLimitsResponse } from "./codex-protocol/v2/GetAccountRateLimitsResponse.ts";
 import type { GetAccountResponse } from "./codex-protocol/v2/GetAccountResponse.ts";
@@ -110,7 +111,7 @@ export function codexUsage(a: GetAccountResponse, r: GetAccountRateLimitsRespons
   return { account: { kind: "subscription", plan: x.planType, ...(x.email && { email: x.email }) }, ...(r ? rateLimitsOf(r.rateLimits) : { windows: [] }) };
 }
 
-// `codex app-server` over stdio, handshake done. onExit runs once stdout ends; pending calls fail then.
+// `codex app-server` over stdio, handshake done. onExit runs once stdout ends (or the process is gone); pending calls fail then.
 async function appServer(
   o: { binary?: string; cwd: string; env?: Record<string, string>; signal?: AbortSignal },
   on: { request?: (id: number | string, method: string, params: any) => void; notification?: (method: string, params: any) => void; exit?: () => void } = {},
@@ -128,6 +129,7 @@ async function appServer(
     p.stdin.flush();
   };
   let nextId = 0;
+  let ended = false;
   const calls = new Map<number, { ok: (r: any) => void; fail: (e: Error) => void }>();
   const call = <T = any>(method: string, params: unknown) =>
     new Promise<T>((ok, fail) => {
@@ -156,10 +158,14 @@ async function appServer(
         }
       }
     }
-  })().finally(() => {
+  })().finally(end);
+  void exitOf(p).then(() => Bun.sleep(1000)).then(end); // stdout's EOF can be lost; it has had a second to drain
+  function end() {
+    if (ended) return;
+    ended = true;
     for (const c of calls.values()) c.fail(new Error("codex app-server exited"));
     on.exit?.();
-  });
+  }
   try {
     await call("initialize", { clientInfo: { name: "duckdock", title: null, version: "0" }, capabilities: null });
   } catch (e) {
@@ -321,7 +327,7 @@ export const codex: AdapterFactory = async (opts) => {
     async stop() {
       stopped = true;
       p.kill();
-      await p.exited;
+      await exitOf(p);
     },
   };
   return adapter;

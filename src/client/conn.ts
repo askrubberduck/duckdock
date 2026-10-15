@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { connectHostd } from "../hostd/bridge.ts";
 import { duckdockHome } from "../hostd/db.ts";
+import { exitOf } from "../hostd/proc.ts";
 import { type HostInfo, type Method, type Params, type Project, type Result, type RpcMessage, type Session, type SessionEvent, type Workspace, VERSION } from "../protocol.ts";
 import { deploy, REMOTE_BIN, ssh } from "./deploy.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
@@ -26,11 +27,18 @@ async function open(host: string, onData: (s: string) => void, onClose: () => vo
     // ponytail: ssh stderr dropped (it would garble the TUI); surface it if hosts fail mysteriously.
     { stdin: "pipe", stdout: "pipe", stderr: "ignore" },
   );
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    onClose();
+  };
   (async () => {
     const dec = new TextDecoder();
     for await (const c of p.stdout) onData(dec.decode(c, { stream: true }));
-    onClose();
+    close();
   })();
+  void exitOf(p).then(() => Bun.sleep(1000)).then(close); // ssh gone with its stdout EOF lost
   return {
     write: (l) => (p.stdin.write(l), void p.stdin.flush()),
     close: () => p.kill(),
@@ -274,7 +282,7 @@ export function createClient(names: string[]): Client {
     },
     call: <M extends Method>(host: string, method: M, params: Params<M>) => byName(host).call(method, params) as Promise<Result<M>>,
     async interactive(host, argv) {
-      return Bun.spawn(terminalArgv(host, argv), { stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited;
+      return (await exitOf(Bun.spawn(terminalArgv(host, argv), { stdin: "inherit", stdout: "inherit", stderr: "inherit" }))) ?? -1; // -1: exit event lost
     },
     async addHost(name) {
       if (hosts.some((x) => x.state.name === name)) return;

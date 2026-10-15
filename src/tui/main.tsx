@@ -7,8 +7,10 @@ import { AGENTS, type AgentKind, type AgentUsage, type ApprovalDecision, type Sc
 import { ANSI, changed, connect, fuzzy, getVersion, key, newChat, notify, pendingApproval, rows, select, selectedRow, setupText, state, subscribe, tail, type Key } from "../client/store.ts";
 import { langOf, setLang, t, tn } from "../i18n/index.ts";
 import { answer, BURST, burst, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, SEP, shownKeys, showKey, SIDES, statusSegs, type Binding, type Screen, type Side } from "./keys.ts";
+import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, chatRow, EventLine, Form, MenuList, Panel, Popup, scriptState, textRow, Trust, WsInfo, wsRows, type Field, type Row } from "./views.tsx";
 
+procStats.onLost = () => {}; // stderr would garble the screen; procStats.polled still counts
 const NEW = () => t("tui.new");
 
 type Focus = Side | "main" | "composer";

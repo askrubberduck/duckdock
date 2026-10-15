@@ -8,6 +8,7 @@ import { createClient, terminalArgv } from "../client/conn.ts";
 import { deploy } from "../client/deploy.ts";
 import { addAlias, readHosts, removeAlias, validAlias } from "../client/hosts.ts";
 import { createMockClient } from "../client/mock.ts";
+import { exitOf } from "../hostd/proc.ts";
 import type { Method } from "../protocol.ts";
 import type { FromServe, ToServe } from "./wire.ts";
 
@@ -128,9 +129,9 @@ export async function main() {
           },
         });
         ptys.set(id, p);
-        void p.exited.then(async (code) => {
+        void exitOf(p).then(async (code) => {
           await Promise.race([eof.promise, Bun.sleep(500)]); // flush output; a background job may hold the pty open
-          if (ptys.delete(id)) send({ type: "pty.exit", pty: id, code });
+          if (ptys.delete(id)) send({ type: "pty.exit", pty: id, code: code ?? -1 }); // -1: exit event lost
         });
         return { pty: id };
       }

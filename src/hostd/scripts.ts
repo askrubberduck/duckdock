@@ -5,6 +5,7 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Notifications, Params, Result, ScriptState, SetupState, Workspace } from "../protocol.ts";
 import type { Db } from "./db.ts";
+import { exitOf, psRows } from "./proc.ts";
 import { type Broadcast, inside, redact, type Settings } from "./settings.ts";
 
 // Mutable for tests.
@@ -23,25 +24,15 @@ interface Proc {
   exited: Promise<number | null>;
 }
 
-// Free on the wildcard and loopback addresses alike (a dev server binds either).
-// `ps -A` rows: pid, pgid, lstart (the process start time, whole seconds).
-function psRows(args: string[]) {
-  const r = Bun.spawnSync(["ps", ...args, "-o", "pid=,pgid=,lstart="], { stdout: "pipe", stderr: "ignore" });
-  return r.stdout.toString().split("\n").flatMap((l) => {
-    const m = /^\s*(\d+)\s+(\d+)\s+(.*\S)/.exec(l);
-    return m ? [{ pid: Number(m[1]), pgid: Number(m[2]), started: m[3]! }] : [];
-  });
-}
-
 // Groups left running by a hostd that died without stopping them. A pgid can't be reused while its group
 // exists, so members with it are ours unless a live leader started at another time (a new group).
 function reap(db: Db) {
   const recs = db.scriptProcs();
   if (!recs.length) return;
-  const rows = psRows(["-A"]);
+  const rows = psRows("lstart") ?? []; // lstart: the process start time, whole seconds
   for (const r of recs) {
     const leader = rows.find((x) => x.pid === r.pgid);
-    if (rows.some((x) => x.pgid === r.pgid) && (!leader || leader.started === r.started)) {
+    if (rows.some((x) => x.pgid === r.pgid) && (!leader || leader.rest === r.started)) {
       try {
         process.kill(-r.pgid, "SIGKILL");
       } catch {}
@@ -50,6 +41,7 @@ function reap(db: Db) {
   }
 }
 
+// Free on the wildcard and loopback addresses alike (a dev server binds either).
 function free(port: number) {
   for (const hostname of ["0.0.0.0", "127.0.0.1"]) {
     try {
@@ -158,12 +150,18 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       },
     });
     const pid = child.pid;
-    const started = pid && psRows(["-p", String(pid)]).find((x) => x.pid === pid)?.started;
+    const started = pid && psRows("lstart")?.find((x) => x.pid === pid)?.rest;
     if (started) db.addScriptProc(pid, started);
     const out = (s: string) => append(w.id, name, redact(s, hide));
+    const rests: (() => void)[] = []; // each stream's unterminated last line, once it ends
     for (const stream of [child.stdout!, child.stderr!]) {
       // ponytail: a line over 4 KB is cut, so a secret straddling the cut leaks; buffer more if that bites.
       let part = "";
+      const rest = () => {
+        if (part) out(part);
+        part = "";
+      };
+      rests.push(rest);
       stream.setEncoding("utf8");
       stream.on("data", (d: string) => {
         const s = part + d;
@@ -172,23 +170,25 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
         part = s.slice(cut);
         if (cut) out(s.slice(0, cut));
       });
-      stream.on("end", () => part && out(part));
+      stream.on("end", rest);
     }
     let failed: string | undefined;
     child.on("error", (e) => (failed = e.message));
-    // close: exited and its output drained. A spawn error closes with a negative errno.
-    const exited = new Promise<number | null>((res) =>
-      child.on("close", (code) => {
-        if (failed) out(`${failed}\n`);
-        const c = failed ? null : code;
-        codes.set(k, c);
-        if (procs.get(k) === p) procs.delete(k);
-        if (started) db.removeScriptProc(pid);
-        sendNotes();
-        broadcast("scriptExit", { workspace: w.id, name, code: c });
-        res(c);
-      }),
-    );
+    // close: exited and its output drained. A spawn error closes with a negative errno. Bun can lose
+    // close (#41024, see proc.ts): once the whole group is gone, the poll ends it with the exit code if
+    // that event came, else null, and flushes output whose end never came.
+    const closed = new Promise<number | null>((res) => child.on("close", res));
+    const exited = (pid ? exitOf({ pid, exited: closed }, true) : closed).then((code) => {
+      rests.forEach((f) => f());
+      if (failed) out(`${failed}\n`);
+      const c = failed ? null : (code ?? child.exitCode);
+      codes.set(k, c);
+      if (procs.get(k) === p) procs.delete(k);
+      if (started) db.removeScriptProc(pid);
+      sendNotes();
+      broadcast("scriptExit", { workspace: w.id, name, code: c });
+      return c;
+    });
     const p: Proc = { ws: w.id, name, child, exited };
     procs.set(k, p);
     return p;
