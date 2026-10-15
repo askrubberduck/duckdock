@@ -758,6 +758,30 @@ export function createMockClient(): Client {
           origin: originOf(proj(host, w.projectId)), secretNames: host === "local" ? ["GITHUB_TOKEN", "OPENAI_API_KEY"] : [] },
       };
     },
+    // Diverged: the project here has a workspace on that branch (live: overwrite is refused as checked out). No revive.
+    "workspace.import": (host, p) => {
+      const h = H(host);
+      const x = proj(host, p.project);
+      const chats = JSON.parse(Buffer.from(blobs.get(p.chats.token) ?? "", "base64").toString() || "[]") as MovedChat[];
+      blobs.delete(p.bundle.token);
+      blobs.delete(p.chats.token);
+      let branch = p.meta.branch;
+      const there = h.workspaces.find((w) => w.projectId === x.id && w.branch === branch);
+      if (there && !p.onDiverged) throw new Error(`diverged: branch ${branch} here has commits the moved one lacks`);
+      if (there && p.onDiverged === "overwrite" && !there.archivedAt) throw new Error(`branch ${branch} is checked out in another worktree here`);
+      if (there && p.onDiverged === "rename") branch = `${branch}-moved-1`;
+      const w: Workspace = { ...workspace(rid(), x, branch), name: p.meta.name, movedFrom: { host: p.fromHost, workspace: p.meta.workspace } };
+      h.workspaces.push(w);
+      for (const c of chats) {
+        const s: Session = { ...session(rid(), c.agent, "idle", c.title, w), agentSessionId: null, movedFrom: { host: p.fromHost, session: c.id } };
+        h.sessions.push(s);
+        log.set(s.id, c.events.map((e) => ({ ...e, session: s.id })));
+        s.lastSeq = c.events.at(-1)?.seq ?? 0;
+        push(host, s.id, { type: "moved", fromHost: p.fromHost });
+      }
+      emit({ type: "hosts" });
+      return w;
+    },
     "blob.read": (_, p) => {
       const data = blobs.get(p.token);
       if (data === undefined) throw new Error("no such blob");

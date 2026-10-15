@@ -34,7 +34,8 @@ export type AgentEvent =
   | { type: "status"; status: SessionStatus }
   | { type: "error"; message: string }
   | { type: "handoff"; to: string; agent: AgentKind } // this chat was continued in session `to` (session.handoff)
-  | { type: "branch_switch"; from: string | null; to: string }; // workspace.switch; from: null when HEAD was detached
+  | { type: "branch_switch"; from: string | null; to: string } // workspace.switch; from: null when HEAD was detached
+  | { type: "moved"; fromHost: string }; // workspace.import brought this chat here (fromHost: the client's name for the source)
 
 export type SessionEvent = AgentEvent & { session: string; seq: number; ts: number };
 
@@ -53,6 +54,7 @@ export interface Session {
   effort?: string;
   fast?: boolean; // fast mode, where the model has one (ModelInfo.fast)
   handoffFrom?: string; // created by session.handoff from this session
+  movedFrom?: { host: string; session: string }; // copied here by workspace.import; host: the client's name for it
   context?: ContextUsage; // as the agent last reported it; absent until it did
 }
 
@@ -107,6 +109,7 @@ export interface Workspace {
   port?: number; // first of 10 consecutive ports (DUCKDOCK_PORT..+9) reserved for its scripts
   setup?: SetupState; // absent: no setup script ran (folder workspace, none set, or project file not trusted)
   archivedAt?: number; // workspace.archive: worktree deleted, branch and chats kept, no port; workspace.restore undoes it
+  movedFrom?: { host: string; workspace: string }; // created by workspace.import; host: the client's name for it
 }
 // code: exit code; null when killed, failed to start, or interrupted by a hostd restart.
 export interface SetupState {
@@ -356,6 +359,21 @@ export interface Methods {
   // that ref into a blob: only what origin lacks, or everything with full. chats (default true): the chats with
   // their events, as a JSON MovedChat[] blob (empty array without).
   "workspace.export": [{ id: string; chats?: boolean; full?: boolean }, { bundle: BlobInfo; chats: BlobInfo; meta: MoveMeta }];
+  // A move's second step: an exported workspace (its blobs written here with blob.write) as a new worktree workspace
+  // of project, the saved tree put back as restore does (files and setup too), its chats copied with their events
+  // (idle, no agent session: the first send carries the transcript) and a moved event each. Both blobs are checked
+  // against sha256 and deleted afterwards. The branch is created at meta.headSha, or fast-forwarded to it when it
+  // is an ancestor here, or adopted when equal; refused while it is checked out here. One that diverged is refused
+  // with an error starting "diverged:", unless onDiverged: overwrite moves it (the old tip saved as
+  // refs/duckdock/overwritten/<branch>-<ms>; refused when an archived workspace here has the branch), rename imports
+  // as <branch>-moved-<n>. A bundle whose prerequisites are missing even after `git fetch origin` is refused with
+  // an error starting "bundle:"; a full export goes through. meta.movedFrom naming an archived worktree workspace of
+  // project here revives it (same id, dir and chats, a new port): chats that came from it get only the events past
+  // their own, then moved. fromHost: the client's name for the source. Anything failing undoes the branch change.
+  "workspace.import": [
+    { project: string; bundle: BlobInfo; chats: BlobInfo; meta: MoveMeta; fromHost: string; onDiverged?: "overwrite" | "rename" },
+    Workspace & { revived?: true },
+  ];
   // permission defaults to "ask" in an unsafe project, else the agent's defaultPermission setting, else "bypass". env/model/effort
   // are the last settings layer and stay with the chat. Fails naming any missing secret.
   "session.create": [

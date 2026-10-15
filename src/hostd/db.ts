@@ -44,6 +44,7 @@ export function openDb(home: string) {
   migrate(db);
 
   const sessionSql = `SELECT s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_sha AS ws_base_sha, w.project_id, w.name AS workspace_name, w.archived_at,
+    w.moved_from AS ws_moved_from,
     (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id) AS last_seq
     FROM sessions s JOIN workspaces w ON w.id = s.workspace_id`;
   const toSession = (r: Row): Session => {
@@ -57,12 +58,13 @@ export function openDb(home: string) {
       title: r.title,
       lastSeq: r.last_seq,
       createdAt: r.created_at,
-      workspace: toWorkspace({ ...r, id: r.workspace_id, name: r.workspace_name, base_sha: r.ws_base_sha }),
+      workspace: toWorkspace({ ...r, id: r.workspace_id, name: r.workspace_name, base_sha: r.ws_base_sha, moved_from: r.ws_moved_from }),
       ...(o.model !== undefined && { model: o.model }),
       ...(o.effort !== undefined && { effort: o.effort }),
       ...(o.fast && { fast: true }),
       ...(o.handoffFrom && { handoffFrom: o.handoffFrom }),
       ...(r.context && { context: JSON.parse(r.context) }),
+      ...(r.moved_from && { movedFrom: JSON.parse(r.moved_from) }),
     };
   };
   const toEvent = (r: Row): SessionEvent => ({ ...JSON.parse(r.payload), session: r.session_id, seq: r.seq, ts: r.ts });
@@ -83,14 +85,16 @@ export function openDb(home: string) {
     },
     list: () => (db.query(`${sessionSql} ORDER BY s.created_at`).all() as Row[]).map(toSession),
     insert(s: Omit<Session, "lastSeq" | "workspace">, workspaceId: string, opts: object = {}) {
-      db.query("INSERT INTO sessions (id, workspace_id, agent, agent_session_id, status, permission, title, created_at, opts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(s.id, workspaceId, s.agent, s.agentSessionId, s.status, s.permission, s.title, s.createdAt, JSON.stringify(opts));
+      db.query("INSERT INTO sessions (id, workspace_id, agent, agent_session_id, status, permission, title, created_at, opts, moved_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(s.id, workspaceId, s.agent, s.agentSessionId, s.status, s.permission, s.title, s.createdAt, JSON.stringify(opts), s.movedFrom ? JSON.stringify(s.movedFrom) : null);
     },
     // Set only for chats merged into another folder workspace by migrate: their diff base.
     sessionBase: (id: string) => ((db.query("SELECT base_sha FROM sessions WHERE id = ?").get(id) as Row | null)?.base_sha ?? null) as string | null,
     setStatus: (id: string, status: SessionStatus) => db.query("UPDATE sessions SET status = ? WHERE id = ?").run(status, id),
     setContext: (id: string, c: ContextUsage) => db.query("UPDATE sessions SET context = ? WHERE id = ?").run(JSON.stringify(c), id),
     setAgentSessionId: (id: string, a: string) => db.query("UPDATE sessions SET agent_session_id = ? WHERE id = ?").run(a, id),
+    // A chat moved back here: its agent session and context stayed on the other host.
+    resetAgent: (id: string) => db.query("UPDATE sessions SET agent_session_id = NULL, context = NULL, status = 'idle' WHERE id = ?").run(id),
     remove(id: string) {
       db.transaction(() => {
         db.query("DELETE FROM events WHERE session_id = ?").run(id);
@@ -125,8 +129,8 @@ export function openDb(home: string) {
       ).map(toWorkspace),
     workspace: (id: string) => one(db.query("SELECT * FROM workspaces WHERE id = ?").get(id), toWorkspace),
     insertWorkspace: (w: Workspace, ownsBranch: boolean) =>
-      db.query("INSERT INTO workspaces (id, repo_path, dir, mode, branch, base_sha, project_id, name, owns_branch, port) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(w.id, w.repoPath, w.dir, w.mode, w.branch, w.baseSha, w.projectId, w.name, ownsBranch ? 1 : 0, w.port ?? null),
+      db.query("INSERT INTO workspaces (id, repo_path, dir, mode, branch, base_sha, project_id, name, owns_branch, port, moved_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(w.id, w.repoPath, w.dir, w.mode, w.branch, w.baseSha, w.projectId, w.name, ownsBranch ? 1 : 0, w.port ?? null, w.movedFrom ? JSON.stringify(w.movedFrom) : null),
     ports: () => (db.query("SELECT port FROM workspaces WHERE port IS NOT NULL").all() as Row[]).map((r) => r.port as number),
     setPort: (id: string, port: number | null) => db.query("UPDATE workspaces SET port = ? WHERE id = ?").run(port, id),
     setSetup: (id: string, s: SetupState) => db.query("UPDATE workspaces SET setup = ? WHERE id = ?").run(JSON.stringify(s), id),
@@ -141,6 +145,11 @@ export function openDb(home: string) {
     addScriptProc: (pgid: number, started: string) => db.query("INSERT OR REPLACE INTO script_procs VALUES (?, ?)").run(pgid, started),
     removeScriptProc: (pgid: number) => db.query("DELETE FROM script_procs WHERE pgid = ?").run(pgid),
     appendEvent: append,
+    // A moved chat's event, its seq and ts kept.
+    insertEvent: (session: string, e: SessionEvent) => {
+      const { session: _, seq, ts, ...rest } = e;
+      db.query("INSERT INTO events VALUES (?, ?, ?, ?, ?)").run(session, seq, ts, rest.type, JSON.stringify(rest));
+    },
     events: (session: string, since: number) =>
       (db.query("SELECT * FROM events WHERE session_id = ? AND seq > ? ORDER BY seq").all(session, since) as Row[]).map(toEvent),
     lastEvent: <T extends AgentEvent["type"]>(session: string, type: T) =>
@@ -162,6 +171,7 @@ const toWorkspace = (r: Row): Workspace => ({
   ...(r.port != null && { port: r.port }),
   ...(r.setup && { setup: JSON.parse(r.setup) }),
   ...(r.archived_at != null && { archivedAt: r.archived_at }),
+  ...(r.moved_from && { movedFrom: JSON.parse(r.moved_from) }),
 });
 
 // Pre-project databases: workspaces had no project (one workspace per session). Give each distinct
@@ -179,6 +189,7 @@ function migrate(db: Database) {
   if (!cols.includes("port")) db.run("ALTER TABLE workspaces ADD COLUMN port INTEGER");
   if (!cols.includes("setup")) db.run("ALTER TABLE workspaces ADD COLUMN setup TEXT");
   if (!cols.includes("archived_at")) db.run("ALTER TABLE workspaces ADD COLUMN archived_at INTEGER");
+  if (!cols.includes("moved_from")) db.run("ALTER TABLE workspaces ADD COLUMN moved_from TEXT");
   db.run("CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)");
   // A setup still running when hostd stopped was killed with it.
   db.run(`UPDATE workspaces SET setup = '{"state":"failed","code":null}' WHERE json_extract(setup, '$.state') = 'running'`);
@@ -186,6 +197,7 @@ function migrate(db: Database) {
   if (!scols.includes("base_sha")) db.run("ALTER TABLE sessions ADD COLUMN base_sha TEXT");
   if (!scols.includes("opts")) db.run("ALTER TABLE sessions ADD COLUMN opts TEXT");
   if (!scols.includes("context")) db.run("ALTER TABLE sessions ADD COLUMN context TEXT");
+  if (!scols.includes("moved_from")) db.run("ALTER TABLE sessions ADD COLUMN moved_from TEXT");
   db.transaction(() => {
     for (const w of db.query("SELECT * FROM workspaces WHERE project_id IS NULL ORDER BY rowid").all() as Row[]) {
       let path = w.repo_path as string;

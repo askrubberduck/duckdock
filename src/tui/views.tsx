@@ -166,6 +166,8 @@ export const EventLine = memo(function EventLine({ e, pending }: { e: SessionEve
       return <text fg={C.dim}>↪ {t("handoff.to", { title: chatNear(e.session, e.to)?.title || e.to, agent: e.agent })}</text>;
     case "branch_switch":
       return <text fg={C.dim} wrapMode="none">⎇ {e.from ? t("pr.switchLine", { from: e.from, to: e.to }) : t("pr.switchLineDetached", { to: e.to })}</text>;
+    case "moved":
+      return <text fg={C.dim} wrapMode="none">⇄ {t("move.line", { host: e.fromHost })}</text>;
   }
 });
 

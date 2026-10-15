@@ -685,4 +685,5 @@ export const en = {
   "tui.stackEnd": "no PR that way in the stack",
   "tui.prField": "pr #",
   "tui.prNumber": "pr # takes a PR number",
+  "move.line": "Workspace moved here from {host}",
 } as const;

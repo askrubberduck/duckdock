@@ -19,7 +19,7 @@ export type Item =
   | { k: "text"; seq: number; e: Ev<"assistant_text"> }
   | { k: "error"; seq: number; e: Ev<"error"> }
   | { k: "handoff"; seq: number; e: Ev<"handoff"> }
-  | { k: "switch"; seq: number; e: Ev<"branch_switch"> }
+  | { k: "switch"; seq: number; e: Ev<"branch_switch"> | Ev<"moved"> }
   | Tool;
 export interface Group { k: "group"; seq: number; items: Item[]; tools: number; msgs: number; failed: number; names: string[] }
 export interface Turn { seq: number; n?: number; start: number; last: number; started: boolean; end?: Ev<"turn_end">; cut?: boolean; items: Item[] }
@@ -61,7 +61,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       else if (e.type === "assistant_text") c.items.push({ k: "text", seq: e.seq, e });
       else if (e.type === "error") c.items.push({ k: "error", seq: e.seq, e });
       else if (e.type === "handoff") c.items.push({ k: "handoff", seq: e.seq, e });
-      else if (e.type === "branch_switch") c.items.push({ k: "switch", seq: e.seq, e });
+      else if (e.type === "branch_switch" || e.type === "moved") c.items.push({ k: "switch", seq: e.seq, e });
       else if (e.type === "tool_call") tool(c, e.id, e.seq).call = e;
       else if (e.type === "tool_result") tool(c, e.id, e.seq).result = e;
       else if (e.type === "approval_request") tool(c, e.id, e.seq).ask = e;
@@ -214,7 +214,7 @@ function ItemView({ i, running, pending, keys, approve, link }: { i: Item; runni
       return <LinkRow text={t("handoff.to", { title: l.title, agent: i.e.agent })} open={l.open} />;
     }
     case "switch":
-      return <div className="handoff-row dim small"><Icon name="refresh" size={12} />{i.e.from ? t("pr.switchLine", { from: i.e.from, to: i.e.to }) : t("pr.switchLineDetached", { to: i.e.to })}</div>;
+      return <div className="handoff-row dim small"><Icon name="refresh" size={12} />{i.e.type === "moved" ? t("move.line", { host: i.e.fromHost }) : i.e.from ? t("pr.switchLine", { from: i.e.from, to: i.e.to }) : t("pr.switchLineDetached", { to: i.e.to })}</div>;
     case "tool":
       return pending && i.ask && !i.decision ? <Approval x={i} keys={i === keys} approve={approve} /> : <ToolRow x={i} running={running} />;
   }

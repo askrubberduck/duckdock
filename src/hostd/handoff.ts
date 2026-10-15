@@ -55,6 +55,8 @@ function line(e: AgentEvent): string | null {
       return `[continued in chat ${e.to} with ${e.agent}]`;
     case "branch_switch":
       return `[workspace switched from branch ${e.from ?? "(detached HEAD)"} to ${e.to}]`;
+    case "moved":
+      return `[workspace moved here from host ${e.fromHost}]`;
     case "status":
       return null;
   }

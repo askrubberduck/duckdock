@@ -1,8 +1,9 @@
 import { randomBytes } from "node:crypto";
-import { closeSync, constants, type Dirent, existsSync, fstatSync, openSync, readdirSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, constants, type Dirent, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import {
+  AGENTS,
   type Adapter,
   type AdapterEvent,
   type AdapterFactory,
@@ -22,7 +23,7 @@ import { createBlobs } from "./blob.ts";
 import { type Db, newId as newRowId, type ProjectRow } from "./db.ts";
 import { type Broadcast, checkSessionOpts, copyIgnored, inside, redact, type Settings } from "./settings.ts";
 import type { Scripts } from "./scripts.ts";
-import { checkpoint, cleanOrigin, diffRefs, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
+import { checkBranch, checkpoint, cleanOrigin, diffRefs, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
 import { resolveTarget } from "./gh.ts";
 import { runFile } from "./proc.ts";
 import { handoffText, handoffTitle, MAX_HANDOFF_PROMPT } from "./handoff.ts";
@@ -559,6 +560,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       await git(w.repoPath, ["bundle", "create", "-q", blobs.path(bundle), `refs/duckdock-checkpoints/move-${w.id}`, ...(p.full ? [] : ["--not", "--remotes=origin"])]);
       const chats: MovedChat[] = p.chats === false ? [] : chatsIn(w.id).map((s) => ({
         id: s.id, agent: s.agent, permission: s.permission, title: s.title, createdAt: s.createdAt, opts: db.sessionOpts(s.id), events: db.events(s.id, 0),
+        ...(s.movedFrom && { movedFrom: s.movedFrom }),
       }));
       const chatsBlob = blobs.create();
       writeFileSync(blobs.path(chatsBlob), JSON.stringify(chats));
@@ -571,10 +573,142 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         chats: await blobs.info(chatsBlob),
         meta: {
           workspace: w.id, name: w.name, branch, baseSha: w.baseSha, headSha: headSha.trim(), checkpoint: checkpointSha, tree: tree.trim(),
-          ownsBranch: db.ownsBranch(w.id), origin: origin && cleanOrigin(origin), secretNames: secrets,
+          ownsBranch: db.ownsBranch(w.id), origin: origin && cleanOrigin(origin), secretNames: secrets, ...(w.movedFrom && { movedFrom: w.movedFrom }),
         },
       };
     });
+  }
+
+  // The chats blob comes from another hostd through the client: checked like params before anything changes.
+  function movedChats(text: string): MovedChat[] {
+    const chats = JSON.parse(text) as MovedChat[];
+    const ok = Array.isArray(chats) && chats.every((c) => typeof c?.id === "string" && AGENTS.includes(c.agent) && (c.permission === "ask" || c.permission === "bypass")
+      && typeof c.title === "string" && Number.isSafeInteger(c.createdAt) && typeof c.opts === "object" && Array.isArray(c.events)
+      && c.events.every((e, i) => typeof e?.type === "string" && Number.isSafeInteger(e.seq) && e.seq > (i ? c.events[i - 1]!.seq : 0) && Number.isSafeInteger(e.ts)));
+    if (!ok) throw new Error("invalid chats in the move");
+    for (const c of chats) checkSessionOpts(c.opts);
+    return chats;
+  }
+
+  // workspace.import, see protocol.ts.
+  async function importWorkspace(p: Params<"workspace.import">): Promise<Result<"workspace.import">> {
+    const proj = liveProject(p.project);
+    if (!proj.git) throw new Error(`not a git repo root: ${proj.path}`);
+    const { meta: m } = p;
+    const sha = (x: unknown) => typeof x === "string" && /^[0-9a-f]{40,64}$/.test(x);
+    if (!m || !sha(m.headSha) || !sha(m.checkpoint) || typeof m.workspace !== "string" || !/^[0-9a-z-]{1,64}$/.test(m.workspace) || typeof m.name !== "string") {
+      throw new Error("invalid move meta");
+    }
+    if (typeof p.fromHost !== "string" || !p.fromHost) throw new Error("fromHost is required");
+    if (p.onDiverged !== undefined && p.onDiverged !== "overwrite" && p.onDiverged !== "rename") throw new Error('onDiverged must be "overwrite" or "rename"');
+    const repo = proj.path;
+    const tmpRef = `refs/duckdock-move/${p.bundle?.token}`;
+    try {
+      await checkBranch(repo, m.branch);
+      for (const b of [p.bundle, p.chats]) if ((await blobs.info(b?.token)).sha256 !== b.sha256) throw new Error("a blob does not match its checksum; retry the move");
+      const chats = movedChats(readFileSync(blobs.path(p.chats.token), "utf8"));
+      const file = blobs.path(p.bundle.token);
+      // Prerequisites missing: origin may have them (fetched with this host's credentials), else the client sends a full bundle.
+      const verify = async () => {
+        const r = await runFile(["git", "bundle", "verify", "-q", file], { cwd: repo });
+        return r.code === 0 ? null : r.stderr.trim().split("\n")[0] || `exit ${r.code}`;
+      };
+      let bad = await verify();
+      if (bad) {
+        const h = settings.hostEnv();
+        await runFile(["git", "fetch", "-q", "origin"], { cwd: repo, env: { ...h.env, GIT_TERMINAL_PROMPT: "0" }, timeoutMs: 60_000 });
+        bad = await verify();
+      }
+      if (bad) throw new Error(`bundle: ${bad}`);
+      await git(repo, ["fetch", "-q", file, `+refs/duckdock-checkpoints/move-${m.workspace}:${tmpRef}`]);
+      if ((await tryGit(repo, ["rev-parse", tmpRef])) !== m.checkpoint || (await tryGit(repo, ["rev-parse", `${m.checkpoint}^`])) !== m.headSha) {
+        throw new Error("the bundle does not hold the move's checkpoint");
+      }
+
+      const prev = m.movedFrom && db.workspace(m.movedFrom.workspace);
+      const old = prev && prev.archivedAt && prev.mode === "worktree" && prev.projectId === proj.id && !removingWorkspaces.has(prev.id) ? prev : null;
+      let branch = m.branch;
+      const tip = await tryGit(repo, ["rev-parse", "-q", "--verify", `refs/heads/${branch}^{commit}`]);
+      const diverged = !!tip && tip !== m.headSha && (await tryGit(repo, ["merge-base", "--is-ancestor", tip, m.headSha])) === null;
+      if (diverged && !p.onDiverged) throw new Error(`diverged: branch ${branch} here has commits the moved one lacks`);
+      let undo = async () => {};
+      if (diverged && p.onDiverged === "rename") {
+        let n = 1;
+        while (await hasRef(repo, `refs/heads/${m.branch}-moved-${n}`)) n++;
+        branch = await checkBranch(repo, `${m.branch}-moved-${n}`);
+      } else if (tip) {
+        const trees = await git(repo, ["worktree", "list", "--porcelain"]);
+        if (trees.split("\n").includes(`branch refs/heads/${branch}`)) throw new Error(`branch ${branch} is checked out in another worktree here`);
+        if (diverged) {
+          const holder = db.workspaces(proj.id).find((x) => x.archivedAt && x.branch === branch && x.id !== old?.id);
+          if (holder) throw new Error(`branch ${branch} belongs to archived workspace ${holder.name} here; not overwritten`);
+          await git(repo, ["update-ref", `refs/duckdock/overwritten/${branch}-${Date.now()}`, tip]);
+        }
+        if (tip !== m.headSha) {
+          await git(repo, ["update-ref", `refs/heads/${branch}`, m.headSha, tip]);
+          undo = () => git(repo, ["update-ref", `refs/heads/${branch}`, tip]).then(() => {});
+        }
+      }
+      const created = branch !== m.branch || !tip;
+      if (created) {
+        await git(repo, ["branch", branch, m.headSha]);
+        undo = () => git(repo, ["branch", "-D", branch]).then(() => {});
+      }
+
+      // The row as an archived one whose saved work is the move's checkpoint: restore does the rest.
+      let w: Workspace;
+      try {
+        if (old) {
+          w = old;
+          if (old.branch !== branch) db.setBranch(old.id, branch, old.baseSha);
+        } else {
+          const id = newRowId();
+          const keep = m.baseSha && (await tryGit(repo, ["cat-file", "-e", `${m.baseSha}^{commit}`])) !== null;
+          w = { id, projectId: proj.id, name: m.name.slice(0, 100), repoPath: repo, dir: join(home, "wt", `${basename(repo)}-${id}`), mode: "worktree", branch,
+            baseSha: keep ? m.baseSha : await baseOf(repo, undefined, branch), movedFrom: { host: p.fromHost, workspace: m.workspace } };
+          liveProject(proj.id);
+          db.insertWorkspace(w, m.ownsBranch && created);
+          db.setArchived(id, Date.now());
+        }
+        await git(repo, ["update-ref", `refs/duckdock-checkpoints/archive-${w.id}`, m.checkpoint]);
+        await restoreWorkspace({ id: w.id });
+      } catch (e) {
+        if (!old && w!) {
+          db.removeWorkspace(w.id);
+          await git(repo, ["update-ref", "-d", `refs/duckdock-checkpoints/archive-${w.id}`]).catch(() => {});
+        }
+        await undo().catch(() => {});
+        throw e;
+      }
+
+      // Chats: new ones under new ids; one that came from a chat still here (a revive) gets only the events it lacks.
+      const ids = new Map(chats.map((c) => [c.id, (old && c.movedFrom && db.get(c.movedFrom.session)?.workspace.id === w.id ? c.movedFrom.session : null) ?? newId()]));
+      const remap = (e: SessionEvent): SessionEvent => (e.type === "handoff" && ids.has(e.to) ? { ...e, to: ids.get(e.to)! } : e);
+      for (const c of chats) {
+        const id = ids.get(c.id)!;
+        if (db.has(id)) {
+          const last = must(id).lastSeq;
+          for (const e of c.events) if (e.seq > last) db.insertEvent(id, remap(e));
+          db.resetAgent(id);
+        } else {
+          const from = c.opts.handoffFrom;
+          db.insert({ id, agent: c.agent, agentSessionId: null, status: "idle", permission: c.permission, title: c.title, createdAt: c.createdAt,
+            movedFrom: { host: p.fromHost, session: c.id } }, w.id, { ...checkSessionOpts(c.opts), ...(from && ids.has(from) && { handoffFrom: ids.get(from) }) });
+          for (const e of c.events) db.insertEvent(id, remap(e));
+        }
+        append(id, { type: "moved", fromHost: p.fromHost });
+        broadcast("session", must(id));
+      }
+      const out = db.workspace(w.id)!;
+      return old ? { ...out, revived: true as const } : out;
+    } finally {
+      await git(repo, ["update-ref", "-d", tmpRef]).catch(() => {});
+      for (const b of [p.bundle, p.chats]) {
+        try {
+          blobs.remove(b.token);
+        } catch {} // an invalid token: nothing was written for it
+      }
+    }
   }
 
   function removeWorkspace(id: string) {
@@ -692,12 +826,18 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (s.status === "released") throw new Error(`session ${s.id} is released; reclaim it first`);
       // The first send after a workspace.switch tells the agent its files changed under it.
       const sw = db.lastEvent(s.id, "branch_switch");
-      const note = sw && sw.seq > (db.lastEvent(s.id, "turn_start")?.seq ?? 0)
+      const lastTurn = db.lastEvent(s.id, "turn_start")?.seq ?? 0;
+      const note = sw && sw.seq > lastTurn
         ? `[duckdock: the workspace was switched from branch ${sw.from ?? "(detached HEAD)"} to ${sw.to}; files changed]\n\n`
         : "";
+      // The first send after a move: the agent starts without the chat's context, so it gets the transcript.
+      const mv = db.lastEvent(s.id, "moved");
+      const text = mv && mv.seq > lastTurn
+        ? handoffText({ agent: s.agent, model: s.model, events: db.events(s.id, 0), status: await git(dirOf(s.workspace), ["status", "--short"]).catch(() => null), diff: null, prompt: p.text })
+        : note + p.text;
       append(s.id, { type: "user", text: p.text });
       if (s.status !== "working" && s.status !== "needs-approval") startTurn(s.id);
-      (await adapterFor(s)).send(note + p.text);
+      (await adapterFor(s)).send(text);
       return {};
     },
 
@@ -849,6 +989,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     workspaceRestore: restoreWorkspace,
     workspaceSwitch: switchWorkspace,
     workspaceExport: exportWorkspace,
+    workspaceImport: importWorkspace,
     autoArchive,
     workspaceDiff,
 

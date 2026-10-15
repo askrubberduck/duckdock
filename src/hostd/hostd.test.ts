@@ -1099,3 +1099,111 @@ test("project.clone: clones with the host env, adds the project, refuses an exis
   await expect(c.call("project.clone", { url: join(origin, "nope"), path: join(dst, "..", "y") })).rejects.toThrow(/git clone|not|does not/i);
   c.close();
 });
+
+// What the client does between export and import: the blobs, chunk by chunk, from one hostd to the other.
+async function relay(from: Client, to: Client, b: { token: string; size: number; sha256: string }) {
+  const data = await readBlob(from, b.token);
+  let token: string | undefined;
+  for (let off = 0; off < data.length || token === undefined; off += 1 << 20) {
+    ({ token } = await to.call("blob.write", { token, offset: off, data: data.subarray(off, off + (1 << 20)).toString("base64") }));
+  }
+  return { ...b, token: token! };
+}
+const carry = async (a: Client, b: Client, r: any) => ({ bundle: await relay(a, b, r.bundle), chats: await relay(a, b, r.chats), meta: r.meta });
+const status = async (dir: string) => (await git(dir, ["status", "--porcelain"])).split("\n").filter(Boolean).sort();
+async function twoHosts() {
+  const { src, origin } = await moveRig();
+  const a = await client((await start(await temp())).path);
+  const b = await client((await start(await temp())).path);
+  const dst = await temp();
+  await git(dst, ["clone", "-q", origin, "."]);
+  const pb = await b.call<Project>("project.add", { path: dst });
+  return { src, origin, dst, a, b, pb };
+}
+
+test("workspace.import: tree with a tracked deletion, chats with their events, transcript on the first send", async () => {
+  const { a, b, dst, pb } = await twoHosts();
+  const other = (await moveRig()).src;
+  writeFileSync(join(other, "other.txt"), "x\n");
+  await git(other, ["add", "."]);
+  await commit(other, "only in the other origin"); // the rigs' first commits are identical
+  await git(other, ["push", "-q", "origin", "HEAD:refs/heads/main"]);
+  await git(other, ["fetch", "-q", "origin"]);
+  const sa = await chat(a, other, "worktree");
+  await a.call("session.send", { session: sa.id, text: "hello" });
+  await waitStatus(a, sa.id, "idle");
+  const w = sa.workspace;
+  await dirtyTree(w.dir);
+  const before = await a.call<SessionEvent[]>("session.events", { session: sa.id, since: 0 });
+
+  const r = await a.call("workspace.export", { id: w.id });
+  // The thin bundle lacks prerequisites here even after fetching origin.
+  const thin = await carry(a, b, r);
+  await expect(b.call("workspace.import", { project: pb.id, ...thin, fromHost: "a" })).rejects.toThrow(/^bundle: /);
+  expect(await git(dst, ["for-each-ref", "refs/duckdock-move"])).toBe("");
+  await expect(b.call("blob.read", { token: thin.bundle.token, offset: 0 })).rejects.toThrow(/no such blob/);
+  const full = await carry(a, b, await a.call("workspace.export", { id: w.id, full: true }));
+  const wb = await b.call<Workspace>("workspace.import", { project: pb.id, ...full, fromHost: "a" });
+  expect(wb).toMatchObject({ projectId: pb.id, name: w.name, branch: w.branch, movedFrom: { host: "a", workspace: w.id } });
+  expect(wb.archivedAt).toBeUndefined();
+  expect(wb.port).toBeNumber();
+  expect(await status(wb.dir)).toEqual(await status(w.dir));
+  expect(await status(wb.dir)).toContain(" D gone.txt");
+  expect(existsSync(join(wb.dir, "gone.txt"))).toBe(false);
+  expect(existsSync(join(wb.dir, ".env"))).toBe(false); // ignored files never travel
+  expect((await git(wb.dir, ["rev-parse", "HEAD"])).trim()).toBe(full.meta.headSha);
+  expect(await git(dst, ["for-each-ref", "refs/duckdock-move", "refs/duckdock-checkpoints"])).toBe("");
+
+  const [sb] = (await b.call<Session[]>("session.list")).filter((x) => x.workspace.id === wb.id);
+  expect(sb).toMatchObject({ status: "idle", agentSessionId: null, movedFrom: { host: "a", session: sa.id }, title: sa.title });
+  expect(sb!.context).toBeUndefined();
+  const evs = await b.call<SessionEvent[]>("session.events", { session: sb!.id, since: 0 });
+  expect(evs.slice(0, -1).map(({ session: _, ...e }) => e)).toEqual(before.map(({ session: _, ...e }) => e));
+  expect(evs.at(-1)).toMatchObject({ type: "moved", fromHost: "a", seq: before.length + 1 });
+
+  await b.call("session.send", { session: sb!.id, text: "next" });
+  await waitStatus(b, sb!.id, "idle");
+  const once = readFileSync(join(wb.dir, "fake.txt"), "utf8");
+  expect(once.match(/=== transcript /g)).toHaveLength(1);
+  expect(once).toContain("USER: hello");
+  expect(once).toContain("[workspace moved here from host a]");
+  await b.call("session.send", { session: sb!.id, text: "third" });
+  await waitStatus(b, sb!.id, "idle");
+  expect(readFileSync(join(wb.dir, "fake.txt"), "utf8")).toBe(`${once}third\n`);
+  a.close();
+  b.close();
+});
+
+test("workspace.import: a diverged branch is refused without a trace; rename and overwrite", async () => {
+  const { src, a, b, dst, pb } = await twoHosts();
+  const sa = await chat(a, src, "worktree");
+  const w = sa.workspace;
+  const br = w.branch!;
+  await dirtyTree(w.dir);
+  await git(dst, ["checkout", "-q", "-b", br]);
+  writeFileSync(join(dst, "theirs.txt"), "x\n");
+  await git(dst, ["add", "."]);
+  await commit(dst, "theirs");
+  const theirs = (await git(dst, ["rev-parse", "HEAD"])).trim();
+  const go = async (extra: object = {}) => b.call<Workspace>("workspace.import", { project: pb.id, ...(await carry(a, b, await a.call("workspace.export", { id: w.id }))), fromHost: "a", ...extra });
+
+  await expect(go()).rejects.toThrow(/^diverged: branch /);
+  await expect(go({ onDiverged: "overwrite" })).rejects.toThrow(/checked out/); // dst has it checked out
+  expect(await b.call("workspace.list")).toEqual([]);
+  expect(await git(dst, ["for-each-ref", "refs/duckdock-move", "refs/duckdock"])).toBe("");
+  expect((await git(dst, ["rev-parse", br])).trim()).toBe(theirs);
+  await git(dst, ["checkout", "-q", "-"]);
+
+  const renamed = await go({ onDiverged: "rename" });
+  expect(renamed.branch).toBe(`${br}-moved-1`);
+  expect(await status(renamed.dir)).toEqual(await status(w.dir));
+  expect((await git(dst, ["rev-parse", br])).trim()).toBe(theirs);
+
+  const over = await go({ onDiverged: "overwrite" });
+  expect(over.branch).toBe(br);
+  const saved = (await git(dst, ["for-each-ref", "--format=%(refname) %(objectname)", "refs/duckdock/overwritten"])).trim();
+  expect(saved).toMatch(new RegExp(`^refs/duckdock/overwritten/${br}-\\d+ ${theirs}$`));
+  expect((await git(dst, ["rev-parse", br])).trim()).toBe((await git(w.dir, ["rev-parse", "HEAD"])).trim());
+  a.close();
+  b.close();
+});

@@ -685,4 +685,5 @@ export const ru: Record<keyof typeof en, string> = {
   "tui.stackEnd": "в стеке дальше нет PR",
   "tui.prField": "pr #",
   "tui.prNumber": "в pr # нужен номер PR",
+  "move.line": "Воркспейс перенесён сюда с {host}",
 };
