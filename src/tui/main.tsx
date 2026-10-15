@@ -3,10 +3,10 @@ import { createRoot, useKeyboard, usePaste, useRenderer, useTerminalDimensions }
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Client } from "../client/types.ts";
 import { nativeCmd } from "../client/native.ts";
-import { AGENTS, type AgentKind, type ApprovalDecision, type ScriptState, type SettingsView, type TrustMode } from "../protocol.ts";
+import { AGENTS, type AgentKind, type AgentUsage, type ApprovalDecision, type ScriptState, type SettingsView, type TrustMode } from "../protocol.ts";
 import { ANSI, changed, connect, fuzzy, getVersion, key, newChat, notify, pendingApproval, rows, select, selectedRow, setupText, state, subscribe, tail, type Key } from "../client/store.ts";
 import { langOf, setLang, t, tn } from "../i18n/index.ts";
-import { answer, BURST, burst, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, shownKeys, showKey, SIDES, type Binding, type Screen, type Side } from "./keys.ts";
+import { answer, BURST, burst, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, SEP, shownKeys, showKey, SIDES, statusSegs, type Binding, type Screen, type Side } from "./keys.ts";
 import { C, chatNear, chatRow, EventLine, Form, MenuList, Panel, Popup, scriptState, textRow, Trust, WsInfo, wsRows, type Field, type Row } from "./views.tsx";
 
 const NEW = () => t("tui.new");
@@ -103,6 +103,17 @@ function App({ client }: { client: Client }) {
   const chats = chatKeys(wsCur);
   const cur = sel && chats.includes(sel.key) ? sel : undefined;
   const pending = cur && pendingApproval(cur.key);
+  // Plan limits of the chat's agent ("host/agent"), for the status bar: fetched on switching chats (hostd
+  // caches 60 s), kept live by usage notifications.
+  const [usage, setUsage] = useState<Record<string, AgentUsage>>({});
+  const uKey = cur && `${cur.host.name}/${cur.session.agent}`;
+  useEffect(() => {
+    if (!cur) return;
+    let live = true;
+    call(cur.host.name, "agent.usage", { agent: cur.session.agent }).then((u) => live && setUsage((m) => ({ ...m, [uKey!]: u })), () => {});
+    return () => void (live = false);
+  }, [uKey]);
+  useEffect(() => client.on((u) => void (u.type === "usage" && setUsage((m) => ({ ...m, [`${u.host}/${u.agent}`]: u.usage })))), []);
   const w = at?.w;
   // y/a/x answer it only while the main view shows the chat it waits in.
   const asking = !!pending && (view === "chats" || !at);
@@ -554,6 +565,10 @@ function App({ client }: { client: Client }) {
         {(cur ? state.events.get(cur.key) ?? [] : []).map((e) => <EventLine key={e.seq} e={e} pending={e === pending} />)}
       </scrollbox>
     );
+    if (cur) {
+      const segs = statusSegs({ model: model ?? cur.session.agent, effort: cur.session.effort, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, now: Date.now() }, mainW - 2);
+      body = <>{body}<text height={1} flexShrink={0} wrapMode="none">{segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : C.dim}>{x.text}</span>])}</text></>;
+    }
   } else if (view === "ws") {
     title = w ? `${w.name} · ${at.h.name} · ${w.branch ?? w.dir}${port}` : t("tui.trust", { name: at.p.name });
     body = w ? <scrollbox ref={mainRef} key={wsCur} flexGrow={1}><WsInfo h={at.h} w={w} /></scrollbox>

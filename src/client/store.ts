@@ -1,6 +1,6 @@
 // UI state (TUI and web app): host/session rows from the client, events per session, unread counters.
 import { t } from "../i18n/index.ts";
-import type { AgentKind, PermissionMode, Session, SessionEvent, SetupState, WorkspaceMode } from "../protocol.ts";
+import type { AgentKind, ContextUsage, PermissionMode, Session, SessionEvent, SetupState, UsageWindow, WorkspaceMode } from "../protocol.ts";
 import type { Client, HostState } from "./types.ts";
 
 export type Key = string; // "host/sessionId"
@@ -54,6 +54,19 @@ const CAP = 200_000;
 export const tail = (s: string) => (s.length > CAP ? s.slice(-CAP) : s);
 export const setupText = (s?: SetupState | null) =>
   !s ? t("script.notRun") : s.state === "failed" ? t("script.failed", { why: s.code == null ? t("script.killed") : t("script.exit", { code: s.code }) }) : t(`script.${s.state}`);
+
+// Context and plan-limit display, shared by the app's ring and popover and the TUI status line.
+export const ctxPct = (c: ContextUsage) => Math.min(100, Math.round((c.used / c.window) * 100));
+export const ctxLevel = (pct: number) => (pct >= 95 ? "err" : pct >= 80 ? "warn" : "");
+export const windowLevel = (w: UsageWindow) => (w.status === "rejected" || (w.usedPercent ?? 0) >= 100 ? "err" : (w.usedPercent ?? 0) >= 80 ? "warn" : "");
+// 693000 -> "693k", 1000000 -> "1M", 1050000 -> "1.1M"
+export const tokens = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+// A duration, two units at most: "37m", "3h46m", "2d4h".
+export function span(ms: number) {
+  const m = Math.max(0, Math.round(ms / 60_000)), h = Math.floor(m / 60);
+  const u = (k: "dur.m" | "dur.h" | "dur.d", n: number) => (n ? t(k, { n }) : "");
+  return m < 60 ? t("dur.m", { n: m }) : m < 1440 ? u("dur.h", h) + u("dur.m", m % 60) : u("dur.d", Math.floor(h / 24)) + u("dur.h", h % 24);
+}
 
 export function notify(msg: string) {
   state.notice = msg;

@@ -1,5 +1,7 @@
 // Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
-import type { MsgKey } from "../i18n/index.ts";
+import { ctxLevel, ctxPct, span, windowLevel } from "../client/store.ts";
+import { t, type MsgKey } from "../i18n/index.ts";
+import type { ContextUsage, UsageWindow } from "../protocol.ts";
 
 export type Side = "ws" | "chats" | "changes" | "scripts";
 export type Ctx = Side | "main" | "trust" | "global";
@@ -144,3 +146,21 @@ export function layout(cols: number, rows: number, screen: Screen, open: Side): 
 // First visible row of a list `height` rows tall that keeps `sel` in view, centred where possible.
 export const windowStart = (sel: number, count: number, height: number) =>
   Math.max(0, Math.min(sel - Math.floor(height / 2), count - height));
+
+// The chat's status bar: model · effort | 5h and week limits with their resets | chat age | context. Segments
+// drop from the right until the line fits width (joined by SEP).
+export interface Seg { text: string; level: string } // level: "", "warn" or "err"
+export const SEP = " │ ";
+const bar = (pct: number, n = 5) => `▕${"█".repeat(Math.round((Math.min(100, pct) / 100) * n)).padEnd(n, "░")}▏`;
+export function statusSegs(o: { model?: string; effort?: string; windows: UsageWindow[]; createdAt: number; context?: ContextUsage; now: number }, width: number): Seg[] {
+  const LABEL: Record<string, MsgKey> = { "5h": "tui.5h", week: "tui.week" };
+  const segs: Seg[] = [
+    ...(o.model ? [{ text: o.effort ? `${o.model} · ${o.effort}` : o.model, level: "" }] : []),
+    ...o.windows.flatMap((w): Seg[] => (LABEL[w.label] && w.usedPercent !== null
+      ? [{ text: `${t(LABEL[w.label]!)} ${bar(w.usedPercent)}${w.usedPercent}%${w.resetsAt ? ` ${span(w.resetsAt - o.now)}` : ""}`, level: windowLevel(w) }] : [])),
+    { text: span(o.now - o.createdAt), level: "" },
+    ...(o.context ? [{ text: `${t("tui.ctx")} ${bar(ctxPct(o.context))}${ctxPct(o.context)}%`, level: ctxLevel(ctxPct(o.context)) }] : []),
+  ];
+  while (segs.length > 1 && segs.map((x) => x.text).join(SEP).length > width) segs.pop();
+  return segs.length === 1 && segs[0]!.text.length > width ? [{ ...segs[0]!, text: cut(segs[0]!.text, width) }] : segs;
+}

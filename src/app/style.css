@@ -140,7 +140,7 @@ details.tool { display: block; }
 .composer .box:focus-within { border-color: var(--ring); }
 .composer textarea { border: none; background: none; box-shadow: none !important; padding: var(--sp-1) 0; resize: none; max-height: 40vh; font: var(--text-md)/var(--lh-md) var(--font-sans); }
 .box-row { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); align-items: center; min-height: var(--h-sm); }
-.box-row .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.box-row .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 0; } /* gives way before the chips wrap */
 .compose { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; }
 
 /* assistant markdown (markdown.tsx) */
@@ -312,11 +312,22 @@ button.auth-card b { font-weight: 500; }
 .meter > span { display: block; height: 100%; background: var(--c); border-radius: inherit; }
 .meter-pct { text-align: right; font-size: var(--text-xs); color: var(--c); }
 .meter-row:not(.warn):not(.err) .meter-pct { color: var(--fg); }
-/* the chat's usage chip and its popover above the composer */
+/* the composer's context ring and its popover above it (agents.tsx ContextChip) */
 .usage-chip-wrap { position: relative; display: inline-flex; }
-.usage-chip { --c: var(--fg-muted); color: var(--fg-muted); }
-.usage-chip b { color: var(--c); font-weight: 500; }
-.usage-chip.warn { --c: var(--warn); } .usage-chip.err { --c: var(--err); }
+button.ctx-ring { --c: var(--accent); min-height: var(--h-sm); width: var(--h-sm); padding: 0; border-color: transparent; background-color: transparent; border-radius: var(--r-full); }
+button.ctx-ring.warn { --c: var(--warn); } button.ctx-ring.err { --c: var(--err); }
+button.ctx-ring:hover, button.ctx-ring[aria-expanded="true"] { background-color: var(--surface-3); }
+.ctx-ring circle { fill: none; stroke-width: 2.5; }
+.ctx-track { stroke: var(--surface-3); } button.ctx-ring:hover .ctx-track { stroke: var(--border); }
+.ctx-fill { stroke: var(--c); stroke-linecap: round; }
+.usage-pop.ctx-pop { left: auto; right: 0; }
+.ctx-pop .ctx-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx-pop .usage-pop-head button { white-space: nowrap; flex-shrink: 0; }
+.ctx-pop button.link { display: inline-flex; gap: var(--sp-1); align-items: center; }
+.ctx-meter { --c: var(--accent); display: block; } .ctx-meter.warn { --c: var(--warn); } .ctx-meter.err { --c: var(--err); }
+.ctx-meter .meter { display: block; position: relative; overflow: visible; }
+.ctx-mark { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--fg-muted); }
+.box-row .chip-val { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .usage-pop { position: absolute; z-index: 40; left: 0; bottom: calc(100% + var(--sp-1)); width: min(460px, calc(100vw - 2 * var(--sp-4))); display: grid; gap: var(--sp-1-5);
   padding: var(--sp-2) var(--sp-3); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-pop); font-size: var(--text-xs); }
 .usage-pop-head { display: flex; align-items: center; gap: var(--sp-2); }
