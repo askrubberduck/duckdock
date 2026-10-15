@@ -336,13 +336,15 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       pending.delete(id);
       if (req) api("POST", `/permission/${req}/reply`, { reply: replyOf(decision) }).catch(fail);
     },
-    // summarize names a model; synchronous in opencode, while session.status/idle report it as a turn.
+    // summarize names a model; synchronous in opencode, while session.status/idle report it as a turn. Without
+    // that idle by its response, the response ends the turn (a late idle then finds it not busy).
     compact() {
       const m = model ?? splitModel(st.model);
       if (!m) return (fail(new Error("no model to summarize with yet")), opts.emit({ type: "turn_complete" }));
       st.busy = true;
       chain = chain
         .then(() => api("POST", `/session/${st.sid}/summarize`, m))
+        .then(() => mapOpencodeEvent({ type: "session.idle", properties: {} }, st).forEach(opts.emit))
         .catch((e) => {
           st.busy = false;
           fail(e);

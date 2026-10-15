@@ -45,6 +45,19 @@ test("claude context: the main thread's last response usage against the model's 
   expect(mapClaudeMessage({ type: "result", subtype: "success", total_cost_usd: 2, modelUsage: {} } as any, cost).map((e) => e.type)).toEqual(["turn_complete"]); // no window: nothing
 });
 
+test("claude context: within a compaction turn the compacted size stands; without post_tokens nothing is reported", () => {
+  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0 };
+  const usage = { input_tokens: 500_000, output_tokens: 1_000 };
+  const result = { type: "result", subtype: "success", total_cost_usd: 1, modelUsage: { "claude-opus-5-5": { contextWindow: 1_000_000 } } };
+  const run = (msgs: unknown[]) => msgs.flatMap((m) => mapClaudeMessage(m as any, cost)).filter((e) => e.type === "context");
+  const boundary = (post_tokens?: number) => ({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "manual", pre_tokens: 693_000, post_tokens } });
+  const assistant = { type: "assistant", parent_tool_use_id: null, message: { model: "claude-opus-5-5", content: [], usage } };
+  expect(run([boundary(31_000), assistant, result])).toEqual([{ type: "context", used: 31_000, window: 1_000_000 }]);
+  expect(run([boundary(), assistant, result])).toEqual([]); // the runner asks the CLI instead
+  expect(cost).toMatchObject({ used: undefined, window: 1_000_000, compacted: false });
+  expect(run([assistant, result])).toEqual([{ type: "context", used: 501_000, window: 1_000_000 }]); // next turn counts again
+});
+
 test("claude tool_result output is capped", () => {
   const [e] = mapClaudeMessage({
     type: "user",
@@ -70,9 +83,9 @@ test("codex notifications -> events", async () => {
 });
 
 test("codex context: the last response's tokens against model_context_window", () => {
-  const b = (totalTokens: number) => ({ totalTokens, inputTokens: 0, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 0, reasoningOutputTokens: 0 });
+  const b = (totalTokens: number) => ({ totalTokens, inputTokens: 0, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 0, reasoningOutputTokens: 1_500 });
   const n = (w: number | null) => ({ threadId: "th-1", turnId: "tu-1", tokenUsage: { total: b(900_000), last: b(41_500), modelContextWindow: w } });
-  expect(mapCodexNotification("thread/tokenUsage/updated", n(258_400))).toEqual([{ type: "context", used: 41_500, window: 258_400 }]);
+  expect(mapCodexNotification("thread/tokenUsage/updated", n(258_400))).toEqual([{ type: "context", used: 40_000, window: 258_400 }]);
   expect(mapCodexNotification("thread/tokenUsage/updated", n(null))).toEqual([]);
 });
 
@@ -191,7 +204,8 @@ async function fakeOpencode(permission: "bypass" | "ask", text = "hi") {
       },
       beforeTool: async () => (await Bun.sleep(50), void order.push("checkpoint")),
     });
-    a.send(text);
+    if (text === "/compact") await a.configure!({ model: "opencode/big-pickle" }), a.compact!();
+    else a.send(text);
     await done;
     await a.stop();
   } finally {
@@ -216,6 +230,12 @@ test("opencode ask: approval joins the tool row and replies once", async () => {
     tool: "bash",
     input: { patterns: ["touch b.txt"], metadata: { command: "touch b.txt" } },
   }); // a reply other than "once" would have produced an error event
+});
+
+test("opencode compact: the summarize response ends the turn when no idle came", async () => {
+  const { log } = await fakeOpencode("bypass", "/compact");
+  await Bun.sleep(50);
+  expect(log).toEqual([{ type: "turn_complete", costUsd: 0 }]);
 });
 
 test("opencode aborts a compaction loop and closes the turn", async () => {

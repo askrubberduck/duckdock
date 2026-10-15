@@ -123,6 +123,7 @@ export const en = {
   "chat.running": "running",
   "chat.turnTip": "turn {n} · {start} → {end}",
   "chat.interrupted": "interrupted",
+  "chat.compacted": "Context compacted",
   "chat.cost": "chat total {usd}",
   "chat.costTip": "This chat's cost so far: the sum of its turns (an API-equivalent estimate)",
   "dur.s": "{s}s",

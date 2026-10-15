@@ -4,8 +4,8 @@ import { ctxLevel, ctxPct, span, tokens } from "./store.ts";
 
 test("context ring: warn from 80%, err from 95%; percent capped at 100", () => {
   expect([0, 79, 80, 94, 95, 100].map(ctxLevel)).toEqual(["", "", "warn", "warn", "err", "err"]);
-  expect(ctxPct({ used: 693_000, window: 1_000_000, at: 0 })).toBe(69);
-  expect(ctxPct({ used: 250_000, window: 200_000, at: 0 })).toBe(100);
+  expect(ctxPct({ used: 693_000, window: 1_000_000 })).toBe(69);
+  expect(ctxPct({ used: 250_000, window: 200_000 })).toBe(100);
 });
 
 test("token counts and durations read short", () => {

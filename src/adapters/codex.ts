@@ -17,11 +17,12 @@ export function mapCodexNotification(method: string, params: any): AdapterEvent[
     const { windows, credits } = rateLimitsOf(params.rateLimits);
     return windows.length || credits ? [{ type: "usage", windows, ...(credits && { credits }) }] : [];
   }
-  // last: the latest model response's usage, i.e. what it left in context. codex reports no auto-compact
-  // point here (config model_auto_compact_token_limit, unset by default).
+  // last: the latest model response's usage, i.e. what it left in context, less its reasoning (dropped from
+  // context, as codex's own meter counts it). codex reports no auto-compact point here (config
+  // model_auto_compact_token_limit, unset by default).
   if (method === "thread/tokenUsage/updated") {
     const u: ThreadTokenUsage = params.tokenUsage;
-    return u.modelContextWindow ? [{ type: "context", used: u.last.totalTokens, window: u.modelContextWindow }] : [];
+    return u.modelContextWindow ? [{ type: "context", used: u.last.totalTokens - u.last.reasoningOutputTokens, window: u.modelContextWindow }] : [];
   }
   if (method === "turn/completed") {
     const t = params.turn;

@@ -60,7 +60,6 @@ export interface ContextUsage {
   used: number;
   window: number;
   compactAt?: number;
-  at: number; // ms, when it was reported
 }
 
 // One model an agent offers on this host. id is what model settings take (opencode: provider/model).
@@ -365,7 +364,7 @@ export type AdapterEvent =
   // Plan limit windows (merged by label) and credits as the agent reported them mid-chat.
   | { type: "usage"; windows: UsageWindow[]; credits?: AgentUsage["credits"] }
   // The context window's fill after the agent's last model response; hostd keeps the latest as Session.context.
-  | ({ type: "context" } & Omit<ContextUsage, "at">)
+  | ({ type: "context" } & ContextUsage)
   // The agent process is gone; hostd drops the adapter and resumes a fresh one on next send.
   // `error` events, by contrast, are logged and the session keeps going.
   | { type: "exit"; message: string };

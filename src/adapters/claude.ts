@@ -1,4 +1,4 @@
-import { query, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type PermissionResult, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import { query, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type PermissionResult, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { AdapterEvent, AdapterFactory, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, UsageWindow } from "../protocol.ts";
 
 const CAP = 4000;
@@ -17,14 +17,15 @@ function stringify(content: unknown): string {
 // ponytail: on resume the first result also counts the transcript's earlier turns; the SDK exposes no baseline.
 // cost.model: the main thread's last answering model (subagents may run another). cost.used: what that
 // model's last response put in context (its input, cached or not, plus its output), reported with the window
-// at the turn's end; a compaction replaces it with the compacted size.
-export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: string; used?: number }): AdapterEvent[] {
+// at the turn's end; a compaction replaces it with the compacted size for the rest of that turn (the runner asks
+// the CLI when it omits post_tokens). cost.window: the last result's.
+export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: string; used?: number; window?: number; compacted?: boolean }): AdapterEvent[] {
   const out: AdapterEvent[] = [];
-  if (m.type === "system" && m.subtype === "compact_boundary") cost.used = m.compact_metadata.post_tokens;
+  if (m.type === "system" && m.subtype === "compact_boundary") (cost.used = m.compact_metadata.post_tokens), (cost.compacted = true);
   if (m.type === "assistant") {
     if (!m.parent_tool_use_id && m.message.model) cost.model = m.message.model;
     const u = m.message.usage;
-    if (!m.parent_tool_use_id && u?.input_tokens !== undefined)
+    if (!m.parent_tool_use_id && !cost.compacted && u?.input_tokens !== undefined)
       cost.used = u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + u.output_tokens;
     for (const b of m.message.content) {
       if (b.type === "text") out.push({ type: "assistant_text", text: b.text });
@@ -43,12 +44,15 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: s
     const d = m.total_cost_usd - cost.total;
     cost.total = m.total_cost_usd;
     const ws = Object.entries(m.modelUsage ?? {});
-    const window = (ws.find(([k]) => k === cost.model) ?? ws[0])?.[1].contextWindow;
+    const window = (cost.window = (ws.find(([k]) => k === cost.model) ?? ws[0])?.[1].contextWindow);
     if (cost.used !== undefined && window) out.push({ type: "context", used: cost.used, window });
+    cost.compacted = false;
     out.push({ type: "turn_complete", costUsd: d >= 0 ? d : cost.total, ...(cost.model && { model: cost.model }) }); // a drop means the total was reset (/clear)
   }
   return out;
 }
+
+const compactAt = (c: SDKControlGetContextUsageResponse) => (c.isAutoCompactEnabled && c.autoCompactThreshold ? { compactAt: c.autoCompactThreshold } : {});
 
 // The "default" row names no model of its own: it marks the first row resolving to the same model.
 export function claudeModels(ms: SdkModel[]): ModelInfo[] {
@@ -177,17 +181,20 @@ export const claude: AdapterFactory = async (opts) => {
     },
   });
 
-  const cost = { total: 0 };
+  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0 };
   (async () => {
     try {
       for await (const m of q) {
         if (m.type === "system" && m.subtype === "init") agentSessionId = m.session_id;
+        const unsized = m.type === "result" && cost.compacted && cost.used === undefined;
         for (const e of mapClaudeMessage(m, cost)) {
           // The CLI's own auto-compact threshold: answered from local state ("summary"), no model call.
-          if (e.type === "context")
-            void q.getContextUsage({ detail: "summary" }).then((c) => opts.emit({ ...e, ...(c.isAutoCompactEnabled && c.autoCompactThreshold && { compactAt: c.autoCompactThreshold }) }), () => opts.emit(e));
+          if (e.type === "context") void q.getContextUsage({ detail: "summary" }).then((c) => opts.emit({ ...e, ...compactAt(c) }), () => opts.emit(e));
           else opts.emit(e);
         }
+        // A compaction without post_tokens: the CLI's own estimate of what's left.
+        const window = cost.window;
+        if (unsized && window) void q.getContextUsage({ detail: "summary" }).then((c) => opts.emit({ type: "context", used: c.totalTokens, window, ...compactAt(c) }), () => {});
       }
       if (!closed) opts.emit({ type: "exit", message: "claude exited" });
     } catch (err) {

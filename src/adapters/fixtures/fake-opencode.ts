@@ -1,6 +1,7 @@
 // Stand-in for `opencode serve`: checks Basic auth, replays opencode-turn.jsonl over SSE. A session created
 // with ask rules gets the recorded ask turn, which waits at permission.asked for a "once" reply. The prompt
 // "loop" sends one malformed event, then compacts over and over (the recorded summary message under new ids) until aborted.
+// summarize reports busy and answers, with no idle.
 import { join } from "node:path";
 
 const lines = (await Bun.file(join(import.meta.dir, "opencode-turn.jsonl")).text()).trim().split("\n");
@@ -47,6 +48,10 @@ const server = Bun.serve({
         for (let i = 0; i < 5; i++) send(summary.replace(/msg_\w+/, `msg_loop${i}`));
       } else setTimeout(replay, 10);
       return new Response(null, { status: 204 });
+    }
+    if (pathname.endsWith("/summarize")) {
+      send(`{"type":"session.status","properties":{"sessionID":"${sid}","status":{"type":"busy"}}}`);
+      return Response.json(true);
     }
     if (pathname === "/config/providers") return new Response(Bun.file(join(import.meta.dir, "opencode-providers.json")));
     if (pathname.endsWith("/abort")) {

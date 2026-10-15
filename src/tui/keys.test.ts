@@ -133,7 +133,7 @@ test("status bar: model, limits, age, context; drops segments right to left to f
   const o = {
     model: "claude-opus-5-5", effort: "high", now, createdAt: now - 37 * 60e3,
     windows: [{ label: "5h", usedPercent: 3, resetsAt: now + 226 * 60e3 }, { label: "week", usedPercent: 89, resetsAt: now + 1016 * 60e3 }, { label: "week:Fable", usedPercent: 19, resetsAt: null }],
-    context: { used: 693_000, window: 1_000_000, at: now },
+    context: { used: 693_000, window: 1_000_000 },
   };
   const line = (w: number) => statusSegs(o, w).map((s) => s.text).join(SEP);
   expect(line(120)).toBe("claude-opus-5-5 · high │ 5h ▕░░░░░▏3% 3h46m │ wk ▕████░▏89% 16h56m │ 37m │ ctx ▕███░░▏69%");
@@ -141,6 +141,6 @@ test("status bar: model, limits, age, context; drops segments right to left to f
   expect(line(80)).toBe("claude-opus-5-5 · high │ 5h ▕░░░░░▏3% 3h46m │ wk ▕████░▏89% 16h56m │ 37m");
   expect(line(80).length).toBeLessThanOrEqual(80);
   expect(line(20)).toBe("claude-opus-5-5 · h…");
-  const full = { ...o, context: { used: 196_000, window: 200_000, at: now }, windows: [] };
+  const full = { ...o, context: { used: 196_000, window: 200_000 }, windows: [] };
   expect(statusSegs(full, 120).map((s) => [s.text, s.level]).at(-1)).toEqual(["ctx ▕█████▏98%", "err"]);
 });

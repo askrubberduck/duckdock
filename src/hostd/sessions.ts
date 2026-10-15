@@ -170,7 +170,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if (e.type === "usage") return usage(must(id).agent, e);
     if (e.type === "context") {
       const { type: _, ...c } = e;
-      db.setContext(id, { ...c, at: Date.now() });
+      db.setContext(id, c);
       return broadcast("session", must(id));
     }
     if (e.type === "exit") {

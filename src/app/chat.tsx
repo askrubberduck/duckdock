@@ -307,6 +307,10 @@ export function Chat({ k, events, agent, status, ws, dir, approve, changes, from
           {turns.map(({ turn, shown }, n) => {
             const live = busy && n === turns.length - 1;
             const head = shown.findIndex((i) => i.k !== "user" && i.k !== "handoff");
+            // A finished session.compact turn (only its "/compact" message): one line, no agent block.
+            const only = turn.items.length === 1 && turn.items[0]!;
+            if (turn.end && only && only.k === "user" && only.e.text === "/compact")
+              return <div key={turn.seq} className="foot" title={fullTime(turn.end.ts)}>{t("chat.compacted")} · {fmtTime(turn.end.ts)}</div>;
             return (
               <section key={turn.seq} className="turn">
                 {shown.map((i, j) => (

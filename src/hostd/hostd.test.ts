@@ -218,7 +218,7 @@ test("context: kept on the session across restarts; compact refused before conte
   const req = (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).find((e) => e.type === "approval_request")!;
   await c.call("session.approve", { session: s.id, id: (req as any).id, decision: "allow" });
   const idle = await waitStatus(c, s.id, "idle");
-  expect(idle.context).toEqual({ used: 1000, window: 200_000, compactAt: 180_000, at: expect.any(Number) });
+  expect(idle.context).toEqual({ used: 1000, window: 200_000, compactAt: 180_000 });
 
   await c.call("session.compact", { session: s.id });
   await waitStatus(c, s.id, "idle");
