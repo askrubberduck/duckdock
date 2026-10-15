@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
-import type { Project, PullRequest, Result } from "../protocol.ts";
+import type { Project, PullRequest, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { checksOf } from "./gh.ts";
 import { git } from "./git.ts";
 import { startServer } from "./server.ts";
@@ -130,4 +130,98 @@ test("pr.list: gh missing or logged out is an error result, never a throw", asyn
   process.env.FAKE_GH_AUTH = "none";
   expect(await call("pr.list", { project: p.id, refresh: true })).toMatchObject({ prs: [], error: "gh is not logged in; run `gh auth login` on this host" });
   await expect(call("pr.list", { project: "nope" })).rejects.toThrow(/no project/);
+});
+
+const commit = async (d: string, file: string) => {
+  writeFileSync(join(d, file), `${file}\n`);
+  await git(d, ["add", file]);
+  await git(d, [...ident, "commit", "-qm", file]);
+};
+// A bare origin with main, feat-a, feat-b (on feat-a), feat-r, and PR refs pull/7/head (feat-b) and
+// pull/8/head (a fork's commit); src is a clone of it with only main local.
+async function withOrigin() {
+  const seed = await repo();
+  const origin = await temp();
+  await git(origin, ["init", "-q", "--bare", "-b", "main"]);
+  await git(seed, ["remote", "add", "origin", origin]);
+  await git(seed, ["push", "-q", "origin", "main"]);
+  await git(seed, ["checkout", "-qb", "feat-a"]);
+  await commit(seed, "a.txt");
+  await git(seed, ["checkout", "-qb", "feat-b"]);
+  await commit(seed, "b.txt");
+  await git(seed, ["checkout", "-qb", "feat-r", "main"]);
+  await commit(seed, "r.txt");
+  await git(seed, ["checkout", "-qb", "fork", "main"]);
+  await commit(seed, "f.txt");
+  await git(seed, ["push", "-q", "origin", "feat-a", "feat-b", "feat-r", "feat-b:refs/pull/7/head", "fork:refs/pull/8/head"]);
+  const src = join(await temp(), "src");
+  await git(origin, ["clone", "-q", origin, src]);
+  return { origin, src, seed };
+}
+const view = (head: string, base: string, o: object = {}) => ({ headRefName: head, baseRefName: base, isCrossRepository: false, state: "OPEN", ...o });
+const PR_VIEWS = {
+  view: {
+    7: view("feat-b", "feat-a"),
+    8: view("main", "main", { isCrossRepository: true }),
+    9: view("-x", "main"),
+    10: view("feat-a", "main", { state: "MERGED" }),
+    11: view("main", "main"),
+  },
+};
+
+test("workspace.create {pr}: same-repo head tracks origin, fork as pr/<n>, occupied heads refused or jumped to", async () => {
+  const { src } = await withOrigin();
+  const log = await fakeGh(PR_VIEWS);
+  const { call } = await hostd();
+  const p = await call<Project>("project.add", { path: src });
+  const w7 = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", pr: 7 });
+  expect(w7).toMatchObject({ name: "pr-7", branch: "feat-b" });
+  expect((await call<WorkspaceStatus>("workspace.status", { id: w7.id })).branch).toBe("feat-b");
+  expect((await git(w7.dir, ["rev-parse", "--abbrev-ref", "@{u}"])).trim()).toBe("origin/feat-b");
+  expect(w7.baseSha).toBe((await git(src, ["rev-parse", "origin/feat-a"])).trim());
+
+  const again = await call("workspace.create", { project: p.id, mode: "worktree", pr: 7 });
+  expect(again).toMatchObject({ id: w7.id, existing: true });
+  expect((await call<Workspace[]>("workspace.list")).length).toBe(1);
+
+  const w8 = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", pr: 8 });
+  expect(w8.branch).toBe("pr/8");
+  expect(readFileSync(join(w8.dir, "f.txt"), "utf8")).toBe("f.txt\n");
+  expect(await git(w8.dir, ["rev-parse", "--abbrev-ref", "@{u}"]).catch(() => "none")).toBe("none");
+
+  await expect(call("workspace.create", { project: p.id, mode: "worktree", pr: 11 })).rejects.toThrow(`branch main is checked out in ${src}`);
+  await expect(call("workspace.create", { project: p.id, mode: "worktree", pr: 10 })).rejects.toThrow("PR #10 is merged");
+  const views = () => log().filter((a) => a[1] === "view").length;
+  const before = views();
+  for (const pr of [-1, 0, 1.5, "7"]) await expect(call("workspace.create", { project: p.id, mode: "worktree", pr })).rejects.toThrow(/positive integer/);
+  expect(views()).toBe(before);
+  await expect(call("workspace.create", { project: p.id, mode: "worktree", pr: 9 })).rejects.toThrow('invalid branch name "-x"');
+  await expect(call("workspace.create", { project: p.id, mode: "worktree", pr: 7, branch: "x" })).rejects.toThrow(/no branch/);
+
+  // A branch only on origin tracks it (before: a new branch off HEAD, no upstream).
+  const wr = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "feat-r" });
+  expect((await git(wr.dir, ["rev-parse", "--abbrev-ref", "@{u}"])).trim()).toBe("origin/feat-r");
+  expect(readFileSync(join(wr.dir, "r.txt"), "utf8")).toBe("r.txt\n");
+
+  for (const w of [w7, w8, wr]) await call("workspace.remove", { id: w.id });
+  expect((await git(src, ["branch", "--format=%(refname:short)"])).split("\n").filter(Boolean).sort()).toEqual(["feat-b", "feat-r", "main", "pr/8"]);
+});
+
+test("project.branches: local and origin's; fetch picks up new ones; a failed fetch still lists", async () => {
+  const { src, seed } = await withOrigin();
+  const { call } = await hostd();
+  const p = await call<Project>("project.add", { path: src });
+  const r = await call<Result<"project.branches">>("project.branches", { project: p.id });
+  expect(r.local).toEqual(["main"]);
+  expect(r.remote.sort()).toEqual(["feat-a", "feat-b", "feat-r", "main"]);
+  await git(seed, ["checkout", "-qb", "late", "main"]);
+  await commit(seed, "late.txt");
+  await git(seed, ["push", "-q", "origin", "late"]);
+  const f = await call<Result<"project.branches">>("project.branches", { project: p.id, fetch: true });
+  expect(f.error).toBeUndefined();
+  expect(f.remote).toContain("late"); // order: committer date, all within this second here
+  await git(src, ["remote", "set-url", "origin", join(src, "nowhere")]);
+  const bad = await call<Result<"project.branches">>("project.branches", { project: p.id, fetch: true });
+  expect(bad.error).toBeString();
+  expect(bad.remote).toContain("late");
 });

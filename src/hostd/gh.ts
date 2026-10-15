@@ -1,5 +1,6 @@
 // GitHub through the host's `gh`: its own login, or GH_TOKEN in the host env. No token is read or sent here.
 import type { PullRequest } from "../protocol.ts";
+import { checkBranch, git, hasRef } from "./git.ts";
 import { runFile } from "./proc.ts";
 
 export const ghLimits = { timeoutMs: 30_000 };
@@ -53,4 +54,54 @@ export async function listPrs(cwd: string, env: Record<string, string>): Promise
     gh(cwd, ["pr", "list", "--state", "merged", "--limit", "20", "--json", MERGED], env),
   ]);
   return [...JSON.parse(open).map((j: unknown) => toPr(j, "open")), ...JSON.parse(merged).map((j: unknown) => toPr(j, "merged"))];
+}
+
+// What workspace.create and workspace.switch check out. startRef: the branch is new, created from startRef and
+// tracking it. prBase: the PR's base branch, fetched to origin/<prBase>. occupied: the worktree dir that has the
+// branch checked out already. ponytail: the remote is always origin; follow gh's base repo if forks need it.
+export interface Target {
+  branch: string;
+  startRef?: string;
+  prBase?: string;
+  occupied?: string;
+}
+
+const NO_PROMPT = { GIT_TERMINAL_PROMPT: "0" };
+
+// env: for gh, asked only for a PR.
+export async function resolveTarget(repo: string, t: { branch?: unknown; pr?: unknown }, env: () => Record<string, string>): Promise<Target> {
+  const fetch = (src: string, dst: string) => git(repo, ["fetch", "-q", "origin", `+${src}:${dst}`], NO_PROMPT);
+  let r: Target;
+  if (t.pr !== undefined) {
+    const n = t.pr;
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 1) throw new Error("pr must be a positive integer");
+    const v = JSON.parse(await gh(repo, ["pr", "view", String(n), "--json", "headRefName,baseRefName,isCrossRepository,state"], env()));
+    if (v.state !== "OPEN") throw new Error(`PR #${n} is ${String(v.state).toLowerCase()}`);
+    const head = await checkBranch(repo, v.headRefName);
+    const base = await checkBranch(repo, v.baseRefName);
+    await fetch(`refs/heads/${base}`, `refs/remotes/origin/${base}`);
+    if (v.isCrossRepository) {
+      r = { branch: `pr/${n}`, prBase: base };
+      if (!(await hasRef(repo, `refs/heads/pr/${n}`))) await git(repo, ["fetch", "-q", "origin", `pull/${n}/head:refs/heads/pr/${n}`], NO_PROMPT);
+    } else {
+      r = { branch: head, prBase: base };
+      if (!(await hasRef(repo, `refs/heads/${head}`))) {
+        await fetch(`refs/heads/${head}`, `refs/remotes/origin/${head}`);
+        r.startRef = `origin/${head}`;
+      }
+    }
+  } else {
+    r = { branch: await checkBranch(repo, t.branch) };
+    // Only on origin: refreshed (offline: as last fetched) and tracked.
+    if (!(await hasRef(repo, `refs/heads/${r.branch}`)) && (await hasRef(repo, `refs/remotes/origin/${r.branch}`))) {
+      await fetch(`refs/heads/${r.branch}`, `refs/remotes/origin/${r.branch}`).catch(() => {});
+      r.startRef = `origin/${r.branch}`;
+    }
+  }
+  // "worktree <dir>\nHEAD <sha>\nbranch refs/heads/<b>" per worktree, blank-line separated.
+  for (const block of (await git(repo, ["worktree", "list", "--porcelain"])).split("\n\n")) {
+    const lines = block.split("\n");
+    if (lines.includes(`branch refs/heads/${r.branch}`)) r.occupied = lines[0]!.slice("worktree ".length);
+  }
+  return r;
 }

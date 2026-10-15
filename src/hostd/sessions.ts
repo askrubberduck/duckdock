@@ -19,6 +19,8 @@ import { type Db, newId as newRowId, type ProjectRow } from "./db.ts";
 import { type Broadcast, checkSessionOpts, copyIgnored, inside, redact, type Settings } from "./settings.ts";
 import type { Scripts } from "./scripts.ts";
 import { checkpoint, diffRefs, diffWorking, git, head, removeCheckpoints, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
+import { resolveTarget } from "./gh.ts";
+import { runFile } from "./proc.ts";
 import { handoffText, handoffTitle, MAX_HANDOFF_PROMPT } from "./handoff.ts";
 
 const MAX_FILES = 20000;
@@ -298,10 +300,24 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if (ownsBranch && branch) await git(repo, ["branch", "-D", branch]).catch(() => {});
   }
 
+  const real = (d: string) => {
+    try {
+      return realpathSync(d);
+    } catch {
+      return d;
+    }
+  };
+  // The live worktree workspace at dir (as `git worktree list` prints it).
+  const wsAt = (project: string, dir: string) => db.workspaces(project).find((x) => x.mode === "worktree" && real(x.dir) === real(dir));
+  // A PR's diff base: where its head forked from origin/<prBase>; else the project's HEAD.
+  const baseOf = async (repo: string, prBase: string | undefined, ref: string) =>
+    (prBase ? await tryGit(repo, ["merge-base", `origin/${prBase}`, ref]) : null) ?? (await head(repo));
+
   async function createWorkspace(p: Params<"workspace.create">) {
     for (const [k, v] of [["name", p.name], ["branch", p.branch]] as const) {
       if (v !== undefined && (typeof v !== "string" || v.length > 100)) throw new Error(`${k} must be a string of at most 100 characters`);
     }
+    if (p.pr !== undefined && (p.branch !== undefined || p.mode !== "worktree")) throw new Error("pr takes a worktree workspace and no branch");
     const proj = liveProject(p.project);
     const id = newRowId();
     let w: Workspace;
@@ -313,16 +329,19 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       w = { id, projectId: proj.id, name: p.name || proj.name, repoPath: proj.path, dir: proj.path, mode: "folder", branch: null, baseSha };
     } else if (p.mode === "worktree") {
       if (!proj.git) throw new Error(`not a git repo root: ${proj.path}`);
-      const name = p.name || id;
+      const name = p.name || (p.pr !== undefined ? `pr-${p.pr}` : id);
       const eff = settings.effective(proj.id);
-      const branch = p.branch ?? `${eff.branchPrefix}${name}`;
-      // Path params are a trust boundary: no option-looking or non-branch names reach git.
-      if (branch.startsWith("-") || (await tryGit(proj.path, ["check-ref-format", "--branch", branch])) !== branch) {
-        throw new Error(`invalid branch name ${JSON.stringify(branch)}`);
+      const t = await resolveTarget(proj.path, p.pr !== undefined ? { pr: p.pr } : { branch: p.branch ?? `${eff.branchPrefix}${name}` }, () => settings.hostEnv().env);
+      const branch = t.branch;
+      if (t.occupied) {
+        const other = wsAt(proj.id, t.occupied);
+        if (other) return { ...other, existing: true as const };
+        throw new Error(`branch ${branch} is checked out in ${t.occupied}`);
       }
       const dir = join(home, "wt", `${basename(proj.path)}-${id}`);
-      const baseSha = await head(proj.path);
-      ownsBranch = await worktreeAdd(proj.path, dir, branch);
+      const baseSha = await baseOf(proj.path, t.prBase, t.startRef ?? branch);
+      // Only a branch made here from HEAD is ours to delete.
+      ownsBranch = (await worktreeAdd(proj.path, dir, branch, t.startRef)) && !t.startRef;
       if (eff.files?.length) {
         // Best effort: the worktree is usable without them.
         const r = await copyIgnored(proj.path, dir, eff.files).catch(() => null);
@@ -565,6 +584,18 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       });
     },
 
+    async projectBranches(p: Params<"project.branches">): Promise<Result<"project.branches">> {
+      const proj = mustProject(p.project);
+      if (!proj.git) throw new Error(`not a git repo root: ${proj.path}`);
+      let error: string | undefined;
+      if (p.fetch) {
+        const r = await runFile(["git", "fetch", "-q", "--prune", "origin"], { cwd: proj.path, env: { GIT_TERMINAL_PROMPT: "0" }, timeoutMs: 60_000 });
+        if (r.code !== 0) error = r.stderr.trim().split("\n")[0] || (r.code === null ? "git fetch: no answer within 60 s" : `git fetch: exit ${r.code}`);
+      }
+      const refs = (await git(proj.path, ["for-each-ref", "--sort=-committerdate", "--count=500", "--format=%(refname)", "refs/heads", "refs/remotes/origin"])).split("\n");
+      const under = (pre: string) => refs.flatMap((r) => (r.startsWith(pre) && r !== "refs/remotes/origin/HEAD" ? [r.slice(pre.length)] : []));
+      return { local: under("refs/heads/"), remote: under("refs/remotes/origin/"), ...(error && { error }) };
+    },
     workspaceCreate: createWorkspace,
     workspaceList: (p: Params<"workspace.list">) => db.workspaces(p.project),
     workspaceRemove: (p: Params<"workspace.remove">) => removeWorkspace(p.id).then(() => ({})),

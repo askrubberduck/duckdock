@@ -261,11 +261,22 @@ export interface Methods {
   "fs.list": [{ path?: string }, { path: string; home: string; git: boolean; dirs: { name: string; git: boolean }[]; truncated: boolean }];
   // Refuses while workspaces exist unless force, which removes them (and their chats) first.
   "project.remove": [{ id: string; force?: boolean }, {}];
+  // Branches by last commit, newest first (at most 500 in all). remote: origin's, as last fetched; fetch runs
+  // `git fetch --prune origin` first (60 s cap), and its failure is error alongside the lists.
+  "project.branches": [{ project: string; fetch?: boolean }, { local: string[]; remote: string[]; error?: string }];
   "project.setTrust": [{ project: string; mode: TrustMode }, Project];
   // worktree: needs a git project; branch defaults to <branchPrefix setting><name>, name to the
   // workspace id. Copies the project's `files` (gitignored only; at most 1000 files / 100 MB) into
   // the new worktree; files: how many were copied and skipped.
-  "workspace.create": [{ project: string; mode: WorkspaceMode; name?: string; branch?: string }, Workspace & { files?: { copied: number; skipped: number } }];
+  // A branch only on origin (fetched before, see project.branches) is checked out tracking origin/<branch>.
+  // pr (worktree, instead of branch; name defaults to pr-<n>): an open PR's head, fetched from origin; a fork
+  // PR's as branch pr/<n>. Branches that existed or came from origin or a PR are never deleted by workspace.remove.
+  // existing: the branch is checked out in this other workspace already; nothing was created. A branch
+  // checked out elsewhere (say, the project dir) is refused.
+  "workspace.create": [
+    { project: string; mode: WorkspaceMode; name?: string; branch?: string; pr?: number },
+    Workspace & { files?: { copied: number; skipped: number }; existing?: true },
+  ];
   "workspace.list": [{ project?: string }, Workspace[]];
   // Removes its chats; worktree: also the worktree, checkpoints and the duckdock/<name> branch.
   "workspace.remove": [{ id: string }, {}];

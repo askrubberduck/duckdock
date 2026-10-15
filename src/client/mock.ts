@@ -362,6 +362,12 @@ export function createMockClient(): Client {
       emit({ type: "hosts" });
       return {};
     },
+    "project.branches": (host, p) => {
+      const x = proj(host, p.project);
+      if (!x.git) throw new Error(`not a git repo root: ${x.path}`);
+      if (x.id !== demo.id) return { local: ["main"], remote: ["main"] };
+      return { local: ["dd/a3f9", "main", "feat/logger"], remote: ["feat/log-rotate", "dd/a3f9", "feat/logger", "fix/readme", "main"] };
+    },
     "project.setTrust": (host, p) => {
       const x = proj(host, p.project);
       if (!["trusted", "ask", "unsafe"].includes(p.mode)) throw new Error(`mode must be "trusted", "ask" or "unsafe"`);
@@ -375,7 +381,16 @@ export function createMockClient(): Client {
       if (p.mode === "worktree" && !proj.git) throw new Error(`not a git repo root: ${proj.path}`);
       if (p.mode === "folder" && h.workspaces.some((w) => w.projectId === proj.id && w.mode === "folder")) throw new Error("already has a folder workspace");
       const id = rid();
-      const w: Workspace = { ...workspace(id, proj, p.mode === "worktree" ? (p.branch ?? `dd/${p.name ?? id}`) : null), ...(p.name && { name: p.name }) };
+      let branch = p.mode === "worktree" ? (p.branch ?? `dd/${p.name ?? id}`) : null;
+      if (p.pr !== undefined) {
+        const x = (proj.id === demo.id ? DEMO_PRS : []).find((x) => x.number === p.pr);
+        if (!x) throw new Error(`no pull requests found for ${p.pr}`);
+        if (x.state !== "open") throw new Error(`PR #${p.pr} is ${x.state}`);
+        branch = x.crossRepo ? `pr/${x.number}` : x.head;
+      }
+      const taken = branch && h.workspaces.find((w) => w.projectId === proj.id && w.branch === branch);
+      if (taken) return { ...taken, existing: true as const };
+      const w: Workspace = { ...workspace(id, proj, branch), ...((p.name || p.pr) && { name: p.name || `pr-${p.pr}` }) };
       h.workspaces.push(w);
       if (w.mode === "worktree") {
         w.setup = { state: "running" };

@@ -15,10 +15,21 @@ export const tryGit = (dir: string, args: string[]) => git(dir, args).then((s) =
 export const head = (dir: string) => tryGit(dir, ["rev-parse", "-q", "--verify", "HEAD"]);
 export const toplevel = (dir: string) => tryGit(dir, ["rev-parse", "--show-toplevel"]);
 
-// Returns whether the branch was created (true) or an existing one adopted (false).
-export async function worktreeAdd(repo: string, dir: string, branch: string) {
-  const exists = (await tryGit(repo, ["show-ref", "--verify", "-q", `refs/heads/${branch}`])) !== null;
-  await git(repo, exists ? ["worktree", "add", dir, branch] : ["worktree", "add", "-b", branch, dir]);
+export const hasRef = async (dir: string, ref: string) => (await tryGit(dir, ["show-ref", "--verify", "-q", ref])) !== null;
+
+// Names from params or from GitHub are a trust boundary: no option-looking or non-branch names reach git.
+export async function checkBranch(repo: string, b: unknown) {
+  if (typeof b !== "string" || b.startsWith("-") || (await tryGit(repo, ["check-ref-format", "--branch", b])) !== b) {
+    throw new Error(`invalid branch name ${JSON.stringify(b)}`);
+  }
+  return b;
+}
+
+// Returns whether the branch was created (true) or an existing one adopted (false). A new branch starts at
+// startRef, tracking it, else at HEAD.
+export async function worktreeAdd(repo: string, dir: string, branch: string, startRef?: string) {
+  const exists = await hasRef(repo, `refs/heads/${branch}`);
+  await git(repo, exists ? ["worktree", "add", dir, branch] : startRef ? ["worktree", "add", "--track", "-b", branch, dir, startRef] : ["worktree", "add", "-b", branch, dir]);
   return !exists;
 }
 

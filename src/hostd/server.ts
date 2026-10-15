@@ -301,6 +301,7 @@ export async function startServer(
     "fs.list": listDirs,
     "project.remove": sessions.projectRemove,
     "project.setTrust": settings.setTrust,
+    "project.branches": sessions.projectBranches,
     "workspace.create": sessions.workspaceCreate,
     "workspace.list": sessions.workspaceList,
     "workspace.remove": sessions.workspaceRemove,
