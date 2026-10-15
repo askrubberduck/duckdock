@@ -342,9 +342,6 @@ function NewWorkspace({ client, host, p, close, create, jump }: {
   );
 }
 
-// Move a worktree workspace to another connected host (serve runs move.ts). The project there: one with the same
-// origin, a clone, or a folder added as a project; a branch that diverged there can be overwritten or renamed.
-// done's warnings: what the copy lacks there (secrets, chat env left behind), for the toast.
 // The move dialog's folder field: path input plus the target host's folders; picking one enters it.
 function FolderPick({ call, host, q, set }: { call: Client["call"]; host: string; q: string; set: (q: string) => void }) {
   const { valid, dir, tail, items, empty, up } = useFolders(call, host, q);
@@ -359,6 +356,9 @@ function FolderPick({ call, host, q, set }: { call: Client["call"]; host: string
   );
 }
 
+// Move a worktree workspace to another connected host (serve runs move.ts). The project there: one with the same
+// origin, a clone, or a folder added as a project; a branch that diverged there can be overwritten or renamed.
+// done's warnings: what the copy lacks there (secrets, chat env left behind), for the toast.
 function MoveModal({ client, host, w, close, done }: { client: Client; host: string; w: Workspace; close: () => void; done: (host: string, w: Workspace, warnings: string[]) => void }) {
   const others = state.hosts.filter((x) => x.connected && x.name !== host).map((x) => x.name);
   const [to, setTo] = useState(others[0] ?? "");
