@@ -580,7 +580,7 @@ export const ru: Record<keyof typeof en, string> = {
   "handoff.prompt": "Указание (необязательно)",
   "handoff.go": "Продолжить",
   "handoff.busy": "сначала дождитесь конца хода или прервите его",
-  "handoff.to": "Продолжено в {title} с {agent}",
+  "handoff.to": "Продолжено в {title}",
   "handoff.from": "Продолжение {title} ({agent})",
   "models.searchAll": "Поиск моделей…",
   "models.cycleEffort": "Сменить усилие",

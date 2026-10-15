@@ -580,7 +580,7 @@ export const en = {
   "handoff.prompt": "Instruction (optional)",
   "handoff.go": "Continue",
   "handoff.busy": "finish or interrupt the turn first",
-  "handoff.to": "Continued in {title} with {agent}",
+  "handoff.to": "Continued in {title}",
   "handoff.from": "Continued from {title} ({agent})",
   "models.searchAll": "Search models…",
   "models.cycleEffort": "Cycle effort",
