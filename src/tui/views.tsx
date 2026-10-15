@@ -194,7 +194,7 @@ export function WsInfo({ h, w, st }: { h: HostState; w: Workspace; st: Workspace
       {line("setup", setupText(w.setup))}
       {st && (st.baseBranch ?? st.baseSha) ? line(t("tui.base"), `${st.baseBranch ?? st.baseSha!.slice(0, 8)}${st.ahead === null ? "" : ` ↑${st.ahead} ↓${st.behind ?? 0}`}`) : null}
       {st?.dirty ? <text fg={C.warn} flexShrink={0}>{t("tui.dirty", { n: st.dirty })}</text> : null}
-      {w.archivedAt ? <text fg={C.warn} flexShrink={0} wrapMode="none">{t("side.archivedNote")}</text> : null}
+      {w.archivedAt ? <text fg={C.warn} flexShrink={0}>{t("side.archivedNote")}</text> : null}
       {list?.error && w.branch ? <text fg={C.err} flexShrink={0}>PR: {list.error}</text> : null}
       {pr ? (
         <text fg={C.text} flexShrink={0} wrapMode="none"><span fg={C.dim}>PR: </span><span fg={prColor(pr)}>#{pr.number}</span> {pr.title} <span fg={C.dim}>
