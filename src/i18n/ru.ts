@@ -57,7 +57,7 @@ export const ru: Record<keyof typeof en, string> = {
   "err.noAgentSession": "у агента ещё нет id сессии",
   "err.serve": "не найден duckdock serve: {err}",
 
-  "tab.shell": "shell {id}",
+  "tab.shell": "терминал {id}",
   "tab.native": "native {id}",
   "tab.login": "вход {agent} · {host}",
   "tab.close": "Закрыть вкладку",
@@ -407,7 +407,7 @@ export const ru: Record<keyof typeof en, string> = {
   "cmd.addProject": "Добавить проект…",
   "cmd.editor": "Открыть в {editor}",
   "cmd.native": "Родной TUI агента",
-  "cmd.shell": "Shell",
+  "cmd.shell": "Терминал",
   "cmd.run": "Запустить / остановить {name}",
   "cmd.panel": "Боковая панель",
   "cmd.interrupt": "Прервать",
