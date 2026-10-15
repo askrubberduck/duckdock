@@ -36,7 +36,7 @@ test("dispatch: the context first, then global; ctrl aliases from anywhere; a pa
   expect(ran).toEqual(["allow"]);
   expect(matches(KEYS, "chats", "n").map((b) => b.id)).toEqual(["newChat"]);
   expect(matches(KEYS, "main", "x").map((b) => b.id)).toEqual(["deny"]);
-  expect(matches(KEYS, "ws", "ctrl+x").map((b) => b.id)).toEqual(["removeChat"]);
+  expect(matches(KEYS, "ws", "ctrl+x").map((b) => b.id)).toEqual(["removeWs", "removeChat"]); // ^x on a workspace: archive or remove
   expect(matches(KEYS, "scripts", "d")).toEqual([]);
   expect(matches(KEYS, "changes", "1").map((b) => b.id)).toEqual(["focus.ws"]);
   expect(matches(KEYS, "ws", "return").map((b) => b.id)).toEqual(["open"]);

@@ -4,12 +4,13 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import type { Client } from "../client/types.ts";
 import { nativeCmd } from "../client/native.ts";
 import { AGENTS, type AgentKind, type AgentUsage, type ApprovalDecision, type ModelInfo, type Result, type ScriptState, type SettingsView, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
-import { ANSI, changed, connect, ctxLevel, ctxPct, fuzzy, getVersion, key, newChat, notify, pendingApproval, rows, select, selectedRow, setupText, span, state, subscribe, tail, tokens, windowLevel, type Key } from "../client/store.ts";
+import { ANSI, changed, connect, ctxLevel, ctxPct, fuzzy, getVersion, key, loadPrs, newChat, notify, pendingApproval, rows, select, selectedRow, setupText, span, state, subscribe, tail, tokens, windowLevel, type Key } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { answer, bar, BURST, burst, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, pathParts, SEP, shownKeys, showKey, SIDES, statusSegs, type Binding, type Screen, type Side } from "./keys.ts";
+import { answer, bar, BURST, burst, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, pathParts, SEP, shownKeys, showKey, SIDES, statusSegs, type Binding, type Screen, type Side } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
-import { C, chatNear, chatRow, EventLine, Form, MenuList, Panel, Popup, scriptState, textRow, Trust, WsInfo, wsRows, type Field, type Row } from "./views.tsx";
+import { C, chatNear, chatRow, EventLine, Form, MenuList, Panel, Popup, scriptState, textRow, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
+import { prOf } from "../client/prs.ts";
 
 procStats.onLost = () => {}; // stderr would garble the screen; procStats.polled still counts
 const NEW = () => t("tui.new");
@@ -22,6 +23,7 @@ type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, strin
 type Pop =
   | { k: "menu"; kind: "help" | "log" | "models" | "add"; q: string; idx: number; back?: FormPop; host?: string }
   | { k: "confirm"; text: string; act: () => Promise<unknown>; at: number }
+  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number } // one letter picks; see flush
   | FormPop
   | { k: "trust"; host: string; project: string; ask?: Ask }
   | { k: "usage" };
@@ -179,6 +181,15 @@ function App({ client }: { client: Client }) {
     return () => { live = false; clearTimeout(timer); };
   }, [statusKey, diff?.for]);
   const st = wsStatus?.for === statusKey ? wsStatus.st : null;
+  // PRs of every git project on a connected host, for the badges: now, every 60 s, and on picking a workspace.
+  const gitProjects = state.hosts.flatMap((h) => (h.connected ? h.projects.filter((p) => p.git).map((p) => [h.name, p.id] as const) : []));
+  useEffect(() => {
+    const load = () => gitProjects.forEach(([h, p]) => void loadPrs(client, h, p));
+    load();
+    const timer = setInterval(load, 60_000);
+    return () => clearInterval(timer);
+  }, [gitProjects.join()]);
+  useEffect(() => void (w && at.p.git && at.h.connected && loadPrs(client, at.h.name, at.p.id)), [statusKey]);
 
   // Scripts of the selected workspace. An untrusted project file etc. lists nothing; the error shows instead.
   const scriptsKey = w && visible("scripts") ? `${at.h.name}/${w.id}` : "";
@@ -364,7 +375,7 @@ function App({ client }: { client: Client }) {
     const permission = { key: "permission", label: t("common.permission"), choices: [t("common.default"), "bypass", "ask"] }; // default: omitted, hostd decides
     if (m.kind === "import") return [host, agent, { key: "id", label: t("common.sessionId") }, permission];
     const fresh = m.values.workspace === NEW()
-      ? [{ key: "path", label: t("common.path") }, { key: "mode", label: t("common.mode"), choices: ["worktree", "folder"] }, { key: "branch", label: t("common.branch") }]
+      ? [{ key: "path", label: t("common.path") }, { key: "mode", label: t("common.mode"), choices: ["worktree", "folder"] }, { key: "branch", label: t("common.branch") }, { key: "pr", label: t("tui.prField") }]
       : [];
     const tg = modelTarget(m)!;
     const model = { key: "model", label: t("models.model"), shown: `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` };
@@ -390,7 +401,9 @@ function App({ client }: { client: Client }) {
       s = await call(v("host"), "session.import", { agent, ...permission, agentSessionId: v("id") });
     } else if (v("workspace") === NEW()) {
       if (!v("path")) throw new Error(t("tui.pathRequired"));
-      s = await newChat(client, v("host"), { agent, ...permission, path: v("path"), mode: v("mode") as "worktree" | "folder", ...(v("branch") && { branch: v("branch") }), ...opts });
+      const pr = v("pr").replace(/^#/, "");
+      if (pr && !/^[1-9]\d*$/.test(pr)) throw new Error(t("tui.prNumber"));
+      s = await newChat(client, v("host"), { agent, ...permission, path: v("path"), mode: v("mode") as "worktree" | "folder", ...(v("branch") && { branch: v("branch") }), ...(pr && { pr: Number(pr) }), ...opts });
     } else {
       const ws = wsChoices(v("host")).find((c) => c.label === v("workspace"));
       if (!ws) throw new Error(t("tui.pickWs"));
@@ -437,12 +450,39 @@ function App({ client }: { client: Client }) {
     if (!asking || !pending || !cur) return false;
     run(call(cur.host.name, "session.approve", { session: cur.session.id, id: pending.id, decision }));
   };
+  // The workspaces panel, or the main view showing its row: ^x elsewhere is remove chat's.
+  const onWs = () => focusRef.current === "ws" || (focusRef.current === "main" && view === "ws");
+  // A worktree asks archive (a) or remove (r) first; remove then wants its y.
   function removeWs() {
-    if (!at || !w) return false;
+    if (!at || !w || !onWs()) return false;
     const n = at.h.sessions.filter((s) => s.workspace.id === w.id).length;
     const text = (n ? tn("tui.removeWsChats", n, { name: w.name }) : t("tui.removeWs", { name: w.name })) + (w.mode === "worktree" ? t("tui.removeWsTree", { dir: w.dir }) : "");
     const host = at.h.name;
-    setPop({ k: "confirm", text, act: () => call(host, "workspace.remove", { id: w.id }).then(() => setWsPick(null)), at: Date.now() });
+    const remove = () => setPop({ k: "confirm", text, act: () => call(host, "workspace.remove", { id: w.id }).then(() => setWsPick(null)), at: Date.now() });
+    if (w.mode !== "worktree" || w.archivedAt) return remove();
+    setPop({ k: "choose", text: t("tui.archiveOrRemove", { name: w.name }), at: Date.now(), opts: {
+      a: () => run(call(host, "workspace.archive", { id: w.id }).then(() => notify(t("toast.archived", { name: w.name })))),
+      r: remove,
+    } });
+  }
+  // [ ]: the PR below or above in the stack, checked out here after a y (force, with a checkpoint, when dirty).
+  // One that another workspace has opens that workspace instead.
+  function stackStep(d: number) {
+    if (!at || !w || !onWs()) return false;
+    const { pr, stack } = wsStack(at.h, w, st);
+    if (!pr || !stack) return void notify(t("tui.notStacked"));
+    const to = stack[stack.indexOf(pr) + d];
+    if (!to) return void notify(t("tui.stackEnd"));
+    const host = at.h.name, ws = w;
+    const other = at.h.workspaces.find((x) => x.id !== ws.id && x.projectId === ws.projectId && !x.archivedAt && prOf([to], x.branch));
+    if (other) return pickWs(wsId(host, other.id));
+    run(call(host, "workspace.status", { id: ws.id }).then((s) => setPop({
+      k: "confirm", at: Date.now(), text: t("tui.switchPr", { n: to.number, branch: to.crossRepo ? `pr/${to.number}` : to.head, name: ws.name }) + (s.dirty ? t("tui.switchDirty") : ""),
+      act: () => call(host, "workspace.switch", { id: ws.id, pr: to.number, ...(s.dirty && { force: true }) }).then((r) => {
+        if (r.existing) return pickWs(wsId(host, r.id));
+        return call(host, "workspace.status", { id: ws.id }).then((st) => setWsStatus({ for: `${host}/${ws.id}`, st }));
+      }),
+    })));
   }
   function turnStep(d: number) {
     if (!cur) return false;
@@ -514,6 +554,8 @@ function App({ client }: { client: Client }) {
       setPop({ k: "trust", host: at.h.name, project: at.p.id });
     },
     removeWs,
+    stackDown: () => stackStep(-1),
+    stackUp: () => stackStep(1),
     compose: () => (cur ? focusOn("composer") : false),
     newChat: () => openForm("new"),
     import: () => openForm("import"),
@@ -597,8 +639,8 @@ function App({ client }: { client: Client }) {
       }
       return true;
     }
-    // Confirm and trust take their letters through flush(); enter never confirms.
-    if (pop.k === "confirm" || pop.k === "trust") {
+    // Confirm, choose and trust take their letters through flush(); enter never confirms.
+    if (pop.k === "confirm" || pop.k === "choose" || pop.k === "trust") {
       if (id === "escape") setPop(pop.k === "trust" && pop.ask ? { ...pop, ask: undefined } : null);
       return true;
     }
@@ -630,6 +672,14 @@ function App({ client }: { client: Client }) {
     a.buf = "";
     if (!buf) return;
     const pop = popRef.current;
+    // A lone letter of the choice picks it (CONFIRM_DELAY after it opened, like y); anything else cancels.
+    if (pop?.k === "choose") {
+      const pick = buf.length === 1 ? pop.opts[buf] : undefined;
+      if (pick && start - pop.at < CONFIRM_DELAY) return;
+      setPop(null);
+      pick?.();
+      return;
+    }
     if (pop?.k === "confirm" || (pop?.k === "trust" && pop.ask)) {
       const q = pop.k === "confirm" ? pop : pop.ask!;
       const r = answer(buf, start, q.at);
@@ -665,7 +715,7 @@ function App({ client }: { client: Client }) {
   function handle(id: string, k: KeyEvent): boolean {
     if (id === "ctrl+q") ACT.quit!();
     const pop = popRef.current, focus = focusRef.current, c = printable(k);
-    if (c && (pop?.k === "confirm" || pop?.k === "trust" || (!pop && !filter?.typing && focus !== "composer"))) {
+    if (c && (pop?.k === "confirm" || pop?.k === "choose" || pop?.k === "trust" || (!pop && !filter?.typing && focus !== "composer"))) {
       const a = ahead.current;
       // A held movement key: run the one before, keep this one waiting.
       if (a.buf && !pop && burst(a.buf + c, ctxOf(focus)) === "dispatch") flush();
@@ -848,6 +898,9 @@ function App({ client }: { client: Client }) {
   } else if (pop?.k === "confirm") {
     popup = <Popup title={t("tui.confirm")} cols={cols} rows={lines} height={3 + Math.ceil(pop.text.length / (Math.min(cols - 4, 72) - 2))} width={72} hint={t("tui.confirmKeys")}><text fg={C.err}>{pop.text}</text></Popup>;
     keysHint = t("tui.confirmKeys");
+  } else if (pop?.k === "choose") {
+    popup = <Popup title={t("tui.confirm")} cols={cols} rows={lines} height={3 + Math.ceil(pop.text.length / (Math.min(cols - 4, 72) - 2))} width={72} hint={t("tui.archiveKeys")}><text fg={C.warn}>{pop.text}</text></Popup>;
+    keysHint = t("tui.archiveKeys");
   } else if (pop?.k === "form") {
     const fields = formFields(pop);
     popup = (

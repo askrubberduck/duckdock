@@ -1,11 +1,12 @@
 import { memo, type ReactNode } from "react";
-import type { Project, ScriptState, SessionEvent, SessionStatus, SettingsView, Workspace, WorkspaceStatus } from "../protocol.ts";
+import type { Project, PullRequest, ScriptState, SessionEvent, SessionStatus, SettingsView, Workspace, WorkspaceStatus } from "../protocol.ts";
+import { prOf, stackOf } from "../client/prs.ts";
 import { fuzzy, key, setupText, state, summary, type Key } from "../client/store.ts";
 import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { cut, windowStart } from "./keys.ts";
 
-export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", selBg: "#313244", bg: "#1e1e2e" };
+export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", merged: "#cba6f7", selBg: "#313244", bg: "#1e1e2e" };
 
 export const TRUST: Record<Project["trustColor"], string> = { green: C.ok, yellow: C.warn, red: C.err, grey: C.dim };
 
@@ -16,6 +17,11 @@ const GLYPH: Record<SessionStatus, [string, string]> = {
   error: ["✕", C.err],
   released: ["◌", C.dim],
 };
+
+// #N in the colour of its state: draft and closed dim, merged purple, open by its checks (failing red, running amber).
+const prColor = (p: PullRequest) =>
+  p.state === "merged" ? C.merged : p.state !== "open" || p.draft ? C.dim : p.checks === "fail" ? C.err : p.checks === "pending" ? C.warn : C.ok;
+export const prsOf = (host: string, project: string) => state.prs.get(key(host, project));
 
 // Workspace glyph: the most urgent of its chats.
 const URGENCY: SessionStatus[] = ["needs-approval", "error", "working", "released", "idle"];
@@ -54,10 +60,12 @@ export function wsRows(q: string): Row[] {
           const st = URGENCY.find((x) => ss.some((s) => s.status === x));
           const [g, color] = st ? GLYPH[st] : ["·", C.dim];
           const unread = ss.reduce((n, s) => n + (state.unread.get(key(h.name, s.id)) ?? 0), 0);
+          const pr = prOf(prsOf(h.name, p.id)?.prs ?? [], w.branch);
           return (
             <box key={w.id} backgroundColor={bg(sel, f)} flexDirection="row" height={1} flexShrink={0}>
               <text fg={on ? color : C.dim} flexShrink={0}>{mark(sel)} {g} </text>
-              <text fg={on ? C.text : C.dim} flexGrow={1} wrapMode="none">{w.name} <span fg={C.dim}>{w.branch ?? t("common.folder")}</span></text>
+              <text fg={on && !w.archivedAt ? C.text : C.dim} flexGrow={1} wrapMode="none">{w.name} <span fg={C.dim}>{w.branch ?? t("common.folder")}</span></text>
+              {w.archivedAt ? <text fg={C.dim} flexShrink={0}> {t("tui.archived")}</text> : pr ? <text fg={on ? prColor(pr) : C.dim} flexShrink={0}> #{pr.number}</text> : null}
               {w.setup?.state === "failed" ? <text fg={C.err} flexShrink={0}> {t("tui.setupFailed")}</text> : null}
               {unread ? <text fg={C.accent} flexShrink={0}> {unread}</text> : null}
             </box>
@@ -156,13 +164,25 @@ export const EventLine = memo(function EventLine({ e, pending }: { e: SessionEve
       return <text fg={C.err}>✕ {e.message}</text>;
     case "handoff":
       return <text fg={C.dim}>↪ {t("handoff.to", { title: chatNear(e.session, e.to)?.title || e.to, agent: e.agent })}</text>;
+    case "branch_switch":
+      return <text fg={C.dim} wrapMode="none">⎇ {e.from ? t("pr.switchLine", { from: e.from, to: e.to }) : t("pr.switchLineDetached", { to: e.to })}</text>;
   }
 });
+
+// The workspace's PR (by its live branch) and the open stack around it, bottom to top; [ and ] step through it.
+export function wsStack(h: HostState, w: Workspace, st: WorkspaceStatus | null) {
+  const list = prsOf(h.name, w.projectId);
+  const pr = prOf(list?.prs ?? [], st?.branch ?? w.branch);
+  return { list, pr, stack: pr ? stackOf(list!.prs, pr) : null };
+}
 
 // Main view on a workspace row: what the tree knows about it, then workspace.status once loaded.
 export function WsInfo({ h, w, st }: { h: HostState; w: Workspace; st: WorkspaceStatus | null }) {
   const ss = h.sessions.filter((s) => s.workspace.id === w.id);
   const line = (k: string, v: string) => <text key={k} fg={C.text} flexShrink={0}><span fg={C.dim}>{k}: </span>{v}</text>;
+  const { list, pr, stack } = wsStack(h, w, st);
+  const holder = (p: PullRequest) => h.workspaces.find((x) => x.id !== w.id && x.projectId === w.projectId && !x.archivedAt && prOf([p], x.branch));
+  const prState = (p: PullRequest) => t(`pr.state.${p.state === "open" && p.draft ? "draft" : p.state}`);
   return (
     <box flexDirection="column">
       {line(t("common.host"), h.name)}
@@ -172,6 +192,20 @@ export function WsInfo({ h, w, st }: { h: HostState; w: Workspace; st: Workspace
       {line("setup", setupText(w.setup))}
       {st && (st.baseBranch ?? st.baseSha) ? line(t("tui.base"), `${st.baseBranch ?? st.baseSha!.slice(0, 8)}${st.ahead === null ? "" : ` ↑${st.ahead} ↓${st.behind ?? 0}`}`) : null}
       {st?.dirty ? <text fg={C.warn} flexShrink={0}>{t("tui.dirty", { n: st.dirty })}</text> : null}
+      {w.archivedAt ? <text fg={C.warn} flexShrink={0} wrapMode="none">{t("side.archivedNote")}</text> : null}
+      {list?.error && w.branch ? <text fg={C.err} flexShrink={0}>PR: {list.error}</text> : null}
+      {pr ? (
+        <text fg={C.text} flexShrink={0} wrapMode="none"><span fg={C.dim}>PR: </span><span fg={prColor(pr)}>#{pr.number}</span> {pr.title} <span fg={C.dim}>
+          {[prState(pr), pr.checks && t(`pr.checks.${pr.checks}`), pr.review && t(`pr.review.${pr.review}`)].filter(Boolean).join(" · ")}</span></text>
+      ) : null}
+      {stack ? <text fg={C.dim} marginTop={1} flexShrink={0}>{t("pr.stack")} · [ ] · {stack[0]!.base}</text> : null}
+      {stack?.map((p) => {
+        const other = p === pr ? undefined : holder(p);
+        return (
+          <text key={p.number} fg={p === pr ? C.accent : C.text} flexShrink={0} wrapMode="none">{p === pr ? "›" : " "} <span fg={prColor(p)}>#{p.number}</span> {p.title} <span fg={C.dim}>
+            {p === pr ? t("pr.here") : other ? t("pr.inWs", { name: other.name }) : p.head}</span></text>
+        );
+      })}
       <text fg={C.dim} marginTop={1} flexShrink={0}>{tn("count.chats", ss.length)}</text>
       {ss.map((s) => {
         const cost = st?.sessions.find((x) => x.id === s.id)?.costUsd;
