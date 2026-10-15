@@ -1,0 +1,59 @@
+// Loadout and usage display shared by the web app (app/models.tsx, app/agents.tsx) and the TUI.
+import { locale, t } from "../i18n/index.ts";
+import { AGENTS, type AgentKind, type AgentUsage, type HostSettings, type SessionStatus } from "../protocol.ts";
+
+// One loadout slot: a model of one agent with its effort and fast mode, picked together.
+export interface Slot { agent: AgentKind; model: string; effort?: string; fast?: boolean }
+export const MAX_SLOTS = 5;
+export const same = (a: Slot, b: Slot) => a.agent === b.agent && a.model === b.model;
+
+// Seeding waits for local, unless there is no local host row: then any connected host seeds.
+export const canSeed = (hosts: { name: string; connected: boolean }[]) =>
+  hosts.some((h) => h.connected) && (hosts.find((h) => h.name === "local")?.connected ?? true);
+// First run: the hosts' model + favorites (local first; claude, codex, opencode), deduplicated, at most 5,
+// each with its host's effort. Seeded once; favorites are not read again.
+export function seedLoadout(hosts: { name: string; settings: HostSettings }[]): Slot[] {
+  const out: Slot[] = [];
+  for (const h of [...hosts].sort((a, b) => Number(b.name === "local") - Number(a.name === "local"))) {
+    for (const agent of AGENTS) {
+      const s = h.settings.agents?.[agent];
+      for (const model of [s?.model, ...(s?.favorites ?? [])]) {
+        if (!model || out.some((x) => same(x, { agent, model }))) continue;
+        out.push({ agent, model, ...(s?.effort && { effort: s.effort }) });
+      }
+    }
+  }
+  return out.slice(0, MAX_SLOTS);
+}
+
+// Picking s in a running chat: its own agent switches in place (session.configure); another agent continues
+// in a new chat (session.handoff), which hostd refuses mid-turn.
+export const midTurn = (status: SessionStatus) => status === "working" || status === "needs-approval";
+export const switchBy = (agent: AgentKind, status: SessionStatus, s: Slot): "configure" | "handoff" | "busy" =>
+  s.agent === agent ? "configure" : midTurn(status) ? "busy" : "handoff";
+
+// Next effort of the model: its levels in order, then back to the default ("").
+export function nextEffort(efforts: string[], cur: string) {
+  const all = ["", ...efforts];
+  return all[(all.indexOf(cur) + 1) % all.length]!;
+}
+
+// Usage display.
+export const windowLabel = (l: string) => (l === "5h" ? t("usage.5h") : l === "week" ? t("usage.week") : l.startsWith("week:") ? `${t("usage.week")} · ${l.slice(5)}` : l);
+// Local time; relative under a day.
+export function resetText(at: number, now = Date.now()) {
+  const d = at - now;
+  if (d < 0) return t("usage.resetsPast");
+  if (d < 86_400_000) {
+    const rtf = new Intl.RelativeTimeFormat(locale(), { style: "short" });
+    return t("usage.resets", { when: d < 3_600_000 ? rtf.format(Math.max(1, Math.round(d / 60_000)), "minute") : rtf.format(Math.round(d / 3_600_000), "hour") });
+  }
+  return t("usage.resets", { when: new Date(at).toLocaleString(locale(), { weekday: "short", hour: "2-digit", minute: "2-digit" }) });
+}
+const money = (x: number, currency = "USD") => new Intl.NumberFormat(locale(), { style: "currency", currency }).format(x);
+export function creditsText(c: NonNullable<AgentUsage["credits"]>) {
+  if (c.unlimited) return t("usage.unlimited");
+  if (c.source === "codex") return t("usage.balance", { n: c.balance ?? "0" });
+  if (c.source === "openrouter") return c.limit != null ? t("usage.remaining", { left: money(Number(c.balance ?? 0)), limit: money(c.limit) }) : t("usage.usedNoLimit", { used: money(c.used ?? 0) });
+  return t("usage.extra", { used: money(c.used ?? 0, c.currency ?? "USD"), limit: c.limit != null ? money(c.limit, c.currency ?? "USD") : "—" });
+}

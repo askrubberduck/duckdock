@@ -6,7 +6,8 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternal
 import { changed, getVersion, subscribe } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { t } from "../i18n/index.ts";
-import { AGENTS, type AgentKind, type HostSettings, type HostStatus, type ModelInfo, type Result, type SessionStatus } from "../protocol.ts";
+import { AGENTS, type AgentKind, type HostStatus, type ModelInfo, type Result } from "../protocol.ts";
+import { MAX_SLOTS, same, windowLabel, type Slot } from "../client/models.ts";
 import { prefs, setPrefs } from "./settings.tsx";
 import { AgentGlyph, Icon } from "./ui/icons.tsx";
 import { Menu, PickList, type MenuItems, type PickItem } from "./ui/menu.tsx";
@@ -14,9 +15,7 @@ import { Dialog } from "./ui/ui.tsx";
 
 type Listing = Result<"agent.models">;
 type Call = Client["call"];
-// One loadout slot: a model of one agent with its effort and fast mode, picked together.
-export interface Slot { agent: AgentKind; model: string; effort?: string; fast?: boolean }
-export const MAX_SLOTS = 5;
+export { canSeed, MAX_SLOTS, midTurn, nextEffort, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 
 const listings = new Map<string, Listing | null>(); // null: in flight
 const keyOf = (host: string, agent: AgentKind, project?: string) => `${host}\0${agent}\0${project ?? ""}`;
@@ -45,29 +44,9 @@ export function loadStatus(call: Call, host: string, refresh = false) {
 export const loadout = (): Slot[] => prefs().loadout ?? [];
 export const setLoadout = (l: Slot[]) => setPrefs({ loadout: l.slice(0, MAX_SLOTS) });
 export const slotsFor = (a: AgentKind) => loadout().filter((s) => s.agent === a);
-const same = (a: Slot, b: Slot) => a.agent === b.agent && a.model === b.model;
 // A slot dragged out of the slots row is removed; dragleave fires for children too, so the pointer decides.
 export const outside = (r: { left: number; right: number; top: number; bottom: number }, x: number, y: number) =>
   x < r.left || x >= r.right || y < r.top || y >= r.bottom;
-
-// Seeding waits for local, unless there is no local host row: then any connected host seeds.
-export const canSeed = (hosts: { name: string; connected: boolean }[]) =>
-  hosts.some((h) => h.connected) && (hosts.find((h) => h.name === "local")?.connected ?? true);
-// First run: the hosts' model + favorites (local first; claude, codex, opencode), deduplicated, at most 5,
-// each with its host's effort. Seeded once; favorites are not read again.
-export function seedLoadout(hosts: { name: string; settings: HostSettings }[]): Slot[] {
-  const out: Slot[] = [];
-  for (const h of [...hosts].sort((a, b) => Number(b.name === "local") - Number(a.name === "local"))) {
-    for (const agent of AGENTS) {
-      const s = h.settings.agents?.[agent];
-      for (const model of [s?.model, ...(s?.favorites ?? [])]) {
-        if (!model || out.some((x) => same(x, { agent, model }))) continue;
-        out.push({ agent, model, ...(s?.effort && { effort: s.effort }) });
-      }
-    }
-  }
-  return out.slice(0, MAX_SLOTS);
-}
 
 // Why a slot cannot run on this host, or null. Unknown (nothing loaded yet) counts as available.
 export function unavailable(s: Slot, host: string, st: HostStatus | null | undefined, list: Listing | null | undefined): string | null {
@@ -94,21 +73,8 @@ const nameOf = (host: string, s: Pick<Slot, "agent" | "model">, project?: string
 // "Opus 5.5 · high · Fast"
 export const slotLabel = (host: string, s: Slot, project?: string) => [nameOf(host, s, project), s.effort, s.fast && t("models.fast")].filter(Boolean).join(" · ");
 
-export const windowLabel = (l: string) => (l === "5h" ? t("usage.5h") : l === "week" ? t("usage.week") : l.startsWith("week:") ? `${t("usage.week")} · ${l.slice(5)}` : l);
 // One line for the model menu: "5-hour 42% · Week 61%".
 export const usageLine = (u: Result<"agent.usage">) => u.windows.slice(0, 2).map((w) => `${windowLabel(w.label)} ${w.usedPercent ?? "?"}%`).join(" · ");
-
-// Picking s in a running chat: its own agent switches in place (session.configure); another agent continues
-// in a new chat (session.handoff), which hostd refuses mid-turn.
-export const midTurn = (status: SessionStatus) => status === "working" || status === "needs-approval";
-export const switchBy = (agent: AgentKind, status: SessionStatus, s: Slot): "configure" | "handoff" | "busy" =>
-  s.agent === agent ? "configure" : midTurn(status) ? "busy" : "handoff";
-
-// Next effort of the model: its levels in order, then back to the default ("").
-export function nextEffort(efforts: string[], cur: string) {
-  const all = ["", ...efforts];
-  return all[(all.indexOf(cur) + 1) % all.length]!;
-}
 
 // Effort submenu items for a model: default (what it resolves to), then its levels.
 function effortItems(m: ModelInfo | undefined, effort: string, set: (e: string) => void): MenuItems {

@@ -7,7 +7,8 @@ import { ctxLevel, ctxPct, getVersion, span, subscribe, tokens, windowLevel as l
 import type { Client, HostState } from "../client/types.ts";
 import { locale, t, type MsgKey } from "../i18n/index.ts";
 import { AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session } from "../protocol.ts";
-import { load, peek, slotsFor, windowLabel } from "./models.tsx";
+import { load, peek, slotsFor } from "./models.tsx";
+import { creditsText, resetText, windowLabel } from "../client/models.ts";
 import { AutoField, Dirty, Err, KV, LOGIN, Mark, msg, objOf, patch, remember, rowsOf, Sec, useLoad, useSave, empty, type Rows } from "./settings.tsx";
 import { Icon } from "./ui/icons.tsx";
 import { MenuButton, Seg, type MenuItems } from "./ui/menu.tsx";
@@ -29,24 +30,6 @@ export const authDot = (st: HostStatus | null | undefined, a: AgentKind) =>
   !st ? "" : !st.tools[a] || st.agents[a].auth === "missing" ? "err" : st.agents[a].auth === "ok" ? "ok" : "";
 
 // Usage display.
-// Local time; relative under a day.
-export function resetText(at: number, now = Date.now()) {
-  const d = at - now;
-  if (d < 0) return t("usage.resetsPast");
-  if (d < 86_400_000) {
-    const rtf = new Intl.RelativeTimeFormat(locale(), { style: "short" });
-    return t("usage.resets", { when: d < 3_600_000 ? rtf.format(Math.max(1, Math.round(d / 60_000)), "minute") : rtf.format(Math.round(d / 3_600_000), "hour") });
-  }
-  return t("usage.resets", { when: new Date(at).toLocaleString(locale(), { weekday: "short", hour: "2-digit", minute: "2-digit" }) });
-}
-const money = (x: number, currency = "USD") => new Intl.NumberFormat(locale(), { style: "currency", currency }).format(x);
-export function creditsText(c: NonNullable<AgentUsage["credits"]>) {
-  if (c.unlimited) return t("usage.unlimited");
-  if (c.source === "codex") return t("usage.balance", { n: c.balance ?? "0" });
-  if (c.source === "openrouter") return c.limit != null ? t("usage.remaining", { left: money(Number(c.balance ?? 0)), limit: money(c.limit) }) : t("usage.usedNoLimit", { used: money(c.used ?? 0) });
-  return t("usage.extra", { used: money(c.used ?? 0, c.currency ?? "USD"), limit: c.limit != null ? money(c.limit, c.currency ?? "USD") : "—" });
-}
-
 // The agent's usage, fetched on open (hostd caches 60 s) and kept live by usage notifications. The last
 // reading with windows or credits seen per host/agent shows at once while the fetch runs (switching chats),
 // and stays when a later fetch fails or comes back empty.
