@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import type { AgentEvent, Project, Session, SessionEvent, SessionStatus, SetupState, Workspace } from "../protocol.ts";
+import type { AgentEvent, ContextUsage, Project, Session, SessionEvent, SessionStatus, SetupState, Workspace } from "../protocol.ts";
 
 export const duckdockHome = () => process.env.DUCKDOCK_HOME ?? join(homedir(), ".duckdock");
 // Holds the DB, secrets and the socket: owner only, also when it already existed wider.
@@ -62,6 +62,7 @@ export function openDb(home: string) {
       ...(o.effort !== undefined && { effort: o.effort }),
       ...(o.fast && { fast: true }),
       ...(o.handoffFrom && { handoffFrom: o.handoffFrom }),
+      ...(r.context && { context: JSON.parse(r.context) }),
     };
   };
   const toEvent = (r: Row): SessionEvent => ({ ...JSON.parse(r.payload), session: r.session_id, seq: r.seq, ts: r.ts });
@@ -88,6 +89,7 @@ export function openDb(home: string) {
     // Set only for chats merged into another folder workspace by migrate: their diff base.
     sessionBase: (id: string) => ((db.query("SELECT base_sha FROM sessions WHERE id = ?").get(id) as Row | null)?.base_sha ?? null) as string | null,
     setStatus: (id: string, status: SessionStatus) => db.query("UPDATE sessions SET status = ? WHERE id = ?").run(status, id),
+    setContext: (id: string, c: ContextUsage) => db.query("UPDATE sessions SET context = ? WHERE id = ?").run(JSON.stringify(c), id),
     setAgentSessionId: (id: string, a: string) => db.query("UPDATE sessions SET agent_session_id = ? WHERE id = ?").run(a, id),
     remove(id: string) {
       db.transaction(() => {
@@ -175,6 +177,7 @@ function migrate(db: Database) {
   const scols = (db.query("PRAGMA table_info(sessions)").all() as Row[]).map((c) => c.name);
   if (!scols.includes("base_sha")) db.run("ALTER TABLE sessions ADD COLUMN base_sha TEXT");
   if (!scols.includes("opts")) db.run("ALTER TABLE sessions ADD COLUMN opts TEXT");
+  if (!scols.includes("context")) db.run("ALTER TABLE sessions ADD COLUMN context TEXT");
   db.transaction(() => {
     for (const w of db.query("SELECT * FROM workspaces WHERE project_id IS NULL ORDER BY rowid").all() as Row[]) {
       let path = w.repo_path as string;

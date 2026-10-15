@@ -26,10 +26,11 @@ export interface OpencodeState {
   busy: boolean;
   compactions: number; // since the last tool call this turn
   model?: string; // provider/model of the last assistant reply
+  limits: Record<string, number>; // provider/model -> context window, from /config/providers
 }
 // A prompt near the model's input limit (often MCP tool definitions) compacts, continues and compacts again forever.
 export const COMPACTION_LOOP = "opencode: compaction loop (prompt too large for the model; check MCP servers)";
-export const newState = (sid = ""): OpencodeState => ({ sid, assistant: new Set(), seen: new Set(), cost: 0, busy: false, compactions: 0 });
+export const newState = (sid = "", limits: Record<string, number> = {}): OpencodeState => ({ sid, assistant: new Set(), seen: new Set(), cost: 0, busy: false, compactions: 0, limits });
 
 // SSE event -> adapter events. Permissions are handled by the adapter.
 export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
@@ -73,6 +74,10 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
   if (part.type === "step-finish" && !st.seen.has(part.id)) {
     st.seen.add(part.id);
     st.cost += part.cost ?? 0;
+    // The step's whole exchange stays in context (opencode's own context meter adds the same parts).
+    // ponytail: no auto-compact point; opencode derives it from the model's input/output limits per version.
+    const k = part.tokens, window = st.model && st.limits[st.model];
+    if (k && window) return [{ type: "context", used: k.total || k.input + k.output + k.reasoning + k.cache.read + k.cache.write, window }];
   }
   if (part.type !== "tool") return [];
   const s = part.state;
@@ -101,6 +106,8 @@ export function opencodeAuthOf(out: string): AgentAuth {
 // GET /config/providers: the connected providers only. Picks fields: a provider row carries its API key.
 // default maps each provider to its own default; which provider wins is opencode's call, so a default is
 // marked only when one provider is connected.
+export const opencodeLimits = (j: { providers: any[] }): Record<string, number> =>
+  Object.fromEntries(j.providers.flatMap((p) => Object.values(p.models as Record<string, any>).flatMap((m) => (m.limit?.context ? [[`${p.id}/${m.id}`, m.limit.context]] : []))));
 export function opencodeModels(j: { providers: any[]; default: Record<string, string> }): ModelInfo[] {
   return j.providers.flatMap((p) =>
     Object.values(p.models as Record<string, any>).map((m) => ({
@@ -284,6 +291,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     // "always" live in the old serve process and are gone after a reclaim, deliberately.
     const s = opts.resume ? await api("PATCH", `/session/${opts.resume}`, { permission }) : await api("POST", "/session", { permission });
     st.sid = s.id;
+    st.limits = await api("GET", "/config/providers").then(opencodeLimits, () => ({})); // without them no context is reported
   } catch (e) {
     stopped = true;
     return srv.failed(e);
@@ -327,6 +335,19 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       const req = pending.get(id);
       pending.delete(id);
       if (req) api("POST", `/permission/${req}/reply`, { reply: replyOf(decision) }).catch(fail);
+    },
+    // summarize names a model; synchronous in opencode, while session.status/idle report it as a turn.
+    compact() {
+      const m = model ?? splitModel(st.model);
+      if (!m) return (fail(new Error("no model to summarize with yet")), opts.emit({ type: "turn_complete" }));
+      st.busy = true;
+      chain = chain
+        .then(() => api("POST", `/session/${st.sid}/summarize`, m))
+        .catch((e) => {
+          st.busy = false;
+          fail(e);
+          opts.emit({ type: "turn_complete" });
+        });
     },
     // Each prompt names its model and variant.
     async configure(c) {

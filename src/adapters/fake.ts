@@ -31,6 +31,7 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
     await beforeTool();
     await appendFile(join(cwd, "fake.txt"), `${text}\n`);
     emit({ type: "tool_result", id, output: "ok", isError: false });
+    emit({ type: "context", used: 1000 * n, window: 200_000, compactAt: 180_000 });
     emit({ type: "turn_complete", costUsd: 0.01, model: model ?? "fake-default" });
   }
 
@@ -46,6 +47,12 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
     approve(id, decision) {
       pending.get(id)?.(decision);
       pending.delete(id);
+    },
+    compact() {
+      queue = queue.then(() => {
+        emit({ type: "context", used: 100, window: 200_000, compactAt: 180_000 });
+        emit({ type: "turn_complete", costUsd: 0.01 });
+      });
     },
     async configure(c) {
       fakeCalls.push({ call: "configure", ...c });

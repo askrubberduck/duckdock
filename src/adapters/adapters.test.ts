@@ -27,6 +27,24 @@ test("claude SDK messages -> events", async () => {
   ]);
 });
 
+test("claude context: the main thread's last response usage against the model's window, compaction resets it", () => {
+  const cost = { total: 0 };
+  const usage = (input: number) => ({ input_tokens: input, cache_read_input_tokens: 600_000, cache_creation_input_tokens: 2_000, output_tokens: 1_000 });
+  const msgs = [
+    { type: "assistant", parent_tool_use_id: null, message: { model: "claude-opus-5-5", content: [], usage: usage(10) } },
+    { type: "assistant", parent_tool_use_id: "toolu_9", message: { model: "claude-haiku", content: [], usage: usage(5_000_000) } }, // a subagent's: ignored
+    { type: "assistant", parent_tool_use_id: null, message: { model: "claude-opus-5-5", content: [], usage: usage(90_000) } },
+    { type: "result", subtype: "success", total_cost_usd: 1, modelUsage: { "claude-haiku": { contextWindow: 200_000 }, "claude-opus-5-5": { contextWindow: 1_000_000 } } },
+    { type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "manual", pre_tokens: 693_000, post_tokens: 31_000 } },
+    { type: "result", subtype: "success", total_cost_usd: 1.5, modelUsage: { "claude-opus-5-5": { contextWindow: 1_000_000 } } },
+  ];
+  expect(msgs.flatMap((m) => mapClaudeMessage(m as any, cost)).filter((e) => e.type === "context")).toEqual([
+    { type: "context", used: 693_000, window: 1_000_000 },
+    { type: "context", used: 31_000, window: 1_000_000 },
+  ]);
+  expect(mapClaudeMessage({ type: "result", subtype: "success", total_cost_usd: 2, modelUsage: {} } as any, cost).map((e) => e.type)).toEqual(["turn_complete"]); // no window: nothing
+});
+
 test("claude tool_result output is capped", () => {
   const [e] = mapClaudeMessage({
     type: "user",
@@ -49,6 +67,21 @@ test("codex notifications -> events", async () => {
     { type: "error", message: "codex: rate limited" },
     { type: "turn_complete" },
   ]);
+});
+
+test("codex context: the last response's tokens against model_context_window", () => {
+  const b = (totalTokens: number) => ({ totalTokens, inputTokens: 0, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 0, reasoningOutputTokens: 0 });
+  const n = (w: number | null) => ({ threadId: "th-1", turnId: "tu-1", tokenUsage: { total: b(900_000), last: b(41_500), modelContextWindow: w } });
+  expect(mapCodexNotification("thread/tokenUsage/updated", n(258_400))).toEqual([{ type: "context", used: 41_500, window: 258_400 }]);
+  expect(mapCodexNotification("thread/tokenUsage/updated", n(null))).toEqual([]);
+});
+
+test("opencode context: step-finish tokens, window by the reply's provider/model", () => {
+  const st = newState("s1", { "p/m": 100_000 });
+  const step = (tokens: object) => ({ type: "message.part.updated", properties: { sessionID: "s1", part: { id: `p${Math.random()}`, type: "step-finish", messageID: "a1", tokens, cost: 0 } } });
+  expect(mapOpencodeEvent(step({ total: 5, input: 1, output: 1, reasoning: 1, cache: { read: 1, write: 1 } }), st)).toEqual([]); // model not known yet
+  mapOpencodeEvent({ type: "message.updated", properties: { sessionID: "s1", info: { id: "a1", role: "assistant", providerID: "p", modelID: "m" } } }, st);
+  expect(mapOpencodeEvent(step({ input: 100, output: 20, reasoning: 3, cache: { read: 4000, write: 50 } }), st)).toEqual([{ type: "context", used: 4173, window: 100_000 }]);
 });
 
 test("codex takes the start checkpoint before the turn, so it precedes every tool", async () => {
@@ -168,13 +201,15 @@ async function fakeOpencode(permission: "bypass" | "ask", text = "hi") {
 }
 
 test("opencode takes the start checkpoint before the turn, so it precedes every tool", async () => {
-  const { order } = await fakeOpencode("bypass");
-  expect(order).toEqual(["checkpoint", "tool_call", "tool_result", "assistant_text", "turn_complete"]);
+  const { order, log } = await fakeOpencode("bypass");
+  expect(order).toEqual(["checkpoint", "tool_call", "tool_result", "context", "assistant_text", "context", "turn_complete"]);
+  // step-finish tokens against opencode/big-pickle's 200k context limit from /config/providers
+  expect(log.filter((e) => e.type === "context")).toEqual([{ type: "context", used: 16309, window: 200000 }, { type: "context", used: 16430, window: 200000 }]);
 });
 
 test("opencode ask: approval joins the tool row and replies once", async () => {
   const { log } = await fakeOpencode("ask");
-  expect(log.map((e) => e.type)).toEqual(["approval_request", "tool_call", "tool_result", "assistant_text", "turn_complete"]);
+  expect(log.map((e) => e.type)).toEqual(["approval_request", "tool_call", "tool_result", "context", "assistant_text", "context", "turn_complete"]);
   expect(log[0]).toEqual({
     type: "approval_request",
     id: "call_00_0jah5v0pxrs611cqwisskx5i",

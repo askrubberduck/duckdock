@@ -205,6 +205,37 @@ test("approval flow; restart while waiting marks idle", async () => {
   c2.close();
 });
 
+test("context: kept on the session across restarts; compact refused before context, while working, released", async () => {
+  const dir = await repo();
+  const home = await temp();
+  let server = await start(home);
+  const c = await client(server.path);
+  const s = await chat(c, dir, "folder", { permission: "ask" });
+  await expect(c.call("session.compact", { session: s.id })).rejects.toThrow(/no context/);
+  await c.call("session.send", { session: s.id, text: "one" });
+  await waitStatus(c, s.id, "needs-approval");
+  await expect(c.call("session.compact", { session: s.id })).rejects.toThrow(/needs-approval; compact it when idle/);
+  const req = (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).find((e) => e.type === "approval_request")!;
+  await c.call("session.approve", { session: s.id, id: (req as any).id, decision: "allow" });
+  const idle = await waitStatus(c, s.id, "idle");
+  expect(idle.context).toEqual({ used: 1000, window: 200_000, compactAt: 180_000, at: expect.any(Number) });
+
+  await c.call("session.compact", { session: s.id });
+  await waitStatus(c, s.id, "idle");
+  const evs = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
+  expect(evs.slice(-3).map((e) => [e.type, (e as any).text])).toEqual([["user", "/compact"], ["turn_start", undefined], ["turn_end", undefined]]);
+  expect((await c.call<Session[]>("session.list"))[0]!.context?.used).toBe(100);
+
+  c.close();
+  await server.stop();
+  server = await start(home);
+  const c2 = await client(server.path);
+  expect((await c2.call<Session[]>("session.list"))[0]!.context?.used).toBe(100);
+  await c2.call("session.release", { session: s.id });
+  await expect(c2.call("session.compact", { session: s.id })).rejects.toThrow(/released/);
+  c2.close();
+});
+
 test("release, reclaim, remove", async () => {
   const src = await repo();
   const server = await start(await temp());

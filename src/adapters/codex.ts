@@ -5,6 +5,7 @@ import type { RateLimitSnapshot } from "./codex-protocol/v2/RateLimitSnapshot.ts
 import type { Model } from "./codex-protocol/v2/Model.ts";
 import type { ModelListResponse } from "./codex-protocol/v2/ModelListResponse.ts";
 import type { ThreadItem } from "./codex-protocol/v2/ThreadItem.ts";
+import type { ThreadTokenUsage } from "./codex-protocol/v2/ThreadTokenUsage.ts";
 import type { TurnStartResponse } from "./codex-protocol/v2/TurnStartResponse.ts";
 import type { ThreadStartResponse } from "./codex-protocol/v2/ThreadStartResponse.ts";
 
@@ -15,6 +16,12 @@ export function mapCodexNotification(method: string, params: any): AdapterEvent[
   if (method === "account/rateLimits/updated") {
     const { windows, credits } = rateLimitsOf(params.rateLimits);
     return windows.length || credits ? [{ type: "usage", windows, ...(credits && { credits }) }] : [];
+  }
+  // last: the latest model response's usage, i.e. what it left in context. codex reports no auto-compact
+  // point here (config model_auto_compact_token_limit, unset by default).
+  if (method === "thread/tokenUsage/updated") {
+    const u: ThreadTokenUsage = params.tokenUsage;
+    return u.modelContextWindow ? [{ type: "context", used: u.last.totalTokens, window: u.modelContextWindow }] : [];
   }
   if (method === "turn/completed") {
     const t = params.turn;
@@ -217,6 +224,7 @@ export const codex: AdapterFactory = async (opts) => {
   let next: { model?: string; effort?: string; serviceTier?: string | null } | null = null; // configure: overrides for the next turn/start
   let sent: string | undefined; // the model override of the running turn; it sticks once the turn ran
   function onNotification(method: string, params: any) {
+    if (method === "turn/started" && !turn) turn = Promise.resolve(params.turn.id); // a compaction's turn: later sends steer it
     if (method === "turn/completed") {
       turn = null;
       model = sent ?? model;
@@ -298,6 +306,13 @@ export const codex: AdapterFactory = async (opts) => {
     approve(id: string, decision: ApprovalDecision) {
       pending.get(id)?.(decision);
       pending.delete(id);
+    },
+    // Runs as a turn (turn/started … turn/completed).
+    compact() {
+      call("thread/compact/start", { threadId }).catch((e) => {
+        fail(e);
+        opts.emit({ type: "turn_complete" });
+      });
     },
     async configure(c: { model?: string; effort?: string; fast?: boolean }) {
       next = nextTurn(await allModels(call), c);

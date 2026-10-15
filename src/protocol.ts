@@ -52,6 +52,15 @@ export interface Session {
   effort?: string;
   fast?: boolean; // fast mode, where the model has one (ModelInfo.fast)
   handoffFrom?: string; // created by session.handoff from this session
+  context?: ContextUsage; // as the agent last reported it; absent until it did
+}
+
+// What fills the agent's context window, in tokens. compactAt: where the agent compacts on its own, when it says.
+export interface ContextUsage {
+  used: number;
+  window: number;
+  compactAt?: number;
+  at: number; // ms, when it was reported
 }
 
 // One model an agent offers on this host. id is what model settings take (opencode: provider/model).
@@ -272,6 +281,10 @@ export interface Methods {
   "session.send": [{ session: string; text: string }, {}];
   "session.interrupt": [{ session: string }, {}];
   "session.approve": [{ session: string; id: string; decision: ApprovalDecision }, {}];
+  // Has the agent summarize the conversation so far to free context (a model call), run as a turn whose user
+  // text is "/compact". Refused while working, awaiting approval or released, before the agent reported any
+  // context, and for an agent that cannot compact.
+  "session.compact": [{ session: string }, {}];
   // Returns events with seq > since, then the caller is subscribed to live ones.
   "session.events": [{ session: string; since: number }, SessionEvent[]];
   // Hand the agent session to a native TUI and back.
@@ -351,6 +364,8 @@ export type AdapterEvent =
   | { type: "turn_complete"; costUsd?: number; model?: string }
   // Plan limit windows (merged by label) and credits as the agent reported them mid-chat.
   | { type: "usage"; windows: UsageWindow[]; credits?: AgentUsage["credits"] }
+  // The context window's fill after the agent's last model response; hostd keeps the latest as Session.context.
+  | ({ type: "context" } & Omit<ContextUsage, "at">)
   // The agent process is gone; hostd drops the adapter and resumes a fresh one on next send.
   // `error` events, by contrast, are logged and the session keeps going.
   | { type: "exit"; message: string };
@@ -378,6 +393,8 @@ export interface Adapter {
   approve(id: string, decision: ApprovalDecision): void;
   // The resolved model/effort/fast for the next turns (undefined: the agent's own default; fast: off).
   configure?(c: { model?: string; effort?: string; fast?: boolean }): Promise<void>;
+  // Starts a compaction, reported like a turn: it ends with turn_complete.
+  compact?(): void;
   stop(): Promise<void>;
 }
 export type AdapterFactory = (opts: AdapterStart) => Promise<Adapter>;

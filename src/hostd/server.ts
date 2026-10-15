@@ -291,6 +291,7 @@ export async function startServer(
     "session.send": sessions.send,
     "session.interrupt": sessions.interrupt,
     "session.approve": sessions.approve,
+    "session.compact": sessions.compact,
     "session.events": (p, s) => {
       const backlog = sessions.events(p);
       s.data.subs.add(p.session); // same tick as the read: no gap, no duplicate

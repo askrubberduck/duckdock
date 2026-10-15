@@ -15,11 +15,17 @@ function stringify(content: unknown): string {
 
 // `cost` is per query(): result.total_cost_usd is that query's running total, so turn cost is the delta.
 // ponytail: on resume the first result also counts the transcript's earlier turns; the SDK exposes no baseline.
-// cost.model: the main thread's last answering model (subagents may run another).
-export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: string }): AdapterEvent[] {
+// cost.model: the main thread's last answering model (subagents may run another). cost.used: what that
+// model's last response put in context (its input, cached or not, plus its output), reported with the window
+// at the turn's end; a compaction replaces it with the compacted size.
+export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: string; used?: number }): AdapterEvent[] {
   const out: AdapterEvent[] = [];
+  if (m.type === "system" && m.subtype === "compact_boundary") cost.used = m.compact_metadata.post_tokens;
   if (m.type === "assistant") {
     if (!m.parent_tool_use_id && m.message.model) cost.model = m.message.model;
+    const u = m.message.usage;
+    if (!m.parent_tool_use_id && u?.input_tokens !== undefined)
+      cost.used = u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + u.output_tokens;
     for (const b of m.message.content) {
       if (b.type === "text") out.push({ type: "assistant_text", text: b.text });
       else if (b.type === "tool_use") out.push({ type: "tool_call", id: b.id, name: b.name, input: b.input });
@@ -36,6 +42,9 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: s
     if (m.subtype !== "success") out.push({ type: "error", message: `claude: ${m.subtype} ${m.errors.join("; ")}`.trim() });
     const d = m.total_cost_usd - cost.total;
     cost.total = m.total_cost_usd;
+    const ws = Object.entries(m.modelUsage ?? {});
+    const window = (ws.find(([k]) => k === cost.model) ?? ws[0])?.[1].contextWindow;
+    if (cost.used !== undefined && window) out.push({ type: "context", used: cost.used, window });
     out.push({ type: "turn_complete", costUsd: d >= 0 ? d : cost.total, ...(cost.model && { model: cost.model }) }); // a drop means the total was reset (/clear)
   }
   return out;
@@ -173,7 +182,12 @@ export const claude: AdapterFactory = async (opts) => {
     try {
       for await (const m of q) {
         if (m.type === "system" && m.subtype === "init") agentSessionId = m.session_id;
-        for (const e of mapClaudeMessage(m, cost)) opts.emit(e);
+        for (const e of mapClaudeMessage(m, cost)) {
+          // The CLI's own auto-compact threshold: answered from local state ("summary"), no model call.
+          if (e.type === "context")
+            void q.getContextUsage({ detail: "summary" }).then((c) => opts.emit({ ...e, ...(c.isAutoCompactEnabled && c.autoCompactThreshold && { compactAt: c.autoCompactThreshold }) }), () => opts.emit(e));
+          else opts.emit(e);
+        }
       }
       if (!closed) opts.emit({ type: "exit", message: "claude exited" });
     } catch (err) {
@@ -195,6 +209,11 @@ export const claude: AdapterFactory = async (opts) => {
     approve(id, decision) {
       pending.get(id)?.(decision);
       pending.delete(id);
+    },
+    // A slash command the SDK takes as input; it ends with a compact_boundary and a result.
+    compact() {
+      queue.push("/compact");
+      push();
     },
     // null clears the flag layer's effort: back to the model's default.
     async configure(c) {

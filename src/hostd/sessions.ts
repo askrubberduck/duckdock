@@ -168,6 +168,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return;
     }
     if (e.type === "usage") return usage(must(id).agent, e);
+    if (e.type === "context") {
+      const { type: _, ...c } = e;
+      db.setContext(id, { ...c, at: Date.now() });
+      return broadcast("session", must(id));
+    }
     if (e.type === "exit") {
       append(id, { type: "error", message: e.message });
       setStatus(id, "error");
@@ -193,6 +198,14 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if (!db.has(id)) return;
     append(id, { type: "turn_end", turn: l.turn, costUsd, diffstat, model });
     setStatus(id, "idle");
+  }
+
+  function startTurn(id: string) {
+    const l = live(id);
+    l.turn = db.turns(id) + 1;
+    l.startTaken = false;
+    append(id, { type: "turn_start", turn: l.turn });
+    setStatus(id, "working");
   }
 
   function adapterFor(s: Session): Promise<Adapter> {
@@ -440,14 +453,23 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const s = liveSession(p.session);
       if (s.status === "released") throw new Error(`session ${s.id} is released; reclaim it first`);
       append(s.id, { type: "user", text: p.text });
-      if (s.status !== "working" && s.status !== "needs-approval") {
-        const l = live(s.id);
-        l.turn = db.turns(s.id) + 1;
-        l.startTaken = false;
-        append(s.id, { type: "turn_start", turn: l.turn });
-        setStatus(s.id, "working");
-      }
+      if (s.status !== "working" && s.status !== "needs-approval") startTurn(s.id);
       (await adapterFor(s)).send(p.text);
+      return {};
+    },
+
+    async compact(p: Params<"session.compact">) {
+      await live(p.session).ending;
+      let s = liveSession(p.session);
+      if (s.status !== "idle" && s.status !== "error") throw new Error(`session ${s.id} is ${s.status}; compact it when idle`);
+      if (!s.context) throw new Error(`session ${s.id} has no context to compact yet`);
+      const a = await adapterFor(s);
+      if (!a.compact) throw new Error(`${s.agent} cannot compact a session`);
+      s = liveSession(p.session); // re-read after the start: a send may have begun a turn meanwhile
+      if (s.status !== "idle" && s.status !== "error") throw new Error(`session ${s.id} is ${s.status}; compact it when idle`);
+      append(s.id, { type: "user", text: "/compact" });
+      startTurn(s.id);
+      a.compact();
       return {};
     },
 

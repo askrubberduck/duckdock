@@ -143,10 +143,13 @@ export function createMockClient(): Client {
   const wl = workspace("l001", legacy, null);
   const hosts: HostState[] = [
     { name: "local", connected: true, projects: [demo, notes, legacy], workspaces: [wa, wb, wn, wl], sessions: [
-      session("a3f9", "claude", "working", "add request logging", wa),
-      session("b004", "codex", "idle", "explain build", wb),
+      { ...session("a3f9", "claude", "working", "add request logging", wa), createdAt: Date.now() - 37 * 60_000,
+        context: { used: 693_000, window: 1_000_000, compactAt: 963_000, at: Date.now() } },
+      { ...session("b004", "codex", "idle", "explain build", wb), context: { used: 172_000, window: 200_000, at: Date.now() } }, // warn
     ] },
-    { name: "server-1", connected: true, projects: [app], workspaces: [wc], sessions: [session("7c21", "claude", "working", "clean build dir", wc)] },
+    { name: "server-1", connected: true, projects: [app], workspaces: [wc], sessions: [
+      { ...session("7c21", "claude", "working", "clean build dir", wc), context: { used: 192_000, window: 200_000, compactAt: 167_000, at: Date.now() } }, // err
+    ] },
   ];
   const H = (host: string) => hosts.find((h) => h.name === host)!;
   const ws = (host: string, id: string) => {
@@ -181,6 +184,7 @@ export function createMockClient(): Client {
     arr.push(ev);
     log.set(id, arr);
     if (e.type === "status") s.status = e.status;
+    if (e.type === "turn_end" && s.context) s.context = { ...s.context, used: Math.min(s.context.window, s.context.used + 8_000), at: Date.now() };
     emit({ type: "event", host, event: ev });
     if (e.type === "turn_end" && host === "local" && s.agent !== "opencode") { // a running chat's rate-limit update
       const u = usage.get(`${host}/${s.agent}`) ?? usageOf(host, s.agent);
@@ -454,6 +458,22 @@ export function createMockClient(): Client {
       const { s } = find(host, p.session);
       if (s.status === "released") throw new Error("session is released");
       play(host, p.session, turn(host, p.session, p.text));
+      return {};
+    },
+    "session.compact": (host, p) => {
+      const { s } = find(host, p.session);
+      if (s.status !== "idle" && s.status !== "error") throw new Error(`session ${s.id} is ${s.status}; compact it when idle`);
+      if (!s.context) throw new Error(`session ${s.id} has no context to compact yet`);
+      const n = (turns.get(s.id) ?? 0) + 1;
+      turns.set(s.id, n);
+      play(host, s.id, [
+        [0, { type: "user", text: "/compact" }],
+        [0, { type: "status", status: "working" }],
+        [0, { type: "turn_start", turn: n }],
+        [1200, { type: "turn_end", turn: n, costUsd: 0.05, model: modelNow(host, s.id) }],
+        [0, { type: "status", status: "idle" }],
+      ]);
+      setTimeout(() => ((s.context = { ...s.context!, used: Math.round(s.context!.window * 0.04), at: Date.now() }), emit({ type: "hosts" })), 1250);
       return {};
     },
     "session.interrupt": (host, p) => {
