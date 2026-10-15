@@ -323,7 +323,7 @@ export const en = {
   "tui.filterKeys": "type to filter  ↑↓ move  enter keep  esc clear",
   "tui.composerKeys": "enter send  ^j newline  esc leave  ^c interrupt",
   "tui.filterTitle": "filter · {panel}",
-  "tui.composeHint": "message · i to type",
+  "tui.composeHint": "i to type",
   "tui.k.allow": "allow",
   "tui.k.deny": "deny",
   "tui.k.always": "always allow",

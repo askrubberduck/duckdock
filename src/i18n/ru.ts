@@ -323,7 +323,7 @@ export const ru: Record<keyof typeof en, string> = {
   "tui.filterKeys": "ввод — фильтр  ↑↓ выбор  enter оставить  esc сбросить",
   "tui.composerKeys": "enter отправить  ^j новая строка  esc выйти  ^c прервать",
   "tui.filterTitle": "фильтр · {panel}",
-  "tui.composeHint": "сообщение · i — писать",
+  "tui.composeHint": "i — писать",
   "tui.k.allow": "разрешить",
   "tui.k.deny": "запретить",
   "tui.k.always": "разрешать всегда",

@@ -754,7 +754,7 @@ function App({ client }: { client: Client }) {
     const from = cur?.session.handoffFrom; // this chat continues that one (session.handoff)
     const src = from ? chatNear(cur!.session.id, from) : undefined;
     const effort = [cur?.session.effort, cur?.session.fast && t("models.fast")].filter(Boolean).join(" · ");
-    title = cur ? `${cur.session.id} ${cur.session.title} · ${cur.host.name} · ${cur.session.agent} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
+    title = cur ? `${cur.session.id} ${cur.session.title} · ${cur.host.name} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
     body = (
       <scrollbox ref={mainRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1}>
         {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
