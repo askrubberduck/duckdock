@@ -308,7 +308,7 @@ test("restore finishes a restore that died half way: worktree added, or saved wo
     const r = await call<Workspace>("workspace.restore", { id: w.id });
     expect(r.archivedAt).toBeUndefined();
     expect((await git(w.dir, ["status", "--porcelain"])).trim()).toBe("M keep.txt");
-    expect(await git(src, ["for-each-ref", saved])).toBe("");
+    expect((await git(src, ["for-each-ref", "--format=%(refname)", saved])).trim()).toBe(applied ? saved : ""); // kept dirty: the ref stays
   }
 });
 

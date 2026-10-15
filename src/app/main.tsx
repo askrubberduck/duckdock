@@ -484,9 +484,10 @@ function App({ client }: { client: Client }) {
       notify(t("pr.switched", { name: w.name, branch: r.branch ?? branch }));
       setTick((n) => n + 1);
     });
-    if ((await call(h.name, "workspace.status", { id: w.id })).dirty) {
-      setOverlay({ k: "confirm", text: t("pr.dirty", { name: w.name, n: pr.number, branch }), label: t("pr.switchForce"), act: () => go(true) });
-    } else await go(false);
+    const ask = () => setOverlay({ k: "confirm", text: t("pr.dirty", { name: w.name, n: pr.number, branch }), label: t("pr.switchForce"), act: () => go(true) });
+    if ((await call(h.name, "workspace.status", { id: w.id })).dirty) return ask();
+    // the tree changed since: hostd's refusal asks the same question
+    await go(false).catch((e: Error) => (/^uncommitted changes/.test(e?.message) ? ask() : Promise.reject(e)));
   }
   async function createWs(host: string, p: Project, v: WsParams) {
     const w = await call(host, "workspace.create", { project: p.id, ...v });
@@ -863,7 +864,7 @@ function App({ client }: { client: Client }) {
       // Open PRs: one in this workspace's stack switches here, one some workspace has opens it, else a new one.
       ...state.hosts.flatMap((h) => (h.connected ? h.projects : []).flatMap((p) => prsOf(h.name, p.id).filter((x) => x.state === "open").map((x) => {
         const w = h.workspaces.find((w) => w.projectId === p.id && !w.archivedAt && prOf([x], w.branch));
-        const sw = !w && wsRow?.host === h && curStack?.includes(x);
+        const sw = !w && wsRow?.host.name === h.name && curStack?.includes(x);
         return {
           id: `pr${h.name}/${p.id}#${x.number}`, group: t("pal.prs"), label: `#${x.number} ${x.title}`,
           hint: `${p.name} · ${x.head} · ${w ? t("pal.prOpen", { name: w.name }) : sw ? t("pal.prSwitch") : t("pal.prCreate")}`,
@@ -938,7 +939,7 @@ function App({ client }: { client: Client }) {
                           {...menuOn(() => wsMenu(h, w))} title={`${w.branch ?? t("common.folder")} · ${w.dir} · ${tn("count.chats", ss.length)} · ${t(`status.${st}`)}`}>
                           <StatusDot s={ss.length ? st : undefined} />
                           <span className="name">{w.name} <span className="dim small">{w.branch ?? t("common.folder")}</span></span>
-                          {pr && <span onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("pr"))}><PrBadge pr={pr} /></span>}
+                          {pr && <button type="button" className="pr-btn" onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("pr"))}><PrBadge pr={pr} /></button>}
                           {w.setup?.state === "failed" && (
                             <span className="setup-bad" title={t("side.setupFailedTip", { state: setupText(w.setup) })}
                               onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("scripts"))}>{t("side.setupFailed")}</span>

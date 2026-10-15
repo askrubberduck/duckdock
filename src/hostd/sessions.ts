@@ -453,6 +453,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (!kept) await worktreeAdd(w.repoPath, w.dir, w.branch); // the same dir: agents resume by cwd
       const saved = `refs/duckdock-checkpoints/archive-${w.id}`;
       // A kept tree with changes had the saved work put back already (a fresh worktree is clean); unstaged again.
+      // Its ref stays, in case those changes were not the saved ones; workspace.remove deletes it.
       if (kept && (await dirty(w.dir))) await git(w.dir, ["reset", "-q"]);
       else if (await hasRef(w.repoPath, saved)) {
         // ponytail: the saved tree goes back as is, so commits the branch got meanwhile show as unstaged reverts.
@@ -463,8 +464,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
           await dropWorktree(w.repoPath, w.dir, null, false);
           throw e;
         }
+        await git(w.repoPath, ["update-ref", "-d", saved]);
       }
-      if (await hasRef(w.repoPath, saved)) await git(w.repoPath, ["update-ref", "-d", saved]);
       scripts.forget(w.id);
       let files: string[] | undefined;
       try {

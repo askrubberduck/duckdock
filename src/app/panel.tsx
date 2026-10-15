@@ -204,9 +204,9 @@ function PrView({ client, host, ws, tick, list, others, switchTo, jump, archive 
 }) {
   const [st] = useLoad<WorkspaceStatus>(() => client.call(host, "workspace.status", { id: ws.id }), [host, ws.id, ws.branch, tick]);
   const branch = st?.branch ?? ws.branch;
+  if (!branch) return <div className="dim pad">{t("pr.noBranch")}</div>;
   if (!list) return <div className="dim pad">{t("common.loading")}</div>;
   if (list.error) return <div className="pad"><div className="banner err">{list.error}</div></div>;
-  if (!branch) return <div className="dim pad">{t("pr.noBranch")}</div>;
   const pr = prOf(list.prs, branch);
   if (!pr) return <div className="dim pad">{t("pr.none", { branch })}</div>;
   const stack = stackOf(list.prs, pr);
@@ -236,10 +236,10 @@ function PrView({ client, host, ws, tick, list, others, switchTo, jump, archive 
             const other = here ? undefined : holder(p);
             const off = !here && !other && p.state !== "open";
             return (
-              <div key={p.number} role="button" tabIndex={off || here ? -1 : 0} aria-disabled={off} className={`row stack-row${here ? " sel" : ""}${off ? " off" : ""}`}
+              <div key={p.number} role="button" tabIndex={off || here ? -1 : 0} aria-disabled={off} aria-current={here || undefined} className={`row stack-row${here ? " sel" : ""}${off ? " off" : ""}`}
                 title={off ? t("pr.mergedRow", { n: p.number }) : p.head}
                 onClick={() => (here || off ? undefined : other ? jump(other) : switchTo(p))}
-                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.click()}>
+                onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), e.currentTarget.click())}>
                 <PrBadge pr={p} />
                 <span className="name">{p.title}</span>
                 <span className="dim small">{here ? t("pr.here") : other ? t("pr.inWs", { name: other.name }) : p.head}</span>
