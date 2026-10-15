@@ -1207,3 +1207,31 @@ test("workspace.import: a diverged branch is refused without a trace; rename and
   a.close();
   b.close();
 });
+
+test("workspace.archive with expectTree/expectHead refuses a changed tree; movedTo until restore", async () => {
+  const { src } = await moveRig();
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const s = await chat(c, src, "worktree");
+  const w = s.workspace;
+  await dirtyTree(w.dir);
+  const { meta } = await c.call("workspace.export", { id: w.id });
+  const expect_ = { expectTree: meta.tree, expectHead: meta.headSha, movedTo: { host: "b", workspace: "beef0001" } };
+  writeFileSync(join(w.dir, "new.txt"), "edited during the transfer\n");
+  await expect(c.call("workspace.archive", { id: w.id, ...expect_ })).rejects.toThrow(/changed since it was exported/);
+  writeFileSync(join(w.dir, "new.txt"), "untracked\n");
+  await git(w.dir, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "empty"]);
+  await expect(c.call("workspace.archive", { id: w.id, ...expect_ })).rejects.toThrow(/changed since/); // same tree, new HEAD
+  await git(w.dir, ["reset", "-q", "--soft", "HEAD^"]);
+  const ws = (await c.call<Workspace[]>("workspace.list"))[0]!;
+  expect(ws.archivedAt).toBeUndefined();
+  expect(existsSync(w.dir)).toBe(true);
+  expect((await c.call<Session[]>("session.list"))[0]!.workspace.archivedAt).toBeUndefined();
+
+  const archived = await c.call<Workspace>("workspace.archive", { id: w.id, ...expect_ });
+  expect(archived.movedTo).toEqual(expect_.movedTo);
+  expect(c.notes.some((n) => n.method === "workspace" && n.params.movedTo?.workspace === "beef0001")).toBe(true);
+  expect((await c.call<Session[]>("session.list"))[0]!.workspace.movedTo).toEqual(expect_.movedTo);
+  expect((await c.call<Workspace>("workspace.restore", { id: w.id })).movedTo).toBeUndefined();
+  c.close();
+});

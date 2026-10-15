@@ -50,7 +50,7 @@ export const gitBusy = async (dir: string) => {
 // Tree of the current state (tracked + untracked, honoring .gitignore) built in a temp index, so
 // HEAD, the real index and files stay untouched. null outside git or while a merge/rebase runs.
 // tmpRoot is hostd's <home>/tmp, wiped at start: a killed hostd can't run the finally.
-async function snapshot(dir: string, tmpRoot: string): Promise<{ tree: string; head: string | null } | null> {
+export async function snapshot(dir: string, tmpRoot: string): Promise<{ tree: string; head: string | null } | null> {
   const gitDir = await tryGit(dir, ["rev-parse", "--absolute-git-dir"]);
   if (!gitDir || midOp(gitDir)) return null;
   const tmp = await mkdtemp(join(tmpRoot, "index-"));

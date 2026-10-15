@@ -443,6 +443,7 @@ export function createMockClient(): Client {
       RUN.forEach((r) => stopScript(host, w.id, r.name));
       w.archivedAt = Date.now();
       delete w.port;
+      if (p.movedTo) w.movedTo = p.movedTo;
       emit({ type: "hosts" });
       return w;
     },
@@ -450,6 +451,7 @@ export function createMockClient(): Client {
       const w = ws(host, p.id);
       if (!w.archivedAt) throw new Error(`workspace ${w.name} is not archived`);
       delete w.archivedAt;
+      delete w.movedTo;
       w.port = nextPort += 10;
       emit({ type: "hosts" });
       return w;

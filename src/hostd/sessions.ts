@@ -23,7 +23,7 @@ import { createBlobs } from "./blob.ts";
 import { type Db, newId as newRowId, type ProjectRow } from "./db.ts";
 import { type Broadcast, checkSessionOpts, copyIgnored, inside, redact, type Settings } from "./settings.ts";
 import type { Scripts } from "./scripts.ts";
-import { checkBranch, checkpoint, cleanOrigin, diffRefs, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
+import { checkBranch, checkpoint, cleanOrigin, diffRefs, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, snapshot, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
 import { resolveTarget } from "./gh.ts";
 import { runFile } from "./proc.ts";
 import { handoffText, handoffTitle, MAX_HANDOFF_PROMPT } from "./handoff.ts";
@@ -425,6 +425,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
   // branch (autoArchive): only while the tree still has it checked out, as seen inside the lock.
   function archiveWorkspace(p: Params<"workspace.archive">, branch?: string) {
+    const to = p.movedTo;
+    if (to !== undefined && (typeof to?.host !== "string" || typeof to.workspace !== "string")) throw new Error("movedTo must be {host, workspace}");
     return serial(p.id, async () => {
       const w = opWs(p.id);
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived already`);
@@ -433,6 +435,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (why && !p.force) throw new Error(`${why}; pass force to archive anyway`);
       const there = existsSync(w.dir);
       if (there && (await gitBusy(w.dir))) throw new Error(`a merge or rebase is under way in ${w.dir}; finish or abort it first`);
+      if (p.expectTree !== undefined || p.expectHead !== undefined) {
+        const now = there ? await snapshot(w.dir, join(home, "tmp")) : null;
+        if (now?.tree !== p.expectTree || now?.head !== p.expectHead) throw new Error(`workspace ${w.name} changed since it was exported; not archived`);
+      }
       await stopChats(w.id, "workspace archived");
       // Before teardown: the work as the user left it.
       if (there && (await dirty(w.dir))) await checkpoint(w.dir, `archive-${w.id}`, join(home, "tmp"));
@@ -440,6 +446,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       await dropWorktree(w.repoPath, w.dir, w.branch, false);
       db.setArchived(w.id, Date.now());
       db.setPort(w.id, null);
+      if (to) db.setMovedTo(w.id, { host: to.host, workspace: to.workspace });
       return wsChanged(w.id);
     });
   }
@@ -479,6 +486,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (files?.length) await copyIgnored(w.repoPath, w.dir, files).catch(() => null);
       db.setPort(w.id, scripts.allocPort()); // same tick, see allocPort
       db.setArchived(w.id, null);
+      db.setMovedTo(w.id, null);
       scripts.setup(wsChanged(w.id));
       return db.workspace(w.id)!;
     });

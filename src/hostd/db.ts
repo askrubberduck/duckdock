@@ -44,7 +44,7 @@ export function openDb(home: string) {
   migrate(db);
 
   const sessionSql = `SELECT s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_sha AS ws_base_sha, w.project_id, w.name AS workspace_name, w.archived_at,
-    w.moved_from AS ws_moved_from,
+    w.moved_from AS ws_moved_from, w.moved_to,
     (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id) AS last_seq
     FROM sessions s JOIN workspaces w ON w.id = s.workspace_id`;
   const toSession = (r: Row): Session => {
@@ -140,6 +140,7 @@ export function openDb(home: string) {
     setBranch: (id: string, branch: string, baseSha: string | null) =>
       db.query("UPDATE workspaces SET branch = ?, base_sha = ?, owns_branch = 0 WHERE id = ?").run(branch, baseSha, id),
     setArchived: (id: string, at: number | null) => db.query("UPDATE workspaces SET archived_at = ? WHERE id = ?").run(at, id),
+    setMovedTo: (id: string, to: Workspace["movedTo"] | null) => db.query("UPDATE workspaces SET moved_to = ? WHERE id = ?").run(to ? JSON.stringify(to) : null, id),
     removeWorkspace: (id: string) => db.query("DELETE FROM workspaces WHERE id = ?").run(id),
     scriptProcs: () => db.query("SELECT * FROM script_procs").all() as { pgid: number; started: string }[],
     addScriptProc: (pgid: number, started: string) => db.query("INSERT OR REPLACE INTO script_procs VALUES (?, ?)").run(pgid, started),
@@ -172,6 +173,7 @@ const toWorkspace = (r: Row): Workspace => ({
   ...(r.setup && { setup: JSON.parse(r.setup) }),
   ...(r.archived_at != null && { archivedAt: r.archived_at }),
   ...(r.moved_from && { movedFrom: JSON.parse(r.moved_from) }),
+  ...(r.moved_to && { movedTo: JSON.parse(r.moved_to) }),
 });
 
 // Pre-project databases: workspaces had no project (one workspace per session). Give each distinct
@@ -190,6 +192,7 @@ function migrate(db: Database) {
   if (!cols.includes("setup")) db.run("ALTER TABLE workspaces ADD COLUMN setup TEXT");
   if (!cols.includes("archived_at")) db.run("ALTER TABLE workspaces ADD COLUMN archived_at INTEGER");
   if (!cols.includes("moved_from")) db.run("ALTER TABLE workspaces ADD COLUMN moved_from TEXT");
+  if (!cols.includes("moved_to")) db.run("ALTER TABLE workspaces ADD COLUMN moved_to TEXT");
   db.run("CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)");
   // A setup still running when hostd stopped was killed with it.
   db.run(`UPDATE workspaces SET setup = '{"state":"failed","code":null}' WHERE json_extract(setup, '$.state') = 'running'`);

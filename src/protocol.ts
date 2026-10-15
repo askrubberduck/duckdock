@@ -110,6 +110,7 @@ export interface Workspace {
   setup?: SetupState; // absent: no setup script ran (folder workspace, none set, or project file not trusted)
   archivedAt?: number; // workspace.archive: worktree deleted, branch and chats kept, no port; workspace.restore undoes it
   movedFrom?: { host: string; workspace: string }; // created by workspace.import; host: the client's name for it
+  movedTo?: { host: string; workspace: string }; // archived by a move to there; workspace.restore drops it
 }
 // code: exit code; null when killed, failed to start, or interrupted by a hostd restart.
 export interface SetupState {
@@ -334,7 +335,9 @@ export interface Methods {
   // refs/duckdock-checkpoints/archive-<id>, runs teardown, deletes the worktree and frees its ports. The branch
   // and chats stay: chats can be read, not sent to; scripts don't run. Refused while a chat works or awaits
   // approval or a script runs, unless force; and during a merge or rebase.
-  "workspace.archive": [{ id: string; force?: boolean }, Workspace];
+  // expectTree + expectHead (a move's last step, from its export): refused before anything changes unless the tree as
+  // it is now (tracked + untracked) and HEAD are still those. movedTo: kept on the row until restore.
+  "workspace.archive": [{ id: string; force?: boolean; expectTree?: string; expectHead?: string; movedTo?: { host: string; workspace: string } }, Workspace];
   // Checks the branch out again at the same dir (chats resume there), puts the saved work back with everything
   // unstaged (what was staged too), copies `files` and runs setup, which rebuilds ignored files (node_modules...)
   // the worktree removal deleted. Refused when the branch is gone or checked out elsewhere.
