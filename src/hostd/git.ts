@@ -2,12 +2,12 @@ import { existsSync } from "node:fs";
 import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { DiffStat } from "../protocol.ts";
+import { runFile } from "./proc.ts";
 
 export async function git(dir: string, args: string[], env: Record<string, string> = {}): Promise<string> {
-  const p = Bun.spawn(["git", ...args], { cwd: dir, env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe" });
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-  if (code !== 0) throw new Error(`git ${args[0]}: ${err.trim()}`);
-  return out;
+  const { code, stdout, stderr } = await runFile(["git", ...args], { cwd: dir, env });
+  if (code !== 0) throw new Error(`git ${args[0]}: ${stderr.trim()}`);
+  return stdout;
 }
 
 export const tryGit = (dir: string, args: string[]) => git(dir, args).then((s) => s.trim(), () => null);

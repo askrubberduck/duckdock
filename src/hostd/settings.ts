@@ -4,6 +4,7 @@ import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdi
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { AGENTS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type Trust, type TrustMode } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
+import { runFile } from "./proc.ts";
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const SECRET_NAME = /^[A-Z_][A-Z0-9_]*$/;
@@ -475,9 +476,7 @@ export async function copyIgnored(src: string, dst: string, globs: string[]) {
   let skipped = 0;
   if (!found.size) return { copied, skipped };
   // Without --no-index, tracked files never count as ignored.
-  const p = Bun.spawn(["git", "check-ignore", "-z", "--stdin"], { cwd: root, stdin: new TextEncoder().encode([...found].join("\0") + "\0"), stdout: "pipe", stderr: "ignore" });
-  const out = await new Response(p.stdout).text();
-  await p.exited; // 1 = none ignored
+  const out = (await runFile(["git", "check-ignore", "-z", "--stdin"], { cwd: root, stdin: [...found].join("\0") + "\0" })).stdout; // exit 1 = none ignored
   let bytes = 0;
   // One fd for check and copy: the path can't be swapped for a link or FIFO in between.
   const copyOne = (from: string, to: string) => {
