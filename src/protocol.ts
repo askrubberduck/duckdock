@@ -385,7 +385,14 @@ export interface Methods {
   "script.list": [{ workspace: string }, { run: ScriptState[] }];
   // The last 1 MB of output (stdout + stderr) of setup (default), teardown or a run script; kept in memory.
   "script.log": [{ workspace: string; name?: string }, { text: string; truncated: boolean }];
+  // Byte transfer through hostd-owned temp files (<home>/tmp/blob-<token>, wiped when hostd starts), for moves.
+  // read: at most 1 MiB (base64) from offset; the blob is deleted once a read reaches eof. write: appends at
+  // offset, which must equal the blob's size; no token starts a new blob. At most MAX_MOVE_BYTES per blob.
+  "blob.read": [{ token: string; offset: number }, { data: string; eof: boolean }];
+  "blob.write": [{ token?: string; offset: number; data: string }, { token: string }];
 }
+// A move's bundle (and its chats) cap: the client checks it before relaying, hostd in blob.write.
+export const MAX_MOVE_BYTES = 200 << 20;
 export type Method = keyof Methods;
 export type Params<M extends Method> = Methods[M][0];
 export type Result<M extends Method> = Methods[M][1];

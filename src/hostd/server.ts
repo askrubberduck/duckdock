@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { adapters, listers, usages } from "../adapters/index.ts";
 import { opencodeAuthOf } from "../adapters/opencode.ts";
 import { AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, VERSION } from "../protocol.ts";
+import { createBlobs } from "./blob.ts";
 import { ensureHome, openDb } from "./db.ts";
 import { listPrs } from "./gh.ts";
 import { runFile } from "./proc.ts";
@@ -173,6 +174,7 @@ export async function startServer(
   const scripts = createScripts(db, settings, broadcast);
   const event = (e: SessionEvent) => conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: "event", params: e }));
   const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts, (agent, e) => liveUsage(agent, e));
+  const blobs = createBlobs(tmp);
 
   // Runs f, aborting it when it takes longer than modelsTimeout.
   const timed = <T>(agent: AgentKind, f: (signal: AbortSignal) => Promise<T>): Promise<T> => {
@@ -349,6 +351,8 @@ export async function startServer(
     "script.stop": scripts.stop,
     "script.list": scripts.list,
     "script.log": scripts.log,
+    "blob.read": blobs.read,
+    "blob.write": blobs.write,
   };
 
   function handle(s: Sock, line: string) {

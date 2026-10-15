@@ -45,9 +45,12 @@ async function client(path: string) {
   let buf = "";
   const pending = new Map<number, (m: any) => void>();
   const notes: { method: string; params: any }[] = [];
+  let out = Buffer.alloc(0); // unsent: a big line (a blob chunk) takes several writes
+  const flush = () => (out = out.subarray(Math.max(sock.write(out), 0)));
   const sock = await Bun.connect({
     unix: path,
     socket: {
+      drain: () => void flush(),
       data(_, chunk) {
         const lines = (buf + chunk.toString()).split("\n");
         buf = lines.pop()!;
@@ -64,7 +67,8 @@ async function client(path: string) {
     events: (session: string) => notes.filter((n) => n.method === "event" && n.params.session === session).map((n) => n.params as SessionEvent),
     call<T = any>(method: string, params: unknown = {}): Promise<T> {
       const n = ++id;
-      sock.write(JSON.stringify({ id: n, method, params }) + "\n");
+      out = Buffer.concat([out, Buffer.from(JSON.stringify({ id: n, method, params }) + "\n")]);
+      flush();
       return new Promise((res, rej) => pending.set(n, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))));
     },
     close: () => sock.end(),
@@ -930,4 +934,35 @@ test("workspace.read: a parent dir swapped for an outside link after the check i
   } finally {
     mock.module("node:fs", () => ({ ...fs, openSync: open }));
   }
+});
+
+test("blob.write / blob.read: chunked round trip, offsets, tokens, restart", async () => {
+  const home = await temp();
+  let server = await start(home);
+  let c = await client(server.path);
+  const data = crypto.getRandomValues(new Uint8Array(3 << 20));
+  let token: string | undefined;
+  for (let off = 0; off < data.length; off += 1 << 20) {
+    ({ token } = await c.call("blob.write", { token, offset: off, data: Buffer.from(data.subarray(off, off + (1 << 20))).toString("base64") }));
+  }
+  await expect(c.call("blob.write", { token, offset: 5, data: "AA==" })).rejects.toThrow(/offset 5/);
+  await expect(c.call("blob.read", { token: "../state.db", offset: 0 })).rejects.toThrow(/invalid blob token/);
+  await expect(c.call("blob.write", { token: "../../x", offset: 0, data: "" })).rejects.toThrow(/invalid blob token/);
+  const parts: Buffer[] = [];
+  for (let off = 0, eof = false; !eof; ) {
+    const r = await c.call<{ data: string; eof: boolean }>("blob.read", { token, offset: off });
+    parts.push(Buffer.from(r.data, "base64"));
+    off += parts.at(-1)!.length;
+    eof = r.eof;
+  }
+  const sha = (b: Uint8Array) => new Bun.CryptoHasher("sha256").update(b).digest("hex");
+  expect(sha(Buffer.concat(parts))).toBe(sha(data));
+  await expect(c.call("blob.read", { token, offset: 0 })).rejects.toThrow(/no such blob/); // gone after eof
+  ({ token } = await c.call("blob.write", { offset: 0, data: "aGk=" }));
+  c.close();
+  await server.stop();
+  server = await start(home);
+  c = await client(server.path);
+  await expect(c.call("blob.read", { token, offset: 0 })).rejects.toThrow(/no such blob/);
+  c.close();
 });

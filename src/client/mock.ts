@@ -179,6 +179,7 @@ export function createMockClient(): Client {
     h.workspaces = h.workspaces.filter((w) => w.id !== id);
   };
   const log = new Map<string, SessionEvent[]>();
+  const blobs = new Map<string, string>(); // token -> base64
   const usage = new Map<string, AgentUsage>(); // "host/agent", once a live update came
   const turns = new Map<string, number>();
   const listeners = new Set<(u: ClientUpdate) => void>();
@@ -719,6 +720,18 @@ export function createMockClient(): Client {
       const name = p.name ?? "setup";
       const fallback = name === "setup" && w.setup?.state === "failed" ? "$ bun install\nerror: lockfile out of date\n" : "";
       return { text: scriptLogs.get(`${host}/${w.id}/${name}`) ?? fallback, truncated: false };
+    },
+    // Mock blobs are a single chunk each: read returns all of it.
+    "blob.read": (_, p) => {
+      const data = blobs.get(p.token);
+      if (data === undefined) throw new Error("no such blob");
+      blobs.delete(p.token);
+      return { data, eof: true };
+    },
+    "blob.write": (_, p) => {
+      const token = p.token ?? rid();
+      blobs.set(token, (blobs.get(token) ?? "") + p.data);
+      return { token };
     },
   };
 
