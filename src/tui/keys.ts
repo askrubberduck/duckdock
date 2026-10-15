@@ -133,16 +133,14 @@ export function fit(parts: string[], width: number, last = ""): string {
 export const cut = (s: string, n: number) => (n <= 0 ? "" : s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 export type Screen = 0 | 1 | 2; // normal, half, full (main view only)
-export interface Layout { side: number; accordion: boolean; composer: number; heights: number[] }
+export interface Layout { side: number; accordion: boolean; heights: number[] }
 
 // Side column: a third of the width (28-44); half mode 20%; full mode none. Below 100 columns the
 // side panels (or too few rows for four) become an accordion: the open one takes the height, the others
-// shrink to their title.
-// Below 24 rows the composer is one line.
+// shrink to their title. The composer lives in the chat view; only the status line spans the bottom.
 export function layout(cols: number, rows: number, screen: Screen, open: Side): Layout {
   const side = screen === 2 ? 0 : screen === 1 ? Math.max(20, Math.round(cols * 0.2)) : Math.min(44, Math.max(28, Math.round(cols / 3)));
-  const composer = rows < 24 ? 1 : 3;
-  const h = Math.max(rows - composer - 1, SIDES.length);
+  const h = Math.max(rows - 1, SIDES.length);
   const accordion = cols < 100 || h < SIDES.length * 3 + 4;
   const i = SIDES.indexOf(open);
   let heights: number[];
@@ -154,15 +152,15 @@ export function layout(cols: number, rows: number, screen: Screen, open: Side): 
     heights = w.map((x) => Math.max(3, Math.floor((h * x) / sum)));
     heights[i]! += h - heights.reduce((a, b) => a + b, 0);
   }
-  return { side, accordion, composer, heights };
+  return { side, accordion, heights };
 }
 
 // First visible row of a list `height` rows tall that keeps `sel` in view, centred where possible.
 export const windowStart = (sel: number, count: number, height: number) =>
   Math.max(0, Math.min(sel - Math.floor(height / 2), count - height));
 
-// The chat's status bar: model · effort | 5h and week limits with their resets | chat age | context. Segments
-// drop from the right until the line fits width (joined by SEP).
+// The chat's status line under the composer: model · effort | context | 5h and week limits with their resets |
+// chat age. Segments drop from the right until the line fits width (joined by SEP), so limits go first.
 export interface Seg { text: string; level: string } // level: "", "warn" or "err"
 export const SEP = " │ ";
 export const bar = (pct: number, n = 5) => `▕${"█".repeat(Math.round((Math.min(100, pct) / 100) * n)).padEnd(n, "░")}▏`;
@@ -170,10 +168,10 @@ export function statusSegs(o: { model?: string; effort?: string; windows: UsageW
   const LABEL: Record<string, MsgKey> = { "5h": "tui.5h", week: "tui.week" };
   const segs: Seg[] = [
     ...(o.model ? [{ text: o.effort ? `${o.model} · ${o.effort}` : o.model, level: "" }] : []),
+    ...(o.context ? [{ text: `${t("tui.ctx")} ${bar(ctxPct(o.context))}${ctxPct(o.context)}%`, level: ctxLevel(ctxPct(o.context)) }] : []),
     ...o.windows.flatMap((w): Seg[] => (LABEL[w.label] && w.usedPercent !== null
       ? [{ text: `${t(LABEL[w.label]!)} ${bar(w.usedPercent)}${w.usedPercent}%${w.resetsAt ? ` ${span(w.resetsAt - o.now)}` : ""}`, level: windowLevel(w) }] : [])),
     { text: span(o.now - o.createdAt), level: "" },
-    ...(o.context ? [{ text: `${t("tui.ctx")} ${bar(ctxPct(o.context))}${ctxPct(o.context)}%`, level: ctxLevel(ctxPct(o.context)) }] : []),
   ];
   while (segs.length > 1 && segs.map((x) => x.text).join(SEP).length > width) segs.pop();
   return segs.length === 1 && segs[0]!.text.length > width ? [{ ...segs[0]!, text: cut(segs[0]!.text, width) }] : segs;

@@ -67,18 +67,17 @@ test("fit never wraps and keeps the last part", () => {
 
 test("layout: accordion below 100 columns, side width, + modes, short terminals", () => {
   const wide = layout(120, 40, 0, "chats");
-  expect(wide).toMatchObject({ side: 40, accordion: false, composer: 3 });
-  expect(wide.heights.reduce((a, b) => a + b, 0)).toBe(40 - 3 - 1);
+  expect(wide).toMatchObject({ side: 40, accordion: false });
+  expect(wide.heights.reduce((a, b) => a + b, 0)).toBe(40 - 1);
   expect(Math.min(...wide.heights)).toBeGreaterThanOrEqual(3);
   const narrow = layout(80, 24, 0, "ws");
-  expect(narrow).toMatchObject({ side: 28, accordion: true, composer: 3 });
-  expect(narrow.heights).toEqual([17, 1, 1, 1]);
-  expect(layout(80, 24, 0, "scripts").heights).toEqual([1, 1, 1, 17]);
+  expect(narrow).toMatchObject({ side: 28, accordion: true });
+  expect(narrow.heights).toEqual([20, 1, 1, 1]);
+  expect(layout(80, 24, 0, "scripts").heights).toEqual([1, 1, 1, 20]);
   expect(layout(200, 50, 0, "ws").side).toBe(44);
   expect(layout(120, 40, 1, "ws").side).toBe(24);
   expect(layout(120, 40, 2, "ws").side).toBe(0);
-  expect(layout(80, 20, 0, "ws").composer).toBe(1);
-  expect(layout(120, 12, 0, "ws")).toMatchObject({ accordion: true, heights: [7, 1, 1, 1] });
+  expect(layout(120, 12, 0, "ws")).toMatchObject({ accordion: true, heights: [8, 1, 1, 1] });
 });
 
 test("windowStart keeps the selection in view", () => {
@@ -129,7 +128,7 @@ test("answer: only a lone y after CONFIRM_DELAY says yes; any other key cancels"
   expect(slow("y", 100)).toEqual({ open: true, yes: false });
 });
 
-test("status bar: model, limits, age, context; drops segments right to left to fit", () => {
+test("status line: model, context, limits, age; drops segments right to left to fit", () => {
   const now = 1e12;
   const o = {
     model: "claude-opus-5-5", effort: "high", now, createdAt: now - 37 * 60e3,
@@ -137,13 +136,14 @@ test("status bar: model, limits, age, context; drops segments right to left to f
     context: { used: 693_000, window: 1_000_000 },
   };
   const line = (w: number) => statusSegs(o, w).map((s) => s.text).join(SEP);
-  expect(line(120)).toBe("claude-opus-5-5 · high │ 5h ▕░░░░░▏3% 3h46m │ wk ▕████░▏89% 16h56m │ 37m │ ctx ▕███░░▏69%");
-  expect(statusSegs(o, 120).map((s) => s.level)).toEqual(["", "", "warn", "", ""]);
-  expect(line(80)).toBe("claude-opus-5-5 · high │ 5h ▕░░░░░▏3% 3h46m │ wk ▕████░▏89% 16h56m │ 37m");
+  expect(line(120)).toBe("claude-opus-5-5 · high │ ctx ▕███░░▏69% │ 5h ▕░░░░░▏3% 3h46m │ wk ▕████░▏89% 16h56m │ 37m");
+  expect(statusSegs(o, 120).map((s) => s.level)).toEqual(["", "", "", "warn", ""]);
+  expect(line(80)).toBe("claude-opus-5-5 · high │ ctx ▕███░░▏69% │ 5h ▕░░░░░▏3% 3h46m");
+  expect(line(48)).toBe("claude-opus-5-5 · high │ ctx ▕███░░▏69%");
   expect(line(80).length).toBeLessThanOrEqual(80);
   expect(line(20)).toBe("claude-opus-5-5 · h…");
   const full = { ...o, context: { used: 196_000, window: 200_000 }, windows: [] };
-  expect(statusSegs(full, 120).map((s) => [s.text, s.level]).at(-1)).toEqual(["ctx ▕█████▏98%", "err"]);
+  expect(statusSegs(full, 120).map((s) => [s.text, s.level])[1]).toEqual(["ctx ▕█████▏98%", "err"]);
 });
 
 test("pathParts: the directory fs.list lists and the part that filters it", () => {

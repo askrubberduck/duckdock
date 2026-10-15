@@ -1,4 +1,4 @@
-import { createCliRenderer, decodePasteBytes, pathToFiletype, stripAnsiSequences, SyntaxStyle, type InputRenderable, type KeyEvent, type ScrollBoxRenderable } from "@opentui/core";
+import { createCliRenderer, decodePasteBytes, type KeyBinding as TextareaKeyBinding, type TextareaRenderable, pathToFiletype, stripAnsiSequences, SyntaxStyle, type KeyEvent, type ScrollBoxRenderable } from "@opentui/core";
 import { createRoot, useKeyboard, usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Client } from "../client/types.ts";
@@ -60,6 +60,12 @@ function listing(call: Client["call"], host: string, agent: AgentKind, project?:
 }
 // Diff and script loads wait this long after the selection last changed.
 const LOAD_DELAY = 150;
+const COMPOSER_MAX = 6;
+// Enter sends; alt-enter, shift-enter (kitty keyboard) and ^j insert a newline.
+const COMPOSER_KEYS: TextareaKeyBinding[] = [
+  { name: "return", action: "submit" }, { name: "kpenter", action: "submit" },
+  { name: "return", meta: true, action: "newline" }, { name: "return", shift: true, action: "newline" },
+];
 const ctxOf = (f: Focus) => (f === "composer" ? "chats" : f);
 
 function App({ client }: { client: Client }) {
@@ -79,7 +85,9 @@ function App({ client }: { client: Client }) {
   const [filter, setFilter] = useState<{ side: "ws" | "chats"; q: string; typing: boolean } | null>(null);
   // Composer text lives outside React state: typing must not re-render the transcript.
   const textRef = useRef("");
-  const inputRef = useRef<InputRenderable>(null);
+  const inputRef = useRef<TextareaRenderable>(null);
+  // Rows the composer's text takes (it grows with it, up to COMPOSER_MAX).
+  const [inRows, setInRows] = useState(1);
   const mainRef = useRef<ScrollBoxRenderable>(null);
   const [wsPick, setWsPickState] = useState<string | null>(null);
   const wsPickRef = useRef(wsPick);
@@ -641,8 +649,8 @@ function App({ client }: { client: Client }) {
   // Typed or pasted while no input had focus: into the composer of the selected chat.
   function compose(s: string) {
     if (!cur) return;
-    if (inputRef.current) inputRef.current.value = textRef.current + s; // emits input, which updates textRef
-    else textRef.current += s;
+    textRef.current += s;
+    if (inputRef.current) (inputRef.current.setText(textRef.current), inputRef.current.gotoBufferEnd());
     focusOn("composer");
   }
   const printable = (k: KeyEvent) => (!k.ctrl && !k.meta && k.sequence.length === 1 && k.sequence >= " " && k.sequence !== "\x7f" ? k.sequence : "");
@@ -688,18 +696,25 @@ function App({ client }: { client: Client }) {
     e.preventDefault();
   });
 
-  function onInput(v: string) {
-    if (!filter?.typing) return void (textRef.current = v);
+  function onFilter(v: string) {
+    if (!filter?.typing) return;
     setFilter({ ...filter, q: v });
     const lq = v.toLowerCase();
     if (filter.side === "chats") pickChat(rows().find((x) => fuzzy(lq, `${x.host.name} ${x.session.id} ${x.session.title}`))?.key);
     else pickWs(wsRows(lq).find((x) => x.id)?.id);
   }
-  function submit(value: string) {
-    if (filter?.typing) return setFilter({ ...filter, typing: false });
+  function onText() {
+    const ta = inputRef.current;
+    if (!ta) return;
+    textRef.current = ta.plainText;
+    // virtualLineCount (wrapped rows) can lag the edit by a frame; the newlines cannot
+    setInRows(Math.min(COMPOSER_MAX, Math.max(1, ta.virtualLineCount, textRef.current.split("\n").length)));
+  }
+  function submit() {
+    const value = textRef.current;
     if (!value.trim() || !cur) return;
     textRef.current = "";
-    if (inputRef.current) inputRef.current.value = "";
+    inputRef.current?.setText("");
     run(call(cur.host.name, "session.send", { session: cur.session.id, text: value }));
   }
 
@@ -739,18 +754,28 @@ function App({ client }: { client: Client }) {
     const from = cur?.session.handoffFrom; // this chat continues that one (session.handoff)
     const src = from ? chatNear(cur!.session.id, from) : undefined;
     const effort = [cur?.session.effort, cur?.session.fast && t("models.fast")].filter(Boolean).join(" · ");
-    const lo = [model, effort].filter(Boolean).join(" · ");
-    // Narrow (accordion): the chat's title gives way to the loadout.
-    title = cur ? `${cur.session.id}${L.accordion ? "" : ` ${cur.session.title}`} · ${cur.host.name} · ${cur.session.agent}${lo ? ` · ${lo}` : ""} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
+    title = cur ? `${cur.session.id} ${cur.session.title} · ${cur.host.name} · ${cur.session.agent} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
     body = (
       <scrollbox ref={mainRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1}>
         {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
         {(cur ? state.events.get(cur.key) ?? [] : []).map((e) => <EventLine key={e.seq} e={e} pending={e === pending} />)}
       </scrollbox>
     );
+    // Under the transcript, as in agent CLIs: a thin rule, the composer (› lights up while typing), then the
+    // chat's model · effort │ limits │ age │ context line.
     if (cur) {
+      const typing = !pop && focus === "composer";
       const segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, now: Date.now() }, mainW - 2);
-      body = <>{body}<text height={1} flexShrink={0} wrapMode="none">{segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : C.dim}>{x.text}</span>])}</text></>;
+      body = <>
+        {body}
+        <text height={1} flexShrink={0} wrapMode="none" fg={typing ? C.accent : C.selBg}>{"─".repeat(Math.max(0, mainW - 2))}</text>
+        <box flexDirection="row" height={inRows} flexShrink={0}>
+          <text fg={typing ? C.accent : C.dim} flexShrink={0}>› </text>
+          <textarea key={cur.key} ref={inputRef} focused={typing} initialValue={textRef.current} onContentChange={onText} onSubmit={submit} flexGrow={1} wrapMode="char"
+            keyBindings={COMPOSER_KEYS} placeholder={typing ? t("tui.messagePlaceholder") : t("tui.composeHint")} placeholderColor={C.dim} textColor={C.text} focusedTextColor={C.text} />
+        </box>
+        <text height={1} flexShrink={0} wrapMode="none">{segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : C.dim}>{x.text}</span>])}</text>
+      </>;
     }
   } else if (view === "ws") {
     title = w ? `${w.name} · ${at.h.name} · ${w.branch ?? w.dir}${port}` : t("tui.trust", { name: at.p.name });
@@ -834,21 +859,20 @@ function App({ client }: { client: Client }) {
 
   // Status line: notice, else INSERT / waiting approvals; then the focused context's keys, cut to fit.
   const waiting = rows().filter((x) => x.session.status === "needs-approval").length;
-  const left = state.notice || (focus === "composer" ? t("tui.insert") : waiting ? `◐ ${tn("tui.waiting", waiting)} !` : "");
+  const left = state.notice || (focus === "composer" && asking ? t("tui.approvalTitle") : waiting ? `◐ ${tn("tui.waiting", waiting)} !` : "");
   const shown = (b: Binding) =>
     b.footer && (["allow", "deny", "always"].includes(b.id) ? asking : true);
   const keys = keysHint ?? (filter?.typing ? t("tui.filterKeys") : focus === "composer" ? t("tui.composerKeys")
     : fit(KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)).map((b) => `${showKey(b.keys[0]!)} ${t(b.label)}`), cols - left.length - 3, `? ${t("tui.k.help")}`));
   const status = cut(left ? `${left} │ ${keys}` : keys, cols);
 
-  const typing = !pop && (focus === "composer" || !!filter?.typing);
-  const composerTitle = filter?.typing ? t("tui.filterTitle", { panel: t(`tui.p.${filter.side}`) })
-    : focus === "composer" ? (asking ? t("tui.approvalTitle") : t("tui.composeFocused")) : t("tui.composeHint");
-  const input = (
-    // Separate inputs (key): switching one input's value would emit an input event into the other's state.
-    <input key={filter?.typing ? "filter" : "message"} ref={inputRef} focused={typing} value={filter?.typing ? filter.q : textRef.current} onInput={onInput} onSubmit={(v: unknown) => submit(v as string)}
-      placeholder={typing ? (filter?.typing ? t("tui.filterPlaceholder") : t("tui.messagePlaceholder")) : ""} flexGrow={1} />
-  );
+  // A panel filter is typed on the status line.
+  const filterLine = filter?.typing && !pop ? (
+    <box flexDirection="row" height={1} flexShrink={0}>
+      <text fg={C.accent} flexShrink={0}>{`${t("tui.filterTitle", { panel: t(`tui.p.${filter.side}`) })} / `}</text>
+      <input focused value={filter.q} onInput={onFilter} onSubmit={() => setFilter({ ...filter, typing: false })} placeholder={t("tui.filterPlaceholder")} flexGrow={1} />
+    </box>
+  ) : null;
 
   return (
     <box flexDirection="column" width="100%" height="100%">
@@ -864,12 +888,7 @@ function App({ client }: { client: Client }) {
           {body}
         </box>
       </box>
-      {L.composer > 1 ? (
-        <box border borderColor={typing ? C.accent : C.dim} height={L.composer} flexShrink={0} title={cut(composerTitle, cols - 4)}>{input}</box>
-      ) : (
-        <box flexDirection="row" height={1} flexShrink={0}><text fg={typing ? C.accent : C.dim} flexShrink={0}>› </text>{input}</box>
-      )}
-      <text fg={state.notice ? C.err : C.dim} height={1} flexShrink={0} wrapMode="none">{status}</text>
+      {filterLine ?? <text fg={state.notice ? C.err : C.dim} height={1} flexShrink={0} wrapMode="none">{status}</text>}
       {popup}
     </box>
   );
