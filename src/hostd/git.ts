@@ -6,7 +6,7 @@ import { runFile } from "./proc.ts";
 
 export async function git(dir: string, args: string[], env: Record<string, string> = {}): Promise<string> {
   const { code, stdout, stderr } = await runFile(["git", ...args], { cwd: dir, env });
-  if (code !== 0) throw new Error(`git ${args[0]}: ${stderr.trim()}`);
+  if (code !== 0) throw new Error(`git ${args[0]}: ${stderr.trim() || (code === null ? "killed" : `exit ${code}`)}`);
   return stdout;
 }
 

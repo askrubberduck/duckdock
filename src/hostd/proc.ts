@@ -19,7 +19,7 @@ export async function settle(rc: string, exited: Promise<unknown>, kill: () => v
     const woke = await Promise.race([exited.then(() => "exit"), Bun.sleep(procLimits.pollMs).then(() => "poll")]);
     const code = await readFile(rc, "utf8").catch(() => "");
     if (code.endsWith("\n")) { // sh writes it after the command, before exiting
-      if (woke === "poll") procStats.polled++;
+      if (woke === "poll" && !gone) console.error(`duckdock: exit event lost, caught by poll (#${++procStats.polled})`);
       return Number(code);
     }
     if (gone) return null;
@@ -30,13 +30,15 @@ export async function settle(rc: string, exited: Promise<unknown>, kill: () => v
   }
 }
 
-// code is null when the process died without an exit status, as Bun reports a signal death.
+// code: the command's exit status (a signalled command is 128+N, as sh reports it); null when sh itself
+// died (the cap, or an outside kill). Detached, so a stopping hostd doesn't take these with it; they're
+// short local git calls.
 export async function runFile(argv: string[], o: { cwd: string; env?: Record<string, string>; stdin?: string }) {
   const tmp = await mkdtemp(join(tmpdir(), "duckdock-run-"));
   const [out, err, rc, input] = ["out", "err", "rc", "in"].map((f) => join(tmp, f)) as [string, string, string, string];
   try {
     if (o.stdin !== undefined) await writeFile(input, o.stdin);
-    const p = Bun.spawn(["sh", "-c", '"$@"; echo $? > "$0"', rc, ...argv], {
+    const p = Bun.spawn(["sh", "-c", 'rc=$1; shift; "$@"; echo $? > "$rc"', argv[0]!, rc, ...argv], {
       cwd: o.cwd,
       env: { ...process.env, ...o.env },
       stdin: o.stdin === undefined ? "ignore" : Bun.file(input),
