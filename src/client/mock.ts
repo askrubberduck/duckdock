@@ -1,4 +1,5 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
+import { secretNames } from "../protocol.ts";
 import type { AgentEvent, AgentKind, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
@@ -311,7 +312,8 @@ export function createMockClient(): Client {
   [demo, app, notes, legacy].forEach(recolor);
 
   // local: a model and favorites as before the loadout, so the app seeds its loadout from them once.
-  const hostSettings = new Map<string, HostSettings>([["local", { agents: { claude: { model: "opus", favorites: ["sonnet"] }, codex: { favorites: ["gpt-6.1-sol"] } } }]]);
+  const hostSettings = new Map<string, HostSettings>([["local", { env: { GITHUB_TOKEN: "${secret:GITHUB_TOKEN}" },
+    agents: { claude: { model: "opus", favorites: ["sonnet"] }, codex: { favorites: ["gpt-6.1-sol"], env: { OPENAI_API_KEY: "${secret:OPENAI_API_KEY}" } } } }]]);
   const localSettings = new Map<string, ProjectSettings>(); // "host/project"
   const secrets = new Map<string, Map<string, number>>(); // host -> name -> updatedAt; values are dropped
   const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!;
@@ -757,7 +759,7 @@ export function createMockClient(): Client {
       return {
         bundle: blob("bundle"), chats: blob(JSON.stringify(moved)),
         meta: { workspace: w.id, name: w.name, branch: w.branch!, baseSha: w.baseSha, headSha: "abc1234", checkpoint: "def5678", tree: "0123abc", ownsBranch: true,
-          origin: originOf(proj(host, w.projectId)), secretNames: host === "local" ? ["GITHUB_TOKEN", "OPENAI_API_KEY"] : [] },
+          origin: originOf(proj(host, w.projectId)), secretNames: secretNames(hostSettings.get(host) ?? {}) },
       };
     },
     // Diverged: the project here has a workspace on that branch (live: overwrite is refused as checked out). No revive.
@@ -777,9 +779,9 @@ export function createMockClient(): Client {
       for (const c of chats) {
         const s: Session = { ...session(rid(), c.agent, "idle", c.title, w), agentSessionId: null, movedFrom: { host: p.fromHost, session: c.id } };
         h.sessions.push(s);
-        log.set(s.id, c.events.map((e) => ({ ...e, session: s.id })));
-        s.lastSeq = c.events.at(-1)?.seq ?? 0;
-        push(host, s.id, { type: "moved", fromHost: p.fromHost });
+        // Not push: a live event for a chat no one subscribed to yet would make the app subscribe past its history.
+        s.lastSeq = (c.events.at(-1)?.seq ?? 0) + 1;
+        log.set(s.id, [...c.events.map((e) => ({ ...e, session: s.id })), { type: "moved", fromHost: p.fromHost, session: s.id, seq: s.lastSeq, ts: Date.now() }]);
       }
       emit({ type: "hosts" });
       return w;

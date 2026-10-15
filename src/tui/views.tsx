@@ -65,7 +65,7 @@ export function wsRows(q: string): Row[] {
             <box key={w.id} backgroundColor={bg(sel, f)} flexDirection="row" height={1} flexShrink={0}>
               <text fg={on ? color : C.dim} flexShrink={0}>{mark(sel)} {g} </text>
               <text fg={on && !w.archivedAt ? C.text : C.dim} flexGrow={1} wrapMode="none">{w.name} <span fg={C.dim}>{w.branch ?? t("common.folder")}</span></text>
-              {w.archivedAt ? <text fg={C.dim} flexShrink={0}> {t("tui.archived")}</text> : pr ? <text fg={on ? prColor(pr) : C.dim} flexShrink={0}> #{pr.number}</text> : null}
+              {w.archivedAt ? <text fg={C.dim} flexShrink={0}> {w.movedTo ? t("move.movedTo", { host: w.movedTo.host }) : t("tui.archived")}</text> : pr ? <text fg={on ? prColor(pr) : C.dim} flexShrink={0}> #{pr.number}</text> : null}
               {w.setup?.state === "failed" ? <text fg={C.err} flexShrink={0}> {t("tui.setupFailed")}</text> : null}
               {unread ? <text fg={C.accent} flexShrink={0}> {unread}</text> : null}
             </box>

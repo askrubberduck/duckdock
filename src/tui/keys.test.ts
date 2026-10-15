@@ -154,3 +154,8 @@ test("pathParts: the directory fs.list lists and the part that filters it", () =
   expect(pathParts("~")).toEqual({ dir: "~", tail: "" });
   expect(pathParts("code")).toEqual({ dir: "~/", tail: "code" });
 });
+
+test("m on a workspace moves it; on a chat it still picks the model", () => {
+  expect(matches(KEYS, "ws", "m").map((b) => b.id)).toEqual(["moveWs"]);
+  expect(matches(KEYS, "chats", "m").map((b) => b.id)).toEqual(["model"]);
+});

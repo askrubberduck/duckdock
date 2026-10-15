@@ -184,6 +184,8 @@ details.tool { display: block; }
 /* dialogs (ui.tsx Dialog) */
 .modal > form { display: flex; flex-direction: column; gap: var(--sp-2); }
 .modal label, .frow { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: var(--sp-2); color: var(--fg-muted); }
+.modal label.check { display: flex; gap: var(--sp-1-5); align-items: baseline; color: var(--fg); }
+.modal .banner.stack { flex-direction: column; align-items: stretch; }
 .modal.palette { width: min(640px, 92vw); padding: var(--sp-2); }
 .modal.picker { width: min(600px, 92vw); }
 .modal.picker .pick-list { height: 40vh; }

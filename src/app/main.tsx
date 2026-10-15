@@ -9,7 +9,7 @@ import { prOf, stackOf } from "../client/prs.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
 import { nativeCmd } from "../client/native.ts";
-import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type PullRequest, type Result, type ScriptState, type Session, type SessionEvent, type SessionStatus, type TrustMode, type Workspace, type WorkspaceMode } from "../protocol.ts";
+import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type PullRequest, type Result, type ScriptState, secretNames, type Session, type SessionEvent, type SessionStatus, type TrustMode, type Workspace, type WorkspaceMode } from "../protocol.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip } from "./agents.tsx";
 import { Chat } from "./chat.tsx";
@@ -20,7 +20,7 @@ import { Panel, PrBadge, type PanelTab } from "./panel.tsx";
 import { LOGIN, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
 import { Term } from "./term.tsx";
 import { Icon } from "./ui/icons.tsx";
-import { Dialog, IconButton, Resizer } from "./ui/ui.tsx";
+import { Confirm, Dialog, IconButton, Resizer } from "./ui/ui.tsx";
 
 async function endpoint(): Promise<{ port: number; token: string }> {
   const tauri = (window as any).__TAURI_INTERNALS__;
@@ -65,6 +65,7 @@ type Overlay =
   | { k: "import" }
   | { k: "usage" } // the chat's usage popover
   | { k: "handoff"; r: Row; slot: Slot } // continue the chat with another agent
+  | { k: "move"; host: string; ws: Workspace }
   | { k: "settings"; tab: SettingsTab; host?: string; project?: string; agent?: AgentKind };
 
 // A keyboard command: key is e.key with ⌘ (an upper-case letter means ⌘⇧). off: not applicable now.
@@ -331,6 +332,106 @@ function NewWorkspace({ client, host, p, close, create, jump }: {
           </div>
         </form>
       )}
+    </Dialog>
+  );
+}
+
+// Move a worktree workspace to another connected host (serve runs move.ts). The project there: one with the same
+// origin, a clone, or a folder added as a project; a branch that diverged there can be overwritten or renamed.
+function MoveModal({ client, host, w, close, done }: { client: Client; host: string; w: Workspace; close: () => void; done: (host: string, w: Workspace) => void }) {
+  const others = state.hosts.filter((x) => x.connected && x.name !== host).map((x) => x.name);
+  const [to, setTo] = useState(others[0] ?? "");
+  const [info, setInfo] = useState<{ to: string; origin: string | null; matches: Project[]; missing: string[] } | null>(null);
+  const [how, setHow] = useState<"match" | "clone" | "add">("match");
+  const [pick, setPick] = useState("");
+  const [url, setUrl] = useState("");
+  const [path, setPath] = useState("");
+  const [chats, setChats] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [log, setLog] = useState("");
+  const [diverged, setDiverged] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setInfo(null);
+    setDiverged(null);
+    void Promise.all([
+      client.call(host, "workspace.status", { id: w.id }).then((s) => s.origin ?? null, () => null),
+      client.call(host, "settings.get", { project: w.projectId }).then((v) => secretNames(v.effective), (): string[] => []),
+      client.call(to, "secret.list", {}).then((l) => l.map((x) => x.name), (): string[] => []),
+    ]).then(async ([origin, names, have]) => {
+      const matches = origin ? await client.call(to, "project.match", { origin }).catch((): Project[] => []) : [];
+      if (!live) return;
+      setInfo({ to, origin, matches, missing: names.filter((n) => !have.includes(n)) });
+      setHow(matches.length ? "match" : origin ? "clone" : "add");
+      setPick(matches.length === 1 ? matches[0]!.id : "");
+      setUrl(origin ?? "");
+      setPath(`~/code/${origin?.replace(/\.git$/, "").split(/[/:]/).pop() || w.name}`);
+    });
+    return () => void (live = false);
+  }, [to]);
+  const cur = info?.to === to ? info : null;
+  async function go(onDiverged?: "overwrite" | "rename") {
+    setBusy(true);
+    setLog("");
+    if (!onDiverged) setDiverged(null); // a refused overwrite still offers rename
+    try {
+      let project = pick;
+      if (how !== "match") {
+        // Kept as a match: a retry after a diverged branch must not clone again.
+        const p = how === "clone" ? await client.call(to, "project.clone", { url, path }) : await client.call(to, "project.add", { path });
+        setInfo((x) => x && { ...x, matches: [...x.matches.filter((m) => m.id !== p.id), p] });
+        setHow("match");
+        setPick((project = p.id));
+      }
+      const r = await client.moveWorkspace(host, to, { workspace: w.id, project, chats, ...(onDiverged && { onDiverged }) }, setLog);
+      if ("diverged" in r) setDiverged(r.diverged);
+      else return done(to, r.workspace);
+    } catch (e) {
+      setLog(`✕ ${(e as Error)?.message ?? e}`);
+    }
+    setBusy(false);
+  }
+  const ready = !!cur && (how === "match" ? !!pick : how === "clone" ? !!url && !!path : !!path);
+  return (
+    <Dialog className="form-modal move" aria-busy={busy}>
+      <h3>{t("move.title", { name: w.name })}</h3>
+      <div className="frow">{t("move.host")} <span className="chips"><Chip value={to} onChange={setTo} options={others.map((h) => ({ value: h, label: h }))} /></span></div>
+      {!cur ? <div className="dim">{t("common.loading")}</div> : (
+        <>
+          <div className="frow">{t("move.project")}
+            <Seg value={how} onChange={setHow} options={[
+              { value: "match", label: t("move.how.match"), disabled: !cur.matches.length },
+              { value: "clone", label: t("move.how.clone"), disabled: !cur.origin },
+              { value: "add", label: t("move.how.add") },
+            ]} />
+          </div>
+          {!cur.matches.length && <div className="dim small">{cur.origin ? t("move.noMatch", { host: to, origin: cur.origin }) : t("move.noOrigin", { host: to })}</div>}
+          {how === "match" && (
+            <span className="chips">{cur.matches.map((p) => (
+              <button key={p.id} type="button" className={`chip${p.id === pick ? " on" : ""}`} onClick={() => setPick(p.id)} title={p.path}>{p.name} <span className="dim">{tilde(to, p.path)}</span></button>
+            ))}</span>
+          )}
+          {how === "clone" && <label>{t("move.url")} <input className="mono" value={url} onChange={(e) => setUrl(e.target.value)} /></label>}
+          {how !== "match" && <label>{t("move.path", { host: to })} <input className="mono" value={path} onChange={(e) => setPath(e.target.value)} placeholder="~/code/repo" /></label>}
+          <label className="check"><input type="checkbox" checked={chats} onChange={(e) => setChats(e.target.checked)} /> {t("move.chats")}</label>
+          {cur.missing.length > 0 && <div className="banner warn">{t("move.secrets", { host: to, names: cur.missing.join(", ") })}</div>}
+          <p className="dim small">{t("move.note")}</p>
+        </>
+      )}
+      {diverged && (
+        <div className="banner warn stack">
+          {t("move.diverged", { branch: diverged, host: to })}
+          <div className="actions">
+            <button type="button" disabled={busy} onClick={() => go("rename")}>{t("move.rename", { branch: diverged })}</button>
+            <Confirm label={t("move.overwrite")} danger act={() => go("overwrite")} />
+          </div>
+        </div>
+      )}
+      {log && <pre className="log">{log}</pre>}
+      <div className="actions">
+        <button type="button" disabled={busy} onClick={close}>{t("common.cancel")}</button>
+        <button type="button" className="primary" disabled={busy || !ready || !!diverged} onClick={() => go()}>{busy ? "…" : t("move.go")}</button>
+      </div>
     </Dialog>
   );
 }
@@ -826,6 +927,8 @@ function App({ client }: { client: Client }) {
       { label: t("menu.showChanges"), kbd: kbd("d"), act: () => (pickWs(h.name, w.id), setPanel("changes")) },
       ...(w.mode !== "worktree" ? [] : w.archivedAt ? [{ label: t("side.restore"), disabled: !h.connected, act: () => restoreWs(h, w) }]
         : [{ label: t("cmd.archive"), kbd: kbd("A"), disabled: !h.connected, act: () => archiveWs(h, w) }]),
+      ...(w.mode === "worktree" && !w.archivedAt && state.hosts.some((x) => x.connected && x.name !== h.name)
+        ? [{ label: t("move.menu"), disabled: !h.connected, act: () => setOverlay({ k: "move", host: h.name, ws: w }) }] : []),
       null,
       { label: t("side.removeWs"), danger: true, act: () => setOverlay({
         k: "confirm",
@@ -957,7 +1060,7 @@ function App({ client }: { client: Client }) {
                         {wss.filter((w) => w.archivedAt).map((w) => (
                           <div key={w.id} className={`row ws${key(h.name, w.id) === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)} {...menuOn(() => wsMenu(h, w))} title={`${w.branch} · ${w.dir}`}>
                             <StatusDot />
-                            <span className="name">{w.name} <span className="dim small">{w.branch}</span></span>
+                            <span className="name">{w.name} <span className="dim small">{w.movedTo ? t("move.movedTo", { host: w.movedTo.host }) : w.branch}</span></span>
                             <button disabled={!h.connected} onClick={(e) => (e.stopPropagation(), restoreWs(h, w))}>{t("side.restore")}</button>
                             {dots(() => wsMenu(h, w))}
                           </div>
@@ -1007,7 +1110,7 @@ function App({ client }: { client: Client }) {
         </div>
         {!client.connected() && <div className="banner warn flat">{t("bar.disconnected")}</div>}
         {wsRow?.ws.archivedAt && (
-          <div className="banner warn flat">{t("side.archivedNote")} <button className="link" disabled={!wsRow.host.connected} onClick={() => restoreWs(wsRow.host, wsRow.ws)}>{t("side.restore")}</button></div>
+          <div className="banner warn flat">{wsRow.ws.movedTo ? t("move.archivedNote", { host: wsRow.ws.movedTo.host }) : t("side.archivedNote")} <button className="link" disabled={!wsRow.host.connected} onClick={() => restoreWs(wsRow.host, wsRow.ws)}>{t("side.restore")}</button></div>
         )}
 
         {wsRow && (
@@ -1178,6 +1281,10 @@ function App({ client }: { client: Client }) {
       {overlay?.k === "handoff" && (
         <HandoffModal call={call} r={overlay.r} slot={overlay.slot} close={() => setOverlay(null)} done={(s) => pickChat(overlay.r.host.name, s)}
           def={defaultPerm(hostSettings, overlay.slot.agent, project?.trustMode === "unsafe")} />
+      )}
+      {overlay?.k === "move" && (
+        <MoveModal client={client} host={overlay.host} w={overlay.ws} close={() => setOverlay(null)}
+          done={(to, w) => (setOverlay(null), notify(t("move.done", { name: overlay.ws.name, host: to })), pickWs(to, w.id))} />
       )}
       {overlay?.k === "import" && (
         <ImportModal call={call} hosts={hostNames} host={curHost} close={() => setOverlay(null)} done={(h, s) => pickChat(h, s)} />

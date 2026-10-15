@@ -2,6 +2,7 @@ import { createCliRenderer, decodePasteBytes, type KeyBinding as TextareaKeyBind
 import { createRoot, useKeyboard, usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Client } from "../client/types.ts";
+import { moveWorkspace } from "../client/move.ts";
 import { nativeCmd } from "../client/native.ts";
 import { AGENTS, type AgentKind, type AgentUsage, type ApprovalDecision, type ModelInfo, type Result, type ScriptState, type SettingsView, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
 import { ANSI, changed, connect, ctxLevel, ctxPct, fuzzy, getVersion, key, loadPrs, newChat, notify, pendingApproval, rows, select, selectedRow, setupText, span, state, subscribe, tail, tokens, windowLevel, type Key } from "../client/store.ts";
@@ -23,7 +24,7 @@ type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, strin
 type Pop =
   | { k: "menu"; kind: "help" | "log" | "models" | "add"; q: string; idx: number; back?: FormPop; host?: string }
   | { k: "confirm"; text: string; act: () => Promise<unknown>; at: number }
-  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number } // one letter picks; see flush
+  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string } // one letter picks; see flush
   | FormPop
   | { k: "trust"; host: string; project: string; ask?: Ask }
   | { k: "usage" };
@@ -465,6 +466,23 @@ function App({ client }: { client: Client }) {
       r: remove,
     } });
   }
+  // m: the worktree to another connected host (move.ts in this process), picked by number. Only into the one project
+  // there with the same origin; diverged branches and the rest are the app's.
+  function moveWs() {
+    if (!at || !w || !onWs() || w.mode !== "worktree" || w.archivedAt) return false;
+    const host = at.h.name, ws = w;
+    const others = state.hosts.filter((h) => h.connected && h.name !== host).slice(0, 9);
+    if (!others.length) return void notify(t("tui.moveNoHost"));
+    const go = (to: string) => run((async () => {
+      const origin = (await call(host, "workspace.status", { id: ws.id })).origin;
+      const ps = origin ? await call(to, "project.match", { origin }) : [];
+      if (ps.length !== 1) return notify(`✕ ${t("tui.moveNoProject", { origin: origin ?? "?", host: to })}`);
+      const r = await moveWorkspace(call, host, to, { workspace: ws.id, project: ps[0]!.id }, (l) => notify(l));
+      notify("diverged" in r ? `✕ ${t("move.diverged", { branch: r.diverged, host: to })}` : t("move.done", { name: ws.name, host: to }));
+    })());
+    setPop({ k: "choose", at: Date.now(), text: t("tui.moveTo", { name: ws.name, hosts: others.map((h, i) => `${i + 1} ${h.name}`).join("  ") }),
+      hint: t("tui.moveKeys"), opts: Object.fromEntries(others.map((h, i) => [String(i + 1), () => go(h.name)])) });
+  }
   // [ ]: the PR below or above in the stack, checked out here after a y (force, with a checkpoint, when dirty).
   // One that another workspace has opens that workspace instead.
   function stackStep(d: number) {
@@ -554,6 +572,7 @@ function App({ client }: { client: Client }) {
       setPop({ k: "trust", host: at.h.name, project: at.p.id });
     },
     removeWs,
+    moveWs,
     stackDown: () => stackStep(-1),
     stackUp: () => stackStep(1),
     compose: () => (cur ? focusOn("composer") : false),
@@ -899,8 +918,8 @@ function App({ client }: { client: Client }) {
     popup = <Popup title={t("tui.confirm")} cols={cols} rows={lines} height={3 + Math.ceil(pop.text.length / (Math.min(cols - 4, 72) - 2))} width={72} hint={t("tui.confirmKeys")}><text fg={C.err}>{pop.text}</text></Popup>;
     keysHint = t("tui.confirmKeys");
   } else if (pop?.k === "choose") {
-    popup = <Popup title={t("tui.confirm")} cols={cols} rows={lines} height={3 + Math.ceil(pop.text.length / (Math.min(cols - 4, 72) - 2))} width={72} hint={t("tui.archiveKeys")}><text fg={C.warn}>{pop.text}</text></Popup>;
-    keysHint = t("tui.archiveKeys");
+    popup = <Popup title={t("tui.confirm")} cols={cols} rows={lines} height={3 + Math.ceil(pop.text.length / (Math.min(cols - 4, 72) - 2))} width={72} hint={pop.hint ?? t("tui.archiveKeys")}><text fg={C.warn}>{pop.text}</text></Popup>;
+    keysHint = pop.hint ?? t("tui.archiveKeys");
   } else if (pop?.k === "form") {
     const fields = formFields(pop);
     popup = (

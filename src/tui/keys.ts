@@ -24,6 +24,7 @@ export const KEYS: Binding[] = [
   { id: "removeWs", ctx: ["ws"], keys: ["d", "ctrl+r", "ctrl+x"], label: "tui.k.removeWs", footer: true },
   { id: "stackDown", ctx: ["ws"], keys: ["["], label: "tui.k.stackDown", footer: true },
   { id: "stackUp", ctx: ["ws"], keys: ["]"], label: "tui.k.stackUp", footer: true },
+  { id: "moveWs", ctx: ["ws"], keys: ["m"], label: "tui.k.moveWs" },
   { id: "compose", ctx: ["chats"], keys: ["return"], label: "tui.k.compose", footer: true },
   { id: "model", ctx: ["chats", "main"], keys: ["m"], label: "tui.k.model", footer: true },
   { id: "usage", ctx: ["chats", "main"], keys: ["u"], label: "tui.k.usage", footer: true },
