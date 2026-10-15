@@ -18,7 +18,7 @@ import type {
 import { type Db, newId as newRowId, type ProjectRow } from "./db.ts";
 import { type Broadcast, checkSessionOpts, copyIgnored, inside, redact, type Settings } from "./settings.ts";
 import type { Scripts } from "./scripts.ts";
-import { checkpoint, diffRefs, diffWorking, git, head, removeCheckpoints, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
+import { checkpoint, diffRefs, diffWorking, git, gitBusy, hasRef, head, removeCheckpoints, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
 import { resolveTarget } from "./gh.ts";
 import { runFile } from "./proc.ts";
 import { handoffText, handoffTitle, MAX_HANDOFF_PROMPT } from "./handoff.ts";
@@ -116,6 +116,16 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if (!p) m.set(id, (p = f().then(() => ({})).finally(() => m.delete(id))));
     return p;
   };
+  // Archive, restore, switch and remove of one workspace run one at a time, in call order; liveWs refuses chat
+  // starts meanwhile.
+  const wsOps = new Map<string, Promise<unknown>>();
+  const serial = <T>(id: string, f: () => Promise<T>): Promise<T> => {
+    const p = (wsOps.get(id) ?? Promise.resolve()).then(f);
+    const tail = p.then(() => {}, () => {});
+    wsOps.set(id, tail);
+    void tail.then(() => wsOps.get(id) === tail && wsOps.delete(id));
+    return p;
+  };
   const liveProject = (id: string) => {
     const p = mustProject(id);
     if (removingProjects.has(id)) throw new Error(`project ${p.name} is being removed`);
@@ -130,6 +140,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   const liveWs = (id: string) => {
     const w = mustWs(id);
     if (removingWorkspaces.has(id)) throw new Error(`workspace ${w.name} is being removed`);
+    if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`);
+    if (wsOps.has(id)) throw new Error(`workspace ${w.name} is being archived, restored or switched; try again`);
     return w;
   };
   const dirOf = (w: Workspace) => {
@@ -211,7 +223,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   }
 
   function adapterFor(s: Session): Promise<Adapter> {
-    liveSession(s.id);
+    liveWs(liveSession(s.id).workspace.id);
     const l = live(s.id);
     if (l.adapter) return l.adapter;
     const gen = (l.gen = {});
@@ -364,21 +376,108 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     return files ? { ...out, files } : out;
   }
 
+  const chatsIn = (ws: string) => db.list().filter((s) => s.workspace.id === ws);
+  // Why the workspace's tree can't change under it now, or null.
+  function busyWhy(ws: string) {
+    const chats = chatsIn(ws).filter((s) => s.status === "working" || s.status === "needs-approval").length;
+    const runs = scripts.runningIn(ws);
+    if (!chats && !runs) return null;
+    return `workspace busy: ${[chats && `${chats} chat(s) working`, runs && `${runs} script(s) running`].filter(Boolean).join(", ")}`;
+  }
+  const dirty = async (dir: string) => (await git(dir, ["status", "--porcelain"])).trim() !== "";
+  // The next send starts each chat's agent afresh, in the tree as it is then.
+  async function stopChats(ws: string, why: string) {
+    for (const s of chatsIn(ws)) {
+      await stopAdapter(s.id);
+      if (s.status === "working" || s.status === "needs-approval") {
+        append(s.id, { type: "error", message: `stopped: ${why}` });
+        setStatus(s.id, "idle");
+      }
+    }
+  }
+  // Its chats carry a copy of the row, so they go out too.
+  function wsChanged(id: string) {
+    const w = db.workspace(id)!;
+    broadcast("workspace", w);
+    for (const s of chatsIn(id)) broadcast("session", s);
+    return w;
+  }
+  // For archive/restore/switch, inside serial: a removal queued before them is done (row gone), one queued
+  // after waits.
+  const opWs = (id: string) => {
+    const w = mustWs(id);
+    if (w.mode !== "worktree") throw new Error(`workspace ${w.name} is a folder workspace; this takes a worktree`);
+    return w;
+  };
+
+  function archiveWorkspace(p: Params<"workspace.archive">) {
+    return serial(p.id, async () => {
+      const w = opWs(p.id);
+      if (w.archivedAt) throw new Error(`workspace ${w.name} is archived already`);
+      const why = busyWhy(w.id);
+      if (why && !p.force) throw new Error(`${why}; pass force to archive anyway`);
+      const there = existsSync(w.dir);
+      if (there && (await gitBusy(w.dir))) throw new Error(`a merge or rebase is under way in ${w.dir}; finish or abort it first`);
+      await stopChats(w.id, "workspace archived");
+      // Before teardown: the work as the user left it.
+      if (there && (await dirty(w.dir))) await checkpoint(w.dir, `archive-${w.id}`, join(home, "tmp"));
+      await scripts.teardown(w);
+      await dropWorktree(w.repoPath, w.dir, w.branch, false);
+      db.setArchived(w.id, Date.now());
+      db.setPort(w.id, null);
+      return wsChanged(w.id);
+    });
+  }
+
+  function restoreWorkspace(p: Params<"workspace.restore">) {
+    return serial(p.id, async () => {
+      const w = opWs(p.id);
+      if (!w.archivedAt) throw new Error(`workspace ${w.name} is not archived`);
+      if (!w.branch || !(await hasRef(w.repoPath, `refs/heads/${w.branch}`))) throw new Error(`branch ${w.branch} no longer exists`);
+      await worktreeAdd(w.repoPath, w.dir, w.branch); // the same dir: agents resume by cwd
+      const saved = `refs/duckdock-checkpoints/archive-${w.id}`;
+      if (await hasRef(w.repoPath, saved)) {
+        // ponytail: the saved tree goes back as is, so commits the branch got meanwhile show as unstaged reverts.
+        try {
+          await git(w.dir, ["read-tree", "-u", "-m", `${saved}^{tree}`]); // tracked deletions too
+          await git(w.dir, ["reset", "-q"]); // unstaged, as they were
+        } catch (e) {
+          await dropWorktree(w.repoPath, w.dir, null, false);
+          throw e;
+        }
+        await git(w.repoPath, ["update-ref", "-d", saved]);
+      }
+      scripts.forget(w.id);
+      let files: string[] | undefined;
+      try {
+        files = settings.effective(w.projectId).files;
+      } catch {} // a broken trusted file: setup refuses it below
+      if (files?.length) await copyIgnored(w.repoPath, w.dir, files).catch(() => null);
+      db.setPort(w.id, scripts.allocPort()); // same tick, see allocPort
+      db.setArchived(w.id, null);
+      scripts.setup(wsChanged(w.id));
+      return db.workspace(w.id)!;
+    });
+  }
+
   function removeWorkspace(id: string) {
-    return once(removingWorkspaces, id, async () => {
+    return once(removingWorkspaces, id, () => serial(id, async () => {
       const w = mustWs(id);
       // liveWs refuses new chats from here on; the second pass is a safety net before the row goes.
       const dropChats = async () => {
         for (let s; (s = db.list().find((x) => x.workspace.id === id)); ) await api.remove({ session: s.id });
       };
       await dropChats();
-      await scripts.teardown(w);
-      if (w.mode === "worktree") await dropWorktree(w.repoPath, w.dir, w.branch, db.ownsBranch(id));
+      if (!w.archivedAt) await scripts.teardown(w); // archive ran it
+      if (w.mode === "worktree") {
+        await dropWorktree(w.repoPath, w.dir, w.branch, db.ownsBranch(id));
+        await git(w.repoPath, ["update-ref", "-d", `refs/duckdock-checkpoints/archive-${id}`]).catch(() => {});
+      }
       await dropChats();
       db.removeWorkspace(id);
       scripts.forget(id);
       broadcast("workspaceRemoved", { workspace: id });
-    });
+    }));
   }
 
   async function workspaceDiff(p: Params<"workspace.diff">) {
@@ -470,6 +569,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     async send(p: Params<"session.send">) {
       await live(p.session).ending;
       const s = liveSession(p.session);
+      liveWs(s.workspace.id);
       if (s.status === "released") throw new Error(`session ${s.id} is released; reclaim it first`);
       append(s.id, { type: "user", text: p.text });
       if (s.status !== "working" && s.status !== "needs-approval") startTurn(s.id);
@@ -599,6 +699,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     workspaceCreate: createWorkspace,
     workspaceList: (p: Params<"workspace.list">) => db.workspaces(p.project),
     workspaceRemove: (p: Params<"workspace.remove">) => removeWorkspace(p.id).then(() => ({})),
+    workspaceArchive: archiveWorkspace,
+    workspaceRestore: restoreWorkspace,
     workspaceDiff,
 
     async workspaceFiles(p: Params<"workspace.files">) {

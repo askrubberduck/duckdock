@@ -412,6 +412,34 @@ export function createMockClient(): Client {
       emit({ type: "hosts" });
       return {};
     },
+    "workspace.archive": (host, p) => {
+      const w = ws(host, p.id);
+      if (w.mode !== "worktree") throw new Error(`workspace ${w.name} is a folder workspace; this takes a worktree`);
+      if (w.archivedAt) throw new Error(`workspace ${w.name} is archived already`);
+      const chats = H(host).sessions.filter((s) => s.workspace.id === w.id);
+      const busy = chats.filter((s) => s.status === "working" || s.status === "needs-approval").length;
+      if (busy && !p.force) throw new Error(`workspace busy: ${busy} chat(s) working; pass force to archive anyway`);
+      for (const s of chats) {
+        timers.get(s.id)?.forEach(clearTimeout);
+        if (s.status === "working" || s.status === "needs-approval") {
+          push(host, s.id, { type: "error", message: "stopped: workspace archived" });
+          push(host, s.id, { type: "status", status: "idle" });
+        }
+      }
+      RUN.forEach((r) => stopScript(host, w.id, r.name));
+      w.archivedAt = Date.now();
+      delete w.port;
+      emit({ type: "hosts" });
+      return w;
+    },
+    "workspace.restore": (host, p) => {
+      const w = ws(host, p.id);
+      if (!w.archivedAt) throw new Error(`workspace ${w.name} is not archived`);
+      delete w.archivedAt;
+      w.port = nextPort += 10;
+      emit({ type: "hosts" });
+      return w;
+    },
     "workspace.diff": (host, p) => {
       ws(host, p.id);
       const patch = p.turn === undefined ? PATCH_BRANCH : PATCH_TURN;
@@ -437,6 +465,7 @@ export function createMockClient(): Client {
     "session.create": (host, p) => {
       const id = rid();
       const w = ws(host, p.workspace);
+      if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`);
       const s = session(id, p.agent, "idle", p.prompt?.trim().split("\n")[0]!.replace(/\s+/g, " ").trim().slice(0, 60) || "new session", w);
       s.agentSessionId = null;
       if (p.model) s.model = p.model;
@@ -493,6 +522,7 @@ export function createMockClient(): Client {
     "session.send": (host, p) => {
       const { s } = find(host, p.session);
       if (s.status === "released") throw new Error("session is released");
+      if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`);
       play(host, p.session, turn(host, p.session, p.text));
       return {};
     },
@@ -631,6 +661,7 @@ export function createMockClient(): Client {
     "secret.list": (host) => [...secretsOf(host)].map(([name, updatedAt]) => ({ name, updatedAt })),
     "script.run": (host, p) => {
       const w = ws(host, p.workspace);
+      if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`);
       const name = p.name ?? "dev";
       const s = RUN.find((r) => r.name === name);
       if (!s) throw new Error(`no run script ${name}`);

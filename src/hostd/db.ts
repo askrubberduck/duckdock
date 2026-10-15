@@ -43,7 +43,7 @@ export function openDb(home: string) {
 
   migrate(db);
 
-  const sessionSql = `SELECT s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_sha AS ws_base_sha, w.project_id, w.name AS workspace_name,
+  const sessionSql = `SELECT s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_sha AS ws_base_sha, w.project_id, w.name AS workspace_name, w.archived_at,
     (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id) AS last_seq
     FROM sessions s JOIN workspaces w ON w.id = s.workspace_id`;
   const toSession = (r: Row): Session => {
@@ -128,10 +128,11 @@ export function openDb(home: string) {
       db.query("INSERT INTO workspaces (id, repo_path, dir, mode, branch, base_sha, project_id, name, owns_branch, port) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(w.id, w.repoPath, w.dir, w.mode, w.branch, w.baseSha, w.projectId, w.name, ownsBranch ? 1 : 0, w.port ?? null),
     ports: () => (db.query("SELECT port FROM workspaces WHERE port IS NOT NULL").all() as Row[]).map((r) => r.port as number),
-    setPort: (id: string, port: number) => db.query("UPDATE workspaces SET port = ? WHERE id = ?").run(port, id),
+    setPort: (id: string, port: number | null) => db.query("UPDATE workspaces SET port = ? WHERE id = ?").run(port, id),
     setSetup: (id: string, s: SetupState) => db.query("UPDATE workspaces SET setup = ? WHERE id = ?").run(JSON.stringify(s), id),
     // The branch was created by workspace.create (not adopted), so workspace.remove may delete it.
     ownsBranch: (id: string) => !!(db.query("SELECT owns_branch FROM workspaces WHERE id = ?").get(id) as Row | null)?.owns_branch,
+    setArchived: (id: string, at: number | null) => db.query("UPDATE workspaces SET archived_at = ? WHERE id = ?").run(at, id),
     removeWorkspace: (id: string) => db.query("DELETE FROM workspaces WHERE id = ?").run(id),
     scriptProcs: () => db.query("SELECT * FROM script_procs").all() as { pgid: number; started: string }[],
     addScriptProc: (pgid: number, started: string) => db.query("INSERT OR REPLACE INTO script_procs VALUES (?, ?)").run(pgid, started),
@@ -155,6 +156,7 @@ const toWorkspace = (r: Row): Workspace => ({
   id: r.id, projectId: r.project_id, name: r.name, repoPath: r.repo_path, dir: r.dir, mode: r.mode, branch: r.branch, baseSha: r.base_sha,
   ...(r.port != null && { port: r.port }),
   ...(r.setup && { setup: JSON.parse(r.setup) }),
+  ...(r.archived_at != null && { archivedAt: r.archived_at }),
 });
 
 // Pre-project databases: workspaces had no project (one workspace per session). Give each distinct
@@ -171,6 +173,7 @@ function migrate(db: Database) {
   }
   if (!cols.includes("port")) db.run("ALTER TABLE workspaces ADD COLUMN port INTEGER");
   if (!cols.includes("setup")) db.run("ALTER TABLE workspaces ADD COLUMN setup TEXT");
+  if (!cols.includes("archived_at")) db.run("ALTER TABLE workspaces ADD COLUMN archived_at INTEGER");
   db.run("CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)");
   // A setup still running when hostd stopped was killed with it.
   db.run(`UPDATE workspaces SET setup = '{"state":"failed","code":null}' WHERE json_extract(setup, '$.state') = 'running'`);

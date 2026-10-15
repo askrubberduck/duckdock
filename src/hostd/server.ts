@@ -305,6 +305,8 @@ export async function startServer(
     "workspace.create": sessions.workspaceCreate,
     "workspace.list": sessions.workspaceList,
     "workspace.remove": sessions.workspaceRemove,
+    "workspace.archive": sessions.workspaceArchive,
+    "workspace.restore": sessions.workspaceRestore,
     "workspace.diff": sessions.workspaceDiff,
     "workspace.files": sessions.workspaceFiles,
     "workspace.read": sessions.workspaceRead,

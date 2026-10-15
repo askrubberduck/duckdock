@@ -1,10 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
-import type { Project, PullRequest, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
+import type { Project, PullRequest, Result, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { checksOf } from "./gh.ts";
 import { git } from "./git.ts";
 import { startServer } from "./server.ts";
@@ -82,6 +82,7 @@ async function hostd() {
   }
   return { call, notes };
 }
+type Hostd = Awaited<ReturnType<typeof hostd>>;
 
 test("checks rollup folds to fail, pending or pass; none is null", () => {
   expect(checksOf([{ status: "COMPLETED", conclusion: "SUCCESS" }, { status: "COMPLETED", conclusion: "FAILURE" }, { status: "IN_PROGRESS" }])).toBe("fail");
@@ -224,4 +225,96 @@ test("project.branches: local and origin's; fetch picks up new ones; a failed fe
   const bad = await call<Result<"project.branches">>("project.branches", { project: p.id, fetch: true });
   expect(bad.error).toBeString();
   expect(bad.remote).toContain("late");
+});
+
+async function until<T>(f: () => Promise<T | undefined | null | false> | T | undefined | null | false, what: string): Promise<T> {
+  for (let i = 0; i < 500; i++) {
+    const v = await f();
+    if (v) return v;
+    await Bun.sleep(10);
+  }
+  throw new Error(`never: ${what}`);
+}
+const statusOf = async (call: Hostd["call"], id: string) => (await call<Session[]>("session.list")).find((s) => s.id === id)?.status;
+
+// A trusted project whose setup/teardown append to marks, with a run script; scripts run in plain sh.
+async function scripted(call: Hostd["call"], src: string) {
+  const marks = join(await temp(), "marks");
+  mkdirSync(join(src, ".duckdock"));
+  writeFileSync(join(src, ".duckdock/settings.toml"),
+    `[scripts]\nsetup = "echo setup >> ${marks}"\nteardown = "echo teardown >> ${marks}"\nrun.hi = { command = "echo hi", default = true }\n`);
+  await call("settings.setHost", { patch: { shell: "/bin/sh" } });
+  const p = await call<Project>("project.add", { path: src });
+  await call("project.setTrust", { project: p.id, mode: "trusted" });
+  return { p, marks: () => (existsSync(marks) ? readFileSync(marks, "utf8") : "") };
+}
+
+test("archive keeps branch, chats and uncommitted work; restore brings them back in the same dir", async () => {
+  const src = await repo();
+  await commit(src, "keep.txt");
+  await commit(src, "gone.txt");
+  const { call } = await hostd();
+  const { p, marks } = await scripted(call, src);
+  const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
+  await until(() => marks() === "setup\n", "setup ran");
+  const s = await call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "bypass", prompt: "one" });
+  await until(async () => (await statusOf(call, s.id)) === "idle", "turn done");
+  writeFileSync(join(w.dir, "keep.txt"), "edited\n");
+  rmSync(join(w.dir, "gone.txt"));
+  writeFileSync(join(w.dir, "new.txt"), "new\n");
+  const status = async () => (await git(w.dir, ["status", "--porcelain"])).split("\n").filter(Boolean).sort();
+  const before = await status();
+  expect(before).toEqual([" D gone.txt", " M keep.txt", "?? fake.txt", "?? new.txt"]);
+
+  const a = await call<Workspace>("workspace.archive", { id: w.id });
+  expect(a.archivedAt).toBeNumber();
+  expect(a.port).toBeUndefined();
+  expect(existsSync(w.dir)).toBe(false);
+  expect(await git(src, ["rev-parse", "--verify", "-q", `refs/heads/${w.branch}`])).toBeTruthy();
+  expect(marks()).toBe("setup\nteardown\n");
+  expect((await call<Session[]>("session.list")).map((x) => [x.id, x.workspace.archivedAt])).toEqual([[s.id, a.archivedAt]]);
+  expect((await call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).some((e) => e.type === "turn_end")).toBe(true);
+  await expect(call("session.send", { session: s.id, text: "x" })).rejects.toThrow(/archived; restore it first/);
+  await expect(call("session.create", { workspace: w.id, agent: "claude" })).rejects.toThrow(/archived/);
+  await expect(call("script.run", { workspace: w.id })).rejects.toThrow(/archived/);
+  await expect(call("workspace.archive", { id: w.id })).rejects.toThrow(/archived already/);
+
+  const r = await call<Workspace>("workspace.restore", { id: w.id });
+  expect(r).toMatchObject({ id: w.id, dir: w.dir, branch: w.branch });
+  expect(r.archivedAt).toBeUndefined();
+  expect(r.port).toBeNumber();
+  expect(await status()).toEqual(before);
+  expect(readFileSync(join(w.dir, "keep.txt"), "utf8")).toBe("edited\n");
+  expect(await git(src, ["for-each-ref", "refs/duckdock-checkpoints/archive-*"])).toBe("");
+  await until(() => marks() === "setup\nteardown\nsetup\n", "setup ran again");
+  expect(await call("script.run", { workspace: w.id })).toMatchObject({ name: "hi", running: true });
+  await call("session.send", { session: s.id, text: "two" });
+  await until(async () => (await statusOf(call, s.id)) === "idle" && readFileSync(join(w.dir, "fake.txt"), "utf8") === "one\ntwo\n", "chat resumed");
+});
+
+test("archive: busy refused unless force; restore of a deleted branch; folder refused; archive and remove serialize", async () => {
+  const src = await repo();
+  const { call, notes } = await hostd();
+  const p = await call<Project>("project.add", { path: src });
+  const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
+  const s = await call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "ask", prompt: "wait" });
+  await until(async () => (await statusOf(call, s.id)) === "needs-approval", "approval asked");
+  await expect(call("workspace.archive", { id: w.id })).rejects.toThrow("workspace busy: 1 chat(s) working; pass force to archive anyway");
+  await call("workspace.archive", { id: w.id, force: true });
+  expect(await statusOf(call, s.id)).toBe("idle");
+  await git(src, ["branch", "-D", w.branch!]);
+  await expect(call("workspace.restore", { id: w.id })).rejects.toThrow(`branch ${w.branch} no longer exists`);
+
+  const f = await call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
+  await expect(call("workspace.archive", { id: f.id })).rejects.toThrow(/folder workspace/);
+  await expect(call("workspace.restore", { id: f.id })).rejects.toThrow(/folder workspace/);
+
+  const w2 = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
+  expect(await Promise.all([call("workspace.archive", { id: w2.id }), call("workspace.remove", { id: w2.id })])).toMatchObject([{ id: w2.id }, {}]);
+  expect((await call<Workspace[]>("workspace.list")).map((x) => x.id).sort()).toEqual([w.id, f.id].sort());
+  expect(existsSync(w2.dir)).toBe(false);
+  await Bun.sleep(20);
+  expect(notes.filter((n) => n.method === "workspaceRemoved").length).toBe(1);
+  await call("workspace.remove", { id: w.id }); // archived rows remove too
+  expect((await call<Workspace[]>("workspace.list")).map((x) => x.id)).toEqual([f.id]);
 });

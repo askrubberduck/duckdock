@@ -40,14 +40,19 @@ export async function removeCheckpoints(dir: string, session: string) {
   for (const r of refs?.split("\n").filter(Boolean) ?? []) await git(dir, ["update-ref", "-d", r]);
 }
 
+// A merge, rebase, cherry-pick or revert is under way.
+const midOp = (gitDir: string) => ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"].some((f) => existsSync(join(gitDir, f)));
+export const gitBusy = async (dir: string) => {
+  const gitDir = await tryGit(dir, ["rev-parse", "--absolute-git-dir"]);
+  return !!gitDir && midOp(gitDir);
+};
+
 // Tree of the current state (tracked + untracked, honoring .gitignore) built in a temp index, so
 // HEAD, the real index and files stay untouched. null outside git or while a merge/rebase runs.
 // tmpRoot is hostd's <home>/tmp, wiped at start: a killed hostd can't run the finally.
 async function snapshot(dir: string, tmpRoot: string): Promise<{ tree: string; head: string | null } | null> {
   const gitDir = await tryGit(dir, ["rev-parse", "--absolute-git-dir"]);
-  if (!gitDir) return null;
-  const busy = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"];
-  if (busy.some((f) => existsSync(join(gitDir, f)))) return null;
+  if (!gitDir || midOp(gitDir)) return null;
   const tmp = await mkdtemp(join(tmpRoot, "index-"));
   try {
     const env = { GIT_INDEX_FILE: join(tmp, "index") };

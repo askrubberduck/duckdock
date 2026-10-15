@@ -230,6 +230,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
   const mustWs = (id: string) => {
     const w = db.workspace(id);
     if (!w) throw new Error(`no workspace ${id}`);
+    if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`);
     if (closing.has(id)) throw new Error(`workspace ${w.name} is being removed`);
     return w;
   };
@@ -335,6 +336,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     },
 
     running: () => procs.size,
+    runningIn: (ws: string) => [...procs.values()].filter((p) => p.ws === ws).length,
 
     stopAll() {
       shutting = true;

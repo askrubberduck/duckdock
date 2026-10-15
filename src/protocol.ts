@@ -105,6 +105,7 @@ export interface Workspace {
   baseSha: string | null; // null outside git
   port?: number; // first of 10 consecutive ports (DUCKDOCK_PORT..+9) reserved for its scripts
   setup?: SetupState; // absent: no setup script ran (folder workspace, none set, or project file not trusted)
+  archivedAt?: number; // workspace.archive: worktree deleted, branch and chats kept, no port; workspace.restore undoes it
 }
 // code: exit code; null when killed, failed to start, or interrupted by a hostd restart.
 export interface SetupState {
@@ -278,8 +279,16 @@ export interface Methods {
     Workspace & { files?: { copied: number; skipped: number }; existing?: true },
   ];
   "workspace.list": [{ project?: string }, Workspace[]];
-  // Removes its chats; worktree: also the worktree, checkpoints and the duckdock/<name> branch.
+  // Removes its chats; worktree: also the worktree, checkpoints and the duckdock/<name> branch. Archived ones too.
   "workspace.remove": [{ id: string }, {}];
+  // Worktree only. Stops its chats' agents and its scripts, saves uncommitted work (untracked files too) to
+  // refs/duckdock-checkpoints/archive-<id>, runs teardown, deletes the worktree and frees its ports. The branch
+  // and chats stay: chats can be read, not sent to; scripts don't run. Refused while a chat works or awaits
+  // approval or a script runs, unless force; and during a merge or rebase.
+  "workspace.archive": [{ id: string; force?: boolean }, Workspace];
+  // Checks the branch out again at the same dir (chats resume there), puts the saved work back unstaged,
+  // copies `files` and runs setup. Refused when the branch is gone or checked out elsewhere.
+  "workspace.restore": [{ id: string }, Workspace];
   // Whole workspace vs baseSha (incl. uncommitted + untracked), or one chat turn. sessionId without
   // turn: vs that chat's own base instead, if it has one (folder chats merged by a migration).
   "workspace.diff": [{ id: string; sessionId?: string; turn?: number }, { patch: string; stat: DiffStat[] }];
