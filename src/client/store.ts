@@ -1,6 +1,6 @@
 // UI state (TUI and web app): host/session rows from the client, events per session, unread counters.
 import { t } from "../i18n/index.ts";
-import type { AgentKind, ContextUsage, PermissionMode, Session, SessionEvent, SetupState, UsageWindow, WorkspaceMode } from "../protocol.ts";
+import type { AgentKind, ContextUsage, PermissionMode, Result, Session, SessionEvent, SetupState, UsageWindow, WorkspaceMode } from "../protocol.ts";
 import type { Client, HostState } from "./types.ts";
 
 export type Key = string; // "host/sessionId"
@@ -12,6 +12,7 @@ export const state = {
   unread: new Map<Key, number>(),
   selected: null as Key | null,
   notice: "",
+  prs: new Map<Key, Result<"pr.list">>(), // "host/projectId"; see loadPrs
 };
 
 let version = 0;
@@ -100,6 +101,16 @@ export function pendingApproval(k: Key) {
   return turn.findLast((e): e is Extract<SessionEvent, { type: "approval_request" }> => e.type === "approval_request" && !resolved.has(e.id));
 }
 
+// The UI asks when a project opens or a workspace is picked, each 60 s while it has focus, and on refresh (which
+// skips hostd's 30 s cache). A failed call is kept as the listing's error, shown as is.
+export async function loadPrs(client: Client, host: string, project: string, refresh = false) {
+  const r = await client.call(host, "pr.list", { project, ...(refresh && { refresh }) })
+    .catch((e: Error) => ({ prs: [], error: e.message, fetchedAt: Date.now() }));
+  state.prs.set(key(host, project), r);
+  changed();
+  return r;
+}
+
 // Old-style "new session at path": add (or reuse) the project, reuse its folder workspace or make a
 // worktree, then start a chat there. ponytail: stands in until the UI grows project/workspace views.
 export async function newChat(
@@ -134,6 +145,7 @@ export function connect(client: Client) {
   };
   client.on((u) => {
     if (u.type === "hosts") return sync();
+    if (u.type === "notice") return notify(u.text);
     if (u.type !== "event") return; // script output: not shown in the TUI yet
     append(key(u.host, u.event.session), [u.event], true);
     changed();
