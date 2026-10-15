@@ -19,7 +19,7 @@ import { type Db, newId as newRowId, type ProjectRow } from "./db.ts";
 import { type Broadcast, checkSessionOpts, copyIgnored, inside, redact, type Settings } from "./settings.ts";
 import type { Scripts } from "./scripts.ts";
 import { checkpoint, diffRefs, diffWorking, git, head, removeCheckpoints, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
-import { handoffText } from "./handoff.ts";
+import { handoffText, handoffTitle } from "./handoff.ts";
 
 const MAX_FILES = 20000;
 const MAX_READ = 1 << 20;
@@ -408,7 +408,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const secrets = { ...secretsOf(src.agent, db.sessionOpts(src.id)), ...lives.get(src.id)?.secrets, ...secretsOf(p.agent, checkSessionOpts(p)) };
       const text = redact(handoffText({ agent: src.agent, model, events, status, diff, prompt: p.prompt }), secrets);
       const s = await api.create({ workspace: w.id, agent: p.agent, permission: p.permission, model: p.model, effort: p.effort, fast: p.fast }, check,
-        { handoffFrom: src.id, title: src.title });
+        { handoffFrom: src.id, title: handoffTitle(src, p.agent) });
       append(src.id, { type: "handoff", to: s.id, agent: s.agent });
       // A failed agent start is recorded in the new chat (error event and status); the caller still gets its id.
       await api.send({ session: s.id, text }).catch(() => {});

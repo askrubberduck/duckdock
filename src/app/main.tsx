@@ -303,7 +303,7 @@ function App({ client }: { client: Client }) {
   const toChat = () => setView("chat");
   const wsRef = useRef(wsKey);
   wsRef.current = wsKey;
-  const hostSettings = useHostSettings(call, wsRow?.host.name, overlay?.k);
+  const hostSettings = useHostSettings(call, wsRow?.host.name, overlay?.k === "settings");
   const why = useAvailability(call, wsRow?.host.name, !!wsRow?.host.connected, project?.id);
   // The composer's model: the pick, else the first loadout slot this host can run, else the host's agent default.
   const pickSel: Slot = sel ?? loadout().find((s) => !why(s)) ?? { agent: "claude", model: "" };
@@ -345,7 +345,7 @@ function App({ client }: { client: Client }) {
       .finally(() => (seeding.current = false));
   }, [connected.join()]);
   // Leaving settings: a login or install there may have changed what this host can run.
-  useEffect(() => void (!overlay && wsRow?.host.connected && loadStatus(call, wsRow.host.name, true)), [overlay?.k]);
+  useEffect(() => void (!overlay && wsRow?.host.connected && loadStatus(call, wsRow.host.name, true)), [overlay?.k === "settings"]);
 
   useEffect(() => {
     if (!state.notice) return;
@@ -598,26 +598,34 @@ function App({ client }: { client: Client }) {
       const typing = t !== input.current && t.matches?.("input, textarea, select");
       if (e.key === "Backspace" && (typing || (t === input.current && text))) return; // ⌘⌫ edits text there
       const k = keyOf(e);
+      // The usage popover is no modal: Esc closes it, other shortcuts close it and act (⌘U toggles it).
+      const usage = overlay?.k === "usage";
+      const ov = usage ? null : overlay;
+      if (usage && e.key === "Escape") return setOverlay(null);
+      if (usage && (mod || e.altKey) && !["Meta", "Control", "Alt", "Shift"].includes(e.key)) {
+        setOverlay(null);
+        if (mod && !e.altKey && k === "u") return e.preventDefault();
+      }
       // ^⌘1…5 (Ctrl+Alt off Mac): a loadout slot, while the composer or a chat is in view.
       if ((MAC ? e.ctrlKey && e.metaKey : e.ctrlKey && e.altKey) && /^Digit[1-5]$/.test(e.code)) {
         e.preventDefault();
-        if (!overlay && !inTerm && view === "chat") pickSlot(Number(e.code.slice(5)) - 1);
+        if (!ov && !inTerm && view === "chat") pickSlot(Number(e.code.slice(5)) - 1);
         return;
       }
       const c = mod && !e.altKey ? cmds.find((x) => x.key === k) : undefined;
-      if (c && !(c.id === "settings" && overlay?.k === "settings")) { // open settings take ⌘, (to close)
+      if (c && !(c.id === "settings" && ov?.k === "settings")) { // open settings take ⌘, (to close)
         e.preventDefault();
         e.stopPropagation();
-        if (!overlay && !c.off) c.run();
+        if (!ov && !c.off) c.run();
         return;
       }
-      if (mod && !e.altKey && !(e.ctrlKey && e.metaKey) && !overlay && /^[1-9]$/.test(k)) {
+      if (mod && !e.altKey && !(e.ctrlKey && e.metaKey) && !ov && /^[1-9]$/.test(k)) {
         const x = wsOrder[Number(k) - 1];
         if (x) pickWs(x.h.name, x.w.id);
         return e.preventDefault();
       }
-      if (e.key === "Escape" && overlay && overlay.k !== "settings" && !(overlay.k === "host" && overlay.busy)) return setOverlay(null); // settings guards its draft
-      if (overlay || inTerm) return;
+      if (e.key === "Escape" && ov && ov.k !== "settings" && !(ov.k === "host" && ov.busy)) return setOverlay(null); // settings guards its draft
+      if (ov || inTerm) return;
       if (e.key === "Escape" && view !== "chat") return toChat();
       if (e.key === "Escape" && compose && cur) return setCompose(false);
       if (mod && e.altKey && e.key === "ArrowDown") { // next chat waiting for approval

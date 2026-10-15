@@ -49,11 +49,16 @@ export function creditsText(c: NonNullable<AgentUsage["credits"]>) {
 }
 
 // The agent's usage, fetched on open (hostd caches 60 s) and kept live by usage notifications. The last
-// one seen per host/agent shows at once while the fetch runs (switching chats).
+// reading with windows or credits seen per host/agent shows at once while the fetch runs (switching chats),
+// and stays when a later fetch fails or comes back empty.
 const seen = new Map<string, AgentUsage>();
+const good = (u: AgentUsage) => u.windows.length > 0 || !!u.credits;
 export function useUsage(client: Client, host: string, agent: AgentKind, on: boolean): [AgentUsage | null, (refresh?: boolean) => void] {
   const [u, set] = useState<{ k: string; u: AgentUsage } | null>(null);
-  const setU = (x: { k: string; u: AgentUsage }) => (seen.set(x.k, x.u), set(x));
+  const setU = (x: { k: string; u: AgentUsage }) => {
+    if (good(x.u)) seen.set(x.k, x.u);
+    set(good(x.u) || !seen.has(x.k) ? x : { k: x.k, u: seen.get(x.k)! });
+  };
   const k = `${host}/${agent}`;
   const get = (refresh = false) =>
     void client.call(host, "agent.usage", { agent, ...(refresh && { refresh }) }).then((r) => setU({ k, u: r }), (e) => setU({ k, u: { windows: [], error: msg(e), fetchedAt: Date.now() } }));
@@ -79,7 +84,8 @@ function Meters({ u }: { u: AgentUsage }) {
 }
 
 // The chat's usage chip: the tightest window ("5-hour 32%"), else the credits; hidden without either (API
-// key, opencode without OpenRouter). The popover above it lists every window.
+// key, opencode without OpenRouter). The popover above it lists every window; open (⌘U) without the chip, it
+// says why there is nothing to show.
 export function UsageChip({ client, host, agent, open, setOpen, keyHint }: { client: Client; host: string; agent: AgentKind; open: boolean; setOpen: (o: boolean) => void; keyHint: string }) {
   const [u] = useUsage(client, host, agent, true);
   const ref = useRef<HTMLSpanElement>(null);
@@ -90,38 +96,49 @@ export function UsageChip({ client, host, agent, open, setOpen, keyHint }: { cli
     return () => document.removeEventListener("mousedown", down, true);
   }, [open]);
   const top = u?.windows.reduce<UsageWindow | undefined>((a, w) => (w.usedPercent !== null && (!a || w.usedPercent > a.usedPercent!) ? w : a), undefined);
-  if (!u || u.account?.kind === "apiKey" || (!top && !u.credits)) return null;
+  const chip = !!u && u.account?.kind !== "apiKey" && (!!top || !!u.credits);
+  if (!chip && !open) return null;
   return (
     <span ref={ref} className="usage-chip-wrap">
-      <button type="button" className={`chip usage-chip ${top ? level(top) : ""}`} aria-expanded={open} aria-haspopup="dialog"
+      {chip && <button type="button" className={`chip usage-chip ${top ? level(top) : ""}`} aria-expanded={open} aria-haspopup="dialog"
         title={`${t("usage.chipTip", { agent, host })} (${keyHint})`} onClick={() => setOpen(!open)}>
         {top ? <>{windowLabel(top.label)} <b className="mono">{top.usedPercent}%</b></> : creditsText(u.credits!)}
-      </button>
+      </button>}
       {open && (
-        <div className="usage-pop" role="dialog" aria-label={t("usage.chipTip", { agent, host })} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+        <div className="usage-pop" role="dialog" aria-label={t("usage.chipTip", { agent, host })}>
           <div className="usage-pop-head">
             <b>{agent} · {host}</b>
             <span className="grow" />
-            <span className="dim small">{t("usage.updated", { time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })}{u.live ? ` · ${t("usage.live")}` : ""}</span>
+            {u && <span className="dim small">{t("usage.updated", { time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })}{u.live ? ` · ${t("usage.live")}` : ""}</span>}
           </div>
-          {u.account?.plan && <div className="dim small">{t("usage.plan", { plan: u.account.plan })}</div>}
-          <Meters u={u} />
+          {!u ? <div className="dim">{t("common.loading")}</div>
+            : u.account?.kind === "apiKey" ? <p className="dim">{t("usage.perToken")} {consoleOf(agent)}</p>
+            : <>
+              {u.account?.plan && <div className="dim small">{t("usage.plan", { plan: u.account.plan })}</div>}
+              {/* credits are a real balance, not a cost estimate: shown whatever showCost says */}
+              <Meters u={u} />
+              {!good(u) && <p className="dim">{!u.error || u.error === "plan limits unavailable" ? t("usage.afterReply") : u.error}</p>}
+            </>}
         </div>
       )}
     </span>
   );
 }
 
+const consoleOf = (a: AgentKind) => {
+  const host = a === "codex" ? "platform.openai.com" : "console.anthropic.com";
+  return <a href={`https://${host}`} target="_blank" rel="noreferrer">{host}</a>;
+};
+
 function Usage({ client, host, a, connected, api }: { client: Client; host: string; a: AgentKind; connected: boolean; api: boolean }) {
   const [u, get] = useUsage(client, host, a, connected);
   if (a === "opencode" && (!u || (u.error && !u.credits))) return null; // no usage API without an OpenRouter key
   const head = u && <><span className="grow" /><span className="dim small">{t("usage.updated", { time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })}{u.live ? ` · ${t("usage.live")}` : ""}</span>
     <IconButton icon="refresh" label={t("usage.refresh")} disabled={!connected} onClick={() => get(true)} /></>;
-  const console = a === "codex" ? "platform.openai.com" : "console.anthropic.com";
   return (
     <Sec id="usage" title={t("usage.title")} head={head}>
       {!u ? <div className="dim">{t("common.loading")}</div>
-        : api || u.account?.kind === "apiKey" ? <p className="dim">{t("usage.perToken")} <a href={`https://${console}`} target="_blank" rel="noreferrer">{console}</a></p>
+        : api || u.account?.kind === "apiKey" ? <p className="dim">{t("usage.perToken")} {consoleOf(a)}</p>
         : <>
           {u.account?.plan && <div className="dim small">{t("usage.plan", { plan: u.account.plan })}</div>}
           <Meters u={u} />

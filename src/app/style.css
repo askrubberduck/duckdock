@@ -75,7 +75,7 @@
 /* narrow windows: buttons keep one line; chat tabs and the path give way first */
 .bar button, .sub button, .side-head button { white-space: nowrap; }
 .tabs > button:not(.chat-tab), .tab, .acts, .sub .split, .sub > span.dim { flex-shrink: 0; }
-.chat-tab { min-width: 14ch; flex-shrink: 1; }
+.chat-tab { min-width: 8ch; flex-shrink: 1; }
 /* sized by the row, not the window (the side panels take its width): the port and chip prefixes go first,
    then the editor label and long model names, then the effort chip; titles keep the meaning */
 .sub { container-type: inline-size; }

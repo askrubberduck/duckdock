@@ -1,5 +1,12 @@
 // session.handoff's first message: a condensed transcript of the source chat. Pure, shared with the mock client.
-import type { AgentEvent, DiffStat } from "../protocol.ts";
+import type { AgentEvent, AgentKind, DiffStat } from "../protocol.ts";
+
+// The new chat's title: the source's with the new agent appended, replacing the one a handoff appended
+// ("fix the build · codex", then "fix the build · claude"), so the two chats' tabs and links differ.
+export function handoffTitle(src: { title: string; agent: AgentKind; handoffFrom?: string }, agent: AgentKind) {
+  const tag = ` · ${src.agent}`;
+  return `${src.handoffFrom && src.title.endsWith(tag) ? src.title.slice(0, -tag.length) : src.title} · ${agent}`;
+}
 
 export const HANDOFF_BUDGET = 120_000; // transcript characters
 const MAX_ENTRY = 4000; // one message; tool lines are cut far shorter

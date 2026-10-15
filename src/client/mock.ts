@@ -1,7 +1,7 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
 import type { AgentEvent, AgentKind, AgentUsage, HostSettings, HostStatus, Method, ModelInfo, Params, Project, ProjectSettings, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
-import { handoffText } from "../hostd/handoff.ts";
+import { handoffText, handoffTitle } from "../hostd/handoff.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
 type Step = [delayMs: number, e: AgentEvent];
@@ -421,7 +421,7 @@ export function createMockClient(): Client {
       const text = handoffText({ agent: src.agent, model: modelNow(host, src.id), events: log.get(src.id) ?? [], status: " M src/app.ts\n?? src/log.ts\n",
         diff: src.workspace.baseSha ? stat(PATCH_BRANCH) : null, prompt: p.prompt });
       const s = handlers["session.create"](host, { workspace: src.workspace.id, agent: p.agent, permission: p.permission, model: p.model, effort: p.effort, fast: p.fast });
-      s.title = src.title;
+      s.title = handoffTitle(src, p.agent);
       s.handoffFrom = src.id;
       push(host, src.id, { type: "handoff", to: s.id, agent: s.agent });
       play(host, s.id, turn(host, s.id, text));

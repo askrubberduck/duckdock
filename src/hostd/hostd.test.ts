@@ -771,7 +771,7 @@ test("session.handoff: new chat in the workspace starts with the condensed trans
   await waitStatus(c, s.id, "idle");
 
   const h = await c.call<Session>("session.handoff", { session: s.id, agent: "codex", permission: "bypass", prompt: "now add tests" });
-  expect(h).toMatchObject({ agent: "codex", handoffFrom: s.id, title: s.title, permission: "bypass", workspace: { id: s.workspace.id } });
+  expect(h).toMatchObject({ agent: "codex", handoffFrom: s.id, title: `${s.title} · codex`, permission: "bypass", workspace: { id: s.workspace.id } });
   expect(s.handoffFrom).toBeUndefined();
   await waitStatus(c, h.id, "idle");
   const first = (await c.call<SessionEvent[]>("session.events", { session: h.id, since: 0 }))[0] as any;
@@ -795,6 +795,7 @@ test("session.handoff: new chat in the workspace starts with the condensed trans
   // handoffFrom survives a configure and the default prompt is used without one.
   expect(await c.call("session.configure", { session: h.id, model: "fake-big" })).toMatchObject({ handoffFrom: s.id, model: "fake-big" });
   const h2 = await c.call<Session>("session.handoff", { session: h.id, agent: "claude" });
+  expect(h2.title).toBe(`${s.title} · claude`); // the appended agent is replaced, not stacked
   await waitStatus(c, h2.id, "idle");
   const t2 = ((await c.call<SessionEvent[]>("session.events", { session: h2.id, since: 0 }))[0] as any).text as string;
   expect(t2).toStartWith("You are continuing a conversation started with codex (fake-big)");
