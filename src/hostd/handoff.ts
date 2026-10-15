@@ -53,6 +53,8 @@ function line(e: AgentEvent): string | null {
       return `[error] ${cut(firstLine(e.message), 200)}`;
     case "handoff":
       return `[continued in chat ${e.to} with ${e.agent}]`;
+    case "branch_switch":
+      return `[workspace switched from branch ${e.from ?? "(detached HEAD)"} to ${e.to}]`;
     case "status":
       return null;
   }

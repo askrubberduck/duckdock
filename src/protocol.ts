@@ -33,7 +33,8 @@ export type AgentEvent =
   | { type: "turn_end"; turn: number; costUsd?: number; diffstat?: DiffStat[]; model?: string } // model: as the agent reported it
   | { type: "status"; status: SessionStatus }
   | { type: "error"; message: string }
-  | { type: "handoff"; to: string; agent: AgentKind }; // this chat was continued in session `to` (session.handoff)
+  | { type: "handoff"; to: string; agent: AgentKind } // this chat was continued in session `to` (session.handoff)
+  | { type: "branch_switch"; from: string | null; to: string }; // workspace.switch; from: null when HEAD was detached
 
 export type SessionEvent = AgentEvent & { session: string; seq: number; ts: number };
 
@@ -289,6 +290,14 @@ export interface Methods {
   // Checks the branch out again at the same dir (chats resume there), puts the saved work back unstaged,
   // copies `files` and runs setup. Refused when the branch is gone or checked out elsewhere.
   "workspace.restore": [{ id: string }, Workspace];
+  // Worktree: checks out another branch, or an open PR's head (resolved as workspace.create does), in place.
+  // Refused while a chat works or awaits approval or a script runs, and during a merge or rebase. Uncommitted
+  // changes are refused unless force, which saves them to refs/duckdock-checkpoints/switch-<id>-<ms> and then
+  // discards tracked changes (untracked files stay). Each chat gets a branch_switch event; its agent restarts
+  // on the next send, whose text tells it about the switch. baseSha becomes where the branch left the PR's base
+  // (else the project's HEAD); workspace.remove deletes neither branch afterwards. existing: the target is
+  // checked out in this other workspace; nothing changed.
+  "workspace.switch": [{ id: string; branch?: string; pr?: number; force?: boolean }, Workspace & { existing?: true }];
   // Whole workspace vs baseSha (incl. uncommitted + untracked), or one chat turn. sessionId without
   // turn: vs that chat's own base instead, if it has one (folder chats merged by a migration).
   "workspace.diff": [{ id: string; sessionId?: string; turn?: number }, { patch: string; stat: DiffStat[] }];

@@ -440,6 +440,32 @@ export function createMockClient(): Client {
       emit({ type: "hosts" });
       return w;
     },
+    // The mock tree is always dirty (workspace.status), so a switch needs force.
+    "workspace.switch": (host, p) => {
+      const w = ws(host, p.id);
+      if (w.mode !== "worktree") throw new Error(`workspace ${w.name} is a folder workspace; this takes a worktree`);
+      if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`);
+      const chats = H(host).sessions.filter((s) => s.workspace.id === w.id);
+      const busy = chats.filter((s) => s.status === "working" || s.status === "needs-approval").length;
+      if (busy) throw new Error(`workspace busy: ${busy} chat(s) working`);
+      let to = p.branch;
+      if (p.pr !== undefined) {
+        const x = (w.projectId === demo.id ? DEMO_PRS : []).find((x) => x.number === p.pr);
+        if (!x) throw new Error(`no pull requests found for ${p.pr}`);
+        if (x.state !== "open") throw new Error(`PR #${p.pr} is ${x.state}`);
+        to = x.crossRepo ? `pr/${x.number}` : x.head;
+      }
+      if (!to) throw new Error("pass branch or pr");
+      if (to === w.branch) return w;
+      const other = H(host).workspaces.find((x) => x.projectId === w.projectId && x.branch === to && !x.archivedAt);
+      if (other) return { ...other, existing: true as const };
+      if (!p.force) throw new Error("uncommitted changes; commit or archive first");
+      const from = w.branch;
+      w.branch = to;
+      for (const s of chats) push(host, s.id, { type: "branch_switch", from, to });
+      emit({ type: "hosts" });
+      return w;
+    },
     "workspace.diff": (host, p) => {
       ws(host, p.id);
       const patch = p.turn === undefined ? PATCH_BRANCH : PATCH_TURN;

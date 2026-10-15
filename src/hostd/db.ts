@@ -132,6 +132,9 @@ export function openDb(home: string) {
     setSetup: (id: string, s: SetupState) => db.query("UPDATE workspaces SET setup = ? WHERE id = ?").run(JSON.stringify(s), id),
     // The branch was created by workspace.create (not adopted), so workspace.remove may delete it.
     ownsBranch: (id: string) => !!(db.query("SELECT owns_branch FROM workspaces WHERE id = ?").get(id) as Row | null)?.owns_branch,
+    // workspace.switch: the branch it adopted is not its own to delete, nor the one it left.
+    setBranch: (id: string, branch: string, baseSha: string | null) =>
+      db.query("UPDATE workspaces SET branch = ?, base_sha = ?, owns_branch = 0 WHERE id = ?").run(branch, baseSha, id),
     setArchived: (id: string, at: number | null) => db.query("UPDATE workspaces SET archived_at = ? WHERE id = ?").run(at, id),
     removeWorkspace: (id: string) => db.query("DELETE FROM workspaces WHERE id = ?").run(id),
     scriptProcs: () => db.query("SELECT * FROM script_procs").all() as { pgid: number; started: string }[],
@@ -140,6 +143,8 @@ export function openDb(home: string) {
     appendEvent: append,
     events: (session: string, since: number) =>
       (db.query("SELECT * FROM events WHERE session_id = ? AND seq > ? ORDER BY seq").all(session, since) as Row[]).map(toEvent),
+    lastEvent: <T extends AgentEvent["type"]>(session: string, type: T) =>
+      one(db.query("SELECT * FROM events WHERE session_id = ? AND type = ? ORDER BY seq DESC LIMIT 1").get(session, type), toEvent) as Extract<SessionEvent, { type: T }> | null,
     turns: (session: string) =>
       (db.query("SELECT count(*) AS n FROM events WHERE session_id = ? AND type = 'turn_start'").get(session) as Row).n as number,
   };

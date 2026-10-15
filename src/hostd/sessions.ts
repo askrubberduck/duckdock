@@ -321,9 +321,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   };
   // The live worktree workspace at dir (as `git worktree list` prints it).
   const wsAt = (project: string, dir: string) => db.workspaces(project).find((x) => x.mode === "worktree" && real(x.dir) === real(dir));
-  // A PR's diff base: where its head forked from origin/<prBase>; else the project's HEAD.
+  // Diff base of ref: where it left origin/<prBase> (a PR), else the project's HEAD.
   const baseOf = async (repo: string, prBase: string | undefined, ref: string) =>
-    (prBase ? await tryGit(repo, ["merge-base", `origin/${prBase}`, ref]) : null) ?? (await head(repo));
+    (await tryGit(repo, ["merge-base", prBase ? `origin/${prBase}` : "HEAD", ref])) ?? (await head(repo));
 
   async function createWorkspace(p: Params<"workspace.create">) {
     for (const [k, v] of [["name", p.name], ["branch", p.branch]] as const) {
@@ -460,6 +460,34 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     });
   }
 
+  function switchWorkspace(p: Params<"workspace.switch">) {
+    if ((p.branch === undefined) === (p.pr === undefined)) throw new Error("pass branch or pr");
+    if (p.branch !== undefined && (typeof p.branch !== "string" || p.branch.length > 100)) throw new Error("branch must be a string of at most 100 characters");
+    return serial(p.id, async (): Promise<Result<"workspace.switch">> => {
+      const w = opWs(p.id);
+      if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`);
+      const why = busyWhy(w.id);
+      if (why) throw new Error(why);
+      if (await gitBusy(dirOf(w))) throw new Error(`a merge or rebase is under way in ${w.dir}; finish or abort it first`);
+      const t = await resolveTarget(w.repoPath, p.pr !== undefined ? { pr: p.pr } : { branch: p.branch }, () => settings.hostEnv().env);
+      if (t.occupied) {
+        if (real(t.occupied) === real(w.dir)) return w;
+        const other = wsAt(w.projectId, t.occupied);
+        if (other) return { ...other, existing: true as const };
+        throw new Error(`branch ${t.branch} is checked out in ${t.occupied}`);
+      }
+      const from = (await tryGit(w.dir, ["symbolic-ref", "-q", "HEAD"]))?.replace(/^refs\/heads\//, "") ?? null;
+      const force = await dirty(w.dir);
+      if (force && !p.force) throw new Error("uncommitted changes; commit or archive first");
+      if (force) await checkpoint(w.dir, `switch-${w.id}-${Date.now()}`, join(home, "tmp"));
+      await git(w.dir, ["checkout", "-q", ...(force ? ["-f"] : []), ...(t.startRef ? ["--track", "-b", t.branch, t.startRef] : [t.branch]), "--"]);
+      await stopChats(w.id, "branch switched");
+      db.setBranch(w.id, t.branch, await baseOf(w.repoPath, t.prBase, t.branch));
+      for (const s of chatsIn(w.id)) append(s.id, { type: "branch_switch", from, to: t.branch });
+      return wsChanged(w.id);
+    });
+  }
+
   function removeWorkspace(id: string) {
     return once(removingWorkspaces, id, () => serial(id, async () => {
       const w = mustWs(id);
@@ -472,6 +500,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (w.mode === "worktree") {
         await dropWorktree(w.repoPath, w.dir, w.branch, db.ownsBranch(id));
         await git(w.repoPath, ["update-ref", "-d", `refs/duckdock-checkpoints/archive-${id}`]).catch(() => {});
+        await removeCheckpoints(w.repoPath, `switch-${id}`).catch(() => {});
       }
       await dropChats();
       db.removeWorkspace(id);
@@ -571,9 +600,14 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const s = liveSession(p.session);
       liveWs(s.workspace.id);
       if (s.status === "released") throw new Error(`session ${s.id} is released; reclaim it first`);
+      // The first send after a workspace.switch tells the agent its files changed under it.
+      const sw = db.lastEvent(s.id, "branch_switch");
+      const note = sw && sw.seq > (db.lastEvent(s.id, "turn_start")?.seq ?? 0)
+        ? `[duckdock: the workspace was switched from branch ${sw.from ?? "(detached HEAD)"} to ${sw.to}; files changed]\n\n`
+        : "";
       append(s.id, { type: "user", text: p.text });
       if (s.status !== "working" && s.status !== "needs-approval") startTurn(s.id);
-      (await adapterFor(s)).send(p.text);
+      (await adapterFor(s)).send(note + p.text);
       return {};
     },
 
@@ -701,6 +735,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     workspaceRemove: (p: Params<"workspace.remove">) => removeWorkspace(p.id).then(() => ({})),
     workspaceArchive: archiveWorkspace,
     workspaceRestore: restoreWorkspace,
+    workspaceSwitch: switchWorkspace,
     workspaceDiff,
 
     async workspaceFiles(p: Params<"workspace.files">) {

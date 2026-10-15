@@ -318,3 +318,61 @@ test("archive: busy refused unless force; restore of a deleted branch; folder re
   await call("workspace.remove", { id: w.id }); // archived rows remove too
   expect((await call<Workspace[]>("workspace.list")).map((x) => x.id)).toEqual([f.id]);
 });
+
+test("workspace.switch: checks out a PR's head in place; chats are told; refusals leave the tree alone", async () => {
+  const { src } = await withOrigin();
+  await fakeGh(PR_VIEWS);
+  const { call } = await hostd();
+  const p = await call<Project>("project.add", { path: src });
+  const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "dd-a" });
+  const s = await call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "bypass", prompt: "one" });
+  await until(async () => (await statusOf(call, s.id)) === "idle", "turn done");
+  await git(w.dir, ["add", "-A"]);
+  await git(w.dir, [...ident, "commit", "-qm", "A's work"]);
+
+  const sw = await call<Workspace>("workspace.switch", { id: w.id, pr: 7 });
+  expect(sw).toMatchObject({ id: w.id, branch: "feat-b", dir: w.dir, baseSha: (await git(src, ["rev-parse", "origin/feat-a"])).trim() });
+  expect((await call<Workspace[]>("workspace.list"))[0]!.branch).toBe("feat-b");
+  expect((await call<WorkspaceStatus>("workspace.status", { id: w.id })).branch).toBe("feat-b");
+  expect((await call("workspace.diff", { id: w.id })).stat.map((d: { path: string }) => d.path)).toEqual(["b.txt"]);
+  const evs = await call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
+  expect(evs.at(-1)).toMatchObject({ type: "branch_switch", from: "dd-a", to: "feat-b" });
+  expect(await call("workspace.switch", { id: w.id, pr: 7 })).toMatchObject({ id: w.id, branch: "feat-b" }); // already there
+
+  await call("session.send", { session: s.id, text: "two" });
+  await until(async () => (await statusOf(call, s.id)) === "idle", "second turn");
+  const told = (await call<SessionEvent[]>("session.events", { session: s.id, since: evs.length })).filter((e) => e.type === "assistant_text" || e.type === "user");
+  expect(told.map((e) => (e as { text: string }).text)).toEqual(["two", "echo: [duckdock: the workspace was switched from branch dd-a to feat-b; files changed]\n\ntwo"]);
+  await git(w.dir, ["checkout", "-q", "--", "."]);
+  await call("session.send", { session: s.id, text: "three" });
+  await until(async () => (await statusOf(call, s.id)) === "idle", "third turn");
+  expect((await call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).findLast((e) => e.type === "assistant_text")).toMatchObject({ text: "echo: three" });
+
+  // Dirty: refused untouched; force saves a checkpoint and switches.
+  const other = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "dd-c" });
+  expect(await call("workspace.switch", { id: other.id, branch: "feat-b" })).toMatchObject({ id: w.id, existing: true });
+  writeFileSync(join(other.dir, "README.md"), "changed\n");
+  await expect(call("workspace.switch", { id: other.id, branch: "feat-r" })).rejects.toThrow("uncommitted changes; commit or archive first");
+  expect((await git(other.dir, ["symbolic-ref", "--short", "HEAD"])).trim()).toBe("dd-c");
+  expect(readFileSync(join(other.dir, "README.md"), "utf8")).toBe("changed\n");
+  await call("workspace.switch", { id: other.id, branch: "feat-r", force: true });
+  expect((await git(other.dir, ["symbolic-ref", "--short", "HEAD"])).trim()).toBe("feat-r");
+  expect((await git(other.dir, ["rev-parse", "--abbrev-ref", "@{u}"])).trim()).toBe("origin/feat-r");
+  expect(await git(src, ["for-each-ref", "--format=%(refname)", `refs/duckdock-checkpoints/switch-${other.id}-*`])).toMatch(/switch-/);
+
+  // A rebase under way: refused even with force. A working chat: refused.
+  const gitDir = (await git(other.dir, ["rev-parse", "--absolute-git-dir"])).trim();
+  mkdirSync(join(gitDir, "rebase-merge"));
+  await expect(call("workspace.switch", { id: other.id, branch: "feat-a", force: true })).rejects.toThrow(/rebase is under way/);
+  rmSync(join(gitDir, "rebase-merge"), { recursive: true });
+  const asking = await call<Session>("session.create", { workspace: other.id, agent: "claude", permission: "ask", prompt: "wait" });
+  await until(async () => (await statusOf(call, asking.id)) === "needs-approval", "approval asked");
+  await expect(call("workspace.switch", { id: other.id, branch: "feat-a" })).rejects.toThrow("workspace busy: 1 chat(s) working");
+  await expect(call("workspace.switch", { id: other.id })).rejects.toThrow("pass branch or pr");
+
+  // Neither the branch a workspace left nor the one it took is deleted with it.
+  for (const x of [w, other]) await call("workspace.remove", { id: x.id });
+  const branches = (await git(src, ["branch", "--format=%(refname:short)"])).split("\n").filter(Boolean);
+  expect(branches).toEqual(expect.arrayContaining(["dd-a", "feat-b", "dd-c", "feat-r"]));
+  expect(await git(src, ["for-each-ref", "refs/duckdock-checkpoints/"])).toBe("");
+});
