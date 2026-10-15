@@ -6,7 +6,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternal
 import { changed, getVersion, subscribe } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { t } from "../i18n/index.ts";
-import { AGENTS, type AgentKind, type HostSettings, type HostStatus, type ModelInfo, type Result } from "../protocol.ts";
+import { AGENTS, type AgentKind, type HostSettings, type HostStatus, type ModelInfo, type Result, type SessionStatus } from "../protocol.ts";
 import { prefs, setPrefs } from "./settings.tsx";
 import { AgentGlyph, Icon } from "./ui/icons.tsx";
 import { Menu, PickList, type MenuItems, type PickItem } from "./ui/menu.tsx";
@@ -92,11 +92,17 @@ export function useAvailability(call: Call, host: string | undefined, on = true,
 const modelOf = (host: string, s: Pick<Slot, "agent" | "model">, project?: string) => peek(host, s.agent, project)?.models.find((m) => m.id === s.model);
 const nameOf = (host: string, s: Pick<Slot, "agent" | "model">, project?: string) => modelOf(host, s, project)?.name ?? s.model;
 // "Opus 5.5 · high · Fast"
-export const slotLabel = (host: string, s: Slot) => [nameOf(host, s), s.effort, s.fast && t("models.fast")].filter(Boolean).join(" · ");
+export const slotLabel = (host: string, s: Slot, project?: string) => [nameOf(host, s, project), s.effort, s.fast && t("models.fast")].filter(Boolean).join(" · ");
 
 export const windowLabel = (l: string) => (l === "5h" ? t("usage.5h") : l === "week" ? t("usage.week") : l.startsWith("week:") ? `${t("usage.week")} · ${l.slice(5)}` : l);
 // One line for the model menu: "5-hour 42% · Week 61%".
 export const usageLine = (u: Result<"agent.usage">) => u.windows.slice(0, 2).map((w) => `${windowLabel(w.label)} ${w.usedPercent ?? "?"}%`).join(" · ");
+
+// Picking s in a running chat: its own agent switches in place (session.configure); another agent continues
+// in a new chat (session.handoff), which hostd refuses mid-turn.
+export const midTurn = (status: SessionStatus) => status === "working" || status === "needs-approval";
+export const switchBy = (agent: AgentKind, status: SessionStatus, s: Slot): "configure" | "handoff" | "busy" =>
+  s.agent === agent ? "configure" : midTurn(status) ? "busy" : "handoff";
 
 // Next effort of the model: its levels in order, then back to the default ("").
 export function nextEffort(efforts: string[], cur: string) {
@@ -154,12 +160,17 @@ export function ModelPicker({ host, project, agents, agent, value, pick, close }
 
 // The one model menu: the loadout (greyed where this host can't run a slot), search over every listed model,
 // effort and fast for the current model, and the current agent's usage line. fixed: a running chat's agent;
-// other agents' rows stay visible but disabled.
-export function ModelMenu({ call, host, project, value, set, fixed, editLoadout, openAgent, note }: {
-  call: Call; host: string; project?: string; value: Slot; set: (s: Slot) => void; fixed?: AgentKind; editLoadout: () => void; openAgent: (a: AgentKind) => void; note?: string;
+// set gets other agents' rows too (a handoff), disabled with busy as the reason. handoff (a request counter):
+// opens the menu with only other agents' models.
+export function ModelMenu({ call, host, project, value, set, fixed, busy, handoff, editLoadout, openAgent, note }: {
+  call: Call; host: string; project?: string; value: Slot; set: (s: Slot) => void; fixed?: AgentKind; busy?: string; handoff?: number;
+  editLoadout: () => void; openAgent: (a: AgentKind) => void; note?: string;
 }) {
   useSyncExternalStore(subscribe, getVersion);
   const [at, setAt] = useState<DOMRect | null>(null);
+  const [other, setOther] = useState(false);
+  const chip = useRef<HTMLButtonElement>(null);
+  useEffect(() => void (handoff && (setOther(true), setAt(chip.current!.getBoundingClientRect()))), [handoff]);
   const [all, setAll] = useState(false);
   const why = useAvailability(call, host, true, project);
   useEffect(() => load(call, host, value.agent, project), [host, project, value.agent]); // the name, or what "default" resolves to
@@ -169,18 +180,18 @@ export function ModelMenu({ call, host, project, value, set, fixed, editLoadout,
   const installed = AGENTS.filter((a) => !st || st.tools[a]);
   return (
     <>
-      <button type="button" className="chip model-chip" title={note ?? t("models.model")} aria-haspopup="menu" aria-expanded={!!at}
-        onMouseDown={(e) => e.preventDefault()} onClick={(e) => setAt(at ? null : e.currentTarget.getBoundingClientRect())}>
+      <button ref={chip} type="button" className="chip model-chip" title={note ?? t("models.model")} aria-haspopup="menu" aria-expanded={!!at}
+        onMouseDown={(e) => e.preventDefault()} onClick={(e) => (setOther(false), setAt(at ? null : e.currentTarget.getBoundingClientRect()))}>
         <AgentGlyph agent={value.agent} /><span className="chip-val">{label}</span><Icon name="chevronDown" size={12} />
       </button>
-      {at && <MenuPanel anchor={at} close={() => setAt(null)} {...{ call, host, project, value, set, fixed, editLoadout, openAgent, why, installed, m }} more={() => (setAt(null), setAll(true))} />}
-      {all && <ModelPicker host={host} project={project} agents={fixed ? [fixed] : installed} agent={value.agent} value={value} pick={set} close={() => setAll(false)} />}
+      {at && <MenuPanel anchor={at} close={() => setAt(null)} {...{ call, host, project, value, set, fixed, busy, other, editLoadout, openAgent, why, installed, m }} more={() => (setAt(null), setAll(true))} />}
+      {all && <ModelPicker host={host} project={project} agents={other ? installed.filter((a) => a !== fixed) : installed} agent={value.agent} value={value} pick={set} close={() => setAll(false)} />}
     </>
   );
 }
 
-function MenuPanel({ anchor, close, call, host, project, value, set, fixed, editLoadout, openAgent, why, installed, m, more }: {
-  anchor: DOMRect; close: () => void; call: Call; host: string; project?: string; value: Slot; set: (s: Slot) => void; fixed?: AgentKind;
+function MenuPanel({ anchor, close, call, host, project, value, set, fixed, busy, other, editLoadout, openAgent, why, installed, m, more }: {
+  anchor: DOMRect; close: () => void; call: Call; host: string; project?: string; value: Slot; set: (s: Slot) => void; fixed?: AgentKind; busy?: string; other: boolean;
   editLoadout: () => void; openAgent: (a: AgentKind) => void; why: (s: Slot) => string | null; installed: AgentKind[]; m: ModelInfo | undefined; more: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -200,10 +211,11 @@ function MenuPanel({ anchor, close, call, host, project, value, set, fixed, edit
     document.addEventListener("mousedown", down, true);
     return () => document.removeEventListener("mousedown", down, true);
   }, []);
-  useEffect(() => void (q && installed.forEach((a) => load(call, host, a, project))), [!!q]);
+  const others = installed.filter((a) => a !== fixed);
+  useEffect(() => void ((q || other) && installed.forEach((a) => load(call, host, a, project))), [!!q]);
   const pick = (s: Slot) => (close(), set(s));
   const slots = loadout();
-  const off = (s: Slot) => why(s) ?? (fixed && s.agent !== fixed ? t("models.otherAgent") : null);
+  const off = (s: Slot) => why(s) ?? (fixed && s.agent !== fixed && busy ? busy : null);
   const row = (s: Slot, i?: number): PickItem & { slot: Slot } => {
     const reason = off(s);
     return {
@@ -215,9 +227,9 @@ function MenuPanel({ anchor, close, call, host, project, value, set, fixed, edit
     };
   };
   const items = [
-    ...slots.map(row),
+    ...slots.flatMap((s, i) => (other && s.agent === fixed ? [] : [row(s, i)])),
     // a running chat whose agent has no slot lists that agent's models, so it always has something to switch to
-    ...(q || (fixed && !slots.some((s) => s.agent === fixed)) ? (fixed ? [fixed] : installed).flatMap((a) => (peek(host, a, project)?.models ?? []).map((x) => row({ agent: a, model: x.id, ...(x.defaultEffort && { effort: x.defaultEffort }) }))) : []),
+    ...(q || other || (fixed && !slots.some((s) => s.agent === fixed)) ? (other ? others : q ? installed : [fixed!]).flatMap((a) => (peek(host, a, project)?.models ?? []).map((x) => row({ agent: a, model: x.id, ...(x.defaultEffort && { effort: x.defaultEffort }) }))) : []),
   ];
   const efforts = m?.efforts ?? [];
   return (

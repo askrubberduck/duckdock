@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { HostStatus } from "../protocol.ts";
-import { canSeed, nextEffort, outside, seedLoadout, unavailable } from "./models.tsx";
+import { canSeed, nextEffort, outside, seedLoadout, switchBy, unavailable } from "./models.tsx";
 
 test("seedLoadout: model then favorites per agent, local first, deduplicated, at most 5, with the host's effort", () => {
   expect(seedLoadout([{ name: "local", settings: { agents: { claude: { model: "opus", favorites: ["sonnet"] } } } }]))
@@ -53,4 +53,13 @@ test("outside: a slot dragged off the slots row; an edge pixel counts as left", 
   expect(outside(r, 110, 40)).toBe(true);
   expect(outside(r, 50, 19)).toBe(true);
   expect(outside(r, 0, 0)).toBe(true);
+});
+
+test("switchBy: own agent in place even mid-turn; another agent hands off, refused mid-turn", () => {
+  const codex = { agent: "codex", model: "gpt" } as const;
+  expect(switchBy("claude", "working", { agent: "claude", model: "opus" })).toBe("configure");
+  expect(switchBy("claude", "idle", codex)).toBe("handoff");
+  expect(switchBy("claude", "error", codex)).toBe("handoff");
+  expect(switchBy("claude", "working", codex)).toBe("busy");
+  expect(switchBy("claude", "needs-approval", codex)).toBe("busy");
 });

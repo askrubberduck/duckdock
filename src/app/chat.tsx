@@ -18,6 +18,7 @@ export type Item =
   | { k: "user"; seq: number; e: Ev<"user">; steer: boolean }
   | { k: "text"; seq: number; e: Ev<"assistant_text"> }
   | { k: "error"; seq: number; e: Ev<"error"> }
+  | { k: "handoff"; seq: number; e: Ev<"handoff"> }
   | Tool;
 export interface Group { k: "group"; seq: number; items: Item[]; tools: number; msgs: number; failed: number; names: string[] }
 export interface Turn { seq: number; n?: number; start: number; last: number; started: boolean; end?: Ev<"turn_end">; cut?: boolean; items: Item[] }
@@ -58,6 +59,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       if (e.type === "turn_end") c.end = e;
       else if (e.type === "assistant_text") c.items.push({ k: "text", seq: e.seq, e });
       else if (e.type === "error") c.items.push({ k: "error", seq: e.seq, e });
+      else if (e.type === "handoff") c.items.push({ k: "handoff", seq: e.seq, e });
       else if (e.type === "tool_call") tool(c, e.id, e.seq).call = e;
       else if (e.type === "tool_result") tool(c, e.id, e.seq).result = e;
       else if (e.type === "approval_request") tool(c, e.id, e.seq).ask = e;
@@ -73,7 +75,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
 export function collapse(turn: Turn): (Item | Group)[] {
   const lastText = turn.items.findLast((i) => i.k === "text");
   const lastTool = turn.end ? undefined : turn.items.findLast((i) => i.k === "tool");
-  const keep = (i: Item) => i.k === "user" || i.k === "error" || i === lastText || i === lastTool || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
+  const keep = (i: Item) => i.k === "user" || i.k === "error" || i.k === "handoff" || i === lastText || i === lastTool || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
   const out: (Item | Group)[] = [];
   let run: Item[] = [];
   const flush = () => {
@@ -183,7 +185,12 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
 }
 
 type Approve = (d: ApprovalDecision, id: string) => void;
-function ItemView({ i, running, pending, keys, approve }: { i: Item; running: boolean; pending: boolean; keys?: Tool; approve: Approve }) {
+// The other chat of a handoff: its title (the id once it is gone), agent and how to open it.
+export type Link = (id: string) => { title: string; agent?: AgentKind; open?: () => void };
+const LinkRow = ({ text, open }: { text: string; open?: () => void }) => (
+  <div className="handoff-row dim small"><Icon name="chevronRight" size={12} />{open ? <button className="link" onClick={open}>{text}</button> : text}</div>
+);
+function ItemView({ i, running, pending, keys, approve, link }: { i: Item; running: boolean; pending: boolean; keys?: Tool; approve: Approve; link: Link }) {
   switch (i.k) {
     case "user":
       return (
@@ -200,6 +207,10 @@ function ItemView({ i, running, pending, keys, approve }: { i: Item; running: bo
       return <Markdown text={i.e.text} />;
     case "error":
       return <div className="banner err"><pre>{i.e.message}</pre><CopyBtn text={i.e.message} /></div>;
+    case "handoff": {
+      const l = link(i.e.to);
+      return <LinkRow text={t("handoff.to", { title: l.title, agent: i.e.agent })} open={l.open} />;
+    }
     case "tool":
       return pending && i.ask && !i.decision ? <Approval x={i} keys={i === keys} approve={approve} /> : <ToolRow x={i} running={running} />;
   }
@@ -215,7 +226,7 @@ function GroupRow({ g, open, toggle, running }: { g: Group; open: boolean; toggl
         {g.failed ? <span className="err" title={t("chat.failed", { n: g.failed })}>✕{g.failed}</span> : null}
         {g.msgs ? <span>· {tn("chat.msgs", g.msgs)}</span> : null}
       </button>
-      {open && <div className="group-body">{g.items.map((i) => <ItemView key={i.seq} i={i} running={running} pending={false} approve={() => {}} />)}</div>}
+      {open && <div className="group-body">{g.items.map((i) => <ItemView key={i.seq} i={i} running={running} pending={false} approve={() => {}} link={() => ({ title: "" })} />)}</div>}
     </div>
   );
 }
@@ -242,7 +253,7 @@ function TurnFooter({ turn, live, changes }: { turn: Turn; live: boolean; change
 
 const AgentMark = ({ agent }: { agent: AgentKind }) => <i className={`agent-mark a-${agent}`} />;
 
-export function Chat({ k, events, agent, status, ws, dir, approve, changes }: {
+export function Chat({ k, events, agent, status, ws, dir, approve, changes, from, link }: {
   k: Key;
   events: SessionEvent[];
   agent: AgentKind;
@@ -251,6 +262,8 @@ export function Chat({ k, events, agent, status, ws, dir, approve, changes }: {
   dir: string;
   approve: Approve; // y/n/a answer the latest pending approval (store.pendingApproval); its card shows the keys
   changes: () => void; // open the Changes panel
+  from?: string; // the chat this one continues (Session.handoffFrom)
+  link: Link;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(true);
@@ -276,12 +289,14 @@ export function Chat({ k, events, agent, status, ws, dir, approve, changes }: {
   const keys = turns.at(-1)?.turn.items.findLast((i): i is Tool => i.k === "tool" && !!i.ask && !i.decision);
   // hostd's clock may differ from ours: count from when this UI got the turn_start, else from its ts (capped at now)
   const start = events.findLast((e) => e.type === "turn_start");
+  const src = from ? link(from) : undefined;
   const lastStart = (start && received.get(`${k}#${start.seq}`)) ?? Math.min(Date.now(), start?.ts ?? turns.at(-1)?.turn.start ?? Date.now());
 
   return (
     <div className="chat-wrap">
       <div className="chat" ref={el} onScroll={onScroll}>
         <div className="chat-col">
+          {src && <LinkRow text={t("handoff.from", { title: src.title, agent: src.agent ?? "?" })} open={src.open} />}
           {!events.length && (
             <div className="chat-start">
               <AgentMark agent={agent} />
@@ -291,7 +306,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, changes }: {
           )}
           {turns.map(({ turn, shown }, n) => {
             const live = busy && n === turns.length - 1;
-            const head = shown.findIndex((i) => i.k !== "user");
+            const head = shown.findIndex((i) => i.k !== "user" && i.k !== "handoff");
             return (
               <section key={turn.seq} className="turn">
                 {shown.map((i, j) => (
@@ -299,7 +314,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, changes }: {
                     {j === head && <div className="agent"><AgentMark agent={agent} />{agent}{!turn.end && turn.started && <span>· {fmtTime(turn.start)}</span>}</div>}
                     {i.k === "group"
                       ? <GroupRow g={i} open={open.has(i.seq)} toggle={() => toggle(i.seq)} running={live} />
-                      : <ItemView i={i} running={live} pending={live && !turn.end} keys={keys} approve={approve} />}
+                      : <ItemView i={i} running={live} pending={live && !turn.end} keys={keys} approve={approve} link={link} />}
                   </Fragment>
                 ))}
                 <TurnFooter turn={turn} live={live} changes={changes} />

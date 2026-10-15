@@ -121,3 +121,12 @@ test("a turn without turn_end is cut by the next turn_start; its trailing user m
   expect(ts.map((x) => [x.n, !!x.cut, kinds(x.items)])).toEqual([[1, true, ["user", "tool"]], [2, false, ["user", "text"]]]);
   expect(ts[1]!.items[0]).toMatchObject({ k: "user", steer: false });
 });
+
+test("a handoff after a turn is a row of its own; the next message opens a new turn", () => {
+  const ts = groupTurns(evs(
+    { type: "turn_start", turn: 1 }, { type: "assistant_text", text: "done" }, { type: "turn_end", turn: 1 },
+    { type: "handoff", to: "s2", agent: "codex" },
+    { type: "user", text: "more" }, { type: "turn_start", turn: 2 },
+  ));
+  expect(ts.map((x) => kinds(collapse(x)))).toEqual([["text"], ["handoff"], ["user"]]);
+});

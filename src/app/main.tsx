@@ -12,7 +12,7 @@ import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type 
 import { t, tn, usd } from "../i18n/index.ts";
 import { UsageChip } from "./agents.tsx";
 import { Chat } from "./chat.tsx";
-import { canSeed, loadout, loadStatus, ModelMenu, nextEffort, peek, seedLoadout, setLoadout, SLOT_KEY, type Slot, useAvailability } from "./models.tsx";
+import { canSeed, loadout, loadStatus, midTurn, ModelMenu, nextEffort, peek, seedLoadout, setLoadout, SLOT_KEY, type Slot, slotLabel, switchBy, useAvailability } from "./models.tsx";
 import { links } from "./markdown.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
 import { Panel, type PanelTab } from "./panel.tsx";
@@ -63,6 +63,7 @@ type Overlay =
   | { k: "workspace"; host: string; project: Project; mode: WorkspaceMode }
   | { k: "import" }
   | { k: "usage" } // the chat's usage popover
+  | { k: "handoff"; r: Row; slot: Slot } // continue the chat with another agent
   | { k: "settings"; tab: SettingsTab; host?: string; project?: string; agent?: AgentKind };
 
 // A keyboard command: key is e.key with ⌘ (an upper-case letter means ⌘⇧). off: not applicable now.
@@ -141,6 +142,26 @@ function PermChip({ value, set, def, prefix }: { value: "" | PermissionMode; set
   );
 }
 const AGENT_CHOICES = AGENTS.map((a) => ({ value: a, label: a }));
+
+// Continue a chat in a new one with another agent (session.handoff): an optional instruction, the permission.
+function HandoffModal({ call, r, slot, def, close, done }: {
+  call: Client["call"]; r: Row; slot: Slot; def: PermissionMode | null; close: () => void; done: (s: Session) => void;
+}) {
+  const [perm, setPerm] = useState<"" | PermissionMode>("");
+  const host = r.host.name;
+  // a slot's fast is dropped where the listing says the model has none (hostd would refuse it), as in send
+  const fast = slot.fast && peek(host, slot.agent, r.session.workspace.projectId)?.models.find((x) => x.id === slot.model)?.fast;
+  return (
+    <FormModal title={t("handoff.title", { target: `${slot.agent} · ${slotLabel(host, slot, r.session.workspace.projectId)}` })} label={t("handoff.go")} close={close} submit={async (v) => {
+      done(await call(host, "session.handoff", { session: r.session.id, agent: slot.agent, ...(slot.model && { model: slot.model }),
+        ...(slot.effort && { effort: slot.effort }), ...(fast && { fast: true }), ...(perm && { permission: perm }), ...(v.prompt && { prompt: v.prompt }) }));
+    }}>
+      <p className="dim">{t("handoff.note")}</p>
+      <input name="prompt" autoFocus placeholder={t("handoff.prompt")} />
+      <div className="frow">{t("common.permission")} <span className="chips"><PermChip value={perm} set={setPerm} def={def} /></span></div>
+    </FormModal>
+  );
+}
 
 function ImportModal({ call, hosts, host: init, close, done }: { call: Client["call"]; hosts: string[]; host: string; close: () => void; done: (host: string, s: Session) => void }) {
   const [host, setHost] = useState(init);
@@ -261,6 +282,7 @@ function App({ client }: { client: Client }) {
   const [perm, setPerm] = useState<"" | PermissionMode>("");
   const [sel, setSel] = useState<Slot | null>(null); // picked in the composer; null: the first slot this host can run
   const [noted, setNoted] = useState<Key | null>(null); // a chat whose model changed: "from the next turn" until then
+  const [handoffReq, setHandoffReq] = useState<{ k: Key; n: number } | null>(null); // "Continue with…": that chat's model menu opens
   const [, bump] = useState(0);
   const nextTab = useRef(1);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -364,14 +386,23 @@ function App({ client }: { client: Client }) {
   const chatSel = (r: Row): Slot => ({ agent: r.session.agent, model: r.session.model ?? "", ...(r.session.effort && { effort: r.session.effort }), ...(r.session.fast && { fast: true }) });
   const configure = (r: Row, m: Slot) =>
     run(call(r.host.name, "session.configure", { session: r.session.id, model: m.model || null, effort: m.effort || null, fast: m.fast || null }).then(() => setNoted(r.key)));
-  // ^⌘1…5: a loadout slot this host can run; a running chat takes only its own agent's.
+  // A model picked for a running chat: its own agent's in place, another agent's after the handoff confirm.
+  function switchModel(r: Row, s: Slot) {
+    const how = switchBy(r.session.agent, r.session.status, s);
+    if (how === "busy") notify(`✕ ${t("handoff.busy")}`);
+    else if (how === "handoff") setOverlay({ k: "handoff", r, slot: s });
+    else configure(r, s);
+  }
+  const busy = (r: Row) => midTurn(r.session.status);
+  // "Continue with…": the chat's model menu, other agents only.
+  const continueWith = (r: Row) => (pickChat(r.host.name, r.session), setHandoffReq((x) => ({ k: r.key, n: (x?.n ?? 0) + 1 })));
+  useEffect(() => void (handoffReq && setHandoffReq(null)), [handoffReq]); // the menu took it (child effects run first)
+  // ^⌘1…5: a loadout slot this host can run.
   function pickSlot(i: number) {
     const s = loadout()[i];
     if (!s || why(s) || !wsRow) return;
     if (composing) return setSel(s);
-    if (!cur) return;
-    if (s.agent !== cur.session.agent) return notify(`✕ ${t("models.otherAgent")}`);
-    configure(cur, s);
+    if (cur) switchModel(cur, s);
   }
   function cycleEffort() {
     const r = composing ? null : cur;
@@ -386,6 +417,11 @@ function App({ client }: { client: Client }) {
     else setSel(next);
   }
 
+  // A chat of cur's host by id (a handoff's other end); the id once it is gone.
+  const chatLink = (id: string) => {
+    const r = cur && rows().find((x) => x.key === key(cur.host.name, id));
+    return r ? { title: r.session.title || id, agent: r.session.agent, open: () => pickChat(r.host.name, r.session) } : { title: id };
+  };
   const approve = (d: ApprovalDecision, id = pending?.id) => cur && id && run(call(cur.host.name, "session.approve", { session: cur.session.id, id, decision: d }));
 
   function openTab(t: Omit<Tab, "id">) {
@@ -546,6 +582,7 @@ function App({ client }: { client: Client }) {
     { id: "settings", key: ",", label: t("cmd.settings"), run: () => settings() },
     { id: "keys", key: "/", label: t("cmd.keys"), run: () => setOverlay({ k: "keys" }), keywords: "shortcuts hotkeys" },
     { id: "usage", key: "u", label: t("cmd.usage"), run: () => setOverlay({ k: "usage" }), off: !cur || composing, keywords: "limits plan quota credits" },
+    { id: "handoff", label: t("cmd.handoff"), run: () => cur && continueWith(cur), off: !cur || composing || busy(cur), keywords: "handoff agent claude codex opencode" },
     { id: "effort", key: "?", label: t("cmd.cycleEffort"), run: cycleEffort, off: !wsRow || (!composing && !cur) },
   ];
   const cmd = (id: string) => cmds.find((c) => c.id === id)!;
@@ -666,6 +703,7 @@ function App({ client }: { client: Client }) {
     { label: t("cmd.native"), kbd: kbd("o"), act: () => (pickChat(r.host.name, r.session), run(native(r))) },
     { label: t("cmd.shell"), kbd: kbd("t"), act: () => shell(r) },
     { label: t("cmd.interrupt"), kbd: kbd("."), disabled: r.session.status !== "working", act: () => interrupt(r) },
+    { label: t("cmd.handoff"), disabled: busy(r), hint: busy(r) ? t("handoff.busy") : undefined, act: () => continueWith(r) },
     { label: t("menu.copyId"), act: () => copy(r.session.id) },
     null,
     { label: t("cmd.removeChat"), kbd: kbd("Backspace"), danger: true, act: () => remove(r) },
@@ -801,7 +839,8 @@ function App({ client }: { client: Client }) {
           <div className="acts">
             <button className={panel ? "on" : ""} disabled={!wsRow} title={`${t("cmd.panel")} (${kbd("d")})`} onClick={cmd("panel").run}>{t("bar.panel")}</button>
             <MenuButton title={t("menu.more")} items={() => [
-              ...(["shell", "native", "interrupt", "import"] as const).map((id) => ({ label: cmd(id).label, kbd: kbd(cmd(id).key), disabled: cmd(id).off, act: cmd(id).run })),
+              ...(["shell", "native", "interrupt", "handoff", "import"] as const).map((id) => ({ label: cmd(id).label, kbd: kbd(cmd(id).key), disabled: cmd(id).off, act: cmd(id).run,
+                ...(id === "handoff" && cur && busy(cur) && { hint: t("handoff.busy") }) })),
               null,
               { label: cmd("remove").label, kbd: kbd("Backspace"), danger: true, disabled: cmd("remove").off, act: () => remove() },
             ]}><Icon name="more" /></MenuButton>
@@ -818,7 +857,8 @@ function App({ client }: { client: Client }) {
             </span>
             {cur && !composing && (
               <span className="chips model-chips">
-                <ModelMenu call={call} host={cur.host.name} project={project?.id} fixed={cur.session.agent} value={chatSel(cur)} set={(m) => configure(cur, m)}
+                <ModelMenu call={call} host={cur.host.name} project={project?.id} fixed={cur.session.agent} value={chatSel(cur)} set={(m) => switchModel(cur, m)}
+                  busy={busy(cur) ? t("handoff.busy") : undefined} handoff={handoffReq?.k === cur.key ? handoffReq.n : undefined}
                   editLoadout={() => settings("models")} openAgent={(a) => settings("agents", { host: cur.host.name, agent: a })} note={noted === cur.key ? t("models.nextTurn") : undefined} />
               </span>
             )}
@@ -867,7 +907,8 @@ function App({ client }: { client: Client }) {
           </div>
         ) : cur ? (
           <>
-            <Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsRow!.ws.name} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={approve} changes={() => setPanel("changes")} />
+            <Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsRow!.ws.name} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={approve} changes={() => setPanel("changes")}
+              link={chatLink} from={cur.session.handoffFrom} />
             <div className="composer">
               <div className="box">
                 <textarea ref={input} rows={Math.min(12, text.split("\n").length)} value={text}
@@ -982,6 +1023,10 @@ function App({ client }: { client: Client }) {
           </FormModal>
         );
       })()}
+      {overlay?.k === "handoff" && (
+        <HandoffModal call={call} r={overlay.r} slot={overlay.slot} close={() => setOverlay(null)} done={(s) => pickChat(overlay.r.host.name, s)}
+          def={defaultPerm(hostSettings, overlay.slot.agent, project?.trustMode === "unsafe")} />
+      )}
       {overlay?.k === "import" && (
         <ImportModal call={call} hosts={hostNames} host={curHost} close={() => setOverlay(null)} done={(h, s) => pickChat(h, s)} />
       )}

@@ -117,6 +117,9 @@ export function Panel({ n, title, focused, height, width, rows, sel }: {
   );
 }
 
+// A handoff's other end: that chat on the host of chat `near`, or undefined once it is gone.
+export const chatNear = (near: string, id: string) => state.hosts.find((h) => h.sessions.some((s) => s.id === near))?.sessions.find((s) => s.id === id);
+
 export const EventLine = memo(function EventLine({ e, pending }: { e: SessionEvent; pending: boolean }) {
   switch (e.type) {
     case "user":
@@ -151,6 +154,8 @@ export const EventLine = memo(function EventLine({ e, pending }: { e: SessionEve
       return null;
     case "error":
       return <text fg={C.err}>✕ {e.message}</text>;
+    case "handoff":
+      return <text fg={C.dim}>↪ {t("handoff.to", { title: chatNear(e.session, e.to)?.title || e.to, agent: e.agent })}</text>;
   }
 });
 

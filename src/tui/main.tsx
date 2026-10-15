@@ -7,7 +7,7 @@ import { AGENTS, type AgentKind, type ApprovalDecision, type ScriptState, type S
 import { ANSI, changed, connect, fuzzy, getVersion, key, newChat, notify, pendingApproval, rows, select, selectedRow, setupText, state, subscribe, tail, type Key } from "../client/store.ts";
 import { langOf, setLang, t, tn } from "../i18n/index.ts";
 import { answer, BURST, burst, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, shownKeys, showKey, SIDES, type Binding, type Screen, type Side } from "./keys.ts";
-import { C, chatRow, EventLine, Form, MenuList, Panel, Popup, scriptState, textRow, Trust, WsInfo, wsRows, type Field, type Row } from "./views.tsx";
+import { C, chatNear, chatRow, EventLine, Form, MenuList, Panel, Popup, scriptState, textRow, Trust, WsInfo, wsRows, type Field, type Row } from "./views.tsx";
 
 const NEW = () => t("tui.new");
 
@@ -545,9 +545,12 @@ function App({ client }: { client: Client }) {
     const ws = cur?.session.workspace;
     // the chat's own choice, else what its last turn reported
     const model = cur && (cur.session.model ?? state.events.get(cur.key)?.flatMap((e) => (e.type === "turn_end" && e.model ? [e.model] : [])).at(-1));
+    const from = cur?.session.handoffFrom; // this chat continues that one (session.handoff)
+    const src = from ? chatNear(cur!.session.id, from) : undefined;
     title = cur ? `${cur.session.id} ${cur.session.title} · ${cur.host.name} · ${cur.session.agent}${model ? ` · ${model}` : ""} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
     body = (
       <scrollbox ref={mainRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1}>
+        {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
         {(cur ? state.events.get(cur.key) ?? [] : []).map((e) => <EventLine key={e.seq} e={e} pending={e === pending} />)}
       </scrollbox>
     );
