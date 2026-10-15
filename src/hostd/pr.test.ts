@@ -376,3 +376,31 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
   expect(branches).toEqual(expect.arrayContaining(["dd-a", "feat-b", "dd-c", "feat-r"]));
   expect(await git(src, ["for-each-ref", "refs/duckdock-checkpoints/"])).toBe("");
 });
+
+test("autoArchiveOnMerge: a clean, idle workspace on a merged PR's branch is archived; dirty ones get a notice; off: nothing", async () => {
+  const { src } = await withOrigin();
+  const merged = (number: number, head: string) => ({ number, title: "t", url: "u", author: { login: "x" }, headRefName: head, baseRefName: "main", isCrossRepository: false, updatedAt: "t", mergedAt: "t" });
+  await fakeGh({ open: [], merged: [merged(7, "feat-b"), merged(9, "feat-r")] });
+  const { call, notes } = await hostd();
+  const p = await call<Project>("project.add", { path: src });
+  const clean = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "feat-b" });
+  const messy = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "feat-r" });
+  writeFileSync(join(messy.dir, "wip.txt"), "wip\n");
+  const archived = async () => (await call<Workspace[]>("workspace.list")).filter((w) => w.archivedAt).map((w) => w.id);
+
+  await call("pr.list", { project: p.id });
+  await Bun.sleep(300);
+  expect(await archived()).toEqual([]);
+
+  await call("settings.setLocal", { project: p.id, patch: { autoArchiveOnMerge: true } });
+  await call("pr.list", { project: p.id }); // a cache hit: no fetch, no check
+  await Bun.sleep(300);
+  expect(await archived()).toEqual([]);
+  await call("pr.list", { project: p.id, refresh: true });
+  await until(async () => (await archived()).length, "archived");
+  expect(await archived()).toEqual([clean.id]);
+  expect(await git(src, ["rev-parse", "--verify", "-q", "refs/heads/feat-b"])).toBeTruthy();
+  await until(() => notes.some((n) => n.method === "notice"), "notice");
+  expect(notes.filter((n) => n.method === "notice").map((n) => n.params)).toEqual([{ workspace: messy.id, text: "PR #9 merged; not archived: uncommitted changes" }]);
+  await expect(call("settings.setLocal", { project: p.id, patch: { autoArchiveOnMerge: "yes" } })).rejects.toThrow(/true or false/);
+});

@@ -194,6 +194,9 @@ export interface ProjectSettings {
   files?: string[]; // globs of gitignored files copied into new worktrees
   branchPrefix?: string;
   prompt?: string; // general instructions, appended to the agent's system prompt
+  // pr.list archives (workspace.archive) an idle, clean worktree workspace whose branch's PR it finds merged, with
+  // no open PR left on that branch; a busy or dirty one gets a notice instead. Off by default; branches stay.
+  autoArchiveOnMerge?: boolean;
 }
 export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string };
 export type SettingsSource = "duckdock" | "conductor" | "conductor.json" | null;
@@ -400,6 +403,7 @@ export interface Notifications {
   script: { workspace: string; name: string; chunk: string }; // output, redacted, whole lines where possible, batched ~50ms
   scriptExit: { workspace: string; name: string; code: number | null };
   usage: { agent: AgentKind; usage: AgentUsage }; // the cached agent.usage after a live update
+  notice: { workspace: string; text: string }; // what hostd did not do on its own, and why (autoArchiveOnMerge)
 }
 
 export type RpcRequest = { id: number; method: string; params: unknown };

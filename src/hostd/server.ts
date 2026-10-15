@@ -279,7 +279,10 @@ export async function startServer(
         secrets = h.secrets;
         return listPrs(proj.path, h.env);
       })()
-        .then((prs) => ({ prs, fetchedAt: Date.now() }), (e) => ({ prs: [], error: failure(e, secrets), fetchedAt: Date.now() }))
+        .then((prs) => {
+          void sessions.autoArchive(proj.id, prs); // not awaited: a teardown may take a minute
+          return { prs, fetchedAt: Date.now() };
+        }, (e) => ({ prs: [], error: failure(e, secrets), fetchedAt: Date.now() }))
         .then((r) => (prCache.set(proj.id, r), r))
         .finally(() => prRuns.delete(proj.id));
       prRuns.set(proj.id, run);

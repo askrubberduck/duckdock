@@ -9,6 +9,7 @@ import type {
   AgentEvent,
   AgentKind,
   Params,
+  PullRequest,
   Result,
   Session,
   SessionEvent,
@@ -451,13 +452,37 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       let files: string[] | undefined;
       try {
         files = settings.effective(w.projectId).files;
-      } catch {} // a broken trusted file: setup refuses it below
+      } catch {} // a broken trusted file: setup skips too
       if (files?.length) await copyIgnored(w.repoPath, w.dir, files).catch(() => null);
       db.setPort(w.id, scripts.allocPort()); // same tick, see allocPort
       db.setArchived(w.id, null);
       scripts.setup(wsChanged(w.id));
       return db.workspace(w.id)!;
     });
+  }
+
+  const noticed = new Set<string>(); // "<workspace>#<pr>": each skip is told once per hostd run
+  // After a pr.list fetch. Branch names are compared, so a merged PR's head reused for new work would count too.
+  async function autoArchive(project: string, prs: PullRequest[]) {
+    try {
+      if (!settings.effective(project).autoArchiveOnMerge) return;
+    } catch {
+      return; // a broken trusted file: off
+    }
+    const open = new Set(prs.flatMap((x) => (x.state === "open" && !x.crossRepo ? [x.head] : [])));
+    for (const pr of prs) {
+      if (pr.state !== "merged" || pr.crossRepo || open.has(pr.head)) continue;
+      for (const w of db.workspaces(project)) {
+        if (w.mode !== "worktree" || w.archivedAt || removingWorkspaces.has(w.id) || !existsSync(w.dir)) continue;
+        if ((await tryGit(w.dir, ["symbolic-ref", "-q", "HEAD"])) !== `refs/heads/${pr.head}`) continue;
+        const why = busyWhy(w.id) ?? ((await dirty(w.dir).catch(() => true)) ? "uncommitted changes" : null);
+        const skip = why ?? (await archiveWorkspace({ id: w.id }).then(() => null, (e: Error) => e.message));
+        if (skip && !noticed.has(`${w.id}#${pr.number}`)) {
+          noticed.add(`${w.id}#${pr.number}`);
+          broadcast("notice", { workspace: w.id, text: `PR #${pr.number} merged; not archived: ${skip}` });
+        }
+      }
+    }
   }
 
   function switchWorkspace(p: Params<"workspace.switch">) {
@@ -736,6 +761,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     workspaceArchive: archiveWorkspace,
     workspaceRestore: restoreWorkspace,
     workspaceSwitch: switchWorkspace,
+    autoArchive,
     workspaceDiff,
 
     async workspaceFiles(p: Params<"workspace.files">) {

@@ -21,7 +21,7 @@ export type FromServe =
   | { id: number; error: string }
   | { type: "hosts"; hosts: HostState[] } // on connect and on every change
   | { type: "event"; host: string; event: SessionEvent }
-  | Extract<ClientUpdate, { type: "script" | "scriptExit" | "usage" }>
+  | Extract<ClientUpdate, { type: "script" | "scriptExit" | "usage" | "notice" }>
   | { type: "log"; text: string }
   | { type: "pty.data"; pty: number; data: string } // base64
   | { type: "pty.exit"; pty: number; code: number };

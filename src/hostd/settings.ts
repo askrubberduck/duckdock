@@ -92,6 +92,7 @@ const checkProjectShape = shape({
   },
   branchPrefix,
   prompt: str,
+  autoArchiveOnMerge: bool,
 });
 export const checkHost = (v: unknown): HostSettings => (checkHostShape(v, "host"), v as HostSettings);
 // at: "project" (repo file, untrusted content) or "local" (written by the user over RPC).

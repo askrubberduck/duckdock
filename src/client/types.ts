@@ -16,7 +16,8 @@ export type ClientUpdate =
   | { type: "event"; host: string; event: SessionEvent }
   | ({ type: "script"; host: string } & Notifications["script"]) // script output chunk
   | ({ type: "scriptExit"; host: string } & Notifications["scriptExit"])
-  | ({ type: "usage"; host: string } & Notifications["usage"]); // agent.usage after a live update
+  | ({ type: "usage"; host: string } & Notifications["usage"]) // agent.usage after a live update
+  | ({ type: "notice"; host: string } & Notifications["notice"]);
 
 // What the TUI and web app consume. Implemented by conn.ts, mock.ts and ws.ts (over `duckdock serve`).
 export interface Client {
