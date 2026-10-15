@@ -8,7 +8,7 @@
     "frontendDist": "../../dist/app"
   },
   "app": {
-    "windows": [{ "label": "main", "title": "duckdock", "width": 1280, "height": 820, "minWidth": 640, "minHeight": 400, "backgroundThrottling": "disabled" }],
+    "windows": [{ "label": "main", "title": "duckdock", "width": 1280, "height": 820, "minWidth": 640, "minHeight": 400, "backgroundThrottling": "disabled", "dragDropEnabled": false }],
     "security": {
       "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:*; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; img-src 'self' data: blob:; font-src 'self' data:"
     }

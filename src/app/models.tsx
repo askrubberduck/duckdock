@@ -162,7 +162,7 @@ export function ModelMenu({ call, host, project, value, set, fixed, editLoadout,
   const [at, setAt] = useState<DOMRect | null>(null);
   const [all, setAll] = useState(false);
   const why = useAvailability(call, host, true, project);
-  useEffect(() => void (value.model && load(call, host, value.agent, project)), [host, project, value.agent, value.model]);
+  useEffect(() => load(call, host, value.agent, project), [host, project, value.agent]); // the name, or what "default" resolves to
   const m = modelOf(host, value, project) ?? (value.model ? undefined : peek(host, value.agent, project)?.models.find((x) => x.isDefault));
   const label = [value.model ? nameOf(host, value, project) : m ? t("models.defaultIs", { name: m.name }) : t("common.default"), value.effort, value.fast && t("models.fast")].filter(Boolean).join(" · ");
   const st = peekStatus(host);
@@ -216,7 +216,8 @@ function MenuPanel({ anchor, close, call, host, project, value, set, fixed, edit
   };
   const items = [
     ...slots.map(row),
-    ...(q ? (fixed ? [fixed] : installed).flatMap((a) => (peek(host, a, project)?.models ?? []).map((x) => row({ agent: a, model: x.id, ...(x.defaultEffort && { effort: x.defaultEffort }) }))) : []),
+    // a running chat whose agent has no slot lists that agent's models, so it always has something to switch to
+    ...(q || (fixed && !slots.some((s) => s.agent === fixed)) ? (fixed ? [fixed] : installed).flatMap((a) => (peek(host, a, project)?.models ?? []).map((x) => row({ agent: a, model: x.id, ...(x.defaultEffort && { effort: x.defaultEffort }) }))) : []),
   ];
   const efforts = m?.efforts ?? [];
   return (
