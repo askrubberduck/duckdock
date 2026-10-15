@@ -378,7 +378,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       check(p.agent, w.projectId, model, effort, fast);
       const id = newId();
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? "bypass";
-      insert(id, p.agent, permission, w.id, p.prompt?.slice(0, 60) || w.name, null, opts);
+      insert(id, p.agent, permission, w.id, p.prompt?.trim().split("\n")[0]!.replace(/\s+/g, " ").trim().slice(0, 60) || w.name, null, opts); // the first line
       if (p.prompt) await api.send({ session: id, text: p.prompt });
       return must(id);
     },

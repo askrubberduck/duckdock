@@ -43,13 +43,18 @@
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .bar { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); min-height: 40px; padding: var(--sp-1-5) var(--sp-2); border-bottom: 1px solid var(--border); }
 .tabs, .acts { display: flex; gap: var(--sp-1); align-items: center; min-width: 0; overflow: hidden; }
+/* too many tabs: the row scrolls, faded at its edges (the active one is scrolled into view) */
+.tabs { overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, transparent, #000 var(--sp-2), #000 calc(100% - var(--sp-2)), transparent); }
+.tabs::-webkit-scrollbar { display: none; }
 .bar button:not(.x) { min-height: var(--h-sm); padding: 0 var(--sp-2); }
 .tabs button:not(.x):not(.on) { background-color: transparent; border-color: transparent; color: var(--fg-muted); }
 .tabs button:not(.x):not(.on):hover:not(:disabled) { color: var(--fg); }
 .tab { display: flex; align-items: center; border-radius: var(--r-md); }
 .tab.on { background: var(--surface-3); }
 .tab.on > button:first-child { background-color: transparent; color: var(--fg); }
-.chat-tab { display: flex; gap: var(--sp-1); align-items: center; max-width: 220px; overflow: hidden; white-space: nowrap; }
+.chat-tab { display: flex; gap: var(--sp-1); align-items: center; justify-content: flex-start; overflow: hidden; white-space: nowrap; }
+/* the title ellipsizes at its end (button centering clipped its start) */
+.chat-tab > .tt { min-width: 0; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; }
 .sub { display: flex; gap: var(--sp-1-5); align-items: center; padding: var(--sp-1) var(--sp-3); font-size: var(--text-xs); line-height: var(--lh-xs); border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; }
 .sub .where { overflow: hidden; text-overflow: ellipsis; min-width: 4ch; flex: 0 1000 auto; }
 .sub button { min-height: var(--h-sm); padding: 0 var(--sp-2); font-size: var(--text-xs); font-weight: 400; }
@@ -63,7 +68,7 @@
 /* narrow windows: buttons keep one line; chat tabs and the path give way first */
 .bar button, .sub button, .side-head button { white-space: nowrap; }
 .tabs > button:not(.chat-tab), .tab, .acts, .sub .split, .sub > span.dim { flex-shrink: 0; }
-.chat-tab { min-width: 48px; flex-shrink: 1; text-overflow: ellipsis; }
+.chat-tab { min-width: 14ch; flex-shrink: 1; }
 /* sized by the row, not the window (the side panels take its width): the port and chip prefixes go first,
    then the editor label and long model names, then the effort chip; titles keep the meaning */
 .sub { container-type: inline-size; }
@@ -298,6 +303,16 @@ button.auth-card b { font-weight: 500; }
 .meter > span { display: block; height: 100%; background: var(--c); border-radius: inherit; }
 .meter-pct { text-align: right; font-size: var(--text-xs); color: var(--c); }
 .meter-row:not(.warn):not(.err) .meter-pct { color: var(--fg); }
+/* the chat's usage chip and its popover above the composer */
+.usage-chip-wrap { position: relative; display: inline-flex; }
+.usage-chip { --c: var(--fg-muted); color: var(--fg-muted); }
+.usage-chip b { color: var(--c); font-weight: 500; }
+.usage-chip.warn { --c: var(--warn); } .usage-chip.err { --c: var(--err); }
+.usage-pop { position: absolute; z-index: 40; left: 0; bottom: calc(100% + var(--sp-1)); width: min(460px, calc(100vw - 2 * var(--sp-4))); display: grid; gap: var(--sp-1-5);
+  padding: var(--sp-2) var(--sp-3); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-pop); font-size: var(--text-xs); }
+.usage-pop-head { display: flex; align-items: center; gap: var(--sp-2); }
+.usage-pop .meter-row { grid-template-columns: 90px minmax(60px, 1fr) 40px 120px; }
+.usage-pop .meter-row > :last-child { grid-column: auto; } .usage-pop .meter-row > :nth-child(2):last-child { grid-column: 2 / -1; }
 .exe { display: flex; gap: var(--sp-2); align-items: start; }
 .exe > label { flex: 1; }
 details.card.adv > summary { display: flex; gap: var(--sp-2); align-items: center; cursor: pointer; }

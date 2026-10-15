@@ -2,7 +2,7 @@
 // Settings › Agents (host): one tab per agent with its sign-in (CLI login or an API key kept as a hostd
 // secret behind a ${secret:NAME} env reference), details from the CLI, plan usage, defaults, executable
 // and the agent's own env. Everything here is the switched host's; the loadout is app-wide (models.tsx).
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getVersion, subscribe } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
 import { locale, t, type MsgKey } from "../i18n/index.ts";
@@ -48,15 +48,68 @@ export function creditsText(c: NonNullable<AgentUsage["credits"]>) {
   return t("usage.extra", { used: money(c.used ?? 0, c.currency ?? "USD"), limit: c.limit != null ? money(c.limit, c.currency ?? "USD") : "—" });
 }
 
-// The agent's usage, fetched on open (hostd caches 60 s) and kept live by usage notifications.
+// The agent's usage, fetched on open (hostd caches 60 s) and kept live by usage notifications. The last
+// one seen per host/agent shows at once while the fetch runs (switching chats).
+const seen = new Map<string, AgentUsage>();
 export function useUsage(client: Client, host: string, agent: AgentKind, on: boolean): [AgentUsage | null, (refresh?: boolean) => void] {
-  const [u, setU] = useState<{ k: string; u: AgentUsage } | null>(null);
+  const [u, set] = useState<{ k: string; u: AgentUsage } | null>(null);
+  const setU = (x: { k: string; u: AgentUsage }) => (seen.set(x.k, x.u), set(x));
   const k = `${host}/${agent}`;
   const get = (refresh = false) =>
     void client.call(host, "agent.usage", { agent, ...(refresh && { refresh }) }).then((r) => setU({ k, u: r }), (e) => setU({ k, u: { windows: [], error: msg(e), fetchedAt: Date.now() } }));
   useEffect(() => void (on && get()), [k, on]);
   useEffect(() => client.on((x) => void (x.type === "usage" && x.host === host && x.agent === agent && setU({ k, u: x.usage }))), [k]);
-  return [u?.k === k ? u.u : null, get];
+  return [u?.k === k ? u.u : seen.get(k) ?? null, get];
+}
+
+function Meters({ u }: { u: AgentUsage }) {
+  return <>
+    {u.windows.map((w) => (
+      <div key={w.label} className={`meter-row ${level(w)}`}>
+        <span className="meter-label">{windowLabel(w.label)}</span>
+        <span className="meter" role="meter" aria-label={windowLabel(w.label)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.usedPercent ?? undefined}>
+          <span style={{ width: `${Math.min(100, w.usedPercent ?? 0)}%` }} />
+        </span>
+        <span className="meter-pct mono">{w.usedPercent === null ? "?" : `${w.usedPercent}%`}</span>
+        <span className="dim small">{w.resetsAt ? resetText(w.resetsAt) : ""}</span>
+      </div>
+    ))}
+    {u.credits && <div className="meter-row"><span className="meter-label">{t("usage.credits")}</span><span>{creditsText(u.credits)}</span></div>}
+  </>;
+}
+
+// The chat's usage chip: the tightest window ("5-hour 32%"), else the credits; hidden without either (API
+// key, opencode without OpenRouter). The popover above it lists every window.
+export function UsageChip({ client, host, agent, open, setOpen, keyHint }: { client: Client; host: string; agent: AgentKind; open: boolean; setOpen: (o: boolean) => void; keyHint: string }) {
+  const [u] = useUsage(client, host, agent, true);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", down, true);
+    return () => document.removeEventListener("mousedown", down, true);
+  }, [open]);
+  const top = u?.windows.reduce<UsageWindow | undefined>((a, w) => (w.usedPercent !== null && (!a || w.usedPercent > a.usedPercent!) ? w : a), undefined);
+  if (!u || u.account?.kind === "apiKey" || (!top && !u.credits)) return null;
+  return (
+    <span ref={ref} className="usage-chip-wrap">
+      <button type="button" className={`chip usage-chip ${top ? level(top) : ""}`} aria-expanded={open} aria-haspopup="dialog"
+        title={`${t("usage.chipTip", { agent, host })} (${keyHint})`} onClick={() => setOpen(!open)}>
+        {top ? <>{windowLabel(top.label)} <b className="mono">{top.usedPercent}%</b></> : creditsText(u.credits!)}
+      </button>
+      {open && (
+        <div className="usage-pop" role="dialog" aria-label={t("usage.chipTip", { agent, host })} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+          <div className="usage-pop-head">
+            <b>{agent} · {host}</b>
+            <span className="grow" />
+            <span className="dim small">{t("usage.updated", { time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })}{u.live ? ` · ${t("usage.live")}` : ""}</span>
+          </div>
+          {u.account?.plan && <div className="dim small">{t("usage.plan", { plan: u.account.plan })}</div>}
+          <Meters u={u} />
+        </div>
+      )}
+    </span>
+  );
 }
 
 function Usage({ client, host, a, connected, api }: { client: Client; host: string; a: AgentKind; connected: boolean; api: boolean }) {
@@ -71,17 +124,7 @@ function Usage({ client, host, a, connected, api }: { client: Client; host: stri
         : api || u.account?.kind === "apiKey" ? <p className="dim">{t("usage.perToken")} <a href={`https://${console}`} target="_blank" rel="noreferrer">{console}</a></p>
         : <>
           {u.account?.plan && <div className="dim small">{t("usage.plan", { plan: u.account.plan })}</div>}
-          {u.windows.map((w) => (
-            <div key={w.label} className={`meter-row ${level(w)}`}>
-              <span className="meter-label">{windowLabel(w.label)}</span>
-              <span className="meter" role="meter" aria-label={windowLabel(w.label)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.usedPercent ?? undefined}>
-                <span style={{ width: `${Math.min(100, w.usedPercent ?? 0)}%` }} />
-              </span>
-              <span className="meter-pct mono">{w.usedPercent === null ? "?" : `${w.usedPercent}%`}</span>
-              <span className="dim small">{w.resetsAt ? resetText(w.resetsAt) : ""}</span>
-            </div>
-          ))}
-          {u.credits && <div className="meter-row"><span className="meter-label">{t("usage.credits")}</span><span>{creditsText(u.credits)}</span></div>}
+          <Meters u={u} />
           {u.error && !u.windows.length && <p className="dim">{u.error === "plan limits unavailable" ? t("usage.afterReply") : u.error}</p>}
         </>}
     </Sec>

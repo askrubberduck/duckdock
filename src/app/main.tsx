@@ -9,7 +9,8 @@ import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
 import { nativeCmd } from "../client/native.ts";
 import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type Result, type ScriptState, type Session, type SessionEvent, type SessionStatus, type TrustMode, type WorkspaceMode } from "../protocol.ts";
-import { t, tn } from "../i18n/index.ts";
+import { t, tn, usd } from "../i18n/index.ts";
+import { UsageChip } from "./agents.tsx";
 import { Chat } from "./chat.tsx";
 import { canSeed, loadout, loadStatus, ModelMenu, nextEffort, peek, seedLoadout, setLoadout, SLOT_KEY, type Slot, useAvailability } from "./models.tsx";
 import { links } from "./markdown.tsx";
@@ -61,6 +62,7 @@ type Overlay =
   | { k: "project"; host: string; q: string }
   | { k: "workspace"; host: string; project: Project; mode: WorkspaceMode }
   | { k: "import" }
+  | { k: "usage" } // the chat's usage popover
   | { k: "settings"; tab: SettingsTab; host?: string; project?: string; agent?: AgentKind };
 
 // A keyboard command: key is e.key with ⌘ (an upper-case letter means ⌘⇧). off: not applicable now.
@@ -273,6 +275,8 @@ function App({ client }: { client: Client }) {
   const composing = !!wsRow && (compose || !cur);
   const pending = cur && pendingApproval(cur.key);
   const events = cur ? state.events.get(cur.key) ?? [] : [];
+  // The chat's cost so far: its turns' (hostd's Status panel sums the same); undefined until one reports it.
+  const cost = events.reduce<number | undefined>((n, e) => (e.type === "turn_end" && e.costUsd !== undefined ? (n ?? 0) + e.costUsd : n), undefined);
   const call: Client["call"] = (h, m, p) => client.call(h, m, p);
   const toChat = () => setView("chat");
   const wsRef = useRef(wsKey);
@@ -329,6 +333,7 @@ function App({ client }: { client: Client }) {
   useEffect(() => {
     if (view === "chat" && !overlay) input.current?.focus();
   }, [view, state.selected, composing, wsKey, overlay]);
+  useEffect(() => void document.querySelector(".tabs .on")?.scrollIntoView({ block: "nearest", inline: "nearest" }), [view, state.selected, composing]);
   useEffect(() => {
     const off = client.on((u) => {
       if (u.type === "scriptExit" && key(u.host, u.workspace) === wsRef.current) return setTick((n) => n + 1);
@@ -540,6 +545,7 @@ function App({ client }: { client: Client }) {
     { id: "addHost", label: t("cmd.addHost"), run: addHost, keywords: "ssh" },
     { id: "settings", key: ",", label: t("cmd.settings"), run: () => settings() },
     { id: "keys", key: "/", label: t("cmd.keys"), run: () => setOverlay({ k: "keys" }), keywords: "shortcuts hotkeys" },
+    { id: "usage", key: "u", label: t("cmd.usage"), run: () => setOverlay({ k: "usage" }), off: !cur || composing, keywords: "limits plan quota credits" },
     { id: "effort", key: "?", label: t("cmd.cycleEffort"), run: cycleEffort, off: !wsRow || (!composing && !cur) },
   ];
   const cmd = (id: string) => cmds.find((c) => c.id === id)!;
@@ -775,10 +781,11 @@ function App({ client }: { client: Client }) {
           <div className="tabs">
             {chats.map((c) => {
               const unread = state.unread.get(c.key);
+              const title = c.session.title.replace(/\s+/g, " ").trim() || c.session.id; // one line, also for titles made before hostd kept only the first
               return (
-                <button key={c.key} className={`chat-tab st-${c.session.status}${view === "chat" && !composing && c === cur ? " on" : ""}`} title={`${c.session.agent} · ${t(`status.${c.session.status}`)}`}
+                <button key={c.key} className={`chat-tab st-${c.session.status}${view === "chat" && !composing && c === cur ? " on" : ""}`} title={`${title}\n${c.session.agent} · ${t(`status.${c.session.status}`)}`}
                   onClick={() => pickChat(c.host.name, c.session)} {...menuOn(() => chatMenu(c))}>
-                  <StatusDot s={c.session.status} />{c.session.title || c.session.id}
+                  <StatusDot s={c.session.status} /><span className="tt">{title}</span>
                   {unread ? <span className="badge solid">{unread}</span> : null}
                 </button>
               );
@@ -873,6 +880,8 @@ function App({ client }: { client: Client }) {
                     }
                   }} />
                 <div className="box-row">
+                  <UsageChip client={client} host={cur.host.name} agent={cur.session.agent} open={overlay?.k === "usage"} setOpen={(o) => setOverlay(o ? { k: "usage" } : null)} keyHint={kbd("u")!} />
+                  {prefs().showCost && cost !== undefined && <span className="chat-cost dim small mono" title={t("chat.costTip")}>{t("chat.cost", { usd: usd(cost) })}</span>}
                   <span className="grow" />
                   <button className="x" title={t("bar.hint")} aria-label={t("cmd.keys")} onClick={() => setOverlay({ k: "keys" })}>?</button>
                   {cur.session.status === "working" && !text.trim()

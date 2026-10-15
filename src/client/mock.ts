@@ -402,7 +402,7 @@ export function createMockClient(): Client {
     "session.create": (host, p) => {
       const id = rid();
       const w = ws(host, p.workspace);
-      const s = session(id, p.agent, "idle", p.prompt?.slice(0, 40) || "new session", w);
+      const s = session(id, p.agent, "idle", p.prompt?.trim().split("\n")[0]!.replace(/\s+/g, " ").trim().slice(0, 60) || "new session", w);
       s.agentSessionId = null;
       if (p.model) s.model = p.model;
       if (p.effort) s.effort = p.effort;

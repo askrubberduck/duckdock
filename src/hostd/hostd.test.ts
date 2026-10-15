@@ -364,6 +364,14 @@ test("fs.list: dirs only (symlinked ones too), git flag, ~, bounded; project.add
   c.close();
 });
 
+test("a chat's title is its prompt's first line, spaces collapsed", async () => {
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const s = await chat(c, await temp(), "folder", { agent: "codex", permission: "ask", prompt: "\n  fix   the\tbuild \nthen the rest" });
+  expect(s.title).toBe("fix the build");
+  c.close();
+});
+
 test("two chats share a workspace; workspace.remove cleans worktree, branch and refs", async () => {
   const src = await repo();
   const server = await start(await temp());
