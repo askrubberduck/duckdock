@@ -25,7 +25,7 @@ export function checksOf(rollup: Check[] | null | undefined): PullRequest["check
 }
 
 const REVIEW: Record<string, PullRequest["review"]> = { APPROVED: "approved", CHANGES_REQUESTED: "changes", REVIEW_REQUIRED: "required" };
-const MERGE: Record<string, PullRequest["mergeable"]> = { CLEAN: "clean", HAS_HOOKS: "clean", UNSTABLE: "clean", BLOCKED: "blocked", BEHIND: "blocked", DRAFT: "blocked", DIRTY: "conflict" };
+const MERGE: Record<string, PullRequest["mergeable"]> = { CLEAN: "clean", HAS_HOOKS: "clean", UNSTABLE: "blocked", BLOCKED: "blocked", BEHIND: "blocked", DRAFT: "blocked", DIRTY: "conflict" };
 
 const toPr = (j: any, state: PullRequest["state"]): PullRequest => ({
   number: j.number,

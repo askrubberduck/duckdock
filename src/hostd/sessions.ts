@@ -321,6 +321,13 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     }
   };
   // The live worktree workspace at dir (as `git worktree list` prints it).
+  // resolveTarget with the host env for gh; its errors (gh's stderr among them) redacted like pr.list's.
+  const target = (repo: string, t: { branch?: unknown; pr?: unknown }) => {
+    const h = settings.hostEnv();
+    return resolveTarget(repo, t, () => h.env).catch((e: Error) => {
+      throw new Error(redact(String(e?.message ?? e), h.secrets).slice(0, 2000));
+    });
+  };
   const wsAt = (project: string, dir: string) => db.workspaces(project).find((x) => x.mode === "worktree" && real(x.dir) === real(dir));
   // Diff base of ref: where it left origin/<prBase> (a PR), else the project's HEAD.
   const baseOf = async (repo: string, prBase: string | undefined, ref: string) =>
@@ -344,7 +351,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (!proj.git) throw new Error(`not a git repo root: ${proj.path}`);
       const name = p.name || (p.pr !== undefined ? `pr-${p.pr}` : id);
       const eff = settings.effective(proj.id);
-      const t = await resolveTarget(proj.path, p.pr !== undefined ? { pr: p.pr } : { branch: p.branch ?? `${eff.branchPrefix}${name}` }, () => settings.hostEnv().env);
+      const t = await target(proj.path, p.pr !== undefined ? { pr: p.pr } : { branch: p.branch ?? `${eff.branchPrefix}${name}` });
       const branch = t.branch;
       if (t.occupied) {
         const other = wsAt(proj.id, t.occupied);
@@ -411,10 +418,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     return w;
   };
 
-  function archiveWorkspace(p: Params<"workspace.archive">) {
+  // branch (autoArchive): only while the tree still has it checked out, as seen inside the lock.
+  function archiveWorkspace(p: Params<"workspace.archive">, branch?: string) {
     return serial(p.id, async () => {
       const w = opWs(p.id);
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived already`);
+      if (branch !== undefined && (await tryGit(w.dir, ["symbolic-ref", "-q", "HEAD"])) !== `refs/heads/${branch}`) throw new Error(`${branch} is no longer checked out`);
       const why = busyWhy(w.id);
       if (why && !p.force) throw new Error(`${why}; pass force to archive anyway`);
       const there = existsSync(w.dir);
@@ -435,9 +444,17 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const w = opWs(p.id);
       if (!w.archivedAt) throw new Error(`workspace ${w.name} is not archived`);
       if (!w.branch || !(await hasRef(w.repoPath, `refs/heads/${w.branch}`))) throw new Error(`branch ${w.branch} no longer exists`);
-      await worktreeAdd(w.repoPath, w.dir, w.branch); // the same dir: agents resume by cwd
+      // A restore that died half way left w.dir a worktree: on the branch it is kept, else dropped and redone.
+      const there = (await git(w.repoPath, ["worktree", "list", "--porcelain"])).split("\n\n").map((b) => b.split("\n"))
+        .find((l) => real(l[0]!.slice("worktree ".length)) === real(w.dir));
+      const kept = !!there?.includes(`branch refs/heads/${w.branch}`) && existsSync(w.dir);
+      if (there && !kept) await tryGit(w.repoPath, ["worktree", "remove", "--force", w.dir]);
+      await tryGit(w.repoPath, ["worktree", "prune"]);
+      if (!kept) await worktreeAdd(w.repoPath, w.dir, w.branch); // the same dir: agents resume by cwd
       const saved = `refs/duckdock-checkpoints/archive-${w.id}`;
-      if (await hasRef(w.repoPath, saved)) {
+      // A kept tree with changes had the saved work put back already (a fresh worktree is clean); unstaged again.
+      if (kept && (await dirty(w.dir))) await git(w.dir, ["reset", "-q"]);
+      else if (await hasRef(w.repoPath, saved)) {
         // ponytail: the saved tree goes back as is, so commits the branch got meanwhile show as unstaged reverts.
         try {
           await git(w.dir, ["read-tree", "-u", "-m", `${saved}^{tree}`]); // tracked deletions too
@@ -446,8 +463,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
           await dropWorktree(w.repoPath, w.dir, null, false);
           throw e;
         }
-        await git(w.repoPath, ["update-ref", "-d", saved]);
       }
+      if (await hasRef(w.repoPath, saved)) await git(w.repoPath, ["update-ref", "-d", saved]);
       scripts.forget(w.id);
       let files: string[] | undefined;
       try {
@@ -476,7 +493,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         if (w.mode !== "worktree" || w.archivedAt || removingWorkspaces.has(w.id) || !existsSync(w.dir)) continue;
         if ((await tryGit(w.dir, ["symbolic-ref", "-q", "HEAD"])) !== `refs/heads/${pr.head}`) continue;
         const why = busyWhy(w.id) ?? ((await dirty(w.dir).catch(() => true)) ? "uncommitted changes" : null);
-        const skip = why ?? (await archiveWorkspace({ id: w.id }).then(() => null, (e: Error) => e.message));
+        const skip = why ?? (await archiveWorkspace({ id: w.id }, pr.head).then(() => null, (e: Error) => e.message));
         if (skip && !noticed.has(`${w.id}#${pr.number}`)) {
           noticed.add(`${w.id}#${pr.number}`);
           broadcast("notice", { workspace: w.id, text: `PR #${pr.number} merged; not archived: ${skip}` });
@@ -494,7 +511,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const why = busyWhy(w.id);
       if (why) throw new Error(why);
       if (await gitBusy(dirOf(w))) throw new Error(`a merge or rebase is under way in ${w.dir}; finish or abort it first`);
-      const t = await resolveTarget(w.repoPath, p.pr !== undefined ? { pr: p.pr } : { branch: p.branch }, () => settings.hostEnv().env);
+      const t = await target(w.repoPath, p.pr !== undefined ? { pr: p.pr } : { branch: p.branch });
       if (t.occupied) {
         if (real(t.occupied) === real(w.dir)) return w;
         const other = wsAt(w.projectId, t.occupied);
@@ -758,7 +775,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     workspaceCreate: createWorkspace,
     workspaceList: (p: Params<"workspace.list">) => db.workspaces(p.project),
     workspaceRemove: (p: Params<"workspace.remove">) => removeWorkspace(p.id).then(() => ({})),
-    workspaceArchive: archiveWorkspace,
+    workspaceArchive: (p: Params<"workspace.archive">) => archiveWorkspace(p),
     workspaceRestore: restoreWorkspace,
     workspaceSwitch: switchWorkspace,
     autoArchive,

@@ -290,8 +290,9 @@ export interface Methods {
   // and chats stay: chats can be read, not sent to; scripts don't run. Refused while a chat works or awaits
   // approval or a script runs, unless force; and during a merge or rebase.
   "workspace.archive": [{ id: string; force?: boolean }, Workspace];
-  // Checks the branch out again at the same dir (chats resume there), puts the saved work back unstaged,
-  // copies `files` and runs setup. Refused when the branch is gone or checked out elsewhere.
+  // Checks the branch out again at the same dir (chats resume there), puts the saved work back with everything
+  // unstaged (what was staged too), copies `files` and runs setup, which rebuilds ignored files (node_modules...)
+  // the worktree removal deleted. Refused when the branch is gone or checked out elsewhere.
   "workspace.restore": [{ id: string }, Workspace];
   // Worktree: checks out another branch, or an open PR's head (resolved as workspace.create does), in place.
   // Refused while a chat works or awaits approval or a script runs, and during a merge or rebase. Uncommitted

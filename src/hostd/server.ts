@@ -280,7 +280,8 @@ export async function startServer(
         return listPrs(proj.path, h.env);
       })()
         .then((prs) => {
-          void sessions.autoArchive(proj.id, prs); // not awaited: a teardown may take a minute
+          // not awaited: a teardown may take a minute
+          sessions.autoArchive(proj.id, prs).catch((e) => console.warn(`duckdock hostd: autoArchive of ${proj.name} failed: ${e?.message ?? e}`));
           return { prs, fetchedAt: Date.now() };
         }, (e) => ({ prs: [], error: failure(e, secrets), fetchedAt: Date.now() }))
         .then((r) => (prCache.set(proj.id, r), r))

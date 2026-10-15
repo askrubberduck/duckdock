@@ -292,6 +292,26 @@ test("archive keeps branch, chats and uncommitted work; restore brings them back
   await until(async () => (await statusOf(call, s.id)) === "idle" && readFileSync(join(w.dir, "fake.txt"), "utf8") === "one\ntwo\n", "chat resumed");
 });
 
+test("restore finishes a restore that died half way: worktree added, or saved work already put back", async () => {
+  const src = await repo();
+  await commit(src, "keep.txt");
+  const { call } = await hostd();
+  const p = await call<Project>("project.add", { path: src });
+  const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
+  writeFileSync(join(w.dir, "keep.txt"), "edited\n");
+  const saved = `refs/duckdock-checkpoints/archive-${w.id}`;
+  for (const applied of [false, true]) {
+    await call("workspace.archive", { id: w.id });
+    // what the dead restore got done
+    await git(src, ["worktree", "add", w.dir, w.branch!]);
+    if (applied) await git(w.dir, ["read-tree", "-u", "-m", `${saved}^{tree}`]);
+    const r = await call<Workspace>("workspace.restore", { id: w.id });
+    expect(r.archivedAt).toBeUndefined();
+    expect((await git(w.dir, ["status", "--porcelain"])).trim()).toBe("M keep.txt");
+    expect(await git(src, ["for-each-ref", saved])).toBe("");
+  }
+});
+
 test("archive: busy refused unless force; restore of a deleted branch; folder refused; archive and remove serialize", async () => {
   const src = await repo();
   const { call, notes } = await hostd();
