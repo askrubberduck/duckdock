@@ -1,9 +1,11 @@
+import type { ReactNode } from "react";
 import type { Project, ScriptState, SessionEvent, SessionStatus, SettingsView, Workspace } from "../protocol.ts";
-import { key, setupText, state, summary, type Key } from "../client/store.ts";
+import { fuzzy, key, setupText, state, summary, type Key } from "../client/store.ts";
 import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
+import { cut, windowStart } from "./keys.ts";
 
-export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", selBg: "#313244" };
+export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", selBg: "#313244", bg: "#1e1e2e" };
 
 export const TRUST: Record<Project["trustColor"], string> = { green: C.ok, yellow: C.warn, red: C.err, grey: C.dim };
 
@@ -18,68 +20,99 @@ const GLYPH: Record<SessionStatus, [string, string]> = {
 // Workspace glyph: the most urgent of its chats.
 const URGENCY: SessionStatus[] = ["needs-approval", "error", "working", "released", "idle"];
 
-// Key of a workspace row; only chat-less workspaces are selectable as rows of their own.
-export const wsKey = (host: string, id: string) => `ws:${host}/${id}`;
+// A list row; only rows with an id can be selected. The selection shows as › so it reads without colour.
+export interface Row { id?: string; node: (sel: boolean, focused: boolean) => ReactNode }
+const mark = (sel: boolean) => (sel ? "›" : " ");
+const bg = (sel: boolean, focused: boolean) => (sel && focused ? C.selBg : undefined);
 
-// Display order: host > project > workspace > chats.
-function tree(h: HostState) {
-  return h.projects.map((p) => ({
-    p,
-    wss: h.workspaces.filter((w) => w.projectId === p.id).map((w) => ({ w, ss: h.sessions.filter((s) => s.workspace.id === w.id) })),
-  }));
+// Workspaces panel: host > project (p:host/id) > workspace (w:host/id). A filter keeps matching workspaces
+// and their project.
+export function wsRows(q: string): Row[] {
+  return state.hosts.flatMap((h) => {
+    const on = h.connected;
+    const projects = h.projects.map((p) => ({
+      p,
+      wss: h.workspaces.filter((w) => w.projectId === p.id && (!q || fuzzy(q, `${h.name} ${p.name} ${w.name} ${w.branch ?? ""}`))),
+    })).filter(({ p, wss }) => !q || wss.length || fuzzy(q, `${h.name} ${p.name}`));
+    if (q && !projects.length) return [];
+    const host: Row = {
+      node: () => (
+        <text key={h.name} fg={on ? C.accent : C.dim} wrapMode="none" flexShrink={0}>{h.name}{on ? "" : ` (${t("common.disconnected")})`}{h.outdated === "hostd" && <span fg={C.warn}> · {t("side.outdated")}</span>}{h.outdated === "client" && <span fg={C.dim}> · {t("side.clientOlder")}</span>}</text>
+      ),
+    };
+    return [host, ...projects.flatMap(({ p, wss }): Row[] => [
+      {
+        id: `p:${h.name}/${p.id}`,
+        node: (sel, f) => (
+          <text key={p.id} fg={on ? C.text : C.dim} bg={bg(sel, f)} wrapMode="none" flexShrink={0}>{mark(sel)}<span fg={on ? TRUST[p.trustColor] : C.dim}>●</span> {p.name}{p.git ? "" : <span fg={C.dim}> · {t("common.folder")}</span>}</text>
+        ),
+      },
+      ...wss.map((w): Row => ({
+        id: `w:${h.name}/${w.id}`,
+        node: (sel, f) => {
+          const ss = h.sessions.filter((s) => s.workspace.id === w.id);
+          const st = URGENCY.find((x) => ss.some((s) => s.status === x));
+          const [g, color] = st ? GLYPH[st] : ["·", C.dim];
+          const unread = ss.reduce((n, s) => n + (state.unread.get(key(h.name, s.id)) ?? 0), 0);
+          return (
+            <box key={w.id} backgroundColor={bg(sel, f)} flexDirection="row" height={1} flexShrink={0}>
+              <text fg={on ? color : C.dim} flexShrink={0}>{mark(sel)} {g} </text>
+              <text fg={on ? C.text : C.dim} flexGrow={1} wrapMode="none">{w.name} <span fg={C.dim}>{w.branch ?? t("common.folder")}</span></text>
+              {w.setup?.state === "failed" ? <text fg={C.err} flexShrink={0}> {t("tui.setupFailed")}</text> : null}
+              {unread ? <text fg={C.accent} flexShrink={0}> {unread}</text> : null}
+            </box>
+          );
+        },
+      })),
+    ])];
+  });
 }
 
-// What up/down walks: chats, plus chat-less workspaces.
-export const navKeys = () =>
-  state.hosts.flatMap((h) => tree(h).flatMap(({ wss }) => wss.flatMap(({ w, ss }) => (ss.length ? ss.map((s) => key(h.name, s.id)) : [wsKey(h.name, w.id)]))));
+export const chatRow = (h: HostState, k: Key): Row => {
+  const s = h.sessions.find((x) => key(h.name, x.id) === k)!;
+  return {
+    id: k,
+    node: (sel, f) => {
+      const on = h.connected;
+      const [g, color] = GLYPH[s.status];
+      const unread = state.unread.get(k);
+      return (
+        <box key={k} backgroundColor={bg(sel, f)} flexDirection="row" height={1} flexShrink={0}>
+          <text fg={on ? color : C.dim} flexShrink={0}>{mark(sel)} {g} </text>
+          <text fg={!on ? C.dim : s.status === "needs-approval" ? C.warn : C.text} flexGrow={1} wrapMode="none">{s.id} {s.title}</text>
+          {unread ? <text fg={C.accent} flexShrink={0}> {unread}</text> : null}
+        </box>
+      );
+    },
+  };
+};
 
-export function SessionList({ keys, highlight }: { keys?: Key[]; highlight: string | null | undefined }) {
-  const shown = keys ? new Set(keys) : null;
+export const textRow = (id: string, left: string, right: string, fg = C.text): Row => ({
+  id,
+  node: (sel, f) => (
+    <box key={id} backgroundColor={bg(sel, f)} flexDirection="row" height={1} flexShrink={0}>
+      <text fg={fg} flexGrow={1} wrapMode="none">{mark(sel)} {left}</text>
+      <text fg={C.dim} flexShrink={0} wrapMode="none"> {right}</text>
+    </box>
+  ),
+});
+
+// A numbered side panel: a bordered list with an "N of M" footer, or (collapsed, accordion) its title line.
+export function Panel({ n, title, focused, height, width, rows, sel }: {
+  n: number; title: string; focused: boolean; height: number; width: number; rows: Row[]; sel: string | undefined;
+}) {
+  const head = `${focused ? "» " : ""}[${n}] ${title}`;
+  if (height <= 1) return <text height={1} flexShrink={0} fg={focused ? C.accent : C.dim} wrapMode="none">{cut(` ${head}`, width)}</text>;
+  const inner = height - 2;
+  const i = rows.findIndex((r) => r.id !== undefined && r.id === sel);
+  const ids = rows.filter((r) => r.id !== undefined);
+  const start = windowStart(Math.max(i, 0), rows.length, inner);
+  const at = ids.findIndex((r) => r.id === sel);
   return (
-    <box flexDirection="column">
-      {state.hosts.map((h) => {
-        const on = h.connected;
-        const projects = tree(h)
-          .map(({ p, wss }) => ({ p, wss: wss.map(({ w, ss }) => ({ w, ss: ss.filter((s) => !shown || shown.has(key(h.name, s.id))) })).filter(({ ss }) => !shown || ss.length) }))
-          .filter(({ wss }) => !shown || wss.length);
-        if (shown && !projects.length) return null;
-        return (
-          <box key={h.name} flexDirection="column">
-            <text fg={on ? C.accent : C.dim}>{h.name}{on ? "" : ` (${t("common.disconnected")})`}{h.outdated === "hostd" && <span fg={C.warn}> · {t("side.outdated")}</span>}{h.outdated === "client" && <span fg={C.dim}> · {t("side.clientOlder")}</span>}</text>
-            {projects.map(({ p, wss }) => (
-              <box key={p.id} flexDirection="column">
-                <text fg={on ? C.text : C.dim} wrapMode="none"> <span fg={on ? TRUST[p.trustColor] : C.dim}>●</span> {p.name}{p.git ? "" : <span fg={C.dim}> · {t("common.folder")}</span>}</text>
-                {wss.map(({ w, ss }) => {
-                  const st = URGENCY.find((x) => ss.some((s) => s.status === x));
-                  const [g, color] = st ? GLYPH[st] : ["·", C.dim];
-                  return (
-                    <box key={w.id} flexDirection="column">
-                      <box backgroundColor={wsKey(h.name, w.id) === highlight ? C.selBg : undefined} flexDirection="row" height={1}>
-                        <text fg={on ? color : C.dim} flexShrink={0}>  {g} </text>
-                        <text fg={on ? C.text : C.dim} flexGrow={1} wrapMode="none">{w.name} <span fg={C.dim}>{w.branch ?? t("common.folder")}</span></text>
-                        {w.setup?.state === "failed" ? <text fg={C.err} flexShrink={0}> {t("tui.setupFailed")}</text> : null}
-                      </box>
-                      {ss.map((s) => {
-                        const k = key(h.name, s.id);
-                        const [g, color] = GLYPH[s.status];
-                        const unread = state.unread.get(k);
-                        const fg = !on ? C.dim : s.status === "needs-approval" ? C.warn : C.text;
-                        return (
-                          <box key={k} backgroundColor={k === highlight ? C.selBg : undefined} flexDirection="row" height={1}>
-                            <text fg={on ? color : C.dim} flexShrink={0}>    {g} </text>
-                            <text fg={fg} flexGrow={1} wrapMode="none">{s.id} {s.title}</text>
-                            {unread ? <text fg={C.accent}> {unread}</text> : null}
-                          </box>
-                        );
-                      })}
-                    </box>
-                  );
-                })}
-              </box>
-            ))}
-          </box>
-        );
-      })}
+    <box border borderColor={focused ? C.accent : C.dim} title={cut(head, width - 4)} titleColor={focused ? C.accent : C.text}
+      bottomTitle={ids.length ? cut(t("tui.of", { i: at + 1, n: ids.length }), width - 4) : undefined} bottomTitleAlignment="right"
+      height={height} flexShrink={0} flexDirection="column">
+      {rows.slice(start, start + inner).map((r) => r.node(r.id !== undefined && r.id === sel, focused))}
     </box>
   );
 }
@@ -121,69 +154,61 @@ export function EventLine({ e, pending }: { e: SessionEvent; pending: boolean })
   }
 }
 
+// Main view on a workspace row: what the tree knows about it.
+export function WsInfo({ h, w }: { h: HostState; w: Workspace }) {
+  const ss = h.sessions.filter((s) => s.workspace.id === w.id);
+  const line = (k: string, v: string) => <text key={k} fg={C.text} flexShrink={0}><span fg={C.dim}>{k}: </span>{v}</text>;
+  return (
+    <box flexDirection="column">
+      {line(t("common.host"), h.name)}
+      {line(t("common.branch"), w.branch ?? t("common.folder"))}
+      {line(t("common.path"), w.dir)}
+      {w.port === undefined ? null : line(t("tui.portLabel"), String(w.port))}
+      {line("setup", setupText(w.setup))}
+      <text fg={C.dim} marginTop={1} flexShrink={0}>{tn("count.chats", ss.length)}</text>
+      {ss.map((s) => <text key={s.id} fg={C.text} flexShrink={0}>  {GLYPH[s.status][0]} {s.id} {s.title} <span fg={C.dim}>{s.agent}</span></text>)}
+    </box>
+  );
+}
+
 export interface Field {
   key: string;
   label: string;
   choices?: string[]; // cycled with left/right
 }
 
-export function Form({ title, fields, values, focus, onInput, onSubmit }: {
-  title: string;
+export function Form({ fields, values, focus, onInput, onSubmit }: {
   fields: Field[];
   values: Record<string, string>;
   focus: number;
   onInput: (k: string, v: string) => void;
   onSubmit: (k: string, v: string) => void;
 }) {
+  const lw = Math.max(...fields.map((f) => f.label.length)) + 3;
   return (
-    <box border title={title} flexDirection="column" padding={1} flexGrow={1}>
+    <box flexDirection="column" flexGrow={1}>
       {fields.map((f, i) => (
         <box key={f.key} flexDirection="row" height={1}>
-          <text fg={i === focus ? C.accent : C.dim} width={12}>{i === focus ? "›" : " "} {f.label}</text>
+          <text fg={i === focus ? C.accent : C.dim} width={lw} flexShrink={0} wrapMode="none">{i === focus ? "›" : " "} {f.label}</text>
           {f.choices
-            ? <text fg={C.text}>{f.choices.map((c) => (c === values[f.key] ? `[${c}]` : ` ${c} `)).join(" ")}</text>
+            ? <text fg={C.text} wrapMode="none">{f.choices.map((c) => (c === values[f.key] ? `[${c}]` : ` ${c} `)).join(" ")}</text>
             : <input focused={i === focus} value={values[f.key] ?? ""} flexGrow={1} onInput={(v) => onInput(f.key, v)} onSubmit={(v: unknown) => onSubmit(f.key, v as string)} />}
         </box>
       ))}
-      <text fg={C.dim}>{"\n"}{t("tui.formKeys")}</text>
     </box>
   );
 }
 
-const scriptState = (s: ScriptState) =>
+export const scriptState = (s: ScriptState) =>
   s.running ? t("script.running") : s.code === undefined ? t("script.idle") : s.code === null ? t("script.stopped") : t("script.exit", { code: s.code });
-
-// setup first, then the run scripts; the selected one's log below.
-export function Scripts({ w, list, err, idx, log }: { w: Workspace; list: ScriptState[] | null; err: string; idx: number; log?: string }) {
-  const port = w.port === undefined ? "" : ` · ${t("tui.port", { port: w.port })}`;
-  const row = (i: number, state: string, name: string, extra = "") => (
-    <box key={name} flexDirection="row" height={1} flexShrink={0} backgroundColor={i === idx ? C.selBg : undefined}>
-      <text fg={C.dim} width={16} flexShrink={0} wrapMode="none">{state}</text>
-      <text fg={i === idx ? C.accent : C.text} wrapMode="none">{name}<span fg={C.dim}>{extra}</span></text>
-    </box>
-  );
-  return (
-    <box border title={t("tui.scripts", { name: w.name }) + port} flexDirection="column" flexGrow={1}>
-      {row(0, setupText(w.setup), "setup")}
-      {list === null ? <text flexShrink={0} fg={C.dim}>…</text> : null}
-      {err ? <text flexShrink={0} fg={C.err}>{err}</text> : list && !list.length ? <text flexShrink={0} fg={C.dim}>{t("tui.noRun")}</text> : null}
-      {(list ?? []).map((s, i) => row(i + 1, scriptState(s), s.name, `${s.default ? ` (${t("common.default")})` : ""}  ${s.command}`))}
-      <box border flexGrow={1}>
-        <scrollbox key={idx} stickyScroll stickyStart="bottom" flexGrow={1}>
-          <text fg={log ? C.text : C.dim}>{log || t("panel.noOutput")}</text>
-        </scrollbox>
-      </box>
-    </box>
-  );
-}
 
 export function Trust({ p, v, ask }: { p: Project; v: SettingsView | null; ask?: string }) {
   const tr = v?.trust;
   return (
-    <box border title={t("tui.trust", { name: p.name })} flexDirection="column" flexGrow={1}>
+    <box flexDirection="column" flexGrow={1}>
       <text flexShrink={0} fg={TRUST[p.trustColor]}>● {t(`trust.${p.trustColor}`)}</text>
       {(["trusted", "ask", "unsafe"] as const).map((m) => (
-        <text key={m} flexShrink={0} fg={m === p.trustMode ? C.accent : C.dim} wrapMode="none">{m === p.trustMode ? "›" : " "} [{m[0]}] {t(`trust.mode.${m}`)} <span fg={C.dim}>{t(`settings.project.${m}`)}</span></text>
+        <text key={m} flexShrink={0} fg={m === p.trustMode ? C.accent : C.dim}>{m === p.trustMode ? "›" : " "} [{m[0]}] {t(`trust.mode.${m}`)} <span fg={C.dim}>{t(`settings.project.${m}`)}</span></text>
       ))}
       {v ? (
         <>
@@ -191,12 +216,39 @@ export function Trust({ p, v, ask }: { p: Project; v: SettingsView | null; ask?:
           {v.error ? <text flexShrink={0} fg={C.err}>{v.error}</text> : null}
           {v.warning ? <text flexShrink={0} fg={C.warn}>{v.warning}</text> : null}
           {p.trustMode === "unsafe" && v.fileText !== undefined ? <text flexShrink={0} fg={C.err}>{t("settings.project.unsafeIgnored")}</text> : null}
-          <box border flexGrow={1}>
+          {ask ? <text flexShrink={0} fg={C.err}>{ask} y/n</text> : null}
+          <box border borderColor={C.dim} flexGrow={1}>
             <scrollbox flexGrow={1}><text flexShrink={0} fg={v.fileText === undefined ? C.dim : C.text}>{v.fileText ?? t("settings.project.noFile")}</text></scrollbox>
           </box>
         </>
       ) : <text flexShrink={0} fg={C.dim}>…</text>}
-      {ask ? <text flexShrink={0} fg={C.err}>{ask} y/n</text> : null}
     </box>
+  );
+}
+
+// The one popup frame (menu, confirm, form, trust, activity): centred over everything, esc closes.
+export function Popup({ title, cols, rows, height, width = 100, hint, children }: {
+  title: string; cols: number; rows: number; height: number; width?: number; hint: string; children: ReactNode;
+}) {
+  const w = Math.min(cols - 4, width);
+  const h = Math.min(rows - 2, height);
+  return (
+    <box position="absolute" left={Math.floor((cols - w) / 2)} top={Math.floor((rows - h) / 2)} width={w} height={h} zIndex={10}
+      border borderColor={C.accent} backgroundColor={C.bg} title={cut(title, w - 4)} flexDirection="column">
+      <box flexDirection="column" flexGrow={1}>{children}</box>
+      <text fg={C.dim} flexShrink={0} wrapMode="none">{cut(hint, w - 2)}</text>
+    </box>
+  );
+}
+
+// Menu body: a filter line, then the matching items with the selection in view.
+export function MenuList({ q, items, idx, height }: { q: string; items: { left: string; right: string }[]; idx: number; height: number }) {
+  const start = windowStart(idx, items.length, height);
+  return (
+    <>
+      <text fg={q ? C.text : C.dim} flexShrink={0}>/ {q}</text>
+      {items.length ? items.slice(start, start + height).map((it, i) => textRow(String(start + i), it.left, it.right).node(start + i === idx, true))
+        : <text fg={C.dim} flexShrink={0}>{t("tui.nothing")}</text>}
+    </>
   );
 }

@@ -1,0 +1,128 @@
+// Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
+import type { MsgKey } from "../i18n/index.ts";
+
+export type Side = "ws" | "chats" | "changes" | "scripts";
+export type Ctx = Side | "main" | "trust" | "global";
+export const SIDES: Side[] = ["ws", "chats", "changes", "scripts"];
+
+// keys[0] is the one shown. Ctrl keys are the old bindings: hidden aliases that work from any focus,
+// the composer included.
+export interface Binding { id: string; ctx: Ctx[]; keys: string[]; label: MsgKey; footer?: boolean }
+
+const G: Ctx[] = ["global"];
+export const KEYS: Binding[] = [
+  // Approvals first: while one is pending, n in chats means deny rather than new chat.
+  { id: "allow", ctx: ["chats", "main"], keys: ["y"], label: "tui.k.allow", footer: true },
+  { id: "deny", ctx: ["chats", "main"], keys: ["n"], label: "tui.k.deny", footer: true },
+  { id: "always", ctx: ["chats", "main"], keys: ["a"], label: "tui.k.always", footer: true },
+  { id: "open", ctx: ["ws"], keys: ["return"], label: "tui.k.open", footer: true },
+  { id: "trust", ctx: ["ws"], keys: ["p", "ctrl+p"], label: "tui.k.trust", footer: true },
+  { id: "removeWs", ctx: ["ws"], keys: ["d", "ctrl+r"], label: "tui.k.removeWs", footer: true },
+  { id: "compose", ctx: ["chats"], keys: ["return"], label: "tui.k.compose", footer: true },
+  { id: "newChat", ctx: ["chats"], keys: ["n", "ctrl+n"], label: "tui.k.newChat", footer: true },
+  { id: "removeChat", ctx: ["chats"], keys: ["d", "ctrl+x"], label: "tui.k.removeChat", footer: true },
+  { id: "interrupt", ctx: ["chats", "main"], keys: ["c", "ctrl+c"], label: "tui.k.interrupt", footer: true },
+  { id: "native", ctx: ["chats"], keys: ["o", "ctrl+o"], label: "tui.k.native", footer: true },
+  { id: "shell", ctx: ["chats"], keys: ["t", "ctrl+t"], label: "tui.k.shell", footer: true },
+  { id: "import", ctx: ["chats"], keys: ["g", "ctrl+g"], label: "tui.k.import" },
+  { id: "showMain", ctx: ["changes"], keys: ["return"], label: "tui.k.showDiff", footer: true },
+  { id: "turnPrev", ctx: ["changes"], keys: ["["], label: "tui.k.turnPrev", footer: true },
+  { id: "turnNext", ctx: ["changes"], keys: ["]"], label: "tui.k.turnNext", footer: true },
+  { id: "toggle", ctx: ["scripts"], keys: ["space"], label: "tui.k.toggle", footer: true },
+  { id: "restart", ctx: ["scripts"], keys: ["r"], label: "tui.k.restart", footer: true },
+  { id: "showMain", ctx: ["scripts"], keys: ["return"], label: "tui.k.showLog", footer: true },
+  { id: "setTrusted", ctx: ["trust"], keys: ["t"], label: "tui.k.trusted", footer: true },
+  { id: "setAsk", ctx: ["trust"], keys: ["a"], label: "tui.k.ask", footer: true },
+  { id: "setUnsafe", ctx: ["trust"], keys: ["u"], label: "tui.k.unsafe", footer: true },
+  { id: "approve", ctx: ["trust"], keys: ["A"], label: "tui.k.approve", footer: true },
+  { id: "focus.ws", ctx: G, keys: ["1"], label: "tui.k.focusWs" },
+  { id: "focus.chats", ctx: G, keys: ["2"], label: "tui.k.focusChats" },
+  { id: "focus.changes", ctx: G, keys: ["3", "ctrl+d"], label: "tui.k.focusChanges" },
+  { id: "focus.scripts", ctx: G, keys: ["4", "ctrl+s"], label: "tui.k.focusScripts" },
+  { id: "focus.main", ctx: G, keys: ["0"], label: "tui.k.focusMain" },
+  { id: "next", ctx: G, keys: ["tab"], label: "tui.k.next" },
+  { id: "prev", ctx: G, keys: ["shift+tab"], label: "tui.k.prev" },
+  { id: "down", ctx: G, keys: ["down", "j"], label: "tui.k.down" },
+  { id: "up", ctx: G, keys: ["up", "k"], label: "tui.k.up" },
+  { id: "scrollDown", ctx: G, keys: ["J", "pagedown"], label: "tui.k.scrollDown" },
+  { id: "scrollUp", ctx: G, keys: ["K", "pageup"], label: "tui.k.scrollUp" },
+  { id: "compose", ctx: G, keys: ["i"], label: "tui.k.compose" },
+  { id: "filter", ctx: G, keys: ["/"], label: "tui.k.filter" },
+  { id: "find", ctx: G, keys: ["ctrl+k"], label: "tui.k.find" },
+  { id: "back", ctx: G, keys: ["escape"], label: "tui.k.back" },
+  { id: "bigger", ctx: G, keys: ["+"], label: "tui.k.bigger" },
+  { id: "smaller", ctx: G, keys: ["_"], label: "tui.k.smaller" },
+  { id: "log", ctx: G, keys: ["@"], label: "tui.k.log" },
+  { id: "help", ctx: G, keys: ["?"], label: "tui.k.help" },
+  { id: "quit", ctx: G, keys: ["q", "ctrl+q"], label: "tui.k.quit" },
+];
+
+interface KeyLike { name: string; ctrl: boolean; meta: boolean; shift: boolean; sequence: string }
+// "j", "J", "?", "ctrl+x", "shift+tab", "return", "space", ...: printable keys by what they type.
+export function keyId(k: KeyLike): string {
+  if (k.ctrl) return `ctrl+${k.name}`;
+  if (k.meta) return `meta+${k.name}`;
+  if (k.name === "tab" && k.shift) return "shift+tab";
+  return k.sequence.length === 1 && k.sequence > " " && k.sequence !== "\x7f" ? k.sequence : k.name;
+}
+
+const SHOW: Record<string, string> = { down: "↓", up: "↑", return: "enter", escape: "esc", pagedown: "pgdn", pageup: "pgup", "shift+tab": "S-tab" };
+export const showKey = (k: string) => SHOW[k] ?? (k.startsWith("ctrl+") ? `^${k.slice(5)}` : k);
+// What ? lists: the keys without the hidden ctrl aliases (a ctrl key that is the only key stays).
+export const shownKeys = (b: Binding) => b.keys.filter((k, i) => i === 0 || !k.startsWith("ctrl+")).map(showKey).join(" ");
+
+// Bindings for a key in a context: that context's first, then global ones; a ctrl key matches anywhere.
+export function matches(table: Binding[], ctx: Ctx, id: string): Binding[] {
+  const has = (b: Binding) => b.keys.includes(id);
+  const local = table.filter((b) => has(b) && b.ctx.includes(ctx));
+  const rest = table.filter((b) => has(b) && !b.ctx.includes(ctx) && (b.ctx.includes("global") || id.startsWith("ctrl+")));
+  return [...local, ...rest];
+}
+
+// Runs the first binding whose action takes the key; an action returns false to pass (e.g. y with no approval).
+export function dispatch(table: Binding[], ctx: Ctx, id: string, run: (b: Binding) => boolean | void): boolean {
+  return matches(table, ctx, id).some((b) => run(b) !== false);
+}
+
+// Keys a context shows: its own, then global ones.
+export const forCtx = (table: Binding[], ctx: Ctx) => [...table.filter((b) => b.ctx.includes(ctx)), ...table.filter((b) => b.ctx.includes("global"))];
+
+// One line: parts joined by two spaces, dropped from the end until `last` fits after them.
+export function fit(parts: string[], width: number, last = ""): string {
+  const out = [...parts];
+  const line = () => [...out, last].filter(Boolean).join("  ");
+  while (out.length && line().length > width) out.pop();
+  return cut(line(), width);
+}
+
+// ponytail: counts UTF-16 units; wide (CJK) characters would overflow by their extra column.
+export const cut = (s: string, n: number) => (n <= 0 ? "" : s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+export type Screen = 0 | 1 | 2; // normal, half, full (main view only)
+export interface Layout { side: number; accordion: boolean; composer: number; heights: number[] }
+
+// Side column: a third of the width (28-44); half mode 20%; full mode none. Below 100 columns the
+// side panels (or too few rows for four) become an accordion: the open one takes the height, the others
+// shrink to their title.
+// Below 24 rows the composer is one line.
+export function layout(cols: number, rows: number, screen: Screen, open: Side): Layout {
+  const side = screen === 2 ? 0 : screen === 1 ? Math.max(20, Math.round(cols * 0.2)) : Math.min(44, Math.max(28, Math.round(cols / 3)));
+  const composer = rows < 24 ? 1 : 3;
+  const h = Math.max(rows - composer - 1, SIDES.length);
+  const accordion = cols < 100 || h < SIDES.length * 3 + 4;
+  const i = SIDES.indexOf(open);
+  let heights: number[];
+  if (accordion) heights = SIDES.map((_, j) => (j === i ? h - (SIDES.length - 1) : 1));
+  else {
+    // Weights 2:1:1:1, the open panel one more; at least 3 rows (border and one row) each.
+    const w = SIDES.map((_, j) => (j === 0 ? 2 : 1) + (j === i ? 1 : 0));
+    const sum = w.reduce((a, b) => a + b, 0);
+    heights = w.map((x) => Math.max(3, Math.floor((h * x) / sum)));
+    heights[i]! += h - heights.reduce((a, b) => a + b, 0);
+  }
+  return { side, accordion, composer, heights };
+}
+
+// First visible row of a list `height` rows tall that keeps `sel` in view, centred where possible.
+export const windowStart = (sel: number, count: number, height: number) =>
+  Math.max(0, Math.min(sel - Math.floor(height / 2), count - height));
