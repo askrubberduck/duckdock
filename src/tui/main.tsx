@@ -439,6 +439,8 @@ function App({ client }: { client: Client }) {
         else run(q.act().finally(() => loadTrust(pop.host, pop.project)));
       }
       if (r !== "wait") setPop(pop.k === "trust" ? { ...pop, ask: undefined } : null);
+      // A letter that cancels a confirm means the user was typing: it and the rest of the word go to the message.
+      if (r === "no" && pop.k === "confirm" && buf !== "n" && /^[\p{L}\p{N}]/u.test(buf)) compose(buf);
       return;
     }
     // The trust popup's own keys only: j, 1 or q do nothing over it.
