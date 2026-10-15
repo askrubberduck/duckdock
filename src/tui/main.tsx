@@ -48,13 +48,14 @@ function place(id: string | undefined) {
 }
 const wsId = (host: string, id: string) => `w:${host}/${id}`;
 
-// agent.models per host, agent and project, fetched on first need (hostd caches 10 min). A failure lists nothing.
+// agent.models per host, agent and project, fetched on first need (hostd caches 10 min). A failure lists nothing
+// until the next look asks again.
 const listings = new Map<string, ModelInfo[] | null>(); // null: in flight
 function listing(call: Client["call"], host: string, agent: AgentKind, project?: string) {
   const k = `${host}/${agent}/${project ?? ""}`;
   if (!listings.has(k)) {
     listings.set(k, null);
-    call(host, "agent.models", { agent, ...(project && { project }) }).then((r) => r.models, () => []).then((m) => (listings.set(k, m), changed()));
+    call(host, "agent.models", { agent, ...(project && { project }) }).then((r) => listings.set(k, r.models), () => listings.delete(k)).then(changed);
   }
   return listings.get(k) ?? [];
 }
@@ -83,8 +84,8 @@ function App({ client }: { client: Client }) {
   const popRef = useRef(pop);
   const setPop = (p: Pop | null | ((m: Pop | null) => Pop | null)) => setPopState((popRef.current = typeof p === "function" ? p(popRef.current) : p));
   const [filter, setFilter] = useState<{ side: "ws" | "chats"; q: string; typing: boolean } | null>(null);
-  // Composer text lives outside React state: typing must not re-render the transcript.
-  const textRef = useRef("");
+  // Composer drafts, per chat, live outside React state: typing must not re-render the transcript.
+  const drafts = useRef(new Map<Key, string>());
   const inputRef = useRef<TextareaRenderable>(null);
   // Rows the composer's text takes (it grows with it, up to COMPOSER_MAX).
   const [inRows, setInRows] = useState(1);
@@ -130,6 +131,8 @@ function App({ client }: { client: Client }) {
   const chats = chatKeys(wsCur);
   const cur = sel && chats.includes(sel.key) ? sel : undefined;
   const pending = cur && pendingApproval(cur.key);
+  // Another chat: the composer takes that chat's draft and its height.
+  useEffect(() => setInRows(Math.min(COMPOSER_MAX, (cur && drafts.current.get(cur.key)?.split("\n").length) || 1)), [cur?.key]);
   // Plan limits of the chat's agent ("host/agent"), for the status bar: fetched on switching chats (hostd
   // caches 60 s), kept live by usage notifications.
   const [usage, setUsage] = useState<Record<string, AgentUsage>>({});
@@ -297,7 +300,9 @@ function App({ client }: { client: Client }) {
     if (how === "configure") return void run(call(r.host.name, "session.configure", { session: r.session.id, model: s.model || null, effort: s.effort || null, fast: s.fast || null }));
     const host = r.host.name;
     // a slot's fast is dropped where the listing says the model has none (hostd would refuse it), as in the app
-    const fast = s.fast && listing(call, host, s.agent, r.session.workspace.projectId).find((x) => x.id === s.model)?.fast;
+    // (kept while the listing is still loading)
+    const known = listings.get(`${host}/${s.agent}/${r.session.workspace.projectId}`);
+    const fast = s.fast && (known ? !!known.find((x) => x.id === s.model)?.fast : true);
     setPop({ k: "confirm", at: Date.now(), text: `${t("handoff.title", { target: `${s.agent} · ${slotLabel(host, s, r.session.workspace.projectId)}` })}? ${t("handoff.note")}`,
       act: () => call(host, "session.handoff", { session: r.session.id, agent: s.agent, ...(s.model && { model: s.model }), ...(s.effort && { effort: s.effort }), ...(fast && { fast: true }) })
         .then((n) => pickChat(key(host, n.id))) });
@@ -310,10 +315,11 @@ function App({ client }: { client: Client }) {
     const { host, project, slot } = tg;
     const info = listing(call, host, slot.agent, project).find((m) => (slot.model ? m.id === slot.model : m.isDefault));
     const pick = (s: Slot, keep = false) => ({ run: () => setModel(s, back, keep), keep });
+    const now = { ...slot, model: slot.model || info?.id || "" }; // "default" resolved, so its row gets the ✓
     const fixed = back ? undefined : slot.agent;
     const row = (s: Slot, star: boolean): Item => ({
       left: `${star ? "★" : " "} ${s.agent} · ${slotLabel(host, s, project)}`,
-      right: [same(s, slot) && "✓", fixed && s.agent !== fixed && `→ ${t("tui.newChatRow")}`].filter(Boolean).join(" "), ...pick(s),
+      right: [same(s, now) && "✓", fixed && s.agent !== fixed && `→ ${t("tui.newChatRow")}`].filter(Boolean).join(" "), ...pick(s),
     });
     return [
       ...(info?.efforts.length || slot.effort ? [{ left: `${t("models.effort")}: ${slot.effort || t("common.default")}`, right: "↻", ...pick({ ...slot, effort: nextEffort(info?.efforts ?? [], slot.effort ?? "") || undefined }, true) }] : []),
@@ -485,7 +491,7 @@ function App({ client }: { client: Client }) {
       if (!host) return false;
       setPop({ k: "menu", kind: "add", q: "~/", idx: 0, host });
     },
-    // $EDITOR (else $VISUAL, vi) on the host, in the workspace or project dir; from changes, on the file.
+    // $VISUAL (else $EDITOR, vi) on the host, in the workspace or project dir; from changes, on the file.
     editor: () => {
       if (!at || (focusRef.current === "changes" && !file)) return false;
       const host = at.h.name, dir = w?.dir ?? at.p.path, f = focusRef.current === "changes" ? file!.path : ".";
@@ -649,8 +655,9 @@ function App({ client }: { client: Client }) {
   // Typed or pasted while no input had focus: into the composer of the selected chat.
   function compose(s: string) {
     if (!cur) return;
-    textRef.current += s;
-    if (inputRef.current) (inputRef.current.setText(textRef.current), inputRef.current.gotoBufferEnd());
+    const text = (drafts.current.get(cur.key) ?? "") + s;
+    drafts.current.set(cur.key, text);
+    if (inputRef.current) (inputRef.current.setText(text), inputRef.current.gotoBufferEnd());
     focusOn("composer");
   }
   const printable = (k: KeyEvent) => (!k.ctrl && !k.meta && k.sequence.length === 1 && k.sequence >= " " && k.sequence !== "\x7f" ? k.sequence : "");
@@ -705,15 +712,16 @@ function App({ client }: { client: Client }) {
   }
   function onText() {
     const ta = inputRef.current;
-    if (!ta) return;
-    textRef.current = ta.plainText;
+    if (!ta || !cur) return;
+    drafts.current.set(cur.key, ta.plainText);
     // virtualLineCount (wrapped rows) can lag the edit by a frame; the newlines cannot
-    setInRows(Math.min(COMPOSER_MAX, Math.max(1, ta.virtualLineCount, textRef.current.split("\n").length)));
+    setInRows(Math.min(COMPOSER_MAX, Math.max(1, ta.virtualLineCount, ta.plainText.split("\n").length)));
   }
   function submit() {
-    const value = textRef.current;
-    if (!value.trim() || !cur) return;
-    textRef.current = "";
+    if (!cur) return;
+    const value = drafts.current.get(cur.key) ?? "";
+    if (!value.trim()) return;
+    drafts.current.delete(cur.key);
     inputRef.current?.setText("");
     run(call(cur.host.name, "session.send", { session: cur.session.id, text: value }));
   }
@@ -771,7 +779,7 @@ function App({ client }: { client: Client }) {
         <text height={1} flexShrink={0} wrapMode="none" fg={typing ? C.accent : C.selBg}>{"─".repeat(Math.max(0, mainW - 2))}</text>
         <box flexDirection="row" height={inRows} flexShrink={0}>
           <text fg={typing ? C.accent : C.dim} flexShrink={0}>› </text>
-          <textarea key={cur.key} ref={inputRef} focused={typing} initialValue={textRef.current} onContentChange={onText} onSubmit={submit} flexGrow={1} wrapMode="char"
+          <textarea key={cur.key} ref={inputRef} focused={typing} initialValue={drafts.current.get(cur.key) ?? ""} onContentChange={onText} onSubmit={submit} flexGrow={1} wrapMode="char"
             keyBindings={COMPOSER_KEYS} placeholder={typing ? t("tui.messagePlaceholder") : t("tui.composeHint")} placeholderColor={C.dim} textColor={C.text} focusedTextColor={C.text} />
         </box>
         <text height={1} flexShrink={0} wrapMode="none">{segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : C.dim}>{x.text}</span>])}</text>
