@@ -4,10 +4,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
-import type { FileContent, Project, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
+import type { AgentEvent, FileContent, Project, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { createClient } from "../client/conn.ts";
 import { VERSION } from "../protocol.ts";
 import { checkpoint, git } from "./git.ts";
+import { transcript } from "./handoff.ts";
 import { startServer } from "./server.ts";
 
 const temps: string[] = [];
@@ -750,6 +751,82 @@ test("busy outdated hostd is left running and flagged; host.shutdown needs force
     await until(() => c.hosts()[0]!.connected && !c.hosts()[0]!.outdated);
     expect(c.hosts()[0]!.workspaces.map((x) => x.id)).toEqual([w.id]); // state lives in the DB
   });
+});
+
+test("session.handoff: new chat in the workspace starts with the condensed transcript; linked both ways; refused mid-turn", async () => {
+  const src = await repo();
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const s = await chat(c, src, "worktree", { permission: "ask" });
+  await c.call("session.events", { session: s.id, since: 0 });
+  await c.call("session.send", { session: s.id, text: "first ask" });
+  await waitStatus(c, s.id, "needs-approval");
+  await expect(c.call("session.handoff", { session: s.id, agent: "codex" })).rejects.toThrow("finish or interrupt the turn first");
+  const req = c.events(s.id).find((e) => e.type === "approval_request")!;
+  await c.call("session.approve", { session: s.id, id: (req as any).id, decision: "allow" });
+  await waitStatus(c, s.id, "idle");
+  await c.call("session.send", { session: s.id, text: "second ask" });
+  await waitStatus(c, s.id, "needs-approval");
+  await c.call("session.approve", { session: s.id, id: (c.events(s.id).findLast((e) => e.type === "approval_request") as any).id, decision: "deny" });
+  await waitStatus(c, s.id, "idle");
+
+  const h = await c.call<Session>("session.handoff", { session: s.id, agent: "codex", permission: "bypass", prompt: "now add tests" });
+  expect(h).toMatchObject({ agent: "codex", handoffFrom: s.id, title: s.title, permission: "bypass", workspace: { id: s.workspace.id } });
+  expect(s.handoffFrom).toBeUndefined();
+  await waitStatus(c, h.id, "idle");
+  const first = (await c.call<SessionEvent[]>("session.events", { session: h.id, since: 0 }))[0] as any;
+  expect(first.type).toBe("user");
+  const text: string = first.text;
+  expect(text).toStartWith("You are continuing a conversation started with claude (fake-default) in this workspace.");
+  const order = [
+    "USER: first ask", "--- turn 1 ---", "ASSISTANT: echo: first ask", "[tool write] fake.txt", "[approval asked: write fake.txt]", "[approval: allow]", "  -> ok: ok",
+    "--- turn 1 end: 1 file(s) +1 -0 (fake.txt) ---", "USER: second ask", "--- turn 2 ---", "[approval: deny]", "  -> error: denied", "--- turn 2 end ---",
+    "git status --short:\n?? fake.txt", "Changes since the chat's base: 1 file(s) +1 -0\nfake.txt +1 -0", "now add tests",
+  ];
+  const at = order.map((x) => text.indexOf(x));
+  expect(at.every((i) => i >= 0)).toBe(true);
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+  expect(text).not.toContain('"file"'); // tool input condensed, not dumped
+  expect(text).not.toContain("omitted");
+
+  const link = (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).at(-1);
+  expect(link).toMatchObject({ type: "handoff", to: h.id, agent: "codex" });
+  expect((await c.call<Session[]>("session.list")).find((x) => x.id === s.id)).toMatchObject({ status: "idle" }); // source left as is
+  // handoffFrom survives a configure and the default prompt is used without one.
+  expect(await c.call("session.configure", { session: h.id, model: "fake-big" })).toMatchObject({ handoffFrom: s.id, model: "fake-big" });
+  const h2 = await c.call<Session>("session.handoff", { session: h.id, agent: "claude" });
+  await waitStatus(c, h2.id, "idle");
+  const t2 = ((await c.call<SessionEvent[]>("session.events", { session: h2.id, since: 0 }))[0] as any).text as string;
+  expect(t2).toStartWith("You are continuing a conversation started with codex (fake-big)");
+  expect(t2).toEndWith("Continue from here.");
+  await expect(c.call("session.handoff", { session: "nope", agent: "claude" })).rejects.toThrow("no session nope");
+  c.close();
+});
+
+test("handoff transcript budget keeps the first turn and the latest ones, marking the gap", () => {
+  const events: AgentEvent[] = [];
+  for (let t = 1; t <= 50; t++) {
+    events.push({ type: "user", text: `ask ${t} ${"x".repeat(900)}` }, { type: "turn_start", turn: t }, { type: "assistant_text", text: `reply ${t}` },
+      { type: "tool_call", id: `c${t}`, name: "Bash", input: { command: `make t${t}\nsecond line` } }, { type: "tool_result", id: `c${t}`, output: "line one\nline two", isError: false },
+      { type: "turn_end", turn: t });
+  }
+  const full = transcript(events, 1e9);
+  expect(full).not.toContain("omitted");
+  expect(full).toContain("[tool Bash] make t7\n  -> ok: line one\n");
+  const cut = transcript(events, 10_000);
+  expect(cut.length).toBeLessThanOrEqual(10_100);
+  expect(cut).toStartWith("USER: ask 1 ");
+  expect(cut).toContain("reply 50");
+  const m = cut.match(/\[… (\d+) earlier turns omitted …\]/)!;
+  const kept = +m[1]!;
+  expect(cut).toContain(`ask ${50 - (48 - kept)} `);
+  expect(cut).not.toContain(`ask ${50 - (48 - kept) - 1} `);
+  expect(cut.indexOf("reply 1\n")).toBeLessThan(cut.indexOf(m[0]));
+  // One huge latest turn still shows its end.
+  const huge = transcript([...events.slice(0, 6), { type: "user", text: "big" },
+    ...Array.from({ length: 20 }, (): AgentEvent => ({ type: "assistant_text", text: "y".repeat(3000) })), { type: "assistant_text", text: "TAIL" }], 10_000);
+  expect(huge).toContain("TAIL");
+  expect(huge.length).toBeLessThanOrEqual(10_100);
 });
 
 test("workspace.read: a parent dir swapped for an outside link after the check is refused", async () => {

@@ -61,6 +61,7 @@ export function openDb(home: string) {
       ...(o.model !== undefined && { model: o.model }),
       ...(o.effort !== undefined && { effort: o.effort }),
       ...(o.fast && { fast: true }),
+      ...(o.handoffFrom && { handoffFrom: o.handoffFrom }),
     };
   };
   const toEvent = (r: Row): SessionEvent => ({ ...JSON.parse(r.payload), session: r.session_id, seq: r.seq, ts: r.ts });

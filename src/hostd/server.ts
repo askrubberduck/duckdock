@@ -285,6 +285,7 @@ export async function startServer(
     "workspace.status": sessions.workspaceStatus,
     "session.create": (p) => sessions.create(p, checkModel),
     "session.configure": (p) => sessions.configure(p, checkModel),
+    "session.handoff": (p) => sessions.handoff(p, checkModel),
     "session.import": sessions.import,
     "session.list": sessions.list,
     "session.send": sessions.send,

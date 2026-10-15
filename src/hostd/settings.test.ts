@@ -572,3 +572,52 @@ test("trust modes: trusted auto-accepts edits, unsafe ignores the file and defau
   expect(db.query("SELECT scope FROM settings WHERE scope LIKE ?").all(`%:${project.id}`)).toEqual([]);
   db.close();
 });
+
+test("session.handoff: secrets redacted with today's values; permission default and trust gate as session.create", async () => {
+  const sent: string[] = [];
+  const recording: AdapterFactory = async (o) => {
+    const a = await fake(o);
+    return { ...a, send: (t) => (sent.push(t), a.send(t)) };
+  };
+  const src = await repo();
+  mkdirSync(join(src, ".duckdock"));
+  writeFileSync(join(src, ".duckdock/settings.toml"), 'prompt = "repo prompt"\n[env]\nFOO = "repo"\n');
+  const h = await hostd(recording);
+  await h.call("settings.setHost", { patch: { agents: { codex: { defaultPermission: "bypass" } } } });
+  const project = await h.call<Project>("project.add", { path: src });
+  const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
+  const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", permission: "bypass", prompt: "use sk-handoff-secret-1 please" });
+  const idle = async (id: string) => {
+    while ((await h.call<Session[]>("session.list")).find((x) => x.id === id)!.status !== "idle") await Bun.sleep(5);
+  };
+  await idle(s.id);
+  // Set after the message was stored: the log still holds the value, the handoff must not.
+  await h.call("secret.set", { name: "TOK", value: "sk-handoff-secret-1" });
+  await h.call("settings.setHost", { patch: { agents: { codex: { env: { T: "${secret:TOK}" } } } } });
+
+  const n = await h.call<Session>("session.handoff", { session: s.id, agent: "codex", prompt: "and sk-handoff-secret-1 again" });
+  await idle(n.id);
+  expect(n.permission).toBe("bypass");
+  expect(h.starts.at(-1)).toMatchObject({ env: { T: "sk-handoff-secret-1" }, permission: "bypass" });
+  expect(h.starts.at(-1)!.instructions).toBeUndefined(); // untrusted file: not applied
+  expect(h.starts.at(-1)!.env!.FOO).toBeUndefined();
+  const first = (await h.call<SessionEvent[]>("session.events", { session: n.id, since: 0 }))[0] as any;
+  for (const t of [first.text, sent.at(-1)!]) {
+    expect(t).not.toContain("sk-handoff-secret-1");
+    expect(t).toContain("USER: use ${secret:TOK} please");
+    expect(t).toEndWith("and ${secret:TOK} again");
+  }
+
+  // unsafe project: the new chat defaults to ask, whatever the agent's defaultPermission.
+  await h.call("project.setTrust", { project: project.id, mode: "unsafe" });
+  const u = await h.call<Session>("session.handoff", { session: n.id, agent: "codex" });
+  expect(u.permission).toBe("ask");
+  expect(h.starts.at(-1)).toMatchObject({ permission: "ask", env: { T: "sk-handoff-secret-1" } });
+  await h.call("project.setTrust", { project: project.id, mode: "ask" });
+  await h.trust(project.id);
+  await h.call("session.interrupt", { session: u.id });
+  await idle(u.id);
+  const t = await h.call<Session>("session.handoff", { session: s.id, agent: "claude" });
+  expect(h.starts.at(-1)).toMatchObject({ instructions: "repo prompt", env: { FOO: "repo" } });
+  await idle(t.id);
+});

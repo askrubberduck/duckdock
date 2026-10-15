@@ -1,0 +1,103 @@
+// session.handoff's first message: a condensed transcript of the source chat. Pure, shared with the mock client.
+import type { AgentEvent, DiffStat } from "../protocol.ts";
+
+export const HANDOFF_BUDGET = 120_000; // transcript characters
+const MAX_ENTRY = 4000; // one message; tool lines are cut far shorter
+const MAX_LIST = 100; // status / diffstat lines
+
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
+const firstLine = (s: string) => s.trim().split("\n", 1)[0] ?? "";
+// The one argument that says what a tool call did: a command, a path, a pattern.
+function keyArg(input: unknown): string {
+  if (typeof input === "string") return input;
+  if (typeof input !== "object" || input === null) return "";
+  const o = input as Record<string, unknown>;
+  const v = ["command", "cmd", "file_path", "filePath", "path", "file", "pattern", "url", "query", "description"].map((k) => o[k]).find((x) => x !== undefined)
+    ?? Object.values(o).find((x) => typeof x === "string");
+  return Array.isArray(v) ? v.join(" ") : typeof v === "string" ? v : "";
+}
+const stat = (d: DiffStat[]) => {
+  const [a, r] = d.reduce(([a, r], x) => [a + x.added, r + x.removed], [0, 0]);
+  return `${d.length} file(s) +${a} -${r}`;
+};
+
+function line(e: AgentEvent): string | null {
+  switch (e.type) {
+    case "user":
+      return `USER: ${cut(e.text, MAX_ENTRY)}`;
+    case "assistant_text":
+      return `ASSISTANT: ${cut(e.text, MAX_ENTRY)}`;
+    case "tool_call":
+      return `[tool ${e.name}] ${cut(firstLine(keyArg(e.input)), 200)}`;
+    case "tool_result":
+      return `  -> ${e.isError ? "error" : "ok"}${firstLine(e.output) ? `: ${cut(firstLine(e.output), 200)}` : ""}`;
+    case "approval_request":
+      return `[approval asked: ${e.tool} ${cut(firstLine(keyArg(e.input)), 200)}]`;
+    case "approval_resolved":
+      return `[approval: ${e.decision}]`;
+    case "turn_start":
+      return `--- turn ${e.turn} ---`;
+    case "turn_end":
+      return `--- turn ${e.turn} end${e.diffstat?.length ? `: ${stat(e.diffstat)} (${e.diffstat.slice(0, 10).map((d) => d.path).join(", ")}${e.diffstat.length > 10 ? ", …" : ""})` : ""} ---`;
+    case "error":
+      return `[error] ${cut(firstLine(e.message), 200)}`;
+    case "handoff":
+      return `[continued in chat ${e.to} with ${e.agent}]`;
+    case "status":
+      return null;
+  }
+}
+
+// A turn: the user message that opened it and everything up to the next one.
+function turns(events: AgentEvent[]): string[] {
+  const out: string[] = [];
+  let cur: string[] = [];
+  let open = false; // between turn_start and turn_end
+  let started = false; // cur holds a turn_start
+  for (const e of events) {
+    if (cur.length && ((e.type === "user" && !open) || (e.type === "turn_start" && started))) {
+      out.push(cur.join("\n"));
+      cur = [];
+      started = false;
+    }
+    if (e.type === "turn_start") open = started = true;
+    if (e.type === "turn_end") open = false;
+    const l = line(e);
+    if (l !== null) cur.push(l);
+  }
+  if (cur.length) out.push(cur.join("\n"));
+  return out;
+}
+
+// Keeps the first turn and as many of the latest as fit, the latest one cut to its tail if need be.
+export function transcript(events: AgentEvent[], budget = HANDOFF_BUDGET): string {
+  const all = turns(events);
+  if (all.length <= 1) return cut(all[0] ?? "", budget);
+  const first = cut(all[0]!, budget / 2);
+  let left = budget - first.length;
+  const tail: string[] = [];
+  for (let i = all.length - 1; i > 0; i--) {
+    const t = all[i]!;
+    if (t.length <= left) {
+      tail.unshift(t);
+      left -= t.length;
+    } else {
+      if (!tail.length) tail.unshift(`…${t.slice(-left)}`); // the latest turn always shows
+      break;
+    }
+  }
+  const omitted = all.length - 1 - tail.length;
+  return [first, ...(omitted ? [`[… ${omitted} earlier turns omitted …]`] : []), ...tail].join("\n\n");
+}
+
+export function handoffText(o: { agent: string; model?: string; events: AgentEvent[]; status: string | null; diff: DiffStat[] | null; prompt?: string; budget?: number }): string {
+  const list = (xs: string[]) => [...xs.slice(0, MAX_LIST), ...(xs.length > MAX_LIST ? [`… ${xs.length - MAX_LIST} more`] : [])].join("\n");
+  const status = o.status?.split("\n").filter(Boolean) ?? [];
+  return [
+    `You are continuing a conversation started with ${o.agent}${o.model ? ` (${o.model})` : ""} in this workspace. Transcript follows; the working tree already contains its changes.`,
+    `=== transcript ===\n${transcript(o.events, o.budget)}\n=== end of transcript ===`,
+    `git status --short:\n${status.length ? list(status) : o.status === null ? "(not a git repository)" : "(clean)"}`,
+    ...(o.diff ? [`Changes since the chat's base: ${o.diff.length ? `${stat(o.diff)}\n${list(o.diff.map((d) => `${d.path} +${d.added} -${d.removed}`))}` : "none"}`] : []),
+    o.prompt?.trim() || "Continue from here.",
+  ].join("\n\n");
+}

@@ -19,6 +19,7 @@ import { type Db, newId as newRowId, type ProjectRow } from "./db.ts";
 import { type Broadcast, checkSessionOpts, copyIgnored, inside, redact, type Settings } from "./settings.ts";
 import type { Scripts } from "./scripts.ts";
 import { checkpoint, diffRefs, diffWorking, git, head, removeCheckpoints, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
+import { handoffText } from "./handoff.ts";
 
 const MAX_FILES = 20000;
 const MAX_READ = 1 << 20;
@@ -370,17 +371,47 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   const api = {
     list: () => db.list(),
 
-    // check: as configure's.
-    async create(p: Params<"session.create">, check: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) => void = () => {}) {
+    // check: as configure's. link: session.handoff's.
+    async create(p: Params<"session.create">, check: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) => void = () => {},
+      link?: { handoffFrom: string; title: string }) {
       const w = liveWs(p.workspace);
       const opts = checkSessionOpts(p);
       const { model, effort, fast } = settings.spawn(p.agent, w.projectId, opts); // fail now, naming a missing secret, rather than on first send
       check(p.agent, w.projectId, model, effort, fast);
       const id = newId();
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? "bypass";
-      insert(id, p.agent, permission, w.id, p.prompt?.trim().split("\n")[0]!.replace(/\s+/g, " ").trim().slice(0, 60) || w.name, null, opts); // the first line
+      insert(id, p.agent, permission, w.id, link?.title ?? (p.prompt?.trim().split("\n")[0]!.replace(/\s+/g, " ").trim().slice(0, 60) || w.name), null, link ? { ...opts, handoffFrom: link.handoffFrom } : opts); // title: the first line
       if (p.prompt) await api.send({ session: id, text: p.prompt });
       return must(id);
+    },
+
+    async handoff(p: Params<"session.handoff">, check?: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) => void) {
+      if (p.prompt !== undefined && typeof p.prompt !== "string") throw new Error("prompt must be a string");
+      const { workspace: w } = liveSession(p.session);
+      const base = db.sessionBase(p.session) ?? w.baseSha;
+      const [status, diff] = await Promise.all([
+        git(dirOf(w), ["status", "--short"]).catch(() => null), // untrimmed: the leading status column matters
+        base ? diffWorking(w.dir, base, join(home, "tmp")).then((d) => d.stat, () => null) : null,
+      ]);
+      const src = liveSession(p.session); // re-read after git: a turn may have started meanwhile
+      if (src.status === "working" || src.status === "needs-approval") throw new Error(`session ${src.id} is working; finish or interrupt the turn first`);
+      const events = db.events(src.id, 0);
+      const model = src.model ?? events.findLast((e): e is Extract<SessionEvent, { type: "turn_end" }> => e.type === "turn_end" && !!e.model)?.model ?? settings.spawn(src.agent, w.projectId, {}).model;
+      // Stored events were redacted with the secrets of their time; redact again with today's, both agents'.
+      const secretsOf = (a: AgentKind, o: object) => {
+        try {
+          return settings.spawn(a, w.projectId, o).secrets;
+        } catch {
+          return {}; // the new chat's own spawn failure surfaces in create
+        }
+      };
+      const secrets = { ...secretsOf(src.agent, db.sessionOpts(src.id)), ...lives.get(src.id)?.secrets, ...secretsOf(p.agent, checkSessionOpts(p)) };
+      const text = redact(handoffText({ agent: src.agent, model, events, status, diff, prompt: p.prompt }), secrets);
+      const s = await api.create({ workspace: w.id, agent: p.agent, permission: p.permission, model: p.model, effort: p.effort, fast: p.fast }, check,
+        { handoffFrom: src.id, title: src.title });
+      append(src.id, { type: "handoff", to: s.id, agent: s.agent });
+      await api.send({ session: s.id, text });
+      return must(s.id);
     },
 
     async import(p: Params<"session.import">) {

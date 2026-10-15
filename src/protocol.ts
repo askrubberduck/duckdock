@@ -32,7 +32,8 @@ export type AgentEvent =
   | { type: "turn_start"; turn: number }
   | { type: "turn_end"; turn: number; costUsd?: number; diffstat?: DiffStat[]; model?: string } // model: as the agent reported it
   | { type: "status"; status: SessionStatus }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  | { type: "handoff"; to: string; agent: AgentKind }; // this chat was continued in session `to` (session.handoff)
 
 export type SessionEvent = AgentEvent & { session: string; seq: number; ts: number };
 
@@ -50,6 +51,7 @@ export interface Session {
   model?: string;
   effort?: string;
   fast?: boolean; // fast mode, where the model has one (ModelInfo.fast)
+  handoffFrom?: string; // created by session.handoff from this session
 }
 
 // One model an agent offers on this host. id is what model settings take (opencode: provider/model).
@@ -256,6 +258,14 @@ export interface Methods {
   // Changes the chat's model/effort/fast layer (null: back to the settings default). Persisted; a running agent
   // picks it up from its next turn. fast on a model the cached listing says has no fast mode is refused.
   "session.configure": [{ session: string; model?: string | null; effort?: string | null; fast?: boolean | null }, Session];
+  // A new chat in the source's workspace (created as session.create would, with its checks and defaults)
+  // whose first message is the source's condensed transcript (secrets redacted), the workspace's git
+  // status and diff stat, then prompt (default "Continue from here."). The source gets a handoff event
+  // and stays as is; refused while it is working or awaiting approval.
+  "session.handoff": [
+    { session: string; agent: AgentKind; permission?: PermissionMode; prompt?: string; model?: string; effort?: string; fast?: boolean },
+    Session,
+  ];
   // Lands in the folder workspace of the session's cwd, adding project/workspace as needed.
   "session.import": [{ agent: AgentKind; agentSessionId: string; permission?: PermissionMode }, Session];
   "session.list": [{}, Session[]];
