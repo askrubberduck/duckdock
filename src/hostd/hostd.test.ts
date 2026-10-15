@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
 import type { AgentEvent, FileContent, Project, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { createClient } from "../client/conn.ts";
+import { type Call, moveWorkspace } from "../client/move.ts";
 import { VERSION } from "../protocol.ts";
 import { checkpoint, cleanOrigin, git, originKey } from "./git.ts";
 import { handoffText, transcript } from "./handoff.ts";
@@ -1114,11 +1115,12 @@ const status = async (dir: string) => (await git(dir, ["status", "--porcelain"])
 async function twoHosts() {
   const { src, origin } = await moveRig();
   const a = await client((await start(await temp())).path);
-  const b = await client((await start(await temp())).path);
+  const bPath = (await start(await temp())).path;
+  const b = await client(bPath);
   const dst = await temp();
   await git(dst, ["clone", "-q", origin, "."]);
   const pb = await b.call<Project>("project.add", { path: dst });
-  return { src, origin, dst, a, b, pb };
+  return { src, origin, dst, a, b, bPath, pb };
 }
 
 test("workspace.import: tree with a tracked deletion, chats with their events, transcript on the first send", async () => {
@@ -1234,4 +1236,138 @@ test("workspace.archive with expectTree/expectHead refuses a changed tree; moved
   expect((await c.call<Session[]>("session.list"))[0]!.workspace.movedTo).toEqual(expect_.movedTo);
   expect((await c.call<Workspace>("workspace.restore", { id: w.id })).movedTo).toBeUndefined();
   c.close();
+});
+
+// moveWorkspace over two hostds; hook runs before each call and may throw in its place.
+const caller = (a: Client, b: Client, hook: (host: string, method: string) => void = () => {}): Call =>
+  (async (host: string, method: string, params: unknown) => (hook(host, method), (host === "a" ? a : b).call(method, params))) as Call;
+
+test("move: chats carried, source archived with movedTo, full bundle when the target lacks the base", async () => {
+  const { a, b, pb } = await twoHosts();
+  const other = (await moveRig()).src;
+  writeFileSync(join(other, "other.txt"), "x\n");
+  await git(other, ["add", "."]);
+  await commit(other, "only in the other origin");
+  await git(other, ["push", "-q", "origin", "HEAD:refs/heads/main"]);
+  await git(other, ["fetch", "-q", "origin"]);
+  const sa = await chat(a, other, "worktree");
+  await a.call("session.send", { session: sa.id, text: "hello" });
+  await waitStatus(a, sa.id, "idle");
+  await dirtyTree(sa.workspace.dir);
+  await a.call("settings.setHost", { patch: { env: { GH: "${secret:GH_TOKEN}" } } });
+  const was = await status(sa.workspace.dir);
+  const log: string[] = [];
+  const r = await moveWorkspace(caller(a, b), "a", "b", { workspace: sa.workspace.id, project: pb.id }, (l) => log.push(l));
+  if (!("workspace" in r)) throw new Error("diverged");
+  expect(r.missingSecrets).toEqual(["GH_TOKEN"]);
+  expect(log).toContain("b lacks commits the bundle builds on; sending the whole history");
+  expect(log).toContain("missing on b: GH_TOKEN");
+  expect(await status(r.workspace.dir)).toEqual(was);
+  const src = (await a.call<Workspace[]>("workspace.list"))[0]!;
+  expect(src).toMatchObject({ archivedAt: expect.any(Number), movedTo: { host: "b", workspace: r.workspace.id } });
+  expect(existsSync(sa.workspace.dir)).toBe(false);
+  expect((await b.call<Session[]>("session.list")).map((s) => s.movedFrom)).toEqual([{ host: "a", session: sa.id }]);
+  a.close();
+  b.close();
+});
+
+test("move: a target dropped mid-upload leaves both sides as they were; a refused archive removes the copy", async () => {
+  const { src, a, b, bPath, pb } = await twoHosts();
+  const sa = await chat(a, src, "worktree");
+  const w = sa.workspace;
+  await dirtyTree(w.dir);
+  writeFileSync(join(w.dir, "big.bin"), crypto.getRandomValues(new Uint8Array(3 << 20))); // incompressible: chunks
+  const was = await status(w.dir);
+  let writes = 0;
+  const drop = caller(a, b, (host, method) => {
+    if (host === "b" && method === "blob.write" && ++writes === 2) {
+      b.close();
+      throw new Error("b is disconnected");
+    }
+  });
+  await expect(moveWorkspace(drop, "a", "b", { workspace: w.id, project: pb.id })).rejects.toThrow(/disconnected/);
+  expect((await a.call<Workspace[]>("workspace.list"))[0]!.archivedAt).toBeUndefined();
+  expect(await status(w.dir)).toEqual(was);
+  const b2 = await client(bPath);
+  expect(await b2.call("workspace.list")).toEqual([]);
+
+  const edit = caller(a, b2, (host, method) => {
+    if (host === "a" && method === "workspace.archive") writeFileSync(join(w.dir, "new.txt"), "edited meanwhile\n");
+  });
+  await expect(moveWorkspace(edit, "a", "b", { workspace: w.id, project: pb.id })).rejects.toThrow(/a kept the workspace: .*changed since it was exported/);
+  expect(await b2.call("workspace.list")).toEqual([]);
+  expect((await a.call<Workspace[]>("workspace.list"))[0]!.archivedAt).toBeUndefined();
+  a.close();
+  b2.close();
+});
+
+test("move back revives the source: same id and dir, branch fast-forwarded, chat events merged once", async () => {
+  const { src, a, b, pb } = await twoHosts();
+  const sa = await chat(a, src, "worktree");
+  const wa = sa.workspace;
+  await a.call("session.send", { session: sa.id, text: "on a" });
+  await waitStatus(a, sa.id, "idle");
+  await dirtyTree(wa.dir);
+  const original = await a.call<SessionEvent[]>("session.events", { session: sa.id, since: 0 });
+  const there = await moveWorkspace(caller(a, b), "a", "b", { workspace: wa.id, project: pb.id });
+  if (!("workspace" in there)) throw new Error("diverged");
+  const wb = there.workspace;
+  const sb = (await b.call<Session[]>("session.list"))[0]!;
+  for (const text of ["on b 1", "on b 2"]) {
+    await b.call("session.send", { session: sb.id, text });
+    await waitStatus(b, sb.id, "idle");
+  }
+  await git(wb.dir, ["add", "-A"]);
+  await commit(wb.dir, "committed on b");
+  writeFileSync(join(wb.dir, "after.txt"), "uncommitted on b\n");
+  const onB = await status(wb.dir);
+  const headB = (await git(wb.dir, ["rev-parse", "HEAD"])).trim();
+  const evB = await b.call<SessionEvent[]>("session.events", { session: sb.id, since: 0 });
+  const pa = (await a.call<Project[]>("project.list"))[0]!;
+
+  const back = await moveWorkspace(caller(a, b), "b", "a", { workspace: wb.id, project: pa.id });
+  if (!("workspace" in back)) throw new Error("diverged");
+  expect(back.workspace).toMatchObject({ id: wa.id, dir: wa.dir, revived: true, port: expect.any(Number) });
+  expect(back.workspace.archivedAt).toBeUndefined();
+  expect(back.workspace.movedTo).toBeUndefined();
+  expect((await git(wa.dir, ["rev-parse", "HEAD"])).trim()).toBe(headB);
+  expect(await status(wa.dir)).toEqual(onB);
+  expect(await git(src, ["for-each-ref", "refs/duckdock-checkpoints/archive-*", "refs/duckdock-move"])).toBe("");
+  const chats = await a.call<Session[]>("session.list");
+  expect(chats.map((s) => s.id)).toEqual([sa.id]);
+  expect(chats[0]).toMatchObject({ agentSessionId: null, status: "idle" });
+  const merged = await a.call<SessionEvent[]>("session.events", { session: sa.id, since: 0 });
+  const strip = (es: SessionEvent[]) => es.map(({ session: _, ...e }) => e);
+  // original + moved (on b) + b's two turns, then moved (back here); every seq once.
+  expect(strip(merged.slice(0, -1))).toEqual(strip(evB));
+  expect(strip(merged.slice(0, original.length))).toEqual(strip(original));
+  expect(types(merged.slice(original.length))).toEqual(["moved", ...Array(2).fill(types(original).slice(0, 6)).flat(), "moved"]);
+  expect(merged.map((e) => e.seq)).toEqual(merged.map((_, i) => i + 1));
+  expect((await b.call<Workspace[]>("workspace.list"))[0]).toMatchObject({ archivedAt: expect.any(Number), movedTo: { host: "a", workspace: wa.id } });
+  a.close();
+  b.close();
+});
+
+test("move while another chat on the source streams events", async () => {
+  const { src, a, b, pb } = await twoHosts();
+  const busy = await chat(a, src, "worktree");
+  await a.call("session.events", { session: busy.id, since: 0 }); // a gets its live events alongside the blob replies
+  const sa = await chat(a, src, "worktree");
+  writeFileSync(join(sa.workspace.dir, "big.bin"), crypto.getRandomValues(new Uint8Array(6 << 20)));
+  let stop = false;
+  const chatter = (async () => {
+    for (let i = 0; !stop; i++) {
+      await a.call("session.send", { session: busy.id, text: `${i} ${"y".repeat(200_000)}` });
+      await waitStatus(a, busy.id, "idle");
+    }
+  })();
+  const r = await moveWorkspace(caller(a, b), "a", "b", { workspace: sa.workspace.id, project: pb.id });
+  stop = true;
+  await chatter;
+  expect("workspace" in r).toBe(true);
+  expect(readFileSync(join((r as { workspace: Workspace }).workspace.dir, "big.bin")).length).toBe(6 << 20);
+  const all = await a.call<SessionEvent[]>("session.events", { session: busy.id, since: 0 });
+  expect(a.events(busy.id).map((e) => e.seq)).toEqual(all.map((e) => e.seq)); // the connection never dropped
+  a.close();
+  b.close();
 });

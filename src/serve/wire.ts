@@ -1,11 +1,14 @@
 // `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
 // Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
 import type { ClientUpdate, HostState } from "../client/types.ts";
+import type { MoveOpts } from "../client/move.ts";
 import type { SessionEvent } from "../protocol.ts";
 
 export type ToServe =
   | { id: number; op: "call"; host: string; method: string; params: unknown }
   | { id: number; op: "host.add" | "host.rm"; alias: string } // host.add deploys (log frames), then saves and connects
+  // move.ts moveWorkspace from host `from` to `to`, progress as log frames. Result: MoveResult.
+  | ({ id: number; op: "workspace.move"; from: string; to: string } & MoveOpts)
   | { id: number; op: "pty.open"; host: string; argv: string[]; cols: number; rows: number } // result {pty}
   // Opens dir (or dir/file) in an editor on this machine; remote hosts over ssh. Result {argv, fallback}.
   // custom: template split on whitespace into argv (no shell); {dir}, {file} (dir/file, else dir) and

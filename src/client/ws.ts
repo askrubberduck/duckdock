@@ -3,6 +3,7 @@
 // session subscribed through call("session.events") is replayed from its last seen seq, once.
 import type { Method, Params, Result, SessionEvent } from "../protocol.ts";
 import type { FromServe, ToServe } from "../serve/wire.ts";
+import type { MoveOpts, MoveResult } from "./move.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
 type Req = ToServe extends infer T ? (T extends { id: number } ? Omit<T, "id"> : never) : never;
@@ -135,6 +136,11 @@ export function createWsClient(url: string) {
     async addHost(alias: string, onLog: (s: string) => void = () => {}) {
       log = onLog; // ponytail: one log sink; concurrent host.adds share it
       await rpc({ op: "host.add", alias });
+    },
+    // Runs in serve (move.ts); progress lines go to onLog.
+    moveWorkspace(from: string, to: string, o: MoveOpts, onLog: (s: string) => void = () => {}): Promise<MoveResult> {
+      log = onLog;
+      return rpc({ op: "workspace.move", from, to, ...o });
     },
     async removeHost(alias: string) {
       await rpc({ op: "host.rm", alias });

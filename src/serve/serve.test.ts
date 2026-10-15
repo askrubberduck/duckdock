@@ -187,3 +187,21 @@ test("stdin EOF: serve exits and takes its children along", async () => {
   await Bun.sleep(100);
   for (const k of [...kids, pid]) expect(alive(k)).toBe(false);
 });
+
+test("workspace.move: runs in serve, progress as log frames, diverged as a result", async () => {
+  const c = await connect(s.url);
+  await until(() => c.hosts().length > 1);
+  const w = await c.call("local", "workspace.create", { project: "p1", mode: "worktree", name: "mv", branch: "feat/mv" });
+  const log: string[] = [];
+  const r = await c.moveWorkspace("local", "server-1", { workspace: w.id, project: "p2" }, (l) => log.push(l));
+  expect(r).toMatchObject({ workspace: { branch: "feat/mv", movedFrom: { host: "local", workspace: w.id } }, missingSecrets: ["GITHUB_TOKEN", "OPENAI_API_KEY"] });
+  expect(log).toContain("archiving on local…");
+  await until(() => !!c.hosts().find((h) => h.name === "local")?.workspaces.find((x) => x.id === w.id)?.movedTo);
+  await c.call("local", "workspace.remove", { id: w.id });
+  const again = await c.call("local", "workspace.create", { project: "p1", mode: "worktree", branch: "feat/mv" });
+  expect(await c.moveWorkspace("local", "server-1", { workspace: again.id, project: "p2" })).toEqual({ diverged: "feat/mv" });
+  const renamed = await c.moveWorkspace("local", "server-1", { workspace: again.id, project: "p2", onDiverged: "rename" });
+  expect(renamed).toMatchObject({ workspace: { branch: "feat/mv-moved-1" } });
+  await expect(c.moveWorkspace("local", "nope", { workspace: again.id, project: "p2" })).rejects.toThrow("unknown host nope");
+  c.disconnect();
+});

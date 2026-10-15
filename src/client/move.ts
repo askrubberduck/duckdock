@@ -1,0 +1,72 @@
+// Moving a worktree workspace to another host: export on the source, the blobs relayed chunk by chunk through
+// this process, import on the target, then archive on the source (see workspace.export/import/archive in
+// protocol.ts). Runs where the client runs (serve, the TUI); bundle bytes never cross the browser websocket.
+import { type BlobInfo, MAX_MOVE_BYTES, type Method, type Params, type Result, type Workspace } from "../protocol.ts";
+
+export type Call = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>;
+export interface MoveOpts {
+  workspace: string; // on from
+  project: string; // on to
+  chats?: boolean; // default true
+  onDiverged?: "overwrite" | "rename";
+}
+// diverged: the target's branch has commits the moved one lacks; nothing changed. Retry with onDiverged.
+export type MoveResult = { workspace: Workspace; missingSecrets: string[] } | { diverged: string };
+
+const MiB = 1 << 20;
+const mib = (n: number) => (n / MiB).toFixed(1);
+const message = (e: unknown) => String((e as Error)?.message ?? e);
+
+// Each write waits for its reply before the next read: that is the backpressure.
+async function relay(call: Call, from: string, to: string, b: BlobInfo, what: string, log: (s: string) => void): Promise<BlobInfo> {
+  let token: string | undefined;
+  let offset = 0;
+  for (let eof = false; !eof; ) {
+    const r = await call(from, "blob.read", { token: b.token, offset });
+    ({ token } = await call(to, "blob.write", { token, offset, data: r.data }));
+    offset += (r.data.length / 4) * 3 - (r.data.endsWith("==") ? 2 : r.data.endsWith("=") ? 1 : 0);
+    eof = r.eof;
+    if (b.size > MiB) log(`${what} ${mib(offset)}/${mib(b.size)} MiB`);
+  }
+  return { ...b, token: token! };
+}
+
+export async function moveWorkspace(call: Call, from: string, to: string, o: MoveOpts, log: (s: string) => void = () => {}): Promise<MoveResult> {
+  if (from === to) throw new Error("the workspace is on that host already");
+  const have = new Set((await call(to, "secret.list", {})).map((s) => s.name));
+  for (let full = false; ; full = true) {
+    log(`exporting from ${from}…`);
+    const x = await call(from, "workspace.export", { id: o.workspace, chats: o.chats ?? true, ...(full && { full }) });
+    const missingSecrets = x.meta.secretNames.filter((n) => !have.has(n));
+    if (missingSecrets.length) log(`missing on ${to}: ${missingSecrets.join(", ")}`);
+    const size = x.bundle.size + x.chats.size;
+    if (size > MAX_MOVE_BYTES) throw new Error(`the move is ${mib(size)} MiB, over ${mib(MAX_MOVE_BYTES)} MiB; push the branch, then retry the move`);
+    const bundle = await relay(call, from, to, x.bundle, "bundle", log);
+    const chats = await relay(call, from, to, x.chats, "chats", log);
+    log(`importing on ${to}…`);
+    let w: Result<"workspace.import">;
+    try {
+      w = await call(to, "workspace.import", { project: o.project, bundle, chats, meta: x.meta, fromHost: from, ...(o.onDiverged && { onDiverged: o.onDiverged }) });
+    } catch (e) {
+      if (message(e).startsWith("bundle: ") && !full) {
+        log(`${to} lacks commits the bundle builds on; sending the whole history`);
+        continue;
+      }
+      if (message(e).startsWith("diverged: ")) return { diverged: x.meta.branch };
+      throw e;
+    }
+    log(`archiving on ${from}…`);
+    try {
+      await call(from, "workspace.archive", { id: o.workspace, expectTree: x.meta.tree, expectHead: x.meta.headSha, movedTo: { host: to, workspace: w.id } });
+    } catch (e) {
+      // A lost reply may hide an archive that happened: keep both copies rather than guess.
+      if (/disconnected/.test(message(e))) throw new Error(`moved to ${to}, but ${from} did not confirm archiving the original (${message(e)}); check both`);
+      // Refused (edited meanwhile, busy): the source stays as it is and the copy goes; a revived one is archived again.
+      await (w.revived
+        ? call(to, "workspace.archive", { id: w.id, force: true, movedTo: { host: from, workspace: o.workspace } })
+        : call(to, "workspace.remove", { id: w.id })).catch(() => {});
+      throw new Error(`${from} kept the workspace: ${message(e)}`);
+    }
+    return { workspace: w, missingSecrets };
+  }
+}

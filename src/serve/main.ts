@@ -8,6 +8,7 @@ import { createClient, terminalArgv } from "../client/conn.ts";
 import { deploy } from "../client/deploy.ts";
 import { addAlias, readHosts, removeAlias, validAlias } from "../client/hosts.ts";
 import { createMockClient } from "../client/mock.ts";
+import { moveWorkspace } from "../client/move.ts";
 import { exitOf } from "../hostd/proc.ts";
 import type { Method } from "../protocol.ts";
 import type { FromServe, ToServe } from "./wire.ts";
@@ -99,6 +100,11 @@ export async function main() {
         if (!process.env.DUCKDOCK_MOCK) addAlias(m.alias); // mock hosts never reach the user's hosts file
         await client.addHost(m.alias);
         return {};
+      case "workspace.move":
+        known(m.from);
+        known(m.to);
+        return moveWorkspace((h, method, p) => client.call(h, method, p), m.from, m.to,
+          { workspace: m.workspace, project: m.project, chats: m.chats, onDiverged: m.onDiverged }, (text) => send({ type: "log", text }));
       case "host.rm":
         alias(m.alias);
         if (!process.env.DUCKDOCK_MOCK) removeAlias(m.alias);
