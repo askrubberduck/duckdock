@@ -1,25 +1,28 @@
 import { randomBytes } from "node:crypto";
-import { closeSync, constants, type Dirent, existsSync, fstatSync, openSync, readdirSync, readSync, realpathSync, statSync } from "node:fs";
+import { closeSync, constants, type Dirent, existsSync, fstatSync, openSync, readdirSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
-import type {
-  Adapter,
-  AdapterEvent,
-  AdapterFactory,
-  AgentEvent,
-  AgentKind,
-  Params,
-  PullRequest,
-  Result,
-  Session,
-  SessionEvent,
-  SessionStatus,
-  Workspace,
+import {
+  type Adapter,
+  type AdapterEvent,
+  type AdapterFactory,
+  type AgentEvent,
+  type AgentKind,
+  type Params,
+  type PullRequest,
+  type Result,
+  type Session,
+  type SessionEvent,
+  type SessionStatus,
+  type MovedChat,
+  secretNames,
+  type Workspace,
 } from "../protocol.ts";
+import { createBlobs } from "./blob.ts";
 import { type Db, newId as newRowId, type ProjectRow } from "./db.ts";
 import { type Broadcast, checkSessionOpts, copyIgnored, inside, redact, type Settings } from "./settings.ts";
 import type { Scripts } from "./scripts.ts";
-import { checkpoint, diffRefs, diffWorking, git, gitBusy, hasRef, head, removeCheckpoints, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
+import { checkpoint, cleanOrigin, diffRefs, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
 import { resolveTarget } from "./gh.ts";
 import { runFile } from "./proc.ts";
 import { handoffText, handoffTitle, MAX_HANDOFF_PROMPT } from "./handoff.ts";
@@ -87,6 +90,7 @@ interface Live {
 export function createSessions(db: Db, home: string, factory: (a: AgentKind) => AdapterFactory, event: (e: SessionEvent) => void, broadcast: Broadcast, settings: Settings, scripts: Scripts,
   usage: (agent: AgentKind, e: Extract<AdapterEvent, { type: "usage" }>) => void = () => {}) {
   const lives = new Map<string, Live>();
+  const blobs = createBlobs(join(home, "tmp"));
   const live = (id: string) => {
     let l = lives.get(id);
     if (!l) lives.set(id, (l = { turn: db.turns(id), startTaken: false, approvals: new Set() }));
@@ -531,6 +535,48 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     });
   }
 
+  // workspace.export, see protocol.ts.
+  function exportWorkspace(p: Params<"workspace.export">) {
+    return serial(p.id, async (): Promise<Result<"workspace.export">> => {
+      const w = opWs(p.id);
+      if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`);
+      const why = busyWhy(w.id);
+      if (why) throw new Error(why);
+      if (await gitBusy(dirOf(w))) throw new Error(`a merge or rebase is under way in ${w.dir}; finish or abort it first`);
+      const branch = (await tryGit(w.dir, ["symbolic-ref", "-q", "HEAD"]))?.replace(/^refs\/heads\//, "");
+      if (!branch) throw new Error(`workspace ${w.name} has a detached HEAD; check out a branch first`);
+      await stopChats(w.id, "workspace moving");
+      const checkpointSha = await checkpoint(w.dir, `move-${w.id}`, join(home, "tmp"));
+      if (!checkpointSha) throw new Error(`cannot save the tree of ${w.dir}`);
+      const [headSha, tree, origin] = await Promise.all([
+        git(w.dir, ["rev-parse", `${checkpointSha}^`]),
+        git(w.dir, ["rev-parse", `${checkpointSha}^{tree}`]),
+        tryGit(w.repoPath, ["remote", "get-url", "origin"]),
+      ]);
+      // Only the checkpoint ref: a branch ref whose tip origin has would be dropped from a thin bundle, and the
+      // checkpoint is always a new commit, so the bundle is never empty. Its parent is the branch tip.
+      const bundle = blobs.create();
+      await git(w.repoPath, ["bundle", "create", "-q", blobs.path(bundle), `refs/duckdock-checkpoints/move-${w.id}`, ...(p.full ? [] : ["--not", "--remotes=origin"])]);
+      const chats: MovedChat[] = p.chats === false ? [] : chatsIn(w.id).map((s) => ({
+        id: s.id, agent: s.agent, permission: s.permission, title: s.title, createdAt: s.createdAt, opts: db.sessionOpts(s.id), events: db.events(s.id, 0),
+      }));
+      const chatsBlob = blobs.create();
+      writeFileSync(blobs.path(chatsBlob), JSON.stringify(chats));
+      let secrets: string[] = [];
+      try {
+        secrets = secretNames(settings.effective(w.projectId));
+      } catch {} // a broken trusted file: nothing to tell
+      return {
+        bundle: await blobs.info(bundle),
+        chats: await blobs.info(chatsBlob),
+        meta: {
+          workspace: w.id, name: w.name, branch, baseSha: w.baseSha, headSha: headSha.trim(), checkpoint: checkpointSha, tree: tree.trim(),
+          ownsBranch: db.ownsBranch(w.id), origin: origin && cleanOrigin(origin), secretNames: secrets,
+        },
+      };
+    });
+  }
+
   function removeWorkspace(id: string) {
     return once(removingWorkspaces, id, () => serial(id, async () => {
       const w = mustWs(id);
@@ -543,6 +589,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (w.mode === "worktree") {
         await dropWorktree(w.repoPath, w.dir, w.branch, db.ownsBranch(id));
         await git(w.repoPath, ["update-ref", "-d", `refs/duckdock-checkpoints/archive-${id}`]).catch(() => {});
+        await git(w.repoPath, ["update-ref", "-d", `refs/duckdock-checkpoints/move-${id}`]).catch(() => {});
         await removeCheckpoints(w.repoPath, `switch-${id}`).catch(() => {});
       }
       await dropChats();
@@ -748,6 +795,28 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     },
 
     projectAdd: (p: Params<"project.add">) => addProject(p.path),
+    async projectMatch(p: Params<"project.match">) {
+      if (typeof p.origin !== "string") throw new Error("origin must be a string");
+      const want = originKey(p.origin);
+      const out = [];
+      for (const x of db.projects()) {
+        const o = x.git && want ? await tryGit(x.path, ["remote", "get-url", "origin"]) : null;
+        if (o && originKey(o) === want) out.push(settings.view(x));
+      }
+      return out;
+    },
+    // With the host env (its credentials); errors redacted like target()'s.
+    async projectClone(p: Params<"project.clone">) {
+      if (typeof p.url !== "string" || !p.url || p.url.startsWith("-")) throw new Error("url must be a git URL");
+      if (typeof p.path !== "string" || !p.path) throw new Error("path is required");
+      const abs = expandHome(p.path);
+      if (!isAbsolute(abs)) throw new Error(`path must be absolute or start with ~: ${p.path}`);
+      if (existsSync(abs)) throw new Error(`${p.path} exists already`);
+      const h = settings.hostEnv();
+      const r = await runFile(["git", "clone", "-q", "--", p.url, abs], { env: { ...h.env, GIT_TERMINAL_PROMPT: "0" }, timeoutMs: 10 * 60_000 });
+      if (r.code !== 0) throw new Error(redact(r.stderr.trim() || (r.code === null ? "git clone: no answer within 10 min" : `git clone: exit ${r.code}`), h.secrets).slice(0, 2000));
+      return addProject(abs);
+    },
     projectList: () => db.projects().map(settings.view),
     projectRemove(p: Params<"project.remove">) {
       return once(removingProjects, p.id, async () => {
@@ -779,6 +848,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     workspaceArchive: (p: Params<"workspace.archive">) => archiveWorkspace(p),
     workspaceRestore: restoreWorkspace,
     workspaceSwitch: switchWorkspace,
+    workspaceExport: exportWorkspace,
     autoArchive,
     workspaceDiff,
 
@@ -858,10 +928,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     async workspaceStatus(p: Params<"workspace.status">) {
       const w = mustWs(p.id);
       // Full refs: --short turns a branch that shares its name with a tag into "heads/<name>".
-      const [branchRef, porcelain, baseRef] = await Promise.all([
+      const [branchRef, porcelain, baseRef, origin] = await Promise.all([
         tryGit(dirOf(w), ["symbolic-ref", "-q", "HEAD"]),
         tryGit(w.dir, ["status", "--porcelain"]),
         w.mode === "worktree" ? tryGit(w.repoPath, ["symbolic-ref", "-q", "HEAD"]) : null,
+        tryGit(w.repoPath, ["remote", "get-url", "origin"]),
       ]);
       const short = (r: string | null) => r?.replace(/^refs\/heads\//, "") || null;
       const [branch, baseBranch] = [short(branchRef), short(baseRef)];
@@ -877,6 +948,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         dirty: porcelain === null ? null : porcelain.split("\n").filter(Boolean).length,
         sessions: db.list().filter((s) => s.workspace.id === w.id)
           .map((s) => ({ id: s.id, agent: s.agent, title: s.title, status: s.status, costUsd: db.cost(s.id) })),
+        origin: origin && cleanOrigin(origin),
       };
     },
 

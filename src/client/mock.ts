@@ -1,5 +1,5 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
-import type { AgentEvent, AgentKind, AgentUsage, HostSettings, HostStatus, Method, ModelInfo, Params, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
+import type { AgentEvent, AgentKind, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
@@ -122,6 +122,8 @@ const rid = () => Math.random().toString(16).slice(2, 6);
 const project = (id: string, path: string): Project => ({
   id, path, name: path.split("/").pop()!, git: !path.includes("/notes"), createdAt: Date.now(), trustMode: "ask", trustColor: "grey",
 });
+// Every git project's origin is me/<name> on GitHub.
+const originOf = (p: Project) => (p.git ? `git@github.com:me/${p.name}.git` : null);
 // Folder tree for fs.list, the same on every host; "name*" is a git repo.
 const TREE: Record<string, string[]> = {
   "/": ["Users", "home", "srv"], "/Users": ["me"], "/home": ["me"], "/srv": ["app*", "data"],
@@ -347,6 +349,17 @@ export function createMockClient(): Client {
       return x;
     },
     "project.list": (host) => H(host).projects,
+    "project.match": (host, p) => H(host).projects.filter((x) => originOf(x)?.split(":")[1] === /[:/]([^/:]+\/[^/]+?)(\.git)?$/.exec(p.origin)?.[1] + ".git"),
+    "project.clone": (host, p) => {
+      if (!p.url) throw new Error("url must be a git URL");
+      const h = H(host);
+      const path = expand(host, p.path);
+      if (h.projects.some((x) => x.path === path) || entry(path)) throw new Error(`${p.path} exists already`);
+      const x = project(rid(), path);
+      h.projects.push(x);
+      emit({ type: "hosts" });
+      return x;
+    },
     "fs.list": (host, p) => {
       const path = expand(host, p.path ?? "~");
       const kids = TREE[path] ?? (entry(path) ? [] : null);
@@ -487,6 +500,7 @@ export function createMockClient(): Client {
         branch: w.branch, baseBranch: w.branch ? "main" : null, baseSha: w.baseSha, ahead: w.branch ? 1 : null, behind: w.branch ? 0 : null, dirty: 2,
         sessions: H(host).sessions.filter((s) => s.workspace.id === w.id).map((s) => ({ id: s.id, agent: s.agent, title: s.title, status: s.status,
           costUsd: (log.get(s.id) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? (e.costUsd ?? 0) : 0), 0) })),
+        origin: originOf(proj(host, w.projectId)),
       };
     },
     "session.create": (host, p) => {
@@ -722,6 +736,28 @@ export function createMockClient(): Client {
       return { text: scriptLogs.get(`${host}/${w.id}/${name}`) ?? fallback, truncated: false };
     },
     // Mock blobs are a single chunk each: read returns all of it.
+    // A fake bundle; the chats blob is real.
+    "workspace.export": (host, p) => {
+      const w = ws(host, p.id);
+      if (w.mode !== "worktree") throw new Error(`workspace ${w.name} is a folder workspace; this takes a worktree`);
+      if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`);
+      const chats = H(host).sessions.filter((s) => s.workspace.id === w.id);
+      const busy = chats.filter((s) => s.status === "working" || s.status === "needs-approval").length;
+      if (busy) throw new Error(`workspace busy: ${busy} chat(s) working`);
+      const blob = (text: string): BlobInfo => {
+        const token = rid();
+        blobs.set(token, Buffer.from(text).toString("base64"));
+        return { token, size: text.length, sha256: "mock" };
+      };
+      const moved: MovedChat[] = p.chats === false ? [] : chats.map((s) => ({
+        id: s.id, agent: s.agent, permission: s.permission, title: s.title, createdAt: s.createdAt, opts: {}, events: log.get(s.id) ?? [],
+      }));
+      return {
+        bundle: blob("bundle"), chats: blob(JSON.stringify(moved)),
+        meta: { workspace: w.id, name: w.name, branch: w.branch!, baseSha: w.baseSha, headSha: "abc1234", checkpoint: "def5678", tree: "0123abc", ownsBranch: true,
+          origin: originOf(proj(host, w.projectId)), secretNames: host === "local" ? ["GITHUB_TOKEN", "OPENAI_API_KEY"] : [] },
+      };
+    },
     "blob.read": (_, p) => {
       const data = blobs.get(p.token);
       if (data === undefined) throw new Error("no such blob");

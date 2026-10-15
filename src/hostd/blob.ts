@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, openSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { MAX_MOVE_BYTES, type Params, type Result } from "../protocol.ts";
+import { type BlobInfo, MAX_MOVE_BYTES, type Params, type Result } from "../protocol.ts";
 
 const TOKEN = /^[0-9a-f]{32}$/;
 const CHUNK = 1 << 20;
@@ -32,6 +32,12 @@ export function createBlobs(tmp: string) {
   return {
     create,
     path: must,
+    async info(token: string): Promise<BlobInfo> {
+      const f = must(token);
+      const h = new Bun.CryptoHasher("sha256");
+      for await (const c of Bun.file(f).stream()) h.update(c);
+      return { token, size: statSync(f).size, sha256: h.digest("hex") };
+    },
     remove: (token: string) => rmSync(path(token), { force: true }),
     read(p: Params<"blob.read">): Result<"blob.read"> {
       const f = must(p.token);

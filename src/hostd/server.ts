@@ -303,6 +303,8 @@ export async function startServer(
       return {};
     },
     "project.add": sessions.projectAdd,
+    "project.match": sessions.projectMatch,
+    "project.clone": sessions.projectClone,
     "project.list": sessions.projectList,
     "fs.list": listDirs,
     "project.remove": sessions.projectRemove,
@@ -314,6 +316,7 @@ export async function startServer(
     "workspace.archive": sessions.workspaceArchive,
     "workspace.restore": sessions.workspaceRestore,
     "workspace.switch": sessions.workspaceSwitch,
+    "workspace.export": sessions.workspaceExport,
     "workspace.diff": sessions.workspaceDiff,
     "workspace.files": sessions.workspaceFiles,
     "workspace.read": sessions.workspaceRead,

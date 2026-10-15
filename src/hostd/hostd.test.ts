@@ -1,5 +1,5 @@
 import { afterEach, expect, mock, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import { fake } from "../adapters/fake.ts";
 import type { AgentEvent, FileContent, Project, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { createClient } from "../client/conn.ts";
 import { VERSION } from "../protocol.ts";
-import { checkpoint, git } from "./git.ts";
+import { checkpoint, cleanOrigin, git, originKey } from "./git.ts";
 import { handoffText, transcript } from "./handoff.ts";
 import { startServer } from "./server.ts";
 
@@ -964,5 +964,138 @@ test("blob.write / blob.read: chunked round trip, offsets, tokens, restart", asy
   server = await start(home);
   c = await client(server.path);
   await expect(c.call("blob.read", { token, offset: 0 })).rejects.toThrow(/no such blob/);
+  c.close();
+});
+
+// Moves: a bare origin with main pushed, and src, a clone of it, as the source project. .env is ignored.
+const commit = (d: string, m: string) => git(d, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", m]);
+async function moveRig() {
+  const src = await repo();
+  writeFileSync(join(src, ".gitignore"), ".env\n");
+  writeFileSync(join(src, "gone.txt"), "bye\n");
+  await git(src, ["add", "."]);
+  await commit(src, "base");
+  const origin = await temp();
+  await git(origin, ["init", "-q", "--bare"]);
+  await git(origin, ["symbolic-ref", "HEAD", "refs/heads/main"]);
+  await git(src, ["remote", "add", "origin", origin]);
+  await git(src, ["push", "-q", "origin", "HEAD:refs/heads/main"]);
+  await git(src, ["fetch", "-q", "origin"]);
+  return { src, origin };
+}
+// A local-only commit, a modified file, a tracked deletion, an untracked file and an ignored one.
+async function dirtyTree(dir: string) {
+  writeFileSync(join(dir, "local.txt"), "local\n");
+  await git(dir, ["add", "local.txt"]);
+  await commit(dir, "local only");
+  writeFileSync(join(dir, "README.md"), "changed\n");
+  rmSync(join(dir, "gone.txt"));
+  writeFileSync(join(dir, "new.txt"), "untracked\n");
+  writeFileSync(join(dir, ".env"), "SECRET=1\n");
+}
+async function readBlob(c: Client, token: string) {
+  const parts: Buffer[] = [];
+  for (let eof = false; !eof; ) {
+    const r = await c.call<{ data: string; eof: boolean }>("blob.read", { token, offset: parts.reduce((n, b) => n + b.length, 0) });
+    parts.push(Buffer.from(r.data, "base64"));
+    eof = r.eof;
+  }
+  return Buffer.concat(parts);
+}
+const sha256 = (b: Uint8Array) => new Bun.CryptoHasher("sha256").update(b).digest("hex");
+
+test("origin URLs: forms of one repo match, credentials are stripped", () => {
+  const k = originKey("git@github.com:Me/r.git");
+  expect(k).toBe("github.com/me/r");
+  for (const u of ["https://github.com/me/r", "https://tok:x@github.com/me/r.git/", "ssh://git@github.com:22/me/r.git"]) expect(originKey(u)).toBe(k);
+  expect(originKey("/srv/git/r.git")).toBe("/srv/git/r");
+  expect(originKey("git@github.com:me/other.git")).not.toBe(k);
+  expect(cleanOrigin("https://user:ghp_secret@github.com/me/r.git")).toBe("https://github.com/me/r.git");
+  expect(cleanOrigin("ssh://git:pw@host/me/r.git")).toBe("ssh://git@host/me/r.git");
+  expect(cleanOrigin("git@github.com:me/r.git")).toBe("git@github.com:me/r.git");
+});
+
+test("workspace.export: thin bundle of the checkpoint, secret names, refusals; project.match", async () => {
+  const { src, origin } = await moveRig();
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const s = await chat(c, src, "worktree", { permission: "ask" });
+  const w = s.workspace;
+  await dirtyTree(w.dir);
+  await c.call("settings.setHost", { patch: { env: { GH: "${secret:GH_TOKEN}" }, agents: { codex: { env: { K: "x ${secret:OPENAI_KEY}" } } } } });
+  for (const name of ["GH_TOKEN", "OPENAI_KEY"]) await c.call("secret.set", { name, value: `value-of-${name}` });
+
+  await c.call("session.send", { session: s.id, text: "x" });
+  await waitStatus(c, s.id, "needs-approval");
+  await expect(c.call("workspace.export", { id: w.id })).rejects.toThrow(/busy: 1 chat/);
+  await c.call("session.interrupt", { session: s.id });
+  await waitStatus(c, s.id, "idle");
+
+  const r = await c.call("workspace.export", { id: w.id });
+  const head = (await git(w.dir, ["rev-parse", "HEAD"])).trim();
+  expect(r.meta).toMatchObject({ workspace: w.id, name: w.name, branch: w.branch, headSha: head, origin, ownsBranch: true, secretNames: ["GH_TOKEN", "OPENAI_KEY"] });
+  expect((await git(src, ["rev-parse", `${r.meta.checkpoint}^`])).trim()).toBe(head);
+  const files = (await git(src, ["ls-tree", "-r", "--name-only", r.meta.checkpoint])).split("\n");
+  expect(files).toContain("new.txt");
+  expect(files).toContain("local.txt");
+  expect(files).not.toContain("gone.txt");
+  expect(files).not.toContain(".env");
+  const bundle = await readBlob(c, r.bundle.token);
+  expect({ size: bundle.length, sha256: sha256(bundle) }).toEqual({ size: r.bundle.size, sha256: r.bundle.sha256 });
+  const f = join(await temp(), "b.bundle");
+  writeFileSync(f, bundle);
+  const clone = await temp();
+  await git(clone, ["clone", "-q", origin, "."]);
+  await git(clone, ["bundle", "verify", "-q", f]); // its prerequisites are in origin
+  const empty = await temp();
+  await git(empty, ["init", "-q"]);
+  await expect(git(empty, ["bundle", "verify", f])).rejects.toThrow(/lacks|prerequisite/i); // thin
+  const chats = JSON.parse((await readBlob(c, r.chats.token)).toString());
+  expect(chats).toHaveLength(1);
+  expect(chats[0]).toMatchObject({ id: s.id, agent: "claude", permission: "ask" });
+  expect(types(chats[0].events)).toContain("approval_request");
+
+  // A branch fully pushed and a clean tree still bundle: the checkpoint is always a new commit.
+  const p = (await c.call<Project[]>("project.list"))[0]!;
+  const w2 = await c.call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
+  await git(w2.dir, ["push", "-q", "origin", `HEAD:refs/heads/${w2.branch}`]);
+  await git(src, ["fetch", "-q", "origin"]);
+  const r2 = await c.call("workspace.export", { id: w2.id, chats: false });
+  writeFileSync(f, await readBlob(c, r2.bundle.token));
+  await git(clone, ["bundle", "verify", "-q", f]);
+  expect(JSON.parse((await readBlob(c, r2.chats.token)).toString())).toEqual([]);
+
+  // A trusted project file that fails validation: no secret names, the export goes on.
+  mkdirSync(join(src, ".duckdock"));
+  writeFileSync(join(src, ".duckdock", "settings.toml"), "env = 5\n");
+  await c.call("project.setTrust", { project: p.id, mode: "trusted" });
+  expect((await c.call("workspace.export", { id: w2.id })).meta.secretNames).toEqual([]);
+
+  await git(w2.dir, ["checkout", "-q", "--detach"]);
+  await expect(c.call("workspace.export", { id: w2.id })).rejects.toThrow(/detached HEAD/);
+  const folder = await c.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
+  await expect(c.call("workspace.export", { id: folder.id })).rejects.toThrow(/folder workspace/);
+  await c.call("workspace.archive", { id: w.id });
+  await expect(c.call("workspace.export", { id: w.id })).rejects.toThrow(/archived/);
+
+  // project.match: by origin, whatever its form; status shows origin without credentials.
+  expect((await c.call<Project[]>("project.match", { origin })).map((x) => x.id)).toEqual([p.id]);
+  await git(src, ["remote", "set-url", "origin", "https://ci:tok12345@example.com/o/r.git"]);
+  expect((await c.call<Project[]>("project.match", { origin: "git@example.com:o/r.git" })).map((x) => x.id)).toEqual([p.id]);
+  expect(await c.call<Project[]>("project.match", { origin })).toEqual([]);
+  expect((await c.call<WorkspaceStatus>("workspace.status", { id: w2.id })).origin).toBe("https://example.com/o/r.git");
+  c.close();
+});
+
+test("project.clone: clones with the host env, adds the project, refuses an existing path", async () => {
+  const { origin } = await moveRig();
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const dst = join(await temp(), "r");
+  const p = await c.call<Project>("project.clone", { url: origin, path: dst });
+  expect(p).toMatchObject({ path: realpathSync(dst), git: true });
+  await expect(c.call("project.clone", { url: origin, path: dst })).rejects.toThrow(/exists already/);
+  await expect(c.call("project.clone", { url: "--upload-pack=x", path: join(dst, "x") })).rejects.toThrow(/git URL/);
+  await expect(c.call("project.clone", { url: join(origin, "nope"), path: join(dst, "..", "y") })).rejects.toThrow(/git clone|not|does not/i);
   c.close();
 });

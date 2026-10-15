@@ -110,3 +110,38 @@ export async function diffRefs(dir: string, from: string, to: string) {
   if (!(await ok(from)) || !(await ok(to))) return empty;
   return diffRange(dir, `refs/duckdock-checkpoints/${from}`, `refs/duckdock-checkpoints/${to}`);
 }
+
+const isUrl = (u: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(u);
+// origin as others may see it: an http(s) URL's user and password (a token) dropped, any other URL's password.
+export function cleanOrigin(url: string): string | null {
+  if (!isUrl(url)) return url;
+  try {
+    const x = new URL(url);
+    if (x.protocol === "http:" || x.protocol === "https:") x.username = "";
+    x.password = "";
+    return x.href;
+  } catch {
+    return null;
+  }
+}
+
+// Which repo a remote URL names, for comparing: scp (git@host:o/r), ssh:// and https:// forms all become
+// host/o/r, without .git, user or port; a local path stays a path. null when unparseable.
+// ponytail: lower-cased whole, so two repos differing only in case on a case-sensitive server match.
+export function originKey(url: string): string | null {
+  const u = url.trim().replace(/\/+$/, "").replace(/\.git$/, "");
+  if (!u) return null;
+  let key = u;
+  if (isUrl(u)) {
+    try {
+      const x = new URL(u);
+      key = `${x.hostname}/${x.pathname}`;
+    } catch {
+      return null;
+    }
+  } else {
+    const scp = /^(?:[^@/:]+@)?([^/:]+):(.+)$/.exec(u);
+    if (scp) key = `${scp[1]}/${scp[2]}`;
+  }
+  return key.replace(/\/+/g, "/").toLowerCase();
+}

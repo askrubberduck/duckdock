@@ -129,7 +129,45 @@ export interface WorkspaceStatus {
   behind: number | null;
   dirty: number | null; // changed + untracked paths; null outside git
   sessions: { id: string; agent: AgentKind; title: string; status: SessionStatus; costUsd: number }[];
+  origin?: string | null; // the project's origin URL, credentials stripped; null: none
 }
+
+export interface BlobInfo {
+  token: string;
+  size: number;
+  sha256: string; // hex
+}
+// What workspace.export tells workspace.import besides the bundle. headSha: the branch tip (the checkpoint's
+// parent); checkpoint/tree: the saved state. origin: credentials stripped. secretNames: the ${secret:NAME}s the
+// source's settings for the project use (names only); empty when they can't be read. movedFrom: the source's own.
+export interface MoveMeta {
+  workspace: string;
+  name: string;
+  branch: string;
+  baseSha: string | null;
+  headSha: string;
+  checkpoint: string;
+  tree: string;
+  ownsBranch: boolean;
+  origin: string | null;
+  secretNames: string[];
+  movedFrom?: { host: string; workspace: string };
+}
+// One carried chat in the chats blob: its row and every event as stored (seq and ts kept).
+export interface MovedChat {
+  id: string;
+  agent: AgentKind;
+  permission: PermissionMode;
+  title: string;
+  createdAt: number;
+  opts: { model?: string; effort?: string; fast?: boolean; env?: Record<string, string>; handoffFrom?: string };
+  movedFrom?: { host: string; session: string };
+  events: SessionEvent[];
+}
+// The ${secret:NAME} names env values of these settings use: host, every agent's, project and local layers.
+export const secretNames = (s: HostSettings & ProjectSettings): string[] =>
+  [...new Set([s.env, ...Object.values(s.agents ?? {}).map((a) => a?.env)].flatMap((e) => Object.values(e ?? {}))
+    .flatMap((v) => [...String(v).matchAll(/\$\{secret:([^}]*)\}/g)].map((m) => m[1]!)))].sort();
 
 // A GitHub pull request as `gh pr list` reports it. head/base: branch names; crossRepo: head is in a fork.
 export interface PullRequest {
@@ -264,6 +302,10 @@ export interface Methods {
   // Names only, never file contents; symlinks to directories count, other entries are skipped. git: the
   // dir has a .git entry. Sorted git first, then by name, hidden last; at most 500 (truncated).
   "fs.list": [{ path?: string }, { path: string; home: string; git: boolean; dirs: { name: string; git: boolean }[]; truncated: boolean }];
+  // Git projects whose origin is the same repo as origin (scp, ssh and https forms alike; .git and credentials ignored).
+  "project.match": [{ origin: string }, Project[]];
+  // `git clone url path` with the host env (credentials of this host), then project.add. path must not exist.
+  "project.clone": [{ url: string; path: string }, Project];
   // Refuses while workspaces exist unless force, which removes them (and their chats) first.
   "project.remove": [{ id: string; force?: boolean }, {}];
   // Branches by last commit, newest first (at most 500 in all). remote: origin's, as last fetched; fetch runs
@@ -308,6 +350,12 @@ export interface Methods {
   "workspace.files": [{ id: string }, { files: string[]; truncated: boolean }];
   "workspace.read": [{ id: string; path: string }, FileContent];
   "workspace.status": [{ id: string }, WorkspaceStatus];
+  // A move's first step (worktree only). Refused when archived, on a detached HEAD, while a chat works or awaits
+  // approval or a script runs, and during a merge or rebase. Stops its chats' agents, saves the tree (tracked and
+  // untracked, as archive does) to refs/duckdock-checkpoints/move-<id> (always a new commit on HEAD), and bundles
+  // that ref into a blob: only what origin lacks, or everything with full. chats (default true): the chats with
+  // their events, as a JSON MovedChat[] blob (empty array without).
+  "workspace.export": [{ id: string; chats?: boolean; full?: boolean }, { bundle: BlobInfo; chats: BlobInfo; meta: MoveMeta }];
   // permission defaults to "ask" in an unsafe project, else the agent's defaultPermission setting, else "bypass". env/model/effort
   // are the last settings layer and stay with the chat. Fails naming any missing secret.
   "session.create": [
