@@ -21,6 +21,7 @@
   --agent-claude: #c2571a;
   --agent-codex: #0f7f73;
   --agent-opencode: #7a4fd0;
+  --merged: #8250df; /* a merged pull request */
 
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --ok-soft: color-mix(in srgb, var(--ok) 12%, transparent);
@@ -70,6 +71,7 @@
     --agent-claude: #f5a97f;
     --agent-codex: #7fdccb;
     --agent-opencode: #c3a6ff;
+    --merged: #b392f0;
   }
 }
 :root[data-theme="dark"] {
@@ -91,4 +93,5 @@
   --agent-claude: #f5a97f;
   --agent-codex: #7fdccb;
   --agent-opencode: #c3a6ff;
+  --merged: #b392f0;
 }

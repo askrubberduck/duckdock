@@ -1,17 +1,19 @@
 /** @jsxImportSource react */
-// Right panel for the selected workspace: Changes (diff.tsx), Files, Status, Scripts. Refetches when
+// Right panel for the selected workspace: Changes (diff.tsx), Files, Status, Scripts, PR. Refetches when
 // `tick` moves (manual refresh, a turn_end or a script exit in this workspace, or a script run).
 import { lazy, Suspense, useEffect, useState } from "react";
 import { ANSI, notify, setupText, tail, type Key } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { locale, t, usd } from "../i18n/index.ts";
-import type { FileContent, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
+import type { FileContent, PullRequest, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
+import { prOf, stackOf } from "../client/prs.ts";
+import { links } from "./markdown.tsx";
 import { prefs, setPrefs, useLoad } from "./settings.tsx";
 import { IconButton, Resizer } from "./ui/ui.tsx";
 
 const DiffView = lazy(() => import("./diff.tsx"));
 const bytes = (n: number) => new Intl.NumberFormat(locale(), { style: "unit", unit: "byte", unitDisplay: "long" }).format(n);
-export type PanelTab = "changes" | "files" | "status" | "scripts";
+export type PanelTab = "changes" | "files" | "status" | "scripts" | "pr";
 
 type Tree = Map<string, Tree | null>; // null = file
 function tree(files: string[]): Tree {
@@ -182,7 +184,75 @@ function Scripts({ client, host, ws, tick, refresh }: { client: Client; host: st
   );
 }
 
-export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, editor, close }: {
+// #N coloured by state (draft and closed grey, open green, merged purple), its checks as a dot.
+const prState = (p: PullRequest) => (p.state === "open" && p.draft ? "draft" : p.state);
+const CHECK = { pass: "ok", fail: "err", pending: "warn" } as const;
+export function PrBadge({ pr }: { pr: PullRequest }) {
+  const st = prState(pr);
+  return (
+    <span className={`badge pr-badge pr-${st}`} title={[`#${pr.number} ${pr.title}`, t(`pr.state.${st}`), pr.checks && t(`pr.checks.${pr.checks}`)].filter(Boolean).join(" · ")}>
+      {pr.checks && pr.state === "open" && <span className={`dot ${CHECK[pr.checks]}`} />}#{pr.number}
+    </span>
+  );
+}
+
+// The workspace's PR (by its live branch) and the stack around it. A stack row switches this workspace to
+// that PR, or opens the workspace that has it.
+function PrView({ client, host, ws, tick, list, others, switchTo, jump, archive }: {
+  client: Client; host: string; ws: Workspace; tick: number; list?: Result<"pr.list">; others: Workspace[];
+  switchTo: (pr: PullRequest) => void; jump: (w: Workspace) => void; archive: () => void;
+}) {
+  const [st] = useLoad<WorkspaceStatus>(() => client.call(host, "workspace.status", { id: ws.id }), [host, ws.id, ws.branch, tick]);
+  const branch = st?.branch ?? ws.branch;
+  if (!list) return <div className="dim pad">{t("common.loading")}</div>;
+  if (list.error) return <div className="pad"><div className="banner err">{list.error}</div></div>;
+  if (!branch) return <div className="dim pad">{t("pr.noBranch")}</div>;
+  const pr = prOf(list.prs, branch);
+  if (!pr) return <div className="dim pad">{t("pr.none", { branch })}</div>;
+  const stack = stackOf(list.prs, pr);
+  const holder = (p: PullRequest) => others.find((w) => w.id !== ws.id && !w.archivedAt && prOf([p], w.branch));
+  const ps = prState(pr);
+  return (
+    <div className="pr-view pad">
+      <div className="pr-title"><PrBadge pr={pr} /><b>{pr.title}</b></div>
+      <div className="dim small">{t("pr.by", { author: pr.author, head: pr.head, base: pr.base })}</div>
+      <div className="chips small">
+        <span className={`badge pr-${ps}`}>{t(`pr.state.${ps}`)}</span>
+        {pr.checks && <span className={`badge ${CHECK[pr.checks]}`}>{t(`pr.checks.${pr.checks}`)}</span>}
+        {pr.review && <span className={`badge ${pr.review === "approved" ? "ok" : pr.review === "changes" ? "err" : ""}`}>{t(`pr.review.${pr.review}`)}</span>}
+        {pr.state === "open" && <span className={`badge ${pr.mergeable === "clean" ? "ok" : pr.mergeable === "conflict" ? "err" : ""}`}>{t(`pr.merge.${pr.mergeable}`)}</span>}
+      </div>
+      <div><button onClick={() => links.open(pr.url)}>{t("pr.openOnGh")}</button></div>
+      {pr.state === "merged" && ws.mode === "worktree" && !ws.archivedAt && (
+        <div className="banner">{t("pr.merged")} <button onClick={archive}>{t("cmd.archive")}</button></div>
+      )}
+      {stack && (
+        <section className="pr-stack">
+          <h4>{t("pr.stack")}</h4>
+          <div className="dim small">{t("pr.stackNote")}</div>
+          <div className="stack-trunk dim small mono">{stack[0]!.base}</div>
+          {stack.map((p) => {
+            const here = p.number === pr.number;
+            const other = here ? undefined : holder(p);
+            const off = !here && !other && p.state !== "open";
+            return (
+              <div key={p.number} role="button" tabIndex={off || here ? -1 : 0} aria-disabled={off} className={`row stack-row${here ? " sel" : ""}${off ? " off" : ""}`}
+                title={off ? t("pr.mergedRow", { n: p.number }) : p.head}
+                onClick={() => (here || off ? undefined : other ? jump(other) : switchTo(p))}
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.click()}>
+                <PrBadge pr={p} />
+                <span className="name">{p.title}</span>
+                <span className="dim small">{here ? t("pr.here") : other ? t("pr.inWs", { name: other.name }) : p.head}</span>
+              </div>
+            );
+          })}
+        </section>
+      )}
+    </div>
+  );
+}
+
+export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, editor, close, pr }: {
   client: Client;
   host: string;
   ws: Workspace;
@@ -193,13 +263,14 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
   refresh: () => void;
   editor: (file?: string) => void;
   close: () => void;
+  pr: Omit<Parameters<typeof PrView>[0], "client" | "host" | "ws" | "tick">;
 }) {
   return (
     <aside className="panel" style={{ width: prefs().panelWidth }}>
       <Resizer edge="left" set={(w) => setPrefs({ panelWidth: w })} min={280} max={() => innerWidth * 0.6} label={t("panel.resize")} />
       <div className="bar">
         <div className="tabs">
-          {(["changes", "files", "status", "scripts"] as const).map((x) => (
+          {(["changes", "files", "status", "scripts", "pr"] as const).map((x) => (
             <button key={x} className={tab === x ? "on" : ""} onClick={() => setTab(x)}>{t(`panel.tab.${x}`)}</button>
           ))}
         </div>
@@ -216,6 +287,7 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
       {tab === "files" && <Files client={client} host={host} ws={ws} tick={tick} editor={editor} />}
       {tab === "status" && <Status client={client} host={host} ws={ws} tick={tick} />}
       {tab === "scripts" && <Scripts client={client} host={host} ws={ws} tick={tick} refresh={refresh} />}
+      {tab === "pr" && <PrView client={client} host={host} ws={ws} tick={tick} {...pr} />}
     </aside>
   );
 }

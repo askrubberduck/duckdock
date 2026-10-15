@@ -19,6 +19,7 @@ export type Item =
   | { k: "text"; seq: number; e: Ev<"assistant_text"> }
   | { k: "error"; seq: number; e: Ev<"error"> }
   | { k: "handoff"; seq: number; e: Ev<"handoff"> }
+  | { k: "switch"; seq: number; e: Ev<"branch_switch"> }
   | Tool;
 export interface Group { k: "group"; seq: number; items: Item[]; tools: number; msgs: number; failed: number; names: string[] }
 export interface Turn { seq: number; n?: number; start: number; last: number; started: boolean; end?: Ev<"turn_end">; cut?: boolean; items: Item[] }
@@ -60,6 +61,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       else if (e.type === "assistant_text") c.items.push({ k: "text", seq: e.seq, e });
       else if (e.type === "error") c.items.push({ k: "error", seq: e.seq, e });
       else if (e.type === "handoff") c.items.push({ k: "handoff", seq: e.seq, e });
+      else if (e.type === "branch_switch") c.items.push({ k: "switch", seq: e.seq, e });
       else if (e.type === "tool_call") tool(c, e.id, e.seq).call = e;
       else if (e.type === "tool_result") tool(c, e.id, e.seq).result = e;
       else if (e.type === "approval_request") tool(c, e.id, e.seq).ask = e;
@@ -75,7 +77,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
 export function collapse(turn: Turn): (Item | Group)[] {
   const lastText = turn.items.findLast((i) => i.k === "text");
   const lastTool = turn.end ? undefined : turn.items.findLast((i) => i.k === "tool");
-  const keep = (i: Item) => i.k === "user" || i.k === "error" || i.k === "handoff" || i === lastText || i === lastTool || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
+  const keep = (i: Item) => i.k === "user" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i === lastText || i === lastTool || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
   const out: (Item | Group)[] = [];
   let run: Item[] = [];
   const flush = () => {
@@ -211,6 +213,8 @@ function ItemView({ i, running, pending, keys, approve, link }: { i: Item; runni
       const l = link(i.e.to);
       return <LinkRow text={t("handoff.to", { title: l.title, agent: i.e.agent })} open={l.open} />;
     }
+    case "switch":
+      return <div className="handoff-row dim small"><Icon name="refresh" size={12} />{i.e.from ? t("pr.switchLine", { from: i.e.from, to: i.e.to }) : t("pr.switchLineDetached", { to: i.e.to })}</div>;
     case "tool":
       return pending && i.ask && !i.decision ? <Approval x={i} keys={i === keys} approve={approve} /> : <ToolRow x={i} running={running} />;
   }
@@ -306,7 +310,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, changes, from
           )}
           {turns.map(({ turn, shown }, n) => {
             const live = busy && n === turns.length - 1;
-            const head = shown.findIndex((i) => i.k !== "user" && i.k !== "handoff");
+            const head = shown.findIndex((i) => i.k !== "user" && i.k !== "handoff" && i.k !== "switch");
             // A finished session.compact turn (only its "/compact" message): one line, no agent block.
             const only = turn.items.length === 1 && turn.items[0]!;
             if (turn.end && only && only.k === "user" && only.e.text === "/compact")

@@ -289,6 +289,7 @@ function LocalForm({ cur, save, discard, s: sv }: { cur: ProjectSettings; save: 
     setup: cur.scripts?.setup ?? "", teardown: cur.scripts?.teardown ?? "", runMode: cur.scripts?.runMode ?? "",
     branchPrefix: cur.branchPrefix ?? "", prompt: cur.prompt ?? "", files: (cur.files ?? []).join("\n"),
   });
+  const [auto, setAuto] = useState(!!cur.autoArchiveOnMerge);
   const [run, setRun] = useState(Object.entries(cur.scripts?.run ?? {}).map(([name, r]) => ({ name, command: r.command, cwd: r.cwd ?? "", default: !!r.default })));
   const s = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   const editRun = (i: number, p: Partial<(typeof run)[number]>) => setRun(run.map((r, n) => (n === i ? { ...r, ...p } : r)));
@@ -299,7 +300,7 @@ function LocalForm({ cur, save, discard, s: sv }: { cur: ProjectSettings; save: 
       setup: f.setup, teardown: f.teardown, runMode: f.runMode,
       run: Object.fromEntries(run.filter((r) => r.name.trim()).map((r) => [r.name.trim(), { command: r.command, cwd: r.cwd, ...(r.default && { default: true }) }])),
     },
-    branchPrefix: f.branchPrefix, prompt: f.prompt, ...(files.length && { files }),
+    branchPrefix: f.branchPrefix, prompt: f.prompt, ...(files.length && { files }), ...(auto && { autoArchiveOnMerge: true }),
   };
   const p = patch(cur, next);
   return (
@@ -333,6 +334,11 @@ function LocalForm({ cur, save, discard, s: sv }: { cur: ProjectSettings; save: 
       <Field label={t("settings.project.files")} area value={f.files} set={s("files")} placeholder={".env\nconfig/*.local.json"} hint={t("settings.project.filesHint")} />
       <Field label={t("settings.project.branchPrefix")} value={f.branchPrefix} set={s("branchPrefix")} placeholder="duckdock/" className="mono" />
       <Field label={t("common.prompt")} area value={f.prompt} set={s("prompt")} placeholder={t("settings.project.promptPlaceholder")} />
+      <div className="field">
+        <span>{t("cmd.archive")}</span>
+        <label className="check"><input type="checkbox" name="autoArchiveOnMerge" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> {t("settings.project.autoArchive")}</label>
+        <small className="dim">{t("settings.project.autoArchiveHint")}</small>
+      </div>
       <Dirty on={!empty(p)} s={sv} discard={discard} save={() => save(p)} />
     </>
   );
