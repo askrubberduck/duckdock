@@ -410,7 +410,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const s = await api.create({ workspace: w.id, agent: p.agent, permission: p.permission, model: p.model, effort: p.effort, fast: p.fast }, check,
         { handoffFrom: src.id, title: src.title });
       append(src.id, { type: "handoff", to: s.id, agent: s.agent });
-      await api.send({ session: s.id, text });
+      // A failed agent start is recorded in the new chat (error event and status); the caller still gets its id.
+      await api.send({ session: s.id, text }).catch(() => {});
       return must(s.id);
     },
 
