@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { en } from "../i18n/en.ts";
 import { ru } from "../i18n/ru.ts";
-import { cut, dispatch, fit, forCtx, keyId, KEYS, layout, matches, shownKeys, SIDES, windowStart, type Ctx } from "./keys.ts";
+import { burst, confirmed, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, KEYS, layout, matches, shownKeys, SIDES, windowStart, type Ctx } from "./keys.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });
@@ -22,9 +22,8 @@ test("every binding has a label in en and ru, and no key means two things in one
   for (const c of ctxs) {
     const seen = new Map<string, string>();
     for (const b of KEYS.filter((b) => b.ctx.includes(c))) for (const key of b.keys) {
-      // Approvals share y/n/a with other verbs on purpose: they pass the key on when nothing is pending.
       const prev = seen.get(key);
-      if (prev && !["allow", "deny", "always"].includes(prev)) throw new Error(`${c}: ${key} is ${prev} and ${b.id}`);
+      if (prev) throw new Error(`${c}: ${key} is ${prev} and ${b.id}`);
       seen.set(key, b.id);
     }
   }
@@ -33,8 +32,10 @@ test("every binding has a label in en and ru, and no key means two things in one
 test("dispatch: the context first, then global; ctrl aliases from anywhere; a passing action falls through", () => {
   const ran: string[] = [];
   const run = (pass: string[]) => (b: { id: string }) => (ran.push(b.id), !pass.includes(b.id));
-  expect(dispatch(KEYS, "chats", "n", run(["deny"]))).toBe(true);
-  expect(ran).toEqual(["deny", "newChat"]);
+  expect(dispatch(KEYS, "chats", "y", run(["allow"]))).toBe(false);
+  expect(ran).toEqual(["allow"]);
+  expect(matches(KEYS, "chats", "n").map((b) => b.id)).toEqual(["newChat"]);
+  expect(matches(KEYS, "main", "x").map((b) => b.id)).toEqual(["deny"]);
   expect(matches(KEYS, "ws", "ctrl+x").map((b) => b.id)).toEqual(["removeChat"]);
   expect(matches(KEYS, "scripts", "d")).toEqual([]);
   expect(matches(KEYS, "changes", "1").map((b) => b.id)).toEqual(["focus.ws"]);
@@ -89,4 +90,29 @@ test("windowStart keeps the selection in view", () => {
     const s = windowStart(i, 50, 7);
     expect(i >= s && i < s + 7).toBe(true);
   }
+});
+
+test("burst: a lone bound key is a verb; a word, or a key no verb takes, is typing", () => {
+  expect(burst("d", "chats")).toBe("dispatch");
+  expect(burst("n", "chats")).toBe("dispatch");
+  expect(burst("j", "trust")).toBe("dispatch"); // matches global; the trust popup filters to its own keys
+  for (const w of ["deploy", "dy", "yes", "nd", "ad"]) for (const c of [...SIDES, "main"] as Ctx[]) expect([w, c, burst(w, c)]).toEqual([w, c, "compose"]);
+  expect(burst("z", "chats")).toBe("compose");
+  expect(burst("e", "ws")).toBe("compose");
+  expect(burst(" ", "scripts")).toBe("dispatch");
+  expect(burst(" ", "chats")).toBe("compose");
+  // A held j or K moves; a held d or y does not repeat its verb.
+  expect(burst("jjj", "chats")).toBe("dispatch");
+  expect(burst("KK", "main")).toBe("dispatch");
+  expect(burst("dd", "chats")).toBe("compose");
+  expect(burst("yy", "main")).toBe("compose");
+});
+
+test("confirmed: only a lone y, not before CONFIRM_DELAY", () => {
+  expect(confirmed("y", 1000 + CONFIRM_DELAY, 1000)).toBe(true);
+  expect(confirmed("y", 1000 + CONFIRM_DELAY - 1, 1000)).toBe(false);
+  expect(confirmed("deploy", 5000, 1000)).toBe(false);
+  expect(confirmed("yy", 5000, 1000)).toBe(false);
+  expect(confirmed("Y", 5000, 1000)).toBe(false);
+  expect(confirmed("return", 5000, 1000)).toBe(false);
 });

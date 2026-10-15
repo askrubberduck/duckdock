@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import type { Project, ScriptState, SessionEvent, SessionStatus, SettingsView, Workspace } from "../protocol.ts";
 import { fuzzy, key, setupText, state, summary, type Key } from "../client/store.ts";
 import type { HostState } from "../client/types.ts";
@@ -117,7 +117,7 @@ export function Panel({ n, title, focused, height, width, rows, sel }: {
   );
 }
 
-export function EventLine({ e, pending }: { e: SessionEvent; pending: boolean }) {
+export const EventLine = memo(function EventLine({ e, pending }: { e: SessionEvent; pending: boolean }) {
   switch (e.type) {
     case "user":
       return <text fg={C.accent}>› {e.text}</text>;
@@ -152,7 +152,7 @@ export function EventLine({ e, pending }: { e: SessionEvent; pending: boolean })
     case "error":
       return <text fg={C.err}>✕ {e.message}</text>;
   }
-}
+});
 
 // Main view on a workspace row: what the tree knows about it.
 export function WsInfo({ h, w }: { h: HostState; w: Workspace }) {

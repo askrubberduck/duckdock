@@ -11,10 +11,10 @@ export interface Binding { id: string; ctx: Ctx[]; keys: string[]; label: MsgKey
 
 const G: Ctx[] = ["global"];
 export const KEYS: Binding[] = [
-  // Approvals first: while one is pending, n in chats means deny rather than new chat.
+  // Approvals: only while the pending one shows in the main view (the chat transcript).
   { id: "allow", ctx: ["chats", "main"], keys: ["y"], label: "tui.k.allow", footer: true },
-  { id: "deny", ctx: ["chats", "main"], keys: ["n"], label: "tui.k.deny", footer: true },
   { id: "always", ctx: ["chats", "main"], keys: ["a"], label: "tui.k.always", footer: true },
+  { id: "deny", ctx: ["chats", "main"], keys: ["x"], label: "tui.k.deny", footer: true },
   { id: "open", ctx: ["ws"], keys: ["return"], label: "tui.k.open", footer: true },
   { id: "trust", ctx: ["ws"], keys: ["p", "ctrl+p"], label: "tui.k.trust", footer: true },
   { id: "removeWs", ctx: ["ws"], keys: ["d", "ctrl+r"], label: "tui.k.removeWs", footer: true },
@@ -44,8 +44,8 @@ export const KEYS: Binding[] = [
   { id: "prev", ctx: G, keys: ["shift+tab"], label: "tui.k.prev" },
   { id: "down", ctx: G, keys: ["down", "j"], label: "tui.k.down" },
   { id: "up", ctx: G, keys: ["up", "k"], label: "tui.k.up" },
-  { id: "scrollDown", ctx: G, keys: ["J", "pagedown"], label: "tui.k.scrollDown" },
-  { id: "scrollUp", ctx: G, keys: ["K", "pageup"], label: "tui.k.scrollUp" },
+  { id: "scrollDown", ctx: ["main", "global"], keys: ["J", "pagedown"], label: "tui.k.scrollDown", footer: true },
+  { id: "scrollUp", ctx: ["main", "global"], keys: ["K", "pageup"], label: "tui.k.scrollUp", footer: true },
   { id: "compose", ctx: G, keys: ["i"], label: "tui.k.compose" },
   { id: "filter", ctx: G, keys: ["/"], label: "tui.k.filter" },
   { id: "find", ctx: G, keys: ["ctrl+k"], label: "tui.k.find" },
@@ -85,7 +85,23 @@ export function dispatch(table: Binding[], ctx: Ctx, id: string, run: (b: Bindin
 }
 
 // Keys a context shows: its own, then global ones.
-export const forCtx = (table: Binding[], ctx: Ctx) => [...table.filter((b) => b.ctx.includes(ctx)), ...table.filter((b) => b.ctx.includes("global"))];
+export const forCtx = (table: Binding[], ctx: Ctx) => [...new Set([...table.filter((b) => b.ctx.includes(ctx)), ...table.filter((b) => b.ctx.includes("global"))])];
+
+// Type-ahead. Printable keys pressed while no input has focus wait BURST ms for the next one: a lone key
+// is a verb, two or more within BURST of each other are typing and go to the composer, so a typed word
+// ("deploy") never runs its letters. A key no verb takes is typing too.
+export const BURST = 40;
+export const keyOf = (c: string) => (c === " " ? "space" : c);
+// A held movement key can repeat faster than BURST: a run of one of these still moves.
+const REPEATS = ["down", "up", "scrollDown", "scrollUp"];
+export function burst(buf: string, ctx: Ctx): "dispatch" | "compose" {
+  const m = matches(KEYS, ctx, keyOf(buf[0]!));
+  if (buf.length === 1) return m.length ? "dispatch" : "compose";
+  return [...buf].every((c) => c === buf[0]) && m.some((b) => REPEATS.includes(b.id)) ? "dispatch" : "compose";
+}
+// Destructive and trust confirms: only a lone y, pressed CONFIRM_DELAY ms or more after the question opened.
+export const CONFIRM_DELAY = 400;
+export const confirmed = (buf: string, start: number, opened: number) => buf === "y" && start - opened >= CONFIRM_DELAY;
 
 // One line: parts joined by two spaces, dropped from the end until `last` fits after them.
 export function fit(parts: string[], width: number, last = ""): string {
