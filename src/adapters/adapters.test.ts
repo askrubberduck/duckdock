@@ -72,12 +72,16 @@ test("claude subagent output carries its Agent call; a background agent's end is
     { type: "system", subtype: "task_started", tool_use_id: "toolu_c", is_backgrounded: true },
     { type: "system", subtype: "task_notification", tool_use_id: "toolu_c", status: "failed", summary: "Agent \"scan\" failed" },
     { type: "system", subtype: "task_notification", tool_use_id: "toolu_c", status: "completed", summary: "again: dropped" },
+    { type: "system", subtype: "task_started", task_id: "t_d", tool_use_id: "toolu_d" },
+    { type: "system", subtype: "task_updated", task_id: "t_d", patch: { is_backgrounded: true } },
+    { type: "system", subtype: "task_notification", tool_use_id: "toolu_d", status: "completed", summary: "moved, then done" },
   ];
   expect(msgs.flatMap((m) => mapClaudeMessage(m as any, cost))).toEqual([
     { type: "assistant_text", text: "looking", parent: "toolu_a" },
     { type: "tool_call", id: "toolu_b", name: "Grep", input: {}, parent: "toolu_a" },
     { type: "tool_result", id: "toolu_b", output: "hit", isError: false, parent: "toolu_a" },
     { type: "tool_result", id: "toolu_c", output: "Agent \"scan\" failed", isError: true },
+    { type: "tool_result", id: "toolu_d", output: "moved, then done", isError: false },
   ]);
 });
 

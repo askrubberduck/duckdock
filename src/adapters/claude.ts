@@ -18,9 +18,10 @@ function stringify(content: unknown): string {
 // cost.model: the main thread's last answering model (subagents may run another). cost.used: what that
 // model's last response put in context (its input, cached or not, plus its output), reported with the window
 // at the turn's end; a compaction replaces it with the compacted size for the rest of that turn (the runner asks
-// the CLI when it omits post_tokens). cost.window: the last result's. cost.bg: background Agent calls; their
-// tool_result is a placeholder and the end comes as a task_notification, mapped to a second tool_result.
-export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: string; used?: number; window?: number; compacted?: boolean; bg?: Set<string> }): AdapterEvent[] {
+// the CLI when it omits post_tokens). cost.window: the last result's. cost.bg: background Agent calls (started
+// so, or moved there later: cost.tasks maps task ids to calls); their tool_result is a placeholder and the end
+// comes as a task_notification, mapped to a second tool_result.
+export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: string; used?: number; window?: number; compacted?: boolean; bg?: Set<string>; tasks?: Map<string, string> }): AdapterEvent[] {
   const out: AdapterEvent[] = [];
   const parent = m.type === "assistant" || m.type === "user" ? m.parent_tool_use_id ?? undefined : undefined;
   const p = parent && { parent };
@@ -39,8 +40,12 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: s
       if (b.type === "tool_result")
         out.push({ type: "tool_result", id: b.tool_use_id, output: stringify(b.content), isError: b.is_error ?? false, ...p });
     }
-  } else if (m.type === "system" && m.subtype === "task_started" && m.is_backgrounded && m.tool_use_id) {
-    (cost.bg ??= new Set()).add(m.tool_use_id);
+  } else if (m.type === "system" && m.subtype === "task_started" && m.tool_use_id) {
+    (cost.tasks ??= new Map()).set(m.task_id, m.tool_use_id);
+    if (m.is_backgrounded) (cost.bg ??= new Set()).add(m.tool_use_id);
+  } else if (m.type === "system" && m.subtype === "task_updated" && m.patch.is_backgrounded) {
+    const id = cost.tasks?.get(m.task_id);
+    if (id) (cost.bg ??= new Set()).add(id);
   } else if (m.type === "system" && m.subtype === "task_notification" && m.tool_use_id && cost.bg?.delete(m.tool_use_id)) {
     out.push({ type: "tool_result", id: m.tool_use_id, output: m.summary, isError: m.status !== "completed" });
   } else if (m.type === "rate_limit_event") {

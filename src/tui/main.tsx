@@ -157,6 +157,7 @@ function App({ client }: { client: Client }) {
     setInRows(Math.min(COMPOSER_MAX, d.split("\n").length));
     setSlashQ(slashOf(d));
     setSlashShut(null);
+    hist.current = { i: -1, draft: "", shown: "" };
   }, [cur?.key]);
   const [cmds, setCmds] = useState<SlashCommand[]>([]);
   const [slashErr, setSlashErr] = useState(""); // why the agent's list is missing
@@ -891,14 +892,17 @@ function App({ client }: { client: Client }) {
   function onText() {
     const ta = inputRef.current;
     if (!ta || !cur) return;
-    if (hist.current.i >= 0 && ta.plainText !== hist.current.shown) hist.current.i = -1;
-    drafts.current.set(cur.key, ta.plainText);
+    // a recalled message is not the draft: switching chats mid-recall keeps the draft
+    const h = hist.current, recalling = h.k === cur.key && h.i >= 0 && ta.plainText === h.shown;
+    if (h.i >= 0 && !recalling) h.i = -1;
+    drafts.current.set(cur.key, recalling ? h.draft : ta.plainText);
     setSlashQ(slashOf(ta.plainText));
     // virtualLineCount (wrapped rows) can lag the edit by a frame; the newlines cannot
     setInRows(Math.min(COMPOSER_MAX, Math.max(1, ta.virtualLineCount, ta.plainText.split("\n").length)));
   }
   function submit() {
     if (!cur) return;
+    if (hist.current.i >= 0 && inputRef.current) (hist.current.i = -1, drafts.current.set(cur.key, inputRef.current.plainText)); // sending a recalled one
     const value = drafts.current.get(cur.key) ?? "";
     if (!value.trim()) return;
     const k = cur.key;
