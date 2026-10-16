@@ -63,6 +63,24 @@ test("claude context: within a compaction turn the compacted size stands; withou
   expect(run([assistant, result])).toEqual([{ type: "context", used: 501_000, window: 1_000_000 }]); // next turn counts again
 });
 
+test("claude subagent output carries its Agent call; a background agent's end is its second result", () => {
+  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0 };
+  const msgs = [
+    { type: "assistant", parent_tool_use_id: "toolu_a", message: { content: [{ type: "text", text: "looking" }, { type: "tool_use", id: "toolu_b", name: "Grep", input: {} }] } },
+    { type: "user", parent_tool_use_id: "toolu_a", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_b", content: "hit" }] } },
+    { type: "system", subtype: "task_notification", tool_use_id: "toolu_a", status: "completed", summary: "foreground: dropped" },
+    { type: "system", subtype: "task_started", tool_use_id: "toolu_c", is_backgrounded: true },
+    { type: "system", subtype: "task_notification", tool_use_id: "toolu_c", status: "failed", summary: "Agent \"scan\" failed" },
+    { type: "system", subtype: "task_notification", tool_use_id: "toolu_c", status: "completed", summary: "again: dropped" },
+  ];
+  expect(msgs.flatMap((m) => mapClaudeMessage(m as any, cost))).toEqual([
+    { type: "assistant_text", text: "looking", parent: "toolu_a" },
+    { type: "tool_call", id: "toolu_b", name: "Grep", input: {}, parent: "toolu_a" },
+    { type: "tool_result", id: "toolu_b", output: "hit", isError: false, parent: "toolu_a" },
+    { type: "tool_result", id: "toolu_c", output: "Agent \"scan\" failed", isError: true },
+  ]);
+});
+
 test("claude tool_result output is capped", () => {
   const [e] = mapClaudeMessage({
     type: "user",

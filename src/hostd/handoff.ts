@@ -32,6 +32,7 @@ const stat = (d: DiffStat[]) => {
 };
 
 function line(e: AgentEvent): string | null {
+  if ("parent" in e && e.parent) return null; // a subagent's inner steps; its Agent call and result stand for it
   switch (e.type) {
     case "user":
       return `USER: ${cut(e.text, MAX_ENTRY)}`;

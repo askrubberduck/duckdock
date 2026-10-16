@@ -18,9 +18,12 @@ function stringify(content: unknown): string {
 // cost.model: the main thread's last answering model (subagents may run another). cost.used: what that
 // model's last response put in context (its input, cached or not, plus its output), reported with the window
 // at the turn's end; a compaction replaces it with the compacted size for the rest of that turn (the runner asks
-// the CLI when it omits post_tokens). cost.window: the last result's.
-export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: string; used?: number; window?: number; compacted?: boolean }): AdapterEvent[] {
+// the CLI when it omits post_tokens). cost.window: the last result's. cost.bg: background Agent calls; their
+// tool_result is a placeholder and the end comes as a task_notification, mapped to a second tool_result.
+export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: string; used?: number; window?: number; compacted?: boolean; bg?: Set<string> }): AdapterEvent[] {
   const out: AdapterEvent[] = [];
+  const parent = m.type === "assistant" || m.type === "user" ? m.parent_tool_use_id ?? undefined : undefined;
+  const p = parent && { parent };
   if (m.type === "system" && m.subtype === "compact_boundary") (cost.used = m.compact_metadata.post_tokens), (cost.compacted = true);
   if (m.type === "assistant") {
     if (!m.parent_tool_use_id && m.message.model) cost.model = m.message.model;
@@ -28,14 +31,18 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: s
     if (!m.parent_tool_use_id && !cost.compacted && u?.input_tokens !== undefined)
       cost.used = u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + u.output_tokens;
     for (const b of m.message.content) {
-      if (b.type === "text") out.push({ type: "assistant_text", text: b.text });
-      else if (b.type === "tool_use") out.push({ type: "tool_call", id: b.id, name: b.name, input: b.input });
+      if (b.type === "text") out.push({ type: "assistant_text", text: b.text, ...p });
+      else if (b.type === "tool_use") out.push({ type: "tool_call", id: b.id, name: b.name, input: b.input, ...p });
     }
   } else if (m.type === "user" && Array.isArray(m.message.content)) {
     for (const b of m.message.content) {
       if (b.type === "tool_result")
-        out.push({ type: "tool_result", id: b.tool_use_id, output: stringify(b.content), isError: b.is_error ?? false });
+        out.push({ type: "tool_result", id: b.tool_use_id, output: stringify(b.content), isError: b.is_error ?? false, ...p });
     }
+  } else if (m.type === "system" && m.subtype === "task_started" && m.is_backgrounded && m.tool_use_id) {
+    (cost.bg ??= new Set()).add(m.tool_use_id);
+  } else if (m.type === "system" && m.subtype === "task_notification" && m.tool_use_id && cost.bg?.delete(m.tool_use_id)) {
+    out.push({ type: "tool_result", id: m.tool_use_id, output: m.summary, isError: m.status !== "completed" });
   } else if (m.type === "rate_limit_event") {
     const w = rateLimitWindow(m.rate_limit_info);
     if (w) out.push({ type: "usage", windows: [w] });
