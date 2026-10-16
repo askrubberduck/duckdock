@@ -922,9 +922,9 @@ function App({ client }: { client: Client }) {
     // the transcript's bottom, so it does not jump.
     if (cur) {
       const typing = !pop && focus === "composer";
-      const evs = state.events.get(cur.key) ?? [];
-      const cost = (at?.h === cur.host ? st?.sessions.find((x) => x.id === cur.session.id)?.costUsd : undefined)
-        || evs.reduce((n, e) => n + (e.type === "turn_end" ? e.costUsd ?? 0 : 0), 0);
+      const cost = (state.events.get(cur.key) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? e.costUsd ?? 0 : 0), 0);
+      // rows left above the composer (pane border, status line) less the notes under the list
+      const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 3 - (inRows + 3) - (slashErr ? 1 : 0) - (cur.session.agent === "opencode" ? 1 : 0)));
       const segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now() }, mainW - 2);
       const rule = <text height={1} flexShrink={0} wrapMode="none" fg={typing ? C.accent : C.selBg}>{"─".repeat(Math.max(0, mainW - 2))}</text>;
       body = <>
@@ -939,7 +939,7 @@ function App({ client }: { client: Client }) {
         {rule}
         <text height={1} flexShrink={0} wrapMode="none">{segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : C.dim}>{x.text}</span>])}</text>
         {slashList.length > 0 && <box position="absolute" left={0} right={0} bottom={inRows + 3} zIndex={5} backgroundColor={C.bg} flexDirection="column">
-          {slashList.slice(windowStart(slashIdx, slashList.length, SLASH_MAX)).slice(0, SLASH_MAX).map((c) => (
+          {slashList.slice(windowStart(slashIdx, slashList.length, slashMax)).slice(0, slashMax).map((c) => (
             <text key={c.name} height={1} flexShrink={0} wrapMode="none" bg={c === slashList[Math.min(slashIdx, slashList.length - 1)] ? C.selBg : undefined}>
               <span fg={C.text}>/{c.name}</span><span fg={C.dim}>{c.argumentHint ? ` ${c.argumentHint}` : ""}  {c.description}</span>
             </text>

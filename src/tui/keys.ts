@@ -166,7 +166,7 @@ export const windowStart = (sel: number, count: number, height: number) =>
   Math.max(0, Math.min(sel - Math.floor(height / 2), count - height));
 
 // The chat's status line under the composer: model · effort | context | 5h and week limits with their resets |
-// cost | chat age. Segments drop from the right until the line fits width (joined by SEP), so limits go first.
+// cost | chat age. Segments drop from the right until the line fits width (joined by SEP): age, cost, then limits.
 export interface Seg { text: string; level: string } // level: "", "warn" or "err"
 export const SEP = " │ ";
 export const bar = (pct: number, n = 5) => `▕${"█".repeat(Math.round((Math.min(100, pct) / 100) * n)).padEnd(n, "░")}▏`;
