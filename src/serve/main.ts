@@ -9,6 +9,7 @@ import { deploy } from "../client/deploy.ts";
 import { addAlias, readHosts, removeAlias, validAlias } from "../client/hosts.ts";
 import { createMockClient } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
+import { readLoadout, validLoadout, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { exitOf } from "../hostd/proc.ts";
 import type { Method } from "../protocol.ts";
 import type { FromServe, ToServe } from "./wire.ts";
@@ -44,6 +45,15 @@ export async function main() {
   const send = (m: FromServe) => void ui?.send(JSON.stringify(m));
 
   client.on((u) => send(u.type === "hosts" ? { type: "hosts", hosts: client.hosts() } : u));
+  // The loadout file is shared with the TUI: its edits reach the UI; the UI's own writes are not echoed.
+  let sent = "";
+  const sendLoadout = (force = false) => {
+    const loadout = readLoadout();
+    const s = JSON.stringify(loadout ?? null);
+    if (force || s !== sent) send({ type: "loadout", loadout });
+    sent = s;
+  };
+  watchLoadout(() => sendLoadout());
 
   const kill = (p: Subprocess) => {
     p.terminal?.close(); // SIGHUP to the pty's foreground group
@@ -144,6 +154,11 @@ export async function main() {
       case "editor.open":
         known(m.host);
         return openEditor(m.host, m.dir, m.file, m.editor, m.template);
+      case "loadout.set":
+        if (!validLoadout(m.loadout)) throw new Error("invalid loadout");
+        writeLoadout(m.loadout);
+        sent = JSON.stringify(m.loadout);
+        return {};
       case "url.open": {
         const argv = urlArgv(m.url);
         if (!process.env.DUCKDOCK_MOCK) Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"] }).unref();
@@ -166,6 +181,7 @@ export async function main() {
         closePtys();
         ui = ws;
         send({ type: "hosts", hosts: client.hosts() });
+        sendLoadout(true);
         // The client's projects date from its connect; a reload re-lists them so hostd re-reads each
         // project file and notifies any trust color that changed since.
         for (const h of client.hosts()) if (h.connected) client.call(h.name, "project.list", {}).catch(() => {});

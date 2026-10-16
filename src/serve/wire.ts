@@ -2,6 +2,7 @@
 // Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
 import type { ClientUpdate, HostState } from "../client/types.ts";
 import type { MoveOpts } from "../client/move.ts";
+import type { Slot } from "../client/models.ts";
 import type { SessionEvent } from "../protocol.ts";
 
 export type ToServe =
@@ -15,6 +16,7 @@ export type ToServe =
   // {host} are substituted inside each word.
   | { id: number; op: "editor.open"; host: string; dir: string; file?: string; editor?: "code" | "zed" | "custom"; template?: string }
   | { id: number; op: "url.open"; url: string } // http(s) only, in this machine's browser. Result {argv}.
+  | { id: number; op: "loadout.set"; loadout: Slot[] } // writes client/prefs.ts's file, which the TUI shares
   | { op: "pty.input"; pty: number; data: string }
   | { op: "pty.resize"; pty: number; cols: number; rows: number }
   | { op: "pty.close"; pty: number };
@@ -25,6 +27,7 @@ export type FromServe =
   | { type: "hosts"; hosts: HostState[] } // on connect and on every change
   | { type: "event"; host: string; event: SessionEvent }
   | Extract<ClientUpdate, { type: "script" | "scriptExit" | "usage" | "notice" }>
+  | { type: "loadout"; loadout?: Slot[] } // on connect and on every change of the file; absent: never set
   | { type: "log"; text: string }
   | { type: "pty.data"; pty: number; data: string } // base64
   | { type: "pty.exit"; pty: number; code: number };

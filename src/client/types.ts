@@ -1,3 +1,4 @@
+import type { Slot } from "./models.ts";
 import type { Method, Notifications, Params, Result, Project, Session, SessionEvent, Workspace } from "../protocol.ts";
 
 export interface HostState {
@@ -17,7 +18,8 @@ export type ClientUpdate =
   | ({ type: "script"; host: string } & Notifications["script"]) // script output chunk
   | ({ type: "scriptExit"; host: string } & Notifications["scriptExit"])
   | ({ type: "usage"; host: string } & Notifications["usage"]) // agent.usage after a live update
-  | ({ type: "notice"; host: string } & Notifications["notice"]);
+  | ({ type: "notice"; host: string } & Notifications["notice"])
+  | { type: "loadout"; loadout?: Slot[] }; // ws.ts only: serve's prefs file (prefs.ts) on connect and on change
 
 // What the TUI and web app consume. Implemented by conn.ts, mock.ts and ws.ts (over `duckdock serve`).
 export interface Client {

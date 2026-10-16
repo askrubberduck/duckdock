@@ -3,6 +3,7 @@
 // session subscribed through call("session.events") is replayed from its last seen seq, once.
 import type { Method, Params, Result, SessionEvent } from "../protocol.ts";
 import type { FromServe, ToServe } from "../serve/wire.ts";
+import type { Slot } from "./models.ts";
 import type { MoveOpts, MoveResult } from "./move.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
@@ -55,7 +56,7 @@ export function createWsClient(url: string) {
       for (const [k, s] of subs) if (!hosts.some((h) => h.name === s.host && h.sessions.some((x) => x.id === s.session))) subs.delete(k);
       emit({ type: "hosts" });
     } else if (m.type === "event") held ? held.push(m) : deliver(m);
-    else if (m.type === "script" || m.type === "scriptExit" || m.type === "usage" || m.type === "notice") emit(m);
+    else if (m.type === "script" || m.type === "scriptExit" || m.type === "usage" || m.type === "notice" || m.type === "loadout") emit(m);
     else if (m.type === "log") log(m.text);
     else if (m.type === "pty.data") ptys.get(m.pty)?.onData(Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0)));
     else if (m.type === "pty.exit") {
@@ -159,6 +160,9 @@ export function createWsClient(url: string) {
     },
     openUrl(url: string): Promise<{ argv: string[] }> {
       return rpc({ op: "url.open", url });
+    },
+    setLoadout(loadout: Slot[]): Promise<void> {
+      return rpc({ op: "loadout.set", loadout });
     },
     reconnect,
     connected: () => sock !== null,

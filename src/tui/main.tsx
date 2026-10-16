@@ -12,6 +12,7 @@ import { answer, bar, BURST, burst, CONFIRM_DELAY, cut, dispatch, fit, forCtx, k
 import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, chatRow, EventLine, Form, MenuList, Panel, Popup, scriptState, textRow, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { prOf } from "../client/prs.ts";
+import { PREFS, readLoadout, watchLoadout, writeLoadout } from "../client/prefs.ts";
 
 procStats.onLost = () => {}; // stderr would garble the screen; procStats.polled still counts
 const NEW = () => t("tui.new");
@@ -276,16 +277,22 @@ function App({ client }: { client: Client }) {
     return (h?.workspaces ?? []).map((w) => ({ id: w.id, projectId: w.projectId, label: `${h!.projects.find((p) => p.id === w.projectId)?.name ?? "?"}/${w.name}` }));
   }
 
-  // Loadout: the app keeps its slots in the browser; the TUI seeds the same slots from the hosts' model settings.
-  const [slots, setSlots] = useState<Slot[]>([]);
+  // Loadout: the prefs file shared with the app (client/prefs.ts); seeded once from the hosts' model settings.
+  const [slots, setSlots] = useState(() => readLoadout(PREFS, (e) => queueMicrotask(() => logActivity(e)))); // not mid-render
+  useEffect(() => watchLoadout(() => setSlots(readLoadout(PREFS, logActivity))), []);
   const online = connectedHosts().join();
   useEffect(() => {
-    if (slots.length || !canSeed(state.hosts)) return;
+    if (slots || !canSeed(state.hosts)) return;
     let live = true;
     Promise.all(connectedHosts().map((h) => call(h, "settings.get", {}).then((v) => ({ name: h, settings: v.host }), () => null)))
-      .then((r) => live && setSlots(seedLoadout(r.filter((x) => x !== null))));
+      .then((r) => {
+        if (!live || readLoadout(PREFS, () => {})) return; // the app seeded it meanwhile
+        const l = seedLoadout(r.filter((x) => x !== null));
+        writeLoadout(l);
+        setSlots(l);
+      });
     return () => void (live = false);
-  }, [online]);
+  }, [online, !slots]);
   // What m edits: the new-chat form's loadout (back), else the selected chat's.
   function modelTarget(back?: FormPop): { host: string; project?: string; slot: Slot } | undefined {
     if (back) {
@@ -340,7 +347,7 @@ function App({ client }: { client: Client }) {
     return [
       ...(info?.efforts.length || slot.effort ? [{ left: `${t("models.effort")}: ${slot.effort || t("common.default")}`, right: "↻", ...pick({ ...slot, effort: nextEffort(info?.efforts ?? [], slot.effort ?? "") || undefined }, true) }] : []),
       ...(info?.fast ? [{ left: `${t("models.fast")}: ${slot.fast ? t("tui.on") : t("tui.off")}`, right: "↻", ...pick({ ...slot, fast: !slot.fast || undefined }, true) }] : []),
-      ...slots.map((s) => row(s, true)),
+      ...(slots ?? []).map((s) => row(s, true)),
       ...(fixed ? [fixed, ...AGENTS.filter((a) => a !== fixed)] : AGENTS).flatMap((a) =>
         listing(call, host, a, project).map((m) => row({ agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }, false))),
     ];

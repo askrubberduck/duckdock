@@ -2,12 +2,14 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Slot } from "../client/models.ts";
+import { readLoadout, writeLoadout } from "../client/prefs.ts";
 import { createWsClient } from "../client/ws.ts";
 import type { SessionEvent } from "../protocol.ts";
 
 const MAIN = join(import.meta.dir, "../main.ts");
 const home = await mkdtemp(join(tmpdir(), "dd-serve-"));
-const env = { ...process.env, DUCKDOCK_MOCK: "1", HOME: home, XDG_CONFIG_HOME: home, DUCKDOCK_HOME: home };
+const env = { ...process.env, DUCKDOCK_MOCK: "1", HOME: home, XDG_CONFIG_HOME: home, DUCKDOCK_HOME: home, TMPDIR: home };
 const procs: Bun.Subprocess[] = [];
 const clients: ReturnType<typeof createWsClient>[] = [];
 afterAll(async () => {
@@ -204,4 +206,25 @@ test("workspace.move: runs in serve, progress as log frames, diverged as a resul
   expect(renamed).toMatchObject({ workspace: { branch: "feat/mv-moved-1" } });
   await expect(c.moveWorkspace("local", "nope", { workspace: again.id, project: "p2" })).rejects.toThrow("unknown host nope");
   c.disconnect();
+});
+
+test("loadout: the app's edit lands in the TUI's file; a TUI edit reaches the app", async () => {
+  const file = join(home, "duckdock-mock", "prefs.json"); // mock: under TMPDIR, never the user's config
+  const got: (Slot[] | undefined)[] = [];
+  const c = createWsClient(s.url);
+  clients.push(c);
+  c.on((u) => void (u.type === "loadout" && got.push(u.loadout)));
+  await c.ready;
+  await until(() => got.length > 0);
+  expect(got[0]).toBeUndefined(); // never set: the app seeds
+  const app: Slot[] = [{ agent: "claude", model: "opus", effort: "high" }, { agent: "codex", model: "gpt", fast: true }];
+  await c.setLoadout(app);
+  expect(readLoadout(file)).toEqual(app); // what a TUI on this machine reads
+  await expect(c.setLoadout([{ agent: "vim", model: "x" }] as never)).rejects.toThrow("invalid loadout");
+  await Bun.sleep(400);
+  expect(got.length).toBe(1); // its own write is not echoed back
+  const tui: Slot[] = [{ agent: "opencode", model: "a/b" }];
+  writeLoadout(tui, file);
+  await until(() => got.length === 2);
+  expect(got[1]).toEqual(tui);
 });

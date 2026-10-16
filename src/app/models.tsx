@@ -41,8 +41,31 @@ export function loadStatus(call: Call, host: string, refresh = false) {
   call(host, "host.status", {}).then((s) => (statuses.set(host, s), changed()), () => (statuses.delete(host), changed()));
 }
 
-export const loadout = (): Slot[] => prefs().loadout ?? [];
-export const setLoadout = (l: Slot[]) => setPrefs({ loadout: l.slice(0, MAX_SLOTS) });
+// The loadout lives in serve's prefs file (client/prefs.ts), shared with the TUI; serve sends it on connect and
+// on every change. null: not heard yet; undefined: never set, so seed it.
+let shared: Slot[] | undefined | null = null;
+let save = (_: Slot[]) => {};
+export const loadout = (): Slot[] => shared ?? [];
+export const needsSeed = () => shared === undefined;
+export function setLoadout(l: Slot[]) {
+  shared = l.slice(0, MAX_SLOTS);
+  changed();
+  save(shared);
+}
+// Once: a loadout this browser kept before the file existed moves there and leaves localStorage.
+export function syncLoadout(client: Pick<Client, "on"> & { setLoadout(l: Slot[]): Promise<void> }) {
+  save = (l) => void client.setLoadout(l).catch((e) => console.error("loadout not saved:", e));
+  return client.on((u) => {
+    if (u.type !== "loadout") return;
+    const old = prefs().loadout;
+    if (!u.loadout && old) {
+      setPrefs({ loadout: undefined });
+      return setLoadout(old);
+    }
+    shared = u.loadout;
+    changed();
+  });
+}
 export const slotsFor = (a: AgentKind) => loadout().filter((s) => s.agent === a);
 // A slot dragged out of the slots row is removed; dragleave fires for children too, so the pointer decides.
 export const outside = (r: { left: number; right: number; top: number; bottom: number }, x: number, y: number) =>

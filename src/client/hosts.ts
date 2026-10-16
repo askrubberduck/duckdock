@@ -4,7 +4,8 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { deploy, info } from "./deploy.ts";
 
-const FILE = join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "duckdock", "hosts");
+export const CONFIG = join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "duckdock"); // this machine's client config
+const FILE = join(CONFIG, "hosts");
 
 export const readHosts = () =>
   existsSync(FILE) ? readFileSync(FILE, "utf8").split("\n").map((l) => l.trim()).filter((l) => l && l !== "local") : [];

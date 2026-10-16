@@ -13,7 +13,7 @@ import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type 
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip } from "./agents.tsx";
 import { Chat } from "./chat.tsx";
-import { canSeed, loadout, loadStatus, midTurn, ModelMenu, nextEffort, peek, seedLoadout, setLoadout, SLOT_KEY, type Slot, slotLabel, switchBy, useAvailability } from "./models.tsx";
+import { canSeed, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, peek, seedLoadout, setLoadout, SLOT_KEY, type Slot, slotLabel, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { links } from "./markdown.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
 import { Panel, PrBadge, type PanelTab } from "./panel.tsx";
@@ -549,12 +549,12 @@ function App({ client }: { client: Client }) {
   const seeding = useRef(false);
   const connected = state.hosts.filter((h) => h.connected).map((h) => h.name);
   useEffect(() => {
-    if (prefs().loadout || seeding.current || !canSeed(state.hosts)) return;
+    if (!needsSeed() || seeding.current || !canSeed(state.hosts)) return;
     seeding.current = true;
     Promise.all(connected.map((h) => call(h, "settings.get", {}).then((v) => ({ name: h, settings: v.host }), () => null)))
-      .then((r) => void (!prefs().loadout && setLoadout(seedLoadout(r.filter((x) => x !== null)))))
+      .then((r) => void (needsSeed() && setLoadout(seedLoadout(r.filter((x) => x !== null)))))
       .finally(() => (seeding.current = false));
-  }, [connected.join()]);
+  }, [connected.join(), needsSeed()]);
   // Leaving settings: a login or install there may have changed what this host can run.
   useEffect(() => void (!overlay && wsRow?.host.connected && loadStatus(call, wsRow.host.name, true)), [overlay?.k === "settings"]);
 
@@ -1354,6 +1354,7 @@ endpoint().then(
     const client = createWsClient(`ws://127.0.0.1:${port}/?token=${token}`);
     client.ready.catch(() => client.reconnect()); // serve not up yet: keep retrying
     connect(client);
+    syncLoadout(client);
     // Tauri ignores target=_blank: serve opens links in the system browser
     if ((window as any).__TAURI_INTERNALS__) links.open = (url) => void run(client.openUrl(url));
     root.render(<App client={client} />);

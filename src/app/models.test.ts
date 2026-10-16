@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import type { HostStatus } from "../protocol.ts";
-import { canSeed, nextEffort, outside, seedLoadout, switchBy, unavailable } from "./models.tsx";
+import type { ClientUpdate } from "../client/types.ts";
+import { canSeed, loadout, needsSeed, nextEffort, outside, seedLoadout, setLoadout, switchBy, syncLoadout, unavailable, type Slot } from "./models.tsx";
+import { prefs, setPrefs } from "./settings.tsx";
 
 test("seedLoadout: model then favorites per agent, local first, deduplicated, at most 5, with the host's effort", () => {
   expect(seedLoadout([{ name: "local", settings: { agents: { claude: { model: "opus", favorites: ["sonnet"] } } } }]))
@@ -62,4 +64,23 @@ test("switchBy: own agent in place even mid-turn; another agent hands off, refus
   expect(switchBy("claude", "error", codex)).toBe("handoff");
   expect(switchBy("claude", "working", codex)).toBe("busy");
   expect(switchBy("claude", "needs-approval", codex)).toBe("busy");
+});
+
+test("syncLoadout: serve's file wins; a browser loadout migrates to it once; edits go to serve", () => {
+  let emit = (_: ClientUpdate) => {};
+  const saved: Slot[][] = [];
+  syncLoadout({ on: (fn) => ((emit = fn), () => true), setLoadout: async (l) => void saved.push(l) });
+  const old = [{ agent: "claude" as const, model: "opus" }];
+  setPrefs({ loadout: old });
+  emit({ type: "loadout" }); // the file has none, this browser has one: push it
+  expect(saved).toEqual([old]);
+  expect(loadout()).toEqual(old);
+  expect(prefs().loadout).toBeUndefined();
+  emit({ type: "loadout" }); // file emptied again later: nothing left to migrate, seed instead
+  expect(saved.length).toBe(1);
+  expect(needsSeed()).toBe(true);
+  emit({ type: "loadout", loadout: [{ agent: "codex", model: "gpt" }] }); // a TUI edit
+  expect(loadout()).toEqual([{ agent: "codex", model: "gpt" }]);
+  setLoadout([{ agent: "claude", model: "fable" }]);
+  expect(saved.at(-1)).toEqual([{ agent: "claude", model: "fable" }]);
 });

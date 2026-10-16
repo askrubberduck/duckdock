@@ -4,7 +4,7 @@
 // git, advanced) and that host's projects. Switching the host keeps the page. Atomic values (segments, radios, one-line fields on blur/Enter) save at once with a
 // small saved/failed mark; composite edits (env tables, scripts, local overrides) collect in a draft
 // with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from the loaded copy to the edited
-// one; hostd validates and its error shows inline. App prefs live in this browser only.
+// one; hostd validates and its error shows inline. App prefs live in this browser only, except the loadout (models.tsx).
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { changed, getVersion, key, notify, state, subscribe } from "../client/store.ts";
@@ -29,7 +29,7 @@ export interface Prefs {
   showCost: boolean; // turn cost in chat and the Status panel (an API-equivalent estimate)
   recent: string[]; // "host/workspaceId", last picked first (palette)
   recentDirs: Record<string, string[]>; // host -> parents of the last added project paths (folder picker)
-  loadout?: Slot[]; // Default models, slot 1 first; absent until seeded once from the hosts' model settings
+  loadout?: Slot[]; // legacy: moved once to serve's prefs file (models.tsx syncLoadout)
   sideWidth?: number; // px, dragged; absent: the stylesheet's default
   panelWidth?: number;
 }
