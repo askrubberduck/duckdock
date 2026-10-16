@@ -324,6 +324,7 @@ export const ru: Record<keyof typeof en, string> = {
   "tui.waiting": "{n} ждёт|{n} ждут|{n} ждут",
   "tui.filterKeys": "ввод — фильтр  ↑↓ выбор  enter оставить  esc сбросить",
   "tui.composerKeys": "enter отправить  ^j новая строка  esc выйти  ^c прервать",
+  "tui.slashKeys": "↑↓ выбрать  tab дополнить  enter отправить  esc закрыть",
   "tui.filterTitle": "фильтр · {panel}",
   "tui.composeHint": "i — писать",
   "tui.k.allow": "разрешить",

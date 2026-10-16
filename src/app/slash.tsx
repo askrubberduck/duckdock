@@ -6,7 +6,7 @@ import { t } from "../i18n/index.ts";
 import type { AgentKind, SlashCommand } from "../protocol.ts";
 
 // duckdock's own, run by main.tsx's send instead of being sent as text; they shadow an agent's same name.
-const builtins = (): SlashCommand[] => [{ name: "compact", description: t("chat.slashCompact") }];
+export const builtins = (): SlashCommand[] => [{ name: "compact", description: t("chat.slashCompact") }];
 
 // Prefix matches first, then substring ones, each in list order (first of a name wins). null: not a name being typed.
 export function slashMatches(cmds: SlashCommand[], text: string): SlashCommand[] | null {

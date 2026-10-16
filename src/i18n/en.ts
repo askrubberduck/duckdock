@@ -324,6 +324,7 @@ export const en = {
   "tui.waiting": "{n} waiting|{n} waiting",
   "tui.filterKeys": "type to filter  ↑↓ move  enter keep  esc clear",
   "tui.composerKeys": "enter send  ^j newline  esc leave  ^c interrupt",
+  "tui.slashKeys": "↑↓ pick  tab complete  enter send  esc close",
   "tui.filterTitle": "filter · {panel}",
   "tui.composeHint": "i to type",
   "tui.k.allow": "allow",

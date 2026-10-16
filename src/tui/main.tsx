@@ -4,15 +4,16 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { nativeCmd } from "../client/native.ts";
-import { AGENTS, type AgentKind, type AgentUsage, type ApprovalDecision, type ModelInfo, type Result, type ScriptState, type SettingsView, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
+import { AGENTS, type AgentKind, type AgentUsage, type ApprovalDecision, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
 import { ANSI, changed, connect, ctxLevel, ctxPct, fuzzy, getVersion, key, loadPrs, newChat, notify, pendingApproval, rows, select, selectedRow, setupText, span, state, subscribe, tail, tokens, windowLevel, type Key } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { answer, bar, BURST, burst, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, pathParts, SEP, shownKeys, showKey, SIDES, statusSegs, type Binding, type Screen, type Side } from "./keys.ts";
+import { answer, bar, BURST, burst, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, pathParts, SEP, shownKeys, showKey, SIDES, statusSegs, windowStart, type Binding, type Screen, type Side } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, chatRow, EventLine, Form, MenuList, Panel, Popup, scriptState, textRow, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { prOf } from "../client/prs.ts";
 import { PREFS, readLoadout, watchLoadout, writeLoadout } from "../client/prefs.ts";
+import { builtins, slashMatches } from "../app/slash.tsx";
 
 procStats.onLost = () => {}; // stderr would garble the screen; procStats.polled still counts
 const NEW = () => t("tui.new");
@@ -72,6 +73,10 @@ const COMPOSER_KEYS: TextareaKeyBinding[] = [
   { name: "return", meta: true, action: "newline" }, { name: "return", shift: true, action: "newline" },
 ];
 const ctxOf = (f: Focus) => (f === "composer" ? "chats" : f);
+// The composer's command popup (app/slash.tsx's rules): "/" plus a name, no space yet -> the name typed.
+const slashOf = (s: string) => /^\/(\S*)$/.exec(s)?.[1] ?? null;
+const SLASH_MAX = 8;
+const slashCache = new Map<Key, SlashCommand[]>(); // shown while a fresh list loads
 
 function App({ client }: { client: Client }) {
   useSyncExternalStore(subscribe, getVersion);
@@ -93,6 +98,8 @@ function App({ client }: { client: Client }) {
   const inputRef = useRef<TextareaRenderable>(null);
   // Rows the composer's text takes (it grows with it, up to COMPOSER_MAX).
   const [inRows, setInRows] = useState(1);
+  // Only the slash query is state: plain typing re-renders nothing, "/…" typing the popup.
+  const [slashQ, setSlashQ] = useState<string | null>(null);
   const mainRef = useRef<ScrollBoxRenderable>(null);
   const [wsPick, setWsPickState] = useState<string | null>(null);
   const wsPickRef = useRef(wsPick);
@@ -140,7 +147,26 @@ function App({ client }: { client: Client }) {
   const cur = sel && chats.includes(sel.key) ? sel : undefined;
   const pending = cur && pendingApproval(cur.key);
   // Another chat: the composer takes that chat's draft and its height.
-  useEffect(() => setInRows(Math.min(COMPOSER_MAX, (cur && drafts.current.get(cur.key)?.split("\n").length) || 1)), [cur?.key]);
+  useEffect(() => {
+    const d = (cur && drafts.current.get(cur.key)) ?? "";
+    setInRows(Math.min(COMPOSER_MAX, d.split("\n").length));
+    setSlashQ(slashOf(d));
+  }, [cur?.key]);
+  const [cmds, setCmds] = useState<SlashCommand[]>([]);
+  const [slashIdx, setSlashIdx] = useState(0);
+  const [slashShut, setSlashShut] = useState<string | null>(null); // the query esc closed it at
+  const slashing = !!cur && slashQ !== null;
+  // Asked on each opening: claude's list changes as skills are found.
+  useEffect(() => {
+    if (!slashing) return;
+    let live = true;
+    const k = cur.key;
+    setCmds(slashCache.get(k) ?? []);
+    call(cur.host.name, "session.commands", { session: cur.session.id }).then((r) => (slashCache.set(k, r.commands), live && setCmds(r.commands)), () => {});
+    return () => void (live = false);
+  }, [cur?.key, slashing]);
+  useEffect(() => setSlashIdx(0), [slashQ]);
+  const slashList = (slashing && !pop && focus === "composer" && slashShut !== slashQ && slashMatches([...builtins(), ...cmds], `/${slashQ}`)) || [];
   // Plan limits of the chat's agent ("host/agent"), for the status bar: fetched on switching chats (hostd
   // caches 60 s), kept live by usage notifications.
   const [usage, setUsage] = useState<Record<string, AgentUsage>>({});
@@ -775,6 +801,7 @@ function App({ client }: { client: Client }) {
       return true;
     }
     if (focusRef.current === "composer") {
+      if (slashList.length && slashKey(id)) return true;
       if (id === "escape") return setFocus(side), true;
       return id.startsWith("ctrl+") && dispatch(KEYS, "chats", id, (b) => ACT[b.id]?.() as boolean);
     }
@@ -800,10 +827,23 @@ function App({ client }: { client: Client }) {
     if (filter.side === "chats") pickChat(rows().find((x) => fuzzy(lq, `${x.host.name} ${x.session.id} ${x.session.title}`))?.key);
     else pickWs(wsRows(lq).find((x) => x.id)?.id);
   }
+  // true: the key was the popup's (so neither the textarea nor a panel sees it).
+  function slashKey(id: string) {
+    const enter = id === "return" || id === "kpenter";
+    if (enter && slashList.some((c) => c.name === slashQ)) return false; // complete already: submit sends it
+    if (id === "down" || id === "up") setSlashIdx((i) => (i + (id === "down" ? 1 : slashList.length - 1)) % slashList.length);
+    else if (id === "tab" || enter) {
+      inputRef.current?.setText(`/${slashList[Math.min(slashIdx, slashList.length - 1)]!.name} `);
+      inputRef.current?.gotoBufferEnd();
+    } else if (id === "escape") setSlashShut(slashQ);
+    else return false;
+    return true;
+  }
   function onText() {
     const ta = inputRef.current;
     if (!ta || !cur) return;
     drafts.current.set(cur.key, ta.plainText);
+    setSlashQ(slashOf(ta.plainText));
     // virtualLineCount (wrapped rows) can lag the edit by a frame; the newlines cannot
     setInRows(Math.min(COMPOSER_MAX, Math.max(1, ta.virtualLineCount, ta.plainText.split("\n").length)));
   }
@@ -811,6 +851,12 @@ function App({ client }: { client: Client }) {
     if (!cur) return;
     const value = drafts.current.get(cur.key) ?? "";
     if (!value.trim()) return;
+    const k = cur.key;
+    // duckdock's own, as in the app; refused: the text stays.
+    if (value.trim() === "/compact") return void run(call(cur.host.name, "session.compact", { session: cur.session.id }).then(() => {
+      drafts.current.delete(k);
+      if (selectedRow()?.key === k) inputRef.current?.setText("");
+    }));
     drafts.current.delete(cur.key);
     inputRef.current?.setText("");
     run(call(cur.host.name, "session.send", { session: cur.session.id, text: value }));
@@ -866,6 +912,14 @@ function App({ client }: { client: Client }) {
       const segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, now: Date.now() }, mainW - 2);
       body = <>
         {body}
+        {slashList.length > 0 && <box flexDirection="column" flexShrink={0}>
+          {slashList.slice(windowStart(slashIdx, slashList.length, SLASH_MAX)).slice(0, SLASH_MAX).map((c) => (
+            <text key={c.name} height={1} flexShrink={0} wrapMode="none" bg={c === slashList[Math.min(slashIdx, slashList.length - 1)] ? C.selBg : undefined}>
+              <span fg={C.text}>/{c.name}</span><span fg={C.dim}>{c.argumentHint ? ` ${c.argumentHint}` : ""}  {c.description}</span>
+            </text>
+          ))}
+          {cur.session.agent === "opencode" && <text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{t("chat.slashOpencode")}</text>}
+        </box>}
         <text height={1} flexShrink={0} wrapMode="none" fg={typing ? C.accent : C.selBg}>{"─".repeat(Math.max(0, mainW - 2))}</text>
         <box flexDirection="row" height={inRows} flexShrink={0}>
           <text fg={typing ? C.accent : C.dim} flexShrink={0}>› </text>
@@ -964,7 +1018,7 @@ function App({ client }: { client: Client }) {
   const left = state.notice || (focus === "composer" && asking ? t("tui.approvalTitle") : waiting ? `◐ ${tn("tui.waiting", waiting)} !` : "");
   const shown = (b: Binding) =>
     b.footer && (["allow", "deny", "always"].includes(b.id) ? asking : b.id === "restoreWs" ? !!w?.archivedAt : true);
-  const keys = keysHint ?? (filter?.typing ? t("tui.filterKeys") : focus === "composer" ? t("tui.composerKeys")
+  const keys = keysHint ?? (filter?.typing ? t("tui.filterKeys") : focus === "composer" ? t(slashList.length ? "tui.slashKeys" : "tui.composerKeys")
     : fit(KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)).map((b) => `${showKey(b.keys[0]!)} ${t(b.label)}`), cols - left.length - 3, `? ${t("tui.k.help")}`));
   const status = cut(left ? `${left} │ ${keys}` : keys, cols);
 
