@@ -151,6 +151,7 @@ function App({ client }: { client: Client }) {
     const d = (cur && drafts.current.get(cur.key)) ?? "";
     setInRows(Math.min(COMPOSER_MAX, d.split("\n").length));
     setSlashQ(slashOf(d));
+    setSlashShut(null);
   }, [cur?.key]);
   const [cmds, setCmds] = useState<SlashCommand[]>([]);
   const [slashIdx, setSlashIdx] = useState(0);
@@ -854,6 +855,7 @@ function App({ client }: { client: Client }) {
     const k = cur.key;
     // duckdock's own, as in the app; refused: the text stays.
     if (value.trim() === "/compact") return void run(call(cur.host.name, "session.compact", { session: cur.session.id }).then(() => {
+      if (drafts.current.get(k) !== value) return; // typed on meanwhile
       drafts.current.delete(k);
       if (selectedRow()?.key === k) inputRef.current?.setText("");
     }));
