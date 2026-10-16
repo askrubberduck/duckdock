@@ -127,6 +127,13 @@ export function pathParts(q: string): { dir: string; tail: string } {
   return i < 0 ? { dir: "~", tail: "" } : { dir: q.slice(0, i + 1), tail: q.slice(i + 1) };
 }
 
+// "/a/b" -> "/a/", "/a" -> "/"; the root has none. Under home it's written ~/.
+export function parentDir(path: string, home?: string): string | undefined {
+  if (path === "/") return;
+  const up = `${path.replace(/\/+$/, "").replace(/\/[^/]*$/, "")}/`;
+  return home && (up + "/").startsWith(`${home}/`) && up.length > home.length ? `~${up.slice(home.length)}` : up;
+}
+
 // One line: parts joined by two spaces, dropped from the end until `last` fits after them.
 export function fit(parts: string[], width: number, last = ""): string {
   const out = [...parts];

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { en } from "../i18n/en.ts";
 import { ru } from "../i18n/ru.ts";
 import { usd } from "../i18n/index.ts";
-import { answer, burst, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, KEYS, layout, matches, SEP, shownKeys, SIDES, statusSegs, windowStart, type Ctx } from "./keys.ts";
+import { answer, burst, parentDir, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, KEYS, layout, matches, SEP, shownKeys, SIDES, statusSegs, windowStart, type Ctx } from "./keys.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });
@@ -163,4 +163,15 @@ test("pathParts: the directory fs.list lists and the part that filters it", () =
 test("m on a workspace moves it; on a chat it still picks the model", () => {
   expect(matches(KEYS, "ws", "m").map((b) => b.id)).toEqual(["moveWs"]);
   expect(matches(KEYS, "chats", "m").map((b) => b.id)).toEqual(["model"]);
+});
+
+test("parentDir: one level up, none above the root", () => {
+  expect(parentDir("/Users/vk/code")).toBe("/Users/vk/");
+  expect(parentDir("/Users/vk/code/")).toBe("/Users/vk/");
+  expect(parentDir("/Users")).toBe("/");
+  expect(parentDir("/")).toBeUndefined();
+  expect(parentDir("/Users/vk/code/x", "/Users/vk")).toBe("~/code/");
+  expect(parentDir("/Users/vk/code", "/Users/vk")).toBe("~/");
+  expect(parentDir("/Users/vk", "/Users/vk")).toBe("/Users/");
+  expect(parentDir("/Users/vkx/a", "/Users/vk")).toBe("/Users/vkx/");
 });

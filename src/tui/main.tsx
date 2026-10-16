@@ -8,7 +8,7 @@ import { AGENTS, type AgentKind, type AgentUsage, type ApprovalDecision, type Mo
 import { ANSI, changed, connect, ctxLevel, ctxPct, fuzzy, getVersion, key, loadPrs, newChat, notify, pendingApproval, rows, select, selectedRow, setupText, span, state, subscribe, tail, tokens, windowLevel, type Key } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { answer, bar, BURST, burst, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, pathParts, SEP, shownKeys, showKey, SIDES, statusSegs, windowStart, type Binding, type Screen, type Side } from "./keys.ts";
+import { answer, bar, BURST, burst, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, parentDir, pathParts, SEP, shownKeys, showKey, SIDES, statusSegs, windowStart, type Binding, type Screen, type Side } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, chatRow, EventLine, Form, MenuList, Panel, Popup, scriptState, textRow, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { prOf } from "../client/prs.ts";
@@ -31,7 +31,7 @@ type Pop =
   | { k: "trust"; host: string; project: string; ask?: Ask }
   | { k: "usage" };
 // A menu row; keep: running it leaves the menu open (effort, fast).
-type Item = { left: string; right: string; run?: () => unknown; keep?: boolean; fg?: string };
+type Item = { left: string; right: string; run?: () => unknown; keep?: boolean; fg?: string; add?: () => unknown };
 type DiffFile = { path: string; patch: string; added?: number; removed?: number };
 
 // Activity log (@): every RPC this TUI made, with its host and outcome, and script exits.
@@ -398,9 +398,18 @@ function App({ client }: { client: Client }) {
     const { dir, tail } = pathParts(m.q);
     const d = dirs?.for === `${m.host}\0${dir}` ? dirs : null;
     if (d?.err) return [{ left: d.err, right: "", fg: C.err }];
-    return (d?.r?.dirs ?? []).filter((x) => (tail.startsWith(".") || !x.name.startsWith(".")) && fuzzy(tail.toLowerCase(), x.name.toLowerCase()))
-      .map((x) => ({ left: `${x.name}/`, right: x.git ? "git" : "", run: () => setPop({ ...m, q: `${dir}${x.name}/`, idx: 0 }), keep: true }));
+    // A file manager: enter opens a folder, tab adds it; the first rows add this folder and go up.
+    const go = (q: string) => setPop({ ...m, q, idx: 0 });
+    const r = d?.r, up = r && parentDir(r.path, r.home);
+    const here: Item[] = r && !tail ? [
+      { left: t("tui.addHere", { path: dir }), right: r.git ? "git" : "", run: () => addProject({ ...m, q: dir }), add: () => addProject({ ...m, q: dir }) },
+      ...(up ? [{ left: "../", right: "", run: () => go(up), keep: true }] : []),
+    ] : [];
+    return [...here, ...(r?.dirs ?? []).filter((x) => (tail.startsWith(".") || !x.name.startsWith(".")) && fuzzy(tail.toLowerCase(), x.name.toLowerCase()))
+      .map((x) => ({ left: `${x.name}/`, right: x.git ? "git" : "", run: () => go(`${dir}${x.name}/`), keep: true, add: () => addProject({ ...m, q: `${dir}${x.name}/` }) }))];
   }
+  // The loaded listing of the menu's directory, if any.
+  const listed = (m: Extract<Pop, { k: "menu" }>) => (dirs?.for === `${m.host}\0${pathParts(m.q).dir}` ? dirs.r : undefined);
   function addProject(m: Extract<Pop, { k: "menu" }>) {
     const { dir, tail } = pathParts(m.q);
     const host = m.host!;
@@ -692,10 +701,12 @@ function App({ client }: { client: Client }) {
     if (pop.k === "menu") {
       const items = menuItems(pop);
       const it = items[pop.idx];
+      const r = pop.kind === "add" ? listed(pop) : undefined, up = r && parentDir(r.path, r.home);
       if (id === "escape") setPop(pop.back ?? null);
       else if (id === "down" || id === "up") setPop({ ...pop, idx: Math.max(0, Math.min(items.length - 1, pop.idx + (id === "up" ? -1 : 1))) });
-      else if (pop.kind === "add" && id === "return") addProject(pop);
-      else if (pop.kind === "add" && id === "tab") it?.run?.();
+      else if (pop.kind === "add" && id === "return") it ? it.run?.() : listed(pop) && addProject(pop); // a typed path nothing matched
+      else if (pop.kind === "add" && id === "tab") it?.add?.();
+      else if (pop.kind === "add" && id === "backspace" && !pathParts(pop.q).tail && up) setPop({ ...pop, q: up, idx: 0 });
       else if (pop.kind === "add" && (id === "left" || id === "right")) {
         const hosts = connectedHosts();
         const host = hosts[(hosts.indexOf(pop.host!) + (id === "left" ? -1 : 1) + hosts.length) % hosts.length];
