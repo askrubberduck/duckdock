@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { en } from "../i18n/en.ts";
 import { ru } from "../i18n/ru.ts";
+import { usd } from "../i18n/index.ts";
 import { answer, burst, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, KEYS, layout, matches, SEP, shownKeys, SIDES, statusSegs, windowStart, type Ctx } from "./keys.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
@@ -147,6 +148,7 @@ test("status line: model, context, limits, age; drops segments right to left to 
   expect(line(20)).toBe("claude-opus-5-5 · h…");
   const full = { ...o, context: { used: 196_000, window: 200_000 }, windows: [] };
   expect(statusSegs(full, 120).map((s) => [s.text, s.level])[1]).toEqual(["ctx ▕█████▏98%", "err"]);
+  expect(statusSegs({ ...o, windows: [], cost: 1.5 }, 120).map((s) => s.text).slice(-2)).toEqual([usd(1.5), "37m"]);
 });
 
 test("pathParts: the directory fs.list lists and the part that filters it", () => {

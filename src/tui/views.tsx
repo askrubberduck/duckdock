@@ -6,7 +6,7 @@ import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { cut, windowStart } from "./keys.ts";
 
-export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", merged: "#cba6f7", selBg: "#313244", bg: "#1e1e2e", diffAdd: "#2a3a2f", diffDel: "#3f2a33", synKeyword: "#cba6f7", synNumber: "#fab387", synOperator: "#89dceb" };
+export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", merged: "#cba6f7", selBg: "#313244", userBg: "#2a2b3c", bg: "#1e1e2e", diffAdd: "#2a3a2f", diffDel: "#3f2a33", synKeyword: "#cba6f7", synNumber: "#fab387", synOperator: "#89dceb" };
 
 export const TRUST: Record<Project["trustColor"], string> = { green: C.ok, yellow: C.warn, red: C.err, grey: C.dim };
 
@@ -131,7 +131,7 @@ export const chatNear = (near: string, id: string) => state.hosts.find((h) => h.
 export const EventLine = memo(function EventLine({ e, pending }: { e: SessionEvent; pending: boolean }) {
   switch (e.type) {
     case "user":
-      return <text fg={C.accent}>› {e.text}</text>;
+      return <box backgroundColor={C.userBg} marginY={1} flexShrink={0}><text fg={C.text}>❯ {e.text}</text></box>;
     case "assistant_text":
       return <text fg={C.text}>{e.text}</text>;
     case "tool_call":

@@ -917,14 +917,28 @@ function App({ client }: { client: Client }) {
         {(cur ? state.events.get(cur.key) ?? [] : []).map((e) => <EventLine key={e.seq} e={e} pending={e === pending} />)}
       </scrollbox>
     );
-    // Under the transcript, as in agent CLIs: a thin rule, the composer (› lights up while typing), then the
-    // chat's model · effort │ limits │ age │ context line.
+    // Under the transcript, as in agent CLIs: a blank row, the composer between two thin rules (they light up
+    // while typing), then the chat's model · effort │ limits │ cost │ age │ context line. Slash commands overlay
+    // the transcript's bottom, so it does not jump.
     if (cur) {
       const typing = !pop && focus === "composer";
-      const segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, now: Date.now() }, mainW - 2);
+      const evs = state.events.get(cur.key) ?? [];
+      const cost = (at?.h === cur.host ? st?.sessions.find((x) => x.id === cur.session.id)?.costUsd : undefined)
+        || evs.reduce((n, e) => n + (e.type === "turn_end" ? e.costUsd ?? 0 : 0), 0);
+      const segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now() }, mainW - 2);
+      const rule = <text height={1} flexShrink={0} wrapMode="none" fg={typing ? C.accent : C.selBg}>{"─".repeat(Math.max(0, mainW - 2))}</text>;
       body = <>
         {body}
-        {slashList.length > 0 && <box flexDirection="column" flexShrink={0}>
+        <text height={1} flexShrink={0}> </text>
+        {rule}
+        <box flexDirection="row" height={inRows} flexShrink={0}>
+          <text fg={typing ? C.accent : C.dim} flexShrink={0}>› </text>
+          <textarea key={cur.key} ref={inputRef} focused={typing} initialValue={drafts.current.get(cur.key) ?? ""} onContentChange={onText} onSubmit={submit} flexGrow={1} wrapMode="char"
+            keyBindings={COMPOSER_KEYS} placeholder={typing ? t("tui.messagePlaceholder") : t("tui.composeHint")} placeholderColor={C.dim} textColor={C.text} focusedTextColor={C.text} />
+        </box>
+        {rule}
+        <text height={1} flexShrink={0} wrapMode="none">{segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : C.dim}>{x.text}</span>])}</text>
+        {slashList.length > 0 && <box position="absolute" left={0} right={0} bottom={inRows + 3} zIndex={5} backgroundColor={C.bg} flexDirection="column">
           {slashList.slice(windowStart(slashIdx, slashList.length, SLASH_MAX)).slice(0, SLASH_MAX).map((c) => (
             <text key={c.name} height={1} flexShrink={0} wrapMode="none" bg={c === slashList[Math.min(slashIdx, slashList.length - 1)] ? C.selBg : undefined}>
               <span fg={C.text}>/{c.name}</span><span fg={C.dim}>{c.argumentHint ? ` ${c.argumentHint}` : ""}  {c.description}</span>
@@ -933,13 +947,6 @@ function App({ client }: { client: Client }) {
           {slashErr && <text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{t("chat.slashUnavailable", { error: slashErr })}</text>}
           {cur.session.agent === "opencode" && <text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{t("chat.slashOpencode")}</text>}
         </box>}
-        <text height={1} flexShrink={0} wrapMode="none" fg={typing ? C.accent : C.selBg}>{"─".repeat(Math.max(0, mainW - 2))}</text>
-        <box flexDirection="row" height={inRows} flexShrink={0}>
-          <text fg={typing ? C.accent : C.dim} flexShrink={0}>› </text>
-          <textarea key={cur.key} ref={inputRef} focused={typing} initialValue={drafts.current.get(cur.key) ?? ""} onContentChange={onText} onSubmit={submit} flexGrow={1} wrapMode="char"
-            keyBindings={COMPOSER_KEYS} placeholder={typing ? t("tui.messagePlaceholder") : t("tui.composeHint")} placeholderColor={C.dim} textColor={C.text} focusedTextColor={C.text} />
-        </box>
-        <text height={1} flexShrink={0} wrapMode="none">{segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : C.dim}>{x.text}</span>])}</text>
       </>;
     }
   } else if (view === "ws") {
@@ -1077,8 +1084,11 @@ client.call = ((host, m, p) => {
 }) as Client["call"];
 client.on((u) => u.type === "scriptExit" && logActivity(`${u.host} ${u.workspace} ${u.name} ${t("script.exit", { code: String(u.code) })}`));
 connect(client);
-// Mouse stays off: it would take over the terminal's own text selection (ssh, tmux).
-const renderer = await createCliRenderer({ exitOnCtrlC: false, useMouse: false });
+// Mouse on: the wheel scrolls the scrollbox under the pointer; a drag selects (OpenTUI's own selection, since
+// the terminal's is taken) and is copied via OSC 52, which also reaches the local clipboard over ssh. Clicks do
+// not move focus: the app owns it. Hold the terminal's bypass modifier (shift, ⌥ in iTerm) for native selection.
+const renderer = await createCliRenderer({ exitOnCtrlC: false, useMouse: true, autoFocus: false });
+renderer.on("selection", (sel: { getSelectedText(): string }) => { const s = sel.getSelectedText(); if (s) renderer.copyToClipboardOSC52(s); });
 // OpenTUI only destroys itself on SIGHUP/SIGTERM; host connections would keep an orphan TUI alive.
 renderer.on("destroy", () => process.exit(0));
 createRoot(renderer).render(<App client={client} />);
