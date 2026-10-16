@@ -268,6 +268,8 @@ export function createMockClient(): Client {
     [300, { type: "tool_call", id: "s3", name: "Read", input: { file_path: "src/server.ts" }, parent: "ag1" }],
     [300, { type: "tool_result", id: "s3", output: "export function serve() {}", isError: false, parent: "ag1" }],
     [500, { type: "tool_result", id: "ag1", output: "[Subagent hand-back] The text below is the final report of a subagent. The report follows:\n  ## Handlers\n  \n  Only **src/server.ts** has a `fetch` handler; it now logs.", isError: false }],
+    [300, { type: "tool_call", id: "ag2", name: "Agent", input: { description: "Run the slow suite", prompt: "Run the e2e tests", run_in_background: true } }],
+    [200, { type: "tool_result", id: "ag2", output: "Async agent launched successfully.", isError: false }],
     [1500, { type: "assistant_text", text: [
       "Logging is in place; one **pre-existing** test fails (*unrelated*). The logger lives in `src/log.ts`:",
       "", "```ts", "export const log = (msg: string) => console.log(`[${new Date().toISOString()}] ${msg}`);", "```",
@@ -277,6 +279,7 @@ export function createMockClient(): Client {
     ].join("\n") }],
     [300, { type: "turn_end", turn: 1, costUsd: 0.0412, diffstat: stat(PATCH_BRANCH) }],
     [0, { type: "status", status: "idle" }],
+    [2000, { type: "tool_result", id: "ag2", output: "e2e suite: 48 passed, 0 failed\nslowest: checkout.spec.ts (12s)", isError: false }], // its task_notification
   ]);
   turns.set("a3f9", 1);
   play("server-1", "7c21", [

@@ -149,3 +149,17 @@ test("subagent steps nest under their Agent call; an approval for one stays a to
   expect((ag!.sub![1] as Tool).result?.output).toBe("ok");
   expect([ask!.ask?.id, ask!.decision, ask!.call]).toEqual(["s1", "allow", undefined]);
 });
+
+test("a background agent's end, after its placeholder result, is an entry of its own, also turns later", () => {
+  const ts = groupTurns(evs(
+    { type: "turn_start", turn: 1 },
+    call("ag", "Agent"),
+    res("ag"), // the placeholder
+    { type: "turn_end", turn: 1 },
+    { type: "tool_result", id: "ag", output: "all green", isError: false },
+  ));
+  expect(ts.map((x) => kinds(collapse(x)))).toEqual([["tool"], ["done"]]);
+  expect((ts[0]!.items[0] as Tool).result?.output).toBe("ok");
+  const done = ts[1]!.items[0]!;
+  expect(done.k === "done" && [done.e.output, done.call.id]).toEqual(["all green", "ag"]);
+});

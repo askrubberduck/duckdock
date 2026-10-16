@@ -37,6 +37,7 @@ export const ru: Record<keyof typeof en, string> = {
   "ev.running": "выполняется",
   "ev.done": "готово",
   "ev.failed": "ошибка",
+  "ev.finished": "завершил работу",
   "ev.allowBtn": "Разрешить",
   "ev.denyBtn": "Запретить",
   "ev.alwaysBtn": "Всегда",

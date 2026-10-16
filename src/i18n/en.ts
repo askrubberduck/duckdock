@@ -37,6 +37,7 @@ export const en = {
   "ev.running": "running",
   "ev.done": "done",
   "ev.failed": "failed",
+  "ev.finished": "finished",
   "ev.allowBtn": "Allow",
   "ev.denyBtn": "Deny",
   "ev.alwaysBtn": "Always",

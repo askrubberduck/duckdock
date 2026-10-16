@@ -21,6 +21,7 @@ export type Item =
   | { k: "error"; seq: number; e: Ev<"error"> }
   | { k: "handoff"; seq: number; e: Ev<"handoff"> }
   | { k: "switch"; seq: number; e: Ev<"branch_switch"> | Ev<"moved"> }
+  | { k: "done"; seq: number; e: Ev<"tool_result">; call: Ev<"tool_call"> } // a background agent's end
   | Tool;
 export interface Group { k: "group"; seq: number; items: Item[]; tools: number; msgs: number; failed: number; names: string[] }
 export interface Turn { seq: number; n?: number; start: number; last: number; started: boolean; end?: Ev<"turn_end">; cut?: boolean; items: Item[] }
@@ -34,6 +35,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   const turns: Turn[] = [];
   const tools = new Map<string, Tool>();
   const inner = new Set<string>();
+  const agents = new Map<string, Ev<"tool_call">>(); // every turn's Agent calls: a background one ends later, maybe turns later
   let cur: Turn | undefined;
   const open = (e: SessionEvent) => {
     cur = { seq: e.seq, start: e.ts, last: e.ts, started: false, items: [] };
@@ -69,8 +71,14 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       else if (e.type === "error") c.items.push({ k: "error", seq: e.seq, e });
       else if (e.type === "handoff") c.items.push({ k: "handoff", seq: e.seq, e });
       else if (e.type === "branch_switch" || e.type === "moved") c.items.push({ k: "switch", seq: e.seq, e });
-      else if (e.type === "tool_call") tool(list, e.id, e.seq).call = e;
-      else if (e.type === "tool_result") tool(list, e.id, e.seq).result = e; // a background agent's end replaces its first
+      else if (e.type === "tool_call") {
+        tool(list, e.id, e.seq).call = e;
+        if (AGENT_RE.test(e.name)) agents.set(e.id, e);
+      } else if (e.type === "tool_result") {
+        const a = agents.get(e.id), x = tools.get(e.id);
+        if (a && (!x || x.result)) c.items.push({ k: "done", seq: e.seq, e, call: a }); // after its placeholder result
+        else tool(list, e.id, e.seq).result = e;
+      }
       else if (e.type === "approval_request") ask(e.id).ask = e;
       else if (e.type === "approval_resolved") ask(e.id).decision = e.decision;
     }
@@ -84,7 +92,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
 export function collapse(turn: Turn): (Item | Group)[] {
   const lastText = turn.items.findLast((i) => i.k === "text");
   const lastTool = turn.end ? undefined : turn.items.findLast((i) => i.k === "tool");
-  const keep = (i: Item) => i.k === "user" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i === lastText || i === lastTool || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
+  const keep = (i: Item) => i.k === "user" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i === lastText || i === lastTool || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
   const out: (Item | Group)[] = [];
   let run: Item[] = [];
   const flush = () => {
@@ -186,8 +194,9 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
 }
 
 // One line: [icon or state] Name summary … hint. Output of more than one line folds open below.
+const AGENT_RE = /^(agent|task)$/i;
 function ToolRow({ x, running }: { x: Tool; running: boolean }) {
-  if (x.sub || /^(agent|task)$/i.test(x.call?.name ?? "")) return <AgentRow x={x} running={running} />;
+  if (x.sub || AGENT_RE.test(x.call?.name ?? "")) return <AgentRow x={x} running={running} />;
   const bad = !!x.result?.isError || x.decision === "deny";
   const asking = !x.call && !!x.ask && !x.decision;
   const spin = !x.result && running && !asking;
@@ -237,6 +246,19 @@ function ItemView({ i, running, pending, keys, approve, link }: { i: Item; runni
     }
     case "switch":
       return <div className="handoff-row dim small"><Icon name="refresh" size={12} />{i.e.type === "moved" ? t("move.line", { host: i.e.fromHost }) : i.e.from ? t("pr.switchLine", { from: i.e.from, to: i.e.to }) : t("pr.switchLineDetached", { to: i.e.to })}</div>;
+    case "done": {
+      const out = report(i.e.output).trim();
+      return (
+        <details className={`tool done${i.e.isError ? " bad" : ""}`}>
+          <summary>
+            <span className={`dot ${i.e.isError ? "err" : "ok"}`} />
+            <b>{i.call.name}</b><span className="who-name">"{summary(i.call.input)}"</span>{t(i.e.isError ? "ev.failed" : "ev.finished")}
+            <span className="hint">{out.split("\n")[0]}</span>
+          </summary>
+          <div className="group-body">{i.e.isError ? <pre className="log">{out}</pre> : <Markdown text={out} />}</div>
+        </details>
+      );
+    }
     case "tool":
       return pending && i.ask && !i.decision ? <Approval x={i} keys={i === keys} approve={approve} /> : <ToolRow x={i} running={running} />;
   }

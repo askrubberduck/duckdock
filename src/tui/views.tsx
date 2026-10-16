@@ -131,22 +131,24 @@ export const chatNear = (near: string, id: string) => state.hosts.find((h) => h.
 
 // A transcript entry: an event, or a tool call with its result and (an Agent's) subagent steps. size counts the
 // events in it, so a memo'd entry redraws only when one joined it; the tree is rebuilt per events change.
-export interface Node { e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; kids: Node[]; size: number; up?: Node }
+const AGENT_TOOLS = ["Agent", "Task"];
+// of: on a background Agent's second result (its end, after the placeholder), the call; it is an entry of its own.
+export interface Node { e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; kids: Node[]; size: number; up?: Node; of?: Node }
 export function tree(es: SessionEvent[]): Node[] {
   const top: Node[] = [], calls = new Map<string, Node>();
   const bump = (n?: Node) => { for (; n; n = n.up) n.size++; };
   for (const e of es) {
     const c = e.type === "tool_result" ? calls.get(e.id) : undefined;
-    if (c) { c.res = e as Node["res"]; bump(c); continue; } // a later one (a background agent's end) replaces it
+    const end = c?.res && c.e.type === "tool_call" && AGENT_TOOLS.includes(c.e.name);
+    if (c && !end) { c.res = e as Node["res"]; bump(c); continue; }
     const up = "parent" in e && e.parent ? calls.get(e.parent) : undefined;
-    const n: Node = { e, kids: [], size: 1, up };
+    const n: Node = { e, kids: [], size: 1, up, ...(end && { of: c }) };
     if (e.type === "tool_call") calls.set(e.id, n);
     (up ? up.kids : top).push(n);
     bump(up);
   }
   return top;
 }
-const AGENT_TOOLS = ["Agent", "Task"];
 const TABLE = { widthMode: "content" } as const;
 const Gutter = ({ g, fg, top = 0, children }: { g: string; fg: string; top?: number; children: ReactNode }) => (
   <box flexDirection="row" flexShrink={0} marginTop={top}><text fg={fg} width={g.length} flexShrink={0}>{g}</text><box flexGrow={1} flexShrink={1}>{children}</box></box>
@@ -179,8 +181,20 @@ export const Entry = memo(function Entry({ n, pending, open, syntax }: { n: Node
         </box>
       );
     }
-    case "tool_result": // its call is not in the log
-      return <text fg={e.isError ? C.err : C.dim}>  ⎿  {report(e.output).split("\n")[0] || t("ev.noOutput")}</text>;
+    case "tool_result": { // a background agent's end, else one whose call is not in the log
+      const call = n.of?.e;
+      if (call?.type !== "tool_call") return <text fg={e.isError ? C.err : C.dim}>  ⎿  {report(e.output).split("\n")[0] || t("ev.noOutput")}</text>;
+      const out = report(e.output).trim(), lines = out.split("\n");
+      return (
+        <box flexDirection="column" marginTop={1} flexShrink={0}>
+          <text fg={C.text}><span fg={e.isError ? C.err : C.ok}>●</span> {call.name} <b fg={C.accent}>"{summary(call.input)}"</b> {t(e.isError ? "ev.failed" : "ev.finished")}</text>
+          <Gutter g="  ⎿  " fg={C.dim}>
+            {open ? <markdown content={out} syntaxStyle={syntax} fg={C.text} tableOptions={TABLE} />
+              : <text fg={C.dim} wrapMode="none">{lines[0] || t("ev.noOutput")}{lines.length > 1 ? ` (${tn("count.lines", lines.length - 1)})` : ""}</text>}
+          </Gutter>
+        </box>
+      );
+    }
     case "approval_request":
       return pending
         ? <text fg={C.warn} bg={C.selBg} marginTop={1}>◐ {t("ev.allow")} {e.tool} {summary(e.input)} ?  {t("tui.approvalKeys")}</text>
