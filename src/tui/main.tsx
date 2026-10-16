@@ -514,6 +514,13 @@ function App({ client }: { client: Client }) {
     setPop({ k: "confirm", at: Date.now(), text: t("tui.restoreWs", { name: ws.name, branch: ws.branch ?? "?" }),
       act: () => call(host, "workspace.restore", { id: ws.id }).then(() => notify(t("toast.restored", { name: ws.name }))) });
   }
+  // R: restart the selected row's host when its hostd is outdated, as the app's restart link.
+  function restartHostd() {
+    const h = at?.h;
+    if (!h?.outdated || !h.connected) return false;
+    setPop({ k: "confirm", at: Date.now(), text: t(h.outdated === "hostd" ? "confirm.restartHostd" : "confirm.restartNewerHostd", { name: h.name }) + (h.outdated === "hostd" ? t("tui.restartHostdApp") : ""),
+      act: () => call(h.name, "host.shutdown", { force: true }) });
+  }
   // m: the worktree to another connected host (move.ts in this process), picked by number. Only into the one project
   // there with the same origin; diverged branches and the rest are the app's.
   function moveWs() {
@@ -622,6 +629,7 @@ function App({ client }: { client: Client }) {
     },
     removeWs,
     restoreWs,
+    restartHostd,
     moveWs,
     stackDown: () => stackStep(-1),
     stackUp: () => stackStep(1),
@@ -1022,7 +1030,7 @@ function App({ client }: { client: Client }) {
   const waiting = rows().filter((x) => x.session.status === "needs-approval").length;
   const left = state.notice || (focus === "composer" && asking ? t("tui.approvalTitle") : waiting ? `◐ ${tn("tui.waiting", waiting)} !` : "");
   const shown = (b: Binding) =>
-    b.footer && (["allow", "deny", "always"].includes(b.id) ? asking : b.id === "restoreWs" ? !!w?.archivedAt : true);
+    b.footer && (["allow", "deny", "always"].includes(b.id) ? asking : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : true);
   const keys = keysHint ?? (filter?.typing ? t("tui.filterKeys") : focus === "composer" ? t(slashList.length ? "tui.slashKeys" : "tui.composerKeys")
     : fit(KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)).map((b) => `${showKey(b.keys[0]!)} ${t(b.label)}`), cols - left.length - 3, `? ${t("tui.k.help")}`));
   const status = cut(left ? `${left} │ ${keys}` : keys, cols);

@@ -43,7 +43,7 @@ export function wsRows(q: string): Row[] {
     if (q && !projects.length) return [];
     const host: Row = {
       node: () => (
-        <text key={h.name} fg={on ? C.accent : C.dim} wrapMode="none" flexShrink={0}>{h.name}{on ? "" : ` (${t("common.disconnected")})`}{h.outdated === "hostd" && <span fg={C.warn}> · {t("side.outdated")}</span>}{h.outdated === "client" && <span fg={C.dim}> · {t("side.clientOlder")}</span>}</text>
+        <text key={h.name} fg={on ? C.accent : C.dim} wrapMode="none" flexShrink={0}>{h.name}{on ? "" : ` (${t("common.disconnected")})`}{h.outdated === "hostd" && <span fg={C.warn}> · {t("side.outdated")}{on && " (R)"}</span>}{h.outdated === "client" && <span fg={C.dim}> · {t("side.clientOlder")}{on && " (R)"}</span>}</text>
       ),
     };
     return [host, ...projects.flatMap(({ p, wss }): Row[] => [

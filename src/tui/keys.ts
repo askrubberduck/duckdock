@@ -19,6 +19,7 @@ export const KEYS: Binding[] = [
   { id: "deny", ctx: ["chats", "main"], keys: ["x"], label: "tui.k.deny", footer: true },
   // First in its group: on an archived row it is the one footer key that matters.
   { id: "restoreWs", ctx: ["ws"], keys: ["r"], label: "tui.k.restoreWs", footer: true },
+  { id: "restartHostd", ctx: ["ws"], keys: ["R"], label: "tui.k.restartHostd", footer: true },
   { id: "open", ctx: ["ws"], keys: ["return"], label: "tui.k.open", footer: true },
   { id: "newWs", ctx: ["ws"], keys: ["n"], label: "tui.k.newWs", footer: true },
   { id: "addProject", ctx: ["ws"], keys: ["a"], label: "tui.k.addProject", footer: true },
