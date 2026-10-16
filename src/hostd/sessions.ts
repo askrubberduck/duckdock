@@ -85,6 +85,8 @@ interface Live {
   approvals: Set<string>; // pending approval_request ids of the current adapter
   ending?: Promise<void>;
   secrets?: Record<string, string>; // resolved secret values the adapter was started with, by name
+  ctxSince?: number; // context held back from an opencode command turn: the turn_start seq the next send checks from
+  quietFailed?: boolean; // a quiet start failed: the command list does not retry until a send starts the agent
 }
 
 // usage: a running agent's rate-limit update; not logged, the server merges it into agent.usage.
@@ -852,11 +854,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const s = liveSession(p.session);
       liveWs(s.workspace.id);
       if (s.status === "released") throw new Error(`session ${s.id} is released; reclaim it first`);
-      // A slash command must lead its text, so any context below goes after it.
+      // A slash command is sent alone: context in its text would become its arguments (a template may run them).
       const cmd = p.text.startsWith("/");
+      const l = live(s.id);
       // The first send after a workspace.switch tells the agent its files changed under it.
       const sw = db.lastEvent(s.id, "branch_switch");
-      const lastTurn = db.lastEvent(s.id, "turn_start")?.seq ?? 0;
+      const lastTurn = l.ctxSince ?? db.lastEvent(s.id, "turn_start")?.seq ?? 0;
       const note = sw && sw.seq > lastTurn ? `[duckdock: the workspace was switched from branch ${sw.from ?? "(detached HEAD)"} to ${sw.to}; files changed]` : "";
       // The first send after a move: the agent starts without the chat's context, so it gets the transcript.
       const mv = db.lastEvent(s.id, "moved");
@@ -864,10 +867,16 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const ctx = moved
         ? handoffText({ agent: s.agent, model: s.model, events: db.events(s.id, 0), status: await git(dirOf(s.workspace), ["status", "--short"]).catch(() => null), diff: null, prompt: cmd ? "(context for the command above)" : p.text })
         : note;
-      const text = !ctx ? p.text : cmd ? `${p.text}\n\n${ctx}` : moved ? ctx : `${ctx}\n\n${p.text}`;
       append(s.id, { type: "user", text: p.text });
       if (s.status !== "working" && s.status !== "needs-approval") startTurn(s.id);
-      (await adapterFor(s)).send(text);
+      const a = await adapterFor(s);
+      l.ctxSince = undefined;
+      if (!cmd || !ctx) a.send(!ctx ? p.text : moved ? ctx : `${ctx}\n\n${p.text}`);
+      // opencode runs a command fire-and-forget, so a steer could overtake it and open the turn itself: the
+      // context waits for the next plain send. ponytail: held in memory; a hostd restart drops it.
+      else if (s.agent === "opencode") (l.ctxSince = lastTurn), a.send(p.text);
+      // Elsewhere it follows as a steer of the command's turn (claude queues it, codex steers).
+      else a.send(p.text), a.send(ctx);
       return {};
     },
 
@@ -890,8 +899,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     async commands(p: Params<"session.commands">) {
       const s = liveSession(p.session);
       const running = lives.get(s.id)?.adapter;
-      if (s.agent === "codex" || (!running && s.status !== "idle")) return { commands: [] };
-      const a = await (running ?? adapterFor(s, true)).catch(() => null);
+      if (s.agent === "codex" || (!running && (s.status !== "idle" || lives.get(s.id)?.quietFailed))) return { commands: [] };
+      const a = await (running ?? adapterFor(s, true)).catch(() => ((live(s.id).quietFailed = true), null));
       return { commands: (await a?.commands?.()) ?? [] };
     },
 

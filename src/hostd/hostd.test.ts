@@ -894,6 +894,24 @@ test("session.commands: a failed quiet start records nothing; codex spawns nothi
   c.close();
 });
 
+test("opencode: context is held back from a command turn for the next plain send", async () => {
+  const src = await repo();
+  await git(src, ["branch", "other"]);
+  const server = (await startServer(await temp(), () => fake))!;
+  servers.push(server);
+  const c = await client(server.path);
+  const s = await chat(c, src, "worktree", { agent: "opencode", prompt: "one" });
+  await waitStatus(c, s.id, "idle");
+  await c.call("workspace.switch", { id: s.workspace.id, branch: "other", force: true });
+  const echoes = async () => (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).flatMap((e) => (e.type === "assistant_text" ? [e.text] : []));
+  for (const text of ["/review x", "two"]) {
+    await c.call("session.send", { session: s.id, text });
+    await waitStatus(c, s.id, "idle");
+  }
+  expect((await echoes()).slice(1)).toEqual(["echo: /review x", expect.stringMatching(/^echo: \[duckdock: the workspace was switched from branch \S+ to other; files changed\]\n\ntwo$/)]);
+  c.close();
+});
+
 test("session.handoff to an agent that fails to start returns the new chat with the error; the link stays", async () => {
   const src = await repo();
   const server = (await startServer(await temp(), (a) => (a === "codex" ? async () => { throw new Error("codex missing"); } : fake)))!;
