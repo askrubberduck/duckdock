@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { SyntaxStyle, type TextChunk } from "@opentui/core";
 import { useRenderer } from "@opentui/react";
 import { testRender } from "@opentui/react/test-utils";
-import { act, useMemo } from "react";
-import { diffText, mdNode, tableText } from "./md.ts";
+import { act, useMemo, useState } from "react";
+import { diffText, endsCustom, mdNode, tableText } from "./md.ts";
 import { C } from "./views.tsx";
 
 const cell = (text: string) => [{ __isChunk: true, text } as TextChunk];
@@ -27,19 +27,44 @@ test("a diff fence colours + and - lines but not the file headers", () => {
   expect(plain(cs)).toBe("--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new\n same");
 });
 
-// Through MarkdownRenderable itself: a routing change in OpenTUI (codeBlockOnly, which tokens reach renderNode,
-// block spacing) shows here.
-test("MarkdownRenderable routes tables and diff fences to the node, one blank row between blocks", async () => {
-  const md = "## Head\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```diff\n+x\n-y\n```\n\nafter";
-  const node = mdNode(C, () => md);
+// Through MarkdownRenderable itself, as views.tsx's Md uses it: a routing change in OpenTUI (codeBlockOnly, which
+// tokens reach renderNode, block reuse, spacing) shows here.
+async function frame(steps: string[], h = 18) {
+  const node = mdNode(C);
+  let set: (s: string) => void = () => {};
   const M = () => {
     const r = useRenderer();
     const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r]);
-    return <markdown content={md} syntaxStyle={st} renderNode={node} />;
+    const [md, setMd] = useState(steps[0]!);
+    set = setMd;
+    return (
+      <box flexDirection="column">
+        <markdown content={md} syntaxStyle={st} renderNode={node} marginBottom={endsCustom(md) ? -1 : 0} />
+        <text>NEXT</text>
+      </box>
+    );
   };
-  const s = await testRender(<M />, { width: 30, height: 16 });
-  await act(async () => { await s.renderOnce(); await Bun.sleep(1500); await s.renderOnce(); });
-  const frame = s.captureCharFrame().split("\n").map((l) => l.trimEnd());
+  const s = await testRender(<M />, { width: 30, height: h });
+  for (const step of steps) await act(async () => { set(step); await s.renderOnce(); await Bun.sleep(300); await s.renderOnce(); });
+  await act(async () => { await Bun.sleep(1200); await s.renderOnce(); });
+  const f = s.captureCharFrame().split("\n").map((l) => l.trimEnd());
   s.renderer.destroy();
-  expect(frame.slice(0, 13)).toEqual(["Head", "", "┌───┬───┐", "│ a │ b │", "├───┼───┤", "│ 1 │ 2 │", "└───┴───┘", "", "+x", "-y", "", "after", ""]);
+  return f;
+}
+
+const FULL = "## Head\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```diff\n+x\n-y\n```\n\nafter";
+const WANT = ["Head", "", "┌───┬───┐", "│ a │ b │", "├───┼───┤", "│ 1 │ 2 │", "└───┴───┘", "", "+x", "-y", "", "after", "NEXT"];
+
+test("MarkdownRenderable routes tables and diff fences to the node, one blank row between blocks", async () => {
+  expect((await frame([FULL])).slice(0, 13)).toEqual(WANT);
+});
+
+test("content arriving in steps keeps the blank row after a block that was last", async () => {
+  const cut = (s: string) => FULL.slice(0, FULL.indexOf(s) + s.length);
+  expect((await frame([cut("| 1 | 2 |"), cut("-y\n```"), FULL])).slice(0, 13)).toEqual(WANT);
+});
+
+test("a text ending in a table leaves no extra blank row", async () => {
+  expect((await frame(["x\n\n| a |\n|---|\n| 1 |"])).slice(0, 8)).toEqual(["x", "", "┌───┐", "│ a │", "├───┤", "│ 1 │", "└───┘", "NEXT"]);
+  expect([endsCustom("```diff\n+a\n```"), endsCustom("```ts\na\n```"), endsCustom("```diff\n+a\n```\n\n```ts\nb\n```"), endsCustom("text")]).toEqual([true, false, false, false]);
 });

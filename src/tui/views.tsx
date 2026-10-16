@@ -1,5 +1,5 @@
 import type { SyntaxStyle } from "@opentui/core";
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useState, type ReactNode } from "react";
 import type { Project, PullRequest, ScriptState, SessionEvent, SessionStatus, SettingsView, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { fmtDuration, fuzzy, isAgentTool, key, report, setupText, state, summary, type Key } from "../client/store.ts";
@@ -7,7 +7,7 @@ import { changeOf, readLines, toolArg, toolLabel, type Change } from "../client/
 import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { cut, windowStart } from "./keys.ts";
-import { mdNode } from "./md.ts";
+import { endsCustom, mdNode } from "./md.ts";
 
 export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", merged: "#cba6f7", selBg: "#313244", userBg: "#3e3e3e", bright: "#ffffff", bg: "#1e1e2e", diffAdd: "#2a3a2f", diffDel: "#3f2a33", synKeyword: "#cba6f7", synNumber: "#fab387", synOperator: "#89dceb" };
 
@@ -150,12 +150,10 @@ export function tree(es: SessionEvent[]): Node[] {
   }
   return top;
 }
-function Md({ text, syntax }: { text: string; syntax: SyntaxStyle }) {
-  const cur = useRef(text);
-  cur.current = text;
-  const node = useMemo(() => mdNode(C, () => cur.current), []); // one per mount: see mdNode
-  return <markdown content={text} syntaxStyle={syntax} fg={C.text} renderNode={node} />;
-}
+const MD = mdNode(C);
+// A last block of mdNode's leaves a blank row below; the negative margin takes it back.
+const Md = ({ text, syntax }: { text: string; syntax: SyntaxStyle }) =>
+  <markdown content={text} syntaxStyle={syntax} fg={C.text} renderNode={MD} marginBottom={endsCustom(text) ? -1 : 0} />;
 const Gutter = ({ g, fg, top = 0, children }: { g: string; fg: string; top?: number; children: ReactNode }) => (
   <box flexDirection="row" flexShrink={0} marginTop={top}><text fg={fg} width={g.length} flexShrink={0}>{g}</text><box flexGrow={1} flexShrink={1}>{children}</box></box>
 );

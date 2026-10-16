@@ -29,24 +29,34 @@ export function diffText(code: string, c: MdColors): TextChunk[] {
   ]), c);
 }
 
-// The markdown renderNode: tables and diff/patch fences drawn here, the rest left to MarkdownRenderable. Keep
-// it stable (setting a new renderNode makes MarkdownRenderable re-parse everything); text() reads the current
-// content. A custom block gets no inter-block margin from MarkdownRenderable (0.6.3, coalesced mode), so it
-// keeps a blank row after itself unless it ends the text.
-export function mdNode(c: MdColors, text: () => string): MarkdownOptions["renderNode"] {
+// The markdown renderNode: tables and diff/patch fences drawn here, the rest left to MarkdownRenderable. One
+// stable function: setting a new renderNode makes MarkdownRenderable re-parse everything. In 0.6.3's coalesced
+// mode a custom block gets no inter-block margin, and an unchanged block is reused without asking again, so each
+// keeps a blank row after itself; endsCustom lets the caller take back the one after the last block.
+export function mdNode(c: MdColors): MarkdownOptions["renderNode"] {
   const node: NonNullable<MarkdownOptions["renderNode"]> & { codeBlockOnly?: boolean } = (token, ctx) => {
-    if (token.type !== "table" && !(token.type === "code" && /^(diff|patch)\b/.test((token as Tokens.Code).lang ?? ""))) return undefined;
+    if (token.type !== "table" && !(token.type === "code" && DIFF_LANG.test((token as Tokens.Code).lang ?? ""))) return undefined;
     const def = ctx.defaultRender();
     if (!def) return undefined;
     const content = token.type === "code" ? diffText((token as Tokens.Code).text, c)
       : def instanceof TextTableRenderable ? tableText(def.content.map((r) => r.map((cs) => cs ?? [])), (token as Tokens.Table).align, c) : null;
     if (!content) return def;
-    const last = text().trimEnd().endsWith(token.raw.trimEnd());
     // ponytail: a table wider than the pane is clipped (wrapMode none), not refitted like TextTable does.
-    return new TextRenderable(def.ctx, { content: new StyledText(content), wrapMode: token.type === "table" ? "none" : "char", fg: c.text, flexShrink: 0, marginBottom: last ? 0 : 1 });
+    return new TextRenderable(def.ctx, { content: new StyledText(content), wrapMode: token.type === "table" ? "none" : "char", fg: c.text, flexShrink: 0, marginBottom: 1 });
   };
   // @opentui/core 0.6.3: a codeBlockOnly renderNode keeps ordinary blocks coalesced yet still gets tables and code
   // (any other renderNode renders each token alone with its trailing blank lines). md.test.tsx renders through it.
   node.codeBlockOnly = true;
   return node;
+}
+
+const DIFF_LANG = /^(diff|patch)\b/;
+// Whether the text's last block is one mdNode draws: its last line a table row, or the close of a diff fence.
+// ponytail: by the last lines, not a parse; a pipe-less GFM table at the end keeps its extra blank row.
+export function endsCustom(text: string) {
+  const ls = text.trimEnd().split("\n");
+  if (/^\s*\|/.test(ls.at(-1)!)) return true;
+  if (!/^\s*```\s*$/.test(ls.at(-1)!)) return false;
+  const open = ls.findLastIndex((l, i) => i < ls.length - 1 && /^\s*```/.test(l));
+  return open >= 0 && DIFF_LANG.test(ls[open]!.trim().slice(3));
 }
