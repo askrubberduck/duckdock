@@ -1,0 +1,148 @@
+#!/bin/sh
+# Publish a duckdock release to the public tap: brew-release.sh [--dry-run] <tag>.
+# duckdock is private and Homebrew can't fetch private assets, so the binaries are re-hosted on a
+# duckdock-<tag> release of askrubberduck/homebrew-tap, then Formula/duckdock.rb and
+# Casks/duckdock-app.rb are rendered against it and pushed. --dry-run downloads and prints only.
+set -eu
+dry=
+[ "${1:-}" = --dry-run ] && { dry=1; shift; }
+tag=${1:?usage: brew-release.sh [--dry-run] <tag>}
+case $tag in v[0-9]*) ;; *) echo "tag must look like vX.Y.Z" >&2; exit 2 ;; esac
+ver=${tag#v}
+src=askrubberduck/duckdock
+tap=askrubberduck/homebrew-tap
+rel=duckdock-$tag
+base=https://github.com/$tap/releases/download/$rel
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+mkdir "$tmp/dl"
+gh release download "$tag" -R "$src" -D "$tmp/dl"
+(cd "$tmp/dl" && shasum -a 256 -c SHA256SUMS)
+sum() { awk -v f="$1" '$2 == f { print $1 }' "$tmp/dl/SHA256SUMS"; }
+# An empty sum would render sha256 "" (set -e doesn't reach $(...) in a heredoc).
+for f in duckdock-darwin-arm64 duckdock-linux-x64.gz duckdock-linux-arm64.gz duckdock-macos-arm64.app.zip; do
+  [ -n "$(sum "$f")" ] || { echo "SHA256SUMS lacks $f" >&2; exit 1; }
+done
+
+if [ -z "$dry" ]; then
+  gh release view "$rel" -R "$tap" >/dev/null 2>&1 ||
+    gh release create "$rel" -R "$tap" --target main --title "duckdock $ver" \
+      --notes "Binaries for the duckdock formula and duckdock-app cask ($tag)."
+  gh release upload "$rel" -R "$tap" --clobber "$tmp"/dl/*
+fi
+
+gh repo clone "$tap" "$tmp/tap" -- --depth 1 -q
+cd "$tmp/tap"
+mkdir -p Formula Casks
+desc="Run Claude Code, Codex and opencode sessions on your SSH hosts from one TUI"
+home=https://github.com/$tap
+
+cat >Formula/duckdock.rb <<EOF
+class Duckdock < Formula
+  desc "$desc"
+  homepage "$home"
+  version "$ver"
+
+  on_macos do
+    depends_on arch: :arm64
+
+    on_arm do
+      url "$base/duckdock-darwin-arm64"
+      sha256 "$(sum duckdock-darwin-arm64)"
+    end
+    # The arm64 url on Intel too: with none, brew fails with "requires at least a URL", not the
+    # arch requirement.
+    on_intel do
+      url "$base/duckdock-darwin-arm64"
+      sha256 "$(sum duckdock-darwin-arm64)"
+    end
+  end
+
+  on_linux do
+    on_intel do
+      url "$base/duckdock-linux-x64.gz"
+      sha256 "$(sum duckdock-linux-x64.gz)"
+    end
+    on_arm do
+      url "$base/duckdock-linux-arm64.gz"
+      sha256 "$(sum duckdock-linux-arm64.gz)"
+    end
+  end
+
+  # Linux builds \`duckdock host add\` copies to remote hosts; it looks in ../lib/duckdock.
+  resource "linux-x64" do
+    url "$base/duckdock-linux-x64.gz"
+    sha256 "$(sum duckdock-linux-x64.gz)"
+  end
+
+  resource "linux-arm64" do
+    url "$base/duckdock-linux-arm64.gz"
+    sha256 "$(sum duckdock-linux-arm64.gz)"
+  end
+
+  def install
+    # Raw download keeps its name; Homebrew gunzips the .gz ones to duckdock-linux-<arch>.
+    bin.install Dir["duckdock-*"].first => "duckdock"
+    chmod 0755, bin/"duckdock" # downloads and gunzip carry no exec bit
+    %w[linux-x64 linux-arm64].each do |t|
+      resource(t).stage { (lib/"duckdock").install Dir["duckdock-*"].first => "duckdock-#{t}" }
+    end
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/duckdock --version")
+  end
+end
+EOF
+
+# Identifier from desktop/src-tauri/tauri.conf.json. ~/.duckdock is host data and is kept.
+cat >Casks/duckdock-app.rb <<EOF
+cask "duckdock-app" do
+  version "$ver"
+  sha256 "$(sum duckdock-macos-arm64.app.zip)"
+
+  url "$base/duckdock-macos-arm64.app.zip"
+  name "duckdock"
+  desc "$desc"
+  homepage "$home"
+
+  depends_on arch: :arm64
+  depends_on :macos
+
+  app "duckdock.app"
+
+  postflight_steps do
+    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/duckdock.app"]
+  end
+
+  zap trash: [
+    "~/Library/Application Support/dev.askrubberduck.duckdock",
+    "~/Library/Caches/dev.askrubberduck.duckdock",
+    "~/Library/HTTPStorages/dev.askrubberduck.duckdock",
+    "~/Library/Preferences/dev.askrubberduck.duckdock.plist",
+    "~/Library/Saved Application State/dev.askrubberduck.duckdock.savedState",
+    "~/Library/WebKit/dev.askrubberduck.duckdock",
+  ]
+
+  caveats "duckdock.app is unsigned; its quarantine flag is removed on install."
+end
+EOF
+
+grep -q '^## duckdock' README.md || cat >>README.md <<'EOF'
+
+## duckdock
+
+```sh
+brew install askrubberduck/tap/duckdock              # CLI
+brew install --cask askrubberduck/tap/duckdock-app   # macOS app (Apple silicon)
+```
+EOF
+
+git add -A
+if [ -n "$dry" ]; then
+  cat Formula/duckdock.rb Casks/duckdock-app.rb
+  git diff --cached -- README.md
+  exit 0
+fi
+git diff --cached --quiet || { git commit -qm "duckdock $ver" ${QUACKED_AT:+-m "Quacked-At: $QUACKED_AT"} && git push -q; }
