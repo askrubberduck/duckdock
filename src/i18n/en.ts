@@ -333,7 +333,7 @@ export const en = {
   "tui.k.always": "always allow",
   "tui.k.open": "open",
   "tui.k.trust": "trust",
-  "tui.k.removeWs": "remove workspace",
+  "tui.k.removeWs": "remove",
   "tui.k.compose": "type",
   "tui.k.newChat": "new chat",
   "tui.k.removeChat": "remove chat",

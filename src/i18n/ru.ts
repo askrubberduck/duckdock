@@ -333,7 +333,7 @@ export const ru: Record<keyof typeof en, string> = {
   "tui.k.always": "разрешать всегда",
   "tui.k.open": "открыть",
   "tui.k.trust": "доверие",
-  "tui.k.removeWs": "удалить воркспейс",
+  "tui.k.removeWs": "удалить",
   "tui.k.compose": "писать",
   "tui.k.newChat": "новый чат",
   "tui.k.removeChat": "удалить чат",

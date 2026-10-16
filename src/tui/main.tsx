@@ -496,7 +496,12 @@ function App({ client }: { client: Client }) {
   const onWs = () => focusRef.current === "ws" || (focusRef.current === "main" && view === "ws");
   // A worktree asks archive (a) or remove (r) first; remove then wants its y.
   function removeWs() {
-    if (!at || !w || !onWs()) return false;
+    if (!at || !onWs()) return false;
+    if (!w) {
+      const p = at.p, host = at.h.name, n = at.h.workspaces.filter((x) => x.projectId === p.id).length;
+      const text = n ? tn("confirm.removeProjectWs", n, { name: p.name }) : t("confirm.removeProject", { name: p.name });
+      return setPop({ k: "confirm", text, act: () => call(host, "project.remove", { id: p.id, force: true }).then(() => setWsPick(null)), at: Date.now() });
+    }
     const n = at.h.sessions.filter((s) => s.workspace.id === w.id).length;
     const text = (n ? tn("tui.removeWsChats", n, { name: w.name }) : t("tui.removeWs", { name: w.name })) + (w.mode === "worktree" ? t("tui.removeWsTree", { dir: w.dir }) : "");
     const host = at.h.name;
