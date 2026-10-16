@@ -1,8 +1,8 @@
 import type { SyntaxStyle } from "@opentui/core";
-import { memo, type ReactNode } from "react";
+import { memo, useEffect, useState, type ReactNode } from "react";
 import type { Project, PullRequest, ScriptState, SessionEvent, SessionStatus, SettingsView, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
-import { fuzzy, key, setupText, state, summary, type Key } from "../client/store.ts";
+import { fmtDuration, fuzzy, key, report, setupText, state, summary, type Key } from "../client/store.ts";
 import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { cut, windowStart } from "./keys.ts";
@@ -146,12 +146,6 @@ export function tree(es: SessionEvent[]): Node[] {
   }
   return top;
 }
-// claude frames an Agent result as "[Subagent hand-back] …The report follows:" and the report indented two spaces.
-const FOLLOWS = "The report follows:";
-export function report(s: string) {
-  const i = s.indexOf("[Subagent hand-back]"), j = s.indexOf(FOLLOWS, i);
-  return i < 0 || j < 0 ? s : s.slice(j + FOLLOWS.length).replace(/^\n/, "").replace(/^  /gm, "");
-}
 const AGENT_TOOLS = ["Agent", "Task"];
 const TABLE = { widthMode: "content" } as const;
 const Gutter = ({ g, fg, top = 0, children }: { g: string; fg: string; top?: number; children: ReactNode }) => (
@@ -216,6 +210,24 @@ export const Entry = memo(function Entry({ n, pending, open, syntax }: { n: Node
       return <text fg={C.dim} marginTop={1} wrapMode="none">⇄ {t("move.line", { host: e.fromHost })}</text>;
   }
 }, (a, b) => a.n.e === b.n.e && a.n.size === b.n.size && a.pending === b.pending && a.open === b.open && a.syntax === b.syntax);
+
+// Under a running turn: a rippling glyph, the turn's verb and age, and a tip; mounted only while it runs, so the
+// 150 ms timer stops with it. No token count: the events carry none mid-turn.
+const RIPPLE = ["·", "∘", "○", "◯", "○", "∘"];
+export function Working({ from, turn }: { from: number; turn: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const i = setInterval(() => setNow(Date.now()), 150);
+    return () => clearInterval(i);
+  }, []);
+  const verbs = t("work.verbs").split("\n"), tips = t("work.tipsTui").split("\n");
+  return (
+    <box flexDirection="column" marginTop={1} flexShrink={0}>
+      <text fg={C.warn}>{RIPPLE[Math.floor(now / 150) % RIPPLE.length]} {verbs[turn % verbs.length]}… <span fg={C.dim}>({fmtDuration(now - from)})</span></text>
+      <text fg={C.dim}>  ⎿  {t("work.tip")}: {tips[turn % tips.length]}</text>
+    </box>
+  );
+}
 
 // The workspace's PR (by its live branch) and the open stack around it, bottom to top; [ and ] step through it.
 export function wsStack(h: HostState, w: Workspace, st: WorkspaceStatus | null) {

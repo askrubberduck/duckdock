@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { en } from "../i18n/en.ts";
 import { ru } from "../i18n/ru.ts";
 import { usd } from "../i18n/index.ts";
-import { answer, burst, parentDir, pathParts, recall, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, KEYS, layout, matches, SEP, shownKeys, SIDES, statusSegs, windowStart, type Ctx } from "./keys.ts";
+import { recall } from "../client/store.ts";
+import { answer, burst, parentDir, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, KEYS, layout, matches, SEP, shownKeys, SIDES, statusSegs, windowStart, type Ctx } from "./keys.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });

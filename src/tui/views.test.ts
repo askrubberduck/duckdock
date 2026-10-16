@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { AgentEvent, SessionEvent } from "../protocol.ts";
-import { report, tree } from "./views.tsx";
+import { report } from "../client/store.ts";
+import { tree } from "./views.tsx";
 
 test("transcript tree: results under their own call, subagent steps under their Agent call", () => {
   const es = ([

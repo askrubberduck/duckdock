@@ -2,7 +2,7 @@
 // The chat feed: events grouped into turns (user bubble, one agent head, tool rows, footer), runs of
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { received, summary, type Key } from "../client/store.ts";
+import { fmtDuration, received, summary, type Key } from "../client/store.ts";
 import { locale, t, tn, usd } from "../i18n/index.ts";
 import type { AgentKind, ApprovalDecision, SessionEvent, SessionStatus } from "../protocol.ts";
 import { copy, Markdown } from "./markdown.tsx";
@@ -111,12 +111,6 @@ export function fmtTime(ts: number, now = Date.now()) {
 }
 const fullTime = (ts: number) => fmt({ dateStyle: "full", timeStyle: "medium" }, ts);
 
-export function fmtDuration(ms: number) {
-  const s = Math.max(0, Math.round(ms / 1000));
-  if (s < 60) return t("dur.s", { s });
-  if (s < 3600) return t("dur.ms", { m: Math.floor(s / 60), s: s % 60 });
-  return t("dur.hm", { h: Math.floor(s / 3600), m: String(Math.floor(s / 60) % 60).padStart(2, "0") });
-}
 // 0:07, 12:03, 1:02:03
 export function clock(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));

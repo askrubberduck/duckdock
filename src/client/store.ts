@@ -69,6 +69,26 @@ export function span(ms: number) {
   return m < 60 ? t("dur.m", { n: m }) : m < 1440 ? u("dur.h", h) + u("dur.m", m % 60) : u("dur.d", Math.floor(h / 24)) + u("dur.h", h % 24);
 }
 
+export function fmtDuration(ms: number) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return t("dur.s", { s });
+  if (s < 3600) return t("dur.ms", { m: Math.floor(s / 60), s: s % 60 });
+  return t("dur.hm", { h: Math.floor(s / 3600), m: String(Math.floor(s / 60) % 60).padStart(2, "0") });
+}
+// claude frames an Agent result as "[Subagent hand-back] …The report follows:" and the report indented two spaces.
+const FOLLOWS = "The report follows:";
+export function report(s: string) {
+  const i = s.indexOf("[Subagent hand-back]"), j = s.indexOf(FOLLOWS, i);
+  return i < 0 || j < 0 ? s : s.slice(j + FOLLOWS.length).replace(/^\n/, "").replace(/^  /gm, "");
+}
+// Composer history: ↑ on the first line, ↓ on the last, step through the chat's sent messages (index 0 the newest;
+// -1 the draft). null: the key stays the textarea's (a line to move to, or nothing further back or forward).
+export function recall(n: number, i: number, up: boolean, row: number, rows: number): number | null {
+  if (up ? row > 0 : row < rows - 1) return null;
+  const j = Math.max(-1, Math.min(n - 1, i + (up ? 1 : -1)));
+  return j === i ? null : j;
+}
+
 export function notify(msg: string) {
   state.notice = msg;
   changed();

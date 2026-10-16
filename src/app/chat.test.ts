@@ -1,7 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import { setLang } from "../i18n/index.ts";
 import type { AgentEvent, SessionEvent } from "../protocol.ts";
-import { clock, collapse, duration, fmtDuration, fmtTime, groupTurns } from "./chat.tsx";
+import { fmtDuration } from "../client/store.ts";
+import { clock, collapse, duration, fmtTime, groupTurns } from "./chat.tsx";
 
 afterEach(() => setLang("en"));
 

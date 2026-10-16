@@ -246,6 +246,7 @@ export function createMockClient(): Client {
   ]);
   play("local", "a3f9", [
     [0, { type: "user", text: "add request logging to the server" }],
+    [0, { type: "status", status: "working" }],
     [0, { type: "turn_start", turn: 1 }],
     [300, { type: "assistant_text", text: "I'll add a small logger and call it from the fetch handler." }],
     [1500, { type: "tool_call", id: "t1", name: "Write", input: { file_path: "src/log.ts", content: "..." } }],
