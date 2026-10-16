@@ -123,6 +123,7 @@ export const ru: Record<keyof typeof en, string> = {
   "chat.running": "выполняется",
   "chat.turnTip": "ход {n} · {start} → {end}",
   "chat.interrupted": "прервано",
+  "chat.slashCompact": "Пересказать разговор, чтобы освободить контекст",
   "chat.compacted": "Контекст сжат",
   "chat.cost": "всего за чат {usd}",
   "chat.costTip": "Стоимость чата на сейчас: сумма его ходов (оценка по ценам API)",

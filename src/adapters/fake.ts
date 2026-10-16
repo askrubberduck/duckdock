@@ -54,6 +54,9 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
         emit({ type: "turn_complete", costUsd: 0.01 });
       });
     },
+    async commands() {
+      return [{ name: "fake", description: "a fake command" }];
+    },
     async configure(c) {
       fakeCalls.push({ call: "configure", ...c });
       ({ model, effort } = c);

@@ -17,6 +17,7 @@ import { canSeed, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort
 import { links } from "./markdown.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
 import { Panel, PrBadge, type PanelTab } from "./panel.tsx";
+import { useSlash } from "./slash.tsx";
 import { LOGIN, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
 import { Term } from "./term.tsx";
 import { Icon } from "./ui/icons.tsx";
@@ -511,6 +512,7 @@ function App({ client }: { client: Client }) {
   // The chat's cost so far: its turns' (hostd's Status panel sums the same); undefined until one reports it.
   const cost = events.reduce<number | undefined>((n, e) => (e.type === "turn_end" && e.costUsd !== undefined ? (n ?? 0) + e.costUsd : n), undefined);
   const call: Client["call"] = (h, m, p) => client.call(h, m, p);
+  const slash = useSlash(call, cur?.host.name, composing ? undefined : cur?.session.id, text, setText);
   const toChat = () => setView("chat");
   const wsRef = useRef(wsKey);
   wsRef.current = wsKey;
@@ -735,7 +737,7 @@ function App({ client }: { client: Client }) {
       // A slot's fast is dropped where this host's listing says the model has none (hostd would refuse it).
       const fast = m.fast && peek(host, m.agent, project?.id)?.models.find((x) => (m.model ? x.id === m.model : x.isDefault))?.fast;
       run(call(host, "session.create", { workspace: wsRow.ws.id, agent: m.agent, ...(perm && { permission: perm }), ...(m.model && { model: m.model }), ...(m.effort && { effort: m.effort }), ...(fast && { fast: true }), prompt: text }).then((s) => pickChat(host, s)));
-    } else if (cur) run(call(cur.host.name, "session.send", { session: cur.session.id, text }));
+    } else if (cur) run(text.trim() === "/compact" ? call(cur.host.name, "session.compact", { session: cur.session.id }) : call(cur.host.name, "session.send", { session: cur.session.id, text }));
     setText("");
   }
 
@@ -1200,10 +1202,12 @@ function App({ client }: { client: Client }) {
               link={chatLink} from={cur.session.handoffFrom} />
             <div className="composer">
               <div className="box">
+                {slash.popup}
                 <textarea ref={input} rows={Math.min(12, text.split("\n").length)} value={text}
                   placeholder={pending ? t("chat.approvalPlaceholder") : t("chat.placeholder")}
                   onChange={(e) => setText(e.target.value)}
                   onKeyDown={(e) => {
+                    if (slash.onKey(e)) return;
                     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                       e.preventDefault();
                       send();

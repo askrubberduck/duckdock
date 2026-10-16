@@ -881,6 +881,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return {};
     },
 
+    async commands(p: Params<"session.commands">) {
+      const s = liveSession(p.session);
+      if (s.status === "released") return { commands: [] };
+      return { commands: (await (await adapterFor(s)).commands?.()) ?? [] };
+    },
+
     async interrupt(p: Params<"session.interrupt">) {
       must(p.session);
       await (await lives.get(p.session)?.adapter)?.interrupt();

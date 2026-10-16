@@ -412,6 +412,9 @@ export interface Methods {
   // text is "/compact". Refused while working, awaiting approval or released, before the agent reported any
   // context, and for an agent that cannot compact.
   "session.compact": [{ session: string }, {}];
+  // The agent's own slash commands (starts its adapter; none for a released chat or an agent without them).
+  // Sent as "/name args" through session.send. duckdock's own (/compact) are the client's.
+  "session.commands": [{ session: string }, { commands: SlashCommand[] }];
   // Returns events with seq > since, then the caller is subscribed to live ones.
   "session.events": [{ session: string; since: number }, SessionEvent[]];
   // Hand the agent session to a native TUI and back.
@@ -510,6 +513,7 @@ export type AdapterEvent =
   | { type: "exit"; message: string };
 
 // Agent adapter. One instance per running agent session.
+export interface SlashCommand { name: string; description: string; argumentHint?: string }
 export interface AdapterStart {
   cwd: string;
   permission: PermissionMode;
@@ -534,6 +538,7 @@ export interface Adapter {
   configure?(c: { model?: string; effort?: string; fast?: boolean }): Promise<void>;
   // Starts a compaction, reported like a turn: it ends with turn_complete.
   compact?(): void;
+  commands?(): Promise<SlashCommand[]>;
   stop(): Promise<void>;
 }
 export type AdapterFactory = (opts: AdapterStart) => Promise<Adapter>;

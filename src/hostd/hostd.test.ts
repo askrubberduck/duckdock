@@ -210,7 +210,7 @@ test("approval flow; restart while waiting marks idle", async () => {
   c2.close();
 });
 
-test("context: kept on the session across restarts; compact refused before context, while working, released", async () => {
+test("context: kept on the session across restarts; compact refused before context, while working, released; commands listed unless released", async () => {
   const dir = await repo();
   const home = await temp();
   let server = await start(home);
@@ -236,8 +236,10 @@ test("context: kept on the session across restarts; compact refused before conte
   server = await start(home);
   const c2 = await client(server.path);
   expect((await c2.call<Session[]>("session.list"))[0]!.context?.used).toBe(100);
+  expect(await c2.call("session.commands", { session: s.id })).toEqual({ commands: [{ name: "fake", description: "a fake command" }] });
   await c2.call("session.release", { session: s.id });
   await expect(c2.call("session.compact", { session: s.id })).rejects.toThrow(/released/);
+  expect(await c2.call("session.commands", { session: s.id })).toEqual({ commands: [] });
   c2.close();
 });
 

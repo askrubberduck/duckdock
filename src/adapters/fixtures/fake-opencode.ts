@@ -41,8 +41,18 @@ const server = Bun.serve({
       mode = (await req.json()).permission[0].action === "ask" ? "ask" : "bypass";
       return Response.json({ id: sid });
     }
+    if (pathname === "/command") return Response.json([{ name: "review", description: "review changes", source: "command", template: "x $ARGUMENTS", hints: ["$ARGUMENTS"] }, { name: "init", source: "command", template: "y", hints: [] }]);
+    // A known command must come here, not to prompt_async; answers when its turn is over.
+    if (pathname.endsWith("/command")) {
+      const b = await req.json();
+      if (b.command !== "review" || b.arguments !== "main") return new Response(JSON.stringify(b), { status: 400 });
+      await replay();
+      return Response.json({});
+    }
     if (pathname.endsWith("/prompt_async")) {
-      if ((await req.json()).parts[0].text === "loop") {
+      const text = (await req.json()).parts[0].text;
+      if (text.startsWith("/review")) return new Response("sent as a prompt", { status: 400 });
+      if (text === "loop") {
         send("{bad json");
         send(`{"type":"session.status","properties":{"sessionID":"${sid}","status":{"type":"busy"}}}`);
         for (let i = 0; i < 5; i++) send(summary.replace(/msg_\w+/, `msg_loop${i}`));

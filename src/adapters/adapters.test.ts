@@ -4,10 +4,10 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AdapterEvent } from "../protocol.ts";
-import { claudeModels, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
+import { claudeCommands, claudeModels, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
 import { approvalOf, codex, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
 import { findAgentSession } from "./import.ts";
-import { COMPACTION_LOOP, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
+import { COMPACTION_LOOP, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
 
 const homes: string[] = [];
 afterEach(async () => {
@@ -225,6 +225,24 @@ test("opencode takes the start checkpoint before the turn, so it precedes every 
   expect(order).toEqual(["checkpoint", "tool_call", "tool_result", "context", "assistant_text", "context", "turn_complete"]);
   // step-finish tokens against opencode/big-pickle's 200k context limit from /config/providers
   expect(log.filter((e) => e.type === "context")).toEqual([{ type: "context", used: 16309, window: 200000 }, { type: "context", used: 16430, window: 200000 }]);
+});
+
+test("opencode runs a listed slash command through /command; others stay prompts", async () => {
+  const { order } = await fakeOpencode("bypass", "/review main");
+  expect(order).toEqual(["checkpoint", "tool_call", "tool_result", "context", "assistant_text", "context", "turn_complete"]);
+  expect((await fakeOpencode("bypass", "/nope x")).order).toEqual(order);
+});
+
+test("slash command lists: claude keeps the CLI's own row of a shared name; opencode drops placeholders", () => {
+  expect(claudeCommands([
+    { name: "review", description: "mine", argumentHint: "" },
+    { name: "review", description: "builtin", argumentHint: "[pr]", builtin: true },
+    { name: "init", description: "setup", argumentHint: "" },
+  ])).toEqual([{ name: "review", description: "builtin", argumentHint: "[pr]" }, { name: "init", description: "setup" }]);
+  expect(opencodeCommands([{ name: "review", description: "r", hints: ["$ARGUMENTS"] } as any, { name: "init" }])).toEqual([
+    { name: "review", description: "r" },
+    { name: "init", description: "" },
+  ]);
 });
 
 test("opencode ask: approval joins the tool row and replies once", async () => {

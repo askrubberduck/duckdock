@@ -587,6 +587,15 @@ export function createMockClient(): Client {
       setTimeout(() => ((s.context = { ...s.context!, used: Math.round(s.context!.window * 0.04) }), emit({ type: "hosts" })), 1250);
       return {};
     },
+    "session.commands": (host, p) => {
+      const { s } = find(host, p.session);
+      if (s.agent === "codex" || s.status === "released") return { commands: [] };
+      return { commands: [
+        { name: "review", description: "Review the current changes", argumentHint: "[pr]" },
+        { name: "init", description: "Write an AGENTS.md for this repository" },
+        { name: "compact", description: "Clear history but keep a summary in context" },
+      ] };
+    },
     "session.interrupt": (host, p) => {
       const { s } = find(host, p.session);
       if (s.status === "working") {

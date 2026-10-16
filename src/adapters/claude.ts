@@ -1,5 +1,5 @@
-import { query, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type PermissionResult, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { AdapterEvent, AdapterFactory, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, UsageWindow } from "../protocol.ts";
+import { query, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type PermissionResult, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
+import type { AdapterEvent, AdapterFactory, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, SlashCommand, UsageWindow } from "../protocol.ts";
 
 const CAP = 4000;
 
@@ -61,6 +61,13 @@ export function claudeModels(ms: SdkModel[]): ModelInfo[] {
   const d = def && rows.find((m) => (m.resolvedModel ?? m.value) === (def.resolvedModel ?? def.value));
   return rows.map((m) => ({ id: m.value, name: m.displayName, efforts: m.supportedEffortLevels ?? [], ...(m === d && { isDefault: true }), ...(m.supportsFastMode && { fast: "fast" }) }));
 }
+
+// Rows can share a name; /name runs the CLI's own (builtin) one, so that is the one listed.
+export const claudeCommands = (cs: SdkCommand[]): SlashCommand[] =>
+  [...cs]
+    .sort((a, b) => Number(!!b.builtin) - Number(!!a.builtin))
+    .filter((c, i, all) => all.findIndex((x) => x.name === c.name) === i)
+    .map((c) => ({ name: c.name, description: c.description, ...(c.argumentHint && { argumentHint: c.argumentHint }) }));
 
 // A query() that never gets a prompt: the CLI answers control requests from its init, no model call.
 async function idle<T>(o: Parameters<ListModels>[0], f: (q: ReturnType<typeof query>) => Promise<T>) {
@@ -221,6 +228,10 @@ export const claude: AdapterFactory = async (opts) => {
     compact() {
       queue.push("/compact");
       push();
+    },
+    // Tracks the CLI's commands_changed pushes.
+    async commands() {
+      return claudeCommands(await q.supportedCommands());
     },
     // null clears the flag layer's effort: back to the model's default.
     async configure(c) {

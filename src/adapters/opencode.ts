@@ -1,6 +1,6 @@
 // One `opencode serve` per session, bound to loopback with a random Basic-auth password; HTTP + SSE.
 import { exitOf } from "../hostd/proc.ts";
-import type { Adapter, AdapterEvent, AdapterFactory, AdapterStart, AgentAuth, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, PermissionMode } from "../protocol.ts";
+import type { Adapter, AdapterEvent, AdapterFactory, AdapterStart, AgentAuth, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, PermissionMode, SlashCommand } from "../protocol.ts";
 
 const CAP = 4000;
 const cap = (s: string) => (s.length > CAP ? s.slice(0, CAP) + "…" : s);
@@ -120,6 +120,9 @@ export function opencodeModels(j: { providers: any[]; default: Record<string, st
     })),
   );
 }
+
+// GET /command: its commands, skills and MCP prompts. hints are argument placeholders ($ARGUMENTS, $1), not a usage line.
+export const opencodeCommands = (cs: { name: string; description?: string }[]): SlashCommand[] => cs.map((c) => ({ name: c.name, description: c.description ?? "" }));
 
 // OpenCode has no account API. With an OpenRouter key in duckdock's env, the key's own credits are known;
 // a key stored by `opencode auth login` is never read.
@@ -299,14 +302,27 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   }
 
   let chain: Promise<unknown> = Promise.resolve(); // keeps prompts in order behind the checkpoint
-  const prompt = (text: string) =>
-    api("POST", `/session/${st.sid}/prompt_async`, {
+  let listed: Promise<SlashCommand[]> | undefined;
+  const commands = () => (listed = api("GET", "/command").then(opencodeCommands));
+  const prompt = async (text: string) => {
+    const c = /^\/(\S+)\s*([\s\S]*)$/.exec(text);
+    if (c && (await (listed ?? commands()).catch(() => [])).some((x) => x.name === c[1])) {
+      // Answers only when its turn ends; the event stream reports the turn meanwhile. Takes no system prompt.
+      void api("POST", `/session/${st.sid}/command`, { command: c[1], arguments: c[2], ...(model && { model: `${model.providerID}/${model.modelID}` }), ...(effort && { variant: effort }) })
+        .catch((e) => {
+          fail(e);
+          if (st.busy) (st.busy = false), opts.emit({ type: "turn_complete" });
+        });
+      return;
+    }
+    return api("POST", `/session/${st.sid}/prompt_async`, {
       parts: [{ type: "text", text }],
       ...(model && { model }),
       ...(effort && { variant: effort }),
       // Appended after the agent's prompt (opencode 1.19 session/llm/request.ts: `...(input.user.system ? [input.user.system] : [])`).
       ...(opts.instructions && { system: opts.instructions }),
     });
+  };
 
   return {
     get agentSessionId() {
@@ -352,6 +368,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
           opts.emit({ type: "turn_complete" });
         });
     },
+    commands,
     // Each prompt names its model and variant.
     async configure(c) {
       model = splitModel(c.model);
