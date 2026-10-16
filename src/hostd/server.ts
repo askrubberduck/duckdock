@@ -299,7 +299,10 @@ export async function startServer(
   const pollErrs = new Map<string, string>();
   const prPoll = setInterval(async () => {
     try {
-      for (const proj of db.projects()) {
+      const projects = db.projects();
+      const ids = new Set(projects.map((p) => p.id));
+      for (const id of pollErrs.keys()) if (!ids.has(id)) pollErrs.delete(id);
+      for (const proj of projects) {
         try {
           if (!settings.effective(proj.id).autoArchiveOnMerge) continue;
         } catch {
@@ -310,7 +313,9 @@ export async function startServer(
         pollErrs.set(proj.id, error);
         if (/^gh (not found|is not logged in)/.test(error)) return;
       }
-    } catch {} // the project was removed meanwhile
+    } catch (e) {
+      console.warn("duckdock hostd: pr poll failed:", e instanceof Error ? e.message : e);
+    }
   }, limits.prPollMs);
   prPoll.unref();
 
