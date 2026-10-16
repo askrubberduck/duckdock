@@ -254,6 +254,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     })().then(
       (a) => {
         l.instance = a;
+        l.quietFailed = false;
         syncAgentId(s.id, a);
         return a;
       },
