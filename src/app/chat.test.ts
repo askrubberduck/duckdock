@@ -132,7 +132,14 @@ test("a handoff after a turn is a row of its own; the next message opens a new t
   expect(ts.map((x) => kinds(collapse(x)))).toEqual([["text"], ["handoff"], ["user"]]);
 });
 
-test("subagent steps nest under their Agent call; an approval for one stays a top-level row", () => {
+test("subagent steps nest under their Agent call; an approval for one is a top-level row until answered", () => {
+  const before = groupTurns(evs(
+    { type: "turn_start", turn: 1 },
+    call("ag", "Agent"),
+    { ...call("s1"), parent: "ag" } as AgentEvent,
+    { type: "approval_request", id: "s1", tool: "Bash", input: {} },
+  ))[0]!;
+  expect(before.items.map((i) => [i.k, i.k === "tool" && i.id, i.k === "tool" && !!i.ask])).toEqual([["tool", "ag", false], ["tool", "s1", true]]);
   const [turn] = groupTurns(evs(
     { type: "turn_start", turn: 1 },
     call("ag", "Agent"),
@@ -143,11 +150,11 @@ test("subagent steps nest under their Agent call; an approval for one stays a to
     { type: "approval_resolved", id: "s1", decision: "allow" },
     res("ag"),
   ));
-  expect(turn!.items.map((i) => [i.k, i.k === "tool" && i.id])).toEqual([["tool", "ag"], ["tool", "s1"]]);
-  const [ag, ask] = turn!.items as Tool[];
+  expect(turn!.items.map((i) => [i.k, i.k === "tool" && i.id])).toEqual([["tool", "ag"]]);
+  const [ag] = turn!.items as Tool[];
   expect(kinds(ag!.sub!)).toEqual(["text", "tool"]);
-  expect((ag!.sub![1] as Tool).result?.output).toBe("ok");
-  expect([ask!.ask?.id, ask!.decision, ask!.call]).toEqual(["s1", "allow", undefined]);
+  const s1 = ag!.sub![1] as Tool;
+  expect([s1.result?.output, s1.ask?.id, s1.decision]).toEqual(["ok", "s1", "allow"]);
 });
 
 test("a background agent's end, after its placeholder result, is an entry of its own, also turns later", () => {

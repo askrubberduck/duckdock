@@ -80,7 +80,11 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
         else tool(list, e.id, e.seq).result = e;
       }
       else if (e.type === "approval_request") ask(e.id).ask = e;
-      else if (e.type === "approval_resolved") ask(e.id).decision = e.decision;
+      else if (e.type === "approval_resolved" && inner.has(e.id)) { // answered: the row goes, the decision joins the step
+        const a = tools.get(`ask:${e.id}`), x = tools.get(e.id);
+        if (a) c.items.splice(c.items.indexOf(a), 1), tools.delete(`ask:${e.id}`);
+        if (x) Object.assign(x, { ask: a?.ask, decision: e.decision });
+      } else if (e.type === "approval_resolved") ask(e.id).decision = e.decision;
     }
     cur!.last = e.ts;
   }

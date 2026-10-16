@@ -733,7 +733,7 @@ function App({ client }: { client: Client }) {
   // ↑/↓ on the first/last line recall this chat's sent messages, back to the draft; an edit makes the recalled
   // text the draft.
   function histKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (!cur || (e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (!cur || (e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.nativeEvent.isComposing) return;
     const ta = e.currentTarget, up = e.key === "ArrowUp";
     const h = hist.current.k === cur.key ? hist.current : (hist.current = { k: cur.key, i: -1, draft: "", shown: "" });
     if (h.i >= 0 && ta.value !== h.shown) h.i = -1;
