@@ -116,6 +116,7 @@ details.tool { display: block; }
 .tool .sum { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tool .hint { margin-left: auto; padding-left: var(--sp-2); color: var(--fg-faint); overflow: hidden; text-overflow: ellipsis; max-width: 40%; flex-shrink: 0; }
 .tool.bad > .icon, .tool.bad > b, .tool.bad > summary > .icon, .tool.bad > summary > b { color: var(--err); }
+details.tool > .group-body { font: var(--text-md)/var(--lh-md) var(--font-sans); color: var(--fg); } /* an Agent's steps and report */
 .tool .log { margin: var(--sp-1) 0 var(--sp-2) 22px; max-height: 300px; color: var(--fg-muted); }
 .tool.bad .log { background: var(--err-soft); color: var(--err); border-color: color-mix(in srgb, var(--err) 30%, transparent); }
 .tool .spin { width: 14px; height: 14px; }
@@ -132,6 +133,8 @@ details.tool { display: block; }
 .foot.err { color: var(--err); }
 .foot button.link { color: inherit; white-space: pre; }
 .working { display: flex; gap: var(--sp-1-5); align-items: center; font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--fg-muted); }
+.working { flex-wrap: wrap; }
+.working-tip { flex-basis: 100%; padding-left: var(--sp-1); color: var(--fg-faint); }
 .working .clock { color: var(--fg); font-variant-numeric: tabular-nums; }
 .handoff-row { display: flex; gap: var(--sp-1); align-items: center; }
 .jump { position: absolute; left: 50%; transform: translateX(-50%); bottom: var(--sp-3); border-radius: var(--r-full); box-shadow: var(--shadow-pop); }

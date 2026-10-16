@@ -2,7 +2,7 @@
 // The chat feed: events grouped into turns (user bubble, one agent head, tool rows, footer), runs of
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { fmtDuration, received, summary, type Key } from "../client/store.ts";
+import { fmtDuration, received, report, summary, type Key } from "../client/store.ts";
 import { locale, t, tn, usd } from "../i18n/index.ts";
 import type { AgentKind, ApprovalDecision, SessionEvent, SessionStatus } from "../protocol.ts";
 import { copy, Markdown } from "./markdown.tsx";
@@ -13,7 +13,8 @@ import { IconButton } from "./ui/ui.tsx";
 type Ev<T extends SessionEvent["type"]> = Extract<SessionEvent, { type: T }>;
 // A tool_call, its tool_result and its approval share an id (claude: approval id = toolUseID); codex
 // approvals have their own id and stay a row of their own.
-export interface Tool { k: "tool"; seq: number; id: string; call?: Ev<"tool_call">; result?: Ev<"tool_result">; ask?: Ev<"approval_request">; decision?: ApprovalDecision }
+// sub: an Agent call's subagent steps (events whose parent is its id).
+export interface Tool { k: "tool"; seq: number; id: string; call?: Ev<"tool_call">; result?: Ev<"tool_result">; ask?: Ev<"approval_request">; decision?: ApprovalDecision; sub?: Item[] }
 export type Item =
   | { k: "user"; seq: number; e: Ev<"user">; steer: boolean }
   | { k: "text"; seq: number; e: Ev<"assistant_text"> }
@@ -27,10 +28,12 @@ export interface Turn { seq: number; n?: number; start: number; last: number; st
 // A turn runs turn_start..turn_end; a user message right before turn_start opens it, one inside it is
 // steering. Events outside any turn_start (imports) make a turn of their own without a footer. A turn_start
 // while a started turn lacks its turn_end (adapter exit, hostd restart) cuts that turn; its trailing user
-// messages open the new one. Tool and approval ids are per turn (codex reuses rpc ids per process).
+// messages open the new one. Tool and approval ids are per turn (codex reuses rpc ids per process). A subagent's
+// steps go under its Agent call; an approval for one of them stays a row of its own, so it is never folded away.
 export function groupTurns(events: SessionEvent[]): Turn[] {
   const turns: Turn[] = [];
   const tools = new Map<string, Tool>();
+  const inner = new Set<string>();
   let cur: Turn | undefined;
   const open = (e: SessionEvent) => {
     cur = { seq: e.seq, start: e.ts, last: e.ts, started: false, items: [] };
@@ -38,9 +41,9 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
     tools.clear();
     return cur;
   };
-  const tool = (c: Turn, id: string, seq: number) => {
-    let x = tools.get(id);
-    if (!x) tools.set(id, (x = { k: "tool", seq, id })), c.items.push(x);
+  const tool = (list: Item[], id: string, seq: number, k = id) => {
+    let x = tools.get(k);
+    if (!x) tools.set(k, (x = { k: "tool", seq, id })), list.push(x);
     return x;
   };
   for (const e of events) {
@@ -57,15 +60,19 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
     } else if (e.type === "user") (live && cur!.started ? cur! : open(e)).items.push({ k: "user", seq: e.seq, e, steer: !!(live && cur!.started) });
     else {
       const c = live ? cur! : open(e);
+      const up = "parent" in e && e.parent ? tools.get(e.parent) : undefined;
+      const list = up ? (up.sub ??= []) : c.items;
+      const ask = (id: string) => tool(c.items, id, e.seq, inner.has(id) ? `ask:${id}` : id);
+      if (up && e.type === "tool_call") inner.add(e.id);
       if (e.type === "turn_end") c.end = e;
-      else if (e.type === "assistant_text") c.items.push({ k: "text", seq: e.seq, e });
+      else if (e.type === "assistant_text") list.push({ k: "text", seq: e.seq, e });
       else if (e.type === "error") c.items.push({ k: "error", seq: e.seq, e });
       else if (e.type === "handoff") c.items.push({ k: "handoff", seq: e.seq, e });
       else if (e.type === "branch_switch" || e.type === "moved") c.items.push({ k: "switch", seq: e.seq, e });
-      else if (e.type === "tool_call") tool(c, e.id, e.seq).call = e;
-      else if (e.type === "tool_result") tool(c, e.id, e.seq).result = e;
-      else if (e.type === "approval_request") tool(c, e.id, e.seq).ask = e;
-      else if (e.type === "approval_resolved") tool(c, e.id, e.seq).decision = e.decision;
+      else if (e.type === "tool_call") tool(list, e.id, e.seq).call = e;
+      else if (e.type === "tool_result") tool(list, e.id, e.seq).result = e; // a background agent's end replaces its first
+      else if (e.type === "approval_request") ask(e.id).ask = e;
+      else if (e.type === "approval_resolved") ask(e.id).decision = e.decision;
     }
     cur!.last = e.ts;
   }
@@ -158,8 +165,29 @@ function Approval({ x, keys, approve }: { x: Tool; keys: boolean; approve: (d: A
   );
 }
 
+// An Agent call: one line with its step count and state; open, its steps and the report (hand-back frame dropped).
+function AgentRow({ x, running }: { x: Tool; running: boolean }) {
+  const r = x.result, sub = x.sub ?? [];
+  const out = r ? report(r.output).trim() : "";
+  return (
+    <details className={`tool${r?.isError ? " bad" : ""}`}>
+      <summary>
+        {!r && running ? <span className="spin" title={t("chat.running")} /> : <Icon name="sparkles" />}
+        <b>{toolName(x)}</b>
+        <span className="sum">{summary(x.call?.input)}</span>
+        <span className="hint">{tn("count.toolUses", sub.filter((i) => i.k === "tool").length)} · {t(!r ? "ev.running" : r.isError ? "ev.failed" : "ev.done")}{out && ` · ${out.split("\n")[0]!.replace(/^#+\s*/, "")}`}</span>
+      </summary>
+      <div className="group-body">
+        {sub.map((i) => <ItemView key={i.seq} i={i} running={running} pending={false} approve={() => {}} link={() => ({ title: "" })} />)}
+        {out && (r!.isError ? <pre className="log">{out}</pre> : <Markdown text={out} />)}
+      </div>
+    </details>
+  );
+}
+
 // One line: [icon or state] Name summary … hint. Output of more than one line folds open below.
 function ToolRow({ x, running }: { x: Tool; running: boolean }) {
+  if (x.sub || /^(agent|task)$/i.test(x.call?.name ?? "")) return <AgentRow x={x} running={running} />;
   const bad = !!x.result?.isError || x.decision === "deny";
   const asking = !x.call && !!x.ask && !x.decision;
   const spin = !x.result && running && !asking;
@@ -249,6 +277,12 @@ function TurnFooter({ turn, live, changes }: { turn: Turn; live: boolean; change
   );
 }
 
+// One line of a list, by turn: the working line's verb and tip change per turn, not per render.
+const pick = (k: "work.verbs" | "work.tipsApp", turn = 0) => {
+  const xs = t(k).split("\n");
+  return xs[turn % xs.length];
+};
+
 const AgentMark = ({ agent }: { agent: AgentKind }) => <i className={`agent-mark a-${agent}`} />;
 
 export function Chat({ k, events, agent, status, ws, dir, approve, changes, from, link }: {
@@ -326,7 +360,8 @@ export function Chat({ k, events, agent, status, ws, dir, approve, changes, from
           {busy && (
             <div className="working">
               {status === "working" ? <span className="spin" /> : <span className="dot warn" />}
-              {t(status === "working" ? "chat.working" : "chat.waiting")} <Elapsed from={lastStart} />
+              {status === "working" ? `${pick("work.verbs", start?.turn)}…` : t("chat.waiting")} <Elapsed from={lastStart} />
+              {status === "working" && <div className="working-tip">⎿ {t("work.tip")}: {pick("work.tipsApp", start?.turn)}</div>}
             </div>
           )}
           {status === "released" && <div className="working"><span className="dot" />{t("chat.released")}</div>}

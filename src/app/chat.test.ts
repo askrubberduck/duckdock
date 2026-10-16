@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { setLang } from "../i18n/index.ts";
 import type { AgentEvent, SessionEvent } from "../protocol.ts";
 import { fmtDuration } from "../client/store.ts";
-import { clock, collapse, duration, fmtTime, groupTurns } from "./chat.tsx";
+import { clock, collapse, duration, fmtTime, groupTurns, type Tool } from "./chat.tsx";
 
 afterEach(() => setLang("en"));
 
@@ -130,4 +130,22 @@ test("a handoff after a turn is a row of its own; the next message opens a new t
     { type: "user", text: "more" }, { type: "turn_start", turn: 2 },
   ));
   expect(ts.map((x) => kinds(collapse(x)))).toEqual([["text"], ["handoff"], ["user"]]);
+});
+
+test("subagent steps nest under their Agent call; an approval for one stays a top-level row", () => {
+  const [turn] = groupTurns(evs(
+    { type: "turn_start", turn: 1 },
+    call("ag", "Agent"),
+    { type: "assistant_text", text: "looking", parent: "ag" },
+    { ...call("s1"), parent: "ag" } as AgentEvent,
+    { type: "approval_request", id: "s1", tool: "Bash", input: {} },
+    { ...res("s1"), parent: "ag" } as AgentEvent,
+    { type: "approval_resolved", id: "s1", decision: "allow" },
+    res("ag"),
+  ));
+  expect(turn!.items.map((i) => [i.k, i.k === "tool" && i.id])).toEqual([["tool", "ag"], ["tool", "s1"]]);
+  const [ag, ask] = turn!.items as Tool[];
+  expect(kinds(ag!.sub!)).toEqual(["text", "tool"]);
+  expect((ag!.sub![1] as Tool).result?.output).toBe("ok");
+  expect([ask!.ask?.id, ask!.decision, ask!.call]).toEqual(["s1", "allow", undefined]);
 });

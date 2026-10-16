@@ -4,7 +4,7 @@
 // Keys: ⌘/Ctrl outside a terminal, ⌘ only inside one; the command list below is the one keymap.
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { connect, getVersion, key, loadPrs, notify, pendingApproval, rows, select, selectedRow, setupText, state, subscribe, type Key } from "../client/store.ts";
+import { connect, getVersion, key, loadPrs, notify, pendingApproval, recall, rows, select, selectedRow, setupText, state, subscribe, type Key } from "../client/store.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
@@ -484,6 +484,7 @@ function App({ client }: { client: Client }) {
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
   const [text, setText] = useState("");
+  const hist = useRef<{ k?: Key; i: number; draft: string; shown: string }>({ i: -1, draft: "", shown: "" }); // see histKey
   const [wsSel, setWsSel] = useState<string | null>(null); // "host/workspaceId"
   const [projSel, setProjSel] = useState<string | null>(null); // "host/projectId": a project picked without a workspace
   const [panel, setPanel] = useState<PanelTab | null>("changes");
@@ -729,6 +730,21 @@ function App({ client }: { client: Client }) {
   }
   const interrupt = (r = cur) => r && run(call(r.host.name, "session.interrupt", { session: r.session.id }));
 
+  // ↑/↓ on the first/last line recall this chat's sent messages, back to the draft; an edit makes the recalled
+  // text the draft.
+  function histKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (!cur || (e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    const ta = e.currentTarget, up = e.key === "ArrowUp";
+    const h = hist.current.k === cur.key ? hist.current : (hist.current = { k: cur.key, i: -1, draft: "", shown: "" });
+    if (h.i >= 0 && ta.value !== h.shown) h.i = -1;
+    const sent = events.flatMap((x) => (x.type === "user" ? [x.text] : [])).reverse();
+    const i = recall(sent.length, h.i, up, ta.value.slice(0, ta.selectionStart).split("\n").length - 1, ta.value.split("\n").length);
+    if (i === null) return;
+    e.preventDefault();
+    if (h.i < 0) h.draft = ta.value;
+    h.i = i;
+    setText((h.shown = i < 0 ? h.draft : sent[i]!));
+  }
   function send() {
     if (!wsRow || !text.trim()) return;
     if (composing) {
@@ -1209,6 +1225,7 @@ function App({ client }: { client: Client }) {
                   onChange={(e) => setText(e.target.value)}
                   onKeyDown={(e) => {
                     if (slash.onKey(e)) return;
+                    histKey(e);
                     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                       e.preventDefault();
                       send();
