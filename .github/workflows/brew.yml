@@ -1,0 +1,31 @@
+# Mirrors a published release to the Homebrew tap (scripts/brew-release.sh).
+# TAP_TOKEN: fine-grained PAT, Contents read on askrubberduck/duckdock and read/write on
+# askrubberduck/homebrew-tap, resource owner askrubberduck. GITHUB_TOKEN can't reach another repo.
+name: brew
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, vX.Y.Z
+        required: true
+
+concurrency: brew-tap
+
+jobs:
+  tap:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish to the tap
+        env:
+          GH_TOKEN: ${{ secrets.TAP_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          gh auth setup-git
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          sh scripts/brew-release.sh "$TAG"

@@ -17,12 +17,14 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 mkdir "$tmp/dl"
-gh release download "$tag" -R "$src" -D "$tmp/dl"
-(cd "$tmp/dl" && shasum -a 256 -c SHA256SUMS)
+# Only these go public; anything else on the private release stays there.
+files="duckdock-darwin-arm64 duckdock-linux-x64.gz duckdock-linux-arm64.gz duckdock-macos-arm64.app.zip"
+gh release download "$tag" -R "$src" -D "$tmp/dl" -p SHA256SUMS $(printf -- '-p %s ' $files)
+(cd "$tmp/dl" && shasum -a 256 -c --ignore-missing SHA256SUMS)
 sum() { awk -v f="$1" '$2 == f { print $1 }' "$tmp/dl/SHA256SUMS"; }
 # An empty sum would render sha256 "" (set -e doesn't reach $(...) in a heredoc).
-for f in duckdock-darwin-arm64 duckdock-linux-x64.gz duckdock-linux-arm64.gz duckdock-macos-arm64.app.zip; do
-  [ -n "$(sum "$f")" ] || { echo "SHA256SUMS lacks $f" >&2; exit 1; }
+for f in $files; do
+  [ -f "$tmp/dl/$f" ] && [ -n "$(sum "$f")" ] || { echo "$f missing from the release or SHA256SUMS" >&2; exit 1; }
 done
 
 # The tap's releases are immutable once published: upload to a draft, then publish. A published one
