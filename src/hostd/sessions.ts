@@ -227,7 +227,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     setStatus(id, "working");
   }
 
-  function adapterFor(s: Session): Promise<Adapter> {
+  // quiet: a failed start is recorded only if a turn began meanwhile (session.commands starts one unasked).
+  function adapterFor(s: Session, quiet = false): Promise<Adapter> {
     liveWs(liveSession(s.id).workspace.id);
     const l = live(s.id);
     if (l.adapter) return l.adapter;
@@ -257,8 +258,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       (e) => {
         l.adapter = l.gen = undefined;
         const message = redact((e as Error).message, l.secrets);
-        append(s.id, { type: "error", message: `agent start failed: ${message}` });
-        setStatus(s.id, "error");
+        if (!quiet || must(s.id).status !== "idle") {
+          append(s.id, { type: "error", message: `agent start failed: ${message}` });
+          setStatus(s.id, "error");
+        }
         throw new Error(message);
       },
     );
@@ -849,17 +852,19 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const s = liveSession(p.session);
       liveWs(s.workspace.id);
       if (s.status === "released") throw new Error(`session ${s.id} is released; reclaim it first`);
+      // A slash command must lead its text, so any context below goes after it.
+      const cmd = p.text.startsWith("/");
       // The first send after a workspace.switch tells the agent its files changed under it.
       const sw = db.lastEvent(s.id, "branch_switch");
       const lastTurn = db.lastEvent(s.id, "turn_start")?.seq ?? 0;
-      const note = sw && sw.seq > lastTurn
-        ? `[duckdock: the workspace was switched from branch ${sw.from ?? "(detached HEAD)"} to ${sw.to}; files changed]\n\n`
-        : "";
+      const note = sw && sw.seq > lastTurn ? `[duckdock: the workspace was switched from branch ${sw.from ?? "(detached HEAD)"} to ${sw.to}; files changed]` : "";
       // The first send after a move: the agent starts without the chat's context, so it gets the transcript.
       const mv = db.lastEvent(s.id, "moved");
-      const text = mv && mv.seq > lastTurn
-        ? handoffText({ agent: s.agent, model: s.model, events: db.events(s.id, 0), status: await git(dirOf(s.workspace), ["status", "--short"]).catch(() => null), diff: null, prompt: p.text })
-        : note + p.text;
+      const moved = mv && mv.seq > lastTurn;
+      const ctx = moved
+        ? handoffText({ agent: s.agent, model: s.model, events: db.events(s.id, 0), status: await git(dirOf(s.workspace), ["status", "--short"]).catch(() => null), diff: null, prompt: cmd ? "(context for the command above)" : p.text })
+        : note;
+      const text = !ctx ? p.text : cmd ? `${p.text}\n\n${ctx}` : moved ? ctx : `${ctx}\n\n${p.text}`;
       append(s.id, { type: "user", text: p.text });
       if (s.status !== "working" && s.status !== "needs-approval") startTurn(s.id);
       (await adapterFor(s)).send(text);
@@ -881,10 +886,13 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return {};
     },
 
+    // Asks a running agent; starts one only for an idle chat, and quietly. codex has no commands: nothing spawned.
     async commands(p: Params<"session.commands">) {
       const s = liveSession(p.session);
-      if (s.status === "released") return { commands: [] };
-      return { commands: (await (await adapterFor(s)).commands?.()) ?? [] };
+      const running = lives.get(s.id)?.adapter;
+      if (s.agent === "codex" || (!running && s.status !== "idle")) return { commands: [] };
+      const a = await (running ?? adapterFor(s, true)).catch(() => null);
+      return { commands: (await a?.commands?.()) ?? [] };
     },
 
     async interrupt(p: Params<"session.interrupt">) {

@@ -3,7 +3,7 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import type { Client } from "../client/types.ts";
 import { t } from "../i18n/index.ts";
-import type { SlashCommand } from "../protocol.ts";
+import type { AgentKind, SlashCommand } from "../protocol.ts";
 
 // duckdock's own, run by main.tsx's send instead of being sent as text; they shadow an agent's same name.
 const builtins = (): SlashCommand[] => [{ name: "compact", description: t("chat.slashCompact") }];
@@ -19,7 +19,7 @@ export function slashMatches(cmds: SlashCommand[], text: string): SlashCommand[]
 
 const cache = new Map<string, SlashCommand[]>(); // by host/session: shown while a fresh list loads
 
-export function useSlash(call: Client["call"], host: string | undefined, session: string | undefined, text: string, setText: (s: string) => void) {
+export function useSlash(call: Client["call"], host: string | undefined, session: string | undefined, agent: AgentKind | undefined, text: string, setText: (s: string) => void) {
   const key = host && session ? `${host}/${session}` : "";
   const typing = !!key && /^\/\S*$/.test(text);
   const [cmds, setCmds] = useState<SlashCommand[]>([]);
@@ -39,10 +39,11 @@ export function useSlash(call: Client["call"], host: string | undefined, session
   const pick = (c: SlashCommand) => setText(`/${c.name} `);
   // true: the key was the popup's.
   const onKey = (e: KeyboardEvent) => {
-    if (!list.length) return false;
+    if (!list.length || e.nativeEvent.isComposing) return false;
     const k = e.key;
+    if (k === "Enter" && list.some((c) => `/${c.name}` === text)) return false; // complete already: main.tsx sends it
     if (k === "ArrowDown" || k === "ArrowUp") setIdx((i) => (i + (k === "ArrowDown" ? 1 : list.length - 1)) % list.length);
-    else if (k === "Tab" || (k === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing)) pick(list[Math.min(idx, list.length - 1)]!);
+    else if (k === "Tab" || (k === "Enter" && !e.shiftKey)) pick(list[Math.min(idx, list.length - 1)]!);
     else if (k === "Escape") setShut(text);
     else return false;
     e.preventDefault();
@@ -59,6 +60,7 @@ export function useSlash(call: Client["call"], host: string | undefined, session
           <span className="mi-label dim">{c.description}</span>
         </div>
       ))}
+      {agent === "opencode" && <div className="dim small slash-note">{t("chat.slashOpencode")}</div>}
     </div>
   );
   return { popup, onKey };

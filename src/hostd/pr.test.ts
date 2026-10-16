@@ -390,6 +390,13 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
   await expect(call("workspace.switch", { id: other.id, branch: "feat-a" })).rejects.toThrow("workspace busy: 1 chat(s) working");
   await expect(call("workspace.switch", { id: other.id })).rejects.toThrow("pass branch or pr");
 
+  // A slash command stays first: the switch note goes after it.
+  await call("workspace.switch", { id: w.id, branch: "dd-a", force: true });
+  await call("session.send", { session: s.id, text: "/review x" });
+  await until(async () => (await statusOf(call, s.id)) === "idle", "command turn");
+  expect((await call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).findLast((e) => e.type === "assistant_text"))
+    .toMatchObject({ text: "echo: /review x\n\n[duckdock: the workspace was switched from branch feat-b to dd-a; files changed]" });
+
   // Neither the branch a workspace left nor the one it took is deleted with it.
   for (const x of [w, other]) await call("workspace.remove", { id: x.id });
   const branches = (await git(src, ["branch", "--format=%(refname:short)"])).split("\n").filter(Boolean);

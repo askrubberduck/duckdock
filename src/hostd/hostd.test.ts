@@ -878,6 +878,22 @@ test("session.handoff: new chat in the workspace starts with the condensed trans
   c.close();
 });
 
+test("session.commands: a failed quiet start records nothing; codex spawns nothing", async () => {
+  const src = await repo();
+  const started: string[] = [];
+  const server = (await startServer(await temp(), (a) => async (o) => (started.push(a), a === "opencode" ? Promise.reject(new Error("opencode missing")) : fake(o))))!;
+  servers.push(server);
+  const c = await client(server.path);
+  const s = await chat(c, src, "folder", { agent: "opencode" });
+  expect(await c.call("session.commands", { session: s.id })).toEqual({ commands: [] });
+  expect(await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).toEqual([]);
+  expect((await c.call<Session[]>("session.list")).find((x) => x.id === s.id)!.status).toBe("idle");
+  const x = await c.call<Session>("session.create", { workspace: s.workspace.id, agent: "codex", permission: "bypass" });
+  expect(await c.call("session.commands", { session: x.id })).toEqual({ commands: [] });
+  expect(started).toEqual(["opencode"]);
+  c.close();
+});
+
 test("session.handoff to an agent that fails to start returns the new chat with the error; the link stays", async () => {
   const src = await repo();
   const server = (await startServer(await temp(), (a) => (a === "codex" ? async () => { throw new Error("codex missing"); } : fake)))!;

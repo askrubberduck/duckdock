@@ -512,7 +512,7 @@ function App({ client }: { client: Client }) {
   // The chat's cost so far: its turns' (hostd's Status panel sums the same); undefined until one reports it.
   const cost = events.reduce<number | undefined>((n, e) => (e.type === "turn_end" && e.costUsd !== undefined ? (n ?? 0) + e.costUsd : n), undefined);
   const call: Client["call"] = (h, m, p) => client.call(h, m, p);
-  const slash = useSlash(call, cur?.host.name, composing ? undefined : cur?.session.id, text, setText);
+  const slash = useSlash(call, cur?.host.name, composing ? undefined : cur?.session.id, cur?.session.agent, text, setText);
   const toChat = () => setView("chat");
   const wsRef = useRef(wsKey);
   wsRef.current = wsKey;
@@ -737,7 +737,8 @@ function App({ client }: { client: Client }) {
       // A slot's fast is dropped where this host's listing says the model has none (hostd would refuse it).
       const fast = m.fast && peek(host, m.agent, project?.id)?.models.find((x) => (m.model ? x.id === m.model : x.isDefault))?.fast;
       run(call(host, "session.create", { workspace: wsRow.ws.id, agent: m.agent, ...(perm && { permission: perm }), ...(m.model && { model: m.model }), ...(m.effort && { effort: m.effort }), ...(fast && { fast: true }), prompt: text }).then((s) => pickChat(host, s)));
-    } else if (cur) run(text.trim() === "/compact" ? call(cur.host.name, "session.compact", { session: cur.session.id }) : call(cur.host.name, "session.send", { session: cur.session.id, text }));
+    } else if (cur && text.trim() === "/compact") return void run(call(cur.host.name, "session.compact", { session: cur.session.id }).then(() => setText(""))); // refused: the text stays
+    else if (cur) run(call(cur.host.name, "session.send", { session: cur.session.id, text }));
     setText("");
   }
 

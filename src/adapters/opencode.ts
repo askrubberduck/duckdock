@@ -303,7 +303,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
 
   let chain: Promise<unknown> = Promise.resolve(); // keeps prompts in order behind the checkpoint
   let listed: Promise<SlashCommand[]> | undefined;
-  const commands = () => (listed = api("GET", "/command").then(opencodeCommands));
+  const commands = () => (listed = api("GET", "/command").then(opencodeCommands, (e) => ((listed = undefined), Promise.reject(e))));
   const prompt = async (text: string) => {
     const c = /^\/(\S+)\s*([\s\S]*)$/.exec(text);
     if (c && (await (listed ?? commands()).catch(() => [])).some((x) => x.name === c[1])) {

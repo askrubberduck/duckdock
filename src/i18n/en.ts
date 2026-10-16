@@ -124,6 +124,7 @@ export const en = {
   "chat.turnTip": "turn {n} · {start} → {end}",
   "chat.interrupted": "interrupted",
   "chat.slashCompact": "Summarize the conversation to free context",
+  "chat.slashOpencode": "opencode commands run without the project prompt",
   "chat.compacted": "Context compacted",
   "chat.cost": "chat total {usd}",
   "chat.costTip": "This chat's cost so far: the sum of its turns (an API-equivalent estimate)",

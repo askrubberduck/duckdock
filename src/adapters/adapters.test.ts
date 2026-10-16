@@ -231,6 +231,9 @@ test("opencode runs a listed slash command through /command; others stay prompts
   const { order } = await fakeOpencode("bypass", "/review main");
   expect(order).toEqual(["checkpoint", "tool_call", "tool_result", "context", "assistant_text", "context", "turn_complete"]);
   expect((await fakeOpencode("bypass", "/nope x")).order).toEqual(order);
+  const bad = await fakeOpencode("bypass", "/review other");
+  expect(bad.order).toEqual(["checkpoint", "error", "turn_complete"]);
+  expect(bad.log[0]).toMatchObject({ message: expect.stringContaining("POST /session/") });
 });
 
 test("slash command lists: claude keeps the CLI's own row of a shared name; opencode drops placeholders", () => {
