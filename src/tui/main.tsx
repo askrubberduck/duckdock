@@ -8,7 +8,7 @@ import { AGENTS, type AgentKind, type AgentUsage, type ApprovalDecision, type Mo
 import { ANSI, changed, connect, ctxLevel, ctxPct, fuzzy, getVersion, key, loadPrs, newChat, notify, pendingApproval, rows, select, selectedRow, setupText, span, state, subscribe, tail, tokens, windowLevel, type Key } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { answer, bar, BURST, burst, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, parentDir, pathParts, SEP, shownKeys, showKey, SIDES, statusSegs, windowStart, type Binding, type Screen, type Side } from "./keys.ts";
+import { answer, bar, BURST, burst, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, parentDir, pathParts, recall, SEP, shownKeys, showKey, SIDES, statusSegs, windowStart, type Binding, type Screen, type Side } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, chatRow, Entry, Form, MenuList, Panel, Popup, scriptState, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { prOf } from "../client/prs.ts";
@@ -96,6 +96,7 @@ function App({ client }: { client: Client }) {
   // Composer drafts, per chat, live outside React state: typing must not re-render the transcript.
   const drafts = useRef(new Map<Key, string>());
   const inputRef = useRef<TextareaRenderable>(null);
+  const hist = useRef<{ k?: Key; i: number; draft: string; shown: string }>({ i: -1, draft: "", shown: "" }); // see histKey
   // Rows the composer's text takes (it grows with it, up to COMPOSER_MAX).
   const [inRows, setInRows] = useState(1);
   // Only the slash query is state: plain typing re-renders nothing, "/…" typing the popup.
@@ -833,6 +834,7 @@ function App({ client }: { client: Client }) {
     }
     if (focusRef.current === "composer") {
       if (slashList.length && slashKey(id)) return true;
+      if ((id === "up" || id === "down") && histKey(id === "up")) return true;
       if (id === "escape") return setFocus(side), true;
       return id.startsWith("ctrl+") && dispatch(KEYS, "chats", id, (b) => ACT[b.id]?.() as boolean);
     }
@@ -870,9 +872,25 @@ function App({ client }: { client: Client }) {
     else return false;
     return true;
   }
+  // ↑/↓ recall this chat's sent messages; an edit makes the recalled text the draft.
+  function histKey(up: boolean) {
+    const ta = inputRef.current;
+    if (!ta || !cur) return false;
+    const h = hist.current.k === cur.key ? hist.current : (hist.current = { k: cur.key, i: -1, draft: "", shown: "" });
+    const sent = (state.events.get(cur.key) ?? []).flatMap((e) => (e.type === "user" ? [e.text] : [])).reverse();
+    const i = recall(sent.length, h.i, up, ta.logicalCursor.row, ta.lineCount);
+    if (i === null) return false;
+    if (h.i < 0) h.draft = ta.plainText;
+    h.i = i;
+    h.shown = i < 0 ? h.draft : sent[i]!;
+    ta.setText(h.shown);
+    ta.gotoBufferEnd();
+    return true;
+  }
   function onText() {
     const ta = inputRef.current;
     if (!ta || !cur) return;
+    if (hist.current.i >= 0 && ta.plainText !== hist.current.shown) hist.current.i = -1;
     drafts.current.set(cur.key, ta.plainText);
     setSlashQ(slashOf(ta.plainText));
     // virtualLineCount (wrapped rows) can lag the edit by a frame; the newlines cannot

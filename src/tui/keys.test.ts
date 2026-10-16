@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { en } from "../i18n/en.ts";
 import { ru } from "../i18n/ru.ts";
 import { usd } from "../i18n/index.ts";
-import { answer, burst, parentDir, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, KEYS, layout, matches, SEP, shownKeys, SIDES, statusSegs, windowStart, type Ctx } from "./keys.ts";
+import { answer, burst, parentDir, pathParts, recall, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, KEYS, layout, matches, SEP, shownKeys, SIDES, statusSegs, windowStart, type Ctx } from "./keys.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });
@@ -174,4 +174,17 @@ test("parentDir: one level up, none above the root", () => {
   expect(parentDir("/Users/vk/code", "/Users/vk")).toBe("~/");
   expect(parentDir("/Users/vk", "/Users/vk")).toBe("/Users/");
   expect(parentDir("/Users/vkx/a", "/Users/vk")).toBe("/Users/vkx/");
+});
+
+test("composer history: up from the first line goes back, down from the last comes forward to the draft", () => {
+  expect(recall(2, -1, true, 0, 1)).toBe(0); // draft -> newest
+  expect(recall(2, 0, true, 0, 1)).toBe(1);
+  expect(recall(2, 1, true, 0, 1)).toBeNull(); // oldest: nothing further
+  expect(recall(2, 1, false, 0, 1)).toBe(0);
+  expect(recall(2, 0, false, 0, 1)).toBe(-1); // back to the draft
+  expect(recall(2, -1, false, 0, 1)).toBeNull();
+  expect(recall(2, -1, true, 1, 3)).toBeNull(); // multi-line: arrows move between lines first
+  expect(recall(2, 0, false, 1, 3)).toBeNull();
+  expect(recall(2, 0, false, 2, 3)).toBe(-1);
+  expect(recall(0, -1, true, 0, 1)).toBeNull(); // nothing sent yet
 });
