@@ -1,4 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -221,10 +222,18 @@ test("loadout: the app's edit lands in the TUI's file; a TUI edit reaches the ap
   await c.setLoadout(app);
   expect(readLoadout(file)).toEqual(app); // what a TUI on this machine reads
   await expect(c.setLoadout([{ agent: "vim", model: "x" }] as never)).rejects.toThrow("invalid loadout");
+  expect(await c.setLoadout([{ agent: "codex", model: "seed" }], true)).toEqual({ written: false }); // seeded already
+  expect(readLoadout(file)).toEqual(app);
+  await until(() => got.length === 2);
+  expect(got[1]).toEqual(app); // the refused seed gets the file's loadout back
   await Bun.sleep(400);
-  expect(got.length).toBe(1); // its own write is not echoed back
+  expect(got.length).toBe(2); // its own write is not echoed back
   const tui: Slot[] = [{ agent: "opencode", model: "a/b" }];
   writeLoadout(tui, file);
-  await until(() => got.length === 2);
-  expect(got[1]).toEqual(tui);
+  await until(() => got.length === 3);
+  expect(got[2]).toEqual(tui);
+  await rm(file);
+  await until(() => got.length === 4);
+  expect(await c.setLoadout([{ agent: "codex", model: "gpt", effort: "", fast: false, extra: 1 } as Slot], true)).toEqual({ written: true });
+  expect(readFileSync(file, "utf8")).toBe('{\n  "loadout": [\n    {\n      "agent": "codex",\n      "model": "gpt"\n    }\n  ]\n}\n'); // normalized
 });

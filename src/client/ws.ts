@@ -161,8 +161,8 @@ export function createWsClient(url: string) {
     openUrl(url: string): Promise<{ argv: string[] }> {
       return rpc({ op: "url.open", url });
     },
-    setLoadout(loadout: Slot[]): Promise<void> {
-      return rpc({ op: "loadout.set", loadout });
+    setLoadout(loadout: Slot[], ifAbsent?: boolean): Promise<{ written: boolean }> {
+      return rpc({ op: "loadout.set", loadout, ifAbsent });
     },
     reconnect,
     connected: () => sock !== null,

@@ -6,6 +6,12 @@ import { AGENTS, type AgentKind, type AgentUsage, type HostSettings, type Sessio
 export interface Slot { agent: AgentKind; model: string; effort?: string; fast?: boolean }
 export const MAX_SLOTS = 5;
 export const same = (a: Slot, b: Slot) => a.agent === b.agent && a.model === b.model;
+const isSlot = (s: any): s is Slot =>
+  !!s && AGENTS.includes(s.agent) && typeof s.model === "string" && !!s.model &&
+  (s.effort === undefined || typeof s.effort === "string") && (s.fast === undefined || typeof s.fast === "boolean");
+export const validLoadout = (l: unknown): l is Slot[] => Array.isArray(l) && l.length <= MAX_SLOTS && l.every(isSlot);
+// Only the slot's own keys; no empty effort, no fast: false.
+export const normalize = (l: Slot[]): Slot[] => l.map((s) => ({ agent: s.agent, model: s.model, ...(s.effort && { effort: s.effort }), ...(s.fast && { fast: true }) }));
 
 // Seeding waits for local, unless there is no local host row: then any connected host seeds.
 export const canSeed = (hosts: { name: string; connected: boolean }[]) =>

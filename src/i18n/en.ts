@@ -602,6 +602,7 @@ export const en = {
   "loadout.add": "Add to the loadout",
   "loadout.addModels": "Add models…",
   "loadout.edit": "Edit loadout",
+  "loadout.notSaved": "Loadout not saved: {err}",
   "loadout.emptyMenu": "No models in the loadout yet; search, or add some",
   "models.fast": "Fast",
   "side.resize": "Resize sidebar",

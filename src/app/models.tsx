@@ -3,11 +3,11 @@
 // the chat header, and the full picker. Listings (agent.models) and host.status are fetched on first need
 // per host (and agent) and kept until a refresh; a slot a host cannot run is shown greyed with the reason.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { changed, getVersion, subscribe } from "../client/store.ts";
+import { changed, getVersion, notify, subscribe } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { t } from "../i18n/index.ts";
 import { AGENTS, type AgentKind, type HostStatus, type ModelInfo, type Result } from "../protocol.ts";
-import { MAX_SLOTS, same, windowLabel, type Slot } from "../client/models.ts";
+import { MAX_SLOTS, same, validLoadout, windowLabel, type Slot } from "../client/models.ts";
 import { prefs, setPrefs } from "./settings.tsx";
 import { AgentGlyph, Icon } from "./ui/icons.tsx";
 import { Menu, PickList, type MenuItems, type PickItem } from "./ui/menu.tsx";
@@ -44,24 +44,33 @@ export function loadStatus(call: Call, host: string, refresh = false) {
 // The loadout lives in serve's prefs file (client/prefs.ts), shared with the TUI; serve sends it on connect and
 // on every change. null: not heard yet; undefined: never set, so seed it.
 let shared: Slot[] | undefined | null = null;
-let save = (_: Slot[]) => {};
+let save = (_: Slot[], _ifAbsent: boolean) => {};
 export const loadout = (): Slot[] => shared ?? [];
 export const needsSeed = () => shared === undefined;
-export function setLoadout(l: Slot[]) {
+// ifAbsent: a seed, which serve drops when the file got a loadout meanwhile (and sends that one).
+export function setLoadout(l: Slot[], ifAbsent = false) {
   shared = l.slice(0, MAX_SLOTS);
   changed();
-  save(shared);
+  save(shared, ifAbsent);
 }
-// Once: a loadout this browser kept before the file existed moves there and leaves localStorage.
-export function syncLoadout(client: Pick<Client, "on"> & { setLoadout(l: Slot[]): Promise<void> }) {
-  save = (l) => void client.setLoadout(l).catch((e) => console.error("loadout not saved:", e));
+const MIGRATED = "duckdock.loadout.migrated";
+const flag = (set?: true) => {
+  try {
+    return set ? localStorage.setItem(MIGRATED, "1") : localStorage.getItem(MIGRATED) === "1";
+  } catch {}
+};
+// Once: a valid loadout this browser kept before the file existed seeds it; either way it leaves localStorage.
+export function syncLoadout(client: Pick<Client, "on"> & { setLoadout(l: Slot[], ifAbsent?: boolean): Promise<unknown> }) {
+  save = (l, ifAbsent) => void client.setLoadout(l, ifAbsent).catch((e) => notify(t("loadout.notSaved", { err: String(e?.message ?? e) })));
   return client.on((u) => {
     if (u.type !== "loadout") return;
-    const old = prefs().loadout;
-    if (!u.loadout && old) {
-      setPrefs({ loadout: undefined });
-      return setLoadout(old);
+    const first = !flag();
+    const old = first ? prefs().loadout : undefined;
+    if (first) {
+      flag(true);
+      if (old !== undefined) setPrefs({ loadout: undefined });
     }
+    if (!u.loadout && validLoadout(old)) return setLoadout(old, true);
     shared = u.loadout;
     changed();
   });

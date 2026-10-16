@@ -552,7 +552,7 @@ function App({ client }: { client: Client }) {
     if (!needsSeed() || seeding.current || !canSeed(state.hosts)) return;
     seeding.current = true;
     Promise.all(connected.map((h) => call(h, "settings.get", {}).then((v) => ({ name: h, settings: v.host }), () => null)))
-      .then((r) => void (needsSeed() && setLoadout(seedLoadout(r.filter((x) => x !== null)))))
+      .then((r) => void (needsSeed() && setLoadout(seedLoadout(r.filter((x) => x !== null)), true)))
       .finally(() => (seeding.current = false));
   }, [connected.join(), needsSeed()]);
   // Leaving settings: a login or install there may have changed what this host can run.

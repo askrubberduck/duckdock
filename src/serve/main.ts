@@ -9,7 +9,8 @@ import { deploy } from "../client/deploy.ts";
 import { addAlias, readHosts, removeAlias, validAlias } from "../client/hosts.ts";
 import { createMockClient } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
-import { readLoadout, validLoadout, watchLoadout, writeLoadout } from "../client/prefs.ts";
+import { normalize, validLoadout } from "../client/models.ts";
+import { readLoadout, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { exitOf } from "../hostd/proc.ts";
 import type { Method } from "../protocol.ts";
 import type { FromServe, ToServe } from "./wire.ts";
@@ -46,6 +47,8 @@ export async function main() {
 
   client.on((u) => send(u.type === "hosts" ? { type: "hosts", hosts: client.hosts() } : u));
   // The loadout file is shared with the TUI: its edits reach the UI; the UI's own writes are not echoed.
+  // ponytail: last writer wins. Within one poll (250ms) of a UI write, a TUI write can land unseen by the
+  // UI until the next change; a revision number on loadout.set if both ever edit at once.
   let sent = "";
   const sendLoadout = (force = false) => {
     const loadout = readLoadout();
@@ -156,9 +159,13 @@ export async function main() {
         return openEditor(m.host, m.dir, m.file, m.editor, m.template);
       case "loadout.set":
         if (!validLoadout(m.loadout)) throw new Error("invalid loadout");
+        if (m.ifAbsent && readLoadout() !== undefined) {
+          sendLoadout(true); // someone seeded first: the UI takes theirs
+          return { written: false };
+        }
         writeLoadout(m.loadout);
-        sent = JSON.stringify(m.loadout);
-        return {};
+        sent = JSON.stringify(normalize(m.loadout));
+        return { written: true };
       case "url.open": {
         const argv = urlArgv(m.url);
         if (!process.env.DUCKDOCK_MOCK) Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"] }).unref();

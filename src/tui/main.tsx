@@ -286,10 +286,11 @@ function App({ client }: { client: Client }) {
     let live = true;
     Promise.all(connectedHosts().map((h) => call(h, "settings.get", {}).then((v) => ({ name: h, settings: v.host }), () => null)))
       .then((r) => {
-        if (!live || readLoadout(PREFS, () => {})) return; // the app seeded it meanwhile
+        if (!live) return;
         const l = seedLoadout(r.filter((x) => x !== null));
-        writeLoadout(l);
-        setSlots(l);
+        const had = readLoadout(PREFS, () => {}); // the app may have seeded it meanwhile
+        if (!had) writeLoadout(l);
+        setSlots(had ?? l);
       });
     return () => void (live = false);
   }, [online, !slots]);

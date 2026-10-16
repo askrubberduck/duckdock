@@ -602,6 +602,7 @@ export const ru: Record<keyof typeof en, string> = {
   "loadout.add": "Добавить в набор",
   "loadout.addModels": "Добавить модели…",
   "loadout.edit": "Изменить набор",
+  "loadout.notSaved": "Набор не сохранён: {err}",
   "loadout.emptyMenu": "В наборе пока нет моделей; найдите или добавьте",
   "models.fast": "Быстро",
   "side.resize": "Ширина боковой панели",

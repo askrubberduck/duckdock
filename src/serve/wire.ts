@@ -16,7 +16,9 @@ export type ToServe =
   // {host} are substituted inside each word.
   | { id: number; op: "editor.open"; host: string; dir: string; file?: string; editor?: "code" | "zed" | "custom"; template?: string }
   | { id: number; op: "url.open"; url: string } // http(s) only, in this machine's browser. Result {argv}.
-  | { id: number; op: "loadout.set"; loadout: Slot[] } // writes client/prefs.ts's file, which the TUI shares
+  // Writes client/prefs.ts's file, which the TUI shares. ifAbsent (seeding): only if it has no loadout yet;
+  // otherwise the file's loadout is sent back. Result {written}.
+  | { id: number; op: "loadout.set"; loadout: Slot[]; ifAbsent?: boolean }
   | { op: "pty.input"; pty: number; data: string }
   | { op: "pty.resize"; pty: number; cols: number; rows: number }
   | { op: "pty.close"; pty: number };

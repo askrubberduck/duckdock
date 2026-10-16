@@ -66,21 +66,33 @@ test("switchBy: own agent in place even mid-turn; another agent hands off, refus
   expect(switchBy("claude", "needs-approval", codex)).toBe("busy");
 });
 
-test("syncLoadout: serve's file wins; a browser loadout migrates to it once; edits go to serve", () => {
+test("syncLoadout: serve's file wins; a valid browser loadout seeds it once; edits go to serve", () => {
+  const ls = new Map<string, string>();
+  globalThis.localStorage = { getItem: (k: string) => ls.get(k) ?? null, setItem: (k: string, v: string) => void ls.set(k, v) } as Storage;
   let emit = (_: ClientUpdate) => {};
-  const saved: Slot[][] = [];
-  syncLoadout({ on: (fn) => ((emit = fn), () => true), setLoadout: async (l) => void saved.push(l) });
+  const saved: [Slot[], boolean | undefined][] = [];
+  syncLoadout({ on: (fn) => ((emit = fn), () => true), setLoadout: async (l, ifAbsent) => void saved.push([l, ifAbsent]) });
   const old = [{ agent: "claude" as const, model: "opus" }];
   setPrefs({ loadout: old });
-  emit({ type: "loadout" }); // the file has none, this browser has one: push it
-  expect(saved).toEqual([old]);
+  emit({ type: "loadout" }); // the file has none, this browser has one: seed the file with it
+  expect(saved).toEqual([[old, true]]);
   expect(loadout()).toEqual(old);
   expect(prefs().loadout).toBeUndefined();
-  emit({ type: "loadout" }); // file emptied again later: nothing left to migrate, seed instead
+  expect(ls.get("duckdock.loadout.migrated")).toBe("1");
+  setPrefs({ loadout: old }); // an older tab writes it back: the flag keeps it from migrating again
+  emit({ type: "loadout" });
   expect(saved.length).toBe(1);
   expect(needsSeed()).toBe(true);
   emit({ type: "loadout", loadout: [{ agent: "codex", model: "gpt" }] }); // a TUI edit
   expect(loadout()).toEqual([{ agent: "codex", model: "gpt" }]);
   setLoadout([{ agent: "claude", model: "fable" }]);
-  expect(saved.at(-1)).toEqual([{ agent: "claude", model: "fable" }]);
+  expect(saved.at(-1)).toEqual([[{ agent: "claude", model: "fable" }], false]);
+
+  ls.clear(); // a browser whose legacy loadout is garbage: dropped, and the hosts seed instead
+  setPrefs({ loadout: [{ agent: "vim", model: "" }] as never });
+  emit({ type: "loadout" });
+  expect(saved.length).toBe(2);
+  expect(prefs().loadout).toBeUndefined();
+  expect(needsSeed()).toBe(true);
+  delete (globalThis as { localStorage?: Storage }).localStorage;
 });
