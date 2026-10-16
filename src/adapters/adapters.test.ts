@@ -241,7 +241,7 @@ test("slash command lists: claude keeps the CLI's own row of a shared name; open
     { name: "review", description: "mine", argumentHint: "" },
     { name: "review", description: "builtin", argumentHint: "[pr]", builtin: true },
     { name: "init", description: "setup", argumentHint: "" },
-  ])).toEqual([{ name: "review", description: "builtin", argumentHint: "[pr]" }, { name: "init", description: "setup" }]);
+  ])).toEqual([{ name: "init", description: "setup" }, { name: "review", description: "builtin", argumentHint: "[pr]" }]);
   expect(opencodeCommands([{ name: "review", description: "r", hints: ["$ARGUMENTS"] } as any, { name: "init" }])).toEqual([
     { name: "review", description: "r" },
     { name: "init", description: "" },

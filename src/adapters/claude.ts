@@ -63,11 +63,11 @@ export function claudeModels(ms: SdkModel[]): ModelInfo[] {
 }
 
 // Rows can share a name; /name runs the CLI's own (builtin) one, so that is the one listed.
-export const claudeCommands = (cs: SdkCommand[]): SlashCommand[] =>
-  [...cs]
-    .sort((a, b) => Number(!!b.builtin) - Number(!!a.builtin))
-    .filter((c, i, all) => all.findIndex((x) => x.name === c.name) === i)
-    .map((c) => ({ name: c.name, description: c.description, ...(c.argumentHint && { argumentHint: c.argumentHint }) }));
+// Skills and custom commands first: ~80 builtins would fill the popup.
+export function claudeCommands(cs: SdkCommand[]): SlashCommand[] {
+  const kept = [...cs].sort((a, b) => Number(!!b.builtin) - Number(!!a.builtin)).filter((c, i, all) => all.findIndex((x) => x.name === c.name) === i);
+  return [...kept.filter((c) => !c.builtin), ...kept.filter((c) => c.builtin)].map((c) => ({ name: c.name, description: c.description, ...(c.argumentHint && { argumentHint: c.argumentHint }) }));
+}
 
 // A query() that never gets a prompt: the CLI answers control requests from its init, no model call.
 async function idle<T>(o: Parameters<ListModels>[0], f: (q: ReturnType<typeof query>) => Promise<T>) {
