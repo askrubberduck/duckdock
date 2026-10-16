@@ -23,6 +23,7 @@ export function useSlash(call: Client["call"], host: string | undefined, session
   const key = host && session ? `${host}/${session}` : "";
   const typing = !!key && /^\/\S*$/.test(text);
   const [cmds, setCmds] = useState<SlashCommand[]>([]);
+  const [err, setErr] = useState(""); // why the agent's list is missing
   const [idx, setIdx] = useState(0);
   const [shut, setShut] = useState<string | null>(null); // the text Esc closed it at
   // Asked on each opening: claude's list changes as skills are found.
@@ -30,7 +31,8 @@ export function useSlash(call: Client["call"], host: string | undefined, session
     if (!typing) return;
     let live = true;
     setCmds(cache.get(key) ?? []);
-    call(host!, "session.commands", { session: session! }).then((r) => (cache.set(key, r.commands), live && setCmds(r.commands)), () => {});
+    setErr("");
+    call(host!, "session.commands", { session: session! }).then((r) => (cache.set(key, r.commands), live && setCmds(r.commands)), (e) => live && setErr(String(e?.message ?? e).slice(0, 80)));
     return () => void (live = false);
   }, [key, typing]);
   useEffect(() => setIdx(0), [text]);
@@ -60,6 +62,7 @@ export function useSlash(call: Client["call"], host: string | undefined, session
           <span className="mi-label dim">{c.description}</span>
         </div>
       ))}
+      {err && <div className="dim small slash-note">{t("chat.slashUnavailable", { error: err })}</div>}
       {agent === "opencode" && <div className="dim small slash-note">{t("chat.slashOpencode")}</div>}
     </div>
   );

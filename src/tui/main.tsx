@@ -154,6 +154,7 @@ function App({ client }: { client: Client }) {
     setSlashShut(null);
   }, [cur?.key]);
   const [cmds, setCmds] = useState<SlashCommand[]>([]);
+  const [slashErr, setSlashErr] = useState(""); // why the agent's list is missing
   const [slashIdx, setSlashIdx] = useState(0);
   const [slashShut, setSlashShut] = useState<string | null>(null); // the query esc closed it at
   const slashing = !!cur && slashQ !== null;
@@ -163,7 +164,8 @@ function App({ client }: { client: Client }) {
     let live = true;
     const k = cur.key;
     setCmds(slashCache.get(k) ?? []);
-    call(cur.host.name, "session.commands", { session: cur.session.id }).then((r) => (slashCache.set(k, r.commands), live && setCmds(r.commands)), () => {});
+    setSlashErr("");
+    call(cur.host.name, "session.commands", { session: cur.session.id }).then((r) => (slashCache.set(k, r.commands), live && setCmds(r.commands)), (e) => live && setSlashErr(String(e?.message ?? e).slice(0, 80)));
     return () => void (live = false);
   }, [cur?.key, slashing]);
   useEffect(() => setSlashIdx(0), [slashQ]);
@@ -920,6 +922,7 @@ function App({ client }: { client: Client }) {
               <span fg={C.text}>/{c.name}</span><span fg={C.dim}>{c.argumentHint ? ` ${c.argumentHint}` : ""}  {c.description}</span>
             </text>
           ))}
+          {slashErr && <text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{t("chat.slashUnavailable", { error: slashErr })}</text>}
           {cur.session.agent === "opencode" && <text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{t("chat.slashOpencode")}</text>}
         </box>}
         <text height={1} flexShrink={0} wrapMode="none" fg={typing ? C.accent : C.selBg}>{"─".repeat(Math.max(0, mainW - 2))}</text>

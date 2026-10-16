@@ -124,6 +124,7 @@ export const en = {
   "chat.turnTip": "turn {n} · {start} → {end}",
   "chat.interrupted": "interrupted",
   "chat.slashCompact": "Summarize the conversation to free context",
+  "chat.slashUnavailable": "Agent commands unavailable: {error}. If hostd is outdated, restart it (open the app).",
   "chat.slashOpencode": "opencode commands run without the project prompt",
   "chat.compacted": "Context compacted",
   "chat.cost": "chat total {usd}",

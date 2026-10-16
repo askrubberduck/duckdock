@@ -124,6 +124,7 @@ export const ru: Record<keyof typeof en, string> = {
   "chat.turnTip": "ход {n} · {start} → {end}",
   "chat.interrupted": "прервано",
   "chat.slashCompact": "Пересказать разговор, чтобы освободить контекст",
+  "chat.slashUnavailable": "Команды агента недоступны: {error}. Если hostd устарел, перезапустите его (откройте приложение).",
   "chat.slashOpencode": "команды opencode выполняются без промпта проекта",
   "chat.compacted": "Контекст сжат",
   "chat.cost": "всего за чат {usd}",
