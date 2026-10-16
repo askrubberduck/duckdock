@@ -11,7 +11,7 @@ if (typeof DUCKDOCK_BUILD !== "string" && !process.env.DUCKDOCK_BUILD) {
     const [t, sha] = git("log", "-1", "--format=%ct %h").trim().split(" ");
     if (sha) {
       const root = git("rev-parse", "--show-toplevel").trim();
-      const edited = git("status", "--porcelain", "--untracked-files=no").split("\n").filter(Boolean).map((l) => l.slice(3).split(" -> ").pop()!);
+      const edited = git("status", "--porcelain", "-z", "--untracked-files=no").split("\0").filter(Boolean).map((l) => l.slice(3)); // a rename's old path stats to 0
       const mtimes = edited.map((p) => {
         try {
           return Math.floor(statSync(join(root, p)).mtimeMs / 1000);
