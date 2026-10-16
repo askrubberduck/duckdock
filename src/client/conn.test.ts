@@ -69,15 +69,16 @@ test("reconnect replays events exactly once, in order", async () => {
   expect(expected).toEqual(expected.map((_, i) => i + 1));
 });
 
-test("verdict: replace only an older build; leave a newer one; from source, only hostds from source", () => {
+test("verdict: replace only an older build; leave a newer one; from source too", () => {
   const A = "0.1.0+1700000000.aaa", B = "0.1.0+1800000000.bbb";
   expect(verdict(A, A)).toBe("ok");
   expect(verdict(A, B)).toBe("restart"); // hostd older
   expect(verdict(B, A)).toBe("newer"); // hostd newer: the older client must not replace it back
   expect(verdict("0.1.0+1700000000.ccc-dirty.1", A)).toBe("newer"); // same time: neither replaces
   expect(verdict("0.1.0", A)).toBe("restart"); // predates build ids
-  expect(verdict("0.1.0+dev", A)).toBe("restart");
-  expect(verdict(A, "0.1.0+dev")).toBe("outdated");
-  expect(verdict("0.1.0", "0.1.0+dev")).toBe("outdated");
-  expect(verdict("0.1.0+dev-old", "0.1.0+dev")).toBe("restart");
+  expect(verdict("0.1.0+dev", A)).toBe("restart"); // unstamped: oldest
+  expect(verdict(A, "0.1.0+dev")).toBe("newer");
+  const S = "0.1.0+1750000000.abc-dirty"; // from source, edited after the app's build A
+  expect(verdict(A, S)).toBe("restart");
+  expect(verdict(S, A)).toBe("newer");
 });

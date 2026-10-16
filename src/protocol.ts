@@ -3,7 +3,7 @@
 import pkg from "../package.json";
 
 // "<package version>+<build id>". Compiled builds get the id via --define (scripts/build-id.sh);
-// from source it is "dev", overridable by DUCKDOCK_BUILD (tests fake an older hostd with it).
+// from source, DUCKDOCK_BUILD as main.ts stamps it from git (tests fake an older hostd with it), else "dev".
 declare const DUCKDOCK_BUILD: string;
 export const VERSION = `${pkg.version}+${typeof DUCKDOCK_BUILD === "string" ? DUCKDOCK_BUILD : (globalThis.process?.env.DUCKDOCK_BUILD ?? "dev")}`;
 

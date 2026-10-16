@@ -1,4 +1,29 @@
-import { VERSION } from "./protocol.ts";
+// From source, stamp a build id like scripts/build-id.sh's so versions order by time (conn.ts verdict):
+// the later of HEAD's commit time and the newest mtime of an edited tracked file (stable across
+// launches, so a relaunch doesn't replace its own hostd). Set before protocol.ts loads; the hostd
+// this spawns inherits it, so the two match exactly. No git: unset, "+dev".
+import { statSync } from "node:fs";
+import { join } from "node:path";
+declare const DUCKDOCK_BUILD: string;
+if (typeof DUCKDOCK_BUILD !== "string" && !process.env.DUCKDOCK_BUILD) {
+  try {
+    const git = (...a: string[]) => Bun.spawnSync(["git", "-C", import.meta.dir, ...a], { stderr: "ignore" }).stdout.toString();
+    const [t, sha] = git("log", "-1", "--format=%ct %h").trim().split(" ");
+    if (sha) {
+      const root = git("rev-parse", "--show-toplevel").trim();
+      const edited = git("status", "--porcelain", "--untracked-files=no").split("\n").filter(Boolean).map((l) => l.slice(3).split(" -> ").pop()!);
+      const mtimes = edited.map((p) => {
+        try {
+          return Math.floor(statSync(join(root, p)).mtimeMs / 1000);
+        } catch {
+          return 0; // deleted
+        }
+      });
+      process.env.DUCKDOCK_BUILD = `${Math.max(Number(t), ...mtimes)}.${sha}${edited.length ? "-dirty" : ""}`;
+    }
+  } catch {} // no git binary
+}
+const { VERSION } = await import("./protocol.ts");
 
 const [cmd, ...rest] = process.argv.slice(2);
 switch (cmd) {

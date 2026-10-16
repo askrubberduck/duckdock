@@ -49,16 +49,12 @@ const quote = (a: string) => `'${a.replaceAll("'", `'\\''`)}'`;
 // argv that runs `argv` on host with a terminal attached (TUI interactive(), serve PTYs).
 export const terminalArgv = (host: string, argv: string[]) => (host === "local" ? argv : [...ssh(), "-t", host, argv.map(quote).join(" ")]);
 
-const isDev = (v: string) => v.split("+")[1]?.startsWith("dev") ?? false;
-const built = (v: string) => Number(/\+(\d+)\./.exec(v)?.[1] ?? 0); // 0: from source, or predates build times
+const built = (v: string) => Number(/\+(\d+)\./.exec(v)?.[1] ?? 0); // 0: unstamped ("+dev"), or predates build times
 // What a client at `self` does about a hostd at `version` (unless it's busy): nothing, replace it,
-// leave it flagged outdated, or leave it alone as newer than the client. Only older builds are
-// replaced, so two installed clients (app, CLI) never take turns replacing one hostd. A client run
-// from source replaces only hostds run from source, never an installed app's (it flags it "outdated");
-// the installed app does replace a hostd run from source (build time 0).
-export function verdict(version: string, self = VERSION): "ok" | "restart" | "outdated" | "newer" {
+// or leave it alone as newer than the client. Only older builds are replaced, so two clients (app,
+// CLI, or from source, which main.ts stamps too) never take turns replacing one hostd.
+export function verdict(version: string, self = VERSION): "ok" | "restart" | "newer" {
   if (version === self) return "ok";
-  if (isDev(self)) return isDev(version) ? "restart" : "outdated";
   return built(version) < built(self) ? "restart" : "newer";
 }
 
@@ -223,7 +219,8 @@ export function createClient(names: string[]): Client {
         ]);
         const v = verdict(info!.version);
         // A failed replace (busy meanwhile, deploy error) leaves it flagged; tried again on the next connect.
-        if (v === "restart" && !replaced && !(await isBusy()) && (await replace(false).then(() => true, () => false))) return;
+        // Remotes only from a compiled client: one from source would push whatever dist holds, every launch.
+        if (v === "restart" && !replaced && (name === "local" || Bun.main.includes("$bunfs")) && !(await isBusy()) && (await replace(false).then(() => true, () => false))) return;
         state.outdated = v === "ok" ? undefined : v === "newer" ? "client" : "hostd";
         if (v === "ok") replaced = false;
         for (const s of subs.keys()) if (!state.sessions.some((x) => x.id === s)) subs.delete(s);
