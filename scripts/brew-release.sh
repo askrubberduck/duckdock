@@ -1,7 +1,7 @@
 #!/bin/sh
 # Publish a duckdock release to the public tap: brew-release.sh [--dry-run] <tag>.
 # duckdock is private and Homebrew can't fetch private assets, so the binaries are re-hosted on a
-# duckdock-<tag> release of askrubberduck/homebrew-tap, then Formula/duckdock.rb and
+# duckdock-<version> release of askrubberduck/homebrew-tap, then Formula/duckdock.rb and
 # Casks/duckdock-app.rb are rendered against it and pushed. --dry-run downloads and prints only.
 set -eu
 dry=
@@ -11,7 +11,7 @@ case $tag in v[0-9]*) ;; *) echo "tag must look like vX.Y.Z" >&2; exit 2 ;; esac
 ver=${tag#v}
 src=askrubberduck/duckdock
 tap=askrubberduck/homebrew-tap
-rel=duckdock-$tag
+rel=duckdock-$ver
 base=https://github.com/$tap/releases/download/$rel
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -25,11 +25,16 @@ for f in duckdock-darwin-arm64 duckdock-linux-x64.gz duckdock-linux-arm64.gz duc
   [ -n "$(sum "$f")" ] || { echo "SHA256SUMS lacks $f" >&2; exit 1; }
 done
 
+# The tap's releases are immutable once published: upload to a draft, then publish. A published one
+# is taken as complete (a rerun after the push failed).
 if [ -z "$dry" ]; then
   gh release view "$rel" -R "$tap" >/dev/null 2>&1 ||
-    gh release create "$rel" -R "$tap" --target main --title "duckdock $ver" \
+    gh release create "$rel" -R "$tap" --draft --target main --title "duckdock $ver" \
       --notes "Binaries for the duckdock formula and duckdock-app cask ($tag)."
-  gh release upload "$rel" -R "$tap" --clobber "$tmp"/dl/*
+  if [ "$(gh release view "$rel" -R "$tap" --json isDraft -q .isDraft)" = true ]; then
+    gh release upload "$rel" -R "$tap" --clobber "$tmp"/dl/*
+    gh release edit "$rel" -R "$tap" --draft=false >/dev/null
+  fi
 fi
 
 gh repo clone "$tap" "$tmp/tap" -- --depth 1 -q
