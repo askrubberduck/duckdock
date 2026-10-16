@@ -180,6 +180,13 @@ test("findAgentSession on a fake home", async () => {
   expect(await findAgentSession("codex", "x", join(home, "nope"))).toBeNull();
 });
 
+test("opencode: a re-sent finished tool part yields one result", () => {
+  const st = newState("s1");
+  const part = { type: "message.part.updated", properties: { sessionID: "s1", part: { id: "p1", messageID: "m1", sessionID: "s1", type: "tool", tool: "task", callID: "c1", state: { status: "completed", input: {}, output: "done", metadata: {} } } } };
+  expect(mapOpencodeEvent(part as any, st).map((e) => e.type)).toEqual(["tool_call", "tool_result"]);
+  expect(mapOpencodeEvent(part as any, st)).toEqual([]);
+});
+
 test("opencode SSE events -> events", async () => {
   const st = newState("ses_ec5989d43ffelTrTTizoNbx4bj");
   expect((await lines("opencode-turn.jsonl")).flatMap((e) => mapOpencodeEvent(e, st))).toEqual([

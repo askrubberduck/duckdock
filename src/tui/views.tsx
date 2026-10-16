@@ -2,7 +2,7 @@ import type { SyntaxStyle } from "@opentui/core";
 import { memo, useEffect, useState, type ReactNode } from "react";
 import type { Project, PullRequest, ScriptState, SessionEvent, SessionStatus, SettingsView, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
-import { fmtDuration, fuzzy, key, report, setupText, state, summary, type Key } from "../client/store.ts";
+import { fmtDuration, fuzzy, isAgentTool, key, report, setupText, state, summary, type Key } from "../client/store.ts";
 import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { cut, windowStart } from "./keys.ts";
@@ -131,7 +131,6 @@ export const chatNear = (near: string, id: string) => state.hosts.find((h) => h.
 
 // A transcript entry: an event, or a tool call with its result and (an Agent's) subagent steps. size counts the
 // events in it, so a memo'd entry redraws only when one joined it; the tree is rebuilt per events change.
-const AGENT_TOOLS = ["Agent", "Task"];
 // of: on a background Agent's second result (its end, after the placeholder), the call; it is an entry of its own.
 export interface Node { e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; kids: Node[]; size: number; up?: Node; of?: Node }
 export function tree(es: SessionEvent[]): Node[] {
@@ -139,7 +138,7 @@ export function tree(es: SessionEvent[]): Node[] {
   const bump = (n?: Node) => { for (; n; n = n.up) n.size++; };
   for (const e of es) {
     const c = e.type === "tool_result" ? calls.get(e.id) : undefined;
-    const end = c?.res && c.e.type === "tool_call" && AGENT_TOOLS.includes(c.e.name);
+    const end = c?.res && c.e.type === "tool_call" && isAgentTool(c.e.name);
     if (c && !end) { c.res = e as Node["res"]; bump(c); continue; }
     const up = "parent" in e && e.parent ? calls.get(e.parent) : undefined;
     const n: Node = { e, kids: [], size: 1, up, ...(end && { of: c }) };
@@ -165,7 +164,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax }: { n: Node
       return <Gutter g="● " fg={C.text} top={1}><markdown content={e.text} syntaxStyle={syntax} fg={C.text} tableOptions={TABLE} /></Gutter>;
     case "tool_call": {
       const r = n.res, arg = summary(e.input);
-      const agent = n.kids.length > 0 || AGENT_TOOLS.includes(e.name);
+      const agent = n.kids.length > 0 || isAgentTool(e.name);
       const out = r ? report(r.output).trimEnd() : "";
       const lines = out.split("\n");
       return (

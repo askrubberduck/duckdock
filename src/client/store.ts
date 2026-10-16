@@ -75,6 +75,8 @@ export function fmtDuration(ms: number) {
   if (s < 3600) return t("dur.ms", { m: Math.floor(s / 60), s: s % 60 });
   return t("dur.hm", { h: Math.floor(s / 3600), m: String(Math.floor(s / 60) % 60).padStart(2, "0") });
 }
+// A subagent launcher (claude's Agent, formerly Task; opencode's task): its result may be a placeholder.
+export const isAgentTool = (name: string) => /^(agent|task)$/i.test(name);
 // claude frames an Agent result as "[Subagent hand-back] …The report follows:" and the report indented two spaces.
 const FOLLOWS = "The report follows:";
 export function report(s: string) {

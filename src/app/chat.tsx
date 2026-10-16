@@ -2,7 +2,7 @@
 // The chat feed: events grouped into turns (user bubble, one agent head, tool rows, footer), runs of
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { fmtDuration, received, report, summary, type Key } from "../client/store.ts";
+import { fmtDuration, isAgentTool, received, report, summary, type Key } from "../client/store.ts";
 import { locale, t, tn, usd } from "../i18n/index.ts";
 import type { AgentKind, ApprovalDecision, SessionEvent, SessionStatus } from "../protocol.ts";
 import { copy, Markdown } from "./markdown.tsx";
@@ -73,7 +73,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       else if (e.type === "branch_switch" || e.type === "moved") c.items.push({ k: "switch", seq: e.seq, e });
       else if (e.type === "tool_call") {
         tool(list, e.id, e.seq).call = e;
-        if (AGENT_RE.test(e.name)) agents.set(e.id, e);
+        if (isAgentTool(e.name)) agents.set(e.id, e);
       } else if (e.type === "tool_result") {
         const a = agents.get(e.id), x = tools.get(e.id);
         if (a && (!x || x.result)) c.items.push({ k: "done", seq: e.seq, e, call: a }); // after its placeholder result
@@ -83,7 +83,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       else if (e.type === "approval_resolved" && inner.has(e.id)) { // answered: the row goes, the decision joins the step
         const a = tools.get(`ask:${e.id}`), x = tools.get(e.id);
         if (a) c.items.splice(c.items.indexOf(a), 1), tools.delete(`ask:${e.id}`);
-        if (x) Object.assign(x, { ask: a?.ask, decision: e.decision });
+        if (x) Object.assign(x, { ask: a?.ask ?? x.ask, decision: e.decision });
       } else if (e.type === "approval_resolved") ask(e.id).decision = e.decision;
     }
     cur!.last = e.ts;
@@ -198,9 +198,8 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
 }
 
 // One line: [icon or state] Name summary … hint. Output of more than one line folds open below.
-const AGENT_RE = /^(agent|task)$/i;
 function ToolRow({ x, running }: { x: Tool; running: boolean }) {
-  if (x.sub || AGENT_RE.test(x.call?.name ?? "")) return <AgentRow x={x} running={running} />;
+  if (x.sub || isAgentTool(x.call?.name ?? "")) return <AgentRow x={x} running={running} />;
   const bad = !!x.result?.isError || x.decision === "deny";
   const asking = !x.call && !!x.ask && !x.decision;
   const spin = !x.result && running && !asking;

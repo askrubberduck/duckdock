@@ -88,8 +88,13 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
     st.compactions = 0;
     out.push({ type: "tool_call", id: part.callID, name: part.tool, input: s.input });
   }
-  if (s.status === "completed") out.push({ type: "tool_result", id: part.callID, output: cap(s.output ?? ""), isError: (s.metadata?.exit ?? 0) !== 0 });
-  if (s.status === "error") out.push({ type: "tool_result", id: part.callID, output: cap(s.error ?? ""), isError: true });
+  // once per call: a re-sent finished part must not read as a second result (a background agent's end)
+  if ((s.status === "completed" || s.status === "error") && !st.seen.has(`${part.callID}:end`)) {
+    st.seen.add(`${part.callID}:end`);
+    out.push(s.status === "completed"
+      ? { type: "tool_result", id: part.callID, output: cap(s.output ?? ""), isError: (s.metadata?.exit ?? 0) !== 0 }
+      : { type: "tool_result", id: part.callID, output: cap(s.error ?? ""), isError: true });
+  }
   return out;
 }
 
