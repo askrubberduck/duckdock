@@ -29,9 +29,11 @@ export function diffText(code: string, c: MdColors): TextChunk[] {
   ]), c);
 }
 
-// renderNode for one markdown text. A custom block gets no inter-block margin from MarkdownRenderable, so it
+// The markdown renderNode: tables and diff/patch fences drawn here, the rest left to MarkdownRenderable. Keep
+// it stable (setting a new renderNode makes MarkdownRenderable re-parse everything); text() reads the current
+// content. A custom block gets no inter-block margin from MarkdownRenderable (0.6.3, coalesced mode), so it
 // keeps a blank row after itself unless it ends the text.
-export function mdNode(text: string, c: MdColors): MarkdownOptions["renderNode"] {
+export function mdNode(c: MdColors, text: () => string): MarkdownOptions["renderNode"] {
   const node: NonNullable<MarkdownOptions["renderNode"]> & { codeBlockOnly?: boolean } = (token, ctx) => {
     if (token.type !== "table" && !(token.type === "code" && /^(diff|patch)\b/.test((token as Tokens.Code).lang ?? ""))) return undefined;
     const def = ctx.defaultRender();
@@ -39,11 +41,12 @@ export function mdNode(text: string, c: MdColors): MarkdownOptions["renderNode"]
     const content = token.type === "code" ? diffText((token as Tokens.Code).text, c)
       : def instanceof TextTableRenderable ? tableText(def.content.map((r) => r.map((cs) => cs ?? [])), (token as Tokens.Table).align, c) : null;
     if (!content) return def;
+    const last = text().trimEnd().endsWith(token.raw.trimEnd());
     // ponytail: a table wider than the pane is clipped (wrapMode none), not refitted like TextTable does.
-    return new TextRenderable(def.ctx, { content: new StyledText(content), wrapMode: token.type === "table" ? "none" : "char", fg: c.text, flexShrink: 0, marginBottom: text.trimEnd().endsWith(token.raw.trimEnd()) ? 0 : 1 });
+    return new TextRenderable(def.ctx, { content: new StyledText(content), wrapMode: token.type === "table" ? "none" : "char", fg: c.text, flexShrink: 0, marginBottom: last ? 0 : 1 });
   };
-  // Keeps MarkdownRenderable coalescing ordinary blocks (any other renderNode renders each token alone, raw, with
-  // its trailing blank lines); tables and code still come here.
+  // @opentui/core 0.6.3: a codeBlockOnly renderNode keeps ordinary blocks coalesced yet still gets tables and code
+  // (any other renderNode renders each token alone with its trailing blank lines). md.test.tsx renders through it.
   node.codeBlockOnly = true;
   return node;
 }

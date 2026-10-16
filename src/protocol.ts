@@ -30,7 +30,7 @@ export type AgentEvent =
   | { type: "user"; text: string }
   | { type: "assistant_text"; text: string; parent?: string }
   | { type: "tool_call"; id: string; name: string; input: unknown; parent?: string }
-  | { type: "tool_result"; id: string; output: string; isError: boolean; parent?: string; patch?: Hunk[] } // patch: claude's Edit/Write diff
+  | { type: "tool_result"; id: string; output: string; isError: boolean; parent?: string; patch?: Hunk[]; patchCut?: { add: number; del: number } } // patch: claude's Edit/Write diff (patchCut: cut short, with the full totals)
   | { type: "approval_request"; id: string; tool: string; input: unknown }
   | { type: "approval_resolved"; id: string; decision: ApprovalDecision }
   | { type: "turn_start"; turn: number }

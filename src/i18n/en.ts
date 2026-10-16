@@ -42,6 +42,7 @@ export const en = {
   "tool.adds": "{n} addition|{n} additions",
   "tool.dels": "{n} removal|{n} removals",
   "tool.wrote": "Wrote {n} line to {path}|Wrote {n} lines to {path}",
+  "tool.capped": "diff cut short",
   "tool.read": "Read {n} line|Read {n} lines",
   "ev.allowBtn": "Allow",
   "ev.denyBtn": "Deny",

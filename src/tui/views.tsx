@@ -1,5 +1,5 @@
 import type { SyntaxStyle } from "@opentui/core";
-import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Project, PullRequest, ScriptState, SessionEvent, SessionStatus, SettingsView, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { fmtDuration, fuzzy, isAgentTool, key, report, setupText, state, summary, type Key } from "../client/store.ts";
@@ -150,10 +150,12 @@ export function tree(es: SessionEvent[]): Node[] {
   }
   return top;
 }
-const Md = ({ text, syntax }: { text: string; syntax: SyntaxStyle }) => {
-  const renderNode = useMemo(() => mdNode(text, C), [text]);
-  return <markdown content={text} syntaxStyle={syntax} fg={C.text} renderNode={renderNode} />;
-};
+function Md({ text, syntax }: { text: string; syntax: SyntaxStyle }) {
+  const cur = useRef(text);
+  cur.current = text;
+  const node = useMemo(() => mdNode(C, () => cur.current), []); // one per mount: see mdNode
+  return <markdown content={text} syntaxStyle={syntax} fg={C.text} renderNode={node} />;
+}
 const Gutter = ({ g, fg, top = 0, children }: { g: string; fg: string; top?: number; children: ReactNode }) => (
   <box flexDirection="row" flexShrink={0} marginTop={top}><text fg={fg} width={g.length} flexShrink={0}>{g}</text><box flexGrow={1} flexShrink={1}>{children}</box></box>
 );
@@ -171,7 +173,8 @@ function Diff({ ch, open }: { ch: Change; open: boolean }) {
           <span fg={C.dim}>{l.n ? String(l.n).padStart(w) : " ".repeat(w)}</span> {l.k === " " ? " " : <span fg={l.k === "+" ? C.ok : C.err}>{l.k}</span>} {l.s}
         </text>
       ))}
-      {ls.length < ch.lines.length && <text fg={C.dim}>… {tn("count.lines", ch.lines.length - ls.length)}</text>}
+      {ls.length < ch.lines.length ? <text fg={C.dim}>… {tn("count.lines", ch.lines.length - ls.length)}</text>
+        : ch.capped && <text fg={C.dim}>… {t("tool.capped")}</text>}
     </box>
   );
 }
@@ -191,7 +194,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width }: { 
       const agent = n.kids.length > 0 || isAgentTool(e.name);
       const out = r ? report(r.output).trimEnd() : "";
       const lines = out.split("\n");
-      const ch = r && !r.isError && !agent ? changeOf(e.name, e.input, r.output, r.patch) : null;
+      const ch = r && !r.isError && !agent ? changeOf(e.name, e.input, r.output, r.patch, r.patchCut) : null;
       const read = e.name === "Read" && r && !r.isError;
       const name = ch && !ch.write ? "Update" : toolLabel(e.name), what = ch?.path || arg;
       const keep = e.name === "Bash" ? 3 : 1; // collapsed: Bash's first lines, other tools' first line

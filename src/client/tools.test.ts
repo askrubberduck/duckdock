@@ -31,6 +31,20 @@ test("claude's patch numbers the lines, and makes a Write over a file an update"
   expect([ch.write, ch.add, ch.del, show(ch.lines)]).toEqual([false, 1, 1, ["8 k", "8-o", "9+n"]]);
   expect(changeOf("Write", { file_path: "a", content: "n" }, "", patch)!.write).toBe(false);
   expect(changeOf("Write", { file_path: "a", content: "n" }, "", [])!.write).toBe(true);
+  const capped = changeOf("Edit", { file_path: "a" }, "", patch, { add: 90, del: 70 })!;
+  expect([capped.capped, capped.add, capped.del]).toEqual([true, 90, 70]);
+});
+
+test("a removed '-- x' line is a line, not a header; the next file's headers are not lines", () => {
+  const d = "--- a/p.sql\n+++ b/p.sql\n@@ -1,2 +1,1 @@\n--- comment\n k\n\\ No newline at end of file\n--- a/q\n+++ b/q\n@@ -3 +3 @@\n-o\n+n";
+  expect(show(changeOf("Edit", { changes: [{ path: "p.sql" }] }, d)!.lines)).toEqual(["1--- comment", "1 k", "3-o", "3+n"]);
+});
+
+test("a long edit diffs only its changed middle", () => {
+  const a = Array.from({ length: 1200 }, (_, i) => `l${i}`);
+  const b = a.map((l, i) => (i === 600 ? "changed" : l));
+  const ch = changeOf("Edit", { old_string: a.join("\n"), new_string: b.join("\n") })!;
+  expect([ch.add, ch.del, ch.lines.length]).toEqual([1, 1, 8]);
 });
 
 test("Read counts numbered lines", () => {

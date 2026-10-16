@@ -42,6 +42,7 @@ export const ru: Record<keyof typeof en, string> = {
   "tool.adds": "{n} добавление|{n} добавления|{n} добавлений",
   "tool.dels": "{n} удаление|{n} удаления|{n} удалений",
   "tool.wrote": "Записана {n} строка в {path}|Записаны {n} строки в {path}|Записано {n} строк в {path}",
+  "tool.capped": "дифф обрезан",
   "tool.read": "Прочитана {n} строка|Прочитаны {n} строки|Прочитано {n} строк",
   "ev.allowBtn": "Разрешить",
   "ev.denyBtn": "Запретить",

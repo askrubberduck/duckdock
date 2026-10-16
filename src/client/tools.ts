@@ -16,27 +16,34 @@ export const toolArg = (name: string, input: unknown) =>
 
 // n: the file's line number (the new one for + and context, the old one for -), 0 when unknown.
 export interface DiffLine { k: "+" | "-" | " "; n: number; s: string }
-export interface Change { path: string; write: boolean; add: number; del: number; lines: DiffLine[] }
+// capped: lines is the start of a longer patch (add/del still count all of it).
+export interface Change { path: string; write: boolean; capped: boolean; add: number; del: number; lines: DiffLine[] }
 
 const CONTEXT = 3;
-// old → new as a line diff (LCS), at most CONTEXT unchanged lines kept at either end.
-// ponytail: O(n·m) table; past MAX cells everything shows as -/+.
+// old → new as a line diff: common head and tail lines (at most CONTEXT of each kept), an LCS of the rest.
+// ponytail: O(n·m) table for the middle; past MAX cells it shows as all - then all +.
 const MAX = 1_000_000;
 function hunk(a: string, b: string, at: number): DiffLine[] {
-  const x = a.split("\n"), y = b.split("\n"), m = x.length, n = y.length;
-  const L = Array.from({ length: m + 1 }, () => new Uint32Array(n + 1));
-  if (m * n <= MAX)
-    for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) L[i]![j] = x[i] === y[j] ? L[i + 1]![j + 1]! + 1 : Math.max(L[i + 1]![j]!, L[i]![j + 1]!);
+  const x = a.split("\n"), y = b.split("\n");
+  let h = 0, t = 0;
+  while (h < x.length && h < y.length && x[h] === y[h]) h++;
+  while (t < x.length - h && t < y.length - h && x[x.length - 1 - t] === y[y.length - 1 - t]) t++;
+  const xs = x.slice(h, x.length - t), ys = y.slice(h, y.length - t), m = xs.length, n = ys.length;
+  let L: Uint32Array[] | null = null;
+  if (m * n <= MAX) {
+    L = Array.from({ length: m + 1 }, () => new Uint32Array(n + 1));
+    for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) L[i]![j] = xs[i] === ys[j] ? L[i + 1]![j + 1]! + 1 : Math.max(L[i + 1]![j]!, L[i]![j + 1]!);
+  }
   const num = (i: number) => (at ? at + i : 0);
-  const out: DiffLine[] = [];
+  const ctx = (from: number, to: number) => y.slice(from, to).map((s, k): DiffLine => ({ k: " ", n: num(from + k), s }));
+  const out = ctx(Math.max(0, h - CONTEXT), h);
   let i = 0, j = 0;
   while (i < m || j < n) {
-    if (i < m && j < n && x[i] === y[j] && L[i]![j] === L[i + 1]![j + 1]! + 1) out.push({ k: " ", n: num(j), s: y[j++]! }), i++;
-    else if (i < m && (j === n || L[i + 1]![j]! >= L[i]![j + 1]!)) out.push({ k: "-", n: num(i), s: x[i++]! });
-    else out.push({ k: "+", n: num(j), s: y[j++]! });
+    if (L && i < m && j < n && xs[i] === ys[j] && L[i]![j] === L[i + 1]![j + 1]! + 1) out.push({ k: " ", n: num(h + j), s: ys[j++]! }), i++;
+    else if (i < m && (j === n || !L || L[i + 1]![j]! >= L[i]![j + 1]!)) out.push({ k: "-", n: num(h + i), s: xs[i++]! });
+    else out.push({ k: "+", n: num(h + j), s: ys[j++]! });
   }
-  const first = out.findIndex((l) => l.k !== " "), last = out.findLastIndex((l) => l.k !== " ");
-  return first < 0 ? out.slice(0, CONTEXT) : out.slice(Math.max(0, first - CONTEXT), last + 1 + CONTEXT);
+  return out.concat(ctx(y.length - t, Math.min(y.length, y.length - t + CONTEXT)));
 }
 
 // An older Edit result quotes the edited file with `cat -n`: the line holding the new text's first line.
@@ -57,14 +64,19 @@ const walk = (hs: Hunk[]): DiffLine[] => hs.flatMap((h) => {
   });
 });
 
-// A unified diff (codex's fileChange result) as hunks; its ---/+++ file headers dropped.
-// ponytail: a removed line reading "-- x" looks like a header and is dropped too.
+// A unified diff (codex's fileChange result, one or more files) as hunks: each @@ header's line counts say
+// which lines are its own, so the ---/+++ headers between files never count as -/+ lines.
 function unified(diff: string): DiffLine[] {
   const hs: Hunk[] = [];
+  let ro = 0, rn = 0;
   for (const l of diff.split("\n")) {
-    const h = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(l);
-    if (h) hs.push({ oldStart: +h[1]!, newStart: +h[2]!, lines: [] });
-    else if (!/^(\+\+\+|---) /.test(l)) hs.at(-1)?.lines.push(l);
+    const h = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(l);
+    if (h) hs.push({ oldStart: +h[1]!, newStart: +h[3]!, lines: [] }), (ro = +(h[2] ?? 1)), (rn = +(h[4] ?? 1));
+    else if ((ro > 0 || rn > 0) && l[0] !== "\\") {
+      hs.at(-1)!.lines.push(l);
+      if (l[0] !== "+") ro--;
+      if (l[0] !== "-") rn--;
+    }
   }
   return walk(hs);
 }
@@ -72,7 +84,7 @@ function unified(diff: string): DiffLine[] {
 // Edit/MultiEdit/Write: claude's patch when the result carries one (real line numbers); else Claude's
 // old_string/new_string, codex's changes with a unified diff as the result, or a new file's content as context
 // lines (write: "Wrote N lines").
-export function changeOf(name: string, input: unknown, output = "", patch?: Hunk[]): Change | null {
+export function changeOf(name: string, input: unknown, output = "", patch?: Hunk[], cut?: { add: number; del: number }): Change | null {
   const o = (input ?? {}) as Record<string, unknown>;
   const str = (v: unknown) => (typeof v === "string" ? v : undefined);
   const path = str(o.file_path) ?? str(o.path) ?? str((o.changes as { path?: unknown }[] | undefined)?.[0]?.path) ?? "";
@@ -84,7 +96,8 @@ export function changeOf(name: string, input: unknown, output = "", patch?: Hunk
   else if (name === "MultiEdit" && Array.isArray(o.edits)) lines = (o.edits as Record<string, unknown>[]).flatMap((e) => hunk(str(e.old_string) ?? "", str(e.new_string) ?? "", 0));
   else if (name === "Edit" && Array.isArray(o.changes)) lines = unified(output);
   else return null;
-  return { path, write, add: write ? lines.length : lines.filter((l) => l.k === "+").length, del: lines.filter((l) => l.k === "-").length, lines };
+  const capped = !!(cut && patch?.length && lines.length);
+  return { path, write, capped, add: capped ? cut!.add : write ? lines.length : lines.filter((l) => l.k === "+").length, del: capped ? cut!.del : lines.filter((l) => l.k === "-").length, lines };
 }
 
 // Read's result numbers its lines ("    12→text"); the count of those, else of all lines.

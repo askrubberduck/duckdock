@@ -13,19 +13,19 @@ function stringify(content: unknown): string {
   return s.length > CAP ? s.slice(0, CAP) + "…" : s;
 }
 
-// Edit/Write's tool_use_result.structuredPatch (real line numbers), at most PATCH lines of it kept.
+// Edit/Write's tool_use_result.structuredPatch (real line numbers): whole hunks up to PATCH lines; past that,
+// patchCut carries the whole patch's +/- totals. Undefined when not even the first hunk fits.
 const PATCH = 400;
-function patchOf(r: unknown): Hunk[] | undefined {
+function patchOf(r: unknown): { patch: Hunk[]; patchCut?: { add: number; del: number } } | undefined {
   const sp = (r as { structuredPatch?: unknown } | null)?.structuredPatch;
-  if (!Array.isArray(sp) || !sp.length) return undefined;
+  if (!Array.isArray(sp) || !sp.every((h) => typeof h?.oldStart === "number" && typeof h.newStart === "number" && Array.isArray(h.lines))) return undefined;
+  const all = (sp as Hunk[]).map((h) => ({ oldStart: h.oldStart, newStart: h.newStart, lines: h.lines.map(String) }));
   let left = PATCH;
-  const hs: Hunk[] = [];
-  for (const h of sp as Hunk[]) {
-    if (left <= 0 || typeof h?.oldStart !== "number" || typeof h.newStart !== "number" || !Array.isArray(h.lines)) break;
-    hs.push({ oldStart: h.oldStart, newStart: h.newStart, lines: h.lines.slice(0, left).map(String) });
-    left -= h.lines.length;
-  }
-  return hs.length ? hs : undefined;
+  const patch = all.filter((h) => left >= 0 && (left -= h.lines.length) >= 0);
+  if (!patch.length) return undefined;
+  if (patch.length === all.length) return { patch };
+  const n = (k: string) => all.reduce((s, h) => s + h.lines.filter((l) => l[0] === k).length, 0);
+  return { patch, patchCut: { add: n("+"), del: n("-") } };
 }
 
 // `cost` is per query(): result.total_cost_usd is that query's running total, so turn cost is the delta.
@@ -51,11 +51,11 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: s
       else if (b.type === "tool_use") out.push({ type: "tool_call", id: b.id, name: b.name, input: b.input, ...p });
     }
   } else if (m.type === "user" && Array.isArray(m.message.content)) {
-    const patch = patchOf(m.tool_use_result);
-    for (const b of m.message.content) {
-      if (b.type === "tool_result")
-        out.push({ type: "tool_result", id: b.tool_use_id, output: stringify(b.content), isError: b.is_error ?? false, ...p, ...(patch && { patch }) });
-    }
+    // tool_use_result names no call: it is the patch only of a message holding a single result.
+    const results = m.message.content.filter((b) => b.type === "tool_result");
+    const patch = results.length === 1 ? patchOf(m.tool_use_result) : undefined;
+    for (const b of results)
+      out.push({ type: "tool_result", id: b.tool_use_id, output: stringify(b.content), isError: b.is_error ?? false, ...p, ...patch });
   } else if (m.type === "system" && m.subtype === "task_started" && m.tool_use_id) {
     (cost.tasks ??= new Map()).set(m.task_id, m.tool_use_id);
     if (m.is_backgrounded) (cost.bg ??= new Set()).add(m.tool_use_id);

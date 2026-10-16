@@ -208,7 +208,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   const out = x.result?.output ?? "";
   const [first, ...rest] = out.split("\n");
   // Edit/MultiEdit/Write: Update(path) with its +/- count, the diff inside.
-  const ch = x.call && x.result && !bad ? changeOf(name, x.call.input, out, x.result.patch) : null;
+  const ch = x.call && x.result && !bad ? changeOf(name, x.call.input, out, x.result.patch, x.result.patchCut) : null;
   const head = (
     <>
       {spin ? <span className="spin" title={t("chat.running")} /> : asking ? <span className="dot warn" /> : <Icon name={toolIcon(name)} />}
@@ -222,7 +222,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
     const w = String(Math.max(0, ...ch.lines.map((l) => l.n))).length;
     return (
       <details className="tool"><summary>{head}</summary>
-        <pre className="log diff">{ch.lines.map((l, i) => <div key={i} className={l.k === "+" ? "add" : l.k === "-" ? "del" : undefined}>{l.n ? String(l.n).padStart(w) : " ".repeat(w)} {l.k} {l.s}</div>)}</pre>
+        <pre className="log diff">{ch.lines.map((l, i) => <div key={i} className={l.k === "+" ? "add" : l.k === "-" ? "del" : undefined}>{l.n ? String(l.n).padStart(w) : " ".repeat(w)} {l.k} {l.s}</div>)}{ch.capped && <div className="faint">… {t("tool.capped")}</div>}</pre>
       </details>
     );
   }
