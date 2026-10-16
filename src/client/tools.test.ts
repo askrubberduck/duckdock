@@ -25,6 +25,14 @@ test("MultiEdit, Write and codex's unified diff; other tools have no change", ()
   expect(changeOf("Bash", { command: "ls" })).toBeNull();
 });
 
+test("claude's patch numbers the lines, and makes a Write over a file an update", () => {
+  const patch = [{ oldStart: 7, newStart: 8, lines: [" k", "-o", "+n", "\\ No newline at end of file"] }];
+  const ch = changeOf("Edit", { file_path: "a", old_string: "o", new_string: "n" }, "", patch)!;
+  expect([ch.write, ch.add, ch.del, show(ch.lines)]).toEqual([false, 1, 1, ["8 k", "8-o", "9+n"]]);
+  expect(changeOf("Write", { file_path: "a", content: "n" }, "", patch)!.write).toBe(false);
+  expect(changeOf("Write", { file_path: "a", content: "n" }, "", [])!.write).toBe(true);
+});
+
 test("Read counts numbered lines", () => {
   expect(readLines("     1→a\n     2→b\n<system-reminder>x</system-reminder>")).toBe(2);
   expect(readLines("plain\ntext\n")).toBe(2);

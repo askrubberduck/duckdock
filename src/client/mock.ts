@@ -252,8 +252,11 @@ export function createMockClient(): Client {
     [1500, { type: "tool_call", id: "t1", name: "Write", input: { file_path: "src/log.ts", content: "export const log = (msg: string) =>\n  console.log(`[${new Date().toISOString()}] ${msg}`);\n" } }],
     [800, { type: "tool_result", id: "t1", output: "File created successfully at: src/log.ts", isError: false }],
     [1500, { type: "tool_call", id: "t2", name: "Edit", input: { file_path: "src/app.ts", old_string: "import { serve } from \"bun\";\n\nserve({ fetch: handle });", new_string: "import { serve } from \"bun\";\nimport { log } from \"./log.ts\";\n\nserve({\n  fetch: (req) => (log(`${req.method} ${new URL(req.url).pathname}`), handle(req)),\n});" } }],
-    [800, { type: "tool_result", id: "t2", output: "The file src/app.ts has been updated successfully.", isError: false }],
-    [600, { type: "tool_call", id: "t6", name: "mcp__github__get_pull_request", input: { owner: "askrubberduck", repo: "duckdock", pull_number: 42 } }],
+    [800, { type: "tool_result", id: "t2", output: "The file src/app.ts has been updated successfully.", isError: false, patch: [
+      { oldStart: 1, newStart: 1, lines: [" import { serve } from \"bun\";", "+import { log } from \"./log.ts\";", " ", "-serve({ fetch: handle });", "+serve({", "+  fetch: (req) => (log(`${req.method} ${new URL(req.url).pathname}`), handle(req)),", "+});"] },
+      { oldStart: 41, newStart: 44, lines: [" export default {", "-  port: 3000,", "+  port: Number(process.env.PORT ?? 3000),", " };"] },
+    ] }],
+    [600, { type: "tool_call", id: "t6", name: "mcp__github__get_pull_request", input: { owner: "askrubberduck", repo: "duckdock", pull_number: 42, include: "files,reviews,checks" } }],
     [500, { type: "tool_result", id: "t6", output: "{\"number\":42,\"state\":\"open\",\"title\":\"Request logging\"}", isError: false }],
     [1500, { type: "tool_call", id: "t3", name: "Bash", input: { command: "bun test" } }],
     [1000, { type: "tool_result", id: "t3", output: "error: 1 test failed\n  expected 200", isError: true }],

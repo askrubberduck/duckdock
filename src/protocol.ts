@@ -21,13 +21,16 @@ export interface DiffStat {
   removed: number;
 }
 
+// A unified-diff hunk: lines keep their " ", "-" or "+" prefix.
+export interface Hunk { oldStart: number; newStart: number; lines: string[] }
+
 // Events in a session log. hostd adds session/seq/ts when it appends.
 // parent: the tool call (claude's Agent) whose subagent produced the event; absent on the main thread.
 export type AgentEvent =
   | { type: "user"; text: string }
   | { type: "assistant_text"; text: string; parent?: string }
   | { type: "tool_call"; id: string; name: string; input: unknown; parent?: string }
-  | { type: "tool_result"; id: string; output: string; isError: boolean; parent?: string }
+  | { type: "tool_result"; id: string; output: string; isError: boolean; parent?: string; patch?: Hunk[] } // patch: claude's Edit/Write diff
   | { type: "approval_request"; id: string; tool: string; input: unknown }
   | { type: "approval_resolved"; id: string; decision: ApprovalDecision }
   | { type: "turn_start"; turn: number }

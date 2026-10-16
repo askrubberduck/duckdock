@@ -958,7 +958,7 @@ function App({ client }: { client: Client }) {
     body = (
       <scrollbox ref={mainRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1}>
         {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
-        {nodes.map((n) => <Entry key={n.e.seq} n={n} pending={n.e === pending} open={open} syntax={syntax} />)}
+        {nodes.map((n) => <Entry key={n.e.seq} n={n} pending={n.e === pending} open={open} syntax={syntax} width={mainW - 5} />)}
         {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} />}
       </scrollbox>
     );

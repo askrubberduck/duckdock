@@ -208,11 +208,11 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   const out = x.result?.output ?? "";
   const [first, ...rest] = out.split("\n");
   // Edit/MultiEdit/Write: Update(path) with its +/- count, the diff inside.
-  const ch = x.call && x.result && !bad ? changeOf(name, x.call.input, out) : null;
+  const ch = x.call && x.result && !bad ? changeOf(name, x.call.input, out, x.result.patch) : null;
   const head = (
     <>
       {spin ? <span className="spin" title={t("chat.running")} /> : asking ? <span className="dot warn" /> : <Icon name={toolIcon(name)} />}
-      <b>{ch && name !== "Write" ? "Update" : toolLabel(name)}</b>
+      <b>{ch && !ch.write ? "Update" : toolLabel(name)}</b>
       <span className="sum">{ch?.path || toolArg(name, x.call?.input ?? x.ask?.input)}</span>
       {x.decision && <span className={x.decision === "deny" ? "err" : "faint"}>{t(`decision.${x.decision}`)}</span>}
       <span className="hint">{ch ? <><span className="add">+{ch.add}</span> <span className="del">−{ch.del}</span></> : <>{first}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</>}</span>

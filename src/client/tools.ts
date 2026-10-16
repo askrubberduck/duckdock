@@ -1,4 +1,5 @@
 // Claude Code's tool rows: an MCP tool's display name, and a file change's lines.
+import type { Hunk } from "../protocol.ts";
 import { summary } from "./store.ts";
 
 // mcp__server__tool → "server - tool (MCP)".
@@ -15,7 +16,7 @@ export const toolArg = (name: string, input: unknown) =>
 
 // n: the file's line number (the new one for + and context, the old one for -), 0 when unknown.
 export interface DiffLine { k: "+" | "-" | " "; n: number; s: string }
-export interface Change { path: string; add: number; del: number; lines: DiffLine[] }
+export interface Change { path: string; write: boolean; add: number; del: number; lines: DiffLine[] }
 
 const CONTEXT = 3;
 // old → new as a line diff (LCS), at most CONTEXT unchanged lines kept at either end.
@@ -47,34 +48,43 @@ function lineOf(out: string, first: string) {
   return 0;
 }
 
-// A unified diff (codex's fileChange result): its +/-/context lines, numbered from the @@ headers.
+// Hunks' +/-/context lines, numbered from their starts.
+const walk = (hs: Hunk[]): DiffLine[] => hs.flatMap((h) => {
+  let o = h.oldStart, n = h.newStart;
+  return h.lines.flatMap((l): DiffLine[] => {
+    const s = l.slice(1);
+    return l[0] === "+" ? [{ k: "+", n: n++, s }] : l[0] === "-" ? [{ k: "-", n: o++, s }] : l[0] === " " ? [{ k: " ", n: (o++, n++), s }] : [];
+  });
+});
+
+// A unified diff (codex's fileChange result) as hunks; its ---/+++ file headers dropped.
+// ponytail: a removed line reading "-- x" looks like a header and is dropped too.
 function unified(diff: string): DiffLine[] {
-  const out: DiffLine[] = [];
-  let o = 0, n = 0;
+  const hs: Hunk[] = [];
   for (const l of diff.split("\n")) {
     const h = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(l);
-    if (h) (o = +h[1]!), (n = +h[2]!);
-    else if (!o && !n || l.startsWith("+++") || l.startsWith("---")) continue;
-    else if (l[0] === "+") out.push({ k: "+", n: n++, s: l.slice(1) });
-    else if (l[0] === "-") out.push({ k: "-", n: o++, s: l.slice(1) });
-    else if (l[0] === " ") out.push({ k: " ", n: (o++, n++), s: l.slice(1) });
+    if (h) hs.push({ oldStart: +h[1]!, newStart: +h[2]!, lines: [] });
+    else if (!/^(\+\+\+|---) /.test(l)) hs.at(-1)?.lines.push(l);
   }
-  return out;
+  return walk(hs);
 }
 
-// Edit/MultiEdit (Claude: old_string/new_string; codex: changes and a unified diff as the result) and Write (its
-// content as context lines).
-export function changeOf(name: string, input: unknown, output = ""): Change | null {
+// Edit/MultiEdit/Write: claude's patch when the result carries one (real line numbers); else Claude's
+// old_string/new_string, codex's changes with a unified diff as the result, or a new file's content as context
+// lines (write: "Wrote N lines").
+export function changeOf(name: string, input: unknown, output = "", patch?: Hunk[]): Change | null {
   const o = (input ?? {}) as Record<string, unknown>;
   const str = (v: unknown) => (typeof v === "string" ? v : undefined);
   const path = str(o.file_path) ?? str(o.path) ?? str((o.changes as { path?: unknown }[] | undefined)?.[0]?.path) ?? "";
   let lines: DiffLine[];
-  if (name === "Write" && str(o.content) !== undefined) lines = str(o.content)!.replace(/\n$/, "").split("\n").map((s, i) => ({ k: " ", n: i + 1, s }));
+  const write = name === "Write" && !patch?.length;
+  if (patch?.length && /^(Edit|MultiEdit|Write)$/.test(name)) lines = walk(patch);
+  else if (write && str(o.content) !== undefined) lines = str(o.content)!.replace(/\n$/, "").split("\n").map((s, i) => ({ k: " ", n: i + 1, s }));
   else if (name === "Edit" && str(o.old_string) !== undefined) lines = hunk(str(o.old_string)!, str(o.new_string) ?? "", lineOf(output, (str(o.new_string) ?? "").split("\n")[0]!));
   else if (name === "MultiEdit" && Array.isArray(o.edits)) lines = (o.edits as Record<string, unknown>[]).flatMap((e) => hunk(str(e.old_string) ?? "", str(e.new_string) ?? "", 0));
   else if (name === "Edit" && Array.isArray(o.changes)) lines = unified(output);
   else return null;
-  return { path, add: name === "Write" ? lines.length : lines.filter((l) => l.k === "+").length, del: lines.filter((l) => l.k === "-").length, lines };
+  return { path, write, add: write ? lines.length : lines.filter((l) => l.k === "+").length, del: lines.filter((l) => l.k === "-").length, lines };
 }
 
 // Read's result numbers its lines ("    12→text"); the count of those, else of all lines.

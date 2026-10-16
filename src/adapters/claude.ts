@@ -1,5 +1,5 @@
 import { query, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type PermissionResult, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
-import type { AdapterEvent, AdapterFactory, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, SlashCommand, UsageWindow } from "../protocol.ts";
+import type { AdapterEvent, AdapterFactory, Hunk, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, SlashCommand, UsageWindow } from "../protocol.ts";
 
 const CAP = 4000;
 
@@ -11,6 +11,21 @@ function stringify(content: unknown): string {
         ? content.map((b) => (b?.type === "text" ? b.text : JSON.stringify(b))).join("\n")
         : JSON.stringify(content ?? "");
   return s.length > CAP ? s.slice(0, CAP) + "…" : s;
+}
+
+// Edit/Write's tool_use_result.structuredPatch (real line numbers), at most PATCH lines of it kept.
+const PATCH = 400;
+function patchOf(r: unknown): Hunk[] | undefined {
+  const sp = (r as { structuredPatch?: unknown } | null)?.structuredPatch;
+  if (!Array.isArray(sp) || !sp.length) return undefined;
+  let left = PATCH;
+  const hs: Hunk[] = [];
+  for (const h of sp as Hunk[]) {
+    if (left <= 0 || typeof h?.oldStart !== "number" || typeof h.newStart !== "number" || !Array.isArray(h.lines)) break;
+    hs.push({ oldStart: h.oldStart, newStart: h.newStart, lines: h.lines.slice(0, left).map(String) });
+    left -= h.lines.length;
+  }
+  return hs.length ? hs : undefined;
 }
 
 // `cost` is per query(): result.total_cost_usd is that query's running total, so turn cost is the delta.
@@ -36,9 +51,10 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: s
       else if (b.type === "tool_use") out.push({ type: "tool_call", id: b.id, name: b.name, input: b.input, ...p });
     }
   } else if (m.type === "user" && Array.isArray(m.message.content)) {
+    const patch = patchOf(m.tool_use_result);
     for (const b of m.message.content) {
       if (b.type === "tool_result")
-        out.push({ type: "tool_result", id: b.tool_use_id, output: stringify(b.content), isError: b.is_error ?? false, ...p });
+        out.push({ type: "tool_result", id: b.tool_use_id, output: stringify(b.content), isError: b.is_error ?? false, ...p, ...(patch && { patch }) });
     }
   } else if (m.type === "system" && m.subtype === "task_started" && m.tool_use_id) {
     (cost.tasks ??= new Map()).set(m.task_id, m.tool_use_id);

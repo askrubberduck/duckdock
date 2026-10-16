@@ -160,12 +160,12 @@ const Gutter = ({ g, fg, top = 0, children }: { g: string; fg: string; top?: num
 
 // An edit's or write's summary line, then its lines (numbered when known, -/+ on red/green): the first DIFF, all when open.
 const DIFF = 10;
-function Diff({ ch, write, open }: { ch: Change; write: boolean; open: boolean }) {
+function Diff({ ch, open }: { ch: Change; open: boolean }) {
   const ls = open ? ch.lines : ch.lines.slice(0, DIFF);
   const w = String(Math.max(0, ...ls.map((l) => l.n))).length;
   return (
     <box flexDirection="column" flexShrink={0}>
-      <text fg={C.dim}>{write ? tn("tool.wrote", ch.lines.length, { path: ch.path }) : t("tool.updated", { path: ch.path, adds: tn("tool.adds", ch.add), dels: tn("tool.dels", ch.del) })}</text>
+      <text fg={C.dim}>{ch.write ? tn("tool.wrote", ch.lines.length, { path: ch.path }) : t("tool.updated", { path: ch.path, adds: tn("tool.adds", ch.add), dels: tn("tool.dels", ch.del) })}</text>
       {ls.map((l, i) => (
         <text key={i} fg={C.text} bg={l.k === "+" ? C.diffAdd : l.k === "-" ? C.diffDel : undefined} wrapMode="none" flexShrink={0}>
           <span fg={C.dim}>{l.n ? String(l.n).padStart(w) : " ".repeat(w)}</span> {l.k === " " ? " " : <span fg={l.k === "+" ? C.ok : C.err}>{l.k}</span>} {l.s}
@@ -178,7 +178,8 @@ function Diff({ ch, write, open }: { ch: Change; write: boolean; open: boolean }
 
 // Claude Code's look: ● text as markdown, ● Tool(arg) with ⎿ its result, a blank row between entries. open: results
 // in full and subagent steps nested, else first lines and a count.
-export const Entry = memo(function Entry({ n, pending, open, syntax }: { n: Node; pending: boolean; open: boolean; syntax: SyntaxStyle }): ReactNode {
+// width: the transcript's, for the one-line tool headers.
+export const Entry = memo(function Entry({ n, pending, open, syntax, width }: { n: Node; pending: boolean; open: boolean; syntax: SyntaxStyle; width: number }): ReactNode {
   const e = n.e;
   switch (e.type) {
     case "user":
@@ -190,17 +191,18 @@ export const Entry = memo(function Entry({ n, pending, open, syntax }: { n: Node
       const agent = n.kids.length > 0 || isAgentTool(e.name);
       const out = r ? report(r.output).trimEnd() : "";
       const lines = out.split("\n");
-      const ch = r && !r.isError && !agent ? changeOf(e.name, e.input, r.output) : null;
+      const ch = r && !r.isError && !agent ? changeOf(e.name, e.input, r.output, r.patch) : null;
       const read = e.name === "Read" && r && !r.isError;
+      const name = ch && !ch.write ? "Update" : toolLabel(e.name), what = ch?.path || arg;
       const keep = e.name === "Bash" ? 3 : 1; // collapsed: Bash's first lines, other tools' first line
       return (
         <box flexDirection="column" marginTop={1} flexShrink={0}>
-          <text fg={C.text}><span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{ch && e.name !== "Write" ? "Update" : toolLabel(e.name)}</b>{(ch?.path || arg) && `(${ch?.path || arg})`}</text>
+          <text fg={C.text} wrapMode="none" flexShrink={0}><span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{cut(name, width - 2)}</b>{cut(what ? `(${what})` : "", width - 2 - name.length)}</text>
           {agent && (open
-            ? <box flexDirection="column" paddingLeft={2} flexShrink={0}>{n.kids.map((k) => <Entry key={k.e.seq} n={k} pending={false} open syntax={syntax} />)}</box>
+            ? <box flexDirection="column" paddingLeft={2} flexShrink={0}>{n.kids.map((k) => <Entry key={k.e.seq} n={k} pending={false} open syntax={syntax} width={width - 2} />)}</box>
             : <text fg={C.dim}>  ⎿  {tn("count.toolUses", n.kids.filter((k) => k.e.type === "tool_call").length)} · {t(!r ? "ev.running" : r.isError ? "ev.failed" : "ev.done")}</text>)}
           {r && <Gutter g="  ⎿  " fg={r.isError ? C.err : C.dim} top={open && n.kids.length ? 1 : 0}>
-            {ch ? <Diff ch={ch} write={e.name === "Write"} open={open} />
+            {ch ? <Diff ch={ch} open={open} />
               : open && agent && !r.isError ? <Md text={out} syntax={syntax} />
               : <text fg={r.isError ? C.err : C.dim}>{open ? out || t("ev.noOutput") : read ? tn("tool.read", readLines(out))
                 : `${lines.slice(0, keep).join("\n") || t("ev.noOutput")}${lines.length <= keep ? "" : keep > 1 ? `\n… ${tn("count.lines", lines.length - keep)}` : ` (${tn("count.lines", lines.length - 1)})`}`}</text>}
@@ -250,7 +252,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax }: { n: Node
     case "moved":
       return <text fg={C.dim} marginTop={1} wrapMode="none">⇄ {t("move.line", { host: e.fromHost })}</text>;
   }
-}, (a, b) => a.n.e === b.n.e && a.n.size === b.n.size && a.pending === b.pending && a.open === b.open && a.syntax === b.syntax);
+}, (a, b) => a.n.e === b.n.e && a.n.size === b.n.size && a.pending === b.pending && a.open === b.open && a.syntax === b.syntax && a.width === b.width);
 
 // Under a running turn: a rippling glyph, the turn's verb and age, and a tip; mounted only while it runs, so the
 // 150 ms timer stops with it. No token count: the events carry none mid-turn.

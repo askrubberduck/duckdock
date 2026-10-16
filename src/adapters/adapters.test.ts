@@ -466,3 +466,14 @@ test("opencode usage: OpenRouter key credits only with a key in duckdock's env",
   expect(openrouterUsage({ data: { limit: 20, limit_remaining: 7.5, usage: 12.5 } })).toEqual({ windows: [], credits: { used: 12.5, limit: 20, balance: "7.50", currency: "USD", source: "openrouter" } });
   expect(openrouterUsage({ data: { limit: null, limit_remaining: null, usage: 3 } }).credits).toEqual({ used: 3, limit: null, currency: "USD", source: "openrouter" });
 });
+
+test("claude: an Edit's structuredPatch rides on its tool_result, capped", () => {
+  const msg = (r: unknown) => ({ type: "user", tool_use_result: r, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "e1", content: "ok" }] } }) as never;
+  const hunk = { oldStart: 3, oldLines: 1, newStart: 3, newLines: 1, lines: ["-a", "+b"] };
+  expect(mapClaudeMessage(msg({ structuredPatch: [hunk] }), { total: 0 })).toEqual([
+    { type: "tool_result", id: "e1", output: "ok", isError: false, patch: [{ oldStart: 3, newStart: 3, lines: ["-a", "+b"] }] },
+  ]);
+  expect(mapClaudeMessage(msg({ structuredPatch: [] }), { total: 0 })).toEqual([{ type: "tool_result", id: "e1", output: "ok", isError: false }]);
+  const big = mapClaudeMessage(msg({ structuredPatch: [{ ...hunk, lines: Array(500).fill("+x") }, hunk] }), { total: 0 })[0] as { patch: { lines: string[] }[] };
+  expect(big.patch.map((h) => h.lines.length)).toEqual([400]);
+});
