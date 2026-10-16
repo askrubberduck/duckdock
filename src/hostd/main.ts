@@ -12,6 +12,8 @@ export async function main(args: string[]) {
       process.exit(1);
     }
   }
+  // main.ts's stamp, already in VERSION: not for the scripts and agents this hostd spawns.
+  delete process.env.DUCKDOCK_BUILD;
   const home = duckdockHome();
   const pidfile = join(home, "hostd.pid");
   const exit = () => {
