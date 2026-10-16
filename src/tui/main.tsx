@@ -10,7 +10,7 @@ import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { answer, bar, BURST, burst, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, parentDir, pathParts, SEP, shownKeys, showKey, SIDES, statusSegs, windowStart, type Binding, type Screen, type Side } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
-import { C, chatNear, chatRow, EventLine, Form, MenuList, Panel, Popup, scriptState, textRow, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
+import { C, chatNear, chatRow, Entry, Form, MenuList, Panel, Popup, scriptState, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { prOf } from "../client/prs.ts";
 import { PREFS, readLoadout, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
@@ -146,6 +146,9 @@ function App({ client }: { client: Client }) {
   const chats = chatKeys(wsCur);
   const cur = sel && chats.includes(sel.key) ? sel : undefined;
   const pending = cur && pendingApproval(cur.key);
+  const evs = cur && state.events.get(cur.key);
+  const nodes = useMemo(() => tree(evs ?? []), [evs]);
+  const [open, setOpen] = useState(false); // v: tool results in full, subagent steps nested
   // Another chat: the composer takes that chat's draft and its height.
   useEffect(() => {
     const d = (cur && drafts.current.get(cur.key)) ?? "";
@@ -627,6 +630,7 @@ function App({ client }: { client: Client }) {
     },
     model: () => (cur ? setPop({ k: "menu", kind: "models", q: "", idx: 0 }) : false),
     usage: () => (cur ? setPop({ k: "usage" }) : false),
+    expand: () => (cur ? setOpen((o) => !o) : false),
     // The next chat waiting for approval after the selected one, on any host.
     jump: () => {
       const all = rows();
@@ -930,7 +934,7 @@ function App({ client }: { client: Client }) {
     body = (
       <scrollbox ref={mainRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1}>
         {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
-        {(cur ? state.events.get(cur.key) ?? [] : []).map((e) => <EventLine key={e.seq} e={e} pending={e === pending} />)}
+        {nodes.map((n) => <Entry key={n.e.seq} n={n} pending={n.e === pending} open={open} syntax={syntax} />)}
       </scrollbox>
     );
     // Under the transcript, as in agent CLIs: a blank row, the composer between two thin rules (they light up
@@ -941,8 +945,8 @@ function App({ client }: { client: Client }) {
       const cost = (state.events.get(cur.key) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? e.costUsd ?? 0 : 0), 0);
       // rows left above the composer (pane border, status line) less the notes under the list
       const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 3 - (inRows + 3) - (slashErr ? 1 : 0) - (cur.session.agent === "opencode" ? 1 : 0)));
-      const segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now() }, mainW - 2);
-      const rule = <text height={1} flexShrink={0} wrapMode="none" fg={typing ? C.accent : C.selBg}>{"─".repeat(Math.max(0, mainW - 2))}</text>;
+      const segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now() }, mainW - 4);
+      const rule = <text height={1} flexShrink={0} wrapMode="none" fg={typing ? C.accent : C.selBg}>{"─".repeat(Math.max(0, mainW - 4))}</text>;
       body = <>
         {body}
         <text height={1} flexShrink={0}> </text>
@@ -954,7 +958,7 @@ function App({ client }: { client: Client }) {
         </box>
         {rule}
         <text height={1} flexShrink={0} wrapMode="none">{segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : C.dim}>{x.text}</span>])}</text>
-        {slashList.length > 0 && <box position="absolute" left={0} right={0} bottom={inRows + 3} zIndex={5} backgroundColor={C.bg} flexDirection="column">
+        {slashList.length > 0 && <box position="absolute" left={1} right={1} bottom={inRows + 3} zIndex={5} backgroundColor={C.bg} flexDirection="column">
           {slashList.slice(windowStart(slashIdx, slashList.length, slashMax)).slice(0, slashMax).map((c) => (
             <text key={c.name} height={1} flexShrink={0} wrapMode="none" bg={c === slashList[Math.min(slashIdx, slashList.length - 1)] ? C.selBg : undefined}>
               <span fg={C.text}>/{c.name}</span><span fg={C.dim}>{c.argumentHint ? ` ${c.argumentHint}` : ""}  {c.description}</span>
@@ -1076,7 +1080,7 @@ function App({ client }: { client: Client }) {
             ))}
           </box>
         ) : null}
-        <box border borderColor={focus === "main" ? C.accent : C.dim} title={cut(title, mainW - 4)} titleColor={focus === "main" ? C.accent : C.text} flexGrow={1} flexDirection="column">
+        <box border borderColor={focus === "main" ? C.accent : C.dim} title={cut(title, mainW - 4)} titleColor={focus === "main" ? C.accent : C.text} flexGrow={1} flexDirection="column" paddingX={1}>
           {body}
         </box>
       </box>

@@ -31,6 +31,7 @@ export const KEYS: Binding[] = [
   { id: "compose", ctx: ["chats"], keys: ["return"], label: "tui.k.compose", footer: true },
   { id: "model", ctx: ["chats", "main"], keys: ["m"], label: "tui.k.model", footer: true },
   { id: "usage", ctx: ["chats", "main"], keys: ["u"], label: "tui.k.usage", footer: true },
+  { id: "expand", ctx: ["chats", "main"], keys: ["v"], label: "tui.k.expand", footer: true },
   { id: "newChat", ctx: ["chats"], keys: ["n", "ctrl+n"], label: "tui.k.newChat", footer: true },
   { id: "removeChat", ctx: ["chats"], keys: ["d", "ctrl+x"], label: "tui.k.removeChat", footer: true },
   { id: "interrupt", ctx: ["chats", "main"], keys: ["c", "ctrl+c"], label: "tui.k.interrupt", footer: true },
@@ -190,3 +191,4 @@ export function statusSegs(o: { model?: string; effort?: string; windows: UsageW
   while (segs.length > 1 && segs.map((x) => x.text).join(SEP).length > width) segs.pop();
   return segs.length === 1 && segs[0]!.text.length > width ? [{ ...segs[0]!, text: cut(segs[0]!.text, width) }] : segs;
 }
+

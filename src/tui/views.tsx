@@ -1,3 +1,4 @@
+import type { SyntaxStyle } from "@opentui/core";
 import { memo, type ReactNode } from "react";
 import type { Project, PullRequest, ScriptState, SessionEvent, SessionStatus, SettingsView, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
@@ -6,7 +7,7 @@ import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { cut, windowStart } from "./keys.ts";
 
-export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", merged: "#cba6f7", selBg: "#313244", userBg: "#2a2b3c", bg: "#1e1e2e", diffAdd: "#2a3a2f", diffDel: "#3f2a33", synKeyword: "#cba6f7", synNumber: "#fab387", synOperator: "#89dceb" };
+export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", merged: "#cba6f7", selBg: "#313244", userBg: "#3e3e3e", bright: "#ffffff", bg: "#1e1e2e", diffAdd: "#2a3a2f", diffDel: "#3f2a33", synKeyword: "#cba6f7", synNumber: "#fab387", synOperator: "#89dceb" };
 
 export const TRUST: Record<Project["trustColor"], string> = { green: C.ok, yellow: C.warn, red: C.err, grey: C.dim };
 
@@ -128,25 +129,70 @@ export function Panel({ n, title, focused, height, width, rows, sel }: {
 // A handoff's other end: that chat on the host of chat `near`, or undefined once it is gone.
 export const chatNear = (near: string, id: string) => state.hosts.find((h) => h.sessions.some((s) => s.id === near))?.sessions.find((s) => s.id === id);
 
-export const EventLine = memo(function EventLine({ e, pending }: { e: SessionEvent; pending: boolean }) {
+// A transcript entry: an event, or a tool call with its result and (an Agent's) subagent steps. size counts the
+// events in it, so a memo'd entry redraws only when one joined it; the tree is rebuilt per events change.
+export interface Node { e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; kids: Node[]; size: number; up?: Node }
+export function tree(es: SessionEvent[]): Node[] {
+  const top: Node[] = [], calls = new Map<string, Node>();
+  const bump = (n?: Node) => { for (; n; n = n.up) n.size++; };
+  for (const e of es) {
+    const c = e.type === "tool_result" ? calls.get(e.id) : undefined;
+    if (c) { c.res = e as Node["res"]; bump(c); continue; } // a later one (a background agent's end) replaces it
+    const up = "parent" in e && e.parent ? calls.get(e.parent) : undefined;
+    const n: Node = { e, kids: [], size: 1, up };
+    if (e.type === "tool_call") calls.set(e.id, n);
+    (up ? up.kids : top).push(n);
+    bump(up);
+  }
+  return top;
+}
+// claude frames an Agent result as "[Subagent hand-back] …The report follows:" and the report indented two spaces.
+const FOLLOWS = "The report follows:";
+export function report(s: string) {
+  const i = s.indexOf("[Subagent hand-back]"), j = s.indexOf(FOLLOWS, i);
+  return i < 0 || j < 0 ? s : s.slice(j + FOLLOWS.length).replace(/^\n/, "").replace(/^  /gm, "");
+}
+const AGENT_TOOLS = ["Agent", "Task"];
+const TABLE = { widthMode: "content" } as const;
+const Gutter = ({ g, fg, top = 0, children }: { g: string; fg: string; top?: number; children: ReactNode }) => (
+  <box flexDirection="row" flexShrink={0} marginTop={top}><text fg={fg} width={g.length} flexShrink={0}>{g}</text><box flexGrow={1} flexShrink={1}>{children}</box></box>
+);
+
+// Claude Code's look: ● text as markdown, ● Tool(arg) with ⎿ its result, a blank row between entries. open: results
+// in full and subagent steps nested, else first lines and a count.
+export const Entry = memo(function Entry({ n, pending, open, syntax }: { n: Node; pending: boolean; open: boolean; syntax: SyntaxStyle }): ReactNode {
+  const e = n.e;
   switch (e.type) {
     case "user":
-      return <box backgroundColor={C.userBg} marginY={1} flexShrink={0}><text fg={C.text}>❯ {e.text}</text></box>;
+      return <box backgroundColor={C.userBg} marginTop={1} flexShrink={0}><text fg={C.bright}>❯ {e.text}</text></box>;
     case "assistant_text":
-      return <text fg={C.text}>{e.text}</text>;
-    case "tool_call":
-      return <text fg={C.text}>⏺ {e.name} <span fg={C.dim}>{summary(e.input)}</span></text>;
-    case "tool_result": {
-      const lines = e.output.split("\n");
-      const more = lines.length > 1 ? ` (${tn("count.lines", lines.length - 1)})` : "";
-      return <text fg={e.isError ? C.err : C.dim}>  ⎿ {lines[0] || t("ev.noOutput")}{more}</text>;
+      return <Gutter g="● " fg={C.text} top={1}><markdown content={e.text} syntaxStyle={syntax} fg={C.text} tableOptions={TABLE} /></Gutter>;
+    case "tool_call": {
+      const r = n.res, arg = summary(e.input);
+      const agent = n.kids.length > 0 || AGENT_TOOLS.includes(e.name);
+      const out = r ? report(r.output).trimEnd() : "";
+      const lines = out.split("\n");
+      return (
+        <box flexDirection="column" marginTop={1} flexShrink={0}>
+          <text fg={C.text}><span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{e.name}</b>{arg && `(${arg})`}</text>
+          {agent && (open
+            ? <box flexDirection="column" paddingLeft={2} flexShrink={0}>{n.kids.map((k) => <Entry key={k.e.seq} n={k} pending={false} open syntax={syntax} />)}</box>
+            : <text fg={C.dim}>  ⎿  {tn("count.toolUses", n.kids.filter((k) => k.e.type === "tool_call").length)} · {t(!r ? "ev.running" : r.isError ? "ev.failed" : "ev.done")}</text>)}
+          {r && <Gutter g="  ⎿  " fg={r.isError ? C.err : C.dim} top={open && n.kids.length ? 1 : 0}>
+            {open && agent && !r.isError ? <markdown content={out} syntaxStyle={syntax} fg={C.text} tableOptions={TABLE} />
+              : <text fg={r.isError ? C.err : C.dim}>{(open ? out : lines[0]) || t("ev.noOutput")}{!open && lines.length > 1 ? ` (${tn("count.lines", lines.length - 1)})` : ""}</text>}
+          </Gutter>}
+        </box>
+      );
     }
+    case "tool_result": // its call is not in the log
+      return <text fg={e.isError ? C.err : C.dim}>  ⎿  {report(e.output).split("\n")[0] || t("ev.noOutput")}</text>;
     case "approval_request":
       return pending
-        ? <text fg={C.warn} bg={C.selBg}>◐ {t("ev.allow")} {e.tool} {summary(e.input)} ?  {t("tui.approvalKeys")}</text>
-        : <text fg={C.dim}>◐ {t("ev.approval")}: {e.tool} {summary(e.input)}</text>;
+        ? <text fg={C.warn} bg={C.selBg} marginTop={1}>◐ {t("ev.allow")} {e.tool} {summary(e.input)} ?  {t("tui.approvalKeys")}</text>
+        : <text fg={C.dim} marginTop={1}>◐ {t("ev.approval")}: {e.tool} {summary(e.input)}</text>;
     case "approval_resolved":
-      return <text fg={C.dim}>  ⎿ {t(`decision.${e.decision}`)}</text>;
+      return <text fg={C.dim}>  ⎿  {t(`decision.${e.decision}`)}</text>;
     case "turn_start":
       return null;
     case "turn_end": {
@@ -156,20 +202,20 @@ export const EventLine = memo(function EventLine({ e, pending }: { e: SessionEve
       const parts = [t("ev.turnDone", { n: e.turn })];
       if (e.costUsd !== undefined) parts.push(usd(e.costUsd));
       if (stat.length) parts.push(`${tn("count.files", stat.length)} +${add} -${del}`);
-      return <text fg={C.dim}>── {parts.join(" · ")}</text>;
+      return <text fg={C.dim} marginTop={1}>── {parts.join(" · ")}</text>;
     }
     case "status":
       return null;
     case "error":
-      return <text fg={C.err}>✕ {e.message}</text>;
+      return <text fg={C.err} marginTop={1}>✕ {e.message}</text>;
     case "handoff":
-      return <text fg={C.dim}>↪ {t("handoff.to", { title: chatNear(e.session, e.to)?.title || e.to, agent: e.agent })}</text>;
+      return <text fg={C.dim} marginTop={1}>↪ {t("handoff.to", { title: chatNear(e.session, e.to)?.title || e.to, agent: e.agent })}</text>;
     case "branch_switch":
-      return <text fg={C.dim} wrapMode="none">⎇ {e.from ? t("pr.switchLine", { from: e.from, to: e.to }) : t("pr.switchLineDetached", { to: e.to })}</text>;
+      return <text fg={C.dim} marginTop={1} wrapMode="none">⎇ {e.from ? t("pr.switchLine", { from: e.from, to: e.to }) : t("pr.switchLineDetached", { to: e.to })}</text>;
     case "moved":
-      return <text fg={C.dim} wrapMode="none">⇄ {t("move.line", { host: e.fromHost })}</text>;
+      return <text fg={C.dim} marginTop={1} wrapMode="none">⇄ {t("move.line", { host: e.fromHost })}</text>;
   }
-});
+}, (a, b) => a.n.e === b.n.e && a.n.size === b.n.size && a.pending === b.pending && a.open === b.open && a.syntax === b.syntax);
 
 // The workspace's PR (by its live branch) and the open stack around it, bottom to top; [ and ] step through it.
 export function wsStack(h: HostState, w: Workspace, st: WorkspaceStatus | null) {
