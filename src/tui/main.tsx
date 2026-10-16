@@ -119,6 +119,7 @@ function App({ client }: { client: Client }) {
     boolean: { fg: C.synNumber }, constant: { fg: C.synNumber }, function: { fg: C.accent }, type: { fg: C.warn }, operator: { fg: C.synOperator },
     // Markdown: a scope falls back only to its first segment ("markup"), so the dotted ones are spelled out.
     ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`markup.heading.${n}`, { fg: C.accent, bold: true }])),
+    "markup.heading": { bold: true }, // a table's header row
     "markup.strong": { bold: true }, "markup.italic": { italic: true }, "markup.raw": { fg: C.ok }, "markup.raw.block": { fg: C.ok },
     "markup.link": { fg: C.accent }, "markup.link.url": { fg: C.accent, underline: true }, "markup.list": { fg: C.warn }, "markup.quote": { fg: C.dim, italic: true },
   }, r.nativeScene), [r]);

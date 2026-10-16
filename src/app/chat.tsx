@@ -3,6 +3,7 @@
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDuration, isAgentTool, received, report, summary, type Key } from "../client/store.ts";
+import { changeOf, toolArg, toolLabel } from "../client/tools.ts";
 import { locale, t, tn, usd } from "../i18n/index.ts";
 import type { AgentKind, ApprovalDecision, SessionEvent, SessionStatus } from "../protocol.ts";
 import { copy, Markdown } from "./markdown.tsx";
@@ -104,7 +105,7 @@ export function collapse(turn: Turn): (Item | Group)[] {
     if (tools.length < 3) out.push(...run);
     else out.push({
       k: "group", seq: run[0]!.seq, items: run, tools: tools.length, msgs: run.length - tools.length,
-      failed: tools.filter((x) => x.result?.isError).length, names: [...new Set(tools.map(toolName))],
+      failed: tools.filter((x) => x.result?.isError).length, names: [...new Set(tools.map((x) => toolLabel(toolName(x))))],
     });
     run = [];
   };
@@ -206,15 +207,25 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   const name = toolName(x);
   const out = x.result?.output ?? "";
   const [first, ...rest] = out.split("\n");
+  // Edit/MultiEdit/Write: Update(path) with its +/- count, the diff inside.
+  const ch = x.call && x.result && !bad ? changeOf(name, x.call.input, out) : null;
   const head = (
     <>
       {spin ? <span className="spin" title={t("chat.running")} /> : asking ? <span className="dot warn" /> : <Icon name={toolIcon(name)} />}
-      <b>{name}</b>
-      <span className="sum">{summary(x.call?.input ?? x.ask?.input)}</span>
+      <b>{ch && name !== "Write" ? "Update" : toolLabel(name)}</b>
+      <span className="sum">{ch?.path || toolArg(name, x.call?.input ?? x.ask?.input)}</span>
       {x.decision && <span className={x.decision === "deny" ? "err" : "faint"}>{t(`decision.${x.decision}`)}</span>}
-      <span className="hint">{first}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</span>
+      <span className="hint">{ch ? <><span className="add">+{ch.add}</span> <span className="del">−{ch.del}</span></> : <>{first}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</>}</span>
     </>
   );
+  if (ch) {
+    const w = String(Math.max(0, ...ch.lines.map((l) => l.n))).length;
+    return (
+      <details className="tool"><summary>{head}</summary>
+        <pre className="log diff">{ch.lines.map((l, i) => <div key={i} className={l.k === "+" ? "add" : l.k === "-" ? "del" : undefined}>{l.n ? String(l.n).padStart(w) : " ".repeat(w)} {l.k} {l.s}</div>)}</pre>
+      </details>
+    );
+  }
   return rest.length
     ? <details className={`tool${bad ? " bad" : ""}`}><summary>{head}</summary><pre className="log">{out}</pre></details>
     : <div className={`tool${bad ? " bad" : ""}`}>{head}</div>;

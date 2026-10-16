@@ -1,11 +1,13 @@
 import type { SyntaxStyle } from "@opentui/core";
-import { memo, useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Project, PullRequest, ScriptState, SessionEvent, SessionStatus, SettingsView, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { fmtDuration, fuzzy, isAgentTool, key, report, setupText, state, summary, type Key } from "../client/store.ts";
+import { changeOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { cut, windowStart } from "./keys.ts";
+import { mdNode } from "./md.ts";
 
 export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", merged: "#cba6f7", selBg: "#313244", userBg: "#3e3e3e", bright: "#ffffff", bg: "#1e1e2e", diffAdd: "#2a3a2f", diffDel: "#3f2a33", synKeyword: "#cba6f7", synNumber: "#fab387", synOperator: "#89dceb" };
 
@@ -148,10 +150,31 @@ export function tree(es: SessionEvent[]): Node[] {
   }
   return top;
 }
-const TABLE = { widthMode: "content" } as const;
+const Md = ({ text, syntax }: { text: string; syntax: SyntaxStyle }) => {
+  const renderNode = useMemo(() => mdNode(text, C), [text]);
+  return <markdown content={text} syntaxStyle={syntax} fg={C.text} renderNode={renderNode} />;
+};
 const Gutter = ({ g, fg, top = 0, children }: { g: string; fg: string; top?: number; children: ReactNode }) => (
   <box flexDirection="row" flexShrink={0} marginTop={top}><text fg={fg} width={g.length} flexShrink={0}>{g}</text><box flexGrow={1} flexShrink={1}>{children}</box></box>
 );
+
+// An edit's or write's summary line, then its lines (numbered when known, -/+ on red/green): the first DIFF, all when open.
+const DIFF = 10;
+function Diff({ ch, write, open }: { ch: Change; write: boolean; open: boolean }) {
+  const ls = open ? ch.lines : ch.lines.slice(0, DIFF);
+  const w = String(Math.max(0, ...ls.map((l) => l.n))).length;
+  return (
+    <box flexDirection="column" flexShrink={0}>
+      <text fg={C.dim}>{write ? tn("tool.wrote", ch.lines.length, { path: ch.path }) : t("tool.updated", { path: ch.path, adds: tn("tool.adds", ch.add), dels: tn("tool.dels", ch.del) })}</text>
+      {ls.map((l, i) => (
+        <text key={i} fg={C.text} bg={l.k === "+" ? C.diffAdd : l.k === "-" ? C.diffDel : undefined} wrapMode="none" flexShrink={0}>
+          <span fg={C.dim}>{l.n ? String(l.n).padStart(w) : " ".repeat(w)}</span> {l.k === " " ? " " : <span fg={l.k === "+" ? C.ok : C.err}>{l.k}</span>} {l.s}
+        </text>
+      ))}
+      {ls.length < ch.lines.length && <text fg={C.dim}>… {tn("count.lines", ch.lines.length - ls.length)}</text>}
+    </box>
+  );
+}
 
 // Claude Code's look: ● text as markdown, ● Tool(arg) with ⎿ its result, a blank row between entries. open: results
 // in full and subagent steps nested, else first lines and a count.
@@ -161,21 +184,26 @@ export const Entry = memo(function Entry({ n, pending, open, syntax }: { n: Node
     case "user":
       return <box backgroundColor={C.userBg} marginTop={1} flexShrink={0}><text fg={C.bright}>❯ {e.text}</text></box>;
     case "assistant_text":
-      return <Gutter g="● " fg={C.text} top={1}><markdown content={e.text} syntaxStyle={syntax} fg={C.text} tableOptions={TABLE} /></Gutter>;
+      return <Gutter g="● " fg={C.text} top={1}><Md text={e.text} syntax={syntax} /></Gutter>;
     case "tool_call": {
-      const r = n.res, arg = summary(e.input);
+      const r = n.res, arg = toolArg(e.name, e.input);
       const agent = n.kids.length > 0 || isAgentTool(e.name);
       const out = r ? report(r.output).trimEnd() : "";
       const lines = out.split("\n");
+      const ch = r && !r.isError && !agent ? changeOf(e.name, e.input, r.output) : null;
+      const read = e.name === "Read" && r && !r.isError;
+      const keep = e.name === "Bash" ? 3 : 1; // collapsed: Bash's first lines, other tools' first line
       return (
         <box flexDirection="column" marginTop={1} flexShrink={0}>
-          <text fg={C.text}><span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{e.name}</b>{arg && `(${arg})`}</text>
+          <text fg={C.text}><span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{ch && e.name !== "Write" ? "Update" : toolLabel(e.name)}</b>{(ch?.path || arg) && `(${ch?.path || arg})`}</text>
           {agent && (open
             ? <box flexDirection="column" paddingLeft={2} flexShrink={0}>{n.kids.map((k) => <Entry key={k.e.seq} n={k} pending={false} open syntax={syntax} />)}</box>
             : <text fg={C.dim}>  ⎿  {tn("count.toolUses", n.kids.filter((k) => k.e.type === "tool_call").length)} · {t(!r ? "ev.running" : r.isError ? "ev.failed" : "ev.done")}</text>)}
           {r && <Gutter g="  ⎿  " fg={r.isError ? C.err : C.dim} top={open && n.kids.length ? 1 : 0}>
-            {open && agent && !r.isError ? <markdown content={out} syntaxStyle={syntax} fg={C.text} tableOptions={TABLE} />
-              : <text fg={r.isError ? C.err : C.dim}>{(open ? out : lines[0]) || t("ev.noOutput")}{!open && lines.length > 1 ? ` (${tn("count.lines", lines.length - 1)})` : ""}</text>}
+            {ch ? <Diff ch={ch} write={e.name === "Write"} open={open} />
+              : open && agent && !r.isError ? <Md text={out} syntax={syntax} />
+              : <text fg={r.isError ? C.err : C.dim}>{open ? out || t("ev.noOutput") : read ? tn("tool.read", readLines(out))
+                : `${lines.slice(0, keep).join("\n") || t("ev.noOutput")}${lines.length <= keep ? "" : keep > 1 ? `\n… ${tn("count.lines", lines.length - keep)}` : ` (${tn("count.lines", lines.length - 1)})`}`}</text>}
           </Gutter>}
         </box>
       );
@@ -188,7 +216,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax }: { n: Node
         <box flexDirection="column" marginTop={1} flexShrink={0}>
           <text fg={C.text}><span fg={e.isError ? C.err : C.ok}>●</span> {call.name} <b fg={C.accent}>"{summary(call.input)}"</b> {t(e.isError ? "ev.failed" : "ev.finished")}</text>
           <Gutter g="  ⎿  " fg={C.dim}>
-            {open ? <markdown content={out} syntaxStyle={syntax} fg={C.text} tableOptions={TABLE} />
+            {open ? <Md text={out} syntax={syntax} />
               : <text fg={C.dim} wrapMode="none">{lines[0] || t("ev.noOutput")}{lines.length > 1 ? ` (${tn("count.lines", lines.length - 1)})` : ""}</text>}
           </Gutter>
         </box>
@@ -196,8 +224,8 @@ export const Entry = memo(function Entry({ n, pending, open, syntax }: { n: Node
     }
     case "approval_request":
       return pending
-        ? <text fg={C.warn} bg={C.selBg} marginTop={1}>◐ {t("ev.allow")} {e.tool} {summary(e.input)} ?  {t("tui.approvalKeys")}</text>
-        : <text fg={C.dim} marginTop={1}>◐ {t("ev.approval")}: {e.tool} {summary(e.input)}</text>;
+        ? <text fg={C.warn} bg={C.selBg} marginTop={1}>◐ {t("ev.allow")} {toolLabel(e.tool)} {summary(e.input)} ?  {t("tui.approvalKeys")}</text>
+        : <text fg={C.dim} marginTop={1}>◐ {t("ev.approval")}: {toolLabel(e.tool)} {summary(e.input)}</text>;
     case "approval_resolved":
       return <text fg={C.dim}>  ⎿  {t(`decision.${e.decision}`)}</text>;
     case "turn_start":
