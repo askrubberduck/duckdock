@@ -1,5 +1,5 @@
 import { RGBA, StyledText, TextRenderable, TextTableRenderable, type MarkdownOptions, type TextChunk } from "@opentui/core";
-import type { Tokens } from "marked";
+import { Lexer, type Tokens } from "marked";
 
 // MarkdownRenderable's own table rules every row and has no cell padding; ```diff has no grammar. Both are drawn
 // here as one text block: a table Claude Code style (padded cells, a rule under the bold header only), a diff
@@ -51,12 +51,9 @@ export function mdNode(c: MdColors): MarkdownOptions["renderNode"] {
 }
 
 const DIFF_LANG = /^(diff|patch)\b/;
-// Whether the text's last block is one mdNode draws: its last line a table row, or the close of a diff fence.
-// ponytail: by the last lines, not a parse; a pipe-less GFM table at the end keeps its extra blank row.
+// Whether the text's last block is one mdNode draws: a diff/patch fence, or a table with rows (a header and
+// delimiter alone stay text in MarkdownRenderable 0.6.3).
 export function endsCustom(text: string) {
-  const ls = text.trimEnd().split("\n");
-  if (/^\s*\|/.test(ls.at(-1)!)) return true;
-  if (!/^\s*```\s*$/.test(ls.at(-1)!)) return false;
-  const open = ls.findLastIndex((l, i) => i < ls.length - 1 && /^\s*```/.test(l));
-  return open >= 0 && DIFF_LANG.test(ls[open]!.trim().slice(3));
+  const t = Lexer.lex(text).filter((t) => t.type !== "space").at(-1);
+  return (t?.type === "table" && (t as Tokens.Table).rows.length > 0) || (t?.type === "code" && DIFF_LANG.test((t as Tokens.Code).lang ?? ""));
 }

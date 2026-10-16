@@ -66,5 +66,12 @@ test("content arriving in steps keeps the blank row after a block that was last"
 
 test("a text ending in a table leaves no extra blank row", async () => {
   expect((await frame(["x\n\n| a |\n|---|\n| 1 |"])).slice(0, 8)).toEqual(["x", "", "┌───┐", "│ a │", "├───┤", "│ 1 │", "└───┘", "NEXT"]);
-  expect([endsCustom("```diff\n+a\n```"), endsCustom("```ts\na\n```"), endsCustom("```diff\n+a\n```\n\n```ts\nb\n```"), endsCustom("text")]).toEqual([true, false, false, false]);
+  expect([endsCustom("~~~diff\n+a\n~~~"), endsCustom("```diff\n+a\n```"), endsCustom("```ts\na\n```"), endsCustom("```diff\n+a\n```\n\n```ts\nb\n```"), endsCustom("text"), endsCustom("x\n\n| a | b |")]).toEqual([true, true, false, false, false, false]);
+});
+
+test("a last line that only looks like a table keeps its row above what follows", async () => {
+  for (const [md, last] of [["x\n\n| a | b |", "| a | b |"], ["x\n\n| a | b |\n|---|---|", "|---|---|"], ["x\n\n| not a table", "| not a table"]]) {
+    const f = await frame([md!], 8);
+    expect(f.slice(f.indexOf("NEXT") - 1, f.indexOf("NEXT") + 1)).toEqual([expect.stringContaining(last!.slice(-3)), "NEXT"]);
+  }
 });
