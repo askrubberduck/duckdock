@@ -9,5 +9,5 @@ bun src/main.ts                      # TUI
 bun src/main.ts host add <ssh-alias> # deploy hostd to a host
 bun src/main.ts hostd                # host daemon
 bun src/main.ts serve                # local server for the web UI and desktop app
-bun test
+bun run test                         # bun test, with the 15 s timeout
 ```
