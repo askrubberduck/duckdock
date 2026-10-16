@@ -102,6 +102,7 @@ export function changeOf(name: string, input: unknown, output = "", patch?: Hunk
 
 // Read's result numbers its lines ("    12→text"); the count of those, else of all lines.
 export const readLines = (out: string) => {
+  if (!out) return 0;
   const ls = out.replace(/\n$/, "").split("\n");
   return ls.filter((l) => /^\s*\d+[\t→]/.test(l)).length || ls.length;
 };

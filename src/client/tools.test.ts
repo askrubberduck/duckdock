@@ -50,4 +50,5 @@ test("a long edit diffs only its changed middle", () => {
 test("Read counts numbered lines", () => {
   expect(readLines("     1→a\n     2→b\n<system-reminder>x</system-reminder>")).toBe(2);
   expect(readLines("plain\ntext\n")).toBe(2);
+  expect(readLines("")).toBe(0);
 });

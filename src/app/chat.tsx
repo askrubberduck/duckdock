@@ -3,7 +3,7 @@
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDuration, isAgentTool, received, report, summary, type Key } from "../client/store.ts";
-import { changeOf, toolArg, toolLabel } from "../client/tools.ts";
+import { changeOf, readLines, toolArg, toolLabel } from "../client/tools.ts";
 import { locale, t, tn, usd } from "../i18n/index.ts";
 import type { AgentKind, ApprovalDecision, SessionEvent, SessionStatus } from "../protocol.ts";
 import { copy, Markdown } from "./markdown.tsx";
@@ -209,13 +209,14 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   const [first, ...rest] = out.split("\n");
   // Edit/MultiEdit/Write: Update(path) with its +/- count, the diff inside.
   const ch = x.call && x.result && !bad ? changeOf(name, x.call.input, out, x.result.patch, x.result.patchCut) : null;
+  const read = name === "Read" && !!x.result && !bad;
   const head = (
     <>
       {spin ? <span className="spin" title={t("chat.running")} /> : asking ? <span className="dot warn" /> : <Icon name={toolIcon(name)} />}
       <b>{ch && !ch.write ? "Update" : toolLabel(name)}</b>
       <span className="sum">{ch?.path || toolArg(name, x.call?.input ?? x.ask?.input)}</span>
       {x.decision && <span className={x.decision === "deny" ? "err" : "faint"}>{t(`decision.${x.decision}`)}</span>}
-      <span className="hint">{ch ? <><span className="add">+{ch.add}</span> <span className="del">−{ch.del}</span></> : <>{first}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</>}</span>
+      <span className="hint">{ch ? <><span className="add">+{ch.add}</span> <span className="del">−{ch.del}</span></> : read ? tn("tool.read", readLines(out)) : <>{first}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</>}</span>
     </>
   );
   if (ch) {
