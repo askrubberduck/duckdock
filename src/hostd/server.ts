@@ -23,7 +23,8 @@ interface Conn {
 }
 // Mutable for tests. A client this far behind is dropped; it reconnects and resyncs. agent.models: cache
 // lifetime and how long one listing may take (a cold `opencode serve` alone took 17-30 s on a dev Mac).
-export const limits = { outBytes: 8 << 20, modelsTtl: 10 * 60_000, modelsTimeout: 60_000, usageTtl: 60_000, prsTtl: 30_000 };
+// prPollMs: read at start.
+export const limits = { outBytes: 8 << 20, modelsTtl: 10 * 60_000, modelsTimeout: 60_000, usageTtl: 60_000, prsTtl: 30_000, prPollMs: 5 * 60_000 };
 type Sock = Socket<Conn>;
 
 // null when it can't be run. out: stdout, else stderr, trimmed. code null: killed after 15 s.
@@ -293,6 +294,26 @@ export async function startServer(
     return run;
   }
 
+  // autoArchiveOnMerge with no client listing PRs: the same cached listing every prPollMs. gh missing or
+  // logged out ends the tick; an error is logged when it changes, not on every tick.
+  const pollErrs = new Map<string, string>();
+  const prPoll = setInterval(async () => {
+    try {
+      for (const proj of db.projects()) {
+        try {
+          if (!settings.effective(proj.id).autoArchiveOnMerge) continue;
+        } catch {
+          continue; // a broken trusted file: off
+        }
+        const { error = "" } = await prList({ project: proj.id });
+        if (error && pollErrs.get(proj.id) !== error) console.warn(`duckdock hostd: PR poll of ${proj.name}: ${error}`);
+        pollErrs.set(proj.id, error);
+        if (/^gh (not found|is not logged in)/.test(error)) return;
+      }
+    } catch {} // the project was removed meanwhile
+  }, limits.prPollMs);
+  prPoll.unref();
+
   const busy = () => ({ sessions: sessions.list().filter((s) => s.status === "working" || s.status === "needs-approval").length, scripts: scripts.running() });
   const handlers: { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> } = {
     "host.info": () => hostInfo(busy()),
@@ -404,6 +425,7 @@ export async function startServer(
     // Idempotent: host.shutdown and a signal may both stop it.
     stop: () =>
       (stopped ??= (async () => {
+        clearInterval(prPoll);
         listener.stop(true);
         // Now, not after stopAll: a successor hostd may bind the path while this one winds down.
         if (existsSync(path)) unlinkSync(path);

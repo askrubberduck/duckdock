@@ -7,7 +7,7 @@ import { fake } from "../adapters/fake.ts";
 import type { Project, PullRequest, Result, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { checksOf } from "./gh.ts";
 import { git } from "./git.ts";
-import { startServer } from "./server.ts";
+import { limits, startServer } from "./server.ts";
 
 const temps: string[] = [];
 const servers: { stop(): Promise<void> }[] = [];
@@ -423,4 +423,30 @@ test("autoArchiveOnMerge: a clean, idle workspace on a merged PR's branch is arc
   await until(() => notes.some((n) => n.method === "notice"), "notice");
   expect(notes.filter((n) => n.method === "notice").map((n) => n.params)).toEqual([{ workspace: messy.id, text: "PR #9 merged; not archived: uncommitted changes" }]);
   await expect(call("settings.setLocal", { project: p.id, patch: { autoArchiveOnMerge: "yes" } })).rejects.toThrow(/true or false/);
+});
+
+test("autoArchiveOnMerge with no client listing PRs: hostd polls; a gh failure is logged once", async () => {
+  const saved = { ...limits };
+  Object.assign(limits, { prPollMs: 100, prsTtl: 0 });
+  const warn = console.warn;
+  const warns: string[] = [];
+  console.warn = (s: string) => void warns.push(s);
+  try {
+    const { src } = await withOrigin();
+    const log = await fakeGh({ open: [], merged: [{ number: 7, title: "t", url: "u", author: { login: "x" }, headRefName: "feat-b", baseRefName: "main", isCrossRepository: false, updatedAt: "t", mergedAt: "t" }] });
+    process.env.FAKE_GH_AUTH = "none";
+    const { call } = await hostd();
+    const p = await call<Project>("project.add", { path: src });
+    const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "feat-b" });
+    await Bun.sleep(300);
+    expect(log()).toEqual([]); // off: gh never runs
+    await call("settings.setLocal", { project: p.id, patch: { autoArchiveOnMerge: true } });
+    await until(() => log().length >= 6, "three failing polls");
+    expect(warns.filter((s) => s.includes("PR poll"))).toEqual([`duckdock hostd: PR poll of ${p.name}: gh is not logged in; run \`gh auth login\` on this host`]);
+    delete process.env.FAKE_GH_AUTH;
+    await until(async () => (await call<Workspace[]>("workspace.list")).find((x) => x.id === w.id)?.archivedAt, "archived");
+  } finally {
+    console.warn = warn;
+    Object.assign(limits, saved);
+  }
 });
