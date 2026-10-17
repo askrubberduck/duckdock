@@ -11,7 +11,8 @@ export const state = {
   events: new Map<Key, SessionEvent[]>(),
   seen: new Map<Key, number>(), // the last reply seq the user has looked at; see SeenStore
   selected: null as Key | null,
-  notice: "",
+  notice: "", // the last notify() text as given; kept for clients not on notices yet
+  notices: [] as Notice[], // oldest first, the last 50; a new array on every change
   prs: new Map<Key, Result<"pr.list">>(), // "host/projectId"; see loadPrs
 };
 
@@ -19,18 +20,38 @@ let version = 0;
 const subs = new Set<() => void>();
 export const subscribe = (fn: () => void) => (subs.add(fn), () => void subs.delete(fn));
 export const getVersion = () => version;
-export const changed = () => { version++; subs.forEach((fn) => fn()); };
+// The version moves at once; subscribers hear once per frame, so a burst of events re-renders once.
+let flushing: ReturnType<typeof setTimeout> | undefined;
+export const changed = () => {
+  version++;
+  flushing ??= setTimeout(() => {
+    flushing = undefined;
+    subs.forEach((fn) => fn());
+  }, 16);
+};
 
 export function rows(): { host: HostState; session: Session; key: Key }[] {
   return state.hosts.flatMap((host) => host.sessions.map((session) => ({ host, session, key: key(host.name, session.id) })));
 }
 export const selectedRow = () => rows().find((r) => r.key === state.selected);
 
+// Selecting a chat does not mark it seen; see(k) does, called by the client while k's transcript is on screen (not
+// behind a panel or in a hidden window). Live replies to the chat last passed to see() count as seen as they arrive,
+// until another chat is selected or see(null). Compat: until a client first calls see(), select() still marks the
+// chat seen and follows it, as before.
+let shown: Key | null = null, seeing = false;
 export function select(k: Key | undefined) {
   if (!k) return;
+  if (state.selected && state.selected !== k && state.events.has(state.selected)) viewed.set(state.selected, Date.now()); // not a removed chat
   state.selected = k;
-  see(k);
+  if (!seeing) (shown = k), markSeen(k);
+  else if (shown !== k) shown = null;
   changed();
+}
+export function see(k: Key | null) {
+  seeing = true;
+  shown = k;
+  if (k && markSeen(k)) changed();
 }
 
 export const fuzzy = (q: string, s: string) => {
@@ -106,14 +127,45 @@ export function recall(n: number, i: number, up: boolean, row: number, rows: num
   return j === i ? null : j;
 }
 
-export function notify(msg: string) {
+// Notices: errors stay until dismiss(id); info and ok go after 6 s. The same text and level as the newest notice
+// counts up instead of stacking. level omitted: a "✕ " text is an error, anything else info (what callers meant
+// before levels). The "✕ " is not part of a notice's text. notify("") only clears state.notice.
+export type NoticeLevel = "error" | "info" | "ok";
+export interface Notice { id: number; text: string; level: NoticeLevel; ts: number; count: number }
+let noticeId = 0, offline = 0; // offline: the serve-down notice's id (the disconnected one, or serve's refusal)
+const expiry = new Map<number, ReturnType<typeof setTimeout>>();
+export function notify(msg: string, level?: NoticeLevel): number {
   state.notice = msg;
+  if (!msg) return (changed(), 0);
+  const text = msg.replace(/^✕ /, "");
+  level ??= msg.startsWith("✕") ? "error" : "info";
+  const ns = state.notices, last = ns.at(-1);
+  // Calls failing while serve is down repeat what the offline notice says.
+  const standing = offline > 0 && text === "serve is disconnected" ? ns.find((n) => n.id === offline) : undefined;
+  const same = standing ?? (last?.text === text && last.level === level ? last : undefined);
+  const n: Notice = same ? { ...same, ts: Date.now(), count: same.count + 1 } : { id: ++noticeId, text, level, ts: Date.now(), count: 1 };
+  state.notices = (same ? ns.map((x) => (x === same ? n : x)) : [...ns, n]).slice(-50);
+  if (n.level !== "error") {
+    clearTimeout(expiry.get(n.id));
+    const timer = setTimeout(() => dismiss(n.id), 6000);
+    (timer as { unref?: () => void }).unref?.();
+    expiry.set(n.id, timer);
+  }
+  changed();
+  return n.id;
+}
+export function dismiss(id: number) {
+  clearTimeout(expiry.get(id));
+  expiry.delete(id);
+  const ns = state.notices.filter((n) => n.id !== id);
+  if (ns.length === state.notices.length) return;
+  state.notices = ns;
   changed();
 }
 
-// When a live turn_start reached this UI ("host/session#seq"), for the running-turn timer.
-// ponytail: never pruned; one entry per turn.
+// When a live turn_start reached this UI ("host/session#seq"), for the running-turn timer. The latest turn per chat.
 export const received = new Map<string, number>();
+const forget = (k: Key) => { for (const r of received.keys()) if (r.startsWith(`${k}#`)) received.delete(r); };
 
 // A chat's mark, most urgent first (TUI and app). unread: a reply after the seen seq, so the user's own messages,
 // status and tool events never count; derived from the events, so older hostds need nothing new.
@@ -127,7 +179,8 @@ export function marksOf(host: string, ss: Session[]) {
   return { mark: MARKS.find((m) => ms.includes(m)), unread: ms.filter((m) => m === "unread").length };
 }
 const REPLY = new Set(["assistant_text", "approval_request", "turn_end", "error"]);
-const lastReply = (k: Key) => state.events.get(k)?.findLast((e) => REPLY.has(e.type))?.seq ?? 0;
+const replies = new Map<Key, number>(); // each chat's last reply seq, kept by append: survives evict()
+const lastReply = (k: Key) => replies.get(k) ?? state.events.get(k)?.findLast((e) => REPLY.has(e.type))?.seq ?? 0;
 export const isUnread = (k: Key) => lastReply(k) > (state.seen.get(k) ?? 0);
 export const chatMark = (host: string, s: Session) => markOf(s.status, isUnread(key(host, s.id)));
 
@@ -176,29 +229,93 @@ export const hitPath = (x: Hit) => [x.project.name, wsLabel(x.ws), x.session?.ti
 export interface SeenStore { load(): Record<Key, number> | undefined; save(seen: Record<Key, number>): void }
 let seenStore: SeenStore | undefined, saving: ReturnType<typeof setTimeout> | undefined;
 const toSeed = new Set<Key>();
-function see(k: Key) {
+function markSeen(k: Key) {
   const n = lastReply(k);
-  if (n <= (state.seen.get(k) ?? 0)) return;
+  if (n <= (state.seen.get(k) ?? 0)) return false;
   state.seen.set(k, n);
   clearTimeout(saving);
   if (seenStore) saving = setTimeout(flushSeen, 300);
+  return true;
 }
-// Saves now what see() would save shortly; on quit and window close.
+// Saves now what markSeen() would save shortly; on quit and window close.
 export function flushSeen() {
   clearTimeout(saving);
   seenStore?.save(Object.fromEntries(state.seen));
 }
 
+// What a chat keeps in memory: the newest TAIL events (session.events limit), older pages of PAGE on demand
+// (loadOlder), cut back to TAIL once the chat has not been selected for EVICT_MS. Tool output over OUT_CAP keeps
+// its head and tail.
+const TAIL = 300, PAGE = 300, EVICT_MS = 5 * 60_000, OUT_CAP = 64_000;
+function capped(e: SessionEvent): SessionEvent {
+  if (e.type !== "tool_result" || e.output.length <= OUT_CAP) return e;
+  const h = OUT_CAP / 2;
+  return { ...e, output: `${e.output.slice(0, h)}\n… ${e.output.length - OUT_CAP} characters cut …\n${e.output.slice(-h)}` };
+}
+// Puts e in its seq place: a push when it is the newest (live), a binary search otherwise. false: already there.
+function insert(arr: SessionEvent[], e: SessionEvent) {
+  let lo = arr.length;
+  if (lo && arr[lo - 1]!.seq >= e.seq) {
+    let hi = lo;
+    lo = 0;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (arr[mid]!.seq < e.seq) lo = mid + 1;
+      else hi = mid;
+    }
+    if (arr[lo]?.seq === e.seq) return false;
+  }
+  arr.splice(lo, 0, e);
+  return true;
+}
+
 function append(k: Key, evs: SessionEvent[], live: boolean) {
-  // Live events can arrive before the backlog reply, so merge by seq instead of appending.
-  const arr = state.events.get(k) ?? [];
-  const seen = new Set(arr.map((e) => e.seq));
-  const fresh = evs.filter((e) => !seen.has(e.seq));
-  if (live) for (const e of fresh) if (e.type === "turn_start") received.set(`${k}#${e.seq}`, Date.now());
-  state.events.set(k, [...arr, ...fresh].sort((a, b) => a.seq - b.seq));
-  for (const e of fresh) if ((e.type === "user" || e.type === "turn_end") && e.ts > (active.get(k) ?? 0)) active.set(k, e.ts);
+  // Live events can arrive before the backlog reply, so merge by seq. A new array per call (no sort): the TUI and
+  // app memoize on its identity.
+  const arr = state.events.get(k)?.slice() ?? [];
+  for (const raw of evs) {
+    const e = capped(raw);
+    if (!insert(arr, e)) continue;
+    if (live && e.type === "turn_start") (forget(k), received.set(`${k}#${e.seq}`, Date.now()));
+    if ((e.type === "user" || e.type === "turn_end") && e.ts > (active.get(k) ?? 0)) active.set(k, e.ts);
+    if (REPLY.has(e.type) && e.seq > (replies.get(k) ?? 0)) replies.set(k, e.seq);
+  }
+  state.events.set(k, arr);
   const seeding = !live && toSeed.delete(k);
-  if (k === state.selected || seeding) see(k);
+  if (k === shown || seeding) markSeen(k);
+}
+
+// Whether a chat has events before the ones in memory (seqs start at 1 and have no gaps).
+export const hasOlder = (k: Key) => (state.events.get(k)?.[0]?.seq ?? 1) > 1;
+// Loads the page before the oldest event in memory; clients call it when the transcript is scrolled to its top.
+// Resolves when merged (or at once: nothing older, or already loading).
+const loading = new Map<Key, Promise<void>>();
+let current: Client | undefined; // connect()'s
+export function loadOlder(k: Key): Promise<void> {
+  const first = state.events.get(k)?.[0], r = rows().find((x) => x.key === k);
+  if (!current || !r || !first || first.seq <= 1) return Promise.resolve();
+  const client = current;
+  const p = loading.get(k) ?? client.call(r.host.name, "session.events", { session: r.session.id, since: 0, before: first.seq, limit: PAGE })
+    .then((evs) => {
+      append(k, evs.filter((e) => e.seq < first.seq).slice(-PAGE), false); // a hostd that ignores before/limit sends all
+      changed();
+    }, (err: Error) => void notify(`✕ ${err.message ?? err}`))
+    .finally(() => loading.delete(k));
+  loading.set(k, p);
+  return p;
+}
+// Chats not selected for EVICT_MS go back to their newest TAIL events.
+const viewed = new Map<Key, number>(); // when each chat stopped being the selected one
+let evicting: ReturnType<typeof setInterval> | undefined;
+function evict() {
+  const now = Date.now();
+  let cut = false;
+  for (const [k, arr] of state.events) {
+    if (k === state.selected || arr.length <= TAIL || now - (viewed.get(k) ?? 0) < EVICT_MS) continue;
+    state.events.set(k, arr.slice(-TAIL));
+    cut = true;
+  }
+  if (cut) changed();
 }
 
 export function pendingApproval(k: Key) {
@@ -234,12 +351,22 @@ export async function newChat(
 }
 
 export function connect(client: Client, seen?: SeenStore) {
+  current = client;
+  evicting ??= setInterval(evict, 60_000);
+  (evicting as { unref?: () => void }).unref?.();
   const saved = (seenStore = seen)?.load();
   const seeded = new Set<string>(); // first run: hosts whose chats were added to toSeed
   for (const [k, n] of Object.entries(saved ?? {})) if (typeof n === "number") state.seen.set(k, n);
   const subscribed = new Set<Key>();
+  // ws.ts (over serve): one standing notice while serve is down, once it has been up.
+  const up = (client as { connected?: () => boolean }).connected;
+  let wasUp = false;
   const sync = () => {
     state.hosts = client.hosts();
+    if (up?.()) {
+      wasUp = true;
+      if (offline) (dismiss(offline), (offline = 0));
+    } else if (up && wasUp && !offline) offline = notify(t("bar.disconnected"), "error");
     if (seen && !saved) for (const h of state.hosts) if (h.connected && !seeded.has(h.name)) {
       seeded.add(h.name);
       for (const s of h.sessions) toSeed.add(key(h.name, s.id));
@@ -248,22 +375,35 @@ export function connect(client: Client, seen?: SeenStore) {
       if (subscribed.has(k) || !host.connected) continue;
       subscribed.add(k);
       const since = state.events.get(k)?.at(-1)?.seq ?? 0;
-      client.call(host.name, "session.events", { session: session.id, since })
-        .then((evs) => { append(k, evs, false); changed(); })
+      client.call(host.name, "session.events", { session: session.id, since, limit: TAIL })
+        .then((evs) => {
+          evs = evs.slice(-TAIL); // a hostd that ignores limit sends all
+          const last = evs.at(-1)?.seq ?? 0;
+          // More than TAIL missed since a failed subscribe: this tail replaces what was kept, which would leave a gap.
+          if (since && evs[0] && evs[0].seq > since + 1) state.events.set(k, (state.events.get(k) ?? []).filter((e) => e.seq > last));
+          append(k, evs, false);
+          changed();
+        })
         .catch((err) => { subscribed.delete(k); notify(String(err.message ?? err)); });
     }
     // Resubscribe on reconnect is the client's job (conn.ts replays events(since)).
     const live = new Set(rows().map((r) => r.key));
-    for (const k of subscribed) if (!live.has(k)) (subscribed.delete(k), state.events.delete(k), active.delete(k));
+    for (const k of subscribed) if (!live.has(k)) (subscribed.delete(k), state.events.delete(k), active.delete(k), replies.delete(k), viewed.delete(k), forget(k));
     if (!state.selected || !selectedRow()) {
-      state.selected = rows()[0]?.key ?? null;
-      if (state.selected) see(state.selected);
+      const first = rows()[0]?.key;
+      if (first) select(first);
+      else state.selected = null;
     }
     changed();
   };
   client.on((u) => {
     if (u.type === "hosts") return sync();
-    if (u.type === "notice") return notify(u.text);
+    if (u.type === "notice") {
+      if (u.host) return void notify(u.text);
+      // serve's own (a refusal): it says why, not "reconnecting", and goes like that one on reconnect.
+      if (offline) dismiss(offline);
+      return void (offline = notify(u.text));
+    }
     if (u.type !== "event") return; // script output: not shown in the TUI yet
     append(key(u.host, u.event.session), [u.event], true);
     changed();

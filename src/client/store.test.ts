@@ -1,7 +1,7 @@
-import { expect, test } from "bun:test";
+import { expect, jest, test } from "bun:test";
 import { setLang } from "../i18n/index.ts";
 import type { AgentEvent, Project, Session, SessionEvent, SessionStatus, Workspace } from "../protocol.ts";
-import { ago, connect, lastActive, ctxLevel, find, hitPath, wsLabel, flushSeen, ctxPct, isUnread, lastLines, markOf, marksOf, runningTasks, select, span, state, taskList, tokens, type SeenStore } from "./store.ts";
+import { ago, changed, connect, dismiss, notify, lastActive, ctxLevel, find, hitPath, wsLabel, flushSeen, ctxPct, hasOlder, isUnread, lastLines, loadOlder, markOf, marksOf, runningTasks, see, select, span, state, subscribe, taskList, tokens, type SeenStore } from "./store.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
 test("context ring: warn from 80%, err from 95%; percent capped at 100", () => {
@@ -120,4 +120,139 @@ test("activity: a chat's last send or turn end, not events mid-turn; else its cr
 
 test("ages read in one unit", () => {
   expect([0, 59e3, 3 * 60e3, 2 * 3600e3 + 5, 5 * 86400e3].map(ago)).toEqual(["now", "now", "3m", "2h", "5d"]);
+});
+
+// A host with one long chat; session.events honours since/limit/before like hostd, or ignores them like an old one.
+function long(host: string, n: number, old = false) {
+  const fns = new Set<(u: ClientUpdate) => void>();
+  const all = Array.from({ length: n }, (_, i) => ({ type: "assistant_text", text: `#${i + 1}`, session: "l", seq: i + 1, ts: i }) as SessionEvent);
+  const calls: unknown[] = [];
+  const client = {
+    hosts: () => [{ name: host, connected: true, projects: [], workspaces: [], sessions: [{ id: "l", status: "idle", workspace: { id: "w" } } as Session] }],
+    on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
+    call: async (_h: string, _m: string, p: { since: number; limit?: number; before?: number }) => {
+      calls.push(p);
+      if (old) return all.filter((e) => e.seq > p.since);
+      const evs = all.filter((e) => e.seq > p.since && (p.before == null || e.seq < p.before));
+      return p.limit ? evs.slice(-p.limit) : evs;
+    },
+  } as unknown as Client;
+  const emit = (seq: number, e: Partial<SessionEvent> = {}) => fns.forEach((fn) => fn({ type: "event", host, event: { type: "assistant_text", text: "live", session: "l", seq, ts: seq, ...e } as SessionEvent }));
+  return { client, emit, calls };
+}
+
+for (const old of [false, true])
+  test(`long chats: a bounded tail, then older pages on demand${old ? " (hostd ignoring limit/before)" : ""}`, async () => {
+    const h = old ? "old" : "new", k = `${h}/l`;
+    const { client, calls } = long(h, 1000, old);
+    connect(client);
+    await Bun.sleep(10);
+    const seqs = () => state.events.get(k)!.map((e) => e.seq);
+    expect(calls[0]).toEqual({ session: "l", since: 0, limit: 300 });
+    expect(seqs()).toEqual(Array.from({ length: 300 }, (_, i) => 701 + i));
+    expect(hasOlder(k)).toBe(true);
+    await Promise.all([loadOlder(k), loadOlder(k)]); // one request
+    expect(calls.length).toBe(2);
+    expect(calls[1]).toEqual({ session: "l", since: 0, before: 701, limit: 300 });
+    expect(seqs()[0]).toBe(401);
+    await loadOlder(k);
+    await loadOlder(k);
+    expect(seqs()).toEqual(Array.from({ length: 1000 }, (_, i) => i + 1));
+    expect(hasOlder(k)).toBe(false);
+    await loadOlder(k); // nothing older: no call
+    expect(calls.length).toBe(4);
+  });
+
+test("live events: appended in seq order without duplicates, a new array per change; huge tool output capped", async () => {
+  const { client, emit } = long("ord", 3);
+  connect(client);
+  await Bun.sleep(10);
+  const k = "ord/l", before = state.events.get(k);
+  for (const seq of [6, 4, 5, 4, 2, 7]) emit(seq);
+  expect(state.events.get(k)!.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  expect(state.events.get(k)).not.toBe(before);
+  expect(before!.length).toBe(3); // what a render memoized on is never mutated
+  emit(8, { type: "tool_result", id: "t", isError: false, output: "a".repeat(100_000) + "END" } as Partial<SessionEvent>);
+  const out = (state.events.get(k)!.at(-1) as Extract<SessionEvent, { type: "tool_result" }>).output;
+  expect(out.length).toBeLessThan(64_100);
+  expect(out).toStartWith("aaa");
+  expect(out).toEndWith("END");
+  expect(out).toContain("36003 characters cut");
+});
+
+test("changes coalesce: a burst notifies subscribers once", async () => {
+  let n = 0;
+  const off = subscribe(() => n++);
+  for (let i = 0; i < 100; i++) changed();
+  await Bun.sleep(30);
+  off();
+  expect(n).toBe(1);
+});
+
+test("notices: levels, errors stay until dismissed, info and ok expire after 6 s, repeats count up, last 50", () => {
+  jest.useFakeTimers();
+  try {
+    state.notices = [];
+    const e = notify("✕ push failed");
+    notify("✕ push failed");
+    notify("copied", "ok");
+    notify("archived");
+    notify("");
+    expect(state.notices.map(({ text, level, count }) => [text, level, count])).toEqual([["push failed", "error", 2], ["copied", "ok", 1], ["archived", "info", 1]]);
+    jest.advanceTimersByTime(6100);
+    expect(state.notices.map((n) => n.text)).toEqual(["push failed"]);
+    dismiss(e);
+    expect(state.notices).toEqual([]);
+    for (let i = 0; i < 60; i++) notify(`✕ e${i}`);
+    expect(state.notices.length).toBe(50);
+    expect(state.notices[0]!.text).toBe("e10");
+    state.notices = [];
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("notices: serve down is one standing notice, gone when it is back", async () => {
+  let online = true;
+  const fns = new Set<(u: ClientUpdate) => void>();
+  const client = { hosts: () => [], on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)), call: async () => [], connected: () => online } as unknown as Client;
+  const hosts = () => fns.forEach((fn) => fn({ type: "hosts" }));
+  state.notices = [];
+  connect(client);
+  online = false;
+  hosts();
+  hosts();
+  notify("✕ serve is disconnected"); // a call failing meanwhile
+  expect(state.notices.map(({ level, count }) => [level, count])).toEqual([["error", 2]]);
+  dismiss(state.notices[0]!.id); // dismissed by hand while still down: repeats coalesce as usual
+  notify("✕ serve is disconnected");
+  notify("✕ serve is disconnected");
+  expect(state.notices.map(({ text, count }) => [text, count])).toEqual([["serve is disconnected", 2]]);
+  online = true;
+  hosts();
+  state.notices = [];
+  online = false;
+  hosts();
+  fns.forEach((fn) => fn({ type: "notice", host: "", workspace: "", text: "✕ another duckdock window is connected to serve" }));
+  expect(state.notices.map((n) => n.text)).toEqual(["another duckdock window is connected to serve"]); // replaces "reconnecting"
+  online = true;
+  hosts();
+  expect(state.notices).toEqual([]); // the refusal goes on reconnect too
+});
+
+// Last in this file: once see() is called, select() stops marking chats seen (the compat path ends for the module).
+test("seen: selecting a chat does not mark it seen; see() does, and follows that chat's live replies", async () => {
+  const { client, emit } = fake("sh", { a: reply, b: reply });
+  see(null); // a client that calls see()
+  connect(client); // no SeenStore: nothing seeded, both unread
+  await Bun.sleep(10);
+  select("sh/a");
+  expect(isUnread("sh/a")).toBe(true); // selected, not shown yet
+  see("sh/a");
+  expect(isUnread("sh/a")).toBe(false);
+  emit("a", { type: "assistant_text", text: "more" }, 4);
+  expect(isUnread("sh/a")).toBe(false); // on screen: seen as it arrives
+  select("sh/b");
+  emit("a", { type: "turn_end", turn: 2 }, 5);
+  expect(["sh/a", "sh/b"].map(isUnread)).toEqual([true, true]);
 });

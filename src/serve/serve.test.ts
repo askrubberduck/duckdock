@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { Slot } from "../client/models.ts";
 import { readLoadout, writeLoadout } from "../client/prefs.ts";
 import { createWsClient } from "../client/ws.ts";
+import { BUSY } from "./wire.ts";
 import type { SessionEvent } from "../protocol.ts";
 
 const MAIN = join(import.meta.dir, "../main.ts");
@@ -54,6 +55,75 @@ test("admission: token and origin", async () => {
   expect(hostile.status).toBe(403);
 });
 
+// Counts the sockets ws.ts opens while fn runs.
+async function counting(fn: () => Promise<void>) {
+  const WS = globalThis.WebSocket;
+  let opens = 0;
+  globalThis.WebSocket = class extends WS {
+    constructor(...a: ConstructorParameters<typeof WS>) {
+      super(...a);
+      opens++;
+    }
+  } as typeof WS;
+  try {
+    await fn();
+  } finally {
+    globalThis.WebSocket = WS;
+  }
+  return opens;
+}
+
+test("a second UI is refused with a reason and stops after a few tries; the first keeps serve", async () => {
+  const a = await connect(s.url);
+  await until(() => a.hosts().length > 0);
+  const notices: string[] = [];
+  const b = createWsClient(s.url);
+  clients.push(b);
+  const opens = await counting(async () => {
+    b.on((u) => void (u.type === "notice" && notices.push(u.text)));
+    await b.ready;
+    await until(() => notices.length > 0);
+    await Bun.sleep(1500);
+  });
+  expect(opens).toBeLessThanOrEqual(3); // was a reconnect storm: each kicked the other at once
+  expect(notices).toEqual([`✕ ${BUSY.reason}`]);
+  expect(b.connected()).toBe(false);
+  expect(a.connected()).toBe(true);
+  expect((await a.call("local", "session.list", {})).length).toBeGreaterThan(0);
+  a.disconnect();
+  b.disconnect();
+  await Bun.sleep(50);
+});
+
+test("ws client: a socket accepted then closed at once counts as a failed attempt (backoff)", async () => {
+  const flaky = Bun.serve({ port: 0, fetch: (req, srv) => (srv.upgrade(req, { data: undefined }) ? undefined : new Response("no")), websocket: { open: (ws) => ws.close(), message() {} } });
+  const c = createWsClient(`ws://127.0.0.1:${flaky.port}/`);
+  const opens = await counting(async () => {
+    await c.ready.catch(() => {});
+    await Bun.sleep(1500);
+    c.disconnect();
+  });
+  flaky.stop(true);
+  expect(opens).toBeLessThanOrEqual(5); // 250, 500, 1000 ms apart
+});
+
+test("serve ignores non-object frames and bad pty input", async () => {
+  const ws = new WebSocket(s.url);
+  await new Promise((r) => (ws.onopen = r));
+  const got: any[] = [];
+  ws.onmessage = (e) => got.push(JSON.parse(e.data));
+  const reply = async (id: number) => (await until(() => got.some((m) => m.id === id)), got.find((m) => m.id === id));
+  ws.send(JSON.stringify({ id: 1, op: "pty.open", host: "local", argv: ["sh", "-c", "read x; echo got-$x"], cols: 80, rows: 24 }));
+  const { pty } = (await reply(1)).result;
+  for (const f of ["null", "5", '"x"', "[]", JSON.stringify({ op: "pty.input", pty, data: 5 }), JSON.stringify({ op: "pty.resize", pty, cols: "a", rows: null })]) ws.send(f);
+  ws.send(JSON.stringify({ op: "pty.input", pty, data: "hi\n" }));
+  await until(() => got.some((m) => m.type === "pty.data" && atob(m.data).includes("got-hi")));
+  ws.send(JSON.stringify({ id: 2, op: "call", host: "local", method: "session.list", params: {} }));
+  expect((await reply(2)).result).toEqual(expect.any(Array));
+  ws.close();
+  await Bun.sleep(50);
+});
+
 test("hosts, calls, live events, alias validation", async () => {
   const c = await connect(s.url);
   await until(() => c.hosts().length > 0);
@@ -65,9 +135,11 @@ test("hosts, calls, live events, alias validation", async () => {
   await expect(c.openPty("-oProxyCommand=x", ["true"], 80, 24, () => {}, () => {})).rejects.toThrow("unknown host");
 
   const got: SessionEvent[] = [];
-  c.on((u) => u.type === "event" && u.event.session === "b004" && got.push(u.event));
+  c.on((u) => u.type === "event" && got.push(u.event));
+  await c.call("local", "session.events", { session: "b004", since: 0 }); // subscribes; other sessions' events are dropped
   await c.call("local", "session.send", { session: "b004", text: "ping" });
   await until(() => got.some((e) => e.type === "user" && e.text === "ping"));
+  expect(got.filter((e) => e.session !== "b004")).toEqual([]);
   c.disconnect();
 });
 

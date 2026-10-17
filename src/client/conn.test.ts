@@ -69,6 +69,60 @@ test("reconnect replays events exactly once, in order", async () => {
   expect(expected).toEqual(expected.map((_, i) => i + 1));
 });
 
+test("a bad line from hostd drops that connection, not the process; the host comes back", async () => {
+  const once = join(home, "garbled"), fakeSsh = join(home, "garble-ssh");
+  writeFileSync(fakeSsh, `#!/bin/sh\n[ -e ${once} ] || { touch ${once}; echo 'Welcome to the host!'; }\nexec env DUCKDOCK_HOME=${home} bun ${MAIN} hostd --bridge\n`);
+  chmodSync(fakeSsh, 0o755);
+  const prev = process.env.DUCKDOCK_SSH;
+  process.env.DUCKDOCK_SSH = fakeSsh;
+  const c = createClient(["g"]);
+  const notices: string[] = [];
+  c.on((u) => void (u.type === "notice" && notices.push(u.text)));
+  await until(() => c.hosts()[0]!.connected);
+  expect(notices).toEqual([expect.stringContaining("unreadable reply from hostd (Welcome to the host!)")]);
+  await c.removeHost("g");
+  process.env.DUCKDOCK_SSH = prev;
+});
+
+test("connect: a notification read after a list reply is newer, and the list does not overwrite it", async () => {
+  // A stand-in hostd that announces a project right after answering project.list, before the other lists.
+  const script = join(home, "fake-hostd.ts"), fakeSsh = join(home, "list-ssh");
+  writeFileSync(script, `import { VERSION } from ${JSON.stringify(join(import.meta.dir, "../protocol.ts"))};
+for await (const line of console) {
+  const m = JSON.parse(line), out = (o: unknown) => console.log(JSON.stringify(o));
+  if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, tools: {} } });
+  else if (m.method === "project.list") (out({ id: m.id, result: [] }), out({ method: "project", params: { id: "p1", name: "fresh" } }));
+  else out({ id: m.id, result: [] });
+}
+`);
+  writeFileSync(fakeSsh, `#!/bin/sh\nexec bun ${script}\n`);
+  chmodSync(fakeSsh, 0o755);
+  const prev = process.env.DUCKDOCK_SSH;
+  process.env.DUCKDOCK_SSH = fakeSsh;
+  const c = createClient(["lists"]);
+  await until(() => c.hosts()[0]!.connected);
+  expect(c.hosts()[0]!.projects.map((p) => p.name)).toEqual(["fresh"]);
+  await c.removeHost("lists");
+  process.env.DUCKDOCK_SSH = prev;
+});
+
+test("removeHost cancels a pending reconnect", async () => {
+  const count = join(home, "spawns"), fakeSsh = join(home, "down-ssh");
+  writeFileSync(fakeSsh, `#!/bin/sh\necho x >> ${count}\nexit 255\n`);
+  chmodSync(fakeSsh, 0o755);
+  const prev = process.env.DUCKDOCK_SSH;
+  process.env.DUCKDOCK_SSH = fakeSsh;
+  const c = createClient(["down"]);
+  const spawns = () => (readFileSync(count, "utf8").match(/x/g) ?? []).length;
+  await until(() => { try { return spawns() > 0; } catch { return false; } });
+  await Bun.sleep(1200); // ssh gone: closes after its 1 s grace, retry armed
+  await c.removeHost("down");
+  const n = spawns();
+  await Bun.sleep(2500);
+  expect(spawns()).toBe(n);
+  process.env.DUCKDOCK_SSH = prev;
+});
+
 test("verdict: replace only an older build; leave a newer one; from source too", () => {
   const A = "0.1.0+1700000000.aaa", B = "0.1.0+1800000000.bbb";
   expect(verdict(A, A)).toBe("ok");

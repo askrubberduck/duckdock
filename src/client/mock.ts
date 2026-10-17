@@ -167,6 +167,8 @@ export function createMockClient(): Client {
   const wn = workspace("n001", notes, null);
   const legacy = project("p4", "/Users/me/code/legacy");
   const wl = workspace("l001", legacy, null);
+  const wh = workspace("h1st", app, "dd/h1st"); // a long chat: older pages load on scroll (loadOlder)
+  wh.label = "Long refactor";
   const hosts: HostState[] = [
     { name: "local", connected: true, projects: [demo, notes, legacy], workspaces: [wa, wb, we, wf, wn, wl], sessions: [
       { ...session("a3f9", "claude", "working", "add request logging", wa), createdAt: Date.now() - 37 * 60_000,
@@ -182,8 +184,9 @@ export function createMockClient(): Client {
       session("n001", "claude", "idle", "summarise meeting notes", wn), // stays working
       session("l001", "codex", "idle", "port to node 22", wl), // its turn fails
     ] },
-    { name: "server-1", connected: true, projects: [app], workspaces: [wc], sessions: [
+    { name: "server-1", connected: true, projects: [app], workspaces: [wc, wh], sessions: [
       { ...session("7c21", "claude", "working", "clean build dir", wc), context: { used: 192_000, window: 200_000, compactAt: 167_000 } }, // err
+      { ...session("h1st", "claude", "idle", "Long refactor, many turns", wh), createdAt: Date.now() - 3 * 24 * HOUR },
     ] },
   ];
   const H = (host: string) => hosts.find((h) => h.name === host)!;
@@ -204,6 +207,23 @@ export function createMockClient(): Client {
   const turns = new Map<string, number>();
   const listeners = new Set<(u: ClientUpdate) => void>();
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u));
+  {
+    // h1st's history: 140 turns of 5 events (700), an hour apart, ending three days ago.
+    const h1st = hosts[1]!.sessions.find((x) => x.id === "h1st")!, t0 = h1st.createdAt;
+    const evs: SessionEvent[] = [];
+    const add = (e: AgentEvent, ts: number) => evs.push({ ...e, session: "h1st", seq: evs.length + 1, ts } as SessionEvent);
+    for (let n = 1; n <= 140; n++) {
+      const ts = t0 + n * 60_000;
+      add({ type: "user", text: `step ${n}: move module ${n} to the new layout` }, ts);
+      add({ type: "tool_call", id: `h${n}`, name: "Edit", input: { file_path: `src/mod${n}.ts` } }, ts + 1000);
+      add({ type: "tool_result", id: `h${n}`, output: "ok", isError: false }, ts + 2000);
+      add({ type: "assistant_text", text: `Moved module ${n}.` }, ts + 3000);
+      add({ type: "turn_end", turn: n, costUsd: 0.01 }, ts + 4000);
+    }
+    log.set("h1st", evs);
+    h1st.lastSeq = evs.length;
+    turns.set("h1st", 140);
+  }
 
   const find = (host: string, id: string) => {
     const h = hosts.find((x) => x.name === host);
@@ -323,7 +343,7 @@ export function createMockClient(): Client {
     [0, { type: "user", text: "clean the build dir and rebuild" }],
     [0, { type: "turn_start", turn: 1 }],
     [500, { type: "assistant_text", text: "I need to remove the old build output first." }],
-    [1500, { type: "approval_request", id: "ap1", tool: "Bash", input: { command: "rm -rf build" } }],
+    [1500, { type: "approval_request", id: "ap1", tool: "Bash", input: { command: "rm -rf build" }, always: "Bash commands starting with rm -rf" }],
     [0, { type: "status", status: "needs-approval" }],
   ]);
   turns.set("7c21", 1);
@@ -498,7 +518,9 @@ export function createMockClient(): Client {
     },
     "workspace.list": (host, p) => H(host).workspaces.filter((w) => !p.project || w.projectId === p.project),
     "workspace.remove": (host, p) => {
-      ws(host, p.id);
+      const w = ws(host, p.id);
+      const busy = H(host).sessions.filter((s) => s.workspace.id === w.id && (s.status === "working" || s.status === "needs-approval")).length;
+      if (busy && !(p as { force?: boolean }).force) throw new Error(`workspace busy: ${busy} chat(s) working; pass force to remove anyway`);
       dropWorkspace(host, p.id);
       emit({ type: "hosts" });
       return {};
@@ -753,7 +775,8 @@ export function createMockClient(): Client {
     },
     "session.events": (host, p) => {
       find(host, p.session);
-      return (log.get(p.session) ?? []).filter((e) => e.seq > p.since);
+      const evs = (log.get(p.session) ?? []).filter((e) => e.seq > p.since && (p.before == null || e.seq < p.before));
+      return p.limit ? evs.slice(-p.limit) : evs;
     },
     "session.release": (host, p) => {
       const { s } = find(host, p.session);

@@ -2,7 +2,7 @@
 // A dropped socket rejects pending calls (never retried) and reconnects with backoff; then every
 // session subscribed through call("session.events") is replayed from its last seen seq, once.
 import type { Method, Params, Result, SessionEvent } from "../protocol.ts";
-import type { FromServe, ToServe } from "../serve/wire.ts";
+import { BUSY, type FromServe, type ToServe } from "../serve/wire.ts";
 import type { Slot } from "./models.ts";
 import type { MoveOpts, MoveResult } from "./move.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
@@ -15,12 +15,24 @@ export interface Pty {
   close(): void;
 }
 
+// Native where the runtime has it (Bun, Safari 18.2+); PTY output is the hot path.
+const fromBase64 = (s: string): Uint8Array => {
+  const native = (Uint8Array as { fromBase64?: (s: string) => Uint8Array }).fromBase64;
+  if (native) return native.call(Uint8Array, s);
+  const bin = atob(s), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+};
+
 export function createWsClient(url: string) {
   let sock: WebSocket | null = null;
   let hosts: HostState[] = [];
   let id = 0;
   let stopped = false;
   let delay = 250;
+  let upAt = 0; // when the socket opened
+  let flapped = false; // the last socket closed within 1 s of opening: counts as a failed attempt
+  let refused = 0; // BUSY closes in a row; a few are a reload racing its old page's close
   let held: EventUpdate[] | null = null; // live events parked while a reconnect replays backlogs
   let reconnecting: Promise<void> | null = null;
   let log = (_: string) => {};
@@ -32,8 +44,8 @@ export function createWsClient(url: string) {
 
   const deliver = (u: EventUpdate) => {
     const s = subs.get(`${u.host}/${u.event.session}`);
-    if (s && u.event.seq <= s.seq) return;
-    if (s) s.seq = u.event.seq;
+    if (!s || u.event.seq <= s.seq) return; // serve forwards every session its client follows, for any UI
+    s.seq = u.event.seq;
     emit(u);
   };
   const send = (m: ToServe) => sock?.send(JSON.stringify(m));
@@ -52,13 +64,14 @@ export function createWsClient(url: string) {
       if ("error" in m) p?.rej(new Error(m.error));
       else p?.res(m.result);
     } else if (m.type === "hosts") {
+      refused = 0; // serve took this socket
       hosts = m.hosts;
       for (const [k, s] of subs) if (!hosts.some((h) => h.name === s.host && h.sessions.some((x) => x.id === s.session))) subs.delete(k);
       emit({ type: "hosts" });
     } else if (m.type === "event") held ? held.push(m) : deliver(m);
     else if (m.type === "script" || m.type === "scriptExit" || m.type === "usage" || m.type === "notice" || m.type === "loadout") emit(m);
     else if (m.type === "log") log(m.text);
-    else if (m.type === "pty.data") ptys.get(m.pty)?.onData(Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0)));
+    else if (m.type === "pty.data") ptys.get(m.pty)?.onData(fromBase64(m.data));
     else if (m.type === "pty.exit") {
       ptys.get(m.pty)?.onExit(m.code);
       ptys.delete(m.pty);
@@ -69,8 +82,8 @@ export function createWsClient(url: string) {
     new Promise<void>((res, rej) => {
       const ws = new WebSocket(url);
       ws.onmessage = onMessage;
-      ws.onopen = () => ((sock = ws), res());
-      ws.onclose = () => {
+      ws.onopen = () => ((sock = ws), (upAt = Date.now()), res());
+      ws.onclose = (e) => {
         if (sock !== ws) return rej(new Error(`cannot connect to ${url}`));
         sock = null;
         for (const p of pending.values()) p.rej(new Error("serve is disconnected"));
@@ -79,21 +92,30 @@ export function createWsClient(url: string) {
         ptys.clear();
         hosts = hosts.map((h) => ({ ...h, connected: false }));
         emit({ type: "hosts" });
+        if (e.code === BUSY.code && ++refused >= 3) {
+          stopped = true; // retrying would only be refused again; reconnect() tries again
+          refused = 0;
+          return emit({ type: "notice", host: "", workspace: "", text: `✕ ${BUSY.reason}` });
+        }
+        flapped = Date.now() - upAt < 1000;
+        if (!flapped) delay = 250;
         if (!stopped) void reconnect();
       };
     });
 
+  const backoff = async () => {
+    await new Promise((r) => setTimeout(r, delay));
+    delay = Math.min(delay * 2, 5000);
+  };
   const reconnect = () =>
     (reconnecting ??= (async () => {
       stopped = false;
+      if (!sock && flapped) await backoff();
+      flapped = false;
       while (!sock && !stopped) {
         held = [];
-        await open().catch(async () => {
-          await new Promise((r) => setTimeout(r, delay));
-          delay = Math.min(delay * 2, 5000);
-        });
+        await open().catch(backoff);
       }
-      delay = 250;
       await Promise.all(
         [...subs.values()].map((s) =>
           rpc({ op: "call", host: s.host, method: "session.events", params: { session: s.session, since: s.seq } })
@@ -117,8 +139,8 @@ export function createWsClient(url: string) {
       return () => listeners.delete(fn);
     },
     async call<M extends Method>(host: string, method: M, params: Params<M>): Promise<Result<M>> {
-      if (method !== "session.events") return rpc({ op: "call", host, method, params });
       const p = params as Params<"session.events">;
+      if (method !== "session.events" || p.before != null) return rpc({ op: "call", host, method, params }); // an older page: no subscription
       const k = `${host}/${p.session}`;
       const s = subs.get(k) ?? { host, session: p.session, seq: 0 };
       const known = subs.has(k);

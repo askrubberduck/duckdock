@@ -8,9 +8,9 @@ export const ssh = () => [...(process.env.DUCKDOCK_SSH ?? "ssh").split(/\s+/).fi
 export const REMOTE_BIN = "~/.duckdock/bin/duckdock";
 const TARGETS: Record<string, string> = { "Linux x86_64": "linux-x64", "Linux aarch64": "linux-arm64", "Darwin arm64": "darwin-arm64" };
 
-async function run(argv: string[], stdin?: Blob) {
-  const { code, stdout, stderr } = await runFile(argv, { stdin });
-  if (code !== 0) throw new Error(`${argv.join(" ")}: ${stderr.trim() || `exit ${code}`}`);
+async function run(argv: string[], timeoutMs: number, stdin?: Blob) {
+  const { code, stdout, stderr } = await runFile(argv, { stdin, timeoutMs });
+  if (code !== 0) throw new Error(`${argv.join(" ")}: ${stderr.trim() || (code === null ? `no answer in ${Math.round(timeoutMs / 1000)} s` : `exit ${code}`)}`);
   return stdout.trim();
 }
 
@@ -20,15 +20,18 @@ export async function info(alias: string): Promise<HostInfo> {
   const p = Bun.spawn([...ssh(), alias, REMOTE_BIN, "hostd", "--bridge"], { stdin: "pipe", stdout: "pipe", stderr: "pipe" });
   p.stdin.write('{"id":1,"method":"host.info","params":{}}\n');
   p.stdin.flush();
+  let timedOut = false;
+  const cap = setTimeout(() => ((timedOut = true), p.kill()), 30_000); // a host that accepts ssh but never answers
   let out = "";
   const read = (async () => {
     for await (const c of p.stdout.pipeThrough(new TextDecoderStream())) if ((out += c).includes("\n")) break;
   })();
   await Promise.race([read, exitOf(p).then(() => Bun.sleep(1000))]); // ssh gone with its stdout EOF lost
+  clearTimeout(cap);
   try {
     p.stdin.end();
   } catch {} // ssh already gone
-  if (!out.includes("\n")) throw new Error(`${alias}: ${(await Promise.race([new Response(p.stderr).text(), Bun.sleep(1000).then(() => "")])).trim() || "no reply from hostd"}`);
+  if (!out.includes("\n")) throw new Error(`${alias}: ${timedOut ? "no reply from hostd in 30 s" : (await Promise.race([new Response(p.stderr).text(), Bun.sleep(1000).then(() => "")])).trim() || "no reply from hostd"}`);
   const m = JSON.parse(out.split("\n")[0]!);
   if (m.error) throw new Error(m.error.message);
   return m.result;
@@ -41,7 +44,7 @@ const STOP = " && { p=$(cat ~/.duckdock/hostd.pid 2>/dev/null) && kill $p 2>/dev
 // running old hostd is stopped via its pidfile
 // (ponytail: stale pidfile after kill -9 could hit a reused pid of the same user; rare).
 export async function deploy(alias: string, log: (s: string) => void = console.log, kill = true) {
-  const uname = await run([...ssh(), alias, "uname", "-sm"]);
+  const uname = await run([...ssh(), alias, "uname", "-sm"], 30_000);
   const target = TARGETS[uname];
   if (!target) throw new Error(`${alias}: unsupported platform "${uname}"`);
   const name = `duckdock-${target}`;
@@ -51,8 +54,10 @@ export async function deploy(alias: string, log: (s: string) => void = console.l
   const bin = [...self, ...[join(exeDir, name), join(exeDir, "../Resources", name), join(exeDir, "../lib/duckdock", name), join(import.meta.dir, "../../dist", name)].flatMap((p) => [p, p + ".gz"])].find(existsSync);
   if (!bin) throw new Error(`no ${name} build found; run \`bun run dist\``);
   log(`${alias}: deploying ${bin}`);
+  const upload = 60_000 + Bun.file(bin).size / 50; // at least ~50 KB/s, plus a minute
   await run(
     [...ssh(), alias, `mkdir -p ~/.duckdock/bin && ${bin.endsWith(".gz") ? "gunzip -c" : "cat"} > ${REMOTE_BIN}.tmp && chmod +x ${REMOTE_BIN}.tmp && mv ${REMOTE_BIN}.tmp ${REMOTE_BIN}${kill ? STOP : ""}`],
+    upload,
     Bun.file(bin),
   );
   const { version, tools } = await info(alias);

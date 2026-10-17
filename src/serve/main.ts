@@ -13,7 +13,7 @@ import { normalize, validLoadout } from "../client/models.ts";
 import { readLoadout, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { exitOf } from "../hostd/proc.ts";
 import type { Method } from "../protocol.ts";
-import type { FromServe, ToServe } from "./wire.ts";
+import { BUSY, type FromServe, type ToServe } from "./wire.ts";
 
 // Editor command template -> argv: whitespace-split words, placeholders replaced inside each word, so a
 // path with spaces stays one argument and nothing is ever parsed by a shell.
@@ -185,7 +185,9 @@ export async function main() {
     websocket: {
       maxPayloadLength: 32 << 20, // session.send with MAX_IMAGES images of MAX_IMAGE_BYTES: ~27 MB of base64 (Bun's default is 16 MB)
       open(ws) {
-        ui?.close(); // one UI at a time; its PTYs go with it
+        // One UI at a time, and the first keeps it: kicking the old one made two windows take turns forever.
+        // A socket already closing (a reload) gives way.
+        if (ui?.readyState === 1) return ws.close(BUSY.code, BUSY.reason);
         closePtys();
         ui = ws;
         send({ type: "hosts", hosts: client.hosts() });
@@ -207,10 +209,11 @@ export async function main() {
         } catch {
           return;
         }
+        if (!m || typeof m !== "object") return;
         if (!("id" in m)) {
           const t = ptys.get(m.pty);
-          if (m.op === "pty.input") t?.terminal?.write(m.data);
-          else if (m.op === "pty.resize") t?.terminal?.resize(m.cols, m.rows);
+          if (m.op === "pty.input") typeof m.data === "string" && t?.terminal?.write(m.data);
+          else if (m.op === "pty.resize") Number.isInteger(m.cols) && Number.isInteger(m.rows) && m.cols > 0 && m.rows > 0 && t?.terminal?.resize(m.cols, m.rows);
           else if (t) kill(t);
           return;
         }

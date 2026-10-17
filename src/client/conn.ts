@@ -76,16 +76,22 @@ export function createClient(names: string[]): Client {
     let t: Transport | null = null;
     let id = 0;
     let delay = 1000;
+    let upAt = 0; // when it last came up; a connection that drops sooner keeps the backoff growing
+    let timer: ReturnType<typeof setTimeout> | undefined; // the pending reconnect
+    let skip = false; // a bad line closed this connection: ignore the rest of its data
+    let warned = false; // the bad-line notice, once per host
     let info: HostInfo | null = null;
     let replaced = false; // replaced since the last connect at VERSION: don't again (stale dist on a remote)
+    let deployed = false; // this build uploaded since then: a retried replace (busy at shutdown) doesn't upload again
     let stopping: Promise<void> | null = null; // the replaced local hostd, until its process is gone
     const pending = new Map<number, { res: (r: any) => void; rej: (e: Error) => void }>();
     const subs = new Map<string, number>(); // session -> last seq delivered
 
-    const rpc = (method: string, params: unknown) =>
+    // apply: run on the reply as it is read, in order with the notifications around it.
+    const rpc = (method: string, params: unknown, apply?: (r: any) => void) =>
       new Promise<any>((res, rej) => {
         if (!t) return rej(new Error(`${name} is disconnected`));
-        pending.set(++id, { res, rej });
+        pending.set(++id, { res: apply ? (r) => (apply(r), res(r)) : res, rej });
         t.write(JSON.stringify({ id, method, params }) + "\n");
       });
 
@@ -98,12 +104,25 @@ export function createClient(names: string[]): Client {
 
     let buf = "";
     const onData = (chunk: string) => {
+      if (skip) return;
       if (!chunk.includes("\n")) return void (buf += chunk); // a big line (session.image) comes in many chunks: split once
       const lines = (buf + chunk).split("\n");
       buf = lines.pop()!;
       for (const l of lines) {
         if (!l.trim()) continue;
-        const m = JSON.parse(l) as RpcMessage;
+        let m: RpcMessage;
+        try {
+          m = JSON.parse(l);
+          if (!m || typeof m !== "object") throw new Error("not an object");
+        } catch {
+          // Not hostd talking (a shell banner over ssh, a cut line): drop this connection, not the process.
+          if (!warned) emit({ type: "notice", host: name, workspace: "", text: `✕ ${name}: unreadable reply from hostd (${l.slice(0, 80)}); reconnecting` });
+          warned = true;
+          skip = true;
+          buf = "";
+          t?.close(); // -> onClose -> retry with backoff
+          return;
+        }
         if ("id" in m) {
           const p = pending.get(m.id);
           pending.delete(m.id);
@@ -148,6 +167,9 @@ export function createClient(names: string[]): Client {
     const onClose = () => {
       t = null;
       buf = "";
+      skip = false;
+      if (delay && upAt && Date.now() - upAt > 10_000) delay = 1000; // 0: replace() wants it back at once
+      upAt = 0;
       for (const p of pending.values()) p.rej(new Error(`${name} is disconnected`));
       pending.clear();
       if (state.connected) {
@@ -158,7 +180,8 @@ export function createClient(names: string[]): Client {
     };
     const retry = () => {
       if (removed) return;
-      setTimeout(connect, delay);
+      clearTimeout(timer);
+      timer = setTimeout(connect, delay);
       delay = Math.min(Math.max(delay * 2, 1000), 30000);
     };
 
@@ -177,7 +200,8 @@ export function createClient(names: string[]): Client {
       const legacy = !info?.pid;
       if (legacy && !force && (await isBusy())) throw new Error("hostd is busy");
       if (name !== "local") {
-        await deploy(name, () => {}, legacy);
+        if (!deployed) await deploy(name, (text) => emit({ type: "notice", host: name, workspace: "", text }), legacy);
+        deployed = true;
         if (!legacy) await rpc("host.shutdown", { force });
       } else {
         const pid = info?.pid ?? Number(readFileSync(join(duckdockHome(), "hostd.pid"), "utf8"));
@@ -206,6 +230,7 @@ export function createClient(names: string[]): Client {
     let reconnected: (() => void) | null = null;
 
     async function connect() {
+      if (removed) return;
       let closed = false;
       try {
         await stopping;
@@ -215,21 +240,28 @@ export function createClient(names: string[]): Client {
         });
         if (removed) return t.close();
         info = await rpc("host.info", {});
-        [state.projects, state.workspaces, state.sessions] = await Promise.all([
-          rpc("project.list", {}), rpc("workspace.list", {}), rpc("session.list", {}),
+        // Each list lands as its reply is read: a notification read after it is newer and must not be overwritten.
+        await Promise.all([
+          rpc("project.list", {}, (r) => (state.projects = r)),
+          rpc("workspace.list", {}, (r) => (state.workspaces = r)),
+          rpc("session.list", {}, (r) => (state.sessions = r)),
         ]);
         const v = verdict(info!.version);
-        // A failed replace (busy meanwhile, deploy error) leaves it flagged; tried again on the next connect.
-        // Remotes only from a compiled client: one from source would push whatever dist holds, every launch.
-        if (v === "restart" && !replaced && (name === "local" || Bun.main.includes("$bunfs")) && !(await isBusy()) && (await replace(false).then(() => true, () => false))) return;
         state.outdated = v === "ok" ? undefined : v === "newer" ? "client" : "hostd";
-        if (v === "ok") replaced = false;
+        if (v === "ok") replaced = deployed = false;
         for (const s of subs.keys()) if (!state.sessions.some((x) => x.id === s)) subs.delete(s);
         await Promise.all([...subs].map(([session, since]) => rpc("session.events", { session, since }).then((evs) => evs.forEach(deliver))));
         state.connected = true;
-        delay = 1000;
+        upAt = Date.now();
         emit({ type: "hosts" });
         reconnected?.();
+        // After connecting: the host stays usable while a remote upload runs. A failed replace (busy meanwhile,
+        // deploy error) leaves it flagged; tried again on the next connect. Remotes only from a compiled client: one
+        // from source would push whatever dist holds, every launch.
+        if (v === "restart" && !replaced && (name === "local" || Bun.main.includes("$bunfs"))) {
+          void isBusy().then((busy) => (busy ? undefined : replace(false)))
+            .catch((e: Error) => emit({ type: "notice", host: name, workspace: "", text: `${name}: hostd not replaced yet: ${e.message}` }));
+        }
       } catch {
         if (closed) return; // onClose already scheduled the retry
         if (t) return t.close(); // -> onClose
@@ -246,6 +278,7 @@ export function createClient(names: string[]): Client {
         // reconnected to the new hostd.
         if (method === "host.shutdown") {
           const old = info!.version;
+          deployed = false; // asked for: upload whatever this build ships now
           await replace(!!params.force); // the reconnect starts on a timer: after the next line
           let timer: Timer | undefined;
           await new Promise<void>((res, rej) => {
@@ -255,7 +288,7 @@ export function createClient(names: string[]): Client {
           if (info!.version === old) throw new Error(name === "local" ? `hostd is still ${old}` : `deploy didn't change the version (${old}); is dist outdated?`);
           return {};
         }
-        if (method !== "session.events") return rpc(method, params);
+        if (method !== "session.events" || params.before != null) return rpc(method, params); // an older page: no subscription
         const known = subs.has(params.session);
         subs.set(params.session, Math.max(subs.get(params.session) ?? 0, params.since));
         const evs: SessionEvent[] = await rpc(method, params).catch((e) => {
@@ -267,6 +300,7 @@ export function createClient(names: string[]): Client {
       },
       stop() {
         removed = true;
+        clearTimeout(timer);
         t?.close();
       },
     };

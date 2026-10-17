@@ -5,6 +5,10 @@ import type { MoveOpts } from "../client/move.ts";
 import type { Slot } from "../client/models.ts";
 import type { SessionEvent } from "../protocol.ts";
 
+// One UI at a time: serve closes a second socket with this (the connected UI keeps serve), and ws.ts stops
+// retrying on it instead of taking turns with the other window.
+export const BUSY = { code: 4001, reason: "another duckdock window is connected to serve" };
+
 export type ToServe =
   | { id: number; op: "call"; host: string; method: string; params: unknown }
   | { id: number; op: "host.add" | "host.rm"; alias: string } // host.add deploys (log frames), then saves and connects
