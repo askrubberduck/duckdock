@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { setLang } from "../i18n/index.ts";
-import { ctxLevel, ctxPct, span, tokens } from "./store.ts";
+import type { Session } from "../protocol.ts";
+import { ctxLevel, ctxPct, lastLines, runningTasks, span, taskList, tokens } from "./store.ts";
 
 test("context ring: warn from 80%, err from 95%; percent capped at 100", () => {
   expect([0, 79, 80, 94, 95, 100].map(ctxLevel)).toEqual(["", "", "warn", "warn", "err", "err"]);
@@ -14,4 +15,13 @@ test("token counts and durations read short", () => {
   setLang("ru");
   expect(span(226 * 60e3)).toBe("3ч46м");
   setLang("en");
+});
+
+test("background tasks: running count (none from older hostds), running listed first, output's last lines", () => {
+  const task = (id: string, status: "running" | "completed", startedAt: number) => ({ id, kind: "bash" as const, description: id, status, startedAt });
+  const s = { tasks: [task("a", "completed", 3), task("b", "running", 1), task("c", "running", 2)] } as Session;
+  expect(runningTasks(s)).toBe(2);
+  expect(runningTasks({} as Session)).toBe(0);
+  expect(taskList(s).map((x) => x.id)).toEqual(["c", "b", "a"]);
+  expect(lastLines("\x1b[31m1\x1b[0m\n2\n3\n\n", 2)).toBe("2\n3");
 });

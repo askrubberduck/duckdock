@@ -1,6 +1,6 @@
 // Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
 import { ctxLevel, ctxPct, span, windowLevel } from "../client/store.ts";
-import { t, usd, type MsgKey } from "../i18n/index.ts";
+import { t, tn, usd, type MsgKey } from "../i18n/index.ts";
 import type { ContextUsage, UsageWindow } from "../protocol.ts";
 
 export type Side = "ws" | "chats" | "changes" | "scripts";
@@ -31,6 +31,7 @@ export const KEYS: Binding[] = [
   { id: "compose", ctx: ["chats"], keys: ["return"], label: "tui.k.compose", footer: true },
   { id: "model", ctx: ["chats", "main"], keys: ["m"], label: "tui.k.model", footer: true },
   { id: "usage", ctx: ["chats", "main"], keys: ["u"], label: "tui.k.usage", footer: true },
+  { id: "tasks", ctx: ["chats", "main"], keys: ["b"], label: "tui.k.tasks", footer: true },
   { id: "expand", ctx: ["chats", "main"], keys: ["v"], label: "tui.k.expand", footer: true },
   { id: "newChat", ctx: ["chats"], keys: ["n", "ctrl+n"], label: "tui.k.newChat", footer: true },
   { id: "removeChat", ctx: ["chats"], keys: ["d", "ctrl+x"], label: "tui.k.removeChat", footer: true },
@@ -173,15 +174,16 @@ export function layout(cols: number, rows: number, screen: Screen, open: Side): 
 export const windowStart = (sel: number, count: number, height: number) =>
   Math.max(0, Math.min(sel - Math.floor(height / 2), count - height));
 
-// The chat's status line under the composer: model · effort | context | 5h and week limits with their resets |
+// The chat's status line under the composer: model · effort | running background tasks (when any) | context | 5h and week limits with their resets |
 // cost | chat age. Segments drop from the right until the line fits width (joined by SEP): age, cost, then limits.
 export interface Seg { text: string; level: string } // level: "", "warn" or "err"
 export const SEP = " │ ";
 export const bar = (pct: number, n = 5) => `▕${"█".repeat(Math.round((Math.min(100, pct) / 100) * n)).padEnd(n, "░")}▏`;
-export function statusSegs(o: { model?: string; effort?: string; windows: UsageWindow[]; createdAt: number; context?: ContextUsage; cost?: number; now: number }, width: number): Seg[] {
+export function statusSegs(o: { model?: string; effort?: string; windows: UsageWindow[]; createdAt: number; context?: ContextUsage; cost?: number; now: number; bg?: number }, width: number): Seg[] {
   const LABEL: Record<string, MsgKey> = { "5h": "tui.5h", week: "tui.week" };
   const segs: Seg[] = [
     ...(o.model ? [{ text: o.effort ? `${o.model} · ${o.effort}` : o.model, level: "" }] : []),
+    ...(o.bg ? [{ text: `⧗ ${tn("tasks.count", o.bg)}`, level: "" }] : []),
     ...(o.context ? [{ text: `${t("tui.ctx")} ${bar(ctxPct(o.context))}${ctxPct(o.context)}%`, level: ctxLevel(ctxPct(o.context)) }] : []),
     ...o.windows.flatMap((w): Seg[] => (LABEL[w.label] && w.usedPercent !== null
       ? [{ text: `${t(LABEL[w.label]!)} ${bar(w.usedPercent)}${w.usedPercent}%${w.resetsAt ? ` ${span(w.resetsAt - o.now)}` : ""}`, level: windowLevel(w) }] : [])),

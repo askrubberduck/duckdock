@@ -162,7 +162,11 @@ export function createMockClient(): Client {
   const hosts: HostState[] = [
     { name: "local", connected: true, projects: [demo, notes, legacy], workspaces: [wa, wb, wn, wl], sessions: [
       { ...session("a3f9", "claude", "working", "add request logging", wa), createdAt: Date.now() - 37 * 60_000,
-        context: { used: 693_000, window: 1_000_000, compactAt: 963_000 } },
+        context: { used: 693_000, window: 1_000_000, compactAt: 963_000 }, tasks: [
+          { id: "bt1", kind: "bash", description: "bun run dev --watch", status: "running", startedAt: Date.now() - 12 * 60_000 },
+          { id: "bt2", kind: "agent", description: "Audit request logging for PII", status: "running", startedAt: Date.now() - 3 * 60_000 },
+          { id: "bt3", kind: "bash", description: "bun test", status: "completed", startedAt: Date.now() - 20 * 60_000, endedAt: Date.now() - 19 * 60_000 },
+        ] },
       { ...session("b004", "codex", "idle", "explain build", wb), context: { used: 172_000, window: 200_000 } }, // warn
     ] },
     { name: "server-1", connected: true, projects: [app], workspaces: [wc], sessions: [
@@ -625,6 +629,22 @@ export function createMockClient(): Client {
         { name: "init", description: "Write an AGENTS.md for this repository" },
         { name: "compact", description: "Clear history but keep a summary in context" },
       ] };
+    },
+    "session.taskOutput": (host, p) => {
+      const x = find(host, p.session).s.tasks?.find((x) => x.id === p.task);
+      if (!x) throw new Error(`no task ${p.task} in session ${p.session}`);
+      const n = Math.floor((Date.now() - x.startedAt) / 1000);
+      const text = x.kind === "agent" ? "Reading src/log.ts\nGrep: \"email\" in src/\n3 matches; checking each" : x.status === "running"
+        ? Array.from({ length: 30 }, (_, i) => `[dev] ${new Date(Date.now() - (30 - i) * 1000).toISOString().slice(11, 19)} GET /health 200 ${n % 7 + i % 5}ms`).join("\n")
+        : "bun test v1.3.0\n\n 42 pass\n 0 fail\nRan 42 tests across 9 files. [1.2s]";
+      return { text, truncated: x.status === "running" };
+    },
+    "session.stopTask": (host, p) => {
+      const x = find(host, p.session).s.tasks?.find((x) => x.id === p.task);
+      if (x?.status !== "running") throw new Error(`no running task ${p.task} in session ${p.session}`);
+      Object.assign(x, { status: "stopped", endedAt: Date.now() });
+      emit({ type: "hosts" });
+      return {};
     },
     "session.interrupt": (host, p) => {
       const { s } = find(host, p.session);

@@ -16,6 +16,8 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
     const id = `t${++n}`;
     if (text === "!exit") return emit({ type: "exit", message: "fake died" });
     if (text === "!error") emit({ type: "error", message: "fake hiccup" });
+    // "!bg <file>": a background task writing to file, running until stopTask.
+    if (text.startsWith("!bg ")) emit({ type: "task", task: { id: `bg${n}`, kind: "bash", description: "fake bg", status: "running", startedAt: 1 }, outputFile: text.slice(4) });
     if (text === "!usage") emit({ type: "usage", windows: [{ label: "5h", usedPercent: 90, resetsAt: 1, status: "warning" }] });
     emit({ type: "assistant_text", text: `echo: ${text}` });
     const input = { file: "fake.txt", text };
@@ -56,6 +58,9 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
     },
     async commands() {
       return [{ name: "fake", description: "a fake command" }];
+    },
+    async stopTask(id) {
+      emit({ type: "task", task: { id, kind: "bash", description: "fake bg", status: "stopped", startedAt: 1, endedAt: 2 } });
     },
     async configure(c) {
       fakeCalls.push({ call: "configure", ...c });

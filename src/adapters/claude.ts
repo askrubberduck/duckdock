@@ -1,5 +1,5 @@
 import { query, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type PermissionResult, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
-import type { AdapterEvent, AdapterFactory, Hunk, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, SlashCommand, UsageWindow } from "../protocol.ts";
+import type { AdapterEvent, AdapterFactory, BgTask, Hunk, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, SlashCommand, UsageWindow } from "../protocol.ts";
 
 const CAP = 4000;
 
@@ -35,11 +35,17 @@ function patchOf(r: unknown): { patch: Hunk[]; patchCut?: { add: number; del: nu
 // at the turn's end; a compaction replaces it with the compacted size for the rest of that turn (the runner asks
 // the CLI when it omits post_tokens). cost.window: the last result's. cost.bg: background Agent calls (started
 // so, or moved there later: cost.tasks maps task ids to calls); their tool_result is a placeholder and the end
-// comes as a task_notification, mapped to a second tool_result.
-export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: string; used?: number; window?: number; compacted?: boolean; bg?: Set<string>; tasks?: Map<string, string> }): AdapterEvent[] {
+// comes as a task_notification, mapped to a second tool_result. cost.runs: every task by id, a task event per change
+// once it is in the background; out: the output file the CLI named (outs: by tool call, until its task is known).
+type Run = { task: BgTask; tool?: string; bg: boolean; out?: string };
+const STATUS = { pending: "running", running: "running", paused: "running", completed: "completed", failed: "failed", killed: "stopped" } as const;
+export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: string; used?: number; window?: number; compacted?: boolean; bg?: Set<string>; tasks?: Map<string, string>;
+  runs?: Map<string, Run>; outs?: Map<string, string> }): AdapterEvent[] {
   const out: AdapterEvent[] = [];
   const parent = m.type === "assistant" || m.type === "user" ? m.parent_tool_use_id ?? undefined : undefined;
   const p = parent && { parent };
+  const runs = (cost.runs ??= new Map());
+  const emit = (r?: Run) => r?.bg && out.push({ type: "task", task: { ...r.task }, ...(r.out && { outputFile: r.out }) });
   if (m.type === "system" && m.subtype === "compact_boundary") (cost.used = m.compact_metadata.post_tokens), (cost.compacted = true);
   if (m.type === "assistant") {
     if (!m.parent_tool_use_id && m.message.model) cost.model = m.message.model;
@@ -56,14 +62,48 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: s
     const patch = results.length === 1 ? patchOf(m.tool_use_result) : undefined;
     for (const b of results)
       out.push({ type: "tool_result", id: b.tool_use_id, output: stringify(b.content), isError: b.is_error ?? false, ...p, ...patch });
-  } else if (m.type === "system" && m.subtype === "task_started" && m.tool_use_id) {
-    (cost.tasks ??= new Map()).set(m.task_id, m.tool_use_id);
-    if (m.is_backgrounded) (cost.bg ??= new Set()).add(m.tool_use_id);
-  } else if (m.type === "system" && m.subtype === "task_updated" && m.patch.is_backgrounded) {
+    // A background Bash's placeholder result names its output file; a background Agent's tool_use_result does.
+    const r = results.length === 1 ? (m.tool_use_result as { backgroundTaskId?: unknown; status?: unknown; outputFile?: unknown } | undefined) : undefined;
+    const file = r?.status === "async_launched" && typeof r.outputFile === "string" ? r.outputFile
+      : r?.backgroundTaskId ? stringify(results[0]!.content).match(/Output is being written to: (.+)/)?.[1]?.trim() : undefined;
+    if (file) {
+      const tool = results[0]!.tool_use_id;
+      (cost.outs ??= new Map()).set(tool, file);
+      const run = [...runs.values()].find((x) => x.tool === tool && !x.out);
+      if (run) (run.out = file), emit(run);
+    }
+  } else if (m.type === "system" && m.subtype === "task_started") {
+    if (m.tool_use_id) (cost.tasks ??= new Map()).set(m.task_id, m.tool_use_id);
+    if (m.is_backgrounded && m.tool_use_id) (cost.bg ??= new Set()).add(m.tool_use_id);
+    // Bash and Agent tasks only: other kinds' output paths (mcp_task, workflows) are not the CLI's own files.
+    if (m.task_id && !m.ambient && (m.task_type === "local_bash" || m.task_type === "local_agent")) {
+      const run: Run = { task: { id: m.task_id, kind: m.task_type === "local_agent" ? "agent" : "bash", description: m.description, status: "running", startedAt: Date.now() },
+        bg: !!m.is_backgrounded, ...(m.tool_use_id && { tool: m.tool_use_id }) };
+      const file = m.tool_use_id && cost.outs?.get(m.tool_use_id);
+      if (file) run.out = file;
+      runs.set(m.task_id, run);
+      emit(run);
+    }
+  } else if (m.type === "system" && m.subtype === "task_updated") {
     const id = cost.tasks?.get(m.task_id);
-    if (id) (cost.bg ??= new Set()).add(id);
-  } else if (m.type === "system" && m.subtype === "task_notification" && m.tool_use_id && cost.bg?.delete(m.tool_use_id)) {
-    out.push({ type: "tool_result", id: m.tool_use_id, output: m.summary, isError: m.status !== "completed" });
+    if (m.patch.is_backgrounded && id) (cost.bg ??= new Set()).add(id);
+    const run = runs.get(m.task_id);
+    if (run) {
+      if (m.patch.is_backgrounded) run.bg = true;
+      if (m.patch.description) run.task.description = m.patch.description;
+      if (m.patch.status) run.task.status = STATUS[m.patch.status];
+      if (run.task.status !== "running") run.task.endedAt ??= m.patch.end_time ?? Date.now();
+      emit(run);
+    }
+  } else if (m.type === "system" && m.subtype === "task_notification") {
+    if (m.tool_use_id && cost.bg?.delete(m.tool_use_id)) out.push({ type: "tool_result", id: m.tool_use_id, output: m.summary, isError: m.status !== "completed" });
+    const run = runs.get(m.task_id);
+    if (run) {
+      run.task.status = m.status;
+      run.task.endedAt ??= Date.now();
+      if (m.output_file) run.out = m.output_file;
+      emit(run);
+    }
   } else if (m.type === "rate_limit_event") {
     const w = rateLimitWindow(m.rate_limit_info);
     if (w) out.push({ type: "usage", windows: [w] });
@@ -187,6 +227,7 @@ export const claude: AdapterFactory = async (opts) => {
       effort: opts.effort as EffortLevel | undefined, // validated by the CLI
       ...(opts.fast && { settings: { fastMode: true } }),
       settingSources: ["user", "project", "local"],
+      perTaskStopAffordance: true, // session.stopTask: an interrupt ends the turn, background tasks keep running
       systemPrompt: { type: "preset", preset: "claude_code", append: opts.instructions },
       ...(opts.permission === "bypass"
         ? { permissionMode: "bypassPermissions", allowDangerouslySkipPermissions: true }
@@ -260,6 +301,9 @@ export const claude: AdapterFactory = async (opts) => {
     // Tracks the CLI's commands_changed pushes.
     async commands() {
       return claudeCommands(await q.supportedCommands());
+    },
+    async stopTask(id) {
+      await q.stopTask(id);
     },
     // null clears the flag layer's effort: back to the model's default.
     async configure(c) {

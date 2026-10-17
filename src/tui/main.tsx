@@ -5,7 +5,7 @@ import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { nativeCmd } from "../client/native.ts";
 import { AGENTS, type AgentKind, type AgentUsage, type ApprovalDecision, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
-import { ANSI, changed, connect, ctxLevel, ctxPct, fuzzy, getVersion, key, loadPrs, newChat, notify, pendingApproval, recall, received, rows, select, selectedRow, setupText, span, state, subscribe, tail, tokens, windowLevel, type Key } from "../client/store.ts";
+import { ANSI, changed, connect, ctxLevel, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, select, selectedRow, setupText, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, type Key } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { answer, bar, BURST, burst, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, parentDir, pathParts, SEP, shownKeys, showKey, SIDES, statusSegs, windowStart, type Binding, type Screen, type Side } from "./keys.ts";
@@ -29,7 +29,8 @@ type Pop =
   | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string } // one letter picks; see flush
   | FormPop
   | { k: "trust"; host: string; project: string; ask?: Ask }
-  | { k: "usage" };
+  | { k: "usage" }
+  | { k: "tasks"; idx: number }; // b: the chat's background tasks
 // A menu row; keep: running it leaves the menu open (effort, fast).
 type Item = { left: string; right: string; run?: () => unknown; keep?: boolean; fg?: string; add?: () => unknown };
 type DiffFile = { path: string; patch: string; added?: number; removed?: number };
@@ -188,6 +189,19 @@ function App({ client }: { client: Client }) {
     return () => void (live = false);
   }, [uKey]);
   useEffect(() => client.on((u) => void (u.type === "usage" && setUsage((m) => ({ ...m, [`${u.host}/${u.agent}`]: u.usage })))), []);
+  // The tasks popup's selected task output, polled every 2 s while it shows.
+  const tasks = cur ? taskList(cur.session) : [];
+  const task = pop?.k === "tasks" ? tasks[Math.min(pop.idx, tasks.length - 1)] : undefined;
+  const taskKey = task && cur ? `${cur.host.name}/${cur.session.id}/${task.id}` : "";
+  const [taskOut, setTaskOut] = useState<{ for: string; text: string }>();
+  useEffect(() => {
+    if (!taskKey || !cur || !task) return;
+    const host = cur.host.name, session = cur.session.id, id = task.id;
+    const load = () => call(host, "session.taskOutput", { session, task: id }).then((r) => setTaskOut({ for: taskKey, text: r.text }), () => {});
+    void load();
+    const timer = setInterval(load, 2000);
+    return () => clearInterval(timer);
+  }, [taskKey]);
   const w = at?.w;
   // y/a/x answer it only while the main view shows the chat it waits in.
   const asking = !!pending && (view === "chats" || !at);
@@ -279,7 +293,7 @@ function App({ client }: { client: Client }) {
   const findProject = (host: string, id: string) => state.hosts.find((h) => h.name === host)?.projects.find((p) => p.id === id);
   // The project went away (removed, host disconnected): close its popup.
   useEffect(() => {
-    if ((pop?.k === "trust" && !findProject(pop.host, pop.project)) || (pop?.k === "usage" && !cur)) setPop(null);
+    if ((pop?.k === "trust" && !findProject(pop.host, pop.project)) || ((pop?.k === "usage" || pop?.k === "tasks") && !cur)) setPop(null);
   });
 
   async function suspended(fn: () => Promise<unknown>) {
@@ -634,6 +648,7 @@ function App({ client }: { client: Client }) {
     },
     model: () => (cur ? setPop({ k: "menu", kind: "models", q: "", idx: 0 }) : false),
     usage: () => (cur ? setPop({ k: "usage" }) : false),
+    tasks: () => (cur ? setPop({ k: "tasks", idx: 0 }) : false),
     expand: () => (cur ? setOpen((o) => !o) : false),
     // The next chat waiting for approval after the selected one, on any host.
     jump: () => {
@@ -737,6 +752,15 @@ function App({ client }: { client: Client }) {
       } else if (id === "r" && cur) {
         const k = uKey!;
         run(call(cur.host.name, "agent.usage", { agent: cur.session.agent, refresh: true }).then((u) => setUsage((m) => ({ ...m, [k]: u }))));
+      }
+      return true;
+    }
+    if (pop.k === "tasks") {
+      if (id === "escape") setPop(null);
+      else if (id === "down" || id === "up") setPop({ ...pop, idx: Math.max(0, Math.min(tasks.length - 1, pop.idx + (id === "up" ? -1 : 1))) });
+      else if (id === "x" && cur && task?.status === "running") {
+        const host = cur.host.name, session = cur.session.id, x = task.id;
+        setPop({ k: "confirm", text: t("tasks.stopAsk", { name: task.description }), act: () => call(host, "session.stopTask", { session, task: x }), at: Date.now() });
       }
       return true;
     }
@@ -970,7 +994,7 @@ function App({ client }: { client: Client }) {
       const cost = (state.events.get(cur.key) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? e.costUsd ?? 0 : 0), 0);
       // rows left above the composer (pane border, status line) less the notes under the list
       const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 3 - (inRows + 3) - (slashErr ? 1 : 0) - (cur.session.agent === "opencode" ? 1 : 0)));
-      const segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now() }, mainW - 4);
+      const segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session) }, mainW - 4);
       const rule = <text height={1} flexShrink={0} wrapMode="none" fg={typing ? C.accent : C.selBg}>{"─".repeat(Math.max(0, mainW - 4))}</text>;
       body = <>
         {body}
@@ -1055,6 +1079,26 @@ function App({ client }: { client: Client }) {
         {out.map(([text, fg], i) => <text key={i} fg={fg} flexShrink={0} wrapMode="none">{text}</text>)}
       </Popup>
     );
+  } else if (pop?.k === "tasks" && cur) {
+    const now = Date.now(), width = Math.min(cols - 4, 100), h = Math.min(lines - 2, Math.max(1, Math.min(8, tasks.length)) + (task ? 21 : 0) + 3);
+    const fg = { running: C.accent, completed: C.ok, failed: C.err, stopped: C.dim } as const;
+    const text = task && taskOut?.for === taskKey ? lastLines(taskOut.text) : "";
+    keysHint = t("tui.tasksKeys");
+    popup = (
+      <Popup title={t("tasks.title")} cols={cols} rows={lines} height={h} width={width} hint={keysHint}>
+        {!tasks.length && <text fg={C.dim}>{t("tasks.none")}</text>}
+        {tasks.slice(windowStart(pop.idx, tasks.length, 8)).slice(0, 8).map((x) => (
+          <text key={x.id} height={1} flexShrink={0} wrapMode="none" bg={x === task ? C.selBg : undefined}>
+            <span fg={fg[x.status]}>{x.status === "running" ? "⧗" : x.status === "completed" ? "✓" : "✕"} </span>
+            <span fg={C.dim}>{t(`tasks.${x.kind}`).padEnd(6)}</span>
+            <span fg={C.text}>{cut(x.description, width - 34).padEnd(width - 33)}</span>
+            <span fg={C.dim}>{taskAge(x, now).padStart(8)}  {t(`tasks.${x.status}`)}</span>
+          </text>
+        ))}
+        {task && <text height={1} flexShrink={0} wrapMode="none" fg={C.selBg}>{"─".repeat(width - 2)}</text>}
+        {task && <text fg={text ? C.text : C.dim} wrapMode="none">{text || t("panel.noOutput")}</text>}
+      </Popup>
+    );
   } else if (pop?.k === "confirm") {
     popup = <Popup title={t("tui.confirm")} cols={cols} rows={lines} height={3 + Math.ceil(pop.text.length / (Math.min(cols - 4, 72) - 2))} width={72} hint={t("tui.confirmKeys")}><text fg={C.err}>{pop.text}</text></Popup>;
     keysHint = t("tui.confirmKeys");
@@ -1082,7 +1126,7 @@ function App({ client }: { client: Client }) {
   const waiting = rows().filter((x) => x.session.status === "needs-approval").length;
   const left = state.notice || (focus === "composer" && asking ? t("tui.approvalTitle") : waiting ? `◐ ${tn("tui.waiting", waiting)} !` : "");
   const shown = (b: Binding) =>
-    b.footer && (["allow", "deny", "always"].includes(b.id) ? asking : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : true);
+    b.footer && (["allow", "deny", "always"].includes(b.id) ? asking : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? !!cur?.session.tasks?.length : true);
   const keys = keysHint ?? (filter?.typing ? t("tui.filterKeys") : focus === "composer" ? t(slashList.length ? "tui.slashKeys" : "tui.composerKeys")
     : fit(KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)).map((b) => `${showKey(b.keys[0]!)} ${t(b.label)}`), cols - left.length - 3, `? ${t("tui.k.help")}`));
   const status = cut(left ? `${left} │ ${keys}` : keys, cols);

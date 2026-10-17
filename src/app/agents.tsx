@@ -3,9 +3,9 @@
 // secret behind a ${secret:NAME} env reference), details from the CLI, plan usage, defaults, executable
 // and the agent's own env. Everything here is the switched host's; the loadout is app-wide (models.tsx).
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ctxLevel, ctxPct, getVersion, span, subscribe, tokens, windowLevel as level } from "../client/store.ts";
+import { ctxLevel, ctxPct, getVersion, lastLines, notify, runningTasks, span, subscribe, taskAge, taskList, tokens, windowLevel as level } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
-import { locale, t, type MsgKey } from "../i18n/index.ts";
+import { locale, t, tn, type MsgKey } from "../i18n/index.ts";
 import { AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session } from "../protocol.ts";
 import { load, peek, slotsFor } from "./models.tsx";
 import { creditsText, resetText, windowLabel } from "../client/models.ts";
@@ -73,13 +73,7 @@ export function ContextChip({ client, host, agent, session, open, setOpen, keyHi
   compact?: () => unknown; details: () => void;
 }) {
   const [u] = useUsage(client, host, agent, true);
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("mousedown", down, true);
-    return () => document.removeEventListener("mousedown", down, true);
-  }, [open]);
+  const ref = useOutside(open, setOpen);
   const c = session?.context;
   const pct = c ? ctxPct(c) : null;
   const tip = pct === null ? t("ctx.tipNone", { agent, host }) : t("ctx.tip", { pct });
@@ -126,6 +120,60 @@ export function ContextChip({ client, host, agent, session, open, setOpen, keyHi
               {!good(u) && <p className="dim">{!u.error || u.error === "plan limits unavailable" ? t("usage.afterReply") : u.error}</p>}
             </>}
           <div><button type="button" className="link dim" onClick={() => (setOpen(false), details())}><Icon name="settings" size={12} /> {t("ctx.details")}</button></div>
+        </div>
+      )}
+    </span>
+  );
+}
+
+// A popover's anchor: a press outside it closes it.
+function useOutside(open: boolean, setOpen: (o: boolean) => void) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", down, true);
+    return () => document.removeEventListener("mousedown", down, true);
+  }, [open]);
+  return ref;
+}
+
+// The composer's running background-task count (hidden while none runs). Its popover lists the chat's tasks, the
+// picked one's output tail (polled every 2 s while open) and Stop for a running one.
+export function TasksChip({ client, host, session }: { client: Client; host: string; session: Session }) {
+  const [open, setOpen] = useState(false);
+  const [sel, setSel] = useState<string>();
+  const [out, setOut] = useState<{ for: string; text: string }>();
+  const ref = useOutside(open, setOpen);
+  const n = runningTasks(session), tasks = taskList(session);
+  const task = tasks.find((x) => x.id === sel) ?? tasks[0];
+  useEffect(() => {
+    if (!open || !task) return;
+    const id = task.id;
+    const load = () => client.call(host, "session.taskOutput", { session: session.id, task: id }).then((r) => setOut({ for: id, text: r.text }), () => {});
+    void load();
+    const timer = setInterval(load, 2000);
+    return () => clearInterval(timer);
+  }, [open, host, session.id, task?.id]);
+  if (!n && !open) return null;
+  const stop = (id: string) => client.call(host, "session.stopTask", { session: session.id, task: id }).catch((e: Error) => notify(`✕ ${e.message}`));
+  return (
+    <span ref={ref} className="usage-chip-wrap">
+      <button type="button" className="tasks-chip mono" aria-expanded={open} aria-haspopup="dialog" title={t("tasks.title")} onClick={() => setOpen(!open)}>⧗ {tn("tasks.count", n)}</button>
+      {open && (
+        <div className="usage-pop ctx-pop tasks-pop" role="dialog" aria-label={t("tasks.title")}>
+          <div className="usage-pop-head"><b>{t("tasks.title")}</b></div>
+          {!tasks.length && <div className="dim">{t("tasks.none")}</div>}
+          {tasks.map((x) => (
+            <button type="button" key={x.id} className="task-row" aria-pressed={x === task} onClick={() => setSel(x.id)}>
+              <span className={`task-st ${x.status}`}>{t(`tasks.${x.status}`)}</span>
+              <span className="dim">{t(`tasks.${x.kind}`)}</span>
+              <span className="task-desc">{x.description}</span>
+              <span className="dim mono">{taskAge(x, Date.now())}</span>
+            </button>
+          ))}
+          {task && <pre className="task-out mono">{out?.for === task.id ? lastLines(out.text) || t("panel.noOutput") : t("common.loading")}</pre>}
+          {task?.status === "running" && <div className="usage-pop-head"><span className="grow" /><Confirm danger label={t("tasks.stop")} act={() => stop(task.id)} /></div>}
         </div>
       )}
     </span>

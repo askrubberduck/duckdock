@@ -60,6 +60,19 @@ export interface Session {
   handoffFrom?: string; // created by session.handoff from this session
   movedFrom?: { host: string; session: string }; // copied here by workspace.import; host: the client's name for it
   context?: ContextUsage; // as the agent last reported it; absent until it did
+  // Background tasks of the running agent (claude's Bash run_in_background, background Agents), held in hostd's
+  // memory: a stopped agent or a hostd restart ends them. Absent from hostds older than VERSION's build id.
+  tasks?: BgTask[];
+}
+
+// startedAt/endedAt: hostd's clock (ms). The ended ones kept are the latest 20.
+export interface BgTask {
+  id: string;
+  kind: "bash" | "agent";
+  description: string;
+  status: "running" | "completed" | "failed" | "stopped";
+  startedAt: number;
+  endedAt?: number;
 }
 
 // What fills the agent's context window, in tokens. compactAt: where the agent compacts on its own, when it says.
@@ -421,6 +434,11 @@ export interface Methods {
   "session.commands": [{ session: string }, { commands: SlashCommand[] }];
   // Returns events with seq > since, then the caller is subscribed to live ones.
   "session.events": [{ session: string; since: number }, SessionEvent[]];
+  // The last 16 KB of a Session.tasks entry's output, read on the host from the file the agent reported for that
+  // task (never a path from the caller); empty until it reported one. Secrets redacted.
+  "session.taskOutput": [{ session: string; task: string }, { text: string; truncated: boolean }];
+  // Stops one running background task; its end arrives as a Session.tasks update.
+  "session.stopTask": [{ session: string; task: string }, {}];
   // Hand the agent session to a native TUI and back.
   "session.release": [{ session: string }, { agentSessionId: string | null; dir: string }];
   "session.reclaim": [{ session: string }, {}];
@@ -512,6 +530,8 @@ export type AdapterEvent =
   | { type: "usage"; windows: UsageWindow[]; credits?: AgentUsage["credits"] }
   // The context window's fill after the agent's last model response; hostd keeps the latest as Session.context.
   | ({ type: "context" } & ContextUsage)
+  // A background task started or changed. outputFile: where the agent says it writes the output; hostd keeps it.
+  | { type: "task"; task: BgTask; outputFile?: string }
   // The agent process is gone; hostd drops the adapter and resumes a fresh one on next send.
   // `error` events, by contrast, are logged and the session keeps going.
   | { type: "exit"; message: string };
@@ -543,6 +563,7 @@ export interface Adapter {
   // Starts a compaction, reported like a turn: it ends with turn_complete.
   compact?(): void;
   commands?(): Promise<SlashCommand[]>;
+  stopTask?(id: string): Promise<void>;
   stop(): Promise<void>;
 }
 export type AdapterFactory = (opts: AdapterStart) => Promise<Adapter>;

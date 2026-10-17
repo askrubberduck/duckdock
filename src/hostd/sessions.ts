@@ -9,6 +9,7 @@ import {
   type AdapterFactory,
   type AgentEvent,
   type AgentKind,
+  type BgTask,
   type Params,
   type PullRequest,
   type Result,
@@ -87,12 +88,20 @@ interface Live {
   secrets?: Record<string, string>; // resolved secret values the adapter was started with, by name
   ctxSince?: number; // context held back from an opencode command turn: the turn_start seq the next send checks from
   quietFailed?: boolean; // a quiet start failed: the command list does not retry until a send starts the agent
+  tasks?: Map<string, { task: BgTask; out?: string }>; // Session.tasks, with the output file the agent named
 }
+const KEEP_TASKS = 20;
+const TASK_TAIL = 16 << 10;
 
 // usage: a running agent's rate-limit update; not logged, the server merges it into agent.usage.
-export function createSessions(db: Db, home: string, factory: (a: AgentKind) => AdapterFactory, event: (e: SessionEvent) => void, broadcast: Broadcast, settings: Settings, scripts: Scripts, blobs: Blobs,
+export function createSessions(db: Db, home: string, factory: (a: AgentKind) => AdapterFactory, event: (e: SessionEvent) => void, notify: Broadcast, settings: Settings, scripts: Scripts, blobs: Blobs,
   usage: (agent: AgentKind, e: Extract<AdapterEvent, { type: "usage" }>) => void = () => {}) {
   const lives = new Map<string, Live>();
+  const withTasks = (s: Session): Session => {
+    const ts = lives.get(s.id)?.tasks;
+    return ts?.size ? { ...s, tasks: [...ts.values()].map((x) => x.task) } : s;
+  };
+  const broadcast: Broadcast = (m, p) => notify(m, m === "session" ? withTasks(p as Session) as typeof p : p);
   const live = (id: string) => {
     let l = lives.get(id);
     if (!l) lives.set(id, (l = { turn: db.turns(id), startTaken: false, approvals: new Set() }));
@@ -194,6 +203,13 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       db.setContext(id, c);
       return broadcast("session", must(id));
     }
+    if (e.type === "task") {
+      const ts = (l.tasks ??= new Map());
+      ts.set(e.task.id, { task: redact(e.task, l.secrets), out: e.outputFile ?? ts.get(e.task.id)?.out });
+      const ended = [...ts.values()].filter((x) => x.task.status !== "running");
+      for (const x of ended.slice(0, Math.max(0, ended.length - KEEP_TASKS))) ts.delete(x.task.id);
+      return broadcast("session", must(id));
+    }
     if (e.type === "exit") {
       append(id, { type: "error", message: e.message });
       setStatus(id, "error");
@@ -277,6 +293,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if (!l || !p) return;
     l.adapter = l.instance = l.gen = undefined;
     l.approvals.clear();
+    // Its background tasks die with the agent process.
+    const running = [...(l.tasks?.values() ?? [])].filter((x) => x.task.status === "running");
+    for (const x of running) x.task = { ...x.task, status: "stopped", endedAt: Date.now() };
+    if (running.length && db.has(id)) broadcast("session", must(id));
     await (await p.catch(() => null))?.stop();
   }
 
@@ -784,7 +804,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   }
 
   const api = {
-    list: () => db.list(),
+    list: () => db.list().map(withTasks),
 
     // check: as configure's. link: session.handoff's.
     async create(p: Params<"session.create">, check: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) => void = () => {},
@@ -908,6 +928,43 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     async interrupt(p: Params<"session.interrupt">) {
       must(p.session);
       await (await lives.get(p.session)?.adapter)?.interrupt();
+      return {};
+    },
+
+    taskOutput(p: Params<"session.taskOutput">) {
+      must(p.session);
+      const l = lives.get(p.session);
+      const x = l?.tasks?.get(p.task);
+      if (!x) throw new Error(`no task ${p.task} in session ${p.session}`);
+      if (!x.out) return { text: "", truncated: false };
+      let fd: number;
+      try {
+        fd = openSync(x.out, constants.O_RDONLY | constants.O_NONBLOCK); // a FIFO can't block us
+      } catch {
+        return { text: "", truncated: false }; // not written yet, or cleaned up
+      }
+      try {
+        const st = fstatSync(fd);
+        if (!st.isFile()) throw new Error(`task ${p.task} output is not a file`);
+        const buf = Buffer.alloc(Math.min(st.size, TASK_TAIL));
+        let n = 0;
+        for (let r; n < buf.length && (r = readSync(fd, buf, n, buf.length - n, st.size - buf.length + n)); ) n += r;
+        // A cut tail may start mid-character: drop its continuation bytes.
+        let i = 0;
+        if (st.size > buf.length) while (i < 3 && i < n && (buf[i]! & 0xc0) === 0x80) i++;
+        return { text: redact(buf.subarray(i, n).toString("utf8"), l!.secrets), truncated: st.size > buf.length };
+      } finally {
+        closeSync(fd);
+      }
+    },
+
+    async stopTask(p: Params<"session.stopTask">) {
+      liveSession(p.session);
+      const l = lives.get(p.session);
+      if (l?.tasks?.get(p.task)?.task.status !== "running") throw new Error(`no running task ${p.task} in session ${p.session}`);
+      const a = await l.adapter;
+      if (!a?.stopTask) throw new Error(`session ${p.session} cannot stop a task`);
+      await a.stopTask(p.task);
       return {};
     },
 

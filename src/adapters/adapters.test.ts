@@ -76,12 +76,49 @@ test("claude subagent output carries its Agent call; a background agent's end is
     { type: "system", subtype: "task_updated", task_id: "t_d", patch: { is_backgrounded: true } },
     { type: "system", subtype: "task_notification", tool_use_id: "toolu_d", status: "completed", summary: "moved, then done" },
   ];
-  expect(msgs.flatMap((m) => mapClaudeMessage(m as any, cost))).toEqual([
+  expect(msgs.flatMap((m) => mapClaudeMessage(m as any, cost)).filter((e) => e.type !== "task")).toEqual([
     { type: "assistant_text", text: "looking", parent: "toolu_a" },
     { type: "tool_call", id: "toolu_b", name: "Grep", input: {}, parent: "toolu_a" },
     { type: "tool_result", id: "toolu_b", output: "hit", isError: false, parent: "toolu_a" },
     { type: "tool_result", id: "toolu_c", output: "Agent \"scan\" failed", isError: true },
     { type: "tool_result", id: "toolu_d", output: "moved, then done", isError: false },
+  ]);
+});
+
+test("claude background tasks: a task event per change once backgrounded, with the output file the CLI named", () => {
+  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0 };
+  const now = Date.now;
+  Date.now = () => 5;
+  const tasks = [
+    { type: "system", subtype: "task_started", task_id: "fg", tool_use_id: "toolu_f", description: "ls", task_type: "local_bash" },
+    { type: "system", subtype: "task_started", task_id: "amb", description: "watch", task_type: "local_bash", is_backgrounded: true, ambient: true },
+    { type: "system", subtype: "task_started", task_id: "b1", tool_use_id: "toolu_b", description: "bun run dev", task_type: "local_bash", is_backgrounded: true },
+    { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_b", content: "Command running in background with ID: b1. Output is being written to: /tmp/b1.output" }] },
+      tool_use_result: { stdout: "", stderr: "", interrupted: false, backgroundTaskId: "b1" } },
+    // foreground output that merely looks like the placeholder names no file
+    { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_f", content: "Output is being written to: /etc/passwd" }] }, tool_use_result: { stdout: "" } },
+    { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_a", content: "Async agent launched" }] },
+      tool_use_result: { status: "async_launched", outputFile: "/tmp/a1.output" } },
+    { type: "system", subtype: "task_started", task_id: "a1", tool_use_id: "toolu_a", description: "Audit", task_type: "local_agent", is_backgrounded: true },
+    { type: "system", subtype: "task_updated", task_id: "fg", patch: { is_backgrounded: true } },
+    { type: "system", subtype: "task_updated", task_id: "b1", patch: { status: "killed", end_time: 9 } },
+    { type: "system", subtype: "task_notification", task_id: "a1", tool_use_id: "toolu_a", status: "completed", output_file: "/tmp/a1.final", summary: "done" },
+    // an MCP task's path is the server's to shape: never registered, never read
+    { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_m", content: "launched" }] },
+      tool_use_result: { status: "async_launched", outputFile: "/etc/passwd" } },
+    { type: "system", subtype: "task_started", task_id: "m1", tool_use_id: "toolu_m", description: "mcp", task_type: "mcp_task", is_backgrounded: true },
+    { type: "system", subtype: "task_notification", task_id: "m1", tool_use_id: "toolu_m", status: "completed", output_file: "/etc/shadow", summary: "done" },
+  ];
+  const evs = tasks.flatMap((m) => mapClaudeMessage(m as any, cost)).filter((e) => e.type === "task");
+  Date.now = now;
+  const bash = { kind: "bash", startedAt: 5, status: "running" } as const;
+  expect(evs).toEqual([
+    { type: "task", task: { id: "b1", description: "bun run dev", ...bash } },
+    { type: "task", task: { id: "b1", description: "bun run dev", ...bash }, outputFile: "/tmp/b1.output" },
+    { type: "task", task: { id: "a1", kind: "agent", description: "Audit", status: "running", startedAt: 5 }, outputFile: "/tmp/a1.output" },
+    { type: "task", task: { id: "fg", description: "ls", ...bash } },
+    { type: "task", task: { id: "b1", description: "bun run dev", ...bash, status: "stopped", endedAt: 9 }, outputFile: "/tmp/b1.output" },
+    { type: "task", task: { id: "a1", kind: "agent", description: "Audit", status: "completed", startedAt: 5, endedAt: 5 }, outputFile: "/tmp/a1.final" },
   ]);
 });
 

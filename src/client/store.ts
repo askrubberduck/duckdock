@@ -1,6 +1,6 @@
 // UI state (TUI and web app): host/session rows from the client, events per session, unread counters.
 import { t } from "../i18n/index.ts";
-import type { AgentKind, ContextUsage, PermissionMode, Result, Session, SessionEvent, SetupState, UsageWindow, WorkspaceMode } from "../protocol.ts";
+import type { AgentKind, BgTask, ContextUsage, PermissionMode, Result, Session, SessionEvent, SetupState, UsageWindow, WorkspaceMode } from "../protocol.ts";
 import type { Client, HostState } from "./types.ts";
 
 export type Key = string; // "host/sessionId"
@@ -75,6 +75,12 @@ export function fmtDuration(ms: number) {
   if (s < 3600) return t("dur.ms", { m: Math.floor(s / 60), s: s % 60 });
   return t("dur.hm", { h: Math.floor(s / 3600), m: String(Math.floor(s / 60) % 60).padStart(2, "0") });
 }
+// Background tasks (Session.tasks; absent from older hostds): the running count, and the list running first, newest first.
+export const runningTasks = (s: Session) => s.tasks?.filter((x) => x.status === "running").length ?? 0;
+export const taskList = (s: Session) => [...(s.tasks ?? [])].sort((a, b) => Number(b.status === "running") - Number(a.status === "running") || b.startedAt - a.startedAt);
+export const taskAge = (x: BgTask, now: number) => fmtDuration((x.endedAt ?? now) - x.startedAt);
+// The last n lines of a task's output tail, as plain text.
+export const lastLines = (s: string, n = 20) => s.replace(ANSI, "").trimEnd().split("\n").slice(-n).join("\n");
 // A subagent launcher (claude's Agent, formerly Task; opencode's task): its result may be a placeholder.
 export const isAgentTool = (name: string) => /^(agent|task)$/i.test(name);
 // claude frames an Agent result as "[Subagent hand-back] …The report follows:" and the report indented two spaces.

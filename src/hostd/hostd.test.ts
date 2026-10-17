@@ -243,6 +243,34 @@ test("context: kept on the session across restarts; compact refused before conte
   c2.close();
 });
 
+test("background tasks: listed on the session, output tail capped, stop by id only", async () => {
+  const dir = await temp();
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const s = await chat(c, dir, "folder");
+  const out = join(dir, "bg.log");
+  writeFileSync(out, `${"x".repeat(3620)}é${"y".repeat(16_378)}tail\n`); // 20005 bytes: the 16 KB tail starts inside é
+  await expect(c.call("session.taskOutput", { session: s.id, task: "bg1" })).rejects.toThrow(/no task bg1/);
+  await c.call("session.send", { session: s.id, text: `!bg ${out}` });
+  await waitStatus(c, s.id, "idle");
+  expect((await c.call<Session[]>("session.list"))[0]!.tasks).toEqual([{ id: "bg1", kind: "bash", description: "fake bg", status: "running", startedAt: 1 }]);
+  const r = await c.call<{ text: string; truncated: boolean }>("session.taskOutput", { session: s.id, task: "bg1" });
+  expect([Buffer.byteLength(r.text), r.truncated, r.text.endsWith("tail\n"), r.text.startsWith("yyy")]).toEqual([(16 << 10) - 1, true, true, true]);
+  await expect(c.call("session.taskOutput", { session: s.id, task: out })).rejects.toThrow(/no task/); // never a path
+  await expect(c.call("session.stopTask", { session: s.id, task: "nope" })).rejects.toThrow(/no running task/);
+  await c.call("session.stopTask", { session: s.id, task: "bg1" });
+  expect((await c.call<Session[]>("session.list"))[0]!.tasks?.[0]?.status).toBe("stopped");
+  await expect(c.call("session.stopTask", { session: s.id, task: "bg1" })).rejects.toThrow(/no running task/);
+  // A task still running when the agent goes dies with it.
+  await c.call("session.send", { session: s.id, text: `!bg ${out}` });
+  await waitStatus(c, s.id, "idle");
+  expect((await c.call<Session[]>("session.list"))[0]!.tasks?.find((x) => x.id === "bg2")?.status).toBe("running");
+  await c.call("session.send", { session: s.id, text: "!exit" });
+  await waitStatus(c, s.id, "error");
+  expect((await c.call<Session[]>("session.list"))[0]!.tasks?.find((x) => x.id === "bg2")).toMatchObject({ status: "stopped", endedAt: expect.any(Number) });
+  c.close();
+});
+
 test("release, reclaim, remove", async () => {
   const src = await repo();
   const server = await start(await temp());
