@@ -31,7 +31,11 @@
 .sid { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg-muted); }
 .glyph { width: 1em; flex: none; text-align: center; color: var(--fg-faint); }
 .glyph { display: inline-flex; justify-content: center; }
-.st-needs-approval .name { color: var(--warn); }
+.st-needs-approval .name, .mk-input .name, .mk-input .tt, .mk-bang { color: var(--warn); }
+.mk-bang { font-weight: 700; line-height: 1; }
+.mk-unread .name, .mk-unread .tt { font-weight: 600; color: var(--fg); }
+.glyph .spin { width: 10px; height: 10px; color: var(--ok); }
+.host-name .badge, .proj-name .badge { margin-left: var(--sp-1); }
 .st-released .name { color: var(--fg-muted); }
 .project { margin-top: var(--sp-1); }
 .proj-name { display: flex; align-items: center; gap: var(--sp-1); min-height: var(--h-md); padding: 0 var(--sp-1) 0 var(--sp-2); border-radius: var(--r-md); font-weight: 600; }

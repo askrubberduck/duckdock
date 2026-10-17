@@ -1,6 +1,6 @@
-// UI state (TUI and web app): host/session rows from the client, events per session, unread counters.
+// UI state (TUI and web app): host/session rows from the client, events per session, what each chat has seen.
 import { t } from "../i18n/index.ts";
-import type { AgentKind, BgTask, ContextUsage, PermissionMode, Result, Session, SessionEvent, SetupState, UsageWindow, WorkspaceMode } from "../protocol.ts";
+import type { AgentKind, BgTask, ContextUsage, PermissionMode, Result, Session, SessionEvent, SessionStatus, SetupState, UsageWindow, WorkspaceMode } from "../protocol.ts";
 import type { Client, HostState } from "./types.ts";
 
 export type Key = string; // "host/sessionId"
@@ -9,7 +9,7 @@ export const key = (host: string, id: string): Key => `${host}/${id}`;
 export const state = {
   hosts: [] as HostState[],
   events: new Map<Key, SessionEvent[]>(),
-  unread: new Map<Key, number>(),
+  seen: new Map<Key, number>(), // the last reply seq the user has looked at; see SeenStore
   selected: null as Key | null,
   notice: "",
   prs: new Map<Key, Result<"pr.list">>(), // "host/projectId"; see loadPrs
@@ -29,7 +29,7 @@ export const selectedRow = () => rows().find((r) => r.key === state.selected);
 export function select(k: Key | undefined) {
   if (!k) return;
   state.selected = k;
-  state.unread.delete(k);
+  see(k);
   changed();
 }
 
@@ -106,7 +106,40 @@ export function notify(msg: string) {
 // ponytail: never pruned; one entry per turn.
 export const received = new Map<string, number>();
 
-const COUNTS_AS_UNREAD = new Set(["assistant_text", "approval_request", "turn_end", "error"]);
+// A chat's mark, most urgent first (TUI and app). unread: a reply after the seen seq, so the user's own messages,
+// status and tool events never count; derived from the events, so older hostds need nothing new.
+export const MARKS = ["input", "working", "error", "unread"] as const;
+export type Mark = (typeof MARKS)[number];
+export const markOf = (status: SessionStatus, unread: boolean): Mark | undefined =>
+  status === "needs-approval" ? "input" : status === "working" ? "working" : status === "error" ? "error" : unread ? "unread" : undefined;
+// A workspace, project or host: its chats' most urgent mark, and how many chats are unread.
+export function marksOf(host: string, ss: Session[]) {
+  const ms = ss.map((s) => chatMark(host, s));
+  return { mark: MARKS.find((m) => ms.includes(m)), unread: ms.filter((m) => m === "unread").length };
+}
+const REPLY = new Set(["assistant_text", "approval_request", "turn_end", "error"]);
+const lastReply = (k: Key) => state.events.get(k)?.findLast((e) => REPLY.has(e.type))?.seq ?? 0;
+export const isUnread = (k: Key) => lastReply(k) > (state.seen.get(k) ?? 0);
+export const chatMark = (host: string, s: Session) => markOf(s.status, isUnread(key(host, s.id)));
+
+// Where seen seqs outlive the client (TUI: a file in its config dir; app: localStorage). load: undefined when
+// never saved, and then the chats a host has when it first connects count as seen, so a first run does not flag
+// every old chat. ponytail: never pruned, one entry per chat ever seen; prune against the hosts' lists if it grows.
+export interface SeenStore { load(): Record<Key, number> | undefined; save(seen: Record<Key, number>): void }
+let seenStore: SeenStore | undefined, saving: ReturnType<typeof setTimeout> | undefined;
+const toSeed = new Set<Key>();
+function see(k: Key) {
+  const n = lastReply(k);
+  if (n <= (state.seen.get(k) ?? 0)) return;
+  state.seen.set(k, n);
+  clearTimeout(saving);
+  if (seenStore) saving = setTimeout(flushSeen, 300);
+}
+// Saves now what see() would save shortly; on quit and window close.
+export function flushSeen() {
+  clearTimeout(saving);
+  seenStore?.save(Object.fromEntries(state.seen));
+}
 
 function append(k: Key, evs: SessionEvent[], live: boolean) {
   // Live events can arrive before the backlog reply, so merge by seq instead of appending.
@@ -114,11 +147,9 @@ function append(k: Key, evs: SessionEvent[], live: boolean) {
   const seen = new Set(arr.map((e) => e.seq));
   const fresh = evs.filter((e) => !seen.has(e.seq));
   if (live) for (const e of fresh) if (e.type === "turn_start") received.set(`${k}#${e.seq}`, Date.now());
-  if (live && k !== state.selected) {
-    const n = fresh.filter((e) => COUNTS_AS_UNREAD.has(e.type)).length;
-    if (n) state.unread.set(k, (state.unread.get(k) ?? 0) + n);
-  }
   state.events.set(k, [...arr, ...fresh].sort((a, b) => a.seq - b.seq));
+  const seeding = !live && toSeed.delete(k);
+  if (k === state.selected || seeding) see(k);
 }
 
 export function pendingApproval(k: Key) {
@@ -153,10 +184,17 @@ export async function newChat(
     ...(p.model && { model: p.model }), ...(p.effort && { effort: p.effort }), ...(p.fast && { fast: true }) });
 }
 
-export function connect(client: Client) {
+export function connect(client: Client, seen?: SeenStore) {
+  const saved = (seenStore = seen)?.load();
+  const seeded = new Set<string>(); // first run: hosts whose chats were added to toSeed
+  for (const [k, n] of Object.entries(saved ?? {})) if (typeof n === "number") state.seen.set(k, n);
   const subscribed = new Set<Key>();
   const sync = () => {
     state.hosts = client.hosts();
+    if (seen && !saved) for (const h of state.hosts) if (h.connected && !seeded.has(h.name)) {
+      seeded.add(h.name);
+      for (const s of h.sessions) toSeed.add(key(h.name, s.id));
+    }
     for (const { host, session, key: k } of rows()) {
       if (subscribed.has(k) || !host.connected) continue;
       subscribed.add(k);
@@ -167,8 +205,11 @@ export function connect(client: Client) {
     }
     // Resubscribe on reconnect is the client's job (conn.ts replays events(since)).
     const live = new Set(rows().map((r) => r.key));
-    for (const k of subscribed) if (!live.has(k)) (subscribed.delete(k), state.events.delete(k), state.unread.delete(k));
-    if (!state.selected || !selectedRow()) state.selected = rows()[0]?.key ?? null;
+    for (const k of subscribed) if (!live.has(k)) (subscribed.delete(k), state.events.delete(k));
+    if (!state.selected || !selectedRow()) {
+      state.selected = rows()[0]?.key ?? null;
+      if (state.selected) see(state.selected);
+    }
     changed();
   };
   client.on((u) => {

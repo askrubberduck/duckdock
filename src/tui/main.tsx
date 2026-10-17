@@ -5,14 +5,14 @@ import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { nativeCmd } from "../client/native.ts";
 import { AGENTS, type AgentKind, type AgentUsage, type ApprovalDecision, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
-import { ANSI, changed, connect, ctxLevel, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, select, selectedRow, setupText, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, type Key } from "../client/store.ts";
+import { ANSI, changed, connect, ctxLevel, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, select, selectedRow, setupText, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, type Key } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { answer, bar, BURST, burst, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, parentDir, pathParts, SEP, shownKeys, showKey, SIDES, statusSegs, windowStart, type Binding, type Screen, type Side } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, chatRow, Entry, Working, Form, MenuList, Panel, Popup, scriptState, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { prOf } from "../client/prs.ts";
-import { PREFS, readLoadout, watchLoadout, writeLoadout } from "../client/prefs.ts";
+import { PREFS, readLoadout, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
 
 procStats.onLost = () => {}; // stderr would garble the screen; procStats.polled still counts
@@ -707,7 +707,7 @@ function App({ client }: { client: Client }) {
     smaller: () => setScreen((s) => Math.max(0, s - 1) as Screen),
     log: () => setPop({ k: "menu", kind: "log", q: "", idx: Math.max(0, activity.length - 1) }),
     help: () => setPop({ k: "menu", kind: "help", q: "", idx: 0 }),
-    quit: () => { r.destroy(); process.exit(0); },
+    quit: () => { flushSeen(); r.destroy(); process.exit(0); },
   };
   const order: Focus[] = [...SIDES, "main"];
   const cycle = (d: number) => focusOn(order[(order.indexOf(focusRef.current) + d + order.length) % order.length]!);
@@ -1172,7 +1172,7 @@ client.call = ((host, m, p) => {
   return x;
 }) as Client["call"];
 client.on((u) => u.type === "scriptExit" && logActivity(`${u.host} ${u.workspace} ${u.name} ${t("script.exit", { code: String(u.code) })}`));
-connect(client);
+connect(client, process.env.DUCKDOCK_MOCK ? { load: () => undefined, save() {} } : seenFile()); // mock seqs restart each run
 // Mouse on: the wheel scrolls the scrollbox under the pointer; a drag selects (OpenTUI's own selection, since
 // the terminal's is taken) and is copied via OSC 52, which also reaches the local clipboard over ssh. Clicks do
 // not move focus: the app owns it. Hold the terminal's bypass modifier (shift, ⌥ in iTerm) for native selection.

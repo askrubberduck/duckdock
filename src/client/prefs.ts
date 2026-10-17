@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { CONFIG } from "./hosts.ts";
 import { normalize, validLoadout, type Slot } from "./models.ts";
+import type { SeenStore } from "./store.ts";
 
 export const PREFS = join(process.env.DUCKDOCK_MOCK ? join(tmpdir(), "duckdock-mock") : CONFIG, "prefs.json");
 
@@ -22,12 +23,19 @@ export function readLoadout(file = PREFS, log: (s: string) => void = console.err
   log(`${file}: invalid loadout; seeding it again`);
 }
 
-export function writeLoadout(loadout: Slot[], file = PREFS) {
+function write(file: string, text: string) {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify({ loadout: normalize(loadout) }, null, 2) + "\n");
+  writeFileSync(tmp, text);
   renameSync(tmp, file); // atomic: a reader sees the old file or the new one
 }
+export const writeLoadout = (loadout: Slot[], file = PREFS) => write(file, JSON.stringify({ loadout: normalize(loadout) }, null, 2) + "\n");
+
+// The TUI's seen reply seqs (store.ts SeenStore), beside the prefs. Unreadable counts as never saved.
+export const seenFile = (file = join(dirname(PREFS), "seen.json")): SeenStore => ({
+  load: () => { try { return JSON.parse(readFileSync(file, "utf8")); } catch {} },
+  save: (seen) => write(file, JSON.stringify(seen)),
+});
 
 // fn on every change of the file, whoever wrote it.
 // ponytail: stat polling (250ms); fs.watch on the dir if that lag ever matters.

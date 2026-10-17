@@ -4,7 +4,7 @@
 // Keys: ⌘/Ctrl outside a terminal, ⌘ only inside one; the command list below is the one keymap.
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { connect, getVersion, key, loadPrs, notify, pendingApproval, recall, rows, select, selectedRow, setupText, state, subscribe, type Key } from "../client/store.ts";
+import { chatMark, connect, flushSeen, getVersion, key, loadPrs, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, setupText, state, subscribe, type Key, type Mark } from "../client/store.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
@@ -50,6 +50,22 @@ function onAttention(row: Row, kind: Attention) {
 
 const DOT: Record<SessionStatus, string> = { working: "ok pulse", "needs-approval": "warn", idle: "", error: "err", released: "hollow" };
 const StatusDot = ({ s }: { s?: SessionStatus }) => <span className="glyph"><span className={`dot ${s ? DOT[s] : "none"}`} /></span>;
+// A chat's mark (store.ts markOf), or the most urgent of a workspace's, project's or host's chats with n of them
+// unread; none: a faded dot (a released chat's hollow one).
+function MarkGlyph({ m, n = 0, released }: { m?: Mark; n?: number; released?: boolean }) {
+  if (!m) return <StatusDot s={released ? "released" : undefined} />;
+  const tip = m === "unread" && n > 1 ? tn("mark.unreadN", n) : t(`mark.${m}`);
+  return (
+    <span className="glyph" role="img" title={tip} aria-label={tip}>
+      {m === "working" ? <span className="spin" /> : m === "input" ? <b className="mk-bang">!</b> : <span className={`dot ${m === "error" ? "err" : "accent"}`} />}
+    </span>
+  );
+}
+const UnreadBadge = ({ n }: { n: number }) => <span className="badge solid" title={tn("mark.unreadN", n)} aria-label={tn("mark.unreadN", n)}>{n}</span>;
+const Marks = ({ h, ss }: { h: HostState; ss: Session[] }) => {
+  const { mark: m, unread } = marksOf(h.name, ss);
+  return m ? <><MarkGlyph m={m} n={unread} />{unread ? <UnreadBadge n={unread} /> : null}</> : null;
+};
 const EDITORS: Record<Prefs["editor"], () => string> = { code: () => "VS Code", zed: () => "Zed", custom: () => t("settings.app.customCommand") };
 
 // k null: not tied to a chat (agent login), shown in every workspace.
@@ -465,10 +481,6 @@ function MoveModal({ client, host, w, close, done }: { client: Client; host: str
     </Dialog>
   );
 }
-
-// Workspace status for the sidebar: the most urgent of its chats.
-const URGENCY: SessionStatus[] = ["needs-approval", "error", "working", "released", "idle"];
-const aggregate = (ss: Session[]) => URGENCY.find((s) => ss.some((x) => x.status === s)) ?? "idle";
 
 function TrustDot({ p, open }: { p: Project; open: () => void }) {
   return <span className={`trust t-${p.trustColor}`} title={t("trust.dot", { tip: trustTip(p.trustColor), mode: t(`trust.mode.${p.trustMode}`) })}
@@ -1002,7 +1014,7 @@ function App({ client }: { client: Client }) {
       id: `${group}${key(h.name, w.id)}`, group, label: `${p?.name ?? "?"} / ${w.name}`, hint: `${h.name}${w.branch ? ` · ${w.branch}` : ""}`,
       keywords: h.name, run: () => pickWs(h.name, w.id),
     });
-    const prio = (r: Row) => (r.session.status === "needs-approval" ? 0 : state.unread.get(r.key) ? 1 : 2);
+    const prio = (r: Row) => { const m = chatMark(r.host.name, r.session); return m === "input" ? 0 : m === "unread" ? 1 : 2; };
     return [
       ...(q.startsWith("/") || q.startsWith("~") ? [{ id: "addAt", group: t("pal.actions"), label: t("pal.addAt", { path: q, host: curHost }), keywords: "", run: () => addProject(curHost, q) }] : []),
       ...prefs().recent.flatMap((k) => wss.filter((x) => key(x.h.name, x.w.id) === k)).map(wsItem(t("pal.recent"))),
@@ -1057,6 +1069,7 @@ function App({ client }: { client: Client }) {
             <div key={h.name} className={`host${h.connected ? "" : " off"}`}>
               <div className="host-name" {...menuOn(() => hostMenu(h))}>
                 <span className="grow">{h.name}{h.connected ? "" : ` · ${t("common.disconnected")}`}</span>
+                <Marks h={h} ss={h.sessions} />
                 {dots(() => hostMenu(h))}
               </div>
               {h.outdated && h.connected && (
@@ -1075,6 +1088,7 @@ function App({ client }: { client: Client }) {
                       onClick={() => !wss.length && pickProject(h.name, p.id)}>
                       <TrustDot p={p} open={() => projectSettings(h.name, p)} />
                       <span className="name">{p.name}{p.git ? "" : <span className="dim"> · {t("common.folder")}</span>}</span>
+                      <Marks h={h} ss={h.sessions.filter((s) => s.workspace.projectId === p.id)} />
                       {canAddWs(h, p) && h.connected && (
                         <IconButton icon="plus" className="add-ws" label={t("side.newWsTip")} onClick={(e) => (e.altKey ? createFrom(h.name, p) : quickWs(h.name, p))} />
                       )}
@@ -1082,13 +1096,13 @@ function App({ client }: { client: Client }) {
                     </div>
                     {wss.filter((w) => !w.archivedAt).map((w) => {
                       const ss = h.sessions.filter((s) => s.workspace.id === w.id);
-                      const st = aggregate(ss);
-                      const unread = ss.reduce((n, s) => n + (state.unread.get(key(h.name, s.id)) ?? 0), 0);
+                      const { mark: m, unread } = marksOf(h.name, ss);
+                      const allReleased = !!ss.length && ss.every((s) => s.status === "released");
                       const pr = prOf(prsOf(h.name, p.id), w.branch);
                       return (
-                        <div key={w.id} className={`row ws st-${st}${key(h.name, w.id) === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)}
-                          {...menuOn(() => wsMenu(h, w))} title={`${w.branch ?? t("common.folder")} · ${w.dir} · ${tn("count.chats", ss.length)} · ${t(`status.${st}`)}`}>
-                          <StatusDot s={ss.length ? st : undefined} />
+                        <div key={w.id} className={`row ws${m ? ` mk-${m}` : allReleased ? " st-released" : ""}${key(h.name, w.id) === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)}
+                          {...menuOn(() => wsMenu(h, w))} title={`${w.branch ?? t("common.folder")} · ${w.dir} · ${tn("count.chats", ss.length)}`}>
+                          <MarkGlyph m={m} n={unread} released={allReleased} />
                           <span className="name">{w.name} <span className="dim small">{w.branch ?? t("common.folder")}</span></span>
                           {pr && <button type="button" className="pr-btn" onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("pr"))}><PrBadge pr={pr} /></button>}
                           {w.setup?.state === "failed" && (
@@ -1096,7 +1110,7 @@ function App({ client }: { client: Client }) {
                               onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("scripts"))}>{t("side.setupFailed")}</span>
                           )}
                           {w.setup?.state === "running" && <span className="dim small" title={t("side.setupRunningTip")}>{t("side.setupRunning")}</span>}
-                          {unread ? <span className="badge solid">{unread}</span> : null}
+                          {unread ? <UnreadBadge n={unread} /> : null}
                           {w.mode === "worktree" && h.connected && <IconButton icon="archive" label={`${t("cmd.archive")} (${kbd("A")})`} onClick={(e) => (e.stopPropagation(), archiveWs(h, w))} />}
                           {dots(() => wsMenu(h, w))}
                         </div>
@@ -1128,13 +1142,12 @@ function App({ client }: { client: Client }) {
         <div className="bar">
           <div className="tabs">
             {chats.map((c) => {
-              const unread = state.unread.get(c.key);
+              const m = chatMark(c.host.name, c.session);
               const title = c.session.title.replace(/\s+/g, " ").trim() || c.session.id; // one line, also for titles made before hostd kept only the first
               return (
-                <button key={c.key} className={`chat-tab st-${c.session.status}${view === "chat" && !composing && c === cur ? " on" : ""}`} title={`${title}\n${c.session.agent} · ${t(`status.${c.session.status}`)}`}
+                <button key={c.key} className={`chat-tab st-${c.session.status}${m ? ` mk-${m}` : ""}${view === "chat" && !composing && c === cur ? " on" : ""}`} title={`${title}\n${c.session.agent} · ${t(`status.${c.session.status}`)}`}
                   onClick={() => pickChat(c.host.name, c.session)} {...menuOn(() => chatMenu(c))}>
-                  <StatusDot s={c.session.status} /><span className="tt">{title}</span>
-                  {unread ? <span className="badge solid">{unread}</span> : null}
+                  <MarkGlyph m={m} released={c.session.status === "released"} /><span className="tt">{title}</span>
                 </button>
               );
             })}
@@ -1371,12 +1384,17 @@ function App({ client }: { client: Client }) {
   );
 }
 
+const SEEN_KEY = "duckdock.seen"; // store.ts SeenStore
 const root = createRoot(document.getElementById("root")!);
 endpoint().then(
   ({ port, token }) => {
     const client = createWsClient(`ws://127.0.0.1:${port}/?token=${token}`);
     client.ready.catch(() => client.reconnect()); // serve not up yet: keep retrying
-    connect(client);
+    connect(client, {
+      load: () => { try { return JSON.parse(localStorage.getItem(SEEN_KEY)!) ?? undefined; } catch {} },
+      save: (seen) => { try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch {} },
+    });
+    addEventListener("pagehide", flushSeen); // also fires on close and reload
     syncLoadout(client);
     // Tauri ignores target=_blank: serve opens links in the system browser
     if ((window as any).__TAURI_INTERNALS__) links.open = (url) => void run(client.openUrl(url));

@@ -64,6 +64,11 @@ export const ru: Record<keyof typeof en, string> = {
   "status.needs-approval": "ждёт подтверждения",
   "status.error": "ошибка",
   "status.released": "отпущена",
+  "mark.input": "ждёт вашего ответа",
+  "mark.working": "работает",
+  "mark.error": "последний ход с ошибкой",
+  "mark.unread": "новый ответ",
+  "mark.unreadN": "{n} чат с новыми ответами|{n} чата с новыми ответами|{n} чатов с новыми ответами",
 
   "err.noAgentSession": "у агента ещё нет id сессии",
   "err.serve": "не найден duckdock serve: {err}",

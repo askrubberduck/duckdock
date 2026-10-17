@@ -64,6 +64,11 @@ export const en = {
   "status.needs-approval": "needs approval",
   "status.error": "error",
   "status.released": "released",
+  "mark.input": "needs your input",
+  "mark.working": "working",
+  "mark.error": "last turn failed",
+  "mark.unread": "new reply",
+  "mark.unreadN": "{n} chat with new replies|{n} chats with new replies",
 
   "err.noAgentSession": "agent has no session id yet",
   "err.serve": "cannot find duckdock serve: {err}",

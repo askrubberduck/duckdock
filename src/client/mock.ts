@@ -168,6 +168,8 @@ export function createMockClient(): Client {
           { id: "bt3", kind: "bash", description: "bun test", status: "completed", startedAt: Date.now() - 20 * 60_000, endedAt: Date.now() - 19 * 60_000 },
         ] },
       { ...session("b004", "codex", "idle", "explain build", wb), context: { used: 172_000, window: 200_000 } }, // warn
+      session("n001", "claude", "idle", "summarise meeting notes", wn), // stays working
+      session("l001", "codex", "idle", "port to node 22", wl), // its turn fails
     ] },
     { name: "server-1", connected: true, projects: [app], workspaces: [wc], sessions: [
       { ...session("7c21", "claude", "working", "clean build dir", wc), context: { used: 192_000, window: 200_000, compactAt: 167_000 } }, // err
@@ -301,6 +303,20 @@ export function createMockClient(): Client {
     [0, { type: "status", status: "needs-approval" }],
   ]);
   turns.set("7c21", 1);
+  play("local", "n001", [
+    [0, { type: "user", text: "summarise this week's meeting notes" }],
+    [0, { type: "status", status: "working" }],
+    [0, { type: "turn_start", turn: 1 }],
+    [600, { type: "assistant_text", text: "Reading the notes folder." }],
+    [400, { type: "tool_call", id: "n1", name: "Bash", input: { command: "sleep 3600" } }],
+  ]);
+  play("local", "l001", [
+    [0, { type: "user", text: "port the build to node 22" }],
+    [0, { type: "status", status: "working" }],
+    [0, { type: "turn_start", turn: 1 }],
+    [900, { type: "error", message: "codex exited with code 1" }],
+    [0, { type: "status", status: "error" }],
+  ]);
 
   // server-1 drops for 8s every 60s to exercise the disconnected look.
   const s1 = hosts[1]!;

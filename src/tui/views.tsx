@@ -2,7 +2,7 @@ import type { SyntaxStyle } from "@opentui/core";
 import { memo, useEffect, useState, type ReactNode } from "react";
 import type { Project, PullRequest, ScriptState, SessionEvent, SessionStatus, SettingsView, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
-import { fmtDuration, fuzzy, isAgentTool, key, report, setupText, state, summary, type Key } from "../client/store.ts";
+import { chatMark, fmtDuration, fuzzy, isAgentTool, key, marksOf, report, setupText, state, summary, type Key, type Mark } from "../client/store.ts";
 import { changeOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -26,8 +26,25 @@ const prColor = (p: PullRequest) =>
   p.state === "merged" ? C.merged : p.state !== "open" || p.draft ? C.dim : p.checks === "fail" ? C.err : p.checks === "pending" ? C.warn : C.ok;
 export const prsOf = (host: string, project: string) => state.prs.get(key(host, project));
 
-// Workspace glyph: the most urgent of its chats.
-const URGENCY: SessionStatus[] = ["needs-approval", "error", "working", "released", "idle"];
+// A chat's mark (store.ts markOf), or for a workspace the most urgent of its chats'. working spins; its timer runs
+// only while a row showing it is drawn.
+const MARK: Record<Mark, [string, string]> = { input: ["!", C.warn], working: ["", C.ok], error: ["✕", C.err], unread: ["●", C.accent] };
+const SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
+function MarkText({ m, on, none = " ", pre = "", post = "" }: { m?: Mark; on: boolean; none?: string; pre?: string; post?: string }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (m !== "working") return;
+    const i = setInterval(() => tick((n) => n + 1), 120);
+    return () => clearInterval(i);
+  }, [m]);
+  const [g, fg] = m ? MARK[m] : [none, C.dim];
+  return <text fg={on ? fg : C.dim} flexShrink={0}>{pre}{m === "working" ? SPIN[Math.floor(Date.now() / 120) % SPIN.length] : g}{post}</text>;
+}
+// Project and host rows: their chats' most urgent mark after the name, and how many are unread.
+const marksTail = (h: HostState, ss: HostState["sessions"]) => {
+  const { mark: m, unread } = marksOf(h.name, ss);
+  return <>{m && m !== "unread" && <MarkText m={m} on={h.connected} pre=" " />}{unread ? <text fg={h.connected ? C.accent : C.dim} flexShrink={0}> ●{unread}</text> : null}</>;
+};
 
 // A list row; only rows with an id can be selected. The selection shows as › so it reads without colour.
 export interface Row { id?: string; node: (sel: boolean, focused: boolean) => ReactNode }
@@ -46,27 +63,28 @@ export function wsRows(q: string): Row[] {
     if (q && !projects.length) return [];
     const host: Row = {
       node: () => (
-        <text key={h.name} fg={on ? C.accent : C.dim} wrapMode="none" flexShrink={0}>{h.name}{on ? "" : ` (${t("common.disconnected")})`}{h.outdated === "hostd" && <span fg={C.warn}> · {t("side.outdated")}{on && " (R)"}</span>}{h.outdated === "client" && <span fg={C.dim}> · {t("side.clientOlder")}{on && " (R)"}</span>}</text>
+        <box key={h.name} flexDirection="row" height={1} flexShrink={0}><text fg={on ? C.accent : C.dim} wrapMode="none" flexShrink={0}>{h.name}{on ? "" : ` (${t("common.disconnected")})`}{h.outdated === "hostd" && <span fg={C.warn}> · {t("side.outdated")}{on && " (R)"}</span>}{h.outdated === "client" && <span fg={C.dim}> · {t("side.clientOlder")}{on && " (R)"}</span>}</text>{marksTail(h, h.sessions)}</box>
       ),
     };
     return [host, ...projects.flatMap(({ p, wss }): Row[] => [
       {
         id: `p:${h.name}/${p.id}`,
         node: (sel, f) => (
-          <text key={p.id} fg={on ? C.text : C.dim} bg={bg(sel, f)} wrapMode="none" flexShrink={0}>{mark(sel)}<span fg={on ? TRUST[p.trustColor] : C.dim}>●</span> {p.name}{p.git ? "" : <span fg={C.dim}> · {t("common.folder")}</span>}</text>
+          <box key={p.id} backgroundColor={bg(sel, f)} flexDirection="row" height={1} flexShrink={0}>
+            <text fg={on ? C.text : C.dim} wrapMode="none" flexShrink={0}>{mark(sel)}<span fg={on ? TRUST[p.trustColor] : C.dim}>●</span> {p.name}{p.git ? "" : <span fg={C.dim}> · {t("common.folder")}</span>}</text>
+            {marksTail(h, h.sessions.filter((s) => s.workspace.projectId === p.id))}
+          </box>
         ),
       },
       ...wss.map((w): Row => ({
         id: `w:${h.name}/${w.id}`,
         node: (sel, f) => {
           const ss = h.sessions.filter((s) => s.workspace.id === w.id);
-          const st = URGENCY.find((x) => ss.some((s) => s.status === x));
-          const [g, color] = st ? GLYPH[st] : ["·", C.dim];
-          const unread = ss.reduce((n, s) => n + (state.unread.get(key(h.name, s.id)) ?? 0), 0);
+          const { mark: m, unread } = marksOf(h.name, ss);
           const pr = prOf(prsOf(h.name, p.id)?.prs ?? [], w.branch);
           return (
             <box key={w.id} backgroundColor={bg(sel, f)} flexDirection="row" height={1} flexShrink={0}>
-              <text fg={on ? color : C.dim} flexShrink={0}>{mark(sel)} {g} </text>
+              <MarkText m={m} on={on} none={ss.length ? " " : "·"} pre={`${mark(sel)} `} post=" " />
               <text fg={on && !w.archivedAt ? C.text : C.dim} flexGrow={1} wrapMode="none">{w.name} <span fg={C.dim}>{w.branch ?? t("common.folder")}</span></text>
               {w.archivedAt ? <text fg={C.dim} flexShrink={0}> {w.movedTo ? t("move.movedTo", { host: w.movedTo.host }) : t("tui.archived")}</text> : pr ? <text fg={on ? prColor(pr) : C.dim} flexShrink={0}> #{pr.number}</text> : null}
               {w.setup?.state === "failed" ? <text fg={C.err} flexShrink={0}> {t("tui.setupFailed")}</text> : null}
@@ -85,13 +103,11 @@ export const chatRow = (h: HostState, k: Key): Row => {
     id: k,
     node: (sel, f) => {
       const on = h.connected;
-      const [g, color] = GLYPH[s.status];
-      const unread = state.unread.get(k);
+      const m = chatMark(h.name, s);
       return (
         <box key={k} backgroundColor={bg(sel, f)} flexDirection="row" height={1} flexShrink={0}>
-          <text fg={on ? color : C.dim} flexShrink={0}>{mark(sel)} {g} </text>
-          <text fg={!on ? C.dim : s.status === "needs-approval" ? C.warn : C.text} flexGrow={1} wrapMode="none">{s.id} {s.title}</text>
-          {unread ? <text fg={C.accent} flexShrink={0}> {unread}</text> : null}
+          <MarkText m={m} on={on} none={s.status === "released" ? "◌" : " "} pre={`${mark(sel)} `} post=" " />
+          <text fg={!on ? C.dim : m === "input" ? C.warn : C.text} flexGrow={1} wrapMode="none">{m === "unread" ? <b>{s.id} {s.title}</b> : `${s.id} ${s.title}`}</text>
         </box>
       );
     },
