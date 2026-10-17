@@ -434,6 +434,22 @@ test("fs.list: dirs only (symlinked ones too), git flag, ~, bounded; project.add
   c.close();
 });
 
+test("a dot-named repo (.github) adds and gets a visible worktree dir", async () => {
+  const r = join(await temp(), ".github");
+  mkdirSync(r);
+  await git(r, ["init", "-q"]);
+  await git(r, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
+  const home = await temp();
+  const c = await client((await start(home)).path);
+  const p = await c.call<Project>("project.add", { path: r });
+  expect([p.name, p.git]).toEqual([".github", true]);
+  const w = await c.call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
+  expect(w.dir).toBe(join(home, "wt", `github-${w.name}`));
+  expect(w.branch).not.toContain(".github");
+  expect(existsSync(join(w.dir, ".git"))).toBe(true);
+  c.close();
+});
+
 test("a chat's title is its prompt's first line, spaces collapsed", async () => {
   const server = await start(await temp());
   const c = await client(server.path);

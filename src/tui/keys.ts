@@ -1,5 +1,5 @@
 // Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
-import { ctxLevel, ctxPct, span, summary, windowLevel } from "../client/store.ts";
+import { ctxLevel, ctxPct, span, summary, windowLevel, type Mark } from "../client/store.ts";
 import { toolLabel } from "../client/tools.ts";
 import { t, tn, usd, type MsgKey } from "../i18n/index.ts";
 import type { ContextUsage, UsageWindow } from "../protocol.ts";
@@ -240,4 +240,13 @@ export function statusSegs(o: { model?: string; effort?: string; windows: UsageW
   ];
   while (segs.length > 1 && width(segs.map((x) => x.text).join(SEP)) > w) segs.pop();
   return segs.length === 1 && width(segs[0]!.text) > w ? [{ ...segs[0]!, text: cut(segs[0]!.text, w) }] : segs;
+}
+
+// The terminal title and whether to ring the bell, from each chat's mark (store.ts chatMark) before and after a
+// change. A chat off screen rings when it starts waiting for input or its turn ends. No before: the first look.
+export function attention(before: Map<string, Mark | undefined> | undefined, after: Map<string, Mark | undefined>, shown?: string) {
+  const n = (m: Mark) => [...after.values()].filter((x) => x === m).length;
+  const title = ["duckdock", n("input") && `! ${n("input")}`, n("unread") && `● ${n("unread")}`].filter(Boolean).join(" · ");
+  const ring = !!before && [...after].some(([k, m]) => k !== shown && ((m === "input" && before.get(k) !== "input") || (before.get(k) === "working" && m !== "working")));
+  return { title, ring };
 }

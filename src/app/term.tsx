@@ -3,6 +3,7 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef } from "react";
+import { notify } from "../client/store.ts";
 import type { createWsClient, Pty } from "../client/ws.ts";
 import { t } from "../i18n/index.ts";
 import { prefs } from "./settings.tsx";
@@ -16,6 +17,7 @@ function theme() {
   const v = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   return { background: v("--bg"), foreground: v("--fg"), cursor: v("--fg"), cursorAccent: v("--bg"), selectionBackground: `${v("--accent")}55` };
 }
+const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 const DARK = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
 
 export function Term({ client, host, argv, active, onExit }: {
@@ -55,6 +57,17 @@ export function Term({ client, host, argv, active, onExit }: {
       (p) => (disposed ? p.close() : (pty = p)),
       (e) => onPtyExit((term.write(`\x1b[31m${e?.message ?? e}\x1b[0m\r\n`), -1)),
     );
+    // ⌘C (Ctrl+Shift+C off Mac) copies the selection: WebKit's own Copy never sees xterm's selection. It never reaches
+    // the PTY (Ctrl+C stays ^C). Paste stays native: ⌘V / Ctrl+Shift+V fire a paste event xterm takes.
+    term.attachCustomKeyEventHandler((e) => {
+      if (!(e.code === "KeyC" || e.key.toLowerCase() === "c") || e.altKey || !(MAC ? e.metaKey && !e.ctrlKey && !e.shiftKey : e.ctrlKey && e.shiftKey && !e.metaKey)) return true;
+      if (e.type === "keydown" && term.hasSelection()) {
+        if (!navigator.clipboard) document.execCommand("copy"); // xterm's copy listener fills it
+        else navigator.clipboard.writeText(term.getSelection()).catch((err) => notify(`✕ ${err?.message ?? err}`));
+      }
+      e.preventDefault();
+      return false;
+    });
     const subs = [term.onData((d) => pty?.write(d)), term.onResize(({ cols, rows }) => pty?.resize(cols, rows))];
     const ro = new ResizeObserver(() => el.current?.offsetWidth && fit.fit());
     ro.observe(el.current!);

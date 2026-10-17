@@ -3,7 +3,7 @@ import { readdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readLoadout, seenFile, watchLoadout, writeLoadout } from "./prefs.ts";
+import { readBell, readLoadout, seenFile, watchLoadout, writeLoadout } from "./prefs.ts";
 
 const dir = await mkdtemp(join(tmpdir(), "dd-prefs-"));
 afterAll(() => rm(dir, { recursive: true, force: true }));
@@ -44,4 +44,12 @@ test("seen file: never saved, round trip, corrupt counts as never saved", () => 
   expect(seenFile(f).load()).toEqual({ "local/a3f9": 12 });
   writeFileSync(f, "{oops");
   expect(seenFile(f).load()).toBeUndefined();
+});
+
+test("bell: on unless false; a loadout write keeps it", () => {
+  const f = join(dir, "bell.json");
+  expect(readBell(f)).toBe(true);
+  writeFileSync(f, '{"bell":false}');
+  writeLoadout([{ agent: "claude", model: "opus" }], f);
+  expect([readBell(f), readLoadout(f)]).toEqual([false, [{ agent: "claude", model: "opus" }]]);
 });

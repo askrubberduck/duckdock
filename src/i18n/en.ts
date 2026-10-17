@@ -447,7 +447,7 @@ export const en = {
   "tui.alwaysTool": "{tool}, as the agent scopes it",
   "tui.grantRoot": "also grants writes under {root}",
   "tui.quitDrafts": "quit with an unsent draft in {n} chat?|quit with unsent drafts in {n} chats?",
-  "tui.keyModel": "Typing goes to the message, from a panel too.\nesc: command mode; the keys below act there,\n  a key none of them takes types again.\nesc esc from the message: interrupt the turn\n^c clear the message · ^c ^c or ^q quit",
+  "tui.keyModel": "Typing goes to the message, from a panel too.\nesc: command mode; the keys below act there,\n  a key none of them takes types again.\nesc esc from the message: interrupt the turn\n^c clear the message · ^c ^c or ^q quit\ndrag selects text and copies it to the clipboard\nthe terminal's own selection: ⌥-drag in iTerm2;\n  in Terminal.app ⌘R turns mouse reporting off and on\nthe tab title counts chats: ! waiting · ● unread; the bell\n  rings when one off screen waits or ends its turn\n  (\"bell\": false in {prefs} silences it)",
   "tui.noChatToType": "no chat to type in here — esc for keys",
   "tui.quitAgain": "press ^c again to quit",
   "tui.escAgain": "esc again to interrupt",

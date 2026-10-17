@@ -1,19 +1,20 @@
 import { createCliRenderer, decodePasteBytes, type KeyBinding as TextareaKeyBinding, type TextareaRenderable, pathToFiletype, stripAnsiSequences, SyntaxStyle, type KeyEvent, type ScrollBoxRenderable } from "@opentui/core";
 import { createRoot, useKeyboard, usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
+import { homedir } from "node:os";
 import { Component, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { nativeCmd } from "../client/native.ts";
 import { AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecision, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
-import { ANSI, changed, hasOlder, loadOlder, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, select, selectedRow, setupText, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key } from "../client/store.ts";
+import { ANSI, changed, hasOlder, loadOlder, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { answer, asks, bar, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, parentDir, pathParts, route, SEP, shownKeys, showKey, SIDES, statusSegs, windowStart, type Binding, type Mode, type Screen, type Side, width } from "./keys.ts";
+import { answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, parentDir, pathParts, route, SEP, shownKeys, showKey, SIDES, statusSegs, windowStart, type Binding, type Mode, type Screen, type Side, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, chatRow, Entry, Working, Form, MenuList, Panel, Popup, scriptState, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { prOf } from "../client/prs.ts";
 import { toolLabel } from "../client/tools.ts";
-import { PREFS, readLoadout, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
+import { PREFS, readBell, readLoadout, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
 import { clipImage, clipText, copyText, fileImage, imagePaths, type TuiImage } from "./clip.ts";
 import { listing, listings } from "./listing.ts";
@@ -171,6 +172,18 @@ function App({ client }: { client: Client }) {
   const [away, setAway] = useState(false); // suspended for a native session, shell or editor
   const shownChat = view === "chats" && cur && !pop && !away ? cur.key : undefined;
   useEffect(() => see(shownChat ?? null), [shownChat]);
+  // The terminal tab: its title counts waiting and unread chats, and the bell (at most every 3 s) calls the user
+  // to a chat off screen. Nothing while away: the child owns the terminal.
+  const marks = useRef<Map<string, Mark | undefined>>(undefined);
+  const titled = useRef(""), rang = useRef(0), bell = useRef(readBell());
+  useEffect(() => {
+    if (away) return void (titled.current = "");
+    const next = new Map(rows().map((x) => [x.key, chatMark(x.host.name, x.session)]));
+    const a = attention(marks.current, next, view === "chats" && !away ? cur?.key : undefined); // a popup over the chat still shows it
+    marks.current = next;
+    if (a.title !== titled.current) r.setTerminalTitle((titled.current = a.title));
+    if (a.ring && bell.current && Date.now() - rang.current >= 3000) (rang.current = Date.now(), process.stdout.write("\x07"));
+  });
   useEffect(() => {
     if (!shownChat) return;
     let last = -1;
@@ -342,8 +355,9 @@ function App({ client }: { client: Client }) {
 
   async function suspended(fn: () => Promise<unknown>) {
     setAway(true);
-    r.suspend();
-    try { await fn(); } finally { r.resume(); setAway(false); }
+    await r.suspend(); // its teardown clears the title: then the one from before the TUI, kept for the next exit
+    process.stdout.write(`${POP_TITLE}${PUSH_TITLE}`);
+    try { await fn(); } finally { await r.resume(); setAway(false); }
   }
 
   async function native() {
@@ -374,7 +388,7 @@ function App({ client }: { client: Client }) {
 
   // Loadout: the prefs file shared with the app (client/prefs.ts); seeded once from the hosts' model settings.
   const [slots, setSlots] = useState(() => readLoadout(PREFS, (e) => queueMicrotask(() => logActivity(e)))); // not mid-render
-  useEffect(() => watchLoadout(() => setSlots(readLoadout(PREFS, logActivity))), []);
+  useEffect(() => watchLoadout(() => (setSlots(readLoadout(PREFS, logActivity)), (bell.current = readBell()))), []);
   const online = connectedHosts().join();
   useEffect(() => {
     if (slots || !canSeed(state.hosts)) return;
@@ -471,7 +485,7 @@ function App({ client }: { client: Client }) {
       { left: t("tui.addHere", { path: dir }), right: r.git ? "git" : "", run: () => addProject({ ...m, q: dir }), add: () => addProject({ ...m, q: dir }) },
       ...(up ? [{ left: "../", right: "", run: () => go(up), keep: true }] : []),
     ] : [];
-    return [...here, ...(r?.dirs ?? []).filter((x) => (tail.startsWith(".") || !x.name.startsWith(".")) && fuzzy(tail.toLowerCase(), x.name.toLowerCase()))
+    return [...here, ...(r?.dirs ?? []).filter((x) => shownDir(tail, x) && fuzzy(tail.toLowerCase(), x.name.toLowerCase()))
       .map((x) => ({ left: `${x.name}/`, right: x.git ? "git" : "", run: () => go(`${dir}${x.name}/`), keep: true, add: () => addProject({ ...m, q: `${dir}${x.name}/` }) }))];
   }
   // The loaded listing of the menu's directory, if any.
@@ -786,14 +800,14 @@ function App({ client }: { client: Client }) {
       setPop({ k: "confirm", at: Date.now(), text: tn("tui.quitDrafts", n), act: async () => exit() });
     },
   };
-  function exit() { flushSeen(); r.destroy(); process.exit(0); }
+  function exit() { flushSeen(); r.destroy(); } // the destroy listener exits
   const order: Focus[] = [...SIDES, "main"];
   const cycle = (d: number) => focusOn(order[(order.indexOf(focusRef.current) + d + order.length) % order.length]!);
   const ctx = ctxOf(focus);
 
   // The key model first (route in keys.ts), then the context's keys.
   const helpItems = (): Item[] => [
-    ...t("tui.keyModel").split("\n").map((left) => ({ left, right: "", fg: C.dim })),
+    ...t("tui.keyModel", { prefs: PREFS.replace(homedir(), "~") }).split("\n").map((left) => ({ left, right: "", fg: C.dim })),
     ...forCtx(KEYS, ctx).map((b) => ({ left: `${shownKeys(b).padEnd(7)} ${t(b.label)}`, right: "", run: () => ACT[b.id]?.() })),
   ];
   const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m)
@@ -1322,6 +1336,10 @@ connect(client, process.env.DUCKDOCK_MOCK ? { load: () => undefined, save() {} }
 // Mouse on: the wheel scrolls the scrollbox under the pointer; a drag selects (OpenTUI's own selection, since
 // the terminal's is taken) and is copied via OSC 52, which also reaches the local clipboard over ssh. Clicks do
 // not move focus: the app owns it. Hold the terminal's bypass modifier (shift, ⌥ in iTerm) for native selection.
+// xterm's title stack (Terminal.app, iTerm2; ignored elsewhere): the TUI's title is undone on exit.
+const PUSH_TITLE = "\x1b[22;0t", POP_TITLE = "\x1b[23;0t";
+process.stdout.write(PUSH_TITLE);
+process.on("exit", () => process.stdout.write(POP_TITLE));
 const renderer = await createCliRenderer({ exitOnCtrlC: false, useMouse: true, autoFocus: false });
 // Locally the system clipboard first (OSC 52 "succeeds" in terminals that drop it, Terminal.app); over ssh only
 // OSC 52 reaches the user's machine.
@@ -1345,7 +1363,8 @@ function die(e: unknown) {
 process.on("uncaughtException", die);
 process.on("unhandledRejection", die);
 // OpenTUI only destroys itself on SIGHUP/SIGTERM; host connections would keep an orphan TUI alive.
-renderer.on("destroy", () => void (fatal || process.exit(0))); // die prints and exits itself
+// After its teardown (closed), which clears the title, so the exit listener can pop the one from before.
+renderer.on("destroy", () => void (fatal || renderer.closed.finally(() => process.exit(0)))); // die prints and exits itself
 // ^q quits even when React no longer runs (stuck render, a handler that throws): raw bytes, plain or kitty-encoded.
 process.stdin.on("data", (b: Buffer) => {
   const s = b.toString("latin1");

@@ -458,6 +458,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   // A new worktree's default name (also its branch's and dir's): the first duck free in the project, as a workspace
   // name (archived ones too), a branch here or on origin, or a dir; then mallard-2, teal-2… Picks in flight count.
   const picking = new Set<string>();
+  // ~/.duckdock/wt/<repo>-<n>; a dot-named repo (.github) gets a visible dir.
+  const wtDir = (repo: string, n: string) => join(home, "wt", `${basename(repo).replace(/^\.+/, "")}-${n}`);
   async function duckName(proj: ProjectRow, prefix: string, held: string[]) {
     const used = new Set(db.workspaces(proj.id).map((w) => w.name));
     const refs = new Set((await tryGit(proj.path, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin"]))?.split("\n") ?? []);
@@ -465,7 +467,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       for (const d of DUCKS) {
         const name = n === 1 ? d : `${d}-${n}`, b = `${prefix}${name}`;
         if (used.has(name) || picking.has(`${proj.id}/${name}`) || refs.has(`refs/heads/${b}`) || refs.has(`refs/remotes/origin/${b}`)
-          || existsSync(join(home, "wt", `${basename(proj.path)}-${name}`))) continue;
+          || existsSync(wtDir(proj.path, name))) continue;
         picking.add(`${proj.id}/${name}`);
         held.push(`${proj.id}/${name}`);
         return name;
@@ -507,7 +509,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         if (other) return { ...other, existing: true as const };
         throw new Error(`branch ${branch} is checked out in ${t.occupied}`);
       }
-      const dir = join(home, "wt", `${basename(proj.path)}-${duck ?? id}`);
+      const dir = wtDir(proj.path, duck ?? id);
       const baseSha = await baseOf(proj.path, t.prBase, t.startRef ?? branch);
       // Only a branch made here from HEAD is ours to delete.
       ownsBranch = (await worktreeAdd(proj.path, dir, branch, t.startRef)) && !t.startRef;
@@ -832,7 +834,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         } else {
           const id = newRowId();
           const keep = sha(m.baseSha) && (await tryGit(repo, ["cat-file", "-e", `${m.baseSha}^{commit}`])) !== null;
-          w = { id, projectId: proj.id, name: m.name.slice(0, 100), repoPath: repo, dir: join(home, "wt", `${basename(repo)}-${id}`), mode: "worktree", branch,
+          w = { id, projectId: proj.id, name: m.name.slice(0, 100), repoPath: repo, dir: wtDir(repo, id), mode: "worktree", branch,
             baseSha: keep ? m.baseSha : await baseOf(repo, undefined, branch), movedFrom: { host: p.fromHost, workspace: m.workspace } };
           liveProject(proj.id);
           db.insertWorkspace(w, m.ownsBranch && created);

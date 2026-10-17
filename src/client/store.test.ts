@@ -1,7 +1,7 @@
 import { expect, jest, test } from "bun:test";
 import { setLang } from "../i18n/index.ts";
 import type { AgentEvent, Project, Session, SessionEvent, SessionStatus, Workspace } from "../protocol.ts";
-import { ago, changed, connect, dismiss, notify, lastActive, ctxLevel, find, hitPath, wsLabel, flushSeen, ctxPct, hasOlder, isUnread, lastLines, loadOlder, markOf, marksOf, runningTasks, see, select, span, state, subscribe, taskList, tokens, type SeenStore } from "./store.ts";
+import { ago, changed, connect, dismiss, notify, lastActive, ctxLevel, find, hitPath, wsLabel, flushSeen, ctxPct, hasOlder, isUnread, lastLines, loadOlder, markOf, marksOf, runningTasks, see, select, shownDir, span, state, subscribe, taskList, tokens, type SeenStore } from "./store.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
 test("context ring: warn from 80%, err from 95%; percent capped at 100", () => {
@@ -255,4 +255,10 @@ test("seen: selecting a chat does not mark it seen; see() does, and follows that
   select("sh/b");
   emit("a", { type: "turn_end", turn: 2 }, 5);
   expect(["sh/a", "sh/b"].map(isUnread)).toEqual([true, true]);
+});
+
+test("shownDir: dot-dirs only for a \".\" tail, dot-named git repos always", () => {
+  const dirs = [{ name: "app", git: true }, { name: ".cache", git: false }, { name: ".github", git: true }];
+  expect(dirs.filter((d) => shownDir("", d)).map((d) => d.name)).toEqual(["app", ".github"]);
+  expect(dirs.filter((d) => shownDir(".c", d)).map((d) => d.name)).toEqual(["app", ".cache", ".github"]);
 });

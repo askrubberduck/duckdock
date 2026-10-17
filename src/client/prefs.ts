@@ -1,4 +1,4 @@
-// Client prefs shared by the TUI and serve (for the web app): the loadout, in CONFIG/prefs.json on the
+// Client prefs shared by the TUI and serve (for the web app): the loadout (and the TUI's bell), in CONFIG/prefs.json on the
 // machine running the client. Mock mode keeps it under the temp dir, never in the user's config.
 import { renameSync, mkdirSync, readFileSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,7 +29,17 @@ function write(file: string, text: string) {
   writeFileSync(tmp, text);
   renameSync(tmp, file); // atomic: a reader sees the old file or the new one
 }
-export const writeLoadout = (loadout: Slot[], file = PREFS) => write(file, JSON.stringify({ loadout: normalize(loadout) }, null, 2) + "\n");
+const prefs = (file: string) => {
+  try {
+    const p = JSON.parse(readFileSync(file, "utf8"));
+    return p?.constructor === Object ? p : {};
+  } catch {
+    return {};
+  }
+};
+export const writeLoadout = (loadout: Slot[], file = PREFS) => write(file, JSON.stringify({ ...prefs(file), loadout: normalize(loadout) }, null, 2) + "\n");
+// The TUI rings the terminal bell unless "bell": false.
+export const readBell = (file = PREFS) => prefs(file).bell !== false;
 
 // The TUI's seen reply seqs (store.ts SeenStore), beside the prefs. Unreadable counts as never saved.
 export const seenFile = (file = join(dirname(PREFS), "seen.json")): SeenStore => ({

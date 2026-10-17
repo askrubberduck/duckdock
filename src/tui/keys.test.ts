@@ -3,7 +3,7 @@ import { en } from "../i18n/en.ts";
 import { ru } from "../i18n/ru.ts";
 import { usd } from "../i18n/index.ts";
 import { recall } from "../client/store.ts";
-import { answer, asks, ESC_AGAIN, parentDir, QUIT_AGAIN, route, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, KEYS, layout, matches, SEP, shownKeys, SIDES, statusSegs, width, windowStart, type Ctx } from "./keys.ts";
+import { answer, asks, attention, ESC_AGAIN, parentDir, QUIT_AGAIN, route, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, KEYS, layout, matches, SEP, shownKeys, SIDES, statusSegs, width, windowStart, type Ctx } from "./keys.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });
@@ -247,4 +247,18 @@ test("composer history: up from the first line goes back, down from the last com
   expect(recall(2, 0, false, 1, 3)).toBeNull();
   expect(recall(2, 0, false, 2, 3)).toBe(-1);
   expect(recall(0, -1, true, 0, 1)).toBeNull(); // nothing sent yet
+});
+
+test("attention: title counts waiting and unread chats; the bell rings on an off-screen chat's new wait or turn end", () => {
+  const m = (o: Record<string, "input" | "working" | "unread" | "error" | undefined>) => new Map(Object.entries(o));
+  expect(attention(undefined, m({ a: "input", b: "unread", c: "unread", d: "working" }))).toEqual({ title: "duckdock · ! 1 · ● 2", ring: false });
+  expect(attention(undefined, m({ a: undefined }))).toEqual({ title: "duckdock", ring: false });
+  expect(attention(m({ a: "working" }), m({ a: "input" })).ring).toBe(true); // approval
+  expect(attention(m({ a: "working" }), m({ a: "unread" })).ring).toBe(true); // turn ended
+  expect(attention(m({ a: "working" }), m({ a: "error" })).ring).toBe(true);
+  expect(attention(m({ a: "working" }), m({ a: "input" }), "a").ring).toBe(false); // on screen
+  expect(attention(m({ a: "input" }), m({ a: "input" })).ring).toBe(false); // no transition
+  expect(attention(m({ a: undefined }), m({ a: "unread" })).ring).toBe(false); // a reply mid-turn is no turn end
+  expect(attention(m({ a: "input" }), m({ a: "working" })).ring).toBe(false);
+  expect(attention(m({}), m({ b: "input" })).ring).toBe(true); // a new chat already waiting
 });

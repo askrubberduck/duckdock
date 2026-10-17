@@ -5,7 +5,7 @@
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { ago, byActivity, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, setupText, state, subscribe, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
+import { ago, byActivity, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, setupText, shownDir, state, subscribe, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
@@ -236,7 +236,7 @@ function useFolders(call: Client["call"], host: string, q: string) {
     return () => void (live = false);
   }, [host, dir]);
   const cur = ls?.host === host && ls.dir === dir ? ls : null;
-  const items = (cur?.r?.dirs ?? []).filter((d) => tail.startsWith(".") || !d.name.startsWith("."))
+  const items = (cur?.r?.dirs ?? []).filter((d) => shownDir(tail, d))
     .map((d) => ({ id: d.name, label: `${d.name}/`, badge: d.git ? "git" : undefined, git: d.git }));
   const empty = cur?.err ? <span className="err">{cur.err}</span> : cur ? t("pick.noDirs") : t("common.loading");
   // The parent of dir, or "" while home is unknown.

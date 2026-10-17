@@ -60,6 +60,9 @@ export const fuzzy = (q: string, s: string) => {
   return i === q.length;
 };
 
+// Folder pickers hide dot-dirs until the typed tail starts with "." — except git repos (~/code/x/.github).
+export const shownDir = (tail: string, d: { name: string; git: boolean }) => d.git || tail.startsWith(".") || !d.name.startsWith(".");
+
 export function summary(input: unknown): string {
   if (typeof input === "string") return input.slice(0, 60);
   if (input && typeof input === "object") {
