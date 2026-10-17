@@ -183,6 +183,7 @@ export async function main() {
       return ok && srv.upgrade(req, { data: undefined }) ? undefined : new Response("forbidden", { status: 403 });
     },
     websocket: {
+      maxPayloadLength: 32 << 20, // session.send with MAX_IMAGES images of MAX_IMAGE_BYTES: ~27 MB of base64 (Bun's default is 16 MB)
       open(ws) {
         ui?.close(); // one UI at a time; its PTYs go with it
         closePtys();

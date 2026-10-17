@@ -1,6 +1,6 @@
 // One `opencode serve` per session, bound to loopback with a random Basic-auth password; HTTP + SSE.
 import { exitOf } from "../hostd/proc.ts";
-import type { Adapter, AdapterEvent, AdapterFactory, AdapterStart, AgentAuth, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, PermissionMode, SlashCommand } from "../protocol.ts";
+import type { Adapter, AdapterEvent, AdapterFactory, AdapterImage, AdapterStart, AgentAuth, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, PermissionMode, SlashCommand } from "../protocol.ts";
 
 const CAP = 4000;
 const cap = (s: string) => (s.length > CAP ? s.slice(0, CAP) + "…" : s);
@@ -17,6 +17,11 @@ export function opencodeRules(p: PermissionMode) {
     r("question", "deny"),
   ];
 }
+// A prompt's parts: the text, then each image as a file part with a data URL.
+export const opencodeParts = (text: string, images?: AdapterImage[]) => [
+  ...(text || !images?.length ? [{ type: "text", text }] : []),
+  ...(images ?? []).map((i) => ({ type: "file", mime: i.mime, url: `data:${i.mime};base64,${i.data}`, filename: i.path.slice(i.path.lastIndexOf("/") + 1) })),
+];
 export const replyOf = (d: ApprovalDecision) => (d === "allow" ? "once" : d === "always" ? "always" : "reject");
 
 export interface OpencodeState {
@@ -309,7 +314,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   let chain: Promise<unknown> = Promise.resolve(); // keeps prompts in order behind the checkpoint
   let listed: Promise<SlashCommand[]> | undefined;
   const commands = () => (listed = api("GET", "/command").then(opencodeCommands, (e) => ((listed = undefined), Promise.reject(e))));
-  const prompt = async (text: string) => {
+  const prompt = async (text: string, images?: AdapterImage[]) => {
     const c = /^\/(\S+)\s*([\s\S]*)$/.exec(text);
     if (c && (await (listed ?? commands()).catch(() => [])).some((x) => x.name === c[1])) {
       // Answers only when its turn ends; the event stream reports the turn meanwhile. Takes no system prompt.
@@ -321,7 +326,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       return;
     }
     return api("POST", `/session/${st.sid}/prompt_async`, {
-      parts: [{ type: "text", text }],
+      parts: opencodeParts(text, images),
       ...(model && { model }),
       ...(effort && { variant: effort }),
       // Appended after the agent's prompt (opencode 1.19 session/llm/request.ts: `...(input.user.system ? [input.user.system] : [])`).
@@ -333,17 +338,17 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     get agentSessionId() {
       return st.sid;
     },
-    send(text) {
+    send(text, images) {
       if (st.busy) {
         // Mid-turn prompts join the running turn at its next step.
-        chain = chain.then(() => prompt(text)).catch(fail);
+        chain = chain.then(() => prompt(text, images)).catch(fail);
         return;
       }
       st.busy = true;
       // No pre-tool hook in bypass, so the start checkpoint precedes the whole turn.
       chain = chain
         .then(() => opts.beforeTool())
-        .then(() => prompt(text))
+        .then(() => prompt(text, images))
         .catch((e) => {
           st.busy = false;
           fail(e);

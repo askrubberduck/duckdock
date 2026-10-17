@@ -58,6 +58,10 @@ function line(e: AgentEvent): string | null {
       return `[workspace switched from branch ${e.from ?? "(detached HEAD)"} to ${e.to}]`;
     case "moved":
       return `[workspace moved here from host ${e.fromHost}]`;
+    case "shell":
+      return `[user ran: ${cut(firstLine(e.command), 200)}]`;
+    case "shell_end":
+      return `  -> exit ${e.exitCode ?? "killed"}${firstLine(e.output) ? `: ${cut(firstLine(e.output), 200)}` : ""}`;
     case "status":
       return null;
   }

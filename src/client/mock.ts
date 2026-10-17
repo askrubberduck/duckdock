@@ -1,8 +1,10 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
 import { secretNames } from "../protocol.ts";
-import type { AgentEvent, AgentKind, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
+import type { AgentEvent, AgentKind, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
+import { checkImages } from "../hostd/images.ts";
+import { createHash } from "node:crypto";
 import { defaultNamed, DUCKS } from "../hostd/db.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
@@ -251,11 +253,13 @@ export function createMockClient(): Client {
     const s = H(host).sessions.find((x) => x.id === id);
     return s && (s.model ?? MODELS[s.agent].find((m) => m.isDefault)?.id);
   };
-  const turn = (host: string, id: string, text: string, prompt = true): Step[] => {
+  const shells = new Map<string, (() => void)[]>(); // session -> running "sleep" shells' ends
+  const pics = new Map<string, { mime: ImageMime; data: string }>(); // "session/id" -> a sent image
+  const turn = (host: string, id: string, text: string, prompt = true, images?: ImageRef[]): Step[] => {
     const n = (turns.get(id) ?? 0) + 1;
     turns.set(id, n);
     return [
-      ...(prompt ? ([[0, { type: "user", text }]] as Step[]) : []),
+      ...(prompt ? ([[0, { type: "user", text, ...(images?.length && { images }) }]] as Step[]) : []),
       [0, { type: "status", status: "working" }],
       [0, { type: "turn_start", turn: n }],
       [400, { type: "tool_call", id: `r${n}`, name: "Read", input: { file_path: "src/app.ts" } }],
@@ -641,8 +645,30 @@ export function createMockClient(): Client {
       if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`);
       const title = s.title === s.workspace.name && p.text.trim().split("\n")[0]!.replace(/\s+/g, " ").trim().slice(0, 60);
       if (title) retitle(s, title);
-      play(host, p.session, turn(host, p.session, p.text));
+      const refs = checkImages(p.images).map(({ mime, buf }) => {
+        const ref = { id: createHash("sha256").update(buf).digest("hex"), mime, bytes: buf.length };
+        pics.set(`${s.id}/${ref.id}`, { mime, data: buf.toString("base64") });
+        return ref;
+      });
+      play(host, p.session, turn(host, p.session, p.text, true, refs));
       return {};
+    },
+    // Echoes the command; "false…" fails, "sleep…" runs until session.interrupt.
+    "session.shell": (host, p) => {
+      const { s } = find(host, p.session);
+      if (s.status === "released") throw new Error(`session ${s.id} is released; reclaim it first`);
+      if (!p.command.trim()) throw new Error("command must be a non-empty string");
+      const id = Math.random().toString(16).slice(2, 10);
+      push(host, s.id, { type: "shell", id, command: p.command });
+      const end = () => push(host, s.id, { type: "shell_end", id, output: `[mock] ${p.command}\nline 2\nline 3`, exitCode: p.command.startsWith("false") ? 1 : 0 });
+      if (p.command.startsWith("sleep")) shells.set(s.id, [...(shells.get(s.id) ?? []), () => push(host, s.id, { type: "shell_end", id, output: "", exitCode: null })]);
+      else setTimeout(end, 500);
+      return { id };
+    },
+    "session.image": (host, p) => {
+      const x = pics.get(`${find(host, p.session).s.id}/${p.id}`);
+      if (!x) throw new Error(`no image ${p.id} in session ${p.session}`);
+      return x;
     },
     "session.rename": (host, p) => {
       const { s } = find(host, p.session);
@@ -698,6 +724,8 @@ export function createMockClient(): Client {
     },
     "session.interrupt": (host, p) => {
       const { s } = find(host, p.session);
+      shells.get(s.id)?.forEach((f) => f());
+      shells.delete(s.id);
       if (s.status === "working") {
         timers.get(p.session)?.forEach(clearTimeout);
         push(host, p.session, { type: "error", message: "interrupted by user" });

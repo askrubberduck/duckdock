@@ -438,3 +438,13 @@ input.switch:checked::after { transform: translateX(12px); background: var(--acc
   .settings label.field, .settings div.field { grid-template-columns: 110px 1fr; }
 }
 .card > .seg { align-self: flex-start; }
+
+/* Images: pending ones above the composer, sent ones over the user bubble; a click opens the full size. */
+.thumbs { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); }
+.msg-user .thumbs { justify-content: flex-end; }
+.thumb { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 72px; height: 72px; padding: 0; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface-3); overflow: hidden; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+button.thumb { cursor: zoom-in; }
+.thumb .rm { position: absolute; top: 2px; right: 2px; background: var(--surface-2); }
+.lightbox { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / 0.7); cursor: zoom-out; }
+.lightbox img { max-width: 92vw; max-height: 92vh; object-fit: contain; }

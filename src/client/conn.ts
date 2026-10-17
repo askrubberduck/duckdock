@@ -98,6 +98,7 @@ export function createClient(names: string[]): Client {
 
     let buf = "";
     const onData = (chunk: string) => {
+      if (!chunk.includes("\n")) return void (buf += chunk); // a big line (session.image) comes in many chunks: split once
       const lines = (buf + chunk).split("\n");
       buf = lines.pop()!;
       for (const l of lines) {

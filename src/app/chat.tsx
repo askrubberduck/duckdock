@@ -6,6 +6,7 @@ import { fmtDuration, isAgentTool, received, report, summary, type Key } from ".
 import { changeOf, readLines, toolArg, toolLabel } from "../client/tools.ts";
 import { locale, t, tn, usd } from "../i18n/index.ts";
 import type { AgentKind, ApprovalDecision, SessionEvent, SessionStatus } from "../protocol.ts";
+import { type LoadImage, Thumbs } from "./attach.tsx";
 import { copy, Markdown } from "./markdown.tsx";
 import { prefs } from "./settings.tsx";
 import { Icon, type IconName } from "./ui/icons.tsx";
@@ -23,6 +24,7 @@ export type Item =
   | { k: "handoff"; seq: number; e: Ev<"handoff"> }
   | { k: "switch"; seq: number; e: Ev<"branch_switch"> | Ev<"moved"> }
   | { k: "done"; seq: number; e: Ev<"tool_result">; call: Ev<"tool_call"> } // a background agent's end
+  | { k: "shell"; seq: number; e: Ev<"shell">; end?: Ev<"shell_end"> } // session.shell, with its end once it came
   | Tool;
 export interface Group { k: "group"; seq: number; items: Item[]; tools: number; msgs: number; failed: number; names: string[] }
 export interface Turn { seq: number; n?: number; start: number; last: number; started: boolean; end?: Ev<"turn_end">; cut?: boolean; items: Item[] }
@@ -37,6 +39,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   const tools = new Map<string, Tool>();
   const inner = new Set<string>();
   const agents = new Map<string, Ev<"tool_call">>(); // every turn's Agent calls: a background one ends later, maybe turns later
+  const shells = new Map<string, Extract<Item, { k: "shell" }>>(); // by id: an end may come turns later
   let cur: Turn | undefined;
   const open = (e: SessionEvent) => {
     cur = { seq: e.seq, start: e.ts, last: e.ts, started: false, items: [] };
@@ -51,6 +54,11 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   };
   for (const e of events) {
     if (e.type === "status") continue;
+    if (e.type === "shell_end") {
+      const x = shells.get(e.id);
+      if (x) x.end = e;
+      continue;
+    }
     const live = cur && !cur.end;
     if (e.type === "turn_start") {
       if (live && !cur!.started && cur!.items.every((i) => i.k === "user")) Object.assign(cur!, { started: true, n: e.turn, start: e.ts });
@@ -72,6 +80,11 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       else if (e.type === "error") c.items.push({ k: "error", seq: e.seq, e });
       else if (e.type === "handoff") c.items.push({ k: "handoff", seq: e.seq, e });
       else if (e.type === "branch_switch" || e.type === "moved") c.items.push({ k: "switch", seq: e.seq, e });
+      else if (e.type === "shell") {
+        const x = { k: "shell" as const, seq: e.seq, e };
+        shells.set(e.id, x);
+        c.items.push(x);
+      }
       else if (e.type === "tool_call") {
         tool(list, e.id, e.seq).call = e;
         if (isAgentTool(e.name)) agents.set(e.id, e);
@@ -97,7 +110,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
 export function collapse(turn: Turn): (Item | Group)[] {
   const lastText = turn.items.findLast((i) => i.k === "text");
   const lastTool = turn.end ? undefined : turn.items.findLast((i) => i.k === "tool");
-  const keep = (i: Item) => i.k === "user" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i === lastText || i === lastTool || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
+  const keep = (i: Item) => i.k === "user" || i.k === "shell" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i === lastText || i === lastTool || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
   const out: (Item | Group)[] = [];
   let run: Item[] = [];
   const flush = () => {
@@ -232,18 +245,37 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
     : <div className={`tool${bad ? " bad" : ""}`}>{head}</div>;
 }
 
+// A session.shell run, as a Bash row: ! command, the exit code when not 0, the output inside.
+function ShellRow({ i }: { i: Extract<Item, { k: "shell" }> }) {
+  const end = i.end, out = end?.output.trimEnd() ?? "", bad = !!end && end.exitCode !== 0;
+  const [first, ...rest] = out.split("\n");
+  const head = (
+    <>
+      {!end ? <span className="spin" title={t("chat.running")} /> : <Icon name="terminal" />}
+      <b>!</b>
+      <span className="sum mono">{i.e.command}</span>
+      {bad && <span className="err">{end!.exitCode === null ? t("shell.killed") : t("shell.exit", { code: end!.exitCode })}</span>}
+      <span className="hint">{!end ? t("ev.running") : <>{first || t("ev.noOutput")}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</>}</span>
+    </>
+  );
+  return rest.length
+    ? <details className={`tool${bad ? " bad" : ""}`}><summary>{head}</summary><pre className="log">{end!.cut && `… ${t("shell.cut")}\n`}{out}</pre></details>
+    : <div className={`tool${bad ? " bad" : ""}`}>{head}</div>;
+}
+
 type Approve = (d: ApprovalDecision, id: string) => void;
 // The other chat of a handoff: its title (the id once it is gone), agent and how to open it.
 export type Link = (id: string) => { title: string; agent?: AgentKind; open?: () => void };
 const LinkRow = ({ text, open }: { text: string; open?: () => void }) => (
   <div className="handoff-row dim small"><Icon name="chevronRight" size={12} />{open ? <button className="link" onClick={open}>{text}</button> : text}</div>
 );
-function ItemView({ i, running, pending, keys, approve, link }: { i: Item; running: boolean; pending: boolean; keys?: Tool; approve: Approve; link: Link }) {
+function ItemView({ i, running, pending, keys, approve, link, k, image }: { i: Item; running: boolean; pending: boolean; keys?: Tool; approve: Approve; link: Link; k?: Key; image?: LoadImage }) {
   switch (i.k) {
     case "user":
       return (
         <div className={`msg-user${i.steer ? " steer" : ""}`}>
-          <div className="bubble">{i.e.text}</div>
+          {k && image && <Thumbs k={k} images={i.e.images} f={image} />}
+          {(i.e.text || !i.e.images?.length) && <div className="bubble">{i.e.text}</div>}
           <div className="who">
             {i.steer && <span>{t("chat.steer")} ·</span>}
             <span title={fullTime(i.e.ts)}>{fmtTime(i.e.ts)}</span>
@@ -274,6 +306,8 @@ function ItemView({ i, running, pending, keys, approve, link }: { i: Item; runni
         </details>
       );
     }
+    case "shell":
+      return <ShellRow i={i} />;
     case "tool":
       return pending && i.ask && !i.decision ? <Approval x={i} keys={i === keys} approve={approve} /> : <ToolRow x={i} running={running} />;
   }
@@ -322,7 +356,7 @@ const pick = (k: "work.verbs" | "work.tipsApp", turn = 0) => {
 
 const AgentMark = ({ agent }: { agent: AgentKind }) => <i className={`agent-mark a-${agent}`} />;
 
-export function Chat({ k, events, agent, status, ws, dir, approve, changes, from, link }: {
+export function Chat({ k, events, agent, status, ws, dir, approve, changes, from, link, image }: {
   k: Key;
   events: SessionEvent[];
   agent: AgentKind;
@@ -333,6 +367,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, changes, from
   changes: () => void; // open the Changes panel
   from?: string; // the chat this one continues (Session.handoffFrom)
   link: Link;
+  image: LoadImage; // a user message's image by id (session.image)
 }) {
   const el = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(true);
@@ -375,7 +410,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, changes, from
           )}
           {turns.map(({ turn, shown }, n) => {
             const live = busy && n === turns.length - 1;
-            const head = shown.findIndex((i) => i.k !== "user" && i.k !== "handoff" && i.k !== "switch");
+            const head = shown.findIndex((i) => i.k !== "user" && i.k !== "handoff" && i.k !== "switch" && i.k !== "shell");
             // A finished session.compact turn (only its "/compact" message): one line, no agent block.
             const only = turn.items.length === 1 && turn.items[0]!;
             if (turn.end && only && only.k === "user" && only.e.text === "/compact")
@@ -387,7 +422,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, changes, from
                     {j === head && <div className="agent"><AgentMark agent={agent} />{agent}{!turn.end && turn.started && <span>· {fmtTime(turn.start)}</span>}</div>}
                     {i.k === "group"
                       ? <GroupRow g={i} open={open.has(i.seq)} toggle={() => toggle(i.seq)} running={live} />
-                      : <ItemView i={i} running={live} pending={live && !turn.end} keys={keys} approve={approve} link={link} />}
+                      : <ItemView i={i} running={live} pending={live && !turn.end} keys={keys} approve={approve} link={link} k={k} image={image} />}
                   </Fragment>
                 ))}
                 <TurnFooter turn={turn} live={live} changes={changes} />

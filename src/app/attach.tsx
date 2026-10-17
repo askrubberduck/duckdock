@@ -1,0 +1,127 @@
+/** @jsxImportSource react */
+// Images in the composer (paste, drop, the paperclip) and in the transcript (loaded through session.image).
+import { useEffect, useRef, useState } from "react";
+import { imgExt as ext, kb, notify } from "../client/store.ts";
+import { t } from "../i18n/index.ts";
+import { IMAGE_MIMES, type ImageInput, type ImageMime, type ImageRef, MAX_IMAGE_BYTES, MAX_IMAGES } from "../protocol.ts";
+import { IconButton } from "./ui/ui.tsx";
+
+export type Att = ImageInput & { name: string; bytes: number; url: string };
+const dataUrl = (f: File) => new Promise<string>((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(r.result as string);
+  r.onerror = () => rej(r.error);
+  r.readAsDataURL(f);
+});
+
+// Pending attachments by chat key: an image only ever goes with the chat it was added in.
+export type AttsByChat = ReadonlyMap<string, Att[]>;
+export const attsPut = (m: AttsByChat, k: string, xs: Att[]): AttsByChat => new Map(m).set(k, [...(m.get(k) ?? []), ...xs].slice(0, MAX_IMAGES));
+export const attsDrop = (m: AttsByChat, k: string, i?: number): AttsByChat => {
+  const n = new Map(m);
+  const xs = (m.get(k) ?? []).filter((_, j) => i !== undefined && j !== i);
+  return xs.length ? n.set(k, xs) : (n.delete(k), n);
+};
+
+// The chat k's pending attachments; add checks hostd's limits first and says what it skipped. Images dropped
+// anywhere on the window go to k; none while k is undefined (no chat, or not the chat view).
+export function useAttachments(k: string | undefined) {
+  const [all, setAll] = useState<AttsByChat>(new Map());
+  const atts = (k && all.get(k)) || [];
+  const ref = useRef(all);
+  ref.current = all;
+  async function add(files: Iterable<File>) {
+    if (!k) return;
+    const to = k; // the chat it was added in, even if another is open once the files are read
+    const out: Att[] = [];
+    let why = "";
+    for (const f of files) {
+      if (!IMAGE_MIMES.includes(f.type as ImageMime)) why = t("attach.type", { name: f.name });
+      else if (f.size > MAX_IMAGE_BYTES) why = t("attach.big", { name: f.name, mb: MAX_IMAGE_BYTES >> 20 });
+      else if ((ref.current.get(to)?.length ?? 0) + out.length >= MAX_IMAGES) why = t("attach.many", { n: MAX_IMAGES });
+      else {
+        const url = await dataUrl(f);
+        out.push({ mime: f.type as ImageMime, data: url.slice(url.indexOf(",") + 1), name: f.name, bytes: f.size, url });
+      }
+    }
+    if (why) notify(why);
+    if (out.length) setAll((m) => attsPut(m, to, out));
+  }
+  useEffect(() => {
+    if (!k) return;
+    const over = (e: DragEvent) => e.dataTransfer?.types.includes("Files") && e.preventDefault();
+    const drop = (e: DragEvent) => {
+      if (!e.dataTransfer?.files.length) return;
+      e.preventDefault();
+      void add(e.dataTransfer.files);
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    return () => (window.removeEventListener("dragover", over), window.removeEventListener("drop", drop));
+  }, [k]);
+  // ⌘V: images on the clipboard are attached; text pastes as usual.
+  const onPaste = (e: React.ClipboardEvent) => {
+    const fs = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
+    if (!fs.length) return;
+    e.preventDefault();
+    void add(fs);
+  };
+  return { atts, add, onPaste, clear: () => k && setAll((m) => attsDrop(m, k)), remove: (i: number) => k && setAll((m) => attsDrop(m, k, i)) };
+}
+
+export function AttachButton({ add }: { add: (fs: Iterable<File>) => unknown }) {
+  const el = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <IconButton icon="paperclip" label={t("attach.add")} onClick={() => el.current?.click()} />
+      <input ref={el} type="file" accept="image/*" multiple hidden onChange={(e) => (void add(e.target.files ?? []), (e.target.value = ""))} />
+    </>
+  );
+}
+
+export const Pending = ({ atts, remove }: { atts: Att[]; remove: (i: number) => void }) => !atts.length ? null : (
+  <div className="thumbs">
+    {atts.map((a, i) => (
+      <span key={i} className="thumb" title={`${a.name} · ${ext(a.mime)} · ${kb(a.bytes)}`}>
+        <img src={a.url} alt={a.name} />
+        <IconButton icon="x" className="rm" label={t("attach.remove")} onClick={() => remove(i)} />
+      </span>
+    ))}
+  </div>
+);
+
+// One session.image at a time (each answer is up to ~7 MB on the wire), cached per host/session/id for the page's life.
+export type LoadImage = (id: string) => Promise<{ mime: string; data: string }>;
+const cache = new Map<string, Promise<string>>();
+let line: Promise<unknown> = Promise.resolve();
+const load = (k: string, f: LoadImage, id: string) => {
+  let p = cache.get(k);
+  if (!p) {
+    p = line.then(() => f(id)).then((r) => `data:${r.mime};base64,${r.data}`);
+    line = p.catch(() => {});
+    p.catch(() => cache.delete(k)); // a later render asks again
+    cache.set(k, p);
+  }
+  return p;
+};
+
+function Thumb({ k, x, f }: { k: string; x: ImageRef; f: LoadImage }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [big, setBig] = useState(false);
+  useEffect(() => {
+    let live = true;
+    load(`${k}/${x.id}`, f, x.id).then((u) => live && setUrl(u), () => {});
+    return () => void (live = false);
+  }, [k, x.id]);
+  const label = `${ext(x.mime)} · ${kb(x.bytes)}`;
+  return (
+    <>
+      <button className="thumb" title={label} onClick={() => url && setBig(true)}>{url ? <img src={url} alt={label} /> : <span className="dim small">{label}</span>}</button>
+      {big && url && <div className="lightbox" onClick={() => setBig(false)}><img src={url} alt={label} /></div>}
+    </>
+  );
+}
+
+// A user message's images; k: the chat's key.
+export const Thumbs = ({ k, images, f }: { k: string; images?: ImageRef[]; f: LoadImage }) =>
+  !images?.length ? null : <div className="thumbs">{images.map((x) => <Thumb key={x.id} k={k} x={x} f={f} />)}</div>;

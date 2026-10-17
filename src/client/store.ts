@@ -56,6 +56,10 @@ export const tail = (s: string) => (s.length > CAP ? s.slice(-CAP) : s);
 export const setupText = (s?: SetupState | null) =>
   !s ? t("script.notRun") : s.state === "failed" ? t("script.failed", { why: s.code == null ? t("script.killed") : t("script.exit", { code: s.code }) }) : t(`script.${s.state}`);
 
+// An image chip's parts: "png", "340 KB".
+export const imgExt = (mime: string) => mime.slice(6).replace("jpeg", "jpg");
+export const kb = (n: number) => `${Math.max(1, Math.round(n / 1024))} KB`;
+
 // Context and plan-limit display, shared by the app's ring and popover and the TUI status line.
 export const ctxPct = (c: ContextUsage) => Math.min(100, Math.round((c.used / c.window) * 100));
 export const ctxLevel = (pct: number) => (pct >= 95 ? "err" : pct >= 80 ? "warn" : "");

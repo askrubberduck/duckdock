@@ -1,5 +1,5 @@
 import { exitOf } from "../hostd/proc.ts";
-import type { AdapterEvent, AdapterFactory, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, UsageWindow } from "../protocol.ts";
+import type { AdapterEvent, AdapterFactory, AdapterImage, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, UsageWindow } from "../protocol.ts";
 import type { GetAccountRateLimitsResponse } from "./codex-protocol/v2/GetAccountRateLimitsResponse.ts";
 import type { GetAccountResponse } from "./codex-protocol/v2/GetAccountResponse.ts";
 import type { RateLimitSnapshot } from "./codex-protocol/v2/RateLimitSnapshot.ts";
@@ -8,6 +8,7 @@ import type { ModelListResponse } from "./codex-protocol/v2/ModelListResponse.ts
 import type { ThreadItem } from "./codex-protocol/v2/ThreadItem.ts";
 import type { ThreadTokenUsage } from "./codex-protocol/v2/ThreadTokenUsage.ts";
 import type { TurnStartResponse } from "./codex-protocol/v2/TurnStartResponse.ts";
+import type { UserInput } from "./codex-protocol/v2/UserInput.ts";
 import type { ThreadStartResponse } from "./codex-protocol/v2/ThreadStartResponse.ts";
 
 const CAP = 4000;
@@ -75,6 +76,12 @@ export function decisionReply(d: ApprovalDecision, legacy: boolean): unknown {
   if (legacy) return { decision: d === "allow" ? "approved" : d === "always" ? "approved_for_session" : { denied: { rejection: "Denied by user" } } };
   return { decision: d === "allow" ? "accept" : d === "always" ? "acceptForSession" : "decline" };
 }
+
+// A turn's input: the text, then images as hostd's stored files (codex reads them itself).
+export const codexInput = (text: string, images?: AdapterImage[]): UserInput[] => [
+  ...(text || !images?.length ? [{ type: "text" as const, text, text_elements: [] }] : []),
+  ...(images ?? []).map((i) => ({ type: "localImage" as const, path: i.path })),
+];
 
 export const codexModels = (ms: Model[]): ModelInfo[] =>
   ms.map((m) => ({
@@ -276,14 +283,13 @@ export const codex: AdapterFactory = async (opts) => {
     throw e;
   }
 
-  const input = (text: string) => [{ type: "text", text, text_elements: [] }];
   const fail = (e: Error) => opts.emit({ type: "error", message: `codex: ${e.message}` });
 
   const adapter = {
     get agentSessionId() {
       return threadId;
     },
-    send(text: string) {
+    send(text: string, images?: AdapterImage[]) {
       if (!turn) {
         // codex has no pre-tool hook without approvals, so the start checkpoint precedes the whole turn.
         const o = next;
@@ -291,7 +297,7 @@ export const codex: AdapterFactory = async (opts) => {
         sent = o?.model;
         turn = opts
           .beforeTool()
-          .then(() => call<TurnStartResponse>("turn/start", { threadId, input: input(text), ...o }))
+          .then(() => call<TurnStartResponse>("turn/start", { threadId, input: codexInput(text, images), ...o }))
           .then((r) => r.turn.id);
         turn.catch((e) => {
           next ??= o; // not applied: the next turn tries again
@@ -303,9 +309,9 @@ export const codex: AdapterFactory = async (opts) => {
         return;
       }
       turn
-        .then((expectedTurnId) => call("turn/steer", { threadId, input: input(text), expectedTurnId }))
+        .then((expectedTurnId) => call("turn/steer", { threadId, input: codexInput(text, images), expectedTurnId }))
         // Turn finished between our check and the steer: start a new one.
-        .catch((e) => (turn ? fail(e) : adapter.send(text)));
+        .catch((e) => (turn ? fail(e) : adapter.send(text, images)));
     },
     async interrupt() {
       if (turn) await call("turn/interrupt", { threadId, turnId: await turn });

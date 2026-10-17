@@ -1,5 +1,5 @@
 import { query, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type PermissionResult, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
-import type { AdapterEvent, AdapterFactory, BgTask, Hunk, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, SlashCommand, UsageWindow } from "../protocol.ts";
+import type { AdapterEvent, AdapterFactory, AdapterImage, BgTask, Hunk, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, SlashCommand, UsageWindow } from "../protocol.ts";
 
 const CAP = 4000;
 
@@ -120,6 +120,12 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: s
   return out;
 }
 
+// A user message's content: the text alone, or image blocks (base64) then the text.
+export function claudeContent(text: string, images?: AdapterImage[]): SDKUserMessage["message"]["content"] {
+  if (!images?.length) return text;
+  return [...images.map((i) => ({ type: "image" as const, source: { type: "base64" as const, media_type: i.mime, data: i.data } })), ...(text ? [{ type: "text" as const, text }] : [])];
+}
+
 const compactAt = (c: SDKControlGetContextUsageResponse) => (c.isAutoCompactEnabled && c.autoCompactThreshold ? { compactAt: c.autoCompactThreshold } : {});
 
 // The "default" row names no model of its own: it marks the first row resolving to the same model.
@@ -198,14 +204,14 @@ export const claude: AdapterFactory = async (opts) => {
   const exe = opts.binary ?? Bun.which("claude");
   if (!exe) throw new Error("claude executable not found on PATH");
 
-  const queue: string[] = [];
+  const queue: SDKUserMessage["message"]["content"][] = [];
   let wake: (() => void) | null = null;
   let closed = false;
   async function* input(): AsyncGenerator<SDKUserMessage> {
     while (!closed) {
-      const text = queue.shift();
-      if (text === undefined) await new Promise<void>((r) => (wake = r));
-      else yield { type: "user", message: { role: "user", content: text }, parent_tool_use_id: null };
+      const content = queue.shift();
+      if (content === undefined) await new Promise<void>((r) => (wake = r));
+      else yield { type: "user", message: { role: "user", content }, parent_tool_use_id: null };
     }
   }
   const push = () => {
@@ -282,8 +288,8 @@ export const claude: AdapterFactory = async (opts) => {
     get agentSessionId() {
       return agentSessionId;
     },
-    send(text) {
-      queue.push(text);
+    send(text, images) {
+      queue.push(claudeContent(text, images));
       push();
     },
     async interrupt() {

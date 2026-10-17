@@ -1,10 +1,12 @@
 // Scripted adapter for hostd tests: each send is one turn that appends the text to fake.txt.
 import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Adapter, AdapterFactory, ApprovalDecision, ListModels, ListUsage } from "../protocol.ts";
+import type { Adapter, AdapterFactory, AdapterImage, ApprovalDecision, ListModels, ListUsage } from "../protocol.ts";
 
 // What hostd asked of fakes, in order: starts and configure calls with their model/effort.
 export const fakeCalls: { call: "start" | "configure"; model?: string; effort?: string; fast?: boolean }[] = [];
+// What each send handed the fake, in order.
+export const fakeSends: { text: string; images?: AdapterImage[] }[] = [];
 
 export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, beforeTool, model, effort, fast }) => {
   fakeCalls.push({ call: "start", model, effort, ...(fast && { fast }) });
@@ -39,7 +41,8 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
 
   const adapter: Adapter = {
     agentSessionId: resume ?? `fake-${crypto.randomUUID()}`,
-    send(text) {
+    send(text, images) {
+      fakeSends.push({ text, ...(images && { images }) });
       queue = queue.then(() => turn(text)).catch((e) => emit({ type: "error", message: String(e) }));
     },
     async interrupt() {

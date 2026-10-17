@@ -1,0 +1,100 @@
+// Images for the composer from the client machine: its clipboard (ctrl+v) or a file path a terminal pasted.
+import { readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, isAbsolute } from "node:path";
+import { sniff } from "../hostd/images.ts";
+import { runFile } from "../hostd/proc.ts";
+import { t } from "../i18n/index.ts";
+import { type ImageInput, MAX_IMAGE_BYTES } from "../protocol.ts";
+
+export type TuiImage = ImageInput & { bytes: number };
+
+// Linux: Wayland's wl-paste, else X11's xclip.
+const LINUX_IMG = `if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-paste >/dev/null; then wl-paste --type image/png; else xclip -selection clipboard -t image/png -o; fi`;
+const LINUX_TEXT = `if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-paste >/dev/null; then wl-paste --no-newline; else xclip -selection clipboard -o; fi`;
+
+// null: not an image we take. Throws (the message for the user) when over the size cap.
+function image(buf: Buffer, name: string): TuiImage | null {
+  const mime = buf.length ? sniff(buf) : undefined;
+  if (!mime) return null;
+  if (buf.length > MAX_IMAGE_BYTES) throw new Error(t("attach.big", { name, mb: MAX_IMAGE_BYTES >> 20 }));
+  return { mime, data: buf.toString("base64"), bytes: buf.length };
+}
+
+// A PNG on the clipboard, else null.
+export async function clipImage(): Promise<TuiImage | null> {
+  if (process.platform === "darwin") {
+    // AppleScript prints the bytes as «data PNGf<hex>»; no PNG on the clipboard is an error.
+    const r = await runFile(["osascript", "-e", "the clipboard as «class PNGf»"], { timeoutMs: 10_000 }).catch(() => null);
+    const hex = r?.code === 0 ? /«data PNGf([0-9A-Fa-f]*)»/.exec(r.stdout)?.[1] : undefined;
+    return hex ? image(Buffer.from(hex, "hex"), "clipboard") : null;
+  }
+  // runFile reads stdout as text: the bytes come base64'd.
+  const r = await runFile(["sh", "-c", `(${LINUX_IMG}) 2>/dev/null | base64`], { timeoutMs: 10_000 }).catch(() => null);
+  return image(Buffer.from(r?.stdout ?? "", "base64"), "clipboard");
+}
+
+export async function clipText(): Promise<string> {
+  const r = await runFile(process.platform === "darwin" ? ["pbpaste"] : ["sh", "-c", LINUX_TEXT], { timeoutMs: 10_000 }).catch(() => null);
+  return r?.code === 0 ? r.stdout : "";
+}
+
+// Shell-like words: whitespace splits outside quotes; a backslash escapes the next character (not inside '').
+function words(s: string): string[] | null {
+  const out: string[] = [];
+  let w: string | null = null, q = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]!;
+    if (q) {
+      if (c === q) q = "";
+      else if (c === "\\" && q === '"' && i + 1 < s.length) w = (w ?? "") + s[++i];
+      else w = (w ?? "") + c;
+    } else if (/\s/.test(c)) {
+      if (w !== null) out.push(w), (w = null);
+    } else if (c === "'" || c === '"') (q = c), (w ??= "");
+    else if (c === "\\" && i + 1 < s.length) w = (w ?? "") + s[++i];
+    else w = (w ?? "") + c;
+  }
+  if (q) return null; // unclosed quote
+  if (w !== null) out.push(w);
+  return out;
+}
+
+// Text that is nothing but image file paths, as terminals paste dragged files: each quoted, spaces
+// backslash-escaped, or a file:// URL (or one path as is); ~ is home. null: anything else (a missing file too).
+export function imagePaths(s: string): string[] | null {
+  if (s.includes("\n")) return null;
+  const whole = imagePath(s.trim()); // one path pasted as is, spaces and all
+  if (whole) return [whole];
+  const ws = words(s);
+  if (!ws?.length) return null;
+  const ps = ws.map(imagePath);
+  return ps.every((p) => p !== null) ? (ps as string[]) : null;
+}
+
+function imagePath(word: string): string | null {
+  let p = word;
+  if (p.startsWith("file://")) {
+    try {
+      p = decodeURIComponent(new URL(p).pathname);
+    } catch {
+      return null;
+    }
+  }
+  if (p === "~" || p.startsWith("~/")) p = homedir() + p.slice(1);
+  if (!isAbsolute(p) || !/\.(png|jpe?g|gif|webp)$/i.test(p)) return null;
+  try {
+    return statSync(p).isFile() ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+// The file at path as an image; throws (the message for the user) when it is none or too big.
+export function fileImage(path: string): TuiImage {
+  const name = basename(path);
+  if (statSync(path).size > MAX_IMAGE_BYTES) throw new Error(t("attach.big", { name, mb: MAX_IMAGE_BYTES >> 20 }));
+  const img = image(readFileSync(path), name);
+  if (!img) throw new Error(t("attach.type", { name }));
+  return img;
+}

@@ -12,6 +12,7 @@ import { nativeCmd } from "../client/native.ts";
 import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type PullRequest, type Result, type ScriptState, secretNames, type Session, type SessionEvent, type SessionStatus, type TrustMode, type Workspace, type WorkspaceMode } from "../protocol.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip, TasksChip } from "./agents.tsx";
+import { AttachButton, Pending, useAttachments } from "./attach.tsx";
 import { Chat } from "./chat.tsx";
 import { canSeed, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, peek, seedLoadout, setLoadout, SLOT_KEY, type Slot, slotLabel, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { links } from "./markdown.tsx";
@@ -541,6 +542,12 @@ function App({ client }: { client: Client }) {
   // The chat's cost so far: its turns' (hostd's Status panel sums the same); undefined until one reports it.
   const cost = events.reduce<number | undefined>((n, e) => (e.type === "turn_end" && e.costUsd !== undefined ? (n ?? 0) + e.costUsd : n), undefined);
   const call: Client["call"] = (h, m, p) => client.call(h, m, p);
+  const att = useAttachments(view === "chat" && cur && !composing ? cur.key : undefined);
+  const bang = /^!\S/.test(text); // runs as session.shell
+  const shellOn = events.some((e) => e.type === "shell") && (() => {
+    const ended = new Set(events.flatMap((e) => (e.type === "shell_end" ? [e.id] : [])));
+    return events.some((e) => e.type === "shell" && !ended.has(e.id));
+  })();
   const slash = useSlash(call, cur?.host.name, composing ? undefined : cur?.session.id, cur?.session.agent, text, setText);
   const toChat = () => setView("chat");
   const wsRef = useRef(wsKey);
@@ -774,7 +781,7 @@ function App({ client }: { client: Client }) {
     setText((h.shown = i < 0 ? h.draft : sent[i]!));
   }
   function send() {
-    if (!wsRow || !text.trim()) return;
+    if (!wsRow || (!text.trim() && (composing || !att.atts.length))) return;
     if (composing) {
       const host = wsRow.host.name;
       const m = pickSel;
@@ -782,7 +789,12 @@ function App({ client }: { client: Client }) {
       const fast = m.fast && peek(host, m.agent, project?.id)?.models.find((x) => (m.model ? x.id === m.model : x.isDefault))?.fast;
       run(call(host, "session.create", { workspace: wsRow.ws.id, agent: m.agent, ...(perm && { permission: perm }), ...(m.model && { model: m.model }), ...(m.effort && { effort: m.effort }), ...(fast && { fast: true }), prompt: text }).then((s) => pickChat(host, s)));
     } else if (cur && text.trim() === "/compact") return void run(call(cur.host.name, "session.compact", { session: cur.session.id }).then(() => setText(""))); // refused: the text stays
-    else if (cur) run(call(cur.host.name, "session.send", { session: cur.session.id, text }));
+    else if (cur && bang) return void run(call(cur.host.name, "session.shell", { session: cur.session.id, command: text.slice(1) }).then(() => setText(""))); // refused: the text stays
+    else if (cur) {
+      const images = att.atts.map(({ mime, data }) => ({ mime, data }));
+      run(call(cur.host.name, "session.send", { session: cur.session.id, text, ...(images.length && { images }) }));
+      att.clear();
+    }
     setText("");
   }
 
@@ -1255,13 +1267,14 @@ function App({ client }: { client: Client }) {
         ) : cur ? (
           <>
             <Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsRow!.ws.name} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={approve} changes={() => setPanel("changes")}
-              link={chatLink} from={cur.session.handoffFrom} />
+              link={chatLink} from={cur.session.handoffFrom} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} />
             <div className="composer">
               <div className="box">
                 {slash.popup}
+                <Pending atts={att.atts} remove={att.remove} />
                 <textarea ref={input} rows={Math.min(12, text.split("\n").length)} value={text}
                   placeholder={pending ? t("chat.approvalPlaceholder") : t("chat.placeholder")}
-                  onChange={(e) => setText(e.target.value)}
+                  onChange={(e) => setText(e.target.value)} onPaste={att.onPaste}
                   onKeyDown={(e) => {
                     if (slash.onKey(e)) return;
                     histKey(e);
@@ -1271,6 +1284,8 @@ function App({ client }: { client: Client }) {
                     }
                   }} />
                 <div className="box-row chips">
+                  <AttachButton add={att.add} />
+                  {bang && <span className="dim small hint">{t("shell.mode")}</span>}
                   {prefs().showCost && cost !== undefined && <span className="chat-cost dim small mono" title={t("chat.costTip")}>{t("chat.cost", { usd: usd(cost) })}</span>}
                   <span className="grow" />
                   <ModelMenu call={call} host={cur.host.name} project={project?.id} fixed={cur.session.agent} value={chatSel(cur)} set={(m) => switchModel(cur, m)}
@@ -1281,9 +1296,9 @@ function App({ client }: { client: Client }) {
                     compact={busy(cur) ? undefined : () => run(call(cur.host.name, "session.compact", { session: cur.session.id }))}
                     details={() => settings("agents", { host: cur.host.name, agent: cur.session.agent })} />
                   <button className="x" title={t("bar.hint")} aria-label={t("cmd.keys")} onClick={() => setOverlay({ k: "keys" })}>?</button>
-                  {cur.session.status === "working" && !text.trim()
+                  {(cur.session.status === "working" || shellOn) && !text.trim() && !att.atts.length
                     ? <button className="danger sm" title={`${t("cmd.interrupt")} (${kbd(".")})`} onClick={() => interrupt()}>{t("chat.stop")}<Icon name="stop" size={10} /></button>
-                    : <button className="primary sm" disabled={!text.trim()} onClick={send}>{t("chat.send")}<Icon name="arrowUp" size={12} /></button>}
+                    : <button className="primary sm" disabled={!text.trim() && !att.atts.length} onClick={send}>{t("chat.send")}<Icon name="arrowUp" size={12} /></button>}
                 </div>
               </div>
             </div>

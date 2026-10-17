@@ -21,10 +21,10 @@ interface Conn {
   outBytes: number;
   subs: Set<string>;
 }
-// Mutable for tests. A client this far behind is dropped; it reconnects and resyncs. agent.models: cache
+// Mutable for tests. A client this far behind is dropped; it reconnects and resyncs (a session.image answer is ~7 MB). agent.models: cache
 // lifetime and how long one listing may take (a cold `opencode serve` alone took 17-30 s on a dev Mac).
 // prPollMs: read at start.
-export const limits = { outBytes: 8 << 20, modelsTtl: 10 * 60_000, modelsTimeout: 60_000, usageTtl: 60_000, prsTtl: 30_000, prPollMs: 5 * 60_000 };
+export const limits = { outBytes: 16 << 20, modelsTtl: 10 * 60_000, modelsTimeout: 60_000, usageTtl: 60_000, prsTtl: 30_000, prPollMs: 5 * 60_000 };
 type Sock = Socket<Conn>;
 
 // null when it can't be run. out: stdout, else stderr, trimmed. code null: killed after 15 s.
@@ -356,6 +356,8 @@ export async function startServer(
     "session.import": sessions.import,
     "session.list": sessions.list,
     "session.send": sessions.send,
+    "session.image": sessions.image,
+    "session.shell": sessions.shell,
     "session.interrupt": sessions.interrupt,
     "session.approve": sessions.approve,
     "session.compact": sessions.compact,
@@ -418,7 +420,9 @@ export async function startServer(
         conns.add(s);
       },
       data(s, chunk) {
-        const lines = (s.data.buf + s.data.dec.decode(chunk, { stream: true })).split("\n");
+        const str = s.data.dec.decode(chunk, { stream: true });
+        if (!str.includes("\n")) return void (s.data.buf += str); // a big line (images) comes in many chunks: split once
+        const lines = (s.data.buf + str).split("\n");
         s.data.buf = lines.pop()!;
         for (const l of lines) if (l.trim()) handle(s, l);
       },

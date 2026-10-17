@@ -4,10 +4,10 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AdapterEvent } from "../protocol.ts";
-import { claudeCommands, claudeModels, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
-import { approvalOf, codex, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
+import { claudeCommands, claudeContent, claudeModels, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
+import { approvalOf, codex, codexInput, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
 import { findAgentSession } from "./import.ts";
-import { COMPACTION_LOOP, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
+import { COMPACTION_LOOP, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeModels, opencodeParts, opencodeRules, replyOf } from "./opencode.ts";
 
 const homes: string[] = [];
 afterEach(async () => {
@@ -516,4 +516,18 @@ test("claude: an Edit's structuredPatch rides on its tool_result, cut at whole h
   expect(mapClaudeMessage(msg({ structuredPatch: [{ ...hunk, lines: Array(500).fill("+x") }] }), { total: 0 })).toEqual([ok]);
   // two results in one message: the patch is not theirs to share
   expect(mapClaudeMessage(msg({ structuredPatch: [hunk] }, ["e1", "e2"]), { total: 0 })).toEqual([ok, { ...ok, id: "e2" }]);
+});
+
+test("images: claude base64 blocks then the text; codex local files; opencode data-URL file parts", () => {
+  const img = { mime: "image/png" as const, data: "iVBORw0K", path: "/h/images/s1/ab.png" };
+  expect(claudeContent("hi")).toBe("hi");
+  expect(claudeContent("look", [img])).toEqual([
+    { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0K" } },
+    { type: "text", text: "look" },
+  ]);
+  expect(claudeContent("", [img])).toEqual([{ type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0K" } }]);
+  expect(codexInput("look", [img])).toEqual([{ type: "text", text: "look", text_elements: [] }, { type: "localImage", path: "/h/images/s1/ab.png" }]);
+  expect(codexInput("", [img])).toEqual([{ type: "localImage", path: "/h/images/s1/ab.png" }]);
+  expect(opencodeParts("look", [img])).toEqual([{ type: "text", text: "look" }, { type: "file", mime: "image/png", url: "data:image/png;base64,iVBORw0K", filename: "ab.png" }]);
+  expect(opencodeParts("hi")).toEqual([{ type: "text", text: "hi" }]);
 });

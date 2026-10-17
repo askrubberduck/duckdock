@@ -1,9 +1,9 @@
 import { afterEach, expect, mock, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fake } from "../adapters/fake.ts";
+import { fake, fakeSends } from "../adapters/fake.ts";
 import type { AgentEvent, FileContent, Project, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { createClient } from "../client/conn.ts";
 import { type Call, moveWorkspace } from "../client/move.ts";
@@ -12,6 +12,7 @@ import { checkpoint, cleanOrigin, git, originKey } from "./git.ts";
 import { handoffText, transcript } from "./handoff.ts";
 import { DUCKS } from "./db.ts";
 import { startServer } from "./server.ts";
+import { shellLimits } from "./sessions.ts";
 
 const temps: string[] = [];
 const servers: { stop(): Promise<void> }[] = [];
@@ -1614,4 +1615,170 @@ test("blob.write: a bad first write leaves no file; at most 16 blobs at once", a
   await expect(c.call("blob.write", { offset: 0, data: "" })).rejects.toThrow(/16 blobs/);
   expect(blobs()).toBe(16);
   c.close();
+});
+
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+test("images: checked before anything is stored; kept 0600 under the session; served by id; gone with the chat", async () => {
+  const home = await temp();
+  const c = await client((await start(home)).path);
+  const s = await chat(c, await temp(), "folder");
+  const send = (images: unknown, text = "look") => c.call("session.send", { session: s.id, text, images });
+  const big = Buffer.alloc((5 << 20) + 1);
+  Buffer.from(PNG, "base64").copy(big);
+  await expect(send([{ mime: "image/png", data: Buffer.from("GIF89a....").toString("base64") }])).rejects.toThrow(/image 1 is not a image\/png/);
+  await expect(send([{ mime: "image/bmp", data: PNG }])).rejects.toThrow(/mime must be one of/);
+  await expect(send([{ mime: "image/png", data: "not base64!" }])).rejects.toThrow(/base64/);
+  await expect(send([{ mime: "image/png", data: big.toString("base64") }])).rejects.toThrow(/over 5 MB/);
+  await expect(send(Array(5).fill({ mime: "image/png", data: PNG }))).rejects.toThrow(/at most 4 images/);
+  await expect(send([{ mime: "image/png", data: PNG }], "/fake")).rejects.toThrow(/slash command/);
+  expect(await c.call("session.events", { session: s.id, since: 0 })).toEqual([]);
+  expect(existsSync(join(home, "images"))).toBe(false);
+
+  fakeSends.length = 0;
+  await send([{ mime: "image/png", data: PNG }, { mime: "image/png", data: PNG }], "");
+  await waitStatus(c, s.id, "idle");
+  const id = new Bun.CryptoHasher("sha256").update(Buffer.from(PNG, "base64")).digest("hex");
+  const user = (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 }))[0]!;
+  const ref = { id, mime: "image/png", bytes: Buffer.from(PNG, "base64").length };
+  expect(user).toMatchObject({ type: "user", text: "", images: [ref, ref] });
+  const file = join(home, "images", s.id, `${id}.png`);
+  expect(statSync(file).mode & 0o777).toBe(0o600);
+  expect(statSync(join(home, "images", s.id)).mode & 0o777).toBe(0o700);
+  expect(fakeSends).toEqual([{ text: "", images: [{ mime: "image/png", data: PNG, path: file }, { mime: "image/png", data: PNG, path: file }] }]);
+  expect(await c.call("session.image", { session: s.id, id })).toEqual({ mime: "image/png", data: PNG });
+  await expect(c.call("session.image", { session: s.id, id: "../../state.db" })).rejects.toThrow(/64 hex/);
+  await expect(c.call("session.image", { session: s.id, id: "0".repeat(64) })).rejects.toThrow(/no image/);
+
+  await c.call("session.remove", { session: s.id });
+  expect(existsSync(join(home, "images", s.id))).toBe(false);
+  c.close();
+});
+
+test("session.shell: workspace dir, project env without secrets, output redacted, exit code, tail cap, interrupt; the next send gets it once", async () => {
+  const c = await client((await start(await temp())).path);
+  await c.call("secret.set", { name: "TOK", value: "tok-value-123" });
+  await c.call("settings.setHost", { patch: { env: { HK: "${secret:TOK}", PLAIN: "p" } } });
+  const dir = await temp();
+  const s = await chat(c, dir, "folder", { env: { TOK: "${secret:TOK}" } } as any);
+  const end = async (id: string) => {
+    for (let i = 0; i < 500; i++) {
+      const e = (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).find((x) => x.type === "shell_end" && x.id === id);
+      if (e) return e as Extract<SessionEvent, { type: "shell_end" }>;
+      await Bun.sleep(10);
+    }
+    throw new Error(`shell ${id} never ended`);
+  };
+  await expect(c.call("session.shell", { session: s.id, command: " " })).rejects.toThrow(/non-empty/);
+  const a = await c.call("session.shell", { session: s.id, command: 'pwd; echo "[$TOK$HK$PLAIN]"; env | grep -c tok-value; echo tok-value-123; echo oops >&2; exit 3' });
+  const ea = await end(a.id);
+  expect(ea).toMatchObject({ exitCode: 3 });
+  expect(ea.output).toBe(`${realpathSync(dir)}\n[p]\n0\n\${secret:TOK}\noops\n`); // no secret in its env, even one the agent gets
+  expect(ea.cut).toBeUndefined();
+
+  const keep = shellLimits.keep;
+  shellLimits.keep = 100;
+  try {
+    const eb = await end((await c.call("session.shell", { session: s.id, command: "seq 1 5000" })).id);
+    expect(eb).toMatchObject({ exitCode: 0, cut: true });
+    expect(eb.output.length).toBe(100);
+    expect(eb.output.endsWith("4999\n5000\n")).toBe(true);
+  } finally {
+    shellLimits.keep = keep;
+  }
+  const t0 = Date.now();
+  const sl = await c.call("session.shell", { session: s.id, command: "sleep 30" });
+  await Bun.sleep(100);
+  await c.call("session.interrupt", { session: s.id });
+  expect((await end(sl.id)).exitCode).toBeNull();
+  expect(Date.now() - t0).toBeLessThan(5000);
+  const evs = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
+  expect(evs.find((e) => e.type === "shell")).toMatchObject({ command: 'pwd; echo "[$TOK$HK$PLAIN]"; env | grep -c tok-value; echo ${secret:TOK}; echo oops >&2; exit 3' });
+  expect(s.status).toBe("idle");
+
+  fakeSends.length = 0;
+  await c.call("session.send", { session: s.id, text: "next" });
+  await waitStatus(c, s.id, "idle");
+  await c.call("session.send", { session: s.id, text: "again" });
+  await waitStatus(c, s.id, "idle");
+  const [first, second] = fakeSends.map((x) => x.text);
+  expect(first!.startsWith(`<bash-input>pwd; echo "[$TOK$HK$PLAIN]"; env | grep -c tok-value; echo \${secret:TOK}; echo oops >&2; exit 3</bash-input>\n<bash-stdout>${realpathSync(dir)}\n[p]\n0\n\${secret:TOK}\noops\n</bash-stdout>\n<bash-exit-code>3</bash-exit-code>\n<bash-input>seq 1 5000</bash-input>`)).toBe(true);
+  expect(first).toContain("<bash-input>sleep 30</bash-input>\n<bash-stdout></bash-stdout>\n<bash-exit-code>killed</bash-exit-code>\n\nnext");
+  expect(first).not.toContain("tok-value-123");
+  expect(second).toBe("again");
+  const users = (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).filter((e) => e.type === "user");
+  expect(users.map((e) => (e as { text: string }).text)).toEqual(["next", "again"]);
+
+  await c.call("session.release", { session: s.id });
+  await expect(c.call("session.shell", { session: s.id, command: "true" })).rejects.toThrow(/released/);
+  c.close();
+});
+
+test("a shell still running when hostd stops gets its end on the next start", async () => {
+  const home = await temp();
+  let server = await start(home);
+  let c = await client(server.path);
+  const s = await chat(c, await temp(), "folder");
+  const { id } = await c.call("session.shell", { session: s.id, command: "sleep 30" });
+  const done = await c.call("session.shell", { session: s.id, command: "true" }); // started and ended after the long one
+  for (let i = 0; i < 300 && !c.events(s.id).some((e) => e.type === "shell_end" && e.id === done.id); i++) await Bun.sleep(10);
+  c.close();
+  await server.stop();
+  servers.splice(servers.indexOf(server), 1);
+  server = await start(home);
+  c = await client(server.path);
+  const evs = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
+  expect(evs.filter((e) => e.type === "shell_end")).toMatchObject([{ id: done.id, exitCode: 0 }, { id, exitCode: null, output: "hostd restarted" }]);
+  c.close();
+});
+
+test("a shell's group outliving its hostd (no SIGKILL came) is killed by the next start", async () => {
+  const home = await temp();
+  let server = await start(home);
+  let c = await client(server.path);
+  const dir = await temp();
+  const s = await chat(c, dir, "folder");
+  const killMs = shellLimits.killMs;
+  shellLimits.killMs = 60_000; // the stop's SIGKILL never comes in time: as if hostd died
+  try {
+    await c.call("session.shell", { session: s.id, command: `trap '' TERM; echo $$ > pid; sleep 61` });
+    let pid = 0;
+    for (let i = 0; i < 300 && !(pid = Number(existsSync(join(dir, "pid")) && readFileSync(join(dir, "pid"), "utf8"))); i++) await Bun.sleep(10);
+    c.close();
+    await server.stop();
+    servers.splice(servers.indexOf(server), 1);
+    await Bun.sleep(200);
+    expect(() => process.kill(-pid, 0)).not.toThrow(); // SIGTERM ignored: the group lives on
+    server = await start(home);
+    for (let i = 0; i < 200; i++) {
+      try {
+        process.kill(-pid, 0);
+      } catch {
+        break;
+      }
+      await Bun.sleep(10);
+    }
+    expect(() => process.kill(-pid, 0)).toThrow();
+  } finally {
+    shellLimits.killMs = killMs;
+  }
+});
+
+test("a moved chat's first send, a slash command, still carries the shell runs, once", async () => {
+  const { src, a, b, pb } = await twoHosts();
+  const sa = await chat(a, src, "worktree");
+  const r = await moveWorkspace(caller(a, b), "a", "b", { workspace: sa.workspace.id, project: pb.id });
+  const wb = (r as { workspace: Workspace }).workspace;
+  const sb = (await b.call<Session[]>("session.list")).find((x) => x.workspace.id === wb.id)!;
+  const { id } = await b.call("session.shell", { session: sb.id, command: "echo moved-shell" });
+  for (let i = 0; i < 300 && !b.events(sb.id).some((e) => e.type === "shell_end" && e.id === id); i++) await Bun.sleep(10);
+  fakeSends.length = 0;
+  await b.call("session.send", { session: sb.id, text: "/fake" });
+  await waitStatus(b, sb.id, "idle");
+  await b.call("session.send", { session: sb.id, text: "after" });
+  await waitStatus(b, sb.id, "idle");
+  const texts = fakeSends.map((x) => x.text);
+  expect(texts.filter((x) => x.includes("<bash-input>echo moved-shell</bash-input>\n<bash-stdout>moved-shell\n</bash-stdout>"))).toHaveLength(1);
+  expect(texts.at(-1)).toBe("after");
+  a.close();
+  b.close();
 });

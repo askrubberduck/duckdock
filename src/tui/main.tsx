@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { nativeCmd } from "../client/native.ts";
-import { AGENTS, type AgentKind, type AgentUsage, type ApprovalDecision, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
-import { ANSI, changed, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, select, selectedRow, setupText, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key } from "../client/store.ts";
+import { AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecision, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
+import { ANSI, changed, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, select, selectedRow, setupText, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { answer, bar, BURST, burst, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, parentDir, pathParts, SEP, shownKeys, showKey, SIDES, statusSegs, windowStart, type Binding, type Screen, type Side } from "./keys.ts";
@@ -14,6 +14,7 @@ import { C, chatNear, chatRow, Entry, Working, Form, MenuList, Panel, Popup, scr
 import { prOf } from "../client/prs.ts";
 import { PREFS, readLoadout, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
+import { clipImage, clipText, fileImage, imagePaths, type TuiImage } from "./clip.ts";
 
 procStats.onLost = () => {}; // stderr would garble the screen; procStats.polled still counts
 const NEW = () => t("tui.new");
@@ -78,6 +79,7 @@ const ctxOf = (f: Focus) => (f === "composer" ? "chats" : f);
 // The composer's command popup (app/slash.tsx's rules): "/" plus a name, no space yet -> the name typed.
 const slashOf = (s: string) => /^\/(\S*)$/.exec(s)?.[1] ?? null;
 const SLASH_MAX = 8;
+const BANG = /^!\S/;
 const slashCache = new Map<Key, SlashCommand[]>(); // shown while a fresh list loads
 
 function App({ client }: { client: Client }) {
@@ -99,10 +101,19 @@ function App({ client }: { client: Client }) {
   const drafts = useRef(new Map<Key, string>());
   const inputRef = useRef<TextareaRenderable>(null);
   const hist = useRef<{ k?: Key; i: number; draft: string; shown: string }>({ i: -1, draft: "", shown: "" }); // see histKey
+  // Images waiting to go with each chat's next message.
+  const [atts, setAtts] = useState(new Map<Key, TuiImage[]>());
+  const attach = (k: Key, img: TuiImage) => setAtts((m) => {
+    const xs = m.get(k) ?? [];
+    if (xs.length >= MAX_IMAGES) return notify(t("attach.many", { n: MAX_IMAGES })), m;
+    return new Map(m).set(k, [...xs, img]);
+  });
+  const dropLast = (k: Key) => setAtts((m) => new Map(m).set(k, (m.get(k) ?? []).slice(0, -1)));
   // Rows the composer's text takes (it grows with it, up to COMPOSER_MAX).
   const [inRows, setInRows] = useState(1);
   // Only the slash query is state: plain typing re-renders nothing, "/…" typing the popup.
   const [slashQ, setSlashQ] = useState<string | null>(null);
+  const [bang, setBang] = useState(false); // the draft is a "!command": session.shell
   const mainRef = useRef<ScrollBoxRenderable>(null);
   const [wsPick, setWsPickState] = useState<string | null>(null);
   const wsPickRef = useRef(wsPick);
@@ -160,6 +171,7 @@ function App({ client }: { client: Client }) {
     const d = (cur && drafts.current.get(cur.key)) ?? "";
     setInRows(Math.min(COMPOSER_MAX, d.split("\n").length));
     setSlashQ(slashOf(d));
+    setBang(BANG.test(d));
     setSlashShut(null);
     hist.current = { i: -1, draft: "", shown: "" };
   }, [cur?.key]);
@@ -879,6 +891,8 @@ function App({ client }: { client: Client }) {
       return true;
     }
     if (focusRef.current === "composer") {
+      if (id === "ctrl+v") return void pasteClip(), true;
+      if (id === "backspace" && cur && atts.get(cur.key)?.length && !inputRef.current?.plainText) return dropLast(cur.key), true;
       if (slashList.length && slashKey(id)) return true;
       if ((id === "up" || id === "down") && histKey(id === "up")) return true;
       if (id === "escape") return setFocus(side), true;
@@ -891,8 +905,32 @@ function App({ client }: { client: Client }) {
     if (state.notice) { state.notice = ""; changed(); }
     if (handle(keyId(k), k)) k.preventDefault();
   });
+  // ctrl+v: the clipboard's image, else its text (a terminal's own paste is a bracketed one, below).
+  function pasteClip() {
+    const k = cur?.key;
+    if (!k) return;
+    run(clipImage().then(async (img) => {
+      if (img) return attach(k, img);
+      const s = await clipText();
+      if (s && selectedRow()?.key === k) inputRef.current?.insertText(s);
+    }));
+  }
+  // Text the composer would take whole that is only image paths (dragged files) attaches them instead. true: it did.
+  function attachPath(s: string) {
+    const ps = cur && imagePaths(s);
+    if (!ps) return false;
+    for (const p of ps) {
+      try {
+        attach(cur.key, fileImage(p)); // past MAX_IMAGES: refused with a notice
+      } catch (e) {
+        notify(`✕ ${(e as Error).message}`);
+      }
+    }
+    return true;
+  }
   // Bracketed paste while no input has focus opens the composer with it; a focused input takes its own.
   usePaste((e) => {
+    if (focusRef.current === "composer" && !popRef.current && !inputRef.current?.plainText && attachPath(stripAnsiSequences(decodePasteBytes(e.bytes)))) return void e.preventDefault();
     if (popRef.current || filter?.typing || focusRef.current === "composer") return;
     flush();
     compose(stripAnsiSequences(decodePasteBytes(e.bytes)));
@@ -941,6 +979,7 @@ function App({ client }: { client: Client }) {
     if (h.i >= 0 && !recalling) h.i = -1;
     drafts.current.set(cur.key, recalling ? h.draft : ta.plainText);
     setSlashQ(slashOf(ta.plainText));
+    setBang(BANG.test(ta.plainText));
     // virtualLineCount (wrapped rows) can lag the edit by a frame; the newlines cannot
     setInRows(Math.min(COMPOSER_MAX, Math.max(1, ta.virtualLineCount, ta.plainText.split("\n").length)));
   }
@@ -948,8 +987,15 @@ function App({ client }: { client: Client }) {
     if (!cur) return;
     if (hist.current.i >= 0 && inputRef.current) (hist.current.i = -1, drafts.current.set(cur.key, inputRef.current.plainText)); // sending a recalled one
     const value = drafts.current.get(cur.key) ?? "";
-    if (!value.trim()) return;
-    const k = cur.key;
+    const k = cur.key, imgs = atts.get(k) ?? [];
+    if (!value.trim() && !imgs.length) return;
+    if (BANG.test(value)) return void run(call(cur.host.name, "session.shell", { session: cur.session.id, command: value.slice(1) }).then(() => {
+      if (drafts.current.get(k) !== value) return; // typed on meanwhile
+      drafts.current.delete(k);
+      if (selectedRow()?.key === k) inputRef.current?.setText("");
+    }));
+    // A typed path to an image: attached, not sent.
+    if (attachPath(value)) return void (drafts.current.delete(k), inputRef.current?.setText(""));
     // duckdock's own, as in the app; refused: the text stays.
     if (value.trim() === "/compact") return void run(call(cur.host.name, "session.compact", { session: cur.session.id }).then(() => {
       if (drafts.current.get(k) !== value) return; // typed on meanwhile
@@ -958,7 +1004,8 @@ function App({ client }: { client: Client }) {
     }));
     drafts.current.delete(cur.key);
     inputRef.current?.setText("");
-    run(call(cur.host.name, "session.send", { session: cur.session.id, text: value }));
+    if (imgs.length) setAtts((m) => new Map(m).set(k, []));
+    run(call(cur.host.name, "session.send", { session: cur.session.id, text: value, ...(imgs.length && { images: imgs.map(({ mime, data }) => ({ mime, data })) }) }));
   }
 
   // Side panels.
@@ -1011,22 +1058,27 @@ function App({ client }: { client: Client }) {
     if (cur) {
       const typing = !pop && focus === "composer";
       const cost = (state.events.get(cur.key) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? e.costUsd ?? 0 : 0), 0);
+      const pics = atts.get(cur.key) ?? [], picRows = (pics.length ? 1 : 0) + (bang ? 1 : 0);
       // rows left above the composer (pane border, status line) less the notes under the list
-      const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 3 - (inRows + 3) - (slashErr ? 1 : 0) - (cur.session.agent === "opencode" ? 1 : 0)));
+      const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 3 - (inRows + 3 + picRows) - (slashErr ? 1 : 0) - (cur.session.agent === "opencode" ? 1 : 0)));
       const segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session) }, mainW - 4);
       const rule = <text height={1} flexShrink={0} wrapMode="none" fg={typing ? C.accent : C.selBg}>{"─".repeat(Math.max(0, mainW - 4))}</text>;
       body = <>
         {body}
         <text height={1} flexShrink={0}> </text>
         {rule}
+        {bang && <text height={1} flexShrink={0} wrapMode="none" fg={C.warn}>{t("shell.mode")}</text>}
+        {pics.length > 0 && <text height={1} flexShrink={0} wrapMode="none" fg={C.accent}>
+          {pics.map((x, i) => t("attach.chip", { n: i + 1, ext: imgExt(x.mime), size: kb(x.bytes) })).join(" ")}<span fg={C.dim}>  {t("attach.tuiHint")}</span>
+        </text>}
         <box flexDirection="row" height={inRows} flexShrink={0}>
-          <text fg={typing ? C.accent : C.dim} flexShrink={0}>› </text>
+          <text fg={bang ? C.warn : typing ? C.accent : C.dim} flexShrink={0}>{bang ? "! " : "› "}</text>
           <textarea key={cur.key} ref={inputRef} focused={typing} initialValue={drafts.current.get(cur.key) ?? ""} onContentChange={onText} onSubmit={submit} flexGrow={1} wrapMode="char"
             keyBindings={COMPOSER_KEYS} placeholder={typing ? t("tui.messagePlaceholder") : t("tui.composeHint")} placeholderColor={C.dim} textColor={C.text} focusedTextColor={C.text} />
         </box>
         {rule}
         <text height={1} flexShrink={0} wrapMode="none">{segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : C.dim}>{x.text}</span>])}</text>
-        {slashList.length > 0 && <box position="absolute" left={1} right={1} bottom={inRows + 3} zIndex={5} backgroundColor={C.bg} flexDirection="column">
+        {slashList.length > 0 && <box position="absolute" left={1} right={1} bottom={inRows + 3 + picRows} zIndex={5} backgroundColor={C.bg} flexDirection="column">
           {slashList.slice(windowStart(slashIdx, slashList.length, slashMax)).slice(0, slashMax).map((c) => (
             <text key={c.name} height={1} flexShrink={0} wrapMode="none" bg={c === slashList[Math.min(slashIdx, slashList.length - 1)] ? C.selBg : undefined}>
               <span fg={C.text}>/{c.name}</span><span fg={C.dim}>{c.argumentHint ? ` ${c.argumentHint}` : ""}  {c.description}</span>

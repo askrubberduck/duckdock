@@ -157,6 +157,10 @@ export function openDb(home: string) {
       (db.query("SELECT * FROM events WHERE session_id = ? AND seq > ? ORDER BY seq").all(session, since) as Row[]).map(toEvent),
     lastEvent: <T extends AgentEvent["type"]>(session: string, type: T) =>
       one(db.query("SELECT * FROM events WHERE session_id = ? AND type = ? ORDER BY seq DESC LIMIT 1").get(session, type), toEvent) as Extract<SessionEvent, { type: T }> | null,
+    // shell events of the session with no shell_end of the same id.
+    openShells: (session: string) =>
+      (db.query(`SELECT * FROM events s WHERE s.session_id = ?1 AND s.type = 'shell' AND NOT EXISTS (SELECT 1 FROM events e WHERE e.session_id = ?1
+        AND e.type = 'shell_end' AND json_extract(e.payload, '$.id') = json_extract(s.payload, '$.id')) ORDER BY s.seq`).all(session) as Row[]).map(toEvent) as Extract<SessionEvent, { type: "shell" }>[],
     turns: (session: string) =>
       (db.query("SELECT count(*) AS n FROM events WHERE session_id = ? AND type = 'turn_start'").get(session) as Row).n as number,
   };

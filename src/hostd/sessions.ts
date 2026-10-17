@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { closeSync, constants, type Dirent, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -26,8 +27,9 @@ import { type Broadcast, checkSessionOpts, copyIgnored, inside, redact, type Set
 import type { Scripts } from "./scripts.ts";
 import { checkBranch, checkpoint, cleanOrigin, diffRefs, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, snapshot, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
 import { resolveTarget } from "./gh.ts";
-import { runFile } from "./proc.ts";
+import { exitOf, psRows, runFile } from "./proc.ts";
 import { handoffText, handoffTitle, MAX_HANDOFF_PROMPT } from "./handoff.ts";
+import { checkImages, createImages } from "./images.ts";
 
 const MAX_FILES = 20000;
 const MAX_READ = 1 << 20;
@@ -89,7 +91,11 @@ interface Live {
   ctxSince?: number; // context held back from an opencode command turn: the turn_start seq the next send checks from
   quietFailed?: boolean; // a quiet start failed: the command list does not retry until a send starts the agent
   tasks?: Map<string, { task: BgTask; out?: string }>; // Session.tasks, with the output file the agent named
+  shells?: Map<string, () => void>; // running session.shell runs: what stops each
+  ran?: { command: string; output: string; exitCode: number | null }[]; // ended since the last send, for its text
 }
+// Mutable for tests. keep: output kept per run (tail); prompt: of that, what the next send gives the agent.
+export const shellLimits = { timeoutMs: 10 * 60_000, keep: 64 << 10, prompt: 16 << 10, killMs: 5_000 };
 const KEEP_TASKS = 20;
 const TASK_TAIL = 16 << 10;
 
@@ -97,6 +103,7 @@ const TASK_TAIL = 16 << 10;
 export function createSessions(db: Db, home: string, factory: (a: AgentKind) => AdapterFactory, event: (e: SessionEvent) => void, notify: Broadcast, settings: Settings, scripts: Scripts, blobs: Blobs,
   usage: (agent: AgentKind, e: Extract<AdapterEvent, { type: "usage" }>) => void = () => {}) {
   const lives = new Map<string, Live>();
+  const images = createImages(home);
   const withTasks = (s: Session): Session => {
     const ts = lives.get(s.id)?.tasks;
     return ts?.size ? { ...s, tasks: [...ts.values()].map((x) => x.task) } : s;
@@ -852,7 +859,74 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       append(s.id, { type: "error", message: "hostd restarted" });
       db.setStatus(s.id, "idle");
     }
+    // Shells left without an end died with the old hostd (its stop kills them; scripts' reap kills a crashed one's).
+    for (const e of db.openShells(s.id)) append(s.id, { type: "shell_end", id: e.id, output: "hostd restarted", exitCode: null });
   }
+
+  // session.shell, see protocol.ts.
+  function runShell(p: Params<"session.shell">): Result<"session.shell"> {
+    const s = liveSession(p.session);
+    if (s.status === "released") throw new Error(`session ${s.id} is released; reclaim it first`);
+    const w = liveWs(s.workspace.id);
+    if (typeof p.command !== "string" || !p.command.trim() || p.command.length > 100_000) throw new Error("command must be a non-empty string");
+    const cwd = dirOf(w);
+    // The client reads the output, so no secret goes in: the project env less entries using one (as setup gets).
+    // The agent's secrets are still redacted, in case one reached the output another way.
+    const { env } = settings.scriptEnv(w.projectId, false);
+    const secrets = secretsOf(s.agent, w.projectId, db.sessionOpts(s.id));
+    const shell = settings.effective(w.projectId).shell || process.env.SHELL || "/bin/sh";
+    // A multi-line secret is redacted line by line too, as in scripts.
+    const hide = { ...secrets };
+    for (const [n, v] of Object.entries(secrets)) if (v.includes("\n")) v.split("\n").forEach((line, i) => (hide[`${n}:${i + 1}`] = line));
+    const l = live(s.id);
+    const id = randomBytes(4).toString("hex");
+    const command = redact(p.command, secrets);
+    append(s.id, { type: "shell", id, command });
+    const child = spawn(shell, ["-lc", p.command], { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env } });
+    const { keep } = shellLimits;
+    let out = "", cut = false, failed = "";
+    const take = (d: string) => {
+      out += d;
+      if (out.length > 2 * keep) (out = out.slice(-keep)), (cut = true);
+    };
+    for (const st of [child.stdout!, child.stderr!]) st.setEncoding("utf8").on("data", take);
+    child.on("error", (e) => (failed = e.message));
+    const kill = (sig: NodeJS.Signals) => {
+      try {
+        process.kill(-child.pid!, sig);
+      } catch {} // gone
+    };
+    const stop = () => {
+      kill("SIGTERM");
+      setTimeout(() => kill("SIGKILL"), shellLimits.killMs).unref();
+    };
+    const timer = setTimeout(() => (take(`\n[stopped after ${shellLimits.timeoutMs / 60_000} min]\n`), stop()), shellLimits.timeoutMs);
+    (l.shells ??= new Map()).set(id, stop);
+    // Recorded as a script's group is: the next start kills it if this hostd dies first (scripts.ts reap).
+    const pid = child.pid, started = pid && psRows("lstart")?.find((x) => x.pid === pid)?.rest;
+    if (started) db.addScriptProc(pid, started);
+    const closed = new Promise<number | null>((res) => child.on("close", (code) => res(code)));
+    void (child.pid ? exitOf({ pid: child.pid, exited: closed }, true) : closed).then((code) => {
+      clearTimeout(timer);
+      l.shells?.delete(id);
+      if (failed) take(`${failed}\n`);
+      if (out.length > keep) (out = out.slice(-keep)), (cut = true);
+      if (down) return; // a stopping hostd: the next start ends it (and reaps the group, if it outlived the stop)
+      if (started) db.removeScriptProc(pid);
+      if (!db.has(s.id)) return;
+      const output = redact(out, hide), exitCode = failed ? null : code;
+      append(s.id, { type: "shell_end", id, output, exitCode, ...(cut && { cut }) });
+      (l.ran ??= []).push({ command, output, exitCode });
+    });
+    return { id };
+  }
+  // The shell runs for a send's text, as Claude Code's bash mode gives them.
+  const bashText = (ran: NonNullable<Live["ran"]>) => ran.map((r) => {
+    const o = r.output.length > shellLimits.prompt ? `…${r.output.slice(-shellLimits.prompt)}` : r.output;
+    return `<bash-input>${r.command}</bash-input>\n<bash-stdout>${o}</bash-stdout>${r.exitCode === 0 ? "" : `\n<bash-exit-code>${r.exitCode ?? "killed"}</bash-exit-code>`}`;
+  }).join("\n");
+  let down = false; // stopAll began
+  const stopShells = (id: string) => lives.get(id)?.shells?.forEach((stop) => stop());
 
   const api = {
     list: () => db.list().map(withTasks),
@@ -919,8 +993,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const s = liveSession(p.session);
       liveWs(s.workspace.id);
       if (s.status === "released") throw new Error(`session ${s.id} is released; reclaim it first`);
+      if (typeof p.text !== "string") throw new Error("text must be a string");
+      const pics = checkImages(p.images);
       // A slash command is sent alone: context in its text would become its arguments (a template may run them).
       const cmd = p.text.startsWith("/");
+      if (cmd && pics.length) throw new Error("a slash command takes no images");
       const l = live(s.id);
       // The first send after a workspace.switch tells the agent its files changed under it.
       const sw = db.lastEvent(s.id, "branch_switch");
@@ -929,19 +1006,25 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       // The first send after a move: the agent starts without the chat's context, so it gets the transcript.
       const mv = db.lastEvent(s.id, "moved");
       const moved = mv && mv.seq > lastTurn;
+      // Shell runs ended since the last send; ones ending while this awaits wait for the next.
+      const ran = (l.ran ??= []), took = ran.length, bash = bashText(ran);
       const ctx = moved
-        ? handoffText({ agent: s.agent, model: s.model, events: db.events(s.id, 0), status: await git(dirOf(s.workspace), ["status", "--short"]).catch(() => null), diff: null, prompt: cmd ? "(context for the command above)" : p.text })
-        : note;
+        ? handoffText({ agent: s.agent, model: s.model, events: db.events(s.id, 0), status: await git(dirOf(s.workspace), ["status", "--short"]).catch(() => null), diff: null,
+          prompt: [bash, cmd ? "(context for the command above)" : p.text].filter(Boolean).join("\n\n") })
+        : [note, bash].filter(Boolean).join("\n\n");
       // A running agent's secrets are those in its env; else the ones it will start with, resolved before the message
       // is stored (one that can't be fails the send here, as adapterFor would).
       if (!l.adapter) l.secrets = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)).secrets;
-      append(s.id, { type: "user", text: p.text });
+      // Images are kept as sent (not redacted); the text is, by append.
+      const { refs, images: imgs } = images.store(s.id, pics);
+      append(s.id, { type: "user", text: p.text, ...(refs.length && { images: refs }) });
       const title = s.title === s.workspace.name && titleOf(redact(p.text, l.secrets));
       if (title) retitle(s.id, title);
       if (s.status !== "working" && s.status !== "needs-approval") startTurn(s.id);
       const a = await adapterFor(s);
       l.ctxSince = undefined;
-      if (!cmd || !ctx) a.send(!ctx ? p.text : moved ? ctx : `${ctx}\n\n${p.text}`);
+      if (!(cmd && ctx && s.agent === "opencode")) l.ran = l.ran!.slice(took); // that one holds the context for the next send
+      if (!cmd || !ctx) a.send(!ctx ? p.text : moved ? ctx : `${ctx}\n\n${p.text}`, imgs.length ? imgs : undefined);
       // opencode runs a command fire-and-forget, so a steer could overtake it and open the turn itself: the
       // context waits for the next plain send. ponytail: held in memory; a hostd restart drops it.
       else if (s.agent === "opencode") (l.ctxSince = lastTurn), a.send(p.text);
@@ -974,8 +1057,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return { commands: (await a?.commands?.()) ?? [] };
     },
 
+    shell: runShell,
+
     async interrupt(p: Params<"session.interrupt">) {
       must(p.session);
+      stopShells(p.session);
       await (await lives.get(p.session)?.adapter)?.interrupt();
       return {};
     },
@@ -1065,6 +1151,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return must(s.id);
     },
 
+    image: (p: Params<"session.image">) => images.read(must(p.session).id, p.id),
+
     // Synchronous on purpose, see append.
     events: (p: Params<"session.events">) => (must(p.session), db.events(p.session, p.since)),
 
@@ -1086,11 +1174,13 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     remove(p: Params<"session.remove">) {
       return once(removingSessions, p.session, async () => {
         const s = must(p.session);
+        stopShells(s.id);
         await stopAdapter(s.id);
         await removeCheckpoints(s.workspace.repoPath, s.id).catch(() => {}); // outside git: nothing to drop
         await stopAdapter(s.id); // belt: liveSession should have kept any new one from starting
         db.remove(s.id);
         lives.delete(s.id);
+        images.drop(s.id);
         broadcast("removed", { session: s.id });
       });
     },
@@ -1260,6 +1350,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     },
 
     async stopAll() {
+      down = true;
+      for (const id of lives.keys()) stopShells(id);
       await Promise.all([...lives.keys()].map(stopAdapter));
     },
   };

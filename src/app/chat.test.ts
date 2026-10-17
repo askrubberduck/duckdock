@@ -170,3 +170,18 @@ test("a background agent's end, after its placeholder result, is an entry of its
   const done = ts[1]!.items[0]!;
   expect(done.k === "done" && [done.e.output, done.call.id]).toEqual(["all green", "ag"]);
 });
+
+test("shells: a run between turns is a turn of its own; its end joins it; the next message opens the agent's turn", () => {
+  const ts = groupTurns(evs(
+    { type: "shell", id: "a", command: "ls" },
+    { type: "shell", id: "b", command: "pwd" },
+    { type: "shell_end", id: "a", output: "x", exitCode: 0 },
+    { type: "user", text: "go" },
+    { type: "turn_start", turn: 1 },
+    { type: "shell_end", id: "b", output: "/w", exitCode: 1 },
+    { type: "turn_end", turn: 1 },
+  ));
+  expect(ts.map((x) => [x.n, kinds(x.items)])).toEqual([[undefined, ["shell", "shell"]], [1, ["user"]]]);
+  expect(ts[0]!.items.map((i) => (i.k === "shell" ? i.end?.exitCode : "?"))).toEqual([0, 1]);
+  expect(kinds(collapse(ts[0]!))).toEqual(["shell", "shell"]);
+});

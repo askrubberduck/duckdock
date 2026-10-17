@@ -2,7 +2,7 @@ import type { SyntaxStyle } from "@opentui/core";
 import { memo, useEffect, useState, type ReactNode } from "react";
 import type { Project, PullRequest, ScriptState, SessionEvent, SessionStatus, SettingsView, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
-import { ago, byActivity, chatMark, fmtDuration, fuzzy, hitPath, isAgentTool, key, lastActive, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Hit, type Key, type Mark } from "../client/store.ts";
+import { ago, byActivity, chatMark, fmtDuration, fuzzy, hitPath, imgExt, isAgentTool, kb, key, lastActive, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Hit, type Key, type Mark } from "../client/store.ts";
 import { changeOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -155,17 +155,24 @@ export const chatNear = (near: string, id: string) => state.hosts.find((h) => h.
 // A transcript entry: an event, or a tool call with its result and (an Agent's) subagent steps. size counts the
 // events in it, so a memo'd entry redraws only when one joined it; the tree is rebuilt per events change.
 // of: on a background Agent's second result (its end, after the placeholder), the call; it is an entry of its own.
-export interface Node { e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; kids: Node[]; size: number; up?: Node; of?: Node }
+// end: a shell's shell_end.
+export interface Node { e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; end?: Extract<SessionEvent, { type: "shell_end" }>; kids: Node[]; size: number; up?: Node; of?: Node }
 export function tree(es: SessionEvent[]): Node[] {
-  const top: Node[] = [], calls = new Map<string, Node>();
+  const top: Node[] = [], calls = new Map<string, Node>(), shells = new Map<string, Node>();
   const bump = (n?: Node) => { for (; n; n = n.up) n.size++; };
   for (const e of es) {
+    if (e.type === "shell_end") {
+      const sh = shells.get(e.id);
+      if (sh) (sh.end = e), sh.size++;
+      continue;
+    }
     const c = e.type === "tool_result" ? calls.get(e.id) : undefined;
     const end = c?.res && c.e.type === "tool_call" && isAgentTool(c.e.name);
     if (c && !end) { c.res = e as Node["res"]; bump(c); continue; }
     const up = "parent" in e && e.parent ? calls.get(e.parent) : undefined;
     const n: Node = { e, kids: [], size: 1, up, ...(end && { of: c }) };
     if (e.type === "tool_call") calls.set(e.id, n);
+    if (e.type === "shell") shells.set(e.id, n);
     (up ? up.kids : top).push(n);
     bump(up);
   }
@@ -198,6 +205,7 @@ function Diff({ ch, open }: { ch: Change; open: boolean }) {
   );
 }
 
+const SHELL = 20; // a shell's output lines shown while not open
 // Claude Code's look: ● text as markdown, ● Tool(arg) with ⎿ its result, a blank row between entries. open: results
 // in full and subagent steps nested, else first lines and a count.
 // width: the transcript's, for the one-line tool headers.
@@ -205,7 +213,12 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width }: { 
   const e = n.e;
   switch (e.type) {
     case "user":
-      return <box backgroundColor={C.userBg} marginTop={1} flexShrink={0}><text fg={C.bright}>❯ {e.text}</text></box>;
+      return (
+        <box flexDirection="column" marginTop={1} flexShrink={0}>
+          <box backgroundColor={C.userBg} flexShrink={0}><text fg={C.bright}>❯ {e.text}</text></box>
+          {e.images?.map((x) => <text key={x.id} fg={C.dim}>  {t("attach.sent", { ext: imgExt(x.mime), size: kb(x.bytes) })}</text>)}
+        </box>
+      );
     case "assistant_text":
       return <Gutter g="● " fg={C.text} top={1}><Md text={e.text} syntax={syntax} /></Gutter>;
     case "tool_call": {
@@ -246,6 +259,22 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width }: { 
         </box>
       );
     }
+    case "shell": { // ! command, then its output (dim, the first SHELL lines unless open) and a failed exit
+      const end = n.end, lines = end?.output.trimEnd().split("\n") ?? [], shown = open ? lines : lines.slice(0, SHELL);
+      const bad = !!end && end.exitCode !== 0;
+      return (
+        <box flexDirection="column" marginTop={1} flexShrink={0}>
+          <text fg={C.text} wrapMode="none"><span fg={!end ? C.dim : bad ? C.err : C.ok}>!</span> <b>{cut(e.command.split("\n")[0]!, width - 2)}</b></text>
+          <Gutter g="  ⎿  " fg={bad ? C.err : C.dim}>
+            <text fg={C.dim}>{!end ? t("ev.running")
+              : `${end.cut ? `… ${t("shell.cut")}\n` : ""}${shown.join("\n") || t("ev.noOutput")}${shown.length < lines.length ? `\n… ${tn("count.lines", lines.length - shown.length)}` : ""}`}</text>
+            {bad && <text fg={C.err}>{end!.exitCode === null ? t("shell.killed") : t("shell.exit", { code: end!.exitCode })}</text>}
+          </Gutter>
+        </box>
+      );
+    }
+    case "shell_end":
+      return null;
     case "approval_request":
       return pending
         ? <text fg={C.warn} bg={C.selBg} marginTop={1}>◐ {t("ev.allow")} {toolLabel(e.tool)} {summary(e.input)} ?  {t("tui.approvalKeys")}</text>

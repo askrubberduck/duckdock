@@ -24,10 +24,18 @@ export interface DiffStat {
 // A unified-diff hunk: lines keep their " ", "-" or "+" prefix.
 export interface Hunk { oldStart: number; newStart: number; lines: string[] }
 
+// Pasted images: what session.send takes (data: base64), and what a user event keeps (id: sha256 hex of the bytes).
+export const IMAGE_MIMES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
+export type ImageMime = (typeof IMAGE_MIMES)[number];
+export const MAX_IMAGES = 4;
+export const MAX_IMAGE_BYTES = 5 << 20; // decoded
+export interface ImageInput { mime: ImageMime; data: string }
+export interface ImageRef { id: string; mime: ImageMime; bytes: number }
+
 // Events in a session log. hostd adds session/seq/ts when it appends.
 // parent: the tool call (claude's Agent) whose subagent produced the event; absent on the main thread.
 export type AgentEvent =
-  | { type: "user"; text: string }
+  | { type: "user"; text: string; images?: ImageRef[] }
   | { type: "assistant_text"; text: string; parent?: string }
   | { type: "tool_call"; id: string; name: string; input: unknown; parent?: string }
   | { type: "tool_result"; id: string; output: string; isError: boolean; parent?: string; patch?: Hunk[]; patchCut?: { add: number; del: number } } // patch: claude's Edit/Write diff (patchCut: cut short, with the full totals)
@@ -39,7 +47,11 @@ export type AgentEvent =
   | { type: "error"; message: string }
   | { type: "handoff"; to: string; agent: AgentKind } // this chat was continued in session `to` (session.handoff)
   | { type: "branch_switch"; from: string | null; to: string } // workspace.switch; from: null when HEAD was detached
-  | { type: "moved"; fromHost: string }; // workspace.import brought this chat here (fromHost: the client's name for the source)
+  | { type: "moved"; fromHost: string } // workspace.import brought this chat here (fromHost: the client's name for the source)
+  // session.shell: start, then end. output: stdout+stderr interleaved, the last 64 KB (cut: more came), secrets
+  // redacted; exitCode null: killed (session.interrupt, the 10 min cap, a hostd restart) or failed to start.
+  | { type: "shell"; id: string; command: string }
+  | { type: "shell_end"; id: string; output: string; exitCode: number | null; cut?: boolean };
 
 export type SessionEvent = AgentEvent & { session: string; seq: number; ts: number };
 
@@ -431,7 +443,20 @@ export interface Methods {
   // Lands in the folder workspace of the session's cwd, adding project/workspace as needed.
   "session.import": [{ agent: AgentKind; agentSessionId: string; permission?: PermissionMode }, Session];
   "session.list": [{}, Session[]];
-  "session.send": [{ session: string; text: string }, {}];
+  // images: at most MAX_IMAGES, each at most MAX_IMAGE_BYTES decoded, its bytes matching mime; text may be empty
+  // then. Stored on the host (<home>/images/<session>/) until the chat is removed; not with a slash command.
+  // The shell runs (session.shell) that ended since the last send go first in the text the agent gets, once (the
+  // last 16 KB of each); the stored user event has the text alone. Held in memory: a hostd restart drops them.
+  "session.send": [{ session: string; text: string; images?: ImageInput[] }, {}];
+  // A user event's image (ImageRef.id), read on the host.
+  "session.image": [{ session: string; id: string }, { mime: ImageMime; data: string }];
+  // Runs command as `<shell setting or $SHELL> -lc <command>` in the workspace dir with the host/project/local env
+  // less every entry that uses a secret (the client reads the output: `!env` must not hand one over; the agent's
+  // secrets are still redacted from it), stdin /dev/null, at most 10 min, in its own process group (killed by the
+  // next hostd start if this one dies first). Reported as shell/shell_end events; doesn't change the chat's status. Refused for a released chat and
+  // an archived workspace or a missing dir.
+  "session.shell": [{ session: string; command: string }, { id: string }];
+  // Also stops the chat's running shells (SIGTERM to their groups, SIGKILL after 5 s).
   "session.interrupt": [{ session: string }, {}];
   "session.approve": [{ session: string; id: string; decision: ApprovalDecision }, {}];
   // Has the agent summarize the conversation so far to free context (a model call), run as a turn whose user
@@ -508,7 +533,7 @@ export type Method = keyof Methods;
 export type Params<M extends Method> = Methods[M][0];
 export type Result<M extends Method> = Methods[M][1];
 
-// Server -> client notifications. A client more than 8 MB behind in reading is disconnected; it
+// Server -> client notifications. A client more than 16 MB behind in reading is disconnected; it
 // reconnects and resyncs.
 export interface Notifications {
   event: SessionEvent;
@@ -562,9 +587,11 @@ export interface AdapterStart {
   // Awaited before each tool runs; hostd takes the turn's start checkpoint on the first call.
   beforeTool: () => Promise<void>;
 }
+// A sent image as an adapter gets it: path is hostd's stored copy (codex reads it from there).
+export interface AdapterImage { mime: ImageMime; data: string; path: string }
 export interface Adapter {
   readonly agentSessionId: string | null;
-  send(text: string): void;
+  send(text: string, images?: AdapterImage[]): void;
   interrupt(): Promise<void>;
   approve(id: string, decision: ApprovalDecision): void;
   // The resolved model/effort/fast for the next turns (undefined: the agent's own default; fast: off).
