@@ -39,6 +39,14 @@ export async function clipText(): Promise<string> {
   return r?.code === 0 ? r.stdout : "";
 }
 
+// Text onto the system clipboard: pbcopy, else Wayland's wl-copy, else X11's xclip. Throws when none took it.
+export async function copyText(s: string) {
+  const argv = process.platform === "darwin" ? ["pbcopy"]
+    : ["sh", "-c", 'if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-copy >/dev/null; then wl-copy; else xclip -selection clipboard; fi'];
+  const r = await runFile(argv, { stdin: s, timeoutMs: 5_000 });
+  if (r.code !== 0) throw new Error(r.stderr.trim() || `${argv[0]} ${r.code}`);
+}
+
 // Shell-like words: whitespace splits outside quotes; a backslash escapes the next character (not inside '').
 function words(s: string): string[] | null {
   const out: string[] = [];

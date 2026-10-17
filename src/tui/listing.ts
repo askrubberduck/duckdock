@@ -1,0 +1,23 @@
+// agent.models per host, agent and project, fetched on first need and again LIST_TTL after (hostd caches 10 min
+// too). A failure lists what it had (nothing at first) and asks again only after LIST_RETRY: a render that asks
+// must never become a call loop when the host refuses.
+import type { Client } from "../client/types.ts";
+import { changed } from "../client/store.ts";
+import type { AgentKind, ModelInfo } from "../protocol.ts";
+
+export const LIST_TTL = 10 * 60_000, LIST_RETRY = 30_000;
+// models null: never loaded; until: when to ask again (Infinity while in flight).
+export const listings = new Map<string, { models: ModelInfo[] | null; until: number }>();
+export function listing(call: Client["call"], host: string, agent: AgentKind, project?: string, now = Date.now()): ModelInfo[] {
+  const k = `${host}/${agent}/${project ?? ""}`;
+  const x = listings.get(k);
+  if (!x || now >= x.until) {
+    const models = x?.models ?? null;
+    listings.set(k, { models, until: Infinity });
+    call(host, "agent.models", { agent, ...(project && { project }) }).then(
+      (r) => listings.set(k, { models: r.models, until: Date.now() + LIST_TTL }),
+      () => listings.set(k, { models, until: Date.now() + LIST_RETRY }),
+    ).then(changed);
+  }
+  return x?.models ?? [];
+}

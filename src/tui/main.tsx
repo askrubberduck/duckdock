@@ -1,20 +1,23 @@
 import { createCliRenderer, decodePasteBytes, type KeyBinding as TextareaKeyBinding, type TextareaRenderable, pathToFiletype, stripAnsiSequences, SyntaxStyle, type KeyEvent, type ScrollBoxRenderable } from "@opentui/core";
 import { createRoot, useKeyboard, usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Component, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { nativeCmd } from "../client/native.ts";
 import { AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecision, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
-import { ANSI, changed, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, select, selectedRow, setupText, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key } from "../client/store.ts";
+import { ANSI, changed, hasOlder, loadOlder, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, select, selectedRow, setupText, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { answer, bar, BURST, burst, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, parentDir, pathParts, SEP, shownKeys, showKey, SIDES, statusSegs, windowStart, type Binding, type Screen, type Side } from "./keys.ts";
+import { answer, asks, bar, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, parentDir, pathParts, route, SEP, shownKeys, showKey, SIDES, statusSegs, windowStart, type Binding, type Mode, type Screen, type Side, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, chatRow, Entry, Working, Form, MenuList, Panel, Popup, scriptState, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { prOf } from "../client/prs.ts";
+import { toolLabel } from "../client/tools.ts";
 import { PREFS, readLoadout, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
-import { clipImage, clipText, fileImage, imagePaths, type TuiImage } from "./clip.ts";
+import { clipImage, clipText, copyText, fileImage, imagePaths, type TuiImage } from "./clip.ts";
+import { listing, listings } from "./listing.ts";
+import { dismissShown, label, shown as noticeShown, take } from "./notices.ts";
 
 procStats.onLost = () => {}; // stderr would garble the screen; procStats.polled still counts
 const NEW = () => t("tui.new");
@@ -26,8 +29,8 @@ type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, strin
 // Menus: help (?), activity (@), models (m; back: the new-chat form it fills), add (add project; q is the path).
 type Pop =
   | { k: "menu"; kind: "help" | "log" | "models" | "add"; q: string; idx: number; back?: FormPop; host?: string }
-  | { k: "confirm"; text: string; act: () => Promise<unknown>; at: number }
-  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string } // one letter picks; see flush
+  | { k: "confirm"; text: string; act: () => Promise<unknown>; at: number; by?: string } // by: the letter that opened it
+  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string } // one letter picks; see letter
   | FormPop
   | { k: "trust"; host: string; project: string; ask?: Ask }
   | { k: "usage" }
@@ -38,12 +41,17 @@ type Item = { left: string; right: string; run?: () => unknown; keep?: boolean; 
 type DiffFile = { path: string; patch: string; added?: number; removed?: number };
 
 // Activity log (@): every RPC this TUI made, with its host and outcome, and script exits.
+// Notices too (notices.ts), taken on each store change.
 const activity: string[] = [];
-function logActivity(line: string) {
+function pushActivity(line: string) {
   activity.push(`${new Date().toTimeString().slice(0, 8)} ${line}`);
   if (activity.length > 500) activity.shift();
+}
+function logActivity(line: string) {
+  pushActivity(line);
   changed();
 }
+subscribe(() => take(pushActivity));
 
 // "p:host/projectId" or "w:host/workspaceId" (a workspaces panel row) -> what it points at.
 function place(id: string | undefined) {
@@ -56,17 +64,6 @@ function place(id: string | undefined) {
 }
 const wsId = (host: string, id: string) => `w:${host}/${id}`;
 
-// agent.models per host, agent and project, fetched on first need (hostd caches 10 min). A failure lists nothing
-// until the next look asks again.
-const listings = new Map<string, ModelInfo[] | null>(); // null: in flight
-function listing(call: Client["call"], host: string, agent: AgentKind, project?: string) {
-  const k = `${host}/${agent}/${project ?? ""}`;
-  if (!listings.has(k)) {
-    listings.set(k, null);
-    call(host, "agent.models", { agent, ...(project && { project }) }).then((r) => listings.set(k, r.models), () => listings.delete(k)).then(changed);
-  }
-  return listings.get(k) ?? [];
-}
 // Diff and script loads wait this long after the selection last changed.
 const LOAD_DELAY = 150;
 const COMPOSER_MAX = 6;
@@ -139,7 +136,8 @@ function App({ client }: { client: Client }) {
 
   const run = (p: Promise<unknown>) => p.catch((e) => notify(`✕ ${e?.message ?? e}`));
   const call: Client["call"] = (host, m, p) => client.call(host, m, p);
-  const L = layout(cols, lines, screen, side);
+  const lift = rows().some((x) => x.session.status === "needs-approval") ? 1 : 0; // the approval line's row
+  const L = layout(cols, lines - lift, screen, side);
   const view: Side = focus === "composer" ? "chats" : focus === "main" ? side : focus;
   // Changes and scripts load while their panel or the main view shows them.
   const visible = (s: Side) => s === view || (L.side > 0 && L.heights[SIDES.indexOf(s)]! > 1);
@@ -166,6 +164,35 @@ function App({ client }: { client: Client }) {
   const nodes = useMemo(() => tree(evs ?? []), [evs]);
   const started = evs?.findLast((e) => e.type === "turn_start"); // the running turn's, while status is working
   const [open, setOpen] = useState(false); // v: tool results in full, subagent steps nested
+  // The transcript on screen is the chat being read (see; not under a popup, another view or a native session:
+  // replies then stay unread), and scrolling to its top asks for the page before. Reaching the top does, not
+  // staying there.
+  // ponytail: polls; the scrollbox emits no scroll event.
+  const [away, setAway] = useState(false); // suspended for a native session, shell or editor
+  const shownChat = view === "chats" && cur && !pop && !away ? cur.key : undefined;
+  useEffect(() => see(shownChat ?? null), [shownChat]);
+  useEffect(() => {
+    if (!shownChat) return;
+    let last = -1;
+    const timer = setInterval(() => {
+      const top = mainRef.current?.scrollTop ?? -1;
+      if (top === 0 && last !== 0 && hasOlder(shownChat)) {
+        // The page goes in above: the view keeps its place (once laid out), so the next page waits for the top again.
+        const h = mainRef.current!.scrollHeight;
+        void loadOlder(shownChat).then(() => {
+          let n = 0;
+          const keep = () => {
+            const b = mainRef.current;
+            if (b && b.scrollHeight !== h) b.scrollTop = b.scrollHeight - h;
+            else if (b && n++ < 20) setTimeout(keep, 25);
+          };
+          keep();
+        });
+      }
+      last = top;
+    }, 500);
+    return () => clearInterval(timer);
+  }, [shownChat]);
   // Another chat: the composer takes that chat's draft and its height.
   useEffect(() => {
     const d = (cur && drafts.current.get(cur.key)) ?? "";
@@ -175,6 +202,9 @@ function App({ client }: { client: Client }) {
     setSlashShut(null);
     hist.current = { i: -1, draft: "", shown: "" };
   }, [cur?.key]);
+  // Opened from another view the composer mounts with its draft and the cursor at 0: it goes after the text.
+  const composing = !pop && focus === "composer";
+  useEffect(() => void (composing && inputRef.current?.gotoBufferEnd()), [composing]);
   const [cmds, setCmds] = useState<SlashCommand[]>([]);
   const [slashErr, setSlashErr] = useState(""); // why the agent's list is missing
   const [slashIdx, setSlashIdx] = useState(0);
@@ -311,8 +341,9 @@ function App({ client }: { client: Client }) {
   });
 
   async function suspended(fn: () => Promise<unknown>) {
+    setAway(true);
     r.suspend();
-    try { await fn(); } finally { r.resume(); }
+    try { await fn(); } finally { r.resume(); setAway(false); }
   }
 
   async function native() {
@@ -389,7 +420,7 @@ function App({ client }: { client: Client }) {
     const host = r.host.name;
     // a slot's fast is dropped where the listing says the model has none (hostd would refuse it), as in the app
     // (kept while the listing is still loading)
-    const known = listings.get(`${host}/${s.agent}/${r.session.workspace.projectId}`);
+    const known = listings.get(`${host}/${s.agent}/${r.session.workspace.projectId}`)?.models;
     const fast = s.fast && (known ? !!known.find((x) => x.id === s.model)?.fast : true);
     setPop({ k: "confirm", at: Date.now(), text: `${t("handoff.title", { target: `${s.agent} · ${slotLabel(host, s, r.session.workspace.projectId)}` })}? ${t("handoff.note")}`,
       act: () => call(host, "session.handoff", { session: r.session.id, agent: s.agent, ...(s.model && { model: s.model }), ...(s.effort && { effort: s.effort }), ...(fast && { fast: true }) })
@@ -532,6 +563,8 @@ function App({ client }: { client: Client }) {
     else if (focus === "scripts") setScriptIdx((i) => Math.max(0, Math.min(list?.length ?? 0, i + d)));
     else scrollMain(d);
   }
+  // What "always" grants, in words: hostd's (approval_request.always), else the tool.
+  const scopeOf = (p: { tool: string; always?: string }) => p.always ?? t("tui.alwaysTool", { tool: toolLabel(p.tool) });
   const approve = (decision: ApprovalDecision) => {
     if (!asking || !pending || !cur) return false;
     run(call(cur.host.name, "session.approve", { session: cur.session.id, id: pending.id, decision }));
@@ -549,10 +582,18 @@ function App({ client }: { client: Client }) {
     const n = at.h.sessions.filter((s) => s.workspace.id === w.id).length;
     const text = (n ? tn("tui.removeWsChats", n, { name: w.name }) : t("tui.removeWs", { name: w.name })) + (w.mode === "worktree" ? t("tui.removeWsTree", { dir: w.dir }) : "");
     const host = at.h.name;
-    const remove = () => setPop({ k: "confirm", text, act: () => call(host, "workspace.remove", { id: w.id }).then(() => setWsPick(null)), at: Date.now() });
+    // A busy workspace (an agent mid-turn, a task or shell) is refused without force: a second confirm says what
+    // force does, then retries with it. ponytail: matches the refusal by "busy" in its message; a code if hostd grows one.
+    const orForce = (go: (force: boolean) => Promise<unknown>, ask: string) => go(false).catch((e) => {
+      if (!/busy/i.test(String(e?.message ?? e))) throw e;
+      setPop({ k: "confirm", text: ask, act: () => go(true), at: Date.now() });
+    });
+    const remove = () => setPop({ k: "confirm", text, at: Date.now(), act: () => orForce((force) =>
+      call(host, "workspace.remove", { id: w.id, ...(force && { force }) } as { id: string }).then(() => setWsPick(null)), t("tui.removeBusy", { name: w.name })) });
     if (w.mode !== "worktree" || w.archivedAt) return remove();
     setPop({ k: "choose", text: t("tui.archiveOrRemove", { name: w.name }), at: Date.now(), opts: {
-      a: () => run(call(host, "workspace.archive", { id: w.id }).then(() => notify(t("toast.archived", { name: w.name })))),
+      a: () => run(orForce((force) => call(host, "workspace.archive", { id: w.id, ...(force && { force }) }).then(() => notify(t("toast.archived", { name: w.name }))),
+        t("tui.archiveBusy", { name: w.name }))),
       r: remove,
     } });
   }
@@ -641,7 +682,13 @@ function App({ client }: { client: Client }) {
   const ACT: Record<string, () => unknown> = {
     allow: () => approve("allow"),
     deny: () => approve("deny"),
-    always: () => approve("always"),
+    // Always grants more than this one call: a confirm names what (approval_request.always).
+    always: () => {
+      if (!asking || !pending || !cur) return false;
+      const host = cur.host.name, session = cur.session.id, p = pending;
+      setPop({ k: "confirm", at: Date.now(), text: t("tui.alwaysAsk", { scope: scopeOf(p) }),
+        act: () => call(host, "session.approve", { session, id: p.id, decision: "always" }) });
+    },
     open: () => (w ? focusOn("chats") : at ? setFocus("main") : false),
     newWs: () => {
       if (!at) return false;
@@ -727,23 +774,57 @@ function App({ client }: { client: Client }) {
       return f === "ws" || f === "chats" ? setFilter({ side: f, q: "", typing: true }) : false;
     },
     find: () => { focusOn("chats"); setFilter({ side: "chats", q: "", typing: true }); },
-    back: () => (filter ? setFilter(null) : focusRef.current === "main" ? setFocus(side) : false),
+    back: () => (filter ? setFilter(null) : focusRef.current === "main" ? setFocus(side) : dismissShown()),
     bigger: () => setScreen((s) => Math.min(2, s + 1) as Screen),
     smaller: () => setScreen((s) => Math.max(0, s - 1) as Screen),
     log: () => setPop({ k: "menu", kind: "log", q: "", idx: Math.max(0, activity.length - 1) }),
     help: () => setPop({ k: "menu", kind: "help", q: "", idx: 0 }),
-    quit: () => { flushSeen(); r.destroy(); process.exit(0); },
+    // q: asks first while a chat has an unsent draft or images (^q and ^c ^c do not).
+    quit: () => {
+      const n = new Set([...[...drafts.current].filter(([, v]) => v.trim()).map(([k]) => k), ...[...atts].filter(([, v]) => v.length).map(([k]) => k)]).size;
+      if (!n) return exit();
+      setPop({ k: "confirm", at: Date.now(), text: tn("tui.quitDrafts", n), act: async () => exit() });
+    },
   };
+  function exit() { flushSeen(); r.destroy(); process.exit(0); }
   const order: Focus[] = [...SIDES, "main"];
   const cycle = (d: number) => focusOn(order[(order.indexOf(focusRef.current) + d + order.length) % order.length]!);
   const ctx = ctxOf(focus);
 
-  const helpItems = (): Item[] => forCtx(KEYS, ctx).map((b) => ({ left: `${shownKeys(b).padEnd(7)} ${t(b.label)}`, right: "", run: () => ACT[b.id]?.() }));
+  // The key model first (route in keys.ts), then the context's keys.
+  const helpItems = (): Item[] => [
+    ...t("tui.keyModel").split("\n").map((left) => ({ left, right: "", fg: C.dim })),
+    ...forCtx(KEYS, ctx).map((b) => ({ left: `${shownKeys(b).padEnd(7)} ${t(b.label)}`, right: "", run: () => ACT[b.id]?.() })),
+  ];
   const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m)
     : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : activity.map((a) => ({ left: a, right: "" })))
       .filter((x) => fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()));
 
-  function popKey(id: string, k: KeyEvent): boolean {
+  // A choice's letter picks it (CONFIRM_DELAY after it opened, like y; earlier it is ignored); anything else cancels.
+  // A confirm wants its y. A letter that cancels either, opened by a letter, means the user was typing: both go to
+  // the composer, so a slow "deploy" in command mode is a message, not "eploy".
+  function letter(pop: Extract<Pop, { k: "confirm" | "choose" | "trust" }>, c: string) {
+    const now = Date.now();
+    if (pop.k === "choose") {
+      const pick = pop.opts[c];
+      if (pick && now - pop.at < CONFIRM_DELAY) return;
+      setPop(null);
+      if (!pick && pop.by && /^[\p{L}\p{N}]/u.test(c)) compose(pop.by + c);
+      return void pick?.();
+    }
+    if (pop.k === "trust" && !pop.ask) return void matches(KEYS, "trust", keyOf(c)).some((b) => b.ctx.includes("trust") && trustAct(b.id) !== false);
+    const q = pop.k === "confirm" ? pop : pop.ask!;
+    const r = answer(c, now, q.at);
+    if (r === "wait") return;
+    if (r === "yes") {
+      if (pop.k === "confirm") run(pop.act());
+      // Reload after: a refusal (file changed since shown) must show the current file, not the stale hash.
+      else run(q.act().finally(() => loadTrust(pop.host, pop.project)));
+    }
+    setPop(pop.k === "trust" ? { ...pop, ask: undefined } : null);
+    if (r === "no" && pop.k === "confirm" && pop.by && c !== "n" && /^[\p{L}\p{N}]/u.test(c)) compose(pop.by + c);
+  }
+  function popKey(id: string, k: KeyEvent, c: string): boolean {
     const pop = popRef.current;
     if (!pop) return false;
     if (pop.k === "menu") {
@@ -795,9 +876,10 @@ function App({ client }: { client: Client }) {
       }
       return true;
     }
-    // Confirm, choose and trust take their letters through flush(); enter never confirms.
+    // Confirm, choose and trust: one letter each; enter never confirms.
     if (pop.k === "confirm" || pop.k === "choose" || pop.k === "trust") {
       if (id === "escape") setPop(pop.k === "trust" && pop.ask ? { ...pop, ask: undefined } : null);
+      else if (c) letter(pop, c);
       return true;
     }
     const fields = formFields(pop);
@@ -817,72 +899,38 @@ function App({ client }: { client: Client }) {
     return true;
   }
 
-  // Type-ahead (burst in keys.ts): printable keys wait here while no input has focus, and in confirms.
-  const ahead = useRef<{ buf: string; start: number; timer?: ReturnType<typeof setTimeout> }>({ buf: "", start: 0 });
-  const flushRef = useRef(() => {});
-  flushRef.current = flush;
-  function flush() {
-    const a = ahead.current;
-    const { buf, start } = a;
-    clearTimeout(a.timer);
-    a.buf = "";
-    if (!buf) return;
-    const pop = popRef.current;
-    // A lone letter of the choice picks it (CONFIRM_DELAY after it opened, like y); anything else cancels.
-    if (pop?.k === "choose") {
-      const pick = buf.length === 1 ? pop.opts[buf] : undefined;
-      if (pick && start - pop.at < CONFIRM_DELAY) return;
-      setPop(null);
-      pick?.();
-      return;
-    }
-    if (pop?.k === "confirm" || (pop?.k === "trust" && pop.ask)) {
-      const q = pop.k === "confirm" ? pop : pop.ask!;
-      const r = answer(buf, start, q.at);
-      if (r === "yes") {
-        if (pop.k === "confirm") run(pop.act());
-        // Reload after: a refusal (file changed since shown) must show the current file, not the stale hash.
-        else run(q.act().finally(() => loadTrust(pop.host, pop.project)));
-      }
-      if (r !== "wait") setPop(pop.k === "trust" ? { ...pop, ask: undefined } : null);
-      // A letter that cancels a confirm means the user was typing: it and the rest of the word go to the message.
-      if (r === "no" && pop.k === "confirm" && buf !== "n" && /^[\p{L}\p{N}]/u.test(buf)) compose(buf);
-      return;
-    }
-    // The trust popup's own keys only: j, 1 or q do nothing over it.
-    if (pop?.k === "trust") return void (buf.length === 1 && matches(KEYS, "trust", keyOf(buf)).some((b) => b.ctx.includes("trust") && trustAct(b.id) !== false));
-    if (pop) return;
-    const ctx = ctxOf(focusRef.current);
-    // y/a/x where they answer nothing here (a panel's own a is add project): point at the chat.
-    if (pending && !asking && ["y", "a", "x"].includes(buf) && !matches(KEYS, ctx, buf).some((b) => !["allow", "always", "deny"].includes(b.id))) return void notify(t("tui.approvalElsewhere"));
-    if (burst(buf, ctx) === "compose") return compose(buf);
-    dispatch(KEYS, ctx, keyOf(buf), (b) => ACT[b.id]?.() as boolean);
-  }
-  // Typed or pasted while no input had focus: into the composer of the selected chat.
+  // The key router (route in keys.ts): command mode, the double esc and the double ^c live in mode.
+  const mode = useRef<Mode>({ cmd: false, escAt: 0, quitAt: 0 });
+  const [cmd, setCmd] = useState(false);
+  // Typed or pasted while no input had focus: into the composer of the selected chat. Focused at once, so the
+  // rest of a burst (before the next render) lands in it.
   function compose(s: string) {
-    if (!cur) return;
+    mode.current.cmd = false;
+    if (!cur) return void notify(t("tui.noChatToType"));
     const text = (drafts.current.get(cur.key) ?? "") + s;
     drafts.current.set(cur.key, text);
-    if (inputRef.current) (inputRef.current.setText(text), inputRef.current.gotoBufferEnd());
+    if (inputRef.current) (inputRef.current.setText(text), inputRef.current.gotoBufferEnd(), inputRef.current.focus());
     focusOn("composer");
   }
   const printable = (k: KeyEvent) => (!k.ctrl && !k.meta && k.sequence.length === 1 && k.sequence >= " " && k.sequence !== "\x7f" ? k.sequence : "");
 
   function handle(id: string, k: KeyEvent): boolean {
-    if (id === "ctrl+q") ACT.quit!();
-    const pop = popRef.current, focus = focusRef.current, c = printable(k);
-    if (c && (pop?.k === "confirm" || pop?.k === "choose" || pop?.k === "trust" || (!pop && !filter?.typing && focus !== "composer"))) {
-      const a = ahead.current;
-      // A held movement key: run the one before, keep this one waiting.
-      if (a.buf && !pop && burst(a.buf + c, ctxOf(focus)) === "dispatch") flush();
-      if (!a.buf) a.start = Date.now();
-      a.buf += c;
-      clearTimeout(a.timer);
-      a.timer = setTimeout(() => flushRef.current(), BURST);
+    const c = printable(k), focus = focusRef.current;
+    // esc in the composer closes its slash popup first; the next one leaves.
+    if (id === "escape" && focus === "composer" && !popRef.current && slashList.length) return slashKey(id);
+    const pics = !!cur && !!atts.get(cur.key)?.length;
+    const r = id === "ctrl+c" || id === "ctrl+q" || (!popRef.current && !filter?.typing)
+      ? route(mode.current, { focus: focus === "composer" ? "composer" : ctxOf(focus), id, ch: c, text: !popRef.current && (!!inputRef.current?.plainText || pics), working: !!cur && midTurn(cur.session.status), now: Date.now() })
+      : null;
+    setCmd(mode.current.cmd);
+    if (r === "quit") return exit(), true;
+    if (r === "quitArm") return notify(t("tui.quitAgain")), true;
+    if (r === "clear") {
+      inputRef.current?.setText("");
+      if (pics) setAtts((m) => new Map(m).set(cur!.key, []));
       return true;
     }
-    flush();
-    if (popRef.current) return popKey(id, k);
+    if (popRef.current) return popKey(id, k, c);
     if (filter?.typing) {
       if (id === "escape") setFilter(null);
       else if (id === "return") setFilter({ ...filter, typing: false });
@@ -890,19 +938,31 @@ function App({ client }: { client: Client }) {
       else return false;
       return true;
     }
-    if (focusRef.current === "composer") {
-      if (id === "ctrl+v") return void pasteClip(), true;
+    if (r === "paste") return pasteClip(), true;
+    if (r === "leave") {
+      inputRef.current?.blur();
+      setFocus(side);
+      if (mode.current.escAt) notify(t("tui.escAgain"));
+      return true;
+    }
+    if (r === "interrupt") return ACT.interrupt!(), true;
+    if (r === "compose") return compose(c), true;
+    if (r === "input") {
       if (id === "backspace" && cur && atts.get(cur.key)?.length && !inputRef.current?.plainText) return dropLast(cur.key), true;
       if (slashList.length && slashKey(id)) return true;
-      if ((id === "up" || id === "down") && histKey(id === "up")) return true;
-      if (id === "escape") return setFocus(side), true;
-      return id.startsWith("ctrl+") && dispatch(KEYS, "chats", id, (b) => ACT[b.id]?.() as boolean);
+      return (id === "up" || id === "down") && histKey(id === "up");
     }
-    return dispatch(KEYS, ctxOf(focusRef.current), id, (b) => ACT[b.id]?.() as boolean);
+    const ctx = ctxOf(focusRef.current), before = popRef.current;
+    // y/a/x where they answer nothing here (a panel's own a is add project): point at the chat.
+    if (pending && !asking && ["y", "a", "x"].includes(c) && !matches(KEYS, ctx, c).some((b) => !["allow", "always", "deny"].includes(b.id))) return notify(t("tui.approvalElsewhere")), true;
+    const done = dispatch(KEYS, ctx, id, (b) => ACT[b.id]?.() as boolean);
+    // A confirm a letter opened remembers it: cancelled by a letter, the two were typing (see popKey).
+    const p = popRef.current as Pop | null; // ACT may have opened one
+    if (c && p !== before && (p?.k === "confirm" || p?.k === "choose")) setPop({ ...p, by: c });
+    return done || !!c;
   }
 
   useKeyboard((k) => {
-    if (state.notice) { state.notice = ""; changed(); }
     if (handle(keyId(k), k)) k.preventDefault();
   });
   // ctrl+v: the clipboard's image, else its text (a terminal's own paste is a bracketed one, below).
@@ -932,7 +992,6 @@ function App({ client }: { client: Client }) {
   usePaste((e) => {
     if (focusRef.current === "composer" && !popRef.current && !inputRef.current?.plainText && attachPath(stripAnsiSequences(decodePasteBytes(e.bytes)))) return void e.preventDefault();
     if (popRef.current || filter?.typing || focusRef.current === "composer") return;
-    flush();
     compose(stripAnsiSequences(decodePasteBytes(e.bytes)));
     e.preventDefault();
   });
@@ -1113,6 +1172,7 @@ function App({ client }: { client: Client }) {
   title = `${focus === "main" ? "» " : ""}[0] ${title}`;
 
   // Popup.
+  const popRows = (text: string) => 3 + Math.ceil(width(text) / Math.max(1, Math.min(cols - 4, 72) - 2)); // a 72-wide confirm's
   let popup: ReactNode = null;
   let keysHint: string | null = null;
   if (pop?.k === "menu") {
@@ -1151,7 +1211,7 @@ function App({ client }: { client: Client }) {
       </Popup>
     );
   } else if (pop?.k === "tasks" && cur) {
-    const now = Date.now(), width = Math.min(cols - 4, 100), h = Math.min(lines - 2, Math.max(1, Math.min(8, tasks.length)) + (task ? 21 : 0) + 3);
+    const now = Date.now(), width = Math.max(1, Math.min(cols - 4, 100)), h = Math.min(lines - 2, Math.max(1, Math.min(8, tasks.length)) + (task ? 21 : 0) + 3);
     const fg = { running: C.accent, completed: C.ok, failed: C.err, stopped: C.dim } as const;
     const text = task && taskOut?.for === taskKey ? lastLines(taskOut.text) : "";
     keysHint = t("tui.tasksKeys");
@@ -1166,7 +1226,7 @@ function App({ client }: { client: Client }) {
             <span fg={C.dim}>{taskAge(x, now).padStart(8)}  {t(`tasks.${x.status}`)}</span>
           </text>
         ))}
-        {task && <text height={1} flexShrink={0} wrapMode="none" fg={C.selBg}>{"─".repeat(width - 2)}</text>}
+        {task && <text height={1} flexShrink={0} wrapMode="none" fg={C.selBg}>{"─".repeat(Math.max(0, width - 2))}</text>}
         {task && <text fg={text ? C.text : C.dim} wrapMode="none">{text || t("panel.noOutput")}</text>}
       </Popup>
     );
@@ -1178,10 +1238,10 @@ function App({ client }: { client: Client }) {
     );
     keysHint = t("tui.renameKeys");
   } else if (pop?.k === "confirm") {
-    popup = <Popup title={t("tui.confirm")} cols={cols} rows={lines} height={3 + Math.ceil(pop.text.length / (Math.min(cols - 4, 72) - 2))} width={72} hint={t("tui.confirmKeys")}><text fg={C.err}>{pop.text}</text></Popup>;
+    popup = <Popup title={t("tui.confirm")} cols={cols} rows={lines} height={popRows(pop.text)} width={72} hint={t("tui.confirmKeys")}><text fg={C.err}>{pop.text}</text></Popup>;
     keysHint = t("tui.confirmKeys");
   } else if (pop?.k === "choose") {
-    popup = <Popup title={t("tui.confirm")} cols={cols} rows={lines} height={3 + Math.ceil(pop.text.length / (Math.min(cols - 4, 72) - 2))} width={72} hint={pop.hint ?? t("tui.archiveKeys")}><text fg={C.warn}>{pop.text}</text></Popup>;
+    popup = <Popup title={t("tui.confirm")} cols={cols} rows={lines} height={popRows(pop.text)} width={72} hint={pop.hint ?? t("tui.archiveKeys")}><text fg={C.warn}>{pop.text}</text></Popup>;
     keysHint = pop.hint ?? t("tui.archiveKeys");
   } else if (pop?.k === "form") {
     const fields = formFields(pop);
@@ -1200,14 +1260,21 @@ function App({ client }: { client: Client }) {
     popup = p ? <Popup title={t("tui.trust", { name: p.name })} cols={cols} rows={lines} height={lines} hint={keysHint}><Trust p={p} v={trustV} ask={pop.ask?.text} /></Popup> : null;
   }
 
-  // Status line: notice, else INSERT / waiting approvals; then the focused context's keys, cut to fit.
-  const waiting = rows().filter((x) => x.session.status === "needs-approval").length;
-  const left = state.notice || (focus === "composer" && asking ? t("tui.approvalTitle") : waiting ? `◐ ${tn("tui.waiting", waiting)} !` : "");
+  // Approval line over the status line: this chat's request with its keys, else the first other chat waiting.
+  const waiting = rows().filter((x) => x.session.status === "needs-approval");
+  // Not asking here: the first chat waiting, the selected one too when the main view shows something else.
+  const other = asking ? undefined : waiting[0];
+  const otherAsk = !asking && other ? pendingApproval(other.key) : undefined;
+  const askLine = !lift ? "" : asking && pending && cur ? asks({ agent: cur.session.agent, tool: pending.tool, input: pending.input, always: scopeOf(pending), cmd: cmd && focus !== "composer" })
+    : other ? asks({ agent: other.session.agent, tool: otherAsk?.tool ?? "", input: otherAsk?.input, chat: other.session.title || other.session.id, more: waiting.length - 1 }) : "";
+  // Status line: the notice, then the focused context's keys (in command mode, its verbs), cut to fit.
+  const note = noticeShown(state.notices);
+  const left = note.n ? `${label(note.n)}${note.more ? ` +${note.more}` : ""}` : "";
   const shown = (b: Binding) =>
     b.footer && (["allow", "deny", "always"].includes(b.id) ? asking : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? !!cur?.session.tasks?.length : true);
   const keys = keysHint ?? (filter?.typing ? t("tui.filterKeys") : focus === "composer" ? t(slashList.length ? "tui.slashKeys" : "tui.composerKeys")
-    : fit(KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)).map((b) => `${showKey(b.keys[0]!)} ${t(b.label)}`), cols - left.length - 3, `? ${t("tui.k.help")}`));
-  const status = cut(left ? `${left} │ ${keys}` : keys, cols);
+    : !cmd ? t("tui.typeKeys")
+    : fit([t("tui.cmdMode"), ...KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)).map((b) => `${showKey(b.keys[0]!)} ${t(b.label)}`)], cols - width(left) - 3, `? ${t("tui.k.help")}`));
 
   // A panel filter is typed on the status line.
   const filterLine = filter?.typing && !pop ? (
@@ -1231,7 +1298,8 @@ function App({ client }: { client: Client }) {
           {body}
         </box>
       </box>
-      {filterLine ?? <text fg={state.notice ? C.err : C.dim} height={1} flexShrink={0} wrapMode="none">{status}</text>}
+      {askLine ? <text fg={C.warn} bg={C.selBg} height={1} flexShrink={0} wrapMode="none">{cut(askLine, cols)}</text> : null}
+      {filterLine ?? <text height={1} flexShrink={0} wrapMode="none"><span fg={note.n?.level === "error" ? C.err : note.n?.level === "ok" ? C.ok : C.text}>{cut(left, cols)}</span><span fg={C.dim}>{left ? cut(` │ ${keys}`, cols - width(left)) : cut(keys, cols)}</span></text>}
       {popup}
     </box>
   );
@@ -1255,7 +1323,40 @@ connect(client, process.env.DUCKDOCK_MOCK ? { load: () => undefined, save() {} }
 // the terminal's is taken) and is copied via OSC 52, which also reaches the local clipboard over ssh. Clicks do
 // not move focus: the app owns it. Hold the terminal's bypass modifier (shift, ⌥ in iTerm) for native selection.
 const renderer = await createCliRenderer({ exitOnCtrlC: false, useMouse: true, autoFocus: false });
-renderer.on("selection", (sel: { getSelectedText(): string }) => { const s = sel.getSelectedText(); if (s) renderer.copyToClipboardOSC52(s); });
+// Locally the system clipboard first (OSC 52 "succeeds" in terminals that drop it, Terminal.app); over ssh only
+// OSC 52 reaches the user's machine.
+renderer.on("selection", (sel: { getSelectedText(): string }) => {
+  const s = sel.getSelectedText();
+  if (!s) return;
+  const osc = () => renderer.copyToClipboardOSC52(s) || Promise.reject(new Error("OSC 52"));
+  (process.env.SSH_CONNECTION || process.env.SSH_TTY ? Promise.resolve().then(osc) : copyText(s).catch(osc))
+    .then(() => notify(tn("tui.copiedN", [...s].length)), (e) => notify(`✕ ${t("tui.copyFailed", { error: e?.message ?? String(e) })}`));
+});
+// A crash takes the renderer down first, so the terminal is usable and the error readable; then exit 1.
+let fatal: unknown;
+function die(e: unknown) {
+  if (fatal) return;
+  fatal = e ?? new Error("crash");
+  // Written on exit: until then the screen is OpenTUI's (its teardown leaves the alternate screen late).
+  process.on("exit", () => process.stderr.write(`${fatal instanceof Error ? fatal.stack ?? fatal.message : String(fatal)}\n`));
+  try { flushSeen(); renderer.destroy(); } catch {}
+  process.exit(1);
+}
+process.on("uncaughtException", die);
+process.on("unhandledRejection", die);
 // OpenTUI only destroys itself on SIGHUP/SIGTERM; host connections would keep an orphan TUI alive.
-renderer.on("destroy", () => process.exit(0));
-createRoot(renderer).render(<App client={client} />);
+renderer.on("destroy", () => void (fatal || process.exit(0))); // die prints and exits itself
+// ^q quits even when React no longer runs (stuck render, a handler that throws): raw bytes, plain or kitty-encoded.
+process.stdin.on("data", (b: Buffer) => {
+  const s = b.toString("latin1");
+  if (s === "\x11" || s.startsWith("\x1b[113;5u")) {
+    flushSeen();
+    renderer.destroy();
+  }
+});
+class Guard extends Component<{ children: ReactNode }> {
+  override componentDidCatch(e: unknown) { die(e); }
+  static getDerivedStateFromError() { return {}; }
+  override render() { return fatal ? null : this.props.children; }
+}
+createRoot(renderer).render(<Guard><App client={client} /></Guard>);

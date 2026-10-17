@@ -205,6 +205,41 @@ function Diff({ ch, open }: { ch: Change; open: boolean }) {
   );
 }
 
+// One codex change: an update's unified diff; an add or delete (kind "add" or { type: "add" }) sends the file's
+// content instead, all + or all - lines.
+function codexChange(c: Record<string, unknown>): Change | null {
+  const path = typeof c.path === "string" ? c.path : "", diff = c.diff as string;
+  const kind = typeof c.kind === "string" ? c.kind : (c.kind as { type?: unknown } | undefined)?.type;
+  if ((kind !== "add" && kind !== "delete") || /^@@ /m.test(diff)) return changeOf("Edit", { changes: [{ path }] }, diff);
+  const k = kind === "add" ? "+" : "-";
+  const lines = diff.replace(/\n$/, "").split("\n").map((s, i) => ({ k, n: i + 1, s } as const));
+  return { path, write: false, capped: false, add: k === "+" ? lines.length : 0, del: k === "-" ? lines.length : 0, lines };
+}
+
+// What a pending approval would do, in full: a command with all its lines (and cwd, reason), an edit or write as
+// its diff (codex's fileChange: its unified diff, and the root it would open for writes), else the input as JSON.
+function Asked({ tool, input }: { tool: string; input: unknown }) {
+  const o = (input ?? {}) as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+  // codex: changes [{ path, kind, diff }], or one diff for the lot
+  const one = str(o.diff), changes = Array.isArray(o.changes) ? (o.changes as Record<string, unknown>[]) : [];
+  const chs = changes.some((c) => str(c.diff)) ? changes.flatMap((c) => (str(c.diff) ? [codexChange(c)] : []))
+    : one ? [changeOf("Edit", { changes: [{ path: str(o.path) ?? one.match(/^\+\+\+ b\/(.+)$/m)?.[1] ?? "" }] }, one)]
+    : [changeOf(tool, input)];
+  const ch = chs.filter((x) => x !== null);
+  const note = (s: string | undefined) => s ? <text fg={C.dim}>{s}</text> : null;
+  return (
+    <box flexDirection="column" flexShrink={0}>
+      {ch.length ? ch.map((x, i) => <Diff key={i} ch={x} open />)
+        : str(o.command) !== undefined ? <text fg={C.text} wrapMode="char">{str(o.command)}</text>
+        : <text fg={C.text} wrapMode="char">{typeof input === "string" ? input : JSON.stringify(input, null, 2)}</text>}
+      {note(str(o.cwd))}
+      {note(str(o.grantRoot) && t("tui.grantRoot", { root: str(o.grantRoot)! }))}
+      {note(str(o.reason))}
+    </box>
+  );
+}
+
 const SHELL = 20; // a shell's output lines shown while not open
 // Claude Code's look: ● text as markdown, ● Tool(arg) with ⎿ its result, a blank row between entries. open: results
 // in full and subagent steps nested, else first lines and a count.
@@ -277,7 +312,10 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width }: { 
       return null;
     case "approval_request":
       return pending
-        ? <text fg={C.warn} bg={C.selBg} marginTop={1}>◐ {t("ev.allow")} {toolLabel(e.tool)} {summary(e.input)} ?  {t("tui.approvalKeys")}</text>
+        ? <box flexDirection="column" marginTop={1} flexShrink={0}>
+          <text fg={C.warn} bg={C.selBg}>◐ {t("ev.allow")} {toolLabel(e.tool)}?  {t("tui.approvalKeys")}</text>
+          <Gutter g="  ⎿  " fg={C.warn}><Asked tool={e.tool} input={e.input} /></Gutter>
+        </box>
         : <text fg={C.dim} marginTop={1}>◐ {t("ev.approval")}: {toolLabel(e.tool)} {summary(e.input)}</text>;
     case "approval_resolved":
       return <text fg={C.dim}>  ⎿  {t(`decision.${e.decision}`)}</text>;
@@ -430,10 +468,10 @@ export function Trust({ p, v, ask }: { p: Project; v: SettingsView | null; ask?:
 export function Popup({ title, cols, rows, height, width = 100, hint, children }: {
   title: string; cols: number; rows: number; height: number; width?: number; hint: string; children: ReactNode;
 }) {
-  const w = Math.min(cols - 4, width);
-  const h = Math.min(rows - 2, height);
+  const w = Math.max(3, Math.min(cols - 4, width));
+  const h = Math.max(3, Math.min(rows - 2, height));
   return (
-    <box position="absolute" left={Math.floor((cols - w) / 2)} top={Math.floor((rows - h) / 2)} width={w} height={h} zIndex={10}
+    <box position="absolute" left={Math.max(0, Math.floor((cols - w) / 2))} top={Math.max(0, Math.floor((rows - h) / 2))} width={w} height={h} zIndex={10}
       border borderColor={C.accent} backgroundColor={C.bg} title={cut(title, w - 4)} flexDirection="column">
       <box flexDirection="column" flexGrow={1}>{children}</box>
       <text fg={C.dim} flexShrink={0} wrapMode="none">{cut(hint, w - 2)}</text>

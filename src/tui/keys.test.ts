@@ -3,7 +3,7 @@ import { en } from "../i18n/en.ts";
 import { ru } from "../i18n/ru.ts";
 import { usd } from "../i18n/index.ts";
 import { recall } from "../client/store.ts";
-import { answer, burst, parentDir, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, KEYS, layout, matches, SEP, shownKeys, SIDES, statusSegs, windowStart, type Ctx } from "./keys.ts";
+import { answer, asks, ESC_AGAIN, parentDir, QUIT_AGAIN, route, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, KEYS, layout, matches, SEP, shownKeys, SIDES, statusSegs, width, windowStart, type Ctx } from "./keys.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });
@@ -70,6 +70,16 @@ test("fit never wraps and keeps the last part", () => {
   expect(cut("abc", 4)).toBe("abc");
 });
 
+test("cut and fit count terminal columns and never split a grapheme", () => {
+  expect(cut("日本語テキスト", 7)).toBe("日本語…"); // 2 columns each
+  expect(width(cut("日本語テキスト", 6))).toBeLessThanOrEqual(6);
+  expect(cut("ok 👍🏽 fine", 5)).toBe("ok …"); // the skin-toned thumb (2 columns) does not fit before the …
+  expect(cut("👨‍👩‍👧 family", 4)).toBe("👨‍👩‍👧 …"); // a ZWJ family stays whole
+  expect(cut("🇯🇵🇯🇵🇯🇵", 5)).toBe("🇯🇵🇯🇵…");
+  for (const w of [3, 8, 13]) expect(width(fit(["日本語 一", "二 三四", "emoji 🎉"], w, "? 鍵"))).toBeLessThanOrEqual(w);
+  expect(cut("x", -3)).toBe("");
+});
+
 test("layout: accordion below 100 columns, side width, + modes, short terminals", () => {
   const wide = layout(120, 40, 0, "chats");
   expect(wide).toMatchObject({ side: 40, accordion: false });
@@ -96,21 +106,70 @@ test("windowStart keeps the selection in view", () => {
   }
 });
 
-test("burst: a lone bound key is a verb; a word, or a key no verb takes, is typing", () => {
-  expect(burst("d", "chats")).toBe("dispatch");
-  expect(burst("n", "chats")).toBe("dispatch");
-  expect(burst("j", "trust")).toBe("dispatch"); // matches global; the trust popup filters to its own keys
-  for (const w of ["deploy", "dy", "yes", "nd", "ad"]) for (const c of [...SIDES, "main"] as Ctx[]) expect([w, c, burst(w, c)]).toEqual([w, c, "compose"]);
-  expect(burst("z", "chats")).toBe("compose");
-  expect(burst("e", "scripts")).toBe("compose");
-  expect(burst("e", "ws")).toBe("dispatch");
-  expect(burst(" ", "scripts")).toBe("dispatch");
-  expect(burst(" ", "chats")).toBe("compose");
-  // A held j or K moves; a held d or y does not repeat its verb.
-  expect(burst("jjj", "chats")).toBe("dispatch");
-  expect(burst("KK", "main")).toBe("dispatch");
-  expect(burst("dd", "chats")).toBe("compose");
-  expect(burst("yy", "main")).toBe("compose");
+// Types `text` key by key, gap ms apart, from `focus`: what each key routes to. A key that opens the composer moves
+// focus there, as main.tsx does.
+function typed(text: string, focus: Ctx | "composer", m: Mode = { cmd: false, escAt: 0, quitAt: 0 }, gap = 150, working = true) {
+  let now = 1e6;
+  return [...text].map((ch) => {
+    const r = route(m, { focus, id: keyId(k(ch)), ch, text: focus === "composer", working, now: (now += gap) });
+    if (r === "compose") focus = "composer";
+    return r;
+  });
+}
+
+test("router: typed words never run a verb from any focus, at any speed", () => {
+  for (const w of ["and", "can", "deploy", "yes", "quit"]) for (const f of [...SIDES, "main", "composer"] as const) for (const gap of [5, 60, 150, 600]) {
+    const rs = typed(w, f, undefined, gap);
+    expect([w, f, rs.includes("verb")]).toEqual([w, f, false]);
+    expect(rs[0]).toBe(f === "composer" ? "input" : "compose");
+  }
+});
+
+test("router: esc is command mode, where bound letters act and an unbound one types again", () => {
+  const m: Mode = { cmd: false, escAt: 0, quitAt: 0 };
+  expect(route(m, { focus: "chats", id: "escape", ch: "", text: false, working: false, now: 1 })).toBe("verb"); // back, and command mode
+  expect(m.cmd).toBe(true);
+  expect(typed("jja", "chats", m)).toEqual(["verb", "verb", "verb"]); // a: always (it asks first, main.tsx)
+  expect(typed("z", "chats", m)).toEqual(["compose"]);
+  expect(m.cmd).toBe(false);
+  expect(typed("a", "chats", m)).toEqual(["compose"]);
+  // Leaving the composer is command mode too; arrows, enter and ctrl aliases work either way.
+  expect(route(m, { focus: "composer", id: "escape", ch: "", text: true, working: false, now: 1 })).toBe("leave");
+  expect(m.cmd).toBe(true);
+  for (const id of ["down", "return", "tab", "ctrl+n"]) expect(route({ cmd: false, escAt: 0, quitAt: 0 }, { focus: "chats", id, ch: "", text: false, working: false, now: 1 })).toBe("verb");
+});
+
+test("router: the composer keeps every ctrl key but ^c ^v ^q", () => {
+  const m: Mode = { cmd: false, escAt: 0, quitAt: 0 };
+  for (const id of ["ctrl+k", "ctrl+o", "ctrl+t", "ctrl+x", "ctrl+n", "ctrl+d", "ctrl+a", "ctrl+w", "ctrl+u"]) expect([id, route(m, { focus: "composer", id, ch: "", text: true, working: true, now: 1 })]).toEqual([id, "input"]);
+  expect(route(m, { focus: "composer", id: "ctrl+v", ch: "", text: true, working: false, now: 1 })).toBe("paste");
+  expect(route(m, { focus: "composer", id: "ctrl+q", ch: "", text: true, working: false, now: 1 })).toBe("quit");
+});
+
+test("router: ^c clears the composer, then twice within QUIT_AGAIN quits", () => {
+  const m: Mode = { cmd: false, escAt: 0, quitAt: 0 };
+  const c = (focus: Ctx | "composer", text: boolean, now: number) => route(m, { focus, id: "ctrl+c", ch: "", text, working: true, now });
+  expect(c("composer", true, 1000)).toBe("clear");
+  expect(c("composer", false, 1100)).toBe("quitArm");
+  expect(c("composer", false, 1200)).toBe("quit");
+  expect(c("chats", false, 10_000)).toBe("quitArm");
+  expect(c("chats", false, 10_000 + QUIT_AGAIN)).toBe("quitArm"); // too late: asks again
+});
+
+test("router: esc esc from the composer interrupts a running turn, not an idle one or a slow second esc", () => {
+  const esc = (m: Mode, focus: Ctx | "composer", now: number, working = true) => route(m, { focus, id: "escape", ch: "", text: false, working, now });
+  const m: Mode = { cmd: false, escAt: 0, quitAt: 0 };
+  expect([esc(m, "composer", 1000), esc(m, "chats", 1300)]).toEqual(["leave", "interrupt"]);
+  expect([esc(m, "composer", 5000), esc(m, "chats", 5000 + ESC_AGAIN)]).toEqual(["leave", "verb"]);
+  expect([esc(m, "composer", 9000, false), esc(m, "chats", 9100, false)]).toEqual(["leave", "verb"]);
+  expect([esc(m, "chats", 20_000), esc(m, "chats", 20_100)]).toEqual(["verb", "verb"]); // from a panel: back, back
+});
+
+test("approval line: what runs, the keys with the always scope; another chat's names it", () => {
+  expect(asks({ agent: "claude", tool: "Bash", input: { command: "npm test\nrm -rf x" }, always: "Bash commands starting with npm test", cmd: true }))
+    .toBe("◐ Claude wants to run: npm test — y allow · a always (Bash commands starting with npm test) · x deny");
+  expect(asks({ agent: "codex", tool: "Edit", input: { file_path: "a.ts" }, always: "edits", cmd: false })).toStartWith("◐ Codex wants to use Edit: a.ts — esc, then y allow");
+  expect(asks({ agent: "claude", tool: "Bash", input: { command: "ls" }, chat: "fix tests", more: 2 })).toBe("◐ fix tests: Claude wants to run: ls — esc ! opens it (+2)");
 });
 
 test("answer: only a lone y after CONFIRM_DELAY says yes; any other key cancels", () => {

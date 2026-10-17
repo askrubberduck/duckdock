@@ -1,5 +1,6 @@
 // Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
-import { ctxLevel, ctxPct, span, windowLevel } from "../client/store.ts";
+import { ctxLevel, ctxPct, span, summary, windowLevel } from "../client/store.ts";
+import { toolLabel } from "../client/tools.ts";
 import { t, tn, usd, type MsgKey } from "../i18n/index.ts";
 import type { ContextUsage, UsageWindow } from "../protocol.ts";
 
@@ -7,13 +8,13 @@ export type Side = "ws" | "chats" | "changes" | "scripts";
 export type Ctx = Side | "main" | "trust" | "global";
 export const SIDES: Side[] = ["ws", "chats", "changes", "scripts"];
 
-// keys[0] is the one shown. Ctrl keys are the old bindings: hidden aliases that work from any focus,
-// the composer included.
+// keys[0] is the one shown. Ctrl keys are the old bindings: hidden aliases that work from any panel, never from
+// the composer. Printable keys are verbs only in command mode (see route).
 export interface Binding { id: string; ctx: Ctx[]; keys: string[]; label: MsgKey; footer?: boolean }
 
 const G: Ctx[] = ["global"];
 export const KEYS: Binding[] = [
-  // Approvals: only while the pending one shows in the main view (the chat transcript).
+  // Approvals: only while the pending one shows in the main view (the chat transcript); a asks before it grants.
   { id: "allow", ctx: ["chats", "main"], keys: ["y"], label: "tui.k.allow", footer: true },
   { id: "always", ctx: ["chats", "main"], keys: ["a"], label: "tui.k.always", footer: true },
   { id: "deny", ctx: ["chats", "main"], keys: ["x"], label: "tui.k.deny", footer: true },
@@ -35,7 +36,7 @@ export const KEYS: Binding[] = [
   { id: "expand", ctx: ["chats", "main"], keys: ["v"], label: "tui.k.expand", footer: true },
   { id: "newChat", ctx: ["chats"], keys: ["n", "ctrl+n"], label: "tui.k.newChat", footer: true },
   { id: "removeChat", ctx: ["chats"], keys: ["d", "ctrl+x"], label: "tui.k.removeChat", footer: true },
-  { id: "interrupt", ctx: ["chats", "main"], keys: ["c", "ctrl+c"], label: "tui.k.interrupt", footer: true },
+  { id: "interrupt", ctx: ["chats", "main"], keys: ["c"], label: "tui.k.interrupt", footer: true },
   { id: "native", ctx: ["chats"], keys: ["o", "ctrl+o"], label: "tui.k.native", footer: true },
   { id: "shell", ctx: ["chats"], keys: ["t", "ctrl+t"], label: "tui.k.shell", footer: true },
   { id: "import", ctx: ["chats"], keys: ["g", "ctrl+g"], label: "tui.k.import" },
@@ -104,23 +105,56 @@ export function dispatch(table: Binding[], ctx: Ctx, id: string, run: (b: Bindin
 // Keys a context shows: its own, then global ones.
 export const forCtx = (table: Binding[], ctx: Ctx) => [...new Set([...table.filter((b) => b.ctx.includes(ctx)), ...table.filter((b) => b.ctx.includes("global"))])];
 
-// Type-ahead. Printable keys pressed while no input has focus wait BURST ms for the next one: a lone key
-// is a verb, two or more within BURST of each other are typing and go to the composer, so a typed word
-// ("deploy") never runs its letters. A key no verb takes is typing too.
-export const BURST = 40;
+// The key router. Printable keys type: the composer takes them, and a panel or the main view hands them to it
+// (the key opens the composer with it). esc switches to command mode, where a printable key the focused context
+// binds runs that verb and one no verb takes types again. So text never runs a verb and a verb is never a
+// timing guess. Esc from the composer during a turn, then esc again within ESC_AGAIN, interrupts it. ^c clears
+// the composer, else asks for a second ^c within QUIT_AGAIN to quit; ^q quits. The composer gets no other ctrl
+// key of the app's: its own line editing (^a ^e ^k ^u ^w) keeps them.
+export const ESC_AGAIN = 1000, QUIT_AGAIN = 2000;
+export interface Mode { cmd: boolean; escAt: number; quitAt: number }
+export type Route = "quit" | "quitArm" | "clear" | "paste" | "input" | "leave" | "interrupt" | "compose" | "verb";
 export const keyOf = (c: string) => (c === " " ? "space" : c);
-// A held movement key can repeat faster than BURST: a run of one of these still moves.
-const REPEATS = ["down", "up", "scrollDown", "scrollUp"];
-export function burst(buf: string, ctx: Ctx): "dispatch" | "compose" {
-  const m = matches(KEYS, ctx, keyOf(buf[0]!));
-  if (buf.length === 1) return m.length ? "dispatch" : "compose";
-  return [...buf].every((c) => c === buf[0]) && m.some((b) => REPEATS.includes(b.id)) ? "dispatch" : "compose";
+// ch: what the key types ("" for none); text: the composer holds some; working: the chat is mid-turn.
+export function route(m: Mode, o: { focus: Ctx | "composer"; id: string; ch: string; text: boolean; working: boolean; now: number }): Route {
+  if (o.id === "ctrl+q") return "quit";
+  if (o.id === "ctrl+c") {
+    if (o.focus === "composer" && o.text) return (m.quitAt = 0), "clear";
+    if (m.quitAt > 0 && o.now - m.quitAt < QUIT_AGAIN) return "quit";
+    return (m.quitAt = o.now), "quitArm";
+  }
+  if (o.focus === "composer") {
+    if (o.id === "ctrl+v") return "paste";
+    if (o.id !== "escape") return "input";
+    m.cmd = true;
+    m.escAt = o.working ? o.now : 0;
+    return "leave";
+  }
+  if (o.id === "escape") {
+    const again = o.working && m.escAt > 0 && o.now - m.escAt < ESC_AGAIN;
+    m.escAt = 0;
+    m.cmd = true;
+    return again ? "interrupt" : "verb";
+  }
+  if (!o.ch) return "verb";
+  if (m.cmd && matches(KEYS, o.focus, keyOf(o.ch)).length) return "verb";
+  m.cmd = false;
+  return "compose";
 }
-// Destructive and trust confirms: only a lone y, pressed CONFIRM_DELAY ms or more after the question opened,
-// says yes; an early y waits; any other key says no, so the rest of a word typed slowly ("deploy") cancels.
+// Destructive and trust confirms: only a y pressed CONFIRM_DELAY ms or more after the question opened says yes;
+// an early y is ignored; any other key says no.
 export const CONFIRM_DELAY = 400;
-export const answer = (buf: string, start: number, opened: number) =>
-  buf !== "y" ? "no" : start - opened >= CONFIRM_DELAY ? "yes" : "wait";
+export const answer = (c: string, at: number, opened: number) =>
+  c !== "y" ? "no" : at - opened >= CONFIRM_DELAY ? "yes" : "wait";
+
+// The approval line: who asks for what and the keys, a naming what always grants (outside command mode esc
+// comes first). chat: another chat's request, with the jump key; more: how many others wait besides it.
+export function asks(o: { agent: string; tool: string; input: unknown; always?: string; cmd?: boolean; chat?: string; more?: number }): string {
+  const agent = o.agent.charAt(0).toUpperCase() + o.agent.slice(1), what = summary(o.input);
+  const q = o.tool === "Bash" ? t("tui.ask.run", { agent, what }) : t("tui.ask.use", { agent, tool: toolLabel(o.tool), what });
+  if (o.chat) return `◐ ${o.chat}: ${q} — ${t("tui.ask.jump")}${o.more ? ` (+${o.more})` : ""}`;
+  return `◐ ${q} — ${o.cmd ? "" : t("tui.ask.esc")}${t("tui.ask.keys", { scope: o.always ?? "" })}`;
+}
 
 // Add project: the typed path's directory (listed with fs.list) and the part after it (filters that list).
 // Anything not starting with / or ~ filters the home directory.
@@ -138,15 +172,28 @@ export function parentDir(path: string, home?: string): string | undefined {
 }
 
 // One line: parts joined by two spaces, dropped from the end until `last` fits after them.
-export function fit(parts: string[], width: number, last = ""): string {
+export function fit(parts: string[], w: number, last = ""): string {
   const out = [...parts];
   const line = () => [...out, last].filter(Boolean).join("  ");
-  while (out.length && line().length > width) out.pop();
-  return cut(line(), width);
+  while (out.length && width(line()) > w) out.pop();
+  return cut(line(), w);
 }
 
-// ponytail: counts UTF-16 units; wide (CJK) characters would overflow by their extra column.
-export const cut = (s: string, n: number) => (n <= 0 ? "" : s.length > n ? `${s.slice(0, n - 1)}…` : s);
+// Terminal columns: CJK and emoji take two. cut keeps whole graphemes (a flag or a family emoji is one).
+export const width = (s: string) => Bun.stringWidth(s);
+const graphemes = new Intl.Segmenter();
+export function cut(s: string, n: number): string {
+  if (n <= 0) return "";
+  if (width(s) <= n) return s;
+  let out = "", w = 0;
+  for (const { segment } of graphemes.segment(s)) {
+    const g = width(segment);
+    if (w + g > n - 1) break;
+    out += segment;
+    w += g;
+  }
+  return `${out}…`;
+}
 
 export type Screen = 0 | 1 | 2; // normal, half, full (main view only)
 export interface Layout { side: number; accordion: boolean; heights: number[] }
@@ -179,8 +226,8 @@ export const windowStart = (sel: number, count: number, height: number) =>
 // cost | chat age. Segments drop from the right until the line fits width (joined by SEP): age, cost, then limits.
 export interface Seg { text: string; level: string } // level: "", "warn" or "err"
 export const SEP = " │ ";
-export const bar = (pct: number, n = 5) => `▕${"█".repeat(Math.round((Math.min(100, pct) / 100) * n)).padEnd(n, "░")}▏`;
-export function statusSegs(o: { model?: string; effort?: string; windows: UsageWindow[]; createdAt: number; context?: ContextUsage; cost?: number; now: number; bg?: number }, width: number): Seg[] {
+export const bar = (pct: number, n = 5) => `▕${"█".repeat(Math.round((Math.max(0, Math.min(100, pct)) / 100) * n)).padEnd(n, "░")}▏`;
+export function statusSegs(o: { model?: string; effort?: string; windows: UsageWindow[]; createdAt: number; context?: ContextUsage; cost?: number; now: number; bg?: number }, w: number): Seg[] {
   const LABEL: Record<string, MsgKey> = { "5h": "tui.5h", week: "tui.week" };
   const segs: Seg[] = [
     ...(o.model ? [{ text: o.effort ? `${o.model} · ${o.effort}` : o.model, level: "" }] : []),
@@ -191,6 +238,6 @@ export function statusSegs(o: { model?: string; effort?: string; windows: UsageW
     ...(o.cost ? [{ text: usd(o.cost), level: "" }] : []),
     { text: span(o.now - o.createdAt), level: "" },
   ];
-  while (segs.length > 1 && segs.map((x) => x.text).join(SEP).length > width) segs.pop();
-  return segs.length === 1 && segs[0]!.text.length > width ? [{ ...segs[0]!, text: cut(segs[0]!.text, width) }] : segs;
+  while (segs.length > 1 && width(segs.map((x) => x.text).join(SEP)) > w) segs.pop();
+  return segs.length === 1 && width(segs[0]!.text) > w ? [{ ...segs[0]!, text: cut(segs[0]!.text, w) }] : segs;
 }
