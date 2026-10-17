@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type Att, attsDrop, attsPut } from "./attach.tsx";
+import { type Att, attsDrop, attsPut, lru, shared } from "./attach.tsx";
 
 test("pending attachments are per chat: adding, removing and sending in one leaves the others alone", () => {
   const img = (name: string): Att => ({ mime: "image/png", data: "", name, bytes: 1, url: "" });
@@ -12,4 +12,34 @@ test("pending attachments are per chat: adding, removing and sending in one leav
   m = attsDrop(m, "h/a"); // sent
   expect(m.has("h/a")).toBe(false);
   expect(m.get("h/b")!.map((x) => x.name)).toEqual(["3"]);
+});
+
+test("image cache: the newest 20 stay, a read refreshes one, the evicted are handed back to revoke", () => {
+  const gone: number[] = [];
+  const c = lru<number>(2, (v) => gone.push(v));
+  c.set("a", 1);
+  c.set("b", 2);
+  c.get("a"); // a is now newer than b
+  c.set("c", 3);
+  expect(gone).toEqual([2]);
+  expect([c.get("a"), c.get("b"), c.get("c")]).toEqual([1, undefined, 3]);
+});
+
+test("a shared image pushed out of the cache is freed only once nobody shows it", () => {
+  const freed: string[] = [];
+  const c = shared<string>(1, (v) => freed.push(v));
+  const a = c.use("a", () => "A");
+  const a2 = c.use("a", () => "A?"); // made once
+  expect(a2.v).toBe("A");
+  const b = c.use("b", () => "B"); // a pushed out, still shown twice
+  expect(freed).toEqual([]);
+  a.release();
+  a.release(); // once per use
+  expect(freed).toEqual([]);
+  a2.release();
+  expect(freed).toEqual(["A"]);
+  c.use("c", () => "C"); // b pushed out, still shown
+  expect(freed).toEqual(["A"]);
+  b.release();
+  expect(freed).toEqual(["A", "B"]);
 });

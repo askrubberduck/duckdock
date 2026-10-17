@@ -136,6 +136,16 @@ details.tool > .group-body { font: var(--text-md)/var(--lh-md) var(--font-sans);
 .ask-q { color: var(--warn); font-weight: 600; }
 .ask-what { margin: 0; font: var(--text-code)/var(--lh-code) var(--font-mono); background: var(--bg); border: 1px solid var(--border); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); max-height: 200px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ask .actions { margin: 0; }
+.ask.strip { max-width: var(--chat-col); margin: 0 auto var(--sp-1); width: calc(100% - 2 * var(--sp-4)); box-sizing: border-box; max-height: 50vh; overflow: auto; flex-shrink: 0; }
+.ask.strip .ask-what, .ask.strip .log { max-height: 36vh; }
+.ask.strip .ask-q { display: flex; gap: var(--sp-2); align-items: baseline; }
+.ask .log.diff { margin: 0; max-height: 300px; }
+.ask .diff .add { background: var(--ok-soft); } .ask .diff .del { background: var(--err-soft); }
+.ask-path { color: var(--fg-muted); }
+.ask-foot { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); align-items: center; }
+.ask .actions button { white-space: nowrap; }
+.ask-grant { color: var(--warn); font-weight: 600; }
+.acts .waiting { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
 .turn > .banner.err { align-items: flex-start; }
 .foot { display: flex; flex-wrap: wrap; gap: 0 var(--sp-1); align-items: center; font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
 .foot.err { color: var(--err); }
@@ -448,3 +458,7 @@ button.thumb { cursor: zoom-in; }
 .thumb .rm { position: absolute; top: 2px; right: 2px; background: var(--surface-2); }
 .lightbox { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / 0.7); cursor: zoom-out; }
 .lightbox img { max-width: 92vw; max-height: 92vh; object-fit: contain; }
+.notice-log { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.notice-log .error { color: var(--err); }
+.notice-log .badge { margin-left: var(--sp-1); }
+.chat-col > .older { align-self: center; margin-bottom: var(--sp-2); }

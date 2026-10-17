@@ -33,10 +33,10 @@ test("GFM table with alignment", () => {
   expect(h).toContain('<tbody><tr><td>a.ts</td><td style="text-align:right">4</td></tr></tbody>');
 });
 
-test("links: only http(s) and mailto get an href; images never load", () => {
+test("links: only http(s) gets an href (mailto stays text); images never load", () => {
   const h = html("[ok](https://e.com/x) [mail](mailto:a@b.c) [js](javascript:alert(1)) [js2]( JAVASCRIPT:x) [d](data:text/html,x) [f](file:///etc/passwd) ![pic](https://e.com/p.png)");
   expect(h).toContain('<a href="https://e.com/x" title="https://e.com/x" rel="noreferrer">ok</a>');
-  expect(h).toContain('<a href="mailto:a@b.c"');
+  expect(h).toContain('<span title="mailto:a@b.c">mail</span>');
   expect(h).not.toMatch(/href="(javascript|data|file|JAVASCRIPT)/i);
   expect(h).toContain(" js ");
   expect(h).not.toContain("<img");

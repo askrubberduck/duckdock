@@ -90,28 +90,67 @@ export const Pending = ({ atts, remove }: { atts: Att[]; remove: (i: number) => 
   </div>
 );
 
-// One session.image at a time (each answer is up to ~7 MB on the wire), cached per host/session/id for the page's life.
+// The newest max entries by key; a get makes one the newest, and the oldest go through evict.
+export function lru<V>(max: number, evict: (v: V) => void) {
+  const m = new Map<string, V>();
+  return {
+    get(k: string) {
+      const v = m.get(k);
+      if (v !== undefined) m.delete(k), m.set(k, v);
+      return v;
+    },
+    set(k: string, v: V) {
+      m.delete(k);
+      m.set(k, v);
+      for (const [old, x] of m) {
+        if (m.size <= max) break;
+        m.delete(old);
+        evict(x);
+      }
+    },
+    delete: (k: string) => void m.delete(k),
+  };
+}
+
+// Values shared by key: use() makes one once and hands it out with its release. The newest max stay cached; one
+// pushed out is freed when its last user releases it (at once when nobody uses it).
+export function shared<V>(max: number, free: (v: V) => void) {
+  type E = { v: V; users: number; out: boolean };
+  const done = (e: E) => void (e.out && !e.users && free(e.v));
+  const m = lru<E>(max, (e) => ((e.out = true), done(e)));
+  return {
+    use(k: string, make: () => V) {
+      let e = m.get(k);
+      if (!e) m.set(k, (e = { v: make(), users: 0, out: false }));
+      const it = e;
+      it.users++;
+      let gone = false;
+      return { v: it.v, release: () => void (!gone && ((gone = true), it.users--, done(it))) };
+    },
+    forget: (k: string) => m.delete(k),
+  };
+}
+
+// One session.image at a time (each answer is up to ~7 MB on the wire), the last 20 kept as object URLs; one pushed
+// out is revoked once no thumbnail (or its lightbox) shows it.
 export type LoadImage = (id: string) => Promise<{ mime: string; data: string }>;
-const cache = new Map<string, Promise<string>>();
+const images = shared<Promise<string>>(20, (p) => void p.then(URL.revokeObjectURL, () => {}));
 let line: Promise<unknown> = Promise.resolve();
-const load = (k: string, f: LoadImage, id: string) => {
-  let p = cache.get(k);
-  if (!p) {
-    p = line.then(() => f(id)).then((r) => `data:${r.mime};base64,${r.data}`);
-    line = p.catch(() => {});
-    p.catch(() => cache.delete(k)); // a later render asks again
-    cache.set(k, p);
-  }
+const load = (k: string, f: LoadImage, id: string) => images.use(k, () => {
+  const p = line.then(() => f(id)).then((r) => URL.createObjectURL(new Blob([Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0))], { type: r.mime })));
+  line = p.catch(() => {});
+  p.catch(() => images.forget(k)); // a later mount asks again
   return p;
-};
+});
 
 function Thumb({ k, x, f }: { k: string; x: ImageRef; f: LoadImage }) {
   const [url, setUrl] = useState<string | null>(null);
   const [big, setBig] = useState(false);
   useEffect(() => {
     let live = true;
-    load(`${k}/${x.id}`, f, x.id).then((u) => live && setUrl(u), () => {});
-    return () => void (live = false);
+    const img = load(`${k}/${x.id}`, f, x.id);
+    img.v.then((u) => live && setUrl(u), () => {});
+    return () => ((live = false), img.release());
   }, [k, x.id]);
   const label = `${ext(x.mime)} · ${kb(x.bytes)}`;
   return (

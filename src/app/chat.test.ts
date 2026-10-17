@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { setLang } from "../i18n/index.ts";
 import type { AgentEvent, SessionEvent } from "../protocol.ts";
 import { fmtDuration } from "../client/store.ts";
-import { clock, collapse, duration, fmtTime, groupTurns, type Tool } from "./chat.tsx";
+import { askChanges, clock, collapse, duration, fmtTime, groupTurns, type Tool } from "./chat.tsx";
 
 afterEach(() => setLang("en"));
 
@@ -184,4 +184,14 @@ test("shells: a run between turns is a turn of its own; its end joins it; the ne
   expect(ts.map((x) => [x.n, kinds(x.items)])).toEqual([[undefined, ["shell", "shell"]], [1, ["user"]]]);
   expect(ts[0]!.items.map((i) => (i.k === "shell" ? i.end?.exitCode : "?"))).toEqual([0, 1]);
   expect(kinds(collapse(ts[0]!))).toEqual(["shell", "shell"]);
+});
+
+test("approval diffs: each codex change, input.diff as a fallback, claude's Edit input", () => {
+  const diff = "@@ -1,2 +1,2 @@\n a\n-b\n+c";
+  const cs = askChanges("Edit", { changes: [{ path: "x.ts", kind: { type: "update" }, diff }, { path: "new.ts", kind: "add", diff: "one\ntwo\n" }, { path: "gone.ts", kind: "delete", diff: "old" }], grantRoot: "/r" });
+  expect(cs.map((c) => [c.path, c.add, c.del])).toEqual([["x.ts", 1, 1], ["new.ts", 2, 0], ["gone.ts", 0, 1]]);
+  expect(cs[0]!.lines.map((l) => `${l.k}${l.s}`)).toEqual([" a", "-b", "+c"]);
+  expect(askChanges("Edit", { changes: [{ path: "x.ts" }], diff }).map((c) => [c.path, c.add, c.del])).toEqual([["x.ts", 1, 1]]);
+  expect(askChanges("Edit", { file_path: "y.ts", old_string: "a", new_string: "b" }).map((c) => [c.path, c.add, c.del])).toEqual([["y.ts", 1, 1]]);
+  expect(askChanges("Bash", { command: "ls" })).toEqual([]);
 });

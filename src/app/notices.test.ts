@@ -1,0 +1,17 @@
+import { expect, test } from "bun:test";
+import type { Notice } from "../client/store.ts";
+import { shown, sync } from "./notices.ts";
+
+const n = (id: number, text: string, level: Notice["level"] = "info", count = 1): Notice => ({ id, text, level, ts: id, count });
+
+test("the newest three of the store's notices are shown; one the store dropped stays in the history", () => {
+  let l = sync([], [n(1, "a"), n(2, "boom", "error"), n(3, "b"), n(4, "c")]);
+  expect(shown(l).map((x) => x.id)).toEqual([2, 3, 4]);
+  l = sync(l, [n(2, "boom", "error", 2), n(4, "c")]); // 1 and 3 expired, 2 repeated
+  expect(shown(l).map((x) => [x.id, x.count])).toEqual([[2, 2], [4, 1]]);
+  expect(l.map((x) => [x.id, !!x.gone])).toEqual([[1, true], [2, false], [3, true], [4, false]]);
+});
+
+test("serve going away is the banner's, not a toast", () => {
+  expect(shown(sync([], [n(1, "serve is disconnected", "error"), n(2, "serve disconnected — reconnecting…", "error")]))).toEqual([]);
+});

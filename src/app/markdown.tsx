@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 // Agent markdown → React, from marked's lexer tokens. No HTML string is ever built: raw HTML shows as
-// its text, links render only for http(s)/mailto, images become links (nothing remote loads). Code
-// fences are CodeBlocks, highlighted lazily by the Shiki instance @pierre/diffs already ships.
+// its text, links render only for http(s) (mailto as text: the webview has no mail handler), images become
+// links (nothing remote loads). Code fences are CodeBlocks, highlighted lazily by the Shiki instance
+// @pierre/diffs already ships.
 import { Lexer, type MarkedToken, type Token, type Tokens } from "marked";
 import { Component, memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { notify } from "../client/store.ts";
@@ -12,14 +13,14 @@ export const copy = (s: string) => navigator.clipboard.writeText(s).then(() => n
 
 // How a clicked http(s) link opens; main.tsx swaps in serve's url.open inside the desktop app.
 export const links = { open: (url: string) => void window.open(url, "_blank", "noopener") };
-const SAFE = /^(https?:|mailto:)/i;
 const WEB = /^https?:/i;
 
 function Link({ href, title, children }: { href: string; title?: string | null; children: ReactNode }) {
   const url = href.trim();
-  if (!SAFE.test(url)) return <>{children}</>;
+  if (/^mailto:/i.test(url)) return <span title={url}>{children}</span>;
+  if (!WEB.test(url)) return <>{children}</>;
   return (
-    <a href={url} title={title ?? url} rel="noreferrer" onClick={(e) => WEB.test(url) && (e.preventDefault(), links.open(url))}>{children}</a>
+    <a href={url} title={title ?? url} rel="noreferrer" onClick={(e) => (e.preventDefault(), links.open(url))}>{children}</a>
   );
 }
 

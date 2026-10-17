@@ -2,8 +2,8 @@
 // The chat feed: events grouped into turns (user bubble, one agent head, tool rows, footer), runs of
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { fmtDuration, isAgentTool, received, report, summary, type Key } from "../client/store.ts";
-import { changeOf, readLines, toolArg, toolLabel } from "../client/tools.ts";
+import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, received, report, see, state, summary, type Key } from "../client/store.ts";
+import { type Change, changeOf, readLines, toolArg, toolLabel } from "../client/tools.ts";
 import { locale, t, tn, usd } from "../i18n/index.ts";
 import type { AgentKind, ApprovalDecision, SessionEvent, SessionStatus } from "../protocol.ts";
 import { type LoadImage, Thumbs } from "./attach.tsx";
@@ -175,17 +175,81 @@ const ICONS: [RegExp, IconName][] = [
 ];
 const toolIcon = (name: string): IconName => ICONS.find(([re]) => re.test(name.toLowerCase()))?.[1] ?? "wrench";
 
-function Approval({ x, keys, approve }: { x: Tool; keys: boolean; approve: (d: ApprovalDecision, id: string) => void }) {
-  const { tool, input } = x.ask!;
-  const cmd = (input as { command?: unknown } | null)?.command;
+type Ask = Ev<"approval_request">;
+const askQuestion = ({ tool }: Ask) => (QUESTION[tool] ? t(QUESTION[tool]) : t("ap.tool", { tool }));
+
+const DiffLines = ({ ch }: { ch: Change }) => {
+  const w = String(Math.max(0, ...ch.lines.map((l) => l.n))).length;
+  return <pre className="log diff">{ch.lines.map((l, i) => <div key={i} className={l.k === "+" ? "add" : l.k === "-" ? "del" : undefined}>{l.n ? String(l.n).padStart(w) : " ".repeat(w)} {l.k} {l.s}</div>)}{ch.capped && <div className="faint">… {t("tool.capped")}</div>}</pre>;
+};
+
+const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+// The file changes an approval would make, each as a diff: codex's changes [{ path, kind, diff }] (a unified diff; an
+// added or deleted file's diff is its content), one input.diff for them all, or claude's Edit/Write/MultiEdit input.
+export function askChanges(tool: string, input: unknown): Change[] {
+  const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const cs = Array.isArray(o.changes) ? (o.changes as Record<string, unknown>[]).filter((c) => c && str(c.diff)) : [];
+  if (cs.length) return cs.map((c) => {
+    const diff = str(c.diff)!, path = str(c.path) ?? "";
+    const ch = changeOf("Edit", { changes: [{ path }] }, diff);
+    if (ch?.lines.length) return ch;
+    const kind = str(c.kind) ?? str((c.kind as { type?: unknown } | undefined)?.type);
+    const k = kind === "delete" ? "-" : "+", lines = diff.replace(/\n$/, "").split("\n").map((s, i) => ({ k, n: i + 1, s }) as const);
+    return { path, write: false, capped: false, add: k === "+" ? lines.length : 0, del: k === "-" ? lines.length : 0, lines };
+  });
+  const ch = str(o.diff) ? changeOf("Edit", { ...o, changes: Array.isArray(o.changes) ? o.changes : [] }, str(o.diff)) : changeOf(tool, input);
+  return ch?.lines.length ? [ch] : [];
+}
+
+// What an approval would do, in full: its file changes as diffs, a command wrapped, anything else as its input; then
+// the agent's reason and a wider grant.
+function AskPreview({ ask }: { ask: Ask }) {
+  const o = (ask.input && typeof ask.input === "object" ? ask.input : {}) as Record<string, unknown>;
+  const chs = askChanges(ask.tool, ask.input);
+  const files = Array.isArray(o.files) ? o.files.filter((f): f is string => typeof f === "string") : [];
+  const what = str(o.command) ?? (typeof ask.input === "string" ? ask.input : files.length ? files.join("\n") : JSON.stringify(ask.input, null, 2));
+  return (
+    <>
+      {chs.length ? chs.map((ch, i) => <Fragment key={i}>{ch.path && <div className="ask-path mono small">{ch.path}</div>}<DiffLines ch={ch} /></Fragment>) : <pre className="ask-what">{what}</pre>}
+      {str(o.cwd) && !chs.length && <div className="dim small mono">{t("ap.cwd", { dir: str(o.cwd)! })}</div>}
+      {str(o.reason) && <div className="dim small">{str(o.reason)}</div>}
+      {str(o.grantRoot) && <div className="ask-grant small">{t("ap.grantRoot", { dir: str(o.grantRoot)! })}</div>}
+    </>
+  );
+}
+
+const AskButtons = ({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?: boolean }) => (
+  <div className="actions">
+    <button className="primary sm" onClick={() => approve("allow", ask.id)}>{t("ev.allowBtn")}{keys && <kbd>y</kbd>}</button>
+    <button className="sm" onClick={() => approve("deny", ask.id)}>{t("ev.denyBtn")}{keys && <kbd>n</kbd>}</button>
+    {ask.always && <button className="ghost sm" title={t("ap.alwaysTip")} onClick={() => approve("always", ask.id, ask.always)}>{t("ap.alwaysScope", { scope: ask.always })}{keys && <kbd>a</kbd>}</button>}
+  </div>
+);
+
+// One of several pending approvals in the transcript; the latest one is the strip above the composer.
+function Approval({ x, approve }: { x: Tool; approve: Approve }) {
   return (
     <div className="ask">
-      <div className="ask-q">{QUESTION[tool] ? t(QUESTION[tool]) : t("ap.tool", { tool })}</div>
-      <pre className="ask-what">{typeof cmd === "string" ? cmd : `${tool} ${summary(input)}`}</pre>
-      <div className="actions">
-        <button className="primary sm" onClick={() => approve("allow", x.id)}>{t("ev.allowBtn")}{keys && <kbd>y</kbd>}</button>
-        <button className="sm" onClick={() => approve("deny", x.id)}>{t("ev.denyBtn")}{keys && <kbd>n</kbd>}</button>
-        <button className="ghost sm" onClick={() => approve("always", x.id)}>{t("ev.alwaysBtn")}{keys && <kbd>a</kbd>}</button>
+      <div className="ask-q">{askQuestion(x.ask!)}</div>
+      <AskPreview ask={x.ask!} />
+      <AskButtons ask={x.ask!} approve={approve} />
+    </div>
+  );
+}
+
+// The open chat's latest pending approval, above its composer wherever the transcript is scrolled. waiting: other
+// chats that wait for one, and how to go to the next.
+export function ApprovalStrip({ ask, approve, waiting }: { ask: Ask; approve: Approve; waiting?: { n: number; jump: () => void } }) {
+  return (
+    <div className="ask strip" role="region" aria-label={askQuestion(ask)}>
+      <div className="ask-q">
+        <span className="grow">{askQuestion(ask)}</span>
+        {waiting && <button className="link small" onClick={waiting.jump}>{tn("ap.waiting", waiting.n)}</button>}
+      </div>
+      <AskPreview ask={ask} />
+      <div className="ask-foot">
+        <AskButtons ask={ask} approve={approve} keys />
+        <span className="dim small">{t("ap.keysHint")}</span>
       </div>
     </div>
   );
@@ -232,14 +296,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
       <span className="hint">{ch ? <><span className="add">+{ch.add}</span> <span className="del">−{ch.del}</span></> : read ? tn("tool.read", readLines(out)) : <>{first}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</>}</span>
     </>
   );
-  if (ch) {
-    const w = String(Math.max(0, ...ch.lines.map((l) => l.n))).length;
-    return (
-      <details className="tool"><summary>{head}</summary>
-        <pre className="log diff">{ch.lines.map((l, i) => <div key={i} className={l.k === "+" ? "add" : l.k === "-" ? "del" : undefined}>{l.n ? String(l.n).padStart(w) : " ".repeat(w)} {l.k} {l.s}</div>)}{ch.capped && <div className="faint">… {t("tool.capped")}</div>}</pre>
-      </details>
-    );
-  }
+  if (ch) return <details className="tool"><summary>{head}</summary><DiffLines ch={ch} /></details>;
   return rest.length
     ? <details className={`tool${bad ? " bad" : ""}`}><summary>{head}</summary><pre className="log">{out}</pre></details>
     : <div className={`tool${bad ? " bad" : ""}`}>{head}</div>;
@@ -263,13 +320,14 @@ function ShellRow({ i }: { i: Extract<Item, { k: "shell" }> }) {
     : <div className={`tool${bad ? " bad" : ""}`}>{head}</div>;
 }
 
-type Approve = (d: ApprovalDecision, id: string) => void;
+// scope: what "always" grants (approval_request.always), for the confirm it asks first
+type Approve = (d: ApprovalDecision, id: string, scope?: string) => void;
 // The other chat of a handoff: its title (the id once it is gone), agent and how to open it.
 export type Link = (id: string) => { title: string; agent?: AgentKind; open?: () => void };
 const LinkRow = ({ text, open }: { text: string; open?: () => void }) => (
   <div className="handoff-row dim small"><Icon name="chevronRight" size={12} />{open ? <button className="link" onClick={open}>{text}</button> : text}</div>
 );
-function ItemView({ i, running, pending, keys, approve, link, k, image }: { i: Item; running: boolean; pending: boolean; keys?: Tool; approve: Approve; link: Link; k?: Key; image?: LoadImage }) {
+function ItemView({ i, running, pending, strip, approve, link, k, image }: { i: Item; running: boolean; pending: boolean; strip?: string; approve: Approve; link: Link; k?: Key; image?: LoadImage }) {
   switch (i.k) {
     case "user":
       return (
@@ -309,7 +367,7 @@ function ItemView({ i, running, pending, keys, approve, link, k, image }: { i: I
     case "shell":
       return <ShellRow i={i} />;
     case "tool":
-      return pending && i.ask && !i.decision ? <Approval x={i} keys={i === keys} approve={approve} /> : <ToolRow x={i} running={running} />;
+      return pending && i.ask && !i.decision && i.ask.id !== strip ? <Approval x={i} approve={approve} /> : <ToolRow x={i} running={running} />;
   }
 }
 
@@ -356,14 +414,16 @@ const pick = (k: "work.verbs" | "work.tipsApp", turn = 0) => {
 
 const AgentMark = ({ agent }: { agent: AgentKind }) => <i className={`agent-mark a-${agent}`} />;
 
-export function Chat({ k, events, agent, status, ws, dir, approve, changes, from, link, image }: {
+export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden, changes, from, link, image }: {
   k: Key;
   events: SessionEvent[];
   agent: AgentKind;
   status: SessionStatus;
   ws: string;
   dir: string;
-  approve: Approve; // y/n/a answer the latest pending approval (store.pendingApproval); its card shows the keys
+  approve: Approve;
+  strip?: string; // the approval shown in the strip above the composer: no card of its own here
+  hidden?: boolean; // under a modal dialog: not on screen, so nothing is marked seen
   changes: () => void; // open the Changes panel
   from?: string; // the chat this one continues (Session.handoffFrom)
   link: Link;
@@ -373,24 +433,45 @@ export function Chat({ k, events, agent, status, ws, dir, approve, changes, from
   const [stuck, setStuck] = useState(true);
   const seen = useRef(0); // events when the user scrolled away
   const [open, setOpen] = useState<Set<number>>(new Set());
-  const turns = useMemo(() => groupTurns(events).map((turn) => ({ turn, shown: collapse(turn) })), [events]);
+  // length: the store may append in place
+  const turns = useMemo(() => groupTurns(events).map((turn) => ({ turn, shown: collapse(turn) })), [events, events.length]);
   const busy = status === "working" || status === "needs-approval";
+  const older = useRef<{ h: number; first: number } | null>(null); // scrollHeight and first seq while older events load
 
   useLayoutEffect(() => {
-    if (stuck && el.current) el.current.scrollTop = el.current.scrollHeight;
-  });
+    const c = el.current;
+    if (!c) return;
+    const o = older.current;
+    if (o && events[0]?.seq !== o.first) (c.scrollTop += c.scrollHeight - o.h), (older.current = null); // keep the view
+    else if (!o && stuck) c.scrollTop = c.scrollHeight;
+  }, [turns, stuck, busy]);
+  // Read while it is on screen: this chat is only mounted in view, not under a dialog, and the window visible.
+  useEffect(() => {
+    const look = () => see(document.visibilityState === "visible" && !hidden ? k : null);
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => (document.removeEventListener("visibilitychange", look), see(null));
+  }, [k, hidden]);
+  const hasOlder = olderOf(k);
+  const loadOlder = () => {
+    if (older.current || !events[0]) return;
+    const first = events[0].seq;
+    older.current = { h: el.current!.scrollHeight, first };
+    // nothing came (refused): done; else the render with them keeps the view (the store renders them later)
+    loadOlderOf(k).finally(() => void (state.events.get(k)?.[0]?.seq === first && (older.current = null)));
+  };
   const onScroll = () => {
     const c = el.current!;
     const atEnd = c.scrollHeight - c.scrollTop - c.clientHeight < 40;
     if (!atEnd && stuck) seen.current = events.length;
     if (atEnd !== stuck) setStuck(atEnd);
+    if (c.scrollTop < 40 && hasOlder) loadOlder();
   };
   const toggle = (seq: number) => setOpen((s) => {
     const n = new Set(s);
     n.has(seq) ? n.delete(seq) : n.add(seq);
     return n;
   });
-  const keys = turns.at(-1)?.turn.items.findLast((i): i is Tool => i.k === "tool" && !!i.ask && !i.decision);
   // hostd's clock may differ from ours: count from when this UI got the turn_start, else from its ts (capped at now)
   const start = events.findLast((e) => e.type === "turn_start");
   const src = from ? link(from) : undefined;
@@ -400,6 +481,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, changes, from
     <div className="chat-wrap">
       <div className="chat" ref={el} onScroll={onScroll}>
         <div className="chat-col">
+          {hasOlder && <button className="link small older" onClick={loadOlder}>{t("chat.loadOlder")}</button>}
           {src && <LinkRow text={t("handoff.from", { title: src.title, agent: src.agent ?? "?" })} open={src.open} />}
           {!events.length && (
             <div className="chat-start">
@@ -422,7 +504,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, changes, from
                     {j === head && <div className="agent"><AgentMark agent={agent} />{agent}{!turn.end && turn.started && <span>· {fmtTime(turn.start)}</span>}</div>}
                     {i.k === "group"
                       ? <GroupRow g={i} open={open.has(i.seq)} toggle={() => toggle(i.seq)} running={live} />
-                      : <ItemView i={i} running={live} pending={live && !turn.end} keys={keys} approve={approve} link={link} k={k} image={image} />}
+                      : <ItemView i={i} running={live} pending={live && !turn.end} strip={strip} approve={approve} link={link} k={k} image={image} />}
                   </Fragment>
                 ))}
                 <TurnFooter turn={turn} live={live} changes={changes} />
