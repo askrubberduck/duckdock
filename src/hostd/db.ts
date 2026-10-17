@@ -43,7 +43,7 @@ export function openDb(home: string) {
 
   migrate(db);
 
-  const sessionSql = `SELECT s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_sha AS ws_base_sha, w.project_id, w.name AS workspace_name, w.archived_at,
+  const sessionSql = `SELECT s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_sha AS ws_base_sha, w.project_id, w.name AS workspace_name, w.label, w.archived_at,
     w.moved_from AS ws_moved_from, w.moved_to,
     (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id) AS last_seq
     FROM sessions s JOIN workspaces w ON w.id = s.workspace_id`;
@@ -91,6 +91,7 @@ export function openDb(home: string) {
     // Set only for chats merged into another folder workspace by migrate: their diff base.
     sessionBase: (id: string) => ((db.query("SELECT base_sha FROM sessions WHERE id = ?").get(id) as Row | null)?.base_sha ?? null) as string | null,
     setStatus: (id: string, status: SessionStatus) => db.query("UPDATE sessions SET status = ? WHERE id = ?").run(status, id),
+    setTitle: (id: string, title: string) => db.query("UPDATE sessions SET title = ? WHERE id = ?").run(title, id),
     setContext: (id: string, c: ContextUsage) => db.query("UPDATE sessions SET context = ? WHERE id = ?").run(JSON.stringify(c), id),
     setAgentSessionId: (id: string, a: string) => db.query("UPDATE sessions SET agent_session_id = ? WHERE id = ?").run(a, id),
     // A chat moved back here: its agent session and context stayed on the other host.
@@ -139,6 +140,7 @@ export function openDb(home: string) {
     // workspace.switch: the branch it adopted is not its own to delete, nor the one it left.
     setBranch: (id: string, branch: string, baseSha: string | null) =>
       db.query("UPDATE workspaces SET branch = ?, base_sha = ?, owns_branch = 0 WHERE id = ?").run(branch, baseSha, id),
+    setLabel: (id: string, label: string) => db.query("UPDATE workspaces SET label = ? WHERE id = ?").run(label, id),
     setArchived: (id: string, at: number | null) => db.query("UPDATE workspaces SET archived_at = ? WHERE id = ?").run(at, id),
     setMovedTo: (id: string, to: Workspace["movedTo"] | null) => db.query("UPDATE workspaces SET moved_to = ? WHERE id = ?").run(to ? JSON.stringify(to) : null, id),
     removeWorkspace: (id: string) => db.query("DELETE FROM workspaces WHERE id = ?").run(id),
@@ -166,9 +168,19 @@ export const newId = () => randomBytes(4).toString("hex");
 const one = <T>(r: unknown, f: (r: Row) => T) => (r ? f(r as Row) : null);
 // Project without the trust fields, which settings computes from the project file.
 export type ProjectRow = Omit<Project, "trustMode" | "trustColor">;
+// Default worktree names (sessions.ts duckName).
+export const DUCKS = ["mallard", "teal", "eider", "pintail", "wigeon", "gadwall", "scaup", "merganser", "bufflehead", "canvasback",
+  "shoveler", "garganey", "smew", "goldeneye", "harlequin", "redhead", "ruddy", "muscovy", "pekin", "mandarin", "wood-duck", "black-duck",
+  "mottled", "baikal", "falcated", "steamer", "scoter", "longtail", "ringneck", "whistler", "shelduck", "torrent", "comb", "musk",
+  "spotbill", "hottentot", "marbled", "pochard", "blue-wing", "cinnamon"];
+const DUCKY = new RegExp(`^(${DUCKS.join("|")})(-\\d+)?$`);
+// Named by hostd (a duck, or the id before ducks), not by the user: its first titled chat labels it.
+export const defaultNamed = (w: Workspace) => w.name === w.id || DUCKY.test(w.name);
+// A chat title from message text: its first line, whitespace collapsed, 60 characters.
+export const titleOf = (text: string) => text.trim().split("\n")[0]!.replace(/\s+/g, " ").trim().slice(0, 60);
 const toProject = (r: Row): ProjectRow => ({ id: r.id, path: r.path, name: r.name, git: !!r.git, createdAt: r.created_at });
 const toWorkspace = (r: Row): Workspace => ({
-  id: r.id, projectId: r.project_id, name: r.name, repoPath: r.repo_path, dir: r.dir, mode: r.mode, branch: r.branch, baseSha: r.base_sha,
+  id: r.id, projectId: r.project_id, name: r.name, ...(r.label && { label: r.label }), repoPath: r.repo_path, dir: r.dir, mode: r.mode, branch: r.branch, baseSha: r.base_sha,
   ...(r.port != null && { port: r.port }),
   ...(r.setup && { setup: JSON.parse(r.setup) }),
   ...(r.archived_at != null && { archivedAt: r.archived_at }),
@@ -193,6 +205,7 @@ function migrate(db: Database) {
   if (!cols.includes("archived_at")) db.run("ALTER TABLE workspaces ADD COLUMN archived_at INTEGER");
   if (!cols.includes("moved_from")) db.run("ALTER TABLE workspaces ADD COLUMN moved_from TEXT");
   if (!cols.includes("moved_to")) db.run("ALTER TABLE workspaces ADD COLUMN moved_to TEXT");
+  if (!cols.includes("label")) db.run("ALTER TABLE workspaces ADD COLUMN label TEXT");
   db.run("CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)");
   // A setup still running when hostd stopped was killed with it.
   db.run(`UPDATE workspaces SET setup = '{"state":"failed","code":null}' WHERE json_extract(setup, '$.state') = 'running'`);
@@ -201,6 +214,21 @@ function migrate(db: Database) {
   if (!scols.includes("opts")) db.run("ALTER TABLE sessions ADD COLUMN opts TEXT");
   if (!scols.includes("context")) db.run("ALTER TABLE sessions ADD COLUMN context TEXT");
   if (!scols.includes("moved_from")) db.run("ALTER TABLE sessions ADD COLUMN moved_from TEXT");
+  // Chats made before auto-titles: still titled with the workspace name, they take their first (stored, so redacted)
+  // message's line; a default-named workspace then takes its first titled chat's.
+  db.transaction(() => {
+    const untitled = db.query(`SELECT s.id, (SELECT payload FROM events e WHERE e.session_id = s.id AND e.type = 'user' ORDER BY seq LIMIT 1) AS p
+      FROM sessions s JOIN workspaces w ON w.id = s.workspace_id WHERE s.title = w.name`).all() as Row[];
+    for (const r of untitled) {
+      const t = r.p && titleOf(JSON.parse(r.p).text ?? "");
+      if (t) db.query("UPDATE sessions SET title = ? WHERE id = ?").run(t, r.id);
+    }
+    for (const w of db.query("SELECT id, name FROM workspaces WHERE label IS NULL").all() as Row[]) {
+      if (!defaultNamed(w as Workspace)) continue;
+      const first = db.query("SELECT title FROM sessions WHERE workspace_id = ? AND title != ? ORDER BY created_at LIMIT 1").get(w.id, w.name) as Row | null;
+      if (first) db.query("UPDATE workspaces SET label = ? WHERE id = ?").run(first.title, w.id);
+    }
+  })();
   db.transaction(() => {
     for (const w of db.query("SELECT * FROM workspaces WHERE project_id IS NULL ORDER BY rowid").all() as Row[]) {
       let path = w.repo_path as string;

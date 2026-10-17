@@ -28,6 +28,8 @@
 .row:hover { background: var(--hover); }
 .row.sel { background: var(--selected); }
 .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.row .age { flex-shrink: 0; }
+input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); padding: 0 var(--sp-1); font: inherit; }
 .sid { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg-muted); }
 .glyph { width: 1em; flex: none; text-align: center; color: var(--fg-faint); }
 .glyph { display: inline-flex; justify-content: center; }

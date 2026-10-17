@@ -135,6 +135,7 @@ test("adapter gets 5-layer env with secrets resolved, agent settings, prompt; mi
   expect(s2.permission).toBe("bypass");
   await h.call("secret.delete", { name: "TOKEN" });
   await expect(h.call("session.send", { session: s2.id, text: "x" })).rejects.toThrow("missing secret TOKEN (used by env T)");
+  expect(await h.call("session.events", { session: s2.id, since: 0 })).toEqual([]); // refused before the message was stored
   await expect(h.call("settings.setHost", { patch: { agents: { claude: { defaultPermission: "maybe" } } } })).rejects.toThrow(/defaultPermission/);
   await expect(h.call("settings.setHost", { patch: { brnachPrefix: "x/" } })).rejects.toThrow("unknown setting host.brnachPrefix");
 });

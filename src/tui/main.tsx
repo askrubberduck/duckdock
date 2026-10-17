@@ -5,7 +5,7 @@ import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { nativeCmd } from "../client/native.ts";
 import { AGENTS, type AgentKind, type AgentUsage, type ApprovalDecision, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
-import { ANSI, changed, connect, ctxLevel, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, select, selectedRow, setupText, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, type Key } from "../client/store.ts";
+import { ANSI, changed, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, select, selectedRow, setupText, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { answer, bar, BURST, burst, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, parentDir, pathParts, SEP, shownKeys, showKey, SIDES, statusSegs, windowStart, type Binding, type Screen, type Side } from "./keys.ts";
@@ -30,7 +30,8 @@ type Pop =
   | FormPop
   | { k: "trust"; host: string; project: string; ask?: Ask }
   | { k: "usage" }
-  | { k: "tasks"; idx: number }; // b: the chat's background tasks
+  | { k: "tasks"; idx: number } // b: the chat's background tasks
+  | { k: "rename"; text: string; q: string; save: (v: string) => Promise<unknown> }; // l: a workspace label or chat title
 // A menu row; keep: running it leaves the menu open (effort, fast).
 type Item = { left: string; right: string; run?: () => unknown; keep?: boolean; fg?: string; add?: () => unknown };
 type DiffFile = { path: string; patch: string; added?: number; removed?: number };
@@ -141,8 +142,9 @@ function App({ client }: { client: Client }) {
   const selWs = sel && wsId(sel.host.name, sel.session.workspace.id);
   const wsCur = wsPick && wsIds.includes(wsPick) ? wsPick : selWs && wsIds.includes(selWs) ? selWs : wsIds[0];
   const at = place(wsCur);
+  const found = new Map(filter?.side === "chats" ? find(q).filter((x) => x.session).map((x) => [x.key, x]) : []);
   const chatKeys = (k: string | undefined): Key[] => {
-    if (filter?.side === "chats") return rows().filter((x) => fuzzy(q, `${x.host.name} ${x.session.id} ${x.session.title}`)).map((x) => x.key);
+    if (filter?.side === "chats") return [...found.keys()];
     const p = place(k);
     return p ? p.h.sessions.filter((s) => (p.w ? s.workspace.id === p.w.id : s.workspace.projectId === p.p.id)).map((s) => key(p.h.name, s.id)) : [];
   };
@@ -673,6 +675,17 @@ function App({ client }: { client: Client }) {
     compose: () => (cur ? focusOn("composer") : false),
     newChat: () => openForm("new"),
     import: () => openForm("import"),
+    rename: () => {
+      if (focusRef.current === "ws") {
+        if (!w) return false;
+        const host = at.h.name, id = w.id;
+        setPop({ k: "rename", text: t("tui.renameWs", { name: w.branch ?? w.name }), q: wsLabel(w), save: (label) => call(host, "workspace.rename", { id, label }) });
+      } else {
+        if (!cur) return false;
+        const host = cur.host.name, session = cur.session.id;
+        setPop({ k: "rename", text: t("tui.renameChat", { id: session }), q: cur.session.title, save: (title) => call(host, "session.rename", { session, title }) });
+      }
+    },
     removeChat: () => {
       if (!cur) return false;
       const { host, session: s } = cur;
@@ -740,6 +753,12 @@ function App({ client }: { client: Client }) {
       } else if (id === "backspace") setPop((m) => m?.k === "menu" ? { ...m, q: m.q.slice(0, -1), idx: 0 } : m);
       // Functional: keys typed in one burst arrive before the next render.
       else if (k.sequence.length === 1 && k.sequence >= " " && !k.ctrl && !k.meta) setPop((m) => m?.k === "menu" ? { ...m, q: m.q + k.sequence, idx: 0 } : m);
+      return true;
+    }
+    if (pop.k === "rename") {
+      if (id === "escape") setPop(null);
+      else if (id === "return") run(pop.save(pop.q).then(() => setPop(null)));
+      else return false; // the input's
       return true;
     }
     if (pop.k === "usage") {
@@ -884,7 +903,7 @@ function App({ client }: { client: Client }) {
     if (!filter?.typing) return;
     setFilter({ ...filter, q: v });
     const lq = v.toLowerCase();
-    if (filter.side === "chats") pickChat(rows().find((x) => fuzzy(lq, `${x.host.name} ${x.session.id} ${x.session.title}`))?.key);
+    if (filter.side === "chats") pickChat(find(lq).find((x) => x.session)?.key);
     else pickWs(wsRows(lq).find((x) => x.id)?.id);
   }
   // true: the key was the popup's (so neither the textarea nor a panel sees it).
@@ -962,7 +981,7 @@ function App({ client }: { client: Client }) {
   const port = w?.port === undefined ? "" : ` · ${t("tui.port", { port: w.port })}`;
   const panels: Record<Side, { title: string; rows: Row[]; sel: string | undefined }> = {
     ws: { title: t("tui.p.ws") + filterNote("ws"), rows: wsList, sel: wsCur },
-    chats: { title: t("tui.p.chats") + (filter?.side === "chats" ? filterNote("chats") : at ? ` · ${w?.name ?? at.p.name}` : ""), rows: chats.map((k) => chatRow(state.hosts.find((h) => k.startsWith(`${h.name}/`))!, k)), sel: cur?.key },
+    chats: { title: t("tui.p.chats") + (filter?.side === "chats" ? filterNote("chats") : at ? ` · ${w ? wsLabel(w) : at.p.name}` : ""), rows: chats.map((k) => chatRow(state.hosts.find((h) => k.startsWith(`${h.name}/`))!, k, found.get(k))), sel: cur?.key },
     changes: { title: t("tui.p.changes") + (turn === undefined ? "" : ` · ${t("tui.diffTurn", { n: turn })}`) + changesNote, rows: fileRows, sel: file && String(files!.indexOf(file)) },
     scripts: { title: t("tui.p.scripts") + port, rows: scriptRows, sel: String(scriptIdx) },
   };
@@ -1099,6 +1118,13 @@ function App({ client }: { client: Client }) {
         {task && <text fg={text ? C.text : C.dim} wrapMode="none">{text || t("panel.noOutput")}</text>}
       </Popup>
     );
+  } else if (pop?.k === "rename") {
+    popup = (
+      <Popup title={pop.text} cols={cols} rows={lines} height={4} width={72} hint={t("tui.renameKeys")}>
+        <input focused value={pop.q} onInput={(v: string) => setPop((m) => (m?.k === "rename" ? { ...m, q: v } : m))} />
+      </Popup>
+    );
+    keysHint = t("tui.renameKeys");
   } else if (pop?.k === "confirm") {
     popup = <Popup title={t("tui.confirm")} cols={cols} rows={lines} height={3 + Math.ceil(pop.text.length / (Math.min(cols - 4, 72) - 2))} width={72} hint={t("tui.confirmKeys")}><text fg={C.err}>{pop.text}</text></Popup>;
     keysHint = t("tui.confirmKeys");

@@ -21,7 +21,7 @@ import {
   type Workspace,
 } from "../protocol.ts";
 import type { Blobs } from "./blob.ts";
-import { type Db, newId as newRowId, type ProjectRow } from "./db.ts";
+import { type Db, defaultNamed, DUCKS, newId as newRowId, type ProjectRow, titleOf } from "./db.ts";
 import { type Broadcast, checkSessionOpts, copyIgnored, inside, redact, type Settings, usesSecret } from "./settings.ts";
 import type { Scripts } from "./scripts.ts";
 import { checkBranch, checkpoint, cleanOrigin, diffRefs, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, snapshot, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
@@ -308,6 +308,28 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     return id;
   }
 
+  // A spawn failure (missing secret) surfaces where the agent starts.
+  const secretsOf = (a: AgentKind, project: string, o: object) => {
+    try {
+      return settings.spawn(a, project, o).secrets;
+    } catch {
+      return {};
+    }
+  };
+  // A defaultNamed workspace without a label takes its first titled chat's title.
+  function retitle(id: string, title: string) {
+    db.setTitle(id, title);
+    const w = must(id).workspace;
+    if (w.label || !defaultNamed(w)) return broadcast("session", must(id));
+    db.setLabel(w.id, title);
+    wsChanged(w.id);
+  }
+  const cleanName = (v: unknown, k: string) => {
+    const s = typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
+    if (!s || s.length > 100) throw new Error(`${k} must be 1 to 100 characters`);
+    return s;
+  };
+
   function insert(id: string, agent: AgentKind, permission: Session["permission"], workspace: string, title: string, agentSessionId: string | null, opts?: object) {
     db.insert({ id, agent, agentSessionId, status: "idle", permission, title, createdAt: Date.now() }, workspace, opts);
     const s = must(id);
@@ -363,7 +385,33 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   const baseOf = async (repo: string, prBase: string | undefined, ref: string) =>
     (await tryGit(repo, ["merge-base", prBase ? `origin/${prBase}` : "HEAD", ref])) ?? (await head(repo));
 
+  // A new worktree's default name (also its branch's and dir's): the first duck free in the project, as a workspace
+  // name (archived ones too), a branch here or on origin, or a dir; then mallard-2, teal-2… Picks in flight count.
+  const picking = new Set<string>();
+  async function duckName(proj: ProjectRow, prefix: string, held: string[]) {
+    const used = new Set(db.workspaces(proj.id).map((w) => w.name));
+    const refs = new Set((await tryGit(proj.path, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin"]))?.split("\n") ?? []);
+    for (let n = 1; ; n++) {
+      for (const d of DUCKS) {
+        const name = n === 1 ? d : `${d}-${n}`, b = `${prefix}${name}`;
+        if (used.has(name) || picking.has(`${proj.id}/${name}`) || refs.has(`refs/heads/${b}`) || refs.has(`refs/remotes/origin/${b}`)
+          || existsSync(join(home, "wt", `${basename(proj.path)}-${name}`))) continue;
+        picking.add(`${proj.id}/${name}`);
+        held.push(`${proj.id}/${name}`);
+        return name;
+      }
+    }
+  }
+
   async function createWorkspace(p: Params<"workspace.create">) {
+    const held: string[] = [];
+    try {
+      return await makeWorkspace(p, held);
+    } finally {
+      for (const k of held) picking.delete(k);
+    }
+  }
+  async function makeWorkspace(p: Params<"workspace.create">, held: string[]) {
     for (const [k, v] of [["name", p.name], ["branch", p.branch]] as const) {
       if (v !== undefined && (typeof v !== "string" || v.length > 100)) throw new Error(`${k} must be a string of at most 100 characters`);
     }
@@ -379,8 +427,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       w = { id, projectId: proj.id, name: p.name || proj.name, repoPath: proj.path, dir: proj.path, mode: "folder", branch: null, baseSha };
     } else if (p.mode === "worktree") {
       if (!proj.git) throw new Error(`not a git repo root: ${proj.path}`);
-      const name = p.name || (p.pr !== undefined ? `pr-${p.pr}` : id);
       const eff = settings.effective(proj.id);
+      const duck = !p.name && p.pr === undefined ? await duckName(proj, eff.branchPrefix ?? "", held) : undefined;
+      const name = p.name || duck || `pr-${p.pr}`;
       const t = await target(proj.path, p.pr !== undefined ? { pr: p.pr } : { branch: p.branch ?? `${eff.branchPrefix}${name}` });
       const branch = t.branch;
       if (t.occupied) {
@@ -388,7 +437,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         if (other) return { ...other, existing: true as const };
         throw new Error(`branch ${branch} is checked out in ${t.occupied}`);
       }
-      const dir = join(home, "wt", `${basename(proj.path)}-${id}`);
+      const dir = join(home, "wt", `${basename(proj.path)}-${duck ?? id}`);
       const baseSha = await baseOf(proj.path, t.prBase, t.startRef ?? branch);
       // Only a branch made here from HEAD is ours to delete.
       ownsBranch = (await worktreeAdd(proj.path, dir, branch, t.startRef)) && !t.startRef;
@@ -614,7 +663,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         bundle: await blobs.info(bundle),
         chats: await blobs.info(chatsBlob),
         meta: {
-          workspace: w.id, name: w.name, branch, baseSha: w.baseSha, headSha: headSha.trim(), checkpoint: checkpointSha, tree: tree.trim(),
+          workspace: w.id, name: w.name, ...(w.label && { label: w.label }), branch, baseSha: w.baseSha, headSha: headSha.trim(), checkpoint: checkpointSha, tree: tree.trim(),
           ownsBranch: db.ownsBranch(w.id), origin: origin && cleanOrigin(origin), secretNames: secrets, envDropped: [...envDropped].sort(),
           lastSeqs: Object.fromEntries(chatsIn(w.id).map((s) => [s.id, s.lastSeq])), ...(w.movedFrom && { movedFrom: w.movedFrom }),
         },
@@ -713,6 +762,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
           db.insertWorkspace(w, m.ownsBranch && created);
           db.setArchived(id, Date.now());
         }
+        const label = typeof m.label === "string" ? m.label.replace(/\s+/g, " ").trim().slice(0, 100) : "";
+        if (label) db.setLabel(w.id, label);
         await git(repo, ["update-ref", `refs/duckdock-checkpoints/archive-${w.id}`, m.checkpoint]);
         await restoreWorkspace({ id: w.id });
       } catch (e) {
@@ -815,7 +866,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       check(p.agent, w.projectId, model, effort, fast);
       const id = newId();
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? "bypass";
-      insert(id, p.agent, permission, w.id, link?.title ?? (p.prompt?.trim().split("\n")[0]!.replace(/\s+/g, " ").trim().slice(0, 60) || w.name), null, link ? { ...opts, handoffFrom: link.handoffFrom } : opts); // title: the first line
+      insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, link ? { ...opts, handoffFrom: link.handoffFrom } : opts); // send titles it
       if (p.prompt) await api.send({ session: id, text: p.prompt });
       return must(id);
     },
@@ -834,14 +885,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const events = db.events(src.id, 0);
       const model = src.model ?? events.findLast((e): e is Extract<SessionEvent, { type: "turn_end" }> => e.type === "turn_end" && !!e.model)?.model ?? settings.spawn(src.agent, w.projectId, {}).model;
       // Stored events were redacted with the secrets of their time; redact again with today's, both agents'.
-      const secretsOf = (a: AgentKind, o: object) => {
-        try {
-          return settings.spawn(a, w.projectId, o).secrets;
-        } catch {
-          return {}; // the new chat's own spawn failure surfaces in create
-        }
-      };
-      const secrets = { ...secretsOf(src.agent, db.sessionOpts(src.id)), ...lives.get(src.id)?.secrets, ...secretsOf(p.agent, checkSessionOpts(p)) };
+      const secrets = { ...secretsOf(src.agent, w.projectId, db.sessionOpts(src.id)), ...lives.get(src.id)?.secrets, ...secretsOf(p.agent, w.projectId, checkSessionOpts(p)) };
       const text = redact(handoffText({ agent: src.agent, model, events, status, diff, prompt: p.prompt }), secrets);
       const s = await api.create({ workspace: w.id, agent: p.agent, permission: p.permission, model: p.model, effort: p.effort, fast: p.fast }, check,
         { handoffFrom: src.id, title: handoffTitle(src, p.agent) });
@@ -888,7 +932,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const ctx = moved
         ? handoffText({ agent: s.agent, model: s.model, events: db.events(s.id, 0), status: await git(dirOf(s.workspace), ["status", "--short"]).catch(() => null), diff: null, prompt: cmd ? "(context for the command above)" : p.text })
         : note;
+      // A running agent's secrets are those in its env; else the ones it will start with, resolved before the message
+      // is stored (one that can't be fails the send here, as adapterFor would).
+      if (!l.adapter) l.secrets = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)).secrets;
       append(s.id, { type: "user", text: p.text });
+      const title = s.title === s.workspace.name && titleOf(redact(p.text, l.secrets));
+      if (title) retitle(s.id, title);
       if (s.status !== "working" && s.status !== "needs-approval") startTurn(s.id);
       const a = await adapterFor(s);
       l.ctxSince = undefined;
@@ -981,6 +1030,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
     // check: refuses a model/effort pair (resolved: undefined is the agent's default). A running adapter
     // takes it before it is persisted, so a refusal there changes nothing.
+    rename(p: Params<"session.rename">) {
+      const s = liveSession(p.session);
+      retitle(s.id, cleanName(p.title, "title"));
+      return must(s.id);
+    },
+
     async configure(p: Params<"session.configure">, check: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) => void = () => {}) {
       const s = liveSession(p.session);
       const opts = db.sessionOpts(s.id);
@@ -1090,6 +1145,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     },
     workspaceCreate: createWorkspace,
     workspaceList: (p: Params<"workspace.list">) => db.workspaces(p.project),
+    workspaceRename(p: Params<"workspace.rename">) {
+      const w = mustWs(p.id);
+      db.setLabel(w.id, cleanName(p.label, "label"));
+      return wsChanged(w.id);
+    },
     workspaceRemove: (p: Params<"workspace.remove">) => removeWorkspace(p.id, p.undoImport === true).then(() => ({})),
     workspaceArchive: (p: Params<"workspace.archive">) => archiveWorkspace(p),
     workspaceRestore: restoreWorkspace,

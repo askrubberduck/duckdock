@@ -39,6 +39,7 @@ export const KEYS: Binding[] = [
   { id: "native", ctx: ["chats"], keys: ["o", "ctrl+o"], label: "tui.k.native", footer: true },
   { id: "shell", ctx: ["chats"], keys: ["t", "ctrl+t"], label: "tui.k.shell", footer: true },
   { id: "import", ctx: ["chats"], keys: ["g", "ctrl+g"], label: "tui.k.import" },
+  { id: "rename", ctx: ["ws", "chats"], keys: ["l"], label: "tui.k.rename", footer: true },
   { id: "showMain", ctx: ["changes"], keys: ["return"], label: "tui.k.showDiff", footer: true },
   { id: "turnPrev", ctx: ["changes"], keys: ["["], label: "tui.k.turnPrev", footer: true },
   { id: "turnNext", ctx: ["changes"], keys: ["]"], label: "tui.k.turnNext", footer: true },

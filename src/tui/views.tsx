@@ -2,7 +2,7 @@ import type { SyntaxStyle } from "@opentui/core";
 import { memo, useEffect, useState, type ReactNode } from "react";
 import type { Project, PullRequest, ScriptState, SessionEvent, SessionStatus, SettingsView, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
-import { chatMark, fmtDuration, fuzzy, isAgentTool, key, marksOf, report, setupText, state, summary, type Key, type Mark } from "../client/store.ts";
+import { ago, byActivity, chatMark, fmtDuration, fuzzy, hitPath, isAgentTool, key, lastActive, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Hit, type Key, type Mark } from "../client/store.ts";
 import { changeOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -58,7 +58,7 @@ export function wsRows(q: string): Row[] {
     const on = h.connected;
     const projects = h.projects.map((p) => ({
       p,
-      wss: h.workspaces.filter((w) => w.projectId === p.id && (!q || fuzzy(q, `${h.name} ${p.name} ${w.name} ${w.branch ?? ""}`))),
+      wss: byActivity(h, h.workspaces.filter((w) => w.projectId === p.id && (!q || fuzzy(q, `${h.name} ${p.name} ${wsLabel(w)} ${w.name} ${w.branch ?? ""}`)))),
     })).filter(({ p, wss }) => !q || wss.length || fuzzy(q, `${h.name} ${p.name}`));
     if (q && !projects.length) return [];
     const host: Row = {
@@ -82,13 +82,15 @@ export function wsRows(q: string): Row[] {
           const ss = h.sessions.filter((s) => s.workspace.id === w.id);
           const { mark: m, unread } = marksOf(h.name, ss);
           const pr = prOf(prsOf(h.name, p.id)?.prs ?? [], w.branch);
+          const label = wsLabel(w), branch = w.branch ?? t("common.folder"), at = wsActive(h, w);
           return (
             <box key={w.id} backgroundColor={bg(sel, f)} flexDirection="row" height={1} flexShrink={0}>
               <MarkText m={m} on={on} none={ss.length ? " " : "·"} pre={`${mark(sel)} `} post=" " />
-              <text fg={on && !w.archivedAt ? C.text : C.dim} flexGrow={1} wrapMode="none">{w.name} <span fg={C.dim}>{w.branch ?? t("common.folder")}</span></text>
+              <text fg={on && !w.archivedAt ? C.text : C.dim} flexGrow={1} wrapMode="none"><b>{label}</b>{branch !== label && <span fg={C.dim}> {branch}</span>}</text>
               {w.archivedAt ? <text fg={C.dim} flexShrink={0}> {w.movedTo ? t("move.movedTo", { host: w.movedTo.host }) : t("tui.archived")}</text> : pr ? <text fg={on ? prColor(pr) : C.dim} flexShrink={0}> #{pr.number}</text> : null}
               {w.setup?.state === "failed" ? <text fg={C.err} flexShrink={0}> {t("tui.setupFailed")}</text> : null}
               {unread ? <text fg={C.accent} flexShrink={0}> {unread}</text> : null}
+              {at ? <text fg={C.dim} flexShrink={0}> {ago(Date.now() - at)}</text> : null}
             </box>
           );
         },
@@ -97,8 +99,10 @@ export function wsRows(q: string): Row[] {
   });
 }
 
-export const chatRow = (h: HostState, k: Key): Row => {
+// hit: a finder result, shown with where it is.
+export const chatRow = (h: HostState, k: Key, hit?: Hit): Row => {
   const s = h.sessions.find((x) => key(h.name, x.id) === k)!;
+  const title = hit ? hitPath(hit) : s.title;
   return {
     id: k,
     node: (sel, f) => {
@@ -107,7 +111,8 @@ export const chatRow = (h: HostState, k: Key): Row => {
       return (
         <box key={k} backgroundColor={bg(sel, f)} flexDirection="row" height={1} flexShrink={0}>
           <MarkText m={m} on={on} none={s.status === "released" ? "◌" : " "} pre={`${mark(sel)} `} post=" " />
-          <text fg={!on ? C.dim : m === "input" ? C.warn : C.text} flexGrow={1} wrapMode="none">{m === "unread" ? <b>{s.id} {s.title}</b> : `${s.id} ${s.title}`}</text>
+          <text fg={!on ? C.dim : m === "input" ? C.warn : C.text} flexGrow={1} wrapMode="none">{m === "unread" ? <b>{title}</b> : title}</text>
+          <text fg={C.dim} flexShrink={0} wrapMode="none"> {s.agent} {ago(Date.now() - lastActive(h.name, s))}</text>
         </box>
       );
     },

@@ -4,7 +4,7 @@
 // Keys: ⌘/Ctrl outside a terminal, ⌘ only inside one; the command list below is the one keymap.
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { chatMark, connect, flushSeen, getVersion, key, loadPrs, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, setupText, state, subscribe, type Key, type Mark } from "../client/store.ts";
+import { ago, byActivity, chatMark, connect, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, setupText, state, subscribe, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
@@ -66,6 +66,21 @@ const Marks = ({ h, ss }: { h: HostState; ss: Session[] }) => {
   const { mark: m, unread } = marksOf(h.name, ss);
   return m ? <><MarkGlyph m={m} n={unread} />{unread ? <UnreadBadge n={unread} /> : null}</> : null;
 };
+// Inline rename (double-click, or Rename… in the row's menu): Enter or leaving saves a changed value, Esc keeps it.
+function Rename({ value, label, save, done }: { value: string; label: string; save: (v: string) => Promise<unknown>; done: () => void }) {
+  return (
+    <input className="rename" autoFocus defaultValue={value} aria-label={label} onClick={(e) => e.stopPropagation()} onFocus={(e) => e.currentTarget.select()}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        else if (e.key === "Escape") (e.preventDefault(), (e.currentTarget.value = value), e.currentTarget.blur());
+      }}
+      onBlur={(e) => {
+        const v = e.currentTarget.value.trim();
+        done();
+        if (v && v !== value) run(save(v));
+      }} />
+  );
+}
 const EDITORS: Record<Prefs["editor"], () => string> = { code: () => "VS Code", zed: () => "Zed", custom: () => t("settings.app.customCommand") };
 
 // k null: not tied to a chat (agent login), shown in every workspace.
@@ -491,6 +506,7 @@ function App({ client }: { client: Client }) {
   useSyncExternalStore(subscribe, getVersion);
   const [view, setView] = useState<string>("chat"); // chat | t<id>
   const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null); // "w" or "c" + its key
   const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems } | null>(null);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const tabsRef = useRef(tabs);
@@ -872,7 +888,7 @@ function App({ client }: { client: Client }) {
   ];
   const cmd = (id: string) => cmds.find((c) => c.id === id)!;
   // Workspaces in sidebar order, for ⌘1…9.
-  const wsOrder = state.hosts.flatMap((h) => h.projects.flatMap((p) => h.workspaces.filter((w) => w.projectId === p.id && !w.archivedAt).map((w) => ({ h, w }))));
+  const wsOrder = state.hosts.flatMap((h) => h.projects.flatMap((p) => byActivity(h, h.workspaces.filter((w) => w.projectId === p.id && !w.archivedAt)).map((w) => ({ h, w }))));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -982,6 +998,7 @@ function App({ client }: { client: Client }) {
       { label: t("cmd.shell"), kbd: kbd("t"), disabled: !ss.length, act: () => shell(ss[0]) },
       { label: t("menu.openEditor"), kbd: kbd("e"), act: () => openEditor(h.name, w.dir) },
       ...(here && scripts.length ? [{ label: t("menu.run"), sub: scripts.map((s) => ({ label: `${s.running ? "● " : ""}${s.name}`, hint: s.command, act: () => runScript(s.name) })) }] : []),
+      { label: t("menu.rename"), disabled: !h.connected, act: () => setRenaming(`w${key(h.name, w.id)}`) },
       { label: t("menu.copyPath"), act: () => copy(w.dir) },
       ...(w.branch ? [{ label: t("menu.copyBranch"), act: () => copy(w.branch!) }] : []),
       { label: t("menu.showChanges"), kbd: kbd("d"), act: () => (pickWs(h.name, w.id), setPanel("changes")) },
@@ -1002,6 +1019,7 @@ function App({ client }: { client: Client }) {
     { label: t("cmd.shell"), kbd: kbd("t"), act: () => shell(r) },
     { label: t("cmd.interrupt"), kbd: kbd("."), disabled: r.session.status !== "working", act: () => interrupt(r) },
     { label: t("cmd.handoff"), disabled: busy(r), hint: busy(r) ? t("handoff.busy") : undefined, act: () => continueWith(r) },
+    { label: t("menu.rename"), disabled: !r.host.connected, act: () => setRenaming(`c${r.key}`) },
     { label: t("menu.copyId"), act: () => copy(r.session.id) },
     null,
     { label: t("cmd.removeChat"), kbd: kbd("Backspace"), danger: true, act: () => remove(r) },
@@ -1011,19 +1029,23 @@ function App({ client }: { client: Client }) {
   function paletteItems(q: string): (PickItem & { run: () => void })[] {
     const wss = state.hosts.flatMap((h) => h.workspaces.map((w) => ({ h, w, p: h.projects.find((p) => p.id === w.projectId) })));
     const wsItem = (group: string) => ({ h, w, p }: (typeof wss)[number]) => ({
-      id: `${group}${key(h.name, w.id)}`, group, label: `${p?.name ?? "?"} / ${w.name}`, hint: `${h.name}${w.branch ? ` · ${w.branch}` : ""}`,
-      keywords: h.name, run: () => pickWs(h.name, w.id),
+      id: `${group}${key(h.name, w.id)}`, group, label: `${p?.name ?? "?"} › ${wsLabel(w)}`, hint: `${h.name}${w.branch ? ` · ${w.branch}` : ""}`,
+      keywords: `${h.name} ${w.name}`, run: () => pickWs(h.name, w.id),
     });
-    const prio = (r: Row) => { const m = chatMark(r.host.name, r.session); return m === "input" ? 0 : m === "unread" ? 1 : 2; };
+    const found = find(q), now = Date.now();
     return [
       ...(q.startsWith("/") || q.startsWith("~") ? [{ id: "addAt", group: t("pal.actions"), label: t("pal.addAt", { path: q, host: curHost }), keywords: "", run: () => addProject(curHost, q) }] : []),
       ...prefs().recent.flatMap((k) => wss.filter((x) => key(x.h.name, x.w.id) === k)).map(wsItem(t("pal.recent"))),
-      ...rows().sort((a, b) => prio(a) - prio(b)).map((r) => ({
-        id: `c${r.key}`, group: t("pal.chats"), label: r.session.title || r.session.id, hint: `${r.host.name}/${r.session.workspace.name}/${r.session.id}`,
-        glyph: <span className={`dot ${DOT[r.session.status]}`} />, cls: `st-${r.session.status}`, keywords: `${r.host.name} ${r.session.workspace.name} ${r.session.id} ${r.session.agent}`,
-        run: () => pickChat(r.host.name, r.session),
+      // find's order: best match, then most recent.
+      ...found.flatMap((x) => (x.session ? [{
+        id: `c${x.key}`, group: t("pal.chats"), label: hitPath(x), hint: `${x.host.name} · ${x.session.agent} · ${ago(now - x.at)}`,
+        glyph: <MarkGlyph m={x.mark} released={x.session.status === "released"} />, cls: `st-${x.session.status}`,
+        keywords: `${x.host.name} ${x.ws.name} ${x.ws.branch ?? ""} ${x.session.id} ${x.session.agent}`, run: ((s) => () => pickChat(x.host.name, s))(x.session),
+      }] : [])),
+      ...found.filter((x) => !x.session && !x.ws.archivedAt).map((x) => ({
+        id: `${t("pal.workspaces")}${x.key}`, group: t("pal.workspaces"), label: hitPath(x), hint: `${x.host.name}${x.ws.branch ? ` · ${x.ws.branch}` : ""}${x.at ? ` · ${ago(now - x.at)}` : ""}`,
+        glyph: <MarkGlyph m={x.mark} n={x.unread} />, keywords: `${x.host.name} ${x.ws.name}`, run: () => pickWs(x.host.name, x.ws.id),
       })),
-      ...wss.filter((x) => !x.w.archivedAt).map(wsItem(t("pal.workspaces"))),
       // Open PRs: one in this workspace's stack switches here, one some workspace has opens it, else a new one.
       ...state.hosts.flatMap((h) => (h.connected ? h.projects : []).flatMap((p) => prsOf(h.name, p.id).filter((x) => x.state === "open").map((x) => {
         const w = h.workspaces.find((w) => w.projectId === p.id && !w.archivedAt && prOf([x], w.branch));
@@ -1094,16 +1116,19 @@ function App({ client }: { client: Client }) {
                       )}
                       {dots(() => projectMenu(h, p))}
                     </div>
-                    {wss.filter((w) => !w.archivedAt).map((w) => {
+                    {byActivity(h, wss.filter((w) => !w.archivedAt)).map((w) => {
                       const ss = h.sessions.filter((s) => s.workspace.id === w.id);
                       const { mark: m, unread } = marksOf(h.name, ss);
                       const allReleased = !!ss.length && ss.every((s) => s.status === "released");
                       const pr = prOf(prsOf(h.name, p.id), w.branch);
+                      const label = wsLabel(w), branch = w.branch ?? t("common.folder"), at = wsActive(h, w), rk = `w${key(h.name, w.id)}`;
                       return (
                         <div key={w.id} className={`row ws${m ? ` mk-${m}` : allReleased ? " st-released" : ""}${key(h.name, w.id) === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)}
-                          {...menuOn(() => wsMenu(h, w))} title={`${w.branch ?? t("common.folder")} · ${w.dir} · ${tn("count.chats", ss.length)}`}>
+                          {...menuOn(() => wsMenu(h, w))} title={`${w.branch ?? t("common.folder")} · ${w.dir} · ${tn("count.chats", ss.length)}\n${t("rename.tip")}`}>
                           <MarkGlyph m={m} n={unread} released={allReleased} />
-                          <span className="name">{w.name} <span className="dim small">{w.branch ?? t("common.folder")}</span></span>
+                          {renaming === rk ? <Rename value={label} label={t("rename.ws")} done={() => setRenaming(null)} save={(v) => call(h.name, "workspace.rename", { id: w.id, label: v })} />
+                            : <span className="name" onDoubleClick={() => h.connected && setRenaming(rk)}><b>{label}</b>{branch !== label && <span className="dim small"> {branch}</span>}</span>}
+                          {at ? <span className="dim small age">{ago(Date.now() - at)}</span> : null}
                           {pr && <button type="button" className="pr-btn" onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("pr"))}><PrBadge pr={pr} /></button>}
                           {w.setup?.state === "failed" && (
                             <span className="setup-bad" title={t("side.setupFailedTip", { state: setupText(w.setup) })}
@@ -1122,7 +1147,7 @@ function App({ client }: { client: Client }) {
                         {wss.filter((w) => w.archivedAt).map((w) => (
                           <div key={w.id} className={`row ws${key(h.name, w.id) === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)} {...menuOn(() => wsMenu(h, w))} title={`${w.branch} · ${w.dir}`}>
                             <StatusDot />
-                            <span className="name">{w.name} <span className="dim small">{w.movedTo ? t("move.movedTo", { host: w.movedTo.host }) : w.branch}</span></span>
+                            <span className="name">{wsLabel(w)} <span className="dim small">{w.movedTo ? t("move.movedTo", { host: w.movedTo.host }) : w.branch}</span></span>
                             <button disabled={!h.connected} onClick={(e) => (e.stopPropagation(), restoreWs(h, w))}>{t("side.restore")}</button>
                             {dots(() => wsMenu(h, w))}
                           </div>
@@ -1144,8 +1169,9 @@ function App({ client }: { client: Client }) {
             {chats.map((c) => {
               const m = chatMark(c.host.name, c.session);
               const title = c.session.title.replace(/\s+/g, " ").trim() || c.session.id; // one line, also for titles made before hostd kept only the first
+              if (renaming === `c${c.key}`) return <Rename key={c.key} value={c.session.title} label={t("rename.chat")} done={() => setRenaming(null)} save={(v) => call(c.host.name, "session.rename", { session: c.session.id, title: v })} />;
               return (
-                <button key={c.key} className={`chat-tab st-${c.session.status}${m ? ` mk-${m}` : ""}${view === "chat" && !composing && c === cur ? " on" : ""}`} title={`${title}\n${c.session.agent} · ${t(`status.${c.session.status}`)}`}
+                <button key={c.key} onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)} className={`chat-tab st-${c.session.status}${m ? ` mk-${m}` : ""}${view === "chat" && !composing && c === cur ? " on" : ""}`} title={`${title}\n${c.session.agent} · ${t(`status.${c.session.status}`)} · ${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t("rename.tip")}`}
                   onClick={() => pickChat(c.host.name, c.session)} {...menuOn(() => chatMenu(c))}>
                   <MarkGlyph m={m} released={c.session.status === "released"} /><span className="tt">{title}</span>
                 </button>
@@ -1178,7 +1204,7 @@ function App({ client }: { client: Client }) {
           <div className="sub">
             {project && <TrustDot p={project} open={() => projectSettings(wsRow.host.name, project)} />}
             <span className="where">
-              <b>{wsRow.host.name}</b> · {project?.name ?? "?"} / {wsRow.ws.name}
+              <b>{wsRow.host.name}</b> · {project?.name ?? "?"} / {wsLabel(wsRow.ws)}
               <span className="dim"> · {wsRow.ws.branch ?? t("common.folder")}{cur && !composing ? ` · ${cur.session.agent} · ${cur.session.permission}` : ""}</span>
             </span>
             <button className="path-btn dim" title={t("bar.copyPathTip", { path: wsRow.ws.dir })} onClick={() => copy(wsRow.ws.dir)}>{tilde(wsRow.host.name, wsRow.ws.dir)}</button>

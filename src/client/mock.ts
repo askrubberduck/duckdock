@@ -3,6 +3,7 @@ import { secretNames } from "../protocol.ts";
 import type { AgentEvent, AgentKind, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
+import { defaultNamed, DUCKS } from "../hostd/db.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
 type Step = [delayMs: number, e: AgentEvent];
@@ -153,6 +154,11 @@ export function createMockClient(): Client {
   const wa = workspace("a3f9", demo, "dd/a3f9");
   const wb = workspace("b004", demo, null);
   const wc = workspace("7c21", app, "dd/7c21");
+  const we = workspace("e441", demo, "dd/e441"); // default-named, its chat untitled: the first send names both
+  const wf = workspace("f00d", demo, "fix/login-redirect");
+  wa.label = "Request logging";
+  wf.label = "Fix the login redirect loop";
+  wc.label = "clean build dir";
   wa.setup = { state: "ok", code: 0 };
   wc.setup = { state: "failed", code: 1 }; // shows the failed-setup flag
   const notes = project("p3", "/Users/me/notes");
@@ -160,7 +166,7 @@ export function createMockClient(): Client {
   const legacy = project("p4", "/Users/me/code/legacy");
   const wl = workspace("l001", legacy, null);
   const hosts: HostState[] = [
-    { name: "local", connected: true, projects: [demo, notes, legacy], workspaces: [wa, wb, wn, wl], sessions: [
+    { name: "local", connected: true, projects: [demo, notes, legacy], workspaces: [wa, wb, we, wf, wn, wl], sessions: [
       { ...session("a3f9", "claude", "working", "add request logging", wa), createdAt: Date.now() - 37 * 60_000,
         context: { used: 693_000, window: 1_000_000, compactAt: 963_000 }, tasks: [
           { id: "bt1", kind: "bash", description: "bun run dev --watch", status: "running", startedAt: Date.now() - 12 * 60_000 },
@@ -168,6 +174,9 @@ export function createMockClient(): Client {
           { id: "bt3", kind: "bash", description: "bun test", status: "completed", startedAt: Date.now() - 20 * 60_000, endedAt: Date.now() - 19 * 60_000 },
         ] },
       { ...session("b004", "codex", "idle", "explain build", wb), context: { used: 172_000, window: 200_000 } }, // warn
+      { ...session("e441", "claude", "idle", "e441", we), createdAt: Date.now() - 2 * HOUR },
+      { ...session("f00d", "codex", "idle", "Fix the login redirect loop", wf), createdAt: Date.now() - 5 * 24 * HOUR },
+      { ...session("f00e", "claude", "idle", "Review the session cookie flags", wf), createdAt: Date.now() - 4 * 24 * HOUR },
       session("n001", "claude", "idle", "summarise meeting notes", wn), // stays working
       session("l001", "codex", "idle", "port to node 22", wl), // its turn fails
     ] },
@@ -199,6 +208,17 @@ export function createMockClient(): Client {
     const s = h?.sessions.find((x) => x.id === id);
     if (!h || !s) throw new Error(`no session ${host}/${id}`);
     return { h, s };
+  };
+  // hostd's rules (sessions.ts retitle, cleanName); chats share their workspace's object.
+  const retitle = (s: Session, title: string) => {
+    s.title = title;
+    if (!s.workspace.label && defaultNamed(s.workspace)) s.workspace.label = title;
+    emit({ type: "hosts" });
+  };
+  const name = (v: string, k: string) => {
+    const x = v.replace(/\s+/g, " ").trim();
+    if (!x || x.length > 100) throw new Error(`${k} must be 1 to 100 characters`);
+    return x;
   };
   const push = (host: string, id: string, e: AgentEvent) => {
     const h = hosts.find((x) => x.name === host);
@@ -447,7 +467,8 @@ export function createMockClient(): Client {
       if (p.mode === "worktree" && !proj.git) throw new Error(`not a git repo root: ${proj.path}`);
       if (p.mode === "folder" && h.workspaces.some((w) => w.projectId === proj.id && w.mode === "folder")) throw new Error("already has a folder workspace");
       const id = rid();
-      let branch = p.mode === "worktree" ? (p.branch ?? `dd/${p.name ?? id}`) : null;
+      const duck = DUCKS.find((d) => !h.workspaces.some((w) => w.projectId === proj.id && w.name === d)) ?? id; // hostd's duckName, roughly
+      let branch = p.mode === "worktree" ? (p.branch ?? `dd/${p.name ?? duck}`) : null;
       if (p.pr !== undefined) {
         const x = (proj.id === demo.id ? DEMO_PRS : []).find((x) => x.number === p.pr);
         if (!x) throw new Error(`no pull requests found for ${p.pr}`);
@@ -456,7 +477,7 @@ export function createMockClient(): Client {
       }
       const taken = branch && h.workspaces.find((w) => w.projectId === proj.id && w.branch === branch);
       if (taken) return { ...taken, existing: true as const };
-      const w: Workspace = { ...workspace(id, proj, branch), ...((p.name || p.pr) && { name: p.name || `pr-${p.pr}` }) };
+      const w: Workspace = { ...workspace(id, proj, branch), ...(p.mode === "worktree" && { name: p.name || (p.pr ? `pr-${p.pr}` : duck) }) };
       h.workspaces.push(w);
       if (w.mode === "worktree") {
         w.setup = { state: "running" };
@@ -561,7 +582,7 @@ export function createMockClient(): Client {
       const id = rid();
       const w = ws(host, p.workspace);
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`);
-      const s = session(id, p.agent, "idle", p.prompt?.trim().split("\n")[0]!.replace(/\s+/g, " ").trim().slice(0, 60) || "new session", w);
+      const s = session(id, p.agent, "idle", w.name, w);
       s.agentSessionId = null;
       if (p.model) s.model = p.model;
       if (p.effort) s.effort = p.effort;
@@ -570,7 +591,7 @@ export function createMockClient(): Client {
       s.permission = p.permission ?? (proj(host, w.projectId).trustMode === "unsafe" ? "ask" : hostSettings.get(host)?.agents?.[p.agent]?.defaultPermission ?? "bypass");
       H(host).sessions.push(s);
       emit({ type: "hosts" });
-      if (p.prompt) play(host, id, turn(host, id, p.prompt));
+      if (p.prompt) handlers["session.send"](host, { session: id, text: p.prompt });
       return s;
     },
     "session.handoff": (host, p) => {
@@ -618,8 +639,21 @@ export function createMockClient(): Client {
       const { s } = find(host, p.session);
       if (s.status === "released") throw new Error("session is released");
       if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`);
+      const title = s.title === s.workspace.name && p.text.trim().split("\n")[0]!.replace(/\s+/g, " ").trim().slice(0, 60);
+      if (title) retitle(s, title);
       play(host, p.session, turn(host, p.session, p.text));
       return {};
+    },
+    "session.rename": (host, p) => {
+      const { s } = find(host, p.session);
+      retitle(s, name(p.title, "title"));
+      return s;
+    },
+    "workspace.rename": (host, p) => {
+      const w = ws(host, p.id);
+      w.label = name(p.label, "label");
+      emit({ type: "hosts" });
+      return w;
     },
     "session.compact": (host, p) => {
       const { s } = find(host, p.session);
@@ -833,7 +867,7 @@ export function createMockClient(): Client {
       }));
       return {
         bundle: blob("bundle"), chats: blob(JSON.stringify(moved)),
-        meta: { workspace: w.id, name: w.name, branch: w.branch!, baseSha: w.baseSha, headSha: "abc1234", checkpoint: "def5678", tree: "0123abc", ownsBranch: true,
+        meta: { workspace: w.id, name: w.name, ...(w.label && { label: w.label }), branch: w.branch!, baseSha: w.baseSha, headSha: "abc1234", checkpoint: "def5678", tree: "0123abc", ownsBranch: true,
           origin: originOf(proj(host, w.projectId)), secretNames: secretNames(hostSettings.get(host) ?? {}), envDropped: [],
           lastSeqs: Object.fromEntries(chats.map((s) => [s.id, s.lastSeq])) },
       };
@@ -850,7 +884,7 @@ export function createMockClient(): Client {
       if (there && !p.onDiverged) throw new Error(`diverged: branch ${branch} here has commits the moved one lacks`);
       if (there && p.onDiverged === "overwrite" && !there.archivedAt) throw new Error(`branch ${branch} is checked out in another worktree here`);
       if (there && p.onDiverged === "rename") branch = `${branch}-moved-1`;
-      const w: Workspace = { ...workspace(rid(), x, branch), name: p.meta.name, movedFrom: { host: p.fromHost, workspace: p.meta.workspace } };
+      const w: Workspace = { ...workspace(rid(), x, branch), name: p.meta.name, ...(p.meta.label && { label: p.meta.label }), movedFrom: { host: p.fromHost, workspace: p.meta.workspace } };
       h.workspaces.push(w);
       for (const c of chats) {
         const s: Session = { ...session(rid(), c.agent, "idle", c.title, w), agentSessionId: null, movedFrom: { host: p.fromHost, session: c.id } };

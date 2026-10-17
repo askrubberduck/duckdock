@@ -118,6 +118,8 @@ export interface Workspace {
   id: string;
   projectId: string;
   name: string;
+  // workspace.rename's, else its first titled chat's while name is the default (a duck name, optionally -N, or the id on older workspaces). Absent: show name (older hostds too).
+  label?: string;
   repoPath: string; // the project path
   dir: string; // where the agents run
   mode: WorkspaceMode;
@@ -164,6 +166,7 @@ export interface BlobInfo {
 export interface MoveMeta {
   workspace: string;
   name: string;
+  label?: string;
   branch: string;
   baseSha: string | null;
   headSha: string;
@@ -335,8 +338,9 @@ export interface Methods {
   // `git fetch --prune origin` first (60 s cap), and its failure is error alongside the lists.
   "project.branches": [{ project: string; fetch?: boolean }, { local: string[]; remote: string[]; error?: string }];
   "project.setTrust": [{ project: string; mode: TrustMode }, Project];
-  // worktree: needs a git project; branch defaults to <branchPrefix setting><name>, name to the
-  // workspace id. Copies the project's `files` (gitignored only; at most 1000 files / 100 MB) into
+  // worktree: needs a git project; branch defaults to <branchPrefix setting><name>, name to a duck species
+  // free in the project (no workspace, branch here or on origin, or worktree dir has it; then <duck>-2…), which also
+  // names the dir. Copies the project's `files` (gitignored only; at most 1000 files / 100 MB) into
   // the new worktree; files: how many were copied and skipped.
   // A branch only on origin (fetched before, see project.branches) is checked out tracking origin/<branch>.
   // pr (worktree, instead of branch; name defaults to pr-<n>): an open PR's head, fetched from origin; a fork
@@ -348,6 +352,8 @@ export interface Methods {
     Workspace & { files?: { copied: number; skipped: number }; existing?: true },
   ];
   "workspace.list": [{ project?: string }, Workspace[]];
+  // Sets Workspace.label (as session.rename's title); the name and branch stay.
+  "workspace.rename": [{ id: string; label: string }, Workspace];
   // Removes its chats; worktree: also the worktree, checkpoints and the duckdock/<name> branch. Archived ones too.
   // undoImport (a move's rollback): a branch workspace.import created here is deleted, one it moved goes back to its
   // old tip; known only until hostd restarts.
@@ -411,6 +417,9 @@ export interface Methods {
   // Changes the chat's model/effort/fast layer (null: back to the settings default). Persisted; a running agent
   // picks it up from its next turn. fast on a model the cached listing says has no fast mode is refused.
   "session.configure": [{ session: string; model?: string | null; effort?: string | null; fast?: boolean | null }, Session];
+  // title: whitespace collapsed, 1-100 characters. A chat still titled with its workspace's name (made without a
+  // prompt) takes its first message's first line (60 characters, redacted) instead when that is sent.
+  "session.rename": [{ session: string; title: string }, Session];
   // A new chat in the source's workspace (created as session.create would, with its checks and defaults)
   // whose first message is the source's condensed transcript (secrets redacted), the workspace's git
   // status and diff stat, then prompt (default "Continue from here."). The source gets a handoff event

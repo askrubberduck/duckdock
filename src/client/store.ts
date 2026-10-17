@@ -1,6 +1,6 @@
 // UI state (TUI and web app): host/session rows from the client, events per session, what each chat has seen.
 import { t } from "../i18n/index.ts";
-import type { AgentKind, BgTask, ContextUsage, PermissionMode, Result, Session, SessionEvent, SessionStatus, SetupState, UsageWindow, WorkspaceMode } from "../protocol.ts";
+import type { AgentKind, BgTask, ContextUsage, PermissionMode, Project, Result, Session, SessionEvent, SessionStatus, SetupState, UsageWindow, Workspace, WorkspaceMode } from "../protocol.ts";
 import type { Client, HostState } from "./types.ts";
 
 export type Key = string; // "host/sessionId"
@@ -75,6 +75,11 @@ export function fmtDuration(ms: number) {
   if (s < 3600) return t("dur.ms", { m: Math.floor(s / 60), s: s % 60 });
   return t("dur.hm", { h: Math.floor(s / 3600), m: String(Math.floor(s / 60) % 60).padStart(2, "0") });
 }
+// Since when, in one unit: "now", "3m", "2h", "5d".
+export function ago(ms: number) {
+  const m = Math.floor(ms / 60_000), h = Math.floor(m / 60);
+  return m < 1 ? t("dur.now") : m < 60 ? t("dur.m", { n: m }) : h < 24 ? t("dur.h", { n: h }) : t("dur.d", { n: Math.floor(h / 24) });
+}
 // Background tasks (Session.tasks; absent from older hostds): the running count, and the list running first, newest first.
 export const runningTasks = (s: Session) => s.tasks?.filter((x) => x.status === "running").length ?? 0;
 export const taskList = (s: Session) => [...(s.tasks ?? [])].sort((a, b) => Number(b.status === "running") - Number(a.status === "running") || b.startedAt - a.startedAt);
@@ -122,6 +127,45 @@ const lastReply = (k: Key) => state.events.get(k)?.findLast((e) => REPLY.has(e.t
 export const isUnread = (k: Key) => lastReply(k) > (state.seen.get(k) ?? 0);
 export const chatMark = (host: string, s: Session) => markOf(s.status, isUnread(key(host, s.id)));
 
+export const wsLabel = (w: Workspace) => w.label || w.name; // label: absent from older hostds
+// A chat's last message sent or turn ended (hostd's clock; not every event, so rows hold still mid-turn), else its
+// creation; a workspace's: its chats' latest (0: none).
+export const lastActive = (host: string, s: Session) => active.get(key(host, s.id)) ?? s.createdAt;
+const active = new Map<Key, number>(); // kept by append
+export const wsActive = (h: HostState, w: Workspace) => Math.max(0, ...h.sessions.filter((s) => s.workspace.id === w.id).map((s) => lastActive(h.name, s)));
+// Within each project, the most recently active workspace first (sort is stable: ties keep hostd's order).
+export const byActivity = (h: HostState, wss: Workspace[]) => wss.map((w) => [w, wsActive(h, w)] as const).sort((a, b) => b[1] - a[1]).map(([w]) => w);
+
+// The finder (TUI ctrl+k, app palette): every chat, and every workspace, matched against its title, workspace label,
+// name and branch, project and host. Best field first: exact, then prefix (of the field or a word in it), substring,
+// fuzzy over all; ties (with nothing typed: input, then unread first) by last activity.
+export interface Hit { host: HostState; project: Project; ws: Workspace; session?: Session; key: Key; mark?: Mark; unread: number; at: number }
+export function find(q: string, hosts = state.hosts): Hit[] {
+  q = q.trim().toLowerCase();
+  const rank = (fields: (string | null | undefined)[]) => {
+    const fs = fields.filter((f): f is string => !!f).map((f) => f.toLowerCase());
+    if (!q) return 1;
+    if (fs.includes(q)) return 4;
+    if (fs.some((f) => f.startsWith(q) || f.split(/[\s/._-]+/).some((w) => w.startsWith(q)))) return 3;
+    return fs.some((f) => f.includes(q)) ? 2 : fuzzy(q, fs.join(" ")) ? 1 : 0;
+  };
+  const hits = hosts.flatMap((h) => h.workspaces.flatMap((w) => {
+    const project = h.projects.find((p) => p.id === w.projectId);
+    if (!project) return [];
+    const where = [wsLabel(w), w.name, w.branch, project.name, h.name];
+    const ss = h.sessions.filter((s) => s.workspace.id === w.id);
+    return [
+      { host: h, project, ws: w, key: key(h.name, w.id), ...marksOf(h.name, ss), at: wsActive(h, w), r: rank(where) },
+      ...ss.map((s) => ({ host: h, project, ws: w, session: s, key: key(h.name, s.id), mark: chatMark(h.name, s), unread: 0, at: lastActive(h.name, s), r: rank([s.title, s.id, ...where]) })),
+    ];
+  }));
+  // Nothing typed: waiting for input, then unread, ahead of the rest.
+  const prio = (x: (typeof hits)[number]) => (q ? 0 : x.mark === "input" ? 2 : x.mark === "unread" || x.unread ? 1 : 0);
+  return hits.filter((x) => x.r).sort((a, b) => b.r - a.r || prio(b) - prio(a) || b.at - a.at).map(({ r: _, ...x }) => x);
+}
+// "project › workspace › chat"
+export const hitPath = (x: Hit) => [x.project.name, wsLabel(x.ws), x.session?.title].filter(Boolean).join(" › ");
+
 // Where seen seqs outlive the client (TUI: a file in its config dir; app: localStorage). load: undefined when
 // never saved, and then the chats a host has when it first connects count as seen, so a first run does not flag
 // every old chat. ponytail: never pruned, one entry per chat ever seen; prune against the hosts' lists if it grows.
@@ -148,6 +192,7 @@ function append(k: Key, evs: SessionEvent[], live: boolean) {
   const fresh = evs.filter((e) => !seen.has(e.seq));
   if (live) for (const e of fresh) if (e.type === "turn_start") received.set(`${k}#${e.seq}`, Date.now());
   state.events.set(k, [...arr, ...fresh].sort((a, b) => a.seq - b.seq));
+  for (const e of fresh) if ((e.type === "user" || e.type === "turn_end") && e.ts > (active.get(k) ?? 0)) active.set(k, e.ts);
   const seeding = !live && toSeed.delete(k);
   if (k === state.selected || seeding) see(k);
 }
@@ -205,7 +250,7 @@ export function connect(client: Client, seen?: SeenStore) {
     }
     // Resubscribe on reconnect is the client's job (conn.ts replays events(since)).
     const live = new Set(rows().map((r) => r.key));
-    for (const k of subscribed) if (!live.has(k)) (subscribed.delete(k), state.events.delete(k));
+    for (const k of subscribed) if (!live.has(k)) (subscribed.delete(k), state.events.delete(k), active.delete(k));
     if (!state.selected || !selectedRow()) {
       state.selected = rows()[0]?.key ?? null;
       if (state.selected) see(state.selected);

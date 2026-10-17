@@ -10,6 +10,7 @@ import { type Call, moveWorkspace } from "../client/move.ts";
 import { VERSION } from "../protocol.ts";
 import { checkpoint, cleanOrigin, git, originKey } from "./git.ts";
 import { handoffText, transcript } from "./handoff.ts";
+import { DUCKS } from "./db.ts";
 import { startServer } from "./server.ts";
 
 const temps: string[] = [];
@@ -104,8 +105,8 @@ test("worktree session: send, events, diff, second client, restart", async () =>
 
   const s = await chat(c1, src, "worktree");
   const wid = s.workspace.id;
-  expect(s.workspace.dir).toBe(join(home, "wt", `${realpathSync(src).split("/").pop()}-${wid}`));
-  expect(s.workspace.branch).toBe(`duckdock/${wid}`);
+  expect(s.workspace.dir).toBe(join(home, "wt", `${realpathSync(src).split("/").pop()}-${s.workspace.name}`));
+  expect(s.workspace.branch).toBe(`duckdock/${s.workspace.name}`);
   expect(s.workspace.baseSha).toBe(srcHead);
   expect(await c1.call("session.events", { session: s.id, since: 0 })).toEqual([]);
 
@@ -283,13 +284,13 @@ test("release, reclaim, remove", async () => {
   await c.call("session.reclaim", { session: s.id });
   expect((await c.call<Session[]>("session.list"))[0]!.agentSessionId).toBe(r.agentSessionId);
   const refs = () => git(src, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/", `refs/heads/duckdock/`]);
-  expect(await refs()).toContain(`refs/heads/duckdock/${s.workspace.id}`);
+  expect(await refs()).toContain(`refs/heads/duckdock/${s.workspace.name}`);
   expect(await refs()).toContain(`refs/duckdock-checkpoints/${s.id}-1-end`);
   await c.call("session.remove", { session: s.id });
   expect(await c.call("session.list")).toEqual([]);
   // The chat is gone, the workspace stays.
   expect(existsSync(s.workspace.dir)).toBe(true);
-  expect(await refs()).toBe(`refs/heads/duckdock/${s.workspace.id}\n`);
+  expect(await refs()).toBe(`refs/heads/duckdock/${s.workspace.name}\n`);
   c.close();
 });
 
@@ -439,6 +440,109 @@ test("a chat's title is its prompt's first line, spaces collapsed", async () => 
   c.close();
 });
 
+test("an untitled chat takes its first message's line, a default-named workspace its first chat's; renames win", async () => {
+  const src = await repo();
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const s = await chat(c, src, "worktree");
+  expect(s.title).toBe(s.workspace.name);
+  expect(s.workspace.label).toBeUndefined();
+  const get = async (id: string) => (await c.call<Session[]>("session.list")).find((x) => x.id === id)!;
+  const send = async (id: string, text: string) => (await c.call("session.send", { session: id, text }), waitStatus(c, id, "idle"));
+  await send(s.id, "\n  fix the\tlogin redirect \nthen the rest");
+  expect((await get(s.id)).title).toBe("fix the login redirect");
+  expect((await get(s.id)).workspace.label).toBe("fix the login redirect");
+  expect(c.notes.some((n) => n.method === "session" && n.params.id === s.id && n.params.title === "fix the login redirect")).toBe(true);
+  expect(c.notes.some((n) => n.method === "workspace" && n.params.id === s.workspace.id && n.params.label === "fix the login redirect")).toBe(true);
+  await send(s.id, "something else");
+  expect((await get(s.id)).title).toBe("fix the login redirect");
+
+  // A secret in the first message is redacted in the stored event and the title.
+  await c.call("settings.setHost", { patch: { env: { GH: "${secret:GH_TOKEN}" } } });
+  await c.call("secret.set", { name: "GH_TOKEN", value: "ghp_sekrit123" });
+  const sx = await c.call<Session>("session.create", { workspace: (await c.call<Workspace>("workspace.create", { project: s.workspace.projectId, mode: "worktree" })).id, agent: "claude", permission: "bypass" });
+  await send(sx.id, "push with ghp_sekrit123 now");
+  expect((await get(sx.id)).title).toBe("push with ${secret:GH_TOKEN} now");
+  expect((await c.call<SessionEvent[]>("session.events", { session: sx.id, since: 0 })).find((e) => e.type === "user")).toMatchObject({ text: "push with ${secret:GH_TOKEN} now" });
+  // Rotated while its agent runs: the agent still has the old value, which stays redacted; deleted: sends still go.
+  await c.call("secret.set", { name: "GH_TOKEN", value: "ghp_rotated456" });
+  await send(sx.id, "old ghp_sekrit123");
+  const texts = async () => (await c.call<SessionEvent[]>("session.events", { session: sx.id, since: 0 })).flatMap((e) => ("text" in e ? [e.text] : []));
+  expect((await texts()).slice(-2)).toEqual(["old ${secret:GH_TOKEN}", "echo: old ${secret:GH_TOKEN}"]);
+  await c.call("secret.delete", { name: "GH_TOKEN" });
+  await send(sx.id, "still here");
+  expect((await texts()).at(-1)).toBe("echo: still here");
+  await c.call("secret.set", { name: "GH_TOKEN", value: "ghp_rotated456" }); // the chats below start agents
+
+  // Renamed before its first message: kept. A second chat titles itself; the label stays the first's.
+  const s2 = await c.call<Session>("session.create", { workspace: s.workspace.id, agent: "claude", permission: "bypass" });
+  for (const title of ["", "   ", "x".repeat(101), 5]) await expect(c.call("session.rename", { session: s2.id, title })).rejects.toThrow("title must be 1 to 100 characters");
+  expect((await c.call<Session>("session.rename", { session: s2.id, title: "  Cookie \n flags " })).title).toBe("Cookie flags");
+  await send(s2.id, "review the cookies");
+  expect((await get(s2.id)).title).toBe("Cookie flags");
+  expect((await get(s2.id)).workspace.label).toBe("fix the login redirect");
+
+  for (const label of ["", " ", "y".repeat(101), null]) await expect(c.call("workspace.rename", { id: s.workspace.id, label })).rejects.toThrow("label must be 1 to 100 characters");
+  const w = await c.call<Workspace>("workspace.rename", { id: s.workspace.id, label: " Login  work " });
+  expect([w.label, w.name, w.branch]).toEqual(["Login work", s.workspace.name, s.workspace.branch]);
+  expect((await get(s.id)).workspace.label).toBe("Login work");
+
+  // A named workspace keeps no automatic label.
+  const named = await c.call<Workspace>("workspace.create", { project: s.workspace.projectId, mode: "worktree", name: "feature" });
+  const s3 = await c.call<Session>("session.create", { workspace: named.id, agent: "claude", permission: "bypass", prompt: "add the feature" });
+  expect(s3.title).toBe("add the feature");
+  expect((await get(s3.id)).workspace.label).toBeUndefined();
+  c.close();
+});
+
+test("new worktrees take a free duck for name, branch and dir; then -2; the first chat still labels them", async () => {
+  const src = await repo();
+  const home = await temp();
+  const server = await start(home);
+  const c = await client(server.path);
+  const project = await c.call<Project>("project.add", { path: src });
+  const ws = (o: object = {}) => c.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", ...o });
+  await git(src, ["branch", "duckdock/mallard"]); // a branch has it
+  const w1 = await ws();
+  expect([w1.name, w1.branch, w1.dir]).toEqual(["teal", "duckdock/teal", join(home, "wt", `${project.name}-teal`)]);
+  expect(w1.id).toMatch(/^[0-9a-f]{8}$/);
+  expect((await ws({ name: "eider" })).branch).toBe("duckdock/eider"); // a workspace has it
+  mkdirSync(join(home, "wt", `${project.name}-pintail`), { recursive: true }); // a dir has it
+  await c.call("workspace.archive", { id: (await ws({ name: "wigeon" })).id }); // an archived workspace has it
+  const w2 = await ws();
+  expect(w2.name).toBe("gadwall");
+  const pair = await Promise.all([ws(), ws()]); // picks in flight don't collide
+  expect(pair.map((w) => w.name).sort()).toEqual(["merganser", "scaup"]);
+  for (const d of DUCKS) await git(src, ["branch", "-f", `duckdock/${d}`]).catch(() => {}); // checked-out ones refuse; they are taken anyway
+  expect((await ws()).branch).toBe("duckdock/mallard-2");
+
+  const s = await c.call<Session>("session.create", { workspace: w2.id, agent: "claude", permission: "bypass", prompt: "tidy the readme" });
+  await waitStatus(c, s.id, "idle");
+  expect((await c.call<Workspace[]>("workspace.list")).find((w) => w.id === w2.id)?.label).toBe("tidy the readme");
+  c.close();
+});
+
+test("open: chats still titled with their workspace's name take their first message; default-named workspaces a label", async () => {
+  const src = await repo();
+  const home = await temp();
+  let server = await start(home);
+  let c = await client(server.path);
+  const s = await chat(c, src, "worktree", { prompt: "port the build to bun" });
+  await waitStatus(c, s.id, "idle");
+  c.close();
+  await server.stop();
+  const { Database } = await import("bun:sqlite");
+  const db = new Database(join(home, "state.db"));
+  db.run("UPDATE sessions SET title = ? WHERE id = ?", [s.workspace.name, s.id]); // as made before auto-titles
+  db.run("UPDATE workspaces SET label = NULL");
+  db.close();
+  server = await start(home);
+  c = await client(server.path);
+  const [x] = await c.call<Session[]>("session.list");
+  expect([x!.title, x!.workspace.label]).toEqual(["port the build to bun", "port the build to bun"]);
+  c.close();
+});
+
 test("two chats share a workspace; workspace.remove cleans worktree, branch and refs", async () => {
   const src = await repo();
   const server = await start(await temp());
@@ -462,15 +566,15 @@ test("two chats share a workspace; workspace.remove cleans worktree, branch and 
   expect((await c.call("workspace.diff", { id: w.id, sessionId: b.id, turn: 1 })).patch).toContain("+two");
   await expect(c.call("workspace.diff", { id: w.id, turn: 1 })).rejects.toThrow(/needs a session/);
 
-  await git(src, ["tag", `duckdock/${w.id}`]); // same-named tag: --short would print heads/duckdock/...
+  await git(src, ["tag", `duckdock/${w.name}`]); // same-named tag: --short would print heads/duckdock/...
   const st = await c.call<WorkspaceStatus>("workspace.status", { id: w.id });
-  expect(st).toMatchObject({ branch: `duckdock/${w.id}`, baseSha: w.baseSha, ahead: 0, behind: 0, dirty: 1 });
+  expect(st).toMatchObject({ branch: `duckdock/${w.name}`, baseSha: w.baseSha, ahead: 0, behind: 0, dirty: 1 });
   expect(st.baseBranch).toBeString();
   expect(st.sessions.map((s) => [s.id, s.costUsd])).toEqual([[a.id, 0.01], [b.id, 0.01]]);
 
   const refs = () => git(src, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/", "refs/heads/duckdock/"]);
   expect(await refs()).toContain(`${b.id}-1-end`);
-  await git(src, ["tag", "-d", `duckdock/${w.id}`]);
+  await git(src, ["tag", "-d", `duckdock/${w.name}`]);
   await c.call("workspace.remove", { id: w.id });
   expect(await c.call("session.list")).toEqual([]);
   expect(await c.call("workspace.list")).toEqual([]);
@@ -872,7 +976,7 @@ test("session.handoff: new chat in the workspace starts with the condensed trans
   await waitStatus(c, s.id, "idle");
 
   const h = await c.call<Session>("session.handoff", { session: s.id, agent: "codex", permission: "bypass", prompt: "now add tests" });
-  expect(h).toMatchObject({ agent: "codex", handoffFrom: s.id, title: `${s.title} · codex`, permission: "bypass", workspace: { id: s.workspace.id } });
+  expect(h).toMatchObject({ agent: "codex", handoffFrom: s.id, title: "first ask · codex", permission: "bypass", workspace: { id: s.workspace.id } });
   expect(s.handoffFrom).toBeUndefined();
   await waitStatus(c, h.id, "idle");
   const first = (await c.call<SessionEvent[]>("session.events", { session: h.id, since: 0 }))[0] as any;
@@ -896,7 +1000,7 @@ test("session.handoff: new chat in the workspace starts with the condensed trans
   // handoffFrom survives a configure and the default prompt is used without one.
   expect(await c.call("session.configure", { session: h.id, model: "fake-big" })).toMatchObject({ handoffFrom: s.id, model: "fake-big" });
   const h2 = await c.call<Session>("session.handoff", { session: h.id, agent: "claude" });
-  expect(h2.title).toBe(`${s.title} · claude`); // the appended agent is replaced, not stacked
+  expect(h2.title).toBe("first ask · claude"); // the appended agent is replaced, not stacked
   await waitStatus(c, h2.id, "idle");
   const t2 = ((await c.call<SessionEvent[]>("session.events", { session: h2.id, since: 0 }))[0] as any).text as string;
   expect(t2).toStartWith("You are continuing a conversation started with codex (fake-big)");
@@ -1256,7 +1360,7 @@ test("workspace.import: tree with a tracked deletion, chats with their events, t
   expect(await git(dst, ["for-each-ref", "refs/duckdock-move", "refs/duckdock-checkpoints"])).toBe("");
 
   const [sb] = (await b.call<Session[]>("session.list")).filter((x) => x.workspace.id === wb.id);
-  expect(sb).toMatchObject({ status: "idle", agentSessionId: null, movedFrom: { host: "a", session: sa.id }, title: sa.title });
+  expect(sb).toMatchObject({ status: "idle", agentSessionId: null, movedFrom: { host: "a", session: sa.id }, title: "hello" }); // titled by its first send on a
   expect(sb!.context).toBeUndefined();
   const evs = await b.call<SessionEvent[]>("session.events", { session: sb!.id, since: 0 });
   expect(evs.slice(0, -1).map(({ session: _, ...e }) => e)).toEqual(before.map(({ session: _, ...e }) => e));
@@ -1371,6 +1475,7 @@ test("move: chats carried, source archived with movedTo, full bundle when the ta
   expect(src).toMatchObject({ archivedAt: expect.any(Number), movedTo: { host: "b", workspace: r.workspace.id } });
   expect(existsSync(sa.workspace.dir)).toBe(false);
   expect((await b.call<Session[]>("session.list")).map((s) => s.movedFrom)).toEqual([{ host: "a", session: sa.id }]);
+  expect((await b.call<Workspace[]>("workspace.list")).find((w) => w.id === r.workspace.id)?.label).toBe("hello"); // its first chat's, carried
   a.close();
   b.close();
 });
