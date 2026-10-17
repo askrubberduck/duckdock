@@ -39,7 +39,9 @@ export type AgentEvent =
   | { type: "assistant_text"; text: string; parent?: string }
   | { type: "tool_call"; id: string; name: string; input: unknown; parent?: string }
   | { type: "tool_result"; id: string; output: string; isError: boolean; parent?: string; patch?: Hunk[]; patchCut?: { add: number; del: number } } // patch: claude's Edit/Write diff (patchCut: cut short, with the full totals)
-  | { type: "approval_request"; id: string; tool: string; input: unknown }
+  // always: what an "always" decision would grant, in words ("Bash commands starting with npm test", "writes under
+  // src/"); absent when the agent offers no wider grant, and clients then offer allow/deny only.
+  | { type: "approval_request"; id: string; tool: string; input: unknown; always?: string }
   | { type: "approval_resolved"; id: string; decision: ApprovalDecision }
   | { type: "turn_start"; turn: number }
   | { type: "turn_end"; turn: number; costUsd?: number; diffstat?: DiffStat[]; model?: string } // model: as the agent reported it
@@ -466,8 +468,10 @@ export interface Methods {
   // The agent's own slash commands (starts its adapter; none for a released chat or an agent without them).
   // Sent as "/name args" through session.send. duckdock's own (/compact) are the client's.
   "session.commands": [{ session: string }, { commands: SlashCommand[] }];
-  // Returns events with seq > since, then the caller is subscribed to live ones.
-  "session.events": [{ session: string; since: number }, SessionEvent[]];
+  // Returns events with seq > since, then the caller is subscribed to live ones. limit: only the newest `limit` of
+  // them (seqs are contiguous, so a first seq above since+1 means older ones exist). before: only seq < before, for
+  // loading older pages; the caller is not (re)subscribed then. A hostd that predates these ignores them.
+  "session.events": [{ session: string; since: number; limit?: number; before?: number }, SessionEvent[]];
   // The last 16 KB of a Session.tasks entry's output, read on the host from the file the agent reported for that
   // task (never a path from the caller); empty until it reported one. Secrets redacted.
   "session.taskOutput": [{ session: string; task: string }, { text: string; truncated: boolean }];
