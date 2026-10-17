@@ -1,16 +1,20 @@
 // Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
-import { ctxLevel, ctxPct, span, summary, windowLevel, type Mark } from "../client/store.ts";
+import { ctxLevel, ctxPct, MARKS, span, summary, windowLevel, type Mark } from "../client/store.ts";
 import { toolLabel } from "../client/tools.ts";
 import { t, tn, usd, type MsgKey } from "../i18n/index.ts";
 import type { ContextUsage, UsageWindow } from "../protocol.ts";
 
-export type Side = "ws" | "chats" | "changes" | "scripts";
-export type Ctx = Side | "main" | "trust" | "global";
-export const SIDES: Side[] = ["ws", "chats", "changes", "scripts"];
+export type Side = "ws" | "changes" | "scripts";
+// What the main view shows: a panel's row, or (chats) the open chat under its workspace's tabs.
+export type View = Side | "chats";
+export type Ctx = View | "main" | "trust" | "global";
+export const SIDES: Side[] = ["ws", "changes", "scripts"];
 
-// keys[0] is the one shown. Ctrl keys are the old bindings: hidden aliases that work from any panel, never from
-// the composer. Printable keys are verbs only in command mode (see route).
-export interface Binding { id: string; ctx: Ctx[]; keys: string[]; label: MsgKey; footer?: boolean }
+// keys[0] is the one shown (show: instead). Ctrl keys are the old bindings: hidden aliases that work from any
+// panel, never from the composer. Printable keys are verbs only in command mode (see route); a meta (alt) key works
+// from anywhere, the composer too, for the terminals that send one.
+export interface Binding { id: string; ctx: Ctx[]; keys: string[]; label: MsgKey; footer?: boolean; show?: string }
+const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 const G: Ctx[] = ["global"];
 export const KEYS: Binding[] = [
@@ -29,6 +33,10 @@ export const KEYS: Binding[] = [
   { id: "stackDown", ctx: ["ws"], keys: ["["], label: "tui.k.stackDown", footer: true },
   { id: "stackUp", ctx: ["ws"], keys: ["]"], label: "tui.k.stackUp", footer: true },
   { id: "moveWs", ctx: ["ws"], keys: ["m"], label: "tui.k.moveWs" },
+  // Not in the footer: the composer's hint names them (tui.typeKeys).
+  { id: "tabPrev", ctx: ["chats"], keys: ["[", "meta+["], label: "tui.k.tabPrev" },
+  { id: "tabNext", ctx: ["chats"], keys: ["]", "meta+]"], label: "tui.k.tabNext" },
+  { id: "tab", ctx: ["chats"], keys: [...DIGITS, ...DIGITS.map((d) => `meta+${d}`)], label: "tui.k.tab", show: "1-9" },
   { id: "compose", ctx: ["chats"], keys: ["return"], label: "tui.k.compose", footer: true },
   { id: "model", ctx: ["chats", "main"], keys: ["m"], label: "tui.k.model", footer: true },
   { id: "usage", ctx: ["chats", "main"], keys: ["u"], label: "tui.k.usage", footer: true },
@@ -53,9 +61,8 @@ export const KEYS: Binding[] = [
   { id: "setUnsafe", ctx: ["trust"], keys: ["u"], label: "tui.k.unsafe", footer: true },
   { id: "approve", ctx: ["trust"], keys: ["A"], label: "tui.k.approve", footer: true },
   { id: "focus.ws", ctx: G, keys: ["1"], label: "tui.k.focusWs" },
-  { id: "focus.chats", ctx: G, keys: ["2"], label: "tui.k.focusChats" },
-  { id: "focus.changes", ctx: G, keys: ["3", "ctrl+d"], label: "tui.k.focusChanges" },
-  { id: "focus.scripts", ctx: G, keys: ["4", "ctrl+s"], label: "tui.k.focusScripts" },
+  { id: "focus.changes", ctx: G, keys: ["2", "ctrl+d"], label: "tui.k.focusChanges" },
+  { id: "focus.scripts", ctx: G, keys: ["3", "ctrl+s"], label: "tui.k.focusScripts" },
   { id: "focus.main", ctx: G, keys: ["0"], label: "tui.k.focusMain" },
   { id: "next", ctx: G, keys: ["tab"], label: "tui.k.next" },
   { id: "prev", ctx: G, keys: ["shift+tab"], label: "tui.k.prev" },
@@ -85,15 +92,27 @@ export function keyId(k: KeyLike): string {
 }
 
 const SHOW: Record<string, string> = { down: "↓", up: "↑", return: "enter", escape: "esc", pagedown: "pgdn", pageup: "pgup", "shift+tab": "S-tab" };
-export const showKey = (k: string) => SHOW[k] ?? (k.startsWith("ctrl+") ? `^${k.slice(5)}` : k);
-// What ? lists: the keys without the hidden ctrl aliases (a ctrl key that is the only key stays).
-export const shownKeys = (b: Binding) => b.keys.filter((k, i) => i === 0 || !k.startsWith("ctrl+")).map(showKey).join(" ");
+export const showKey = (k: string) => SHOW[k] ?? (k.startsWith("ctrl+") ? `^${k.slice(5)}` : k.startsWith("meta+") ? `M-${k.slice(5)}` : k);
+// What the footer shows for a binding.
+export const keyText = (b: Binding) => b.show ?? showKey(b.keys[0]!);
+// What ? lists: the keys without the hidden ctrl aliases (a ctrl key that is the only key stays), less `skip`.
+export const shownKeys = (b: Binding, skip: string[] = []) =>
+  b.show ?? b.keys.filter((k) => !skip.includes(k)).filter((k, i) => i === 0 || !k.startsWith("ctrl+")).map(showKey).join(" ");
+// The ? list of a context: a global binding without the keys the context takes for itself (the chat view's digits
+// are tabs, not panels); one left with none is not listed.
+export const helpKeys = (table: Binding[], ctx: Ctx) => {
+  const own = table.filter((b) => b.ctx.includes(ctx)).flatMap((b) => b.keys);
+  return forCtx(table, ctx).flatMap((b) => {
+    const keys = shownKeys(b, b.ctx.includes(ctx) ? [] : own);
+    return keys ? [{ b, keys }] : [];
+  });
+};
 
-// Bindings for a key in a context: that context's first, then global ones; a ctrl key matches anywhere.
+// Bindings for a key in a context: that context's first, then global ones; a ctrl or meta key matches anywhere.
 export function matches(table: Binding[], ctx: Ctx, id: string): Binding[] {
   const has = (b: Binding) => b.keys.includes(id);
   const local = table.filter((b) => has(b) && b.ctx.includes(ctx));
-  const rest = table.filter((b) => has(b) && !b.ctx.includes(ctx) && (b.ctx.includes("global") || id.startsWith("ctrl+")));
+  const rest = table.filter((b) => has(b) && !b.ctx.includes(ctx) && (b.ctx.includes("global") || /^(ctrl|meta)\+/.test(id)));
   return [...local, ...rest];
 }
 
@@ -110,7 +129,7 @@ export const forCtx = (table: Binding[], ctx: Ctx) => [...new Set([...table.filt
 // binds runs that verb and one no verb takes types again. So text never runs a verb and a verb is never a
 // timing guess. Esc from the composer during a turn, then esc again within ESC_AGAIN, interrupts it. ^c clears
 // the composer, else asks for a second ^c within QUIT_AGAIN to quit; ^q quits. The composer gets no other ctrl
-// key of the app's: its own line editing (^a ^e ^k ^u ^w) keeps them.
+// key of the app's: its own line editing (^a ^e ^k ^u ^w) keeps them; a bound meta key (alt+1: a chat tab) is a verb.
 export const ESC_AGAIN = 1000, QUIT_AGAIN = 2000;
 export interface Mode { cmd: boolean; escAt: number; quitAt: number }
 export type Route = "quit" | "quitArm" | "clear" | "paste" | "input" | "leave" | "interrupt" | "compose" | "verb";
@@ -125,6 +144,7 @@ export function route(m: Mode, o: { focus: Ctx | "composer"; id: string; ch: str
   }
   if (o.focus === "composer") {
     if (o.id === "ctrl+v") return "paste";
+    if (o.id.startsWith("meta+") && matches(KEYS, "chats", o.id).length) return "verb";
     if (o.id !== "escape") return "input";
     m.cmd = true;
     m.escAt = o.working ? o.now : 0;
@@ -199,7 +219,7 @@ export type Screen = 0 | 1 | 2; // normal, half, full (main view only)
 export interface Layout { side: number; accordion: boolean; heights: number[] }
 
 // Side column: a third of the width (28-44); half mode 20%; full mode none. Below 100 columns the
-// side panels (or too few rows for four) become an accordion: the open one takes the height, the others
+// side panels (or too few rows for all) become an accordion: the open one takes the height, the others
 // shrink to their title. The composer lives in the chat view; only the status line spans the bottom.
 export function layout(cols: number, rows: number, screen: Screen, open: Side): Layout {
   const side = screen === 2 ? 0 : screen === 1 ? Math.max(20, Math.round(cols * 0.2)) : Math.min(44, Math.max(28, Math.round(cols / 3)));
@@ -209,7 +229,7 @@ export function layout(cols: number, rows: number, screen: Screen, open: Side): 
   let heights: number[];
   if (accordion) heights = SIDES.map((_, j) => (j === i ? h - (SIDES.length - 1) : 1));
   else {
-    // Weights 2:1:1:1, the open panel one more; at least 3 rows (border and one row) each.
+    // Weights 2:1:1, the open panel one more; at least 3 rows (border and one row) each.
     const w = SIDES.map((_, j) => (j === 0 ? 2 : 1) + (j === i ? 1 : 0));
     const sum = w.reduce((a, b) => a + b, 0);
     heights = w.map((x) => Math.max(3, Math.floor((h * x) / sum)));
@@ -249,4 +269,50 @@ export function attention(before: Map<string, Mark | undefined> | undefined, aft
   const title = ["duckdock", n("input") && `! ${n("input")}`, n("unread") && `● ${n("unread")}`].filter(Boolean).join(" · ");
   const ring = !!before && [...after].some(([k, m]) => k !== shown && ((m === "input" && before.get(k) !== "input") || (before.get(k) === "working" && m !== "working")));
   return { title, ring };
+}
+
+// The chat tab bar: ` m title ` per tab (m: its mark, one column), then ` + `. Titles are cut to the longest that
+// lets every tab fit, down to TAB_MIN columns; past that only a window of tabs around the open one shows, with how
+// many are hidden on each side (` ‹ N m `, ` m N › `) and their most urgent mark, so a chat waiting off the bar
+// still shows. Too narrow even for the open tab alone: its title is cut further.
+export const TAB_MIN = 8;
+export const tabW = (title: string) => width(title) + 4;
+export const moreW = (n: number, m?: Mark) => (n ? String(n).length + 4 + (m ? 2 : 0) : 0);
+export interface TabBar { shown: { i: number; title: string }[]; left: number; right: number; leftMark?: Mark; rightMark?: Mark }
+export function tabBar(tabs: { title: string; mark?: Mark }[], open: number, w: number): TabBar {
+  const n = tabs.length, PLUS = 3;
+  const top = (xs: typeof tabs) => MARKS.find((m) => xs.some((x) => x.mark === m));
+  const bar = (cap: number, from: number, to: number): TabBar => ({
+    shown: tabs.slice(from, to).map((x, j) => ({ i: from + j, title: cut(x.title, cap) })),
+    left: from, right: n - to, leftMark: top(tabs.slice(0, from)), rightMark: top(tabs.slice(to)),
+  });
+  const size = (b: TabBar) => b.shown.reduce((s, x) => s + tabW(x.title), PLUS) + moreW(b.left, b.leftMark) + moreW(b.right, b.rightMark);
+  if (!n) return bar(0, 0, 0);
+  for (let cap = Math.max(TAB_MIN, ...tabs.map((x) => width(x.title))); cap >= TAB_MIN; cap--) {
+    const b = bar(cap, 0, n);
+    if (size(b) <= w) return b;
+  }
+  const at = Math.max(0, Math.min(n - 1, open));
+  let from = at, to = at + 1;
+  for (let grew = true; grew;) {
+    grew = false;
+    if (to < n && size(bar(TAB_MIN, from, to + 1)) <= w) (to++, grew = true);
+    if (from > 0 && size(bar(TAB_MIN, from - 1, to)) <= w) (from--, grew = true);
+  }
+  const b = bar(TAB_MIN, from, to);
+  const over = size(b) - w;
+  return over > 0 ? bar(Math.max(1, width(b.shown[0]!.title) - over), from, to) : b; // over: only the open tab shows
+}
+
+// The tab to open when the open one `k` goes: the next, else the previous.
+export const neighbour = (keys: string[], k: string): string | undefined => {
+  const i = keys.indexOf(k);
+  return i < 0 ? undefined : keys[i + 1] ?? keys[i - 1];
+};
+
+// The chat to open on coming back to a workspace: the one open there last, else one waiting for input, else an
+// unread one, else the first.
+export function reopen(keys: string[], last: string | undefined, mark: (k: string) => Mark | undefined): string | undefined {
+  if (last && keys.includes(last)) return last;
+  return keys.find((k) => mark(k) === "input") ?? keys.find((k) => mark(k) === "unread") ?? keys[0];
 }

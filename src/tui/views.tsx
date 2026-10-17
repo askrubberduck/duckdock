@@ -2,11 +2,11 @@ import type { SyntaxStyle } from "@opentui/core";
 import { memo, useEffect, useState, type ReactNode } from "react";
 import type { Project, PullRequest, ScriptState, SessionEvent, SessionStatus, SettingsView, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
-import { ago, byActivity, chatMark, fmtDuration, fuzzy, hitPath, imgExt, isAgentTool, kb, key, lastActive, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Hit, type Key, type Mark } from "../client/store.ts";
+import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { changeOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
-import { cut, windowStart } from "./keys.ts";
+import { cut, tabBar, windowStart } from "./keys.ts";
 import { endsCustom, mdNode } from "./md.ts";
 
 export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", merged: "#cba6f7", selBg: "#313244", userBg: "#3e3e3e", bright: "#ffffff", bg: "#1e1e2e", diffAdd: "#2a3a2f", diffDel: "#3f2a33", synKeyword: "#cba6f7", synNumber: "#fab387", synOperator: "#89dceb" };
@@ -99,25 +99,28 @@ export function wsRows(q: string): Row[] {
   });
 }
 
-// hit: a finder result, shown with where it is.
-export const chatRow = (h: HostState, k: Key, hit?: Hit): Row => {
-  const s = h.sessions.find((x) => key(h.name, x.id) === k)!;
-  const title = hit ? hitPath(hit) : s.title;
-  return {
-    id: k,
-    node: (sel, f) => {
-      const on = h.connected;
-      const m = chatMark(h.name, s);
-      return (
-        <box key={k} backgroundColor={bg(sel, f)} flexDirection="row" height={1} flexShrink={0}>
-          <MarkText m={m} on={on} none={s.status === "released" ? "◌" : " "} pre={`${mark(sel)} `} post=" " />
-          <text fg={!on ? C.dim : m === "input" ? C.warn : C.text} flexGrow={1} wrapMode="none">{m === "unread" ? <b>{title}</b> : title}</text>
-          <text fg={C.dim} flexShrink={0} wrapMode="none"> {s.agent} {ago(Date.now() - lastActive(h.name, s))}</text>
+// The open workspace's chats as tabs above the transcript (keys.ts tabBar): ` m title `, the open one highlighted,
+// the hidden ones counted, then +. A click picks a tab (a count: the nearest hidden one); + starts a new chat.
+export function Tabs({ h, keys, open, width, pick, add }: { h: HostState; keys: Key[]; open: Key | undefined; width: number; pick: (k: Key) => void; add: () => void }) {
+  const ss = keys.map((k) => h.sessions.find((s) => key(h.name, s.id) === k)!);
+  const ms = ss.map((s) => chatMark(h.name, s));
+  const at = keys.indexOf(open ?? "");
+  const b = tabBar(ss.map((s, i) => ({ title: s.title || s.id, mark: ms[i] })), at, width);
+  const on = h.connected;
+  return (
+    <box flexDirection="row" height={1} flexShrink={0}>
+      {b.left ? <text fg={C.dim} flexShrink={0} wrapMode="none" onMouseDown={() => pick(keys[b.left - 1]!)}> ‹ {b.left}{b.leftMark && <span fg={MARK[b.leftMark][1]}> {MARK[b.leftMark][0] || "◐"}</span>} </text> : null}
+      {b.shown.map(({ i, title }) => (
+        <box key={keys[i]} flexDirection="row" flexShrink={0} backgroundColor={i === at ? C.selBg : undefined} onMouseDown={() => pick(keys[i]!)}>
+          <MarkText m={ms[i]} on={on} none={ss[i]!.status === "released" ? "◌" : " "} pre=" " post=" " />
+          <text fg={!on ? C.dim : i === at ? C.bright : ms[i] === "input" ? C.warn : C.text} flexShrink={0} wrapMode="none">{i === at || ms[i] === "unread" ? <b>{title}</b> : title} </text>
         </box>
-      );
-    },
-  };
-};
+      ))}
+      {b.right ? <text fg={C.dim} flexShrink={0} wrapMode="none" onMouseDown={() => pick(keys[keys.length - b.right]!)}> {b.rightMark && <span fg={MARK[b.rightMark][1]}>{MARK[b.rightMark][0] || "◐"} </span>}{b.right} › </text> : null}
+      <text fg={C.accent} flexShrink={0} wrapMode="none" onMouseDown={add}> + </text>
+    </box>
+  );
+}
 
 export const textRow = (id: string, left: string, right: string, fg = C.text): Row => ({
   id,

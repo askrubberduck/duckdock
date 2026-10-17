@@ -3,7 +3,7 @@ import { en } from "../i18n/en.ts";
 import { ru } from "../i18n/ru.ts";
 import { usd } from "../i18n/index.ts";
 import { recall } from "../client/store.ts";
-import { answer, asks, attention, ESC_AGAIN, parentDir, QUIT_AGAIN, route, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, KEYS, layout, matches, SEP, shownKeys, SIDES, statusSegs, width, windowStart, type Ctx } from "./keys.ts";
+import { answer, asks, attention, ESC_AGAIN, parentDir, QUIT_AGAIN, reopen, route, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, layout, matches, neighbour, SEP, shownKeys, SIDES, statusSegs, TAB_MIN, tabBar, tabW, width, windowStart, type Ctx } from "./keys.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });
@@ -20,7 +20,7 @@ test("keyId names printable keys by what they type", () => {
 
 test("every binding has a label in en and ru, and no key means two things in one context", () => {
   for (const b of KEYS) expect([b.id, en[b.label] && ru[b.label] ? "ok" : "missing"]).toEqual([b.id, "ok"]);
-  const ctxs: Ctx[] = [...SIDES, "main", "trust"];
+  const ctxs: Ctx[] = [...SIDES, "chats", "main", "trust"];
   for (const c of ctxs) {
     const seen = new Map<string, string>();
     for (const b of KEYS.filter((b) => b.ctx.includes(c))) for (const key of b.keys) {
@@ -44,12 +44,13 @@ test("dispatch: the context first, then global; ctrl aliases from anywhere; a pa
   expect(matches(KEYS, "scripts", "r").map((b) => b.id)).toEqual(["restart"]);
   expect(matches(KEYS, "chats", "r")).toEqual([]); // a typed r there starts a message
   expect(matches(KEYS, "changes", "1").map((b) => b.id)).toEqual(["focus.ws"]);
+  expect(matches(KEYS, "scripts", "2").map((b) => b.id)).toEqual(["focus.changes"]); // panels renumbered: no chats panel
   expect(matches(KEYS, "ws", "return").map((b) => b.id)).toEqual(["open"]);
   expect(dispatch(KEYS, "main", "y", () => false)).toBe(false);
 });
 
 test("every footer key is in the ? list of its context", () => {
-  for (const c of [...SIDES, "main", "trust"] as Ctx[]) {
+  for (const c of [...SIDES, "chats", "main", "trust"] as Ctx[]) {
     const help = forCtx(KEYS, c);
     for (const b of KEYS.filter((b) => b.footer && b.ctx.includes(c))) expect(help).toContain(b);
   }
@@ -81,18 +82,18 @@ test("cut and fit count terminal columns and never split a grapheme", () => {
 });
 
 test("layout: accordion below 100 columns, side width, + modes, short terminals", () => {
-  const wide = layout(120, 40, 0, "chats");
+  const wide = layout(120, 40, 0, "changes");
   expect(wide).toMatchObject({ side: 40, accordion: false });
   expect(wide.heights.reduce((a, b) => a + b, 0)).toBe(40 - 1);
   expect(Math.min(...wide.heights)).toBeGreaterThanOrEqual(3);
   const narrow = layout(80, 24, 0, "ws");
   expect(narrow).toMatchObject({ side: 28, accordion: true });
-  expect(narrow.heights).toEqual([20, 1, 1, 1]);
-  expect(layout(80, 24, 0, "scripts").heights).toEqual([1, 1, 1, 20]);
+  expect(narrow.heights).toEqual([21, 1, 1]);
+  expect(layout(80, 24, 0, "scripts").heights).toEqual([1, 1, 21]);
   expect(layout(200, 50, 0, "ws").side).toBe(44);
   expect(layout(120, 40, 1, "ws").side).toBe(24);
   expect(layout(120, 40, 2, "ws").side).toBe(0);
-  expect(layout(120, 12, 0, "ws")).toMatchObject({ accordion: true, heights: [8, 1, 1, 1] });
+  expect(layout(120, 12, 0, "ws")).toMatchObject({ accordion: true, heights: [9, 1, 1] });
 });
 
 test("windowStart keeps the selection in view", () => {
@@ -118,7 +119,7 @@ function typed(text: string, focus: Ctx | "composer", m: Mode = { cmd: false, es
 }
 
 test("router: typed words never run a verb from any focus, at any speed", () => {
-  for (const w of ["and", "can", "deploy", "yes", "quit"]) for (const f of [...SIDES, "main", "composer"] as const) for (const gap of [5, 60, 150, 600]) {
+  for (const w of ["and", "can", "deploy", "yes", "quit"]) for (const f of [...SIDES, "chats", "main", "composer"] as const) for (const gap of [5, 60, 150, 600]) {
     const rs = typed(w, f, undefined, gap);
     expect([w, f, rs.includes("verb")]).toEqual([w, f, false]);
     expect(rs[0]).toBe(f === "composer" ? "input" : "compose");
@@ -261,4 +262,91 @@ test("attention: title counts waiting and unread chats; the bell rings on an off
   expect(attention(m({ a: undefined }), m({ a: "unread" })).ring).toBe(false); // a reply mid-turn is no turn end
   expect(attention(m({ a: "input" }), m({ a: "working" })).ring).toBe(false);
   expect(attention(m({}), m({ b: "input" })).ring).toBe(true); // a new chat already waiting
+});
+
+test("chat tabs: [ ] and 1-9 in command mode, alt+ from anywhere; typed in the composer or outside command mode they type", () => {
+  expect(matches(KEYS, "chats", "[").map((b) => b.id)).toEqual(["tabPrev"]);
+  expect(matches(KEYS, "chats", "]").map((b) => b.id)).toEqual(["tabNext"]);
+  expect(matches(KEYS, "chats", "3")[0]!.id).toBe("tab"); // before the global focus.scripts
+  expect(matches(KEYS, "ws", "[").map((b) => b.id)).toEqual(["stackDown"]); // the tree's own [ ]
+  expect(matches(KEYS, "ws", "meta+2").map((b) => b.id)).toEqual(["tab"]);
+  const m: Mode = { cmd: true, escAt: 0, quitAt: 0 };
+  expect(typed("[]19", "chats", m)).toEqual(["verb", "verb", "verb", "verb"]);
+  expect(typed("[1]", "composer", m)).toEqual(["input", "input", "input"]);
+  expect(typed("1[", "chats")).toEqual(["compose", "input"]); // not in command mode: a message
+  for (const id of ["meta+1", "meta+9", "meta+[", "meta+]"]) expect(route({ cmd: false, escAt: 0, quitAt: 0 }, { focus: "composer", id, ch: "", text: true, working: false, now: 1 })).toBe("verb");
+  expect(route({ cmd: false, escAt: 0, quitAt: 0 }, { focus: "composer", id: "meta+return", ch: "", text: true, working: false, now: 1 })).toBe("input"); // a newline
+  expect(keyId(k("1", { meta: true, sequence: "\x1b1" }))).toBe("meta+1");
+  expect(shownKeys(KEYS.find((b) => b.id === "tab")!)).toBe("1-9");
+});
+
+test("tab bar: whole titles when they fit, then cut, then a window around the open tab with hidden counts and marks", () => {
+  const tabs = ["alpha", "beta", "a much longer title here", "delta", "epsilon"].map((title) => ({ title }));
+  const all = (w: number, open = 0) => tabBar(tabs, open, w);
+  const full = tabs.reduce((s, x) => s + tabW(x.title), 3);
+  expect(all(full)).toMatchObject({ left: 0, right: 0 });
+  expect(all(full).shown.map((x) => x.title)).toEqual(tabs.map((x) => x.title));
+  const cutBar = all(full - 5);
+  expect(cutBar).toMatchObject({ left: 0, right: 0 });
+  expect(cutBar.shown[2]!.title).toBe("a much longer titl…"); // only the long one gives, by the 5 columns short
+  expect(cutBar.shown[0]!.title).toBe("alpha");
+  const narrow = all(40, 3);
+  expect(narrow.shown.some((x) => x.i === 3)).toBe(true);
+  expect(narrow.left + narrow.right + narrow.shown.length).toBe(5);
+  expect(narrow.left).toBeGreaterThan(0);
+  for (const w of [12, 20, 30, 40, 60, 80]) for (let open = 0; open < 5; open++) {
+    const b = all(w, open);
+    const size = b.shown.reduce((s, x) => s + tabW(x.title), 3) + (b.left ? String(b.left).length + 4 : 0) + (b.right ? String(b.right).length + 4 : 0);
+    expect([w, open, size <= w || b.shown.length === 1]).toEqual([w, open, true]);
+    expect(b.shown.map((x) => x.i)).toContain(open);
+    expect(b.shown.every((x) => width(x.title) <= Math.max(TAB_MIN, ...tabs.map((t) => width(t.title))))).toBe(true);
+  }
+  expect(all(14, 2)).toMatchObject({ left: 2, right: 2 }); // only the open tab and the counts
+  expect(width(all(14, 2).shown[0]!.title)).toBeLessThanOrEqual(TAB_MIN);
+  expect(tabBar([], -1, 10)).toEqual({ shown: [], left: 0, right: 0, leftMark: undefined, rightMark: undefined });
+});
+
+test("tab bar: a hidden tab's mark shows on its side's count, the most urgent one", () => {
+  const tabs = Array.from({ length: 8 }, (_, i) => ({ title: `chat number ${i}`, mark: i === 7 ? ("input" as const) : i === 6 ? ("unread" as const) : i === 1 ? ("working" as const) : undefined }));
+  const b = tabBar(tabs, 3, 50);
+  expect(b.right).toBeGreaterThan(0);
+  expect(b.rightMark).toBe("input");
+  expect(b.leftMark).toBe(b.left >= 7 ? "input" : b.left > 1 ? "working" : undefined);
+  expect(tabBar(tabs, 7, 50).rightMark).toBeUndefined();
+});
+
+test("reopen: the chat open last in the workspace, else a waiting one, else unread, else the first", () => {
+  const ks = ["h/a", "h/b", "h/c"], marks: Record<string, "input" | "unread" | undefined> = { "h/b": "unread", "h/c": "input" };
+  expect(reopen(ks, "h/a", (k) => marks[k])).toBe("h/a");
+  expect(reopen(ks, undefined, (k) => marks[k])).toBe("h/c");
+  expect(reopen(ks, "h/gone", () => undefined)).toBe("h/a");
+  expect(reopen(ks, undefined, (k) => (k === "h/b" ? "unread" : undefined))).toBe("h/b");
+  expect(reopen([], "h/a", () => undefined)).toBeUndefined();
+});
+
+test("removing the open chat opens the next tab, else the previous; none when it was the last", () => {
+  const ks = ["h/a", "h/b", "h/c"];
+  expect(neighbour(ks, "h/b")).toBe("h/c");
+  expect(neighbour(ks, "h/c")).toBe("h/b");
+  expect(neighbour(["h/a"], "h/a")).toBeUndefined();
+  expect(neighbour(ks, "h/x")).toBeUndefined();
+});
+
+test("no chat open while the workspace has tabs (removed elsewhere): reopen picks a remaining one, waiting first", () => {
+  const left = ["h/a", "h/c"];
+  expect(reopen(left, "h/b", (k) => (k === "h/c" ? "input" : undefined))).toBe("h/c");
+  expect(reopen(left, "h/b", () => undefined)).toBe("h/a");
+});
+
+test("the chat view's ? list: digits are tabs there, so the panel keys show their other keys or not at all", () => {
+  const chat = new Map(helpKeys(KEYS, "chats").map(({ b, keys }) => [b.id, keys]));
+  expect(chat.get("tab")).toBe("1-9");
+  expect(chat.has("focus.ws")).toBe(false);
+  expect(chat.get("focus.changes")).toBe("^d");
+  expect(chat.get("focus.scripts")).toBe("^s");
+  expect(chat.get("focus.main")).toBe("0");
+  expect(chat.get("next")).toBe("tab");
+  const ws = new Map(helpKeys(KEYS, "ws").map(({ b, keys }) => [b.id, keys]));
+  expect([ws.get("focus.ws"), ws.get("focus.changes")]).toEqual(["1", "2"]);
+  expect(KEYS.filter((b) => b.footer && ["tab", "tabPrev", "tabNext"].includes(b.id))).toEqual([]);
 });

@@ -6,12 +6,12 @@ import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { nativeCmd } from "../client/native.ts";
 import { AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecision, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
-import { ANSI, changed, hasOlder, loadOlder, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
+import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, fit, forCtx, keyId, keyOf, KEYS, layout, matches, parentDir, pathParts, route, SEP, shownKeys, showKey, SIDES, statusSegs, windowStart, type Binding, type Mode, type Screen, type Side, width } from "./keys.ts";
+import { answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, fit, helpKeys, keyId, keyOf, keyText, KEYS, layout, matches, parentDir, pathParts, neighbour, reopen, route, SEP, SIDES, statusSegs, windowStart, type Binding, type Mode, type Screen, type Side, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
-import { C, chatNear, chatRow, Entry, Working, Form, MenuList, Panel, Popup, scriptState, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
+import { C, chatNear, Entry, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { prOf } from "../client/prs.ts";
 import { toolLabel } from "../client/tools.ts";
 import { PREFS, readBell, readLoadout, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
@@ -23,13 +23,15 @@ import { dismissShown, label, shown as noticeShown, take } from "./notices.ts";
 procStats.onLost = () => {}; // stderr would garble the screen; procStats.polled still counts
 const NEW = () => t("tui.new");
 
-type Focus = Side | "main" | "composer";
+// chats: the chat view (the main view with the open chat), in command mode.
+type Focus = View | "main" | "composer";
 // at: when the question opened (a y needs CONFIRM_DELAY after it).
 type Ask = { text: string; act: () => Promise<unknown>; at: number };
 type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, string>; focus: number };
-// Menus: help (?), activity (@), models (m; back: the new-chat form it fills), add (add project; q is the path).
+// Menus: help (?), activity (@), models (m; back: the new-chat form it fills), add (add project; q is the path),
+// find (^k: every chat).
 type Pop =
-  | { k: "menu"; kind: "help" | "log" | "models" | "add"; q: string; idx: number; back?: FormPop; host?: string }
+  | { k: "menu"; kind: "help" | "log" | "models" | "add" | "find"; q: string; idx: number; back?: FormPop; host?: string }
   | { k: "confirm"; text: string; act: () => Promise<unknown>; at: number; by?: string } // by: the letter that opened it
   | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string } // one letter picks; see letter
   | FormPop
@@ -88,13 +90,13 @@ function App({ client }: { client: Client }) {
   const [focus, setFocusState] = useState<Focus>("chats");
   const focusRef = useRef(focus);
   const setFocus = (f: Focus) => setFocusState((focusRef.current = f));
-  // The side panel the main view follows (the focused one, or the last one before 0 or the composer).
-  const [side, setSide] = useState<Side>("chats");
+  // What the main view follows: the focused panel or the chat view, or the last one before the main view or the composer.
+  const [side, setSide] = useState<View>("chats");
   const [screen, setScreen] = useState<Screen>(0);
   const [pop, setPopState] = useState<Pop | null>(null);
   const popRef = useRef(pop);
   const setPop = (p: Pop | null | ((m: Pop | null) => Pop | null)) => setPopState((popRef.current = typeof p === "function" ? p(popRef.current) : p));
-  const [filter, setFilter] = useState<{ side: "ws" | "chats"; q: string; typing: boolean } | null>(null);
+  const [filter, setFilter] = useState<{ side: "ws"; q: string; typing: boolean } | null>(null);
   // Composer drafts, per chat, live outside React state: typing must not re-render the transcript.
   const drafts = useRef(new Map<Key, string>());
   const inputRef = useRef<TextareaRenderable>(null);
@@ -138,28 +140,32 @@ function App({ client }: { client: Client }) {
   const run = (p: Promise<unknown>) => p.catch((e) => notify(`✕ ${e?.message ?? e}`));
   const call: Client["call"] = (host, m, p) => client.call(host, m, p);
   const lift = rows().some((x) => x.session.status === "needs-approval") ? 1 : 0; // the approval line's row
-  const L = layout(cols, lines - lift, screen, side);
-  const view: Side = focus === "composer" ? "chats" : focus === "main" ? side : focus;
+  const L = layout(cols, lines - lift, screen, side === "chats" ? "ws" : side); // the chat view: the tree stays open
+  const view: View = focus === "composer" ? "chats" : focus === "main" ? side : focus;
   // Changes and scripts load while their panel or the main view shows them.
   const visible = (s: Side) => s === view || (L.side > 0 && L.heights[SIDES.indexOf(s)]! > 1);
 
-  // Selection: the workspaces row (picked, else the selected chat's workspace, else the first row) scopes
-  // the chats panel; a chats filter searches every chat instead.
+  // Selection: the workspaces row (picked, else the selected chat's workspace, else the first row) scopes the
+  // chat tabs, in creation order (stable: a tab never moves).
   const q = filter?.q.toLowerCase() ?? "";
-  const wsList = wsRows(filter?.side === "ws" ? q : "");
+  const wsList = wsRows(q);
   const wsIds = wsList.flatMap((x) => (x.id ? [x.id] : []));
   const sel = selectedRow();
   const selWs = sel && wsId(sel.host.name, sel.session.workspace.id);
   const wsCur = wsPick && wsIds.includes(wsPick) ? wsPick : selWs && wsIds.includes(selWs) ? selWs : wsIds[0];
   const at = place(wsCur);
-  const found = new Map(filter?.side === "chats" ? find(q).filter((x) => x.session).map((x) => [x.key, x]) : []);
-  const chatKeys = (k: string | undefined): Key[] => {
-    if (filter?.side === "chats") return [...found.keys()];
+  const chatsOf = (k: string | undefined) => {
     const p = place(k);
-    return p ? p.h.sessions.filter((s) => (p.w ? s.workspace.id === p.w.id : s.workspace.projectId === p.p.id)).map((s) => key(p.h.name, s.id)) : [];
+    return p ? p.h.sessions.filter((s) => (p.w ? s.workspace.id === p.w.id : s.workspace.projectId === p.p.id)).sort((a, b) => a.createdAt - b.createdAt).map((s) => ({ s, k: key(p.h.name, s.id), h: p.h })) : [];
   };
+  const chatKeys = (k: string | undefined): Key[] => chatsOf(k).map((x) => x.k);
   const chats = chatKeys(wsCur);
   const cur = sel && chats.includes(sel.key) ? sel : undefined;
+  // The chat open last in each workspaces row, reopened on coming back to it (this run only).
+  const lastChat = useRef(new Map<string, Key>());
+  useEffect(() => void (wsCur && cur && lastChat.current.set(wsCur, cur.key)), [wsCur, cur?.key]);
+  // Tabs but none open (its chat was removed, here or elsewhere): open one, as on coming back.
+  useEffect(() => void (!cur && wsCur && chats.length && pickWs(wsCur)), [cur?.key, wsCur, chats.join()]);
   const pending = cur && pendingApproval(cur.key);
   const evs = cur && state.events.get(cur.key);
   const nodes = useMemo(() => tree(evs ?? []), [evs]);
@@ -552,12 +558,16 @@ function App({ client }: { client: Client }) {
     if (f !== "main" && f !== "composer") setSide(f);
     if (f === "composer") setSide("chats");
   }
-  // Chats in the scope of a workspaces row; picking a row selects its first chat.
+  // Chats in the scope of a workspaces row; picking a row reopens its chat (keys.ts reopen).
   function pickWs(id: string | undefined) {
     if (!id) return;
     setWsPick(id);
-    const first = chatKeys(id)[0];
-    if (first) select(first);
+    const xs = chatsOf(id);
+    const k = reopen(xs.map((x) => x.k), lastChat.current.get(id), (k) => {
+      const x = xs.find((y) => y.k === k)!;
+      return chatMark(x.h.name, x.s);
+    });
+    if (k) select(k);
   }
   function pickChat(k: Key | undefined) {
     if (!k) return;
@@ -566,13 +576,22 @@ function App({ client }: { client: Client }) {
     if (x) setWsPick(wsId(x.host.name, x.session.workspace.id));
   }
   const scrollMain = (d: number) => mainRef.current?.scrollBy(d);
+  // A chat tab (the tab bar, [ ] 1-9, alt from anywhere): that chat in the chat view, or in the composer if typing.
+  function tabTo(k: Key | undefined) {
+    if (!k) return;
+    pickChat(k);
+    if (focusRef.current !== "composer") focusOn("chats");
+  }
+  const tabStep = (d: number) => {
+    const i = chats.indexOf(selectedRow()?.key ?? ""), n = chats.length;
+    tabTo(chats[i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n]);
+  };
   const step = <T,>(arr: T[], cur: T | undefined, d: number) => arr[Math.max(0, Math.min(arr.length - 1, (cur === undefined ? -1 : arr.indexOf(cur)) + d))];
   // From live state (refs, the store): several keys in one stdin chunk run before the next render.
   function move(d: number) {
     const focus = focusRef.current;
     const pick = wsPickRef.current;
     if (focus === "ws") pickWs(step(wsIds, pick && wsIds.includes(pick) ? pick : wsCur, d));
-    else if (focus === "chats") pickChat(step(chats, selectedRow()?.key, d));
     else if (focus === "changes") setFileIdx((i) => Math.max(0, Math.min((files?.length ?? 1) - 1, i + d)));
     else if (focus === "scripts") setScriptIdx((i) => Math.max(0, Math.min(list?.length ?? 0, i + d)));
     else scrollMain(d);
@@ -692,8 +711,8 @@ function App({ client }: { client: Client }) {
     ask(t("tui.approveFile", { name: p.name, hash: tr.hash.slice(0, 12) }), () => call(host, "settings.trust", { project, hash: tr.hash! }));
   }
 
-  // Actions by binding id; returning false passes the key on (to the next binding, or the input).
-  const ACT: Record<string, () => unknown> = {
+  // Actions by binding id, given the key; returning false passes the key on (to the next binding, or the input).
+  const ACT: Record<string, (id?: string) => unknown> = {
     allow: () => approve("allow"),
     deny: () => approve("deny"),
     // Always grants more than this one call: a confirm names what (approval_request.always).
@@ -739,6 +758,9 @@ function App({ client }: { client: Client }) {
       if (!at) return false;
       setPop({ k: "trust", host: at.h.name, project: at.p.id });
     },
+    tabPrev: () => tabStep(-1),
+    tabNext: () => tabStep(1),
+    tab: (id) => void tabTo(chats[Number(id?.slice(-1)) - 1]), // never passes: a digit here is a tab, not a panel
     removeWs,
     restoreWs,
     restartHostd,
@@ -761,8 +783,9 @@ function App({ client }: { client: Client }) {
     },
     removeChat: () => {
       if (!cur) return false;
-      const { host, session: s } = cur;
-      setPop({ k: "confirm", text: t("tui.removeChat", { id: s.id, title: s.title }), act: () => call(host.name, "session.remove", { session: s.id }), at: Date.now() });
+      const { host, session: s } = cur, next = neighbour(chats, cur.key);
+      // The neighbour tab opens at once; a refused remove leaves the chat's tab where it was.
+      setPop({ k: "confirm", text: t("tui.removeChat", { id: s.id, title: s.title }), act: () => (next && pickChat(next), call(host.name, "session.remove", { session: s.id })), at: Date.now() });
     },
     interrupt: () => cur && void run(call(cur.host.name, "session.interrupt", { session: cur.session.id })),
     native: () => void run(native()),
@@ -773,21 +796,17 @@ function App({ client }: { client: Client }) {
     toggle: () => script(false),
     restart: () => script(true),
     "focus.ws": () => focusOn("ws"),
-    "focus.chats": () => focusOn("chats"),
     "focus.changes": () => focusOn("changes"),
     "focus.scripts": () => focusOn("scripts"),
-    "focus.main": () => setFocus("main"),
+    "focus.main": () => focusOn("chats"),
     next: () => cycle(1),
     prev: () => cycle(-1),
     down: () => move(1),
     up: () => move(-1),
     scrollDown: () => scrollMain(Math.max(1, lines >> 1)),
     scrollUp: () => scrollMain(-Math.max(1, lines >> 1)),
-    filter: () => {
-      const f = focusRef.current;
-      return f === "ws" || f === "chats" ? setFilter({ side: f, q: "", typing: true }) : false;
-    },
-    find: () => { focusOn("chats"); setFilter({ side: "chats", q: "", typing: true }); },
+    filter: () => (focusRef.current === "ws" ? setFilter({ side: "ws", q: "", typing: true }) : focusRef.current === "chats" ? openFind() : false),
+    find: () => openFind(),
     back: () => (filter ? setFilter(null) : focusRef.current === "main" ? setFocus(side) : dismissShown()),
     bigger: () => setScreen((s) => Math.min(2, s + 1) as Screen),
     smaller: () => setScreen((s) => Math.max(0, s - 1) as Screen),
@@ -801,16 +820,28 @@ function App({ client }: { client: Client }) {
     },
   };
   function exit() { flushSeen(); r.destroy(); } // the destroy listener exits
-  const order: Focus[] = [...SIDES, "main"];
-  const cycle = (d: number) => focusOn(order[(order.indexOf(focusRef.current) + d + order.length) % order.length]!);
+  const openFind = () => setPop({ k: "menu", kind: "find", q: "", idx: 0 });
+  // The finder: every chat, best match first (store.ts find); enter opens it.
+  const findItems = (q: string): Item[] => find(q.toLowerCase()).flatMap((x) => (x.session ? [{
+    left: `${x.mark === "input" ? "!" : x.mark === "unread" ? "●" : x.mark === "error" ? "✕" : x.mark === "working" ? "◐" : " "} ${hitPath(x)}`,
+    right: `${x.session.agent} ${ago(Date.now() - lastActive(x.host.name, x.session))}`, fg: x.mark === "input" ? C.warn : undefined,
+    run: () => (setFilter(null), tabTo(x.key)),
+  }] : []));
+  const order: Focus[] = [...SIDES, "chats", "main"];
+  // main (a panel's row in the main view) is reached by enter, and Tab goes on from it as before.
+  const cycle = (d: number) => {
+    let i = order.indexOf(focusRef.current);
+    do i = (i + d + order.length) % order.length; while (order[i] === "main");
+    focusOn(order[i]!);
+  };
   const ctx = ctxOf(focus);
 
   // The key model first (route in keys.ts), then the context's keys.
   const helpItems = (): Item[] => [
     ...t("tui.keyModel", { prefs: PREFS.replace(homedir(), "~") }).split("\n").map((left) => ({ left, right: "", fg: C.dim })),
-    ...forCtx(KEYS, ctx).map((b) => ({ left: `${shownKeys(b).padEnd(7)} ${t(b.label)}`, right: "", run: () => ACT[b.id]?.() })),
+    ...helpKeys(KEYS, ctx).map(({ b, keys }) => ({ left: `${keys.padEnd(7)} ${t(b.label)}`, right: "", run: () => ACT[b.id]?.(b.keys[0]) })),
   ];
-  const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m)
+  const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m) : m.kind === "find" ? findItems(m.q)
     : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : activity.map((a) => ({ left: a, right: "" })))
       .filter((x) => fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()));
 
@@ -969,7 +1000,7 @@ function App({ client }: { client: Client }) {
     const ctx = ctxOf(focusRef.current), before = popRef.current;
     // y/a/x where they answer nothing here (a panel's own a is add project): point at the chat.
     if (pending && !asking && ["y", "a", "x"].includes(c) && !matches(KEYS, ctx, c).some((b) => !["allow", "always", "deny"].includes(b.id))) return notify(t("tui.approvalElsewhere")), true;
-    const done = dispatch(KEYS, ctx, id, (b) => ACT[b.id]?.() as boolean);
+    const done = dispatch(KEYS, ctx, id, (b) => ACT[b.id]?.(id) as boolean);
     // A confirm a letter opened remembers it: cancelled by a letter, the two were typing (see popKey).
     const p = popRef.current as Pop | null; // ACT may have opened one
     if (c && p !== before && (p?.k === "confirm" || p?.k === "choose")) setPop({ ...p, by: c });
@@ -1013,9 +1044,7 @@ function App({ client }: { client: Client }) {
   function onFilter(v: string) {
     if (!filter?.typing) return;
     setFilter({ ...filter, q: v });
-    const lq = v.toLowerCase();
-    if (filter.side === "chats") pickChat(find(lq).find((x) => x.session)?.key);
-    else pickWs(wsRows(lq).find((x) => x.id)?.id);
+    pickWs(wsRows(v.toLowerCase()).find((x) => x.id)?.id);
   }
   // true: the key was the popup's (so neither the textarea nor a panel sees it).
   function slashKey(id: string) {
@@ -1097,11 +1126,10 @@ function App({ client }: { client: Client }) {
   const sum = (k: "added" | "removed") => files?.reduce((n, f) => n + (f[k] ?? 0), 0) ?? 0;
   const changesNote = (st?.ahead == null ? "" : ` · ↑${st.ahead}${st.behind ? ` ↓${st.behind}` : ""}`) + (st?.dirty ? ` · ${t("tui.dirty", { n: st.dirty })}` : "")
     + (files?.length ? ` · +${sum("added")} -${sum("removed")}` : "");
-  const filterNote = (s: "ws" | "chats") => (filter?.side === s ? ` · /${filter.q}` : "");
+  const filterNote = filter ? ` · /${filter.q}` : "";
   const port = w?.port === undefined ? "" : ` · ${t("tui.port", { port: w.port })}`;
   const panels: Record<Side, { title: string; rows: Row[]; sel: string | undefined }> = {
-    ws: { title: t("tui.p.ws") + filterNote("ws"), rows: wsList, sel: wsCur },
-    chats: { title: t("tui.p.chats") + (filter?.side === "chats" ? filterNote("chats") : at ? ` · ${w ? wsLabel(w) : at.p.name}` : ""), rows: chats.map((k) => chatRow(state.hosts.find((h) => k.startsWith(`${h.name}/`))!, k, found.get(k))), sel: cur?.key },
+    ws: { title: t("tui.p.ws") + filterNote, rows: wsList, sel: wsCur },
     changes: { title: t("tui.p.changes") + (turn === undefined ? "" : ` · ${t("tui.diffTurn", { n: turn })}`) + changesNote, rows: fileRows, sel: file && String(files!.indexOf(file)) },
     scripts: { title: t("tui.p.scripts") + port, rows: scriptRows, sel: String(scriptIdx) },
   };
@@ -1133,7 +1161,7 @@ function App({ client }: { client: Client }) {
       const cost = (state.events.get(cur.key) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? e.costUsd ?? 0 : 0), 0);
       const pics = atts.get(cur.key) ?? [], picRows = (pics.length ? 1 : 0) + (bang ? 1 : 0);
       // rows left above the composer (pane border, status line) less the notes under the list
-      const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 3 - (inRows + 3 + picRows) - (slashErr ? 1 : 0) - (cur.session.agent === "opencode" ? 1 : 0)));
+      const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 4 - (inRows + 3 + picRows) - (slashErr ? 1 : 0) - (cur.session.agent === "opencode" ? 1 : 0)));
       const segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session) }, mainW - 4);
       const rule = <text height={1} flexShrink={0} wrapMode="none" fg={typing ? C.accent : C.selBg}>{"─".repeat(Math.max(0, mainW - 4))}</text>;
       body = <>
@@ -1162,6 +1190,7 @@ function App({ client }: { client: Client }) {
         </box>}
       </>;
     }
+    if (at) body = <><Tabs h={at.h} keys={chats} open={cur?.key} width={mainW - 4} pick={tabTo} add={() => openForm("new")} />{body}</>;
   } else if (view === "ws") {
     title = w ? `${w.name} · ${at.h.name} · ${w.branch ?? w.dir}${port}` : t("tui.trust", { name: at.p.name });
     body = w ? <scrollbox ref={mainRef} key={wsCur} flexGrow={1}><WsInfo h={at.h} w={w} st={st} /></scrollbox>
@@ -1183,7 +1212,8 @@ function App({ client }: { client: Client }) {
       </scrollbox>
     );
   }
-  title = `${focus === "main" ? "» " : ""}[0] ${title}`;
+  const mainOn = focus === "main" || focus === "chats";
+  title = `${mainOn ? "» " : ""}[0] ${title}`;
 
   // Popup.
   const popRows = (text: string) => 3 + Math.ceil(width(text) / Math.max(1, Math.min(cols - 4, 72) - 2)); // a 72-wide confirm's
@@ -1193,9 +1223,9 @@ function App({ client }: { client: Client }) {
     const items = menuItems(pop);
     const h = Math.min(lines - 2, Math.max(items.length, 1) + 4);
     const tg = pop.kind === "models" ? modelTarget(pop.back) : undefined;
-    const title = pop.kind === "help" ? t("tui.helpTitle", { panel: t(`tui.p.${ctx === "main" ? "main" : ctx}`) })
+    const title = pop.kind === "help" ? t("tui.helpTitle", { panel: ctx === "chats" ? t("tui.k.focusMain") : t(`tui.p.${ctx}`) })
       : pop.kind === "models" ? `${t("models.model")} · ${tg ? `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ""}`
-      : pop.kind === "add" ? t("modal.addProject") : t("tui.k.log");
+      : pop.kind === "add" ? t("modal.addProject") : pop.kind === "find" ? t("tui.k.find") : t("tui.k.log");
     keysHint = pop.kind === "add" ? t("tui.addKeys") : t("tui.menuKeys");
     popup = (
       <Popup title={title} cols={cols} rows={lines} height={h} width={pop.kind === "help" ? 64 : pop.kind === "log" ? 100 : 72} hint={keysHint}>
@@ -1269,7 +1299,7 @@ function App({ client }: { client: Client }) {
     keysHint = t("tui.formKeys");
   } else if (pop?.k === "trust") {
     const p = findProject(pop.host, pop.project);
-    const trustKeys = fit(KEYS.filter((b) => b.ctx.includes("trust")).map((b) => `${showKey(b.keys[0]!)} ${t(b.label)}`), cols, `esc ${t("tui.close")}`);
+    const trustKeys = fit(KEYS.filter((b) => b.ctx.includes("trust")).map((b) => `${keyText(b)} ${t(b.label)}`), cols, `esc ${t("tui.close")}`);
     keysHint = pop.ask ? t("tui.confirmKeys") : trustKeys;
     popup = p ? <Popup title={t("tui.trust", { name: p.name })} cols={cols} rows={lines} height={lines} hint={keysHint}><Trust p={p} v={trustV} ask={pop.ask?.text} /></Popup> : null;
   }
@@ -1284,11 +1314,12 @@ function App({ client }: { client: Client }) {
   // Status line: the notice, then the focused context's keys (in command mode, its verbs), cut to fit.
   const note = noticeShown(state.notices);
   const left = note.n ? `${label(note.n)}${note.more ? ` +${note.more}` : ""}` : "";
+  // No chat open: no chat verbs but new chat and import.
   const shown = (b: Binding) =>
-    b.footer && (["allow", "deny", "always"].includes(b.id) ? asking : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? !!cur?.session.tasks?.length : true);
+    b.footer && (cur || (ctx !== "chats" && ctx !== "main") || !b.ctx.includes("chats") || b.id === "newChat" || b.id === "import") && (["allow", "deny", "always"].includes(b.id) ? asking : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? !!cur?.session.tasks?.length : true);
   const keys = keysHint ?? (filter?.typing ? t("tui.filterKeys") : focus === "composer" ? t(slashList.length ? "tui.slashKeys" : "tui.composerKeys")
     : !cmd ? t("tui.typeKeys")
-    : fit([t("tui.cmdMode"), ...KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)).map((b) => `${showKey(b.keys[0]!)} ${t(b.label)}`)], cols - width(left) - 3, `? ${t("tui.k.help")}`));
+    : fit([t("tui.cmdMode"), ...KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)).map((b) => `${keyText(b)} ${t(b.label)}`)], cols - width(left) - 3, `? ${t("tui.k.help")}`));
 
   // A panel filter is typed on the status line.
   const filterLine = filter?.typing && !pop ? (
@@ -1308,7 +1339,7 @@ function App({ client }: { client: Client }) {
             ))}
           </box>
         ) : null}
-        <box border borderColor={focus === "main" ? C.accent : C.dim} title={cut(title, mainW - 4)} titleColor={focus === "main" ? C.accent : C.text} flexGrow={1} flexDirection="column" paddingX={1}>
+        <box border borderColor={mainOn ? C.accent : C.dim} title={cut(title, mainW - 4)} titleColor={mainOn ? C.accent : C.text} flexGrow={1} flexDirection="column" paddingX={1}>
           {body}
         </box>
       </box>
