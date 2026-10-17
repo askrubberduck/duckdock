@@ -184,15 +184,25 @@ const DiffLines = ({ ch }: { ch: Change }) => {
 };
 
 const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+// A codex rename: the path it leaves, then the one it takes.
+const renamed = (c: Record<string, unknown>, path: string) => {
+  const to = str((c.kind as { move_path?: unknown } | undefined)?.move_path);
+  return to ? `${path} → ${to}` : path;
+};
+// A codex command approval's network ask: input.network { host, protocol }, as a URL.
+export function askNetwork(input: unknown): string | undefined {
+  const n = (input as { network?: { host?: unknown; protocol?: unknown } } | null)?.network;
+  return str(n?.host) && `${str(n?.protocol) ?? "https"}://${str(n?.host)}`;
+}
 // The file changes an approval would make, each as a diff: codex's changes [{ path, kind, diff }] (a unified diff; an
 // added or deleted file's diff is its content), one input.diff for them all, or claude's Edit/Write/MultiEdit input.
 export function askChanges(tool: string, input: unknown): Change[] {
   const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const cs = Array.isArray(o.changes) ? (o.changes as Record<string, unknown>[]).filter((c) => c && str(c.diff)) : [];
   if (cs.length) return cs.map((c) => {
-    const diff = str(c.diff)!, path = str(c.path) ?? "";
+    const diff = str(c.diff)!, path = renamed(c, str(c.path) ?? "");
     const ch = changeOf("Edit", { changes: [{ path }] }, diff);
-    if (ch?.lines.length) return ch;
+    if (ch?.lines.length) return { ...ch, path };
     const kind = str(c.kind) ?? str((c.kind as { type?: unknown } | undefined)?.type);
     const k = kind === "delete" ? "-" : "+", lines = diff.replace(/\n$/, "").split("\n").map((s, i) => ({ k, n: i + 1, s }) as const);
     return { path, write: false, capped: false, add: k === "+" ? lines.length : 0, del: k === "-" ? lines.length : 0, lines };
@@ -214,6 +224,7 @@ function AskPreview({ ask }: { ask: Ask }) {
       {str(o.cwd) && !chs.length && <div className="dim small mono">{t("ap.cwd", { dir: str(o.cwd)! })}</div>}
       {str(o.reason) && <div className="dim small">{str(o.reason)}</div>}
       {str(o.grantRoot) && <div className="ask-grant small">{t("ap.grantRoot", { dir: str(o.grantRoot)! })}</div>}
+      {askNetwork(ask.input) && <div className="ask-grant small">{t("ap.network", { url: askNetwork(ask.input)! })}</div>}
     </>
   );
 }

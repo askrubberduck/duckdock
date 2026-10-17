@@ -162,6 +162,7 @@ export const ru: Record<keyof typeof en, string> = {
   "keys.noteMac": "Сочетания — с ⌘; Ctrl сохраняет своё значение (клавиши emacs в полях ввода, клавиши терминала).",
   "ap.cwd": "в {dir}",
   "ap.grantRoot": "Также разрешает запись в {dir} до конца этого чата",
+  "ap.network": "Доступ в сеть: {url}",
   "ap.waiting": "ещё {n} чат ждёт →|ещё {n} чата ждут →|ещё {n} чатов ждут →",
   "ap.keysHint": "клавиши y / n / a — вне поля ввода, Esc выходит из него",
   "ap.waitingShort": "{n} ждёт|{n} ждут|{n} ждут",

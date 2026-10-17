@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { setLang } from "../i18n/index.ts";
 import type { AgentEvent, SessionEvent } from "../protocol.ts";
 import { fmtDuration } from "../client/store.ts";
-import { askChanges, clock, collapse, duration, fmtTime, groupTurns, type Tool } from "./chat.tsx";
+import { askChanges, askNetwork, clock, collapse, duration, fmtTime, groupTurns, type Tool } from "./chat.tsx";
 
 afterEach(() => setLang("en"));
 
@@ -194,4 +194,11 @@ test("approval diffs: each codex change, input.diff as a fallback, claude's Edit
   expect(askChanges("Edit", { changes: [{ path: "x.ts" }], diff }).map((c) => [c.path, c.add, c.del])).toEqual([["x.ts", 1, 1]]);
   expect(askChanges("Edit", { file_path: "y.ts", old_string: "a", new_string: "b" }).map((c) => [c.path, c.add, c.del])).toEqual([["y.ts", 1, 1]]);
   expect(askChanges("Bash", { command: "ls" })).toEqual([]);
+});
+
+test("codex approval extras: a rename shows both paths, a network ask its URL", () => {
+  const cs = askChanges("Edit", { changes: [{ path: "a.ts", kind: { type: "update", move_path: "b.ts" }, diff: "@@ -1 +1 @@\n-x\n+y" }] });
+  expect(cs.map((c) => c.path)).toEqual(["a.ts → b.ts"]);
+  expect(askNetwork({ command: "curl x", network: { host: "example.com", protocol: "https" } })).toBe("https://example.com");
+  expect(askNetwork({ command: "ls" })).toBeUndefined();
 });

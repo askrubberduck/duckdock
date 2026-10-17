@@ -1,5 +1,5 @@
-import { query, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type PermissionResult, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
-import type { AdapterEvent, AdapterFactory, AdapterImage, BgTask, Hunk, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, SlashCommand, UsageWindow } from "../protocol.ts";
+import { query, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type Options, type PermissionResult, type PermissionUpdate, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
+import type { AdapterEvent, AdapterFactory, AdapterImage, AdapterStart, BgTask, Hunk, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, SlashCommand, UsageWindow } from "../protocol.ts";
 
 const CAP = 4000;
 
@@ -28,8 +28,10 @@ function patchOf(r: unknown): { patch: Hunk[]; patchCut?: { add: number; del: nu
   return { patch, patchCut: { add: n("+"), del: n("-") } };
 }
 
-// `cost` is per query(): result.total_cost_usd is that query's running total, so turn cost is the delta.
-// ponytail: on resume the first result also counts the transcript's earlier turns; the SDK exposes no baseline.
+// `cost` is per query(): result.total_cost_usd is that query's running total, so turn cost is the delta. A resumed
+// query's total continues from the transcript's, so total starts at the chat's stored cost then.
+// cost.inTurn: a turn is under way. The CLI runs turns nobody prompted then (a send queued mid-turn, a
+// background task's notification): the first main-thread answer after a result, or a result with none, opens one.
 // cost.model: the main thread's last answering model (subagents may run another). cost.used: what that
 // model's last response put in context (its input, cached or not, plus its output), reported with the window
 // at the turn's end; a compaction replaces it with the compacted size for the rest of that turn (the runner asks
@@ -39,7 +41,7 @@ function patchOf(r: unknown): { patch: Hunk[]; patchCut?: { add: number; del: nu
 // once it is in the background; out: the output file the CLI named (outs: by tool call, until its task is known).
 type Run = { task: BgTask; tool?: string; bg: boolean; out?: string };
 const STATUS = { pending: "running", running: "running", paused: "running", completed: "completed", failed: "failed", killed: "stopped" } as const;
-export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: string; used?: number; window?: number; compacted?: boolean; bg?: Set<string>; tasks?: Map<string, string>;
+export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: boolean; model?: string; used?: number; window?: number; compacted?: boolean; bg?: Set<string>; tasks?: Map<string, string>;
   runs?: Map<string, Run>; outs?: Map<string, string> }): AdapterEvent[] {
   const out: AdapterEvent[] = [];
   const parent = m.type === "assistant" || m.type === "user" ? m.parent_tool_use_id ?? undefined : undefined;
@@ -47,6 +49,10 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: s
   const runs = (cost.runs ??= new Map());
   const emit = (r?: Run) => r?.bg && out.push({ type: "task", task: { ...r.task }, ...(r.out && { outputFile: r.out }) });
   if (m.type === "system" && m.subtype === "compact_boundary") (cost.used = m.compact_metadata.post_tokens), (cost.compacted = true);
+  if (!cost.inTurn && ((m.type === "assistant" && !m.parent_tool_use_id) || m.type === "result")) {
+    cost.inTurn = true;
+    out.push({ type: "turn_started" });
+  }
   if (m.type === "assistant") {
     if (!m.parent_tool_use_id && m.message.model) cost.model = m.message.model;
     const u = m.message.usage;
@@ -109,6 +115,7 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: s
     if (w) out.push({ type: "usage", windows: [w] });
   } else if (m.type === "result") {
     if (m.subtype !== "success") out.push({ type: "error", message: `claude: ${m.subtype} ${m.errors.join("; ")}`.trim() });
+    else if (m.is_error) out.push({ type: "error", message: `claude: ${m.result || "API error"}`.slice(0, CAP) }); // a turn that ended on an API error
     const d = m.total_cost_usd - cost.total;
     cost.total = m.total_cost_usd;
     const ws = Object.entries(m.modelUsage ?? {});
@@ -116,8 +123,24 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; model?: s
     if (cost.used !== undefined && window) out.push({ type: "context", used: cost.used, window });
     cost.compacted = false;
     out.push({ type: "turn_complete", costUsd: d >= 0 ? d : cost.total, ...(cost.model && { model: cost.model }) }); // a drop means the total was reset (/clear)
+    cost.inTurn = false;
+    // Sends queued meanwhile run next, without another prompt.
+    if ((m.queued_turn_count ?? 0) > 0) (cost.inTurn = true), out.push({ type: "turn_started" });
   }
   return out;
+}
+
+// What answering "always" with these suggestions grants, in words.
+const WHERE = { session: "this chat's agent session", localSettings: "this project's local settings", projectSettings: "this project's settings", userSettings: "your user settings", cliArg: "this run" } as const;
+export function alwaysOf(us: PermissionUpdate[]): string {
+  return us.map((u) => {
+    const what = u.type === "addRules" || u.type === "replaceRules" ? `${u.behavior} ${u.rules.map((r) => (r.ruleContent ? `${r.toolName}(${r.ruleContent})` : `every ${r.toolName} call`)).join(", ")}`
+      : u.type === "addDirectories" ? `access to ${u.directories.join(", ")}`
+      : u.type === "setMode" ? `permission mode ${u.mode}`
+      : u.type === "removeRules" ? `remove rules ${u.rules.map((r) => r.toolName).join(", ")}`
+      : `remove access to ${u.directories.join(", ")}`;
+    return `${what} (in ${WHERE[u.destination] ?? u.destination})`;
+  }).join("; ");
 }
 
 // A user message's content: the text alone, or image blocks (base64) then the text.
@@ -200,6 +223,56 @@ export const listUsage: ListUsage = (o) =>
     return claudeUsage(a, u);
   });
 
+// query()'s options for an agent session. pending: approval resolvers by id, which approve() answers.
+export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<string, (d: ApprovalDecision) => void>): Options {
+  return {
+    pathToClaudeCodeExecutable: exe,
+    cwd: opts.cwd,
+    resume: opts.resume,
+    env: { ...process.env, ...opts.env }, // replaces the child's env, so spread ours first
+    model: opts.model,
+    effort: opts.effort as EffortLevel | undefined, // validated by the CLI
+    ...(opts.fast && { settings: { fastMode: true } }),
+    // An untrusted repo's own settings carry hooks and allow rules: only the user's (as agent.models' listing).
+    settingSources: opts.trusted ? ["user", "project", "local"] : ["user"],
+    disallowedTools: ["AskUserQuestion"], // no client answers it: it would read as answered with nothing
+    perTaskStopAffordance: true, // session.stopTask: an interrupt ends the turn, background tasks keep running
+    systemPrompt: { type: "preset", preset: "claude_code", append: opts.instructions },
+    ...(opts.permission === "bypass"
+      ? { permissionMode: "bypassPermissions", allowDangerouslySkipPermissions: true }
+      : {
+          permissionMode: "default",
+          // suppressAlwaysAllowRule: the rule "always" would write grants more than this ask, so none is offered
+          // and an "always" answer counts as allow.
+          canUseTool: async (tool, toolInput, { suggestions, suppressAlwaysAllowRule, toolUseID, signal }): Promise<PermissionResult> => {
+            const id = toolUseID ?? crypto.randomUUID();
+            const grant = suppressAlwaysAllowRule ? undefined : suggestions?.length ? suggestions : undefined;
+            const always = grant && alwaysOf(grant);
+            const decision = new Promise<ApprovalDecision>((r) => {
+              pending.set(id, r);
+              signal.addEventListener("abort", () => (pending.delete(id), r("deny")), { once: true });
+            });
+            opts.emit({ type: "approval_request", id, tool, input: toolInput, ...(always && { always }) });
+            const d = await decision;
+            if (d === "deny") return { behavior: "deny", message: "Denied by user" };
+            return { behavior: "allow", updatedInput: toolInput, ...(d === "always" && grant && { updatedPermissions: grant }) };
+          },
+        }),
+    hooks: {
+      PreToolUse: [
+        {
+          hooks: [
+            async () => {
+              await opts.beforeTool();
+              return { continue: true };
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
 export const claude: AdapterFactory = async (opts) => {
   const exe = opts.binary ?? Bun.which("claude");
   if (!exe) throw new Error("claude executable not found on PATH");
@@ -222,54 +295,31 @@ export const claude: AdapterFactory = async (opts) => {
   const pending = new Map<string, (d: ApprovalDecision) => void>();
   let agentSessionId: string | null = opts.resume ?? null;
 
-  const q = query({
-    prompt: input(),
-    options: {
-      pathToClaudeCodeExecutable: exe,
-      cwd: opts.cwd,
-      resume: opts.resume,
-      env: { ...process.env, ...opts.env }, // replaces the child's env, so spread ours first
-      model: opts.model,
-      effort: opts.effort as EffortLevel | undefined, // validated by the CLI
-      ...(opts.fast && { settings: { fastMode: true } }),
-      settingSources: ["user", "project", "local"],
-      perTaskStopAffordance: true, // session.stopTask: an interrupt ends the turn, background tasks keep running
-      systemPrompt: { type: "preset", preset: "claude_code", append: opts.instructions },
-      ...(opts.permission === "bypass"
-        ? { permissionMode: "bypassPermissions", allowDangerouslySkipPermissions: true }
-        : {
-            permissionMode: "default",
-            canUseTool: async (tool, toolInput, { suggestions, toolUseID }): Promise<PermissionResult> => {
-              const id = toolUseID ?? crypto.randomUUID();
-              const decision = new Promise<ApprovalDecision>((r) => pending.set(id, r));
-              opts.emit({ type: "approval_request", id, tool, input: toolInput });
-              const d = await decision;
-              if (d === "deny") return { behavior: "deny", message: "Denied by user" };
-              return { behavior: "allow", updatedInput: toolInput, ...(d === "always" && suggestions ? { updatedPermissions: suggestions } : {}) };
-            },
-          }),
-      hooks: {
-        PreToolUse: [
-          {
-            hooks: [
-              async () => {
-                await opts.beforeTool();
-                return { continue: true };
-              },
-            ],
-          },
-        ],
-      },
-    },
-  });
+  const q = query({ prompt: input(), options: claudeOptions(opts, exe, pending) });
 
-  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0 };
+  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: opts.resume ? (opts.costUsd ?? 0) : 0 };
+  // The CLI resumes as it starts: one that exits before saying anything, or answers first with an error result
+  // ("no conversation found" can come so), may not have; hostd checks whether the transcript is there.
+  let heard = false, gone = false;
+  const exit = (message: string, resume = opts.resume && !heard) => !closed && !gone && ((gone = true), opts.emit({ type: "exit", message, ...(resume && { resume: true as const }) }));
   (async () => {
     try {
       for await (const m of q) {
+        if (!heard && opts.resume && m.type === "result" && m.subtype === "error_during_execution") {
+          exit(`claude: ${m.errors.join("; ") || "error_during_execution"}`, true);
+          break;
+        }
+        if (m.type === "assistant" || m.type === "user" || m.type === "result") heard = true;
         if (m.type === "system" && m.subtype === "init") agentSessionId = m.session_id;
         const unsized = m.type === "result" && cost.compacted && cost.used === undefined;
-        for (const e of mapClaudeMessage(m, cost)) {
+        let events: AdapterEvent[];
+        try {
+          events = mapClaudeMessage(m, cost);
+        } catch (e) {
+          opts.emit({ type: "error", message: `claude: unreadable ${m.type} message: ${(e as Error).message}` }); // one bad message must not end the session
+          continue;
+        }
+        for (const e of events) {
           // The CLI's own auto-compact threshold: answered from local state ("summary"), no model call.
           if (e.type === "context") void q.getContextUsage({ detail: "summary" }).then((c) => opts.emit({ ...e, ...compactAt(c) }), () => opts.emit(e));
           else opts.emit(e);
@@ -278,9 +328,9 @@ export const claude: AdapterFactory = async (opts) => {
         const window = cost.window;
         if (unsized && window) void q.getContextUsage({ detail: "summary" }).then((c) => opts.emit({ type: "context", used: c.totalTokens, window, ...compactAt(c) }), () => {});
       }
-      if (!closed) opts.emit({ type: "exit", message: "claude exited" });
+      exit("claude exited");
     } catch (err) {
-      if (!closed) opts.emit({ type: "exit", message: `claude: ${(err as Error).message}` });
+      exit(`claude: ${(err as Error).message}`);
     }
   })();
 

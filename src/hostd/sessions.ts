@@ -23,17 +23,18 @@ import {
 } from "../protocol.ts";
 import type { Blobs } from "./blob.ts";
 import { type Db, defaultNamed, DUCKS, newId as newRowId, type ProjectRow, titleOf } from "./db.ts";
-import { type Broadcast, checkSessionOpts, copyIgnored, inside, redact, type Settings, usesSecret } from "./settings.ts";
+import { type Broadcast, checkSessionOpts, copyIgnored, inside, type Settings, usesSecret } from "./settings.ts";
 import type { Scripts } from "./scripts.ts";
 import { checkBranch, checkpoint, cleanOrigin, diffRefs, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, snapshot, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
 import { resolveTarget } from "./gh.ts";
-import { exitOf, psRows, runFile } from "./proc.ts";
+import { exitOf, runFile } from "./proc.ts";
 import { handoffText, handoffTitle, MAX_HANDOFF_PROMPT } from "./handoff.ts";
 import { checkImages, createImages } from "./images.ts";
 
 const MAX_FILES = 20000;
 const MAX_READ = 1 << 20;
 const MAX_DIRS = 500;
+const MAX_SEND = 1 << 20; // characters of one session.send text
 
 const userHome = () => process.env.HOME || homedir();
 const expandHome = (p: string) => (p === "~" ? userHome() : p.startsWith("~/") ? join(userHome(), p.slice(2)) : p);
@@ -86,7 +87,10 @@ interface Live {
   turn: number;
   startTaken: boolean;
   approvals: Set<string>; // pending approval_request ids of the current adapter
+  // Events still being handled, in order: a turn's end (its checkpoint and diff) and whatever came after it.
+  // Cleared once done; a send waits for it, so its turn starts after the last one ended.
   ending?: Promise<void>;
+  last?: number; // when the adapter last started, heard or was asked something, for the idle stop
   secrets?: Record<string, string>; // resolved secret values the adapter was started with, by name
   ctxSince?: number; // context held back from an opencode command turn: the turn_start seq the next send checks from
   quietFailed?: boolean; // a quiet start failed: the command list does not retry until a send starts the agent
@@ -96,6 +100,9 @@ interface Live {
 }
 // Mutable for tests. keep: output kept per run (tail); prompt: of that, what the next send gives the agent.
 export const shellLimits = { timeoutMs: 10 * 60_000, keep: 64 << 10, prompt: 16 << 10, killMs: 5_000 };
+// An agent with no turn, approval, background task or shell run this long is stopped; the next send resumes it.
+// Mutable for tests; read at start.
+export const idleLimits = { idleMs: 10 * 60_000, sweepMs: 60_000 };
 const KEEP_TASKS = 20;
 const TASK_TAIL = 16 << 10;
 
@@ -171,6 +178,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if (!existsSync(w.dir)) throw new Error(`workspace dir missing: ${w.dir}`);
     return w.dir;
   };
+  // Every stored secret and the chat's own resolved ones.
+  const redact = <T>(v: T, extra?: Record<string, string>) => settings.redact(v, extra);
   // append and notify stay synchronous together: session.events reads the backlog and subscribes
   // in one tick, so a subscriber can neither miss nor double-see an event.
   const append = (id: string, e: AgentEvent) => event(db.appendEvent(id, redact(e, lives.get(id)?.secrets)));
@@ -198,12 +207,40 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   }
 
   function onEvent(id: string, e: AdapterEvent) {
-    const l = live(id);
+    const l = lives.get(id);
+    if (!l) return;
+    l.last = Date.now();
+    const run = () => (db.has(id) ? handle(id, l, e) : undefined);
+    if (l.ending) track(l, id, l.ending.then(run));
+    else {
+      const r = run();
+      if (r) track(l, id, r);
+    }
+  }
+  // A failure is logged, never kept: the next send must not inherit it.
+  // The chat then shows error rather than working forever.
+  function track(l: Live, id: string, p: Promise<void>) {
+    const q: Promise<void> = p
+      .catch((e) => {
+        console.warn(`duckdock hostd: ${(e as Error)?.message ?? e}`);
+        try {
+          if (db.has(id)) setStatus(id, "error");
+        } catch {} // the db closed meanwhile
+      })
+      .then(() => {
+        if (l.ending === q) l.ending = undefined;
+      });
+    l.ending = q;
+  }
+
+  function handle(id: string, l: Live, e: AdapterEvent): Promise<void> | void {
     if (l.instance) syncAgentId(id, l.instance);
-    if (e.type === "turn_complete") {
-      l.ending = endTurn(id, e.costUsd, e.model);
+    if (e.type === "turn_started") {
+      const { status } = must(id);
+      if (status !== "working" && status !== "needs-approval") startTurn(id);
       return;
     }
+    if (e.type === "turn_complete") return endTurn(id, e.costUsd, e.model);
     if (e.type === "usage") return usage(must(id).agent, e);
     if (e.type === "context") {
       const { type: _, ...c } = e;
@@ -228,6 +265,21 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       l.approvals.add(e.id);
       setStatus(id, "needs-approval");
     }
+  }
+
+  // The agent could not take its stored session back. Only a transcript that is really gone is forgotten, so the next
+  // send starts a new one; one still on disk (a broken binary, a bad hook, OOM) is an ordinary failure and the id
+  // stays. ponytail: looked up under the hostd user's home, not a CODEX_HOME or XDG_DATA_HOME set in agent env.
+  async function resumeFailed(id: string, agent: AgentKind, agentSessionId: string, message: string) {
+    const kept = await (await import("../adapters/import.ts")).findAgentSession(agent, agentSessionId, userHome()).catch(() => null);
+    if (!db.has(id)) return;
+    if (kept) {
+      append(id, { type: "error", message });
+      return setStatus(id, "error");
+    }
+    db.resetAgent(id);
+    append(id, { type: "error", message: `cannot resume agent session ${agentSessionId}: ${message}; the next message starts a new one, without this chat's earlier context` });
+    setStatus(id, "error");
   }
 
   async function endTurn(id: string, costUsd?: number, model?: string) {
@@ -256,8 +308,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   function adapterFor(s: Session, quiet = false): Promise<Adapter> {
     liveWs(liveSession(s.id).workspace.id);
     const l = live(s.id);
+    l.last = Date.now();
     if (l.adapter) return l.adapter;
     const gen = (l.gen = {});
+    const resumed = s.agentSessionId;
     // async: a settings failure (missing secret, broken project file) takes the start-failed path.
     const p = (async () => {
       const { secrets, ...start } = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id));
@@ -265,10 +319,18 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return factory(s.agent)({
         cwd: s.workspace.dir,
         permission: s.permission,
-        resume: s.agentSessionId ?? undefined,
+        resume: resumed ?? undefined,
+        ...(resumed && { costUsd: db.cost(s.id) }),
         ...start,
-        emit: (e) => l.gen === gen && onEvent(s.id, e),
+        spawned: scripts.track,
+        emit: (e) => {
+          if (l.gen !== gen) return;
+          // An agent that resumes lazily (claude) exits saying so.
+          if (e.type === "exit" && e.resume && resumed) return void (stopAdapter(s.id), resumeFailed(s.id, s.agent, resumed, e.message));
+          onEvent(s.id, e);
+        },
         beforeTool: async () => {
+          await l.ending; // a turn begun behind the last one's end: its turn_start first, so this is its checkpoint
           if (l.gen !== gen || l.startTaken) return;
           l.startTaken = true;
           await safeCheckpoint(s.id, ref(s.id, l.turn, "start"));
@@ -284,7 +346,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       (e) => {
         l.adapter = l.gen = undefined;
         const message = redact((e as Error).message, l.secrets);
-        if (!quiet || must(s.id).status !== "idle") {
+        if (resumed && (e as { resume?: unknown }).resume === true) void resumeFailed(s.id, s.agent, resumed, `agent start failed: ${message}`);
+        else if (!quiet || must(s.id).status !== "idle") {
           append(s.id, { type: "error", message: `agent start failed: ${message}` });
           setStatus(s.id, "error");
         }
@@ -472,16 +535,21 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
   const chatsIn = (ws: string) => db.list().filter((s) => s.workspace.id === ws);
   // Why the workspace's tree can't change under it now, or null.
+  // Background tasks and shell runs count too: they write to the tree after the turn.
   function busyWhy(ws: string) {
-    const chats = chatsIn(ws).filter((s) => s.status === "working" || s.status === "needs-approval").length;
+    const ids = chatsIn(ws);
+    const chats = ids.filter((s) => s.status === "working" || s.status === "needs-approval").length;
+    const tasks = ids.reduce((n, s) => n + [...(lives.get(s.id)?.tasks?.values() ?? [])].filter((x) => x.task.status === "running").length, 0);
+    const shells = ids.reduce((n, s) => n + (lives.get(s.id)?.shells?.size ?? 0), 0);
     const runs = scripts.runningIn(ws);
-    if (!chats && !runs) return null;
-    return `workspace busy: ${[chats && `${chats} chat(s) working`, runs && `${runs} script(s) running`].filter(Boolean).join(", ")}`;
+    if (!chats && !tasks && !shells && !runs) return null;
+    return `workspace busy: ${[chats && `${chats} chat(s) working`, tasks && `${tasks} background task(s) running`, shells && `${shells} shell run(s) going`, runs && `${runs} script(s) running`].filter(Boolean).join(", ")}`;
   }
   const dirty = async (dir: string) => (await git(dir, ["status", "--porcelain"])).trim() !== "";
   // The next send starts each chat's agent afresh, in the tree as it is then.
   async function stopChats(ws: string, why: string) {
     for (const s of chatsIn(ws)) {
+      stopShells(s.id);
       await stopAdapter(s.id);
       if (s.status === "working" || s.status === "needs-approval") {
         append(s.id, { type: "error", message: `stopped: ${why}` });
@@ -655,10 +723,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const chats: MovedChat[] = p.chats === false ? [] : chatsIn(w.id).map((s) => {
         const { env, ...opts } = db.sessionOpts(s.id);
         const refs = Object.entries((env ?? {}) as Record<string, string>).filter(([k, v]) => usesSecret(v) || (envDropped.add(k), false));
-        return {
+        // Stored events (and the title) were redacted with the secrets of their time: again with today's.
+        return redact({
           id: s.id, agent: s.agent, permission: s.permission, title: s.title, createdAt: s.createdAt, opts: { ...opts, ...(refs.length && { env: Object.fromEntries(refs) }) },
           events: db.events(s.id, 0), ...(s.movedFrom && { movedFrom: s.movedFrom }),
-        };
+        }, secretsOf(s.agent, w.projectId, db.sessionOpts(s.id)));
       });
       const chatsBlob = blobs.create();
       writeFileSync(blobs.path(chatsBlob), JSON.stringify(chats));
@@ -762,7 +831,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
           if (old.branch !== branch) db.setBranch(old.id, branch, old.baseSha);
         } else {
           const id = newRowId();
-          const keep = m.baseSha && (await tryGit(repo, ["cat-file", "-e", `${m.baseSha}^{commit}`])) !== null;
+          const keep = sha(m.baseSha) && (await tryGit(repo, ["cat-file", "-e", `${m.baseSha}^{commit}`])) !== null;
           w = { id, projectId: proj.id, name: m.name.slice(0, 100), repoPath: repo, dir: join(home, "wt", `${basename(repo)}-${id}`), mode: "worktree", branch,
             baseSha: keep ? m.baseSha : await baseOf(repo, undefined, branch), movedFrom: { host: p.fromHost, workspace: m.workspace } };
           liveProject(proj.id);
@@ -817,14 +886,20 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   // Branch tips before each import here (null: it made the branch), for workspace.remove's undoImport.
   // ponytail: in memory, so a hostd restart between import and rollback leaves the branch moved.
   const imported = new Map<string, { branch: string; tip: string | null }>();
-  function removeWorkspace(id: string, undoImport = false) {
+  function removeWorkspace(id: string, undoImport = false, force = false) {
     return once(removingWorkspaces, id, () => serial(id, async () => {
       const w = mustWs(id);
+      const there = w.mode === "worktree" && !w.archivedAt && existsSync(w.dir);
+      const why = !w.archivedAt && busyWhy(w.id);
+      if (why && !force) throw new Error(`${why}; pass force to remove anyway`);
       // liveWs refuses new chats from here on; the second pass is a safety net before the row goes.
       const dropChats = async () => {
         for (let s; (s = db.list().find((x) => x.workspace.id === id)); ) await api.remove({ session: s.id });
       };
       await dropChats();
+      // The work as the user left it, as archive saves it; kept after the workspace is gone. A move's rollback
+      // skips it: the work is still on the host it came from.
+      if (there && !undoImport && (await dirty(w.dir).catch(() => false))) await checkpoint(w.dir, `removed-${id}`, join(home, "tmp"));
       if (!w.archivedAt) await scripts.teardown(w); // archive ran it
       if (w.mode === "worktree") {
         await dropWorktree(w.repoPath, w.dir, w.branch, db.ownsBranch(id));
@@ -875,9 +950,6 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const { env } = settings.scriptEnv(w.projectId, false);
     const secrets = secretsOf(s.agent, w.projectId, db.sessionOpts(s.id));
     const shell = settings.effective(w.projectId).shell || process.env.SHELL || "/bin/sh";
-    // A multi-line secret is redacted line by line too, as in scripts.
-    const hide = { ...secrets };
-    for (const [n, v] of Object.entries(secrets)) if (v.includes("\n")) v.split("\n").forEach((line, i) => (hide[`${n}:${i + 1}`] = line));
     const l = live(s.id);
     const id = randomBytes(4).toString("hex");
     const command = redact(p.command, secrets);
@@ -903,8 +975,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const timer = setTimeout(() => (take(`\n[stopped after ${shellLimits.timeoutMs / 60_000} min]\n`), stop()), shellLimits.timeoutMs);
     (l.shells ??= new Map()).set(id, stop);
     // Recorded as a script's group is: the next start kills it if this hostd dies first (scripts.ts reap).
-    const pid = child.pid, started = pid && psRows("lstart")?.find((x) => x.pid === pid)?.rest;
-    if (started) db.addScriptProc(pid, started);
+    const release = child.pid ? scripts.track(child.pid) : () => {};
     const closed = new Promise<number | null>((res) => child.on("close", (code) => res(code)));
     void (child.pid ? exitOf({ pid: child.pid, exited: closed }, true) : closed).then((code) => {
       clearTimeout(timer);
@@ -912,9 +983,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (failed) take(`${failed}\n`);
       if (out.length > keep) (out = out.slice(-keep)), (cut = true);
       if (down) return; // a stopping hostd: the next start ends it (and reaps the group, if it outlived the stop)
-      if (started) db.removeScriptProc(pid);
+      release();
       if (!db.has(s.id)) return;
-      const output = redact(out, hide), exitCode = failed ? null : code;
+      const output = redact(out, secrets), exitCode = failed ? null : code;
       append(s.id, { type: "shell_end", id, output, exitCode, ...(cut && { cut }) });
       (l.ran ??= []).push({ command, output, exitCode });
     });
@@ -926,6 +997,16 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     return `<bash-input>${r.command}</bash-input>\n<bash-stdout>${o}</bash-stdout>${r.exitCode === 0 ? "" : `\n<bash-exit-code>${r.exitCode ?? "killed"}</bash-exit-code>`}`;
   }).join("\n");
   let down = false; // stopAll began
+  const sweep = setInterval(() => {
+    const now = Date.now();
+    for (const [id, l] of lives) {
+      if (!l.instance || l.ending || l.approvals.size || l.shells?.size || now - (l.last ?? now) < idleLimits.idleMs) continue;
+      if ([...(l.tasks?.values() ?? [])].some((x) => x.task.status === "running")) continue;
+      const st = db.get(id)?.status;
+      if (st === "idle" || st === "error") void stopAdapter(id);
+    }
+  }, idleLimits.sweepMs);
+  sweep.unref();
   const stopShells = (id: string) => lives.get(id)?.shells?.forEach((stop) => stop());
 
   const api = {
@@ -989,11 +1070,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     },
 
     async send(p: Params<"session.send">) {
-      await live(p.session).ending;
+      await lives.get(p.session)?.ending; // lives.get: no entry for an id liveSession has not checked
       const s = liveSession(p.session);
       liveWs(s.workspace.id);
       if (s.status === "released") throw new Error(`session ${s.id} is released; reclaim it first`);
       if (typeof p.text !== "string") throw new Error("text must be a string");
+      if (p.text.length > MAX_SEND) throw new Error(`message too long (${p.text.length} characters, at most ${MAX_SEND})`);
       const pics = checkImages(p.images);
       // A slash command is sent alone: context in its text would become its arguments (a template may run them).
       const cmd = p.text.startsWith("/");
@@ -1023,18 +1105,18 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (s.status !== "working" && s.status !== "needs-approval") startTurn(s.id);
       const a = await adapterFor(s);
       l.ctxSince = undefined;
-      if (!(cmd && ctx && s.agent === "opencode")) l.ran = l.ran!.slice(took); // that one holds the context for the next send
+      if (!(cmd && ctx && s.agent !== "codex")) l.ran = l.ran!.slice(took); // that one holds the context for the next send
       if (!cmd || !ctx) a.send(!ctx ? p.text : moved ? ctx : `${ctx}\n\n${p.text}`, imgs.length ? imgs : undefined);
-      // opencode runs a command fire-and-forget, so a steer could overtake it and open the turn itself: the
+      // codex steers it into the command's turn. opencode runs a command fire-and-forget (a steer could overtake it
+      // and open the turn itself) and claude would queue it as a turn of its own, with no user message: the
       // context waits for the next plain send. ponytail: held in memory; a hostd restart drops it.
-      else if (s.agent === "opencode") (l.ctxSince = lastTurn), a.send(p.text);
-      // Elsewhere it follows as a steer of the command's turn (claude queues it, codex steers).
+      else if (s.agent !== "codex") (l.ctxSince = lastTurn), a.send(p.text);
       else a.send(p.text), a.send(ctx);
       return {};
     },
 
     async compact(p: Params<"session.compact">) {
-      await live(p.session).ending;
+      await lives.get(p.session)?.ending;
       let s = liveSession(p.session);
       if (s.status !== "idle" && s.status !== "error") throw new Error(`session ${s.id} is ${s.status}; compact it when idle`);
       if (!s.context) throw new Error(`session ${s.id} has no context to compact yet`);
@@ -1109,7 +1191,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       // Pending requests die with their adapter (stop, exit, hostd restart).
       if (!l?.adapter || !l.approvals.delete(p.id)) throw new Error(`no pending approval ${p.id} in session ${p.session}`);
       append(p.session, { type: "approval_resolved", id: p.id, decision: p.decision });
-      setStatus(p.session, "working");
+      setStatus(p.session, l.approvals.size ? "needs-approval" : "working"); // others still wait
       (await l.adapter).approve(p.id, p.decision);
       return {};
     },
@@ -1153,8 +1235,16 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
     image: (p: Params<"session.image">) => images.read(must(p.session).id, p.id),
 
-    // Synchronous on purpose, see append.
-    events: (p: Params<"session.events">) => (must(p.session), db.events(p.session, p.since)),
+    // Synchronous on purpose, see append. limit/before: see protocol.ts.
+    events(p: Params<"session.events">) {
+      must(p.session);
+      const n = (v: unknown, k: string) => {
+        if (v !== undefined && (!Number.isSafeInteger(v) || (v as number) < (k === "since" ? 0 : 1))) throw new Error(`${k} must be ${k === "since" ? "a non-negative" : "a positive"} integer`);
+        return v as number | undefined;
+      };
+      // Again with today's secrets: an event stored before one existed must not reach a client either.
+      return redact(db.events(p.session, n(p.since, "since") ?? 0, n(p.limit, "limit"), n(p.before, "before")), lives.get(p.session)?.secrets);
+    },
 
     async release(p: Params<"session.release">) {
       await stopAdapter(must(p.session).id);
@@ -1215,7 +1305,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         const n = db.workspaces(proj.id).length;
         if (n && !p.force) throw new Error(`project ${proj.name} has ${n} workspace(s); pass force to remove them`);
         // Re-read each time: liveProject refuses new workspaces, so this ends.
-        for (let w; (w = db.workspaces(proj.id)[0]); ) await removeWorkspace(w.id);
+        for (let w; (w = db.workspaces(proj.id)[0]); ) await removeWorkspace(w.id, false, true); // force: checked above
         db.removeProject(proj.id);
         broadcast("projectRemoved", { project: proj.id });
       });
@@ -1240,7 +1330,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       db.setLabel(w.id, cleanName(p.label, "label"));
       return wsChanged(w.id);
     },
-    workspaceRemove: (p: Params<"workspace.remove">) => removeWorkspace(p.id, p.undoImport === true).then(() => ({})),
+    workspaceRemove: (p: Params<"workspace.remove">) => removeWorkspace(p.id, p.undoImport === true, p.force === true).then(() => ({})),
     workspaceArchive: (p: Params<"workspace.archive">) => archiveWorkspace(p),
     workspaceRestore: restoreWorkspace,
     workspaceSwitch: switchWorkspace,
@@ -1351,6 +1441,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
     async stopAll() {
       down = true;
+      clearInterval(sweep);
       for (const id of lives.keys()) stopShells(id);
       await Promise.all([...lives.keys()].map(stopAdapter));
     },

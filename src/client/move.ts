@@ -67,7 +67,7 @@ export async function moveWorkspace(call: Call, from: string, to: string, o: Mov
       // it was; a revived one is archived again (its branch stays: its saved work builds on it).
       await (w.revived
         ? call(to, "workspace.archive", { id: w.id, force: true, movedTo: { host: from, workspace: o.workspace } })
-        : call(to, "workspace.remove", { id: w.id, undoImport: true, force: true } as { id: string; undoImport: boolean })).catch(() => {});
+        : call(to, "workspace.remove", { id: w.id, undoImport: true, force: true })).catch(() => {});
       throw new Error(`${from} kept the workspace: ${message(e)}`);
     }
     return { workspace: w, missingSecrets, envDropped: x.meta.envDropped };

@@ -71,3 +71,10 @@ test("a pending approval shows what it would do in full: every command line, an 
   expect(addDel).toMatch(/1 - gone/);
   expect(addDel).not.toContain("+0 -0");
 });
+
+test("codex approval extras: a rename shows both paths, a network ask its URL", async () => {
+  const mv = await pendingFrame("Edit", { changes: [{ path: "a.ts", kind: { type: "update", move_path: "b.ts" }, diff: "@@ -1 +1 @@\n-x\n+y" }] });
+  expect(mv).toContain("a.ts → b.ts");
+  const net = await pendingFrame("Bash", { command: "curl x", network: { host: "example.com", protocol: "https" } });
+  expect(net).toContain("Network access to https://example.com");
+});

@@ -589,7 +589,7 @@ function App({ client }: { client: Client }) {
       setPop({ k: "confirm", text: ask, act: () => go(true), at: Date.now() });
     });
     const remove = () => setPop({ k: "confirm", text, at: Date.now(), act: () => orForce((force) =>
-      call(host, "workspace.remove", { id: w.id, ...(force && { force }) } as { id: string }).then(() => setWsPick(null)), t("tui.removeBusy", { name: w.name })) });
+      call(host, "workspace.remove", { id: w.id, ...(force && { force }) }).then(() => setWsPick(null)), t("tui.removeBusy", { name: w.name })) });
     if (w.mode !== "worktree" || w.archivedAt) return remove();
     setPop({ k: "choose", text: t("tui.archiveOrRemove", { name: w.name }), at: Date.now(), opts: {
       a: () => run(orForce((force) => call(host, "workspace.archive", { id: w.id, ...(force && { force }) }).then(() => notify(t("toast.archived", { name: w.name }))),

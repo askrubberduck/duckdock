@@ -12,7 +12,7 @@ import { listPrs } from "./gh.ts";
 import { runFile } from "./proc.ts";
 import { createScripts } from "./scripts.ts";
 import { createSessions, listDirs } from "./sessions.ts";
-import { type Broadcast, createSettings, redact, usesSecret } from "./settings.ts";
+import { type Broadcast, createSettings, usesSecret } from "./settings.ts";
 
 interface Conn {
   dec: TextDecoder;
@@ -24,7 +24,8 @@ interface Conn {
 // Mutable for tests. A client this far behind is dropped; it reconnects and resyncs (a session.image answer is ~7 MB). agent.models: cache
 // lifetime and how long one listing may take (a cold `opencode serve` alone took 17-30 s on a dev Mac).
 // prPollMs: read at start.
-export const limits = { outBytes: 16 << 20, modelsTtl: 10 * 60_000, modelsTimeout: 60_000, usageTtl: 60_000, prsTtl: 30_000, prPollMs: 5 * 60_000 };
+// inBytes: the longest request line taken (a send with images is ~28 MB of base64). stopMs: how long a stop may take.
+export const limits = { outBytes: 16 << 20, inBytes: 64 << 20, stopMs: 15_000, modelsTtl: 10 * 60_000, modelsTimeout: 60_000, usageTtl: 60_000, prsTtl: 30_000, prPollMs: 5 * 60_000 };
 type Sock = Socket<Conn>;
 
 // null when it can't be run. out: stdout, else stderr, trimmed. code null: killed after 15 s.
@@ -158,7 +159,14 @@ export async function startServer(
   };
   const send = (s: Sock, msg: unknown) => {
     if (!conns.has(s)) return;
-    const line = new TextEncoder().encode(JSON.stringify(msg) + "\n");
+    let line = new TextEncoder().encode(JSON.stringify(msg) + "\n");
+    // One message over the cap would cut the connection again on every retry: an answer becomes an error saying
+    // so, a notification is dropped (the client resyncs what it misses on its next session.events).
+    if (line.length > limits.outBytes) {
+      const id = (msg as { id?: unknown }).id;
+      if (id === undefined) return console.warn(`duckdock hostd: dropped a ${line.length >> 20} MB ${(msg as { method?: string }).method} notification`);
+      line = new TextEncoder().encode(JSON.stringify({ id, error: { code: -32000, message: `answer too large (${line.length >> 20} MB); ask for less (session.events takes limit)` } }) + "\n");
+    }
     s.data.out.push(line);
     s.data.outBytes += line.length;
     flush(s);
@@ -189,6 +197,7 @@ export async function startServer(
     });
     return Promise.race([f(ac.signal), timeout]).finally(() => clearTimeout(timer));
   };
+  const redact = settings.redact;
   const failure = (e: unknown, secrets: Record<string, string>) => redact(String((e as Error)?.message ?? e), secrets).slice(0, 2000);
 
   // agent.models: by agent + binary + cwd + env (hashed: it holds secrets). One listing per key at a time.
@@ -366,7 +375,7 @@ export async function startServer(
     "session.stopTask": sessions.stopTask,
     "session.events": (p, s) => {
       const backlog = sessions.events(p);
-      s.data.subs.add(p.session); // same tick as the read: no gap, no duplicate
+      if (p.before === undefined) s.data.subs.add(p.session); // same tick as the read: no gap, no duplicate
       return backlog;
     },
     "session.release": sessions.release,
@@ -400,7 +409,7 @@ export async function startServer(
       return send(s, { id: 0, error: { code: -32700, message: "parse error" } });
     }
     const fail = (e: unknown) => send(s, { id: req.id, error: { code: -32000, message: (e as Error)?.message ?? String(e) } });
-    const h = handlers[req.method as Method] as ((p: unknown, s: Sock) => unknown) | undefined;
+    const h = (typeof req.method === "string" && Object.hasOwn(handlers, req.method) ? handlers[req.method as Method] : undefined) as ((p: unknown, s: Sock) => unknown) | undefined;
     if (!h) return send(s, { id: req.id, error: { code: -32601, message: `unknown method ${req.method}` } });
     try {
       const r = h(req.params ?? {}, s);
@@ -421,6 +430,12 @@ export async function startServer(
       },
       data(s, chunk) {
         const str = s.data.dec.decode(chunk, { stream: true });
+        if (s.data.buf.length + str.length > limits.inBytes && !str.includes("\n")) {
+          // No request is this long: the connection is broken (or hostile); it reconnects.
+          send(s, { id: 0, error: { code: -32600, message: `request over ${limits.inBytes >> 20} MB` } });
+          conns.delete(s);
+          return void s.end();
+        }
         if (!str.includes("\n")) return void (s.data.buf += str); // a big line (images) comes in many chunks: split once
         const lines = (s.data.buf + str).split("\n");
         s.data.buf = lines.pop()!;
@@ -444,7 +459,9 @@ export async function startServer(
         // Now, not after stopAll: a successor hostd may bind the path while this one winds down.
         if (existsSync(path)) unlinkSync(path);
         conns.clear();
-        await Promise.all([sessions.stopAll(), scripts.stopAll()]);
+        // An agent that will not stop must not keep this hostd (and its DB) alive beside a successor.
+        const done = Promise.all([sessions.stopAll(), scripts.stopAll()]).then(() => true);
+        if (!(await Promise.race([done, Bun.sleep(limits.stopMs).then(() => false)]))) console.warn(`duckdock hostd: stop took over ${limits.stopMs / 1000} s; exiting anyway`);
         db.close();
       })()),
   };

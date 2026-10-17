@@ -187,7 +187,8 @@ const splitModel = (m?: string) => {
 };
 
 // `opencode serve` on loopback with a random password. url is set once it listens (see listening).
-function serve(o: { binary?: string; cwd: string; env?: Record<string, string>; signal?: AbortSignal }) {
+// spawned: its own process group, recorded so a hostd crash does not leave it running (it reads no stdin to notice).
+function serve(o: { binary?: string; cwd: string; env?: Record<string, string>; signal?: AbortSignal; spawned?: (pid: number) => () => void }) {
   const password = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("hex");
   const p = Bun.spawn([o.binary ?? "opencode", "serve", "--port", "0", "--hostname", "127.0.0.1"], {
     cwd: o.cwd,
@@ -196,7 +197,10 @@ function serve(o: { binary?: string; cwd: string; env?: Record<string, string>; 
     stdout: "pipe",
     stderr: "pipe",
     signal: o.signal,
+    detached: !!o.spawned,
   });
+  const gone = o.spawned?.(p.pid);
+  if (gone) void exitOf(p).then(gone);
   const s = {
     p,
     url: "",
@@ -216,7 +220,7 @@ function serve(o: { binary?: string; cwd: string; env?: Record<string, string>; 
       p.kill();
       await Promise.race([drained, Bun.sleep(1000)]);
       const tail = s.stderr.trim().split("\n").slice(-5).join("\n");
-      throw new Error(`${(e as Error).message}${tail ? `\n${tail}` : ""}`);
+      throw Object.assign(new Error(`${(e as Error).message}${tail ? `\n${tail}` : ""}`), (e as { resume?: true }).resume && { resume: true });
     },
   };
   const drained = (async () => {
@@ -255,7 +259,9 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       if (opts.permission === "bypass") return void api("POST", `/permission/${q.id}/reply`, { reply: "once" }).catch(fail);
       const id: string = q.tool?.callID ?? q.id; // the tool's id, so the approval joins its tool row
       pending.set(id, q.id);
-      return opts.emit({ type: "approval_request", id, tool: q.permission, input: { patterns: q.patterns, metadata: q.metadata } });
+      // "always" adds these patterns to the serve process's rules, until it stops.
+      const always = Array.isArray(q.always) && q.always.length ? `${q.permission} matching ${q.always.join(", ")} until this chat's agent stops` : undefined;
+      return opts.emit({ type: "approval_request", id, tool: q.permission, input: { patterns: q.patterns, metadata: q.metadata }, ...(always && { always }) });
     }
     for (const e of mapOpencodeEvent(ev, st)) {
       opts.emit(e);
@@ -303,7 +309,9 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     const permission = opencodeRules(opts.permission);
     // On resume (reclaim) PATCH appends to the stored rules; ours start with `*`, so they win. Grants made with
     // "always" live in the old serve process and are gone after a reclaim, deliberately.
-    const s = opts.resume ? await api("PATCH", `/session/${opts.resume}`, { permission }) : await api("POST", "/session", { permission });
+    const s = opts.resume
+      ? await api("PATCH", `/session/${opts.resume}`, { permission }).catch((e: Error) => Promise.reject(Object.assign(e, { resume: true })))
+      : await api("POST", "/session", { permission });
     st.sid = s.id;
     st.limits = await api("GET", "/config/providers").then(opencodeLimits, () => ({})); // without them no context is reported
   } catch (e) {

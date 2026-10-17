@@ -371,7 +371,9 @@ export interface Methods {
   // Removes its chats; worktree: also the worktree, checkpoints and the duckdock/<name> branch. Archived ones too.
   // undoImport (a move's rollback): a branch workspace.import created here is deleted, one it moved goes back to its
   // old tip; known only until hostd restarts.
-  "workspace.remove": [{ id: string; undoImport?: boolean }, {}];
+  // Refused while a chat works or awaits approval or a script runs, unless force; uncommitted work is saved to
+  // refs/duckdock-checkpoints/removed-<id> first (kept).
+  "workspace.remove": [{ id: string; undoImport?: boolean; force?: boolean }, {}];
   // Worktree only. Stops its chats' agents and its scripts, saves uncommitted work (untracked files too) to
   // refs/duckdock-checkpoints/archive-<id>, runs teardown, deletes the worktree and frees its ports. The branch
   // and chats stay: chats can be read, not sent to; scripts don't run. Refused while a chat works or awaits
@@ -564,6 +566,8 @@ export type RpcMessage = RpcRequest | RpcResponse | RpcNotification;
 export type AdapterEvent =
   | Extract<AgentEvent, { type: "assistant_text" | "tool_call" | "tool_result" | "approval_request" | "error" }>
   | { type: "turn_complete"; costUsd?: number; model?: string }
+  // A turn began that hostd may not have prompted (a queued send, a task notification); hostd opens one if none is.
+  | { type: "turn_started" }
   // Plan limit windows (merged by label) and credits as the agent reported them mid-chat.
   | { type: "usage"; windows: UsageWindow[]; credits?: AgentUsage["credits"] }
   // The context window's fill after the agent's last model response; hostd keeps the latest as Session.context.
@@ -572,7 +576,8 @@ export type AdapterEvent =
   | { type: "task"; task: BgTask; outputFile?: string }
   // The agent process is gone; hostd drops the adapter and resumes a fresh one on next send.
   // `error` events, by contrast, are logged and the session keeps going.
-  | { type: "exit"; message: string };
+  // resume: it exited before taking the resumed session back (the id is gone, say); hostd then forgets that id.
+  | { type: "exit"; message: string; resume?: true };
 
 // Agent adapter. One instance per running agent session.
 export interface SlashCommand { name: string; description: string; argumentHint?: string }
@@ -585,8 +590,13 @@ export interface AdapterStart {
   effort?: string;
   fast?: boolean;
   instructions?: string; // project prompt
+  trusted?: boolean; // the project file is trusted: the agent may load the project's own settings and hooks
+  costUsd?: number; // the chat's stored cost, for an agent whose cost total resumes from its transcript
+  // A long-lived child the adapter spawned in its own process group; hostd kills the group on its next start if it
+  // outlives a crash. Returns what to call once the child is gone.
+  spawned?: (pid: number) => () => void;
 
-  resume?: string; // agent session id
+  resume?: string; // agent session id; a start that fails because it cannot be resumed throws an error with resume: true
   emit: (e: AdapterEvent) => void;
   // Awaited before each tool runs; hostd takes the turn's start checkpoint on the first call.
   beforeTool: () => Promise<void>;

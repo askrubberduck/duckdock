@@ -520,7 +520,7 @@ export function createMockClient(): Client {
     "workspace.remove": (host, p) => {
       const w = ws(host, p.id);
       const busy = H(host).sessions.filter((s) => s.workspace.id === w.id && (s.status === "working" || s.status === "needs-approval")).length;
-      if (busy && !(p as { force?: boolean }).force) throw new Error(`workspace busy: ${busy} chat(s) working; pass force to remove anyway`);
+      if (busy && !p.force) throw new Error(`workspace busy: ${busy} chat(s) working; pass force to remove anyway`);
       dropWorkspace(host, p.id);
       emit({ type: "hosts" });
       return {};

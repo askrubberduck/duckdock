@@ -7,7 +7,7 @@ import { fake } from "../adapters/fake.ts";
 import type { AdapterFactory, AdapterStart, Project, Session, SessionEvent, SettingsView, Trust, Workspace } from "../protocol.ts";
 import { git } from "./git.ts";
 import { startServer } from "./server.ts";
-import { copyIgnored, readProjectFile, secretStore } from "./settings.ts";
+import { copyIgnored, readProjectFile, redact, secretStore } from "./settings.ts";
 
 const temps: string[] = [];
 const servers: { stop(): Promise<void> }[] = [];
@@ -621,4 +621,63 @@ test("session.handoff: secrets redacted with today's values; permission default 
   const t = await h.call<Session>("session.handoff", { session: s.id, agent: "claude" });
   expect(h.starts.at(-1)).toMatchObject({ instructions: "repo prompt", env: { FOO: "repo" } });
   await idle(t.id);
+});
+
+test("every stored secret is redacted, not only the chat's own; an export redacts again with today's", async () => {
+  const home = await temp();
+  // The agent reads the store itself, as `cat ~/.duckdock/secrets.json` would.
+  const nosy: AdapterFactory = async (o) => {
+    const a = await fake(o);
+    return { ...a, send: (t) => (t === "cat" ? (o.emit({ type: "assistant_text", text: readFileSync(join(home, "secrets.json"), "utf8") }), o.emit({ type: "turn_complete" })) : a.send(t)) };
+  };
+  const h = await hostd(nosy, home);
+  const project = await h.call<Project>("project.add", { path: await repo() });
+  const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree" });
+  const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude" });
+  const idle = async () => {
+    for (let i = 0; i < 100 && (await h.call<Session[]>("session.list"))[0]!.status !== "idle"; i++) await Bun.sleep(10);
+  };
+  await h.call("session.send", { session: s.id, text: "remember other-key-1234567" }); // stored before it was a secret
+  await idle();
+  const before = (await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).length;
+  await h.call("secret.set", { name: "OTHER", value: "other-key-1234567" }); // no chat's env uses it
+  // Read back, the event stored before is redacted too.
+  expect(JSON.stringify(await h.call("session.events", { session: s.id, since: 0 }))).not.toContain("other-key-1234567");
+  await h.call("session.send", { session: s.id, text: "cat" });
+  await idle();
+  const events = await h.call<SessionEvent[]>("session.events", { session: s.id, since: before });
+  const said = events.findLast((e) => e.type === "assistant_text");
+  expect(said?.type === "assistant_text" && said.text).toContain('"value":"${secret:OTHER}"');
+  expect(JSON.stringify(events)).not.toContain("other-key-1234567");
+  const r = await h.call("workspace.export", { id: ws.id });
+  let data = "";
+  for (let eof = false; !eof; ) {
+    const x = await h.call<{ data: string; eof: boolean }>("blob.read", { token: r.chats.token, offset: Buffer.from(data, "base64").length });
+    data = Buffer.concat([Buffer.from(data, "base64"), Buffer.from(x.data, "base64")]).toString("base64");
+    eof = x.eof;
+  }
+  const chats = Buffer.from(data, "base64").toString("utf8");
+  expect(chats).not.toContain("other-key-1234567");
+  expect(chats).toContain("remember ${secret:OTHER}");
+});
+
+test("an agent of an untrusted project starts untrusted (only the user's own agent settings)", async () => {
+  const h = await hostd();
+  const run = async (src: string, trust: boolean) => {
+    const project = await h.call<Project>("project.add", { path: src });
+    if (trust) await h.trust(project.id);
+    const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
+    const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude" });
+    await h.call("session.send", { session: s.id, text: "hi" });
+    for (let i = 0; i < 100 && (await h.call<Session[]>("session.list")).find((x) => x.id === s.id)!.status !== "idle"; i++) await Bun.sleep(10);
+    return h.starts.at(-1)!.trusted;
+  };
+  expect(await run(await repo(), false)).toBe(false);
+  expect(await run(await repo({ ".duckdock/settings.toml": 'branchPrefix = "x/"\n' }), false)).toBe(false);
+  expect(await run(await repo({ ".duckdock/settings.toml": 'branchPrefix = "x/"\n' }), true)).toBe(true);
+});
+
+test("redact matches a multi-line secret whole and line by line", () => {
+  expect(redact("a first-line-secret b\nsecond-line-secret", { K: "first-line-secret\nsecond-line-secret" })).toBe("a ${secret:K:1} b\n${secret:K:2}");
+  expect(redact("first-line-secret\nsecond-line-secret", { K: "first-line-secret\nsecond-line-secret" })).toBe("${secret:K}");
 });

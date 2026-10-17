@@ -7,6 +7,8 @@ import { type BlobInfo, MAX_MOVE_BYTES, type Params, type Result } from "../prot
 const TOKEN = /^[0-9a-f]{32}$/;
 const CHUNK = 1 << 20;
 const MAX_LIVE = 16; // blobs at once: each move holds two, read ones are gone
+// A blob untouched this long belongs to a move that died half way; the next create drops it. Mutable for tests.
+export const blobLimits = { ttlMs: 60 * 60_000 };
 
 // tmp: hostd's <home>/tmp, wiped at start.
 export function createBlobs(tmp: string) {
@@ -26,6 +28,13 @@ export function createBlobs(tmp: string) {
   };
   // An empty blob for hostd itself to fill (export).
   const create = () => {
+    const old = Date.now() - blobLimits.ttlMs;
+    for (const f of readdirSync(tmp)) {
+      if (!f.startsWith("blob-")) continue;
+      try {
+        if (statSync(join(tmp, f)).mtimeMs < old) rmSync(join(tmp, f), { force: true });
+      } catch {} // gone meanwhile
+    }
     if (readdirSync(tmp).filter((f) => f.startsWith("blob-")).length >= MAX_LIVE) throw new Error(`${MAX_LIVE} blobs pending already; finish or retry the moves under way`);
     const token = randomBytes(16).toString("hex");
     writeFileSync(path(token), "", { mode: 0o600 });

@@ -162,6 +162,7 @@ export const en = {
   "keys.noteMac": "Shortcuts use ⌘; Ctrl keeps its own meaning (emacs keys in text fields, the terminal's keys).",
   "ap.cwd": "in {dir}",
   "ap.grantRoot": "Also grants writes under {dir} for the rest of this chat",
+  "ap.network": "Network access to {url}",
   "ap.waiting": "{n} more chat waiting →|{n} more chats waiting →",
   "ap.keysHint": "keys y / n / a work outside the text field — Esc leaves it",
   "ap.waitingShort": "{n} waiting|{n} waiting",

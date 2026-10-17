@@ -153,8 +153,10 @@ export function openDb(home: string) {
       const { session: _, seq, ts, ...rest } = e;
       db.query("INSERT INTO events VALUES (?, ?, ?, ?, ?)").run(session, seq, ts, rest.type, JSON.stringify(rest));
     },
-    events: (session: string, since: number) =>
-      (db.query("SELECT * FROM events WHERE session_id = ? AND seq > ? ORDER BY seq").all(session, since) as Row[]).map(toEvent),
+    // limit: the newest that many; before: only seqs below it.
+    events: (session: string, since: number, limit?: number, before?: number) =>
+      (db.query("SELECT * FROM (SELECT * FROM events WHERE session_id = ? AND seq > ? AND seq < ? ORDER BY seq DESC LIMIT ?) ORDER BY seq")
+        .all(session, since, before ?? Number.MAX_SAFE_INTEGER, limit ?? -1) as Row[]).map(toEvent),
     lastEvent: <T extends AgentEvent["type"]>(session: string, type: T) =>
       one(db.query("SELECT * FROM events WHERE session_id = ? AND type = ? ORDER BY seq DESC LIMIT 1").get(session, type), toEvent) as Extract<SessionEvent, { type: T }> | null,
     // shell events of the session with no shell_end of the same id.

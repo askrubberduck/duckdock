@@ -208,9 +208,13 @@ function Diff({ ch, open }: { ch: Change; open: boolean }) {
 // One codex change: an update's unified diff; an add or delete (kind "add" or { type: "add" }) sends the file's
 // content instead, all + or all - lines.
 function codexChange(c: Record<string, unknown>): Change | null {
-  const path = typeof c.path === "string" ? c.path : "", diff = c.diff as string;
+  const to = (c.kind as { move_path?: unknown } | undefined)?.move_path; // a rename
+  const path = `${typeof c.path === "string" ? c.path : ""}${typeof to === "string" && to ? ` → ${to}` : ""}`, diff = c.diff as string;
   const kind = typeof c.kind === "string" ? c.kind : (c.kind as { type?: unknown } | undefined)?.type;
-  if ((kind !== "add" && kind !== "delete") || /^@@ /m.test(diff)) return changeOf("Edit", { changes: [{ path }] }, diff);
+  if ((kind !== "add" && kind !== "delete") || /^@@ /m.test(diff)) {
+    const ch = changeOf("Edit", { changes: [{ path }] }, diff);
+    return ch && { ...ch, path };
+  }
   const k = kind === "add" ? "+" : "-";
   const lines = diff.replace(/\n$/, "").split("\n").map((s, i) => ({ k, n: i + 1, s } as const));
   return { path, write: false, capped: false, add: k === "+" ? lines.length : 0, del: k === "-" ? lines.length : 0, lines };
@@ -228,6 +232,7 @@ function Asked({ tool, input }: { tool: string; input: unknown }) {
     : [changeOf(tool, input)];
   const ch = chs.filter((x) => x !== null);
   const note = (s: string | undefined) => s ? <text fg={C.dim}>{s}</text> : null;
+  const net = o.network as Record<string, unknown> | undefined; // codex: a command's network ask
   return (
     <box flexDirection="column" flexShrink={0}>
       {ch.length ? ch.map((x, i) => <Diff key={i} ch={x} open />)
@@ -235,6 +240,7 @@ function Asked({ tool, input }: { tool: string; input: unknown }) {
         : <text fg={C.text} wrapMode="char">{typeof input === "string" ? input : JSON.stringify(input, null, 2)}</text>}
       {note(str(o.cwd))}
       {note(str(o.grantRoot) && t("tui.grantRoot", { root: str(o.grantRoot)! }))}
+      {note(net && str(net.host) && t("ap.network", { url: `${str(net.protocol) ?? "https"}://${str(net.host)}` }))}
       {note(str(o.reason))}
     </box>
   );

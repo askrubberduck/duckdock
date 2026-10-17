@@ -1,18 +1,19 @@
 import { afterEach, expect, mock, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fake, fakeSends } from "../adapters/fake.ts";
-import type { AgentEvent, FileContent, Project, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
+import type { AdapterEvent, AdapterFactory, AdapterStart, AgentEvent, ApprovalDecision, FileContent, Project, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { createClient } from "../client/conn.ts";
 import { type Call, moveWorkspace } from "../client/move.ts";
 import { VERSION } from "../protocol.ts";
 import { checkpoint, cleanOrigin, git, originKey } from "./git.ts";
 import { handoffText, transcript } from "./handoff.ts";
 import { DUCKS } from "./db.ts";
-import { startServer } from "./server.ts";
-import { shellLimits } from "./sessions.ts";
+import { createBlobs } from "./blob.ts";
+import { limits, startServer } from "./server.ts";
+import { idleLimits, shellLimits } from "./sessions.ts";
 
 const temps: string[] = [];
 const servers: { stop(): Promise<void> }[] = [];
@@ -36,8 +37,8 @@ async function repo() {
   return d;
 }
 
-async function start(home: string) {
-  const s = (await startServer(home, () => fake))!;
+async function start(home: string, factory: AdapterFactory = fake) {
+  const s = (await startServer(home, () => factory))!;
   servers.push(s);
   return s;
 }
@@ -580,7 +581,9 @@ test("two chats share a workspace; workspace.remove cleans worktree, branch and 
   expect(await c.call("session.list")).toEqual([]);
   expect(await c.call("workspace.list")).toEqual([]);
   expect(existsSync(w.dir)).toBe(false);
-  expect(await refs()).toBe("");
+  // The uncommitted work stays saved, under a ref of its own; nothing else is left.
+  expect(await refs()).toBe(`refs/duckdock-checkpoints/removed-${w.id}\n`);
+  expect(await git(src, ["show", `refs/duckdock-checkpoints/removed-${w.id}:fake.txt`])).toBe("one\ntwo\n");
   expect(await git(src, ["worktree", "list"])).not.toContain(w.dir);
   c.close();
 });
@@ -1778,7 +1781,355 @@ test("a moved chat's first send, a slash command, still carries the shell runs, 
   await waitStatus(b, sb.id, "idle");
   const texts = fakeSends.map((x) => x.text);
   expect(texts.filter((x) => x.includes("<bash-input>echo moved-shell</bash-input>\n<bash-stdout>moved-shell\n</bash-stdout>"))).toHaveLength(1);
-  expect(texts.at(-1)).toBe("after");
+  // The command goes alone (no turn of its own for the context); the next plain send carries it.
+  expect(texts[0]).toBe("/fake");
+  expect(texts.at(-1)).toEndWith("after");
   a.close();
   b.close();
+});
+
+// An adapter the test drives: it emits what the test says and records what hostd asked of it.
+function manual() {
+  const seen = { starts: [] as AdapterStart[], sends: [] as string[], approved: [] as [string, ApprovalDecision][] };
+  let emit: (e: AdapterEvent) => void = () => {};
+  const factory: AdapterFactory = async (o) => {
+    seen.starts.push(o);
+    emit = o.emit;
+    return { agentSessionId: o.resume ?? "m-1", send: (t) => void seen.sends.push(t), interrupt: async () => {}, approve: (id, d) => void seen.approved.push([id, d]), stop: async () => {} };
+  };
+  return { factory, seen, emit: (e: AdapterEvent) => emit(e) };
+}
+const turnsOf = (es: SessionEvent[]) => es.flatMap((e) => (e.type === "turn_start" || e.type === "turn_end" ? [`${e.type}:${e.turn}`] : e.type === "assistant_text" ? [e.text] : []));
+
+test("turns the agent starts itself: hostd opens one, numbers it, ends it once; one begun while a turn's end is recorded waits for it", async () => {
+  const m = manual();
+  const c = await client((await start(await temp(), m.factory)).path);
+  const s = await chat(c, await temp(), "folder");
+  await c.call("session.send", { session: s.id, text: "hi" });
+  m.emit({ type: "assistant_text", text: "a" });
+  m.emit({ type: "turn_complete" });
+  m.emit({ type: "turn_started" }); // a send queued mid-turn, run unprompted
+  m.emit({ type: "assistant_text", text: "b" });
+  m.emit({ type: "turn_complete" });
+  await waitStatus(c, s.id, "idle");
+  m.emit({ type: "turn_started" }); // a task notification's turn, the chat idle
+  expect((await c.call<Session[]>("session.list"))[0]!.status).toBe("working");
+  m.emit({ type: "turn_started" }); // one is open: nothing
+  m.emit({ type: "turn_complete" });
+  await waitStatus(c, s.id, "idle");
+  expect(turnsOf(await c.call("session.events", { session: s.id, since: 0 }))).toEqual(["turn_start:1", "a", "turn_end:1", "turn_start:2", "b", "turn_end:2", "turn_start:3", "turn_end:3"]);
+});
+
+test("approving one of several pending approvals leaves the chat waiting for the others", async () => {
+  const m = manual();
+  const c = await client((await start(await temp(), m.factory)).path);
+  const s = await chat(c, await temp(), "folder", { permission: "ask" });
+  await c.call("session.send", { session: s.id, text: "hi" });
+  m.emit({ type: "approval_request", id: "a1", tool: "Bash", input: {} });
+  m.emit({ type: "approval_request", id: "a2", tool: "Bash", input: {} });
+  await c.call("session.approve", { session: s.id, id: "a1", decision: "allow" });
+  expect((await c.call<Session[]>("session.list"))[0]!.status).toBe("needs-approval");
+  await c.call("session.approve", { session: s.id, id: "a2", decision: "deny" });
+  expect((await c.call<Session[]>("session.list"))[0]!.status).toBe("working");
+  expect(m.seen.approved).toEqual([["a1", "allow"], ["a2", "deny"]]);
+});
+
+test("a failed turn end is logged, not kept: the next send still goes", async () => {
+  const m = manual();
+  const c = await client((await start(await temp(), m.factory)).path);
+  const s = await chat(c, await temp(), "folder");
+  await c.call("session.send", { session: s.id, text: "one" });
+  m.emit({ type: "turn_complete", costUsd: 1n as unknown as number }); // the turn_end can't be stored
+  await waitStatus(c, s.id, "error"); // not working forever
+  await c.call("session.send", { session: s.id, text: "two" });
+  expect(m.seen.sends).toEqual(["one", "two"]);
+});
+
+test("a chat whose agent session can't be resumed forgets it: an error says so, the next send starts afresh", async () => {
+  const home = await temp();
+  const starts: AdapterStart[] = [];
+  let mode: "throw" | "exit" | "ok" = "ok";
+  const f: AdapterFactory = async (o) => {
+    starts.push(o);
+    if (o.resume && mode === "throw") throw Object.assign(new Error("no rollout found"), { resume: true });
+    if (o.resume && mode === "exit") {
+      // Resumed lazily (claude): the process exits before saying anything.
+      setTimeout(() => o.emit({ type: "exit", message: "No conversation found", resume: true }), 10);
+      return { agentSessionId: o.resume, send() {}, interrupt: async () => {}, approve() {}, stop: async () => {} };
+    }
+    return fake(o);
+  };
+  for (const m of ["throw", "exit"] as const) {
+    let server = await start(home, f);
+    let c = await client(server.path);
+    const s = (await c.call<Session[]>("session.list"))[0] ?? (await chat(c, await temp(), "folder"));
+    await c.call("session.send", { session: s.id, text: "one" });
+    await waitStatus(c, s.id, "idle");
+    const id = (await c.call<Session[]>("session.list"))[0]!.agentSessionId!;
+    c.close();
+    await server.stop();
+    servers.splice(servers.indexOf(server), 1);
+    mode = m;
+    server = await start(home, f);
+    c = await client(server.path);
+    const sent = c.call("session.send", { session: s.id, text: "two" });
+    if (m === "throw") await expect(sent).rejects.toThrow("no rollout found");
+    else await sent;
+    const after = await waitStatus(c, s.id, "error");
+    expect(after.agentSessionId).toBeNull();
+    const es = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
+    expect(es.findLast((e) => e.type === "error")).toMatchObject({ message: expect.stringContaining(`cannot resume agent session ${id}`) });
+    mode = "ok";
+    await c.call("session.send", { session: s.id, text: "three" });
+    await waitStatus(c, s.id, "idle");
+    expect(starts.at(-1)!.resume).toBeUndefined();
+    c.close();
+    await server.stop();
+    servers.splice(servers.indexOf(server), 1);
+  }
+});
+
+test("a resumed agent starts with the chat's stored cost, so a running total does not count earlier turns again", async () => {
+  const home = await temp();
+  const m = manual();
+  let server = await start(home, m.factory);
+  let c = await client(server.path);
+  const s = await chat(c, await temp(), "folder");
+  await c.call("session.send", { session: s.id, text: "one" });
+  m.emit({ type: "turn_complete", costUsd: 0.25 });
+  await waitStatus(c, s.id, "idle");
+  expect(m.seen.starts[0]!.costUsd).toBeUndefined();
+  c.close();
+  await server.stop();
+  servers.splice(servers.indexOf(server), 1);
+  server = await start(home, m.factory);
+  c = await client(server.path);
+  await c.call("session.send", { session: s.id, text: "two" });
+  expect(m.seen.starts[1]).toMatchObject({ resume: "m-1", costUsd: 0.25 });
+});
+
+test("session.events: limit takes the newest, before pages back without subscribing; bad values refused", async () => {
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const s = await chat(c, await temp(), "folder");
+  await c.call("session.send", { session: s.id, text: "hi" });
+  await waitStatus(c, s.id, "idle");
+  const seqs = async (p: object) => (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0, ...p })).map((e) => e.seq);
+  expect(await seqs({})).toEqual([1, 2, 3, 4, 5, 6]);
+  expect(await seqs({ limit: 2 })).toEqual([5, 6]);
+  expect(await seqs({ limit: 2, before: 5 })).toEqual([3, 4]);
+  expect(await seqs({ since: 1, before: 4 })).toEqual([2, 3]);
+  await expect(seqs({ limit: 0 })).rejects.toThrow("limit must be a positive integer");
+  await expect(seqs({ before: "x" })).rejects.toThrow("before must be a positive integer");
+  const other = await client(server.path);
+  await other.call("session.events", { session: s.id, since: 0, before: 3 });
+  await c.call("session.send", { session: s.id, text: "again" });
+  await waitStatus(c, s.id, "idle");
+  expect(other.events(s.id)).toEqual([]); // paging back is no subscription
+  expect(c.events(s.id).length).toBeGreaterThan(0);
+});
+
+test("an answer over the send cap is an error, not a cut connection; an endless request line is cut", async () => {
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const s = await chat(c, await temp(), "folder");
+  await c.call("session.send", { session: s.id, text: "x".repeat(6000) });
+  await waitStatus(c, s.id, "idle");
+  const saved = { ...limits };
+  try {
+    limits.outBytes = 4096;
+    await expect(c.call("session.events", { session: s.id, since: 0 })).rejects.toThrow(/answer too large/);
+    expect(await c.call("session.events", { session: s.id, since: 0, limit: 1 })).toHaveLength(1); // same connection
+    limits.inBytes = 1000;
+    let closed = false;
+    let got = "";
+    const raw = await Bun.connect({ unix: server.path, socket: { data: (_, d) => void (got += d.toString()), close: () => void (closed = true) } });
+    raw.write("x".repeat(600));
+    raw.write("x".repeat(600));
+    await until(() => closed);
+    expect(JSON.parse(got)).toMatchObject({ id: 0, error: { message: "request over 0 MB" } });
+  } finally {
+    Object.assign(limits, saved);
+  }
+});
+
+test("methods are the handlers' own, not Object's", async () => {
+  const c = await client((await start(await temp())).path);
+  for (const m of ["constructor", "__proto__", "toString", "hasOwnProperty"]) await expect(c.call(m)).rejects.toThrow(`unknown method ${m}`);
+});
+
+test("an idle agent is stopped after a while and resumed on the next send; one with a task running is kept", async () => {
+  const saved = { ...idleLimits };
+  Object.assign(idleLimits, { idleMs: 100, sweepMs: 20 });
+  try {
+    const starts: AdapterStart[] = [];
+    let stops = 0;
+    const f: AdapterFactory = async (o) => {
+      starts.push(o);
+      const a = await fake(o);
+      return { ...a, stop: async () => (stops++, a.stop()) };
+    };
+    const c = await client((await start(await temp(), f)).path);
+    const dir = await temp();
+    const s = await chat(c, dir, "folder");
+    await c.call("session.send", { session: s.id, text: "hi" });
+    await waitStatus(c, s.id, "idle");
+    await until(() => stops === 1);
+    await c.call("session.send", { session: s.id, text: `!bg ${join(dir, "bg.out")}` });
+    await waitStatus(c, s.id, "idle");
+    expect(starts.at(-1)!.resume).toBe((await c.call<Session[]>("session.list"))[0]!.agentSessionId!);
+    await Bun.sleep(300);
+    expect(stops).toBe(1); // its background task still runs
+  } finally {
+    Object.assign(idleLimits, saved);
+  }
+});
+
+test("a stop that hangs on an agent ends after the deadline", async () => {
+  const saved = { ...limits };
+  limits.stopMs = 200;
+  try {
+    const f: AdapterFactory = async (o) => ({ ...(await fake(o)), stop: () => new Promise<void>(() => {}) });
+    const server = await start(await temp(), f);
+    const c = await client(server.path);
+    const s = await chat(c, await temp(), "folder");
+    await c.call("session.send", { session: s.id, text: "hi" });
+    await waitStatus(c, s.id, "idle");
+    const t = Date.now();
+    await server.stop();
+    expect(Date.now() - t).toBeLessThan(2000);
+  } finally {
+    Object.assign(limits, saved);
+  }
+});
+
+test("an agent's child left running by a dead hostd is killed by the next start", async () => {
+  const home = await temp();
+  let child = 0;
+  const f: AdapterFactory = async (o) => {
+    const p = Bun.spawn(["sleep", "30"], { detached: true });
+    child = p.pid;
+    o.spawned!(p.pid); // never released: the hostd "dies" with it running
+    return { ...(await fake(o)), stop: async () => {} };
+  };
+  let server = await start(home, f);
+  const c = await client(server.path);
+  const s = await chat(c, await temp(), "folder");
+  await c.call("session.send", { session: s.id, text: "hi" });
+  await waitStatus(c, s.id, "idle");
+  c.close();
+  await server.stop();
+  servers.splice(servers.indexOf(server), 1);
+  expect(() => process.kill(child, 0)).not.toThrow();
+  server = await start(home, f);
+  await until(() => {
+    try {
+      process.kill(-child, 0);
+      return false;
+    } catch {
+      return true;
+    }
+  });
+});
+
+test("blobs a dead move left behind expire after an hour, on the next create", async () => {
+  const tmp = await temp();
+  const b = createBlobs(tmp);
+  const tokens = Array.from({ length: 16 }, () => b.create());
+  expect(() => b.create()).toThrow(/16 blobs pending/);
+  const old = new Date(Date.now() - 2 * 3600_000);
+  for (const t of tokens.slice(0, 2)) utimesSync(b.path(t), old, old);
+  b.create();
+  expect(existsSync(join(tmp, `blob-${tokens[0]}`))).toBe(false);
+  expect(existsSync(b.path(tokens[2]!))).toBe(true);
+});
+
+test("workspace.import: a baseSha that is no sha is not taken", async () => {
+  const { src, a, b, pb } = await twoHosts();
+  const sa = await chat(a, src, "worktree");
+  const call = caller(a, b);
+  const bent = ((host: string, method: string, params: any) =>
+    call(host as never, method as never, (method === "workspace.import" ? { ...params, meta: { ...params.meta, baseSha: "HEAD" } } : params) as never)) as Call;
+  const r = await moveWorkspace(bent, "a", "b", { workspace: sa.workspace.id, project: pb.id });
+  expect((r as { workspace: Workspace }).workspace.baseSha).toMatch(/^[0-9a-f]{40}$/);
+  a.close();
+  b.close();
+});
+
+test("a running background task or shell run makes a workspace busy; force stops them", async () => {
+  const c = await client((await start(await temp())).path);
+  const s = await chat(c, await repo(), "worktree");
+  const w = s.workspace;
+  await c.call("session.send", { session: s.id, text: `!bg ${join(w.dir, "bg.out")}` });
+  await waitStatus(c, s.id, "idle");
+  await expect(c.call("workspace.remove", { id: w.id })).rejects.toThrow("workspace busy: 1 background task(s) running; pass force");
+  await expect(c.call("workspace.archive", { id: w.id })).rejects.toThrow("1 background task(s) running");
+  await c.call("session.stopTask", { session: s.id, task: "bg1" });
+  await c.call("session.shell", { session: s.id, command: "sleep 30" });
+  await expect(c.call("workspace.archive", { id: w.id })).rejects.toThrow("workspace busy: 1 shell run(s) going; pass force");
+  await c.call("workspace.archive", { id: w.id, force: true });
+  expect((await c.call<Workspace[]>("workspace.list", { project: w.projectId }))[0]!.archivedAt).toBeNumber();
+  for (let i = 0; i < 300 && !(await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).some((e) => e.type === "shell_end"); i++) await Bun.sleep(10);
+  expect((await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).some((e) => e.type === "shell_end")).toBe(true); // the force stopped it
+  await c.call("workspace.remove", { id: w.id }); // archived: nothing runs
+  // Only a task: remove with force goes and stops it.
+  const s2 = await chat(c, await repo(), "worktree");
+  await c.call("session.send", { session: s2.id, text: `!bg ${join(s2.workspace.dir, "bg.out")}` });
+  await waitStatus(c, s2.id, "idle");
+  await expect(c.call("workspace.remove", { id: s2.workspace.id })).rejects.toThrow("1 background task(s) running");
+  await c.call("workspace.remove", { id: s2.workspace.id, force: true });
+  expect(existsSync(s2.workspace.dir)).toBe(false);
+}, 30_000);
+
+test("a resumed agent that fails while its transcript is still there keeps its session id", async () => {
+  const home = await temp();
+  const userHome = await temp();
+  const m = manual();
+  let server = await start(home, m.factory);
+  let c = await client(server.path);
+  const s = await chat(c, await temp(), "folder");
+  await c.call("session.send", { session: s.id, text: "one" });
+  m.emit({ type: "turn_complete" });
+  await waitStatus(c, s.id, "idle");
+  c.close();
+  await server.stop();
+  servers.splice(servers.indexOf(server), 1);
+  mkdirSync(join(userHome, ".claude/projects/p"), { recursive: true });
+  writeFileSync(join(userHome, ".claude/projects/p/m-1.jsonl"), JSON.stringify({ cwd: "/x" }) + "\n");
+  const saved = process.env.HOME;
+  process.env.HOME = userHome;
+  try {
+    server = await start(home, m.factory);
+    c = await client(server.path);
+    await c.call("session.send", { session: s.id, text: "two" });
+    m.emit({ type: "exit", message: "claude: hook failed", resume: true }); // a broken hook, not a lost session
+    const after = await waitStatus(c, s.id, "error");
+    expect(after.agentSessionId).toBe("m-1");
+    const es = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
+    expect(es.findLast((e) => e.type === "error")).toMatchObject({ message: "claude: hook failed" });
+  } finally {
+    process.env.HOME = saved;
+  }
+});
+
+test("a turn begun behind the last one's end takes its own start checkpoint", async () => {
+  const m = manual();
+  const c = await client((await start(await temp(), m.factory)).path);
+  const src = await repo();
+  const s = await chat(c, src, "worktree");
+  await c.call("session.send", { session: s.id, text: "one" });
+  m.emit({ type: "turn_complete" });
+  m.emit({ type: "turn_started" }); // queued behind turn 1's end
+  await m.seen.starts[0]!.beforeTool(); // its first tool
+  expect(await git(src, ["for-each-ref", "--format=%(refname)", `refs/duckdock-checkpoints/${s.id}-2-start`])).toBe(`refs/duckdock-checkpoints/${s.id}-2-start\n`);
+});
+
+test("a folder workspace with a working chat is busy too; a send over 1 MB is refused", async () => {
+  const m = manual();
+  const c = await client((await start(await temp(), m.factory)).path);
+  const s = await chat(c, await temp(), "folder");
+  await expect(c.call("session.send", { session: s.id, text: "x".repeat((1 << 20) + 1) })).rejects.toThrow("message too long");
+  await c.call("session.send", { session: s.id, text: "hi" });
+  await expect(c.call("workspace.remove", { id: s.workspace.id })).rejects.toThrow("workspace busy: 1 chat(s) working");
+  await c.call("workspace.remove", { id: s.workspace.id, force: true });
 });

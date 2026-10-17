@@ -390,19 +390,22 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
   await expect(call("workspace.switch", { id: other.id, branch: "feat-a" })).rejects.toThrow("workspace busy: 1 chat(s) working");
   await expect(call("workspace.switch", { id: other.id })).rejects.toThrow("pass branch or pr");
 
-  // A slash command goes alone; the switch note follows it as its own message.
+  // A slash command goes alone; the switch note waits for the next plain message.
   await call("workspace.switch", { id: w.id, branch: "dd-a", force: true });
   const before = (await call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).length;
   await call("session.send", { session: s.id, text: "/review x" });
   const echoes = async () => (await call<SessionEvent[]>("session.events", { session: s.id, since: before })).flatMap((e) => (e.type === "assistant_text" ? [e.text] : []));
-  await until(async () => (await echoes()).length === 2 && (await statusOf(call, s.id)) === "idle", "command and note");
-  expect(await echoes()).toEqual(["echo: /review x", "echo: [duckdock: the workspace was switched from branch feat-b to dd-a; files changed]"]);
+  await until(async () => (await echoes()).length === 1 && (await statusOf(call, s.id)) === "idle", "command");
+  await call("session.send", { session: s.id, text: "next" });
+  await until(async () => (await echoes()).length === 2 && (await statusOf(call, s.id)) === "idle", "note");
+  expect(await echoes()).toEqual(["echo: /review x", "echo: [duckdock: the workspace was switched from branch feat-b to dd-a; files changed]\n\nnext"]);
 
   // Neither the branch a workspace left nor the one it took is deleted with it.
-  for (const x of [w, other]) await call("workspace.remove", { id: x.id });
+  for (const x of [w, other]) await call("workspace.remove", { id: x.id, force: true }); // other's chat awaits approval
   const branches = (await git(src, ["branch", "--format=%(refname:short)"])).split("\n").filter(Boolean);
   expect(branches).toEqual(expect.arrayContaining(["dd-a", "feat-b", "dd-c", "feat-r"]));
-  expect(await git(src, ["for-each-ref", "refs/duckdock-checkpoints/"])).toBe("");
+  // Only uncommitted work the removal saved is left (the chats' fake.txt).
+  expect((await git(src, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/"])).split("\n").filter(Boolean).every((r) => /\/removed-/.test(r))).toBe(true);
 });
 
 test("autoArchiveOnMerge: a clean, idle workspace on a merged PR's branch is archived; dirty ones get a notice; off: nothing", async () => {

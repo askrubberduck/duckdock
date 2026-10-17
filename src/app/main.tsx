@@ -1044,9 +1044,9 @@ function App({ client }: { client: Client }) {
     ];
   };
   // hostd refuses a busy workspace (an agent turn, approval, task or shell) unless forced: that asks again. A dirty
-  // tree is saved to a checkpoint either way. ponytail: cast until protocol.ts has force.
+  // tree is saved to a checkpoint either way.
   const removeWs = (h: HostState, w: Workspace, force = false): Promise<unknown> =>
-    call(h.name, "workspace.remove", { id: w.id, ...(force && { force }) } as { id: string }).catch((e: Error) => {
+    call(h.name, "workspace.remove", { id: w.id, ...(force && { force }) }).catch((e: Error) => {
       if (force || !/busy/.test(e?.message ?? "")) throw e;
       setOverlay({ k: "confirm", text: t("confirm.removeWsBusy", { name: w.name }), label: t("confirm.removeWsForce"), act: () => removeWs(h, w, true) });
     });

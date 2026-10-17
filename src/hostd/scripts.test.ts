@@ -273,7 +273,8 @@ cwd = "out"
   expect(await running(w2)).toEqual(["dev"]);
 
   const pids = await Promise.all([pidFile, join(w2.dir, "sub/child.pid")].map((f) => h.until(async () => existsSync(f) && Number(readFileSync(f, "utf8")), f)));
-  await h.call("workspace.remove", { id: w1.id });
+  await expect(h.call("workspace.remove", { id: w1.id })).rejects.toThrow("workspace busy: 2 script(s) running; pass force");
+  await h.call("workspace.remove", { id: w1.id, force: true });
   expect(alive(pids[0]!)).toBe(false);
   expect(alive(pids[1]!)).toBe(true);
   await expect(h.call("script.run", { workspace: w1.id })).rejects.toThrow("no workspace");

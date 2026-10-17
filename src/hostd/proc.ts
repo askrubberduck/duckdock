@@ -61,12 +61,12 @@ export async function runFile(argv: string[], o: { cwd?: string; env?: Record<st
 }
 
 // Every process: pid, pgid and the last column asked for (it may hold spaces). -A, not -p: busybox has no -p.
-// null when ps can't run (missing, failing).
-export function psRows(last: string): { pid: number; pgid: number; rest: string }[] | null {
+// null when ps can't run (missing, failing). Async: a sync ps would stall hostd's event loop each tick.
+export async function psRows(last: string): Promise<{ pid: number; pgid: number; rest: string }[] | null> {
   try {
-    const r = Bun.spawnSync([procLimits.ps, "-A", "-o", `pid=,pgid=,${last}=`], { stdout: "pipe", stderr: "ignore" });
-    if (!r.success) return null;
-    return r.stdout.toString().split("\n").flatMap((l) => {
+    const r = await runFile([procLimits.ps, "-A", "-o", `pid=,pgid=,${last}=`], { timeoutMs: 30_000 });
+    if (r.code !== 0) return null;
+    return r.stdout.split("\n").flatMap((l) => {
       const m = /^\s*(\d+)\s+(\d+)\s+(.*\S)/.exec(l);
       return m ? [{ pid: Number(m[1]), pgid: Number(m[2]), rest: m[3]! }] : [];
     });
@@ -90,8 +90,11 @@ function unwatch(w: Watcher) {
   clearInterval(ticker);
   ticker = undefined;
 }
-function tick() {
-  const rows = psRows("stat");
+let ticking = false;
+async function tick() {
+  if (ticking) return; // the last ps is still out
+  ticking = true;
+  const rows = await psRows("stat").finally(() => (ticking = false));
   if (!rows) return;
   const live = rows.filter((r) => !r.rest.startsWith("Z"));
   const pids = new Set(live.map((r) => r.pid));

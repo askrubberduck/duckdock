@@ -210,9 +210,11 @@ export function readProjectFile(dir: string): ProjectFile {
 }
 
 // Secret values (8+ chars; shorter ones would mangle ordinary text) become ${secret:NAME} in
-// everything stored or broadcast: every string, however deeply nested, longest secret first.
+// everything stored or broadcast: every string, however deeply nested, longest secret first. A multi-line
+// secret's lines are matched one by one too (NAME:1, NAME:2…): output often comes line by line.
 export function redact<T>(v: T, secrets: Record<string, string> = {}): T {
-  const found = Object.entries(secrets).filter(([, x]) => x.length >= 8).sort((a, b) => b[1].length - a[1].length);
+  const all: [string, string][] = Object.entries(secrets).flatMap(([n, x]) => [[n, x], ...(x.includes("\n") ? x.split("\n").map((l, i): [string, string] => [`${n}:${i + 1}`, l]) : [])]);
+  const found = all.filter(([, x]) => x.length >= 8).sort((a, b) => b[1].length - a[1].length);
   if (!found.length) return v;
   const walk = (x: unknown): unknown =>
     typeof x === "string"
@@ -267,6 +269,7 @@ export function secretStore(home: string) {
     }
     renameSync(tmp, path);
   };
+  let cached = { key: "-", values: {} as Record<string, string> };
   const name = (n: unknown) => {
     if (typeof n !== "string" || !SECRET_NAME.test(n)) throw new Error(`secret name must match ${SECRET_NAME.source}`);
     return n;
@@ -283,6 +286,23 @@ export function secretStore(home: string) {
       return {};
     },
     list: (): Result<"secret.list"> => Object.entries(read()).map(([name, s]) => ({ name, updatedAt: s.updatedAt })),
+    // Every stored value by name, for redaction: an agent can read secrets.json (or any other chat's env) as well
+    // as its own. Re-read when the file changes; {} while it is unreadable.
+    values(): Record<string, string> {
+      let key = "";
+      try {
+        const st = statSync(path);
+        key = `${st.mtimeMs}:${st.size}:${st.ino}`;
+      } catch {}
+      if (key !== cached.key) {
+        let d: Data = {};
+        try {
+          d = key ? read() : {};
+        } catch {}
+        cached = { key, values: Object.fromEntries(Object.entries(d).flatMap(([n, x]) => (typeof x?.value === "string" ? [[n, x.value]] : []))) };
+      }
+      return cached.values;
+    },
     // Replaces ${secret:NAME}; a missing one is an error naming it, never the value. used: the
     // values substituted, by name, for redacting them from agent output.
     resolve(e: Record<string, string>, used: Record<string, string> = {}) {
@@ -362,14 +382,19 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       effort: s.effort ?? ag.effort,
       ...(s.fast && { fast: true }),
       instructions: effective(l.host, l.gated, l.local).prompt,
+      trusted: l.mode !== "unsafe" && l.trust.state === "trusted",
       secrets: used,
     };
   }
+  // The one redactor for what leaves hostd: every stored secret, plus extra (values resolved for a chat, which may
+  // since have been rotated or deleted from the store).
+  const redactAll = <T>(v: T, extra?: Record<string, string>): T => redact(v, { ...secrets.values(), ...extra });
 
   return {
     secretSet: secrets.set,
     secretDelete: secrets.delete,
     secretList: secrets.list,
+    redact: redactAll,
 
     get(p: Params<"settings.get">): SettingsView {
       if (p.project === undefined) return { host: host(), effective: effective(host()), source: null };
@@ -433,10 +458,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // agent.models: what an agent of this project, else one from the host layers alone, starts with.
     // trusted: the project file is trusted (green); only then does a listing read the project's own config.
     listEnv(a: AgentKind, projectId?: string) {
-      if (projectId !== undefined) {
-        const l = layers(projectId);
-        return { ...spawn(a, projectId, {}), trusted: l.mode !== "unsafe" && l.trust.state === "trusted" };
-      }
+      if (projectId !== undefined) return spawn(a, projectId, {});
       const h = host();
       const used: Record<string, string> = {};
       return { env: secrets.resolve({ ...h.env, ...h.agents?.[a]?.env }, used), binary: h.agents?.[a]?.binary, secrets: used, trusted: false };

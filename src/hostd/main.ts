@@ -27,6 +27,9 @@ export async function main(args: string[]) {
     console.error("duckdock hostd: already running");
     process.exit(0);
   }
+  // One bad event (an adapter's stream, a callback) must not take every chat down with it.
+  process.on("unhandledRejection", (e) => console.error("duckdock hostd: unhandled rejection:", e));
+  process.on("uncaughtException", (e) => console.error("duckdock hostd: uncaught exception:", e));
   // Lets deploy stop an old hostd with plain `kill` (no pkill on minimal hosts).
   writeFileSync(pidfile, String(process.pid));
   console.error(`duckdock hostd listening on ${server.path}`);

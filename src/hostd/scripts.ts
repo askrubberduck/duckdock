@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import type { Notifications, Params, Result, ScriptState, SetupState, Workspace } from "../protocol.ts";
 import type { Db } from "./db.ts";
 import { exitOf, psRows } from "./proc.ts";
-import { type Broadcast, inside, redact, type Settings } from "./settings.ts";
+import { type Broadcast, inside, type Settings } from "./settings.ts";
 
 // Mutable for tests.
 // Ports: below the OS ephemeral ranges (Linux 32768+, macOS 49152+), so outgoing connections don't take them.
@@ -25,14 +25,16 @@ interface Proc {
 }
 
 // Groups left running by a hostd that died without stopping them. A pgid can't be reused while its group
-// exists, so members with it are ours unless a live leader started at another time (a new group).
-function reap(db: Db) {
+// exists, so members with it are ours unless a live leader started at another time (a new group). An empty start
+// time: hostd died before its ps answered; the group is taken as ours.
+// Agents' long-lived children (opencode serve, codex app-server) are recorded here too.
+async function reap(db: Db) {
   const recs = db.scriptProcs();
   if (!recs.length) return;
-  const rows = psRows("lstart") ?? []; // lstart: the process start time, whole seconds
+  const rows = (await psRows("lstart")) ?? []; // lstart: the process start time, whole seconds
   for (const r of recs) {
     const leader = rows.find((x) => x.pid === r.pgid);
-    if (rows.some((x) => x.pgid === r.pgid) && (!leader || leader.rest === r.started)) {
+    if (rows.some((x) => x.pgid === r.pgid) && (!leader || !r.started || leader.rest === r.started)) {
       try {
         process.kill(-r.pgid, "SIGKILL");
       } catch {}
@@ -54,7 +56,25 @@ function free(port: number) {
 }
 
 export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) {
-  reap(db);
+  const reaped = reap(db).catch(() => {}); // the records are read now, before anything new is recorded; stopAll waits
+  // Records a process group (its leader's pid) for that reap; the returned release drops the record once it is gone.
+  const recording = new Set<Promise<boolean>>(); // stopAll waits for these: a stop right after a start keeps the record
+  function track(pid: number) {
+    db.addScriptProc(pid, ""); // at once: a crash before ps answers still leaves the record
+    const rec = psRows("lstart").then((rows) => {
+      const started = rows?.find((x) => x.pid === pid)?.rest;
+      if (started) db.addScriptProc(pid, started);
+      return true;
+    }).catch(() => true); // the db closed meanwhile
+    recording.add(rec);
+    void rec.then(() => recording.delete(rec));
+    return () =>
+      void rec.then((ok) => {
+        try {
+          if (ok) db.removeScriptProc(pid);
+        } catch {}
+      });
+  }
   const procs = new Map<string, Proc>(); // "ws/name" -> running process
   // "ws/name" -> output; chunks with their total length, trimmed from the front past limits.logChars.
   const logs = new Map<string, { chunks: string[]; len: number; truncated: boolean }>();
@@ -129,9 +149,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       if (!inside(root, dir)) throw new Error(`script ${name}: cwd escapes the workspace: ${cwd}`);
     }
     const { env, secrets } = settings.scriptEnv(w.projectId, withSecrets);
-    // Output is redacted line by line; a multi-line secret is matched per line too.
-    const hide = { ...secrets };
-    for (const [n, v] of Object.entries(secrets)) v.split("\n").forEach((line, i) => v.includes("\n") && (hide[`${n}:${i + 1}`] = line));
+    // Output is redacted line by line (a multi-line secret per line too), with every stored secret.
     const shell = settings.effective(w.projectId).shell || process.env.SHELL || "/bin/sh";
     logs.delete(k);
     codes.delete(k);
@@ -150,9 +168,8 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       },
     });
     const pid = child.pid;
-    const started = pid && psRows("lstart")?.find((x) => x.pid === pid)?.rest;
-    if (started) db.addScriptProc(pid, started);
-    const out = (s: string) => append(w.id, name, redact(s, hide));
+    const release = pid ? track(pid) : () => {};
+    const out = (s: string) => append(w.id, name, settings.redact(s, secrets));
     const rests: (() => void)[] = []; // each stream's unterminated last line, once it ends
     for (const stream of [child.stdout!, child.stderr!]) {
       // ponytail: a line over 4 KB is cut, so a secret straddling the cut leaks; buffer more if that bites.
@@ -184,7 +201,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       const c = failed ? null : (code ?? child.exitCode);
       codes.set(k, c);
       if (procs.get(k) === p) procs.delete(k);
-      if (started) db.removeScriptProc(pid);
+      release();
       sendNotes();
       broadcast("scriptExit", { workspace: w.id, name, code: c });
       return c;
@@ -237,6 +254,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
 
   return {
     allocPort,
+    track,
 
     // After workspace.create; returns at once. A folder workspace is the project dir, already set up.
     setup(w: Workspace) {
@@ -340,7 +358,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
 
     stopAll() {
       shutting = true;
-      return Promise.all([...procs.values()].map(stop));
+      return Promise.all([...[...procs.values()].map(stop), ...recording, reaped]);
     },
   };
 }

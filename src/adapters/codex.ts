@@ -14,7 +14,7 @@ import type { ThreadStartResponse } from "./codex-protocol/v2/ThreadStartRespons
 const CAP = 4000;
 const cap = (s: string) => (s.length > CAP ? s.slice(0, CAP) + "…" : s);
 
-export function mapCodexNotification(method: string, params: any): AdapterEvent[] {
+export function mapCodexNotification(method: string, params: any, started = new Set<string>()): AdapterEvent[] {
   if (method === "account/rateLimits/updated") {
     const { windows, credits } = rateLimitsOf(params.rateLimits);
     return windows.length || credits ? [{ type: "usage", windows, ...(credits && { credits }) }] : [];
@@ -33,41 +33,65 @@ export function mapCodexNotification(method: string, params: any): AdapterEvent[
       { type: "turn_complete" },
     ];
   }
-  if (method !== "item/completed") return [];
+  // A tool shows when it starts (started: those ids, so the completion adds only the result); a completion without
+  // a start (a missed notification) brings both.
+  if (method !== "item/started" && method !== "item/completed") return [];
   const it: ThreadItem = params.item;
-  switch (it.type) {
-    case "agentMessage":
-      return [{ type: "assistant_text", text: it.text }];
-    case "commandExecution":
-      return [
-        { type: "tool_call", id: it.id, name: "Bash", input: { command: it.command } },
-        { type: "tool_result", id: it.id, output: cap(it.aggregatedOutput ?? ""), isError: it.status !== "completed" || (it.exitCode ?? 0) !== 0 },
-      ];
-    case "fileChange":
-      return [
-        { type: "tool_call", id: it.id, name: "Edit", input: { changes: it.changes.map((c) => ({ path: c.path, kind: c.kind })) } },
-        { type: "tool_result", id: it.id, output: cap(it.changes.map((c) => c.diff).join("\n")), isError: it.status !== "completed" },
-      ];
-    case "mcpToolCall":
-      return [
-        { type: "tool_call", id: it.id, name: `${it.server}.${it.tool}`, input: it.arguments },
-        { type: "tool_result", id: it.id, output: cap(JSON.stringify(it.error ?? it.result)), isError: it.status !== "completed" },
-      ];
-  }
-  return [];
+  if (method === "item/completed" && it.type === "agentMessage") return [{ type: "assistant_text", text: it.text }];
+  const call: AdapterEvent | null =
+    it.type === "commandExecution" ? { type: "tool_call", id: it.id, name: "Bash", input: { command: it.command } }
+    : it.type === "fileChange" ? { type: "tool_call", id: it.id, name: "Edit", input: { changes: it.changes.map((c) => ({ path: c.path, kind: c.kind })) } }
+    : it.type === "mcpToolCall" ? { type: "tool_call", id: it.id, name: `${it.server}.${it.tool}`, input: it.arguments }
+    : null;
+  if (!call) return [];
+  if (method === "item/started") return started.has(it.id) ? [] : (started.add(it.id), [call]);
+  const result: AdapterEvent | null =
+    it.type === "commandExecution" ? { type: "tool_result", id: it.id, output: cap(it.aggregatedOutput ?? ""), isError: it.status !== "completed" || (it.exitCode ?? 0) !== 0 }
+    : it.type === "fileChange" ? { type: "tool_result", id: it.id, output: cap(it.changes.map((c) => c.diff).join("\n")), isError: it.status !== "completed" }
+    : it.type === "mcpToolCall" ? { type: "tool_result", id: it.id, output: cap(JSON.stringify(it.error ?? it.result)), isError: it.status !== "completed" }
+    : null;
+  return started.delete(it.id) ? [result!] : [call, result!];
 }
 
-// Server request -> approval_request shape, or null if not an approval we handle.
-export function approvalOf(method: string, params: any): { tool: string; input: unknown; legacy: boolean } | null {
+// Server request -> approval_request shape, or null if not an approval we handle. items: the turn's started items by
+// id (a fileChange approval names only its item, whose changes carry the diffs). id: unique across app-server
+// processes (JSON-RPC ids restart at 0), the item's so the approval joins its tool row. always: what
+// acceptForSession grants.
+export function approvalOf(method: string, params: any, items: Map<string, ThreadItem> = new Map()): { id: string; tool: string; input: unknown; always: string; legacy: boolean } | null {
+  const id = (item: string, sub?: string | null) => (sub ? `${item}:${sub}` : item);
   switch (method) {
-    case "item/commandExecution/requestApproval":
-      return { tool: "Bash", input: { command: params.command, cwd: params.cwd, reason: params.reason }, legacy: false };
-    case "item/fileChange/requestApproval":
-      return { tool: "Edit", input: { itemId: params.itemId, reason: params.reason }, legacy: false };
+    case "item/commandExecution/requestApproval": {
+      const net = params.networkApprovalContext;
+      return {
+        id: id(params.itemId, params.approvalId),
+        tool: "Bash",
+        input: { command: params.command, cwd: params.cwd, reason: params.reason, ...(net && { network: net }) },
+        always: net ? `network access to ${net.host} for the rest of this chat's agent session` : "this exact command for the rest of this chat's agent session",
+        legacy: false,
+      };
+    }
+    case "item/fileChange/requestApproval": {
+      const it = items.get(params.itemId);
+      const changes = it?.type === "fileChange" ? it.changes.map((c) => ({ path: c.path, kind: c.kind, diff: cap(c.diff) })) : undefined;
+      return {
+        id: id(params.itemId),
+        tool: "Edit",
+        input: { itemId: params.itemId, reason: params.reason, ...(params.grantRoot && { grantRoot: params.grantRoot }), ...(changes && { changes }) },
+        always: params.grantRoot ? `writes under ${params.grantRoot} for the rest of this chat's agent session` : "these files' changes for the rest of this chat's agent session",
+        legacy: false,
+      };
+    }
     case "execCommandApproval":
-      return { tool: "Bash", input: { command: params.command.join(" "), cwd: params.cwd }, legacy: true };
+      return { id: id(params.callId, params.approvalId), tool: "Bash", input: { command: params.command.join(" "), cwd: params.cwd, reason: params.reason }, always: "this exact command for the rest of this chat's agent session", legacy: true };
     case "applyPatchApproval":
-      return { tool: "Edit", input: { files: Object.keys(params.fileChanges) }, legacy: true };
+      return {
+        id: id(params.callId),
+        tool: "Edit",
+        input: { changes: Object.entries(params.fileChanges as Record<string, any>).map(([path, c]) => ({ path, kind: { type: c.type }, diff: cap(c.type === "update" ? c.unified_diff : c.content) })),
+          reason: params.reason, ...(params.grantRoot && { grantRoot: params.grantRoot }) },
+        always: params.grantRoot ? `writes under ${params.grantRoot} for the rest of this chat's agent session` : "these files' changes for the rest of this chat's agent session",
+        legacy: true,
+      };
   }
   return null;
 }
@@ -118,10 +142,19 @@ export function codexUsage(a: GetAccountResponse, r: GetAccountRateLimitsRespons
   return { account: { kind: "subscription", plan: x.planType, ...(x.email && { email: x.email }) }, ...(r ? rateLimitsOf(r.rateLimits) : { windows: [] }) };
 }
 
+// The app-server's whole group when it has one (see appServer's detached), else the process.
+function kill(p: { pid: number; kill(): void }) {
+  try {
+    process.kill(-p.pid, "SIGTERM");
+  } catch {
+    p.kill();
+  }
+}
+
 // `codex app-server` over stdio, handshake done. onExit runs once stdout ends (or the process is gone); pending calls fail then.
 async function appServer(
-  o: { binary?: string; cwd: string; env?: Record<string, string>; signal?: AbortSignal },
-  on: { request?: (id: number | string, method: string, params: any) => void; notification?: (method: string, params: any) => void; exit?: () => void } = {},
+  o: { binary?: string; cwd: string; env?: Record<string, string>; signal?: AbortSignal; spawned?: (pid: number) => () => void },
+  on: { request?: (id: number | string, method: string, params: any) => void; notification?: (method: string, params: any) => void; exit?: () => void; bad?: (e: Error) => void } = {},
 ) {
   const p = Bun.spawn([o.binary ?? "codex", "app-server", "--listen", "stdio://"], {
     cwd: o.cwd,
@@ -130,7 +163,9 @@ async function appServer(
     stdout: "pipe",
     stderr: "ignore",
     signal: o.signal,
+    detached: !!o.spawned, // its own group, so a reap after a hostd crash takes what it ran too
   });
+  const gone = o.spawned?.(p.pid);
   const write = (m: unknown) => {
     p.stdin.write(JSON.stringify(m) + "\n");
     p.stdin.flush();
@@ -154,14 +189,18 @@ async function appServer(
         const line = buf.slice(0, i);
         buf = buf.slice(i + 1);
         if (!line.trim()) continue;
-        const m = JSON.parse(line);
-        if (m.method && m.id !== undefined) on.request ? on.request(m.id, m.method, m.params) : write({ id: m.id, error: { code: -32601, message: `duckdock: unsupported request ${m.method}` } });
-        else if (m.method) on.notification?.(m.method, m.params);
-        else {
-          const c = calls.get(m.id);
-          calls.delete(m.id);
-          if (m.error) c?.fail(new Error(m.error.message));
-          else c?.ok(m.result);
+        try {
+          const m = JSON.parse(line);
+          if (m.method && m.id !== undefined) on.request ? on.request(m.id, m.method, m.params) : write({ id: m.id, error: { code: -32601, message: `duckdock: unsupported request ${m.method}` } });
+          else if (m.method) on.notification?.(m.method, m.params);
+          else {
+            const c = calls.get(m.id);
+            calls.delete(m.id);
+            if (m.error) c?.fail(new Error(m.error.message));
+            else c?.ok(m.result);
+          }
+        } catch (e) {
+          on.bad?.(e as Error); // one bad line must not end the reader
         }
       }
     }
@@ -170,6 +209,7 @@ async function appServer(
   function end() {
     if (ended) return;
     ended = true;
+    gone?.();
     for (const c of calls.values()) c.fail(new Error("codex app-server exited"));
     on.exit?.();
   }
@@ -222,13 +262,12 @@ export const codex: AdapterFactory = async (opts) => {
 
   async function onRequest(id: number | string, method: string, params: any) {
     const { write } = await server;
-    const a = approvalOf(method, params);
+    const a = approvalOf(method, params, items);
     if (!a) return write({ id, error: { code: -32601, message: `duckdock: unsupported request ${method}` } });
     let d: ApprovalDecision = "allow";
     if (opts.permission === "ask") {
-      const key = String(id);
-      const decision = new Promise<ApprovalDecision>((r) => pending.set(key, r));
-      opts.emit({ type: "approval_request", id: key, tool: a.tool, input: a.input });
+      const decision = new Promise<ApprovalDecision>((r) => pending.set(a.id, r));
+      opts.emit({ type: "approval_request", id: a.id, tool: a.tool, input: a.input, always: a.always });
       d = await decision;
     }
     write({ id, result: decisionReply(d, a.legacy) });
@@ -237,20 +276,32 @@ export const codex: AdapterFactory = async (opts) => {
   let model: string | undefined; // what the thread runs; turn/start overrides stick for later turns
   let next: { model?: string; effort?: string; serviceTier?: string | null } | null = null; // configure: overrides for the next turn/start
   let sent: string | undefined; // the model override of the running turn; it sticks once the turn ran
+  const items = new Map<string, ThreadItem>(); // the running turn's started items, for approvals naming one
+  const started = new Set<string>();
   function onNotification(method: string, params: any) {
-    if (method === "turn/started" && !turn) turn = Promise.resolve(params.turn.id); // a compaction's turn: later sends steer it
+    // Sub-agents run threads of their own on this app-server; only ours makes this chat's turns.
+    if (threadId && typeof params?.threadId === "string" && params.threadId !== threadId) return;
+    if (method === "turn/started") {
+      if (!turn) turn = Promise.resolve(params.turn.id); // a compaction's turn, or one we did not start: later sends steer it
+      opts.emit({ type: "turn_started" }); // hostd opens a turn unless one is open (a send's, a compaction's)
+    }
+    if (method === "item/started") items.set(params.item.id, params.item);
+    if (method === "item/completed") items.delete(params.item.id);
     if (method === "turn/completed") {
       turn = null;
       model = sent ?? model;
       sent = undefined;
+      items.clear();
+      started.clear();
     }
-    for (const e of mapCodexNotification(method, params)) opts.emit(e.type === "turn_complete" && model ? { ...e, model } : e);
+    for (const e of mapCodexNotification(method, params, started)) opts.emit(e.type === "turn_complete" && model ? { ...e, model } : e);
   }
 
   const server = appServer(opts, {
     request: (id, method, params) => void onRequest(id, method, params).catch((e) => opts.emit({ type: "error", message: `codex: ${e.message}` })),
     notification: onNotification,
     exit: () => !stopped && opts.emit({ type: "exit", message: "codex app-server exited" }),
+    bad: (e) => opts.emit({ type: "error", message: `codex: ${e.message}` }),
   });
   const { p, call } = await server.catch((e) => {
     stopped = true;
@@ -260,26 +311,24 @@ export const codex: AdapterFactory = async (opts) => {
   try {
     // fast: the model's fast tier, looked up in the catalog (the default model's when none is set).
     const tier = opts.fast ? await allModels(call).then((ms) => ms.find((m) => (opts.model ? m.model === opts.model : m.isDefault))).then((m) => m && fastTier(m)) : undefined;
-    // Both take these; config keys are codex's config.toml names.
+    // Both take these; config keys are codex's config.toml names. The policy too: a resumed thread otherwise runs
+    // with codex's own defaults, an "ask" chat's commands unasked among them.
     const settings = {
       model: opts.model ?? null,
       ...(tier && { serviceTier: tier }),
       developerInstructions: opts.instructions ?? null,
       config: opts.effort ? { model_reasoning_effort: opts.effort } : null,
-    };
+      approvalPolicy: opts.permission === "bypass" ? "never" : "untrusted",
+      sandbox: opts.permission === "bypass" ? "danger-full-access" : "workspace-write",
+    } as const;
     const r = opts.resume
-      ? await call<ThreadStartResponse>("thread/resume", { threadId: opts.resume, ...settings })
-      : await call<ThreadStartResponse>("thread/start", {
-          ...settings,
-          cwd: opts.cwd,
-          approvalPolicy: opts.permission === "bypass" ? "never" : "untrusted",
-          sandbox: opts.permission === "bypass" ? "danger-full-access" : "workspace-write",
-        });
+      ? await call<ThreadStartResponse>("thread/resume", { threadId: opts.resume, ...settings }).catch((e: Error) => Promise.reject(Object.assign(e, { resume: true })))
+      : await call<ThreadStartResponse>("thread/start", { ...settings, cwd: opts.cwd });
     threadId = r.thread.id;
     model = r.model;
   } catch (e) {
     stopped = true;
-    p.kill();
+    kill(p);
     throw e;
   }
 
@@ -332,7 +381,7 @@ export const codex: AdapterFactory = async (opts) => {
     },
     async stop() {
       stopped = true;
-      p.kill();
+      kill(p);
       await exitOf(p);
     },
   };

@@ -1,0 +1,8 @@
+{"method":"turn/started","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"inProgress","error":null}}}
+{"method":"item/started","params":{"threadId":"th-1","turnId":"tu-1","startedAtMs":1,"item":{"type":"commandExecution","id":"call_1","command":"sleep 1","cwd":"/tmp/x","status":"inProgress","aggregatedOutput":null,"exitCode":null}}}
+this line is not JSON
+{"method":"turn/started","params":{"threadId":"th-sub","turn":{"id":"tu-sub","items":[],"status":"inProgress","error":null}}}
+{"method":"item/completed","params":{"threadId":"th-sub","turnId":"tu-sub","completedAtMs":2,"item":{"type":"agentMessage","id":"s1","text":"sub-agent says hi","phase":"final_answer","memoryCitation":null,"delivery":null,"questions":null}}}
+{"method":"turn/completed","params":{"threadId":"th-sub","turn":{"id":"tu-sub","items":[],"status":"completed","error":null}}}
+{"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","completedAtMs":3,"item":{"type":"commandExecution","id":"call_1","command":"sleep 1","cwd":"/tmp/x","status":"completed","aggregatedOutput":"","exitCode":0,"durationMs":5}}}
+{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"completed","error":null}}}

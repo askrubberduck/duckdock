@@ -3,8 +3,8 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AdapterEvent } from "../protocol.ts";
-import { claudeCommands, claudeContent, claudeModels, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
+import type { AdapterEvent, AdapterStart, ApprovalDecision } from "../protocol.ts";
+import { claudeCommands, claudeContent, claudeModels, claudeOptions, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
 import { approvalOf, codex, codexInput, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
 import { findAgentSession } from "./import.ts";
 import { COMPACTION_LOOP, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeModels, opencodeParts, opencodeRules, replyOf } from "./opencode.ts";
@@ -20,14 +20,17 @@ const lines = async (name: string) =>
 test("claude SDK messages -> events", async () => {
   const cost = { total: 0 };
   expect((await lines("claude-turn.jsonl")).flatMap((m) => mapClaudeMessage(m, cost))).toEqual([
+    { type: "turn_started" },
     { type: "assistant_text", text: "Creating the file." },
     { type: "tool_call", id: "toolu_1", name: "Bash", input: { command: "touch a.txt" } },
     { type: "tool_result", id: "toolu_1", output: "", isError: false },
     { type: "tool_result", id: "toolu_2", output: "boom", isError: true },
     { type: "assistant_text", text: "done" },
     { type: "turn_complete", costUsd: 0.25, model: "claude-haiku" },
+    { type: "turn_started" }, // a result with no answer before it still makes a turn
     { type: "error", message: "claude: error_during_execution aborted" },
     { type: "turn_complete", costUsd: 0.125, model: "claude-haiku" }, // total_cost_usd is cumulative per query()
+    { type: "turn_started" },
     { type: "turn_complete", costUsd: 0.125, model: "claude-haiku" }, // total dropped: reset by /clear
   ]);
 });
@@ -47,7 +50,7 @@ test("claude context: the main thread's last response usage against the model's 
     { type: "context", used: 693_000, window: 1_000_000 },
     { type: "context", used: 31_000, window: 1_000_000 },
   ]);
-  expect(mapClaudeMessage({ type: "result", subtype: "success", total_cost_usd: 2, modelUsage: {} } as any, cost).map((e) => e.type)).toEqual(["turn_complete"]); // no window: nothing
+  expect(mapClaudeMessage({ type: "result", subtype: "success", total_cost_usd: 2, modelUsage: {} } as any, cost).map((e) => e.type)).toEqual(["turn_started", "turn_complete"]); // no window: nothing
 });
 
 test("claude context: within a compaction turn the compacted size stands; without post_tokens nothing is reported", () => {
@@ -131,7 +134,8 @@ test("claude tool_result output is capped", () => {
 });
 
 test("codex notifications -> events", async () => {
-  const events = (await lines("codex-turn.jsonl")).filter((m) => m.id === undefined).flatMap((m) => mapCodexNotification(m.method, m.params));
+  const started = new Set<string>();
+  const events = (await lines("codex-turn.jsonl")).filter((m) => m.id === undefined).flatMap((m) => mapCodexNotification(m.method, m.params, started));
   expect(events).toEqual([
     { type: "tool_call", id: "call_1", name: "Bash", input: { command: "/bin/zsh -lc 'touch a.txt'" } },
     { type: "tool_result", id: "call_1", output: "", isError: false },
@@ -180,14 +184,16 @@ test("codex takes the start checkpoint before the turn, so it precedes every too
   } finally {
     fake.mockRestore();
   }
-  expect(log.slice(0, 3)).toEqual(["checkpoint", "tool_call", "tool_result"]);
+  expect(log.filter((t) => t !== "turn_started").slice(0, 3)).toEqual(["checkpoint", "tool_call", "tool_result"]);
 });
 
 test("codex approvals", async () => {
   const req = (await lines("codex-turn.jsonl")).find((m) => m.id !== undefined && m.method);
   expect(approvalOf(req.method, req.params)).toEqual({
+    id: "call_1",
     tool: "Bash",
     input: { command: "/bin/zsh -lc 'touch a.txt'", cwd: "/tmp/x", reason: undefined },
+    always: "this exact command for the rest of this chat's agent session",
     legacy: false,
   });
   expect(approvalOf("item/tool/call", {})).toBeNull();
@@ -322,6 +328,7 @@ test("opencode ask: approval joins the tool row and replies once", async () => {
     id: "call_00_0jah5v0pxrs611cqwisskx5i",
     tool: "bash",
     input: { patterns: ["touch b.txt"], metadata: { command: "touch b.txt" } },
+    always: "bash matching touch * until this chat's agent stops",
   }); // a reply other than "once" would have produced an error event
 });
 
@@ -530,4 +537,102 @@ test("images: claude base64 blocks then the text; codex local files; opencode da
   expect(codexInput("", [img])).toEqual([{ type: "localImage", path: "/h/images/s1/ab.png" }]);
   expect(opencodeParts("look", [img])).toEqual([{ type: "text", text: "look" }, { type: "file", mime: "image/png", url: "data:image/png;base64,iVBORw0K", filename: "ab.png" }]);
   expect(opencodeParts("hi")).toEqual([{ type: "text", text: "hi" }]);
+});
+
+test("claude options: an untrusted project loads only the user's settings; AskUserQuestion is off", () => {
+  const o: AdapterStart = { cwd: "/x", permission: "ask", emit: () => {}, beforeTool: async () => {} };
+  expect(claudeOptions(o, "claude", new Map()).settingSources).toEqual(["user"]);
+  expect(claudeOptions({ ...o, trusted: true }, "claude", new Map()).settingSources).toEqual(["user", "project", "local"]);
+  expect(claudeOptions(o, "claude", new Map()).disallowedTools).toEqual(["AskUserQuestion"]);
+});
+
+test("claude approvals: always says what it grants; suppressed, it is a plain allow; an abort drops the ask", async () => {
+  const events: AdapterEvent[] = [];
+  const pending = new Map<string, (d: ApprovalDecision) => void>();
+  const o = claudeOptions({ cwd: "/x", permission: "ask", emit: (e) => void events.push(e), beforeTool: async () => {} }, "claude", pending);
+  const grant = [{ type: "addRules" as const, rules: [{ toolName: "Bash", ruleContent: "npm test:*" }], behavior: "allow" as const, destination: "localSettings" as const }];
+  const input = { command: "npm test" };
+  const ask = (x: object) => o.canUseTool!("Bash", input, { signal: new AbortController().signal, toolUseID: "t1", requestId: "r", ...x });
+  let r = ask({ suggestions: grant });
+  expect(events.at(-1)).toEqual({ type: "approval_request", id: "t1", tool: "Bash", input, always: "allow Bash(npm test:*) (in this project's local settings)" });
+  pending.get("t1")!("always");
+  expect(await r).toEqual({ behavior: "allow", updatedInput: input, updatedPermissions: grant });
+  r = ask({ suggestions: grant, suppressAlwaysAllowRule: true, toolUseID: "t2" });
+  expect(events.at(-1)).toEqual({ type: "approval_request", id: "t2", tool: "Bash", input });
+  pending.get("t2")!("always");
+  expect(await r).toEqual({ behavior: "allow", updatedInput: input });
+  const ac = new AbortController();
+  r = ask({ toolUseID: "t3", signal: ac.signal });
+  ac.abort();
+  expect(await r).toMatchObject({ behavior: "deny" });
+  expect(pending.has("t3")).toBe(false);
+});
+
+test("claude results: an API error is an error event; a resumed total starts at the stored cost; turns nobody prompted are reported", () => {
+  const cost = { total: 1.5 }; // a resumed chat's stored cost
+  const result = (x: object) => ({ type: "result", subtype: "success", total_cost_usd: 2, modelUsage: {}, is_error: false, result: "", ...x }) as any;
+  expect(mapClaudeMessage(result({ is_error: true, result: "API Error: 529 overloaded" }), cost)).toEqual([
+    { type: "turn_started" },
+    { type: "error", message: "claude: API Error: 529 overloaded" },
+    { type: "turn_complete", costUsd: 0.5 },
+  ]);
+  // A background agent's answer after the turn opens none.
+  expect(mapClaudeMessage({ type: "assistant", parent_tool_use_id: "toolu_bg", message: { content: [{ type: "text", text: "bg" }] } } as any, cost)).toEqual([
+    { type: "assistant_text", text: "bg", parent: "toolu_bg" },
+  ]);
+  // A send queued meanwhile runs next: its turn opens with the result.
+  expect(mapClaudeMessage(result({ total_cost_usd: 2.25, queued_turn_count: 1 }), cost)).toEqual([{ type: "turn_started" }, { type: "turn_complete", costUsd: 0.25 }, { type: "turn_started" }]);
+  expect(mapClaudeMessage({ type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "text", text: "queued" }] } } as any, cost)).toEqual([{ type: "assistant_text", text: "queued" }]);
+});
+
+// codex() against fixtures/fake-codex.ts; env reaches the fake (FAKE_CODEX_*).
+async function fakeCodex(o: Partial<AdapterStart>, env: Record<string, string> = {}) {
+  const spawn = Bun.spawn;
+  const spy = spyOn(Bun, "spawn").mockImplementation(((_: string[], x: any) => spawn([process.execPath, join(import.meta.dir, "fixtures/fake-codex.ts")], x)) as any);
+  const log: AdapterEvent[] = [];
+  const { promise: done, resolve } = Promise.withResolvers<void>();
+  try {
+    const a = await codex({ cwd: tmpdir(), permission: "bypass", env, emit: (e) => (log.push(e), e.type === "turn_complete" && resolve()), beforeTool: async () => {}, ...o });
+    return { a, log, done };
+  } finally {
+    spy.mockRestore();
+  }
+}
+
+test("codex thread/resume keeps the chat's approval policy and sandbox", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "dd-codex-"));
+  homes.push(dir);
+  const { a } = await fakeCodex({ permission: "ask", resume: "th-1" }, { FAKE_CODEX_LOG: join(dir, "log") });
+  await a.stop();
+  const reqs = (await Bun.file(join(dir, "log")).text()).trim().split("\n").map((l) => JSON.parse(l));
+  expect(reqs.find((r) => r.method === "thread/resume").params).toMatchObject({ threadId: "th-1", approvalPolicy: "untrusted", sandbox: "workspace-write" });
+});
+
+test("codex: another thread's notifications are not ours, a bad line is an error, a tool shows when it starts", async () => {
+  const { a, log, done } = await fakeCodex({}, { FAKE_CODEX_TURN: "codex-subagent.jsonl" });
+  a.send("hi");
+  await done;
+  await Bun.sleep(100);
+  await a.stop();
+  expect(log.map((e) => e.type)).toEqual(["turn_started", "tool_call", "error", "tool_result", "turn_complete"]);
+});
+
+test("codex approvals carry what they approve: a file change's diff, a write root, a network host; ids are the items'", () => {
+  const items = new Map([["call_3", { type: "fileChange", id: "call_3", status: "inProgress", changes: [{ path: "/x/b.txt", kind: { type: "add" }, diff: "+hello\n" }] }]]);
+  expect(approvalOf("item/fileChange/requestApproval", { threadId: "th-1", turnId: "tu-1", itemId: "call_3", startedAtMs: 1, grantRoot: "/x" }, items as any)).toEqual({
+    id: "call_3",
+    tool: "Edit",
+    input: { itemId: "call_3", reason: undefined, grantRoot: "/x", changes: [{ path: "/x/b.txt", kind: { type: "add" }, diff: "+hello\n" }] },
+    always: "writes under /x for the rest of this chat's agent session",
+    legacy: false,
+  });
+  expect(approvalOf("item/commandExecution/requestApproval", { itemId: "c1", approvalId: "u1", command: "curl x", networkApprovalContext: { host: "example.com", protocol: "https" } })).toMatchObject({
+    id: "c1:u1",
+    input: { network: { host: "example.com", protocol: "https" } },
+    always: "network access to example.com for the rest of this chat's agent session",
+  });
+  expect(approvalOf("applyPatchApproval", { callId: "p1", fileChanges: { "/x/a": { type: "update", unified_diff: "-a\n+b\n", move_path: null } }, reason: null, grantRoot: null })).toMatchObject({
+    id: "p1",
+    input: { changes: [{ path: "/x/a", kind: { type: "update" }, diff: "-a\n+b\n" }] },
+  });
 });
