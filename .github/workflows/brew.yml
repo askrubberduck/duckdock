@@ -1,6 +1,7 @@
 # Mirrors a published release to the Homebrew tap (scripts/brew-release.sh).
-# TAP_TOKEN: fine-grained PAT, Contents read on askrubberduck/duckdock and read/write on
-# askrubberduck/homebrew-tap, resource owner askrubberduck. GITHUB_TOKEN can't reach another repo.
+# GITHUB_TOKEN can't reach another repo: a short-lived token from the org's release GitHub App
+# (vars.RELEASE_APP_ID, secrets.RELEASE_APP_PRIVATE_KEY), installed on duckdock and homebrew-tap
+# with contents read/write.
 name: brew
 
 on:
@@ -20,9 +21,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Generate app token
+        id: app-token
+        uses: actions/create-github-app-token@3ff1caaa28b64c9cc276ce0a02e2ff584f3900c5 # v2.0.2
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: |
+            duckdock
+            homebrew-tap
       - name: Publish to the tap
         env:
-          GH_TOKEN: ${{ secrets.TAP_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           gh auth setup-git
