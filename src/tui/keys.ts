@@ -274,12 +274,13 @@ export function attention(before: Map<string, Mark | undefined> | undefined, aft
   return { title, ring };
 }
 
-// The chat tab bar: ` m title ` per tab (m: its mark, one column), then ` + `. Titles are cut to the longest that
-// lets every tab fit, down to TAB_MIN columns; past that only a window of tabs around the open one shows, with how
+// The chat tab bar: ` n m title │` per tab (n: the digit opening it, m: its mark, one column each), then ` + `.
+// Titles are cut to TAB_MAX, so one long title does not take the row, then to the longest that lets every tab fit,
+// down to TAB_MIN columns; past that only a window of tabs around the open one shows, with how
 // many are hidden on each side (` ‹ N m `, ` m N › `) and their most urgent mark, so a chat waiting off the bar
 // still shows. Too narrow even for the open tab alone: its title is cut further.
-export const TAB_MIN = 8;
-export const tabW = (title: string) => width(title) + 4;
+export const TAB_MIN = 8, TAB_MAX = 28;
+export const tabW = (title: string) => width(title) + 7;
 export const moreW = (n: number, m?: Mark) => (n ? String(n).length + 4 + (m ? 2 : 0) : 0);
 export interface TabBar { shown: { i: number; title: string }[]; left: number; right: number; leftMark?: Mark; rightMark?: Mark }
 export function tabBar(tabs: { title: string; mark?: Mark }[], open: number, w: number): TabBar {
@@ -291,7 +292,7 @@ export function tabBar(tabs: { title: string; mark?: Mark }[], open: number, w: 
   });
   const size = (b: TabBar) => b.shown.reduce((s, x) => s + tabW(x.title), PLUS) + moreW(b.left, b.leftMark) + moreW(b.right, b.rightMark);
   if (!n) return bar(0, 0, 0);
-  for (let cap = Math.max(TAB_MIN, ...tabs.map((x) => width(x.title))); cap >= TAB_MIN; cap--) {
+  for (let cap = Math.min(TAB_MAX, Math.max(TAB_MIN, ...tabs.map((x) => width(x.title)))); cap >= TAB_MIN; cap--) {
     const b = bar(cap, 0, n);
     if (size(b) <= w) return b;
   }

@@ -3,7 +3,7 @@ import { en } from "../i18n/en.ts";
 import { ru } from "../i18n/ru.ts";
 import { usd } from "../i18n/index.ts";
 import { recall } from "../client/store.ts";
-import { anchorOf, answer, asks, attention, ESC_AGAIN, parentDir, QUIT_AGAIN, reopen, route, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, layout, matches, neighbour, newBelow, restoreTop, SEP, shownKeys, SIDES, statusSegs, TAB_MIN, tabBar, tabW, width, windowStart, type Ctx } from "./keys.ts";
+import { anchorOf, answer, asks, attention, ESC_AGAIN, parentDir, QUIT_AGAIN, reopen, route, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, layout, matches, neighbour, newBelow, restoreTop, SEP, shownKeys, SIDES, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, type Ctx } from "./keys.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });
@@ -304,6 +304,15 @@ test("tab bar: whole titles when they fit, then cut, then a window around the op
   expect(all(14, 2)).toMatchObject({ left: 2, right: 2 }); // only the open tab and the counts
   expect(width(all(14, 2).shown[0]!.title)).toBeLessThanOrEqual(TAB_MIN);
   expect(tabBar([], -1, 10)).toEqual({ shown: [], left: 0, right: 0, leftMark: undefined, rightMark: undefined });
+});
+
+test("tab bar: a long title is cut to TAB_MAX however wide the row, so it leaves room for the next", () => {
+  const long = "я хочу выпустить релиз и сделать библиотеку публичной, опубликовать";
+  const b = tabBar([{ title: long }, { title: "пересмотри публичный ридми и проверь всё" }, { title: "ok" }], 0, 200);
+  expect(b).toMatchObject({ left: 0, right: 0 });
+  expect(b.shown.map((x) => width(x.title))).toEqual([TAB_MAX, TAB_MAX, 2]);
+  expect(b.shown[0]!.title.endsWith("…")).toBe(true);
+  expect(tabW("ok")).toBe(9); // ` n m ok │`
 });
 
 test("tab bar: a hidden tab's mark shows on its side's count, the most urgent one", () => {

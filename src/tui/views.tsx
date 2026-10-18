@@ -30,7 +30,7 @@ export const prsOf = (host: string, project: string) => state.prs.get(key(host, 
 // only while a row showing it is drawn.
 const MARK: Record<Mark, [string, string]> = { input: ["!", C.warn], working: ["", C.ok], error: ["✕", C.err], unread: ["●", C.accent] };
 const SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
-function MarkText({ m, on, none = " ", pre = "", post = "" }: { m?: Mark; on: boolean; none?: string; pre?: string; post?: string }) {
+function MarkText({ m, on, none = " ", pre = "", post = "", fg: over }: { m?: Mark; on: boolean; none?: string; pre?: string; post?: string; fg?: string }) {
   const [, tick] = useState(0);
   useEffect(() => {
     if (m !== "working") return;
@@ -38,7 +38,7 @@ function MarkText({ m, on, none = " ", pre = "", post = "" }: { m?: Mark; on: bo
     return () => clearInterval(i);
   }, [m]);
   const [g, fg] = m ? MARK[m] : [none, C.dim];
-  return <text fg={on ? fg : C.dim} flexShrink={0}>{pre}{m === "working" ? SPIN[Math.floor(Date.now() / 120) % SPIN.length] : g}{post}</text>;
+  return <text fg={over ?? (on ? fg : C.dim)} flexShrink={0}>{pre}{m === "working" ? SPIN[Math.floor(Date.now() / 120) % SPIN.length] : g}{post}</text>;
 }
 // Project and host rows: their chats' most urgent mark after the name, and how many are unread.
 const marksTail = (h: HostState, ss: HostState["sessions"]) => {
@@ -99,8 +99,9 @@ export function wsRows(q: string): Row[] {
   });
 }
 
-// The open workspace's chats as tabs above the transcript (keys.ts tabBar): ` m title `, the open one highlighted,
-// the hidden ones counted, then +. A click picks a tab (a count: the nearest hidden one); + starts a new chat.
+// The open workspace's chats as tabs above the transcript (keys.ts tabBar): ` n m title │`, n the digit opening it.
+// The open one is dark on the accent, which reads on dark and light terminals alike (selBg barely shows); the
+// hidden ones are counted, then +. A click picks a tab (a count: the nearest hidden one); + starts a new chat.
 export function Tabs({ h, keys, open, width, pick, add }: { h: HostState; keys: Key[]; open: Key | undefined; width: number; pick: (k: Key) => void; add: () => void }) {
   const ss = keys.map((k) => h.sessions.find((s) => key(h.name, s.id) === k)!);
   const ms = ss.map((s) => chatMark(h.name, s));
@@ -110,12 +111,19 @@ export function Tabs({ h, keys, open, width, pick, add }: { h: HostState; keys: 
   return (
     <box flexDirection="row" height={1} flexShrink={0}>
       {b.left ? <text fg={C.dim} flexShrink={0} wrapMode="none" onMouseDown={() => pick(keys[b.left - 1]!)}> ‹ {b.left}{b.leftMark && <span fg={MARK[b.leftMark][1]}> {MARK[b.leftMark][0] || "◐"}</span>} </text> : null}
-      {b.shown.map(({ i, title }) => (
-        <box key={keys[i]} flexDirection="row" flexShrink={0} backgroundColor={i === at ? C.selBg : undefined} onMouseDown={() => pick(keys[i]!)}>
-          <MarkText m={ms[i]} on={on} none={ss[i]!.status === "released" ? "◌" : " "} pre=" " post=" " />
-          <text fg={!on ? C.dim : i === at ? C.bright : ms[i] === "input" ? C.warn : C.text} flexShrink={0} wrapMode="none">{i === at || ms[i] === "unread" ? <b>{title}</b> : title} </text>
-        </box>
-      ))}
+      {b.shown.map(({ i, title }) => {
+        const sel = i === at, fg = sel ? C.bg : undefined;
+        return (
+          <box key={keys[i]} flexDirection="row" flexShrink={0} onMouseDown={() => pick(keys[i]!)}>
+            <box flexDirection="row" flexShrink={0} backgroundColor={sel ? (on ? C.accent : C.dim) : undefined}>
+              <text fg={fg ?? C.dim} flexShrink={0} wrapMode="none"> {i < 9 ? i + 1 : " "}</text>
+              <MarkText m={ms[i]} on={on} fg={fg} none={ss[i]!.status === "released" ? "◌" : " "} pre=" " post=" " />
+              <text fg={fg ?? (!on ? C.dim : ms[i] === "input" ? C.warn : C.text)} flexShrink={0} wrapMode="none">{sel || ms[i] === "unread" ? <b>{title}</b> : title} </text>
+            </box>
+            <text fg={C.dim} flexShrink={0} wrapMode="none">│</text>
+          </box>
+        );
+      })}
       {b.right ? <text fg={C.dim} flexShrink={0} wrapMode="none" onMouseDown={() => pick(keys[keys.length - b.right]!)}> {b.rightMark && <span fg={MARK[b.rightMark][1]}>{MARK[b.rightMark][0] || "◐"} </span>}{b.right} › </text> : null}
       <text fg={C.accent} flexShrink={0} wrapMode="none" onMouseDown={add}> + </text>
     </box>
