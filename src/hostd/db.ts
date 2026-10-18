@@ -138,6 +138,8 @@ export function openDb(home: string) {
     // The branch was created by workspace.create (not adopted), so workspace.remove may delete it.
     ownsBranch: (id: string) => !!(db.query("SELECT owns_branch FROM workspaces WHERE id = ?").get(id) as Row | null)?.owns_branch,
     // workspace.switch: the branch it adopted is not its own to delete, nor the one it left.
+    // The auto-title's rename of its own placeholder branch: still its own to delete.
+    renameBranch: (id: string, branch: string) => db.query("UPDATE workspaces SET branch = ? WHERE id = ?").run(branch, id),
     setBranch: (id: string, branch: string, baseSha: string | null) =>
       db.query("UPDATE workspaces SET branch = ?, base_sha = ?, owns_branch = 0 WHERE id = ?").run(branch, baseSha, id),
     setLabel: (id: string, label: string) => db.query("UPDATE workspaces SET label = ? WHERE id = ?").run(label, id),

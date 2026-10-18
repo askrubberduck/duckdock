@@ -155,13 +155,20 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     return p;
   };
   // Archive, restore, switch and remove of one workspace run one at a time, in call order; liveWs refuses chat
-  // starts meanwhile.
+  // starts meanwhile. A branch rename (block false) queues the same way but leaves chats free.
   const wsOps = new Map<string, Promise<unknown>>();
-  const serial = <T>(id: string, f: () => Promise<T>): Promise<T> => {
+  const blocking = new Map<string, number>(); // queued or running ops that liveWs refuses chat starts for
+  const serial = <T>(id: string, f: () => Promise<T>, block = true): Promise<T> => {
+    if (block) blocking.set(id, (blocking.get(id) ?? 0) + 1);
     const p = (wsOps.get(id) ?? Promise.resolve()).then(f);
     const tail = p.then(() => {}, () => {});
     wsOps.set(id, tail);
-    void tail.then(() => wsOps.get(id) === tail && wsOps.delete(id));
+    void tail.then(() => {
+      if (wsOps.get(id) === tail) wsOps.delete(id);
+      const n = block ? blocking.get(id)! - 1 : -1;
+      if (n === 0) blocking.delete(id);
+      else if (n > 0) blocking.set(id, n);
+    });
     return p;
   };
   const liveProject = (id: string) => {
@@ -179,7 +186,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const w = mustWs(id);
     if (removingWorkspaces.has(id)) throw new Error(`workspace ${w.name} is being removed`);
     if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`);
-    if (wsOps.has(id)) throw new Error(`workspace ${w.name} is being archived, restored or switched; try again`);
+    if (blocking.has(id)) throw new Error(`workspace ${w.name} is being archived, restored or switched; try again`);
     return w;
   };
   const dirOf = (w: Workspace) => {
@@ -402,8 +409,29 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     db.setLabel(w.id, title);
     wsChanged(w.id);
   }
+  // A duck worktree's first auto-titled chat renames its placeholder branch (prefix + duck name) to prefix + slug,
+  // then -2, -3… if taken; only while that branch is still checked out there, its own, and never pushed. The name
+  // and dir stay: agents run in the dir.
+  function renameBranch(ws: string, slug: string) {
+    return serial(ws, async () => {
+      const w = db.workspace(ws);
+      if (!w?.branch || w.mode !== "worktree" || w.archivedAt || w.movedFrom || removingWorkspaces.has(ws) || !db.ownsBranch(ws)) return;
+      const old = w.branch, prefix = settings.effective(w.projectId).branchPrefix ?? "";
+      if (!defaultNamed(w) || w.name === w.id || old !== prefix + w.name) return;
+      if ((await tryGit(w.dir, ["symbolic-ref", "-q", "HEAD"])) !== `refs/heads/${old}`) return; // the user or agent moved on
+      if (await tryGit(w.dir, ["rev-parse", "-q", "--verify", `${old}@{upstream}`])) return;
+      if (await tryGit(w.repoPath, ["for-each-ref", "--count=1", "--format=%(refname)", `refs/remotes/*/${old}`])) return;
+      const base = prefix + slug;
+      let branch = base;
+      for (let n = 2; (await hasRef(w.repoPath, `refs/heads/${branch}`)) || (await hasRef(w.repoPath, `refs/remotes/origin/${branch}`)); n++) branch = `${base}-${n}`;
+      await git(w.dir, ["branch", "-m", old, await checkBranch(w.repoPath, branch)]);
+      db.renameBranch(ws, branch);
+      wsChanged(ws);
+    }, false);
+  }
   // Asks for a short title for the chat titled was from text (redacted); applied only while the chat still has was
-  // and no rename came meanwhile. A workspace label taken from was follows. Failures are only logged.
+  // and no rename came meanwhile. A workspace label taken from was follows, and so does its branch (renameBranch).
+  // Failures are only logged.
   function autoTitle(id: string, text: string, was: string) {
     const l = live(id);
     const token = (l.titling = {});
@@ -414,13 +442,16 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const o = settings.listEnv("claude"); // host layers only: no repo-controlled config
       secrets = o.secrets;
       const t = await titling.title({ text, env: o.env, binary: o.binary, cwd: home, signal: ac.signal });
-      const title = redact(t, secrets).split("\n")[0]!.replace(/\s+/g, " ").replace(/^[\s"'`*«»“”„]+|[\s"'`*«»“”„.!?:;,…]+$/g, "").slice(0, 60);
+      const [line, second] = redact(t, secrets).split("\n").filter((x) => x.trim());
+      const title = (line ?? "").replace(/\s+/g, " ").replace(/^[\s"'`*«»“”„]+|[\s"'`*«»“”„.!?:;,…]+$/g, "").slice(0, 60);
+      const slug = second?.replace(/^[\s"'`*]+|[\s"'`*.]+$/g, "");
       const s = db.get(id);
       if (!title || l.titling !== token || s?.title !== was) return;
       db.setTitle(id, title);
       if (s.workspace.label !== was) return broadcast("session", must(id));
       db.setLabel(s.workspace.id, title);
       wsChanged(s.workspace.id);
+      if (slug && slug.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+){1,4}$/.test(slug)) await renameBranch(s.workspace.id, slug);
     })().catch((e) => console.warn(`duckdock hostd: auto title for ${id}: ${redact(String((e as Error)?.message ?? e), secrets)}`))
       .finally(() => (clearTimeout(timer), l.titling === token && (l.titling = undefined)));
   }
@@ -968,6 +999,15 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     }
     // Shells left without an end died with the old hostd (its stop kills them; scripts' reap kills a crashed one's).
     for (const e of db.openShells(s.id)) append(s.id, { type: "shell_end", id: e.id, output: "hostd restarted", exitCode: null });
+  }
+  // A renameBranch cut between its git rename and the db's: the stored branch is gone, the worktree has the new one.
+  for (const w of db.workspaces()) {
+    if (w.mode !== "worktree" || !w.branch || w.archivedAt || !defaultNamed(w) || !db.ownsBranch(w.id)) continue;
+    void serial(w.id, async () => {
+      if (!existsSync(w.dir) || (await hasRef(w.repoPath, `refs/heads/${w.branch}`))) return;
+      const now = (await tryGit(w.dir, ["symbolic-ref", "-q", "HEAD"]))?.replace(/^refs\/heads\//, "");
+      if (now && db.workspace(w.id)?.branch === w.branch) db.renameBranch(w.id, now);
+    }, false).catch(() => {});
   }
 
   // session.shell, see protocol.ts.

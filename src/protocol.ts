@@ -137,7 +137,7 @@ export interface Workspace {
   repoPath: string; // the project path
   dir: string; // where the agents run
   mode: WorkspaceMode;
-  branch: string | null;
+  branch: string | null; // a duck worktree's placeholder may be renamed once, see session.rename
   baseSha: string | null; // null outside git
   port?: number; // first of 10 consecutive ports (DUCKDOCK_PORT..+9) reserved for its scripts
   setup?: SetupState; // absent: no setup script ran (folder workspace, none set, or project file not trusted)
@@ -368,7 +368,7 @@ export interface Methods {
   "workspace.list": [{ project?: string }, Workspace[]];
   // Sets Workspace.label (as session.rename's title); the name and branch stay.
   "workspace.rename": [{ id: string; label: string }, Workspace];
-  // Removes its chats; worktree: also the worktree, checkpoints and the duckdock/<name> branch. Archived ones too.
+  // Removes its chats; worktree: also the worktree, checkpoints and the branch workspace.create made (renamed or not). Archived ones too.
   // undoImport (a move's rollback): a branch workspace.import created here is deleted, one it moved goes back to its
   // old tip; known only until hostd restarts.
   // Refused while a chat works or awaits approval or a script runs, unless force; uncommitted work is saved to
@@ -436,6 +436,10 @@ export interface Methods {
   // title: whitespace collapsed, 1-100 characters. A chat still titled with its workspace's name (made without a
   // prompt) takes its first message's first line (60 characters, redacted) instead when that is sent; a message of
   // more than 5 words then gets a 3-5 word summary from the host's claude (Haiku), unless a rename came first.
+  // The same answer names the branch: in a duck-named worktree, the chat that labels it renames its placeholder
+  // branch <branchPrefix><duck> to <branchPrefix><english-slug> (then -2…), only while that branch is still checked
+  // out there, created by workspace.create and has no upstream or origin copy (a workspace.switch, or a user's or
+  // agent's checkout or rename, wins). Name and dir stay; a workspace event carries the new branch.
   "session.rename": [{ session: string; title: string }, Session];
   // A new chat in the source's workspace (created as session.create would, with its checks and defaults)
   // whose first message is the source's condensed transcript (secrets redacted), the workspace's git

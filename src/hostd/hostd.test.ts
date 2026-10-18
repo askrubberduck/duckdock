@@ -584,6 +584,134 @@ test("a long first message gets a short title later, the workspace label too; re
   }
 });
 
+test("the first auto title renames a fresh duck worktree's placeholder branch, and only that", async () => {
+  const was = { ...titling };
+  let reply = "";
+  titling.title = async () => reply;
+  try {
+    const src = await repo();
+    const c = await client((await start(await temp())).path);
+    const project = await c.call<Project>("project.add", { path: src });
+    const ws = async () => (await c.call<Workspace[]>("workspace.list", { project: project.id })).find((x) => x.id === w.id)!;
+    const fresh = async (mode = "worktree", workspace?: string) => {
+      const wid = workspace ?? (await c.call<Workspace>("workspace.create", { project: project.id, mode })).id;
+      return c.call<Session>("session.create", { workspace: wid, agent: "claude", permission: "bypass" });
+    };
+    // The workspace once the title came, and the branch is renamed to want or (no want) had time to be.
+    const titled = async (s: Session, answer: string, title: string, want?: string) => {
+      reply = answer;
+      await c.call("session.send", { session: s.id, text: "please fix the login redirect that loops forever on safari" });
+      const now = async () => (await c.call<Session[]>("session.list")).find((x) => x.id === s.id)!;
+      for (let i = 0; (await now()).title !== title || (want && (await now()).workspace.branch !== want); i++) {
+        if (i > 300) break;
+        await Bun.sleep(10);
+      }
+      if (!want) await Bun.sleep(300);
+      return (await now()).workspace;
+    };
+    const current = async (dir: string) => (await git(dir, ["branch", "--show-current"])).trim();
+
+    let s = await fresh();
+    let w = s.workspace;
+    expect(w.branch).toBe(`duckdock/${w.name}`);
+    expect((await titled(s, "Fix Safari login loop\n`fix-safari-login-loop`", "Fix Safari login loop", "duckdock/fix-safari-login-loop")).branch).toBe("duckdock/fix-safari-login-loop");
+    expect([await current(w.dir), (await ws()).name, (await ws()).dir]).toEqual(["duckdock/fix-safari-login-loop", w.name, w.dir]);
+    expect(c.notes.some((n) => n.method === "workspace" && n.params.id === w.id && n.params.branch === "duckdock/fix-safari-login-loop")).toBe(true);
+    // A second chat there does not rename again.
+    expect((await titled(await fresh("worktree", w.id), "Other work\nother-work-here", "Other work")).branch).toBe("duckdock/fix-safari-login-loop");
+
+    // Taken: -2.
+    s = await fresh();
+    w = s.workspace;
+    expect((await titled(s, "Fix it again\nfix-safari-login-loop", "Fix it again", "duckdock/fix-safari-login-loop-2")).branch).toBe("duckdock/fix-safari-login-loop-2");
+
+    // A bad slug (or none) keeps the branch; the title still applies.
+    for (const answer of ["Login loop fix\nFix Login Loop!", "Login loop fix\nfix", "Login loop fix\nfix--loop", "Login loop fix"]) {
+      s = await fresh();
+      w = s.workspace;
+      expect((await titled(s, answer, "Login loop fix")).branch).toBe(`duckdock/${w.name}`);
+    }
+
+    // Checked out elsewhere (by the user or agent), renamed, or with an upstream or an origin copy: kept.
+    for (const before of [
+      (d: string) => git(d, ["checkout", "-qb", "mine"]),
+      (d: string) => git(d, ["branch", "-m", "theirs"]),
+      (d: string) => git(d, ["branch", "--set-upstream-to=master"]).catch(() => git(d, ["branch", "--set-upstream-to=main"])),
+      async (d: string) => void (await git(d, ["update-ref", `refs/remotes/origin/duckdock/${w.name}`, "HEAD"])),
+    ]) {
+      s = await fresh();
+      w = s.workspace;
+      await before(w.dir);
+      expect((await titled(s, "Kept branch\nkept-branch", "Kept branch")).branch).toBe(`duckdock/${w.name}`);
+      expect(await current(w.dir)).not.toBe("duckdock/kept-branch");
+    }
+
+    // A folder workspace has no branch to rename.
+    s = await fresh("folder");
+    expect((await titled(s, "Folder work\nfolder-work", "Folder work")).branch).toBeNull();
+    expect(await current(src)).not.toBe("folder-work");
+
+    // A slow rename (git branch -m held up by a wrapper on PATH) leaves sends and new chats free.
+    const bin = await temp(), mark = join(bin, "renaming");
+    writeFileSync(join(bin, "git"), `#!/bin/sh\n[ "$1" = branch ] && [ "$2" = -m ] && touch ${mark} && sleep 1\nexec ${Bun.which("git")} "$@"\n`, { mode: 0o755 });
+    const path = process.env.PATH;
+    process.env.PATH = `${bin}:${path}`;
+    try {
+      s = await fresh();
+      w = s.workspace;
+      reply = "Slow rename\nslow-rename-here";
+      await c.call("session.send", { session: s.id, text: "please fix the login redirect that loops forever on safari" });
+      for (let i = 0; !existsSync(mark); i++) {
+        if (i > 300) throw new Error("rename never started");
+        await Bun.sleep(10);
+      }
+      await waitStatus(c, s.id, "idle");
+      await c.call("session.send", { session: s.id, text: "more" });
+      await c.call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "bypass" });
+      expect((await ws()).branch).toBe(`duckdock/${w.name}`); // still renaming
+      for (let i = 0; (await ws()).branch !== "duckdock/slow-rename-here"; i++) {
+        if (i > 300) throw new Error("not renamed");
+        await Bun.sleep(10);
+      }
+    } finally {
+      process.env.PATH = path;
+    }
+    await waitStatus(c, s.id, "idle");
+
+    // workspace.remove deletes the renamed branch.
+    s = await fresh();
+    w = s.workspace;
+    expect((await titled(s, "Remove me\nremove-me-later", "Remove me", "duckdock/remove-me-later")).branch).toBe("duckdock/remove-me-later");
+    await waitStatus(c, s.id, "idle");
+    await c.call("workspace.remove", { id: w.id });
+    expect((await git(src, ["branch", "--list", "duckdock/remove-me-later"])).trim()).toBe("");
+    c.close();
+  } finally {
+    Object.assign(titling, was);
+  }
+});
+
+test("a restart adopts the branch a rename cut short left checked out", async () => {
+  const src = await repo();
+  const home = await temp();
+  let server = await start(home);
+  let c = await client(server.path);
+  const s = await chat(c, src, "worktree");
+  c.close();
+  await server.stop();
+  await git(s.workspace.dir, ["branch", "-m", "duckdock/cut-short"]); // git renamed, the db did not
+  server = await start(home);
+  c = await client(server.path);
+  const now = async () => (await c.call<Workspace[]>("workspace.list")).find((x) => x.id === s.workspace.id)!.branch;
+  for (let i = 0; (await now()) !== "duckdock/cut-short"; i++) {
+    if (i > 300) throw new Error("not adopted");
+    await Bun.sleep(10);
+  }
+  await c.call("workspace.remove", { id: s.workspace.id });
+  expect((await git(src, ["branch", "--list", "duckdock/cut-short"])).trim()).toBe("");
+  c.close();
+});
+
 test("new worktrees take a free duck for name, branch and dir; then -2; the first chat still labels them", async () => {
   const src = await repo();
   const home = await temp();
