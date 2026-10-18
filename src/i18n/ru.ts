@@ -456,6 +456,7 @@ export const ru: Record<keyof typeof en, string> = {
   "tui.escAgain": "esc ещё раз — прервать",
   "tui.typeKeys": "пишите сообщение  esc клавиши  esc [ ] чаты  tab панель  enter открыть",
   "tui.newBelow": "↓ новых: {n} · G",
+  "tui.scrollTop": "начало",
   "tui.cmdMode": "[клавиши]",
   "tui.copiedN": "скопирован {n} символ|скопировано {n} символа|скопировано {n} символов",
   "tui.copyFailed": "не удалось скопировать: {error}",

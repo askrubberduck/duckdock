@@ -1,4 +1,4 @@
-import { createCliRenderer, decodePasteBytes, type KeyBinding as TextareaKeyBinding, type TextareaRenderable, pathToFiletype, RGBA, stripAnsiSequences, SyntaxStyle, type KeyEvent, type ScrollBoxRenderable } from "@opentui/core";
+import { createCliRenderer, decodePasteBytes, type KeyBinding as TextareaKeyBinding, type TextareaRenderable, pathToFiletype, RGBA, stripAnsiSequences, SyntaxStyle, TargetChannel, type BoxRenderable, type KeyEvent, type MouseEvent, type OptimizedBuffer, type ScrollBoxRenderable } from "@opentui/core";
 import { createRoot, useKeyboard, usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
 import { homedir } from "node:os";
 import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -9,7 +9,7 @@ import { AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecis
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, fit, helpKeys, keyId, keyOf, keyText, KEYS, layout, matches, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, SEP, SIDES, statusSegs, windowStart, type Binding, type Mode, type Placed, type Screen, type Side, type View, width } from "./keys.ts";
+import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, keyOf, keyText, KEYS, layout, matches, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SEP, SIDES, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Screen, type Side, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, Entry, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { prOf } from "../client/prs.ts";
@@ -84,7 +84,8 @@ const ctxOf = (f: Focus) => (f === "composer" ? "chats" : f);
 // The composer's command popup (app/slash.tsx's rules): "/" plus a name, no space yet -> the name typed.
 const slashOf = (s: string) => /^\/(\S*)$/.exec(s)?.[1] ?? null;
 const SLASH_MAX = 8;
-const FADE = [0.7, 0.4].map((a) => { const c = RGBA.fromHex(C.bg); return RGBA.fromValues(c.r, c.g, c.b, a); }); // the top rows' shade, scrolled up
+// The top row's text, scrolled up: halfway to the background (a color matrix's offset column carries C.bg).
+const FADE = (({ r, g, b }) => new Float32Array([0.5, 0, 0, r / 2, 0, 0.5, 0, g / 2, 0, 0, 0.5, b / 2, 0, 0, 0, 1]))(RGBA.fromHex(C.bg));
 const BANG = /^!\S/;
 const slashCache = new Map<Key, SlashCommand[]>(); // shown while a fresh list loads
 
@@ -220,6 +221,7 @@ function App({ client }: { client: Client }) {
       const b = mainRef.current, up = !!b && !atEnd(b);
       setUp(up);
       setFaded(top > 0);
+      setPct(b ? scrollPct(b.scrollTop, b.scrollHeight, b.viewport.height) : undefined);
       if (b && !up) seen.current.set(shownChat, tailSeq.current);
       if (top === 0 && last !== 0 && hasOlder(shownChat)) {
         // The page goes in above: the view keeps its place (once laid out), so the next page waits for the top again.
@@ -239,14 +241,50 @@ function App({ client }: { client: Client }) {
     return () => clearInterval(timer);
   }, [shownChat]);
   // Each chat's transcript keeps its place this run (keys.ts anchorOf): saved as it goes (another chat, a panel),
-  // put back once laid out, else it opens at the bottom. Scrolled up, the row under it counts entries that came in
-  // after the last one seen at the bottom.
+  // put back once laid out, else it opens at the bottom. Scrolled up, the frame's line under it counts entries that came
+  // in after the last one seen at the bottom.
   const readAt = useRef(new Map<Key, ReturnType<typeof anchorOf>>());
   const seen = useRef(new Map<Key, number>());
   const tailSeq = useRef(-1);
   tailSeq.current = nodes.at(-1)?.e.seq ?? -1;
   const [up, setUp] = useState(false);
-  const [faded, setFaded] = useState(false); // content hidden above: the top rows fade under the border
+  const [faded, setFaded] = useState(false); // content hidden above: the top row fades under the border
+  // Only the text fades, in each frame after drawing; the cells' backgrounds and the scrollbar stay.
+  useEffect(() => {
+    if (!faded || !shownChat) return;
+    const fade = (buf: OptimizedBuffer) => {
+      const v = mainRef.current?.viewport;
+      if (!v?.width) return;
+      const m = new Float32Array(v.width * 3);
+      for (let i = 0; i < v.width; i++) m.set([v.screenX + i, v.screenY, 1], i * 3);
+      buf.colorMatrix(FADE, m, 1, TargetChannel.FG);
+    };
+    r.addPostProcessFn(fade);
+    return () => r.removePostProcessFn(fade);
+  }, [faded, shownChat]);
+  // The chat view's right border is the transcript's scrollbar: the thumb goes over it in each frame, so it moves
+  // with every scroll; the accent while scrolled up. A click or drag on that border scrolls there.
+  const [pct, setPct] = useState<number>();
+  const frameRef = useRef<BoxRenderable>(null), lineRef = useRef(C.dim), edgeDrag = useRef(false);
+  const framed = view === "chats" && cur && !away ? cur.key : undefined;
+  useEffect(() => {
+    if (!framed) return;
+    const draw = (buf: OptimizedBuffer) => {
+      const f = frameRef.current, b = mainRef.current, v = b?.viewport;
+      const th = f && b && v && thumb(b.scrollTop, b.scrollHeight, v.height);
+      if (!th) return;
+      const fg = RGBA.fromHex(atEnd(b) ? lineRef.current : C.accent);
+      for (let i = 0; i < th.size; i++) buf.drawText("┃", f.screenX + f.width - 1, v.screenY + th.at + i, fg);
+    };
+    r.addPostProcessFn(draw);
+    return () => r.removePostProcessFn(draw);
+  }, [framed]);
+  const onEdge = (e: MouseEvent) => {
+    const f = frameRef.current, b = mainRef.current;
+    if (!f || !b) return;
+    if (e.type === "down") edgeDrag.current = e.button === 0 && e.x === f.screenX + f.width - 1;
+    if (edgeDrag.current) b.scrollTop = edgeTop(e.y - b.viewport.screenY, b.scrollHeight, b.viewport.height);
+  };
   const below = up && cur ? newBelow(nodes.map((n) => n.e.seq), seen.current.get(cur.key)) : 0;
   const readKey = cur?.key;
   const transcriptRef = useCallback((b: ScrollBoxRenderable | null) => {
@@ -263,7 +301,7 @@ function App({ client }: { client: Client }) {
     return () => {
       readAt.current.set(k, atEnd(b) ? undefined : anchorOf(entries(b), b.scrollTop));
       mainRef.current = null;
-      setUp(false);
+      setUp(false), setFaded(false), setPct(undefined);
     };
   }, [readKey]);
   const toBottom = () => {
@@ -1208,6 +1246,7 @@ function App({ client }: { client: Client }) {
   let title: string;
   let body: ReactNode;
   let tabbed = false; // the chat view's tabs: in its top border, above a blank row
+  let composer: ReactNode, slash: ReactNode, typed = false; // the chat's, under the transcript's frame
   if (view === "chats" || !at) {
     const ws = cur?.session.workspace;
     // the chat's own choice, else what its last turn reported
@@ -1217,20 +1256,16 @@ function App({ client }: { client: Client }) {
     const effort = [cur?.session.effort, cur?.session.fast && t("models.fast")].filter(Boolean).join(" · ");
     // no chat title: the open tab shows it; model, limits, cost and age are on the status line
     title = cur ? `${cur.session.id} · ${cur.host.name} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
-    // Scrolled up, the top rows fade (the shade blends over the text) and pass the wheel on to the transcript.
     body = (
-      <box flexGrow={1} flexDirection="column">
-        <scrollbox ref={transcriptRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1}>
-          {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
-          {nodes.map((n) => <box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}><Entry n={n} pending={n.e === pending} open={open} syntax={syntax} width={mainW - 5} /></box>)}
-          {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} />}
-        </scrollbox>
-        {faded && FADE.map((c, i) => <box key={i} position="absolute" top={i} left={0} right={0} height={1} zIndex={4} backgroundColor={c} onMouseScroll={(e) => mainRef.current?.processMouseEvent(e)} />)}
-      </box>
+      <scrollbox ref={transcriptRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1} verticalScrollbarOptions={{ visible: false }}>
+        {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
+        {nodes.map((n) => <box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}><Entry n={n} pending={n.e === pending} open={open} syntax={syntax} width={mainW - 5} /></box>)}
+        {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} />}
+      </scrollbox>
     );
-    // Under the transcript, as in agent CLIs: a blank row, the composer between two thin rules (they light up
-    // while typing), then the chat's model · effort │ limits │ cost │ age │ context line. Slash commands overlay
-    // the transcript's bottom, so it does not jump.
+    // Under the transcript, as in agent CLIs: the composer between the frame's line (keys.ts footBorder) and a thin
+    // rule (they light up while typing), then the chat's model · effort │ limits │ cost │ age │ context line. Slash
+    // commands overlay the transcript's bottom, so it does not jump.
     if (cur) {
       const typing = !pop && focus === "composer";
       const cost = (state.events.get(cur.key) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? e.costUsd ?? 0 : 0), 0);
@@ -1239,10 +1274,8 @@ function App({ client }: { client: Client }) {
       const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 4 - (inRows + 3 + picRows) - (slashErr ? 1 : 0) - (cur.session.agent === "opencode" ? 1 : 0)));
       const segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session) }, mainW - 4);
       const rule = <text height={1} flexShrink={0} wrapMode="none" fg={typing ? C.accent : C.selBg}>{"─".repeat(Math.max(0, mainW - 4))}</text>;
-      body = <>
-        {body}
-        <text height={1} flexShrink={0} wrapMode="none" fg={C.accent} onMouseDown={below ? toBottom : undefined}>{below ? t("tui.newBelow", { n: below }) : " "}</text>
-        {rule}
+      typed = typing;
+      composer = <>
         {bang && <text height={1} flexShrink={0} wrapMode="none" fg={C.warn}>{t("shell.mode")}</text>}
         {pics.length > 0 && <text height={1} flexShrink={0} wrapMode="none" fg={C.accent}>
           {pics.map((x) => t("attach.chip", { tag: tag(x.n), ext: imgExt(x.mime), size: kb(x.bytes) })).join("  ")}<span fg={C.dim}>  {t("attach.tuiHint")}</span>
@@ -1254,7 +1287,8 @@ function App({ client }: { client: Client }) {
         </box>
         {rule}
         <text height={1} flexShrink={0} wrapMode="none">{segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : C.dim}>{x.text}</span>])}</text>
-        {slashList.length > 0 && <box position="absolute" left={1} right={1} bottom={inRows + 3 + picRows} zIndex={5} backgroundColor={C.bg} flexDirection="column">
+      </>;
+      slash = slashList.length > 0 && <box position="absolute" left={2} right={2} bottom={inRows + 4 + picRows} zIndex={5} backgroundColor={C.bg} flexDirection="column">
           {slashList.slice(windowStart(slashIdx, slashList.length, slashMax)).slice(0, slashMax).map((c) => (
             <text key={c.name} height={1} flexShrink={0} wrapMode="none" bg={c === slashList[Math.min(slashIdx, slashList.length - 1)] ? C.selBg : undefined}>
               <span fg={C.text}>/{c.name}</span><span fg={C.dim}>{c.argumentHint ? ` ${c.argumentHint}` : ""}  {c.description}</span>
@@ -1262,8 +1296,7 @@ function App({ client }: { client: Client }) {
           ))}
           {slashErr && <text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{t("chat.slashUnavailable", { error: slashErr })}</text>}
           {cur.session.agent === "opencode" && <text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{t("chat.slashOpencode")}</text>}
-        </box>}
-      </>;
+        </box>;
     }
     if (at) tabbed = true;
   } else if (view === "ws") {
@@ -1288,6 +1321,8 @@ function App({ client }: { client: Client }) {
     );
   }
   const mainOn = focus === "main" || focus === "chats";
+  const line = (lineRef.current = mainOn ? C.accent : C.dim);
+  const foot = footBorder(pct === undefined ? "" : pct ? `${pct}%` : t("tui.scrollTop"), below ? t("tui.newBelow", { n: below }) : "", mainW);
   const head = `${mainOn ? "» " : ""}[0]`, info = title;
   title = `${head} ${title}`;
 
@@ -1419,10 +1454,17 @@ function App({ client }: { client: Client }) {
         {tabbed && at ? (
           <box key="tabbed" flexGrow={1} flexDirection="column">
             <Tabs h={at.h} keys={chats} open={cur?.key} width={mainW} head={head} info={info} focused={mainOn} pick={tabTo} add={() => openForm("new")} />
-            <box border={["left", "right", "bottom"]} borderColor={mainOn ? C.accent : C.dim} flexGrow={1} flexDirection="column" paddingX={1}>
+            <box ref={frameRef} border={["left", "right"]} borderColor={line} flexGrow={1} flexDirection="column" paddingX={1} onMouseDown={onEdge} onMouseDrag={onEdge}>
               <text height={1} flexShrink={0}> </text>
               {body}
             </box>
+            <box flexDirection="row" height={1} flexShrink={0}>
+              <text fg={line} flexShrink={0} wrapMode="none">{composer ? "├" : "└"}<span fg={typed ? C.accent : line}>{"─".repeat(foot.fill)}</span>{foot.pos && <span fg={C.dim}> {foot.pos}{foot.marker ? " ·" : " "}</span>}</text>
+              {foot.marker && <text fg={C.accent} flexShrink={0} wrapMode="none" onMouseDown={toBottom}> {foot.marker} </text>}
+              <text fg={line} flexShrink={0} wrapMode="none">─{composer ? "┤" : "┘"}</text>
+            </box>
+            {composer && <box border={["left", "right", "bottom"]} borderColor={line} flexShrink={0} flexDirection="column" paddingX={1}>{composer}</box>}
+            {slash}
           </box>
         ) : (
           <box key="titled" border borderColor={mainOn ? C.accent : C.dim} title={cut(title, mainW - 4)} titleColor={mainOn ? C.accent : C.text} flexGrow={1} flexDirection="column" paddingX={1}>

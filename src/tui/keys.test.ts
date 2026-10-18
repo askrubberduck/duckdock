@@ -3,7 +3,7 @@ import { en } from "../i18n/en.ts";
 import { ru } from "../i18n/ru.ts";
 import { usd } from "../i18n/index.ts";
 import { recall } from "../client/store.ts";
-import { anchorOf, answer, asks, attention, barW, tabBorder, ESC_AGAIN, parentDir, QUIT_AGAIN, reopen, route, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, layout, matches, neighbour, newBelow, restoreTop, SEP, shownKeys, SIDES, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, type Ctx } from "./keys.ts";
+import { anchorOf, answer, asks, attention, barW, edgeTop, footBorder, scrollPct, tabBorder, thumb, ESC_AGAIN, parentDir, QUIT_AGAIN, reopen, route, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, layout, matches, neighbour, newBelow, restoreTop, SEP, shownKeys, SIDES, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, type Ctx } from "./keys.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });
@@ -338,6 +338,38 @@ test("tab border: the tabs win the row, the info is cut first and dropped when s
   expect(row(80)).toMatchObject({ info: "" }); // the tabs cut to fit, no room left for the info
   expect(row(80).b.shown).toHaveLength(2);
   expect(row(40, "[0]").b).toMatchObject({ right: 1 }); // only the open tab, the other counted
+});
+
+test("thumb and edgeTop: the scroll position on the right border, and back", () => {
+  expect(thumb(0, 10, 10)).toBeUndefined(); // it all fits
+  expect(thumb(0, 100, 20)).toEqual({ at: 0, size: 4 });
+  expect(thumb(80, 100, 20)).toEqual({ at: 16, size: 4 }); // the end: the thumb's last row on the last row
+  expect(thumb(40, 100, 20)).toEqual({ at: 8, size: 4 });
+  expect(thumb(5, 10_000, 20)).toEqual({ at: 0, size: 1 }); // at least a row
+  expect(edgeTop(0, 100, 20)).toBe(0);
+  expect(edgeTop(19, 100, 20)).toBe(80);
+  expect(edgeTop(40, 100, 20)).toBe(80); // dragged past the end
+  expect(edgeTop(-3, 100, 20)).toBe(0);
+  expect(scrollPct(0, 100, 20)).toBe(0);
+  expect(scrollPct(40, 100, 20)).toBe(50);
+  expect(scrollPct(79, 100, 20)).toBeUndefined(); // following again
+  expect(scrollPct(0, 10, 20)).toBeUndefined();
+});
+
+test("footBorder: position and marker right-aligned, the marker kept when narrow", () => {
+  const row = (pos: string, marker: string, w: number) => {
+    const r = footBorder(pos, marker, w);
+    const text = width(r.pos) + (r.pos && r.marker ? 3 : 0) + width(r.marker);
+    expect(3 + r.fill + (text ? text + 2 : 0)).toBe(w);
+    return r;
+  };
+  const m = "↓ 7 new · G";
+  for (const w of [140, 100, 80, 40]) expect(row("42%", m, w)).toMatchObject({ pos: "42%", marker: m });
+  expect(row("42%", "", 140)).toMatchObject({ pos: "42%", marker: "", fill: 140 - 3 - 5 });
+  expect(row("", "", 80)).toMatchObject({ fill: 77 }); // at the bottom: a plain line
+  expect(row("42%", m, 18)).toMatchObject({ pos: "", marker: m }); // the marker beats the position
+  expect(row("42%", m, 12).marker).toBe("↓ 7 n…");
+  expect(row("top", "", 6)).toMatchObject({ pos: "", fill: 3 });
 });
 
 test("reopen: the chat open last in the workspace, else a waiting one, else unread, else the first", () => {

@@ -322,6 +322,30 @@ export function tabBorder(tabs: { title: string; mark?: Mark }[], open: number, 
   return { b, info: i, fill: Math.max(0, left - (i ? width(i) + 2 : 0)) };
 }
 
+// The transcript's scroll thumb on the chat view's right border: `size` rows from row `at` of the `view` rows shown
+// of `content`; none when it all fits.
+export function thumb(top: number, content: number, view: number) {
+  if (view <= 0 || content <= view) return undefined;
+  const size = Math.max(1, Math.round((view * view) / content));
+  return { at: Math.round((Math.min(top, content - view) / (content - view)) * (view - size)), size };
+}
+// The scrollTop a click or drag on that border's row `row` (of the view's) asks for.
+export const edgeTop = (row: number, content: number, view: number) =>
+  Math.round(Math.min(1, Math.max(0, row / Math.max(1, view - 1))) * Math.max(0, content - view));
+// How far down the transcript is, in percent; none when it fits or at the bottom (atEnd's row before it too).
+export const scrollPct = (top: number, content: number, view: number) =>
+  content <= view || top >= content - view - 1 ? undefined : Math.round((top / (content - view)) * 100);
+// The chat view's line under the transcript, `├──…── 42% · ↓ 7 new · G ─┤`, w columns: the position and the
+// new-below marker right-aligned, the marker kept (cut) when both do not fit.
+export function footBorder(pos: string, marker: string, w: number) {
+  const room = w - 6; // the corners, a dash each side, the spaces around the text
+  if (pos && marker && width(pos) + 3 + width(marker) > room) pos = "";
+  if (marker) marker = room >= 3 ? cut(marker, room) : "";
+  if (pos && width(pos) > room) pos = "";
+  const text = width(pos) + (pos && marker ? 3 : 0) + width(marker);
+  return { pos, marker, fill: Math.max(0, w - 3 - (text ? text + 2 : 0)) };
+}
+
 // The tab to open when the open one `k` goes: the next, else the previous.
 export const neighbour = (keys: string[], k: string): string | undefined => {
   const i = keys.indexOf(k);

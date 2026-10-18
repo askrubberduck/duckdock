@@ -456,6 +456,7 @@ export const en = {
   "tui.escAgain": "esc again to interrupt",
   "tui.typeKeys": "type a message  esc keys  esc [ ] chats  tab panel  enter open",
   "tui.newBelow": "↓ {n} new · G",
+  "tui.scrollTop": "top",
   "tui.cmdMode": "[keys]",
   "tui.copiedN": "copied {n} character|copied {n} characters",
   "tui.copyFailed": "copy failed: {error}",
