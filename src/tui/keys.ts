@@ -245,10 +245,10 @@ export function layout(cols: number, rows: number, screen: Screen, open: Side): 
 export const windowStart = (sel: number, count: number, height: number) =>
   Math.max(0, Math.min(sel - Math.floor(height / 2), count - height));
 
-// The chat's status line under the composer: model · effort | running background tasks (when any) | context | 5h and week limits with their resets |
-// cost | chat age. Segments drop from the right until the line fits width (joined by SEP): age, cost, then limits.
+// The chat's status line under the composer: model and effort, running background tasks (when any), context, 5h and
+// week limits with their resets, cost, chat age. Segments drop from the right until the line fits width (joined by SEP): age, cost, then limits.
 export interface Seg { text: string; level: string } // level: "", "warn" or "err"
-export const SEP = " │ ";
+export const SEP = " · ";
 // A model id as the status line shows it: claude-opus-5-5 (maybe dated, maybe [1m]) -> opus 5.5, gpt-6.1-sol ->
 // sol 6.1, gpt-reserve -> reserve; other ids (codex-auto-review, opencode's provider/model, aliases) as they are.
 export const shortModel = (id: string) =>
@@ -258,7 +258,7 @@ export const bar = (pct: number, n = 5) => `▕${"█".repeat(Math.round((Math.m
 export function statusSegs(o: { model?: string; effort?: string; windows: UsageWindow[]; createdAt: number; context?: ContextUsage; cost?: number; now: number; bg?: number }, w: number): Seg[] {
   const LABEL: Record<string, MsgKey> = { "5h": "tui.5h", week: "tui.week" };
   const segs: Seg[] = [
-    ...(o.model ? [{ text: o.effort ? `${o.model} · ${o.effort}` : o.model, level: "" }] : []),
+    ...(o.model ? [{ text: o.effort ? `${o.model} ${o.effort}` : o.model, level: "" }] : []),
     ...(o.bg ? [{ text: `⧗ ${tn("tasks.count", o.bg)}`, level: "" }] : []),
     ...(o.context ? [{ text: `${t("tui.ctx")} ${bar(ctxPct(o.context))}${ctxPct(o.context)}%`, level: ctxLevel(ctxPct(o.context)) }] : []),
     ...o.windows.flatMap((w): Seg[] => (LABEL[w.label] && w.usedPercent !== null
