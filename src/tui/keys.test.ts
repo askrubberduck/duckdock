@@ -3,7 +3,7 @@ import { en } from "../i18n/en.ts";
 import { ru } from "../i18n/ru.ts";
 import { usd } from "../i18n/index.ts";
 import { recall } from "../client/store.ts";
-import { anchorOf, answer, asks, attention, ESC_AGAIN, parentDir, QUIT_AGAIN, reopen, route, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, layout, matches, neighbour, newBelow, restoreTop, SEP, shownKeys, SIDES, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, type Ctx } from "./keys.ts";
+import { anchorOf, answer, asks, attention, barW, tabBorder, ESC_AGAIN, parentDir, QUIT_AGAIN, reopen, route, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, layout, matches, neighbour, newBelow, restoreTop, SEP, shownKeys, SIDES, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, type Ctx } from "./keys.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });
@@ -252,8 +252,9 @@ test("composer history: up from the first line goes back, down from the last com
 
 test("attention: title counts waiting and unread chats; the bell rings on an off-screen chat's new wait or turn end", () => {
   const m = (o: Record<string, "input" | "working" | "unread" | "error" | undefined>) => new Map(Object.entries(o));
-  expect(attention(undefined, m({ a: "input", b: "unread", c: "unread", d: "working" }))).toEqual({ title: "duckdock · ! 1 · ● 2", ring: false });
-  expect(attention(undefined, m({ a: undefined }))).toEqual({ title: "duckdock", ring: false });
+  expect(attention(undefined, m({ a: "input", b: "unread", c: "unread", d: "working" }))).toEqual({ title: "⠋ 1 · duckdock · ! 1 · ● 2", ring: false, working: 1 });
+  expect(attention(undefined, m({ a: "working", b: "working", c: "input" }), undefined, 12).title).toBe("⠹ 2 · duckdock · ! 1"); // frame 12: the third step
+  expect(attention(undefined, m({ a: undefined }))).toEqual({ title: "duckdock", ring: false, working: 0 });
   expect(attention(m({ a: "working" }), m({ a: "input" })).ring).toBe(true); // approval
   expect(attention(m({ a: "working" }), m({ a: "unread" })).ring).toBe(true); // turn ended
   expect(attention(m({ a: "working" }), m({ a: "error" })).ring).toBe(true);
@@ -322,6 +323,21 @@ test("tab bar: a hidden tab's mark shows on its side's count, the most urgent on
   expect(b.rightMark).toBe("input");
   expect(b.leftMark).toBe(b.left >= 7 ? "input" : b.left > 1 ? "working" : undefined);
   expect(tabBar(tabs, 7, 50).rightMark).toBeUndefined();
+});
+
+test("tab border: the tabs win the row, the info is cut first and dropped when short, every width exact", () => {
+  const tabs = [{ title: "Fix the login redirect loop" }, { title: "Review the session cookie flags" }], info = "f00d · local · fix/login · port 41010";
+  const row = (w: number, head = "» [0]") => {
+    const r = tabBorder(tabs, 0, head, info, w);
+    expect(4 + width(head) + barW(r.b) + r.fill + (r.info ? width(r.info) + 2 : 0)).toBe(w);
+    expect(r.fill).toBeGreaterThanOrEqual(1);
+    return r;
+  };
+  expect(row(140)).toMatchObject({ info, fill: 140 - 4 - 5 - 72 - width(info) - 2 }); // both tabs whole, the info whole
+  expect(row(96).info).toBe("f00d · loca…");
+  expect(row(80)).toMatchObject({ info: "" }); // the tabs cut to fit, no room left for the info
+  expect(row(80).b.shown).toHaveLength(2);
+  expect(row(40, "[0]").b).toMatchObject({ right: 1 }); // only the open tab, the other counted
 });
 
 test("reopen: the chat open last in the workspace, else a waiting one, else unread, else the first", () => {

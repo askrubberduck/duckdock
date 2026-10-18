@@ -267,11 +267,14 @@ export function statusSegs(o: { model?: string; effort?: string; windows: UsageW
 
 // The terminal title and whether to ring the bell, from each chat's mark (store.ts chatMark) before and after a
 // change. A chat off screen rings when it starts waiting for input or its turn ends. No before: the first look.
-export function attention(before: Map<string, Mark | undefined> | undefined, after: Map<string, Mark | undefined>, shown?: string) {
+// Chats working lead the title, after the spinner's frame-th step.
+export const SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
+export function attention(before: Map<string, Mark | undefined> | undefined, after: Map<string, Mark | undefined>, shown?: string, frame = 0) {
   const n = (m: Mark) => [...after.values()].filter((x) => x === m).length;
-  const title = ["duckdock", n("input") && `! ${n("input")}`, n("unread") && `● ${n("unread")}`].filter(Boolean).join(" · ");
+  const working = n("working");
+  const title = [working && `${SPIN[frame % SPIN.length]} ${working}`, "duckdock", n("input") && `! ${n("input")}`, n("unread") && `● ${n("unread")}`].filter(Boolean).join(" · ");
   const ring = !!before && [...after].some(([k, m]) => k !== shown && ((m === "input" && before.get(k) !== "input") || (before.get(k) === "working" && m !== "working")));
-  return { title, ring };
+  return { title, ring, working };
 }
 
 // The chat tab bar: ` n m title │` per tab (n: the digit opening it, m: its mark, one column each), then ` + `.
@@ -284,13 +287,13 @@ export const tabW = (title: string) => width(title) + 7;
 export const moreW = (n: number, m?: Mark) => (n ? String(n).length + 4 + (m ? 2 : 0) : 0);
 export interface TabBar { shown: { i: number; title: string }[]; left: number; right: number; leftMark?: Mark; rightMark?: Mark }
 export function tabBar(tabs: { title: string; mark?: Mark }[], open: number, w: number): TabBar {
-  const n = tabs.length, PLUS = 3;
+  const n = tabs.length;
   const top = (xs: typeof tabs) => MARKS.find((m) => xs.some((x) => x.mark === m));
   const bar = (cap: number, from: number, to: number): TabBar => ({
     shown: tabs.slice(from, to).map((x, j) => ({ i: from + j, title: cut(x.title, cap) })),
     left: from, right: n - to, leftMark: top(tabs.slice(0, from)), rightMark: top(tabs.slice(to)),
   });
-  const size = (b: TabBar) => b.shown.reduce((s, x) => s + tabW(x.title), PLUS) + moreW(b.left, b.leftMark) + moreW(b.right, b.rightMark);
+  const size = barW;
   if (!n) return bar(0, 0, 0);
   for (let cap = Math.min(TAB_MAX, Math.max(TAB_MIN, ...tabs.map((x) => width(x.title)))); cap >= TAB_MIN; cap--) {
     const b = bar(cap, 0, n);
@@ -306,6 +309,17 @@ export function tabBar(tabs: { title: string; mark?: Mark }[], open: number, w: 
   const b = bar(TAB_MIN, from, to);
   const over = size(b) - w;
   return over > 0 ? bar(Math.max(1, width(b.shown[0]!.title) - over), from, to) : b; // over: only the open tab shows
+}
+
+export const barW = (b: TabBar) => b.shown.reduce((s, x) => s + tabW(x.title), 3) + moreW(b.left, b.leftMark) + moreW(b.right, b.rightMark); // 3: ` + `
+
+// The chat view's top border: `┌─`, head, the tab bar, `─` to fill, ` info ` (dim), `─┐`, w columns in all. The
+// tabs win the width: the info is cut first, gone under 4 columns, and at least one `─` stays before it.
+export function tabBorder(tabs: { title: string; mark?: Mark }[], open: number, head: string, info: string, w: number) {
+  const room = Math.max(0, w - 4 - width(head));
+  const b = tabBar(tabs, open, room - 1);
+  const left = room - barW(b), i = left >= 7 ? cut(info, left - 3) : "";
+  return { b, info: i, fill: Math.max(0, left - (i ? width(i) + 2 : 0)) };
 }
 
 // The tab to open when the open one `k` goes: the next, else the previous.

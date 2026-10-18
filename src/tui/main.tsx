@@ -1,4 +1,4 @@
-import { createCliRenderer, decodePasteBytes, type KeyBinding as TextareaKeyBinding, type TextareaRenderable, pathToFiletype, stripAnsiSequences, SyntaxStyle, type KeyEvent, type ScrollBoxRenderable } from "@opentui/core";
+import { createCliRenderer, decodePasteBytes, type KeyBinding as TextareaKeyBinding, type TextareaRenderable, pathToFiletype, RGBA, stripAnsiSequences, SyntaxStyle, type KeyEvent, type ScrollBoxRenderable } from "@opentui/core";
 import { createRoot, useKeyboard, usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
 import { homedir } from "node:os";
 import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -84,6 +84,7 @@ const ctxOf = (f: Focus) => (f === "composer" ? "chats" : f);
 // The composer's command popup (app/slash.tsx's rules): "/" plus a name, no space yet -> the name typed.
 const slashOf = (s: string) => /^\/(\S*)$/.exec(s)?.[1] ?? null;
 const SLASH_MAX = 8;
+const FADE = [0.7, 0.4].map((a) => { const c = RGBA.fromHex(C.bg); return RGBA.fromValues(c.r, c.g, c.b, a); }); // the top rows' shade, scrolled up
 const BANG = /^!\S/;
 const slashCache = new Map<Key, SlashCommand[]>(); // shown while a fresh list loads
 
@@ -194,17 +195,23 @@ function App({ client }: { client: Client }) {
   const shownChat = view === "chats" && cur && !pop && !away ? cur.key : undefined;
   useEffect(() => see(shownChat ?? null), [shownChat]);
   // The terminal tab: its title counts waiting and unread chats, and the bell (at most every 3 s) calls the user
-  // to a chat off screen. Nothing while away: the child owns the terminal.
+  // to a chat off screen. Nothing while away: the child owns the terminal. While a chat works its spinner steps
+  // in the title alone, from a timer (no render per frame).
   const marks = useRef<Map<string, Mark | undefined>>(undefined);
-  const titled = useRef(""), rang = useRef(0), bell = useRef(readBell());
+  const titled = useRef(""), rang = useRef(0), bell = useRef(readBell()), spin = useRef<ReturnType<typeof setInterval>>(undefined);
+  const frame = () => Math.floor(Date.now() / 120);
+  const retitle = (s: string) => void (s !== titled.current && !r.isDestroyed && r.setTerminalTitle((titled.current = s)));
   useEffect(() => {
-    if (away) return void (titled.current = "");
+    if (away) return void (clearInterval(spin.current), (spin.current = undefined), (titled.current = ""));
     const next = new Map(rows().map((x) => [x.key, chatMark(x.host.name, x.session)]));
-    const a = attention(marks.current, next, view === "chats" && !away ? cur?.key : undefined); // a popup over the chat still shows it
+    const a = attention(marks.current, next, view === "chats" && !away ? cur?.key : undefined, frame()); // a popup over the chat still shows it
     marks.current = next;
-    if (a.title !== titled.current) r.setTerminalTitle((titled.current = a.title));
+    retitle(a.title);
     if (a.ring && bell.current && Date.now() - rang.current >= 3000) (rang.current = Date.now(), process.stdout.write("\x07"));
+    if (a.working && !spin.current) spin.current = setInterval(() => retitle(attention(undefined, marks.current!, undefined, frame()).title), 120);
+    else if (!a.working && spin.current) (clearInterval(spin.current), (spin.current = undefined));
   });
+  useEffect(() => () => clearInterval(spin.current), []);
   useEffect(() => {
     if (!shownChat) return;
     let last = -1;
@@ -212,6 +219,7 @@ function App({ client }: { client: Client }) {
       const top = mainRef.current?.scrollTop ?? -1;
       const b = mainRef.current, up = !!b && !atEnd(b);
       setUp(up);
+      setFaded(top > 0);
       if (b && !up) seen.current.set(shownChat, tailSeq.current);
       if (top === 0 && last !== 0 && hasOlder(shownChat)) {
         // The page goes in above: the view keeps its place (once laid out), so the next page waits for the top again.
@@ -238,6 +246,7 @@ function App({ client }: { client: Client }) {
   const tailSeq = useRef(-1);
   tailSeq.current = nodes.at(-1)?.e.seq ?? -1;
   const [up, setUp] = useState(false);
+  const [faded, setFaded] = useState(false); // content hidden above: the top rows fade under the border
   const below = up && cur ? newBelow(nodes.map((n) => n.e.seq), seen.current.get(cur.key)) : 0;
   const readKey = cur?.key;
   const transcriptRef = useCallback((b: ScrollBoxRenderable | null) => {
@@ -410,6 +419,7 @@ function App({ client }: { client: Client }) {
 
   async function suspended(fn: () => Promise<unknown>) {
     setAway(true);
+    clearInterval(spin.current), (spin.current = undefined); // before the effect sees away: no frame into the child's terminal
     await r.suspend(); // its teardown clears the title: then the one from before the TUI, kept for the next exit
     process.stdout.write(`${POP_TITLE}${PUSH_TITLE}`);
     try { await fn(); } finally { await r.resume(); setAway(false); }
@@ -1197,6 +1207,7 @@ function App({ client }: { client: Client }) {
   const mainW = cols - sideW;
   let title: string;
   let body: ReactNode;
+  let tabbed = false; // the chat view's tabs: in its top border, above a blank row
   if (view === "chats" || !at) {
     const ws = cur?.session.workspace;
     // the chat's own choice, else what its last turn reported
@@ -1206,12 +1217,16 @@ function App({ client }: { client: Client }) {
     const effort = [cur?.session.effort, cur?.session.fast && t("models.fast")].filter(Boolean).join(" · ");
     // no chat title: the open tab shows it; model, limits, cost and age are on the status line
     title = cur ? `${cur.session.id} · ${cur.host.name} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
+    // Scrolled up, the top rows fade (the shade blends over the text) and pass the wheel on to the transcript.
     body = (
-      <scrollbox ref={transcriptRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1}>
-        {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
-        {nodes.map((n) => <box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}><Entry n={n} pending={n.e === pending} open={open} syntax={syntax} width={mainW - 5} /></box>)}
-        {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} />}
-      </scrollbox>
+      <box flexGrow={1} flexDirection="column">
+        <scrollbox ref={transcriptRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1}>
+          {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
+          {nodes.map((n) => <box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}><Entry n={n} pending={n.e === pending} open={open} syntax={syntax} width={mainW - 5} /></box>)}
+          {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} />}
+        </scrollbox>
+        {faded && FADE.map((c, i) => <box key={i} position="absolute" top={i} left={0} right={0} height={1} zIndex={4} backgroundColor={c} onMouseScroll={(e) => mainRef.current?.processMouseEvent(e)} />)}
+      </box>
     );
     // Under the transcript, as in agent CLIs: a blank row, the composer between two thin rules (they light up
     // while typing), then the chat's model · effort │ limits │ cost │ age │ context line. Slash commands overlay
@@ -1250,7 +1265,7 @@ function App({ client }: { client: Client }) {
         </box>}
       </>;
     }
-    if (at) body = <><Tabs h={at.h} keys={chats} open={cur?.key} width={mainW - 4} pick={tabTo} add={() => openForm("new")} />{body}</>;
+    if (at) tabbed = true;
   } else if (view === "ws") {
     title = w ? `${w.name} · ${at.h.name} · ${w.branch ?? w.dir}${port}` : t("tui.trust", { name: at.p.name });
     body = w ? <scrollbox ref={mainRef} key={wsCur} flexGrow={1}><WsInfo h={at.h} w={w} st={st} /></scrollbox>
@@ -1273,7 +1288,8 @@ function App({ client }: { client: Client }) {
     );
   }
   const mainOn = focus === "main" || focus === "chats";
-  title = `${mainOn ? "» " : ""}[0] ${title}`;
+  const head = `${mainOn ? "» " : ""}[0]`, info = title;
+  title = `${head} ${title}`;
 
   // Popup.
   const popRows = (text: string) => 3 + Math.ceil(width(text) / Math.max(1, Math.min(cols - 4, 72) - 2)); // a 72-wide confirm's
@@ -1399,9 +1415,20 @@ function App({ client }: { client: Client }) {
             ))}
           </box>
         ) : null}
-        <box border borderColor={mainOn ? C.accent : C.dim} title={cut(title, mainW - 4)} titleColor={mainOn ? C.accent : C.text} flexGrow={1} flexDirection="column" paddingX={1}>
-          {body}
-        </box>
+        {/* keyed apart: a box reused across the two keeps the other's paddingX */}
+        {tabbed && at ? (
+          <box key="tabbed" flexGrow={1} flexDirection="column">
+            <Tabs h={at.h} keys={chats} open={cur?.key} width={mainW} head={head} info={info} focused={mainOn} pick={tabTo} add={() => openForm("new")} />
+            <box border={["left", "right", "bottom"]} borderColor={mainOn ? C.accent : C.dim} flexGrow={1} flexDirection="column" paddingX={1}>
+              <text height={1} flexShrink={0}> </text>
+              {body}
+            </box>
+          </box>
+        ) : (
+          <box key="titled" border borderColor={mainOn ? C.accent : C.dim} title={cut(title, mainW - 4)} titleColor={mainOn ? C.accent : C.text} flexGrow={1} flexDirection="column" paddingX={1}>
+            {body}
+          </box>
+        )}
       </box>
       {askLine ? <text fg={C.warn} bg={C.selBg} height={1} flexShrink={0} wrapMode="none">{cut(askLine, cols)}</text> : null}
       {filterLine ?? <text height={1} flexShrink={0} wrapMode="none"><span fg={note.n?.level === "error" ? C.err : note.n?.level === "ok" ? C.ok : C.text}>{cut(left, cols)}</span><span fg={C.dim}>{left ? cut(` │ ${keys}`, cols - width(left)) : cut(keys, cols)}</span></text>}

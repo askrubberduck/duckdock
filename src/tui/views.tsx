@@ -6,7 +6,7 @@ import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb,
 import { changeOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
-import { cut, tabBar, windowStart } from "./keys.ts";
+import { cut, SPIN, tabBorder, windowStart } from "./keys.ts";
 import { endsCustom, mdNode } from "./md.ts";
 
 export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", merged: "#cba6f7", selBg: "#313244", userBg: "#3e3e3e", bright: "#ffffff", bg: "#1e1e2e", diffAdd: "#2a3a2f", diffDel: "#3f2a33", synKeyword: "#cba6f7", synNumber: "#fab387", synOperator: "#89dceb" };
@@ -29,7 +29,6 @@ export const prsOf = (host: string, project: string) => state.prs.get(key(host, 
 // A chat's mark (store.ts markOf), or for a workspace the most urgent of its chats'. working spins; its timer runs
 // only while a row showing it is drawn.
 const MARK: Record<Mark, [string, string]> = { input: ["!", C.warn], working: ["", C.ok], error: ["✕", C.err], unread: ["●", C.accent] };
-const SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
 function MarkText({ m, on, none = " ", pre = "", post = "", fg: over }: { m?: Mark; on: boolean; none?: string; pre?: string; post?: string; fg?: string }) {
   const [, tick] = useState(0);
   useEffect(() => {
@@ -99,17 +98,21 @@ export function wsRows(q: string): Row[] {
   });
 }
 
-// The open workspace's chats as tabs above the transcript (keys.ts tabBar): ` n m title │`, n the digit opening it.
-// The open one is dark on the accent, which reads on dark and light terminals alike (selBg barely shows); the
-// hidden ones are counted, then +. A click picks a tab (a count: the nearest hidden one); + starts a new chat.
-export function Tabs({ h, keys, open, width, pick, add }: { h: HostState; keys: Key[]; open: Key | undefined; width: number; pick: (k: Key) => void; add: () => void }) {
+// The open workspace's chats as tabs in the chat view's top border (keys.ts tabBorder), the chat's info dim at its
+// right: ` n m title │`, n the digit opening it. The open one is dark on the accent, which reads on dark and light
+// terminals alike (selBg barely shows); the hidden ones are counted, then +. A click picks a tab (a count: the
+// nearest hidden one); + starts a new chat.
+export function Tabs({ h, keys, open, width, head, info, focused, pick, add }: {
+  h: HostState; keys: Key[]; open: Key | undefined; width: number; head: string; info: string; focused: boolean; pick: (k: Key) => void; add: () => void;
+}) {
   const ss = keys.map((k) => h.sessions.find((s) => key(h.name, s.id) === k)!);
   const ms = ss.map((s) => chatMark(h.name, s));
   const at = keys.indexOf(open ?? "");
-  const b = tabBar(ss.map((s, i) => ({ title: s.title || s.id, mark: ms[i] })), at, width);
-  const on = h.connected;
+  const { b, info: shown, fill } = tabBorder(ss.map((s, i) => ({ title: s.title || s.id, mark: ms[i] })), at, head, info, width);
+  const on = h.connected, line = focused ? C.accent : C.dim;
   return (
     <box flexDirection="row" height={1} flexShrink={0}>
+      <text fg={line} flexShrink={0} wrapMode="none">┌─<span fg={focused ? C.accent : C.text}>{head}</span></text>
       {b.left ? <text fg={C.dim} flexShrink={0} wrapMode="none" onMouseDown={() => pick(keys[b.left - 1]!)}> ‹ {b.left}{b.leftMark && <span fg={MARK[b.leftMark][1]}> {MARK[b.leftMark][0] || "◐"}</span>} </text> : null}
       {b.shown.map(({ i, title }) => {
         const sel = i === at, fg = sel ? C.bg : undefined;
@@ -126,6 +129,7 @@ export function Tabs({ h, keys, open, width, pick, add }: { h: HostState; keys: 
       })}
       {b.right ? <text fg={C.dim} flexShrink={0} wrapMode="none" onMouseDown={() => pick(keys[keys.length - b.right]!)}> {b.rightMark && <span fg={MARK[b.rightMark][1]}>{MARK[b.rightMark][0] || "◐"} </span>}{b.right} › </text> : null}
       <text fg={C.accent} flexShrink={0} wrapMode="none" onMouseDown={add}> + </text>
+      <text fg={line} flexShrink={0} wrapMode="none">{"─".repeat(fill)}{shown && <span fg={C.dim}> {shown} </span>}─┐</text>
     </box>
   );
 }
