@@ -13,7 +13,7 @@ import { handoffText, transcript } from "./handoff.ts";
 import { DUCKS } from "./db.ts";
 import { createBlobs } from "./blob.ts";
 import { limits, startServer } from "./server.ts";
-import { idleLimits, shellLimits } from "./sessions.ts";
+import { idleLimits, shellLimits, titling } from "./sessions.ts";
 
 const temps: string[] = [];
 const servers: { stop(): Promise<void> }[] = [];
@@ -511,6 +511,77 @@ test("an untitled chat takes its first message's line, a default-named workspace
   expect(s3.title).toBe("add the feature");
   expect((await get(s3.id)).workspace.label).toBeUndefined();
   c.close();
+});
+
+test("a long first message gets a short title later, the workspace label too; renames, races and failures keep theirs", async () => {
+  const asked: { text: string; answer: (t: string) => void; fail: (e: Error) => void; signal: AbortSignal }[] = [];
+  const was = { ...titling };
+  titling.title = (o) => new Promise((answer, fail) => asked.push({ text: o.text, answer, fail, signal: o.signal }));
+  try {
+    const src = await repo();
+    const c = await client((await start(await temp())).path);
+    const get = async (id: string) => (await c.call<Session[]>("session.list")).find((x) => x.id === id)!;
+    const until = async (f: () => Promise<boolean>) => { for (let i = 0; !(await f()); i++) { if (i > 200) throw new Error("timed out"); await Bun.sleep(10); } };
+    const fresh = async (ws?: string) => ws
+      ? c.call<Session>("session.create", { workspace: ws, agent: "claude", permission: "bypass" })
+      : chat(c, src, "worktree");
+    const send = (id: string, text: string) => c.call("session.send", { session: id, text });
+
+    // Answered after the turn: title and the label taken from it change; quotes and the trailing period go.
+    await c.call("settings.setHost", { patch: { env: { GH: "${secret:GH_TOKEN}" } } });
+    await c.call("secret.set", { name: "GH_TOKEN", value: "ghp_sekrit123" });
+    const s = await fresh();
+    await send(s.id, "please fix the login redirect that loops forever on safari");
+    await waitStatus(c, s.id, "idle");
+    expect((await get(s.id)).title).toBe("please fix the login redirect that loops forever on safari");
+    expect(asked.length).toBe(1);
+    expect(asked[0]!.text).toBe("please fix the login redirect that loops forever on safari");
+    asked[0]!.answer('"Fix Safari\'s login loop".\nextra');
+    await until(async () => (await get(s.id)).title === "Fix Safari's login loop");
+    expect((await get(s.id)).workspace.label).toBe("Fix Safari's login loop");
+    expect(c.notes.some((n) => n.method === "workspace" && n.params.id === s.workspace.id && n.params.label === "Fix Safari's login loop")).toBe(true);
+    await send(s.id, "and now something else entirely with many words in it");
+    await waitStatus(c, s.id, "idle");
+    expect(asked.length).toBe(1); // only the first message
+
+    // Short messages are their own title: no call.
+    const short = await fresh(s.workspace.id);
+    await send(short.id, "fix the typo");
+    expect(asked.length).toBe(1);
+
+    // A rename while the call is pending wins, even to the same text; the label stays the first chat's.
+    const r = await fresh(s.workspace.id);
+    await send(r.id, "review the cookie handling in the auth middleware please");
+    expect(asked.length).toBe(2);
+    await c.call("session.rename", { session: r.id, title: "review the cookie handling in the auth middleware please" });
+    asked[1]!.answer("Cookie review");
+    await Bun.sleep(50);
+    expect((await get(r.id)).title).toBe("review the cookie handling in the auth middleware please");
+
+    // A failure or an empty answer keeps the first line.
+    const x = await fresh(s.workspace.id);
+    await send(x.id, "push the branch with ghp_sekrit123 to the fork now");
+    expect(asked.at(-1)!.text).toBe("push the branch with ${secret:GH_TOKEN} to the fork now");
+    asked.at(-1)!.answer("Push ghp_sekrit123 branch");
+    await until(async () => (await get(x.id)).title === "Push ${secret:GH_TOKEN} branch");
+
+    for (const end of [(a: (typeof asked)[0]) => a.fail(new Error("not logged in")), (a: (typeof asked)[0]) => a.answer(" .. ")]) {
+      const f = await fresh(s.workspace.id);
+      await send(f.id, "rewrite the readme intro to sound less formal");
+      end(asked.at(-1)!);
+      await Bun.sleep(50);
+      expect((await get(f.id)).title).toBe("rewrite the readme intro to sound less formal");
+    }
+
+    // A timeout aborts the call.
+    titling.timeoutMs = 20;
+    const t = await fresh(s.workspace.id);
+    await send(t.id, "add a timeout to the fetch helper and its callers");
+    await until(async () => asked.at(-1)!.signal.aborted);
+    c.close();
+  } finally {
+    Object.assign(titling, was);
+  }
 });
 
 test("new worktrees take a free duck for name, branch and dir; then -2; the first chat still labels them", async () => {

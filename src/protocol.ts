@@ -434,7 +434,8 @@ export interface Methods {
   // picks it up from its next turn. fast on a model the cached listing says has no fast mode is refused.
   "session.configure": [{ session: string; model?: string | null; effort?: string | null; fast?: boolean | null }, Session];
   // title: whitespace collapsed, 1-100 characters. A chat still titled with its workspace's name (made without a
-  // prompt) takes its first message's first line (60 characters, redacted) instead when that is sent.
+  // prompt) takes its first message's first line (60 characters, redacted) instead when that is sent; a message of
+  // more than 5 words then gets a 3-5 word summary from the host's claude (Haiku), unless a rename came first.
   "session.rename": [{ session: string; title: string }, Session];
   // A new chat in the source's workspace (created as session.create would, with its checks and defaults)
   // whose first message is the source's condensed transcript (secrets redacted), the workspace's git

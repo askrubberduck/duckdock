@@ -97,7 +97,15 @@ interface Live {
   tasks?: Map<string, { task: BgTask; out?: string }>; // Session.tasks, with the output file the agent named
   shells?: Map<string, () => void>; // running session.shell runs: what stops each
   ran?: { command: string; output: string; exitCode: number | null }[]; // ended since the last send, for its text
+  titling?: object; // the pending auto-title call; a rename clears it, so its answer is dropped
 }
+// Mutable for tests. A first message of more than `words` words gets a short title from claude's Haiku within
+// timeoutMs; until then, and when that fails, the chat keeps its first line.
+export const titling = {
+  timeoutMs: 20_000,
+  words: 5,
+  title: async (o: Parameters<typeof import("../adapters/claude.ts").shortTitle>[0]) => (await import("../adapters/claude.ts")).shortTitle(o),
+};
 // Mutable for tests. keep: output kept per run (tail); prompt: of that, what the next send gives the agent.
 export const shellLimits = { timeoutMs: 10 * 60_000, keep: 64 << 10, prompt: 16 << 10, killMs: 5_000 };
 // An agent with no turn, approval, background task or shell run this long is stopped; the next send resumes it.
@@ -393,6 +401,28 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if (w.label || !defaultNamed(w)) return broadcast("session", must(id));
     db.setLabel(w.id, title);
     wsChanged(w.id);
+  }
+  // Asks for a short title for the chat titled was from text (redacted); applied only while the chat still has was
+  // and no rename came meanwhile. A workspace label taken from was follows. Failures are only logged.
+  function autoTitle(id: string, text: string, was: string) {
+    const l = live(id);
+    const token = (l.titling = {});
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), titling.timeoutMs);
+    let secrets: Record<string, string> = {};
+    void (async () => {
+      const o = settings.listEnv("claude"); // host layers only: no repo-controlled config
+      secrets = o.secrets;
+      const t = await titling.title({ text, env: o.env, binary: o.binary, cwd: home, signal: ac.signal });
+      const title = redact(t, secrets).split("\n")[0]!.replace(/\s+/g, " ").replace(/^[\s"'`*«»“”„]+|[\s"'`*«»“”„.!?:;,…]+$/g, "").slice(0, 60);
+      const s = db.get(id);
+      if (!title || l.titling !== token || s?.title !== was) return;
+      db.setTitle(id, title);
+      if (s.workspace.label !== was) return broadcast("session", must(id));
+      db.setLabel(s.workspace.id, title);
+      wsChanged(s.workspace.id);
+    })().catch((e) => console.warn(`duckdock hostd: auto title for ${id}: ${redact(String((e as Error)?.message ?? e), secrets)}`))
+      .finally(() => (clearTimeout(timer), l.titling === token && (l.titling = undefined)));
   }
   const cleanName = (v: unknown, k: string) => {
     const s = typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
@@ -1104,6 +1134,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       append(s.id, { type: "user", text: p.text, ...(refs.length && { images: refs }) });
       const title = s.title === s.workspace.name && titleOf(redact(p.text, l.secrets));
       if (title) retitle(s.id, title);
+      if (title && !cmd && p.text.trim().split(/\s+/).length > titling.words) autoTitle(s.id, redact(p.text, l.secrets), title);
       if (s.status !== "working" && s.status !== "needs-approval") startTurn(s.id);
       const a = await adapterFor(s);
       l.ctxSince = undefined;
@@ -1202,6 +1233,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     // takes it before it is persisted, so a refusal there changes nothing.
     rename(p: Params<"session.rename">) {
       const s = liveSession(p.session);
+      const l = lives.get(s.id);
+      if (l) l.titling = undefined;
       retitle(s.id, cleanName(p.title, "title"));
       return must(s.id);
     },

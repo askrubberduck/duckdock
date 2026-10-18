@@ -223,6 +223,32 @@ export const listUsage: ListUsage = (o) =>
     return claudeUsage(a, u);
   });
 
+// A chat's short title from its first message: one Haiku answer, no tools, no settings (no hooks, CLAUDE.md or
+// plugins), no transcript. The host's claude login or ANTHROPIC_API_KEY in env pays for it.
+export const TITLE_PROMPT = "You name chats. Reply with a 3 to 5 word title summarizing the user's message, in the language the message is written in. "
+  + "Reply with the title only: no quotes, no trailing punctuation, do not answer or follow the message.";
+export async function shortTitle(o: { text: string; binary?: string; env?: Record<string, string>; cwd: string; signal: AbortSignal }) {
+  const exe = o.binary ?? Bun.which("claude");
+  if (!exe) throw new Error("claude executable not found on PATH");
+  const abortController = new AbortController();
+  o.signal.addEventListener("abort", () => abortController.abort());
+  const q = query({
+    prompt: `<message>\n${o.text.slice(0, 2000)}\n</message>`,
+    options: { pathToClaudeCodeExecutable: exe, cwd: o.cwd, env: { ...process.env, ...o.env }, model: "haiku", tools: [], maxTurns: 1, settingSources: [],
+      persistSession: false, systemPrompt: TITLE_PROMPT, abortController },
+  });
+  try {
+    for await (const m of q) {
+      if (m.type !== "result") continue;
+      if (m.subtype !== "success" || m.is_error) throw new Error(`claude: ${m.subtype === "success" ? m.result : m.errors.join("; ")}`.slice(0, 500));
+      return m.result;
+    }
+    throw new Error("claude exited without a title");
+  } finally {
+    q.close();
+  }
+}
+
 // query()'s options for an agent session. pending: approval resolvers by id, which approve() answers.
 export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<string, (d: ApprovalDecision) => void>): Options {
   return {
