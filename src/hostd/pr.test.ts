@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -91,7 +91,7 @@ test("checks rollup folds to fail, pending or pass; none is null", () => {
   expect(checksOf([])).toBeNull();
 });
 
-test("pr.list: maps gh's fields, caches 30 s per project, refresh refetches", async () => {
+test("pr.list: maps gh's fields, caches 60 s per project (the UIs poll each 60 s), refresh refetches", async () => {
   const src = await repo();
   const log = await fakeGh({
     open: [
@@ -116,8 +116,18 @@ test("pr.list: maps gh's fields, caches 30 s per project, refresh refetches", as
   expect(a).toEqual(r);
   expect(b).toEqual(r);
   expect(log().length).toBe(2);
+  const now = Date.now(), clock = spyOn(Date, "now").mockReturnValue(now + 45_000);
+  try {
+    await call("pr.list", { project: p.id });
+    expect(log().length).toBe(2);
+    clock.mockReturnValue(now + 61_000);
+    await call("pr.list", { project: p.id });
+    expect(log().length).toBe(4);
+  } finally {
+    clock.mockRestore();
+  }
   await call("pr.list", { project: p.id, refresh: true });
-  expect(log().length).toBe(4);
+  expect(log().length).toBe(6);
   expect(log().map((x) => x.slice(0, 4))).toContainEqual(["pr", "list", "--state", "merged"]);
 });
 

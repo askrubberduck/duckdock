@@ -1,6 +1,6 @@
 // One `opencode serve` per session, bound to loopback with a random Basic-auth password; HTTP + SSE.
 import { exitOf } from "../hostd/proc.ts";
-import type { Adapter, AdapterEvent, AdapterFactory, AdapterImage, AdapterStart, AgentAuth, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, PermissionMode, SlashCommand } from "../protocol.ts";
+import { askFit, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentUsage, type ApprovalDecision, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type SlashCommand } from "../protocol.ts";
 
 const CAP = 4000;
 const cap = (s: string) => (s.length > CAP ? s.slice(0, CAP) + "…" : s);
@@ -22,6 +22,18 @@ export const opencodeParts = (text: string, images?: AdapterImage[]) => [
   ...(text || !images?.length ? [{ type: "text", text }] : []),
   ...(images ?? []).map((i) => ({ type: "file", mime: i.mime, url: `data:${i.mime};base64,${i.data}`, filename: i.path.slice(i.path.lastIndexOf("/") + 1) })),
 ];
+// An approval's input: patterns whole (what "always" grants), metadata's strings up to ASK_CAP in all (askFit; an
+// edit's metadata holds the file before and after).
+export function askInput(patterns: unknown, metadata: unknown): { input: unknown; hidden?: number } {
+  const b = askFit();
+  const walk = (v: unknown): unknown =>
+    typeof v === "string" ? b.fit(v)
+    : Array.isArray(v) ? v.map(walk)
+    : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]))
+    : v;
+  const input = { patterns, metadata: walk(metadata) };
+  return b.hidden ? { input, hidden: b.hidden } : { input };
+}
 export const replyOf = (d: ApprovalDecision) => (d === "allow" ? "once" : d === "always" ? "always" : "reject");
 
 export interface OpencodeState {
@@ -188,11 +200,13 @@ const splitModel = (m?: string) => {
 
 // `opencode serve` on loopback with a random password. url is set once it listens (see listening).
 // spawned: its own process group, recorded so a hostd crash does not leave it running (it reads no stdin to notice).
-function serve(o: { binary?: string; cwd: string; env?: Record<string, string>; signal?: AbortSignal; spawned?: (pid: number) => () => void }) {
+// untrusted: OPENCODE_DISABLE_PROJECT_CONFIG skips the repo's opencode.json, .opencode (plugins, tools, agents,
+// commands) and AGENTS.md (checked in 1.19.1's source and run); the user's own config still loads.
+function serve(o: { binary?: string; cwd: string; env?: Record<string, string>; signal?: AbortSignal; spawned?: (pid: number) => () => void; untrusted?: boolean }) {
   const password = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("hex");
   const p = Bun.spawn([o.binary ?? "opencode", "serve", "--port", "0", "--hostname", "127.0.0.1"], {
     cwd: o.cwd,
-    env: { ...process.env, ...o.env, OPENCODE_SERVER_PASSWORD: password },
+    env: { ...process.env, ...o.env, OPENCODE_SERVER_PASSWORD: password, ...(o.untrusted && { OPENCODE_DISABLE_PROJECT_CONFIG: "1" }) },
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
@@ -246,7 +260,7 @@ export const listModels: ListModels = (o) =>
 async function start(opts: AdapterStart): Promise<Adapter> {
   let model = splitModel(opts.model);
   let effort = opts.effort;
-  const srv = serve(opts);
+  const srv = serve({ ...opts, untrusted: !opts.trusted });
   const { p, auth, api } = srv;
   let stopped = false;
   const st = newState();
@@ -261,7 +275,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       pending.set(id, q.id);
       // "always" adds these patterns to the serve process's rules, until it stops.
       const always = Array.isArray(q.always) && q.always.length ? `${q.permission} matching ${q.always.join(", ")} until this chat's agent stops` : undefined;
-      return opts.emit({ type: "approval_request", id, tool: q.permission, input: { patterns: q.patterns, metadata: q.metadata }, ...(always && { always }) });
+      return opts.emit({ type: "approval_request", id, tool: q.permission, ...askInput(q.patterns, q.metadata), ...(always && { always }) });
     }
     for (const e of mapOpencodeEvent(ev, st)) {
       opts.emit(e);

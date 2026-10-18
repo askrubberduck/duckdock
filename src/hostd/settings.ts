@@ -395,6 +395,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     secretDelete: secrets.delete,
     secretList: secrets.list,
     redact: redactAll,
+    // The longest secret line (redaction goes line by line), stored or in extra.
+    secretMax: (extra?: Record<string, string>) => Math.max(0, ...Object.values({ ...secrets.values(), ...extra }).flatMap((x) => x.split("\n").map((l) => l.length))),
 
     get(p: Params<"settings.get">): SettingsView {
       if (p.project === undefined) return { host: host(), effective: effective(host()), source: null };
@@ -437,6 +439,15 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       return trustOf(p.project, file);
     },
     view: (p: ProjectRow) => view(p),
+    // What spawn's trusted would say now: a running adapter started otherwise is restarted (sessions.ts).
+    trusted(projectId: string) {
+      try {
+        const l = layers(projectId);
+        return l.mode !== "unsafe" && l.trust.state === "trusted";
+      } catch {
+        return false;
+      }
+    },
     setTrust(p: Params<"project.setTrust">) {
       const row = project(p.project);
       if (p.mode !== "trusted" && p.mode !== "ask" && p.mode !== "unsafe") throw new Error(`mode must be "trusted", "ask" or "unsafe"`);
@@ -489,8 +500,8 @@ const MAX_COPY_BYTES = 100 << 20;
 
 // Copies gitignored files matching globs from the project into a fresh worktree. Tracked files,
 // symlinks, non-regular files, anything resolving outside either root, files already present and
-// anything past the caps are skipped (counted in skipped).
-export async function copyIgnored(src: string, dst: string, globs: string[]) {
+// anything past the caps are skipped (counted in skipped), and so are own(real) files (duckdock's own, in a repo holding them).
+export async function copyIgnored(src: string, dst: string, globs: string[], own = (_real: string) => false) {
   const root = realpathSync(src);
   const droot = realpathSync(dst);
   const found = new Set<string>();
@@ -513,7 +524,7 @@ export async function copyIgnored(src: string, dst: string, globs: string[]) {
       const st = fstatSync(fd);
       const real = realpathSync(from);
       const rst = statSync(real); // a parent swapped for a link resolves elsewhere
-      if (!st.isFile() || !inside(root, real) || rst.dev !== st.dev || rst.ino !== st.ino) return false;
+      if (!st.isFile() || !inside(root, real) || own(real) || rst.dev !== st.dev || rst.ino !== st.ino) return false;
       if (copied.length >= MAX_COPY_FILES || bytes + st.size > MAX_COPY_BYTES) return false;
       let d = dirname(to);
       while (!existsSync(d)) d = dirname(d);

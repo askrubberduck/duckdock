@@ -1,6 +1,6 @@
 import type { SyntaxStyle } from "@opentui/core";
 import { memo, useEffect, useState, type ReactNode } from "react";
-import type { Project, PullRequest, ScriptState, SessionEvent, SessionStatus, SettingsView, Workspace, WorkspaceStatus } from "../protocol.ts";
+import { cutWhole, type Project, type PullRequest, type ScriptState, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { changeOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
@@ -26,16 +26,26 @@ const prColor = (p: PullRequest) =>
   p.state === "merged" ? C.merged : p.state !== "open" || p.draft ? C.dim : p.checks === "fail" ? C.err : p.checks === "pending" ? C.warn : C.ok;
 export const prsOf = (host: string, project: string) => state.prs.get(key(host, project));
 
-// A chat's mark (store.ts markOf), or for a workspace the most urgent of its chats'. working spins; its timer runs
-// only while a row showing it is drawn.
+// One 120 ms tick for every spinner (marks, the ripple, the terminal title), running only while one is drawn.
+const ticking = new Set<() => void>();
+let ticker: ReturnType<typeof setInterval> | undefined;
+export function onTick(f: () => void) {
+  ticking.add(f);
+  ticker ??= setInterval(() => ticking.forEach((g) => g()), 120);
+  return () => {
+    ticking.delete(f);
+    if (!ticking.size) (clearInterval(ticker), (ticker = undefined));
+  };
+}
+const useTick = (on: boolean) => {
+  const [, tick] = useState(0);
+  useEffect(() => (on ? onTick(() => tick((n) => n + 1)) : undefined), [on]);
+};
+
+// A chat's mark (store.ts markOf), or for a workspace the most urgent of its chats'. working spins while drawn.
 const MARK: Record<Mark, [string, string]> = { input: ["!", C.warn], working: ["", C.ok], error: ["✕", C.err], unread: ["●", C.accent] };
 function MarkText({ m, on, none = " ", pre = "", post = "", fg: over }: { m?: Mark; on: boolean; none?: string; pre?: string; post?: string; fg?: string }) {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (m !== "working") return;
-    const i = setInterval(() => tick((n) => n + 1), 120);
-    return () => clearInterval(i);
-  }, [m]);
+  useTick(m === "working");
   const [g, fg] = m ? MARK[m] : [none, C.dim];
   return <text fg={over ?? (on ? fg : C.dim)} flexShrink={0}>{pre}{m === "working" ? SPIN[Math.floor(Date.now() / 120) % SPIN.length] : g}{post}</text>;
 }
@@ -226,6 +236,7 @@ function codexChange(c: Record<string, unknown>): Change | null {
   const to = (c.kind as { move_path?: unknown } | undefined)?.move_path; // a rename
   const path = `${typeof c.path === "string" ? c.path : ""}${typeof to === "string" && to ? ` → ${to}` : ""}`, diff = c.diff as string;
   const kind = typeof c.kind === "string" ? c.kind : (c.kind as { type?: unknown } | undefined)?.type;
+  if (!diff) return { path, write: false, capped: false, add: 0, del: 0, lines: [] };
   if ((kind !== "add" && kind !== "delete") || /^@@ /m.test(diff)) {
     const ch = changeOf("Edit", { changes: [{ path }] }, diff);
     return ch && { ...ch, path };
@@ -237,12 +248,15 @@ function codexChange(c: Record<string, unknown>): Change | null {
 
 // What a pending approval would do, in full: a command with all its lines (and cwd, reason), an edit or write as
 // its diff (codex's fileChange: its unified diff, and the root it would open for writes), else the input as JSON.
-function Asked({ tool, input }: { tool: string; input: unknown }) {
+// hidden: characters the adapter cut for transport, which allowing grants too.
+function Asked({ tool, input, hidden }: { tool: string; input: unknown; hidden?: number }) {
   const o = (input ?? {}) as Record<string, unknown>;
   const str = (v: unknown) => (typeof v === "string" ? v : undefined);
   // codex: changes [{ path, kind, diff }], or one diff for the lot
   const one = str(o.diff), changes = Array.isArray(o.changes) ? (o.changes as Record<string, unknown>[]) : [];
-  const chs = changes.some((c) => str(c.diff)) ? changes.flatMap((c) => (str(c.diff) ? [codexChange(c)] : []))
+  // a change with no diff (cut whole for transport) still shows its path, unless one diff covers them all
+  const shown = (c: Record<string, unknown>) => str(c.diff) || (!one && str(c.path));
+  const chs = changes.some(shown) ? changes.flatMap((c) => (shown(c) ? [codexChange({ ...c, diff: cutWhole(str(c.diff) ?? "") ? "" : str(c.diff) ?? "" })] : []))
     : one ? [changeOf("Edit", { changes: [{ path: str(o.path) ?? one.match(/^\+\+\+ b\/(.+)$/m)?.[1] ?? "" }] }, one)]
     : [changeOf(tool, input)];
   const ch = chs.filter((x) => x !== null);
@@ -250,13 +264,14 @@ function Asked({ tool, input }: { tool: string; input: unknown }) {
   const net = o.network as Record<string, unknown> | undefined; // codex: a command's network ask
   return (
     <box flexDirection="column" flexShrink={0}>
-      {ch.length ? ch.map((x, i) => <Diff key={i} ch={x} open />)
+      {ch.length ? ch.map((x, i) => <box key={i} flexDirection="column" flexShrink={0}><Diff ch={x} open />{!x.lines.length && <text fg={C.warn}>{t("ap.noDiff")}</text>}</box>)
         : str(o.command) !== undefined ? <text fg={C.text} wrapMode="char">{str(o.command)}</text>
         : <text fg={C.text} wrapMode="char">{typeof input === "string" ? input : JSON.stringify(input, null, 2)}</text>}
       {note(str(o.cwd))}
       {note(str(o.grantRoot) && t("tui.grantRoot", { root: str(o.grantRoot)! }))}
       {note(net && str(net.host) && t("ap.network", { url: `${str(net.protocol) ?? "https"}://${str(net.host)}` }))}
       {note(str(o.reason))}
+      {!!hidden && <text fg={C.warn}>{tn("ap.hidden", hidden)}</text>}
     </box>
   );
 }
@@ -335,7 +350,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width }: { 
       return pending
         ? <box flexDirection="column" marginTop={1} flexShrink={0}>
           <text fg={C.warn} bg={C.selBg}>◐ {t("ev.allow")} {toolLabel(e.tool)}?  {t("tui.approvalKeys")}</text>
-          <Gutter g="  ⎿  " fg={C.warn}><Asked tool={e.tool} input={e.input} /></Gutter>
+          <Gutter g="  ⎿  " fg={C.warn}><Asked tool={e.tool} input={e.input} hidden={e.hidden} /></Gutter>
         </box>
         : <text fg={C.dim} marginTop={1}>◐ {t("ev.approval")}: {toolLabel(e.tool)} {summary(e.input)}</text>;
     case "approval_resolved":
@@ -364,19 +379,16 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width }: { 
   }
 }, (a, b) => a.n.e === b.n.e && a.n.size === b.n.size && a.pending === b.pending && a.open === b.open && a.syntax === b.syntax && a.width === b.width);
 
-// Under a running turn: a rippling glyph, the turn's verb and age, and a tip; mounted only while it runs, so the
-// 150 ms timer stops with it. No token count: the events carry none mid-turn.
+// Under a running turn: a rippling glyph, the turn's verb and age, and a tip; mounted only while it runs, so it
+// leaves the tick with it. No token count: the events carry none mid-turn.
 const RIPPLE = ["·", "∘", "○", "◯", "○", "∘"];
 export function Working({ from, turn }: { from: number; turn: number }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const i = setInterval(() => setNow(Date.now()), 150);
-    return () => clearInterval(i);
-  }, []);
+  useTick(true);
+  const now = Date.now();
   const verbs = t("work.verbs").split("\n"), tips = t("work.tipsTui").split("\n");
   return (
     <box flexDirection="column" marginTop={1} flexShrink={0}>
-      <text fg={C.warn}>{RIPPLE[Math.floor(now / 150) % RIPPLE.length]} {verbs[turn % verbs.length]}… <span fg={C.dim}>({fmtDuration(now - from)})</span></text>
+      <text fg={C.warn}>{RIPPLE[Math.floor(now / 120) % RIPPLE.length]} {verbs[turn % verbs.length]}… <span fg={C.dim}>({fmtDuration(now - from)})</span></text>
       <text fg={C.dim}>  ⎿  {t("work.tip")}: {tips[turn % tips.length]}</text>
     </box>
   );

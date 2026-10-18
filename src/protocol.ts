@@ -28,6 +28,28 @@ export interface Hunk { oldStart: number; newStart: number; lines: string[] }
 export const IMAGE_MIMES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
 export type ImageMime = (typeof IMAGE_MIMES)[number];
 export const MAX_IMAGES = 4;
+// An approval's input (codex diffs, opencode metadata) at most: a backlog page of 300 still fits one 16 MB answer.
+export const ASK_CAP = 50_000;
+// ASK_CAP characters for one approval's texts, in order: a text past it is cut and ends saying so, for clients that
+// read no approval_request.hidden too; as a context line (leading space), so a diff view keeps it. hidden: the characters cut.
+export const askNote = (n: number) => `… ${n} more characters not shown; allowing grants them too`;
+// A text askFit cut whole: clients show it as no diff, not as file content.
+export const cutWhole = (s: string) => s === "…" || /^ … \d+ more characters not shown; allowing grants them too$/.test(s);
+export function askFit() {
+  const b = {
+    left: ASK_CAP,
+    hidden: 0,
+    fit(s: string) {
+      const keep = s.slice(0, Math.max(b.left, 0)), n = s.length - keep.length;
+      b.left -= keep.length;
+      if (!n) return s;
+      b.hidden += n;
+      const note = ` ${askNote(n)}`;
+      return keep ? `${keep}\n${note}` : s.length > note.length ? note : "…"; // a short one cut whole: no longer than it was
+    },
+  };
+  return b;
+}
 export const MAX_IMAGE_BYTES = 5 << 20; // decoded
 export interface ImageInput { mime: ImageMime; data: string }
 export interface ImageRef { id: string; mime: ImageMime; bytes: number }
@@ -40,8 +62,9 @@ export type AgentEvent =
   | { type: "tool_call"; id: string; name: string; input: unknown; parent?: string }
   | { type: "tool_result"; id: string; output: string; isError: boolean; parent?: string; patch?: Hunk[]; patchCut?: { add: number; del: number } } // patch: claude's Edit/Write diff (patchCut: cut short, with the full totals)
   // always: what an "always" decision would grant, in words ("Bash commands starting with npm test", "writes under
-  // src/"); absent when the agent offers no wider grant, and clients then offer allow/deny only.
-  | { type: "approval_request"; id: string; tool: string; input: unknown; always?: string }
+  // src/"); absent when the agent offers no wider grant, and clients then offer allow/deny only. hidden: characters
+  // of input cut to ASK_CAP, which the approval grants too; clients say so.
+  | { type: "approval_request"; id: string; tool: string; input: unknown; always?: string; hidden?: number }
   | { type: "approval_resolved"; id: string; decision: ApprovalDecision }
   | { type: "turn_start"; turn: number }
   | { type: "turn_end"; turn: number; costUsd?: number; diffstat?: DiffStat[]; model?: string } // model: as the agent reported it
@@ -501,7 +524,7 @@ export interface Methods {
   // and go out as usage notifications. A failure returns error (secrets redacted) and no windows.
   "agent.usage": [{ agent: AgentKind; refresh?: boolean }, AgentUsage];
   // The project's open PRs (at most 100) and its 20 latest merged ones, from `gh` on the host (its own login, or
-  // GH_TOKEN in the host env). Cached 30 s per project; refresh skips the cache. A failure (gh missing, not logged
+  // GH_TOKEN in the host env). Cached 60 s per project; refresh skips the cache. A failure (gh missing, not logged
   // in, not a GitHub repo) returns error and no prs.
   "pr.list": [{ project: string; refresh?: boolean }, { prs: PullRequest[]; error?: string; fetchedAt: number }];
   "settings.get": [{ project?: string }, SettingsView];
@@ -623,7 +646,7 @@ export interface Adapter {
 }
 export type AdapterFactory = (opts: AdapterStart) => Promise<Adapter>;
 // Each adapter module exports one as listModels. Must not call a model; dies with signal. untrusted: cwd is
-// not a trusted project, read no project-level agent config (claude: user settings only).
+// not a trusted project, read no project-level agent config (claude: user settings only; opencode: as at start).
 export type ListModels = (o: { binary?: string; env?: Record<string, string>; cwd: string; signal?: AbortSignal; untrusted?: boolean }) => Promise<ModelInfo[]>;
 // Each adapter module exports one as listUsage, under the same rules as ListModels (always untrusted).
 export type ListUsage = (o: { binary?: string; env?: Record<string, string>; cwd: string; signal?: AbortSignal }) => Promise<Omit<AgentUsage, "fetchedAt">>;

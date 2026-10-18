@@ -1,7 +1,7 @@
 import { expect, jest, test } from "bun:test";
 import { setLang } from "../i18n/index.ts";
 import type { AgentEvent, Project, Session, SessionEvent, SessionStatus, Workspace } from "../protocol.ts";
-import { ago, changed, connect, dismiss, notify, lastActive, ctxLevel, find, hitPath, wsLabel, flushSeen, ctxPct, hasOlder, isUnread, lastLines, loadOlder, markOf, marksOf, runningTasks, see, select, shownDir, span, state, subscribe, taskList, tokens, type SeenStore } from "./store.ts";
+import { ago, changed, connect, dismiss, notify, lastActive, ctxLevel, find, hitPath, wsLabel, flushSeen, ctxPct, hasOlder, isUnread, lastLines, loadOlder, markOf, marksOf, pinned, runningTasks, see, select, shownDir, span, state, subscribe, taskList, tokens, type SeenStore } from "./store.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
 test("context ring: warn from 80%, err from 95%; percent capped at 100", () => {
@@ -162,6 +162,44 @@ for (const old of [false, true])
     await loadOlder(k); // nothing older: no call
     expect(calls.length).toBe(4);
   });
+
+test("a chat pinned at its bottom keeps a bounded tail as events come; scrolled up, older pages load again", async () => {
+  const { client, emit } = long("pin", 1000);
+  connect(client);
+  await Bun.sleep(10);
+  const k = "pin/l", seqs = () => state.events.get(k)!.map((e) => e.seq);
+  for (let i = 0; i < 3; i++) await loadOlder(k);
+  expect(seqs().length).toBe(1000);
+  pinned(k, true);
+  expect(seqs()).toEqual(Array.from({ length: 300 }, (_, i) => 701 + i));
+  for (let s = 1001; s <= 1400; s++) emit(s);
+  expect(seqs().length).toBeLessThanOrEqual(600);
+  expect(seqs().at(-1)).toBe(1400);
+  pinned(k, false);
+  const first = seqs()[0]!;
+  await loadOlder(k);
+  const older = seqs()[0]!;
+  expect(older).toBeLessThan(first);
+  emit(1401);
+  expect(seqs()[0]).toBe(older); // scrolled up: nothing cut
+});
+
+test("an older page that comes back after a trim is dropped, not merged with a gap", async () => {
+  const { client, emit } = long("gap", 1000);
+  connect(client);
+  await Bun.sleep(10);
+  const k = "gap/l", seqs = () => state.events.get(k)!.map((e) => e.seq);
+  await loadOlder(k); // 401..1000
+  const { promise: gate, resolve } = Promise.withResolvers<void>(), call = client.call;
+  client.call = (async (...a: Parameters<typeof call>) => (await gate, call(...a))) as typeof call;
+  const p = loadOlder(k);
+  pinned(k, true);
+  emit(1001); // 601 events: back to 702..1001
+  resolve();
+  await p;
+  pinned(k, false);
+  expect(seqs()).toEqual(Array.from({ length: 300 }, (_, i) => 702 + i));
+});
 
 test("live events: appended in seq order without duplicates, a new array per change; huge tool output capped", async () => {
   const { client, emit } = long("ord", 3);

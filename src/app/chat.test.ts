@@ -2,7 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 import { setLang } from "../i18n/index.ts";
 import type { AgentEvent, SessionEvent } from "../protocol.ts";
 import { fmtDuration } from "../client/store.ts";
-import { askChanges, askNetwork, clock, collapse, duration, fmtTime, groupTurns, type Tool } from "./chat.tsx";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { ApprovalStrip, askChanges, askNetwork, clock, collapse, duration, fmtTime, groupTurns, type Tool } from "./chat.tsx";
 
 afterEach(() => setLang("en"));
 
@@ -201,4 +203,18 @@ test("codex approval extras: a rename shows both paths, a network ask its URL", 
   expect(cs.map((c) => c.path)).toEqual(["a.ts → b.ts"]);
   expect(askNetwork({ command: "curl x", network: { host: "example.com", protocol: "https" } })).toBe("https://example.com");
   expect(askNetwork({ command: "ls" })).toBeUndefined();
+});
+
+test("an approval's change with no diff still shows its path", () => {
+  const ask = { type: "approval_request", id: "a", tool: "Edit", input: { changes: [{ path: "big.ts", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b" }, { path: "keys", kind: "add", diff: "" }] }, session: "s", seq: 1, ts: 0 } as const;
+  expect(askChanges(ask.tool, ask.input).map((c) => c.path)).toEqual(["big.ts", "keys"]);
+  const cut = askChanges("Edit", { changes: [{ path: "keys", kind: "update", diff: " … 22 more characters not shown; allowing grants them too" }, { path: "k2", kind: "add", diff: "…" }] });
+  expect(cut.map((c) => c.lines.length)).toEqual([0, 0]); // cut whole: no diff, not a "+" line
+  expect(renderToString(createElement(ApprovalStrip, { ask, approve: () => {} }))).toContain("its diff is not shown");
+});
+
+test("an approval cut for transport says how much is hidden", () => {
+  const strip = (hidden?: number) => renderToString(createElement(ApprovalStrip, { ask: { type: "approval_request", id: "a", tool: "Bash", input: { command: "ls" }, hidden, session: "s", seq: 1, ts: 0 }, approve: () => {} }));
+  expect(strip(1234)).toContain("1234 more characters of this request are not shown");
+  expect(strip()).not.toContain("not shown");
 });

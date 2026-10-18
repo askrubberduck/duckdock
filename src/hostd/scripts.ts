@@ -172,7 +172,6 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     const out = (s: string) => append(w.id, name, settings.redact(s, secrets));
     const rests: (() => void)[] = []; // each stream's unterminated last line, once it ends
     for (const stream of [child.stdout!, child.stderr!]) {
-      // ponytail: a line over 4 KB is cut, so a secret straddling the cut leaks; buffer more if that bites.
       let part = "";
       const rest = () => {
         if (part) out(part);
@@ -183,9 +182,14 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       stream.on("data", (d: string) => {
         const s = part + d;
         const nl = s.lastIndexOf("\n");
-        const cut = nl >= 0 ? nl + 1 : s.length >= 4096 ? s.length : 0;
-        part = s.slice(cut);
-        if (cut) out(s.slice(0, cut));
+        if (nl >= 0) return (part = s.slice(nl + 1)), out(s.slice(0, nl + 1));
+        // A line over 4 KB is cut: redacted whole, the longest secret's length less one kept back, so a secret it
+        // begins is matched once complete. Per chunk: a secret set mid-run counts. Redaction may leave less than that.
+        const hold = Math.max(settings.secretMax(secrets) - 1, 0);
+        if (s.length < 4096 + hold) return void (part = s);
+        const r = settings.redact(s, secrets), cut = Math.max(0, r.length - hold);
+        part = r.slice(cut);
+        if (cut) append(w.id, name, r.slice(0, cut));
       });
       stream.on("end", rest);
     }

@@ -6,12 +6,12 @@ import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { nativeCmd } from "../client/native.ts";
 import { AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecision, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
-import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
+import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, keyOf, keyText, KEYS, layout, matches, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Screen, type Seg, type Side, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
-import { C, chatNear, Entry, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
+import { C, chatNear, Entry, onTick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { prOf } from "../client/prs.ts";
 import { toolLabel } from "../client/tools.ts";
 import { PREFS, readBell, readLoadout, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
@@ -209,29 +209,36 @@ function App({ client }: { client: Client }) {
   }, [shownChat, glance]);
   // The terminal tab: its title counts waiting and unread chats, and the bell (at most every 3 s) calls the user
   // to a chat off screen. Nothing while away: the child owns the terminal. While a chat works its spinner steps
-  // in the title alone, from a timer (no render per frame).
+  // in the title alone, from the shared tick (no render per frame).
   const marks = useRef<Map<string, Mark | undefined>>(undefined);
-  const titled = useRef(""), rang = useRef(0), bell = useRef(readBell()), spin = useRef<ReturnType<typeof setInterval>>(undefined);
+  const titled = useRef(""), rang = useRef(0), bell = useRef(readBell()), spin = useRef<() => void>(undefined); // leaves the tick
   const frame = () => Math.floor(Date.now() / 120);
   const retitle = (s: string) => void (s !== titled.current && !r.isDestroyed && r.setTerminalTitle((titled.current = s)));
   useEffect(() => {
-    if (away) return void (clearInterval(spin.current), (spin.current = undefined), (titled.current = ""));
+    if (away) return void (spin.current?.(), (spin.current = undefined), (titled.current = ""));
     const next = new Map(rows().map((x) => [x.key, chatMark(x.host.name, x.session)]));
     const a = attention(marks.current, next, view === "chats" && !away ? cur?.key : undefined, frame()); // a popup over the chat still shows it
     marks.current = next;
     retitle(a.title);
     if (a.ring && bell.current && Date.now() - rang.current >= 3000) (rang.current = Date.now(), process.stdout.write("\x07"));
-    if (a.working && !spin.current) spin.current = setInterval(() => retitle(attention(undefined, marks.current!, undefined, frame()).title), 120);
-    else if (!a.working && spin.current) (clearInterval(spin.current), (spin.current = undefined));
+    if (a.working && !spin.current) spin.current = onTick(() => retitle(attention(undefined, marks.current!, undefined, frame()).title));
+    else if (!a.working && spin.current) (spin.current(), (spin.current = undefined));
   });
-  useEffect(() => () => clearInterval(spin.current), []);
+  useEffect(() => () => spin.current?.(), []);
+  // The transcript's scroll state, read every 500 ms while the chat works or sits scrolled up; else only after a
+  // scroll (keys, wheel, the edge), which calls look, or a resize.
+  const [up, setUp] = useState(false);
+  const look = useRef(() => {}), lastTop = useRef(-1);
+  const working = cur?.session.status === "working";
+  useEffect(() => void (lastTop.current = -1), [shownChat]);
   useEffect(() => {
-    if (!shownChat) return;
-    let last = -1;
-    const timer = setInterval(() => {
+    if (!shownChat) return void (look.current = () => {});
+    look.current = () => {
+      const last = lastTop.current;
       const top = mainRef.current?.scrollTop ?? -1;
       const b = mainRef.current, up = !!b && !atEnd(b);
       setUp(up);
+      if (b) pinned(shownChat, !up); // only from a real read: a chat just opened may be put back scrolled up
       setFaded(top > 0);
       setPct(b ? scrollPct(b.scrollTop, b.scrollHeight, b.viewport.height) : undefined);
       if (b && !up) seen.current.set(shownChat, tailSeq.current);
@@ -248,10 +255,13 @@ function App({ client }: { client: Client }) {
           keep();
         });
       }
-      last = top;
-    }, 500);
-    return () => clearInterval(timer);
-  }, [shownChat]);
+      lastTop.current = top;
+    };
+    // Not at once: a chat just opened is not laid out yet (its top would read as 0 and load older pages).
+    const timer = working || up ? setInterval(() => look.current(), 500) : setTimeout(() => look.current(), 500);
+    return () => clearInterval(timer); // a timeout too
+  }, [shownChat, working, up, cols, lines]); // a resize moves the view too
+  const scrolled = () => void setTimeout(() => look.current()); // after the scrollbox has moved
   // Each chat's transcript keeps its place this run (keys.ts anchorOf): saved as it goes (another chat, a panel),
   // put back once laid out, else it opens at the bottom. Scrolled up, the frame's line under it counts entries that came
   // in after the last one seen at the bottom.
@@ -259,7 +269,7 @@ function App({ client }: { client: Client }) {
   const seen = useRef(new Map<Key, number>());
   const tailSeq = useRef(-1);
   tailSeq.current = nodes.at(-1)?.e.seq ?? -1;
-  const [up, setUp] = useState(false);
+  useEffect(() => (shownChat ? () => pinned(shownChat, false) : undefined), [shownChat]);
   const [faded, setFaded] = useState(false); // content hidden above: the top row fades under the border
   // Only the text fades, in each frame after drawing; the cells' backgrounds and the scrollbar stay.
   useEffect(() => {
@@ -295,7 +305,7 @@ function App({ client }: { client: Client }) {
     const f = frameRef.current, b = mainRef.current;
     if (!f || !b) return;
     if (e.type === "down") edgeDrag.current = e.button === 0 && e.x === f.screenX + f.width - 1;
-    if (edgeDrag.current) b.scrollTop = edgeTop(e.y - b.viewport.screenY, b.scrollHeight, b.viewport.height);
+    if (edgeDrag.current) (b.scrollTop = edgeTop(e.y - b.viewport.screenY, b.scrollHeight, b.viewport.height)), scrolled();
   };
   const below = up && cur ? newBelow(nodes.map((n) => n.e.seq), seen.current.get(cur.key)) : 0;
   const readKey = cur?.key;
@@ -307,7 +317,7 @@ function App({ client }: { client: Client }) {
     const put = () => {
       if (!b.viewport.height) return void (n++ < 20 && setTimeout(put, 25));
       const top = restoreTop(a, entries(b), b.scrollHeight - b.viewport.height);
-      if (top !== undefined) b.scrollTop = top;
+      if (top !== undefined) (b.scrollTop = top), scrolled();
     };
     if (a) put();
     return () => {
@@ -318,7 +328,7 @@ function App({ client }: { client: Client }) {
   }, [readKey]);
   const toBottom = () => {
     const b = mainRef.current;
-    if (b) (b.scrollTo(b.scrollHeight), setUp(false));
+    if (b) (b.scrollTo(b.scrollHeight), setUp(false), scrolled());
   };
   // Another chat: the composer takes that chat's draft and its height.
   useEffect(() => {
@@ -408,14 +418,15 @@ function App({ client }: { client: Client }) {
     return () => { live = false; clearTimeout(timer); };
   }, [statusKey, diff?.for]);
   const st = wsStatus?.for === statusKey ? wsStatus.st : null;
-  // PRs of every git project on a connected host, for the badges: now, every 60 s, and on picking a workspace.
+  // PRs of every git project on a connected host, for the badges: now, every 60 s (not while away), and on picking a workspace.
   const gitProjects = state.hosts.flatMap((h) => (h.connected ? h.projects.filter((p) => p.git).map((p) => [h.name, p.id] as const) : []));
   useEffect(() => {
+    if (away) return;
     const load = () => gitProjects.forEach(([h, p]) => void loadPrs(client, h, p));
     load();
     const timer = setInterval(load, 60_000);
     return () => clearInterval(timer);
-  }, [gitProjects.join()]);
+  }, [gitProjects.join(), away]);
   useEffect(() => void (w && at.p.git && at.h.connected && loadPrs(client, at.h.name, at.p.id)), [statusKey]);
 
   // Scripts of the selected workspace. An untrusted project file etc. lists nothing; the error shows instead.
@@ -469,7 +480,7 @@ function App({ client }: { client: Client }) {
 
   async function suspended(fn: () => Promise<unknown>) {
     setAway(true);
-    clearInterval(spin.current), (spin.current = undefined); // before the effect sees away: no frame into the child's terminal
+    spin.current?.(), (spin.current = undefined); // before the effect sees away: no frame into the child's terminal
     await r.suspend(); // its teardown clears the title: then the one from before the TUI, kept for the next exit
     process.stdout.write(`${POP_TITLE}${PUSH_TITLE}`);
     try { await fn(); } finally { await r.resume(); setAway(false); }
@@ -684,7 +695,7 @@ function App({ client }: { client: Client }) {
     const x = selectedRow();
     if (x) setWsPick(wsId(x.host.name, x.session.workspace.id));
   }
-  const scrollMain = (d: number) => mainRef.current?.scrollBy(d);
+  const scrollMain = (d: number) => (mainRef.current?.scrollBy(d), scrolled());
   // A chat tab (the tab bar, [ ] ← → 1-9, alt from anywhere): that chat in the chat view, or under the composer or the
   // workspaces panel where those have focus.
   function tabTo(k: Key | undefined) {
@@ -917,7 +928,7 @@ function App({ client }: { client: Client }) {
     up: () => move(-1),
     scrollDown: () => scrollMain(Math.max(1, lines >> 1)),
     scrollUp: () => scrollMain(-Math.max(1, lines >> 1)),
-    top: () => mainRef.current?.scrollTo(0),
+    top: () => (mainRef.current?.scrollTo(0), scrolled()),
     bottom: () => toBottom(),
     filter: () => (focusRef.current === "ws" ? setFilter({ side: "ws", q: "", typing: true }) : focusRef.current === "chats" ? openFind() : false),
     find: () => openFind(),
@@ -1312,7 +1323,7 @@ function App({ client }: { client: Client }) {
     // no chat title: the open tab shows it; model, limits, cost and age are on the status line
     title = cur ? `${cur.session.id} · ${cur.host.name} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
     body = (
-      <scrollbox ref={transcriptRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1} verticalScrollbarOptions={{ visible: false }}>
+      <scrollbox ref={transcriptRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1} verticalScrollbarOptions={{ visible: false }} onMouseScroll={scrolled}>
         {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
         {nodes.map((n) => <box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}><Entry n={n} pending={n.e === pending} open={open} syntax={syntax} width={mainW - 5} /></box>)}
         {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} />}

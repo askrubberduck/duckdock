@@ -25,7 +25,7 @@ interface Conn {
 // lifetime and how long one listing may take (a cold `opencode serve` alone took 17-30 s on a dev Mac).
 // prPollMs: read at start.
 // inBytes: the longest request line taken (a send with images is ~28 MB of base64). stopMs: how long a stop may take.
-export const limits = { outBytes: 16 << 20, inBytes: 64 << 20, stopMs: 15_000, modelsTtl: 10 * 60_000, modelsTimeout: 60_000, usageTtl: 60_000, prsTtl: 30_000, prPollMs: 5 * 60_000 };
+export const limits = { outBytes: 16 << 20, inBytes: 64 << 20, stopMs: 15_000, modelsTtl: 10 * 60_000, modelsTimeout: 60_000, usageTtl: 60_000, prsTtl: 60_000, prPollMs: 5 * 60_000 };
 type Sock = Socket<Conn>;
 
 // null when it can't be run. out: stdout, else stderr, trimmed. code null: killed after 15 s.
@@ -204,6 +204,8 @@ export async function startServer(
   type Models = Result<"agent.models">;
   const modelCache = new Map<string, Models>();
   const modelRuns = new Map<string, Promise<Models>>();
+  // A trust change stops the project's idle agents, to restart with it (sessions.trustChanged).
+  const trusted = <T,>(project: string, r: T) => (sessions.trustChanged(project), r);
   const listing = (agent: AgentKind, project?: string) => {
     if (!AGENTS.includes(agent)) throw new Error(`unknown agent ${agent}`);
     const path = project === undefined ? homedir() : db.project(project)?.path;
@@ -343,7 +345,7 @@ export async function startServer(
     "project.list": sessions.projectList,
     "fs.list": listDirs,
     "project.remove": sessions.projectRemove,
-    "project.setTrust": settings.setTrust,
+    "project.setTrust": (p: Params<"project.setTrust">) => trusted(p.project, settings.setTrust(p)),
     "project.branches": sessions.projectBranches,
     "workspace.create": sessions.workspaceCreate,
     "workspace.list": sessions.workspaceList,
@@ -388,8 +390,8 @@ export async function startServer(
     "settings.get": settings.get,
     "settings.setHost": settings.setHost,
     "settings.setLocal": settings.setLocal,
-    "settings.trust": settings.trust,
-    "settings.untrust": settings.untrust,
+    "settings.trust": (p: Params<"settings.trust">) => trusted(p.project, settings.trust(p)),
+    "settings.untrust": (p: Params<"settings.untrust">) => trusted(p.project, settings.untrust(p)),
     "secret.set": settings.secretSet,
     "secret.delete": settings.secretDelete,
     "secret.list": settings.secretList,

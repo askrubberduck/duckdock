@@ -92,6 +92,8 @@ interface Live {
   ending?: Promise<void>;
   last?: number; // when the adapter last started, heard or was asked something, for the idle stop
   secrets?: Record<string, string>; // resolved secret values the adapter was started with, by name
+  trusted?: boolean; // the project's trust the adapter was started with (its own settings, hooks and plugins loaded)
+  retrustSaid?: boolean; // the transcript says its restart for a trust change waits for background tasks
   ctxSince?: number; // context held back from an opencode command turn: the turn_start seq the next send checks from
   quietFailed?: boolean; // a quiet start failed: the command list does not retry until a send starts the agent
   tasks?: Map<string, { task: BgTask; out?: string }>; // Session.tasks, with the output file the agent named
@@ -192,6 +194,13 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   const dirOf = (w: Workspace) => {
     if (!existsSync(w.dir)) throw new Error(`workspace dir missing: ${w.dir}`);
     return w.dir;
+  };
+  // duckdock's own files (secrets.json, the db) never leave through a workspace; its worktrees are workspaces.
+  const homeReal = realpathSync(home);
+  const ownFile = (real: string) => inside(homeReal, real) && !inside(join(homeReal, "wt"), real);
+  // A diff snapshots untracked files too: a dir holding the home would show them. Export takes worktrees only.
+  const holdsHome = (w: Workspace) => {
+    if (inside(realpathSync(dirOf(w)), homeReal)) throw new Error(`workspace ${w.name} holds duckdock's own files (${home}); use a workspace without them`);
   };
   // Every stored secret and the chat's own resolved ones.
   const redact = <T>(v: T, extra?: Record<string, string>) => settings.redact(v, extra);
@@ -331,6 +340,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const p = (async () => {
       const { secrets, ...start } = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id));
       l.secrets = secrets; // before the factory runs: its errors are redacted too
+      l.trusted = start.trusted;
       return factory(s.agent)({
         cwd: s.workspace.dir,
         permission: s.permission,
@@ -370,6 +380,22 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       },
     );
     return (l.adapter = p);
+  }
+
+  const tasksRunning = (l: Live) => [...(l.tasks?.values() ?? [])].some((x) => x.task.status === "running");
+  // The project's trust moved since this idle chat's agent started: it stops, to start with the trust as now, unless
+  // background tasks run (they would die with it, a dev server say); then it waits for them, said once.
+  async function retrust(s: Session) {
+    const l = lives.get(s.id);
+    if (!l?.adapter || s.status === "working" || s.status === "needs-approval" || l.trusted === settings.trusted(s.workspace.projectId)) return;
+    if (tasksRunning(l)) {
+      if (!l.retrustSaid) append(s.id, { type: "error", message: "project trust changed: the agent keeps the old trust until its background tasks end" });
+      l.retrustSaid = true;
+      return;
+    }
+    l.retrustSaid = false;
+    await stopAdapter(s.id);
+    append(s.id, { type: "error", message: "project trust changed: the agent restarts with it" });
   }
 
   async function stopAdapter(id: string) {
@@ -576,7 +602,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       ownsBranch = (await worktreeAdd(proj.path, dir, branch, t.startRef)) && !t.startRef;
       if (eff.files?.length) {
         // Best effort: the worktree is usable without them.
-        const r = await copyIgnored(proj.path, dir, eff.files).catch(() => null);
+        const r = await copyIgnored(proj.path, dir, eff.files, ownFile).catch(() => null);
         files = r ? { copied: r.copied.length, skipped: r.skipped } : undefined;
       }
       w = { id, projectId: proj.id, name, repoPath: proj.path, dir, mode: "worktree", branch, baseSha };
@@ -698,7 +724,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       try {
         files = settings.effective(w.projectId).files;
       } catch {} // a broken trusted file: setup skips too
-      if (files?.length) await copyIgnored(w.repoPath, w.dir, files).catch(() => null);
+      if (files?.length) await copyIgnored(w.repoPath, w.dir, files, ownFile).catch(() => null);
       db.setPort(w.id, scripts.allocPort()); // same tick, see allocPort
       db.setArchived(w.id, null);
       db.setMovedTo(w.id, null);
@@ -982,7 +1008,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
   async function workspaceDiff(p: Params<"workspace.diff">) {
     const w = mustWs(p.id);
-    dirOf(w);
+    holdsHome(w);
     if (p.sessionId !== undefined && must(p.sessionId).workspace.id !== w.id) throw new Error(`session ${p.sessionId} is not in workspace ${w.id}`);
     // A folder chat merged by the migration keeps its own base (see db.ts).
     if (p.turn === undefined) return diffWorking(w.dir, (p.sessionId ? db.sessionBase(p.sessionId) : null) ?? w.baseSha, join(home, "tmp"));
@@ -1073,7 +1099,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const now = Date.now();
     for (const [id, l] of lives) {
       if (!l.instance || l.ending || l.approvals.size || l.shells?.size || now - (l.last ?? now) < idleLimits.idleMs) continue;
-      if ([...(l.tasks?.values() ?? [])].some((x) => x.task.status === "running")) continue;
+      if (tasksRunning(l)) continue;
       const st = db.get(id)?.status;
       if (st === "idle" || st === "error") void stopAdapter(id);
     }
@@ -1168,6 +1194,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         : [note, bash].filter(Boolean).join("\n\n");
       // A running agent's secrets are those in its env; else the ones it will start with, resolved before the message
       // is stored (one that can't be fails the send here, as adapterFor would).
+      await retrust(s); // trust changed since the agent started (revoked, or the file edited)
       if (!l.adapter) l.secrets = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)).secrets;
       // Images are kept as sent (not redacted); the text is, by append.
       const { refs, images: imgs } = images.store(s.id, pics);
@@ -1227,14 +1254,27 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const x = l?.tasks?.get(p.task);
       if (!x) throw new Error(`no task ${p.task} in session ${p.session}`);
       if (!x.out) return { text: "", truncated: false };
-      let fd: number;
+      // The path is the agent's: never duckdock's own files, also not through a link or a parent swapped for one.
+      const own = new Error(`task ${p.task} output is one of duckdock's own files`);
+      let fd: number, real: string;
       try {
-        fd = openSync(x.out, constants.O_RDONLY | constants.O_NONBLOCK); // a FIFO can't block us
-      } catch {
+        real = realpathSync(x.out);
+        if (ownFile(real)) throw own;
+        fd = openSync(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); // a FIFO can't block us
+      } catch (e) {
+        if (e === own) throw e;
         return { text: "", truncated: false }; // not written yet, or cleaned up
       }
       try {
         const st = fstatSync(fd);
+        let again: string, st2;
+        try {
+          again = realpathSync(x.out);
+          st2 = statSync(again);
+        } catch {
+          return { text: "", truncated: false };
+        }
+        if (ownFile(again) || st2.dev !== st.dev || st2.ino !== st.ino) throw own;
         if (!st.isFile()) throw new Error(`task ${p.task} output is not a file`);
         const buf = Buffer.alloc(Math.min(st.size, TASK_TAIL));
         let n = 0;
@@ -1412,6 +1452,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     workspaceExport: exportWorkspace,
     workspaceImport: importWorkspace,
     autoArchive,
+    // A project's trust was set: its idle chats' agents stop, to start again with it on their next send (a working
+    // one, or one with background tasks, at a later send; see retrust).
+    trustChanged(project: string) {
+      for (const s of db.list()) if (s.workspace.projectId === project) void retrust(s);
+    },
     workspaceDiff,
 
     async workspaceFiles(p: Params<"workspace.files">) {
@@ -1454,6 +1499,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       }
       // realpath resolves .. and symlinks, so this also catches links pointing outside.
       if (!inside(root, real)) throw new Error(`path escapes the workspace: ${p.path}`);
+      if (ownFile(real)) throw new Error(`duckdock's own files are not readable: ${p.path}`);
       // One fd for check and read: the path can't be swapped for a link, and a FIFO can't block us.
       let fd: number;
       try {
@@ -1472,7 +1518,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         } catch {
           throw new Error(`no such file: ${p.path}`);
         }
-        if (!inside(root, again) || st2.dev !== st.dev || st2.ino !== st.ino) {
+        if (!inside(root, again) || ownFile(again) || st2.dev !== st.dev || st2.ino !== st.ino) {
           throw new Error(`path escapes the workspace: ${p.path}`);
         }
         if (!st.isFile()) throw new Error(`not a file: ${p.path}`);

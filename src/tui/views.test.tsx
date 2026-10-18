@@ -30,8 +30,8 @@ test("Agent hand-back frame is dropped, the report dedented", () => {
   expect(report("plain output")).toBe("plain output");
 });
 
-async function pendingFrame(tool: string, input: unknown) {
-  const [n] = tree([{ type: "approval_request", id: "1", tool, input, session: "x", seq: 1, ts: 0 }]);
+async function pendingFrame(tool: string, input: unknown, hidden?: number) {
+  const [n] = tree([{ type: "approval_request", id: "1", tool, input, hidden, session: "x", seq: 1, ts: 0 }]);
   const E = () => {
     const r = useRenderer();
     const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r]);
@@ -43,6 +43,21 @@ async function pendingFrame(tool: string, input: unknown) {
   s.renderer.destroy();
   return f;
 }
+
+test("a pending approval's change with no diff still shows its path", async () => {
+  const f = await pendingFrame("Edit", { changes: [{ path: "big.ts", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b" }, { path: "keys", kind: "add", diff: "" }] });
+  expect(f).toContain("big.ts");
+  expect(f).toContain("keys");
+  expect(f).toContain("its diff is not shown");
+  const cut = await pendingFrame("Edit", { changes: [{ path: "keys", kind: "update", diff: " … 22 more characters not shown; allowing grants them too" }, { path: "k2", kind: "add", diff: "…" }] });
+  expect(cut.match(/its diff is not shown/g)?.length).toBe(2);
+  expect(cut).not.toMatch(/[+] … 22/);
+});
+
+test("a pending approval cut for transport says how much is hidden", async () => {
+  expect(await pendingFrame("Bash", { command: "ls" }, 1234)).toContain("1234 more characters of this request are not shown");
+  expect(await pendingFrame("Bash", { command: "ls" })).not.toContain("not shown");
+});
 
 test("a pending approval shows what it would do in full: every command line, an edit's diff, codex's diff and root", async () => {
   const bash = await pendingFrame("Bash", { command: "npm test\nrm -rf ~/x", cwd: "/w" });

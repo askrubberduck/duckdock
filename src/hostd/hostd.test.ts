@@ -246,6 +246,21 @@ test("context: kept on the session across restarts; compact refused before conte
   c2.close();
 });
 
+test("background tasks: an output path in duckdock's own home is refused, also through a link", async () => {
+  const dir = await temp(), home = await temp();
+  const server = await start(home);
+  const c = await client(server.path);
+  writeFileSync(join(home, "secrets.json"), '{"K":{"value":"short-secret"}}');
+  symlinkSync(join(home, "secrets.json"), join(dir, "link"));
+  const s = await chat(c, dir, "folder");
+  for (const [i, out] of [join(home, "secrets.json"), join(dir, "link")].entries()) {
+    await c.call("session.send", { session: s.id, text: `!bg ${out}` });
+    await waitStatus(c, s.id, "idle");
+    await expect(c.call("session.taskOutput", { session: s.id, task: `bg${i + 1}` })).rejects.toThrow(/own files/);
+  }
+  c.close();
+});
+
 test("background tasks: listed on the session, output tail capped, stop by id only", async () => {
   const dir = await temp();
   const server = await start(await temp());
@@ -858,6 +873,18 @@ test("workspace.read: text, binary, size cap; rejects escaping paths incl. symli
   await expect(read("dirlink/secret")).rejects.toThrow(/escapes/);
   await expect(read(join(outside, "secret"))).rejects.toThrow(/relative/);
   await expect(read("fifo")).rejects.toThrow(/not a file/); // opened non-blocking: no hang
+  c.close();
+});
+
+test("workspace.read/diff: duckdock's own home as a folder workspace is refused", async () => {
+  const home = await temp();
+  const server = await start(home);
+  const c = await client(server.path);
+  writeFileSync(join(home, "secrets.json"), "{}");
+  const p = await c.call<Project>("project.add", { path: home });
+  const { id } = await c.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
+  await expect(c.call("workspace.read", { id, path: "secrets.json" })).rejects.toThrow(/own files/);
+  await expect(c.call("workspace.diff", { id })).rejects.toThrow(/own files/);
   c.close();
 });
 

@@ -326,6 +326,51 @@ test("copyIgnored skips existing files and never writes through a symlinked dir"
   expect(readFileSync(join(dst, "y.env"), "utf8")).toBe("old\n");
 });
 
+test("a trust change restarts the project's idle agents with the trust as now", async () => {
+  const src = await repo();
+  mkdirSync(join(src, ".duckdock"));
+  writeFileSync(join(src, ".duckdock/settings.toml"), 'prompt = "p"\n');
+  const h = await hostd();
+  const project = await h.call<Project>("project.add", { path: src });
+  const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "a" });
+  const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
+  const idle = async () => {
+    for (let i = 0; i < 100 && (await h.call<Session[]>("session.list")).find((x) => x.id === s.id)!.status !== "idle"; i++) await Bun.sleep(20);
+  };
+  const send = async () => (await idle(), await h.call("session.send", { session: s.id, text: "again" }), await idle());
+  await send();
+  await h.trust(project.id);
+  await send();
+  await h.call("settings.untrust", { project: project.id });
+  await send();
+  expect(h.starts.map((x) => x.trusted)).toEqual([false, true, false]);
+});
+
+test("a trust change leaves an agent with a running background task until it ends, and says so", async () => {
+  const src = await repo();
+  mkdirSync(join(src, ".duckdock"));
+  writeFileSync(join(src, ".duckdock/settings.toml"), 'prompt = "p"\n');
+  const h = await hostd();
+  const project = await h.call<Project>("project.add", { path: src });
+  const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "a" });
+  const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
+  const idle = async () => {
+    for (let i = 0; i < 100 && (await h.call<Session[]>("session.list")).find((x) => x.id === s.id)!.status !== "idle"; i++) await Bun.sleep(20);
+  };
+  const send = async (text: string) => (await idle(), await h.call("session.send", { session: s.id, text }), await idle());
+  await send(`!bg ${join(src, "dev.log")}`); // a dev server, say
+  await h.trust(project.id);
+  await send("again");
+  expect(h.starts.map((x) => x.trusted)).toEqual([false]);
+  const task = (await h.call<Session[]>("session.list")).find((x) => x.id === s.id)!.tasks?.[0];
+  expect(task?.status).toBe("running");
+  await h.call("session.stopTask", { session: s.id, task: task!.id });
+  await send("now");
+  expect(h.starts.map((x) => x.trusted)).toEqual([false, true]);
+  const notes = (await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).flatMap((e) => (e.type === "error" ? [e.message] : []));
+  expect(notes).toEqual(["project trust changed: the agent keeps the old trust until its background tasks end", "project trust changed: the agent restarts with it"]);
+});
+
 test("trust gate: untrusted project file applies only branchPrefix; trust needs the shown hash; edits flip to changed", async () => {
   const src = await repo({ ".gitignore": ".env\n" });
   writeFileSync(join(src, ".env"), "A=1\n");

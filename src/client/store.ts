@@ -284,6 +284,7 @@ function append(k: Key, evs: SessionEvent[], live: boolean) {
     if (REPLY.has(e.type) && e.seq > (replies.get(k) ?? 0)) replies.set(k, e.seq);
   }
   state.events.set(k, arr);
+  if (live) trim(k);
   const seeding = !live && toSeed.delete(k);
   if (k === shown || seeding) markSeen(k);
 }
@@ -300,12 +301,26 @@ export function loadOlder(k: Key): Promise<void> {
   const client = current;
   const p = loading.get(k) ?? client.call(r.host.name, "session.events", { session: r.session.id, since: 0, before: first.seq, limit: PAGE })
     .then((evs) => {
+      if (state.events.get(k)?.[0]?.seq !== first.seq) return; // trimmed meanwhile: the page would leave a gap
       append(k, evs.filter((e) => e.seq < first.seq).slice(-PAGE), false); // a hostd that ignores before/limit sends all
       changed();
     }, (err: Error) => void notify(`✕ ${err.message ?? err}`))
     .finally(() => loading.delete(k));
   loading.set(k, p);
   return p;
+}
+// The chat whose transcript sits at its bottom, as its client says (pinned): past TAIL + PAGE it goes back to TAIL,
+// as live events come too, so a long chat renders a bounded tail. Scrolled up, loadOlder pages back in.
+let bottom: Key | null = null;
+export function pinned(k: Key, atBottom: boolean) {
+  if (atBottom) (bottom = k), trim(k) && changed();
+  else if (bottom === k) bottom = null;
+}
+function trim(k: Key) {
+  const arr = state.events.get(k);
+  if (k !== bottom || !arr || arr.length <= TAIL + PAGE) return false;
+  state.events.set(k, arr.slice(-TAIL));
+  return true;
 }
 // Chats not selected for EVICT_MS go back to their newest TAIL events.
 const viewed = new Map<Key, number>(); // when each chat stopped being the selected one
@@ -330,7 +345,7 @@ export function pendingApproval(k: Key) {
 }
 
 // The UI asks when a project opens or a workspace is picked, each 60 s while it has focus, and on refresh (which
-// skips hostd's 30 s cache). A failed call is kept as the listing's error, shown as is.
+// skips hostd's 60 s cache). A failed call is kept as the listing's error, shown as is.
 export async function loadPrs(client: Client, host: string, project: string, refresh = false) {
   const r = await client.call(host, "pr.list", { project, ...(refresh && { refresh }) })
     .catch((e: Error) => ({ prs: [], error: e.message, fetchedAt: Date.now() }));

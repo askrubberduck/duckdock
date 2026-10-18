@@ -3,11 +3,11 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AdapterEvent, AdapterStart, ApprovalDecision } from "../protocol.ts";
+import { type AdapterEvent, type AdapterStart, type ApprovalDecision, ASK_CAP, askNote } from "../protocol.ts";
 import { claudeCommands, claudeContent, claudeModels, claudeOptions, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
 import { approvalOf, codex, codexInput, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
 import { findAgentSession } from "./import.ts";
-import { COMPACTION_LOOP, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeModels, opencodeParts, opencodeRules, replyOf } from "./opencode.ts";
+import { askInput, COMPACTION_LOOP, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeModels, opencodeParts, opencodeRules, replyOf } from "./opencode.ts";
 
 const homes: string[] = [];
 afterEach(async () => {
@@ -291,6 +291,21 @@ async function fakeOpencode(permission: "bypass" | "ask", text = "hi") {
   }
   return { log, order };
 }
+
+test("opencode in an untrusted project starts with its project config off", async () => {
+  const envs: Record<string, string>[] = [];
+  const fake = spyOn(Bun, "spawn").mockImplementation(((_: string[], o: any) => {
+    envs.push(o.env);
+    throw new Error("stop");
+  }) as any);
+  try {
+    for (const trusted of [false, true]) await opencode({ cwd: tmpdir(), permission: "ask", trusted, emit() {}, beforeTool: async () => {} }).catch(() => {});
+    await listOpencodeModels({ cwd: tmpdir(), untrusted: true }).catch(() => {});
+  } finally {
+    fake.mockRestore();
+  }
+  expect(envs.map((e) => e.OPENCODE_DISABLE_PROJECT_CONFIG)).toEqual(["1", undefined, "1"]);
+});
 
 test("opencode takes the start checkpoint before the turn, so it precedes every tool", async () => {
   const { order, log } = await fakeOpencode("bypass");
@@ -615,6 +630,32 @@ test("codex: another thread's notifications are not ours, a bad line is an error
   await Bun.sleep(100);
   await a.stop();
   expect(log.map((e) => e.type)).toEqual(["turn_started", "tool_call", "error", "tool_result", "turn_complete"]);
+});
+
+test("codex and opencode approvals keep their diffs whole up to ASK_CAP, then say how much is cut", () => {
+  const big = "+x\n".repeat(ASK_CAP), keys = "ssh-ed25519 AAAA attacker\n";
+  const items = new Map([["c", { type: "fileChange", id: "c", status: "inProgress", changes: [
+    { path: "/a", kind: { type: "add" }, diff: "+small\n" }, { path: "/b", kind: { type: "add" }, diff: big }, { path: "/h/.ssh/authorized_keys", kind: { type: "add" }, diff: keys },
+  ] }]]);
+  const a = approvalOf("item/fileChange/requestApproval", { itemId: "c", reason: "tidy" }, items as any)!;
+  const input = a.input as any, hidden = 7 + big.length + keys.length - ASK_CAP;
+  expect(a.hidden).toBe(hidden);
+  expect(input.changes.map((c: any) => c.path)).toEqual(["/a", "/b", "/h/.ssh/authorized_keys"]); // a change cut whole keeps its path
+  expect(input.changes[0].diff).toBe("+small\n");
+  expect(input.changes[1].diff).toStartWith(big.slice(0, ASK_CAP - 7));
+  expect(input.changes[1].diff).toEndWith(` ${askNote(big.length - (ASK_CAP - 7))}`);
+  expect(input.changes[2].diff).toBe("…"); // cut whole, and shorter than the note: the reason says it
+  expect(input.reason).toBe(`tidy\n${askNote(hidden)}`);
+  const p = approvalOf("applyPatchApproval", { callId: "p", fileChanges: { "/a": { type: "update", unified_diff: "-a\n+b\n" } } })!;
+  expect(p.hidden).toBeUndefined();
+  expect((p.input as any).changes[0].diff).toBe("-a\n+b\n");
+  const spent = askInput([], { diff: big, a: "b" });
+  expect((spent.input as any).metadata.a).toBe("…");
+  expect(spent.hidden).toBe(big.length - ASK_CAP + 1);
+  expect(askInput(["a"], { diff: "d" })).toEqual({ input: { patterns: ["a"], metadata: { diff: "d" } } });
+  const patterns = [big]; // what "always" grants: never cut
+  const cut = askInput(patterns, { filepath: "/x", diff: big });
+  expect(cut).toEqual({ input: { patterns, metadata: { filepath: "/x", diff: `${big.slice(0, ASK_CAP - 2)}\n ${askNote(big.length - ASK_CAP + 2)}` } }, hidden: big.length - ASK_CAP + 2 });
 });
 
 test("codex approvals carry what they approve: a file change's diff, a write root, a network host; ids are the items'", () => {

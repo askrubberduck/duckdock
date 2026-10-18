@@ -163,6 +163,8 @@ export const en = {
   "ap.cwd": "in {dir}",
   "ap.grantRoot": "Also grants writes under {dir} for the rest of this chat",
   "ap.network": "Network access to {url}",
+  "ap.noDiff": "its diff is not shown; allowing grants it too",
+  "ap.hidden": "{n} more character of this request is not shown; allowing grants it too|{n} more characters of this request are not shown; allowing grants them too",
   "ap.waiting": "{n} more chat waiting →|{n} more chats waiting →",
   "ap.keysHint": "keys y / n / a work outside the text field — Esc leaves it",
   "ap.waitingShort": "{n} waiting|{n} waiting",

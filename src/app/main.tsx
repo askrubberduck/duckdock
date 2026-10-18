@@ -650,7 +650,7 @@ function App({ client }: { client: Client }) {
     if (wsHost && !homes.has(wsHost)) call(wsHost, "fs.list", {}).then((r) => (homes.set(wsHost, r.home), bump((n) => n + 1)), () => {});
   }, [wsHost]);
   // PRs of every git project on a connected host: now, each 60 s while the window has focus, and on picking a
-  // workspace (hostd caches 30 s); the panel's refresh skips that cache.
+  // workspace (hostd caches 60 s); the panel's refresh skips that cache.
   const gitProjects = state.hosts.flatMap((h) => (h.connected ? h.projects.filter((p) => p.git).map((p) => [h.name, p.id] as const) : []));
   useEffect(() => {
     const load = (all: boolean) => (all || document.hasFocus()) && gitProjects.forEach(([h, p]) => void loadPrs(client, h, p));

@@ -47,9 +47,12 @@ async function hostd(home?: string) {
   let buf = "";
   const pending = new Map<number, (m: any) => void>();
   const notes: { method: string; params: any }[] = [];
+  let out = Buffer.alloc(0); // a long request (a long secret) goes out over several writes
+  const flush = () => (out = out.subarray(Math.max(sock.write(out), 0)));
   const sock = await Bun.connect({
     unix: s.path,
     socket: {
+      drain: () => void flush(),
       data(_, chunk) {
         const lines = (buf + chunk.toString()).split("\n");
         buf = lines.pop()!;
@@ -63,7 +66,8 @@ async function hostd(home?: string) {
   });
   function call<T = any>(method: string, params: unknown = {}): Promise<T> {
     const n = ++id;
-    sock.write(JSON.stringify({ id: n, method, params }) + "\n");
+    out = Buffer.concat([out, Buffer.from(JSON.stringify({ id: n, method, params }) + "\n")]);
+    flush();
     return new Promise((res, rej) => pending.set(n, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))));
   }
   // Login shells read the user's profile; tests run plain sh.
@@ -290,6 +294,42 @@ test("run scripts get secrets, redacted from their output", async () => {
   await h.until(async () => (await h.list(w)).run[0]!.code !== undefined, "exit");
   expect((await h.list(w)).run[0]!.code).toBe(0);
   expect((await h.log(w, "dev")).text).toBe("token=${secret:TOK}\n");
+});
+
+test("a secret split across a long line's 4 KB cut is still redacted", async () => {
+  const h = await hostd();
+  await h.call("secret.set", { name: "TOK", value: "supersecretvalue123" });
+  const p = await h.project(await repo(`[scripts.run.dev]\ncommand = "printf %04090dsupersec 0; sleep 0.3; printf retvalue123"\n`), "trusted");
+  const w = await h.worktree(p);
+  await h.call("script.run", { workspace: w.id });
+  await h.until(async () => (await h.list(w)).run[0]!.code !== undefined, "exit");
+  const { text } = await h.log(w, "dev");
+  expect(text).not.toContain("supersec");
+  expect(text.endsWith("0".repeat(4090) + "${secret:TOK}")).toBe(true);
+});
+
+test("a long secret whose redaction shrinks the line below the hold is not let out", async () => {
+  const h = await hostd();
+  await h.call("secret.set", { name: "LONG", value: "0".repeat(9999) + "Z" });
+  const p = await h.project(await repo(`[scripts.run.dev]\ncommand = "printf %09999dZ%08000d 0 0; sleep 0.3; printf %01999dZ 0"\n`), "trusted");
+  const w = await h.worktree(p);
+  await h.call("script.run", { workspace: w.id });
+  await h.until(async () => (await h.list(w)).run[0]!.code !== undefined, "exit");
+  const { text } = await h.log(w, "dev");
+  expect(text).not.toContain("0".repeat(9999) + "Z");
+  expect(text.split("${secret:LONG}").length).toBe(3);
+});
+
+test("a secret set while a script runs still holds back its length at the cut", async () => {
+  const h = await hostd();
+  const p = await h.project(await repo(`[scripts.run.dev]\ncommand = "sleep 0.5; printf %04090dsupersec 0; sleep 0.3; printf retvalue123"\n`), "trusted");
+  const w = await h.worktree(p);
+  await h.call("script.run", { workspace: w.id });
+  await h.call("secret.set", { name: "TOK", value: "supersecretvalue123" });
+  await h.until(async () => (await h.list(w)).run[0]!.code !== undefined, "exit");
+  const { text } = await h.log(w, "dev");
+  expect(text).not.toContain("supersec");
+  expect(text.endsWith("${secret:TOK}")).toBe(true);
 });
 
 test("a client that stops reading is dropped once its unsent output passes the cap", async () => {

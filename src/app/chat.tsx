@@ -2,10 +2,10 @@
 // The chat feed: events grouped into turns (user bubble, one agent head, tool rows, footer), runs of
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, received, report, see, state, summary, type Key } from "../client/store.ts";
+import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { type Change, changeOf, readLines, toolArg, toolLabel } from "../client/tools.ts";
 import { locale, t, tn, usd } from "../i18n/index.ts";
-import type { AgentKind, ApprovalDecision, SessionEvent, SessionStatus } from "../protocol.ts";
+import { type AgentKind, type ApprovalDecision, cutWhole, type SessionEvent, type SessionStatus } from "../protocol.ts";
 import { type LoadImage, Thumbs } from "./attach.tsx";
 import { copy, Markdown } from "./markdown.tsx";
 import { prefs } from "./settings.tsx";
@@ -198,9 +198,11 @@ export function askNetwork(input: unknown): string | undefined {
 // added or deleted file's diff is its content), one input.diff for them all, or claude's Edit/Write/MultiEdit input.
 export function askChanges(tool: string, input: unknown): Change[] {
   const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  const cs = Array.isArray(o.changes) ? (o.changes as Record<string, unknown>[]).filter((c) => c && str(c.diff)) : [];
+  // A change with no diff (cut whole for transport) still shows its path, unless one input.diff covers them all.
+  const cs = Array.isArray(o.changes) ? (o.changes as Record<string, unknown>[]).filter((c) => c && (str(c.diff) || (!str(o.diff) && str(c.path)))) : [];
   if (cs.length) return cs.map((c) => {
-    const diff = str(c.diff)!, path = renamed(c, str(c.path) ?? "");
+    const diff = cutWhole(str(c.diff) ?? "") ? "" : str(c.diff) ?? "", path = renamed(c, str(c.path) ?? "");
+    if (!diff) return { path, write: false, capped: false, add: 0, del: 0, lines: [] };
     const ch = changeOf("Edit", { changes: [{ path }] }, diff);
     if (ch?.lines.length) return { ...ch, path };
     const kind = str(c.kind) ?? str((c.kind as { type?: unknown } | undefined)?.type);
@@ -220,11 +222,12 @@ function AskPreview({ ask }: { ask: Ask }) {
   const what = str(o.command) ?? (typeof ask.input === "string" ? ask.input : files.length ? files.join("\n") : JSON.stringify(ask.input, null, 2));
   return (
     <>
-      {chs.length ? chs.map((ch, i) => <Fragment key={i}>{ch.path && <div className="ask-path mono small">{ch.path}</div>}<DiffLines ch={ch} /></Fragment>) : <pre className="ask-what">{what}</pre>}
+      {chs.length ? chs.map((ch, i) => <Fragment key={i}>{ch.path && <div className="ask-path mono small">{ch.path}</div>}{ch.lines.length ? <DiffLines ch={ch} /> : <div className="ask-grant small">{t("ap.noDiff")}</div>}</Fragment>) : <pre className="ask-what">{what}</pre>}
       {str(o.cwd) && !chs.length && <div className="dim small mono">{t("ap.cwd", { dir: str(o.cwd)! })}</div>}
       {str(o.reason) && <div className="dim small">{str(o.reason)}</div>}
       {str(o.grantRoot) && <div className="ask-grant small">{t("ap.grantRoot", { dir: str(o.grantRoot)! })}</div>}
       {askNetwork(ask.input) && <div className="ask-grant small">{t("ap.network", { url: askNetwork(ask.input)! })}</div>}
+      {!!ask.hidden && <div className="ask-grant small">{tn("ap.hidden", ask.hidden)}</div>}
     </>
   );
 }
@@ -463,6 +466,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
     document.addEventListener("visibilitychange", look);
     return () => (document.removeEventListener("visibilitychange", look), see(null));
   }, [k, hidden]);
+  useEffect(() => (pinned(k, stuck), () => pinned(k, false)), [k, stuck]);
   const hasOlder = olderOf(k);
   const loadOlder = () => {
     if (older.current || !events[0]) return;
