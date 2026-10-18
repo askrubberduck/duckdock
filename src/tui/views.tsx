@@ -1,6 +1,6 @@
 import type { SyntaxStyle } from "@opentui/core";
 import { memo, useEffect, useState, type ReactNode } from "react";
-import { cutWhole, type Project, type PullRequest, type ScriptState, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
+import { type Project, type PullRequest, type ScriptState, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { changeOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
@@ -72,7 +72,7 @@ export function wsRows(q: string): Row[] {
     if (q && !projects.length) return [];
     const host: Row = {
       node: () => (
-        <box key={h.name} flexDirection="row" height={1} flexShrink={0}><text fg={on ? C.accent : C.dim} wrapMode="none" flexShrink={0}>{h.name}{on ? "" : ` (${t("common.disconnected")})`}{h.outdated === "hostd" && <span fg={C.warn}> · {t("side.outdated")}{on && " (R)"}</span>}{h.outdated === "client" && <span fg={C.dim}> · {t("side.clientOlder")}{on && " (R)"}</span>}</text>{marksTail(h, h.sessions)}</box>
+        <box key={h.name} flexDirection="row" height={1} flexShrink={0}><text fg={on ? C.accent : C.dim} wrapMode="none" flexShrink={0}>{h.name}{on ? "" : ` (${t("common.disconnected")})`}{h.outdated === "hostd" && <span fg={C.warn}> · {t("side.outdated")}{on && " (R)"}</span>}{h.outdated === "client" && <span fg={C.dim}> · {t("side.clientOlder")}{on && " (R)"}</span>}{!on && h.error && <span fg={C.err}> · {h.error}</span>}</text>{marksTail(h, h.sessions)}</box>
       ),
     };
     return [host, ...projects.flatMap(({ p, wss }): Row[] => [
@@ -256,7 +256,7 @@ function Asked({ tool, input, hidden }: { tool: string; input: unknown; hidden?:
   const one = str(o.diff), changes = Array.isArray(o.changes) ? (o.changes as Record<string, unknown>[]) : [];
   // a change with no diff (cut whole for transport) still shows its path, unless one diff covers them all
   const shown = (c: Record<string, unknown>) => str(c.diff) || (!one && str(c.path));
-  const chs = changes.some(shown) ? changes.flatMap((c) => (shown(c) ? [codexChange({ ...c, diff: cutWhole(str(c.diff) ?? "") ? "" : str(c.diff) ?? "" })] : []))
+  const chs = changes.some(shown) ? changes.flatMap((c) => (shown(c) ? [codexChange({ ...c, diff: str(c.diff) ?? "" })] : []))
     : one ? [changeOf("Edit", { changes: [{ path: str(o.path) ?? one.match(/^\+\+\+ b\/(.+)$/m)?.[1] ?? "" }] }, one)]
     : [changeOf(tool, input)];
   const ch = chs.filter((x) => x !== null);

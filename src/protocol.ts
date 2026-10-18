@@ -33,8 +33,6 @@ export const ASK_CAP = 50_000;
 // ASK_CAP characters for one approval's texts, in order: a text past it is cut and ends saying so, for clients that
 // read no approval_request.hidden too; as a context line (leading space), so a diff view keeps it. hidden: the characters cut.
 export const askNote = (n: number) => `… ${n} more characters not shown; allowing grants them too`;
-// A text askFit cut whole: clients show it as no diff, not as file content.
-export const cutWhole = (s: string) => s === "…" || /^ … \d+ more characters not shown; allowing grants them too$/.test(s);
 export function askFit() {
   const b = {
     left: ASK_CAP,
@@ -378,7 +376,7 @@ export interface Methods {
   // worktree: needs a git project; branch defaults to <branchPrefix setting><name>, name to a duck species
   // free in the project (no workspace, branch here or on origin, or worktree dir has it; then <duck>-2…), which also
   // names the dir. Copies the project's `files` (gitignored only; at most 1000 files / 100 MB) into
-  // the new worktree; files: how many were copied and skipped.
+  // the new worktree; a failed copy is a notice, the workspace stands.
   // A branch only on origin (fetched before, see project.branches) is checked out tracking origin/<branch>.
   // pr (worktree, instead of branch; name defaults to pr-<n>): an open PR's head, fetched from origin; a fork
   // PR's as branch pr/<n>. Branches that existed or came from origin or a PR are never deleted by workspace.remove.
@@ -386,7 +384,7 @@ export interface Methods {
   // checked out elsewhere (say, the project dir) is refused.
   "workspace.create": [
     { project: string; mode: WorkspaceMode; name?: string; branch?: string; pr?: number },
-    Workspace & { files?: { copied: number; skipped: number }; existing?: true },
+    Workspace & { existing?: true },
   ];
   "workspace.list": [{ project?: string }, Workspace[]];
   // Sets Workspace.label (as session.rename's title); the name and branch stay.

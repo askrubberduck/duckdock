@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fake, fakeSends } from "../adapters/fake.ts";
 import type { AdapterEvent, AdapterFactory, AdapterStart, AgentEvent, ApprovalDecision, FileContent, Project, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { createClient } from "../client/conn.ts";
-import { type Call, moveWorkspace } from "../client/move.ts";
+import { type Call, moveLimits, moveWorkspace } from "../client/move.ts";
 import { VERSION } from "../protocol.ts";
 import { checkpoint, cleanOrigin, git, originKey } from "./git.ts";
 import { handoffText, transcript } from "./handoff.ts";
@@ -766,12 +766,19 @@ test("open: chats still titled with their workspace's name take their first mess
   const { Database } = await import("bun:sqlite");
   const db = new Database(join(home, "state.db"));
   db.run("UPDATE sessions SET title = ? WHERE id = ?", [s.workspace.name, s.id]); // as made before auto-titles
-  db.run("UPDATE workspaces SET label = NULL");
+  db.run("ALTER TABLE workspaces DROP COLUMN label");
   db.close();
   server = await start(home);
   c = await client(server.path);
   const [x] = await c.call<Session[]>("session.list");
   expect([x!.title, x!.workspace.label]).toEqual(["port the build to bun", "port the build to bun"]);
+  // Once: a chat renamed to its workspace's name keeps it over a restart.
+  await c.call("session.rename", { session: s.id, title: s.workspace.name });
+  c.close();
+  await server.stop();
+  server = await start(home);
+  c = await client(server.path);
+  expect((await c.call<Session[]>("session.list"))[0]!.title).toBe(s.workspace.name);
   c.close();
 });
 
@@ -1168,41 +1175,6 @@ test("busy outdated hostd is left running and flagged; host.shutdown needs force
     expect(c.hosts()[0]!.workspaces.map((x) => x.id)).toEqual([w.id]); // state lives in the DB
   });
 });
-
-// A hostd from before host.info had pid and host.shutdown: only the pidfile and SIGTERM stop it.
-const LEGACY = `
-import { rmSync, writeFileSync } from "node:fs";
-const home = process.env.DUCKDOCK_HOME, sock = home + "/hostd.sock";
-const reply = { "host.info": { version: "0.1.0+dev-old", tools: {} }, "project.list": [], "workspace.list": [],
-  "session.list": process.env.BUSY ? [{ id: "s", status: "working" }] : [] };
-Bun.listen({ unix: sock, socket: { data(s, d) {
-  for (const m of d.toString().split("\\n").filter(Boolean).map((l) => JSON.parse(l))) s.write(JSON.stringify({ id: m.id, result: reply[m.method] ?? null }) + "\\n");
-} } });
-writeFileSync(home + "/hostd.pid", String(process.pid));
-process.on("SIGTERM", () => (rmSync(sock, { force: true }), process.exit(0)));
-`;
-
-test("legacy hostd from a binary not named duckdock: replaced when idle, left running and flagged when busy", async () => {
-  for (const busy of [false, true]) {
-    const home = await temp();
-    const bin = join(await temp(), "old.ts"); // the command line ps shows has no "duckdock" in it
-    writeFileSync(bin, LEGACY);
-    const old = Bun.spawn(["bun", bin, "hostd"], { env: { ...process.env, DUCKDOCK_HOME: home, BUSY: busy ? "1" : "" }, stderr: "ignore" });
-    await until(() => existsSync(join(home, "hostd.sock")));
-    await localClient(home, async (c) => {
-      if (busy) {
-        await until(() => c.hosts()[0]!.connected);
-        expect(c.hosts()[0]!.outdated).toBe("hostd");
-        expect(old.exitCode).toBeNull();
-        return;
-      }
-      await until(() => old.exitCode !== null);
-      await until(() => c.hosts()[0]!.connected);
-      expect((await c.call("local", "host.info", {})).version).toBe(VERSION);
-      expect(c.hosts()[0]!.outdated).toBeUndefined();
-    });
-  }
-}, 30000);
 
 test("session.handoff: new chat in the workspace starts with the condensed transcript; linked both ways; refused mid-turn", async () => {
   const src = await repo();
@@ -1763,6 +1735,43 @@ test("move: a target dropped mid-upload leaves both sides as they were; a refuse
   expect((await a.call<Workspace[]>("workspace.list"))[0]!.archivedAt).toBeUndefined();
   a.close();
   b2.close();
+});
+
+test("move: a lost import reply never archives the source; it says whether the target shows a copy", async () => {
+  const { src, a, b, pb } = await twoHosts();
+  const saved = { ...moveLimits };
+  moveLimits.landedMs = 300;
+  const lost = (after: boolean): Call => (async (host: string, method: string, params: unknown) => {
+    if (host !== "b" || method !== "workspace.import") return (host === "a" ? a : b).call(method, params);
+    if (after) await b.call(method, params);
+    throw new Error("b is disconnected");
+  }) as Call;
+  const archived = async (id: string) => (await a.call<Workspace[]>("workspace.list")).find((w) => w.id === id)!.archivedAt;
+  try {
+    const kept = (await chat(a, src, "worktree")).workspace;
+    await expect(moveWorkspace(lost(false), "a", "b", { workspace: kept.id, project: pb.id })).rejects.toThrow(`b did not show ${kept.name} within 0.3 s; check b before retrying`);
+    expect(await archived(kept.id)).toBeUndefined();
+    const w = (await chat(a, src, "worktree")).workspace;
+    await expect(moveWorkspace(lost(true), "a", "b", { workspace: w.id, project: pb.id })).rejects.toThrow(`b now has a copy of ${w.name}; check it there, then archive it here`);
+    expect(await archived(w.id)).toBeUndefined();
+    expect((await b.call<Workspace[]>("workspace.list")).map((x) => x.movedFrom)).toEqual([{ host: "a", workspace: w.id }]);
+    // The checks after it: one that never answers is bounded; another error is itself.
+    const after = (list: () => Promise<unknown>): Call => {
+      let lost = false;
+      return (async (host: string, method: string, params: unknown) => {
+        if (host === "b" && method === "workspace.import") throw ((lost = true), new Error("b is disconnected"));
+        if (host === "b" && method === "workspace.list" && lost) return list();
+        return (host === "a" ? a : b).call(method, params);
+      }) as Call;
+    };
+    await expect(moveWorkspace(after(() => new Promise(() => {})), "a", "b", { workspace: kept.id, project: pb.id })).rejects.toThrow(`b did not show ${kept.name} within 0.3 s`);
+    await expect(moveWorkspace(after(async () => { throw new Error("b: no such project"); }), "a", "b", { workspace: kept.id, project: pb.id })).rejects.toThrow(/^b: no such project$/);
+    expect(await archived(kept.id)).toBeUndefined();
+  } finally {
+    Object.assign(moveLimits, saved);
+  }
+  a.close();
+  b.close();
 });
 
 test("move back revives the source: same id and dir, branch fast-forwarded, chat events merged once", async () => {

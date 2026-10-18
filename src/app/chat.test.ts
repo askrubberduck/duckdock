@@ -208,8 +208,7 @@ test("codex approval extras: a rename shows both paths, a network ask its URL", 
 test("an approval's change with no diff still shows its path", () => {
   const ask = { type: "approval_request", id: "a", tool: "Edit", input: { changes: [{ path: "big.ts", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b" }, { path: "keys", kind: "add", diff: "" }] }, session: "s", seq: 1, ts: 0 } as const;
   expect(askChanges(ask.tool, ask.input).map((c) => c.path)).toEqual(["big.ts", "keys"]);
-  const cut = askChanges("Edit", { changes: [{ path: "keys", kind: "update", diff: " … 22 more characters not shown; allowing grants them too" }, { path: "k2", kind: "add", diff: "…" }] });
-  expect(cut.map((c) => c.lines.length)).toEqual([0, 0]); // cut whole: no diff, not a "+" line
+  expect(askChanges("Edit", { changes: [{ path: "k2", kind: "add", diff: "…" }] })[0]!.lines.length).toBe(1); // a file that is just "…"
   expect(renderToString(createElement(ApprovalStrip, { ask, approve: () => {} }))).toContain("its diff is not shown");
 });
 

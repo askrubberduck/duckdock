@@ -383,11 +383,13 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   }
 
   const tasksRunning = (l: Live) => [...(l.tasks?.values() ?? [])].some((x) => x.task.status === "running");
+  const RESTARTS = "project trust changed: the agent restarts with it";
   // The project's trust moved since this idle chat's agent started: it stops, to start with the trust as now, unless
   // background tasks run (they would die with it, a dev server say); then it waits for them, said once.
   async function retrust(s: Session) {
     const l = lives.get(s.id);
-    if (!l?.adapter || s.status === "working" || s.status === "needs-approval" || l.trusted === settings.trusted(s.workspace.projectId)) return;
+    if (!l?.adapter || s.status === "working" || s.status === "needs-approval") return;
+    if (l.trusted === settings.trusted(s.workspace.projectId)) return void (l.retrustSaid = false); // changed back
     if (tasksRunning(l)) {
       if (!l.retrustSaid) append(s.id, { type: "error", message: "project trust changed: the agent keeps the old trust until its background tasks end" });
       l.retrustSaid = true;
@@ -395,7 +397,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     }
     l.retrustSaid = false;
     await stopAdapter(s.id);
-    append(s.id, { type: "error", message: "project trust changed: the agent restarts with it" });
+    append(s.id, { type: "error", message: RESTARTS });
   }
 
   async function stopAdapter(id: string) {
@@ -579,7 +581,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const id = newRowId();
     let w: Workspace;
     let ownsBranch = false;
-    let files: { copied: number; skipped: number } | undefined;
+    let unfiled: string | undefined; // why the project's files were not copied
     if (p.mode === "folder") {
       const baseSha = await head(proj.path);
       if (db.workspaces(proj.id).some((x) => x.mode === "folder")) throw new Error(`project ${proj.name} already has a folder workspace`);
@@ -602,8 +604,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       ownsBranch = (await worktreeAdd(proj.path, dir, branch, t.startRef)) && !t.startRef;
       if (eff.files?.length) {
         // Best effort: the worktree is usable without them.
-        const r = await copyIgnored(proj.path, dir, eff.files, ownFile).catch(() => null);
-        files = r ? { copied: r.copied.length, skipped: r.skipped } : undefined;
+        await copyIgnored(proj.path, dir, eff.files, ownFile).catch((e: Error) => void (unfiled = e.message));
       }
       w = { id, projectId: proj.id, name, repoPath: proj.path, dir, mode: "worktree", branch, baseSha };
       try {
@@ -617,9 +618,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     w.port = scripts.allocPort(); // same tick as the insert, see allocPort
     db.insertWorkspace(w, ownsBranch);
     broadcast("workspace", w);
+    if (unfiled) broadcast("notice", { workspace: id, text: `✕ ${w.name}: files not copied: ${unfiled}` });
     scripts.setup(w);
-    const out = db.workspace(id)!;
-    return files ? { ...out, files } : out;
+    return db.workspace(id)!;
   }
 
   const chatsIn = (ws: string) => db.list().filter((s) => s.workspace.id === ws);
@@ -724,7 +725,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       try {
         files = settings.effective(w.projectId).files;
       } catch {} // a broken trusted file: setup skips too
-      if (files?.length) await copyIgnored(w.repoPath, w.dir, files, ownFile).catch(() => null);
+      if (files?.length) await copyIgnored(w.repoPath, w.dir, files, ownFile).catch((e: Error) => broadcast("notice", { workspace: w.id, text: `✕ ${w.name}: files not copied: ${e.message}` }));
       db.setPort(w.id, scripts.allocPort()); // same tick, see allocPort
       db.setArchived(w.id, null);
       db.setMovedTo(w.id, null);
@@ -1100,8 +1101,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     for (const [id, l] of lives) {
       if (!l.instance || l.ending || l.approvals.size || l.shells?.size || now - (l.last ?? now) < idleLimits.idleMs) continue;
       if (tasksRunning(l)) continue;
-      const st = db.get(id)?.status;
-      if (st === "idle" || st === "error") void stopAdapter(id);
+      const s = db.get(id);
+      if (s?.status !== "idle" && s?.status !== "error") continue;
+      // A restart retrust deferred for background tasks: this stop is it.
+      const deferred = l.retrustSaid && l.trusted !== settings.trusted(s.workspace.projectId);
+      l.retrustSaid = false;
+      void stopAdapter(id).then(() => deferred && append(id, { type: "error", message: RESTARTS }));
     }
   }, idleLimits.sweepMs);
   sweep.unref();

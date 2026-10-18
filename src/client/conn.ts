@@ -1,9 +1,6 @@
 // Real Client: one NDJSON connection per host (local socket, or ssh running `hostd --bridge`).
 // Owns reconnects: tracks subscribed sessions + last seq and replays events(since) after a drop.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { connectHostd } from "../hostd/bridge.ts";
-import { duckdockHome } from "../hostd/db.ts";
 import { exitOf, runFile } from "../hostd/proc.ts";
 import { type HostInfo, type Method, type Params, type Project, type Result, type RpcMessage, type Session, type SessionEvent, type Workspace, VERSION } from "../protocol.ts";
 import { deploy, REMOTE_BIN, ssh } from "./deploy.ts";
@@ -14,29 +11,34 @@ interface Transport {
   close(): void;
 }
 
-async function open(host: string, onData: (s: string) => void, onClose: () => void): Promise<Transport> {
+// Remote: onClose gets ssh's last stderr line, if any.
+async function open(host: string, onData: (s: string) => void, onClose: (why?: string) => void): Promise<Transport> {
   if (host === "local") {
     const s = await connectHostd();
     s.setEncoding("utf8");
     s.on("data", onData);
-    s.on("close", onClose);
+    s.on("close", () => onClose()); // not its hadError flag as a reason
     return { write: (l) => void s.write(l), close: () => s.destroy() };
   }
   const p = Bun.spawn(
     [...ssh(), "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2", host, REMOTE_BIN, "hostd", "--bridge"],
-    // ponytail: ssh stderr dropped (it would garble the TUI); surface it if hosts fail mysteriously.
-    { stdin: "pipe", stdout: "pipe", stderr: "ignore" },
+    { stdin: "pipe", stdout: "pipe", stderr: "pipe" }, // stderr: kept as a tail, never printed (it would garble the TUI)
   );
-  let closed = false;
-  const close = () => {
+  let closed = false, err = "";
+  const errRead = (async () => {
+    const dec = new TextDecoder();
+    for await (const c of p.stderr) err = (err + dec.decode(c, { stream: true })).slice(-4000);
+  })();
+  const close = async () => {
     if (closed) return;
     closed = true;
-    onClose();
+    await Promise.race([errRead, Bun.sleep(1000)]);
+    onClose(err.split("\n").map((l) => l.trim()).findLast(Boolean));
   };
   (async () => {
     const dec = new TextDecoder();
     for await (const c of p.stdout) onData(dec.decode(c, { stream: true }));
-    close();
+    void close();
   })();
   void exitOf(p).then(() => Bun.sleep(1000)).then(close); // ssh gone with its stdout EOF lost
   return {
@@ -58,13 +60,7 @@ export function verdict(version: string, self = VERSION): "ok" | "restart" | "ne
   return built(version) < built(self) ? "restart" : "newer";
 }
 
-const alive = (pid: number) => {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-};
+export const connLimits = { initMs: 30_000 }; // silence allowed in host.info, the lists and the replays after a connect
 
 export function createClient(names: string[]): Client {
   const listeners = new Set<(u: ClientUpdate) => void>();
@@ -79,11 +75,11 @@ export function createClient(names: string[]): Client {
     let upAt = 0; // when it last came up; a connection that drops sooner keeps the backoff growing
     let timer: ReturnType<typeof setTimeout> | undefined; // the pending reconnect
     let skip = false; // a bad line closed this connection: ignore the rest of its data
-    let warned = false; // the bad-line notice, once per host
     let info: HostInfo | null = null;
     let replaced = false; // replaced since the last connect at VERSION: don't again (stale dist on a remote)
     let deployed = false; // this build uploaded since then: a retried replace (busy at shutdown) doesn't upload again
-    let stopping: Promise<void> | null = null; // the replaced local hostd, until its process is gone
+    let said = ""; // the failure last noticed: one notice per distinct reason, not per retry
+    const forwarded = new Set<string>(); // remote versions this run deployed over: once each, no loop
     const pending = new Map<number, { res: (r: any) => void; rej: (e: Error) => void }>();
     const subs = new Map<string, number>(); // session -> last seq delivered
 
@@ -102,8 +98,11 @@ export function createClient(names: string[]): Client {
       emit({ type: "event", host: name, event: e });
     };
 
+    let deadline: Timer | undefined; // a connect's init stalled: data arriving restarts it (a big reply is coming in)
+    const undeadline = () => (clearTimeout(deadline), (deadline = undefined));
     let buf = "";
     const onData = (chunk: string) => {
+      deadline?.refresh();
       if (skip) return;
       if (!chunk.includes("\n")) return void (buf += chunk); // a big line (session.image) comes in many chunks: split once
       const lines = (buf + chunk).split("\n");
@@ -116,8 +115,7 @@ export function createClient(names: string[]): Client {
           if (!m || typeof m !== "object") throw new Error("not an object");
         } catch {
           // Not hostd talking (a shell banner over ssh, a cut line): drop this connection, not the process.
-          if (!warned) emit({ type: "notice", host: name, workspace: "", text: `✕ ${name}: unreadable reply from hostd (${l.slice(0, 80)}); reconnecting` });
-          warned = true;
+          void failed(`unreadable reply from hostd (${l.slice(0, 80)})`); // the close then says nothing more
           skip = true;
           buf = "";
           t?.close(); // -> onClose -> retry with backoff
@@ -185,60 +183,65 @@ export function createClient(names: string[]): Client {
       delay = Math.min(Math.max(delay * 2, 1000), 30000);
     };
 
-    // Older hostds report no busy: count from their lists.
-    const isBusy = async () => {
-      const b = info?.busy;
-      if (b) return b.sessions + b.scripts > 0;
-      if (state.sessions.some((s) => s.status === "working" || s.status === "needs-approval")) return true;
-      const runs: Result<"script.list">[] = await Promise.all(state.workspaces.map((w) => rpc("script.list", { workspace: w.id })));
-      return runs.some((r) => r.run.some((x) => x.running));
-    };
+    const busy = () => !!info?.busy && info.busy.sessions + info.busy.scripts > 0;
 
-    // Stops hostd (remote: deploys this build first) and lets the reconnect start the new one.
-    // hostds with host.shutdown recheck busy themselves; older ones are stopped by pid (pidfile).
+    // Stops hostd with host.shutdown, which rechecks busy itself (remote: deploys this build first), and lets
+    // the reconnect start the new one.
     const replace = async (force: boolean) => {
-      const legacy = !info?.pid;
-      if (legacy && !force && (await isBusy())) throw new Error("hostd is busy");
       if (name !== "local") {
-        if (!deployed) await deploy(name, (text) => emit({ type: "notice", host: name, workspace: "", text }), legacy);
+        if (!deployed) await deploy(name, (text) => emit({ type: "notice", host: name, workspace: "", text }), false);
         deployed = true;
-        if (!legacy) await rpc("host.shutdown", { force });
-      } else {
-        const pid = info?.pid ?? Number(readFileSync(join(duckdockHome(), "hostd.pid"), "utf8"));
-        if (!legacy) await rpc("host.shutdown", { force });
-        else {
-          // A binary renamed (or a checkout dir) without "duckdock" in it fails the ps match; the process
-          // listening on hostd.sock is hostd whatever its name.
-          const [ps, lsof] = await Promise.all([
-            runFile(["ps", "-p", String(pid), "-o", "command="], {}),
-            runFile(["lsof", "-t", join(duckdockHome(), "hostd.sock")], { timeoutMs: 10_000 }),
-          ]);
-          const cmd = ps.stdout.trim();
-          if (!/duckdock.*\shostd$/.test(cmd) && !lsof.stdout.split("\n").includes(String(pid))) throw new Error(`hostd.pid ${pid} is not a duckdock hostd (${cmd || "no such process"}); restart hostd by hand`);
-          process.kill(pid, "SIGTERM"); // what host.shutdown does
-        }
-        // Older hostds unlink the socket only on exit, which would take down a successor's.
-        stopping = (async () => {
-          for (let i = 0; i < 100 && alive(pid); i++) await Bun.sleep(100);
-          stopping = null;
-        })();
       }
+      await rpc("host.shutdown", { force });
       replaced = true;
       delay = 0;
       t?.close(); // -> onClose -> reconnect
     };
     let reconnected: (() => void) | null = null;
 
+    // A connect that ended before it was up (hostd failed to start or died during init, ssh failed, no reply). A remote binary older than this
+    // compiled client is replaced with this build (forward only: nothing kept to roll back to).
+    const failed = async (why: string) => {
+      if (removed) return;
+      state.error = why;
+      emit({ type: "hosts" });
+      if (why === said) return;
+      said = why;
+      let hint = "";
+      if (name !== "local" && Bun.main.includes("$bunfs")) {
+        const r = await runFile([...ssh(), name, REMOTE_BIN, "--version"], { timeoutMs: 15_000 });
+        const remote = r.code === 0 ? r.stdout.trim() : "";
+        if (remote && verdict(remote) === "restart" && !forwarded.has(remote)) {
+          forwarded.add(remote);
+          emit({ type: "notice", host: name, workspace: "", text: `✕ ${name}: ${why}; deploying ${VERSION} over ${remote}` });
+          try {
+            await deploy(name, (text) => emit({ type: "notice", host: name, workspace: "", text }), false);
+            deployed = true; // a replace on the next connect doesn't upload it again
+            delay = 0;
+            if (!t) retry(); // now, unless a connect is under way
+          } catch (e) {
+            emit({ type: "notice", host: name, workspace: "", text: `✕ ${name}: ${(e as Error).message}` });
+          }
+          return;
+        }
+        if (remote) hint = remote === VERSION ? `; the remote is already ${remote}` : `; a newer duckdock replaces it on connect`;
+      }
+      emit({ type: "notice", host: name, workspace: "", text: `✕ ${name}: ${why}${hint}` });
+    };
+
     async function connect() {
       if (removed) return;
-      let closed = false;
+      let closed = false, up = false, why: string | undefined; // why: this side's reason to close it
       try {
-        await stopping;
-        t = await open(name, onData, () => {
+        t = await open(name, onData, (err) => {
           closed = true;
+          undeadline();
+          const garbled = skip; // failed() already
           onClose();
+          if (!up && !garbled) void failed(why ?? err ?? "hostd closed the connection");
         });
         if (removed) return t.close();
+        deadline = setTimeout(() => ((why = `no reply from hostd in ${connLimits.initMs / 1000} s`), t?.close()), connLimits.initMs); // idle, not total
         info = await rpc("host.info", {});
         // Each list lands as its reply is read: a notification read after it is newer and must not be overwritten.
         await Promise.all([
@@ -251,7 +254,11 @@ export function createClient(names: string[]): Client {
         if (v === "ok") replaced = deployed = false;
         for (const s of subs.keys()) if (!state.sessions.some((x) => x.id === s)) subs.delete(s);
         await Promise.all([...subs].map(([session, since]) => rpc("session.events", { session, since }).then((evs) => evs.forEach(deliver))));
+        undeadline();
+        up = true;
         state.connected = true;
+        state.error = undefined;
+        said = "";
         upAt = Date.now();
         emit({ type: "hosts" });
         reconnected?.();
@@ -259,12 +266,12 @@ export function createClient(names: string[]): Client {
         // deploy error) leaves it flagged; tried again on the next connect. Remotes only from a compiled client: one
         // from source would push whatever dist holds, every launch.
         if (v === "restart" && !replaced && (name === "local" || Bun.main.includes("$bunfs"))) {
-          void isBusy().then((busy) => (busy ? undefined : replace(false)))
-            .catch((e: Error) => emit({ type: "notice", host: name, workspace: "", text: `${name}: hostd not replaced yet: ${e.message}` }));
+          if (!busy()) void replace(false).catch((e: Error) => emit({ type: "notice", host: name, workspace: "", text: `${name}: hostd not replaced yet: ${e.message}` }));
         }
-      } catch {
+      } catch (e) {
         if (closed) return; // onClose already scheduled the retry
-        if (t) return t.close(); // -> onClose
+        if (t) return ((why ??= (e as Error).message), t.close()); // -> onClose
+        void failed((e as Error).message); // local: connectHostd's error, with hostd.log's line
         retry();
       }
     }
@@ -274,8 +281,7 @@ export function createClient(names: string[]): Client {
       state,
       async call(method: string, params: any) {
         if (!state.connected) throw new Error(`${name} is disconnected`);
-        // Also replaces hostds that predate host.shutdown (and remote binaries). Resolves once
-        // reconnected to the new hostd.
+        // A remote gets this build first. Resolves once reconnected to the new hostd.
         if (method === "host.shutdown") {
           const old = info!.version;
           deployed = false; // asked for: upload whatever this build ships now

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { openSync } from "node:fs";
+import { openSync, readFileSync, statSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { join } from "node:path";
 import { duckdockHome, ensureHome } from "./db.ts";
@@ -22,14 +22,19 @@ export async function connectHostd(): Promise<Socket> {
   let s = await tryConnect(path);
   if (s) return s;
   ensureHome(home);
-  const log = openSync(join(home, "hostd.log"), "a", 0o600);
+  const logPath = join(home, "hostd.log");
+  const log = openSync(logPath, "a", 0o600);
+  const from = statSync(logPath).size;
   const [cmd, ...args] = self();
   spawn(cmd!, [...args, "hostd"], { detached: true, stdio: ["ignore", log, log] }).unref();
   for (let i = 0; i < 50; i++) {
     await Bun.sleep(100);
     if ((s = await tryConnect(path))) return s;
   }
-  throw new Error(`hostd did not start; see ${join(home, "hostd.log")}`);
+  // What this start wrote: its error line (a throw's stack ends in "at …" lines), else its last line.
+  const lines = readFileSync(logPath).subarray(from).toString().split("\n").map((l) => l.trim()).filter(Boolean);
+  const why = lines.findLast((l) => /error/i.test(l)) ?? lines.at(-1);
+  throw new Error(`hostd did not start; see ${logPath}${why ? `: ${why.slice(0, 200)}` : ""}`);
 }
 
 // `duckdock hostd --bridge`: stdio <-> hostd socket, byte for byte.

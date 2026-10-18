@@ -223,8 +223,9 @@ function migrate(db: Database) {
   if (!scols.includes("context")) db.run("ALTER TABLE sessions ADD COLUMN context TEXT");
   if (!scols.includes("moved_from")) db.run("ALTER TABLE sessions ADD COLUMN moved_from TEXT");
   // Chats made before auto-titles: still titled with the workspace name, they take their first (stored, so redacted)
-  // message's line; a default-named workspace then takes its first titled chat's.
-  db.transaction(() => {
+  // message's line; a default-named workspace then takes its first titled chat's. Once, as label arrives with them
+  // (0.2.1): later, a chat at its workspace's name was renamed so.
+  if (!cols.includes("label")) db.transaction(() => {
     const untitled = db.query(`SELECT s.id, (SELECT payload FROM events e WHERE e.session_id = s.id AND e.type = 'user' ORDER BY seq LIMIT 1) AS p
       FROM sessions s JOIN workspaces w ON w.id = s.workspace_id WHERE s.title = w.name`).all() as Row[];
     for (const r of untitled) {

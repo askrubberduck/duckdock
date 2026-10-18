@@ -11,7 +11,6 @@ export const state = {
   events: new Map<Key, SessionEvent[]>(),
   seen: new Map<Key, number>(), // the last reply seq the user has looked at; see SeenStore
   selected: null as Key | null,
-  notice: "", // the last notify() text as given; kept for clients not on notices yet
   notices: [] as Notice[], // oldest first, the last 50; a new array on every change
   prs: new Map<Key, Result<"pr.list">>(), // "host/projectId"; see loadPrs
 };
@@ -37,19 +36,16 @@ export const selectedRow = () => rows().find((r) => r.key === state.selected);
 
 // Selecting a chat does not mark it seen; see(k) does, called by the client while k's transcript is on screen (not
 // behind a panel or in a hidden window). Live replies to the chat last passed to see() count as seen as they arrive,
-// until another chat is selected or see(null). Compat: until a client first calls see(), select() still marks the
-// chat seen and follows it, as before.
-let shown: Key | null = null, seeing = false;
+// until another chat is selected or see(null).
+let shown: Key | null = null;
 export function select(k: Key | undefined) {
   if (!k) return;
   if (state.selected && state.selected !== k && state.events.has(state.selected)) viewed.set(state.selected, Date.now()); // not a removed chat
   state.selected = k;
-  if (!seeing) (shown = k), markSeen(k);
-  else if (shown !== k) shown = null;
+  if (shown !== k) shown = null;
   changed();
 }
 export function see(k: Key | null) {
-  seeing = true;
   shown = k;
   if (k && markSeen(k)) changed();
 }
@@ -132,14 +128,13 @@ export function recall(n: number, i: number, up: boolean, row: number, rows: num
 
 // Notices: errors stay until dismiss(id); info and ok go after 6 s. The same text and level as the newest notice
 // counts up instead of stacking. level omitted: a "✕ " text is an error, anything else info (what callers meant
-// before levels). The "✕ " is not part of a notice's text. notify("") only clears state.notice.
+// before levels). The "✕ " is not part of a notice's text. notify("") does nothing.
 export type NoticeLevel = "error" | "info" | "ok";
 export interface Notice { id: number; text: string; level: NoticeLevel; ts: number; count: number }
 let noticeId = 0, offline = 0; // offline: the serve-down notice's id (the disconnected one, or serve's refusal)
 const expiry = new Map<number, ReturnType<typeof setTimeout>>();
 export function notify(msg: string, level?: NoticeLevel): number {
-  state.notice = msg;
-  if (!msg) return (changed(), 0);
+  if (!msg) return 0;
   const text = msg.replace(/^✕ /, "");
   level ??= msg.startsWith("✕") ? "error" : "info";
   const ns = state.notices, last = ns.at(-1);

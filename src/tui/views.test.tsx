@@ -49,9 +49,7 @@ test("a pending approval's change with no diff still shows its path", async () =
   expect(f).toContain("big.ts");
   expect(f).toContain("keys");
   expect(f).toContain("its diff is not shown");
-  const cut = await pendingFrame("Edit", { changes: [{ path: "keys", kind: "update", diff: " … 22 more characters not shown; allowing grants them too" }, { path: "k2", kind: "add", diff: "…" }] });
-  expect(cut.match(/its diff is not shown/g)?.length).toBe(2);
-  expect(cut).not.toMatch(/[+] … 22/);
+  expect(await pendingFrame("Edit", { changes: [{ path: "k2", kind: "add", diff: "…" }] })).not.toContain("its diff is not shown"); // a file that is just "…"
 });
 
 test("a pending approval cut for transport says how much is hidden", async () => {

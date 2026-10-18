@@ -5,7 +5,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { type Change, changeOf, readLines, toolArg, toolLabel } from "../client/tools.ts";
 import { locale, t, tn, usd } from "../i18n/index.ts";
-import { type AgentKind, type ApprovalDecision, cutWhole, type SessionEvent, type SessionStatus } from "../protocol.ts";
+import { type AgentKind, type ApprovalDecision, type SessionEvent, type SessionStatus } from "../protocol.ts";
 import { type LoadImage, Thumbs } from "./attach.tsx";
 import { copy, Markdown } from "./markdown.tsx";
 import { prefs } from "./settings.tsx";
@@ -201,7 +201,7 @@ export function askChanges(tool: string, input: unknown): Change[] {
   // A change with no diff (cut whole for transport) still shows its path, unless one input.diff covers them all.
   const cs = Array.isArray(o.changes) ? (o.changes as Record<string, unknown>[]).filter((c) => c && (str(c.diff) || (!str(o.diff) && str(c.path)))) : [];
   if (cs.length) return cs.map((c) => {
-    const diff = cutWhole(str(c.diff) ?? "") ? "" : str(c.diff) ?? "", path = renamed(c, str(c.path) ?? "");
+    const diff = str(c.diff) ?? "", path = renamed(c, str(c.path) ?? "");
     if (!diff) return { path, write: false, capped: false, add: 0, del: 0, lines: [] };
     const ch = changeOf("Edit", { changes: [{ path }] }, diff);
     if (ch?.lines.length) return { ...ch, path };

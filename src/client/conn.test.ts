@@ -1,12 +1,12 @@
 import { afterAll, expect, test } from "bun:test";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
 import { startServer } from "../hostd/server.ts";
-import type { SessionEvent } from "../protocol.ts";
-import { createClient, verdict } from "./conn.ts";
+import { type SessionEvent, VERSION } from "../protocol.ts";
+import { connLimits, createClient, verdict } from "./conn.ts";
 
 const MAIN = join(import.meta.dir, "../main.ts");
 const home = await mkdtemp(join(tmpdir(), "dd-conn-"));
@@ -29,6 +29,14 @@ test("bridge pipes stdio to hostd", async () => {
   expect(JSON.parse(line)).toMatchObject({ id: 7, result: { version: expect.any(String) } });
   p.stdin.end(); // bridge exits when stdin closes
   expect(await p.exited).toBe(0);
+});
+
+test("bridge: a hostd that fails to start is reported with its hostd.log error", async () => {
+  const broken = join(home, "broken-home");
+  mkdirSync(join(broken, "state.db"), { recursive: true }); // the db can't open: hostd throws at start
+  const p = Bun.spawn(["bun", MAIN, "hostd", "--bridge"], { env: { ...process.env, DUCKDOCK_HOME: broken }, stdin: "ignore", stderr: "pipe" });
+  expect(await p.exited).toBe(1);
+  expect(await new Response(p.stderr).text()).toMatch(/hostd did not start; see .*hostd\.log: SQLiteError: unable to open database file/);
 });
 
 test("reconnect replays events exactly once, in order", async () => {
@@ -84,6 +92,26 @@ test("a bad line from hostd drops that connection, not the process; the host com
   process.env.DUCKDOCK_SSH = prev;
 });
 
+test("a shell banner on every connect: the host row says so, one notice across retries", async () => {
+  const count = join(home, "banner-spawns"), fakeSsh = join(home, "banner-ssh");
+  writeFileSync(fakeSsh, `#!/bin/sh\necho x >> ${count}\necho 'Last login: Mon from 10.0.0.1'\nexec sleep 30\n`);
+  chmodSync(fakeSsh, 0o755);
+  const prev = process.env.DUCKDOCK_SSH;
+  process.env.DUCKDOCK_SSH = fakeSsh;
+  const c = createClient(["banner"]);
+  const notices: string[] = [];
+  c.on((u) => void (u.type === "notice" && notices.push(u.text)));
+  const spawns = () => { try { return (readFileSync(count, "utf8").match(/x/g) ?? []).length; } catch { return 0; } };
+  try {
+    await until(() => spawns() >= 3);
+    expect(c.hosts()[0]!.error).toBe("unreadable reply from hostd (Last login: Mon from 10.0.0.1)");
+    expect(notices).toEqual(["✕ banner: unreadable reply from hostd (Last login: Mon from 10.0.0.1)"]);
+  } finally {
+    await c.removeHost("banner");
+    process.env.DUCKDOCK_SSH = prev;
+  }
+});
+
 test("connect: a notification read after a list reply is newer, and the list does not overwrite it", async () => {
   // A stand-in hostd that announces a project right after answering project.list, before the other lists.
   const script = join(home, "fake-hostd.ts"), fakeSsh = join(home, "list-ssh");
@@ -121,6 +149,138 @@ test("removeHost cancels a pending reconnect", async () => {
   await Bun.sleep(2500);
   expect(spawns()).toBe(n);
   process.env.DUCKDOCK_SSH = prev;
+});
+
+test("a hostd that fails to start: the host row says why, one notice per reason; a connect clears it", async () => {
+  const count = join(home, "fail-spawns"), ok = join(home, "fail-ok"), fakeSsh = join(home, "fail-ssh");
+  writeFileSync(fakeSsh, `#!/bin/sh\n[ -e ${ok} ] && exec env DUCKDOCK_HOME=${home} bun ${MAIN} hostd --bridge\necho x >> ${count}\necho 'Warning: added host key' >&2\necho 'duckdock hostd --bridge: hostd did not start; see ~/.duckdock/hostd.log: error: no such column' >&2\nexit 1\n`);
+  chmodSync(fakeSsh, 0o755);
+  const prev = process.env.DUCKDOCK_SSH;
+  process.env.DUCKDOCK_SSH = fakeSsh;
+  const c = createClient(["broken"]);
+  const notices: string[] = [];
+  c.on((u) => void (u.type === "notice" && notices.push(u.text)));
+  const spawns = () => { try { return (readFileSync(count, "utf8").match(/x/g) ?? []).length; } catch { return 0; } };
+  await until(() => spawns() >= 3 && !!c.hosts()[0]!.error);
+  expect(c.hosts()[0]!.error).toBe("duckdock hostd --bridge: hostd did not start; see ~/.duckdock/hostd.log: error: no such column");
+  expect(notices).toEqual([expect.stringContaining("no such column")]);
+  writeFileSync(ok, "");
+  await until(() => c.hosts()[0]!.connected);
+  expect(c.hosts()[0]!.error).toBeUndefined();
+  await c.removeHost("broken");
+  process.env.DUCKDOCK_SSH = prev;
+});
+
+test("a hostd that answers, then dies before the connect is up, is a failure with its stderr; local too", async () => {
+  const script = join(home, "dies.ts"), fakeSsh = join(home, "dies-ssh");
+  writeFileSync(script, `for await (const line of console) {
+  const m = JSON.parse(line);
+  if (m.method === "host.info") (console.log(JSON.stringify({ id: m.id, result: { version: "x", pid: 1, tools: {} } })), console.error("fatal: died loading projects"), process.exit(1));
+}
+`);
+  writeFileSync(fakeSsh, `#!/bin/sh\nexec bun ${script}\n`);
+  chmodSync(fakeSsh, 0o755);
+  const prev = process.env.DUCKDOCK_SSH, prevHome = process.env.DUCKDOCK_HOME;
+  process.env.DUCKDOCK_SSH = fakeSsh;
+  const lhome = join(home, "closing");
+  mkdirSync(lhome, { recursive: true });
+  const sock = Bun.listen({ unix: join(lhome, "hostd.sock"), socket: { open: (s) => void s.end(), data() {} } }); // accepts, then hangs up
+  process.env.DUCKDOCK_HOME = lhome;
+  const c = createClient(["dies", "local"]);
+  const notices: string[] = [];
+  c.on((u) => void (u.type === "notice" && notices.push(u.text)));
+  try {
+    await until(() => c.hosts().every((h) => !!h.error));
+    expect(c.hosts().map((h) => h.error)).toEqual(["fatal: died loading projects", "hostd closed the connection"]);
+    expect(notices.sort()).toEqual(["✕ dies: fatal: died loading projects", "✕ local: hostd closed the connection"]);
+  } finally {
+    await c.removeHost("dies");
+    await c.removeHost("local");
+    sock.stop(true);
+    process.env.DUCKDOCK_SSH = prev;
+    process.env.DUCKDOCK_HOME = prevHome;
+  }
+});
+
+test("a connect with no reply ends after connLimits.initMs with that reason; local too", async () => {
+  const fakeSsh = join(home, "silent-ssh");
+  writeFileSync(fakeSsh, `#!/bin/sh\nexec sleep 30\n`);
+  chmodSync(fakeSsh, 0o755);
+  const prev = process.env.DUCKDOCK_SSH, prevHome = process.env.DUCKDOCK_HOME, saved = { ...connLimits };
+  process.env.DUCKDOCK_SSH = fakeSsh;
+  connLimits.initMs = 300;
+  const lhome = join(home, "silent");
+  mkdirSync(lhome, { recursive: true });
+  const sock = Bun.listen({ unix: join(lhome, "hostd.sock"), socket: { data() {} } }); // accepts, never answers
+  process.env.DUCKDOCK_HOME = lhome;
+  const c = createClient(["silent", "local"]);
+  try {
+    await until(() => c.hosts().every((h) => !!h.error));
+    expect(c.hosts().map((h) => h.error)).toEqual(["no reply from hostd in 0.3 s", "no reply from hostd in 0.3 s"]);
+  } finally {
+    await c.removeHost("silent");
+    await c.removeHost("local");
+    sock.stop(true);
+    Object.assign(connLimits, saved);
+    process.env.DUCKDOCK_SSH = prev;
+    process.env.DUCKDOCK_HOME = prevHome;
+  }
+});
+
+test("a slow but steady reply longer than connLimits.initMs still connects: the deadline is for silence", async () => {
+  const script = join(home, "slow-hostd.ts"), fakeSsh = join(home, "slow-ssh");
+  writeFileSync(script, `import { VERSION } from ${JSON.stringify(join(import.meta.dir, "../protocol.ts"))};
+for await (const line of console) {
+  const m = JSON.parse(line), out = (o: unknown) => console.log(JSON.stringify(o));
+  if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, tools: {} } });
+  else if (m.method === "workspace.list") {
+    process.stdout.write(\`{"id":\${m.id},"result":[\`);
+    for (let i = 0; i < 10; i++) (await Bun.sleep(100), process.stdout.write(" ")); // 1 s, never 300 ms quiet
+    process.stdout.write("]}\\n");
+  } else out({ id: m.id, result: [] });
+}
+`);
+  writeFileSync(fakeSsh, `#!/bin/sh\nexec bun ${script}\n`);
+  chmodSync(fakeSsh, 0o755);
+  const prev = process.env.DUCKDOCK_SSH, saved = { ...connLimits };
+  process.env.DUCKDOCK_SSH = fakeSsh;
+  connLimits.initMs = 300;
+  const c = createClient(["slow"]);
+  try {
+    await until(() => c.hosts()[0]!.connected);
+    expect(c.hosts()[0]!.error).toBeUndefined();
+  } finally {
+    await c.removeHost("slow");
+    Object.assign(connLimits, saved);
+    process.env.DUCKDOCK_SSH = prev;
+  }
+});
+
+test("compiled client, hostd fails to start: an older remote binary is redeployed once; an equal one is left", async () => {
+  const main = Bun.main, prev = process.env.DUCKDOCK_SSH;
+  (Bun as { main: string }).main = "/$bunfs/root/duckdock"; // the replace gate's compiled check
+  try {
+    for (const [remote, deploys] of [["0.2.9+0.old", 1], [VERSION, 0]] as const) {
+      const log = join(home, `fwd-${deploys}`), fakeSsh = join(home, `fwd-ssh-${deploys}`);
+      // Each failure's reason differs (a counter), so only the once-per-version rule stops a redeploy loop.
+      // deploy starts with `uname -sm`: failing it counts the attempt and ends that deploy.
+      writeFileSync(fakeSsh, `#!/bin/sh\ncase "$*" in\n*--version*) echo '${remote}' ;;\n*uname*) echo d >> ${log}; exit 1 ;;\n*) echo x >> ${log}; echo "hostd did not start ($(wc -l < ${log}))" >&2; exit 1 ;;\nesac\n`);
+      chmodSync(fakeSsh, 0o755);
+      process.env.DUCKDOCK_SSH = fakeSsh;
+      const c = createClient(["old"]);
+      const notices: string[] = [];
+      c.on((u) => void (u.type === "notice" && notices.push(u.text)));
+      const n = (ch: string) => { try { return readFileSync(log, "utf8").split("\n").filter((l) => l === ch).length; } catch { return 0; } };
+      await until(() => n("x") >= 3 && notices.length >= 3);
+      await c.removeHost("old");
+      expect(n("d")).toBe(deploys);
+      if (deploys) expect(notices.filter((s) => s.includes(`deploying ${VERSION} over ${remote}`)).length).toBe(1);
+      else expect(notices.every((s) => s.endsWith(`; the remote is already ${VERSION}`))).toBe(true); // this build itself fails
+    }
+  } finally {
+    (Bun as { main: string }).main = main;
+    process.env.DUCKDOCK_SSH = prev;
+  }
 });
 
 test("verdict: replace only an older build; leave a newer one; from source too", () => {

@@ -13,11 +13,14 @@ import type { ThreadStartResponse } from "./codex-protocol/v2/ThreadStartRespons
 
 const CAP = 4000;
 const cap = (s: string) => (s.length > CAP ? s.slice(0, CAP) + "…" : s);
-// An approval's diffs in full up to ASK_CAP in all (askFit); every change keeps its path. A cut also ends the reason,
-// which every client shows, even where a diff view drops a line between hunks.
+// An approval's diffs in full up to ASK_CAP in all (askFit); every change keeps its path, one cut whole with no diff.
+// A cut also ends the reason, which every client shows, even where a diff view drops a line between hunks.
 function fitDiffs<T extends { diff: string }>(cs: T[], reason: unknown) {
   const b = askFit();
-  const changes = cs.map((c) => ({ ...c, diff: b.fit(c.diff) }));
+  const changes = cs.map((c) => {
+    const whole = b.left <= 0, diff = b.fit(c.diff);
+    return { ...c, diff: whole ? "" : diff };
+  });
   return { changes, reason: b.hidden ? [reason, askNote(b.hidden)].filter(Boolean).join("\n") : reason, ...(b.hidden && { hidden: b.hidden }) };
 }
 

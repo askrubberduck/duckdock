@@ -7,6 +7,7 @@ export interface HostState {
   // Versions differ. "hostd": left running (busy, or not ours to replace); call(host, "host.shutdown",
   // { force }) replaces it. "client": hostd is the newer build; left alone.
   outdated?: "hostd" | "client";
+  error?: string; // why the last connect failed before hostd answered; cleared on connect
   projects: Project[];
   workspaces: Workspace[];
   sessions: Session[]; // last known rows; kept (read-only) while disconnected

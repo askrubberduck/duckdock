@@ -1154,6 +1154,7 @@ function App({ client }: { client: Client }) {
                 <Marks h={h} ss={h.sessions} />
                 {dots(() => hostMenu(h))}
               </div>
+              {!h.connected && h.error && <div className="banner err">{h.error}</div>}
               {h.outdated && h.connected && (
                 <div className={`banner ${h.outdated === "client" ? "quiet" : "warn"}`}>
                   {t(h.outdated === "hostd" ? "side.outdated" : "side.clientOlder")} — <button className="link" onClick={() =>

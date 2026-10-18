@@ -55,8 +55,9 @@ export async function deploy(alias: string, log: (s: string) => void = console.l
   if (!bin) throw new Error(`no ${name} build found; run \`bun run dist\``);
   log(`${alias}: deploying ${bin}`);
   const upload = 60_000 + Bun.file(bin).size / 50; // at least ~50 KB/s, plus a minute
+  const tmp = `${REMOTE_BIN}.tmp.$$`; // the remote shell's pid: two clients deploying at once don't share it
   await run(
-    [...ssh(), alias, `mkdir -p ~/.duckdock/bin && ${bin.endsWith(".gz") ? "gunzip -c" : "cat"} > ${REMOTE_BIN}.tmp && chmod +x ${REMOTE_BIN}.tmp && mv ${REMOTE_BIN}.tmp ${REMOTE_BIN}${kill ? STOP : ""}`],
+    [...ssh(), alias, `mkdir -p ~/.duckdock/bin && ${bin.endsWith(".gz") ? "gunzip -c" : "cat"} > ${tmp} && chmod +x ${tmp} && mv ${tmp} ${REMOTE_BIN}${kill ? STOP : ""}`],
     upload,
     Bun.file(bin),
   );

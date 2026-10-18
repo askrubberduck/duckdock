@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
 import type { AdapterFactory, AdapterStart, Project, Session, SessionEvent, SettingsView, Trust, Workspace } from "../protocol.ts";
 import { git } from "./git.ts";
+import { idleLimits } from "./sessions.ts";
 import { startServer } from "./server.ts";
 import { copyIgnored, readProjectFile, redact, secretStore } from "./settings.ts";
 
@@ -297,9 +298,8 @@ test("branch prefix: host, then project file, then local; files copied into the 
   expect(w1b.branch).toBe("proj/b0"); // branchPrefix applies untrusted, files don't
   expect(existsSync(join(w1b.dir, ".env"))).toBe(false);
   await h.trust(project.id);
-  const w2 = await h.call<Workspace & { files?: { copied: number; skipped: number } }>("workspace.create", { project: project.id, mode: "worktree", name: "b" });
+  const w2 = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "b" });
   expect(w2.branch).toBe("proj/b");
-  expect(w2.files).toEqual({ copied: 2, skipped: 0 }); // .env, notes/todo.md
   expect(readFileSync(join(w2.dir, ".env"), "utf8")).toBe("A=1\n");
   expect(readFileSync(join(w2.dir, "notes/todo.md"), "utf8")).toBe("x\n");
   expect(readFileSync(join(w2.dir, ".env.example"), "utf8")).toBe("tracked\n");
@@ -310,6 +310,23 @@ test("branch prefix: host, then project file, then local; files copied into the 
   expect((await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "c" })).branch).toBe("loc/c");
   await h.call("settings.setLocal", { project: project.id, patch: { branchPrefix: null } });
   expect((await h.call<SettingsView>("settings.get", { project: project.id })).effective.branchPrefix).toBe("proj/");
+});
+
+test("a files copy that fails is a notice; the workspace is still made", async () => {
+  const src = await repo({ ".gitignore": "locked/\n" });
+  mkdirSync(join(src, "locked"), { mode: 0o000 }); // the glob scan can't open it
+  mkdirSync(join(src, ".duckdock"));
+  writeFileSync(join(src, ".duckdock/settings.toml"), 'files = ["**/*.env"]\n');
+  const h = await hostd();
+  const project = await h.call<Project>("project.add", { path: src });
+  await h.trust(project.id);
+  try {
+    const w = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "f" });
+    expect(existsSync(w.dir)).toBe(true);
+    expect(h.notes.filter((n) => n.method === "notice").map((n) => n.params)).toEqual([{ workspace: w.id, text: expect.stringMatching(/^✕ f: files not copied: .*EACCES/) }]);
+  } finally {
+    chmodSync(join(src, "locked"), 0o755);
+  }
 });
 
 test("copyIgnored skips existing files and never writes through a symlinked dir", async () => {
@@ -371,6 +388,40 @@ test("a trust change leaves an agent with a running background task until it end
   expect(notes).toEqual(["project trust changed: the agent keeps the old trust until its background tasks end", "project trust changed: the agent restarts with it"]);
 });
 
+test("a deferred trust restart: said again after trust went back and changed again; the idle stop says it restarts", async () => {
+  const saved = { ...idleLimits };
+  Object.assign(idleLimits, { idleMs: 300, sweepMs: 20 });
+  try {
+    const src = await repo();
+    mkdirSync(join(src, ".duckdock"));
+    writeFileSync(join(src, ".duckdock/settings.toml"), 'prompt = "p"\n');
+    const h = await hostd();
+    const project = await h.call<Project>("project.add", { path: src });
+    const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "a" });
+    const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
+    const idle = async () => {
+      for (let i = 0; i < 100 && (await h.call<Session[]>("session.list")).find((x) => x.id === s.id)!.status !== "idle"; i++) await Bun.sleep(20);
+    };
+    const send = async (text: string) => (await idle(), await h.call("session.send", { session: s.id, text }), await idle());
+    const notes = async () => (await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).flatMap((e) => (e.type === "error" ? [e.message] : []));
+    await send(`!bg ${join(src, "dev.log")}`);
+    await h.trust(project.id);
+    await send("one");
+    await h.call("settings.untrust", { project: project.id });
+    await send("two"); // trust as the agent's again
+    await h.trust(project.id);
+    await send("three");
+    const keeps = "project trust changed: the agent keeps the old trust until its background tasks end";
+    expect(await notes()).toEqual([keeps, keeps]);
+    const task = (await h.call<Session[]>("session.list")).find((x) => x.id === s.id)!.tasks![0]!;
+    await h.call("session.stopTask", { session: s.id, task: task.id });
+    for (let i = 0; i < 100 && (await notes()).length < 3; i++) await Bun.sleep(20);
+    expect(await notes()).toEqual([keeps, keeps, "project trust changed: the agent restarts with it"]);
+  } finally {
+    Object.assign(idleLimits, saved);
+  }
+});
+
 test("trust gate: untrusted project file applies only branchPrefix; trust needs the shown hash; edits flip to changed", async () => {
   const src = await repo({ ".gitignore": ".env\n" });
   writeFileSync(join(src, ".env"), "A=1\n");
@@ -386,9 +437,8 @@ test("trust gate: untrusted project file applies only branchPrefix; trust needs 
   expect(view.fileText).toBe(file);
   expect(view.effective).toMatchObject({ branchPrefix: "p/", env: { H: "host" } });
   expect(view.effective.prompt).toBeUndefined();
-  const ws = await h.call<Workspace & { files?: unknown }>("workspace.create", { project: project.id, mode: "worktree", name: "a" });
+  const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "a" });
   expect(ws.branch).toBe("p/a");
-  expect(ws.files).toBeUndefined();
   expect(existsSync(join(ws.dir, ".env"))).toBe(false);
   await h.call("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
   expect(h.starts.at(-1)!.env).toEqual({ H: "host" });
@@ -568,9 +618,9 @@ test("trust modes: trusted auto-accepts edits, unsafe ignores the file and defau
   project = await h.call<Project>("project.setTrust", { project: project.id, mode: "trusted" });
   expect(project).toMatchObject({ trustMode: "trusted", trustColor: "green" });
   expect(colors().at(-1)).toBe("trusted:green");
-  let ws = await h.call<Workspace & { files?: { copied: number } }>("workspace.create", { project: project.id, mode: "worktree", name: "t" });
+  let ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "t" });
   expect(ws.branch).toBe("p/t");
-  expect(ws.files?.copied).toBe(1);
+  expect(readFileSync(join(ws.dir, ".env"), "utf8")).toBe("A=1\n");
   let c = await chat(ws);
   expect(c.start).toMatchObject({ env: { H: "host", FOO: "repo" }, instructions: "repo prompt", permission: "bypass" });
   writeFileSync(toml, file.replace("repo prompt", "new prompt"));
@@ -588,7 +638,6 @@ test("trust modes: trusted auto-accepts edits, unsafe ignores the file and defau
   expect(project).toMatchObject({ trustMode: "unsafe", trustColor: "red" });
   ws = await h.call("workspace.create", { project: project.id, mode: "worktree", name: "u" });
   expect(ws.branch).toBe("duckdock/u");
-  expect(ws.files).toBeUndefined();
   expect(existsSync(join(ws.dir, ".env"))).toBe(false);
   c = await chat(ws);
   expect(c.s.permission).toBe("ask");

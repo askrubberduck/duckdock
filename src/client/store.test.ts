@@ -64,9 +64,12 @@ test("seen seqs: a first run counts old replies as seen; new replies are unread 
   expect(["h/a", "h/b", "h/c"].map(isUnread)).toEqual([false, false, false]);
   emit("b", { type: "assistant_text", text: "more" }, 4);
   emit("c", { type: "user", text: "typed elsewhere" }, 1);
-  emit("a", { type: "turn_end", turn: 2 }, 4); // a is selected: seen as it arrives
+  see("h/a");
+  emit("a", { type: "turn_end", turn: 2 }, 4); // a is on screen: seen as it arrives
   expect(["h/a", "h/b", "h/c"].map(isUnread)).toEqual([false, true, false]);
   select("h/b");
+  expect(isUnread("h/b")).toBe(true); // selected, not shown yet
+  see("h/b");
   expect(isUnread("h/b")).toBe(false);
   flushSeen();
   expect(saves.at(-1)).toEqual({ "h/a": 4, "h/b": 4 });
@@ -278,10 +281,8 @@ test("notices: serve down is one standing notice, gone when it is back", async (
   expect(state.notices).toEqual([]); // the refusal goes on reconnect too
 });
 
-// Last in this file: once see() is called, select() stops marking chats seen (the compat path ends for the module).
 test("seen: selecting a chat does not mark it seen; see() does, and follows that chat's live replies", async () => {
   const { client, emit } = fake("sh", { a: reply, b: reply });
-  see(null); // a client that calls see()
   connect(client); // no SeenStore: nothing seeded, both unread
   await Bun.sleep(10);
   select("sh/a");

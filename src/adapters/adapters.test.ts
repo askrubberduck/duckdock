@@ -644,7 +644,7 @@ test("codex and opencode approvals keep their diffs whole up to ASK_CAP, then sa
   expect(input.changes[0].diff).toBe("+small\n");
   expect(input.changes[1].diff).toStartWith(big.slice(0, ASK_CAP - 7));
   expect(input.changes[1].diff).toEndWith(` ${askNote(big.length - (ASK_CAP - 7))}`);
-  expect(input.changes[2].diff).toBe("…"); // cut whole, and shorter than the note: the reason says it
+  expect(input.changes[2].diff).toBe(""); // cut whole: no diff (clients show the path); the reason says it
   expect(input.reason).toBe(`tidy\n${askNote(hidden)}`);
   const p = approvalOf("applyPatchApproval", { callId: "p", fileChanges: { "/a": { type: "update", unified_diff: "-a\n+b\n" } } })!;
   expect(p.hidden).toBeUndefined();

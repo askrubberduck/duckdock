@@ -18,6 +18,28 @@ const MiB = 1 << 20;
 const mib = (n: number) => (n / MiB).toFixed(1);
 const message = (e: unknown) => String((e as Error)?.message ?? e);
 
+export const moveLimits = { landedMs: 30_000 };
+const live = (call: Call, to: string) => call(to, "workspace.list", {}).then((ws) => ws.filter((w) => !w.archivedAt));
+
+// After a lost import reply: whether to shows a copy within landedMs (it may be mid-import, or reconnecting): a
+// workspace live there now and not before (was) that came from x's, or is the one x came from (revived). Only a hint:
+// any such copy counts, even one restored meanwhile, so the source is never archived on it. An unanswered or
+// disconnected check is "not yet"; any other error from to is thrown.
+async function landed(call: Call, to: string, x: Result<"workspace.export">, was: Set<string>) {
+  const end = Date.now() + moveLimits.landedMs, left = () => Math.max(0, end - Date.now());
+  while (left()) {
+    const p = live(call, to);
+    p.catch(() => {}); // outlived by the deadline
+    const ws = await Promise.race([p, Bun.sleep(left()).then(() => [])]).catch((e) => {
+      if (/disconnected/.test(message(e))) return [];
+      throw e;
+    });
+    if (ws.some((w) => !was.has(w.id) && (w.movedFrom?.workspace === x.meta.workspace || w.id === x.meta.movedFrom?.workspace))) return true;
+    await Bun.sleep(Math.min(1000, left()));
+  }
+  return false;
+}
+
 // Each write waits for its reply before the next read: that is the backpressure.
 async function relay(call: Call, from: string, to: string, b: BlobInfo, what: string, log: (s: string) => void): Promise<BlobInfo> {
   let token: string | undefined;
@@ -46,6 +68,7 @@ export async function moveWorkspace(call: Call, from: string, to: string, o: Mov
     const bundle = await relay(call, from, to, x.bundle, "bundle", log);
     const chats = await relay(call, from, to, x.chats, "chats", log);
     log(`importing on ${to}…`);
+    const was = new Set((await live(call, to)).map((w) => w.id));
     let w: Result<"workspace.import">;
     try {
       w = await call(to, "workspace.import", { project: o.project, bundle, chats, meta: x.meta, fromHost: from, ...(o.onDiverged && { onDiverged: o.onDiverged }) });
@@ -55,7 +78,11 @@ export async function moveWorkspace(call: Call, from: string, to: string, o: Mov
         continue;
       }
       if (message(e).startsWith("diverged: ")) return { diverged: x.meta.branch };
-      throw e;
+      if (!/disconnected/.test(message(e))) throw e;
+      // A lost reply may hide an import that happened, or is still running: the source stays, whatever to shows.
+      const name = x.meta.label || x.meta.name;
+      if (await landed(call, to, x, was)) throw new Error(`${to} now has a copy of ${name}; check it there, then archive it here`);
+      throw new Error(`${to} did not show ${name} within ${moveLimits.landedMs / 1000} s; check ${to} before retrying`);
     }
     log(`archiving on ${from}…`);
     try {
