@@ -3,7 +3,7 @@ import { en } from "../i18n/en.ts";
 import { ru } from "../i18n/ru.ts";
 import { usd } from "../i18n/index.ts";
 import { recall } from "../client/store.ts";
-import { anchorOf, answer, asks, attention, barW, edgeTop, footBorder, scrollPct, tabBorder, thumb, ESC_AGAIN, parentDir, QUIT_AGAIN, reopen, route, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, layout, matches, neighbour, newBelow, restoreTop, SEP, shortModel, shownKeys, SIDES, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, type Ctx } from "./keys.ts";
+import { anchorOf, answer, asks, attention, barW, edgeTop, footBorder, scrollPct, tabBorder, thumb, ESC_AGAIN, parentDir, QUIT_AGAIN, reopen, route, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, layout, matches, neighbour, newBelow, restoreTop, SEP, shortModel, shownKeys, SIDES, caret, slashAt, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, type Ctx } from "./keys.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });
@@ -134,9 +134,11 @@ test("router: esc is command mode, where bound letters act and an unbound one ty
   expect(typed("z", "chats", m)).toEqual(["compose"]);
   expect(m.cmd).toBe(false);
   expect(typed("a", "chats", m)).toEqual(["compose"]);
-  // Leaving the composer is command mode too; arrows, enter and ctrl aliases work either way.
+  // Leaving the composer (for the workspaces panel) is not: typing goes on; arrows, enter and ctrl aliases work either way.
+  m.cmd = true;
   expect(route(m, { focus: "composer", id: "escape", ch: "", text: true, working: false, now: 1 })).toBe("leave");
-  expect(m.cmd).toBe(true);
+  expect(m.cmd).toBe(false);
+  expect(typed("now", "ws", m)).toEqual(["compose", "input", "input"]); // not n: new workspace
   for (const id of ["down", "return", "tab", "ctrl+n"]) expect(route({ cmd: false, escAt: 0, quitAt: 0 }, { focus: "chats", id, ch: "", text: false, working: false, now: 1 })).toBe("verb");
 });
 
@@ -166,11 +168,40 @@ test("router: esc esc from the composer interrupts a running turn, not an idle o
   expect([esc(m, "chats", 20_000), esc(m, "chats", 20_100)]).toEqual(["verb", "verb"]); // from a panel: back, back
 });
 
+test("slash word: at the start or after a space, under the cursor; a pick replaces just it", () => {
+  expect(slashAt("/rev", 4)).toEqual({ q: "rev", from: 0, to: 4 });
+  expect(slashAt("/", 1)).toEqual({ q: "", from: 0, to: 1 });
+  expect(slashAt("please run /rev", 15)).toEqual({ q: "rev", from: 11, to: 15 });
+  expect(slashAt("please run /rev now", 13)).toEqual({ q: "rev", from: 11, to: 15 }); // the cursor inside the word
+  expect(slashAt("line\n/rev", 9)).toEqual({ q: "rev", from: 5, to: 9 });
+  expect(slashAt("please run /rev now", 19)).toBeNull(); // the cursor on another word
+  expect(slashAt("a/b", 3)).toBeNull();
+  expect(slashAt("/rev ", 5)).toBeNull(); // a space typed: done
+  expect(slashAt("", 0)).toBeNull();
+  expect(slashAt("сделай /co", 10)).toEqual({ q: "co", from: 7, to: 10 });
+  expect(slashAt("中文 /co", 6)).toEqual({ q: "co", from: 3, to: 6 });
+});
+
+test("caret: the textarea's cursor as a plainText index, past Cyrillic, CJK and emoji", async () => {
+  const { createTestRenderer } = await import("@opentui/core/testing");
+  const { TextareaRenderable } = await import("@opentui/core");
+  const { renderer } = await createTestRenderer({ width: 40, height: 4 });
+  const ta = new TextareaRenderable(renderer, { width: 30, height: 2 });
+  renderer.root.add(ta);
+  for (const s of ["сделай /co", "中文 /co", "a👍b\nc /co"]) {
+    ta.setText(s);
+    ta.gotoBufferEnd();
+    expect([s, caret(ta)]).toEqual([s, s.length]);
+  }
+  renderer.destroy();
+});
+
 test("approval line: what runs, the keys with the always scope; another chat's names it", () => {
   expect(asks({ agent: "claude", tool: "Bash", input: { command: "npm test\nrm -rf x" }, always: "Bash commands starting with npm test", cmd: true }))
     .toBe("◐ Claude wants to run: npm test — y allow · a always (Bash commands starting with npm test) · x deny");
   expect(asks({ agent: "codex", tool: "Edit", input: { file_path: "a.ts" }, always: "edits", cmd: false })).toStartWith("◐ Codex wants to use Edit: a.ts — esc, then y allow");
   expect(asks({ agent: "claude", tool: "Bash", input: { command: "ls" }, chat: "fix tests", more: 2 })).toBe("◐ fix tests: Claude wants to run: ls — esc ! opens it (+2)");
+  expect(asks({ agent: "claude", tool: "Bash", input: { command: "ls" }, chat: "fix tests", here: true })).toBe("◐ fix tests: Claude wants to run: ls — enter, then y/a/x");
 });
 
 test("answer: only a lone y after CONFIRM_DELAY says yes; any other key cancels", () => {

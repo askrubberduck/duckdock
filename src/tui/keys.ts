@@ -26,6 +26,7 @@ export const KEYS: Binding[] = [
   { id: "restoreWs", ctx: ["ws"], keys: ["r"], label: "tui.k.restoreWs", footer: true },
   { id: "restartHostd", ctx: ["ws"], keys: ["R"], label: "tui.k.restartHostd", footer: true },
   { id: "open", ctx: ["ws"], keys: ["return"], label: "tui.k.open", footer: true },
+  { id: "info", ctx: ["ws"], keys: ["w"], label: "tui.k.wsInfo", footer: true },
   { id: "newWs", ctx: ["ws"], keys: ["n"], label: "tui.k.newWs", footer: true },
   { id: "addProject", ctx: ["ws"], keys: ["a"], label: "tui.k.addProject", footer: true },
   { id: "trust", ctx: ["ws"], keys: ["p", "ctrl+p"], label: "tui.k.trust", footer: true },
@@ -33,9 +34,12 @@ export const KEYS: Binding[] = [
   { id: "stackDown", ctx: ["ws"], keys: ["["], label: "tui.k.stackDown", footer: true },
   { id: "stackUp", ctx: ["ws"], keys: ["]"], label: "tui.k.stackUp", footer: true },
   { id: "moveWs", ctx: ["ws"], keys: ["m"], label: "tui.k.moveWs" },
+  // The selected workspace's chats, shown in the main view while the panel has focus.
+  { id: "tabPrev", ctx: ["ws"], keys: ["left"], label: "tui.k.tabPrev" },
+  { id: "tabNext", ctx: ["ws"], keys: ["right"], label: "tui.k.tabNext" },
   // Not in the footer: the composer's hint names them (tui.typeKeys).
-  { id: "tabPrev", ctx: ["chats"], keys: ["[", "meta+["], label: "tui.k.tabPrev" },
-  { id: "tabNext", ctx: ["chats"], keys: ["]", "meta+]"], label: "tui.k.tabNext" },
+  { id: "tabPrev", ctx: ["chats"], keys: ["[", "meta+[", "left"], label: "tui.k.tabPrev" },
+  { id: "tabNext", ctx: ["chats"], keys: ["]", "meta+]", "right"], label: "tui.k.tabNext" },
   { id: "tab", ctx: ["chats"], keys: [...DIGITS, ...DIGITS.map((d) => `meta+${d}`)], label: "tui.k.tab", show: "1-9" },
   { id: "compose", ctx: ["chats"], keys: ["return"], label: "tui.k.compose", footer: true },
   { id: "model", ctx: ["chats", "main"], keys: ["m"], label: "tui.k.model", footer: true },
@@ -94,7 +98,7 @@ export function keyId(k: KeyLike): string {
   return k.sequence.length === 1 && k.sequence > " " && k.sequence !== "\x7f" ? k.sequence : k.name;
 }
 
-const SHOW: Record<string, string> = { down: "↓", up: "↑", return: "enter", escape: "esc", pagedown: "pgdn", pageup: "pgup", "shift+tab": "S-tab" };
+const SHOW: Record<string, string> = { down: "↓", up: "↑", left: "←", right: "→", return: "enter", escape: "esc", pagedown: "pgdn", pageup: "pgup", "shift+tab": "S-tab" };
 export const showKey = (k: string) => SHOW[k] ?? (k.startsWith("ctrl+") ? `^${k.slice(5)}` : k.startsWith("meta+") ? `M-${k.slice(5)}` : k);
 // What the footer shows for a binding.
 export const keyText = (b: Binding) => b.show ?? showKey(b.keys[0]!);
@@ -128,9 +132,10 @@ export function dispatch(table: Binding[], ctx: Ctx, id: string, run: (b: Bindin
 export const forCtx = (table: Binding[], ctx: Ctx) => [...new Set([...table.filter((b) => b.ctx.includes(ctx)), ...table.filter((b) => b.ctx.includes("global"))])];
 
 // The key router. Printable keys type: the composer takes them, and a panel or the main view hands them to it
-// (the key opens the composer with it). esc switches to command mode, where a printable key the focused context
-// binds runs that verb and one no verb takes types again. So text never runs a verb and a verb is never a
-// timing guess. Esc from the composer during a turn, then esc again within ESC_AGAIN, interrupts it. ^c clears
+// (the key opens the composer with it). esc from the composer goes to the workspaces panel (main.tsx), typing still;
+// esc elsewhere switches to command mode, where a printable key the focused context binds runs that verb and one no
+// verb takes types again. So text never runs a verb and a verb is never a timing guess. Esc from the composer
+// during a turn, then esc again within ESC_AGAIN, interrupts it. ^c clears
 // the composer, else asks for a second ^c within QUIT_AGAIN to quit; ^q quits. The composer gets no other ctrl
 // key of the app's: its own line editing (^a ^e ^k ^u ^w) keeps them; a bound meta key (alt+1: a chat tab) is a verb.
 export const ESC_AGAIN = 1000, QUIT_AGAIN = 2000;
@@ -149,7 +154,7 @@ export function route(m: Mode, o: { focus: Ctx | "composer"; id: string; ch: str
     if (o.id === "ctrl+v") return "paste";
     if (o.id.startsWith("meta+") && matches(KEYS, "chats", o.id).length) return "verb";
     if (o.id !== "escape") return "input";
-    m.cmd = true;
+    m.cmd = false;
     m.escAt = o.working ? o.now : 0;
     return "leave";
   }
@@ -171,13 +176,26 @@ export const answer = (c: string, at: number, opened: number) =>
   c !== "y" ? "no" : at - opened >= CONFIRM_DELAY ? "yes" : "wait";
 
 // The approval line: who asks for what and the keys, a naming what always grants (outside command mode esc
-// comes first). chat: another chat's request, with the jump key; more: how many others wait besides it.
-export function asks(o: { agent: string; tool: string; input: unknown; always?: string; cmd?: boolean; chat?: string; more?: number }): string {
+// comes first). chat: another chat's request, with the jump key (here: the one on screen under the workspaces panel,
+// with enter); more: how many others wait besides it.
+export function asks(o: { agent: string; tool: string; input: unknown; always?: string; cmd?: boolean; chat?: string; more?: number; here?: boolean }): string {
   const agent = o.agent.charAt(0).toUpperCase() + o.agent.slice(1), what = summary(o.input);
   const q = o.tool === "Bash" ? t("tui.ask.run", { agent, what }) : t("tui.ask.use", { agent, tool: toolLabel(o.tool), what });
-  if (o.chat) return `◐ ${o.chat}: ${q} — ${t("tui.ask.jump")}${o.more ? ` (+${o.more})` : ""}`;
+  if (o.chat) return `◐ ${o.chat}: ${q} — ${t(o.here ? "tui.ask.enter" : "tui.ask.jump")}${o.more ? ` (+${o.more})` : ""}`;
   return `◐ ${q} — ${o.cmd ? "" : t("tui.ask.esc")}${t("tui.ask.keys", { scope: o.always ?? "" })}`;
 }
+
+// The composer's command popup (app/slash.tsx's rules): the word at the cursor, at the start or after a space, is "/"
+// plus a name. q: the name typed; from, to: the word, which a pick replaces.
+export function slashAt(text: string, at: number): { q: string; from: number; to: number } | null {
+  const m = /(^|\s)\/(\S*)$/.exec(text.slice(0, at));
+  if (!m) return null;
+  const after = /^\S*/.exec(text.slice(at))![0];
+  return { q: m[2]! + after, from: m.index + m[1]!.length, to: at + after.length };
+}
+
+// The textarea's cursor as an index into its plainText: cursorOffset counts its columns (中 is 2, a newline 1).
+export const caret = (ta: { cursorOffset: number; getTextRange(from: number, to: number): string }) => ta.getTextRange(0, ta.cursorOffset).length;
 
 // Add project: the typed path's directory (listed with fs.list) and the part after it (filters that list).
 // Anything not starting with / or ~ filters the home directory.
@@ -247,7 +265,7 @@ export const windowStart = (sel: number, count: number, height: number) =>
 
 // The chat's status line under the composer: model and effort, running background tasks (when any), context, 5h and
 // week limits with their resets, cost, chat age. Segments drop from the right until the line fits width (joined by SEP): age, cost, then limits.
-export interface Seg { text: string; level: string } // level: "", "warn" or "err"
+export interface Seg { text: string; level: string } // level: "", "warn", "err" (or main.tsx's "shell")
 export const SEP = " · ";
 // A model id as the status line shows it: claude-opus-5-5 (maybe dated, maybe [1m]) -> opus 5.5, gpt-6.1-sol ->
 // sol 6.1, gpt-reserve -> reserve; other ids (codex-auto-review, opencode's provider/model, aliases) as they are.

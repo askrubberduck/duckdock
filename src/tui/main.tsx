@@ -9,7 +9,7 @@ import { AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecis
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, keyOf, keyText, KEYS, layout, matches, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SEP, shortModel, SIDES, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Screen, type Seg, type Side, type View, width } from "./keys.ts";
+import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, keyOf, keyText, KEYS, layout, matches, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Screen, type Seg, type Side, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, Entry, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { prOf } from "../client/prs.ts";
@@ -69,6 +69,7 @@ const wsId = (host: string, id: string) => `w:${host}/${id}`;
 
 // Diff and script loads wait this long after the selection last changed.
 const LOAD_DELAY = 150;
+const SEE_DELAY = 1500;
 const COMPOSER_MAX = 6;
 // Enter sends; alt-enter, shift-enter (kitty keyboard) and ^j insert a newline.
 const COMPOSER_KEYS: TextareaKeyBinding[] = [
@@ -81,12 +82,12 @@ const atEnd = (b: ScrollBoxRenderable) => b.scrollTop >= b.scrollHeight - b.view
 const entries = (b: ScrollBoxRenderable): Placed[] =>
   b.content.getChildren().flatMap((c) => (c.id.startsWith("ev-") ? [{ id: c.id, y: c.y - b.content.y, height: c.height }] : []));
 const ctxOf = (f: Focus) => (f === "composer" ? "chats" : f);
-// The composer's command popup (app/slash.tsx's rules): "/" plus a name, no space yet -> the name typed.
-const slashOf = (s: string) => /^\/(\S*)$/.exec(s)?.[1] ?? null;
 const SLASH_MAX = 8;
 // The top row's text, scrolled up: halfway to the background (a color matrix's offset column carries C.bg).
 const FADE = (({ r, g, b }) => new Float32Array([0.5, 0, 0, r / 2, 0, 0.5, 0, g / 2, 0, 0, 0.5, b / 2, 0, 0, 0, 1]))(RGBA.fromHex(C.bg));
-const BANG = /^!\S/;
+// Shell mode: the draft starts with "!" (typed, pasted or kept from before), which the composer does not show.
+const isShell = (d: string | undefined) => !!d?.startsWith("!");
+const unbang = (d: string) => d.replace(/^!/, "");
 const slashCache = new Map<Key, SlashCommand[]>(); // shown while a fresh list loads
 
 function App({ client }: { client: Client }) {
@@ -118,6 +119,7 @@ function App({ client }: { client: Client }) {
   const attach = (k: Key, img: TuiImage) => {
     const xs = attsRef.current.get(k) ?? [];
     if (xs.length >= MAX_IMAGES) return notify(t("attach.many", { n: MAX_IMAGES }));
+    if (isShell(drafts.current.get(k))) return notify(t("attach.shell"));
     const ta = selectedRow()?.key === k ? inputRef.current : null;
     const text = ta?.plainText ?? drafts.current.get(k) ?? "";
     const n = freeN((picN.current.get(k) ?? 0) + 1, text);
@@ -130,7 +132,9 @@ function App({ client }: { client: Client }) {
   const [inRows, setInRows] = useState(1);
   // Only the slash query is state: plain typing re-renders nothing, "/…" typing the popup.
   const [slashQ, setSlashQ] = useState<string | null>(null);
-  const [bang, setBang] = useState(false); // the draft is a "!command": session.shell
+  const [slashMid, setSlashMid] = useState(false); // the "/" word is not at the start: no duckdock builtins
+  const setSlash = (x: ReturnType<typeof slashAt>) => (setSlashQ(x?.q ?? null), setSlashMid(!!x?.from));
+  const [bang, setBang] = useState(false); // mirrors isShell(the draft), for the render
   const mainRef = useRef<ScrollBoxRenderable>(null);
   const [wsPick, setWsPickState] = useState<string | null>(null);
   const wsPickRef = useRef(wsPick);
@@ -158,7 +162,6 @@ function App({ client }: { client: Client }) {
   const call: Client["call"] = (host, m, p) => client.call(host, m, p);
   const lift = rows().some((x) => x.session.status === "needs-approval") ? 1 : 0; // the approval line's row
   const L = layout(cols, lines - lift, screen, side === "chats" ? "ws" : side); // the chat view: the tree stays open
-  const view: View = focus === "composer" ? "chats" : focus === "main" ? side : focus;
   // Changes and scripts load while their panel or the main view shows them.
   const visible = (s: Side) => s === view || (L.side > 0 && L.heights[SIDES.indexOf(s)]! > 1);
 
@@ -178,6 +181,8 @@ function App({ client }: { client: Client }) {
   const chatKeys = (k: string | undefined): Key[] => chatsOf(k).map((x) => x.k);
   const chats = chatKeys(wsCur);
   const cur = sel && chats.includes(sel.key) ? sel : undefined;
+  // The workspaces panel shows a workspace's chat (its details on w), a project row its trust page.
+  const view: View = focus === "composer" || (focus === "ws" && at?.w && chats.length) ? "chats" : focus === "main" ? side : focus;
   // The chat open last in each workspaces row, reopened on coming back to it (this run only).
   const lastChat = useRef(new Map<string, Key>());
   useEffect(() => void (wsCur && cur && lastChat.current.set(wsCur, cur.key)), [wsCur, cur?.key]);
@@ -194,7 +199,14 @@ function App({ client }: { client: Client }) {
   // ponytail: polls; the scrollbox emits no scroll event.
   const [away, setAway] = useState(false); // suspended for a native session, shell or editor
   const shownChat = view === "chats" && cur && !pop && !away ? cur.key : undefined;
-  useEffect(() => see(shownChat ?? null), [shownChat]);
+  // Arrowing through the workspaces panel passes its chats: one is read once the cursor stays on it SEE_DELAY.
+  const glance = focus === "ws";
+  useEffect(() => {
+    if (!shownChat || !glance) return void see(shownChat ?? null);
+    see(null);
+    const timer = setTimeout(() => see(shownChat), SEE_DELAY);
+    return () => clearTimeout(timer);
+  }, [shownChat, glance]);
   // The terminal tab: its title counts waiting and unread chats, and the bell (at most every 3 s) calls the user
   // to a chat off screen. Nothing while away: the child owns the terminal. While a chat works its spinner steps
   // in the title alone, from a timer (no render per frame).
@@ -312,8 +324,8 @@ function App({ client }: { client: Client }) {
   useEffect(() => {
     const d = (cur && drafts.current.get(cur.key)) ?? "";
     setInRows(Math.min(COMPOSER_MAX, d.split("\n").length));
-    setSlashQ(slashOf(d));
-    setBang(BANG.test(d));
+    setSlash(isShell(d) ? null : slashAt(d, d.length));
+    setBang(isShell(d));
     setSlashShut(null);
     hist.current = { i: -1, draft: "", shown: "" };
   }, [cur?.key]);
@@ -336,7 +348,7 @@ function App({ client }: { client: Client }) {
     return () => void (live = false);
   }, [cur?.key, slashing]);
   useEffect(() => setSlashIdx(0), [slashQ]);
-  const slashList = (slashing && !pop && focus === "composer" && slashShut !== slashQ && slashMatches([...builtins(), ...cmds], `/${slashQ}`)) || [];
+  const slashList = (slashing && !pop && focus === "composer" && slashShut !== slashQ && slashMatches([...(slashMid ? [] : builtins()), ...cmds], `/${slashQ}`)) || [];
   // Plan limits of the chat's agent ("host/agent"), for the status bar: fetched on switching chats (hostd
   // caches 60 s), kept live by usage notifications.
   const [usage, setUsage] = useState<Record<string, AgentUsage>>({});
@@ -362,8 +374,8 @@ function App({ client }: { client: Client }) {
     return () => clearInterval(timer);
   }, [taskKey]);
   const w = at?.w;
-  // y/a/x answer it only while the main view shows the chat it waits in.
-  const asking = !!pending && (view === "chats" || !at);
+  // y/a/x answer it only while the main view shows the chat it waits in, not under the workspaces panel (a: add project).
+  const asking = !!pending && ((view === "chats" && focus !== "ws") || !at);
 
   // Changes: the workspace's branch diff, or the selected chat's turn N.
   const diffKey = w && visible("changes") ? `${at.h.name}/${w.id}/${turn === undefined || !cur ? "" : `${cur.session.id}#${turn}`}` : "";
@@ -673,13 +685,15 @@ function App({ client }: { client: Client }) {
     if (x) setWsPick(wsId(x.host.name, x.session.workspace.id));
   }
   const scrollMain = (d: number) => mainRef.current?.scrollBy(d);
-  // A chat tab (the tab bar, [ ] 1-9, alt from anywhere): that chat in the chat view, or in the composer if typing.
+  // A chat tab (the tab bar, [ ] ← → 1-9, alt from anywhere): that chat in the chat view, or under the composer or the
+  // workspaces panel where those have focus.
   function tabTo(k: Key | undefined) {
     if (!k) return;
     pickChat(k);
-    if (focusRef.current !== "composer") focusOn("chats");
+    if (focusRef.current !== "composer" && focusRef.current !== "ws") focusOn("chats");
   }
   const tabStep = (d: number) => {
+    if (focusRef.current === "ws" && !at?.w) return false; // a project row's chats are its workspaces'
     const i = chats.indexOf(selectedRow()?.key ?? ""), n = chats.length;
     tabTo(chats[i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n]);
   };
@@ -820,6 +834,7 @@ function App({ client }: { client: Client }) {
         act: () => call(host, "session.approve", { session, id: p.id, decision: "always" }) });
     },
     open: () => (w ? focusOn("chats") : at ? setFocus("main") : false),
+    info: () => (w ? setFocus("main") : false),
     newWs: () => {
       if (!at) return false;
       const host = at.h.name, p = at.p;
@@ -906,14 +921,14 @@ function App({ client }: { client: Client }) {
     bottom: () => toBottom(),
     filter: () => (focusRef.current === "ws" ? setFilter({ side: "ws", q: "", typing: true }) : focusRef.current === "chats" ? openFind() : false),
     find: () => openFind(),
-    back: () => (filter ? setFilter(null) : focusRef.current === "main" ? setFocus(side) : dismissShown()),
+    back: () => (filter ? setFilter(null) : focusRef.current === "main" ? setFocus(side) : focusRef.current === "chats" ? leaveChat() : dismissShown()),
     bigger: () => setScreen((s) => Math.min(2, s + 1) as Screen),
     smaller: () => setScreen((s) => Math.max(0, s - 1) as Screen),
     log: () => setPop({ k: "menu", kind: "log", q: "", idx: Math.max(0, activity.length - 1) }),
     help: () => setPop({ k: "menu", kind: "help", q: "", idx: 0 }),
     // q: asks first while a chat has an unsent draft or images (^q and ^c ^c do not).
     quit: () => {
-      const n = new Set([...[...drafts.current].filter(([, v]) => v.trim()).map(([k]) => k), ...[...atts].filter(([, v]) => v.length).map(([k]) => k)]).size;
+      const n = new Set([...[...drafts.current].filter(([, v]) => unbang(v).trim()).map(([k]) => k), ...[...atts].filter(([, v]) => v.length).map(([k]) => k)]).size;
       if (!n) return exit();
       setPop({ k: "confirm", at: Date.now(), text: tn("tui.quitDrafts", n), act: async () => exit() });
     },
@@ -1053,8 +1068,17 @@ function App({ client }: { client: Client }) {
     if (!cur) return void notify(t("tui.noChatToType"));
     const text = (drafts.current.get(cur.key) ?? "") + s;
     drafts.current.set(cur.key, text);
-    if (inputRef.current) (inputRef.current.setText(text), inputRef.current.gotoBufferEnd(), inputRef.current.focus());
+    if (inputRef.current) (inputRef.current.setText(unbang(text)), inputRef.current.gotoBufferEnd(), inputRef.current.focus());
+    setBang(isShell(text)); // setText of the same text fires no change
     focusOn("composer");
+  }
+  // esc from the chat (the composer or its command mode): the workspaces panel, the cursor on the chat's workspace,
+  // typing still going to the composer (command mode there would make n a new workspace); esc again is command mode.
+  function leaveChat() {
+    if (cur) pickChat(cur.key);
+    focusOn("ws");
+    mode.current.cmd = false;
+    setCmd(false);
   }
   const printable = (k: KeyEvent) => (!k.ctrl && !k.meta && k.sequence.length === 1 && k.sequence >= " " && k.sequence !== "\x7f" ? k.sequence : "");
 
@@ -1085,7 +1109,7 @@ function App({ client }: { client: Client }) {
     if (r === "paste") return pasteClip(), true;
     if (r === "leave") {
       inputRef.current?.blur();
-      setFocus(side);
+      leaveChat();
       if (mode.current.escAt) notify(t("tui.escAgain"));
       return true;
     }
@@ -1094,6 +1118,8 @@ function App({ client }: { client: Client }) {
     if (r === "input") {
       // ⌫ right after a placeholder takes it whole, and so its image
       const ta = inputRef.current, o = ta?.cursorOffset ?? 0;
+      // ⌫ in an empty composer leaves shell mode
+      if (id === "backspace" && cur && ta && !ta.plainText && isShell(drafts.current.get(cur.key))) return drafts.current.set(cur.key, ""), setBang(false), true;
       const n = id === "backspace" && cur && ta && !ta.hasSelection() ? tagBefore(ta.getTextRange(Math.max(0, o - 16), o), attsRef.current.get(cur.key) ?? []) : 0;
       if (n) {
         for (let i = 0; i < n; i++) ta!.deleteCharBackward();
@@ -1127,7 +1153,7 @@ function App({ client }: { client: Client }) {
   }
   // Text the composer would take whole that is only image paths (dragged files) attaches them instead. true: it did.
   function attachPath(s: string) {
-    const ps = cur && imagePaths(s);
+    const ps = cur && !isShell(drafts.current.get(cur.key)) && imagePaths(s); // in a shell command a path is text
     if (!ps) return false;
     for (const p of ps) {
       try {
@@ -1157,8 +1183,14 @@ function App({ client }: { client: Client }) {
     if (enter && slashList.some((c) => c.name === slashQ)) return false; // complete already: submit sends it
     if (id === "down" || id === "up") setSlashIdx((i) => (i + (id === "down" ? 1 : slashList.length - 1)) % slashList.length);
     else if (id === "tab" || enter) {
-      inputRef.current?.setText(`/${slashList[Math.min(slashIdx, slashList.length - 1)]!.name} `);
-      inputRef.current?.gotoBufferEnd();
+      const ta = inputRef.current, s = ta?.plainText ?? "", at = ta && slashAt(s, caret(ta));
+      if (!ta || !at) return false;
+      const head = s.slice(0, at.from) + `/${slashList[Math.min(slashIdx, slashList.length - 1)]!.name} `;
+      ta.setText(head); // its end, in the textarea's units, is where the cursor goes back to
+      ta.gotoBufferEnd();
+      const end = ta.cursorOffset;
+      ta.setText(head + s.slice(at.to).replace(/^ /, ""));
+      ta.cursorOffset = end;
     } else if (id === "escape") setSlashShut(slashQ);
     else return false;
     return true;
@@ -1166,7 +1198,7 @@ function App({ client }: { client: Client }) {
   // ↑/↓ recall this chat's sent messages; an edit makes the recalled text the draft.
   function histKey(up: boolean) {
     const ta = inputRef.current;
-    if (!ta || !cur) return false;
+    if (!ta || !cur || isShell(drafts.current.get(cur.key))) return false;
     const h = hist.current.k === cur.key ? hist.current : (hist.current = { k: cur.key, i: -1, draft: "", shown: "" });
     const sent = (state.events.get(cur.key) ?? []).flatMap((e) => (e.type === "user" ? [e.text] : [])).reverse();
     const i = recall(sent.length, h.i, up, ta.logicalCursor.row, ta.lineCount);
@@ -1184,13 +1216,21 @@ function App({ client }: { client: Client }) {
     // a recalled message is not the draft: switching chats mid-recall keeps the draft
     const h = hist.current, recalling = h.k === cur.key && h.i >= 0 && ta.plainText === h.shown;
     if (h.i >= 0 && !recalling) h.i = -1;
-    const d = recalling ? h.draft : ta.plainText, xs = attsRef.current.get(cur.key) ?? [];
+    const shell = isShell(drafts.current.get(cur.key));
+    // a leading "!" turns shell mode on and goes from the text (this runs again for the setText)
+    if (!recalling && !shell && isShell(ta.plainText)) return void (drafts.current.set(cur.key, ta.plainText), ta.setText(unbang(ta.plainText)), ta.gotoBufferEnd());
+    const d = recalling ? h.draft : (shell ? "!" : "") + ta.plainText, xs = attsRef.current.get(cur.key) ?? [];
     drafts.current.set(cur.key, d);
     if (kept(d, xs).length < xs.length) setAtts(cur.key, kept(d, xs)); // a placeholder edited away drops its image
-    setSlashQ(slashOf(ta.plainText));
-    setBang(BANG.test(ta.plainText));
+    reslash();
+    setBang(isShell(d));
     // virtualLineCount (wrapped rows) can lag the edit by a frame; the newlines cannot
     setInRows(Math.min(COMPOSER_MAX, Math.max(1, ta.virtualLineCount, ta.plainText.split("\n").length)));
+  }
+  // The word at the cursor: typed, or the cursor moved onto or off it.
+  function reslash() {
+    const ta = inputRef.current;
+    if (ta && cur) setSlash(isShell(drafts.current.get(cur.key)) ? null : slashAt(ta.plainText, caret(ta)));
   }
   function submit() {
     if (!cur) return;
@@ -1198,11 +1238,15 @@ function App({ client }: { client: Client }) {
     const value = drafts.current.get(cur.key) ?? "";
     const k = cur.key, imgs = kept(value, attsRef.current.get(k) ?? []);
     if (!value.trim() && !imgs.length) return;
-    if (BANG.test(value)) return void run(call(cur.host.name, "session.shell", { session: cur.session.id, command: value.slice(1) }).then(() => {
-      if (drafts.current.get(k) !== value) return; // typed on meanwhile
-      drafts.current.delete(k);
-      if (selectedRow()?.key === k) inputRef.current?.setText("");
-    }));
+    if (isShell(value)) {
+      const command = value.slice(1).trim();
+      if (command) run(call(cur.host.name, "session.shell", { session: cur.session.id, command }).then(() => {
+        if (drafts.current.get(k) !== value) return; // typed on meanwhile
+        drafts.current.delete(k);
+        if (selectedRow()?.key === k) (inputRef.current?.setText(""), setBang(false));
+      }));
+      return;
+    }
     // A typed path to an image: attached (its placeholder replacing the path), not sent.
     if (imagePaths(value)) return void (drafts.current.delete(k), inputRef.current?.setText(""), attachPath(value));
     // duckdock's own, as in the app; refused: the text stays.
@@ -1270,20 +1314,21 @@ function App({ client }: { client: Client }) {
     if (cur) {
       const typing = !pop && focus === "composer";
       const cost = (state.events.get(cur.key) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? e.costUsd ?? 0 : 0), 0);
-      const pics = atts.get(cur.key) ?? [], picRows = (pics.length ? 1 : 0) + (bang ? 1 : 0);
+      const pics = atts.get(cur.key) ?? [], picRows = pics.length ? 1 : 0;
       // rows left above the composer (its bottom border) less the notes under the list
       const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 4 - (inRows + 1 + picRows) - (slashErr ? 1 : 0) - (cur.session.agent === "opencode" ? 1 : 0)));
-      segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session) }, mainW - 6); // `└─… ─┘`, right-aligned
+      segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session) }, mainW - 6);
+      // shell mode: its note in their place// `└─… ─┘`, right-aligned
+      if (bang) segs = [{ text: cut(t("shell.mode"), mainW - 6), level: "shell" }];
       typed = typing;
       composer = <>
-        {bang && <text height={1} flexShrink={0} wrapMode="none" fg={C.warn}>{t("shell.mode")}</text>}
         {pics.length > 0 && <text height={1} flexShrink={0} wrapMode="none" fg={C.accent}>
           {pics.map((x) => t("attach.chip", { tag: tag(x.n), ext: imgExt(x.mime), size: kb(x.bytes) })).join("  ")}<span fg={C.dim}>  {t("attach.tuiHint")}</span>
         </text>}
         <box flexDirection="row" height={inRows} flexShrink={0}>
-          <text fg={bang ? C.warn : typing ? C.accent : C.dim} flexShrink={0}>{bang ? "! " : "› "}</text>
-          <textarea key={cur.key} ref={inputRef} focused={typing} initialValue={drafts.current.get(cur.key) ?? ""} onContentChange={onText} onSubmit={submit} flexGrow={1} wrapMode="char"
-            keyBindings={COMPOSER_KEYS} placeholder={typing ? t("tui.messagePlaceholder") : t("tui.composeHint")} placeholderColor={C.dim} textColor={C.text} focusedTextColor={C.text} />
+          <text fg={bang ? C.shell : typing ? C.accent : C.dim} flexShrink={0}>{bang ? "! " : "› "}</text>
+          <textarea key={cur.key} ref={inputRef} focused={typing} initialValue={unbang(drafts.current.get(cur.key) ?? "")} onContentChange={onText} onCursorChange={reslash} onSubmit={submit} flexGrow={1} wrapMode="char"
+            keyBindings={COMPOSER_KEYS} placeholder={bang ? t("tui.shellPlaceholder") : typing ? t("tui.messagePlaceholder") : t("tui.composeHint")} placeholderColor={C.dim} textColor={C.text} focusedTextColor={C.text} />
         </box>
       </>;
       slash = slashList.length > 0 && <box position="absolute" left={2} right={2} bottom={inRows + 2 + picRows} zIndex={5} backgroundColor={C.bg} flexDirection="column">
@@ -1320,6 +1365,7 @@ function App({ client }: { client: Client }) {
   }
   const mainOn = focus === "main" || focus === "chats";
   const line = (lineRef.current = mainOn ? C.accent : C.dim);
+  const glow = bang ? C.shell : C.accent; // the composer's frame while typing
   const foot = footBorder(pct === undefined ? "" : pct ? `${pct}%` : t("tui.scrollTop"), below ? t("tui.newBelow", { n: below }) : "", mainW);
   const head = `${mainOn ? "» " : ""}[0]`, info = title;
   title = `${head} ${title}`;
@@ -1415,11 +1461,13 @@ function App({ client }: { client: Client }) {
 
   // Approval line over the status line: this chat's request with its keys, else the first other chat waiting.
   const waiting = rows().filter((x) => x.session.status === "needs-approval");
-  // Not asking here: the first chat waiting, the selected one too when the main view shows something else.
-  const other = asking ? undefined : waiting[0];
+  // Not asking here: the chat on screen under the workspaces panel (enter answers it), else the first chat waiting,
+  // the selected one too when the main view shows something else.
+  const here = !asking && view === "chats" && !!pending && !!cur;
+  const other = asking ? undefined : here ? cur : waiting[0];
   const otherAsk = !asking && other ? pendingApproval(other.key) : undefined;
   const askLine = !lift ? "" : asking && pending && cur ? asks({ agent: cur.session.agent, tool: pending.tool, input: pending.input, always: scopeOf(pending), cmd: cmd && focus !== "composer" })
-    : other ? asks({ agent: other.session.agent, tool: otherAsk?.tool ?? "", input: otherAsk?.input, chat: other.session.title || other.session.id, more: waiting.length - 1 }) : "";
+    : other ? asks({ agent: other.session.agent, tool: otherAsk?.tool ?? "", input: otherAsk?.input, chat: other.session.title || other.session.id, more: waiting.length - 1, here }) : "";
   // Status line: the notice, then the focused context's keys (in command mode, its verbs), cut to fit.
   const note = noticeShown(state.notices);
   const left = note.n ? `${label(note.n)}${note.more ? ` +${note.more}` : ""}` : "";
@@ -1457,12 +1505,12 @@ function App({ client }: { client: Client }) {
               {body}
             </box>
             <box flexDirection="row" height={1} flexShrink={0}>
-              <text fg={line} flexShrink={0} wrapMode="none">{composer ? "├" : "└"}<span fg={typed ? C.accent : line}>{"─".repeat(foot.fill)}</span>{foot.pos && <span fg={C.dim}> {foot.pos}{foot.marker ? " ·" : " "}</span>}</text>
+              <text fg={line} flexShrink={0} wrapMode="none">{composer ? "├" : "└"}<span fg={typed ? glow : line}>{"─".repeat(foot.fill)}</span>{foot.pos && <span fg={C.dim}> {foot.pos}{foot.marker ? " ·" : " "}</span>}</text>
               {foot.marker && <text fg={C.accent} flexShrink={0} wrapMode="none" onMouseDown={toBottom}> {foot.marker} </text>}
               <text fg={line} flexShrink={0} wrapMode="none">─{composer ? "┤" : "┘"}</text>
             </box>
             {composer && <box border={["left", "right"]} borderColor={line} flexShrink={0} flexDirection="column" paddingX={1}>{composer}</box>}
-            {composer && <text fg={line} height={1} flexShrink={0} wrapMode="none">└<span fg={typed ? C.accent : line}>{"─".repeat(Math.max(1, mainW - 5 - width(segs.map((x) => x.text).join(SEP))))}</span> {segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : C.dim}>{x.text}</span>])} <span fg={typed ? C.accent : line}>─</span>┘</text>}
+            {composer && <text fg={line} height={1} flexShrink={0} wrapMode="none">└<span fg={typed ? glow : line}>{"─".repeat(Math.max(1, mainW - 5 - width(segs.map((x) => x.text).join(SEP))))}</span> {segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : x.level === "shell" ? C.shell : C.dim}>{x.text}</span>])} <span fg={typed ? glow : line}>─</span>┘</text>}
             {slash}
           </box>
         ) : (
