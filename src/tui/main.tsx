@@ -1255,10 +1255,20 @@ function App({ client }: { client: Client }) {
       drafts.current.delete(k);
       if (selectedRow()?.key === k) inputRef.current?.setText("");
     }));
-    drafts.current.delete(cur.key);
+    const pics = attsRef.current.get(k) ?? [];
+    drafts.current.delete(k);
     inputRef.current?.setText("");
-    if (atts.get(k)?.length) setAtts(k, []);
-    run(call(cur.host.name, "session.send", { session: cur.session.id, text: value, ...(imgs.length && { images: imgs.map(({ mime, data }) => ({ mime, data })) }) }));
+    if (pics.length) setAtts(k, []);
+    // Refused: the text and its images come back, unless the chat got a new draft meanwhile.
+    run(call(cur.host.name, "session.send", { session: cur.session.id, text: value, ...(imgs.length && { images: imgs.map(({ mime, data }) => ({ mime, data })) }) }).catch((e) => {
+      if (!drafts.current.get(k) && !attsRef.current.get(k)?.length) {
+        if (hist.current.k === k) hist.current.i = -1; // a recalled message showing meanwhile gives way
+        drafts.current.set(k, value);
+        setAtts(k, pics);
+        if (selectedRow()?.key === k) (inputRef.current?.setText(value), inputRef.current?.gotoBufferEnd());
+      }
+      throw e;
+    }));
   }
 
   // Side panels.
