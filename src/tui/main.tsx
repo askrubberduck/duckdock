@@ -1273,7 +1273,7 @@ function App({ client }: { client: Client }) {
       const pics = atts.get(cur.key) ?? [], picRows = (pics.length ? 1 : 0) + (bang ? 1 : 0);
       // rows left above the composer (its bottom border) less the notes under the list
       const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 4 - (inRows + 1 + picRows) - (slashErr ? 1 : 0) - (cur.session.agent === "opencode" ? 1 : 0)));
-      segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session) }, mainW - 6); // `└─ … ─┘`
+      segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session) }, mainW - 6); // `└─… ─┘`, right-aligned
       typed = typing;
       composer = <>
         {bang && <text height={1} flexShrink={0} wrapMode="none" fg={C.warn}>{t("shell.mode")}</text>}
@@ -1462,7 +1462,7 @@ function App({ client }: { client: Client }) {
               <text fg={line} flexShrink={0} wrapMode="none">─{composer ? "┤" : "┘"}</text>
             </box>
             {composer && <box border={["left", "right"]} borderColor={line} flexShrink={0} flexDirection="column" paddingX={1}>{composer}</box>}
-            {composer && <text fg={line} height={1} flexShrink={0} wrapMode="none">└<span fg={typed ? C.accent : line}>─</span> {segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : C.dim}>{x.text}</span>])} <span fg={typed ? C.accent : line}>{"─".repeat(Math.max(1, mainW - 5 - width(segs.map((x) => x.text).join(SEP))))}</span>┘</text>}
+            {composer && <text fg={line} height={1} flexShrink={0} wrapMode="none">└<span fg={typed ? C.accent : line}>{"─".repeat(Math.max(1, mainW - 5 - width(segs.map((x) => x.text).join(SEP))))}</span> {segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : C.dim}>{x.text}</span>])} <span fg={typed ? C.accent : line}>─</span>┘</text>}
             {slash}
           </box>
         ) : (
