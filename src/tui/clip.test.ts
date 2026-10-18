@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileImage, imagePaths } from "./clip.ts";
+import { fileImage, freeN, imagePaths, kept, tag, tagBefore, type Pic } from "./clip.ts";
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -25,4 +25,16 @@ test("a pasted path to an image file: plain, quoted, escaped or file://; anythin
   const fake = join(d, "text.png");
   await writeFile(fake, "not an image");
   expect(() => fileImage(fake)).toThrow(/not a PNG/);
+});
+
+test("placeholders: the text decides which images go and in what order; ⌫ takes a live one whole", () => {
+  const pic = (n: number): Pic => ({ mime: "image/png", data: "", bytes: 1, n });
+  const [p1, p2, p3] = [pic(1), pic(2), pic(3)];
+  expect(kept(`see ${tag(3)} and ${tag(1)} twice ${tag(1)}`, [p1, p2, p3])).toEqual([p3, p1]);
+  expect(kept("[Image #1", [p1])).toEqual([]);
+  expect(freeN(2, `pasted [Image #2] and [Image #3]`)).toBe(4);
+  expect(freeN(2, "")).toBe(2);
+  expect(tagBefore(`hi ${tag(2)}`, [p1, p2])).toBe(tag(2).length);
+  expect(tagBefore(`hi ${tag(2)} `, [p1, p2])).toBe(0);
+  expect(tagBefore(`hi ${tag(5)}`, [p1, p2])).toBe(0); // typed, no image: plain text
 });

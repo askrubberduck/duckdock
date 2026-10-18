@@ -16,7 +16,7 @@ import { prOf } from "../client/prs.ts";
 import { toolLabel } from "../client/tools.ts";
 import { PREFS, readBell, readLoadout, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
-import { clipImage, clipText, copyText, fileImage, imagePaths, type TuiImage } from "./clip.ts";
+import { clipImage, clipText, copyText, fileImage, freeN, imagePaths, kept, tag, tagBefore, type Pic, type TuiImage } from "./clip.ts";
 import { listing, listings } from "./listing.ts";
 import { dismissShown, label, shown as noticeShown, take } from "./notices.ts";
 
@@ -106,14 +106,24 @@ function App({ client }: { client: Client }) {
   const drafts = useRef(new Map<Key, string>());
   const inputRef = useRef<TextareaRenderable>(null);
   const hist = useRef<{ k?: Key; i: number; draft: string; shown: string }>({ i: -1, draft: "", shown: "" }); // see histKey
-  // Images waiting to go with each chat's next message.
-  const [atts, setAtts] = useState(new Map<Key, TuiImage[]>());
-  const attach = (k: Key, img: TuiImage) => setAtts((m) => {
-    const xs = m.get(k) ?? [];
-    if (xs.length >= MAX_IMAGES) return notify(t("attach.many", { n: MAX_IMAGES })), m;
-    return new Map(m).set(k, [...xs, img]);
-  });
-  const dropLast = (k: Key) => setAtts((m) => new Map(m).set(k, (m.get(k) ?? []).slice(0, -1)));
+  // Images waiting to go with each chat's next message, each named by its placeholder in the draft (clip.ts tag);
+  // numbered per chat for the session.
+  const [atts, setAttsState] = useState(new Map<Key, Pic[]>());
+  const attsRef = useRef(atts);
+  const setAtts = (k: Key, xs: Pic[]) => setAttsState((attsRef.current = new Map(attsRef.current).set(k, xs)));
+  const picN = useRef(new Map<Key, number>());
+  // The placeholder goes at the cursor, or at the end of a draft not in the composer (a paste that landed late).
+  const attach = (k: Key, img: TuiImage) => {
+    const xs = attsRef.current.get(k) ?? [];
+    if (xs.length >= MAX_IMAGES) return notify(t("attach.many", { n: MAX_IMAGES }));
+    const ta = selectedRow()?.key === k ? inputRef.current : null;
+    const text = ta?.plainText ?? drafts.current.get(k) ?? "";
+    const n = freeN((picN.current.get(k) ?? 0) + 1, text);
+    picN.current.set(k, n);
+    setAtts(k, [...xs, { ...img, n }]);
+    if (ta) ta.insertText(tag(n));
+    else drafts.current.set(k, text + tag(n));
+  };
   // Rows the composer's text takes (it grows with it, up to COMPOSER_MAX).
   const [inRows, setInRows] = useState(1);
   // Only the slash query is state: plain typing re-renders nothing, "/…" typing the popup.
@@ -1013,7 +1023,7 @@ function App({ client }: { client: Client }) {
     if (r === "quitArm") return notify(t("tui.quitAgain")), true;
     if (r === "clear") {
       inputRef.current?.setText("");
-      if (pics) setAtts((m) => new Map(m).set(cur!.key, []));
+      if (pics) setAtts(cur!.key, []);
       return true;
     }
     if (popRef.current) return popKey(id, k, c);
@@ -1034,7 +1044,13 @@ function App({ client }: { client: Client }) {
     if (r === "interrupt") return ACT.interrupt!(), true;
     if (r === "compose") return compose(c), true;
     if (r === "input") {
-      if (id === "backspace" && cur && atts.get(cur.key)?.length && !inputRef.current?.plainText) return dropLast(cur.key), true;
+      // ⌫ right after a placeholder takes it whole, and so its image
+      const ta = inputRef.current, o = ta?.cursorOffset ?? 0;
+      const n = id === "backspace" && cur && ta && !ta.hasSelection() ? tagBefore(ta.getTextRange(Math.max(0, o - 16), o), attsRef.current.get(cur.key) ?? []) : 0;
+      if (n) {
+        for (let i = 0; i < n; i++) ta!.deleteCharBackward();
+        return true;
+      }
       if (slashList.length && slashKey(id)) return true;
       return (id === "up" || id === "down") && histKey(id === "up");
     }
@@ -1076,7 +1092,7 @@ function App({ client }: { client: Client }) {
   }
   // Bracketed paste while no input has focus opens the composer with it; a focused input takes its own.
   usePaste((e) => {
-    if (focusRef.current === "composer" && !popRef.current && !inputRef.current?.plainText && attachPath(stripAnsiSequences(decodePasteBytes(e.bytes)))) return void e.preventDefault();
+    if (focusRef.current === "composer" && !popRef.current && attachPath(stripAnsiSequences(decodePasteBytes(e.bytes)))) return void e.preventDefault();
     if (popRef.current || filter?.typing || focusRef.current === "composer") return;
     compose(stripAnsiSequences(decodePasteBytes(e.bytes)));
     e.preventDefault();
@@ -1120,7 +1136,9 @@ function App({ client }: { client: Client }) {
     // a recalled message is not the draft: switching chats mid-recall keeps the draft
     const h = hist.current, recalling = h.k === cur.key && h.i >= 0 && ta.plainText === h.shown;
     if (h.i >= 0 && !recalling) h.i = -1;
-    drafts.current.set(cur.key, recalling ? h.draft : ta.plainText);
+    const d = recalling ? h.draft : ta.plainText, xs = attsRef.current.get(cur.key) ?? [];
+    drafts.current.set(cur.key, d);
+    if (kept(d, xs).length < xs.length) setAtts(cur.key, kept(d, xs)); // a placeholder edited away drops its image
     setSlashQ(slashOf(ta.plainText));
     setBang(BANG.test(ta.plainText));
     // virtualLineCount (wrapped rows) can lag the edit by a frame; the newlines cannot
@@ -1130,15 +1148,15 @@ function App({ client }: { client: Client }) {
     if (!cur) return;
     if (hist.current.i >= 0 && inputRef.current) (hist.current.i = -1, drafts.current.set(cur.key, inputRef.current.plainText)); // sending a recalled one
     const value = drafts.current.get(cur.key) ?? "";
-    const k = cur.key, imgs = atts.get(k) ?? [];
+    const k = cur.key, imgs = kept(value, attsRef.current.get(k) ?? []);
     if (!value.trim() && !imgs.length) return;
     if (BANG.test(value)) return void run(call(cur.host.name, "session.shell", { session: cur.session.id, command: value.slice(1) }).then(() => {
       if (drafts.current.get(k) !== value) return; // typed on meanwhile
       drafts.current.delete(k);
       if (selectedRow()?.key === k) inputRef.current?.setText("");
     }));
-    // A typed path to an image: attached, not sent.
-    if (attachPath(value)) return void (drafts.current.delete(k), inputRef.current?.setText(""));
+    // A typed path to an image: attached (its placeholder replacing the path), not sent.
+    if (imagePaths(value)) return void (drafts.current.delete(k), inputRef.current?.setText(""), attachPath(value));
     // duckdock's own, as in the app; refused: the text stays.
     if (value.trim() === "/compact") return void run(call(cur.host.name, "session.compact", { session: cur.session.id }).then(() => {
       if (drafts.current.get(k) !== value) return; // typed on meanwhile
@@ -1147,7 +1165,7 @@ function App({ client }: { client: Client }) {
     }));
     drafts.current.delete(cur.key);
     inputRef.current?.setText("");
-    if (imgs.length) setAtts((m) => new Map(m).set(k, []));
+    if (atts.get(k)?.length) setAtts(k, []);
     run(call(cur.host.name, "session.send", { session: cur.session.id, text: value, ...(imgs.length && { images: imgs.map(({ mime, data }) => ({ mime, data })) }) }));
   }
 
@@ -1212,7 +1230,7 @@ function App({ client }: { client: Client }) {
         {rule}
         {bang && <text height={1} flexShrink={0} wrapMode="none" fg={C.warn}>{t("shell.mode")}</text>}
         {pics.length > 0 && <text height={1} flexShrink={0} wrapMode="none" fg={C.accent}>
-          {pics.map((x, i) => t("attach.chip", { n: i + 1, ext: imgExt(x.mime), size: kb(x.bytes) })).join(" ")}<span fg={C.dim}>  {t("attach.tuiHint")}</span>
+          {pics.map((x) => t("attach.chip", { tag: tag(x.n), ext: imgExt(x.mime), size: kb(x.bytes) })).join("  ")}<span fg={C.dim}>  {t("attach.tuiHint")}</span>
         </text>}
         <box flexDirection="row" height={inRows} flexShrink={0}>
           <text fg={bang ? C.warn : typing ? C.accent : C.dim} flexShrink={0}>{bang ? "! " : "› "}</text>

@@ -106,3 +106,19 @@ export function fileImage(path: string): TuiImage {
   if (!img) throw new Error(t("attach.type", { name }));
   return img;
 }
+
+// An attached image is referenced in the composer's text by its placeholder, as in Claude Code; the text is the
+// truth: an image whose placeholder is gone is dropped, and a typed placeholder with no image is plain text.
+export type Pic = TuiImage & { n: number };
+export const tag = (n: number) => `[Image #${n}]`;
+// The pics the text still references, in the order their placeholders first appear (the order they are sent in).
+export function kept(text: string, pics: Pic[]): Pic[] {
+  return pics.map((p) => ({ p, at: text.indexOf(tag(p.n)) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at).map((x) => x.p);
+}
+// The next number from n that the text does not already show (a pasted "[Image #3]" stays text).
+export function freeN(n: number, text: string): number {
+  while (text.includes(tag(n))) n++;
+  return n;
+}
+// The length of a live placeholder the text before the cursor ends with, else 0: ⌫ removes it whole.
+export const tagBefore = (before: string, pics: Pic[]) => pics.map((p) => tag(p.n)).find((s) => before.endsWith(s))?.length ?? 0;
