@@ -47,7 +47,7 @@ export const KEYS: Binding[] = [
   { id: "interrupt", ctx: ["chats", "main"], keys: ["c"], label: "tui.k.interrupt", footer: true },
   { id: "native", ctx: ["chats"], keys: ["o", "ctrl+o"], label: "tui.k.native", footer: true },
   { id: "shell", ctx: ["chats"], keys: ["t", "ctrl+t"], label: "tui.k.shell", footer: true },
-  { id: "import", ctx: ["chats"], keys: ["g", "ctrl+g"], label: "tui.k.import" },
+  { id: "import", ctx: ["chats"], keys: ["I", "ctrl+g"], label: "tui.k.import" },
   { id: "rename", ctx: ["ws", "chats"], keys: ["l"], label: "tui.k.rename", footer: true },
   { id: "showMain", ctx: ["changes"], keys: ["return"], label: "tui.k.showDiff", footer: true },
   { id: "turnPrev", ctx: ["changes"], keys: ["["], label: "tui.k.turnPrev", footer: true },
@@ -70,6 +70,9 @@ export const KEYS: Binding[] = [
   { id: "up", ctx: G, keys: ["up", "k"], label: "tui.k.up" },
   { id: "scrollDown", ctx: ["main", "global"], keys: ["J", "pagedown"], label: "tui.k.scrollDown", footer: true },
   { id: "scrollUp", ctx: ["main", "global"], keys: ["K", "pageup"], label: "tui.k.scrollUp", footer: true },
+  // As in less: g the oldest loaded (the top loads the page before), G the newest and following again.
+  { id: "top", ctx: ["chats", "main"], keys: ["g", "home"], label: "tui.k.top" },
+  { id: "bottom", ctx: ["chats", "main"], keys: ["G", "end"], label: "tui.k.bottom" },
   { id: "compose", ctx: G, keys: ["i"], label: "tui.k.compose" },
   { id: "filter", ctx: G, keys: ["/"], label: "tui.k.filter" },
   { id: "find", ctx: G, keys: ["ctrl+k"], label: "tui.k.find" },
@@ -309,6 +312,24 @@ export const neighbour = (keys: string[], k: string): string | undefined => {
   const i = keys.indexOf(k);
   return i < 0 ? undefined : keys[i + 1] ?? keys[i - 1];
 };
+
+// Where a chat's transcript is read, kept while another chat or a panel shows: the entry at its top and the rows
+// into it (scrolled past its start; negative: above it). None: at the bottom, following. Rows are the content's.
+export interface Anchor { id: string; off: number }
+export interface Placed { id: string; y: number; height: number }
+export const anchorOf = (entries: Placed[], top: number): Anchor | undefined => {
+  const x = entries.find((e) => e.y + e.height > top);
+  return x && { id: x.id, off: top - x.y };
+};
+// The scrollTop showing it again, the page before loaded above or not; none (its entry is gone, or that is the end
+// anyway): the bottom.
+export function restoreTop(a: Anchor | undefined, entries: Placed[], max: number): number | undefined {
+  const x = a && entries.find((e) => e.id === a.id);
+  const top = x ? Math.max(0, x.y + a!.off) : max;
+  return top < max - 1 ? top : undefined;
+}
+// The ↓ N new marker's N: entries after the last one seen at the bottom.
+export const newBelow = (seqs: number[], seen: number | undefined) => (seen === undefined ? 0 : seqs.filter((s) => s > seen).length);
 
 // The chat to open on coming back to a workspace: the one open there last, else one waiting for input, else an
 // unread one, else the first.

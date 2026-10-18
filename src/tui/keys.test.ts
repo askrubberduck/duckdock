@@ -3,7 +3,7 @@ import { en } from "../i18n/en.ts";
 import { ru } from "../i18n/ru.ts";
 import { usd } from "../i18n/index.ts";
 import { recall } from "../client/store.ts";
-import { answer, asks, attention, ESC_AGAIN, parentDir, QUIT_AGAIN, reopen, route, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, layout, matches, neighbour, SEP, shownKeys, SIDES, statusSegs, TAB_MIN, tabBar, tabW, width, windowStart, type Ctx } from "./keys.ts";
+import { anchorOf, answer, asks, attention, ESC_AGAIN, parentDir, QUIT_AGAIN, reopen, route, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, layout, matches, neighbour, newBelow, restoreTop, SEP, shownKeys, SIDES, statusSegs, TAB_MIN, tabBar, tabW, width, windowStart, type Ctx } from "./keys.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });
@@ -349,4 +349,33 @@ test("the chat view's ? list: digits are tabs there, so the panel keys show thei
   const ws = new Map(helpKeys(KEYS, "ws").map(({ b, keys }) => [b.id, keys]));
   expect([ws.get("focus.ws"), ws.get("focus.changes")]).toEqual(["1", "2"]);
   expect(KEYS.filter((b) => b.footer && ["tab", "tabPrev", "tabNext"].includes(b.id))).toEqual([]);
+});
+
+test("jump keys: g/G and home/end in the chat view and the main view; import moved off g", () => {
+  for (const c of ["chats", "main"] as Ctx[]) {
+    expect(["g", "home"].map((x) => matches(KEYS, c, x)[0]?.id)).toEqual(["top", "top"]);
+    expect(["G", "end"].map((x) => matches(KEYS, c, x)[0]?.id)).toEqual(["bottom", "bottom"]);
+    expect(helpKeys(KEYS, c).find((x) => x.b.id === "top")?.keys).toBe("g home");
+  }
+  expect(matches(KEYS, "chats", "I").map((b) => b.id)).toEqual(["import"]);
+  expect(matches(KEYS, "ws", "g")).toEqual([]); // types into the composer there
+});
+
+test("transcript place: the entry at the top and the rows into it, kept as pages load above; gone or at the end: the bottom", () => {
+  const es = [{ id: "ev-1", y: 1, height: 4 }, { id: "ev-2", y: 5, height: 0 }, { id: "ev-3", y: 5, height: 10 }];
+  expect(anchorOf(es, 7)).toEqual({ id: "ev-3", off: 2 });
+  expect(anchorOf(es, 0)).toEqual({ id: "ev-1", off: -1 }); // the handoff line above the first entry
+  expect(anchorOf(es, 99)).toBeUndefined();
+  const older = [{ id: "ev-0", y: 0, height: 30 }, ...es.map((e) => ({ ...e, y: e.y + 30 }))];
+  expect(restoreTop({ id: "ev-3", off: 2 }, older, 40)).toBe(37);
+  expect(restoreTop({ id: "ev-1", off: -1 }, es, 40)).toBe(0);
+  expect(restoreTop({ id: "ev-9", off: 0 }, es, 40)).toBeUndefined(); // evicted or reloaded
+  expect(restoreTop({ id: "ev-3", off: 8 }, es, 13)).toBeUndefined(); // content shrank: that is the end
+  expect(restoreTop(undefined, es, 40)).toBeUndefined();
+});
+
+test("new below: entries after the last one seen at the bottom", () => {
+  expect(newBelow([1, 2, 5, 9], 2)).toBe(2);
+  expect(newBelow([-3, -1, 1, 2], 2)).toBe(0); // an older page loaded above is not new
+  expect(newBelow([1, 2], undefined)).toBe(0);
 });

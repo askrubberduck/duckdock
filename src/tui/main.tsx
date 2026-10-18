@@ -1,7 +1,7 @@
 import { createCliRenderer, decodePasteBytes, type KeyBinding as TextareaKeyBinding, type TextareaRenderable, pathToFiletype, stripAnsiSequences, SyntaxStyle, type KeyEvent, type ScrollBoxRenderable } from "@opentui/core";
 import { createRoot, useKeyboard, usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
 import { homedir } from "node:os";
-import { Component, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { nativeCmd } from "../client/native.ts";
@@ -9,7 +9,7 @@ import { AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecis
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, fit, helpKeys, keyId, keyOf, keyText, KEYS, layout, matches, parentDir, pathParts, neighbour, reopen, route, SEP, SIDES, statusSegs, windowStart, type Binding, type Mode, type Screen, type Side, type View, width } from "./keys.ts";
+import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, fit, helpKeys, keyId, keyOf, keyText, KEYS, layout, matches, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, SEP, SIDES, statusSegs, windowStart, type Binding, type Mode, type Placed, type Screen, type Side, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, Entry, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { prOf } from "../client/prs.ts";
@@ -75,6 +75,11 @@ const COMPOSER_KEYS: TextareaKeyBinding[] = [
   { name: "return", action: "submit" }, { name: "kpenter", action: "submit" },
   { name: "return", meta: true, action: "newline" }, { name: "return", shift: true, action: "newline" },
 ];
+// At the bottom, or the row before it (where the scrollbox follows again).
+const atEnd = (b: ScrollBoxRenderable) => b.scrollTop >= b.scrollHeight - b.viewport.height - 1;
+// The transcript's entries (keyed ev-<seq>), in content rows.
+const entries = (b: ScrollBoxRenderable): Placed[] =>
+  b.content.getChildren().flatMap((c) => (c.id.startsWith("ev-") ? [{ id: c.id, y: c.y - b.content.y, height: c.height }] : []));
 const ctxOf = (f: Focus) => (f === "composer" ? "chats" : f);
 // The composer's command popup (app/slash.tsx's rules): "/" plus a name, no space yet -> the name typed.
 const slashOf = (s: string) => /^\/(\S*)$/.exec(s)?.[1] ?? null;
@@ -195,6 +200,9 @@ function App({ client }: { client: Client }) {
     let last = -1;
     const timer = setInterval(() => {
       const top = mainRef.current?.scrollTop ?? -1;
+      const b = mainRef.current, up = !!b && !atEnd(b);
+      setUp(up);
+      if (b && !up) seen.current.set(shownChat, tailSeq.current);
       if (top === 0 && last !== 0 && hasOlder(shownChat)) {
         // The page goes in above: the view keeps its place (once laid out), so the next page waits for the top again.
         const h = mainRef.current!.scrollHeight;
@@ -212,6 +220,37 @@ function App({ client }: { client: Client }) {
     }, 500);
     return () => clearInterval(timer);
   }, [shownChat]);
+  // Each chat's transcript keeps its place this run (keys.ts anchorOf): saved as it goes (another chat, a panel),
+  // put back once laid out, else it opens at the bottom. Scrolled up, the row under it counts entries that came in
+  // after the last one seen at the bottom.
+  const readAt = useRef(new Map<Key, ReturnType<typeof anchorOf>>());
+  const seen = useRef(new Map<Key, number>());
+  const tailSeq = useRef(-1);
+  tailSeq.current = nodes.at(-1)?.e.seq ?? -1;
+  const [up, setUp] = useState(false);
+  const below = up && cur ? newBelow(nodes.map((n) => n.e.seq), seen.current.get(cur.key)) : 0;
+  const readKey = cur?.key;
+  const transcriptRef = useCallback((b: ScrollBoxRenderable | null) => {
+    mainRef.current = b;
+    const k = readKey, a = k ? readAt.current.get(k) : undefined;
+    if (!b || !k) return;
+    let n = 0;
+    const put = () => {
+      if (!b.viewport.height) return void (n++ < 20 && setTimeout(put, 25));
+      const top = restoreTop(a, entries(b), b.scrollHeight - b.viewport.height);
+      if (top !== undefined) b.scrollTop = top;
+    };
+    if (a) put();
+    return () => {
+      readAt.current.set(k, atEnd(b) ? undefined : anchorOf(entries(b), b.scrollTop));
+      mainRef.current = null;
+      setUp(false);
+    };
+  }, [readKey]);
+  const toBottom = () => {
+    const b = mainRef.current;
+    if (b) (b.scrollTo(b.scrollHeight), setUp(false));
+  };
   // Another chat: the composer takes that chat's draft and its height.
   useEffect(() => {
     const d = (cur && drafts.current.get(cur.key)) ?? "";
@@ -805,6 +844,8 @@ function App({ client }: { client: Client }) {
     up: () => move(-1),
     scrollDown: () => scrollMain(Math.max(1, lines >> 1)),
     scrollUp: () => scrollMain(-Math.max(1, lines >> 1)),
+    top: () => mainRef.current?.scrollTo(0),
+    bottom: () => toBottom(),
     filter: () => (focusRef.current === "ws" ? setFilter({ side: "ws", q: "", typing: true }) : focusRef.current === "chats" ? openFind() : false),
     find: () => openFind(),
     back: () => (filter ? setFilter(null) : focusRef.current === "main" ? setFocus(side) : dismissShown()),
@@ -1147,9 +1188,9 @@ function App({ client }: { client: Client }) {
     const effort = [cur?.session.effort, cur?.session.fast && t("models.fast")].filter(Boolean).join(" · ");
     title = cur ? `${cur.session.id} ${cur.session.title} · ${cur.host.name} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
     body = (
-      <scrollbox ref={mainRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1}>
+      <scrollbox ref={transcriptRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1}>
         {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
-        {nodes.map((n) => <Entry key={n.e.seq} n={n} pending={n.e === pending} open={open} syntax={syntax} width={mainW - 5} />)}
+        {nodes.map((n) => <box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}><Entry n={n} pending={n.e === pending} open={open} syntax={syntax} width={mainW - 5} /></box>)}
         {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} />}
       </scrollbox>
     );
@@ -1166,7 +1207,7 @@ function App({ client }: { client: Client }) {
       const rule = <text height={1} flexShrink={0} wrapMode="none" fg={typing ? C.accent : C.selBg}>{"─".repeat(Math.max(0, mainW - 4))}</text>;
       body = <>
         {body}
-        <text height={1} flexShrink={0}> </text>
+        <text height={1} flexShrink={0} wrapMode="none" fg={C.accent} onMouseDown={below ? toBottom : undefined}>{below ? t("tui.newBelow", { n: below }) : " "}</text>
         {rule}
         {bang && <text height={1} flexShrink={0} wrapMode="none" fg={C.warn}>{t("shell.mode")}</text>}
         {pics.length > 0 && <text height={1} flexShrink={0} wrapMode="none" fg={C.accent}>
