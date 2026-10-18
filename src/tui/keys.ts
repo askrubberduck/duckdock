@@ -249,6 +249,11 @@ export const windowStart = (sel: number, count: number, height: number) =>
 // cost | chat age. Segments drop from the right until the line fits width (joined by SEP): age, cost, then limits.
 export interface Seg { text: string; level: string } // level: "", "warn" or "err"
 export const SEP = " │ ";
+// A model id as the status line shows it: claude-opus-5-5 (maybe dated, maybe [1m]) -> opus 5.5, gpt-6.1-sol ->
+// sol 6.1, gpt-reserve -> reserve; other ids (codex-auto-review, opencode's provider/model, aliases) as they are.
+export const shortModel = (id: string) =>
+  id.replace(/^claude-([a-z]+)-(\d+(?:-\d{1,2})*?)(?:-\d{8})?(?:\[1m\])?$/, (_, fam: string, v: string) => `${fam} ${v.replaceAll("-", ".")}`)
+    .replace(/^gpt-(?:(\d+(?:\.\d+)*)-)?([a-z]+)$/, (_, v: string | undefined, name: string) => (v ? `${name} ${v}` : name));
 export const bar = (pct: number, n = 5) => `▕${"█".repeat(Math.round((Math.max(0, Math.min(100, pct)) / 100) * n)).padEnd(n, "░")}▏`;
 export function statusSegs(o: { model?: string; effort?: string; windows: UsageWindow[]; createdAt: number; context?: ContextUsage; cost?: number; now: number; bg?: number }, w: number): Seg[] {
   const LABEL: Record<string, MsgKey> = { "5h": "tui.5h", week: "tui.week" };

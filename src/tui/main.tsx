@@ -9,7 +9,7 @@ import { AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecis
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, keyOf, keyText, KEYS, layout, matches, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SEP, SIDES, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Screen, type Side, type View, width } from "./keys.ts";
+import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, keyOf, keyText, KEYS, layout, matches, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SEP, shortModel, SIDES, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Screen, type Seg, type Side, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, Entry, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { prOf } from "../client/prs.ts";
@@ -263,7 +263,7 @@ function App({ client }: { client: Client }) {
     return () => r.removePostProcessFn(fade);
   }, [faded, shownChat]);
   // The chat view's right border is the transcript's scrollbar: the thumb goes over it in each frame, so it moves
-  // with every scroll; the accent while scrolled up. A click or drag on that border scrolls there.
+  // with every scroll; it never takes the border's colour, the accent while scrolled up. A click or drag on that border scrolls there.
   const [pct, setPct] = useState<number>();
   const frameRef = useRef<BoxRenderable>(null), lineRef = useRef(C.dim), edgeDrag = useRef(false);
   const framed = view === "chats" && cur && !away ? cur.key : undefined;
@@ -273,7 +273,7 @@ function App({ client }: { client: Client }) {
       const f = frameRef.current, b = mainRef.current, v = b?.viewport;
       const th = f && b && v && thumb(b.scrollTop, b.scrollHeight, v.height);
       if (!th) return;
-      const fg = RGBA.fromHex(atEnd(b) ? lineRef.current : C.accent);
+      const fg = RGBA.fromHex(atEnd(b) ? C.text : lineRef.current === C.accent ? C.bright : C.accent);
       for (let i = 0; i < th.size; i++) buf.drawText("┃", f.screenX + f.width - 1, v.screenY + th.at + i, fg);
     };
     r.addPostProcessFn(draw);
@@ -1246,11 +1246,12 @@ function App({ client }: { client: Client }) {
   let title: string;
   let body: ReactNode;
   let tabbed = false; // the chat view's tabs: in its top border, above a blank row
-  let composer: ReactNode, slash: ReactNode, typed = false; // the chat's, under the transcript's frame
+  let composer: ReactNode, slash: ReactNode, typed = false, segs: Seg[] = []; // the chat's, under the transcript's frame
   if (view === "chats" || !at) {
     const ws = cur?.session.workspace;
-    // the chat's own choice, else what its last turn reported
-    const model = cur && (cur.session.model ?? state.events.get(cur.key)?.flatMap((e) => (e.type === "turn_end" && e.model ? [e.model] : [])).at(-1));
+    // what its last turn ran (the exact version), else the chat's own choice until a turn ends
+    const ran = cur && state.events.get(cur.key)?.flatMap((e) => (e.type === "turn_end" && e.model ? [e.model] : [])).at(-1);
+    const id = ran ?? cur?.session.model, model = id && shortModel(id);
     const from = cur?.session.handoffFrom; // this chat continues that one (session.handoff)
     const src = from ? chatNear(cur!.session.id, from) : undefined;
     const effort = [cur?.session.effort, cur?.session.fast && t("models.fast")].filter(Boolean).join(" · ");
@@ -1263,17 +1264,16 @@ function App({ client }: { client: Client }) {
         {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} />}
       </scrollbox>
     );
-    // Under the transcript, as in agent CLIs: the composer between the frame's line (keys.ts footBorder) and a thin
-    // rule (they light up while typing), then the chat's model · effort │ limits │ cost │ age │ context line. Slash
-    // commands overlay the transcript's bottom, so it does not jump.
+    // Under the transcript, as in agent CLIs: the composer between the frame's line (keys.ts footBorder) and its
+    // bottom border, which carries the chat's model · effort │ context │ limits │ cost │ age (both light up while
+    // typing). Slash commands overlay the transcript's bottom, so it does not jump.
     if (cur) {
       const typing = !pop && focus === "composer";
       const cost = (state.events.get(cur.key) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? e.costUsd ?? 0 : 0), 0);
       const pics = atts.get(cur.key) ?? [], picRows = (pics.length ? 1 : 0) + (bang ? 1 : 0);
-      // rows left above the composer (pane border, status line) less the notes under the list
-      const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 4 - (inRows + 3 + picRows) - (slashErr ? 1 : 0) - (cur.session.agent === "opencode" ? 1 : 0)));
-      const segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session) }, mainW - 4);
-      const rule = <text height={1} flexShrink={0} wrapMode="none" fg={typing ? C.accent : C.selBg}>{"─".repeat(Math.max(0, mainW - 4))}</text>;
+      // rows left above the composer (its bottom border) less the notes under the list
+      const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 4 - (inRows + 1 + picRows) - (slashErr ? 1 : 0) - (cur.session.agent === "opencode" ? 1 : 0)));
+      segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session) }, mainW - 6); // `└─ … ─┘`
       typed = typing;
       composer = <>
         {bang && <text height={1} flexShrink={0} wrapMode="none" fg={C.warn}>{t("shell.mode")}</text>}
@@ -1285,10 +1285,8 @@ function App({ client }: { client: Client }) {
           <textarea key={cur.key} ref={inputRef} focused={typing} initialValue={drafts.current.get(cur.key) ?? ""} onContentChange={onText} onSubmit={submit} flexGrow={1} wrapMode="char"
             keyBindings={COMPOSER_KEYS} placeholder={typing ? t("tui.messagePlaceholder") : t("tui.composeHint")} placeholderColor={C.dim} textColor={C.text} focusedTextColor={C.text} />
         </box>
-        {rule}
-        <text height={1} flexShrink={0} wrapMode="none">{segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : C.dim}>{x.text}</span>])}</text>
       </>;
-      slash = slashList.length > 0 && <box position="absolute" left={2} right={2} bottom={inRows + 4 + picRows} zIndex={5} backgroundColor={C.bg} flexDirection="column">
+      slash = slashList.length > 0 && <box position="absolute" left={2} right={2} bottom={inRows + 2 + picRows} zIndex={5} backgroundColor={C.bg} flexDirection="column">
           {slashList.slice(windowStart(slashIdx, slashList.length, slashMax)).slice(0, slashMax).map((c) => (
             <text key={c.name} height={1} flexShrink={0} wrapMode="none" bg={c === slashList[Math.min(slashIdx, slashList.length - 1)] ? C.selBg : undefined}>
               <span fg={C.text}>/{c.name}</span><span fg={C.dim}>{c.argumentHint ? ` ${c.argumentHint}` : ""}  {c.description}</span>
@@ -1463,7 +1461,8 @@ function App({ client }: { client: Client }) {
               {foot.marker && <text fg={C.accent} flexShrink={0} wrapMode="none" onMouseDown={toBottom}> {foot.marker} </text>}
               <text fg={line} flexShrink={0} wrapMode="none">─{composer ? "┤" : "┘"}</text>
             </box>
-            {composer && <box border={["left", "right", "bottom"]} borderColor={line} flexShrink={0} flexDirection="column" paddingX={1}>{composer}</box>}
+            {composer && <box border={["left", "right"]} borderColor={line} flexShrink={0} flexDirection="column" paddingX={1}>{composer}</box>}
+            {composer && <text fg={line} height={1} flexShrink={0} wrapMode="none">└<span fg={typed ? C.accent : line}>─</span> {segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : C.dim}>{x.text}</span>])} <span fg={typed ? C.accent : line}>{"─".repeat(Math.max(1, mainW - 5 - width(segs.map((x) => x.text).join(SEP))))}</span>┘</text>}
             {slash}
           </box>
         ) : (

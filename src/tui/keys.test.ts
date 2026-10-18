@@ -3,7 +3,7 @@ import { en } from "../i18n/en.ts";
 import { ru } from "../i18n/ru.ts";
 import { usd } from "../i18n/index.ts";
 import { recall } from "../client/store.ts";
-import { anchorOf, answer, asks, attention, barW, edgeTop, footBorder, scrollPct, tabBorder, thumb, ESC_AGAIN, parentDir, QUIT_AGAIN, reopen, route, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, layout, matches, neighbour, newBelow, restoreTop, SEP, shownKeys, SIDES, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, type Ctx } from "./keys.ts";
+import { anchorOf, answer, asks, attention, barW, edgeTop, footBorder, scrollPct, tabBorder, thumb, ESC_AGAIN, parentDir, QUIT_AGAIN, reopen, route, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, layout, matches, neighbour, newBelow, restoreTop, SEP, shortModel, shownKeys, SIDES, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, type Ctx } from "./keys.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });
@@ -435,4 +435,16 @@ test("new below: entries after the last one seen at the bottom", () => {
   expect(newBelow([1, 2, 5, 9], 2)).toBe(2);
   expect(newBelow([-3, -1, 1, 2], 2)).toBe(0); // an older page loaded above is not new
   expect(newBelow([1, 2], undefined)).toBe(0);
+});
+
+test("shortModel: claude and gpt ids short, the rest as they are", () => {
+  expect(shortModel("claude-opus-5-5")).toBe("opus 5.5");
+  expect(shortModel("claude-sonnet-4-5-20250929")).toBe("sonnet 4.5");
+  expect(shortModel("claude-opus-4-20250514")).toBe("opus 4");
+  expect(shortModel("claude-haiku-5-5[1m]")).toBe("haiku 5.5");
+  expect(shortModel("gpt-6.1-sol")).toBe("sol 6.1");
+  expect(shortModel("gpt-6-astra")).toBe("astra 6");
+  expect(shortModel("gpt-5.6-terra")).toBe("terra 5.6");
+  expect(shortModel("gpt-reserve")).toBe("reserve");
+  for (const x of ["codex-auto-review", "anthropic/claude-opus-4-1", "opencode/big-pickle", "claude-3-5-sonnet-20241022", "opus"]) expect(shortModel(x)).toBe(x);
 });

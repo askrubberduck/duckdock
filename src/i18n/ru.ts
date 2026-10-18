@@ -344,7 +344,6 @@ export const ru: Record<keyof typeof en, string> = {
   "tui.p.changes": "изменения",
   "tui.p.scripts": "скрипты",
   "tui.p.main": "основная область",
-  "tui.of": "{i} из {n}",
   "tui.portLabel": "порт",
   "tui.nothing": "ничего",
   "tui.helpTitle": "клавиши · {panel}",

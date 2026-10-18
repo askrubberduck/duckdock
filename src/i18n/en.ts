@@ -344,7 +344,6 @@ export const en = {
   "tui.p.changes": "changes",
   "tui.p.scripts": "scripts",
   "tui.p.main": "main view",
-  "tui.of": "{i} of {n}",
   "tui.portLabel": "port",
   "tui.nothing": "nothing",
   "tui.helpTitle": "keys · {panel}",

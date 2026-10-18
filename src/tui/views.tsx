@@ -157,7 +157,7 @@ export function Panel({ n, title, focused, height, width, rows, sel }: {
   const at = ids.findIndex((r) => r.id === sel);
   return (
     <box border borderColor={focused ? C.accent : C.dim} title={cut(head, width - 4)} titleColor={focused ? C.accent : C.text}
-      bottomTitle={ids.length ? cut(t("tui.of", { i: at + 1, n: ids.length }), width - 4) : undefined} bottomTitleAlignment="right"
+      bottomTitle={ids.length ? cut(` ${at + 1}/${ids.length} `, width - 4) : undefined} bottomTitleAlignment="right"
       height={height} flexShrink={0} flexDirection="column">
       {rows.slice(start, start + inner).map((r) => r.node(r.id !== undefined && r.id === sel, focused))}
     </box>
