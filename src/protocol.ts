@@ -361,6 +361,7 @@ export interface HostSystem {
   memTotal: number; // bytes
   memAvailable: number; // bytes the system can give without swapping (Linux MemAvailable; macOS free + inactive + speculative)
   uptimeS: number;
+  ips: { iface: string; address: string }[]; // non-loopback, IPv4 first
   hostd: { version: string; pid: number; startedAt: number };
 }
 

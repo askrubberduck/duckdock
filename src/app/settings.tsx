@@ -538,6 +538,7 @@ function SystemSec({ client, h }: { client: Client; h: HostState }) {
   const used = sys && sys.memTotal - sys.memAvailable;
   const rows: [string, string][] = !sys ? [] : [
     [t("settings.sys.host"), sys.hostname],
+    ...sys.ips.map(({ iface, address }): [string, string] => [`IP · ${iface}`, address]),
     [t("settings.sys.os"), `${sys.os} · ${sys.arch} · ${sys.kernel}`],
     [t("settings.sys.cpu"), `${sys.cpus} × ${sys.cpuModel}`],
     [t("settings.sys.load"), `${sys.load.map((x) => x.toFixed(2)).join(" · ")}  (${Math.round((sys.load[0] / sys.cpus) * 100)}%)`],

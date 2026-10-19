@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { availableParallelism, cpus, freemem, hostname, loadavg, release, totalmem, uptime } from "node:os";
+import { availableParallelism, cpus, freemem, hostname, loadavg, networkInterfaces, release, totalmem, uptime } from "node:os";
 import { type HostSystem, VERSION } from "../protocol.ts";
 import { runFile } from "./proc.ts";
 
@@ -31,6 +31,13 @@ async function available(): Promise<number> {
   return freemem();
 }
 
+// Link-local IPv6 (fe80::) says nothing a reader can use; IPv4 sorts first.
+const ips = () =>
+  Object.entries(networkInterfaces())
+    .flatMap(([iface, as]) => (as ?? []).filter((a) => !a.internal && !a.address.startsWith("fe80:")).map((a) => ({ iface, address: a.address, v4: a.family === "IPv4" })))
+    .sort((a, b) => Number(b.v4) - Number(a.v4))
+    .map(({ iface, address }) => ({ iface, address }));
+
 export async function hostSystem(): Promise<HostSystem> {
   const [l1, l5, l15] = loadavg() as [number, number, number];
   return {
@@ -44,6 +51,7 @@ export async function hostSystem(): Promise<HostSystem> {
     memTotal: totalmem(),
     memAvailable: await available(),
     uptimeS: Math.round(uptime()),
+    ips: ips(),
     hostd: { version: VERSION, pid: process.pid, startedAt },
   };
 }
