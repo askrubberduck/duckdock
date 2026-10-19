@@ -71,14 +71,6 @@ prefs(); // the language and theme are set before the first render
 
 export const trustTip = (c: Project["trustColor"]) => t(`trust.${c}`);
 
-// exe: host.status's path for the agent (its settings path, else hostd's PATH lookup); the bare name when unknown.
-const LOGIN_ARGS: Record<AgentKind, (remote: boolean) => string[]> = {
-  claude: () => ["auth", "login"],
-  codex: (remote) => (remote ? ["login", "--device-auth"] : ["login"]),
-  opencode: () => ["auth", "login"],
-};
-export const loginCmd = (a: AgentKind, remote: boolean, exe: string = a) => [exe, ...LOGIN_ARGS[a](remote)];
-
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 // Merge patch turning a into b: keys gone from b become null; arrays and scalars replace.
 export function diffPatch(a: unknown, b: unknown): unknown {

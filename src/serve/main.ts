@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { posix } from "node:path";
 import { createClient, terminalArgv } from "../client/conn.ts";
 import { deploy } from "../client/deploy.ts";
+import { endLogins, hostLogin } from "../client/hostlogin.ts";
 import { addAlias, readHosts, removeAlias, validAlias } from "../client/hosts.ts";
 import { createMockClient } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
@@ -130,7 +131,9 @@ export async function main() {
         // mock: never ssh or tmux (mock hosts and paths aren't real). Agent logins print and exit (codex
         // fails), `tmux new` is a plain shell in a temp dir, other tmux commands report "no session".
         const mock = !!process.env.DUCKDOCK_MOCK;
-        const argv = !mock
+        const out = (b: Uint8Array) => ptys.has(id) && send({ type: "pty.data", pty: id, data: Buffer.from(b).toString("base64") });
+        const relay = m.relay && !mock && m.host !== "local" ? hostLogin(m.host, m.argv, out) : null;
+        const argv = relay ? relay.argv : !mock
           ? terminalArgv(m.host, m.argv)
           : m.argv.includes("login")
             ? ["sh", "-c", `echo "[mock] $0 $*"; sleep 3; exit ${m.argv[0] === "codex" ? 1 : 0}`, ...m.argv]
@@ -143,13 +146,15 @@ export async function main() {
           terminal: {
             cols: m.cols,
             rows: m.rows,
-            data: (_, b) => ptys.has(id) && send({ type: "pty.data", pty: id, data: Buffer.from(b).toString("base64") }),
+            data: (_, b) => (relay ? relay.data(b) : out(b)),
             exit: () => eof.resolve(),
           },
         });
         ptys.set(id, p);
+        relay?.attach(() => kill(p));
         void exitOf(p).then(async (code) => {
           await Promise.race([eof.promise, Bun.sleep(500)]); // flush output; a background job may hold the pty open
+          if (relay) await relay.close();
           if (ptys.delete(id)) send({ type: "pty.exit", pty: id, code: code ?? -1 }); // -1: exit event lost
         });
         return { pty: id };
@@ -226,6 +231,7 @@ export async function main() {
   const shutdown = async () => {
     ui = null; // removing hosts below must not reach the UI as an empty host list
     closePtys();
+    await endLogins(); // their browsers would outlive serve
     await Promise.all([...client.hosts()].map((h) => client.removeHost(h.name))); // kills ssh bridges; hostd/tmux stay
     server.stop(true);
     process.exit(0);

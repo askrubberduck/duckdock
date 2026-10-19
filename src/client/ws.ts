@@ -168,8 +168,8 @@ export function createWsClient(url: string) {
     async removeHost(alias: string) {
       await rpc({ op: "host.rm", alias });
     },
-    async openPty(host: string, argv: string[], cols: number, rows: number, onData: (b: Uint8Array) => void, onExit: (code: number) => void): Promise<Pty> {
-      const { pty } = await rpc({ op: "pty.open", host, argv, cols, rows });
+    async openPty(host: string, argv: string[], cols: number, rows: number, onData: (b: Uint8Array) => void, onExit: (code: number) => void, relay?: boolean): Promise<Pty> {
+      const { pty } = await rpc({ op: "pty.open", host, argv, cols, rows, relay });
       ptys.set(pty, { onData, onExit });
       return {
         write: (data) => send({ op: "pty.input", pty, data }),

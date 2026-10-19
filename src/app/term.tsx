@@ -20,10 +20,11 @@ function theme() {
 const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 const DARK = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
 
-export function Term({ client, host, argv, active, onExit }: {
+export function Term({ client, host, argv, relay, active, onExit }: {
   client: ReturnType<typeof createWsClient>;
   host: string;
   argv: string[];
+  relay?: boolean;
   active: boolean;
   onExit: (code: number) => void;
 }) {
@@ -53,7 +54,7 @@ export function Term({ client, host, argv, active, onExit }: {
       if (!disposed) term.write(`\r\n\x1b[2m[${t("tab.exited", { code })}]\x1b[0m\r\n`);
       exit.current(code);
     };
-    client.openPty(host, argv, term.cols, term.rows, onData, onPtyExit).then(
+    client.openPty(host, argv, term.cols, term.rows, onData, onPtyExit, relay).then(
       (p) => (disposed ? p.close() : (pty = p)),
       (e) => onPtyExit((term.write(`\x1b[31m${e?.message ?? e}\x1b[0m\r\n`), -1)),
     );

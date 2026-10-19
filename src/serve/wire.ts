@@ -14,7 +14,8 @@ export type ToServe =
   | { id: number; op: "host.add" | "host.rm"; alias: string } // host.add deploys (log frames), then saves and connects
   // move.ts moveWorkspace from host `from` to `to`, progress as log frames. Result: MoveResult.
   | ({ id: number; op: "workspace.move"; from: string; to: string } & MoveOpts)
-  | { id: number; op: "pty.open"; host: string; argv: string[]; cols: number; rows: number } // result {pty}
+  | { id: number; op: "pty.open"; host: string; argv: string[]; cols: number; rows: number; relay?: boolean } // result {pty}
+  // relay: a remote agent login going through the host (client/hostlogin.ts); argv is the bare login command.
   // Opens dir (or dir/file) in an editor on this machine; remote hosts over ssh. Result {argv, fallback}.
   // custom: template split on whitespace into argv (no shell); {dir}, {file} (dir/file, else dir) and
   // {host} are substituted inside each word.

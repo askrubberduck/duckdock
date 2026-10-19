@@ -5,7 +5,8 @@ import { homedir } from "node:os";
 import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
-import { nativeCmd } from "../client/native.ts";
+import { endLogins } from "../client/hostlogin.ts";
+import { loginCmd, nativeCmd, withDir } from "../client/native.ts";
 import { AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecision, type HostSystem, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
@@ -517,6 +518,20 @@ function App({ client }: { client: Client }) {
       if (gone) await call(host, "session.reclaim", { session: s.id });
       else notify(t("tui.nativeDetached", { id: s.id }));
     }
+  }
+
+  // 1-3 in the host popup, as the app's login tab: in this terminal, a remote one through the host (hostlogin.ts).
+  // host.status then says whether it took (retried: the CLI may write its credentials late).
+  async function login(host: string, agent: AgentKind) {
+    const exe = (await call(host, "host.status", {}).catch(() => null))?.tools[agent]?.path;
+    const cmd = loginCmd(agent, exe), remote = host !== "local";
+    let code = -1;
+    await suspended(async () => void (code = await client.interactive(host, remote ? cmd : withDir(cmd), remote)));
+    for (const ms of [0, 500, 1000, 2000]) {
+      await Bun.sleep(ms);
+      if ((await call(host, "host.status", {}).catch(() => null))?.agents[agent].auth === "ok") return notify(t("login.ok", { agent, host }));
+    }
+    notify(`✕ ${t(code === 0 ? "login.notYet" : "login.fail", { agent, host, code })}`);
   }
 
   const connectedHosts = () => state.hosts.filter((h) => h.connected).map((h) => h.name);
@@ -1042,7 +1057,9 @@ function App({ client }: { client: Client }) {
       return true;
     }
     if (pop.k === "host") {
-      if (id === "escape") setPop(null);
+      const agent = AGENTS[Number(id) - 1];
+      if (id === "escape" || agent) setPop(null);
+      if (agent) run(login(pop.host, agent));
       return true;
     }
     if (pop.k === "usage") {
@@ -1616,13 +1633,14 @@ function die(e: unknown) {
   // Written on exit: until then the screen is OpenTUI's (its teardown leaves the alternate screen late).
   process.on("exit", () => process.stderr.write(`${fatal instanceof Error ? fatal.stack ?? fatal.message : String(fatal)}\n`));
   try { flushSeen(); renderer.destroy(); } catch {}
-  process.exit(1);
+  void endLogins().finally(() => process.exit(1));
 }
 process.on("uncaughtException", die);
 process.on("unhandledRejection", die);
 // OpenTUI only destroys itself on SIGHUP/SIGTERM; host connections would keep an orphan TUI alive.
-// After its teardown (closed), which clears the title, so the exit listener can pop the one from before.
-renderer.on("destroy", () => void (fatal || renderer.closed.finally(() => process.exit(0)))); // die prints and exits itself
+// After its teardown (closed), which clears the title, so the exit listener can pop the one from before. A login
+// in progress is ended first: its browser and profile would outlive the TUI.
+renderer.on("destroy", () => void (fatal || renderer.closed.finally(() => endLogins()).finally(() => process.exit(0)))); // die prints and exits itself
 // ^q quits even when React no longer runs (stuck render, a handler that throws): raw bytes, plain or kitty-encoded.
 process.stdin.on("data", (b: Buffer) => {
   const s = b.toString("latin1");

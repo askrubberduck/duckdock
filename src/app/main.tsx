@@ -9,7 +9,7 @@ import { ago, byActivity, chatMark, connect, dismiss, find, flushSeen, getVersio
 import { prOf, stackOf } from "../client/prs.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
-import { nativeCmd, withDir } from "../client/native.ts";
+import { loginCmd, nativeCmd, withDir } from "../client/native.ts";
 import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type PullRequest, type Result, type ScriptState, secretNames, type Session, type SessionEvent, type SessionStatus, type TrustMode, type Workspace, type WorkspaceMode } from "../protocol.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip, TasksChip } from "./agents.tsx";
@@ -20,7 +20,7 @@ import { links } from "./markdown.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
 import { Panel, PrBadge, type PanelTab } from "./panel.tsx";
 import { useSlash } from "./slash.tsx";
-import { loginCmd, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
+import { prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
 import { approvalKey, isMod } from "./keys.ts";
 import { notices, shown as shownNotices } from "./notices.ts";
 import { Term } from "./term.tsx";
@@ -91,7 +91,7 @@ const EDITORS: Record<Prefs["editor"], () => string> = { code: () => "VS Code", 
 // k null: not tied to a chat (agent login), shown in every workspace.
 // title/note as t() arguments, rendered with the current language
 type Msg = Parameters<typeof t>;
-interface Tab { id: number; k: Key | null; host: string; title: Msg; argv: string[]; note?: Msg; onExit?: (code: number) => void }
+interface Tab { id: number; k: Key | null; host: string; title: Msg; argv: string[]; relay?: boolean; note?: Msg; onExit?: (code: number) => void }
 type Overlay =
   | { k: "palette"; q: string }
   | { k: "keys" }
@@ -863,8 +863,9 @@ function App({ client }: { client: Client }) {
   async function login(host: string, agent: AgentKind) {
     setOverlay(null);
     const exe = (await call(host, "host.status", {}).catch(() => null))?.tools[agent]?.path;
+    const cmd = loginCmd(agent, exe), relay = host !== "local"; // remote: through the host's network, in serve
     const id = openTab({
-      k: null, host, title: ["tab.login", { agent, host }], argv: withDir(loginCmd(agent, host !== "local", exe)),
+      k: null, host, title: ["tab.login", { agent, host }], argv: relay ? cmd : withDir(cmd), relay,
       onExit: (code) => run((async () => {
         if (!tabsRef.current.some((x) => x.id === id)) return;
         if (code === -1) return notify(`✕ ${t("login.lost", { agent, host })}`);
@@ -1378,7 +1379,7 @@ function App({ client }: { client: Client }) {
         ))}
         <div className="terms" style={{ display: activeTab ? "flex" : "none" }}>
           {tabs.map((x) => (
-            <Term key={x.id} client={client} host={x.host} argv={x.argv} active={x === activeTab}
+            <Term key={x.id} client={client} host={x.host} argv={x.argv} relay={x.relay} active={x === activeTab}
               onExit={(code) => (patchTab(x.id, { note: x.note ?? ["tab.exited", { code }] }), x.onExit?.(code))} />
           ))}
           {activeTab?.note && <div className="banner warn flat">{t(...activeTab.note)}</div>}
