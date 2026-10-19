@@ -474,6 +474,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       const used: Record<string, string> = {};
       return { env: secrets.resolve({ ...h.env, ...h.agents?.[a]?.env }, used), binary: h.agents?.[a]?.binary, secrets: used, trusted: false };
     },
+    // The agent's executable: its settings path, else hostd's PATH lookup (what host.status reports).
+    exe: (a: AgentKind) => host().agents?.[a]?.binary ?? Bun.which(a) ?? undefined,
     // The host env layer, secrets resolved: what host-side tools (gh) run with. secrets: for redacting their output.
     hostEnv() {
       const used: Record<string, string> = {};

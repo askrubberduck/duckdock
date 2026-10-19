@@ -138,3 +138,17 @@ export function exitOf(p: { pid: number; exited: Promise<number | null> }, group
   exits.set(p, e);
   return e;
 }
+
+// The PATH of the user's login shell. hostd starts from `ssh host cmd` (no login shell: bash skips its profile and
+// its .bashrc returns early, zsh reads only .zshenv) or from the desktop app, so agents in ~/.local/bin, nvm, bun
+// and the like are missing from its own. Read once, interactive and login as a terminal would (as VS Code Remote
+// does), entries of the current PATH kept after it. The current PATH when the shell fails or takes over 5 s.
+export async function loginPath(shell = process.env.SHELL, current = process.env.PATH ?? ""): Promise<string> {
+  if (!shell) return current;
+  const mark = "__duckdock_path__";
+  const r = await runFile([shell, "-lic", `printf '\\n${mark}%s${mark}\\n' "$PATH"`], { timeoutMs: 5000 }).catch(() => null);
+  const got = r?.stdout.match(new RegExp(`${mark}(.*)${mark}`))?.[1];
+  if (!got) return current;
+  const seen = new Set<string>();
+  return [...got.split(":"), ...current.split(":")].filter((d) => d && !seen.has(d) && seen.add(d)).join(":");
+}

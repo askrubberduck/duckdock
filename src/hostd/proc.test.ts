@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { exitOf, procLimits, procStats, runFile, settle } from "./proc.ts";
+import { exitOf, loginPath, procLimits, procStats, runFile, settle } from "./proc.ts";
 
 const saved = { ...procLimits };
 const temps: string[] = [];
@@ -111,4 +111,15 @@ test("exitOf: one ps per tick for every watcher, one watch per child; a missing 
   } finally {
     for (const k of kids) k.kill();
   }
+});
+
+test("loginPath: the login shell's PATH first, the current one's other entries after; the current one on failure", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "duckdock-shell-"));
+  const shell = join(dir, "fakesh");
+  writeFileSync(shell, `#!/bin/sh\necho banner\nPATH=/opt/agent/bin:/usr/bin; eval "$2"\n`, { mode: 0o755 });
+  expect(await loginPath(shell, "/usr/bin:/bin")).toBe("/opt/agent/bin:/usr/bin:/bin");
+  writeFileSync(shell, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  expect(await loginPath(shell, "/usr/bin")).toBe("/usr/bin");
+  expect(await loginPath("", "/usr/bin")).toBe("/usr/bin"); // no SHELL
+  rmSync(dir, { recursive: true });
 });

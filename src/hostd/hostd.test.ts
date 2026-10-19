@@ -296,7 +296,7 @@ test("release, reclaim, remove", async () => {
   const s = await chat(c, src, "worktree", { prompt: "x" });
   await waitStatus(c, s.id, "idle");
   const r = await c.call("session.release", { session: s.id });
-  expect(r).toEqual({ agentSessionId: expect.stringMatching(/^fake-/), dir: s.workspace.dir });
+  expect(r).toEqual({ agentSessionId: expect.stringMatching(/^fake-/), dir: s.workspace.dir, exe: Bun.which("claude") ?? undefined });
   await expect(c.call("session.send", { session: s.id, text: "no" })).rejects.toThrow(/released/);
   await c.call("session.reclaim", { session: s.id });
   expect((await c.call<Session[]>("session.list"))[0]!.agentSessionId).toBe(r.agentSessionId);

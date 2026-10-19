@@ -1,6 +1,7 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { duckdockHome } from "./db.ts";
+import { loginPath } from "./proc.ts";
 import { startServer } from "./server.ts";
 
 export async function main(args: string[]) {
@@ -14,6 +15,7 @@ export async function main(args: string[]) {
   }
   // main.ts's stamp, already in VERSION: not for the scripts and agents this hostd spawns.
   delete process.env.DUCKDOCK_BUILD;
+  process.env.PATH = await loginPath(); // what agents, git and tools are looked up and run with
   const home = duckdockHome();
   const pidfile = join(home, "hostd.pid");
   const exit = () => {

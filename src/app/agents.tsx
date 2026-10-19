@@ -9,7 +9,7 @@ import { locale, t, tn, type MsgKey } from "../i18n/index.ts";
 import { AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session } from "../protocol.ts";
 import { load, peek, slotsFor } from "./models.tsx";
 import { creditsText, resetText, windowLabel } from "../client/models.ts";
-import { AutoField, Dirty, Err, KV, LOGIN, Mark, msg, objOf, patch, remember, rowsOf, Sec, useLoad, useSave, empty, type Rows } from "./settings.tsx";
+import { AutoField, Dirty, Err, KV, loginCmd, Mark, msg, objOf, patch, remember, rowsOf, Sec, useLoad, useSave, empty, type Rows } from "./settings.tsx";
 import { Icon } from "./ui/icons.tsx";
 import { MenuButton, Seg, type MenuItems } from "./ui/menu.tsx";
 import { Confirm, IconButton } from "./ui/ui.tsx";
@@ -268,7 +268,7 @@ function AgentTab({ client, h, a, hs, st, setHost, recheck, reloadSettings, logi
   const name = (id: string) => list?.models.find((m) => m.id === id)?.name ?? id;
   const envRows = draft ?? rowsOf(cur.env);
   const envPatch = patch(cur.env, objOf(envRows));
-  const cmd = LOGIN[a](host !== "local").join(" ");
+  const cmd = loginCmd(a, host !== "local", tool?.path).join(" ");
   const dot = auth?.auth === "ok" ? "ok" : auth?.auth === "missing" || !tool ? "err" : "";
   const status = !tool ? t("agents.notInstalled", { agent: a }) : t(`agents.status.${auth?.auth ?? "unknown"}` as MsgKey);
   return (

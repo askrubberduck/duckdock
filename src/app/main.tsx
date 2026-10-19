@@ -9,7 +9,7 @@ import { ago, byActivity, chatMark, connect, dismiss, find, flushSeen, getVersio
 import { prOf, stackOf } from "../client/prs.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
-import { nativeCmd } from "../client/native.ts";
+import { nativeCmd, withDir } from "../client/native.ts";
 import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type PullRequest, type Result, type ScriptState, secretNames, type Session, type SessionEvent, type SessionStatus, type TrustMode, type Workspace, type WorkspaceMode } from "../protocol.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip, TasksChip } from "./agents.tsx";
@@ -20,7 +20,7 @@ import { links } from "./markdown.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
 import { Panel, PrBadge, type PanelTab } from "./panel.tsx";
 import { useSlash } from "./slash.tsx";
-import { LOGIN, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
+import { loginCmd, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
 import { approvalKey, isMod } from "./keys.ts";
 import { notices, shown as shownNotices } from "./notices.ts";
 import { Term } from "./term.tsx";
@@ -775,7 +775,7 @@ function App({ client }: { client: Client }) {
       throw new Error(t("err.noAgentSession"));
     }
     const name = `dd-${s.id}-native`;
-    const cmd = nativeCmd(s.agent, rel.agentSessionId);
+    const cmd = nativeCmd(s.agent, rel.agentSessionId, rel.exe);
     const id = openTab({
       k, host, title: ["tab.native", { id: s.id }], argv: ["tmux", "new", "-A", "-s", name, "-c", rel.dir, ...cmd],
       onExit: () => run((async () => {
@@ -859,10 +859,12 @@ function App({ client }: { client: Client }) {
     }
     return false;
   }
-  function login(host: string, agent: AgentKind) {
+  // Run by the path hostd uses: an agent outside the ssh shell's PATH, or set in its settings, logs in too.
+  async function login(host: string, agent: AgentKind) {
     setOverlay(null);
+    const exe = (await call(host, "host.status", {}).catch(() => null))?.tools[agent]?.path;
     const id = openTab({
-      k: null, host, title: ["tab.login", { agent, host }], argv: LOGIN[agent](host !== "local"),
+      k: null, host, title: ["tab.login", { agent, host }], argv: withDir(loginCmd(agent, host !== "local", exe)),
       onExit: (code) => run((async () => {
         if (!tabsRef.current.some((x) => x.id === id)) return;
         if (code === -1) return notify(`✕ ${t("login.lost", { agent, host })}`);

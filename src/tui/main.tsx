@@ -494,7 +494,7 @@ function App({ client }: { client: Client }) {
     let gone = true;
     try {
       if (!rel.agentSessionId) throw new Error(t("err.noAgentSession"));
-      const cmd = nativeCmd(s.agent, rel.agentSessionId);
+      const cmd = nativeCmd(s.agent, rel.agentSessionId, rel.exe);
       const name = `dd-${s.id}-native`;
       await suspended(async () => {
         await client.interactive(host, ["tmux", "new", "-A", "-s", name, "-c", rel.dir, ...cmd]);

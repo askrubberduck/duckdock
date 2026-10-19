@@ -1370,7 +1370,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       await stopAdapter(must(p.session).id);
       setStatus(p.session, "released");
       const s = must(p.session);
-      return { agentSessionId: s.agentSessionId, dir: s.workspace.dir };
+      const exe = settings.exe(s.agent);
+      return { agentSessionId: s.agentSessionId, dir: s.workspace.dir, ...(exe && { exe }) };
     },
 
     async reclaim(p: Params<"session.reclaim">) {

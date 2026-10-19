@@ -506,7 +506,7 @@ export interface Methods {
   // Stops one running background task; its end arrives as a Session.tasks update.
   "session.stopTask": [{ session: string; task: string }, {}];
   // Hand the agent session to a native TUI and back.
-  "session.release": [{ session: string }, { agentSessionId: string | null; dir: string }];
+  "session.release": [{ session: string }, { agentSessionId: string | null; dir: string; exe?: string }]; // exe: the agent's executable on the host (its settings path, else PATH)
   "session.reclaim": [{ session: string }, {}];
   // Removes the chat only; its workspace stays.
   "session.remove": [{ session: string }, {}];
