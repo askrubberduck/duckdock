@@ -102,6 +102,9 @@ code { font-family: var(--font-mono); }
 @media (prefers-reduced-motion: reduce) { .spin { animation: pulse 1.2s ease-in-out infinite !important; } }
 @keyframes pulse { 50% { opacity: .3; } }
 html[data-hidden] *, html[data-hidden] *::before, html[data-hidden] *::after { animation-play-state: paused !important; }
+/* Nothing under the full-screen Settings shows, yet its spinners would still repaint every frame (the whole window
+   without a GPU). */
+html:has(.settings-screen) :not(.settings-screen, .settings-screen *) { animation-play-state: paused !important; }
 
 /* Dialog (ui.tsx) */
 .modal-bg { position: fixed; inset: 0; z-index: 40; background: var(--overlay); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; }
