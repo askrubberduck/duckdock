@@ -1,0 +1,140 @@
+# Hosts
+
+duckdock runs agents on your own machines over SSH. Each machine (a "host") runs `hostd`, a small daemon that
+owns the sessions, workspaces and scripts there; the TUI, web UI and desktop app are clients that connect to it.
+`local` (this machine) is always there; other hosts are SSH aliases.
+
+## Remote hosts
+
+### Adding a host
+
+A host is an alias from your `~/.ssh/config` that you can reach without a password prompt (duckdock runs ssh
+with `BatchMode=yes`). Supported: Linux x86_64 and aarch64, macOS on Apple silicon. Install the agent CLIs you
+want (claude, codex, opencode), plus git, tmux and, for GitHub, gh, on the host itself.
+
+```bash
+duckdock host add <ssh-alias>   # or: bun src/main.ts host add <ssh-alias>
+duckdock host ls
+duckdock host rm <ssh-alias>
+```
+
+In the app: **+ host** in the sidebar, or Settings › **Add host…**.
+
+`host add` deploys duckdock to the host: it copies the build for the host's platform to
+`~/.duckdock/bin/duckdock` (streamed over ssh) and saves the alias in `~/.config/duckdock/hosts` on this
+machine. Clients then connect with `ssh <alias> ~/.duckdock/bin/duckdock hostd --bridge`, which starts hostd
+there if it isn't running. hostd keeps running after you disconnect: chats, scripts and their state stay on the
+host.
+
+### Updating and restarting hostd
+
+A packaged client (the app, or a built `duckdock`) brings an older hostd up to its own version by itself when
+nothing is running there. If chats or scripts are busy it leaves hostd alone and the sidebar shows **hostd
+outdated · restart**; in the TUI, select a row of that host and press **R**. Restarting stops running turns and
+scripts; chats resume afterwards.
+
+## Logging in agents on a remote host
+
+Agent logins (claude, codex, opencode) and the GitHub login run **on the host**, so their credentials live
+there. Since 0.2.15 the login's web traffic also goes **through the host's network**: the OAuth pages, the
+device-code page and the CLI's `http://localhost:…` callback see the host's IP, not yours, while the browser
+window opens on your machine.
+
+How it works:
+
+- The login runs in a terminal over `ssh -t`, with a SOCKS tunnel on the same connection (`ssh -D`). The tunnel
+  lasts as long as the login.
+- On the host, the login runs with `BROWSER` and `GH_BROWSER` and PATH shims (`open`, `xdg-open`,
+  `sensible-browser`, `x-www-browser`, `www-browser`) that hand the URL back to your client over the terminal.
+  Nothing is installed on the host; the shims live in a temp dir for the login only.
+- Your client opens the URL in a **separate** Chromium-family browser with a throwaway profile, proxied through
+  the tunnel: host names are resolved by the host, `localhost` goes to the host, and WebRTC sends nothing outside
+  the proxy. When the login ends, that browser is closed and its profile deleted.
+
+Requirements and fallbacks:
+
+- **A Chromium-family browser on your machine:** Google Chrome, Chromium, Microsoft Edge or Brave (macOS:
+  in `/Applications` or `~/Applications`; Linux: on PATH, with a display). Other browsers can't be pointed at a
+  SOCKS proxy and a fresh profile from the command line.
+- **None found** (or it fails to start): the terminal shows the URL and the proxy address
+  (`socks5://127.0.0.1:<port>`, open while the login runs). Open it in a browser that uses that proxy, not your
+  usual one: the point is to log in from the host's IP.
+- **A CLI that opens no browser itself:** duckdock watches what the login prints. 3 s after the last new
+  authorization-looking URL (`auth`, `login`, `device` or `redirect_uri=` in its path or query), if the CLI hasn't
+  opened one, that URL opens. Printed links that don't look like a login (docs, pricing) are only listed.
+- **macOS hosts:** codex and opencode may open their own browser on the host's desktop instead of using the
+  shims; then the printed URL above is what opens on your side. On Linux hosts, codex and claude use the shims.
+
+Where to start a login:
+
+- **App:** the host's menu (**Log in claude / codex / opencode / GitHub**), the command palette ("Log in … on
+  host"), or Settings › Agents (each agent's **Run …** button; GitHub at the bottom). The login opens in a terminal
+  tab; when it succeeds, the tab closes. A device code (GitHub) is printed there and stays visible.
+- **TUI:** press **H** for the host popup, then **1** claude, **2** codex, **3** opencode, **4** GitHub.
+
+The local host logs in as usual, in your own browser.
+
+If the login page doesn't open (or the printed-URL fallback opens instead), two logs say where it stopped, one line
+per step, URLs cut to scheme, host, path and the callback's origin, last 200 lines, readable only by you:
+
+- on the host, `~/.duckdock/login.log`: the login's start (its terminal), each browser call from the CLI and
+  whether its hand-back reached the terminal, and the exit;
+- on your machine, `~/.config/duckdock/login.log`: what the app or TUI received (the hand-back, the URL it opened,
+  a fallback and why, a browser that failed to start).
+
+A browser call on the host with no matching line on your machine means the hand-back was lost on the way (for
+example a terminal multiplexer in the SSH session); no browser call means the CLI never asked for a browser.
+
+## Git and GitHub access on a host
+
+Agents push, pull and open PRs with the host's git and gh, so the host needs its own GitHub access. Options,
+recommended first:
+
+### a) gh login through the host, with git over HTTPS (what duckdock does)
+
+The GitHub login (app or TUI, above) runs
+
+```bash
+gh auth login --web --git-protocol https --hostname github.com
+```
+
+gh first asks *Authenticate Git with your GitHub credentials?*: answer **Y** so git uses gh as its credential
+helper for `https://github.com`, and plain `git push` over HTTPS works for agents and scripts. If you answered n,
+run `gh auth setup-git` on the host later. gh then prints a one-time code and *Press Enter to open
+https://github.com/login/device in your browser...*; enter the code on the device page that opens. Settings › Agents shows gh's account once logged in.
+gh keeps the token in the host's credential store, or in a plain file when the host has none (`gh auth status`
+says where). duckdock reads the login state with `gh auth status --json`; a gh too old for that shows "gh auth status
+failed (needs a gh with --json)" in Settings › Agents: update gh on the host.
+
+### b) An SSH key on the host, for `git@github.com:` remotes
+
+Generate a key on the host (not on your machine) and add its public half to GitHub:
+
+```bash
+ssh-keygen -t ed25519 -C "duckdock@<host>" -f ~/.ssh/id_ed25519
+gh auth refresh -h github.com -s admin:public_key   # once: lets gh add keys
+gh ssh-key add ~/.ssh/id_ed25519.pub --title "<host>"
+ssh -T git@github.com                                # check
+```
+
+Or paste `~/.ssh/id_ed25519.pub` into GitHub › Settings › SSH and GPG keys. An empty passphrase lets agents use
+the key unattended; anyone with access to the host's account can use it too.
+
+### c) A token in duckdock's host secrets
+
+In Settings › Environment on that host, save a secret (e.g. `GH_TOKEN`) with a GitHub token, then add the env
+entry `GH_TOKEN` = `${secret:GH_TOKEN}`. hostd resolves it for its own gh calls (PR lists) and for agents and
+scripts; it is not given to terminals. gh prefers `GH_TOKEN` over its stored login.
+
+- Prefer a **fine-grained** token limited to the repositories you need (Contents: read and write, Pull requests:
+  read and write, Metadata: read).
+- It **expires** on the date you pick; replace the secret before then.
+- For plain `git` over HTTPS to use it too, set gh as git's credential helper once:
+  `gh auth setup-git --hostname github.com --force` (`--force`: no gh login on the host is needed; gh reads
+  `GH_TOKEN` when git asks).
+
+### d) Why not SSH agent forwarding (`ssh -A`)
+
+hostd and the agents keep working while you are disconnected; a forwarded agent exists only while your ssh
+session is open, so pushes would fail at random. duckdock's logins are meant to live on the host, independent of
+your machine.

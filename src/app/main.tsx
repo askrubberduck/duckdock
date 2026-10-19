@@ -9,7 +9,7 @@ import { ago, byActivity, chatMark, connect, dismiss, find, flushSeen, getVersio
 import { prOf, stackOf } from "../client/prs.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
-import { loginCmd, nativeCmd, withDir } from "../client/native.ts";
+import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, withDir, type LoginKind } from "../client/native.ts";
 import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type PullRequest, type Result, type ScriptState, secretNames, type Session, type SessionEvent, type SessionStatus, type TrustMode, type Workspace, type WorkspaceMode } from "../protocol.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip, TasksChip } from "./agents.tsx";
@@ -852,27 +852,28 @@ function App({ client }: { client: Client }) {
   // Exit 0 is confirmed by host.status (retried: the CLI may write its credentials late); a failed
   // login keeps its tab, whose output is the only diagnostics. Closing the tab kills the login; serve still
   // reports that exit, which is not a result (tabsRef: the closure's tabs are stale).
-  async function authOk(host: string, agent: AgentKind) {
+  async function authOk(host: string, kind: LoginKind) {
     for (const ms of [0, 500, 1000, 2000]) {
       await new Promise((r) => setTimeout(r, ms));
-      if ((await call(host, "host.status", {}).catch(() => null))?.agents[agent].auth === "ok") return true;
+      if (loginAuth(await call(host, "host.status", { refresh: kind === "gh" }).catch(() => null), kind)?.auth === "ok") return true;
     }
     return false;
   }
   // Run by the path hostd uses: an agent outside the ssh shell's PATH, or set in its settings, logs in too.
-  async function login(host: string, agent: AgentKind) {
+  async function login(host: string, kind: LoginKind) {
     setOverlay(null);
-    const exe = (await call(host, "host.status", {}).catch(() => null))?.tools[agent]?.path;
-    const cmd = loginCmd(agent, exe), relay = host !== "local"; // remote: through the host's network, in serve
+    const exe = (await call(host, "host.status", {}).catch(() => null))?.tools[kind]?.path;
+    const cmd = loginCmd(kind, exe), relay = host !== "local"; // remote: through the host's network, in serve
+    const agent = loginName(kind);
     const id = openTab({
       k: null, host, title: ["tab.login", { agent, host }], argv: relay ? cmd : withDir(cmd), relay,
       onExit: (code) => run((async () => {
         if (!tabsRef.current.some((x) => x.id === id)) return;
         if (code === -1) return notify(`✕ ${t("login.lost", { agent, host })}`);
-        if (code === 0 && await authOk(host, agent)) {
+        if (code === 0 && await authOk(host, kind)) {
           ok(t("login.ok", { agent, host }));
           closeTab(id);
-          return settings("agents", { host, agent });
+          return settings("agents", { host, ...(kind !== "gh" && { agent: kind }) });
         }
         notify(`✕ ${t(code === 0 ? "login.notYet" : "login.fail", { agent, host, code })}`);
       })()),
@@ -1016,7 +1017,7 @@ function App({ client }: { client: Client }) {
   const hostMenu = (h: HostState): MenuItems => [
     { label: t("menu.addProjectHere"), disabled: !h.connected, act: () => addProject(h.name) },
     { label: t("menu.hostSettings"), act: () => settings("agents", { host: h.name }) },
-    ...AGENTS.map((a) => ({ label: t("menu.login", { agent: a }), disabled: !h.connected, act: () => login(h.name, a) })),
+    ...LOGINS.map((a) => ({ label: t("menu.login", { agent: loginName(a) }), disabled: !h.connected, act: () => login(h.name, a) })),
     ...(h.name === "local" ? [] : [null, { label: t("side.removeHost"), danger: true, act: () => setOverlay({ k: "confirm", text: t("confirm.removeHost", { name: h.name }), act: () => client.removeHost(h.name) }) }]),
   ];
   const setTrust = (h: string, p: Project, mode: TrustMode) => call(h, "project.setTrust", { project: p.id, mode });
@@ -1124,7 +1125,7 @@ function App({ client }: { client: Client }) {
       ...state.hosts.flatMap((h) => [
         ...(h.connected ? [{ id: `ap${h.name}`, label: t("pal.addProjectOn", { host: h.name }), run: () => addProject(h.name) }] : []),
         { id: `hs${h.name}`, label: t("pal.hostSettings", { host: h.name }), run: () => settings("agents", { host: h.name }) },
-        ...(h.connected ? AGENTS.map((a) => ({ id: `li${h.name}${a}`, label: t("pal.login", { agent: a, host: h.name }), run: () => login(h.name, a) })) : []),
+        ...(h.connected ? LOGINS.map((a) => ({ id: `li${h.name}${a}`, label: t("pal.login", { agent: loginName(a), host: h.name }), run: () => login(h.name, a) })) : []),
       ].map((x) => ({ ...x, group: t("pal.hosts") }))),
     ];
   }

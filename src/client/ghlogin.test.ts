@@ -1,0 +1,55 @@
+import { afterAll, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { exitOf } from "../hostd/proc.ts";
+import { hostLogin } from "./hostlogin.ts";
+import { loginCmd } from "./native.ts";
+
+// The GitHub login as the app runs it on a remote host: loginCmd("gh") through the relay, in a PTY, over an ssh
+// stand-in that runs the remote command line with sh.
+const dir = mkdtempSync(join(tmpdir(), "dd-ghlogin-"));
+const sh = (name: string, body: string) => (writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }), join(dir, name));
+process.env.DUCKDOCK_SSH = sh("ssh", `export HOME="${dir}"\nfor a; do :; done\nsh -c "$a"`); // the login's shims go under ~/.duckdock
+// gh stand-in: records its calls. `auth login --web` shows a device code, waits for Enter, opens the device page
+// with $GH_BROWSER (before $BROWSER, as gh does), then polls for the user's approval (no callback: device flow).
+const gh = sh("gh", `printf '%s\\n' "$*" >> "${dir}/gh.calls"
+echo "! First copy your one-time code: ABCD-1234"
+printf 'Press Enter to open https://github.com/login/device in your browser... '
+read x
+"\${GH_BROWSER:-$BROWSER}" https://github.com/login/device
+for i in 1 2 3 4 5 6 7 8 9 10; do [ -f "${dir}/approved" ] && exit 0; sleep 0.2; done
+echo "authorization timed out"; exit 1`);
+// The user's browser: records the URL and approves the device.
+const browser = sh("browser", `for u; do :; done\necho "$u" > "${dir}/browser.url"\ntouch "${dir}/approved"\nexec sleep 30`);
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+async function login(withBrowser: boolean) {
+  for (const f of ["gh.calls", "browser.url", "approved"]) rmSync(join(dir, f), { force: true });
+  let out = "";
+  const r = hostLogin("box", loginCmd("gh", gh), (b) => void (out += Buffer.from(b).toString()), withBrowser ? browser : null);
+  // A host where GH_BROWSER is set to something else: the login's own wins.
+  const p = Bun.spawn(r.argv, { env: { ...process.env, GH_BROWSER: "/bin/false" }, terminal: { cols: 200, rows: 24, data: (_, b) => r.data(b) } });
+  for (const end = Date.now() + 5000; !out.includes("Press Enter"); await Bun.sleep(20)) if (Date.now() > end) throw new Error(out);
+  p.terminal!.write("\r");
+  const code = await exitOf(p);
+  await r.close();
+  return { code, out, calls: readFileSync(join(dir, "gh.calls"), "utf8").trim().split("\n") };
+}
+
+test("GitHub login: the device page opens through the relay, the code stays visible, nothing runs after it", async () => {
+  const { code, out, calls } = await login(true);
+  expect(code).toBe(0);
+  expect(readFileSync(join(dir, "browser.url"), "utf8").trim()).toBe("https://github.com/login/device");
+  expect(out).toContain("ABCD-1234");
+  expect(out).not.toContain("1337;Duckdock");
+  expect(calls).toEqual(["auth login --web --git-protocol https --hostname github.com"]); // git: gh's own question decides
+}, 15000);
+
+test("GitHub login that fails", async () => {
+  const { code, out, calls } = await login(false); // nobody approves the device
+  expect(code).toBe(1);
+  expect(out).toContain("https://github.com/login/device"); // the no-browser note
+  expect(existsSync(join(dir, "approved"))).toBe(false);
+  expect(calls).toEqual(["auth login --web --git-protocol https --hostname github.com"]);
+}, 15000);

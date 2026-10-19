@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Slot } from "../client/models.ts";
 import { readLoadout, writeLoadout } from "../client/prefs.ts";
+import { loginCmd } from "../client/native.ts";
 import { createWsClient } from "../client/ws.ts";
 import { BUSY } from "./wire.ts";
 import type { SessionEvent } from "../protocol.ts";
@@ -223,6 +224,21 @@ test("pty (mock): tmux and ssh never spawn; tmux new is a local shell", async ()
   expect(has).toBe(1);
   c.disconnect();
 });
+
+test("pty (mock): logins never run, the GitHub one included", async () => {
+  const c = await connect(s.url);
+  await until(() => c.hosts().length > 0);
+  try {
+    for (const kind of ["claude", "gh"] as const) {
+      let out = "";
+      const dec = new TextDecoder();
+      await new Promise((res) => void c.openPty("local", loginCmd(kind, "/nonexistent/bin/" + kind), 200, 24, (b) => (out += dec.decode(b, { stream: true })), res));
+      expect([kind, out.includes("[mock]")]).toEqual([kind, true]); // the mock's echo, not the command
+    }
+  } finally {
+    c.disconnect(); // one UI at a time: the next tests connect
+  }
+}, 15000);
 
 test("reconnect replays events missed while the socket was down, once", async () => {
   const c = await connect(s.url);

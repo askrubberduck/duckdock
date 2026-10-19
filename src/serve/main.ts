@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { posix } from "node:path";
 import { createClient, terminalArgv } from "../client/conn.ts";
 import { deploy } from "../client/deploy.ts";
-import { endLogins, hostLogin } from "../client/hostlogin.ts";
+import { endLogins, hostLogin, loginLog } from "../client/hostlogin.ts";
 import { addAlias, readHosts, removeAlias, validAlias } from "../client/hosts.ts";
 import { createMockClient } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
@@ -132,7 +132,7 @@ export async function main() {
         // fails), `tmux new` is a plain shell in a temp dir, other tmux commands report "no session".
         const mock = !!process.env.DUCKDOCK_MOCK;
         const out = (b: Uint8Array) => ptys.has(id) && send({ type: "pty.data", pty: id, data: Buffer.from(b).toString("base64") });
-        const relay = m.relay && !mock && m.host !== "local" ? hostLogin(m.host, m.argv, out) : null;
+        const relay = m.relay && !mock && m.host !== "local" ? hostLogin(m.host, m.argv, out, undefined, loginLog) : null;
         const argv = relay ? relay.argv : !mock
           ? terminalArgv(m.host, m.argv)
           : m.argv.includes("login")

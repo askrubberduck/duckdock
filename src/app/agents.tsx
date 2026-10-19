@@ -9,8 +9,8 @@ import { locale, t, tn, type MsgKey } from "../i18n/index.ts";
 import { AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session } from "../protocol.ts";
 import { load, peek, slotsFor } from "./models.tsx";
 import { creditsText, resetText, windowLabel } from "../client/models.ts";
-import { loginCmd } from "../client/native.ts";
-import { AutoField, Dirty, Err, KV, Mark, msg, objOf, patch, remember, rowsOf, Sec, useLoad, useSave, empty, type Rows } from "./settings.tsx";
+import { loginCmd, type LoginKind } from "../client/native.ts";
+import { AutoField, Dirty, Err, KV, Mark, msg, objOf, patch, remember, rowsOf, Sec, useLoad, useSave, useStatus, empty, type Rows } from "./settings.tsx";
 import { Icon } from "./ui/icons.tsx";
 import { MenuButton, Seg, type MenuItems } from "./ui/menu.tsx";
 import { Confirm, IconButton } from "./ui/ui.tsx";
@@ -356,12 +356,12 @@ function AgentTab({ client, h, a, hs, st, setHost, recheck, reloadSettings, logi
 }
 
 export function AgentsPage({ client, h, agent, setAgent, login, openFile, fileItems, editModels }: {
-  client: Client; h: HostState; agent: AgentKind; setAgent: (a: AgentKind) => void; login: (a: AgentKind) => void;
+  client: Client; h: HostState; agent: AgentKind; setAgent: (a: AgentKind) => void; login: (a: LoginKind) => void;
   openFile: (path: string) => void; fileItems: (path: string) => MenuItems; editModels: () => void;
 }) {
   const host = h.name;
   const [v, err, reload] = useLoad(() => remember(`${host}/settings`, client.call(host, "settings.get", {})), [host, h.connected], [host]);
-  const [st, stErr, recheck] = useLoad(() => remember(`${host}/status`, client.call(host, "host.status", {})), [host, h.connected], [host]);
+  const [st, stErr, recheck] = useStatus(client, host, h.connected);
   const setHost = (p: unknown) => client.call(host, "settings.setHost", { patch: p }).then(reload);
   const file = st?.agents[agent].configFile;
   return (
@@ -383,6 +383,34 @@ export function AgentsPage({ client, h, agent, setAgent, login, openFile, fileIt
         <AgentTab key={`${host}/${agent}`} client={client} h={h} a={agent} hs={v?.host ?? {}} st={st} setHost={setHost} recheck={recheck} reloadSettings={reload}
           login={() => login(agent)} editModels={editModels} />
       )}
+      <GitHub h={h} st={st} recheck={recheck} login={() => login("gh")} />
     </>
+  );
+}
+// gh on the host: git over HTTPS and PRs. Its login goes like the agents' (through the host when remote).
+function GitHub({ h, st, recheck, login }: { h: HostState; st: HostStatus | null; recheck: () => void; login: () => void }) {
+  const tool = st?.tools.gh, auth = st?.gh;
+  const dot = auth?.auth === "ok" ? "ok" : auth?.auth === "missing" || !tool ? "err" : "";
+  const command = loginCmd("gh", tool?.path).join(" ");
+  return (
+    <Sec id="github" title="GitHub">
+      <div className="status-line">
+        <span className={`dot ${dot}`} />
+        <span>{!tool ? t("agents.notInstalled", { agent: "gh" }) : t(`agents.status.${auth?.auth ?? "unknown"}` as MsgKey)}</span>
+        <span className="dim small grow">{tool ? auth?.detail : ""}</span>
+        <button className="ghost" onClick={recheck}><Icon name="refresh" size={12} /> {t("agents.refresh")}</button>
+      </div>
+      {auth?.info && auth.info.length > 0 && (
+        <table className="table details">
+          <tbody>{auth.info.map(([k, v]) => <tr key={k}><th scope="row">{t(`agents.info.${k}` as MsgKey)}</th><td className={k === "version" ? "mono" : ""}>{v}</td></tr>)}</tbody>
+        </table>
+      )}
+      <div className="row-actions">
+        <button disabled={!h.connected || !tool} title={t("settings.hosts.loginTip", { host: h.name, command })} onClick={login}>
+          <Icon name="play" size={10} /> {t("menu.login", { agent: "GitHub" })}
+        </button>
+        <span className="dim small">{t("agents.ghNote")}</span>
+      </div>
+    </Sec>
   );
 }

@@ -1,0 +1,74 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { exitOf } from "../hostd/proc.ts";
+import { hostLogin } from "./hostlogin.ts";
+
+// A remote login over real ssh into an Ubuntu container with sshd, as serve runs it (a PTY): the CLI's browser call
+// must come back as the OSC, and what is typed into the tab must reach the CLI. /tmp there is mounted noexec, as
+// on hardened hosts. Needs docker; skipped without it. The image is built once and kept (duckdock-test-sshd).
+const IMAGE = "duckdock-test-sshd";
+const DOCKERFILE = `FROM ubuntu:24.04
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-server util-linux > /dev/null \\
+ && useradd -m -s /bin/bash dev && mkdir -p /run/sshd /home/dev/.ssh && chown dev:dev /home/dev/.ssh && chmod 700 /home/dev/.ssh
+CMD ["/usr/sbin/sshd", "-D"]
+`;
+// The agent CLI stand-in: opens its URL with $BROWSER detached (setsid, no controlling terminal, as claude's opener),
+// prompts like claude's manual-code step and echoes the line it reads.
+const CLI = `#!/bin/sh
+setsid "$BROWSER" "https://auth.example/oauth/authorize?x=1" < /dev/null > /dev/null 2>&1 &
+printf 'Paste code here if prompted > '
+read code
+echo "got:$code"
+`;
+
+const docker = (...a: string[]) => Bun.spawnSync(["docker", ...a], { stdout: "pipe", stderr: "pipe" });
+const ok = !!Bun.which("docker") && docker("info").exitCode === 0;
+if (!ok) console.warn("skip the real-ssh login test: docker is not available");
+const dir = mkdtempSync(join(tmpdir(), "dd-sshlogin-"));
+let name = "";
+
+beforeAll(() => {
+  if (!ok) return;
+  if (docker("image", "inspect", IMAGE).exitCode !== 0) {
+    const b = Bun.spawnSync(["docker", "build", "-q", "-t", IMAGE, "-"], { stdin: Buffer.from(DOCKERFILE), stdout: "pipe", stderr: "pipe" });
+    if (b.exitCode !== 0) throw new Error(`docker build: ${b.stderr}`);
+  }
+  name = `dd-sshlogin-${process.pid}`;
+  const run = docker("run", "-d", "--rm", "--name", name, "--tmpfs", "/tmp:rw,noexec,nosuid,mode=1777", "-p", "127.0.0.1::22", IMAGE);
+  if (run.exitCode !== 0) throw new Error(`docker run: ${run.stderr}`);
+  Bun.spawnSync(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", join(dir, "key")]);
+  writeFileSync(join(dir, "cli"), CLI, { mode: 0o755 });
+  for (const [from, to] of [["key.pub", "/home/dev/.ssh/authorized_keys"], ["cli", "/home/dev/cli"]]) docker("cp", join(dir, from!), `${name}:${to}`);
+  docker("exec", name, "sh", "-c", "chown dev:dev /home/dev/.ssh/authorized_keys /home/dev/cli && chmod 600 /home/dev/.ssh/authorized_keys");
+  const port = docker("port", name, "22/tcp").stdout.toString().trim().split(":").at(-1);
+  writeFileSync(join(dir, "cfg"), `Host box\n  HostName 127.0.0.1\n  Port ${port}\n  User dev\n  IdentityFile ${join(dir, "key")}\n  IdentitiesOnly yes\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n  LogLevel ERROR\n`);
+  process.env.DUCKDOCK_SSH = `ssh -F ${join(dir, "cfg")}`;
+  for (let i = 0; Bun.spawnSync(["ssh", "-F", join(dir, "cfg"), "-o", "BatchMode=yes", "box", "true"]).exitCode !== 0; i++) {
+    if (i > 50) throw new Error("sshd in the container never answered");
+    Bun.sleepSync(200);
+  }
+}, 300_000);
+afterAll(() => {
+  if (name) docker("rm", "-f", name);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test.skipIf(!ok)("real ssh, noexec /tmp: the browser call arrives as the OSC, typed input reaches the CLI", async () => {
+  let raw = "", out = "";
+  const r = hostLogin("box", ["/home/dev/cli"], (b) => void (out += Buffer.from(b).toString()), null);
+  const p = Bun.spawn(r.argv, { terminal: { cols: 200, rows: 24, data: (_, b) => ((raw += Buffer.from(b).toString()), r.data(b)) } });
+  try {
+    for (const end = Date.now() + 20_000; !out.includes("Paste code here"); await Bun.sleep(50)) if (Date.now() > end) throw new Error(`no prompt: ${out}`);
+    for (const end = Date.now() + 2000; !raw.includes("DuckdockOpen="); await Bun.sleep(50)) if (Date.now() > end) break; // well within the 3 s fallback
+    p.terminal!.write("abc-123\r");
+    expect(await exitOf(p)).toBe(0);
+  } finally {
+    p.kill();
+    await r.close();
+  }
+  expect(raw).toContain("\x1b]1337;DuckdockOpen=https://auth.example/oauth/authorize?x=1\x07");
+  expect(out).not.toContain("1337;Duckdock");
+  expect(out).toContain("got:abc-123");
+}, 60_000);

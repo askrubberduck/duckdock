@@ -1,16 +1,17 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { t } from "../i18n/index.ts";
 import { exitOf } from "../hostd/proc.ts";
-import { browserArgv, endLogins, FALLBACK_MS, findBrowser, hostLogin, interactiveLogin, resetLoginsForTests } from "./hostlogin.ts";
+import { browserArgv, browserProfile, endLogins, loginLog, FALLBACK_MS, findBrowser, hostLogin, interactiveLogin, resetLoginsForTests } from "./hostlogin.ts";
 import { loginCmd } from "./native.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "dd-hostlogin-"));
 const sh = (name: string, body: string) => (writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }), join(dir, name));
-// ssh stand-in: records its argv, runs the remote command line with the login shell ($DD_SHELL, else sh) as the host would.
-const ssh = sh("ssh", `printf '%s\\n' "$@" > "${dir}/ssh.args"\necho $$ > "${dir}/ssh.pid"\nfor a; do :; done\n"\${DD_SHELL:-sh}" -c "$a"`);
+// ssh stand-in: records its argv, runs the remote command line with the login shell ($DD_SHELL, else sh) as the host
+// would, in the host user's home (a temp one: the login keeps its shims under ~/.duckdock).
+const ssh = sh("ssh", `printf '%s\\n' "$@" > "${dir}/ssh.args"\necho $$ > "${dir}/ssh.pid"\nexport HOME="\${DD_HOME:-${dir}/home}"\nfor a; do :; done\n"\${DD_SHELL:-sh}" -c "$a"`);
 // Browser stand-in: records its argv, marks its profile, plays the user finishing the login (the callback
 // reaches the CLI), then stays up until killed.
 const browser = sh("browser", `printf '%s\\n' "$@" > "${dir}/browser.args"\necho $$ > "${dir}/browser.pid"
@@ -62,12 +63,104 @@ test("remote login: the CLI's browser call reaches this side as an OSC, the brow
     const ba = lines("browser.args");
     const profile = ba[0]!.replace("--user-data-dir=", "");
     expect(profile.startsWith(join(tmpdir(), "duckdock-login-"))).toBe(true);
-    expect(ba.slice(1, -1)).toEqual([`--proxy-server=socks5://127.0.0.1:${port}`, "--proxy-bypass-list=<-loopback>", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
+    expect(ba.slice(1, -1)).toEqual([`--proxy-server=socks5://127.0.0.1:${port}`, "--proxy-bypass-list=<-loopback>",
       "--webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-background-networking", "--no-first-run", "--no-default-browser-check", "--new-window"]);
     expect(ba.at(-1)).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/cb$/);
     expect(existsSync(profile)).toBe(false);
     expect(alive(Number(lines("browser.pid")[0]))).toBe(false);
   }
+}, 15000);
+
+test("both ends log the login: the host's ~/.duckdock/login.log and the client's log callback", async () => {
+  rmSync(join(dir, "home/.duckdock/login.log"), { force: true });
+  const log: string[] = [];
+  const r = hostLogin("box", [process.execPath, cli, "browser"], () => {}, browser, (l) => void log.push(l));
+  const p = Bun.spawn(r.argv, { terminal: { cols: 80, rows: 24, data: (_, b) => r.data(b) } });
+  expect(await exitOf(p)).toBe(0);
+  await r.close();
+  const host = readFileSync(join(dir, "home/.duckdock/login.log"), "utf8").trim().split("\n").map((l) => l.replace(/^\S+ /, ""));
+  expect(host[0]).toMatch(/^start tty=\/dev\/\S+ shell=\S* dir=\S+\/\.duckdock\/login\.\w+ cmd=\S+$/);
+  expect(host[1]).toMatch(/^shim open rc=0 tty=\/dev\/\S+$/);
+  expect(host.at(-1)).toBe("exit rc=0");
+  expect(log[0]).toMatch(/^box: start \S+ port=\d+ browser=\S+$/);
+  expect(log.slice(1, 3).map((l) => l.replace(/\d+/g, "N"))).toEqual(["box: OSC Open", "box: open http://N.N.N.N:N/cb"]);
+  expect(log).toContain("box: OSC Done");
+  expect(log.at(-1)).toBe("box: close");
+}, 15000);
+
+// Runs `script` on the "host" through the relay as serve does; its client log lines, output and the host's log.
+async function relayed(script: string, env: Record<string, string> = {}, home = join(dir, "home"), fresh = true) {
+  if (fresh) rmSync(join(home, ".duckdock"), { recursive: true, force: true });
+  const log: string[] = [];
+  let out = "";
+  const r = hostLogin("box", ["sh", "-c", script], (b) => void (out += Buffer.from(b).toString()), null, (l) => void log.push(l));
+  const p = Bun.spawn(r.argv, { env: { ...process.env, DD_HOME: home, ...env }, terminal: { cols: 200, rows: 24, data: (_, b) => r.data(b) } });
+  const code = await exitOf(p);
+  await r.close();
+  const hostLog = join(home, ".duckdock/login.log");
+  return { code, out, log, hostLog, host: existsSync(hostLog) ? readFileSync(hostLog, "utf8").trim().split("\n") : [] };
+}
+
+test("logged URLs: none on the host; the client's has scheme, host, path and redirect_uri's origin; the URL opened stays whole", async () => {
+  const url = "https://u:pw@auth.example/oauth/authorize?code=SECRET&redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fcb&state=S#frag";
+  const { code, out, log, host } = await relayed(`"$BROWSER" '${url}'`);
+  expect(code).toBe(0);
+  expect(out).toContain(url); // the no-browser note: what would open
+  const shim = host.find((l) => l.includes(" shim "))!;
+  expect(shim.replace(/^\S+ /, "").replace(/tty=\S+/, "tty=T")).toBe("shim open rc=0 tty=T");
+  expect(host.filter((l) => l.includes("auth.example"))).toEqual([]); // no URL on the host: the call and its write only
+  expect(log).toContain("box: open https://auth.example/oauth/authorize redirect=http://localhost:1455");
+  for (const secret of ["SECRET", "pw", "state=", "frag"]) expect([secret, [...host, ...log].some((l) => l.includes(secret))]).toEqual([secret, false]);
+}, 15000);
+
+test("the logs are private: 0600 files, a 0700 dir where made, also for a file that was there", async () => {
+  const home = join(dir, "home-perm");
+  const { hostLog } = await relayed('"$BROWSER" https://auth.example/oauth/x', {}, home);
+  expect((statSync(hostLog).mode & 0o777).toString(8)).toBe("600");
+  expect((statSync(join(home, ".duckdock")).mode & 0o777).toString(8)).toBe("700");
+  const xdg = join(dir, "xdg");
+  const old = process.env.XDG_CONFIG_HOME;
+  process.env.XDG_CONFIG_HOME = xdg;
+  try {
+    loginLog("first");
+    expect((statSync(join(xdg, "duckdock")).mode & 0o777).toString(8)).toBe("700");
+    chmodSync(join(xdg, "duckdock/login.log"), 0o644);
+    loginLog("second");
+    expect((statSync(join(xdg, "duckdock/login.log")).mode & 0o777).toString(8)).toBe("600");
+  } finally {
+    if (old === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = old;
+  }
+});
+
+test("a ~/.duckdock that can't be written costs the log, not the login: shims from mktemp, no errors shown", async () => {
+  const home = join(dir, "home-ro");
+  rmSync(home, { recursive: true, force: true });
+  mkdirSync(join(home, ".duckdock"), { recursive: true });
+  chmodSync(join(home, ".duckdock"), 0o500);
+  try {
+    const { code, out, log, host } = await relayed('"$BROWSER" https://auth.example/oauth/x; echo done', {}, home, false);
+    expect(code).toBe(0);
+    expect(log).toContain("box: OSC Open");
+    expect(out).toContain("done");
+    expect(out).not.toMatch(/denied|cannot|No such file/i);
+    expect(host).toEqual([]);
+  } finally {
+    chmodSync(join(home, ".duckdock"), 0o700);
+  }
+}, 15000);
+
+test("the host log stays at 200 lines through a login that calls the browser 300 times", async () => {
+  const { host } = await relayed('i=0; while [ $i -lt 300 ]; do "$BROWSER" https://auth.example/oauth/x; i=$((i+1)); done');
+  expect(host.length).toBeLessThanOrEqual(200);
+  expect(host.at(-1)).toMatch(/ exit rc=0$/);
+}, 30000);
+
+test("gh's GH_BROWSER survives a HOME with a space (gh splits it like a shell)", async () => {
+  // gh stand-in: GH_BROWSER split on blanks, as shlex does for an unquoted path.
+  const { out, host } = await relayed('set -- $GH_BROWSER; "$@" https://github.com/login/device', {}, join(dir, "home with space"));
+  expect(host.some((l) => / shim open rc=0 tty=\S+$/.test(l))).toBe(true);
+  expect(out).toContain("https://github.com/login/device");
 }, 15000);
 
 test("no Chromium-family browser: the URL is shown with the tunnel, nothing opens", async () => {
@@ -231,7 +324,7 @@ if (!chrome) console.warn("skip the real-browser leak test: no Chrome, Chromium,
 test.skipIf(!chrome)("real browser: OAuth host, unknown names and the localhost callback go through the proxy; WebRTC leaks nothing", async () => {
   const udp: string[] = [];
   const stun = await Bun.udpSocket({ hostname: "127.0.0.1", port: 0, socket: { data: (_s, _b, port, addr) => void udp.push(`${addr}:${port}`) } });
-  const page = `<script>
+  const page = `<link rel="preconnect" href="https://preconnect-dd.example"><script>
 const c = [], img = (u) => (new Image().src = u);
 img("http://localhost:4567/callback?code=1"); img("http://nonexistent-dd.invalid/x"); img("https://secure.example.test/x");
 let sent = false;
@@ -243,7 +336,7 @@ pc.createOffer().then((o) => pc.setLocalDescription(o));
 setTimeout(done, 4000);
 </script>`;
   const s = socksStub(page);
-  const profile = mkdtempSync(join(tmpdir(), "dd-hostlogin-chrome-"));
+  const profile = browserProfile();
   const argv = browserArgv(chrome!, profile, s.port, "http://oauth.example.test/authorize?client_id=1");
   argv.splice(-1, 0, "--headless=new");
   const p = Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"] });
@@ -259,10 +352,54 @@ setTimeout(done, 4000);
   const names = s.connects.map((c) => `${c.atyp === 3 ? "name" : "ip"} ${c.host}:${c.port}`);
   for (const want of ["name oauth.example.test:80", "name localhost:4567", "name nonexistent-dd.invalid:80", "name secure.example.test:443"]) expect(names).toContain(want);
   expect(names.filter((n) => !n.startsWith("name"))).toEqual([]);
+  expect(names.filter((n) => n.includes("preconnect-dd"))).toEqual([]); // the profile's no-prediction pref
   const cands: string[] = JSON.parse(decodeURIComponent(s.requests.find((r) => r.includes("report.test"))!.split("c=")[1]!.split(" ")[0]!));
   expect(cands.filter((x) => / udp /i.test(x) || / typ (host|srflx) /.test(x))).toEqual([]);
   expect(udp).toEqual([]);
 }, 30000);
+
+// Chrome's "unsupported command-line flag" bar (it came with --host-resolver-rules) takes room from the page: the
+// page's outer minus inner height with the launch flags must match a launch with none. Headful, so it opens a
+// window for a few seconds: only with DUCKDOCK_TEST_HEADFUL=1.
+const headful = !!chrome && !!process.env.DUCKDOCK_TEST_HEADFUL;
+test.skipIf(!headful)("real browser, headful: the launch flags raise no infobar", async () => {
+  const chrome_ = chrome!;
+  const bar = async (flags: (profile: string, port: number, url: string) => string[]) => {
+    const got = Promise.withResolvers<number>();
+    const page = `<script>setTimeout(() => (new Image().src = "http://report.test/r?" + (outerHeight - innerHeight)), 2500)</script>`;
+    const s = socksStub(page);
+    const srv = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (req) => {
+      const q = new URL(req.url).search.slice(1);
+      if (q) got.resolve(Number(q));
+      return new Response(q ? "" : page.replace("http://report.test/r", "/r"), { headers: { "content-type": "text/html" } });
+    } });
+    const profile = browserProfile();
+    const p = Bun.spawn(flags(profile, s.port, `http://127.0.0.1:${srv.port}/authorize`), { stdio: ["ignore", "ignore", "ignore"] });
+    const poll = setInterval(() => {
+      const r = s.requests.find((x) => x.includes("report.test"));
+      if (r) got.resolve(Number(r.split("?")[1]!.split(" ")[0]));
+    }, 100);
+    try {
+      return await Promise.race([got.promise, Bun.sleep(20000).then(() => -1)]);
+    } finally {
+      clearInterval(poll);
+      p.kill();
+      await exitOf(p);
+      s.stop();
+      srv.stop(true);
+      rmSync(profile, { recursive: true, force: true });
+    }
+  };
+  const size = ["--window-position=0,0", "--window-size=700,500"];
+  const plain = await bar((profile, _port, url) => [chrome_, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", ...size, url]);
+  const ours = await bar((profile, port, url) => {
+    const a = browserArgv(chrome_, profile, port, url);
+    a.splice(-1, 0, ...size);
+    return a;
+  });
+  expect(plain).toBeGreaterThan(0);
+  expect(ours).toBe(plain);
+}, 60000);
 
 // Browser stand-in that takes a second to die on SIGTERM.
 const slow = sh("slow-browser", `printf '%s\\n' "$@" > "${dir}/browser.args"\necho $$ > "${dir}/browser.pid"\ntrap 'sleep 1; exit 0' TERM\nwhile :; do sleep 0.1; done`);

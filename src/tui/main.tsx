@@ -6,7 +6,7 @@ import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncEx
 import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { endLogins } from "../client/hostlogin.ts";
-import { loginCmd, nativeCmd, withDir } from "../client/native.ts";
+import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, withDir, type LoginKind } from "../client/native.ts";
 import { AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecision, type HostSystem, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
@@ -520,16 +520,17 @@ function App({ client }: { client: Client }) {
     }
   }
 
-  // 1-3 in the host popup, as the app's login tab: in this terminal, a remote one through the host (hostlogin.ts).
+  // 1-4 in the host popup (the agents, then GitHub), as the app's login tab: in this terminal, a remote one through
+  // the host (hostlogin.ts).
   // host.status then says whether it took (retried: the CLI may write its credentials late).
-  async function login(host: string, agent: AgentKind) {
-    const exe = (await call(host, "host.status", {}).catch(() => null))?.tools[agent]?.path;
-    const cmd = loginCmd(agent, exe), remote = host !== "local";
+  async function login(host: string, kind: LoginKind) {
+    const exe = (await call(host, "host.status", {}).catch(() => null))?.tools[kind]?.path;
+    const cmd = loginCmd(kind, exe), remote = host !== "local", agent = loginName(kind);
     let code = -1;
     await suspended(async () => void (code = await client.interactive(host, remote ? cmd : withDir(cmd), remote)));
     for (const ms of [0, 500, 1000, 2000]) {
       await Bun.sleep(ms);
-      if ((await call(host, "host.status", {}).catch(() => null))?.agents[agent].auth === "ok") return notify(t("login.ok", { agent, host }));
+      if (loginAuth(await call(host, "host.status", { refresh: kind === "gh" }).catch(() => null), kind)?.auth === "ok") return notify(t("login.ok", { agent, host }));
     }
     notify(`✕ ${t(code === 0 ? "login.notYet" : "login.fail", { agent, host, code })}`);
   }
@@ -1057,9 +1058,9 @@ function App({ client }: { client: Client }) {
       return true;
     }
     if (pop.k === "host") {
-      const agent = AGENTS[Number(id) - 1];
-      if (id === "escape" || agent) setPop(null);
-      if (agent) run(login(pop.host, agent));
+      const kind = LOGINS[Number(id) - 1];
+      if (id === "escape" || kind) setPop(null);
+      if (kind) run(login(pop.host, kind));
       return true;
     }
     if (pop.k === "usage") {

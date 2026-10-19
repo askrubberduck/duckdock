@@ -815,11 +815,11 @@ export function createMockClient(): Client {
             codex: { auth: "ok", detail: "Logged in using ChatGPT", info: [...v("codex"), ["login", "Logged in using ChatGPT"]], configFile: files.codex },
             opencode: { auth: "missing", detail: "0 credentials, 0 environment variables (duckdock env and secrets are not seen here); run `opencode auth login` on this host",
               info: [...v("opencode"), ["credentials", "0"], ["envKeys", "0"]], configFile: files.opencode },
-          } }
+          }, gh: { auth: "ok", detail: "octocat", info: [["version", tools.gh!.version!], ["account", "octocat"], ["credentials", "keyring"]] } }
         : { tools, agents: {
             claude: { auth: "missing", detail: "not logged in; run `claude auth login` on this host", info: v("claude"), configFile: files.claude },
             codex: { auth: "unknown", detail: "codex not found" }, opencode: { auth: "unknown", detail: "opencode not found" },
-          } };
+          }, gh: { auth: "unknown", detail: "gh not found" } };
     },
     "settings.get": (host, p) => {
       const h = hostSettings.get(host) ?? {};

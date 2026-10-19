@@ -11,3 +11,5 @@ bun src/main.ts hostd                # host daemon
 bun src/main.ts serve                # local server for the web UI and desktop app
 bun run test                         # bun test, with the 15 s timeout
 ```
+
+Remote hosts, logins and GitHub access: [docs/hosts.md](docs/hosts.md).

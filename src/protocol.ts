@@ -348,6 +348,7 @@ export interface AgentUsage {
 export interface HostStatus {
   tools: Record<Tool, ToolStatus | null>;
   agents: Record<AgentKind, AgentAuth>;
+  gh?: AgentAuth; // gh's github.com login (its own or GH_TOKEN); absent from an older hostd
 }
 // The machine hostd runs on, read live (cheap: no subprocess after the first call).
 export interface HostSystem {
@@ -526,7 +527,8 @@ export interface Methods {
   // Removes the chat only; its workspace stays.
   "session.remove": [{ session: string }, {}];
   // Login state is checked with the agent CLIs; credential files are never read.
-  "host.status": [{}, HostStatus];
+  // gh's auth (a GitHub API call) is cached 60 s; refresh skips the cache (after a gh login).
+  "host.status": [{ refresh?: boolean }, HostStatus];
   "host.system": [{}, HostSystem];
   // What the agent CLI offers, asked with the env an agent of that project would start with (no model
   // call). A project whose file is not trusted is listed from the host user's home with user-level agent

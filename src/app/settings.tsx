@@ -11,6 +11,7 @@ import { changed, getVersion, key, notify, state, subscribe } from "../client/st
 import type { Client, HostState } from "../client/types.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { AGENTS, type AgentKind, type HostSettings, type HostSystem, type Project, type ProjectSettings, type TrustMode } from "../protocol.ts";
+import type { LoginKind } from "../client/native.ts";
 import { systemRows } from "../client/system.ts";
 import { AgentsPage, authDot } from "./agents.tsx";
 import { Loadout, loadStatus, type Slot } from "./models.tsx";
@@ -104,6 +105,14 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[], reset = deps):
     return () => void (live = false);
   }, deps);
   return [v, err, () => get().then(() => {})];
+}
+
+// host.status for a settings page: gh's cached answer when it opens, a fresh one when the user presses Refresh.
+export function useStatus(client: Pick<Client, "call">, host: string, connected: boolean) {
+  const fresh = useRef(false);
+  const [st, err, reload] = useLoad(() => remember(`${host}/status`, client.call(host, "host.status", fresh.current ? { refresh: true } : {})), [host, connected], [host]);
+  const refresh = () => ((fresh.current = true), reload().finally(() => void (fresh.current = false)));
+  return [st, err, refresh] as const;
 }
 
 // Runs a save or an action: "saving…", then "saved ✓" for a moment, or hostd's error inline.
@@ -539,7 +548,7 @@ function SystemSec({ client, h }: { client: Client; h: HostState }) {
 function AdvancedPage({ client, h, remove }: { client: Client; h: HostState; remove: () => void }) {
   const host = h.name;
   const { hs, err, setHost } = useHostSettings(client, h);
-  const [st, stErr, recheck] = useLoad(() => remember(`${host}/status`, client.call(host, "host.status", {})), [host, h.connected], [host]);
+  const [st, stErr, recheck] = useStatus(client, host, h.connected);
   const s = useSave();
   return (
     <>
@@ -587,7 +596,7 @@ const TERMS: Record<PageK, () => string[]> = {
   appearance: () => [t("settings.app.theme"), t("settings.app.themeLight"), t("settings.app.themeDark"), "theme dark light", t("settings.app.terminal"), t("settings.app.fontSize"), t("settings.app.fontFamily"), t("settings.app.scrollback"), "font"],
   models: () => [t("loadout.title"), "model loadout favorites slot effort fast", t("models.effort"), t("models.fast")],
   editor: () => [t("settings.app.openWith"), t("settings.app.customCommand"), "vs code zed"],
-  agents: () => [AGENTS.join(" "), t("agents.signin"), t("agents.cli"), t("agents.api"), "api key login usage limit plan balance credits", t("usage.title"), t("agents.executable"), t("settings.agents.defaultPermission"), t("agents.defaultModel"), "settings.json config.toml"],
+  agents: () => [AGENTS.join(" "), "github gh git", t("agents.signin"), t("agents.cli"), t("agents.api"), "api key login usage limit plan balance credits", t("usage.title"), t("agents.executable"), t("settings.agents.defaultPermission"), t("agents.defaultModel"), "settings.json config.toml"],
   env: () => ["environment variables PATH secret token key password", t("settings.tab.secrets"), t("settings.secrets.value")],
   git: () => [t("settings.project.branchPrefix"), "branch prefix"],
   advanced: () => [t("settings.adv.shell"), "shell git tmux version tools", t("settings.hosts.missing"), t("settings.hosts.remove")],
@@ -598,7 +607,7 @@ export function Settings({ client, init, close, login, addHost, openFile, fileIt
   client: Client;
   init: { tab: SettingsTab; host?: string; project?: string; agent?: AgentKind }; // project: "host/projectId"
   close: () => void;
-  login: (host: string, agent: AgentKind) => void;
+  login: (host: string, kind: LoginKind) => void;
   addHost: () => void;
   openFile: (host: string, path: string) => void; // an agent's settings file, in the user's editor
   fileItems: (host: string, path: string) => MenuItems;

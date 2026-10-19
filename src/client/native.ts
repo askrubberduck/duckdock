@@ -1,4 +1,4 @@
-import type { AgentKind } from "../protocol.ts";
+import { AGENTS, type AgentKind, type HostStatus } from "../protocol.ts";
 
 // argv run with its executable's dir first in PATH when that is a path: a terminal over `ssh host cmd` has no login
 // shell's PATH, and an agent installed as a node script (nvm, bun) finds its node next to it.
@@ -7,8 +7,18 @@ export const withDir = (argv: string[]): string[] =>
 
 // exe: host.status's path for the agent (its settings path, else hostd's PATH lookup); the bare name when unknown.
 // A remote login's browser runs here but goes through the host (hostlogin.ts): codex needs no --device-auth.
-const LOGIN_ARGS: Record<AgentKind, string[]> = { claude: ["auth", "login"], codex: ["login"], opencode: ["auth", "login"] };
-export const loginCmd = (a: AgentKind, exe: string = a) => [exe, ...LOGIN_ARGS[a]];
+// gh asks itself whether git should use the login (its credential helper); the user's answer stands.
+const LOGIN_ARGS: Record<LoginKind, string[]> = {
+  claude: ["auth", "login"], codex: ["login"], opencode: ["auth", "login"],
+  gh: ["auth", "login", "--web", "--git-protocol", "https", "--hostname", "github.com"],
+};
+export const loginCmd = (a: LoginKind, exe: string = a) => [exe, ...LOGIN_ARGS[a]];
+
+// What can be logged in on a host: the agents, and gh (GitHub: git over HTTPS, PRs).
+export type LoginKind = AgentKind | "gh";
+export const LOGINS: LoginKind[] = [...AGENTS, "gh"];
+export const loginName = (k: LoginKind) => (k === "gh" ? "GitHub" : k);
+export const loginAuth = (st: HostStatus | null | undefined, k: LoginKind) => (k === "gh" ? st?.gh : st?.agents[k]);
 
 // The agent's own TUI resuming a released session; runs in the session's dir. exe: session.release's, which knows
 // the host's settings path; the bare name (a PATH lookup) from an older hostd.

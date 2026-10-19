@@ -30,9 +30,9 @@ export const limits = { outBytes: 16 << 20, inBytes: 64 << 20, stopMs: 15_000, m
 type Sock = Socket<Conn>;
 
 // null when it can't be run. out: stdout, else stderr, trimmed. code null: killed after 15 s.
-async function run(argv: string[], env?: Record<string, string | undefined>): Promise<{ code: number | null; out: string } | null> {
+async function run(argv: string[], env?: Record<string, string | undefined>, timeoutMs = 15000): Promise<{ code: number | null; out: string } | null> {
   try {
-    const { code, stdout, stderr } = await runFile(argv, { env, timeoutMs: 15000 });
+    const { code, stdout, stderr } = await runFile(argv, { env, timeoutMs });
     return { code, out: stdout.trim() || stderr.trim() };
   } catch {
     return null;
@@ -85,6 +85,22 @@ async function opencodeAuth(path: string | null): Promise<AgentAuth> {
   return r ? opencodeAuthOf(r.out) : { auth: "unknown", detail: "opencode auth list failed" };
 }
 
+// github.com only, as the app's login. --json never carries the token (only --show-token would); the jq keeps
+// state, account and where the token lives.
+async function ghAuth(path: string | null, env: Record<string, string>): Promise<AgentAuth> {
+  if (!path) return { auth: "unknown", detail: "gh not found" };
+  // It asks GitHub: bounded on its own, so a slow API doesn't hold host.status.
+  const r = await run([path, "auth", "status", "--active", "--hostname", "github.com", "--json", "hosts", "--jq", '.hosts["github.com"][]? | [.state, .login, .tokenSource] | @tsv'], env, 5000);
+  if (r && r.code === null) return { auth: "unknown", detail: "gh auth status timed out" };
+  if (r?.code !== 0) return { auth: "unknown", detail: "gh auth status failed (needs a gh with --json)" }; // most likely an old gh
+  const [state, login = "", source = ""] = r.out.includes("\t") ? r.out.split("\n")[0]!.split("\t") : [];
+  if (state === "success") return { auth: "ok", detail: login, info: [["account", login], ["credentials", source]] };
+  return { auth: "missing", detail: state ? `${login || "token"}: ${state}` : "not logged in; run `gh auth login` on this host" };
+}
+// One gh answer per 60 s: the login poll and every settings load would each wait on GitHub otherwise.
+let ghLast: { at: number; v: Promise<AgentAuth> } | null = null;
+const GH_TTL_MS = 60_000;
+
 const TOOLS: Tool[] = ["git", "tmux", "gh", ...AGENTS];
 
 // Paths only: neither file is read. env: the host env layers over hostd's (secret refs left as they are);
@@ -96,7 +112,7 @@ export function configFiles(env: Record<string, string | undefined>): Record<Age
   return { claude: undefined, codex: ok(join(env.CODEX_HOME || join(home, ".codex"), "config.toml")), opencode: ok(existsSync(`${oc}.jsonc`) ? `${oc}.jsonc` : `${oc}.json`) };
 }
 
-async function hostStatus(s: HostSettings): Promise<HostStatus> {
+async function hostStatus(s: HostSettings, env: () => Record<string, string>, refresh = false): Promise<HostStatus> {
   const found = await Promise.all(
     TOOLS.map(async (name) => {
       const path = (name === "git" || name === "tmux" || name === "gh" ? undefined : s.agents?.[name]?.binary) ?? Bun.which(name);
@@ -105,18 +121,25 @@ async function hostStatus(s: HostSettings): Promise<HostStatus> {
   );
   const tools = Object.fromEntries(TOOLS.map((t, i) => [t, found[i]!])) as HostStatus["tools"];
   const keySet = "ANTHROPIC_API_KEY" in { ...process.env, ...s.env, ...s.agents?.claude?.env };
+  let ghEnv: Record<string, string> = {};
+  try {
+    ghEnv = env(); // GH_TOKEN may be a secret, as for pr.list
+  } catch {}
+  if (refresh || !ghLast || Date.now() - ghLast.at > GH_TTL_MS) ghLast = { at: Date.now(), v: ghAuth(tools.gh?.path ?? null, ghEnv) };
+  const ghP = ghLast.v;
   const auths = await Promise.all([
     claudeAuth(tools.claude?.path ?? null, keySet),
     codexAuth(tools.codex?.path ?? null),
     opencodeAuth(tools.opencode?.path ?? null),
   ]);
+  const gh = await ghP;
   const agents = Object.fromEntries(AGENTS.map((a, i) => {
     const x = auths[i]!;
     const v = tools[a]?.version;
     const configFile = x.configFile ?? configFiles({ ...process.env, ...s.env, ...s.agents?.[a]?.env })[a];
     return [a, { ...x, info: [...(v ? [["version", v] as [string, string]] : []), ...(x.info ?? [])], ...(configFile && { configFile }) }];
   })) as HostStatus["agents"];
-  return { tools, agents };
+  return { tools, agents, gh: { ...gh, info: [...(tools.gh?.version ? [["version", tools.gh.version] as [string, string]] : []), ...(gh.info ?? [])] } };
 }
 
 async function hostInfo(busy: HostInfo["busy"]): Promise<HostInfo> {
@@ -384,7 +407,7 @@ export async function startServer(
     "session.release": sessions.release,
     "session.reclaim": sessions.reclaim,
     "session.remove": sessions.remove,
-    "host.status": () => hostStatus(settings.get({}).host),
+    "host.status": (p) => hostStatus(settings.get({}).host, () => settings.hostEnv().env, !!p?.refresh),
     "host.system": hostSystem,
     "agent.models": agentModels,
     "agent.usage": agentUsage,
