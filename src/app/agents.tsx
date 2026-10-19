@@ -6,10 +6,10 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ctxLevel, ctxPct, getVersion, lastLines, notify, runningTasks, span, subscribe, taskAge, taskList, tokens, windowLevel as level } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
 import { locale, t, tn, type MsgKey } from "../i18n/index.ts";
-import { AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session } from "../protocol.ts";
+import { isV1, AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session } from "../protocol.ts";
 import { load, peek, slotsFor } from "./models.tsx";
 import { creditsText, resetText, windowLabel } from "../client/models.ts";
-import { installable, type Installable } from "../client/install.ts";
+import type { Installable } from "../client/install.ts";
 import { loginCmd, type LoginKind } from "../client/native.ts";
 import { AutoField, Dirty, Err, KV, Mark, msg, objOf, patch, remember, rowsOf, Sec, useLoad, useSave, useStatus, empty, type Rows } from "./settings.tsx";
 import { Icon } from "./ui/icons.tsx";
@@ -234,15 +234,16 @@ function KeyField({ name, envVar, secrets, used, save }: {
   );
 }
 
-// A missing tool's Install: a terminal tab on the host running its method (client/install.ts). opencode waits for v2.
-export function InstallButton({ tool, host, install }: { tool: string; host: string; install: (t: Installable) => void }) {
-  const can = installable(tool);
+// A missing tool's Install (or an opencode v1's upgrade): a terminal tab on the host running its method (client/install.ts).
+export function InstallButton({ tool, host, install }: { tool: Installable; host: string; install: (t: Installable) => void }) {
   return (
-    <button className="ghost" disabled={!can} title={can ? t("install.tip", { tool, host }) : t("install.opencodeLater")} onClick={() => can && install(tool)}>
+    <button className="ghost" title={t("install.tip", { tool, host })} onClick={() => install(tool)}>
       <Icon name="arrowDown" size={12} /> {t("install.button")}
     </button>
   );
 }
+// A tool to (re)install: missing, or opencode still on v1.
+export const toInstall = (tool: string, x: { version?: string | null } | null | undefined) => !x || (tool === "opencode" && isV1(x.version));
 
 function AgentTab({ client, h, a, hs, st, setHost, recheck, reloadSettings, login, install, editModels }: {
   client: Client; h: HostState; a: AgentKind; hs: HostSettings; st: HostStatus | null; setHost: (p: unknown) => Promise<unknown>; recheck: () => void; reloadSettings: () => void;
@@ -305,7 +306,7 @@ function AgentTab({ client, h, a, hs, st, setHost, recheck, reloadSettings, logi
             <div className="status-line">
               <span className={`dot ${dot}`} /><span>{status}</span>
               <span className="dim small grow">{auth?.auth !== "ok" && tool ? auth?.detail : ""}</span>
-              {st && !tool && <InstallButton tool={a} host={host} install={install} />}
+              {st && toInstall(a, tool) && <InstallButton tool={a} host={host} install={install} />}
               <button className="ghost" onClick={recheck}><Icon name="refresh" size={12} /> {t("agents.refresh")}</button>
             </div>
             {auth?.info && auth.info.length > 0 && (

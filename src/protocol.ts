@@ -33,6 +33,10 @@ export const ASK_CAP = 50_000;
 // ASK_CAP characters for one approval's texts, in order: a text past it is cut and ends saying so, for clients that
 // read no approval_request.hidden too; as a context line (leading space), so a diff view keeps it. hidden: the characters cut.
 export const askNote = (n: number) => `… ${n} more characters not shown; allowing grants them too`;
+// duckdock speaks opencode v2's API; a v1 binary (1.x) can't serve it. version: `opencode --version`'s line.
+export const NEEDS_V2 = (version: string) => `opencode ${version} is too old: duckdock needs opencode v2 (Settings › Advanced › tools installs it)`;
+export const isV1 = (version: string | null | undefined) => !!version && /^(opencode )?v?1\./.test(version.trim());
+
 export function askFit() {
   const b = {
     left: ASK_CAP,

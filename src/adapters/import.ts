@@ -28,8 +28,14 @@ export async function findAgentSession(agent: AgentKind, id: string, home = os.h
     try {
       const db = new Database(join(data, "opencode/opencode.db"), { readonly: true });
       try {
-        const r = db.query<{ directory: string }, [string]>("select directory from session where id = ?").get(id);
-        return r ? { cwd: r.directory } : null;
+        // v2 keeps its sessions in session_v2; a v1 db (or v1's rows, which v2 leaves in place) has session.
+        for (const table of ["session_v2", "session"]) {
+          try {
+            const r = db.query<{ directory: string }, [string]>(`select directory from ${table} where id = ?`).get(id);
+            if (r) return { cwd: r.directory };
+          } catch {} // no such table
+        }
+        return null;
       } finally {
         db.close();
       }

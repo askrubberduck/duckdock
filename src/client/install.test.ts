@@ -152,3 +152,16 @@ test("every command reaches the host's sh byte for byte through csh and tcsh", (
     }
   }
 });
+
+test("opencode: its v2 installer (bash), with a warning only when it replaces a v1", () => {
+  const curl = (root: string) => `while [ $# -gt 0 ]; do [ "$1" = -o ] && o=$2; shift; done; echo 'echo "ran $0"' > "$o"; printf '%s\\n' "$*" >> ${root}/curl`;
+  const over = host("oc-v1", { opencode: 'echo "1.19.3"', curl: curl(join(dir, "oc-v1")) }).run("opencode");
+  expect(over.code).toBe(0);
+  expect(over.out).toContain("duckdock: this replaces opencode 1.19.3 with v2. Once v2 has run, v1 can't open its sessions any more");
+  expect(over.out).toMatch(/ran \S+/);
+  expect(readFileSync(join(dir, "oc-v1", "calls"), "utf8")).toContain("curl -fsSL https://opencode.ai/v2/install -o ");
+  const fresh = host("oc-new", { opencode: 'echo "opencode v2.0.32"', curl: curl(join(dir, "oc-new")) }).run("opencode");
+  expect([fresh.code, fresh.out.includes("replaces")]).toEqual([0, false]);
+  const nobash = host("oc-nobash", { curl: "exit 0" }, 1000, ["bash"]).run("opencode");
+  expect([nobash.code, nobash.out.trim()]).toEqual([1, "duckdock: opencode's installer needs bash"]);
+});

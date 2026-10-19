@@ -38,7 +38,7 @@ scripts; chats resume afterwards.
 
 Settings › Advanced › tools lists what hostd finds on the host. A missing tool has an **Install** button, and so
 does an agent that shows "not installed" in Settings › Agents. In the TUI, the host popup (**H**) lists the missing
-tools with a key each: **c** claude, **x** codex, **h** gh, **g** git, **t** tmux.
+tools with a key each: **c** claude, **x** codex, **o** opencode, **h** gh, **g** git, **t** tmux.
 
 Install opens a terminal tab on the host (or runs in the TUI's terminal), so you see the output and can answer a
 sudo password prompt. When it succeeds, hostd reads your login shell's PATH again and finds the tool without a
@@ -49,10 +49,11 @@ inside it (say gh from claude), stop the chat's agent and send again, or restart
 |---|---|---|---|
 | claude | Anthropic's installer, `https://claude.ai/install.sh` (run with bash) | no | `~/.local/bin/claude`, updates itself |
 | codex | OpenAI's installer, `https://chatgpt.com/codex/install.sh` (non-interactive) | no | `~/.local/bin/codex` |
+| opencode | opencode's v2 installer, `https://opencode.ai/v2/install` (run with bash) | no | `~/.opencode/bin/opencode` |
 | gh | GitHub's release archive for the host's platform, checked against the release's checksums file | no | `~/.local/bin/gh` |
 | git, tmux | the system's package manager: apt, dnf, yum, apk, pacman or zypper; on macOS, Homebrew | yes on Linux (none as root); no on macOS | the system's |
 
-- The installers need curl or wget (gh's needs curl), and Anthropic's needs bash.
+- The installers need curl or wget (gh's needs curl), and Anthropic's and opencode's need bash.
 - An agent picks its executable from the PATH it runs with: a `PATH` set in Settings › Environment (or an agent's
   env) wins over hostd's, so a wrapper or another installation set there stays in charge.
 - duckdock adds `~/.local/bin` to hostd's PATH when that folder exists, since not every shell has it on PATH.
@@ -62,7 +63,14 @@ inside it (say gh from claude), stop the chat's agent and send again, or restart
   `apt-get update && apt-get install -y tmux`. Most servers already have git.
 - **macOS without Homebrew:** the tab says to install Homebrew (it needs an admin account) and then `brew install`
   the tool.
-- **opencode:** not installable from duckdock yet; that comes with the move to opencode v2.
+- **opencode v2 only:** duckdock speaks opencode v2's API. A host with opencode 1.x shows "needs opencode v2" and
+  its opencode chats don't start; its Install button upgrades it. The install warns when it replaces a v1: once v2
+  has run, it has migrated opencode's sessions and v1 can't open them any more. If `opencode --version` still says
+  1.x afterwards, an older copy comes first on PATH (npm or Homebrew): remove that one.
+- **opencode chats:** a denied approval ends opencode's whole turn, not only that tool call; send a new message to go
+  on. "Always" lasts until the chat's agent stops and is never saved into opencode. duckdock's instructions reach
+  opencode as the first message of its session, so a resumed chat keeps the ones it started with: after changing the
+  project's prompt, start a new chat.
 
 ## Logging in agents on a remote host
 

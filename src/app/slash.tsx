@@ -64,7 +64,6 @@ export function useSlash(call: Client["call"], host: string | undefined, session
         </div>
       ))}
       {err && <div className="dim small slash-note">{t("chat.slashUnavailable", { error: err })}</div>}
-      {agent === "opencode" && <div className="dim small slash-note">{t("chat.slashOpencode")}</div>}
     </div>
   );
   return { popup, onKey };

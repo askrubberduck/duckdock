@@ -2,12 +2,13 @@ import { Database } from "bun:sqlite";
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { type AdapterEvent, type AdapterStart, type ApprovalDecision, ASK_CAP, askNote } from "../protocol.ts";
+import { dirname, join } from "node:path";
+import { chmodSync } from "node:fs";
+import { type AdapterEvent, type AdapterStart, type ApprovalDecision, ASK_CAP, askNote, isV1, NEEDS_V2 } from "../protocol.ts";
 import { claudeCommands, claudeContent, claudeModels, claudeOptions, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
 import { approvalOf, codex, codexInput, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
 import { findAgentSession } from "./import.ts";
-import { askInput, COMPACTION_LOOP, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeModels, opencodeParts, opencodeRules, replyOf } from "./opencode.ts";
+import { askInput, COMPACTION_LOOP, granted, wildcard, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeFiles, opencodeLimits, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
 
 const homes: string[] = [];
 afterEach(async () => {
@@ -157,11 +158,11 @@ test("codex context: the last response's tokens against model_context_window", (
   expect(mapCodexNotification("thread/tokenUsage/updated", n(null))).toEqual([]);
 });
 
-test("opencode context: step-finish tokens, window by the reply's provider/model", () => {
+test("opencode context: a step's tokens against the step's model's window", () => {
   const st = newState("s1", { "p/m": 100_000 });
-  const step = (tokens: object) => ({ type: "message.part.updated", properties: { sessionID: "s1", part: { id: `p${Math.random()}`, type: "step-finish", messageID: "a1", tokens, cost: 0 } } });
-  expect(mapOpencodeEvent(step({ total: 5, input: 1, output: 1, reasoning: 1, cache: { read: 1, write: 1 } }), st)).toEqual([]); // model not known yet
-  mapOpencodeEvent({ type: "message.updated", properties: { sessionID: "s1", info: { id: "a1", role: "assistant", providerID: "p", modelID: "m" } } }, st);
+  const step = (tokens: object) => ({ type: "session.step.ended", data: { sessionID: "s1", assistantMessageID: "a1", cost: 0, tokens } });
+  expect(mapOpencodeEvent(step({ input: 1, output: 1, reasoning: 1, cache: { read: 1, write: 1 } }), st)).toEqual([]); // model not known yet
+  mapOpencodeEvent({ type: "session.step.started", data: { sessionID: "s1", model: { providerID: "p", id: "m" } } }, st);
   expect(mapOpencodeEvent(step({ input: 100, output: 20, reasoning: 3, cache: { read: 4000, write: 50 } }), st)).toEqual([{ type: "context", used: 4173, window: 100_000 }]);
 });
 
@@ -223,164 +224,300 @@ test("findAgentSession on a fake home", async () => {
   expect(await findAgentSession("codex", "x", join(home, "nope"))).toBeNull();
 });
 
-test("opencode: a re-sent finished tool part yields one result", () => {
-  const st = newState("s1");
-  const part = { type: "message.part.updated", properties: { sessionID: "s1", part: { id: "p1", messageID: "m1", sessionID: "s1", type: "tool", tool: "task", callID: "c1", state: { status: "completed", input: {}, output: "done", metadata: {} } } } };
-  expect(mapOpencodeEvent(part as any, st).map((e) => e.type)).toEqual(["tool_call", "tool_result"]);
-  expect(mapOpencodeEvent(part as any, st)).toEqual([]);
+// Streams recorded from a real opencode 2.0.32 serve (free model, no credentials) through the mapper.
+const recorded = async (name: string) => {
+  const evs = await lines(`opencode-v2-${name}.jsonl`);
+  const st = newState(evs.find((e) => e.type === "session.execution.started")!.data.sessionID, opencodeLimits((await fixture("opencode-v2-models.json")).data));
+  return evs.flatMap((e) => mapOpencodeEvent(e, st));
+};
+const T = "turn_complete" as const;
+test("opencode v2 events -> events: a turn, a mid-turn steer, a failing command, a rejection, an interrupt, a bad model", async () => {
+  const done = { type: T, costUsd: 0, model: "opencode/big-pickle" };
+  expect(await recorded("bypass")).toEqual([ // a second prompt sent mid-turn joined the same turn
+    { type: "tool_call", id: "call_403c3d25b86249de865876fa", name: "shell", input: { command: "sleep 3 && echo first" } },
+    { type: "tool_result", id: "call_403c3d25b86249de865876fa", output: "first\n", isError: false },
+    { type: "context", used: 5925, window: 200000 },
+    { type: "assistant_text", text: "second" },
+    { type: "context", used: 5960, window: 200000 },
+    done,
+  ]);
+  expect((await recorded("exit3")).filter((e) => e.type === "tool_result")).toEqual([
+    { type: "tool_result", id: "call_1a9d4302d5d64bbb84944d83", output: "(no output)\nExited with code 3", isError: true },
+  ]);
+  expect((await recorded("reject")).slice(1)).toEqual([
+    { type: "tool_result", id: "call_9823c9352b70433184b25adf", output: "The user declined this tool call", isError: true },
+    done, // a declined call ends the turn (session.execution.interrupted)
+  ]);
+  expect((await recorded("interrupt")).slice(1)).toEqual([{ type: "tool_result", id: "call_ef12eeffe483434692ab80ef", output: "Tool execution interrupted", isError: true }, done]);
+  expect(await recorded("badmodel")).toEqual([{ type: "error", message: "opencode: Model unavailable: nope/nothing" }, { type: T, costUsd: 0 }]);
+  expect(await recorded("compact")).toEqual([{ type: T, costUsd: 0 }]); // a manual compaction is a turn of its own
+  expect(await recorded("command")).toEqual([{ type: "assistant_text", text: "Quack!" }, { type: "context", used: 5288, window: 200000 }, done]);
 });
 
-test("opencode SSE events -> events", async () => {
-  const st = newState("ses_ec5989d43ffelTrTTizoNbx4bj");
-  expect((await lines("opencode-turn.jsonl")).flatMap((e) => mapOpencodeEvent(e, st))).toEqual([
-    { type: "tool_call", id: "call_00_p2fim8h03nwdju26ctbaph5g", name: "bash", input: { command: "sleep 6 && touch a.txt" } },
-    { type: "tool_result", id: "call_00_p2fim8h03nwdju26ctbaph5g", output: "(no output)", isError: false },
-    { type: "assistant_text", text: "first\nsecond" }, // the prompt sent mid-turn joined the same turn
-    { type: "turn_complete", costUsd: 0.375, model: "opencode/big-pickle" }, // step-finish costs summed
-    { type: "tool_call", id: "call_00_0jah5v0pxrs611cqwisskx5i", name: "bash", input: { command: "touch b.txt" } },
-    { type: "tool_result", id: "call_00_0jah5v0pxrs611cqwisskx5i", output: "(no output)", isError: false },
-    { type: "assistant_text", text: "done" },
-    { type: "turn_complete", costUsd: 0.5, model: "opencode/big-pickle" },
-    // the compaction summary's text is skipped
-    { type: "error", message: "opencode: Aborted" },
-    { type: "turn_complete", costUsd: 0, model: "opencode/big-pickle" },
-  ]);
-  expect(mapOpencodeEvent({ type: "session.idle", properties: { sessionID: "other" } }, newState("s"))).toEqual([]);
-  // user messages carry a summary object ({diffs}); a prompt and two steers are no compaction loop
-  const s2 = newState("s");
-  const user = (id: string) => ({ type: "message.updated", properties: { sessionID: "s", info: { id, role: "user", summary: { diffs: [] } } } });
-  expect(["u1", "u2", "u3"].flatMap((id) => mapOpencodeEvent(user(id), s2))).toEqual([]);
+test("opencode v2: another session's events, a re-sent tool end and step costs", () => {
+  const st = newState("s");
+  const ev = (type: string, data: object) => ({ type, data: { sessionID: "s", ...data } });
+  expect(mapOpencodeEvent({ type: "session.execution.started", data: { sessionID: "other" } }, st)).toEqual([]);
+  mapOpencodeEvent(ev("session.execution.started", {}), st);
+  mapOpencodeEvent(ev("session.tool.input.started", { id: "c1", name: "subagent" }), st);
+  const end = ev("session.tool.success", { id: "c1", content: [{ type: "text", text: "done" }], metadata: { exit: 0 } });
+  expect([ev("session.tool.called", { id: "c1", input: {} }), end, end].flatMap((e) => mapOpencodeEvent(e, st)).map((e) => e.type)).toEqual(["tool_call", "tool_result"]);
+  for (const cost of [0.25, 0.125]) mapOpencodeEvent(ev("session.step.ended", { cost }), st);
+  mapOpencodeEvent(ev("session.step.failed", { cost: 0.125 }), st);
+  expect(mapOpencodeEvent(ev("session.execution.succeeded", {}), st)).toEqual([{ type: T, costUsd: 0.5 }]);
+  expect(mapOpencodeEvent(ev("session.execution.succeeded", {}), st)).toEqual([]); // not busy: no second end
 });
 
 test("opencode rules and replies", () => {
   expect(opencodeRules("bypass")).toEqual([
-    { permission: "*", pattern: "*", action: "allow" },
-    { permission: "question", pattern: "*", action: "deny" },
+    { action: "*", resource: "*", effect: "allow" },
+    { action: "question", resource: "*", effect: "deny" },
   ]);
-  expect(opencodeRules("ask").map((r) => `${r.permission}:${r.action}`)).toEqual([
-    "*:ask", "read:allow", "glob:allow", "grep:allow", "list:allow", "lsp:allow", "todoread:allow", "todowrite:allow", "skill:allow", "task:deny", "question:deny",
-  ]);
-  expect((["allow", "always", "deny"] as const).map(replyOf)).toEqual(["once", "always", "reject"]);
+  expect(opencodeRules("ask").map((r) => `${r.action}:${r.effect}`)).toEqual(["*:ask", "read:allow", "glob:allow", "grep:allow", "skill:allow", "subagent:deny", "question:deny"]);
+  // "always" is never sent: opencode would keep it for the project; duckdock grants it to the session itself
+  expect((["allow", "always", "deny"] as const).map(replyOf)).toEqual(["once", "once", "reject"]);
 });
 
-async function fakeOpencode(permission: "bypass" | "ask", text = "hi") {
+// A stand-in binary that reports v2 (or the given version) to the adapter's version check.
+async function fakeBin(version = "opencode v2.0.32") {
+  const d = await mkdtemp(join(tmpdir(), "dd-ocbin-"));
+  homes.push(d);
+  await Bun.write(join(d, "opencode"), `#!/bin/sh\necho "${version}"\n`);
+  chmodSync(join(d, "opencode"), 0o755);
+  return join(d, "opencode");
+}
+// hold: answer approvals only once that many are waiting, all together.
+async function fakeOpencode(permission: "bypass" | "ask", text = "hi", o: { decide?: ApprovalDecision; instructions?: string; model?: string; hold?: number; resume?: string } = {}) {
   const spawn = Bun.spawn;
-  const fake = spyOn(Bun, "spawn").mockImplementation(((_: string[], o: any) =>
-    spawn([process.execPath, join(import.meta.dir, "fixtures/fake-opencode.ts")], o)) as any);
+  const logFile = join(await mkdtemp(join(tmpdir(), "dd-oclog-")), "log");
+  homes.push(dirname(logFile));
+  const fake = spyOn(Bun, "spawn").mockImplementation(((argv: string[], so: any) =>
+    argv[0] === "sh" ? spawn(argv, so) // runFile: the version check
+    : spawn([process.execPath, join(import.meta.dir, "fixtures/fake-opencode.ts")], { ...so, env: { ...so.env, FAKE_OPENCODE_LOG: logFile } })) as any);
   const log: AdapterEvent[] = [];
   const order: string[] = [];
   const { promise: done, resolve } = Promise.withResolvers<void>();
+  const held: string[] = [];
   try {
     const a = await opencode({
       cwd: tmpdir(),
+      binary: await fakeBin(),
       permission,
+      ...(o.instructions && { instructions: o.instructions }),
+      ...(o.model && { model: o.model }),
+      ...(o.resume && { resume: o.resume }),
       emit(e: AdapterEvent) {
         log.push(e);
         order.push(e.type);
-        if (e.type === "approval_request") a.approve(e.id, "allow");
+        if (e.type === "approval_request" && held.push(e.id) >= (o.hold ?? 1)) for (const id of held.splice(0)) a.approve(id, o.decide ?? "allow");
         if (e.type === "turn_complete") resolve();
       },
       beforeTool: async () => (await Bun.sleep(50), void order.push("checkpoint")),
     });
-    if (text === "/compact") await a.configure!({ model: "opencode/big-pickle" }), a.compact!();
+    if (text === "/compact") a.compact!();
     else a.send(text);
     await done;
     await a.stop();
   } finally {
     fake.mockRestore();
   }
-  return { log, order };
+  const reqs = (await Bun.file(logFile).text()).trim().split("\n").map((l) => JSON.parse(l) as { method: string; path: string; body: any });
+  return { log, order, reqs };
 }
 
 test("opencode in an untrusted project starts with its project config off", async () => {
   const envs: Record<string, string>[] = [];
-  const fake = spyOn(Bun, "spawn").mockImplementation(((_: string[], o: any) => {
+  const binary = await fakeBin();
+  const spawn = Bun.spawn;
+  const fake = spyOn(Bun, "spawn").mockImplementation(((argv: string[], o: any) => {
+    if (argv[0] === "sh") return spawn(argv, o); // runFile: the version check
     envs.push(o.env);
     throw new Error("stop");
   }) as any);
   try {
-    for (const trusted of [false, true]) await opencode({ cwd: tmpdir(), permission: "ask", trusted, emit() {}, beforeTool: async () => {} }).catch(() => {});
-    await listOpencodeModels({ cwd: tmpdir(), untrusted: true }).catch(() => {});
+    for (const trusted of [false, true]) await opencode({ cwd: tmpdir(), binary, permission: "ask", trusted, emit() {}, beforeTool: async () => {} }).catch(() => {});
+    await listOpencodeModels({ cwd: tmpdir(), binary, untrusted: true }).catch(() => {});
   } finally {
     fake.mockRestore();
   }
   expect(envs.map((e) => e.OPENCODE_DISABLE_PROJECT_CONFIG)).toEqual(["1", undefined, "1"]);
 });
 
-test("opencode takes the start checkpoint before the turn, so it precedes every tool", async () => {
-  const { order, log } = await fakeOpencode("bypass");
+test("opencode v1 is refused before its serve starts, saying v2 is needed", async () => {
+  const binary = await fakeBin("1.19.3");
+  const spawned = spyOn(Bun, "spawn");
+  try {
+    await expect(opencode({ cwd: tmpdir(), binary, permission: "ask", emit() {}, beforeTool: async () => {} })).rejects.toThrow(NEEDS_V2("1.19.3"));
+    await expect(listOpencodeModels({ cwd: tmpdir(), binary })).rejects.toThrow("duckdock needs opencode v2");
+    expect(spawned.mock.calls.filter((c) => c[0][0] !== "sh")).toEqual([]); // only the version check ran
+  } finally {
+    spawned.mockRestore();
+  }
+  expect(["1.19.3", "opencode 1.0.0", "v1.2.3", "opencode v2.0.32", "2.1.0", "", null].map(isV1)).toEqual([true, true, true, false, false, false, false]);
+});
+
+test("opencode takes the start checkpoint before the turn, so it precedes every tool; instructions are a synthetic message", async () => {
+  const { order, log, reqs } = await fakeOpencode("bypass", "hi", { instructions: "be brief", model: "opencode/big-pickle" });
   expect(order).toEqual(["checkpoint", "tool_call", "tool_result", "context", "assistant_text", "context", "turn_complete"]);
-  // step-finish tokens against opencode/big-pickle's 200k context limit from /config/providers
-  expect(log.filter((e) => e.type === "context")).toEqual([{ type: "context", used: 16309, window: 200000 }, { type: "context", used: 16430, window: 200000 }]);
+  expect(log.filter((e) => e.type === "context")).toEqual([{ type: "context", used: 5925, window: 200000 }, { type: "context", used: 5960, window: 200000 }]);
+  const create = reqs.find((r) => r.path === "/api/session")!;
+  expect(create.body).toEqual({ location: { directory: tmpdir() }, permissions: opencodeRules("bypass"), model: { providerID: "opencode", id: "big-pickle" } });
+  expect(reqs.find((r) => r.path.endsWith("/synthetic"))!.body).toEqual({ text: "be brief", description: "duckdock instructions", resume: false });
+  expect(reqs.findIndex((r) => r.path.endsWith("/synthetic"))).toBeLessThan(reqs.findIndex((r) => r.path.endsWith("/prompt")));
+  expect(reqs.find((r) => r.path.endsWith("/prompt"))!.body).toEqual({ text: "hi", files: [] });
 });
 
 test("opencode runs a listed slash command through /command; others stay prompts", async () => {
-  const { order } = await fakeOpencode("bypass", "/review main");
-  expect(order).toEqual(["checkpoint", "tool_call", "tool_result", "context", "assistant_text", "context", "turn_complete"]);
-  expect((await fakeOpencode("bypass", "/nope x")).order).toEqual(order);
-  const bad = await fakeOpencode("bypass", "/review other");
+  const { order } = await fakeOpencode("bypass", "/hello duck");
+  expect(order).toEqual(["checkpoint", "assistant_text", "context", "turn_complete"]);
+  expect((await fakeOpencode("bypass", "/nope x")).order).toEqual(["checkpoint", "tool_call", "tool_result", "context", "assistant_text", "context", "turn_complete"]);
+  const bad = await fakeOpencode("bypass", "/hello other");
   expect(bad.order).toEqual(["checkpoint", "error", "turn_complete"]);
-  expect(bad.log[0]).toMatchObject({ message: expect.stringContaining("POST /session/") });
+  expect(bad.log[0]).toMatchObject({ message: expect.stringContaining("POST /api/session/ses_fake/command: 400") });
 });
 
-test("slash command lists: claude keeps the CLI's own row of a shared name; opencode drops placeholders", () => {
+test("slash command lists: claude keeps the CLI's own row of a shared name; opencode's as listed", async () => {
   expect(claudeCommands([
     { name: "review", description: "mine", argumentHint: "" },
     { name: "review", description: "builtin", argumentHint: "[pr]", builtin: true },
     { name: "init", description: "setup", argumentHint: "" },
   ])).toEqual([{ name: "init", description: "setup" }, { name: "review", description: "builtin", argumentHint: "[pr]" }]);
-  expect(opencodeCommands([{ name: "review", description: "r", hints: ["$ARGUMENTS"] } as any, { name: "init" }])).toEqual([
-    { name: "review", description: "r" },
-    { name: "init", description: "" },
+  expect(opencodeCommands((await fixture("opencode-v2-commands.json")).data)).toEqual([
+    { name: "init", description: "guided AGENTS.md setup" },
+    { name: "review", description: "review changes [commit|branch|pr], defaults to uncommitted" },
+    { name: "jsonhi", description: "json command" },
+    { name: "hello", description: "say hello" },
   ]);
 });
 
-test("opencode ask: approval joins the tool row and replies once", async () => {
-  const { log } = await fakeOpencode("ask");
-  expect(log.map((e) => e.type)).toEqual(["approval_request", "tool_call", "tool_result", "context", "assistant_text", "context", "turn_complete"]);
-  expect(log[0]).toEqual({
+test("opencode ask: the approval, under the permission's own id, is answered once", async () => {
+  const { log, reqs } = await fakeOpencode("ask");
+  expect(log.map((e) => e.type)).toEqual(["tool_call", "approval_request", "tool_result", "context", "assistant_text", "context", "turn_complete"]);
+  expect(log[1]).toEqual({
     type: "approval_request",
-    id: "call_00_0jah5v0pxrs611cqwisskx5i",
-    tool: "bash",
-    input: { patterns: ["touch b.txt"], metadata: { command: "touch b.txt" } },
-    always: "bash matching touch * until this chat's agent stops",
-  }); // a reply other than "once" would have produced an error event
+    id: "per_15394c1e5001LFXL2A8QTumqfw",
+    tool: "shell",
+    input: { patterns: ["echo duckdock-probe"], metadata: undefined },
+    always: "shell matching echo * until this chat's agent stops",
+  });
+  expect(reqs.filter((r) => r.path.includes("/permission/")).map((r) => r.body)).toEqual([{ decision: "once" }]);
 });
 
-test("opencode compact: the summarize response ends the turn when no idle came", async () => {
-  const { log } = await fakeOpencode("bypass", "/compact");
-  await Bun.sleep(50);
+// shell asks external_directory, then shell, both under one tool call (source.id): each is its own approval.
+test("opencode: two asks of one tool call stay apart, one after the other and both at once", async () => {
+  for (const [text, hold] of [["seq", 1], ["par", 2]] as const) {
+    const { log, reqs } = await fakeOpencode("ask", text, { hold });
+    expect(log.filter((e) => e.type === "approval_request").map((e) => e.id)).toEqual(["per_out", "per_sh"]);
+    expect(reqs.filter((r) => r.path.includes("/permission/")).map((r) => r.path.split("/")[5]).sort()).toEqual(["per_out", "per_sh"]);
+    expect(log.at(-1)!.type).toBe("turn_complete");
+  }
+});
+
+test("opencode always: kept by the adapter, which answers matching asks once; never stored in opencode", async () => {
+  const replies = (reqs: { path: string; body: any }[]) => reqs.filter((r) => r.path.includes("/permission/")).map((r) => `${r.path.split("/")[5]} ${r.body.decision}`);
+  const first = await fakeOpencode("ask", "twice", { decide: "always" });
+  expect(first.log.filter((e) => e.type === "approval_request").map((e) => e.id)).toEqual(["per_a"]); // echo b matches echo *
+  expect(replies(first.reqs)).toEqual(["per_a once", "per_b once"]);
+  const again = await fakeOpencode("ask", "twice", { resume: "ses_fake" }); // a new agent asks again
+  expect(again.log.filter((e) => e.type === "approval_request").map((e) => e.id)).toEqual(["per_a", "per_b"]);
+  // The only rules sent are duckdock's own: at the session's create, or replacing them on resume.
+  for (const r of [...first.reqs, ...again.reqs].filter((r) => r.body?.permissions)) expect(r.body.permissions).toEqual(opencodeRules("ask"));
+  expect(again.reqs.filter((r) => r.method === "PATCH")).toHaveLength(1);
+  expect(first.reqs.filter((r) => r.method === "PATCH")).toEqual([]);
+});
+
+test("opencode: an empty command list (the location still loading) is not kept: a slash command is looked up again", async () => {
+  const binary = await fakeBin();
+  const log: AdapterEvent[] = [];
+  const ended = Promise.withResolvers<void>();
+  const a = await withFake("fake-opencode.ts", () =>
+    opencode({ cwd: tmpdir(), binary, env: { FAKE_OPENCODE_LATE: "1" }, permission: "bypass", emit: (e) => (log.push(e), e.type === "turn_complete" && ended.resolve()), beforeTool: async () => {} }));
+  try {
+    expect(await a.commands!()).toEqual([]);
+    a.send("/hello duck"); // a listed command now: through /command, not a prompt (the fake refuses that)
+    await ended.promise;
+    expect(log.map((e) => e.type)).toEqual(["assistant_text", "context", "turn_complete"]);
+  } finally {
+    await a.stop();
+  }
+});
+
+test("opencode: the default model is sent as the model it stands for, after another one and on resume", async () => {
+  const binary = await fakeBin();
+  const dir = await mkdtemp(join(tmpdir(), "dd-oclog-"));
+  homes.push(dir);
+  const env = { FAKE_OPENCODE_LOG: join(dir, "log") };
+  const models = async () => (await Bun.file(env.FAKE_OPENCODE_LOG).text()).trim().split("\n").map((l) => JSON.parse(l)).filter((r) => r.method === "POST" && r.path.endsWith("/model")).map((r) => r.body.model);
+  const a = await withFake("fake-opencode.ts", () => opencode({ cwd: tmpdir(), binary, env, permission: "ask", emit() {}, beforeTool: async () => {} }));
+  try {
+    await a.configure!({ model: "opencode/beam-free" });
+    await a.configure!({});
+    await a.configure!({ effort: "high" });
+  } finally {
+    await a.stop();
+  }
+  const big = { providerID: "opencode", id: "big-pickle" };
+  expect(await models()).toEqual([{ providerID: "opencode", id: "beam-free" }, big, { ...big, variant: "high" }]);
+  const b = await withFake("fake-opencode.ts", () => opencode({ cwd: tmpdir(), binary, env, resume: "ses_fake", permission: "ask", emit() {}, beforeTool: async () => {} }));
+  await b.stop();
+  expect((await models()).at(-1)).toEqual(big);
+});
+
+test("opencode: a failed codemode script is an error, its shell exit status too", () => {
+  const st = newState("s");
+  const ev = (id: string, metadata: object) => ({ type: "session.tool.success", data: { sessionID: "s", id, content: [{ type: "text", text: "x" }], metadata } });
+  expect([ev("e1", { error: true }), ev("e2", { error: false }), ev("e3", { exit: 2 }), ev("e4", {})].flatMap((e) => mapOpencodeEvent(e, st)).map((e) => e.type === "tool_result" && e.isError)).toEqual([true, false, true, false]);
+});
+
+test("opencode's wildcard, as its own util/wildcard.ts", () => {
+  expect(["echo *", "echo *", "echo *", "/a/*", "git ?tatus", "a.b"].map((p, i) => wildcard(p, ["echo hi", "echo", "echoes", "/a/b/c", "git status", "axb"][i]!))).toEqual([true, true, false, true, true, false]);
+  expect(granted([{ action: "shell", pattern: "echo *" }], { action: "shell", resources: ["echo a", "echo b"] })).toBe(true);
+  expect(granted([{ action: "shell", pattern: "echo *" }], { action: "shell", resources: ["echo a", "rm x"] })).toBe(false);
+  expect(granted([{ action: "shell", pattern: "echo *" }], { action: "edit", resources: ["echo a"] })).toBe(false);
+  expect(granted([{ action: "shell", pattern: "*" }], { action: "shell", resources: [] })).toBe(false);
+});
+
+test("opencode deny: rejected, and the declined call ends the turn", async () => {
+  const { log, reqs } = await fakeOpencode("ask", "hi", { decide: "deny" });
+  expect(log.map((e) => e.type)).toEqual(["tool_call", "approval_request", "tool_result", "turn_complete"]);
+  expect(reqs.filter((r) => r.path.includes("/permission/")).map((r) => r.body)).toEqual([{ decision: "reject" }]);
+});
+
+test("opencode compact: its own execution ends the turn", async () => {
+  const { log, reqs } = await fakeOpencode("bypass", "/compact");
   expect(log).toEqual([{ type: "turn_complete", costUsd: 0 }]);
+  expect(reqs.find((r) => r.path.endsWith("/compact"))!.body).toEqual({});
 });
 
-test("opencode aborts a compaction loop and closes the turn", async () => {
-  const { log } = await fakeOpencode("bypass", "loop"); // 5 summaries are sent; the 3rd trips the abort
+test("opencode interrupts a compaction loop and closes the turn", async () => {
+  const { log, reqs } = await fakeOpencode("bypass", "loop"); // 5 automatic compactions are sent; the 3rd trips it
   expect(log).toEqual([
     { type: "error", message: expect.stringContaining("opencode: JSON Parse error") }, // the stream survives it
     { type: "error", message: COMPACTION_LOOP },
-    { type: "error", message: "opencode: Aborted" },
     { type: "turn_complete", costUsd: 0 },
   ]);
+  expect(reqs.some((r) => r.path.endsWith("/interrupt"))).toBe(true);
 });
 
 test("opencode retries a start that hit a locked opencode.db, and reports serve's stderr", async () => {
   const spawn = Bun.spawn;
   let n = 0;
+  const binary = await fakeBin();
   const failing = (msg: string) => [process.execPath, "-e", `console.error(${JSON.stringify(msg)}); process.exit(1)`];
   const fake = spyOn(Bun, "spawn").mockImplementation(((_: string[], o: any) =>
     spawn(++n === 1 ? failing("Error: database is locked") : [process.execPath, join(import.meta.dir, "fixtures/fake-opencode.ts")], o)) as any);
   try {
-    const a = await opencode({ cwd: tmpdir(), permission: "bypass", emit: () => {}, beforeTool: async () => {} });
+    const a = await opencode({ cwd: tmpdir(), binary, permission: "bypass", emit: () => {}, beforeTool: async () => {} });
     expect(n).toBe(2);
     await a.stop();
     fake.mockImplementation(((_: string[], o: any) => spawn(failing("boom: bad config"), o)) as any);
-    await expect(opencode({ cwd: tmpdir(), permission: "bypass", emit: () => {}, beforeTool: async () => {} })).rejects.toThrow("did not start\nboom: bad config");
+    await expect(opencode({ cwd: tmpdir(), binary, permission: "bypass", emit: () => {}, beforeTool: async () => {} })).rejects.toThrow("did not start\nboom: bad config");
   } finally {
     fake.mockRestore();
   }
 });
 
-test("findAgentSession opencode reads its sqlite db", async () => {
+test("findAgentSession opencode reads its sqlite db: v2's session_v2, then v1's session", async () => {
   const home = await mkdtemp(join(tmpdir(), "dd-home-"));
   homes.push(home);
   expect(await findAgentSession("opencode", "ses_1", home)).toBeNull(); // no db
@@ -388,25 +525,31 @@ test("findAgentSession opencode reads its sqlite db", async () => {
   const db = new Database(join(home, ".local/share/opencode/opencode.db"));
   db.run("create table session (id text primary key, directory text not null)");
   db.run("insert into session values ('ses_1', '/o')");
+  expect(await findAgentSession("opencode", "ses_1", home)).toEqual({ cwd: "/o" }); // a v1 db
+  db.run("create table session_v2 (id text primary key, directory text not null)");
+  db.run("insert into session_v2 values ('ses_2', '/v2')");
   db.close();
-  expect(await findAgentSession("opencode", "ses_1", home)).toEqual({ cwd: "/o" });
-  expect(await findAgentSession("opencode", "ses_2", home)).toBeNull();
+  expect(await findAgentSession("opencode", "ses_2", home)).toEqual({ cwd: "/v2" });
+  expect(await findAgentSession("opencode", "ses_1", home)).toEqual({ cwd: "/o" }); // migrated v1 rows stay in session
+  expect(await findAgentSession("opencode", "ses_3", home)).toBeNull();
   expect(await findAgentSession("opencode", "../*", home)).toBeNull();
 });
 
-test("opencode auth list parser", async () => {
+test("opencode auth list --format json", async () => {
   const f = (n: string) => Bun.file(join(import.meta.dir, "fixtures", n)).text();
-  expect(opencodeAuthOf(await f("opencode-auth-none.txt"))).toMatchObject({ auth: "missing", detail: expect.stringContaining("opencode auth login") });
-  expect(opencodeAuthOf(await f("opencode-auth-env.txt"))).toMatchObject({ auth: "ok", detail: expect.stringMatching(/^0 credentials, 1 environment variables/) });
-  expect(opencodeAuthOf("\x1b[0m┌  Credentials\n└  2 credentials\n")).toMatchObject({ auth: "ok" });
+  expect(opencodeAuthOf(await f("opencode-v2-auth-none.json"))).toMatchObject({ auth: "missing", detail: expect.stringContaining("opencode auth login"), info: [["credentials", "0"], ["envKeys", "0"]] });
+  expect(opencodeAuthOf(await f("opencode-v2-auth-env.json"))).toEqual({ auth: "ok", detail: "Anthropic", info: [["credentials", "0"], ["envKeys", "1"]] });
+  expect(opencodeAuthOf('[{"id":"x","name":"X","connections":[{"type":"credential"}]}]')).toMatchObject({ auth: "ok", info: [["credentials", "1"], ["envKeys", "0"]] });
   expect(opencodeAuthOf("error: boom")).toEqual({ auth: "unknown", detail: "error: boom" });
 });
+
 
 const fixture = (name: string) => Bun.file(join(import.meta.dir, "fixtures", name)).json();
 // Runs the fake CLI in place of any Bun.spawn while f runs.
 async function withFake<T>(script: string, f: () => Promise<T>) {
   const spawn = Bun.spawn;
-  const fake = spyOn(Bun, "spawn").mockImplementation(((_: string[], o: any) => spawn([process.execPath, join(import.meta.dir, "fixtures", script)], o)) as any);
+  const fake = spyOn(Bun, "spawn").mockImplementation(((argv: string[], o: any) =>
+    spawn(argv[0] === "sh" ? argv : [process.execPath, join(import.meta.dir, "fixtures", script)], o)) as any); // sh: runFile
   try {
     return await f();
   } finally {
@@ -456,24 +599,23 @@ test("codex nextTurn: catalog defaults; fast off sends the model's default tier,
   expect(nextTurn(ms, { model: "unlisted", fast: true }).serviceTier).toBeNull();
 });
 
-test("opencode providers -> models, never a provider's key", async () => {
-  const j = await fixture("opencode-providers.json");
-  const ms = opencodeModels(j);
-  expect(ms.map((m) => m.id)).toEqual([
-    "openai/chatgpt-image-latest", "openai/gpt-5.4", "openai/gpt-5.6-terra-pro", "opencode/exo-free", "opencode/cat-jam-free", "opencode/big-pickle",
-  ]);
-  expect(ms.find((m) => m.id === "openai/gpt-5.4")).toEqual({ id: "openai/gpt-5.4", name: "GPT-5.4", provider: "OpenAI", efforts: ["none", "low", "medium", "high", "xhigh"] });
-  expect(ms.find((m) => m.id === "opencode/big-pickle")?.efforts).toEqual([]);
-  expect(ms.some((m) => m.isDefault)).toBe(false); // two providers: opencode picks which default wins
-  const one = opencodeModels({ ...j, providers: j.providers.filter((p: any) => p.id === "opencode") });
-  expect(one.filter((m) => m.isDefault).map((m) => m.id)).toEqual(["opencode/big-pickle"]);
-  expect(JSON.stringify(opencodeModels({ ...j, providers: j.providers.map((p: any) => ({ ...p, key: "sk-secret" })) }))).not.toContain("sk-secret");
+test("opencode models -> models: variants as efforts, the default marked, never a provider's settings", async () => {
+  const ms = opencodeModels((await fixture("opencode-v2-models.json")).data, (await fixture("opencode-v2-model-default.json")).data, (await fixture("opencode-v2-providers.json")).data);
+  expect(ms).toHaveLength(10);
+  expect(ms[0]).toEqual({ id: "opencode/big-pickle", name: "Big Pickle", provider: "OpenCode", efforts: [], isDefault: true });
+  expect(ms.find((m) => m.id === "opencode/beam-free")?.efforts).toEqual(["low", "medium", "high", "xhigh", "max"]);
+  expect(ms.filter((m) => m.isDefault)).toHaveLength(1);
+  expect(JSON.stringify(ms)).not.toContain("apiKey");
+  expect(opencodeModels([{ providerID: "p", id: "off", name: "Off", enabled: false, variants: [] }], null, [])).toEqual([]);
 });
 
-test("opencode listModels asks a serve for /config/providers", async () => {
-  const ms = await withFake("fake-opencode.ts", () => listOpencodeModels({ cwd: tmpdir() }));
-  expect(ms).toHaveLength(6);
+test("opencode listModels asks a serve for /api/model, its default and the providers", async () => {
+  const binary = await fakeBin();
+  const ms = await withFake("fake-opencode.ts", () => listOpencodeModels({ cwd: tmpdir(), binary }));
+  expect(ms).toHaveLength(10);
+  expect(ms.filter((m) => m.isDefault).map((m) => m.id)).toEqual(["opencode/big-pickle"]);
 });
+
 
 test("claude usage: plan windows with reset times, per-model weeks deduped, account without a model call", async () => {
   const { accountInfo, usage } = await fixture("claude-usage.json");
@@ -540,7 +682,7 @@ test("claude: an Edit's structuredPatch rides on its tool_result, cut at whole h
   expect(mapClaudeMessage(msg({ structuredPatch: [hunk] }, ["e1", "e2"]), { total: 0 })).toEqual([ok, { ...ok, id: "e2" }]);
 });
 
-test("images: claude base64 blocks then the text; codex local files; opencode data-URL file parts", () => {
+test("images: claude base64 blocks then the text; codex local files; opencode data-URI files", () => {
   const img = { mime: "image/png" as const, data: "iVBORw0K", path: "/h/images/s1/ab.png" };
   expect(claudeContent("hi")).toBe("hi");
   expect(claudeContent("look", [img])).toEqual([
@@ -550,8 +692,8 @@ test("images: claude base64 blocks then the text; codex local files; opencode da
   expect(claudeContent("", [img])).toEqual([{ type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0K" } }]);
   expect(codexInput("look", [img])).toEqual([{ type: "text", text: "look", text_elements: [] }, { type: "localImage", path: "/h/images/s1/ab.png" }]);
   expect(codexInput("", [img])).toEqual([{ type: "localImage", path: "/h/images/s1/ab.png" }]);
-  expect(opencodeParts("look", [img])).toEqual([{ type: "text", text: "look" }, { type: "file", mime: "image/png", url: "data:image/png;base64,iVBORw0K", filename: "ab.png" }]);
-  expect(opencodeParts("hi")).toEqual([{ type: "text", text: "hi" }]);
+  expect(opencodeFiles([img])).toEqual([{ uri: "data:image/png;base64,iVBORw0K", name: "ab.png" }]);
+  expect(opencodeFiles()).toEqual([]);
 });
 
 test("claude options: an untrusted project loads only the user's settings; AskUserQuestion is off", () => {

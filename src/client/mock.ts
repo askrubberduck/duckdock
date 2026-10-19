@@ -433,7 +433,7 @@ export function createMockClient(): Client {
   };
 
   const handlers: { [M in Method]: (host: string, p: Params<M>) => Result<M> } = {
-    "host.info": () => ({ version: "mock", platform: process.platform, tools: { git: "2", tmux: "3", gh: "2.102.0", claude: "2", codex: "0.1", opencode: "1.19.0" } }),
+    "host.info": () => ({ version: "mock", platform: process.platform, tools: { git: "2", tmux: "3", gh: "2.102.0", claude: "2", codex: "0.1", opencode: "opencode v2.0.32" } }),
     "host.shutdown": () => ({}),
     "host.system": (host) => ({ hostname: `${host}.mock`, os: "Mock OS 1.0", kernel: "1.0.0", arch: "arm64", cpus: 8, cpuModel: "Mock CPU", load: [0.42, 0.3, 0.2], memTotal: 16 * 2 ** 30, memAvailable: 6 * 2 ** 30, uptimeS: 86400, ips: [{ iface: "en0", address: "192.168.1.42" }], hostd: { version: "mock", pid: 4242, startedAt: Date.now() - 3600_000 } }),
     "project.add": (host, p) => {
@@ -803,7 +803,7 @@ export function createMockClient(): Client {
         gh: host === "local" ? { path: "/opt/homebrew/bin/gh", version: "gh version 2.102.0 (2026-09-30)" } : null,
         claude: { path: "/usr/local/bin/claude", version: "2.1.0 (Claude Code)" },
         codex: host === "local" ? { path: "/opt/homebrew/bin/codex", version: "codex-cli 0.50.0" } : null,
-        opencode: host === "local" ? { path: "/opt/homebrew/bin/opencode", version: "1.19.0" } : null,
+        opencode: host === "local" ? { path: "/opt/homebrew/bin/opencode", version: "opencode v2.0.32" } : null,
       };
       const home = HOME(host);
       const files = { claude: `${home}/.claude/settings.json`, codex: `${home}/.codex/config.toml`, opencode: `${home}/.config/opencode/opencode.json` };
@@ -813,7 +813,7 @@ export function createMockClient(): Client {
             claude: { auth: "ok", detail: "claude.ai (max)", warning: "ANTHROPIC_API_KEY is set in hostd's environment; it overrides the subscription login",
               info: [...v("claude"), ["provider", "firstParty"], ["login", "claude.ai (max)"], ["org", "Example Org"], ["email", "me@example.com"]], configFile: files.claude },
             codex: { auth: "ok", detail: "Logged in using ChatGPT", info: [...v("codex"), ["login", "Logged in using ChatGPT"]], configFile: files.codex },
-            opencode: { auth: "missing", detail: "0 credentials, 0 environment variables (duckdock env and secrets are not seen here); run `opencode auth login` on this host",
+            opencode: { auth: "missing", detail: "no integrations (duckdock env and secrets are not seen here); run `opencode auth login` on this host",
               info: [...v("opencode"), ["credentials", "0"], ["envKeys", "0"]], configFile: files.opencode },
           }, gh: { auth: "ok", detail: "octocat", info: [["version", tools.gh!.version!], ["account", "octocat"], ["credentials", "keyring"]] } }
         : { tools, agents: {

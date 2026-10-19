@@ -1,29 +1,55 @@
-// Stand-in for `opencode serve`: checks Basic auth, replays opencode-turn.jsonl over SSE. A session created
-// with ask rules gets the recorded ask turn, which waits at permission.asked for a "once" reply. The prompt
-// "loop" sends one malformed event, then compacts over and over (the recorded summary message under new ids) until aborted.
-// summarize reports busy and answers, with no idle.
+// Stand-in for `opencode serve` (v2): checks Basic auth and replays streams recorded from a real 2.0.32 serve
+// (opencode-v2-*.jsonl) over SSE, under its own session id. A session created with ask rules gets the recorded ask
+// turn, which waits at permission.asked for a reply (a "reject" plays the recorded rejection). The prompt "loop" sends
+// one malformed event, then automatic compactions until interrupted. "seq"/"par": one shell call that asks twice
+// (external_directory, then shell), one ask at a time or both at once; "twice": two shell calls asking for echo. Each request is appended to $FAKE_OPENCODE_LOG.
+import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 
-const lines = (await Bun.file(join(import.meta.dir, "opencode-turn.jsonl")).text()).trim().split("\n");
-const idle = lines.flatMap((l, i) => (JSON.parse(l).type === "session.idle" ? [i] : []));
-const turns = { bypass: lines.slice(1, idle[0]! + 1), ask: lines.slice(idle[0]! + 1, idle[1]! + 1) };
-const of = (type: string) => lines.filter((l) => JSON.parse(l).type === type);
-const summary = of("message.updated").find((l) => JSON.parse(l).properties.info.summary === true)!;
-const sid = JSON.parse(lines.find((l) => JSON.parse(l).type === "session.created")!).properties.sessionID;
+const SID = "ses_fake";
+const read = async (name: string) => {
+  const ls = (await Bun.file(join(import.meta.dir, `opencode-v2-${name}.jsonl`)).text()).trim().split("\n");
+  const sid = ls.map((l) => JSON.parse(l)).find((e) => e.type === "session.execution.started")?.data.sessionID;
+  return ls.filter((l) => JSON.parse(l).type !== "server.connected").map((l) => (sid ? l.replaceAll(sid, SID) : l));
+};
+const turns = { bypass: await read("bypass"), ask: await read("ask"), reject: await read("reject"), command: await read("command"), compact: await read("compact") };
+const fixture = (n: string) => new Response(Bun.file(join(import.meta.dir, n)));
 
 const auth = `Basic ${btoa(`opencode:${process.env.OPENCODE_SERVER_PASSWORD}`)}`;
 const enc = new TextEncoder();
 let sse: ReadableStreamDefaultController | null = null;
 let mode: "bypass" | "ask" = "bypass";
 let replied: (reply: string) => void = () => {};
+let listedOnce = 0;
+const answers = new Map<string, (reply: string) => void>(); // permission id -> its waiting ask
+const ask = ([id, call, action, resource, save]: readonly string[]) => {
+  const { promise, resolve } = Promise.withResolvers<string>();
+  answers.set(id!, resolve);
+  event("permission.asked", { id, action, resources: [resource], save: [save], source: { type: "tool", messageID: "msg_fake", id: call } });
+  return promise;
+};
+const ASKS = {
+  outside: ["per_out", "call_one", "external_directory", "/outside/*", "/outside/*"],
+  shell: ["per_sh", "call_one", "shell", "ls /outside", "ls *"],
+  a: ["per_a", "call_a", "shell", "echo a", "echo *"],
+  b: ["per_b", "call_b", "shell", "echo b", "echo *"],
+} as const;
+async function asks(how: "seq" | "par" | "twice") {
+  event("session.execution.started", {});
+  const [x, y] = how === "twice" ? [ASKS.a, ASKS.b] : [ASKS.outside, ASKS.shell];
+  if (how === "par") await Promise.all([ask(x), ask(y)]);
+  else await ask(x), await ask(y);
+  event("session.execution.succeeded", {});
+}
 const send = (l: string) => sse?.enqueue(enc.encode(`data: ${l}\n\n`));
+const event = (type: string, data: object) => send(JSON.stringify({ type, data: { sessionID: SID, ...data } }));
 
-async function replay() {
-  for (const l of turns[mode]) {
+async function replay(lines: string[]) {
+  for (const l of lines) {
     send(l);
     if (JSON.parse(l).type !== "permission.asked") continue;
     const reply = await new Promise<string>((r) => (replied = r));
-    if (reply !== "once") send(JSON.stringify({ type: "session.error", properties: { sessionID: sid, error: { name: "Bad", data: { message: `reply ${reply}` } } } }));
+    if (reply === "reject") return replay(turns.reject.slice(turns.reject.findIndex((x) => JSON.parse(x).type === "permission.asked") + 1));
   }
 }
 
@@ -33,47 +59,54 @@ const server = Bun.serve({
   async fetch(req) {
     if (req.headers.get("authorization") !== auth) return new Response("", { status: 401 });
     const { pathname } = new URL(req.url);
-    if (pathname === "/event")
-      return new Response(new ReadableStream({ start: (c) => void ((sse = c), send('{"type":"server.connected","properties":{}}')) }), {
+    const body = req.method === "GET" ? undefined : await req.text().then((t) => (t ? JSON.parse(t) : undefined));
+    if (process.env.FAKE_OPENCODE_LOG) appendFileSync(process.env.FAKE_OPENCODE_LOG, JSON.stringify({ method: req.method, path: pathname, body }) + "\n");
+    if (pathname === "/api/event")
+      return new Response(new ReadableStream({ start: (c) => void ((sse = c), send('{"type":"server.connected","data":{}}')) }), {
         headers: { "content-type": "text/event-stream" },
       });
-    if (pathname === "/session") {
-      mode = (await req.json()).permission[0].action === "ask" ? "ask" : "bypass";
-      return Response.json({ id: sid });
+    if (pathname === "/api/session" && req.method === "POST") {
+      mode = body.permissions[0].effect === "ask" ? "ask" : "bypass";
+      return Response.json({ data: { id: SID } });
     }
-    if (pathname === "/command") return Response.json([{ name: "review", description: "review changes", source: "command", template: "x $ARGUMENTS", hints: ["$ARGUMENTS"] }, { name: "init", source: "command", template: "y", hints: [] }]);
-    // A known command must come here, not to prompt_async; answers when its turn is over.
-    if (pathname.endsWith("/command")) {
-      const b = await req.json();
-      if (b.command !== "review" || b.arguments !== "main") return new Response(JSON.stringify(b), { status: 400 });
-      await replay();
-      return Response.json({});
+    if (pathname === `/api/session/${SID}` && req.method === "PATCH") return Response.json({ data: { id: SID } });
+    // FAKE_OPENCODE_LATE: the first listing comes before the location has loaded its commands.
+    if (pathname === "/api/command") return process.env.FAKE_OPENCODE_LATE && !listedOnce++ ? Response.json({ data: [] }) : fixture("opencode-v2-commands.json");
+    if (pathname === "/api/model") return fixture("opencode-v2-models.json");
+    if (pathname === "/api/model/default") return fixture("opencode-v2-model-default.json");
+    if (pathname === "/api/provider") return fixture("opencode-v2-providers.json");
+    if (pathname === `/api/session/${SID}/synthetic` || pathname === `/api/session/${SID}/model`) return Response.json({ data: {} });
+    // A known command comes here, not to prompt.
+    if (pathname === `/api/session/${SID}/command`) {
+      if (body.name !== "hello" || body.text !== "duck") return new Response(JSON.stringify(body), { status: 400 });
+      setTimeout(() => replay(turns.command), 10);
+      return new Response(null, { status: 200 });
     }
-    if (pathname.endsWith("/prompt_async")) {
-      const text = (await req.json()).parts[0].text;
-      if (text.startsWith("/review")) return new Response("sent as a prompt", { status: 400 });
-      if (text === "loop") {
+    if (pathname === `/api/session/${SID}/prompt`) {
+      if (body.text.startsWith("/hello")) return new Response("sent as a prompt", { status: 400 });
+      if (body.text === "seq" || body.text === "par" || body.text === "twice") setTimeout(() => asks(body.text), 10);
+      else if (body.text === "loop") {
         send("{bad json");
-        send(`{"type":"session.status","properties":{"sessionID":"${sid}","status":{"type":"busy"}}}`);
-        for (let i = 0; i < 5; i++) send(summary.replace(/msg_\w+/, `msg_loop${i}`));
-      } else setTimeout(replay, 10);
-      return new Response(null, { status: 204 });
+        event("session.execution.started", {});
+        for (let i = 0; i < 5; i++) event("session.compaction.started", { reason: "auto" });
+      } else setTimeout(() => replay(turns[mode]), 10);
+      return Response.json({ data: { id: "msg_fake", type: "user" } });
     }
-    if (pathname.endsWith("/summarize")) {
-      send(`{"type":"session.status","properties":{"sessionID":"${sid}","status":{"type":"busy"}}}`);
-      return Response.json(true);
+    if (pathname === `/api/session/${SID}/compact`) {
+      setTimeout(() => replay(turns.compact), 10);
+      return Response.json({ data: { type: "compaction" } });
     }
-    if (pathname === "/config/providers") return new Response(Bun.file(join(import.meta.dir, "opencode-providers.json")));
-    if (pathname.endsWith("/abort")) {
-      send(of("session.error")[0]!);
-      send(of("session.idle").at(-1)!);
-      return Response.json(true);
+    if (pathname === `/api/session/${SID}/interrupt`) {
+      event("session.execution.interrupted", { reason: "user" });
+      return Response.json({ interrupted: true });
     }
-    if (pathname.startsWith("/permission/")) {
-      replied((await req.json()).reply);
-      return Response.json(true);
+    if (pathname.startsWith(`/api/session/${SID}/permission/`)) {
+      const id = pathname.split("/")[5]!;
+      if (answers.has(id)) answers.get(id)!(body.decision), answers.delete(id);
+      else replied(body.decision);
+      return new Response(null, { status: 200 });
     }
     return new Response("", { status: 404 });
   },
 });
-console.log(`opencode server listening on http://127.0.0.1:${server.port}`);
+console.log(`server listening on http://127.0.0.1:${server.port}`);

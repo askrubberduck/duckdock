@@ -9,7 +9,8 @@ export const withDir = (argv: string[]): string[] =>
 // A remote login's browser runs here but goes through the host (hostlogin.ts): codex needs no --device-auth.
 // gh asks itself whether git should use the login (its credential helper); the user's answer stands.
 const LOGIN_ARGS: Record<LoginKind, string[]> = {
-  claude: ["auth", "login"], codex: ["login"], opencode: ["auth", "login"],
+  // opencode: --standalone, or it starts its background server and leaves it running on the host.
+  claude: ["auth", "login"], codex: ["login"], opencode: ["auth", "login", "--standalone"],
   gh: ["auth", "login", "--web", "--git-protocol", "https", "--hostname", "github.com"],
 };
 export const loginCmd = (a: LoginKind, exe: string = a) => [exe, ...LOGIN_ARGS[a]];
@@ -26,5 +27,5 @@ export const nativeCmd = (agent: AgentKind, id: string, exe: string = agent): st
   withDir({
     claude: [exe, "--resume", id],
     codex: [exe, "resume", "--no-daemon", id],
-    opencode: [exe, "--session", id],
+    opencode: [exe, "--standalone", "--session", id],
   }[agent]);

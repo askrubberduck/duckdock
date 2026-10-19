@@ -8,7 +8,7 @@ import { moveWorkspace } from "../client/move.ts";
 import { endLogins } from "../client/hostlogin.ts";
 import { INSTALL_KEYS, installCmd, installDone, type Installable } from "../client/install.ts";
 import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, withDir, type LoginKind } from "../client/native.ts";
-import { AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecision, type HostSystem, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
+import { isV1, AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecision, type HostSystem, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
@@ -383,7 +383,7 @@ function App({ client }: { client: Client }) {
     const load = () => call(sysHost, "host.system", {}).then((s) => on && setSys({ host: sysHost, s }), (e) => on && setSys({ host: sysHost, err: String(e?.message ?? e) }));
     void load();
     const id = setInterval(load, 5000);
-    void call(sysHost, "host.status", {}).then((st) => on && setMissing({ host: sysHost, tools: Object.keys(st.tools).filter((x) => !st.tools[x as keyof typeof st.tools]) }), () => {});
+    void call(sysHost, "host.status", {}).then((st) => on && setMissing({ host: sysHost, tools: Object.keys(st.tools).filter((x) => !st.tools[x as keyof typeof st.tools] || (x === "opencode" && isV1(st.tools.opencode?.version))) }), () => {});
     return () => ((on = false), clearInterval(id));
   }, [sysHost]);
   useEffect(() => client.on((u) => void (u.type === "usage" && setUsage((m) => ({ ...m, [`${u.host}/${u.agent}`]: u.usage })))), []);
@@ -1390,7 +1390,7 @@ function App({ client }: { client: Client }) {
       const cost = (state.events.get(cur.key) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? e.costUsd ?? 0 : 0), 0);
       const pics = atts.get(cur.key) ?? [], picRows = pics.length ? 1 : 0;
       // rows left above the composer (its bottom border) less the notes under the list
-      const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 4 - (inRows + 1 + picRows) - (slashErr ? 1 : 0) - (cur.session.agent === "opencode" ? 1 : 0)));
+      const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 4 - (inRows + 1 + picRows) - (slashErr ? 1 : 0)));
       segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session) }, mainW - 6);
       // shell mode: its note in their place// `└─… ─┘`, right-aligned
       if (bang) segs = [{ text: cut(t("shell.mode"), mainW - 6), level: "shell" }];
@@ -1412,7 +1412,6 @@ function App({ client }: { client: Client }) {
             </text>
           ))}
           {slashErr && <text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{t("chat.slashUnavailable", { error: slashErr })}</text>}
-          {cur.session.agent === "opencode" && <text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{t("chat.slashOpencode")}</text>}
         </box>;
     }
     if (at) tabbed = true;
@@ -1464,7 +1463,7 @@ function App({ client }: { client: Client }) {
   } else if (pop?.k === "host") {
     const out: [string, string][] = sys?.host !== pop.host ? [[t("common.loading"), ""]] : sys.err ? [[sys.err, ""]] : systemRows(sys.s!);
     const gone = missing?.host === pop.host ? missing.tools : [];
-    if (gone.length) out.push([t("tui.install"), gone.map((x) => (x in INSTALL_KEYS ? `${INSTALL_KEYS[x as Installable]} ${x}` : `${x} (${t("tui.installLater")})`)).join("  ")]);
+    if (gone.length) out.push([t("tui.install"), gone.map((x) => `${INSTALL_KEYS[x as Installable]} ${x}`).join("  ")]);
     const w = Math.max(...out.map(([k]) => k.length));
     keysHint = t("tui.hostKeys");
     popup = (

@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { adapters, listers, usages } from "../adapters/index.ts";
 import { opencodeAuthOf } from "../adapters/opencode.ts";
-import { AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, VERSION } from "../protocol.ts";
+import { isV1, NEEDS_V2, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, VERSION } from "../protocol.ts";
 import { createBlobs } from "./blob.ts";
 import { ensureHome, openDb } from "./db.ts";
 import { listPrs } from "./gh.ts";
@@ -79,9 +79,11 @@ async function codexAuth(path: string | null): Promise<AgentAuth> {
   return /not logged in/i.test(r.out) ? { auth: "missing", detail: `${detail}; run \`codex login\` on this host` } : { auth: "unknown", detail };
 }
 
-async function opencodeAuth(path: string | null): Promise<AgentAuth> {
+// --standalone: a plain `opencode auth list` starts opencode's background server and leaves it running.
+async function opencodeAuth(path: string | null, version: string | null | undefined): Promise<AgentAuth> {
   if (!path) return { auth: "unknown", detail: "opencode not found" };
-  const r = await run([path, "auth", "list"]);
+  if (isV1(version)) return { auth: "unknown", detail: NEEDS_V2(version!) };
+  const r = await run([path, "auth", "list", "--standalone", "--format", "json"]);
   return r ? opencodeAuthOf(r.out) : { auth: "unknown", detail: "opencode auth list failed" };
 }
 
@@ -130,7 +132,7 @@ async function hostStatus(s: HostSettings, env: () => Record<string, string>, re
   const auths = await Promise.all([
     claudeAuth(tools.claude?.path ?? null, keySet),
     codexAuth(tools.codex?.path ?? null),
-    opencodeAuth(tools.opencode?.path ?? null),
+    opencodeAuth(tools.opencode?.path ?? null, tools.opencode?.version),
   ]);
   const gh = await ghP;
   const agents = Object.fromEntries(AGENTS.map((a, i) => {

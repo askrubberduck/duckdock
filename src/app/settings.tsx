@@ -14,7 +14,7 @@ import { AGENTS, type AgentKind, type HostSettings, type HostSystem, type Projec
 import type { Installable } from "../client/install.ts";
 import type { LoginKind } from "../client/native.ts";
 import { systemRows } from "../client/system.ts";
-import { AgentsPage, authDot, InstallButton } from "./agents.tsx";
+import { AgentsPage, authDot, InstallButton, toInstall } from "./agents.tsx";
 import { Loadout, loadStatus, type Slot } from "./models.tsx";
 import { Icon } from "./ui/icons.tsx";
 import { MenuButton, Seg, type MenuItems } from "./ui/menu.tsx";
@@ -568,7 +568,7 @@ function AdvancedPage({ client, h, install, remove }: { client: Client; h: HostS
                 <tr key={tool}>
                   <td>{tool}</td>
                   <td className="mono">{x ? x.version ?? "?" : <span className="err">{t("settings.hosts.missing")}</span>}</td>
-                  <td className="mono dim">{x ? x.path : <InstallButton tool={tool} host={h.name} install={install} />}</td>
+                  <td className="mono dim">{x?.path} {toInstall(tool, x) && <InstallButton tool={tool as Installable} host={h.name} install={install} />}</td>
                 </tr>
               ))}
             </tbody>

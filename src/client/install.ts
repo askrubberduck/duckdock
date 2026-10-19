@@ -45,20 +45,25 @@ const GH = [
   'mkdir -p "$HOME/.local/bin"; cp "$n/bin/gh" "$HOME/.local/bin/gh"; "$HOME/.local/bin/gh" --version',
 ].join("; ");
 
-export type Installable = Exclude<Tool, "opencode">; // opencode: after the v2 port
-export const INSTALLABLE: Installable[] = ["claude", "codex", "gh", "git", "tmux"];
+// opencode's v2 installer puts it in ~/.opencode/bin, where its v1 installer did. Over a v1 it warns first: v2
+// migrates opencode's data on its first start, and v1 can't open it after that.
+const OPENCODE_V1 = `for o in opencode "$HOME/.opencode/bin/opencode"; do v=$("$o" --version 2>/dev/null) && break; done; case $v in 1.*|v1.*|"opencode 1."*|"opencode v1."*) echo "duckdock: this replaces opencode $v with v2. Once v2 has run, v1 can't open its sessions any more (v2 migrates them). If opencode --version still says 1.x afterwards, remove the old one (npm uninstall -g opencode-ai, or brew uninstall opencode)." ;; esac`;
+
+export type Installable = Tool;
+export const INSTALLABLE: Installable[] = ["claude", "codex", "opencode", "gh", "git", "tmux"];
 export const installable = (t: string): t is Installable => (INSTALLABLE as string[]).includes(t);
 
 // The argv the terminal tab runs on the host.
 export function installCmd(t: Installable): string[] {
   if (t === "claude") return ["sh", "-c", RUN_URL, "sh", "https://claude.ai/install.sh", "Anthropic", "bash"];
   if (t === "codex") return ["sh", "-c", RUN_URL, "sh", "https://chatgpt.com/codex/install.sh", "OpenAI", "sh", "CODEX_NON_INTERACTIVE=1"];
+  if (t === "opencode") return ["sh", "-c", `${OPENCODE_V1}; ${RUN_URL}`, "sh", "https://opencode.ai/v2/install", "opencode", "bash"];
   if (t === "gh") return ["sh", "-c", GH];
   return ["sh", "-c", PKG, "sh", t];
 }
 
 // The TUI host popup's key per tool (1-4 are the logins there).
-export const INSTALL_KEYS: Record<Installable, string> = { claude: "c", codex: "x", gh: "h", git: "g", tmux: "t" };
+export const INSTALL_KEYS: Record<Installable, string> = { claude: "c", codex: "x", opencode: "o", gh: "h", git: "g", tmux: "t" };
 
 // After the install tab: hostd re-reads its login-shell PATH (refresh), then says whether the tool is there now.
 export async function installDone(client: Pick<Client, "call">, host: string, tool: Installable, code: number): Promise<"ok" | "missing" | "fail" | "lost"> {
