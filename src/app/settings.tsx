@@ -11,6 +11,7 @@ import { changed, getVersion, key, notify, state, subscribe } from "../client/st
 import type { Client, HostState } from "../client/types.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { AGENTS, type AgentKind, type HostSettings, type HostSystem, type Project, type ProjectSettings, type TrustMode } from "../protocol.ts";
+import { systemRows } from "../client/system.ts";
 import { AgentsPage, authDot } from "./agents.tsx";
 import { Loadout, loadStatus, type Slot } from "./models.tsx";
 import { Icon } from "./ui/icons.tsx";
@@ -518,11 +519,6 @@ function GitPage({ client, h }: { client: Client; h: HostState }) {
   );
 }
 
-const gb = (n: number) => `${(n / 2 ** 30).toFixed(1)} GB`;
-function since(s: number) {
-  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
-  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
-}
 // The machine, refreshed every 5 s while the page is open.
 function SystemSec({ client, h }: { client: Client; h: HostState }) {
   const [sys, setSys] = useState<HostSystem | null>(null);
@@ -535,17 +531,7 @@ function SystemSec({ client, h }: { client: Client; h: HostState }) {
     const id = setInterval(load, 5000);
     return () => ((on = false), clearInterval(id));
   }, [h.name, h.connected]);
-  const used = sys && sys.memTotal - sys.memAvailable;
-  const rows: [string, string][] = !sys ? [] : [
-    [t("settings.sys.host"), sys.hostname],
-    ...sys.ips.map(({ iface, address }): [string, string] => [`IP · ${iface}`, address]),
-    [t("settings.sys.os"), `${sys.os} · ${sys.arch} · ${sys.kernel}`],
-    [t("settings.sys.cpu"), `${sys.cpus} × ${sys.cpuModel}`],
-    [t("settings.sys.load"), `${sys.load.map((x) => x.toFixed(2)).join(" · ")}  (${Math.round((sys.load[0] / sys.cpus) * 100)}%)`],
-    [t("settings.sys.mem"), `${gb(used!)} / ${gb(sys.memTotal)}  (${Math.round((used! / sys.memTotal) * 100)}%)`],
-    [t("settings.sys.uptime"), since(sys.uptimeS)],
-    ["hostd", `${sys.hostd.version} · pid ${sys.hostd.pid} · ${since((Date.now() - sys.hostd.startedAt) / 1000)}`],
-  ];
+  const rows = sys ? systemRows(sys) : [];
   return (
     <Sec id="system" title={t("settings.sys.title")}>
       <Err e={err} />

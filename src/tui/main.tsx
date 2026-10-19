@@ -1,11 +1,12 @@
 import { createCliRenderer, decodePasteBytes, type KeyBinding as TextareaKeyBinding, type TextareaRenderable, pathToFiletype, RGBA, stripAnsiSequences, SyntaxStyle, TargetChannel, type BoxRenderable, type KeyEvent, type MouseEvent, type OptimizedBuffer, type ScrollBoxRenderable } from "@opentui/core";
+import { systemRows } from "../client/system.ts";
 import { createRoot, useKeyboard, usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
 import { homedir } from "node:os";
 import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { nativeCmd } from "../client/native.ts";
-import { AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecision, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
+import { AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecision, type HostSystem, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
@@ -37,6 +38,7 @@ type Pop =
   | FormPop
   | { k: "trust"; host: string; project: string; ask?: Ask }
   | { k: "usage" }
+  | { k: "host"; host: string } // H: the machine and its hostd
   | { k: "tasks"; idx: number } // b: the chat's background tasks
   | { k: "rename"; text: string; q: string; save: (v: string) => Promise<unknown> }; // l: a workspace label or chat title
 // A menu row; keep: running it leaves the menu open (effort, fast).
@@ -369,6 +371,17 @@ function App({ client }: { client: Client }) {
     call(cur.host.name, "agent.usage", { agent: cur.session.agent }).then((u) => live && setUsage((m) => ({ ...m, [uKey!]: u })), () => {});
     return () => void (live = false);
   }, [uKey]);
+  // H's popup: host.system, again every 5 s while open.
+  const [sys, setSys] = useState<{ host: string; s?: HostSystem; err?: string } | null>(null);
+  const sysHost = pop?.k === "host" ? pop.host : undefined;
+  useEffect(() => {
+    if (!sysHost) return void setSys(null);
+    let on = true;
+    const load = () => call(sysHost, "host.system", {}).then((s) => on && setSys({ host: sysHost, s }), (e) => on && setSys({ host: sysHost, err: String(e?.message ?? e) }));
+    void load();
+    const id = setInterval(load, 5000);
+    return () => ((on = false), clearInterval(id));
+  }, [sysHost]);
   useEffect(() => client.on((u) => void (u.type === "usage" && setUsage((m) => ({ ...m, [`${u.host}/${u.agent}`]: u.usage })))), []);
   // The tasks popup's selected task output, polled every 2 s while it shows.
   const tasks = cur ? taskList(cur.session) : [];
@@ -865,6 +878,10 @@ function App({ client }: { client: Client }) {
     },
     model: () => (cur ? setPop({ k: "menu", kind: "models", q: "", idx: 0 }) : false),
     usage: () => (cur ? setPop({ k: "usage" }) : false),
+    hostInfo: () => {
+      const host = cur?.host.name ?? at?.h.name ?? connectedHosts()[0];
+      return host ? setPop({ k: "host", host }) : false;
+    },
     tasks: () => (cur ? setPop({ k: "tasks", idx: 0 }) : false),
     expand: () => (cur ? setOpen((o) => !o) : false),
     // The next chat waiting for approval after the selected one, on any host.
@@ -1022,6 +1039,10 @@ function App({ client }: { client: Client }) {
       if (id === "escape") setPop(null);
       else if (id === "return") run(pop.save(pop.q).then(() => setPop(null)));
       else return false; // the input's
+      return true;
+    }
+    if (pop.k === "host") {
+      if (id === "escape") setPop(null);
       return true;
     }
     if (pop.k === "usage") {
@@ -1406,6 +1427,15 @@ function App({ client }: { client: Client }) {
     popup = (
       <Popup title={title} cols={cols} rows={lines} height={h} width={pop.kind === "help" ? 64 : pop.kind === "log" ? 100 : 72} hint={keysHint}>
         <MenuList q={pop.q} items={items} idx={pop.idx} height={h - 4} prompt={pop.kind === "add" ? `${pop.host}:` : "/"} />
+      </Popup>
+    );
+  } else if (pop?.k === "host") {
+    const out: [string, string][] = sys?.host !== pop.host ? [[t("common.loading"), ""]] : sys.err ? [[sys.err, ""]] : systemRows(sys.s!);
+    const w = Math.max(...out.map(([k]) => k.length));
+    keysHint = t("tui.hostKeys");
+    popup = (
+      <Popup title={t("tui.hostTitle", { host: pop.host })} cols={cols} rows={lines} height={out.length + 3} width={72} hint={keysHint}>
+        {out.map(([k, v], i) => <text key={i} fg={sys?.err ? C.err : C.text} flexShrink={0} wrapMode="none"><span fg={C.dim}>{k.padEnd(w)}  </span>{v}</text>)}
       </Popup>
     );
   } else if (pop?.k === "usage" && cur) {
