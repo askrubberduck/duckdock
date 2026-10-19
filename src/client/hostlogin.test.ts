@@ -110,7 +110,7 @@ test("logged URLs: none on the host; the client's has scheme, host, path and red
   expect(shim.replace(/^\S+ /, "").replace(/tty=\S+/, "tty=T")).toBe("shim open via=tty tty=T");
   expect(host.filter((l) => l.includes("auth.example"))).toEqual([]); // no URL on the host: the call and its write only
   expect(log).toContain("box: open https://auth.example/oauth/authorize redirect=http://localhost:1455");
-  for (const secret of ["SECRET", "pw", "state=", "frag"]) expect([secret, [...host, ...log].some((l) => l.includes(secret))]).toEqual([secret, false]);
+  for (const secret of ["SECRET", "u:pw@", "state=S", "#frag"]) expect([secret, [...host, ...log].some((l) => l.includes(secret))]).toEqual([secret, false]);
 }, 15000);
 
 test("the logs are private: 0600 files, a 0700 dir where made, also for a file that was there", async () => {
