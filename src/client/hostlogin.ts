@@ -17,15 +17,16 @@ const OPENERS = ["open", "xdg-open", "sensible-browser", "x-www-browser", "www-b
 // ~/.duckdock that can't be used costs the log, never the login: every write is silenced.
 const TRIM = '{ L=$HOME/.duckdock/login.log; (umask 077; tail -n 200 "$L" > "$L.$$"); mv -f "$L.$$" "$L"; chmod 600 "$L"; } 2>/dev/null';
 const LOG = (line: string) => `echo "$(date +%FT%T) ${line}" 2>/dev/null >> "$L"`;
-// Each opener (and $BROWSER): its last argument is the URL (macOS `open` may get flags first). Written to the
-// login's terminal by path, not /dev/tty: an opener spawned detached (claude's) has no controlling one. Its log line
-// proves the call and the write, without the URL (the client logs a trimmed one).
+// Each opener (and $BROWSER): its last argument is the URL (macOS `open` may get flags first). It writes the OSC to
+// the login's terminal by path (not /dev/tty: an opener spawned detached, claude's, has no controlling one). Where
+// even that open fails (seen on an Ubuntu host: rc 2, cause unknown) the URL goes to a file in the shim dir, which the
+// prelude's watcher hands over on the terminal it already holds. Its log line says which way went, and the error.
 const SHIM_SH = `#!/bin/sh
-t=@TTY@
+t=@TTY@; D=\${0%/*}
 for u; do :; done
-printf '\\033]1337;DuckdockOpen=%s\\007' "$u" > "$t"
-r=$?
-L=$HOME/.duckdock/login.log; ${LOG("shim ${0##*/} rc=$r tty=$t")}
+how=tty
+e=$({ printf '\\033]1337;DuckdockOpen=%s\\007' "$u" > "$t"; } 2>&1) || { how=file; { printf '%s\\n' "$u" > "$D/url.$$.tmp" && mv "$D/url.$$.tmp" "$D/url.$$"; } || how=none; }
+L=$HOME/.duckdock/login.log; ${LOG("shim ${0##*/} via=$how tty=$t${e:+ error=$e}")}
 [ "$(wc -l 2>/dev/null < "$L")" -le 200 ] 2>/dev/null || ${TRIM}
 `;
 // As a printf format, so the remote command line has no newline or "!": a csh login shell rejects the one and
@@ -45,9 +46,13 @@ const PRELUDE = [
   // prints its URL). hostd's own binary runs from ~/.duckdock, so that one executes; /tmp only if it can't be used.
   'd=$(mktemp -d "$HOME/.duckdock/login.XXXXXX" 2>/dev/null || mktemp -d) || exit 1',
   LOG("start tty=$t shell=$SHELL dir=$d cmd=$1"),
-  `trap 'c=$?; rm -rf "$d"; printf "\\033]1337;DuckdockDone\\007" 2>/dev/null > "$t"; ${LOG("exit rc=$c")}; ${TRIM}' EXIT`,
+  `trap 'c=$?; kill "$(cat "$d/w" 2>/dev/null)" 2>/dev/null; rm -rf "$d"; printf "\\033]1337;DuckdockDone\\007" 2>/dev/null; ${LOG("exit rc=$c")}; ${TRIM}' EXIT`,
   "trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM",
   `for n in ${OPENERS.join(" ")}; do printf "$s" "$t" > "$d/$n" && chmod +x "$d/$n" || exit 1; done`,
+  // The watcher: URLs a shim left as files, as OSCs on the terminal this shell already holds (its stdout); it stops
+  // within its 0.2 s poll once the login has gone. An OSC sent both ways is opened once (the client dedups by URL).
+  // It writes its pid to $d/w for the EXIT trap to stop it ("$!" is out: csh); kill -0 covers a login killed outright.
+  `(exec sh -c 'echo $$ > "$1/w"; while kill -0 "$2" 2>/dev/null; do for f in "$1"/url.*; do case $f in *.tmp) continue ;; esac; u=$(cat "$f" 2>/dev/null) && printf "\\033]1337;DuckdockOpen=%s\\007" "$u" && rm -f "$f"; done; sleep 0.2; done' sh "$d" $$) & :`,
   // gh splits GH_BROWSER like a shell (a HOME with a space would break the path): the bare name, which PATH finds
   // in the shims first. BROWSER is run as a path.
   'PATH=$d:$PATH BROWSER=$d/open GH_BROWSER=open "$@"',

@@ -15,12 +15,16 @@ RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq 
 CMD ["/usr/sbin/sshd", "-D"]
 `;
 // The agent CLI stand-in: opens its URL with $BROWSER detached (setsid, no controlling terminal, as claude's opener),
-// prompts like claude's manual-code step and echoes the line it reads.
+// prompts like claude's manual-code step and echoes the line it reads. "ro": its terminal can't be opened for writing
+// meanwhile, as the opener on an Ubuntu host found it (rc 2 on the shim's write by path).
 const CLI = `#!/bin/sh
+t=$(tty); [ "$1" = ro ] && chmod u-w "$t"
 setsid "$BROWSER" "https://auth.example/oauth/authorize?x=1" < /dev/null > /dev/null 2>&1 &
 printf 'Paste code here if prompted > '
 read code
 echo "got:$code"
+[ "$1" = ro ] && chmod u+w "$t"
+exit 0
 `;
 
 const docker = (...a: string[]) => Bun.spawnSync(["docker", ...a], { stdout: "pipe", stderr: "pipe" });
@@ -55,9 +59,9 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-test.skipIf(!ok)("real ssh, noexec /tmp: the browser call arrives as the OSC, typed input reaches the CLI", async () => {
+for (const mode of ["", "ro"]) test.skipIf(!ok)(`real ssh, noexec /tmp${mode && ", an opener that can't write the terminal"}: the browser call arrives as the OSC, once; typed input reaches the CLI`, async () => {
   let raw = "", out = "";
-  const r = hostLogin("box", ["/home/dev/cli"], (b) => void (out += Buffer.from(b).toString()), null);
+  const r = hostLogin("box", ["/home/dev/cli", ...(mode ? [mode] : [])], (b) => void (out += Buffer.from(b).toString()), null);
   const p = Bun.spawn(r.argv, { terminal: { cols: 200, rows: 24, data: (_, b) => ((raw += Buffer.from(b).toString()), r.data(b)) } });
   try {
     for (const end = Date.now() + 20_000; !out.includes("Paste code here"); await Bun.sleep(50)) if (Date.now() > end) throw new Error(`no prompt: ${out}`);
@@ -68,7 +72,9 @@ test.skipIf(!ok)("real ssh, noexec /tmp: the browser call arrives as the OSC, ty
     p.kill();
     await r.close();
   }
-  expect(raw).toContain("\x1b]1337;DuckdockOpen=https://auth.example/oauth/authorize?x=1\x07");
+  expect(raw.split("\x1b]1337;DuckdockOpen=https://auth.example/oauth/authorize?x=1\x07").length).toBe(2);
   expect(out).not.toContain("1337;Duckdock");
   expect(out).toContain("got:abc-123");
+  const shim = docker("exec", name, "sh", "-c", "grep ' shim ' /home/dev/.duckdock/login.log | tail -n 1").stdout.toString();
+  expect(shim).toMatch(mode ? / shim open via=file tty=\/dev\/pts\/\d+ error=.*Permission denied/ : / shim open via=tty tty=\/dev\/pts\/\d+\n/);
 }, 60_000);

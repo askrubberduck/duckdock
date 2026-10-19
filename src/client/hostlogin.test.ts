@@ -80,7 +80,7 @@ test("both ends log the login: the host's ~/.duckdock/login.log and the client's
   await r.close();
   const host = readFileSync(join(dir, "home/.duckdock/login.log"), "utf8").trim().split("\n").map((l) => l.replace(/^\S+ /, ""));
   expect(host[0]).toMatch(/^start tty=\/dev\/\S+ shell=\S* dir=\S+\/\.duckdock\/login\.\w+ cmd=\S+$/);
-  expect(host[1]).toMatch(/^shim open rc=0 tty=\/dev\/\S+$/);
+  expect(host[1]).toMatch(/^shim open via=tty tty=\/dev\/\S+$/);
   expect(host.at(-1)).toBe("exit rc=0");
   expect(log[0]).toMatch(/^box: start \S+ port=\d+ browser=\S+$/);
   expect(log.slice(1, 3).map((l) => l.replace(/\d+/g, "N"))).toEqual(["box: OSC Open", "box: open http://N.N.N.N:N/cb"]);
@@ -107,7 +107,7 @@ test("logged URLs: none on the host; the client's has scheme, host, path and red
   expect(code).toBe(0);
   expect(out).toContain(url); // the no-browser note: what would open
   const shim = host.find((l) => l.includes(" shim "))!;
-  expect(shim.replace(/^\S+ /, "").replace(/tty=\S+/, "tty=T")).toBe("shim open rc=0 tty=T");
+  expect(shim.replace(/^\S+ /, "").replace(/tty=\S+/, "tty=T")).toBe("shim open via=tty tty=T");
   expect(host.filter((l) => l.includes("auth.example"))).toEqual([]); // no URL on the host: the call and its write only
   expect(log).toContain("box: open https://auth.example/oauth/authorize redirect=http://localhost:1455");
   for (const secret of ["SECRET", "pw", "state=", "frag"]) expect([secret, [...host, ...log].some((l) => l.includes(secret))]).toEqual([secret, false]);
@@ -150,6 +150,38 @@ test("a ~/.duckdock that can't be written costs the log, not the login: shims fr
   }
 }, 15000);
 
+// An opener that can't open the terminal by path (an Ubuntu host's claude: rc 2, cause unknown): here the CLI makes
+// its tty unwritable first. The URL still arrives, once, through the shim dir and the prelude's watcher.
+test("an opener that can't write the terminal: the URL arrives through the watcher, once; the log says why", async () => {
+  const { code, log, host } = await relayed('t=$(tty); chmod u-w "$t"; "$BROWSER" https://auth.example/oauth/x; sleep 1; chmod u+w "$t"');
+  expect(code).toBe(0);
+  expect(log.filter((l) => l === "box: OSC Open")).toEqual(["box: OSC Open"]);
+  expect(log).toContain("box: open https://auth.example/oauth/x");
+  const shim = host.find((l) => l.includes(" shim "))!;
+  expect(shim).toMatch(/ shim open via=file tty=\S+ error=.*(denied|Permission)/i);
+}, 15000);
+
+// The stderr capture must not veto the tty write: a shim dir the opener can't write into leaves the write as is.
+test("an unwritable shim dir with a writable terminal: the URL goes straight to the terminal (via=tty)", async () => {
+  const { code, log, host } = await relayed('d=${BROWSER%/*}; chmod u-w "$d"; "$BROWSER" https://auth.example/oauth/y; chmod u+w "$d"');
+  expect(code).toBe(0);
+  expect(log.filter((l) => l === "box: OSC Open")).toEqual(["box: OSC Open"]);
+  expect(host.find((l) => l.includes(" shim "))).toMatch(/ shim open via=tty tty=\S+$/);
+}, 15000);
+
+// The watcher stops with the login, at once: the EXIT trap kills it by the pid it wrote (its kill -0 poll alone
+// would leave it up to 0.2 s, and for good while a dead login waits unreaped).
+test("the watcher is stopped by the login's exit, not left to its poll", async () => {
+  const home = join(dir, "home");
+  rmSync(join(home, "w.pid"), { force: true });
+  const r = hostLogin("box", ["sh", "-c", 'sleep 0.5; cp "${BROWSER%/*}/w" "$HOME/w.pid"'], () => {}, null);
+  const p = Bun.spawn(r.argv, { env: { ...process.env, DD_HOME: home }, terminal: { cols: 80, rows: 24, data: (_, b) => r.data(b) } });
+  expect(await exitOf(p)).toBe(0);
+  const pid = Number(readFileSync(join(home, "w.pid"), "utf8"));
+  expect([pid > 0, alive(pid)]).toEqual([true, false]);
+  await r.close();
+}, 15000);
+
 test("the host log stays at 200 lines through a login that calls the browser 300 times", async () => {
   const { host } = await relayed('i=0; while [ $i -lt 300 ]; do "$BROWSER" https://auth.example/oauth/x; i=$((i+1)); done');
   expect(host.length).toBeLessThanOrEqual(200);
@@ -159,7 +191,7 @@ test("the host log stays at 200 lines through a login that calls the browser 300
 test("gh's GH_BROWSER survives a HOME with a space (gh splits it like a shell)", async () => {
   // gh stand-in: GH_BROWSER split on blanks, as shlex does for an unquoted path.
   const { out, host } = await relayed('set -- $GH_BROWSER; "$@" https://github.com/login/device', {}, join(dir, "home with space"));
-  expect(host.some((l) => / shim open rc=0 tty=\S+$/.test(l))).toBe(true);
+  expect(host.some((l) => / shim open via=tty tty=\S+$/.test(l))).toBe(true);
   expect(out).toContain("https://github.com/login/device");
 }, 15000);
 

@@ -109,7 +109,8 @@ If the login page doesn't open (or the printed-URL fallback opens instead), two 
 per step, URLs cut to scheme, host, path and the callback's origin, last 200 lines, readable only by you:
 
 - on the host, `~/.duckdock/login.log`: the login's start (its terminal), each browser call from the CLI and
-  whether its hand-back reached the terminal, and the exit;
+  how its hand-back went (`via=tty` straight to the terminal, `via=file` through a file the login picks up when the
+  CLI's opener can't write the terminal, with the error), and the exit;
 - on your machine, `~/.config/duckdock/login.log`: what the app or TUI received (the hand-back, the URL it opened,
   a fallback and why, a browser that failed to start).
 
