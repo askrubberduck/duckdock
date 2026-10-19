@@ -9,6 +9,7 @@ import { locale, t, tn, type MsgKey } from "../i18n/index.ts";
 import { AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session } from "../protocol.ts";
 import { load, peek, slotsFor } from "./models.tsx";
 import { creditsText, resetText, windowLabel } from "../client/models.ts";
+import { installable, type Installable } from "../client/install.ts";
 import { loginCmd, type LoginKind } from "../client/native.ts";
 import { AutoField, Dirty, Err, KV, Mark, msg, objOf, patch, remember, rowsOf, Sec, useLoad, useSave, useStatus, empty, type Rows } from "./settings.tsx";
 import { Icon } from "./ui/icons.tsx";
@@ -233,9 +234,19 @@ function KeyField({ name, envVar, secrets, used, save }: {
   );
 }
 
-function AgentTab({ client, h, a, hs, st, setHost, recheck, reloadSettings, login, editModels }: {
+// A missing tool's Install: a terminal tab on the host running its method (client/install.ts). opencode waits for v2.
+export function InstallButton({ tool, host, install }: { tool: string; host: string; install: (t: Installable) => void }) {
+  const can = installable(tool);
+  return (
+    <button className="ghost" disabled={!can} title={can ? t("install.tip", { tool, host }) : t("install.opencodeLater")} onClick={() => can && install(tool)}>
+      <Icon name="arrowDown" size={12} /> {t("install.button")}
+    </button>
+  );
+}
+
+function AgentTab({ client, h, a, hs, st, setHost, recheck, reloadSettings, login, install, editModels }: {
   client: Client; h: HostState; a: AgentKind; hs: HostSettings; st: HostStatus | null; setHost: (p: unknown) => Promise<unknown>; recheck: () => void; reloadSettings: () => void;
-  login: () => void; editModels: () => void;
+  login: () => void; install: (t: Installable) => void; editModels: () => void;
 }) {
   useSyncExternalStore(subscribe, getVersion);
   const host = h.name;
@@ -294,6 +305,7 @@ function AgentTab({ client, h, a, hs, st, setHost, recheck, reloadSettings, logi
             <div className="status-line">
               <span className={`dot ${dot}`} /><span>{status}</span>
               <span className="dim small grow">{auth?.auth !== "ok" && tool ? auth?.detail : ""}</span>
+              {st && !tool && <InstallButton tool={a} host={host} install={install} />}
               <button className="ghost" onClick={recheck}><Icon name="refresh" size={12} /> {t("agents.refresh")}</button>
             </div>
             {auth?.info && auth.info.length > 0 && (
@@ -355,8 +367,8 @@ function AgentTab({ client, h, a, hs, st, setHost, recheck, reloadSettings, logi
   );
 }
 
-export function AgentsPage({ client, h, agent, setAgent, login, openFile, fileItems, editModels }: {
-  client: Client; h: HostState; agent: AgentKind; setAgent: (a: AgentKind) => void; login: (a: LoginKind) => void;
+export function AgentsPage({ client, h, agent, setAgent, login, install, openFile, fileItems, editModels }: {
+  client: Client; h: HostState; agent: AgentKind; setAgent: (a: AgentKind) => void; login: (a: LoginKind) => void; install: (t: Installable) => void;
   openFile: (path: string) => void; fileItems: (path: string) => MenuItems; editModels: () => void;
 }) {
   const host = h.name;
@@ -381,14 +393,14 @@ export function AgentsPage({ client, h, agent, setAgent, login, openFile, fileIt
       <Err e={err || stErr} />
       {!v && !err ? <div className="dim">{t("common.loading")}</div> : (
         <AgentTab key={`${host}/${agent}`} client={client} h={h} a={agent} hs={v?.host ?? {}} st={st} setHost={setHost} recheck={recheck} reloadSettings={reload}
-          login={() => login(agent)} editModels={editModels} />
+          login={() => login(agent)} install={install} editModels={editModels} />
       )}
-      <GitHub h={h} st={st} recheck={recheck} login={() => login("gh")} />
+      <GitHub h={h} st={st} recheck={recheck} login={() => login("gh")} install={install} />
     </>
   );
 }
 // gh on the host: git over HTTPS and PRs. Its login goes like the agents' (through the host when remote).
-function GitHub({ h, st, recheck, login }: { h: HostState; st: HostStatus | null; recheck: () => void; login: () => void }) {
+function GitHub({ h, st, recheck, login, install }: { h: HostState; st: HostStatus | null; recheck: () => void; login: () => void; install: (t: Installable) => void }) {
   const tool = st?.tools.gh, auth = st?.gh;
   const dot = auth?.auth === "ok" ? "ok" : auth?.auth === "missing" || !tool ? "err" : "";
   const command = loginCmd("gh", tool?.path).join(" ");
@@ -398,6 +410,7 @@ function GitHub({ h, st, recheck, login }: { h: HostState; st: HostStatus | null
         <span className={`dot ${dot}`} />
         <span>{!tool ? t("agents.notInstalled", { agent: "gh" }) : t(`agents.status.${auth?.auth ?? "unknown"}` as MsgKey)}</span>
         <span className="dim small grow">{tool ? auth?.detail : ""}</span>
+        {st && !tool && <InstallButton tool="gh" host={h.name} install={install} />}
         <button className="ghost" onClick={recheck}><Icon name="refresh" size={12} /> {t("agents.refresh")}</button>
       </div>
       {auth?.info && auth.info.length > 0 && (

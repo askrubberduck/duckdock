@@ -4,7 +4,7 @@ import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdi
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { AGENTS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type Trust, type TrustMode } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
-import { runFile } from "./proc.ts";
+import { runFile, which } from "./proc.ts";
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const SECRET_NAME = /^[A-Z_][A-Z0-9_]*$/;
@@ -475,7 +475,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       return { env: secrets.resolve({ ...h.env, ...h.agents?.[a]?.env }, used), binary: h.agents?.[a]?.binary, secrets: used, trusted: false };
     },
     // The agent's executable: its settings path, else hostd's PATH lookup (what host.status reports).
-    exe: (a: AgentKind) => host().agents?.[a]?.binary ?? Bun.which(a) ?? undefined,
+    exe: (a: AgentKind) => host().agents?.[a]?.binary ?? which(a) ?? undefined,
     // The host env layer, secrets resolved: what host-side tools (gh) run with. secrets: for redacting their output.
     hostEnv() {
       const used: Record<string, string> = {};

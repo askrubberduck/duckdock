@@ -9,6 +9,7 @@ import { ago, byActivity, chatMark, connect, dismiss, find, flushSeen, getVersio
 import { prOf, stackOf } from "../client/prs.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
+import { installCmd, installDone, type Installable } from "../client/install.ts";
 import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, withDir, type LoginKind } from "../client/native.ts";
 import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type PullRequest, type Result, type ScriptState, secretNames, type Session, type SessionEvent, type SessionStatus, type TrustMode, type Workspace, type WorkspaceMode } from "../protocol.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -879,6 +880,22 @@ function App({ client }: { client: Client }) {
       })()),
     });
   }
+  // A missing tool, installed on the host in a terminal tab (sudo and installer prompts work there). Then hostd
+  // re-reads its login PATH and says whether the tool is there; a failed install keeps its tab, which says why.
+  function install(host: string, tool: Installable) {
+    setOverlay(null);
+    const id = openTab({
+      k: null, host, title: ["tab.install", { tool, host }], argv: installCmd(tool),
+      onExit: (code) => run((async () => {
+        if (!tabsRef.current.some((x) => x.id === id)) return;
+        const r = await installDone(client, host, tool, code);
+        if (r !== "ok") return notify(`✕ ${t(`install.${r}`, { tool, host, code })}`);
+        ok(t("install.ok", { tool, host }));
+        closeTab(id);
+        settings(tool === "claude" || tool === "codex" ? "agents" : "advanced", { host, ...((tool === "claude" || tool === "codex") && { agent: tool }) });
+      })()),
+    });
+  }
   function runScript(name: string) {
     if (!wsRow) return;
     run(call(wsRow.host.name, "script.run", { workspace: wsRow.ws.id, name }).then(() => (setTick((n) => n + 1), setPanel("scripts"))));
@@ -1431,7 +1448,7 @@ function App({ client }: { client: Client }) {
         </Dialog>
       )}
       {overlay?.k === "settings" && (
-        <Settings client={client} init={overlay} close={() => setOverlay(null)} login={login} addHost={addHost}
+        <Settings client={client} init={overlay} close={() => setOverlay(null)} login={login} install={install} addHost={addHost}
           openFile={(host, path) => openEditor(host, ...split(path))} fileItems={(host, path) => editorItems(host, ...split(path))} />
       )}
       {overlay?.k === "confirm" && (

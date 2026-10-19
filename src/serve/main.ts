@@ -7,6 +7,7 @@ import { posix } from "node:path";
 import { createClient, terminalArgv } from "../client/conn.ts";
 import { deploy } from "../client/deploy.ts";
 import { endLogins, hostLogin, loginLog } from "../client/hostlogin.ts";
+import { INSTALLABLE, installCmd } from "../client/install.ts";
 import { addAlias, readHosts, removeAlias, validAlias } from "../client/hosts.ts";
 import { createMockClient } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
@@ -128,14 +129,14 @@ export async function main() {
         known(m.host);
         const id = ++ptyId;
         const eof = Promise.withResolvers<void>();
-        // mock: never ssh or tmux (mock hosts and paths aren't real). Agent logins print and exit (codex
+        // mock: never ssh or tmux (mock hosts and paths aren't real). Agent logins and installs print and exit (codex
         // fails), `tmux new` is a plain shell in a temp dir, other tmux commands report "no session".
         const mock = !!process.env.DUCKDOCK_MOCK;
         const out = (b: Uint8Array) => ptys.has(id) && send({ type: "pty.data", pty: id, data: Buffer.from(b).toString("base64") });
         const relay = m.relay && !mock && m.host !== "local" ? hostLogin(m.host, m.argv, out, undefined, loginLog) : null;
         const argv = relay ? relay.argv : !mock
           ? terminalArgv(m.host, m.argv)
-          : m.argv.includes("login")
+          : m.argv.includes("login") || INSTALLABLE.some((x) => installCmd(x).join("\0") === m.argv.join("\0"))
             ? ["sh", "-c", `echo "[mock] $0 $*"; sleep 3; exit ${m.argv[0] === "codex" ? 1 : 0}`, ...m.argv]
             : m.argv[0] === "tmux"
               ? m.argv[1] === "new" ? ["sh", "-c", 'echo "[mock] $0 $*"; exec sh', ...m.argv] : ["sh", "-c", "exit 1"]

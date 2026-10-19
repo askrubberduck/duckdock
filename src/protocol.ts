@@ -527,7 +527,8 @@ export interface Methods {
   // Removes the chat only; its workspace stays.
   "session.remove": [{ session: string }, {}];
   // Login state is checked with the agent CLIs; credential files are never read.
-  // gh's auth (a GitHub API call) is cached 60 s; refresh skips the cache (after a gh login).
+  // gh's auth (a GitHub API call) is cached 60 s; refresh skips the cache (after a gh login) and re-reads the login
+  // shell's PATH (after an install), so a tool just installed is found without restarting hostd.
   "host.status": [{ refresh?: boolean }, HostStatus];
   "host.system": [{}, HostSystem];
   // What the agent CLI offers, asked with the env an agent of that project would start with (no model

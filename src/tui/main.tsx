@@ -6,6 +6,7 @@ import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncEx
 import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { endLogins } from "../client/hostlogin.ts";
+import { INSTALL_KEYS, installCmd, installDone, type Installable } from "../client/install.ts";
 import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, withDir, type LoginKind } from "../client/native.ts";
 import { AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecision, type HostSystem, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
@@ -374,6 +375,7 @@ function App({ client }: { client: Client }) {
   }, [uKey]);
   // H's popup: host.system, again every 5 s while open.
   const [sys, setSys] = useState<{ host: string; s?: HostSystem; err?: string } | null>(null);
+  const [missing, setMissing] = useState<{ host: string; tools: string[] } | null>(null); // the host popup's install keys
   const sysHost = pop?.k === "host" ? pop.host : undefined;
   useEffect(() => {
     if (!sysHost) return void setSys(null);
@@ -381,6 +383,7 @@ function App({ client }: { client: Client }) {
     const load = () => call(sysHost, "host.system", {}).then((s) => on && setSys({ host: sysHost, s }), (e) => on && setSys({ host: sysHost, err: String(e?.message ?? e) }));
     void load();
     const id = setInterval(load, 5000);
+    void call(sysHost, "host.status", {}).then((st) => on && setMissing({ host: sysHost, tools: Object.keys(st.tools).filter((x) => !st.tools[x as keyof typeof st.tools]) }), () => {});
     return () => ((on = false), clearInterval(id));
   }, [sysHost]);
   useEffect(() => client.on((u) => void (u.type === "usage" && setUsage((m) => ({ ...m, [`${u.host}/${u.agent}`]: u.usage })))), []);
@@ -533,6 +536,15 @@ function App({ client }: { client: Client }) {
       if (loginAuth(await call(host, "host.status", { refresh: kind === "gh" }).catch(() => null), kind)?.auth === "ok") return notify(t("login.ok", { agent, host }));
     }
     notify(`✕ ${t(code === 0 ? "login.notYet" : "login.fail", { agent, host, code })}`);
+  }
+
+  // A key in the host popup per missing tool: its install in this terminal (sudo prompts work); then hostd re-reads
+  // its login PATH and says whether the tool is there.
+  async function install(host: string, tool: Installable) {
+    let code = -1;
+    await suspended(async () => void (code = await client.interactive(host, installCmd(tool))));
+    const r = await installDone(client, host, tool, code);
+    notify(r === "ok" ? t("install.ok", { tool, host }) : `✕ ${t(`install.${r}`, { tool, host, code })}`);
   }
 
   const connectedHosts = () => state.hosts.filter((h) => h.connected).map((h) => h.name);
@@ -1059,8 +1071,10 @@ function App({ client }: { client: Client }) {
     }
     if (pop.k === "host") {
       const kind = LOGINS[Number(id) - 1];
-      if (id === "escape" || kind) setPop(null);
+      const tool = (Object.keys(INSTALL_KEYS) as Installable[]).find((x) => INSTALL_KEYS[x] === id && missing?.host === pop.host && missing.tools.includes(x));
+      if (id === "escape" || kind || tool) setPop(null);
       if (kind) run(login(pop.host, kind));
+      if (tool) run(install(pop.host, tool));
       return true;
     }
     if (pop.k === "usage") {
@@ -1449,6 +1463,8 @@ function App({ client }: { client: Client }) {
     );
   } else if (pop?.k === "host") {
     const out: [string, string][] = sys?.host !== pop.host ? [[t("common.loading"), ""]] : sys.err ? [[sys.err, ""]] : systemRows(sys.s!);
+    const gone = missing?.host === pop.host ? missing.tools : [];
+    if (gone.length) out.push([t("tui.install"), gone.map((x) => (x in INSTALL_KEYS ? `${INSTALL_KEYS[x as Installable]} ${x}` : `${x} (${t("tui.installLater")})`)).join("  ")]);
     const w = Math.max(...out.map(([k]) => k.length));
     keysHint = t("tui.hostKeys");
     popup = (

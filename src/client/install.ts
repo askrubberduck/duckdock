@@ -1,0 +1,69 @@
+// Installing a missing tool on a host: one sh command per tool, run in a terminal tab there (so sudo and installer
+// prompts work). It finds the platform and package manager itself. Agents and gh go into the user's home without sudo;
+// git and tmux need the package manager, and without sudo the user is told what to ask an admin for. Each script is
+// one line with no "!": a csh login shell rejects newlines and expands "!".
+import type { Tool } from "../protocol.ts";
+import type { Client } from "./types.ts";
+
+// $1 the installer's URL, $2 its vendor, $3 the shell it needs, then env assignments: downloads it (curl, else wget)
+// and runs it. The vendors' `curl … | sh`, but a failed download stops here instead of piping nothing into a shell
+// that then succeeds.
+const RUN_URL = [
+  "u=$1; who=$2; run=$3; shift 3",
+  `command -v "$run" >/dev/null || { echo "duckdock: $who's installer needs $run"; exit 1; }`,
+  `f=$(mktemp) || exit 1; trap 'rm -f "$f"' EXIT`,
+  'if command -v curl >/dev/null; then curl -fsSL "$u" -o "$f"; elif command -v wget >/dev/null; then wget -qO "$f" "$u"; else echo "duckdock: downloading needs curl or wget"; exit 1; fi || { echo "duckdock: could not download $u"; exit 1; }',
+  'env "$@" "$run" "$f"',
+].join("; ");
+
+// $1 the package. brew needs no sudo; macOS without it gets a note. An ssh terminal has no login PATH: brew's dirs.
+const PKG = [
+  "p=$1; PATH=$PATH:/opt/homebrew/bin:/usr/local/bin",
+  'if [ "$(uname -s)" = Darwin ]; then command -v brew >/dev/null && exec brew install "$p"; echo "duckdock: no Homebrew on this Mac. Install it (https://brew.sh, needs an admin account), then run: brew install $p"; exit 1; fi',
+  'if command -v apt-get >/dev/null; then c="apt-get update && apt-get install -y $p"; elif command -v dnf >/dev/null; then c="dnf install -y $p"; elif command -v yum >/dev/null; then c="yum install -y $p"; elif command -v apk >/dev/null; then c="apk add $p"; elif command -v pacman >/dev/null; then c="pacman -S --noconfirm $p"; elif command -v zypper >/dev/null; then c="zypper install -y $p"; else echo "duckdock: no known package manager here. Ask your admin to install the package $p"; exit 1; fi',
+  '[ "$(id -u)" = 0 ] && exec sh -c "$c"',
+  'command -v sudo >/dev/null || { echo "duckdock: installing $p needs root and there is no sudo here. Ask your admin to run: $c"; exit 1; }',
+  'echo "duckdock: sudo sh -c \'$c\'"',
+  'sudo sh -c "$c" || { r=$?; echo "duckdock: that needs an admin. Ask yours to run: $c"; exit $r; }',
+].join("; ");
+
+// GitHub's release archive into ~/.local/bin, checked against the release's checksums file. The distro packages are
+// too old for `gh auth status --json` (Ubuntu 24.04 ships 2.45; it arrived in 2.81).
+const GH = [
+  "set -e",
+  'command -v curl >/dev/null || { echo "duckdock: installing gh needs curl"; exit 1; }',
+  'case $(uname -s) in Linux) o=linux; e=tar.gz ;; Darwin) o=macOS; e=zip ;; *) echo "duckdock: no gh build for $(uname -s)"; exit 1 ;; esac',
+  'case $(uname -m) in x86_64|amd64) a=amd64 ;; arm64|aarch64) a=arm64 ;; i386|i686) a=386 ;; armv6*|armv7*) a=armv6 ;; *) echo "duckdock: no gh build for $(uname -m)"; exit 1 ;; esac',
+  `v=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/cli/cli/releases/latest) || { echo "duckdock: could not reach github.com"; exit 1; }; v=\${v##*/v}`,
+  `case $v in [0-9]*.[0-9]*) ;; *) echo "duckdock: could not find gh's latest release (got $v)"; exit 1 ;; esac`,
+  'n=gh_${v}_${o}_${a}; u=https://github.com/cli/cli/releases/download/v$v; d=$(mktemp -d); trap \'rm -rf "$d"\' EXIT; cd "$d"',
+  'echo "duckdock: gh $v ($n.$e) into ~/.local/bin"',
+  'curl -fsSLO "$u/$n.$e"; curl -fsSLO "$u/gh_${v}_checksums.txt"',
+  'grep " $n.$e\\$" "gh_${v}_checksums.txt" > sum || { echo "duckdock: $n.$e is not in the release checksums"; exit 1; }',
+  "if command -v sha256sum >/dev/null; then sha256sum -c sum; else shasum -a 256 -c sum; fi",
+  'if [ "$e" = zip ]; then unzip -q "$n.$e"; else tar xzf "$n.$e"; fi',
+  'mkdir -p "$HOME/.local/bin"; cp "$n/bin/gh" "$HOME/.local/bin/gh"; "$HOME/.local/bin/gh" --version',
+].join("; ");
+
+export type Installable = Exclude<Tool, "opencode">; // opencode: after the v2 port
+export const INSTALLABLE: Installable[] = ["claude", "codex", "gh", "git", "tmux"];
+export const installable = (t: string): t is Installable => (INSTALLABLE as string[]).includes(t);
+
+// The argv the terminal tab runs on the host.
+export function installCmd(t: Installable): string[] {
+  if (t === "claude") return ["sh", "-c", RUN_URL, "sh", "https://claude.ai/install.sh", "Anthropic", "bash"];
+  if (t === "codex") return ["sh", "-c", RUN_URL, "sh", "https://chatgpt.com/codex/install.sh", "OpenAI", "sh", "CODEX_NON_INTERACTIVE=1"];
+  if (t === "gh") return ["sh", "-c", GH];
+  return ["sh", "-c", PKG, "sh", t];
+}
+
+// The TUI host popup's key per tool (1-4 are the logins there).
+export const INSTALL_KEYS: Record<Installable, string> = { claude: "c", codex: "x", gh: "h", git: "g", tmux: "t" };
+
+// After the install tab: hostd re-reads its login-shell PATH (refresh), then says whether the tool is there now.
+export async function installDone(client: Pick<Client, "call">, host: string, tool: Installable, code: number): Promise<"ok" | "missing" | "fail" | "lost"> {
+  if (code === -1) return "lost";
+  const st = await client.call(host, "host.status", { refresh: true }).catch(() => null);
+  if (st?.tools[tool]) return "ok";
+  return code === 0 ? "missing" : "fail";
+}

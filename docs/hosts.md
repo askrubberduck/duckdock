@@ -10,7 +10,8 @@ owns the sessions, workspaces and scripts there; the TUI, web UI and desktop app
 
 A host is an alias from your `~/.ssh/config` that you can reach without a password prompt (duckdock runs ssh
 with `BatchMode=yes`). Supported: Linux x86_64 and aarch64, macOS on Apple silicon. Install the agent CLIs you
-want (claude, codex, opencode), plus git, tmux and, for GitHub, gh, on the host itself.
+want (claude, codex, opencode), plus git, tmux and, for GitHub, gh, on the host itself; duckdock can install the
+missing ones (below).
 
 ```bash
 duckdock host add <ssh-alias>   # or: bun src/main.ts host add <ssh-alias>
@@ -32,6 +33,36 @@ A packaged client (the app, or a built `duckdock`) brings an older hostd up to i
 nothing is running there. If chats or scripts are busy it leaves hostd alone and the sidebar shows **hostd
 outdated · restart**; in the TUI, select a row of that host and press **R**. Restarting stops running turns and
 scripts; chats resume afterwards.
+
+### Installing tools on a host
+
+Settings › Advanced › tools lists what hostd finds on the host. A missing tool has an **Install** button, and so
+does an agent that shows "not installed" in Settings › Agents. In the TUI, the host popup (**H**) lists the missing
+tools with a key each: **c** claude, **x** codex, **h** gh, **g** git, **t** tmux.
+
+Install opens a terminal tab on the host (or runs in the TUI's terminal), so you see the output and can answer a
+sudo password prompt. When it succeeds, hostd reads your login shell's PATH again and finds the tool without a
+restart. A chat whose agent is already running keeps the PATH it started with: to use a tool installed since from
+inside it (say gh from claude), stop the chat's agent and send again, or restart hostd. What runs:
+
+| Tool | Method | sudo | Lands in |
+|---|---|---|---|
+| claude | Anthropic's installer, `https://claude.ai/install.sh` (run with bash) | no | `~/.local/bin/claude`, updates itself |
+| codex | OpenAI's installer, `https://chatgpt.com/codex/install.sh` (non-interactive) | no | `~/.local/bin/codex` |
+| gh | GitHub's release archive for the host's platform, checked against the release's checksums file | no | `~/.local/bin/gh` |
+| git, tmux | the system's package manager: apt, dnf, yum, apk, pacman or zypper; on macOS, Homebrew | yes on Linux (none as root); no on macOS | the system's |
+
+- The installers need curl or wget (gh's needs curl), and Anthropic's needs bash.
+- An agent picks its executable from the PATH it runs with: a `PATH` set in Settings › Environment (or an agent's
+  env) wins over hostd's, so a wrapper or another installation set there stays in charge.
+- duckdock adds `~/.local/bin` to hostd's PATH when that folder exists, since not every shell has it on PATH.
+- gh comes from GitHub, not the distribution: distribution packages are often too old (Ubuntu 24.04 ships 2.45;
+  duckdock needs 2.81 or newer).
+- **No sudo:** git and tmux need an admin. The tab then names the exact command to ask for, for example
+  `apt-get update && apt-get install -y tmux`. Most servers already have git.
+- **macOS without Homebrew:** the tab says to install Homebrew (it needs an admin account) and then `brew install`
+  the tool.
+- **opencode:** not installable from duckdock yet; that comes with the move to opencode v2.
 
 ## Logging in agents on a remote host
 

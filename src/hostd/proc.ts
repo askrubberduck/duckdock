@@ -2,8 +2,9 @@
 // events: on macOS Bun can drop either (oven-sh/bun#41024, still in 1.4.4 canary), leaving the
 // promise pending with the child long gone. Revert to plain Bun.spawn pipes once that is fixed.
 // Output goes to files and sh writes the exit code to one; that file is what says "done".
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir, userInfo } from "node:os";
+import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 
 // ps: the command psRows runs (tests swap it).
@@ -152,3 +153,14 @@ export async function loginPath(shell = process.env.SHELL || userInfo().shell, c
   const seen = new Set<string>();
   return [...got.split(":"), ...current.split(":")].filter((d) => d && !seen.has(d) && seen.add(d)).join(":");
 }
+
+// ~/.local/bin at the end of PATH when it exists: installers put tools there without always adding it to every
+// shell's PATH (claude's only prints a hint; macOS shells don't add it).
+export function withUserBin(path: string, home = homedir()) {
+  const dir = join(home, ".local", "bin");
+  return existsSync(dir) && !path.split(":").includes(dir) ? `${path}:${dir}` : path;
+}
+// hostd's PATH again, after an install it ran: Bun resolves bare names against the PATH it started with, so hostd's
+// own lookups go through which() with the current one (or the PATH a child will run with).
+export const reloadPath = async () => void (process.env.PATH = withUserBin(await loginPath()));
+export const which = (cmd: string, PATH = process.env.PATH ?? "") => Bun.which(cmd, { PATH });

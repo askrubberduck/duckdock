@@ -775,3 +775,34 @@ test("redact matches a multi-line secret whole and line by line", () => {
   expect(redact("a first-line-secret b\nsecond-line-secret", { K: "first-line-secret\nsecond-line-secret" })).toBe("a ${secret:K:1} b\n${secret:K:2}");
   expect(redact("first-line-secret\nsecond-line-secret", { K: "first-line-secret\nsecond-line-secret" })).toBe("${secret:K}");
 });
+
+// An env PATH in duckdock's layers (another install, a wrapper) picks the agent, not hostd's own PATH: codex and
+// opencode are spawned by name with the merged env, claude is looked up in that PATH.
+test("an agent found through the env's PATH, not hostd's: codex by name, claude by lookup", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "dd-agentpath-"));
+  const [a, b] = [join(dir, "a"), join(dir, "b")];
+  for (const [d, tag] of [[a, "A"], [b, "B"]] as const) {
+    mkdirSync(d);
+    for (const n of ["codex", "claude"]) writeFileSync(join(d, n), `#!/bin/sh\necho ${tag}\n`, { mode: 0o755 });
+  }
+  const old = process.env.PATH;
+  process.env.PATH = `${a}:${old}`; // hostd's PATH has a's
+  try {
+    const src = await repo();
+    const h = await hostd();
+    await h.call("settings.setHost", { patch: { env: { PATH: `${b}:/usr/bin:/bin` } } });
+    const project = await h.call<Project>("project.add", { path: src });
+    const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
+    await h.call<Session>("session.create", { workspace: ws.id, agent: "codex", prompt: "hi" });
+    const st = h.starts.at(-1)!;
+    // As the codex adapter spawns it.
+    const ran = Bun.spawnSync([st.binary ?? "codex"], { env: { ...process.env, ...st.env } }).stdout.toString().trim();
+    expect(ran).toBe("B");
+    const { claudeExe } = await import("../adapters/claude.ts");
+    expect(claudeExe({ env: st.env })).toBe(join(b, "claude"));
+    expect(claudeExe({})).toBe(join(a, "claude")); // no env PATH: hostd's
+  } finally {
+    process.env.PATH = old;
+    await rm(dir, { recursive: true, force: true });
+  }
+});

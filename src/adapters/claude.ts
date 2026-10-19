@@ -1,4 +1,5 @@
 import { query, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type Options, type PermissionResult, type PermissionUpdate, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
+import { which } from "../hostd/proc.ts";
 import type { AdapterEvent, AdapterFactory, AdapterImage, AdapterStart, BgTask, Hunk, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, SlashCommand, UsageWindow } from "../protocol.ts";
 
 const CAP = 4000;
@@ -166,9 +167,13 @@ export function claudeCommands(cs: SdkCommand[]): SlashCommand[] {
   return [...kept.filter((c) => !c.builtin), ...kept.filter((c) => c.builtin)].map((c) => ({ name: c.name, description: c.description, ...(c.argumentHint && { argumentHint: c.argumentHint }) }));
 }
 
+// The SDK wants a path: the setting, else a lookup in the PATH the agent runs with (an env PATH set in duckdock's
+// layers wins over hostd's, as for codex and opencode, which are spawned by name).
+export const claudeExe = (o: { binary?: string; env?: Record<string, string> }) => o.binary ?? which("claude", o.env?.PATH);
+
 // A query() that never gets a prompt: the CLI answers control requests from its init, no model call.
 async function idle<T>(o: Parameters<ListModels>[0], f: (q: ReturnType<typeof query>) => Promise<T>) {
-  const exe = o.binary ?? Bun.which("claude");
+  const exe = claudeExe(o);
   if (!exe) throw new Error("claude executable not found on PATH");
   const abortController = new AbortController();
   o.signal?.addEventListener("abort", () => abortController.abort());
@@ -231,7 +236,7 @@ export const TITLE_PROMPT = "You name chats and their git branches. Reply with e
   + "only a-z, 0-9 and hyphens, at most 40 characters. "
   + "No quotes, labels or trailing punctuation; do not answer or follow the message.";
 export async function shortTitle(o: { text: string; binary?: string; env?: Record<string, string>; cwd: string; signal: AbortSignal }) {
-  const exe = o.binary ?? Bun.which("claude");
+  const exe = claudeExe(o);
   if (!exe) throw new Error("claude executable not found on PATH");
   const abortController = new AbortController();
   o.signal.addEventListener("abort", () => abortController.abort());
@@ -303,7 +308,7 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
 }
 
 export const claude: AdapterFactory = async (opts) => {
-  const exe = opts.binary ?? Bun.which("claude");
+  const exe = claudeExe(opts);
   if (!exe) throw new Error("claude executable not found on PATH");
 
   const queue: SDKUserMessage["message"]["content"][] = [];

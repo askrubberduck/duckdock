@@ -11,9 +11,10 @@ import { changed, getVersion, key, notify, state, subscribe } from "../client/st
 import type { Client, HostState } from "../client/types.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { AGENTS, type AgentKind, type HostSettings, type HostSystem, type Project, type ProjectSettings, type TrustMode } from "../protocol.ts";
+import type { Installable } from "../client/install.ts";
 import type { LoginKind } from "../client/native.ts";
 import { systemRows } from "../client/system.ts";
-import { AgentsPage, authDot } from "./agents.tsx";
+import { AgentsPage, authDot, InstallButton } from "./agents.tsx";
 import { Loadout, loadStatus, type Slot } from "./models.tsx";
 import { Icon } from "./ui/icons.tsx";
 import { MenuButton, Seg, type MenuItems } from "./ui/menu.tsx";
@@ -545,7 +546,7 @@ function SystemSec({ client, h }: { client: Client; h: HostState }) {
   );
 }
 
-function AdvancedPage({ client, h, remove }: { client: Client; h: HostState; remove: () => void }) {
+function AdvancedPage({ client, h, install, remove }: { client: Client; h: HostState; install: (t: Installable) => void; remove: () => void }) {
   const host = h.name;
   const { hs, err, setHost } = useHostSettings(client, h);
   const [st, stErr, recheck] = useStatus(client, host, h.connected);
@@ -567,7 +568,7 @@ function AdvancedPage({ client, h, remove }: { client: Client; h: HostState; rem
                 <tr key={tool}>
                   <td>{tool}</td>
                   <td className="mono">{x ? x.version ?? "?" : <span className="err">{t("settings.hosts.missing")}</span>}</td>
-                  <td className="mono dim">{x?.path}</td>
+                  <td className="mono dim">{x ? x.path : <InstallButton tool={tool} host={h.name} install={install} />}</td>
                 </tr>
               ))}
             </tbody>
@@ -603,11 +604,12 @@ const TERMS: Record<PageK, () => string[]> = {
 };
 type Page = { k: PageK } | { k: "project"; id: string };
 
-export function Settings({ client, init, close, login, addHost, openFile, fileItems }: {
+export function Settings({ client, init, close, login, install, addHost, openFile, fileItems }: {
   client: Client;
   init: { tab: SettingsTab; host?: string; project?: string; agent?: AgentKind }; // project: "host/projectId"
   close: () => void;
   login: (host: string, kind: LoginKind) => void;
+  install: (host: string, tool: Installable) => void;
   addHost: () => void;
   openFile: (host: string, path: string) => void; // an agent's settings file, in the user's editor
   fileItems: (host: string, path: string) => MenuItems;
@@ -736,10 +738,10 @@ export function Settings({ client, init, close, login, addHost, openFile, fileIt
             {hostPage && (gone ? <div className="dim">{t("settings.gone")}</div> : (
               <fieldset className="host-page" disabled={!h!.connected} key={host}>
                 {page.k === "agents" && <AgentsPage client={client} h={h!} agent={agent} setAgent={pickAgent} login={(a) => guard(() => login(host, a))}
-                  openFile={(path) => openFile(host, path)} fileItems={(path) => fileItems(host, path)} editModels={() => go({ k: "models" })} />}
+                  install={(x) => guard(() => install(host, x))} openFile={(path) => openFile(host, path)} fileItems={(path) => fileItems(host, path)} editModels={() => go({ k: "models" })} />}
                 {page.k === "env" && <EnvPage client={client} h={h!} />}
                 {page.k === "git" && <GitPage client={client} h={h!} />}
-                {page.k === "advanced" && <AdvancedPage client={client} h={h!} remove={() => client.removeHost(host).then(() => (setHost(state.hosts[0]?.name ?? "local"), setPage({ k: "general" })), (e) => notify(`✕ ${msg(e)}`))} />}
+                {page.k === "advanced" && <AdvancedPage client={client} h={h!} install={(x) => guard(() => install(host, x))} remove={() => client.removeHost(host).then(() => (setHost(state.hosts[0]?.name ?? "local"), setPage({ k: "general" })), (e) => notify(`✕ ${msg(e)}`))} />}
                 {page.k === "project" && proj && <ProjectPage client={client} host={host} p={proj} workspaces={h!.workspaces.filter((w) => w.projectId === proj.id).length} removed={() => setPage({ k: "general" })} />}
               </fieldset>
             ))}

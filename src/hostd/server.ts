@@ -10,7 +10,7 @@ import { AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type Ag
 import { createBlobs } from "./blob.ts";
 import { ensureHome, openDb } from "./db.ts";
 import { listPrs } from "./gh.ts";
-import { runFile } from "./proc.ts";
+import { reloadPath, runFile, which } from "./proc.ts";
 import { createScripts } from "./scripts.ts";
 import { createSessions, listDirs } from "./sessions.ts";
 import { type Broadcast, createSettings, usesSecret } from "./settings.ts";
@@ -115,7 +115,7 @@ export function configFiles(env: Record<string, string | undefined>): Record<Age
 async function hostStatus(s: HostSettings, env: () => Record<string, string>, refresh = false): Promise<HostStatus> {
   const found = await Promise.all(
     TOOLS.map(async (name) => {
-      const path = (name === "git" || name === "tmux" || name === "gh" ? undefined : s.agents?.[name]?.binary) ?? Bun.which(name);
+      const path = (name === "git" || name === "tmux" || name === "gh" ? undefined : s.agents?.[name]?.binary) ?? which(name);
       return path ? { path, version: await toolVersion(name, path) } : null;
     }),
   );
@@ -407,7 +407,11 @@ export async function startServer(
     "session.release": sessions.release,
     "session.reclaim": sessions.reclaim,
     "session.remove": sessions.remove,
-    "host.status": (p) => hostStatus(settings.get({}).host, () => settings.hostEnv().env, !!p?.refresh),
+    // refresh (after a login or an install): the login shell's PATH again too, so a tool just installed is found.
+    "host.status": async (p) => {
+      if (p?.refresh) await reloadPath();
+      return hostStatus(settings.get({}).host, () => settings.hostEnv().env, !!p?.refresh);
+    },
     "host.system": hostSystem,
     "agent.models": agentModels,
     "agent.usage": agentUsage,
