@@ -9,3 +9,14 @@ const { titling } = await import("./hostd/sessions.ts");
 titling.title = async () => {
   throw new Error("auto titles are off in tests");
 };
+
+// No test may leave a hostd answering in a home it registered (src/test-hostd.ts): the run fails naming it. Report
+// only: nothing is stopped or signalled here. The registry is this process's own, so under --parallel each file's check covers
+// its own homes.
+const { afterAll } = await import("bun:test");
+const { leakedHostds } = await import("./test-hostd.ts");
+afterAll(async () => {
+  let left = await leakedHostds();
+  for (let i = 0; i < 10 && left.length; i++) await Bun.sleep(100), (left = await leakedHostds()); // a stopping one gets a moment
+  if (left.length) throw new Error(`tests left a hostd running, answering in: ${left.join(", ")}`);
+});

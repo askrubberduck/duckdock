@@ -1,6 +1,6 @@
 import { afterEach, expect, mock, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fake, fakeSends } from "../adapters/fake.ts";
@@ -14,16 +14,20 @@ import { DUCKS } from "./db.ts";
 import { createBlobs } from "./blob.ts";
 import { limits, startServer } from "./server.ts";
 import { idleLimits, shellLimits, titling } from "./sessions.ts";
+import { stopHostd, testHome } from "../test-hostd.ts";
 
 const temps: string[] = [];
 const servers: { stop(): Promise<void> }[] = [];
 afterEach(async () => {
   for (const s of servers.splice(0)) await s.stop();
-  for (const d of temps.splice(0)) await rm(d, { recursive: true, force: true });
+  for (const d of temps.splice(0)) {
+    await stopHostd(d); // a test's real hostd (oldHostd, a client's), also when the test failed
+    await rm(d, { recursive: true, force: true });
+  }
 });
 
 async function temp() {
-  const d = await mkdtemp(join(tmpdir(), "dd-"));
+  const d = await testHome();
   temps.push(d);
   return d;
 }
@@ -1105,11 +1109,10 @@ async function localClient(home: string, f: (c: ReturnType<typeof createClient>)
   try {
     await f(c);
   } finally {
-    const pid = Number(readFileSync(join(home, "hostd.pid"), "utf8"));
     await c.removeHost("local");
-    process.kill(pid, "SIGTERM");
     if (saved === undefined) delete process.env.DUCKDOCK_HOME;
     else process.env.DUCKDOCK_HOME = saved;
+    await stopHostd(home); // the hostd it ended up on, over its socket (none if it never started)
   }
 }
 async function until(cond: () => boolean) {
@@ -1137,16 +1140,21 @@ test("installed builds: a client leaves a newer hostd alone and replaces an olde
   const serve = (build: string) =>
     Bun.spawn(["bun", join(import.meta.dir, "../main.ts"), "serve"], { env: { ...process.env, DUCKDOCK_HOME: home, DUCKDOCK_BUILD: build }, stdin: "pipe", stdout: "ignore", stderr: "ignore" });
   const older = serve("1700000000.a");
-  await Bun.sleep(3000);
-  expect(hostd.exitCode).toBeNull();
-  older.kill();
-  const newer = serve("1900000000.c");
-  await hostd.exited;
-  let pid = 0;
-  for (let i = 0; i < 100 && !(pid = existsSync(join(home, "hostd.sock")) ? Number(readFileSync(join(home, "hostd.pid"), "utf8")) : 0); i++) await Bun.sleep(50);
-  expect(pid).not.toBe(hostd.pid);
-  newer.kill();
-  process.kill(pid, "SIGTERM");
+  let newer: ReturnType<typeof serve> | undefined;
+  try {
+    await Bun.sleep(3000);
+    expect(hostd.exitCode).toBeNull();
+    older.kill();
+    newer = serve("1900000000.c");
+    await hostd.exited;
+    let pid = 0;
+    for (let i = 0; i < 100 && !(pid = existsSync(join(home, "hostd.sock")) ? Number(readFileSync(join(home, "hostd.pid"), "utf8")) : 0); i++) await Bun.sleep(50);
+    expect(pid).not.toBe(hostd.pid);
+  } finally {
+    older.kill();
+    newer?.kill();
+    hostd.kill(); // the replaced one: afterEach stops the one the pidfile names
+  }
 });
 
 test("busy outdated hostd is left running and flagged; host.shutdown needs force, then replaces it", async () => {

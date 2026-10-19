@@ -2,12 +2,13 @@ import { expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ownHome, stopHostd } from "../test-hostd.ts";
 
 // host.status reports gh's github.com login from a real hostd start, with a gh stand-in on the login shell's PATH
 // that answers `auth status --json` as gh does (state, account, token source; never a token).
 test("host.status: gh logged in or not, asked without --show-token, cached 60 s unless refreshed, bounded, old gh named", async () => {
   const dir = mkdtempSync(join(tmpdir(), "duckdock-ghauth-"));
-  const bin = join(dir, "bin"), home = join(dir, "home"), sh = join(dir, "loginsh");
+  const bin = join(dir, "bin"), home = ownHome(join(dir, "home")), sh = join(dir, "loginsh");
   mkdirSync(bin);
   writeFileSync(join(bin, "gh"), `#!/bin/sh
 case "$1" in --version) echo "gh version 2.102.0 (2026-09-30)"; exit 0;; esac
@@ -58,6 +59,7 @@ exit 0
     p.stdin.end();
     await p.exited;
     await Bun.sleep(300);
+    await stopHostd(home); // the bridge started it; shutdown above may not have run
     rmSync(dir, { recursive: true, force: true });
   }
 }, 30_000);

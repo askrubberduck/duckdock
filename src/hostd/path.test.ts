@@ -2,13 +2,14 @@ import { expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ownHome, stopHostd } from "../test-hostd.ts";
 
 // hostd started the way a client starts it (`duckdock hostd --bridge` over ssh: a bare PATH, no login shell) finds
 // an agent only the login shell's PATH has, and runs it. Bun resolves executables against the PATH a process
 // started with, so this goes through a real start, not loginPath alone.
 test("hostd started over a bare ssh PATH finds agents on the login shell's PATH", async () => {
   const dir = mkdtempSync(join(tmpdir(), "duckdock-path-"));
-  const bin = join(dir, "agentbin"), home = join(dir, "home"), sh = join(dir, "loginsh");
+  const bin = join(dir, "agentbin"), home = ownHome(join(dir, "home")), sh = join(dir, "loginsh");
   require("node:fs").mkdirSync(bin);
   writeFileSync(join(bin, "claude"), '#!/bin/sh\necho "9.9.9 (Claude Code)"\n');
   writeFileSync(sh, `#!/bin/sh\necho "welcome banner"\nPATH=${bin}:/usr/bin:/bin; eval "$2"\n`);
@@ -30,6 +31,7 @@ test("hostd started over a bare ssh PATH finds agents on the login shell's PATH"
     p.stdin.end();
     await p.exited;
     await Bun.sleep(300);
+    await stopHostd(home); // the bridge started it; shutdown above may not have run
     rmSync(dir, { recursive: true, force: true });
   }
 }, 30_000);
@@ -39,7 +41,7 @@ test("hostd started over a bare ssh PATH finds agents on the login shell's PATH"
 // the PATH it started with, so this only passes when the lookup is given the current one.
 test("host.status refresh: a tool installed into a dir new to the login PATH is found without restarting hostd", async () => {
   const dir = mkdtempSync(join(tmpdir(), "duckdock-path-"));
-  const bin = join(dir, "newbin"), home = join(dir, "home"), sh = join(dir, "loginsh"), marker = join(dir, "installed");
+  const bin = join(dir, "newbin"), home = ownHome(join(dir, "home")), sh = join(dir, "loginsh"), marker = join(dir, "installed");
   require("node:fs").mkdirSync(bin);
   writeFileSync(join(bin, "codex"), '#!/bin/sh\necho "codex-cli 9.9.9"\n');
   writeFileSync(sh, `#!/bin/sh\nPATH=/usr/bin:/bin; [ -f ${marker} ] && PATH=${bin}:$PATH; eval "$2"\n`);
@@ -69,6 +71,7 @@ test("host.status refresh: a tool installed into a dir new to the login PATH is 
     p.stdin.end();
     await p.exited;
     await Bun.sleep(300);
+    await stopHostd(home); // the bridge started it; shutdown above may not have run
     rmSync(dir, { recursive: true, force: true });
   }
 }, 30_000);

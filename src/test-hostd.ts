@@ -1,0 +1,53 @@
+// Tests that may start a hostd process (a bridge with no hostd listening starts one) take their homes from here and
+// stop it themselves by asking it over its own socket: only the hostd that owns home/hostd.sock answers, so no
+// pidfile (stale after a crash, its pid since reused) can point a signal at another process. The preload only
+// reports a registered home whose socket still answers. Children a test spawns directly it kills by their handle.
+import { existsSync } from "node:fs";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const homes = new Set<string>(); // kept after a home is removed: a late hostd recreates it with its socket
+
+// A temp dir to use as DUCKDOCK_HOME, registered.
+export async function testHome(prefix = "dd-") {
+  const home = await mkdtemp(join(tmpdir(), prefix));
+  homes.add(home);
+  return home;
+}
+// A home inside a test's own temp dir (DUCKDOCK_HOME=<dir>/home), registered.
+export const ownHome = (home: string) => (homes.add(home), home);
+
+// One request to the hostd listening in home; true once it answers. No socket, refused, or silent for ms: false.
+async function ask(home: string, method: string, params: object, ms = 3000): Promise<boolean> {
+  const path = join(home, "hostd.sock");
+  if (!existsSync(path)) return false;
+  const answered = Promise.withResolvers<boolean>();
+  const timer = setTimeout(() => answered.resolve(false), ms);
+  try {
+    const s = await Bun.connect({ unix: path, socket: { data: () => answered.resolve(true), close: () => answered.resolve(false), error: () => answered.resolve(false) } });
+    s.write(`${JSON.stringify({ id: 1, method, params })}\n`);
+    const ok = await answered.promise;
+    s.end();
+    return ok;
+  } catch {
+    return false; // a stale socket file: nothing listens
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// The hostd listening in a registered home, asked to shut down (forced). Nothing answers: nothing to stop, and
+// nothing is signalled. Returns whether one did.
+export async function stopHostd(home: string) {
+  if (!homes.has(home)) throw new Error(`stopHostd: ${home} is not a test home (testHome/ownHome)`);
+  if (!(await ask(home, "host.shutdown", { force: true }))) return false;
+  for (const end = Date.now() + 3000; existsSync(join(home, "hostd.sock")) && Date.now() < end; ) await Bun.sleep(50);
+  return true;
+}
+
+// Registered homes where a hostd still answers on its socket. Report only.
+export async function leakedHostds(): Promise<string[]> {
+  const live = await Promise.all([...homes].map(async (home) => ((await ask(home, "host.info", {}, 1000)) ? [home] : [])));
+  return live.flat();
+}

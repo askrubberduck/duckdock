@@ -1,18 +1,28 @@
 import { afterAll, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
 import { startServer } from "../hostd/server.ts";
+import { stopHostd, testHome } from "../test-hostd.ts";
 import { type SessionEvent, VERSION } from "../protocol.ts";
-import { connLimits, createClient, verdict } from "./conn.ts";
+import { connLimits, createClient as create, verdict } from "./conn.ts";
 
 const MAIN = join(import.meta.dir, "../main.ts");
-const home = await mkdtemp(join(tmpdir(), "dd-conn-"));
+const home = await testHome("dd-conn-");
 const server = (await startServer(home, () => fake))!;
+// Every client a test makes, removed before the hostd stops even when its test failed: one left reconnecting would
+// start a real hostd in this home once the in-process one is gone.
+const clients: ReturnType<typeof create>[] = [];
+const createClient = (names: string[]) => {
+  const c = create(names);
+  clients.push(c);
+  return c;
+};
 afterAll(async () => {
+  for (const c of clients) for (const h of c.hosts()) await c.removeHost(h.name);
   await server.stop();
+  await stopHostd(home); // one a late reconnect may have started once this server stopped
   await rm(home, { recursive: true, force: true });
 });
 
@@ -50,31 +60,37 @@ test("reconnect replays events exactly once, in order", async () => {
 
   const remote = createClient(["r"]);
   const local = createClient(["local"]); // drives the session while "r" is down
-  const up = (c: typeof remote) => c.hosts()[0]!.connected;
-  await until(() => up(remote) && up(local));
+  try {
+    const up = (c: typeof remote) => c.hosts()[0]!.connected;
+    await until(() => up(remote) && up(local));
 
-  const got: SessionEvent[] = [];
-  remote.on((u) => u.type === "event" && got.push(u.event));
-  const project = await remote.call("r", "project.add", { path: home });
-  const ws = await remote.call("r", "workspace.create", { project: project.id, mode: "folder" });
-  const s = await remote.call("r", "session.create", { workspace: ws.id, agent: "claude", permission: "bypass" });
-  got.push(...(await remote.call("r", "session.events", { session: s.id, since: 0 })));
+    const got: SessionEvent[] = [];
+    remote.on((u) => u.type === "event" && got.push(u.event));
+    const project = await remote.call("r", "project.add", { path: home });
+    const ws = await remote.call("r", "workspace.create", { project: project.id, mode: "folder" });
+    const s = await remote.call("r", "session.create", { workspace: ws.id, agent: "claude", permission: "bypass" });
+    got.push(...(await remote.call("r", "session.events", { session: s.id, since: 0 })));
 
-  await remote.call("r", "session.send", { session: s.id, text: "one" });
-  process.kill(Number(readFileSync(pidfile, "utf8")), "SIGKILL"); // mid-turn
-  await until(() => !up(remote));
-  await expect(remote.call("r", "host.info", {})).rejects.toThrow("r is disconnected");
-  for (const text of ["two", "three"]) await local.call("local", "session.send", { session: s.id, text });
+    await remote.call("r", "session.send", { session: s.id, text: "one" });
+    process.kill(Number(readFileSync(pidfile, "utf8")), "SIGKILL"); // mid-turn
+    await until(() => !up(remote));
+    await expect(remote.call("r", "host.info", {})).rejects.toThrow("r is disconnected");
+    for (const text of ["two", "three"]) await local.call("local", "session.send", { session: s.id, text });
 
-  const all = () => local.call("local", "session.events", { session: s.id, since: 0 });
-  await until(() => up(remote));
-  let expected: number[] = [];
-  await until(() => {
-    void all().then((evs) => (expected = evs.map((e) => e.seq)), () => {});
-    return expected.length > 0 && expected.length === got.length && got.filter((e) => e.type === "turn_end").length === 3;
-  });
-  expect(got.map((e) => e.seq)).toEqual(expected);
-  expect(expected).toEqual(expected.map((_, i) => i + 1));
+    const all = () => local.call("local", "session.events", { session: s.id, since: 0 });
+    await until(() => up(remote));
+    let expected: number[] = [];
+    await until(() => {
+      void all().then((evs) => (expected = evs.map((e) => e.seq)), () => {});
+      return expected.length > 0 && expected.length === got.length && got.filter((e) => e.type === "turn_end").length === 3;
+    });
+    expect(got.map((e) => e.seq)).toEqual(expected);
+    expect(expected).toEqual(expected.map((_, i) => i + 1));
+  } finally {
+    // Not left reconnecting: once the in-process hostd stops, a reconnect would start a real one in this home.
+    await remote.removeHost("r");
+    await local.removeHost("local");
+  }
 });
 
 test("a bad line from hostd drops that connection, not the process; the host comes back", async () => {
@@ -84,12 +100,15 @@ test("a bad line from hostd drops that connection, not the process; the host com
   const prev = process.env.DUCKDOCK_SSH;
   process.env.DUCKDOCK_SSH = fakeSsh;
   const c = createClient(["g"]);
-  const notices: string[] = [];
-  c.on((u) => void (u.type === "notice" && notices.push(u.text)));
-  await until(() => c.hosts()[0]!.connected);
-  expect(notices).toEqual([expect.stringContaining("unreadable reply from hostd (Welcome to the host!)")]);
-  await c.removeHost("g");
-  process.env.DUCKDOCK_SSH = prev;
+  try {
+    const notices: string[] = [];
+    c.on((u) => void (u.type === "notice" && notices.push(u.text)));
+    await until(() => c.hosts()[0]!.connected);
+    expect(notices).toEqual([expect.stringContaining("unreadable reply from hostd (Welcome to the host!)")]);
+  } finally {
+    await c.removeHost("g");
+    process.env.DUCKDOCK_SSH = prev;
+  }
 });
 
 test("a shell banner on every connect: the host row says so, one notice across retries", async () => {
