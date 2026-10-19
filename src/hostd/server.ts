@@ -9,7 +9,7 @@ import { opencodeAuthOf } from "../adapters/opencode.ts";
 import { isV1, NEEDS_V2, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, VERSION } from "../protocol.ts";
 import { createBlobs } from "./blob.ts";
 import { ensureHome, openDb } from "./db.ts";
-import { listPrs } from "./gh.ts";
+import { gh, listPrs, viewPr } from "./gh.ts";
 import { reloadPath, runFile, which } from "./proc.ts";
 import { createScripts } from "./scripts.ts";
 import { createSessions, listDirs } from "./sessions.ts";
@@ -306,6 +306,9 @@ export async function startServer(
   type Prs = Result<"pr.list">;
   const prCache = new Map<string, Prs>();
   const prRuns = new Map<string, Promise<Prs>>();
+  // Bumped by pr.ready: a listing or view begun before it is not cached (it may predate the change).
+  const prGen = new Map<string, number>();
+  const gen = (id: string) => prGen.get(id) ?? 0;
   function prList(p: Params<"pr.list">): Prs | Promise<Prs> {
     const proj = db.project(p.project);
     if (!proj) throw new Error(`no project ${p.project}`);
@@ -313,6 +316,7 @@ export async function startServer(
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.prsTtl) return hit;
     let run = prRuns.get(proj.id);
     if (!run) {
+      const g = gen(proj.id);
       let secrets: Record<string, string> = {};
       run = (async () => {
         const h = settings.hostEnv();
@@ -324,11 +328,51 @@ export async function startServer(
           sessions.autoArchive(proj.id, prs).catch((e) => console.warn(`duckdock hostd: autoArchive of ${proj.name} failed: ${e?.message ?? e}`));
           return { prs, fetchedAt: Date.now() };
         }, (e) => ({ prs: [], error: failure(e, secrets), fetchedAt: Date.now() }))
-        .then((r) => (prCache.set(proj.id, r), r))
-        .finally(() => prRuns.delete(proj.id));
+        .then((r) => (g === gen(proj.id) && prCache.set(proj.id, r), r))
+        .finally(() => prRuns.get(proj.id) === run && prRuns.delete(proj.id));
       prRuns.set(proj.id, run);
     }
     return run;
+  }
+
+  // pr.view: per project and PR, cached as pr.list (the UIs ask on open and on refresh).
+  type View = Result<"pr.view">;
+  const viewCache = new Map<string, View>();
+  const viewRuns = new Map<string, Promise<View>>();
+  const prNumber = (n: unknown) => {
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 1) throw new Error("number must be a positive integer");
+    return n;
+  };
+  function prView(p: Params<"pr.view">): View | Promise<View> {
+    const proj = db.project(p.project);
+    if (!proj) throw new Error(`no project ${p.project}`);
+    const k = `${proj.id}#${prNumber(p.number)}`;
+    const hit = viewCache.get(k);
+    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.prsTtl) return hit;
+    let run = viewRuns.get(k);
+    if (!run) {
+      const h = settings.hostEnv();
+      const g = gen(proj.id);
+      run = viewPr(proj.path, p.number, h.env)
+        .then((v) => ({ ...v, fetchedAt: Date.now() }), (e) => ({ body: "", checks: [], error: failure(e, h.secrets), fetchedAt: Date.now() }))
+        .then((r) => (g === gen(proj.id) && viewCache.set(k, r), r))
+        .finally(() => viewRuns.get(k) === run && viewRuns.delete(k));
+      viewRuns.set(k, run);
+    }
+    return run;
+  }
+  async function prReady(p: Params<"pr.ready">) {
+    const proj = db.project(p.project);
+    if (!proj) throw new Error(`no project ${p.project}`);
+    const n = prNumber(p.number);
+    const h = settings.hostEnv();
+    await gh(proj.path, ["pr", "ready", String(n)], h.env).catch((e) => Promise.reject(new Error(failure(e, h.secrets))));
+    prGen.set(proj.id, gen(proj.id) + 1);
+    prCache.delete(proj.id);
+    prRuns.delete(proj.id);
+    viewCache.delete(`${proj.id}#${n}`);
+    viewRuns.delete(`${proj.id}#${n}`);
+    return {};
   }
 
   // autoArchiveOnMerge with no client listing PRs: the same cached listing every prPollMs. gh missing or
@@ -383,6 +427,7 @@ export async function startServer(
     "workspace.export": sessions.workspaceExport,
     "workspace.import": sessions.workspaceImport,
     "workspace.diff": sessions.workspaceDiff,
+    "workspace.revert": sessions.workspaceRevert,
     "workspace.files": sessions.workspaceFiles,
     "workspace.read": sessions.workspaceRead,
     "workspace.status": sessions.workspaceStatus,
@@ -418,6 +463,8 @@ export async function startServer(
     "agent.models": agentModels,
     "agent.usage": agentUsage,
     "pr.list": prList,
+    "pr.view": prView,
+    "pr.ready": prReady,
     "settings.get": settings.get,
     "settings.setHost": settings.setHost,
     "settings.setLocal": settings.setLocal,
@@ -426,7 +473,7 @@ export async function startServer(
     "secret.set": settings.secretSet,
     "secret.delete": settings.secretDelete,
     "secret.list": settings.secretList,
-    "script.run": scripts.run,
+    "script.run": sessions.runScript,
     "script.stop": scripts.stop,
     "script.list": scripts.list,
     "script.log": scripts.log,

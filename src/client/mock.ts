@@ -1,6 +1,6 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
 import { secretNames } from "../protocol.ts";
-import type { AgentEvent, AgentKind, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
+import type { AgentEvent, AgentKind, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
 import { checkImages } from "../hostd/images.ts";
@@ -584,9 +584,12 @@ export function createMockClient(): Client {
     },
     "workspace.diff": (host, p) => {
       ws(host, p.id);
-      const patch = p.turn === undefined ? PATCH_BRANCH : PATCH_TURN;
-      return { patch, stat: stat(patch) };
+      // A stack's lower PR as base: only this PR's own part.
+      const patch = p.turn === undefined && (!p.base || p.base === "main") ? PATCH_BRANCH : PATCH_TURN;
+      if (p.turn !== undefined) return { patch, stat: stat(patch) };
+      return { patch, stat: stat(patch).map((x) => ({ ...x, revertable: true })), at: { base: "0000000", head: "1111111", branch: ws(host, p.id).branch } };
     },
+    "workspace.revert": (host, p) => (ws(host, p.id), {}),
     "workspace.files": (host, p) => (ws(host, p.id), { files: FILES, truncated: false }),
     "workspace.read": (host, p) => {
       ws(host, p.id);
@@ -658,6 +661,26 @@ export function createMockClient(): Client {
       const x = proj(host, p.project);
       if (!x.git) return { prs: [], error: "fatal: not a git repository (or any of the parent directories): .git", fetchedAt: Date.now() };
       return { prs: x.id === demo.id ? DEMO_PRS : [], fetchedAt: Date.now() };
+    },
+    "pr.view": (host, p) => {
+      proj(host, p.project);
+      const x = DEMO_PRS.find((x) => x.number === p.number);
+      if (!x) return { body: "", checks: [], error: `no pull requests found for ${p.number}`, fetchedAt: Date.now() };
+      const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+      const checks: PrCheck[] = x.checks === null ? [] : [
+        { name: "test", state: x.checks === "pending" ? "pending" : x.checks, startedAt: at(3), ...(x.checks !== "pending" && { completedAt: at(1) }), url: `${x.url}/checks` },
+        { name: "Validate PR title", state: "pass", startedAt: at(5), completedAt: at(4.9) },
+        { name: "lint", state: "pass", startedAt: at(5), completedAt: at(4) },
+        { name: "deploy preview", state: "skipped" },
+      ];
+      return { body: `${x.title}.\n\n- **Why:** the logs had no request ids.\n- **How:** a \`requestId\` field on every line.\n\nRefs #${x.number - 1}.`, checks, fetchedAt: Date.now() };
+    },
+    "pr.ready": (host, p) => {
+      proj(host, p.project);
+      const x = DEMO_PRS.find((x) => x.number === p.number);
+      if (!x?.draft) throw new Error(`PR #${p.number} is not a draft`);
+      x.draft = false;
+      return {};
     },
     "agent.models": (host, p) => modelsOf(host, p.agent),
     "agent.usage": (host, p) => (p.refresh && usage.delete(`${host}/${p.agent}`), usage.get(`${host}/${p.agent}`) ?? usageOf(host, p.agent)),

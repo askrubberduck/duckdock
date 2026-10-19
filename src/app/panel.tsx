@@ -1,19 +1,22 @@
 /** @jsxImportSource react */
-// Right panel for the selected workspace: Changes (diff.tsx), Files, Status, Scripts, PR. Refetches when
-// `tick` moves (manual refresh, a turn_end or a script exit in this workspace, or a script run).
+// Right panel for the selected workspace: a PR header (stack position, number, state, Ready for review), then
+// All files, Changes (diff.tsx), Checks (the PR), Status, Scripts. Refetches when `tick` moves (manual refresh, a
+// turn_end or a script exit in this workspace, or a script run).
 import { lazy, Suspense, useEffect, useState } from "react";
 import { ANSI, notify, setupText, tail, type Key } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { locale, t, usd } from "../i18n/index.ts";
-import type { FileContent, PullRequest, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
+import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
-import { links } from "./markdown.tsx";
+import { links, Markdown } from "./markdown.tsx";
 import { prefs, setPrefs, useLoad } from "./settings.tsx";
+import { Icon, type IconName } from "./ui/icons.tsx";
 import { IconButton, Resizer } from "./ui/ui.tsx";
 
 const DiffView = lazy(() => import("./diff.tsx"));
 const bytes = (n: number) => new Intl.NumberFormat(locale(), { style: "unit", unit: "byte", unitDisplay: "long" }).format(n);
-export type PanelTab = "changes" | "files" | "status" | "scripts" | "pr";
+export type PanelTab = "changes" | "files" | "status" | "scripts" | "pr"; // pr: the Checks tab
+export type Confirm = (text: string, label: string, act: () => Promise<unknown>) => void;
 
 type Tree = Map<string, Tree | null>; // null = file
 function tree(files: string[]): Tree {
@@ -30,17 +33,22 @@ function tree(files: string[]): Tree {
   return root;
 }
 
-function TreeView({ t, prefix, open }: { t: Tree; prefix: string; open: (path: string) => void }) {
-  const entries = [...t].sort(([a, x], [b, y]) => Number(!x) - Number(!y) || a.localeCompare(b)); // dirs first
+// A folder's rows are built only once it is opened: a big repo's tree costs what is shown.
+function TreeView({ t: node, prefix, open }: { t: Tree; prefix: string; open: (path: string) => void }) {
+  const [shown, setShown] = useState<Set<string>>(new Set());
+  const entries = [...node].sort(([a, x], [b, y]) => Number(!x) - Number(!y) || a.localeCompare(b)); // dirs first
+  const flip = (name: string) => setShown((s) => (s.has(name) ? (s.delete(name), new Set(s)) : new Set(s.add(name))));
   return (
     <>
       {entries.map(([name, sub]) => sub ? (
-        <details key={name} className="dir">
-          <summary>{name}/</summary>
-          <TreeView t={sub} prefix={`${prefix}${name}/`} open={open} />
-        </details>
+        <div key={name} className="dir">
+          <button className="row" aria-expanded={shown.has(name)} onClick={() => flip(name)}>
+            <Icon name={shown.has(name) ? "chevronDown" : "chevronRight"} size={12} /><Icon name="folder" size={14} /><span className="name">{name}</span>
+          </button>
+          {shown.has(name) && <div className="kids"><TreeView t={sub} prefix={`${prefix}${name}/`} open={open} /></div>}
+        </div>
       ) : (
-        <div key={name} className="row file" onClick={() => open(prefix + name)}>{name}</div>
+        <button key={name} className="row file" onClick={() => open(prefix + name)}><Icon name="file" size={14} /><span className="name">{name}</span></button>
       ))}
     </>
   );
@@ -196,36 +204,80 @@ export function PrBadge({ pr }: { pr: PullRequest }) {
   );
 }
 
-// The workspace's PR (by its live branch) and the stack around it. A stack row switches this workspace to
-// that PR, or opens the workspace that has it.
-function PrView({ client, host, ws, tick, list, others, switchTo, jump, archive }: {
-  client: Client; host: string; ws: Workspace; tick: number; list?: Result<"pr.list">; others: Workspace[];
-  switchTo: (pr: PullRequest) => void; jump: (w: Workspace) => void; archive: () => void;
+// A check's run time: 6s, 2m, 1h 5m. Running ones count to now; never started: none.
+export function duration(c: PrCheck, now = Date.now()) {
+  if (!c.startedAt) return "";
+  const s = Math.max(0, Math.round(((c.completedAt ? Date.parse(c.completedAt) : now) - Date.parse(c.startedAt)) / 1000));
+  return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)}m` : `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m`;
+}
+
+// What the Changes tab can diff against, for an open PR: this PR's own branch (only what is not pushed to it), each
+// PR below it in the stack, nearest first, then the trunk. value undefined: the workspace's own base, the nearest
+// one below (the default).
+export type DiffBase = { value?: string; label: string; hint: string };
+export function diffBases(pr: PullRequest | undefined, stack: PullRequest[] | null): DiffBase[] {
+  if (!pr || pr.state !== "open") return [];
+  const below = stack ? stack.slice(0, stack.findIndex((p) => p.number === pr.number)).toReversed() : [];
+  const trunk = (stack?.[0] ?? pr).base;
+  return [
+    ...(pr.crossRepo ? [] : [{ value: pr.head, label: `#${pr.number}`, hint: t("diff.hintOwn") }]),
+    ...below.map((p, i) => (i ? { value: p.head, label: `#${p.number}`, hint: t("diff.hintBelow") } : { label: `#${p.number}`, hint: t("diff.hintPr") })),
+    below.length ? { value: trunk, label: trunk, hint: t("diff.hintBelow") } : { label: trunk, hint: t("diff.hintPr") },
+  ];
+}
+
+const STATE_ICON: Record<PrCheck["state"], [IconName | "spin", string]> = { pass: ["check", "ok"], fail: ["x", "err"], pending: ["spin", "warn"], skipped: ["minus", "dim"] };
+
+// The workspace's PR: title and body, its git state, CI checks, and the stack around it. A stack row switches this
+// workspace to that PR, or opens the workspace that has it.
+function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, archive, ready }: {
+  client: Client; host: string; ws: Workspace; tick: number; pr: PullRequest; stack: PullRequest[] | null; others: Workspace[];
+  switchTo: (pr: PullRequest) => void; jump: (w: Workspace) => void; archive: () => void; ready: () => void;
 }) {
-  const [st] = useLoad<WorkspaceStatus>(() => client.call(host, "workspace.status", { id: ws.id }), [host, ws.id, ws.branch, tick]);
-  const branch = st?.branch ?? ws.branch;
-  if (!branch) return <div className="dim pad">{t("pr.noBranch")}</div>;
-  if (!list) return <div className="dim pad">{t("common.loading")}</div>;
-  if (list.error) return <div className="pad"><div className="banner err">{list.error}</div></div>;
-  const pr = prOf(list.prs, branch);
-  if (!pr) return <div className="dim pad">{t("pr.none", { branch })}</div>;
-  const stack = stackOf(list.prs, pr);
+  const [fresh, setFresh] = useState(0);
+  const [v, err] = useLoad<Result<"pr.view">>(() => client.call(host, "pr.view", { project: ws.projectId, number: pr.number, ...(fresh && { refresh: true }) }), [host, ws.projectId, pr.number, tick, fresh]);
   const holder = (p: PullRequest) => others.find((w) => w.id !== ws.id && !w.archivedAt && prOf([p], w.branch));
   const ps = prState(pr);
+  const checks = v?.checks ?? [];
   return (
     <div className="pr-view pad">
-      <div className="pr-title"><PrBadge pr={pr} /><b>{pr.title}</b></div>
+      <div className="pr-title"><b>{pr.title}</b></div>
       <div className="dim small">{t("pr.by", { author: pr.author, head: pr.head, base: pr.base })}</div>
-      <div className="chips small">
-        <span className={`badge pr-${ps}`}>{t(`pr.state.${ps}`)}</span>
-        {pr.checks && <span className={`badge ${CHECK[pr.checks]}`}>{t(`pr.checks.${pr.checks}`)}</span>}
-        {pr.review && <span className={`badge ${pr.review === "approved" ? "ok" : pr.review === "changes" ? "err" : ""}`}>{t(`pr.review.${pr.review}`)}</span>}
-        {pr.state === "open" && <span className={`badge ${pr.mergeable === "clean" ? "ok" : pr.mergeable === "conflict" ? "err" : ""}`}>{t(`pr.merge.${pr.mergeable}`)}</span>}
-      </div>
-      <div><button onClick={() => links.open(pr.url)}>{t("pr.openOnGh")}</button></div>
-      {pr.state === "merged" && ws.mode === "worktree" && !ws.archivedAt && (
-        <div className="banner">{t("pr.merged")} <button onClick={archive}>{t("cmd.archive")}</button></div>
-      )}
+      {(err || v?.error) && <div className="banner err">{err || v?.error}</div>}
+      {v?.body ? <div className="pr-body"><Markdown text={v.body} /></div> : v && !v.error && <div className="dim small">{t("pr.noBody")}</div>}
+      <section>
+        <h4>{t("pr.gitStatus")}</h4>
+        <div className="pr-line">
+          <Icon name={ps === "merged" ? "pullRequest" : ps === "draft" ? "circle" : "check"} size={14} />
+          <span className="grow">{t(`pr.line.${ps}`)}</span>
+          {ps === "draft" && !pr.crossRepo && <button onClick={ready}>{t("pr.ready")}</button>}
+        </div>
+        <div className="chips small">
+          {pr.review && <span className={`badge ${pr.review === "approved" ? "ok" : pr.review === "changes" ? "err" : ""}`}>{t(`pr.review.${pr.review}`)}</span>}
+          {pr.state === "open" && <span className={`badge ${pr.mergeable === "clean" ? "ok" : pr.mergeable === "conflict" ? "err" : ""}`}>{t(`pr.merge.${pr.mergeable}`)}</span>}
+        </div>
+        {pr.state === "merged" && ws.mode === "worktree" && !ws.archivedAt && (
+          <div className="banner">{t("pr.merged")} <button onClick={archive}>{t("cmd.archive")}</button></div>
+        )}
+      </section>
+      <section>
+        <h4 className="pr-h">{t("pr.checks")}<span className="grow" /><IconButton icon="refresh" label={t("pr.refreshChecks")} onClick={() => setFresh((n) => n + 1)} /></h4>
+        {!v ? !err && <div className="dim small">{t("common.loading")}</div> : !checks.length ? <div className="dim small">{t("pr.noChecks")}</div> : (
+          <div className="checks">
+            {checks.map((c, i) => {
+              const [icon, tone] = STATE_ICON[c.state];
+              return (
+                <div key={i} className={`row check${c.url ? "" : " off"}`} role={c.url ? "link" : undefined} tabIndex={c.url ? 0 : -1} title={c.url ? t("pr.openCheck") : undefined}
+                  onClick={() => c.url && links.open(c.url)} onKeyDown={(e) => e.key === "Enter" && c.url && links.open(c.url)}>
+                  <span className={`state ${tone}`}>{icon === "spin" ? <span className="spin" /> : <Icon name={icon} size={14} />}</span>
+                  <span className="name">{c.name}</span>
+                  <span className="dim small">{c.state === "skipped" ? t("pr.skipped") : duration(c)}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
       {stack && (
         <section className="pr-stack">
           <h4>{t("pr.stack")}</h4>
@@ -252,7 +304,20 @@ function PrView({ client, host, ws, tick, list, others, switchTo, jump, archive 
   );
 }
 
-export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, editor, close, pr }: {
+// Stack position, the PR's number (opens it on GitHub), its state, and Ready for review for a draft.
+function PrHead({ pr, stack, ready }: { pr: PullRequest; stack: PullRequest[] | null; ready: () => void }) {
+  const ps = prState(pr);
+  return (
+    <div className="panel-head">
+      {stack && <span className="badge" title={t("pr.stackPos")}><Icon name="layers" size={12} />{stack.findIndex((p) => p.number === pr.number) + 1}/{stack.length}</span>}
+      <button className={`pr-link pr-${ps}`} title={t("pr.openOnGh")} onClick={() => links.open(pr.url)}>#{pr.number}<Icon name="arrowUpRight" size={12} /></button>
+      <b className="name">{t(`pr.head.${ps}`)}</b>
+      {ps === "draft" && !pr.crossRepo && <button className="ready" onClick={ready}><Icon name="pullRequest" size={14} />{t("pr.ready")}</button>}
+    </div>
+  );
+}
+
+export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, editor, close, pr, confirm }: {
   client: Client;
   host: string;
   ws: Workspace;
@@ -263,15 +328,31 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
   refresh: () => void;
   editor: (file?: string) => void;
   close: () => void;
-  pr: Omit<Parameters<typeof PrView>[0], "client" | "host" | "ws" | "tick">;
+  pr: { list?: Result<"pr.list"> } & Pick<Parameters<typeof PrView>[0], "others" | "switchTo" | "jump" | "archive">;
+  confirm: Confirm;
 }) {
+  // The PR by the live branch (workspace.status) once loaded, else Workspace.branch.
+  const [st] = useLoad<WorkspaceStatus>(() => client.call(host, "workspace.status", { id: ws.id }), [host, ws.id, ws.branch, tick]);
+  const branch = st?.branch ?? ws.branch;
+  const { list, ...prActs } = pr;
+  const thePr = list && !list.error ? prOf(list.prs, branch) : undefined;
+  const stack = thePr ? stackOf(list!.prs, thePr) : null;
+  const [count, setCount] = useState<number | null>(null);
+  useEffect(() => setCount(null), [ws.id]);
+  const ready = () => thePr && confirm(t("pr.readyConfirm", { n: thePr.number, title: thePr.title }), t("pr.ready"), async () => {
+    await client.call(host, "pr.ready", { project: ws.projectId, number: thePr.number });
+    notify(t("pr.readyDone", { n: thePr.number }));
+    refresh();
+  });
+  const label = (x: PanelTab) => (x === "changes" && count !== null ? <>{t("panel.tab.changes")} <span className="count">{count}</span></> : t(`panel.tab.${x}`));
   return (
     <aside className="panel" style={{ width: prefs().panelWidth }}>
       <Resizer edge="left" set={(w) => setPrefs({ panelWidth: w })} min={280} max={() => innerWidth * 0.6} label={t("panel.resize")} />
+      {thePr && <PrHead pr={thePr} stack={stack} ready={ready} />}
       <div className="bar">
         <div className="tabs">
-          {(["changes", "files", "status", "scripts", "pr"] as const).map((x) => (
-            <button key={x} className={tab === x ? "on" : ""} onClick={() => setTab(x)}>{t(`panel.tab.${x}`)}</button>
+          {(["files", "changes", "pr", "status", "scripts"] as const).map((x) => (
+            <button key={x} className={tab === x ? "on" : ""} onClick={() => setTab(x)}>{label(x)}</button>
           ))}
         </div>
         <div className="acts">
@@ -281,13 +362,17 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
       </div>
       {tab === "changes" && (
         <Suspense fallback={<div className="dim pad">{t("panel.loadingDiff")}</div>}>
-          <DiffView client={client} host={host} ws={ws.id} chat={chat} tick={tick} />
+          <DiffView client={client} host={host} ws={ws.id} branch={branch} chat={chat} tick={tick} bases={diffBases(thePr, stack)} confirm={confirm} onCount={setCount} canRevert={ws.mode === "worktree"} />
         </Suspense>
       )}
       {tab === "files" && <Files client={client} host={host} ws={ws} tick={tick} editor={editor} />}
       {tab === "status" && <Status client={client} host={host} ws={ws} tick={tick} />}
       {tab === "scripts" && <Scripts client={client} host={host} ws={ws} tick={tick} refresh={refresh} />}
-      {tab === "pr" && <PrView client={client} host={host} ws={ws} tick={tick} {...pr} />}
+      {tab === "pr" && (!branch ? <div className="dim pad">{t("pr.noBranch")}</div>
+        : !list ? <div className="dim pad">{t("common.loading")}</div>
+        : list.error ? <div className="pad"><div className="banner err">{list.error}</div></div>
+        : !thePr ? <div className="dim pad">{t("pr.none", { branch })}</div>
+        : <PrView client={client} host={host} ws={ws} tick={tick} pr={thePr} stack={stack} ready={ready} {...prActs} />)}
     </aside>
   );
 }

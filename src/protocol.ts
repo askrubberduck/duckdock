@@ -19,7 +19,11 @@ export interface DiffStat {
   path: string;
   added: number;
   removed: number;
+  from?: string; // a rename's old path
+  revertable?: boolean; // workspace.diff's branch view: workspace.revert takes it (a rename: both paths)
 }
+// What a branch diff was taken against: the base commit and the workspace's HEAD and branch then.
+export interface DiffAt { base: string; head: string | null; branch: string | null }
 
 // A unified-diff hunk: lines keep their " ", "-" or "+" prefix.
 export interface Hunk { oldStart: number; newStart: number; lines: string[] }
@@ -252,6 +256,15 @@ export interface PullRequest {
   mergedAt?: string;
 }
 
+// One CI check of a PR (a check run or a commit status). duration: from startedAt to completedAt (or now).
+export interface PrCheck {
+  name: string;
+  state: "pass" | "fail" | "pending" | "skipped";
+  startedAt?: string; // ISO 8601
+  completedAt?: string;
+  url?: string;
+}
+
 export interface FileContent {
   path: string;
   size: number;
@@ -439,8 +452,17 @@ export interface Methods {
   // checked out in this other workspace; nothing changed.
   "workspace.switch": [{ id: string; branch?: string; pr?: number; force?: boolean }, Workspace & { existing?: true }];
   // Whole workspace vs baseSha (incl. uncommitted + untracked), or one chat turn. sessionId without
-  // turn: vs that chat's own base instead, if it has one (folder chats merged by a migration).
-  "workspace.diff": [{ id: string; sessionId?: string; turn?: number }, { patch: string; stat: DiffStat[] }];
+  // turn: vs that chat's own base instead, if it has one (folder chats merged by a migration). base: a branch
+  // instead (a PR stack's lower PR, the default branch): vs where HEAD left it, origin's copy first.
+  // A branch view (no turn) also says what it was taken against (at) and which files workspace.revert takes.
+  "workspace.diff": [{ id: string; sessionId?: string; turn?: number; base?: string }, { patch: string; stat: DiffStat[]; at?: DiffAt }];
+  // One path of a branch diff back to how it is at the same base, through git restore: written, or removed when
+  // the base lacks it; a rename's from goes back with it, in the same restore. Only a path git tracks, or one only
+  // the base has with nothing on disk there; never untracked or ignored files, directories or submodules. at: the
+  // diff's own; refused when the base, HEAD or branch moved since. Refused while the workspace is busy (a chat
+  // working, a task, shell or script running) or mid merge/rebase. The tree is checkpointed first
+  // (refs/duckdock-checkpoints/revert-<id>-<ms>).
+  "workspace.revert": [{ id: string; path: string; from?: string; base?: string; at: DiffAt }, Record<string, never>];
   "workspace.files": [{ id: string }, { files: string[]; truncated: boolean }];
   "workspace.read": [{ id: string; path: string }, FileContent];
   "workspace.status": [{ id: string }, WorkspaceStatus];
@@ -548,6 +570,10 @@ export interface Methods {
   // GH_TOKEN in the host env). Cached 60 s per project; refresh skips the cache. A failure (gh missing, not logged
   // in, not a GitHub repo) returns error and no prs.
   "pr.list": [{ project: string; refresh?: boolean }, { prs: PullRequest[]; error?: string; fetchedAt: number }];
+  // One PR's body and its CI checks, from `gh pr view`. Cached as pr.list; a failure returns error.
+  "pr.view": [{ project: string; number: number; refresh?: boolean }, { body: string; checks: PrCheck[]; error?: string; fetchedAt: number }];
+  // `gh pr ready`: a draft PR marked ready for review. Drops the project's cached listing and view.
+  "pr.ready": [{ project: string; number: number }, Record<string, never>];
   "settings.get": [{ project?: string }, SettingsView];
   // JSON merge patch: null deletes a key. Returns the new host settings.
   "settings.setHost": [{ patch: unknown }, HostSettings];

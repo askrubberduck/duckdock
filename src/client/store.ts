@@ -341,10 +341,16 @@ export function pendingApproval(k: Key) {
 
 // The UI asks when a project opens or a workspace is picked, each 60 s while it has focus, and on refresh (which
 // skips hostd's 60 s cache). A failed call is kept as the listing's error, shown as is.
+// Only the latest request per host/project lands: an older listing answering later (a poll begun before a
+// refresh after pr.ready) must not put the old state back.
+const prAsk = new Map<Key, number>();
 export async function loadPrs(client: Client, host: string, project: string, refresh = false) {
+  const k = key(host, project), n = (prAsk.get(k) ?? 0) + 1;
+  prAsk.set(k, n);
   const r = await client.call(host, "pr.list", { project, ...(refresh && { refresh }) })
     .catch((e: Error) => ({ prs: [], error: e.message, fetchedAt: Date.now() }));
-  state.prs.set(key(host, project), r);
+  if (prAsk.get(k) !== n) return state.prs.get(k) ?? r;
+  state.prs.set(k, r);
   changed();
   return r;
 }

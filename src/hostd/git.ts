@@ -92,8 +92,9 @@ async function diffRange(dir: string, from: string, to: string) {
   const f = numstat.split("\0");
   const stat: DiffStat[] = [];
   for (let i = 0; i < f.length - 1; i++) {
-    const [added, removed, path] = f[i]!.split("\t");
-    stat.push({ path: path || (i += 2, f[i]!), added: Number(added) || 0, removed: Number(removed) || 0 });
+    const [added, removed, ...rest] = f[i]!.split("\t"), path = rest.join("\t");
+    if (path) stat.push({ path, added: Number(added) || 0, removed: Number(removed) || 0 });
+    else stat.push({ path: f[(i += 2)]!, from: f[i - 1]!, added: Number(added) || 0, removed: Number(removed) || 0 });
   }
   return { patch, stat };
 }

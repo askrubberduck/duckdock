@@ -1,7 +1,7 @@
 import { expect, jest, test } from "bun:test";
 import { setLang } from "../i18n/index.ts";
 import type { AgentEvent, Project, Session, SessionEvent, SessionStatus, Workspace } from "../protocol.ts";
-import { ago, changed, connect, dismiss, notify, lastActive, ctxLevel, find, hitPath, wsLabel, flushSeen, ctxPct, hasOlder, isUnread, lastLines, loadOlder, markOf, marksOf, pinned, runningTasks, see, select, shownDir, span, state, subscribe, taskList, tokens, type SeenStore } from "./store.ts";
+import { ago, changed, loadPrs, connect, dismiss, notify, lastActive, ctxLevel, find, hitPath, wsLabel, flushSeen, ctxPct, hasOlder, isUnread, lastLines, loadOlder, markOf, marksOf, pinned, runningTasks, see, select, shownDir, span, state, subscribe, taskList, tokens, type SeenStore } from "./store.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
 test("context ring: warn from 80%, err from 95%; percent capped at 100", () => {
@@ -300,4 +300,17 @@ test("shownDir: dot-dirs only for a \".\" tail, dot-named git repos always", () 
   const dirs = [{ name: "app", git: true }, { name: ".cache", git: false }, { name: ".github", git: true }];
   expect(dirs.filter((d) => shownDir("", d)).map((d) => d.name)).toEqual(["app", ".github"]);
   expect(dirs.filter((d) => shownDir(".c", d)).map((d) => d.name)).toEqual(["app", ".cache", ".github"]);
+});
+
+test("loadPrs: a listing answering after a newer request is dropped, so a refresh is never undone", async () => {
+  const replies: ((r: unknown) => void)[] = [];
+  const client = { call: () => new Promise((r) => replies.push(r)) } as unknown as Client;
+  const list = (draft: boolean) => ({ prs: [{ number: 1, draft }], fetchedAt: 0 });
+  const old = loadPrs(client, "h", "p");
+  const fresh = loadPrs(client, "h", "p", true);
+  replies[1]!(list(false)); // the refresh after pr.ready answers first
+  await fresh;
+  replies[0]!(list(true)); // the poll begun before it, late
+  await old;
+  expect((state.prs.get("h/p")!.prs[0] as { draft: boolean }).draft).toBe(false);
 });

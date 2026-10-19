@@ -130,6 +130,15 @@ example a terminal multiplexer in the SSH session); no browser call means the CL
 Agents push, pull and open PRs with the host's git and gh, so the host needs its own GitHub access. Options,
 recommended first:
 
+Diffs, checkpoints and the Changes tab's per-file revert run git in the workspace on the host. Any filter
+drivers the repo's git config sets up (`filter.<name>.clean`/`smudge`, e.g. git-lfs or git-crypt) run then too,
+whatever the project's trust in duckdock: trust governs the project's duckdock settings and scripts, not git's
+own configuration. So do the repo's own hooks that those git commands fire: `post-checkout` and `post-index-change`
+on a revert, `reference-transaction` when a checkpoint ref is written, a `core.fsmonitor` hook whenever the index is
+refreshed. Commit hooks (`pre-commit`, `commit-msg`) never run: checkpoints are written with `git commit-tree`.
+Revert takes only files git tracks; untracked and ignored files are never touched. A renamed file goes back
+together with its old path, in one restore.
+
 ### a) gh login through the host, with git over HTTPS (what duckdock does)
 
 The GitHub login (app or TUI, above) runs

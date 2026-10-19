@@ -1,5 +1,5 @@
 // GitHub through the host's `gh`: its own login, or GH_TOKEN in the host env. No token is read or sent here.
-import type { PullRequest } from "../protocol.ts";
+import type { PrCheck, PullRequest } from "../protocol.ts";
 import { checkBranch, git, hasRef } from "./git.ts";
 import { runFile } from "./proc.ts";
 
@@ -24,13 +24,32 @@ export function checksOf(rollup: Check[] | null | undefined): PullRequest["check
   return s.some((x) => x === "PENDING" || x === "EXPECTED") ? "pending" : "pass";
 }
 
+// Links from GitHub go to a browser: http(s) only.
+const web = (u: unknown) => (typeof u === "string" && /^https?:\/\//i.test(u) ? u : undefined);
+
+// gh's rollup entries: CheckRun {name, status, conclusion, startedAt, completedAt, detailsUrl}, StatusContext
+// {context, state, startedAt, targetUrl}.
+export function checkList(rollup: any[] | null | undefined): PrCheck[] {
+  return (rollup ?? []).map((c) => {
+    const s = c.state ?? (c.status && c.status !== "COMPLETED" ? "PENDING" : (c.conclusion ?? ""));
+    const state: PrCheck["state"] = FAILED.has(s) ? "fail" : s === "PENDING" || s === "EXPECTED" ? "pending" : s === "SKIPPED" || s === "NEUTRAL" ? "skipped" : "pass";
+    const url = web(c.detailsUrl) ?? web(c.targetUrl);
+    return { name: c.name ?? c.context ?? "", state, ...(c.startedAt && { startedAt: c.startedAt }), ...(c.completedAt && !c.completedAt.startsWith("0001") && { completedAt: c.completedAt }), ...(url && { url }) };
+  });
+}
+
+export async function viewPr(cwd: string, n: number, env: Record<string, string>) {
+  const j = JSON.parse(await gh(cwd, ["pr", "view", String(n), "--json", "body,statusCheckRollup"], env));
+  return { body: String(j.body ?? ""), checks: checkList(j.statusCheckRollup) };
+}
+
 const REVIEW: Record<string, PullRequest["review"]> = { APPROVED: "approved", CHANGES_REQUESTED: "changes", REVIEW_REQUIRED: "required" };
 const MERGE: Record<string, PullRequest["mergeable"]> = { CLEAN: "clean", HAS_HOOKS: "clean", UNSTABLE: "blocked", BLOCKED: "blocked", BEHIND: "blocked", DRAFT: "blocked", DIRTY: "conflict" };
 
 const toPr = (j: any, state: PullRequest["state"]): PullRequest => ({
   number: j.number,
   title: j.title ?? "",
-  url: j.url ?? "",
+  url: web(j.url) ?? "",
   author: j.author?.login ?? "",
   head: j.headRefName,
   base: j.baseRefName,

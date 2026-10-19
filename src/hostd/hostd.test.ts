@@ -126,8 +126,8 @@ test("worktree session: send, events, diff, second client, restart", async () =>
 
   const diff = await c1.call("workspace.diff", { id: s.workspace.id, sessionId: s.id });
   expect(diff.patch).toContain("+hello");
-  expect(diff.stat).toEqual([{ path: "fake.txt", added: 1, removed: 0 }]);
-  expect((await c1.call("workspace.diff", { id: s.workspace.id, sessionId: s.id, turn: 1 })).stat).toEqual(diff.stat);
+  expect(diff.stat).toEqual([{ path: "fake.txt", added: 1, removed: 0, revertable: false }]); // a branch view says what reverts (untracked: not)
+  expect((await c1.call("workspace.diff", { id: s.workspace.id, sessionId: s.id, turn: 1 })).stat).toEqual([{ path: "fake.txt", added: 1, removed: 0 }]);
 
   const c2 = await client(server.path);
   expect(await c2.call("session.events", { session: s.id, since: 6 })).toEqual([]);
@@ -198,7 +198,7 @@ test("approval flow; restart while waiting marks idle", async () => {
   expect(types(c.events(s.id))).toEqual([
     "user", "turn_start", "assistant_text", "tool_call", "approval_request", "approval_resolved", "tool_result", "turn_end",
   ]);
-  expect((await c.call("workspace.diff", { id: s.workspace.id, sessionId: s.id })).stat).toEqual([{ path: "fake.txt", added: 1, removed: 0 }]);
+  expect((await c.call("workspace.diff", { id: s.workspace.id, sessionId: s.id })).stat).toEqual([{ path: "fake.txt", added: 1, removed: 0, revertable: false }]); // untracked
 
   await expect(c.call("session.approve", { session: s.id, id: (req as any).id, decision: "allow" })).rejects.toThrow(/no pending approval/);
   await c.call("session.send", { session: s.id, text: "two" });
@@ -805,7 +805,7 @@ test("two chats share a workspace; workspace.remove cleans worktree, branch and 
   expect(readFileSync(join(w.dir, "fake.txt"), "utf8")).toBe("one\ntwo\n");
 
   const whole = await c.call("workspace.diff", { id: w.id });
-  expect(whole.stat).toEqual([{ path: "fake.txt", added: 2, removed: 0 }]);
+  expect(whole.stat).toEqual([{ path: "fake.txt", added: 2, removed: 0, revertable: false }]);
   expect((await c.call("workspace.diff", { id: w.id, sessionId: b.id, turn: 1 })).patch).toContain("+two");
   await expect(c.call("workspace.diff", { id: w.id, turn: 1 })).rejects.toThrow(/needs a session/);
 
@@ -966,7 +966,7 @@ test("migration: old one-workspace-per-session DB gets projects; idempotent", as
     expect(sessions[0]!.workspace.projectId).toBe(projects[0]!.id);
     expect(await c.call("session.events", { session: "aaaa", since: 0 })).toMatchObject([{ type: "user", text: "hi" }]);
     // Merged chat keeps its own base: cccc saw y.txt committed already, bbbb did not.
-    expect((await c.call("workspace.diff", { id: "bbbb", sessionId: "bbbb" })).stat).toEqual([{ path: "y.txt", added: 1, removed: 0 }]);
+    expect((await c.call("workspace.diff", { id: "bbbb", sessionId: "bbbb" })).stat).toMatchObject([{ path: "y.txt", added: 1, removed: 0 }]);
     expect((await c.call("workspace.diff", { id: "bbbb", sessionId: "cccc" })).stat).toEqual([]);
     c.close();
     await servers.pop()!.stop();

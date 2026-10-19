@@ -1408,7 +1408,8 @@ function App({ client }: { client: Client }) {
       {panel && wsRow && (
         <Panel client={client} host={wsRow.host.name} ws={wsRow.ws} chat={cur && { id: cur.session.id, k: cur.key }} tick={tick}
           tab={panel} setTab={setPanel} editor={(file) => openEditor(wsRow.host.name, wsRow.ws.dir, file)} close={() => setPanel(null)}
-          refresh={() => (setTick((n) => n + 1), panel === "pr" && project?.git && loadPrs(client, wsRow.host.name, project.id, true))}
+          confirm={(text, label, act) => setOverlay({ k: "confirm", text, label, act })}
+          refresh={() => (setTick((n) => n + 1), project?.git && loadPrs(client, wsRow.host.name, project.id, true))}
           pr={{
             list: project && state.prs.get(key(wsRow.host.name, project.id)), others: wsRow.host.workspaces.filter((w) => w.projectId === wsRow.ws.projectId),
             switchTo: (x) => run(switchPr(wsRow.host, wsRow.ws, x)), jump: (w) => pickWs(wsRow.host.name, w.id), archive: () => archiveWs(wsRow.host, wsRow.ws),
