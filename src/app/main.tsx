@@ -24,6 +24,7 @@ import { LOGIN, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTa
 import { approvalKey, isMod } from "./keys.ts";
 import { notices, shown as shownNotices } from "./notices.ts";
 import { Term } from "./term.tsx";
+import { loadDrafts, putDraft, saveDrafts } from "./drafts.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Confirm, Dialog, IconButton, Resizer } from "./ui/ui.tsx";
 
@@ -517,7 +518,7 @@ function App({ client }: { client: Client }) {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
-  const [text, setText] = useState("");
+  const [drafts, setDrafts] = useState(() => { try { return loadDrafts(sessionStorage.getItem(DRAFT_KEY)); } catch { return new Map<string, string>(); } }); // per chat, or "new:" + the workspace for a new chat
   const sending = useRef(false);
   const hist = useRef<{ k?: Key; i: number; draft: string; shown: string }>({ i: -1, draft: "", shown: "" }); // see histKey
   const [wsSel, setWsSel] = useState<string | null>(null); // "host/workspaceId"
@@ -543,21 +544,16 @@ function App({ client }: { client: Client }) {
   const chats = rows().filter((r) => wsRow && r.host.name === wsRow.host.name && r.session.workspace.id === wsRow.ws.id);
   const cur = chats.find((r) => r.key === state.selected);
   const composing = !!wsRow && (compose || !cur);
-  // The draft outlives a reload (a restarted serve, desktop/src-tauri main.rs, whose error page shows it) as
-  // { k: its chat, or "new:" + the workspace, text }: it comes back in that chat only, once that is open again;
-  // typing elsewhere first gives it up.
+  // Each chat keeps its own draft, as does each workspace's new-chat composer ("new:" + the workspace). They outlive a
+  // reload (a restarted serve, desktop/src-tauri main.rs, whose error page shows the open one's text).
   const draftFor = !wsRow ? undefined : composing ? `new:${wsKey}` : cur?.key;
-  const restore = useRef<{ k?: string; text: string } | null>(null);
-  if (restore.current === null) try { restore.current = JSON.parse(sessionStorage.getItem(DRAFT_KEY)!) ?? { text: "" }; } catch { restore.current = { text: "" }; }
+  const text = (draftFor && drafts.get(draftFor)) || "";
+  const setDraft = (k: string | undefined, v: string | ((was: string) => string)) =>
+    k && setDrafts((m) => putDraft(m, k, typeof v === "function" ? v(m.get(k) ?? "") : v));
+  const setText = (v: string | ((was: string) => string)) => setDraft(draftFor, v);
   useEffect(() => {
-    const d = restore.current!;
-    if (d.text && d.k === draftFor) (restore.current = { text: "" }), !text && setText(d.text);
-  }, [draftFor]);
-  useEffect(() => {
-    if (restore.current!.text && !text) return; // not back in its chat yet
-    restore.current = { text: "" };
-    try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ k: draftFor, text })); } catch {}
-  }, [text, draftFor]);
+    try { sessionStorage.setItem(DRAFT_KEY, saveDrafts(drafts, draftFor)); } catch {}
+  }, [drafts, draftFor]);
   const pending = cur && pendingApproval(cur.key);
   const events = cur ? state.events.get(cur.key) ?? [] : [];
   // The chat's cost so far: its turns' (hostd's Status panel sums the same); undefined until one reports it. shellOn: a
@@ -836,8 +832,8 @@ function App({ client }: { client: Client }) {
   // The text (and images) go once hostd took them; refused, they stay. One send at a time; text typed meanwhile stays.
   function sent(p: Promise<unknown>) {
     sending.current = true;
-    const was = text;
-    run(p.then(() => setText((x) => (x === was ? "" : x)))).finally(() => (sending.current = false));
+    const was = text, k = draftFor; // that chat's, even if another is open by the time it resolves
+    run(p.then(() => setDraft(k, (x) => (x === was ? "" : x)))).finally(() => (sending.current = false));
   }
 
   const openEditor = (host: string, dir: string, file?: string, editor = prefs().editor) =>
