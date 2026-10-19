@@ -22,7 +22,7 @@ import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type Pic
 import { Panel, PrBadge, type PanelTab } from "./panel.tsx";
 import { useSlash } from "./slash.tsx";
 import { prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
-import { approvalKey, isMod } from "./keys.ts";
+import { approvalKey, imeKey, isMod } from "./keys.ts";
 import { notices, shown as shownNotices } from "./notices.ts";
 import { Term } from "./term.tsx";
 import { loadDrafts, putDraft, saveDrafts } from "./drafts.ts";
@@ -802,7 +802,7 @@ function App({ client }: { client: Client }) {
   // ↑/↓ on the first/last line recall this chat's sent messages, back to the draft; an edit makes the recalled
   // text the draft.
   function histKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (!cur || (e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.nativeEvent.isComposing) return;
+    if (!cur || (e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || imeKey(e.nativeEvent)) return;
     const ta = e.currentTarget, up = e.key === "ArrowUp";
     const h = hist.current.k === cur.key ? hist.current : (hist.current = { k: cur.key, i: -1, draft: "", shown: "" });
     if (h.i >= 0 && ta.value !== h.shown) h.i = -1;
@@ -964,6 +964,7 @@ function App({ client }: { client: Client }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (imeKey(e)) return; // Enter/Escape confirm or cancel the IME, wherever its field sits
       const t = e.target as HTMLElement;
       if (t.closest?.(".menu")) return; // the open menu has the keys
       const inTerm = !!t.closest?.(".xterm");
@@ -1320,7 +1321,7 @@ function App({ client }: { client: Client }) {
                 <textarea ref={input} rows={Math.max(4, Math.min(12, text.split("\n").length))} value={text} placeholder={t("chat.whatToDo", { name: wsRow!.ws.name })}
                   onChange={(e) => setText(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) (e.preventDefault(), send());
+                    if (e.key === "Enter" && !e.shiftKey && !imeKey(e.nativeEvent)) (e.preventDefault(), send());
                   }} />
                 <div className="box-row chips">
                   <PermChip value={perm} set={setPerm} def={defPerm} prefix={t("common.permission")} />
@@ -1351,7 +1352,7 @@ function App({ client }: { client: Client }) {
                     if (slash.onKey(e)) return;
                     if (e.key === "Escape" && pending) return e.currentTarget.blur(); // y / n / a answer from outside the text
                     histKey(e);
-                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    if (e.key === "Enter" && !e.shiftKey && !imeKey(e.nativeEvent)) {
                       e.preventDefault();
                       send();
                     }
@@ -1397,7 +1398,7 @@ function App({ client }: { client: Client }) {
         ))}
         <div className="terms" style={{ display: activeTab ? "flex" : "none" }}>
           {tabs.map((x) => (
-            <Term key={x.id} client={client} host={x.host} argv={x.argv} relay={x.relay} active={x === activeTab}
+            <Term key={x.id} client={client} host={x.host} argv={x.argv} relay={x.relay} active={x === activeTab} focusLine={x.title[0] === "tab.login"}
               onExit={(code) => (patchTab(x.id, { note: x.note ?? ["tab.exited", { code }] }), x.onExit?.(code))} />
           ))}
           {activeTab?.note && <div className="banner warn flat">{t(...activeTab.note)}</div>}

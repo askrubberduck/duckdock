@@ -275,7 +275,12 @@ details.tool > .group-body { font: var(--text-md)/var(--lh-md) var(--font-sans);
 .scripts .log { max-height: 260px; margin: 0; }
 
 .terms { flex: 1; min-height: 0; flex-direction: column; }
+.term-tab { flex: 1; min-height: 0; flex-direction: column; }
 .term { flex: 1; min-height: 0; padding: var(--sp-1); background: var(--bg); }
+/* the line field under a terminal: the composer's box, one line */
+.term-line { padding: var(--sp-1) var(--sp-2) var(--sp-2); }
+.term-line input { width: 100%; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2); padding: var(--sp-1-5) var(--sp-3); box-shadow: none !important; font: var(--text-md)/var(--lh-md) var(--font-mono); }
+.term-line input:focus { border-color: var(--ring); }
 
 /* settings screen (settings.tsx): left navigation, a page of section cards, a footer for drafts */
 .settings-screen { position: fixed; inset: 0; z-index: 20; display: flex; background: var(--bg); }

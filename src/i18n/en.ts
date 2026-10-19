@@ -76,6 +76,7 @@ export const en = {
   "tab.native": "native {id}",
   "tab.login": "{agent} login · {host}",
   "tab.install": "install {tool} · {host}",
+  "tab.line": "Type or paste here, Enter sends to the terminal",
   "tab.close": "Close tab",
   "tab.exited": "exited {code}",
   "tab.nativeExited": "native exited; session reclaimed",

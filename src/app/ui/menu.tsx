@@ -4,6 +4,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { fuzzy } from "../../client/store.ts";
 import { t } from "../../i18n/index.ts";
+import { imeKey } from "../keys.ts";
 import { Icon } from "./icons.tsx";
 
 // checked set: a radio item. null in a list: separator. sub: a submenu (→ / hover opens it).
@@ -173,7 +174,7 @@ export function PickList<T extends PickItem>({ items, q, setQ, filter = q, onPic
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
             setIdx(Math.max(0, Math.min(shown.length - 1, i + (e.key === "ArrowUp" ? -1 : 1))));
-          } else if (e.key === "Enter" && !e.nativeEvent.isComposing && sel && !sel.disabled) {
+          } else if (e.key === "Enter" && !imeKey(e.nativeEvent) && sel && !sel.disabled) {
             e.preventDefault();
             onPick(sel);
           }

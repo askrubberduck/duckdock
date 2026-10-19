@@ -3,6 +3,7 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import type { Client } from "../client/types.ts";
 import { t } from "../i18n/index.ts";
+import { imeKey } from "./keys.ts";
 import type { AgentKind, SlashCommand } from "../protocol.ts";
 
 // duckdock's own, run by main.tsx's send instead of being sent as text; they shadow an agent's same name.
@@ -41,7 +42,7 @@ export function useSlash(call: Client["call"], host: string | undefined, session
   const pick = (c: SlashCommand) => setText(`/${c.name} `);
   // true: the key was the popup's.
   const onKey = (e: KeyboardEvent) => {
-    if (!list.length || e.nativeEvent.isComposing) return false;
+    if (!list.length || imeKey(e.nativeEvent)) return false;
     const k = e.key;
     if (k === "Enter" && list.some((c) => `/${c.name}` === text)) return false; // complete already: main.tsx sends it
     if (k === "ArrowDown" || k === "ArrowUp") setIdx((i) => (i + (k === "ArrowDown" ? 1 : list.length - 1)) % list.length);

@@ -76,6 +76,7 @@ export const ru: Record<keyof typeof en, string> = {
   "tab.native": "native {id}",
   "tab.login": "вход {agent} · {host}",
   "tab.install": "установка {tool} · {host}",
+  "tab.line": "Введите или вставьте сюда, Enter отправит в терминал",
   "tab.close": "Закрыть вкладку",
   "tab.exited": "завершён с кодом {code}",
   "tab.nativeExited": "native завершён; сессия возвращена",
