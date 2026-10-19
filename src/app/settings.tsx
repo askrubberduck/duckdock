@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import { changed, getVersion, key, notify, state, subscribe } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { AGENTS, type AgentKind, type HostSettings, type Project, type ProjectSettings, type TrustMode } from "../protocol.ts";
+import { AGENTS, type AgentKind, type HostSettings, type HostSystem, type Project, type ProjectSettings, type TrustMode } from "../protocol.ts";
 import { AgentsPage, authDot } from "./agents.tsx";
 import { Loadout, loadStatus, type Slot } from "./models.tsx";
 import { Icon } from "./ui/icons.tsx";
@@ -518,6 +518,45 @@ function GitPage({ client, h }: { client: Client; h: HostState }) {
   );
 }
 
+const gb = (n: number) => `${(n / 2 ** 30).toFixed(1)} GB`;
+function since(s: number) {
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+}
+// The machine, refreshed every 5 s while the page is open.
+function SystemSec({ client, h }: { client: Client; h: HostState }) {
+  const [sys, setSys] = useState<HostSystem | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    if (!h.connected) return;
+    let on = true;
+    const load = () => client.call(h.name, "host.system", {}).then((s) => on && (setSys(s), setErr("")), (e) => on && setErr(String(e?.message ?? e)));
+    void load();
+    const id = setInterval(load, 5000);
+    return () => ((on = false), clearInterval(id));
+  }, [h.name, h.connected]);
+  const used = sys && sys.memTotal - sys.memAvailable;
+  const rows: [string, string][] = !sys ? [] : [
+    [t("settings.sys.host"), sys.hostname],
+    [t("settings.sys.os"), `${sys.os} · ${sys.arch} · ${sys.kernel}`],
+    [t("settings.sys.cpu"), `${sys.cpus} × ${sys.cpuModel}`],
+    [t("settings.sys.load"), `${sys.load.map((x) => x.toFixed(2)).join(" · ")}  (${Math.round((sys.load[0] / sys.cpus) * 100)}%)`],
+    [t("settings.sys.mem"), `${gb(used!)} / ${gb(sys.memTotal)}  (${Math.round((used! / sys.memTotal) * 100)}%)`],
+    [t("settings.sys.uptime"), since(sys.uptimeS)],
+    ["hostd", `${sys.hostd.version} · pid ${sys.hostd.pid} · ${since((Date.now() - sys.hostd.startedAt) / 1000)}`],
+  ];
+  return (
+    <Sec id="system" title={t("settings.sys.title")}>
+      <Err e={err} />
+      {sys && (
+        <table className="table tools">
+          <tbody>{rows.map(([k, v]) => <tr key={k}><td>{k}</td><td className="mono">{v}</td></tr>)}</tbody>
+        </table>
+      )}
+    </Sec>
+  );
+}
+
 function AdvancedPage({ client, h, remove }: { client: Client; h: HostState; remove: () => void }) {
   const host = h.name;
   const { hs, err, setHost } = useHostSettings(client, h);
@@ -525,6 +564,7 @@ function AdvancedPage({ client, h, remove }: { client: Client; h: HostState; rem
   const s = useSave();
   return (
     <>
+      <SystemSec client={client} h={h} />
       <Sec id="shell" title={t("settings.adv.shell")} head={<><span className="grow" /><Mark s={s} /></>}>
         <Err e={err || s.err} />
         {hs && <AutoField label={t("settings.adv.shellLabel")} value={hs.shell ?? ""} placeholder="$SHELL" className="mono" name="shell"

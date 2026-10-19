@@ -1,4 +1,5 @@
 import type { Socket } from "bun";
+import { hostSystem } from "./system.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
@@ -384,6 +385,7 @@ export async function startServer(
     "session.reclaim": sessions.reclaim,
     "session.remove": sessions.remove,
     "host.status": () => hostStatus(settings.get({}).host),
+    "host.system": hostSystem,
     "agent.models": agentModels,
     "agent.usage": agentUsage,
     "pr.list": prList,

@@ -349,6 +349,20 @@ export interface HostStatus {
   tools: Record<Tool, ToolStatus | null>;
   agents: Record<AgentKind, AgentAuth>;
 }
+// The machine hostd runs on, read live (cheap: no subprocess after the first call).
+export interface HostSystem {
+  hostname: string;
+  os: string; // "Ubuntu 24.04.1 LTS", "macOS 26.1"
+  kernel: string;
+  arch: string;
+  cpus: number;
+  cpuModel: string;
+  load: [number, number, number]; // 1, 5 and 15 min averages
+  memTotal: number; // bytes
+  memAvailable: number; // bytes the system can give without swapping (Linux MemAvailable; macOS free + inactive + speculative)
+  uptimeS: number;
+  hostd: { version: string; pid: number; startedAt: number };
+}
 
 // JSON-RPC methods: name -> [params, result].
 export interface Methods {
@@ -512,6 +526,7 @@ export interface Methods {
   "session.remove": [{ session: string }, {}];
   // Login state is checked with the agent CLIs; credential files are never read.
   "host.status": [{}, HostStatus];
+  "host.system": [{}, HostSystem];
   // What the agent CLI offers, asked with the env an agent of that project would start with (no model
   // call). A project whose file is not trusted is listed from the host user's home with user-level agent
   // config only, so opening a picker runs none of its hooks, plugins or MCP servers. Cached 10 min per agent, binary, cwd and env; refresh skips the cache. A failure returns

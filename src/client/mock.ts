@@ -435,6 +435,7 @@ export function createMockClient(): Client {
   const handlers: { [M in Method]: (host: string, p: Params<M>) => Result<M> } = {
     "host.info": () => ({ version: "mock", platform: process.platform, tools: { git: "2", tmux: "3", gh: "2.102.0", claude: "2", codex: "0.1", opencode: "1.19.0" } }),
     "host.shutdown": () => ({}),
+    "host.system": (host) => ({ hostname: `${host}.mock`, os: "Mock OS 1.0", kernel: "1.0.0", arch: "arm64", cpus: 8, cpuModel: "Mock CPU", load: [0.42, 0.3, 0.2], memTotal: 16 << 30, memAvailable: 6 << 30, uptimeS: 86400, hostd: { version: "mock", pid: 4242, startedAt: Date.now() - 3600_000 } }),
     "project.add": (host, p) => {
       const h = H(host);
       const path = expand(host, p.path);
