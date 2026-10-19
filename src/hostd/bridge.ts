@@ -3,6 +3,7 @@ import { openSync, readFileSync, statSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { join } from "node:path";
 import { duckdockHome, ensureHome } from "./db.ts";
+import { loginPath } from "./proc.ts";
 
 // Compiled binary: execPath is duckdock itself. From source: bun + src/main.ts (not Bun.main:
 // a script importing this would respawn itself and fork-bomb).
@@ -26,7 +27,10 @@ export async function connectHostd(): Promise<Socket> {
   const log = openSync(logPath, "a", 0o600);
   const from = statSync(logPath).size;
   const [cmd, ...args] = self();
-  spawn(cmd!, [...args, "hostd"], { detached: true, stdio: ["ignore", log, log] }).unref();
+  // Bun resolves executables (Bun.which, spawn without env) against the PATH a process started with, not later
+  // changes to process.env, so hostd starts with the login shell's PATH rather than fixing its own.
+  const env = { ...process.env, PATH: await loginPath() };
+  spawn(cmd!, [...args, "hostd"], { detached: true, stdio: ["ignore", log, log], env }).unref();
   for (let i = 0; i < 50; i++) {
     await Bun.sleep(100);
     if ((s = await tryConnect(path))) return s;

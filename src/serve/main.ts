@@ -85,7 +85,7 @@ export async function main() {
     let argv: string[];
     if (editor === "custom") {
       argv = customArgv(template, { dir, file: path, host });
-      if (!process.env.DUCKDOCK_MOCK) Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"] }).unref();
+      if (!process.env.DUCKDOCK_MOCK) Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"], env: process.env }).unref();
       return { argv, fallback: false };
     }
     if (host === "local") argv = editor === "code" ? ["code", dir, ...(file ? ["-g", path] : [])] : ["zed", path];
@@ -93,12 +93,12 @@ export async function main() {
       argv = editor === "code" ? ["code", "--remote", `ssh-remote+${host}`, dir, ...(file ? ["-g", path] : [])] : ["zed", `ssh://${host}${path}`];
     }
     let fallback = false;
-    if (!Bun.which(editor)) {
+    if (!Bun.which(editor, { PATH: process.env.PATH ?? "" })) {
       if (host !== "local" || process.platform !== "darwin") throw new Error(`${editor} not found on PATH`);
       argv = ["open", dir];
       fallback = true;
     }
-    if (!process.env.DUCKDOCK_MOCK) Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"] }).unref(); // mock paths don't exist
+    if (!process.env.DUCKDOCK_MOCK) Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"], env: process.env }).unref(); // mock paths don't exist
     return { argv, fallback };
   }
 
@@ -168,7 +168,7 @@ export async function main() {
         return { written: true };
       case "url.open": {
         const argv = urlArgv(m.url);
-        if (!process.env.DUCKDOCK_MOCK) Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"] }).unref();
+        if (!process.env.DUCKDOCK_MOCK) Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"], env: process.env }).unref();
         return { argv };
       }
     }
