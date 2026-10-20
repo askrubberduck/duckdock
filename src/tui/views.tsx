@@ -1,5 +1,5 @@
-import { MouseButton, type MouseEvent, type SyntaxStyle } from "@opentui/core";
-import { useRenderer } from "@opentui/react";
+import { getLinkId, MouseButton, TargetChannel, type MouseEvent, type OptimizedBuffer, type SyntaxStyle } from "@opentui/core";
+import { useRenderer, type BoxProps } from "@opentui/react";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { type Project, type PullRequest, type ScriptState, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
@@ -110,6 +110,16 @@ export function wsRows(q: string): Row[] {
   });
 }
 
+// Anything clickable: a box that runs click on a press and takes the selection tone while the pointer is over it
+// (the terminal's motion tracking, which the renderer turns on); its own background, a keyboard selection's, wins.
+export function Click({ click, backgroundColor, children, ...p }: BoxProps & { click: (m: MouseEvent) => void }) {
+  const [over, setOver] = useState(false);
+  return (
+    <box flexDirection="row" flexShrink={0} {...p} backgroundColor={backgroundColor ?? (over ? C.selBg : undefined)}
+      onMouseDown={click} onMouseOver={() => setOver(true)} onMouseOut={() => setOver(false)}>{children}</box>
+  );
+}
+
 // The open workspace's chats as tabs in the chat view's top border (keys.ts tabBorder), the chat's info dim at its
 // right: ` n m title │`, n the digit opening it. The open one is dark on the accent, which reads on dark and light
 // terminals alike (selBg barely shows); the hidden ones are counted, then +. A click picks a tab (a count: the
@@ -125,22 +135,22 @@ export function Tabs({ h, keys, open, width, head, info, focused, pick, add }: {
   return (
     <box flexDirection="row" height={1} flexShrink={0}>
       <text fg={line} flexShrink={0} wrapMode="none">┌─<span fg={focused ? C.accent : C.text}>{head}</span></text>
-      {b.left ? <text fg={C.dim} flexShrink={0} wrapMode="none" onMouseDown={() => pick(keys[b.left - 1]!)}> ‹ {b.left}{b.leftMark && <span fg={MARK[b.leftMark][1]}> {MARK[b.leftMark][0] || "◐"}</span>} </text> : null}
+      {b.left ? <Click click={() => pick(keys[b.left - 1]!)}><text fg={C.dim} wrapMode="none"> ‹ {b.left}{b.leftMark && <span fg={MARK[b.leftMark][1]}> {MARK[b.leftMark][0] || "◐"}</span>} </text></Click> : null}
       {b.shown.map(({ i, title }) => {
         const sel = i === at, fg = sel ? C.bg : undefined;
         return (
-          <box key={keys[i]} flexDirection="row" flexShrink={0} onMouseDown={() => pick(keys[i]!)}>
-            <box flexDirection="row" flexShrink={0} backgroundColor={sel ? (on ? C.accent : C.dim) : undefined}>
+          <box key={keys[i]} flexDirection="row" flexShrink={0}>
+            <Click click={() => pick(keys[i]!)} backgroundColor={sel ? (on ? C.accent : C.dim) : undefined}>
               <text fg={fg ?? C.dim} flexShrink={0} wrapMode="none"> {i < 9 ? i + 1 : " "}</text>
               <MarkText m={ms[i]} on={on} fg={fg} none={ss[i]!.status === "released" ? "◌" : " "} pre=" " post=" " />
               <text fg={fg ?? (!on ? C.dim : ms[i] === "input" ? C.warn : C.text)} flexShrink={0} wrapMode="none">{sel || ms[i] === "unread" ? <b>{title}</b> : title} </text>
-            </box>
+            </Click>
             <text fg={C.dim} flexShrink={0} wrapMode="none">│</text>
           </box>
         );
       })}
-      {b.right ? <text fg={C.dim} flexShrink={0} wrapMode="none" onMouseDown={() => pick(keys[keys.length - b.right]!)}> {b.rightMark && <span fg={MARK[b.rightMark][1]}>{MARK[b.rightMark][0] || "◐"} </span>}{b.right} › </text> : null}
-      <text fg={C.accent} flexShrink={0} wrapMode="none" onMouseDown={add}> + </text>
+      {b.right ? <Click click={() => pick(keys[keys.length - b.right]!)}><text fg={C.dim} wrapMode="none"> {b.rightMark && <span fg={MARK[b.rightMark][1]}>{MARK[b.rightMark][0] || "◐"} </span>}{b.right} › </text></Click> : null}
+      <Click click={add}><text fg={C.accent} wrapMode="none"> + </text></Click>
       <text fg={line} flexShrink={0} wrapMode="none">{"─".repeat(fill)}{shown && <span fg={C.dim}> {shown} </span>}─┐</text>
     </box>
   );
@@ -157,8 +167,8 @@ export const textRow = (id: string, left: string, right: string, fg = C.text): R
 });
 
 // A numbered side panel: a bordered list with an "N of M" footer, or (collapsed, accordion) its title line.
-export function Panel({ n, title, focused, height, width, rows, sel }: {
-  n: number; title: string; focused: boolean; height: number; width: number; rows: Row[]; sel: string | undefined;
+export function Panel({ n, title, focused, height, width, rows, sel, pick }: {
+  n: number; title: string; focused: boolean; height: number; width: number; rows: Row[]; sel: string | undefined; pick: (id: string) => void;
 }) {
   const head = `${focused ? "» " : ""}[${n}] ${title}`;
   if (height <= 1) return <text height={1} flexShrink={0} fg={focused ? C.accent : C.dim} wrapMode="none">{cut(` ${head}`, width)}</text>;
@@ -171,7 +181,8 @@ export function Panel({ n, title, focused, height, width, rows, sel }: {
     <box border borderColor={focused ? C.accent : C.dim} title={cut(head, width - 4)} titleColor={focused ? C.accent : C.text}
       bottomTitle={ids.length ? cut(` ${at + 1}/${ids.length} `, width - 4) : undefined} bottomTitleAlignment="right"
       height={height} flexShrink={0} flexDirection="column">
-      {rows.slice(start, start + inner).map((r) => r.node(r.id !== undefined && r.id === sel, focused))}
+      {rows.slice(start, start + inner).map((r) => r.id === undefined ? r.node(false, focused)
+        : <Click key={r.id} flexDirection="column" click={() => pick(r.id!)}>{r.node(r.id === sel, focused)}</Click>)}
     </box>
   );
 }
@@ -209,11 +220,31 @@ export function tree(es: SessionEvent[]): Node[] {
 }
 // A plain left click on a link (OpenTUI's markdown marks bare URLs and [label](url)) hands go its whole URL, even
 // wrapped or cut: the press notes the cell and its link, any drag (it selects) forgets them, and the release on
-// that cell opens the link only if it is still the one pressed.
+// that cell opens the link only if it is still the one pressed. The link under the pointer is drawn bright.
+const BRIGHTEN = new Float32Array([0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1]); // halfway to white
 export function useLinkClick(go: (url: string) => void) {
   const r = useRenderer();
   const press = useRef<{ x: number; y: number; url: string } | null>(null);
+  // The pointer's cell; its link is read off the frame being drawn, so text moving under a still pointer counts.
+  // ponytail: a render per pointer move over the transcript.
+  const over = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const draw = (buf: OptimizedBuffer) => {
+      const p = over.current;
+      if (!p) return;
+      const at = buf.buffers.attributes, id = getLinkId(at[p.y * buf.width + p.x] ?? 0), m: number[] = [];
+      if (!id) return;
+      for (let i = 0; i < at.length; i++) if (getLinkId(at[i]!) === id) m.push(i % buf.width, Math.floor(i / buf.width), 1);
+      buf.colorMatrix(BRIGHTEN, new Float32Array(m), 1, TargetChannel.FG);
+    };
+    r.addPostProcessFn(draw);
+    return () => r.removePostProcessFn(draw);
+  }, []);
+  const hover = (m: MouseEvent | null) => ((over.current = m && { x: m.x, y: m.y }), r.requestRender());
   return {
+    onMouseMove: hover,
+    onMouseOver: hover, // also after a render puts another renderable under the pointer
+    onMouseOut: () => hover(null),
     onMouseDown: (m: MouseEvent) => {
       const url = m.button === MouseButton.LEFT && r.getLinkAt(m.x, m.y);
       press.current = url ? { x: m.x, y: m.y, url } : null;
@@ -330,10 +361,10 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
     case "thinking": {
       const first = thinkStep(e.text).preview;
       return (
-        <box flexDirection="column" marginTop={1} flexShrink={0} onMouseDown={(m: MouseEvent) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
+        <Click flexDirection="column" marginTop={1} click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
           <text fg={C.dim} wrapMode="none"><span fg={C.merged}>{KIND.think}</span> <b>{t("step.thinking")}</b>{!open && cut(`  ${first}`, width - 3 - t("step.thinking").length)}</text>
           {open && <Gutter g="  ⎿  " fg={C.dim}><text fg={C.dim}>{e.text.trim()}</text></Gutter>}
-        </box>
+        </Click>
       );
     }
     case "tool_call": {
@@ -344,11 +375,11 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
         const right = s.error ? ` ${s.error}` : ch ? ` +${ch.add} -${ch.del}` : e.name === "Read" && r ? ` ${tn("tool.read", readLines(r.output))}` : "";
         const rw = Math.min(right.length, Math.floor(width / 3)), title = cut(s.title, width - 2 - rw);
         return (
-          <box flexDirection="row" marginTop={1} flexShrink={0} onMouseDown={(m: MouseEvent) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
+          <Click marginTop={1} click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
             <text fg={s.isError ? C.err : C.text} wrapMode="none" flexShrink={0}><span fg={!r ? C.dim : s.isError ? C.err : C.ok}>{KIND[s.kind]}</span> <b>{title}</b></text>
             <text fg={C.dim} wrapMode="none" flexGrow={1} flexShrink={1}>{cut(`  ${s.preview}`, Math.max(0, width - 2 - title.length - rw))}</text>
             {right && <text fg={s.isError ? C.err : C.dim} wrapMode="none" flexShrink={0}>{ch ? <> <span fg={C.ok}>+{ch.add}</span> <span fg={C.err}>-{ch.del}</span></> : cut(right, rw)}</text>}
-          </box>
+          </Click>
         );
       }
       const out = r ? report(r.output).trimEnd() : "";
@@ -357,7 +388,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       const name = ch && !ch.write ? "Update" : toolLabel(e.name), what = ch?.path || arg;
       return (
         <box flexDirection="column" marginTop={1} flexShrink={0}>
-          <text fg={C.text} wrapMode="none" flexShrink={0} onMouseDown={(m: MouseEvent) => m.button === MouseButton.LEFT && toggle?.(e.seq)}><span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{cut(name, width - 2)}</b>{cut(what ? `(${what})` : "", width - 2 - name.length)}</text>
+          <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}><text fg={C.text} wrapMode="none" flexGrow={1}><span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{cut(name, width - 2)}</b>{cut(what ? `(${what})` : "", width - 2 - name.length)}</text></Click>
           {agent && (open
             ? <box flexDirection="column" paddingLeft={2} flexShrink={0}>{n.kids.map((k) => <Entry key={k.e.seq} n={k} pending={false} open syntax={syntax} width={width - 2} />)}</box>
             : <text fg={C.dim}>  ⎿  {tn("count.toolUses", n.kids.filter((k) => k.e.type === "tool_call").length)} · {t(!r ? "ev.running" : r.isError ? "ev.failed" : "ev.done")}</text>)}
@@ -504,24 +535,25 @@ export interface Field {
   rows?: number;
 }
 
-export function Form({ fields, values, focus, onInput, onSubmit }: {
+export function Form({ fields, values, focus, onInput, onSubmit, pick }: {
   fields: Field[];
   values: Record<string, string>;
   focus: number;
   onInput: (k: string, v: string) => void;
   onSubmit: (k: string, v: string) => void;
+  pick: (i: number) => void;
 }) {
   const lw = Math.max(...fields.map((f) => f.label.length)) + 3;
   return (
     <box flexDirection="column" flexGrow={1}>
       {fields.map((f, i) => (
-        <box key={f.key} flexDirection="row" height={f.rows ?? 1}>
+        <Click key={f.key} height={f.rows ?? 1} flexShrink={1} click={() => pick(i)}>
           <text fg={i === focus ? C.accent : C.dim} width={lw} flexShrink={0} wrapMode="none">{i === focus ? "›" : " "} {f.label}</text>
           {f.node ? f.node(i === focus) : f.shown !== undefined ? <text fg={C.text} wrapMode="none">{f.shown}{i === focus ? <span fg={C.dim}>  enter ›</span> : null}</text>
             : f.choices
             ? <text fg={C.text} wrapMode="none">{f.choices.map((c) => (c === values[f.key] ? `[${c}]` : ` ${c} `)).join(" ")}</text>
             : <input focused={i === focus} value={values[f.key] ?? ""} flexGrow={1} onInput={(v) => onInput(f.key, v)} onSubmit={(v: unknown) => onSubmit(f.key, v as string)} />}
-        </box>
+        </Click>
       ))}
     </box>
   );
@@ -570,12 +602,12 @@ export function Popup({ title, cols, rows, height, width = 100, hint, children }
 }
 
 // Menu body: a filter (or path) line, then the matching items with the selection in view.
-export function MenuList({ q, items, idx, height, prompt = "/" }: { q: string; items: { left: string; right: string; fg?: string }[]; idx: number; height: number; prompt?: string }) {
+export function MenuList({ q, items, idx, height, prompt = "/", pick }: { q: string; items: { left: string; right: string; fg?: string }[]; idx: number; height: number; prompt?: string; pick: (i: number) => void }) {
   const start = windowStart(idx, items.length, height);
   return (
     <>
       <text fg={q ? C.text : C.dim} flexShrink={0} wrapMode="none">{prompt} {q}</text>
-      {items.length ? items.slice(start, start + height).map((it, i) => textRow(String(start + i), it.left, it.right, it.fg).node(start + i === idx, true))
+      {items.length ? items.slice(start, start + height).map((it, i) => <Click key={start + i} flexDirection="column" click={() => pick(start + i)}>{textRow(String(start + i), it.left, it.right, it.fg).node(start + i === idx, true)}</Click>)
         : <text fg={C.dim} flexShrink={0}>{t("tui.nothing")}</text>}
     </>
   );

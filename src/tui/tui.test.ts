@@ -9,8 +9,8 @@ const sock = `dd-tw-test-${process.pid}`;
 const tmux = (...a: string[]) => Bun.spawnSync(["tmux", "-L", sock, ...a], { stdout: "pipe", stderr: "pipe" });
 const screen = () => tmux("capture-pane", "-p", "-t", "tui").stdout.toString();
 afterAll(() => (tmux("kill-server"), rmSync(home, { recursive: true, force: true })));
-async function until(what: string, ok: (s: string) => boolean) {
-  for (let i = 0; i < 100; i++) {
+async function until(what: string, ok: (s: string) => boolean, tries = 100) {
+  for (let i = 0; i < tries; i++) {
     const s = screen();
     if (ok(s)) return s;
     await Bun.sleep(100);
@@ -107,3 +107,75 @@ test.skipIf(!Bun.which("tmux"))("the composer and the form's message grow with a
   tmux("send-keys", "-t", "tui", "-l", long);
   await until("the form's message grown to its wrapped rows", (s) => /› prompt\s+a\s+│.*\n.*│\s+w{20,}\s*│.*\n.*│\s+w{20,}\s*│.*\n.*│  or /.test(s));
 }, 40_000);
+
+// Hover: the pointer (SGR motion, as a terminal with motion tracking sends it) over a button gives it the selection
+// tone, over a link brightens it; leaving takes both back.
+test.skipIf(!Bun.which("tmux"))("the pointer over a button or a link highlights it until it leaves", async () => {
+  tmux("kill-session", "-t", "tui");
+  tmux("-f", "/dev/null", "new-session", "-d", "-s", "tui", "-x", "160", "-y", "40", `DUCKDOCK_MOCK=1 DUCKDOCK_HOME=${home} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`);
+  const s = await until("the whole demo chat", (s) => s.includes("docs/api/http") && s.includes("e2e suite: 48 passed"), 300); // the demo plays ~20s
+  const lines = s.split("\n"), row = (y: number) => tmux("capture-pane", "-p", "-e", "-t", "tui").stdout.toString().split("\n")[y]!;
+  const point = (x: number, y: number) => tmux("send-keys", "-t", "tui", "-l", `\x1b[<35;${x + 1};${y + 1}M`);
+  const SEL = "48;2;49;50;68", LIT = "38;2;196;218;253"; // C.selBg; C.accent halfway to white
+
+  point(lines[0]!.indexOf("│ + ") + 2, 0); // the tabs' +
+  await until("the + highlighted", () => row(0).includes(SEL));
+  point(70, 3);
+  await until("the + plain again", () => !row(0).includes(SEL));
+
+  const y = lines.findIndex((l) => l.includes("docs/api/http"));
+  expect(row(y)).not.toContain(LIT);
+  point(lines[y]!.indexOf("https") + 3, y);
+  await until("the link brightened", () => row(y).includes(LIT));
+  point(70, 3);
+  await until("the link plain again", () => !row(y).includes(LIT));
+}, 30_000);
+
+// Menus and lists by mouse: hovered rows take the selection tone; a click is selecting the row and its key (a slash
+// command: tab, inserting it; a workspace row: enter, opening its chat).
+test.skipIf(!Bun.which("tmux"))("a slash command and a workspace row highlight under the pointer and act on a click", async () => {
+  tmux("kill-session", "-t", "tui");
+  tmux("-f", "/dev/null", "new-session", "-d", "-s", "tui", "-x", "160", "-y", "40", `DUCKDOCK_MOCK=1 DUCKDOCK_HOME=${home} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`);
+  await until("the workspaces", (s) => s.includes("Fix the login redirect loop"));
+  const row = (y: number) => tmux("capture-pane", "-p", "-e", "-t", "tui").stdout.toString().split("\n")[y]!;
+  const at = (s: string, what: string) => { const y = s.split("\n").findIndex((l) => l.includes(what)); return [s.split("\n")[y]!.indexOf(what) + 2, y] as const; };
+  const point = (x: number, y: number) => tmux("send-keys", "-t", "tui", "-l", `\x1b[<35;${x + 1};${y + 1}M`);
+  const click = (x: number, y: number) => tmux("send-keys", "-t", "tui", "-l", `\x1b[<0;${x + 1};${y + 1}M\x1b[<0;${x + 1};${y + 1}m`);
+  const SEL = "48;2;49;50;68";
+
+  tmux("send-keys", "-t", "tui", "-l", "/");
+  const [sx, sy] = at(await until("the slash menu", (s) => s.includes("/init  Write")), "/init  Write");
+  expect(row(sy)).not.toContain(SEL); // the first command is the picked one
+  point(sx, sy);
+  await until("/init highlighted", () => row(sy).includes(SEL));
+  click(sx, sy);
+  await until("/init in the composer", (s) => /› \/init\s/.test(s) && !s.includes("/init  Write"));
+
+  const [wx, wy] = at(screen(), "Fix the login redirect loop");
+  expect(row(wy)).not.toContain(SEL);
+  point(wx, wy);
+  await until("the workspace row highlighted", () => row(wy).includes(SEL));
+  click(wx, wy);
+  await until("its chat open", (s) => /» \[0\] 1\s+\S?\s*Fix the login redirect loop │/.test(s) && /│›\s+Fix the login redirect loop/.test(s));
+}, 30_000);
+
+// A popup owns the mouse: a click on a row behind it neither selects that row nor presses the popup's enter
+// (the new-chat form, its host choice focused, would send itself).
+test.skipIf(!Bun.which("tmux"))("a click behind the new-chat form leaves the form and the selection alone", async () => {
+  tmux("kill-session", "-t", "tui");
+  tmux("-f", "/dev/null", "new-session", "-d", "-s", "tui", "-x", "160", "-y", "40", `DUCKDOCK_MOCK=1 DUCKDOCK_HOME=${home} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`);
+  await until("the workspaces", (s) => s.includes("Fix the login redirect loop"));
+  const click = (x: number, y: number) => tmux("send-keys", "-t", "tui", "-l", `\x1b[<0;${x + 1};${y + 1}M\x1b[<0;${x + 1};${y + 1}m`);
+  await keys("C-n");
+  const f = await until("the new-chat form", (s) => s.includes("new session") && /│\s+host\s/.test(s));
+  click(65, f.split("\n").findIndex((l) => /│\s+host\s/.test(l)));
+  const h = await until("its host choice focused", (s) => /›\s+host\s/.test(s));
+  const y = h.split("\n").findIndex((l) => l.includes("Fix the login redirect loop"));
+  click(h.split("\n")[y]!.indexOf("Fix") + 2, y);
+  await Bun.sleep(1000);
+  const s = screen();
+  expect(s).toContain("new session"); // not sent
+  expect(s).not.toMatch(/│›\s+Fix the login redirect loop/); // not selected
+  await keys("Escape", "Escape", "@");
+  expect(await until("the activity log", (s) => /log/i.test(s) && s.includes("local "))).not.toContain("session.create");
+}, 30_000);

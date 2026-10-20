@@ -14,7 +14,7 @@ import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, keyOf, keyText, KEYS, layout, matches, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Screen, type Seg, type Side, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
-import { C, chatNear, Entry, onTick, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
+import { C, chatNear, Click, Entry, onTick, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { diffBases, duration, prOf } from "../client/prs.ts";
 import { toolLabel } from "../client/tools.ts";
 import { lastFile, PREFS, readBell, readLoadout, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
@@ -744,9 +744,11 @@ function App({ client }: { client: Client }) {
   // The command menu's rows (the composer's and the new-chat form's): a window of max around the pick.
   const slashRows = (max: number) => <>
     {slashList.slice(windowStart(slashIdx, slashList.length, max)).slice(0, max).map((c) => (
-      <text key={c.name} height={1} flexShrink={0} wrapMode="none" bg={c === slashList[Math.min(slashIdx, slashList.length - 1)] ? C.selBg : undefined}>
-        <span fg={C.text}>/{c.name}</span><span fg={C.dim}>{c.argumentHint ? ` ${c.argumentHint}` : ""}  {c.description}</span>
-      </text>
+      <Click key={c.name} click={() => (setSlashIdx(slashList.indexOf(c)), press("tab"))}>
+        <text height={1} flexShrink={0} wrapMode="none" bg={c === slashList[Math.min(slashIdx, slashList.length - 1)] ? C.selBg : undefined}>
+          <span fg={C.text}>/{c.name}</span><span fg={C.dim}>{c.argumentHint ? ` ${c.argumentHint}` : ""}  {c.description}</span>
+        </text>
+      </Click>
     ))}
     {slashErr && <text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{t("chat.slashUnavailable", { error: slashErr })}</text>}
   </>;
@@ -1302,6 +1304,21 @@ function App({ client }: { client: Client }) {
   useKeyboard((k) => {
     if (handle(keyId(k), k)) k.preventDefault();
   });
+  // A click on a row selects it as ↑/↓ would, then presses its key (enter; tab for a slash command) once that
+  // selection has rendered, so the key sees it.
+  const [clicked, setClicked] = useState<{ id: string } | null>(null);
+  useEffect(() => {
+    if (clicked) (setClicked(null), handle(clicked.id, { sequence: "" } as KeyEvent));
+  }, [clicked]);
+  const press = (id: string) => setClicked({ id });
+  const pickRow = (s: Side) => (id: string) => {
+    if (popRef.current) return; // behind a popup: the popup owns the keys
+    focusOn(s);
+    if (s === "ws") pickWs(id);
+    else if (s === "changes") setFileIdx(Number(id));
+    else setScriptIdx(Number(id));
+    press("return");
+  };
   // ctrl+v: the clipboard's image, else its text (a terminal's own paste is a bracketed one, below).
   function pasteClip() {
     const k = cur?.key;
@@ -1554,7 +1571,7 @@ function App({ client }: { client: Client }) {
     keysHint = pop.kind === "add" ? t("tui.addKeys") : t("tui.menuKeys");
     popup = (
       <Popup title={title} cols={cols} rows={lines} height={h} width={pop.kind === "help" ? 64 : pop.kind === "log" ? 100 : 72} hint={keysHint}>
-        <MenuList q={pop.q} items={items} idx={pop.idx} height={h - 4} prompt={pop.kind === "add" ? `${pop.host}:` : "/"} />
+        <MenuList q={pop.q} items={items} idx={pop.idx} height={h - 4} prompt={pop.kind === "add" ? `${pop.host}:` : "/"} pick={(idx) => (setPop({ ...pop, idx }), press("return"))} />
       </Popup>
     );
   } else if (pop?.k === "host") {
@@ -1599,12 +1616,12 @@ function App({ client }: { client: Client }) {
       <Popup title={t("tasks.title")} cols={cols} rows={lines} height={h} width={width} hint={keysHint}>
         {!tasks.length && <text fg={C.dim}>{t("tasks.none")}</text>}
         {tasks.slice(windowStart(pop.idx, tasks.length, 8)).slice(0, 8).map((x) => (
-          <text key={x.id} height={1} flexShrink={0} wrapMode="none" bg={x === task ? C.selBg : undefined}>
+          <Click key={x.id} click={() => setPop({ ...pop, idx: tasks.indexOf(x) })}><text height={1} flexShrink={0} wrapMode="none" bg={x === task ? C.selBg : undefined}>
             <span fg={fg[x.status]}>{x.status === "running" ? "⧗" : x.status === "completed" ? "✓" : "✕"} </span>
             <span fg={C.dim}>{t(`tasks.${x.kind}`).padEnd(6)}</span>
             <span fg={C.text}>{cut(x.description, width - 34).padEnd(width - 33)}</span>
             <span fg={C.dim}>{taskAge(x, now).padStart(8)}  {t(`tasks.${x.status}`)}</span>
-          </text>
+          </text></Click>
         ))}
         {task && <text height={1} flexShrink={0} wrapMode="none" fg={C.selBg}>{"─".repeat(Math.max(0, width - 2))}</text>}
         {task && <text fg={text ? C.text : C.dim} wrapMode="none">{text || t("panel.noOutput")}</text>}
@@ -1631,7 +1648,11 @@ function App({ client }: { client: Client }) {
       <Popup title={pop.kind === "new" ? t("tui.newSession") : t("tui.importSession")} cols={cols} rows={lines} height={fields.reduce((n, f) => n + (f.rows ?? 1), 0) + menu + 3} hint={keysHint}>
         <Form fields={fields} values={pop.values} focus={pop.focus}
           onInput={(k, v) => setPop((m) => (m?.k === "form" ? { ...m, values: { ...m.values, [k]: v } } : m))}
-          onSubmit={(k, v) => run(submitForm(pop, { ...pop.values, [k]: v }))} />
+          onSubmit={(k, v) => run(submitForm(pop, { ...pop.values, [k]: v }))} pick={(focus) => {
+            setPop({ ...pop, focus });
+            // a button's enter (no chat, the model menu); a choice's would send the form
+            if (fields[focus]!.key === "skip" || fields[focus]!.shown !== undefined) press("return");
+          }} />
         {menu > 0 && <box flexDirection="column" flexShrink={0}>{slashRows(SLASH_MAX)}</box>}
       </Popup>
     );
@@ -1675,21 +1696,21 @@ function App({ client }: { client: Client }) {
         {sideW ? (
           <box flexDirection="column" width={sideW} flexShrink={0}>
             {SIDES.map((s, i) => (
-              <Panel key={s} n={i + 1} title={panels[s].title} focused={focus === s} height={L.heights[i]!} width={sideW} rows={panels[s].rows} sel={panels[s].sel} />
+              <Panel key={s} n={i + 1} title={panels[s].title} focused={focus === s} height={L.heights[i]!} width={sideW} rows={panels[s].rows} sel={panels[s].sel} pick={pickRow(s)} />
             ))}
           </box>
         ) : null}
         {/* keyed apart: a box reused across the two keeps the other's paddingX */}
         {tabbed && at ? (
           <box key="tabbed" flexGrow={1} flexDirection="column">
-            <Tabs h={at.h} keys={chats} open={cur?.key} width={mainW} head={head} info={info} focused={mainOn} pick={tabTo} add={() => openForm("new")} />
+            <Tabs h={at.h} keys={chats} open={cur?.key} width={mainW} head={head} info={info} focused={mainOn} pick={(k) => popRef.current || tabTo(k)} add={() => popRef.current || openForm("new")} />
             <box ref={frameRef} border={["left", "right"]} borderColor={line} flexGrow={1} flexDirection="column" paddingX={1} onMouseDown={onEdge} onMouseDrag={onEdge}>
               <text height={1} flexShrink={0}> </text>
               {body}
             </box>
             <box flexDirection="row" height={1} flexShrink={0}>
               <text fg={line} flexShrink={0} wrapMode="none">{composer ? "├" : "└"}<span fg={typed ? glow : line}>{"─".repeat(foot.fill)}</span>{foot.pos && <span fg={C.dim}> {foot.pos}{foot.marker ? " ·" : " "}</span>}</text>
-              {foot.marker && <text fg={C.accent} flexShrink={0} wrapMode="none" onMouseDown={toBottom}> {foot.marker} </text>}
+              {foot.marker && <Click click={toBottom}><text fg={C.accent} wrapMode="none"> {foot.marker} </text></Click>}
               <text fg={line} flexShrink={0} wrapMode="none">─{composer ? "┤" : "┘"}</text>
             </box>
             {composer && <box border={["left", "right"]} borderColor={line} flexShrink={0} flexDirection="column" paddingX={1}>{composer}</box>}
