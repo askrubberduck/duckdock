@@ -49,7 +49,7 @@
   --shadow-pop: 0 1px 2px rgb(0 0 0 / .12), 0 8px 24px rgb(0 0 0 / .18);
   --shadow-dialog: 0 2px 4px rgb(0 0 0 / .15), 0 24px 64px rgb(0 0 0 / .35);
   --dur: 120ms; --ease: cubic-bezier(.2, 0, 0, 1);
-  --chat-col: 780px;
+  --chat-col: none;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
