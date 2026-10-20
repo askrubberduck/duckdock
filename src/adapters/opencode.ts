@@ -229,7 +229,7 @@ async function serve(o: { binary?: string; cwd: string; env?: Record<string, str
   const s = {
     p,
     url: "",
-    stderr: "", // tail, for start errors
+    stderr: [] as string[], // the last lines, for start errors
     auth: { authorization: `Basic ${btoa(`opencode:${password}`)}` },
     loc: `location%5Bdirectory%5D=${encodeURIComponent(o.cwd)}`, // for the location-scoped GETs
     api: async (method: string, path: string, body?: unknown) => {
@@ -246,13 +246,24 @@ async function serve(o: { binary?: string; cwd: string; env?: Record<string, str
     async failed(e: unknown): Promise<never> {
       p.kill();
       await Promise.race([drained, Bun.sleep(1000)]);
-      const tail = s.stderr.trim().split("\n").slice(-5).join("\n");
+      const tail = s.stderr.join("\n");
       throw Object.assign(new Error(`${(e as Error).message}${tail ? `\n${tail}` : ""}`), (e as { resume?: true }).resume && { resume: true });
     },
   };
   const drained = (async () => {
     const dec = new TextDecoder();
-    for await (const c of p.stderr) s.stderr = (s.stderr + dec.decode(c, { stream: true })).slice(-2000);
+    // The last 5 non-blank lines, whole and untrimmed: hostd redacts them, and a cut or trim could split a secret.
+    // ponytail: a line over 64 KB is dropped whole, to its newline, rather than cut.
+    let part = "", skip = false;
+    const keep = (ls: string[]) => (s.stderr = [...s.stderr, ...ls.filter((l) => l.trim())].slice(-5));
+    for await (const c of p.stderr) {
+      const ls = (part + dec.decode(c, { stream: true })).split("\n");
+      part = ls.pop()!;
+      if (skip && ls.length) (skip = false), ls.shift(); // the dropped line's end
+      if (skip || part.length > 64 << 10) (part = ""), (skip = true);
+      keep(ls);
+    }
+    keep([part]);
   })();
   return s;
 }

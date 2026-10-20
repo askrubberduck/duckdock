@@ -6,7 +6,8 @@ import { runFile } from "./proc.ts";
 
 export async function git(dir: string, args: string[], env: Record<string, string> = {}): Promise<string> {
   const { code, stdout, stderr } = await runFile(["git", ...args], { cwd: dir, env });
-  if (code !== 0) throw new Error(`git ${args[0]}: ${stderr.trim() || (code === null ? "killed" : `exit ${code}`)}`);
+  // stderr raw: a trim before redaction could cut a secret's edge off its match; callers trim once redacted.
+  if (code !== 0) throw new Error(`git ${args[0]}: ${stderr.trim() ? stderr : code === null ? "killed" : `exit ${code}`}`);
   return stdout;
 }
 

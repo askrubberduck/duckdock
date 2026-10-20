@@ -1,8 +1,9 @@
+import { Database } from "bun:sqlite";
 import { afterEach, expect, mock, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fake, fakeSends } from "../adapters/fake.ts";
 import type { AdapterEvent, AdapterFactory, AdapterStart, AgentEvent, ApprovalDecision, FileContent, Project, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { createClient } from "../client/conn.ts";
@@ -1601,6 +1602,31 @@ test("workspace.import: tree with a tracked deletion, chats with their events, t
   await b.call("session.send", { session: sb!.id, text: "third" });
   await waitStatus(b, sb!.id, "idle");
   expect(readFileSync(join(wb.dir, "fake.txt"), "utf8")).toBe(`${once}third\n`);
+  a.close();
+  b.close();
+});
+
+test("workspace.import: what comes in is new text, redacted with this host's secrets: events, title, label, name", async () => {
+  const { a, b, pb, bPath } = await twoHosts();
+  const raw = "${secret:OTHER:1234567890}"; // no secret on a; on b, TOKEN's value inside a placeholder of OTHER's name
+  const project = await a.call<Project>("project.add", { path: (await moveRig()).src });
+  const w = await a.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: `w-1234567890` });
+  const sa = await a.call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "bypass" });
+  await a.call("session.send", { session: sa.id, text: `say ${raw}` });
+  await waitStatus(a, sa.id, "idle");
+  await a.call("session.rename", { session: sa.id, title: `t ${raw}` });
+  await a.call("workspace.rename", { id: w.id, label: `l ${raw}` });
+  await b.call("secret.set", { name: "TOKEN", value: "1234567890" });
+  await b.call("secret.set", { name: "OTHER", value: "other-value-12" });
+  const wb = await b.call<Workspace>("workspace.import", { project: pb.id, ...(await carry(a, b, await a.call("workspace.export", { id: w.id, full: true }))), fromHost: "a" });
+  const [sb] = (await b.call<Session[]>("session.list")).filter((x) => x.workspace.id === wb.id);
+  const evs = await b.call<SessionEvent[]>("session.events", { session: sb!.id, since: 0 });
+  expect(sb!.title).toBe("t ${secret:OTHER:${secret:TOKEN}}");
+  expect((await b.call<Workspace[]>("workspace.list")).find((x) => x.id === wb.id)).toMatchObject({ name: "w-${secret:TOKEN}", label: "l ${secret:OTHER:${secret:TOKEN}}" });
+  expect(evs.find((e) => e.type === "user")).toMatchObject({ text: "say ${secret:OTHER:${secret:TOKEN}}" });
+  const db = new Database(join(dirname(bPath), "state.db"), { readonly: true });
+  expect(JSON.stringify([db.query("select * from events").all(), db.query("select * from sessions").all(), db.query("select name, label from workspaces").all(), evs])).not.toContain("1234567890");
+  db.close();
   a.close();
   b.close();
 });

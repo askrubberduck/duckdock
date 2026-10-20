@@ -1,0 +1,175 @@
+// Secret values become ${secret:NAME} in everything hostd stores or sends. One pass over the raw text: every
+// occurrence of every secret line found first, overlapping or adjacent ones merged into one run, each run replaced
+// once. Replacing one secret before finding the next would break the match of one overlapping it.
+// What is matched, by design: a secret whole once it has 8+ characters, and each line of a multi-line one once it
+// has 4+ characters and a letter or digit. Shorter values, and lines such as "{", "}," or "====", would mangle
+// ordinary text wherever it holds them.
+
+// What redaction matches, by name: each secret whole and, as output often comes line by line, each line of a
+// multi-line one (NAME:1, NAME:2…) without its indentation or CR, by the rule above.
+// sets: several may hold the same name (a chat's value, rotated since, and the store's): every value counts.
+// ponytail: a 4-character line that is also an ordinary word ("true") is hidden there too; raise the floor if it bites.
+export function secretLines(...sets: Record<string, string>[]): [string, string][] {
+  return sets.flatMap((secrets) => Object.entries(secrets).flatMap(([n, x]): [string, string][] => [
+    ...(x.length >= 8 ? [[n, x] as [string, string]] : []),
+    ...(x.includes("\n") ? x.split("\n").map((l, i): [string, string] => [`${n}:${i + 1}`, l.trim()]).filter(([, l]) => l.length >= 4 && /[\p{L}\p{N}]/u.test(l)) : []),
+  ]));
+}
+
+const PLACEHOLDER = /\$\{secret:([A-Z_][A-Z0-9_]*)(?::\d+)?\}/g;
+const label = (n: string) => `\${secret:${n}}`;
+
+// v's smallest period (KMP's failure function).
+function period(v: string) {
+  const f = new Int32Array(v.length + 1).fill(-1, 0, 1);
+  for (let i = 0; i < v.length; i++) {
+    let k = f[i]!;
+    while (k >= 0 && v[k] !== v[i]) k = f[k]!;
+    f[i + 1] = k + 1;
+  }
+  return v.length - f[v.length]!;
+}
+
+// The runs of text redaction replaces, in order: [start, end, hits], a hit ([start, name]) only one reaching past the
+// run so far. skip: hits left out.
+function runs(t: string, lines: [string, string][], skip = (_s: number, _e: number, _n: string) => false) {
+  const hits: [number, number, string][] = [];
+  for (const [n, v] of lines) {
+    let last: [number, number, string] | undefined, p = 0, tail = "";
+    for (let i = t.indexOf(v); i >= 0; ) {
+      if (last && i < last[1]) last[1] = i + v.length; // a repeat overlapping itself ("aaaa…")
+      else hits.push((last = [i, i + v.length, n]));
+      // The next occurrence starts a period of v later at the earliest, and there only the period's new characters
+      // need comparing: a self-overlapping secret stays linear.
+      if (!p) (p = period(v)), (tail = v.slice(v.length - p));
+      i = t.startsWith(tail, i + v.length) ? i + p : t.indexOf(v, i + p + 1);
+    }
+  }
+  hits.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  const out: [number, number, [number, string][]][] = [];
+  for (const [s, e, n] of hits) {
+    if (skip(s, e, n)) continue;
+    const r = out.at(-1);
+    if (!r || s > r[1]) out.push([s, e, [[s, n]]]);
+    else if (e > r[1]) (r[1] = e), r[2].push([s, n]);
+  }
+  return out;
+}
+
+// text[from, to) redacted by rs (runs over all of text), each secret's placeholder where its hit starts in it: one
+// starting before from went out already.
+function emit(text: string, rs: ReturnType<typeof runs>, from: number, to: number) {
+  let out = "", at = from;
+  for (const [s, e, hs] of rs) {
+    if (e <= at || s >= to) continue;
+    out += text.slice(at, Math.max(s, at)) + hs.flatMap(([h, n]) => (h >= from && h < to ? [label(n)] : [])).join("");
+    at = Math.min(e, to);
+  }
+  return out + text.slice(at, to);
+}
+
+// A hit lying wholly inside a placeholder of a known secret's name (asked in start order).
+function inPlaceholder(t: string, lines: [string, string][]) {
+  const names = new Set(lines.map(([n]) => n.replace(/:\d+$/, "")));
+  const ps = Array.from(t.matchAll(PLACEHOLDER)).filter((m) => names.has(m[1]!)).map((m): [number, number] => [m.index, m.index + m[0].length]);
+  let k = 0;
+  return (s: number, e: number) => {
+    while (k < ps.length && ps[k]![1] <= s) k++;
+    return k < ps.length && ps[k]![0] <= s && e <= ps[k]![1];
+  };
+}
+
+const text = (s: string, lines: [string, string][], stored = false) => {
+  const rs = runs(s, lines, stored && s.includes("${secret:") ? inPlaceholder(s, lines) : undefined);
+  return rs.length ? emit(s, rs, 0, s.length) : s;
+};
+
+// Every string in v, however deeply nested, redacted: text entering hostd's storage or leaving it for the first time.
+// Matched on the raw text, nothing exempt: placeholder-shaped text holding a secret is no placeholder of hostd's.
+// Object keys are not, but for an agent's tool or approval input (redactWith).
+export function redact<T>(v: T, ...sets: Record<string, string>[]): T {
+  return redactWith(v, secretLines(...sets), false);
+}
+
+// Text hostd stored redacted, redacted again on its way out with today's secrets (session.events, workspace.export):
+// a value stored raw before it became a secret is hidden too. Its placeholders of known secrets are hostd's own,
+// written by redact, so a hit lying wholly inside one is left: matching into it would only mangle it.
+// ponytail: text stored before a value became a secret, shaped as a known secret's placeholder around that value,
+// keeps it; delete this pass (and the exemption) if that case matters more than later-added secrets.
+export function redactStored<T>(v: T, ...sets: Record<string, string>[]): T {
+  return redactWith(v, secretLines(...sets), true);
+}
+
+// An agent's tool or approval input (an event's input, wherever the event sits) is arbitrary JSON, its keys too:
+// those are redacted as well, against whole secrets only (a secret's line could be an ordinary key, "type"); the
+// event's own keys never. Of two keys made equal, the first is kept.
+function redactWith<T>(v: T, lines: [string, string][], stored: boolean): T {
+  if (!lines.length) return v;
+  const whole = lines.filter(([n]) => !n.includes(":"));
+  const keys = (x: unknown): unknown => {
+    if (Array.isArray(x)) return x.map(keys);
+    if (typeof x !== "object" || x === null) return x;
+    const m = new Map<string, unknown>();
+    for (const [k, y] of Object.entries(x)) {
+      const r = text(k, whole, stored);
+      if (!m.has(r)) m.set(r, keys(y));
+    }
+    return Object.fromEntries(m);
+  };
+  const walk = (x: unknown): unknown => {
+    if (typeof x === "string") return text(x, lines, stored);
+    if (Array.isArray(x)) return x.map(walk);
+    if (typeof x !== "object" || x === null) return x;
+    const input = "input" in x && "type" in x && (x.type === "tool_call" || x.type === "approval_request");
+    return Object.fromEntries(Object.entries(x).map(([k, y]) => [k, walk(input && k === "input" ? keys(y) : y)]));
+  };
+  return walk(v) as T;
+}
+
+// Redacts a stream into out piece by piece, in bounded memory. The longest secret's length less one stays back, raw,
+// so a secret it begins is matched once complete, and as much before what went out is kept to match against, so a
+// secret running across that point is matched whole (its placeholder went out with its start). Goes out at a
+// newline (whole lines), once min characters wait, and at the end. A multi-line secret's first lines may go out
+// before it is complete: it then counts line by line, as it went out. lines: read again each time, so a secret set
+// mid-stream counts.
+export function redactStream(lines: () => [string, string][], out: (s: string) => void, min = 4096) {
+  let raw = "", from = 0, seen = 0, base = 0; // raw[0, from) is out already, raw[0, seen) was there when it went
+  const partial = new Set<string>(); // hits (at base + start, name) whose start went out before they were complete
+  const skip = (s: number, e: number, n: string) => s < from && (partial.has(`${base + s} ${n}`) || (e > seen && !!partial.add(`${base + s} ${n}`)));
+  return (d: string, end = false) => {
+    raw += d;
+    const ls = lines(), hold = Math.max(0, ...ls.map(([, v]) => v.length - 1)), nl = raw.lastIndexOf("\n") + 1;
+    let to = end ? raw.length : nl > from ? nl : raw.length - from >= min + hold ? raw.length - hold : from;
+    if (inPair(raw, to)) to--;
+    if (to <= from) return;
+    out(emit(raw, runs(raw, ls, skip), from, to));
+    const keep = Math.max(0, to - hold);
+    seen = raw.length - keep;
+    raw = raw.slice(keep);
+    from = to - keep;
+    base += keep;
+    for (const x of partial) if (+x.split(" ")[0]! < base) partial.delete(x);
+  };
+}
+
+// Shortening text that may hold a secret. A secret cut in half no longer matches and would be shown, so either the
+// whole text is redacted and the redacted string cut (capRedacted), or raw text is cut only where no secret runs
+// (safeAt) and redacted afterwards. Never a raw offset applied to redacted text: a replacement changes the length
+// before it. Neither cuts a surrogate pair.
+const inPair = (s: string, p: number) => p > 0 && p < s.length && /[\uD800-\uDBFF]/.test(s[p - 1]!) && /[\uDC00-\uDFFF]/.test(s[p]!);
+
+// The whole text redacted, then its head or tail kept, cap characters, with mark where it was cut.
+export function capRedacted(text: string, redact: (s: string) => string, cap: number, from: "head" | "tail", mark = "…"): string {
+  const r = redact(text);
+  if (r.length <= cap) return r;
+  const at = from === "head" ? cap - +inPair(r, cap) : r.length - cap + +inPair(r, r.length - cap);
+  return from === "head" ? r.slice(0, at) + mark : mark + r.slice(at);
+}
+
+// Offset p in raw text moved off any secret run it falls inside: to its start (back) or its end (forward).
+// lines: what redaction matches (settings.secretLines).
+export function safeAt(raw: string, lines: [string, string][], p: number, dir: "back" | "forward"): number {
+  const r = runs(raw, lines).find(([s, e]) => s < p && p < e);
+  if (r) p = dir === "back" ? r[0] : r[1];
+  return inPair(raw, p) ? p + (dir === "back" ? -1 : 1) : p;
+}

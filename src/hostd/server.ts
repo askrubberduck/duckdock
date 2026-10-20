@@ -11,6 +11,7 @@ import { createBlobs } from "./blob.ts";
 import { ensureHome, openDb } from "./db.ts";
 import { gh, listPrs, viewPr } from "./gh.ts";
 import { reloadPath, runFile, which } from "./proc.ts";
+import { capRedacted } from "./redact.ts";
 import { createScripts } from "./scripts.ts";
 import { createSessions, listDirs } from "./sessions.ts";
 import { type Broadcast, createSettings, usesSecret } from "./settings.ts";
@@ -224,7 +225,7 @@ export async function startServer(
     return Promise.race([f(ac.signal), timeout]).finally(() => clearTimeout(timer));
   };
   const redact = settings.redact;
-  const failure = (e: unknown, secrets: Record<string, string>) => redact(String((e as Error)?.message ?? e), secrets).slice(0, 2000);
+  const failure = (e: unknown, secrets: Record<string, string>) => capRedacted(String((e as Error)?.message ?? e), (x) => redact(x, secrets), 2000, "head", "").trim();
 
   // agent.models: by agent + binary + cwd + env (hashed: it holds secrets). One listing per key at a time.
   type Models = Result<"agent.models">;
@@ -488,11 +489,14 @@ export async function startServer(
     } catch {
       return send(s, { id: 0, error: { code: -32700, message: "parse error" } });
     }
-    const fail = (e: unknown) => send(s, { id: req.id, error: { code: -32000, message: (e as Error)?.message ?? String(e) } });
+    // Every stored secret redacted: a message may quote the caller's params or a tool's output.
+    const fail = (e: unknown) => send(s, { id: req.id, error: { code: -32000, message: redact((e as Error)?.message ?? String(e)).trim() } });
     const h = (typeof req.method === "string" && Object.hasOwn(handlers, req.method) ? handlers[req.method as Method] : undefined) as ((p: unknown, s: Sock) => unknown) | undefined;
-    if (!h) return send(s, { id: req.id, error: { code: -32601, message: `unknown method ${req.method}` } });
+    if (!h) return send(s, { id: req.id, error: { code: -32601, message: redact(`unknown method ${req.method}`) } });
     try {
       const r = h(req.params ?? {}, s);
+      // Results are not redacted wholesale: what holds agent output was redacted where it was stored, and file
+      // contents and diffs (workspace.read…) are the user's own files on their own host, open to the shell anyway.
       // Sync results go out immediately so no notification can overtake the response.
       if (r instanceof Promise) r.then((result) => send(s, { id: req.id, result }), fail);
       else send(s, { id: req.id, result: r });

@@ -3,12 +3,15 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symli
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Database } from "bun:sqlite";
+import { mapClaudeMessage } from "../adapters/claude.ts";
 import { fake } from "../adapters/fake.ts";
 import type { AdapterFactory, AdapterStart, Project, Session, SessionEvent, SettingsView, Trust, Workspace } from "../protocol.ts";
 import { git } from "./git.ts";
 import { idleLimits } from "./sessions.ts";
 import { startServer } from "./server.ts";
-import { copyIgnored, readProjectFile, redact, secretStore } from "./settings.ts";
+import { redact } from "./redact.ts";
+import { copyIgnored, createSettings, readProjectFile, secretStore } from "./settings.ts";
 
 const temps: string[] = [];
 const servers: { stop(): Promise<void> }[] = [];
@@ -769,6 +772,74 @@ test("an agent of an untrusted project starts untrusted (only the user's own age
   expect(await run(await repo(), false)).toBe(false);
   expect(await run(await repo({ ".duckdock/settings.toml": 'branchPrefix = "x/"\n' }), false)).toBe(false);
   expect(await run(await repo({ ".duckdock/settings.toml": 'branchPrefix = "x/"\n' }), true)).toBe(true);
+});
+
+const A = "alpha-key-0123", B = "0123-beta-key"; // B starts with A's end
+async function twoSecrets(adapter?: AdapterFactory) {
+  const h = await hostd(adapter);
+  await h.call("secret.set", { name: "A", value: A });
+  await h.call("secret.set", { name: "B", value: B });
+  return h;
+}
+
+test("an RPC error and an unknown method reach the client redacted", async () => {
+  const h = await twoSecrets();
+  expect(await h.call("project.add", { path: `/nonexistent/${A}` }).catch((e: Error) => e.message)).toBe("no such directory: /nonexistent/${secret:A}");
+  expect(await h.call(`no.such.${B}`).catch((e: Error) => e.message)).toBe("unknown method no.such.${secret:B}");
+});
+
+test("a chat renamed to a title holding a secret is stored and broadcast redacted", async () => {
+  const h = await twoSecrets();
+  const project = await h.call<Project>("project.add", { path: await repo() });
+  const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
+  const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude" });
+  expect((await h.call<Session>("session.rename", { session: s.id, title: `deploy  ${A}` })).title).toBe("deploy ${secret:A}");
+  expect(JSON.stringify([h.notes, await h.call("session.list")])).not.toContain(A);
+});
+
+test("overlapping secrets in an event are both hidden, stored and broadcast", async () => {
+  const leaky: AdapterFactory = async (o) => {
+    const a = await fake(o);
+    return { ...a, send: (t) => (t === "leak" ? (o.emit({ type: "assistant_text", text: `x ${A}-beta-key y` }), o.emit({ type: "turn_complete" })) : a.send(t)) };
+  };
+  const h = await twoSecrets(leaky);
+  const project = await h.call<Project>("project.add", { path: await repo() });
+  const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
+  const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude" });
+  await h.call("session.send", { session: s.id, text: "leak" });
+  for (let i = 0; i < 100 && (await h.call<Session[]>("session.list"))[0]!.status !== "idle"; i++) await Bun.sleep(10);
+  const events = await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
+  expect(events.find((e) => e.type === "assistant_text")).toMatchObject({ text: "x ${secret:A}${secret:B} y" });
+  expect(JSON.stringify([h.notes, events])).not.toContain("-beta-key");
+});
+
+test("a rotated secret: a chat's old value and the store's new one are both redacted", async () => {
+  const s = createSettings({} as any, await temp(), () => {});
+  s.secretSet({ name: "KEY", value: "new-secret-value-5678" });
+  const chat = { KEY: "old-secret-value-1234" }; // what the chat's agent was started with
+  expect(s.redact("old-secret-value-1234 new-secret-value-5678", chat)).toBe("${secret:KEY} ${secret:KEY}");
+  expect(s.secretLines(chat).map(([, v]) => v).sort()).toEqual(["new-secret-value-5678", "old-secret-value-1234"]);
+});
+
+test("a secret as a key of an agent's tool input (claude's mapper) is redacted in storage, the live event and session.events", async () => {
+  const leaky: AdapterFactory = async (o) => {
+    const a = await fake(o);
+    const m = { type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "tool_use", id: "t1", name: "lookup", input: { records: { DEADBEEF01234567: "x" } } }] } };
+    return { ...a, send: (t) => (t === "leak" ? (mapClaudeMessage(m as any, { total: 0 }).forEach(o.emit), o.emit({ type: "turn_complete" })) : a.send(t)) };
+  };
+  const h = await hostd(leaky);
+  await h.call("secret.set", { name: "TOKEN", value: "DEADBEEF01234567" });
+  const project = await h.call<Project>("project.add", { path: await repo() });
+  const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
+  const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude" });
+  await h.call("session.send", { session: s.id, text: "leak" });
+  for (let i = 0; i < 100 && (await h.call<Session[]>("session.list"))[0]!.status !== "idle"; i++) await Bun.sleep(10);
+  const events = await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
+  expect(events.find((e) => e.type === "tool_call")).toMatchObject({ input: { records: { "${secret:TOKEN}": "x" } } });
+  expect(JSON.stringify([h.notes, events])).not.toContain("DEADBEEF01234567");
+  const db = new Database(join(h.home, "state.db"), { readonly: true });
+  expect(JSON.stringify(db.query("select * from events").all())).not.toContain("DEADBEEF01234567");
+  db.close();
 });
 
 test("redact matches a multi-line secret whole and line by line", () => {

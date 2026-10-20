@@ -29,6 +29,7 @@ import type { Scripts } from "./scripts.ts";
 import { checkBranch, checkpoint, cleanOrigin, diffRefs, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, snapshot, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
 import { resolveTarget } from "./gh.ts";
 import { exitOf, runFile } from "./proc.ts";
+import { capRedacted, redactStream, safeAt } from "./redact.ts";
 import { handoffText, handoffTitle, MAX_HANDOFF_PROMPT } from "./handoff.ts";
 import { checkImages, createImages } from "./images.ts";
 
@@ -537,7 +538,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   const target = (repo: string, t: { branch?: unknown; pr?: unknown }) => {
     const h = settings.hostEnv();
     return resolveTarget(repo, t, () => h.env).catch((e: Error) => {
-      throw new Error(redact(String(e?.message ?? e), h.secrets).slice(0, 2000));
+      throw new Error(capRedacted(String(e?.message ?? e), (x) => redact(x, h.secrets), 2000, "head", "").trim());
     });
   };
   const wsAt = (project: string, dir: string) => db.workspaces(project).find((x) => x.mode === "worktree" && real(x.dir) === real(dir));
@@ -815,7 +816,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         const { env, ...opts } = db.sessionOpts(s.id);
         const refs = Object.entries((env ?? {}) as Record<string, string>).filter(([k, v]) => usesSecret(v) || (envDropped.add(k), false));
         // Stored events (and the title) were redacted with the secrets of their time: again with today's.
-        return redact({
+        return settings.redactStored({
           id: s.id, agent: s.agent, permission: s.permission, title: s.title, createdAt: s.createdAt, opts: { ...opts, ...(refs.length && { env: Object.fromEntries(refs) }) },
           events: db.events(s.id, 0), ...(s.movedFrom && { movedFrom: s.movedFrom }),
         }, secretsOf(s.agent, w.projectId, db.sessionOpts(s.id)));
@@ -923,13 +924,14 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         } else {
           const id = newRowId();
           const keep = sha(m.baseSha) && (await tryGit(repo, ["cat-file", "-e", `${m.baseSha}^{commit}`])) !== null;
-          w = { id, projectId: proj.id, name: m.name.slice(0, 100), repoPath: repo, dir: wtDir(repo, id), mode: "worktree", branch,
+          w = { id, projectId: proj.id, name: capRedacted(m.name, redact, 100, "head", ""), repoPath: repo, dir: wtDir(repo, id), mode: "worktree", branch,
             baseSha: keep ? m.baseSha : await baseOf(repo, undefined, branch), movedFrom: { host: p.fromHost, workspace: m.workspace } };
           liveProject(proj.id);
           db.insertWorkspace(w, m.ownsBranch && created);
           db.setArchived(id, Date.now());
         }
-        const label = typeof m.label === "string" ? m.label.replace(/\s+/g, " ").trim().slice(0, 100) : "";
+        // What comes in is new text here, redacted with this host's secrets (as are its chats below) before it is cut.
+        const label = typeof m.label === "string" ? redact(m.label).replace(/\s+/g, " ").trim().slice(0, 100) : "";
         if (label) db.setLabel(w.id, label);
         await git(repo, ["update-ref", `refs/duckdock-checkpoints/archive-${w.id}`, m.checkpoint]);
         await restoreWorkspace({ id: w.id });
@@ -945,7 +947,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
       // Chats: new ones under new ids; one that came from a chat still here (a revive) gets only the events it lacks.
       const ids = new Map(chats.map((c) => [c.id, (old && c.movedFrom && db.get(c.movedFrom.session)?.workspace.id === w.id ? c.movedFrom.session : null) ?? newId()]));
-      const remap = (e: SessionEvent): SessionEvent => (e.type === "handoff" && ids.has(e.to) ? { ...e, to: ids.get(e.to)! } : e);
+      const remap = (e: SessionEvent): SessionEvent => redact(e.type === "handoff" && ids.has(e.to) ? { ...e, to: ids.get(e.to)! } : e);
       for (const c of chats) {
         const id = ids.get(c.id)!;
         if (db.has(id)) {
@@ -954,7 +956,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
           db.resetAgent(id);
         } else {
           const from = c.opts.handoffFrom;
-          db.insert({ id, agent: c.agent, agentSessionId: null, status: "idle", permission: c.permission, title: c.title, createdAt: c.createdAt,
+          db.insert({ id, agent: c.agent, agentSessionId: null, status: "idle", permission: c.permission, title: redact(c.title), createdAt: c.createdAt,
             movedFrom: { host: p.fromHost, session: c.id } }, w.id, { ...checkSessionOpts(c.opts), ...(from && ids.has(from) && { handoffFrom: ids.get(from) }) });
           for (const e of c.events) db.insertEvent(id, remap(e));
         }
@@ -1135,11 +1137,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     append(s.id, { type: "shell", id, command });
     const child = spawn(shell, ["-lc", p.command], { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env } });
     const { keep } = shellLimits;
+    // Redacted as it streams (redact.ts), so only redacted text is ever cut.
     let out = "", cut = false, failed = "";
-    const take = (d: string) => {
+    const take = redactStream(() => settings.secretLines(secrets), (d) => {
       out += d;
-      if (out.length > 2 * keep) (out = out.slice(-keep)), (cut = true);
-    };
+      if (out.length > 2 * keep) (out = capRedacted(out, (x) => x, keep, "tail", "")), (cut = true);
+    });
     for (const st of [child.stdout!, child.stderr!]) st.setEncoding("utf8").on("data", take);
     child.on("error", (e) => (failed = e.message));
     const kill = (sig: NodeJS.Signals) => {
@@ -1159,14 +1162,14 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     void (child.pid ? exitOf({ pid: child.pid, exited: closed }, true) : closed).then((code) => {
       clearTimeout(timer);
       l.shells?.delete(id);
-      if (failed) take(`${failed}\n`);
-      if (out.length > keep) (out = out.slice(-keep)), (cut = true);
+      take(failed && `${failed}\n`, true);
+      if (out.length > keep) (out = capRedacted(out, (x) => x, keep, "tail", "")), (cut = true);
       if (down) return; // a stopping hostd: the next start ends it (and reaps the group, if it outlived the stop)
       release();
       if (!db.has(s.id)) return;
-      const output = redact(out, secrets), exitCode = failed ? null : code;
-      append(s.id, { type: "shell_end", id, output, exitCode, ...(cut && { cut }) });
-      (l.ran ??= []).push({ command, output, exitCode });
+      const exitCode = failed ? null : code;
+      append(s.id, { type: "shell_end", id, output: out, exitCode, ...(cut && { cut }) });
+      (l.ran ??= []).push({ command, output: out, exitCode });
     });
     return { id };
   }
@@ -1361,13 +1364,19 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         }
         if (ownFile(again) || st2.dev !== st.dev || st2.ino !== st.ino) throw own;
         if (!st.isFile()) throw new Error(`task ${p.task} output is not a file`);
-        const buf = Buffer.alloc(Math.min(st.size, TASK_TAIL));
+        // A secret's length more is read before the tail, and the tail starts where no secret runs (redact.ts): a
+        // secret its start falls in is dropped whole, and the part of one begun before the read is in what is dropped.
+        const lines = settings.secretLines(l!.secrets);
+        const more = Math.max(0, Math.min(Math.max(0, ...lines.map(([, v]) => Buffer.byteLength(v))), st.size - TASK_TAIL));
+        const buf = Buffer.alloc(Math.min(st.size, TASK_TAIL + more));
         let n = 0;
         for (let r; n < buf.length && (r = readSync(fd, buf, n, buf.length - n, st.size - buf.length + n)); ) n += r;
         // A cut tail may start mid-character: drop its continuation bytes.
         let i = 0;
         if (st.size > buf.length) while (i < 3 && i < n && (buf[i]! & 0xc0) === 0x80) i++;
-        return { text: redact(buf.subarray(i, n).toString("utf8"), l!.secrets), truncated: st.size > buf.length };
+        const raw = buf.subarray(i, n).toString("utf8");
+        const at = safeAt(raw, lines, more > i ? buf.subarray(i, more).toString("utf8").length : 0, "forward");
+        return { text: redact(raw.slice(at), l!.secrets), truncated: st.size > TASK_TAIL };
       } finally {
         closeSync(fd);
       }
@@ -1400,7 +1409,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const s = liveSession(p.session);
       const l = lives.get(s.id);
       if (l) l.titling = undefined;
-      retitle(s.id, cleanName(p.title, "title"));
+      retitle(s.id, cleanName(redact(p.title, l?.secrets), "title")); // redacted first: cleanName joins whitespace
       return must(s.id);
     },
 
@@ -1443,7 +1452,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         return v as number | undefined;
       };
       // Again with today's secrets: an event stored before one existed must not reach a client either.
-      return redact(db.events(p.session, n(p.since, "since") ?? 0, n(p.limit, "limit"), n(p.before, "before")), lives.get(p.session)?.secrets);
+      return settings.redactStored(db.events(p.session, n(p.since, "since") ?? 0, n(p.limit, "limit"), n(p.before, "before")), lives.get(p.session)?.secrets);
     },
 
     async release(p: Params<"session.release">) {
@@ -1496,7 +1505,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (existsSync(abs)) throw new Error(`${p.path} exists already`);
       const h = settings.hostEnv();
       const r = await runFile(["git", "clone", "-q", "--", p.url, abs], { env: { ...h.env, GIT_TERMINAL_PROMPT: "0" }, timeoutMs: 10 * 60_000 });
-      if (r.code !== 0) throw new Error(redact(r.stderr.trim() || (r.code === null ? "git clone: no answer within 10 min" : `git clone: exit ${r.code}`), h.secrets).slice(0, 2000));
+      if (r.code !== 0) throw new Error(capRedacted(r.stderr, (x) => redact(x, h.secrets), 2000, "head", "").trim() || (r.code === null ? "git clone: no answer within 10 min" : `git clone: exit ${r.code}`));
       return addProject(abs);
     },
     projectList: () => db.projects().map(settings.view),
@@ -1518,7 +1527,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       let error: string | undefined;
       if (p.fetch) {
         const r = await runFile(["git", "fetch", "-q", "--prune", "origin"], { cwd: proj.path, env: { GIT_TERMINAL_PROMPT: "0" }, timeoutMs: 60_000 });
-        if (r.code !== 0) error = r.stderr.trim().split("\n")[0] || (r.code === null ? "git fetch: no answer within 60 s" : `git fetch: exit ${r.code}`);
+        if (r.code !== 0) error = redact(r.stderr).trim().split("\n")[0] || (r.code === null ? "git fetch: no answer within 60 s" : `git fetch: exit ${r.code}`);
       }
       const refs = (await git(proj.path, ["for-each-ref", "--sort=-committerdate", "--count=500", "--format=%(refname)", "refs/heads", "refs/remotes/origin"])).split("\n");
       const under = (pre: string) => refs.flatMap((r) => (r.startsWith(pre) && r !== "refs/remotes/origin/HEAD" ? [r.slice(pre.length)] : []));
@@ -1528,7 +1537,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     workspaceList: (p: Params<"workspace.list">) => db.workspaces(p.project),
     workspaceRename(p: Params<"workspace.rename">) {
       const w = mustWs(p.id);
-      db.setLabel(w.id, cleanName(p.label, "label"));
+      db.setLabel(w.id, cleanName(redact(p.label), "label")); // redacted first: cleanName joins whitespace
       return wsChanged(w.id);
     },
     workspaceRemove: (p: Params<"workspace.remove">) => removeWorkspace(p.id, p.undoImport === true, p.force === true).then(() => ({})),
@@ -1577,7 +1586,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         } catch (e) {
           // A restore that fails midway (a filter erroring) can leave one path gone and the other not back: put
           // both back as they were, files from the checkpoint and index entries as listed just before.
-          const err = e instanceof Error ? e.message : String(e);
+          const err = (e instanceof Error ? e.message : String(e)).trimEnd();
           try {
             const inCp = new Set((await git(dir, ["ls-tree", "-z", "--name-only", cp, "--", ...specs])).split("\0").filter(Boolean));
             if (inCp.size) await git(dir, ["restore", `--source=${cp}`, "--worktree", "--", ...[...inCp].map((x) => `:(literal)${x}`)]);

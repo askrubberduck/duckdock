@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import type { Notifications, Params, Result, ScriptState, SetupState, Workspace } from "../protocol.ts";
 import type { Db } from "./db.ts";
 import { exitOf, psRows } from "./proc.ts";
+import { redactStream } from "./redact.ts";
 import { type Broadcast, inside, type Settings } from "./settings.ts";
 
 // Mutable for tests.
@@ -169,28 +170,14 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     });
     const pid = child.pid;
     const release = pid ? track(pid) : () => {};
-    const out = (s: string) => append(w.id, name, settings.redact(s, secrets));
     const rests: (() => void)[] = []; // each stream's unterminated last line, once it ends
     for (const stream of [child.stdout!, child.stderr!]) {
-      let part = "";
-      const rest = () => {
-        if (part) out(part);
-        part = "";
-      };
+      // Whole lines, a line over 4 KB in pieces (redact.ts).
+      const push = redactStream(() => settings.secretLines(secrets), (s) => append(w.id, name, s));
+      const rest = () => push("", true);
       rests.push(rest);
       stream.setEncoding("utf8");
-      stream.on("data", (d: string) => {
-        const s = part + d;
-        const nl = s.lastIndexOf("\n");
-        if (nl >= 0) return (part = s.slice(nl + 1)), out(s.slice(0, nl + 1));
-        // A line over 4 KB is cut: redacted whole, the longest secret's length less one kept back, so a secret it
-        // begins is matched once complete. Per chunk: a secret set mid-run counts. Redaction may leave less than that.
-        const hold = Math.max(settings.secretMax(secrets) - 1, 0);
-        if (s.length < 4096 + hold) return void (part = s);
-        const r = settings.redact(s, secrets), cut = Math.max(0, r.length - hold);
-        part = r.slice(cut);
-        if (cut) append(w.id, name, r.slice(0, cut));
-      });
+      stream.on("data", (d: string) => push(d));
       stream.on("end", rest);
     }
     let failed: string | undefined;
@@ -201,7 +188,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     const closed = new Promise<number | null>((res) => child.on("close", res));
     const exited = (pid ? exitOf({ pid, exited: closed }, true) : closed).then((code) => {
       rests.forEach((f) => f());
-      if (failed) out(`${failed}\n`);
+      if (failed) append(w.id, name, settings.redact(`${failed}\n`, secrets));
       const c = failed ? null : (code ?? child.exitCode);
       codes.set(k, c);
       if (procs.get(k) === p) procs.delete(k);

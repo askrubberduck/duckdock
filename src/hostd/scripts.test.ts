@@ -320,6 +320,65 @@ test("a long secret whose redaction shrinks the line below the hold is not let o
   expect(text.split("${secret:LONG}").length).toBe(3);
 });
 
+test("back-to-back secrets with no newline still go out while the script runs, redacted", async () => {
+  const h = await hostd();
+  await h.call("secret.set", { name: "K", value: "abcdefgh" });
+  const p = await h.project(await repo(`[scripts.run.dev]\ncommand = "yes abcdefgh | tr -d '\\\\n' | head -c 262144; sleep 3"\n`), "trusted");
+  const w = await h.worktree(p);
+  await h.call("script.run", { workspace: w.id });
+  // before the script ends: the output is not all held back
+  const { text } = await h.until(async () => { const l = await h.log(w, "dev"); return l.text.length > 0 && l; }, "output");
+  expect((await h.list(w)).run[0]!.code).toBeUndefined();
+  expect(text).toContain("${secret:K}");
+  expect(text).not.toContain("abcdefgh");
+  await h.call("script.stop", { workspace: w.id });
+});
+
+test("a shell's tail holds no part of a secret longer than the tail, written in two pieces", async () => {
+  const h = await hostd();
+  const huge = `unique-prefix-${"q".repeat(200_000)}-unique-suffix`;
+  await h.call("secret.set", { name: "HUGE", value: huge });
+  const dir = await repo();
+  writeFileSync(join(dir, "huge.txt"), huge);
+  const p = await h.project(dir);
+  const w = await h.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
+  const s = await h.call("session.create", { workspace: w.id, agent: "claude" });
+  const { id } = await h.call("session.shell", { session: s.id, command: "head -c 140000 huge.txt; sleep 0.3; tail -c +140001 huge.txt; echo; echo done" });
+  const end = await h.until(async () => (await h.call<any[]>("session.events", { session: s.id, since: 0 })).find((e) => e.type === "shell_end" && e.id === id), "shell_end");
+  expect(end.output).not.toContain("qqqqqq");
+  expect(end.output).not.toContain("unique-suffix");
+  expect(end.output).toBe("${secret:HUGE}\ndone\n");
+});
+
+test("a secret one of whose lines is an event's key: a shell's events are stored as ever", async () => {
+  const h = await hostd();
+  await h.call("secret.set", { name: "K", value: "abcd\ntype\nefgh" });
+  const p = await h.project(await repo());
+  const w = await h.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
+  const s = await h.call("session.create", { workspace: w.id, agent: "claude" });
+  const { id } = await h.call("session.shell", { session: s.id, command: "echo type" });
+  const end = await h.until(async () => (await h.call<any[]>("session.events", { session: s.id, since: 0 })).find((e) => e.type === "shell_end" && e.id === id), "shell_end");
+  expect(end.output).toBe("${secret:K:2}\n");
+});
+
+test("a label shaped as a placeholder around a secret's value is still redacted", async () => {
+  const h = await hostd();
+  await h.call("secret.set", { name: "TOKEN", value: "DEADBEEF01234567" });
+  await h.call("secret.set", { name: "DEADBEEF01234567", value: "zzzzzzzz1" }); // the value is also a secret's name
+  const w = await h.worktree(await h.project(await repo()));
+  await h.call("workspace.rename", { id: w.id, label: "${secret:DEADBEEF01234567}" });
+  expect((await h.call<Workspace[]>("workspace.list")).find((x) => x.id === w.id)!.label).toBe("${secret:${secret:TOKEN}}");
+});
+
+test("a workspace label holding a secret is stored and broadcast redacted", async () => {
+  const h = await hostd();
+  await h.call("secret.set", { name: "K", value: "label-secret-123" });
+  const w = await h.worktree(await h.project(await repo()));
+  await h.call("workspace.rename", { id: w.id, label: "ship  label-secret-123" });
+  expect((await h.call<Workspace[]>("workspace.list")).find((x) => x.id === w.id)!.label).toBe("ship ${secret:K}");
+  expect(JSON.stringify(h.notes)).not.toContain("label-secret-123");
+});
+
 test("a secret set while a script runs still holds back its length at the cut", async () => {
   const h = await hostd();
   const p = await h.project(await repo(`[scripts.run.dev]\ncommand = "sleep 0.5; printf %04090dsupersec 0; sleep 0.3; printf retvalue123"\n`), "trusted");

@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, sep } from "node:path";
 import { AGENTS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type Trust, type TrustMode } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
 import { runFile, which } from "./proc.ts";
+import { redact, redactStored, secretLines } from "./redact.ts";
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const SECRET_NAME = /^[A-Z_][A-Z0-9_]*$/;
@@ -209,24 +210,6 @@ export function readProjectFile(dir: string): ProjectFile {
   return { settings: null, source: null };
 }
 
-// Secret values (8+ chars; shorter ones would mangle ordinary text) become ${secret:NAME} in
-// everything stored or broadcast: every string, however deeply nested, longest secret first. A multi-line
-// secret's lines are matched one by one too (NAME:1, NAME:2…): output often comes line by line.
-export function redact<T>(v: T, secrets: Record<string, string> = {}): T {
-  const all: [string, string][] = Object.entries(secrets).flatMap(([n, x]) => [[n, x], ...(x.includes("\n") ? x.split("\n").map((l, i): [string, string] => [`${n}:${i + 1}`, l]) : [])]);
-  const found = all.filter(([, x]) => x.length >= 8).sort((a, b) => b[1].length - a[1].length);
-  if (!found.length) return v;
-  const walk = (x: unknown): unknown =>
-    typeof x === "string"
-      ? found.reduce((s, [n, secret]) => s.replaceAll(secret, () => `\${secret:${n}}`), x)
-      : Array.isArray(x)
-        ? x.map(walk)
-        : typeof x === "object" && x !== null
-          ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, walk(y)]))
-          : x;
-  return walk(v) as T;
-}
-
 // Pure trust rules, shared with the mock client. approved: the hash the user approved, if any.
 export const trustState = (mode: TrustMode, source: SettingsSource, hash: string | null | undefined, approved: string | undefined): Trust["state"] =>
   source && mode === "trusted" ? "trusted" : !hash ? "none" : !approved ? "untrusted" : approved === hash ? "trusted" : "changed";
@@ -388,15 +371,18 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   }
   // The one redactor for what leaves hostd: every stored secret, plus extra (values resolved for a chat, which may
   // since have been rotated or deleted from the store).
-  const redactAll = <T>(v: T, extra?: Record<string, string>): T => redact(v, { ...secrets.values(), ...extra });
+  const redactAll = <T>(v: T, extra: Record<string, string> = {}): T => redact(v, secrets.values(), extra);
+  // Text hostd stored redacted, redacted again on its way out (redact.ts).
+  const redactStoredAll = <T>(v: T, extra: Record<string, string> = {}): T => redactStored(v, secrets.values(), extra);
 
   return {
     secretSet: secrets.set,
     secretDelete: secrets.delete,
     secretList: secrets.list,
     redact: redactAll,
-    // The longest secret line (redaction goes line by line), stored or in extra.
-    secretMax: (extra?: Record<string, string>) => Math.max(0, ...Object.values({ ...secrets.values(), ...extra }).flatMap((x) => x.split("\n").map((l) => l.length))),
+    redactStored: redactStoredAll,
+    // What redactAll matches (redact.ts safeAt).
+    secretLines: (extra: Record<string, string> = {}) => secretLines(secrets.values(), extra),
 
     get(p: Params<"settings.get">): SettingsView {
       if (p.project === undefined) return { host: host(), effective: effective(host()), source: null };

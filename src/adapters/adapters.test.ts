@@ -517,6 +517,21 @@ test("opencode retries a start that hit a locked opencode.db, and reports serve'
   }
 });
 
+test("opencode drops an over-long stderr line to its newline: no later piece of it reaches the error", async () => {
+  const spawn = Bun.spawn;
+  const binary = await fakeBin();
+  // the line's first 64 KB and a secret's start, then the secret's end and the newline in a later write
+  const js = `process.stderr.write("x".repeat(65536) + "PREFIX-SENSITIVE-"); setTimeout(() => (process.stderr.write("SUFFIX\\nlast line\\n"), setTimeout(() => process.exit(1), 100)), 200)`;
+  const fake = spyOn(Bun, "spawn").mockImplementation(((_: string[], o: any) => spawn([process.execPath, "-e", js], o)) as any);
+  try {
+    const e = await opencode({ cwd: tmpdir(), binary, permission: "bypass", emit: () => {}, beforeTool: async () => {} }).catch((x: Error) => x);
+    expect((e as Error).message).toContain("last line");
+    expect((e as Error).message).not.toContain("SUFFIX");
+  } finally {
+    fake.mockRestore();
+  }
+});
+
 test("findAgentSession opencode reads its sqlite db: v2's session_v2, then v1's session", async () => {
   const home = await mkdtemp(join(tmpdir(), "dd-home-"));
   homes.push(home);
