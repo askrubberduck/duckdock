@@ -446,6 +446,11 @@ test("jump keys: g/G and home/end in the chat view and the main view; import mov
     expect(helpKeys(KEYS, c).find((x) => x.b.id === "top")?.keys).toBe("g home");
   }
   expect(matches(KEYS, "chats", "I").map((b) => b.id)).toEqual(["import"]);
+  // Import is found where chats start: the workspaces panel and the chats, in both footers.
+  for (const c of ["ws", "chats"] as Ctx[]) {
+    expect(["I", "ctrl+g"].map((x) => matches(KEYS, c, x)[0]?.id)).toEqual(["import", "import"]);
+    expect(forCtx(KEYS, c).some((b) => b.id === "import" && b.footer)).toBe(true);
+  }
   expect(matches(KEYS, "ws", "g")).toEqual([]); // types into the composer there
 });
 

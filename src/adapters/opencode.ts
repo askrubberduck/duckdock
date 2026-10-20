@@ -1,6 +1,6 @@
 // One `opencode serve` (v2) per session, bound to loopback with a random Basic-auth password; JSON under /api + SSE.
 import { exitOf, runFile } from "../hostd/proc.ts";
-import { askFit, isV1, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentUsage, type ApprovalDecision, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type SlashCommand } from "../protocol.ts";
+import { askFit, isV1, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type SlashCommand } from "../protocol.ts";
 
 const CAP = 4000;
 const cap = (s: string) => (s.length > CAP ? s.slice(0, CAP) + "…" : s);
@@ -145,6 +145,18 @@ export function opencodeModels(models: any[], def: { providerID: string; id: str
 
 // GET /api/command: its commands, skills and MCP prompts. Listed once the location has loaded (after a session).
 export const opencodeCommands = (cs: { name: string; description?: string }[]): SlashCommand[] => cs.map((c) => ({ name: c.name, description: c.description ?? "" }));
+// A location lists nothing until it has loaded (then always its built-ins, init and review): asked again every
+// stepMs for up to readyMs, then an error, never an empty answer to keep. Both the listing (agent.commands) and
+// the chat's own (its slash menu and a slash command's dispatch) wait this way.
+export const commandLimits = { readyMs: 5000, stepMs: 250 };
+export const STILL_LOADING = "opencode is still loading its commands; try again";
+export async function readyCommands(get: () => Promise<{ data: { name: string; description?: string }[] }>): Promise<SlashCommand[]> {
+  for (const end = Date.now() + commandLimits.readyMs; ; await Bun.sleep(commandLimits.stepMs)) {
+    const cs = opencodeCommands((await get()).data);
+    if (cs.length) return cs;
+    if (Date.now() >= end) throw new Error(STILL_LOADING);
+  }
+}
 
 // OpenCode has no account API. With an OpenRouter key in duckdock's env, the key's own credits are known;
 // a key stored by `opencode auth login` is never read.
@@ -268,6 +280,19 @@ async function serve(o: { binary?: string; cwd: string; env?: Record<string, str
   return s;
 }
 
+export const listCommands: ListCommands = (o) =>
+  retryLocked(async () => {
+    const s = await serve(o);
+    try {
+      s.url = await listening(s.p.stdout);
+      return await readyCommands(() => s.api("GET", `/api/command?${s.loc}`));
+    } catch (e) {
+      return s.failed(e);
+    } finally {
+      s.p.kill();
+    }
+  });
+
 export const listModels: ListModels = (o) =>
   retryLocked(async () => {
     const s = await serve(o);
@@ -378,19 +403,33 @@ async function start(opts: AdapterStart): Promise<Adapter> {
 
   let chain: Promise<unknown> = Promise.resolve(); // keeps prompts in order behind the checkpoint
   let listed: Promise<SlashCommand[]> | undefined;
-  // An empty list is not kept: right after start the location may not have loaded its commands yet.
-  const commands = () =>
-    (listed = api("GET", `/api/command?${srv.loc}`).then(
-      (j) => {
-        const cs = opencodeCommands(j.data);
-        if (!cs.length) listed = undefined;
-        return cs;
-      },
-      (e) => ((listed = undefined), Promise.reject(e)),
-    ));
-  const prompt = async (text: string, images?: AdapterImage[]) => {
+  // Waits for the location to load (readyCommands); a failure is not kept. Never tied to a send, so a cancel can't spoil it.
+  const commands = () => (listed = readyCommands(() => api("GET", `/api/command?${srv.loc}`)).catch((e) => ((listed = undefined), Promise.reject(e))));
+  // Sends in flight, their command-list wait included: interrupt and stop cancel them.
+  let cancel = new AbortController();
+  // The list, or [] once signal aborts; the send listens only while it waits.
+  const unlessCancelled = async (list: Promise<SlashCommand[]>, signal: AbortSignal) => {
+    if (signal.aborted) return [];
+    let end!: () => void;
+    const ended = new Promise<SlashCommand[]>((res) => (end = () => res([])));
+    signal.addEventListener("abort", end);
+    try {
+      return await Promise.race([list, ended]);
+    } finally {
+      signal.removeEventListener("abort", end);
+    }
+  };
+  // A "/name" message waits for the list (a first one would otherwise beat the location's loading) and only a name
+  // listed goes to /command. No list (no endpoint, an error, still loading past the bound): a plain prompt, as
+  // before. Cancelled meanwhile: nothing is sent, and the turn it opened ends.
+  const prompt = async (text: string, images: AdapterImage[] | undefined, signal: AbortSignal) => {
     const c = /^\/(\S+)\s*([\s\S]*)$/.exec(text);
-    if (c && (await (listed ?? commands()).catch(() => [])).some((x) => x.name === c[1])) {
+    const cs = c ? await unlessCancelled((listed ?? commands()).catch((): SlashCommand[] => []), signal) : [];
+    if (signal.aborted) {
+      if (st.busy && !stopped) (st.busy = false), opts.emit({ type: "turn_complete" });
+      return;
+    }
+    if (c && cs.some((x) => x.name === c[1])) {
       return api("POST", `/api/session/${st.sid}/command`, { name: c[1], text: c[2], files: opencodeFiles(images) });
     }
     // Mid-turn, the prompt steers the running turn at its next step (opencode's default delivery).
@@ -406,18 +445,21 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       return st.sid;
     },
     send(text, images) {
+      const signal = cancel.signal;
       if (st.busy) {
-        chain = chain.then(() => prompt(text, images)).catch(fail);
+        chain = chain.then(() => prompt(text, images, signal)).catch(fail);
         return;
       }
       st.busy = true;
       // No pre-tool hook in bypass, so the start checkpoint precedes the whole turn.
       chain = chain
         .then(() => opts.beforeTool())
-        .then(() => prompt(text, images))
+        .then(() => prompt(text, images, signal))
         .catch(closeOnError);
     },
     async interrupt() {
+      cancel.abort();
+      cancel = new AbortController();
       if (st.busy) await api("POST", `/api/session/${st.sid}/interrupt`);
     },
     approve(id, decision) {
@@ -441,6 +483,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     },
     async stop() {
       stopped = true;
+      cancel.abort();
       // SIGTERM alone orphans a running shell tool (own process group); an interrupt ends it.
       if (st.busy) await api("POST", `/api/session/${st.sid}/interrupt`).catch(() => {});
       p.kill();

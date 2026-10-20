@@ -1,7 +1,7 @@
 // Scripted adapter for hostd tests: each send is one turn that appends the text to fake.txt.
 import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Adapter, AdapterFactory, AdapterImage, ApprovalDecision, ListModels, ListUsage } from "../protocol.ts";
+import type { Adapter, AdapterFactory, AdapterImage, ApprovalDecision, ListCommands, ListModels, ListUsage } from "../protocol.ts";
 
 // What hostd asked of fakes, in order: starts and configure calls with their model/effort.
 export const fakeCalls: { call: "start" | "configure"; model?: string; effort?: string; fast?: boolean }[] = [];
@@ -80,6 +80,8 @@ export const listModels: ListModels = async () => [
   { id: "fake-default", name: "Fake", efforts: ["low", "high"], defaultEffort: "low", isDefault: true, fast: "fast" },
   { id: "fake-big", name: "Fake Big", efforts: [] },
 ];
+
+export const listCommands: ListCommands = async () => [{ name: "review", description: "fake review" }];
 
 export const listUsage: ListUsage = async () => ({
   account: { kind: "subscription", plan: "max" },

@@ -445,6 +445,8 @@ export interface Field {
   label: string;
   choices?: string[]; // cycled with left/right
   shown?: string; // read-only text; enter opens a menu for it
+  node?: (focused: boolean) => ReactNode; // its own editor in place of the one-line input (rows tall)
+  rows?: number;
 }
 
 export function Form({ fields, values, focus, onInput, onSubmit }: {
@@ -458,9 +460,9 @@ export function Form({ fields, values, focus, onInput, onSubmit }: {
   return (
     <box flexDirection="column" flexGrow={1}>
       {fields.map((f, i) => (
-        <box key={f.key} flexDirection="row" height={1}>
+        <box key={f.key} flexDirection="row" height={f.rows ?? 1}>
           <text fg={i === focus ? C.accent : C.dim} width={lw} flexShrink={0} wrapMode="none">{i === focus ? "›" : " "} {f.label}</text>
-          {f.shown !== undefined ? <text fg={C.text} wrapMode="none">{f.shown}{i === focus ? <span fg={C.dim}>  enter ›</span> : null}</text>
+          {f.node ? f.node(i === focus) : f.shown !== undefined ? <text fg={C.text} wrapMode="none">{f.shown}{i === focus ? <span fg={C.dim}>  enter ›</span> : null}</text>
             : f.choices
             ? <text fg={C.text} wrapMode="none">{f.choices.map((c) => (c === values[f.key] ? `[${c}]` : ` ${c} `)).join(" ")}</text>
             : <input focused={i === focus} value={values[f.key] ?? ""} flexGrow={1} onInput={(v) => onInput(f.key, v)} onSubmit={(v: unknown) => onSubmit(f.key, v as string)} />}

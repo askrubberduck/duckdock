@@ -18,10 +18,13 @@ export function slashMatches(cmds: SlashCommand[], text: string): SlashCommand[]
   return [...all.filter((c) => at(c) === 0), ...all.filter((c) => at(c) > 0)];
 }
 
-const cache = new Map<string, SlashCommand[]>(); // by host/session: shown while a fresh list loads
+const cache = new Map<string, SlashCommand[]>(); // by host/session or host/agent/project: shown while a fresh list loads
 
-export function useSlash(call: Client["call"], host: string | undefined, session: string | undefined, agent: AgentKind | undefined, text: string, setText: (s: string) => void) {
-  const key = host && session ? `${host}/${session}` : "";
+// src: a chat's own commands (session.commands), or a new chat's (agent.commands: the new-chat composer, before
+// there is a session). duckdock's own act on a chat, so only a chat lists them.
+export type SlashSrc = { session: string } | { agent: AgentKind; project?: string };
+export function useSlash(call: Client["call"], host: string | undefined, src: SlashSrc | undefined, text: string, setText: (s: string) => void) {
+  const key = host && src ? `${host}/${"session" in src ? src.session : `${src.agent}/${src.project ?? ""}`}` : "";
   const typing = !!key && /^\/\S*$/.test(text);
   const [cmds, setCmds] = useState<SlashCommand[]>([]);
   const [err, setErr] = useState(""); // why the agent's list is missing
@@ -33,12 +36,15 @@ export function useSlash(call: Client["call"], host: string | undefined, session
     let live = true;
     setCmds(cache.get(key) ?? []);
     setErr("");
-    call(host!, "session.commands", { session: session! }).then((r) => (cache.set(key, r.commands), live && setCmds(r.commands)), (e) => live && setErr(String(e?.message ?? e).slice(0, 80)));
+    const asked = "session" in src!
+      ? call(host!, "session.commands", { session: src.session }).then((r) => r.commands)
+      : call(host!, "agent.commands", { agent: src!.agent, ...(src!.project && { project: src!.project }) }).then((r) => (r.error ? Promise.reject(new Error(r.error)) : r.commands));
+    asked.then((cs) => (cache.set(key, cs), live && setCmds(cs)), (e) => live && setErr(String(e?.message ?? e).slice(0, 80)));
     return () => void (live = false);
   }, [key, typing]);
   useEffect(() => setIdx(0), [text]);
 
-  const list = (typing && shut !== text && slashMatches([...builtins(), ...cmds], text)) || [];
+  const list = (typing && shut !== text && slashMatches([...(src && "session" in src ? builtins() : []), ...cmds], text)) || [];
   const pick = (c: SlashCommand) => setText(`/${c.name} `);
   // true: the key was the popup's.
   const onKey = (e: KeyboardEvent) => {

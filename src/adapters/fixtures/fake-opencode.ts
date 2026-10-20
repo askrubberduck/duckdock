@@ -70,8 +70,10 @@ const server = Bun.serve({
       return Response.json({ data: { id: SID } });
     }
     if (pathname === `/api/session/${SID}` && req.method === "PATCH") return Response.json({ data: { id: SID } });
-    // FAKE_OPENCODE_LATE: the first listing comes before the location has loaded its commands.
-    if (pathname === "/api/command") return process.env.FAKE_OPENCODE_LATE && !listedOnce++ ? Response.json({ data: [] }) : fixture("opencode-v2-commands.json");
+    // FAKE_OPENCODE_NOCMD: a serve without the command endpoint. FAKE_OPENCODE_LATE=n: the first n listings come
+    // before the location has loaded its commands.
+    if (pathname === "/api/command" && process.env.FAKE_OPENCODE_NOCMD) return new Response("", { status: 404 });
+    if (pathname === "/api/command") return listedOnce++ < Number(process.env.FAKE_OPENCODE_LATE ?? 0) ? Response.json({ data: [] }) : fixture("opencode-v2-commands.json");
     if (pathname === "/api/model") return fixture("opencode-v2-models.json");
     if (pathname === "/api/model/default") return fixture("opencode-v2-model-default.json");
     if (pathname === "/api/provider") return fixture("opencode-v2-providers.json");

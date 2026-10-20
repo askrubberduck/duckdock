@@ -3,8 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { fake, fakeCalls, listModels as fakeModels, listUsage as fakeUsage } from "../adapters/fake.ts";
-import type { AdapterFactory, AgentUsage, ListModels, ListUsage, Project, Session, SessionEvent, SettingsView, Workspace } from "../protocol.ts";
+import { fake, fakeCalls, listCommands as fakeCommands, listModels as fakeModels, listUsage as fakeUsage } from "../adapters/fake.ts";
+import type { AdapterFactory, AgentUsage, ListCommands, ListModels, ListUsage, Project, Session, SessionEvent, SettingsView, Workspace } from "../protocol.ts";
 import { configFiles, limits, startServer } from "./server.ts";
 
 const temps: string[] = [];
@@ -23,9 +23,9 @@ async function temp() {
 }
 
 // hostd on home with the fake adapter and lister; call() goes through the real client.
-async function hostd(lister: ListModels = fakeModels, home?: string, adapter: AdapterFactory = fake, usage: ListUsage = fakeUsage) {
+async function hostd(lister: ListModels = fakeModels, home?: string, adapter: AdapterFactory = fake, usage: ListUsage = fakeUsage, commander: ListCommands = fakeCommands) {
   home ??= await temp();
-  const s = (await startServer(home, () => adapter, () => {}, () => lister, () => usage))!;
+  const s = (await startServer(home, () => adapter, () => {}, () => lister, () => usage, () => commander))!;
   servers.push(s);
   const notes: { method: string; params: any }[] = [];
   let id = 0;
@@ -74,6 +74,29 @@ async function turn(h: H, s: Session, text: string) {
   }
   throw new Error("no turn_end");
 }
+
+// The new-chat window's slash menu, before a session exists to ask.
+test("agent.commands: the agent's commands from the env and dir a new chat would get; cached; a failure is an error result", async () => {
+  const seen: { cwd: string; untrusted?: boolean }[] = [];
+  let fail = false;
+  const h = await hostd(fakeModels, undefined, fake, fakeUsage, async (o) => {
+    seen.push({ cwd: o.cwd, untrusted: o.untrusted });
+    if (fail) throw new Error("no claude here");
+    return fakeCommands(o);
+  });
+  const r = await h.call("agent.commands", { agent: "claude" });
+  expect(r.commands).toEqual([{ name: "review", description: "fake review" }]);
+  expect(seen).toEqual([{ cwd: homedir(), untrusted: true }]);
+  expect(await h.call("agent.commands", { agent: "claude" })).toEqual(r); // cache
+  fail = true;
+  expect(await h.call("agent.commands", { agent: "claude", refresh: true })).toMatchObject({ commands: [], error: "no claude here" });
+  // A failure (opencode still loading) is not kept: with nothing listed yet, the next ask lists again.
+  expect(await h.call("agent.commands", { agent: "opencode" })).toMatchObject({ commands: [], error: "no claude here" });
+  fail = false;
+  expect((await h.call("agent.commands", { agent: "opencode" })).commands).toEqual(r.commands);
+  expect(seen).toHaveLength(4);
+  await expect(h.call("agent.commands", { agent: "nope" })).rejects.toThrow("unknown agent nope");
+});
 
 test("agent.models: cached, refresh re-lists, one listing in flight, env from the layers", async () => {
   const seen: { env?: Record<string, string>; cwd: string; untrusted?: boolean }[] = [];

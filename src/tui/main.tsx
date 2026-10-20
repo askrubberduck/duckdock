@@ -30,7 +30,8 @@ const NEW = () => t("tui.new");
 type Focus = View | "main" | "composer";
 // at: when the question opened (a y needs CONFIRM_DELAY after it).
 type Ask = { text: string; act: () => Promise<unknown>; at: number };
-type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, string>; focus: number };
+// ws: the workspace n just made ("host/id"): esc, or its "no chat" row, leaves it without one.
+type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, string>; focus: number; ws?: string };
 // Menus: help (?), activity (@), models (m; back: the new-chat form it fills), add (add project; q is the path),
 // find (^k: every chat).
 type Pop =
@@ -112,6 +113,8 @@ function App({ client }: { client: Client }) {
   // Composer drafts, per chat, live outside React state: typing must not re-render the transcript.
   const drafts = useRef(new Map<Key, string>());
   const inputRef = useRef<TextareaRenderable>(null);
+  const formRef = useRef<TextareaRenderable>(null); // the new-chat form's first message
+  const [formRows, setFormRows] = useState(1);
   const hist = useRef<{ k?: Key; i: number; draft: string; shown: string }>({ i: -1, draft: "", shown: "" }); // see histKey
   // Images waiting to go with each chat's next message, each named by its placeholder in the draft (clip.ts tag);
   // numbered per chat for the session.
@@ -350,19 +353,6 @@ function App({ client }: { client: Client }) {
   const [slashErr, setSlashErr] = useState(""); // why the agent's list is missing
   const [slashIdx, setSlashIdx] = useState(0);
   const [slashShut, setSlashShut] = useState<string | null>(null); // the query esc closed it at
-  const slashing = !!cur && slashQ !== null;
-  // Asked on each opening: claude's list changes as skills are found.
-  useEffect(() => {
-    if (!slashing) return;
-    let live = true;
-    const k = cur.key;
-    setCmds(slashCache.get(k) ?? []);
-    setSlashErr("");
-    call(cur.host.name, "session.commands", { session: cur.session.id }).then((r) => (slashCache.set(k, r.commands), live && setCmds(r.commands)), (e) => live && setSlashErr(String(e?.message ?? e).slice(0, 80)));
-    return () => void (live = false);
-  }, [cur?.key, slashing]);
-  useEffect(() => setSlashIdx(0), [slashQ]);
-  const slashList = (slashing && !pop && focus === "composer" && slashShut !== slashQ && slashMatches([...(slashMid ? [] : builtins()), ...cmds], `/${slashQ}`)) || [];
   // Plan limits of the chat's agent ("host/agent"), for the status bar: fetched on switching chats (hostd
   // caches 60 s), kept live by usage notifications.
   const [usage, setUsage] = useState<Record<string, AgentUsage>>({});
@@ -667,6 +657,10 @@ function App({ client }: { client: Client }) {
   const defaultWs = (host: string) =>
     wsChoices(host).find((c) => at?.h.name === host && c.id === w?.id)?.label ?? wsChoices(host)[0]?.label ?? NEW();
 
+  // The new-chat form with its first message focused: the slash menu works there.
+  function formPrompt(m: Pop | null): boolean {
+    return m?.k === "form" && m.kind === "new" && formFields(m)[m.focus]?.key === "prompt";
+  }
   function formFields(m: FormPop): Field[] {
     const host = { key: "host", label: t("common.host"), choices: connectedHosts() };
     const agent = { key: "agent", label: t("common.agent"), choices: [...AGENTS] };
@@ -677,22 +671,73 @@ function App({ client }: { client: Client }) {
       : [];
     const tg = modelTarget(m)!;
     const model = { key: "model", label: t("models.model"), shown: `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` };
-    return [host, { key: "workspace", label: t("common.workspace"), choices: [...wsChoices(m.values.host ?? "").map((c) => c.label), NEW()] }, ...fresh, agent, model, permission, { key: "prompt", label: t("common.prompt") }];
+    // The first message: multi-line, with the composer's keys and slash menu.
+    const prompt = { key: "prompt", label: t("common.prompt"), rows: formRows, node: (focused: boolean) => (
+      <textarea ref={formRef} focused={focused} initialValue={m.values.prompt ?? ""} flexGrow={1} wrapMode="char" keyBindings={COMPOSER_KEYS}
+        onContentChange={formText} onCursorChange={reslash} onSubmit={() => { const f = popRef.current; if (f?.k === "form") run(submitForm(f, { ...f.values, prompt: formRef.current?.plainText ?? "" })); }}
+        placeholder={focused ? t("tui.formPromptHint") : ""} placeholderColor={C.dim} textColor={C.text} focusedTextColor={C.text} />
+    ) };
+    const skip = m.ws ? [{ key: "skip", label: t("tui.noChat"), shown: t("tui.noChatHint") }] : [];
+    return [host, { key: "workspace", label: t("common.workspace"), choices: [...wsChoices(m.values.host ?? "").map((c) => c.label), NEW()] }, ...fresh, agent, model, permission, prompt, ...skip];
+  }
+  function formText() {
+    const ta = formRef.current;
+    if (!ta) return;
+    setPop((m) => (m?.k === "form" ? { ...m, values: { ...m.values, prompt: ta.plainText } } : m));
+    setFormRows(Math.min(COMPOSER_MAX, Math.max(1, ta.virtualLineCount, ta.plainText.split("\n").length)));
+    reslash();
   }
 
-  function openForm(kind: "new" | "import") {
+  // made: a workspace just created (n), preselected; the form can leave it without a chat.
+  function openForm(kind: "new" | "import", made?: { host: string; id: string }) {
     const hosts = connectedHosts();
-    const host = at && hosts.includes(at.h.name) ? at.h.name : hosts[0] ?? "";
-    const values = { host, workspace: defaultWs(host), agent: cur?.session.agent ?? "claude", mode: "worktree", permission: t("common.default"), path: w?.repoPath ?? at?.p.path ?? "" };
-    const m: FormPop = { k: "form", kind, values, focus: 0 };
+    const host = made?.host ?? (at && hosts.includes(at.h.name) ? at.h.name : hosts[0] ?? "");
+    const ws = made ? wsChoices(host).find((c) => c.id === made.id)?.label ?? defaultWs(host) : defaultWs(host);
+    const values = { host, workspace: ws, agent: cur?.session.agent ?? "claude", mode: "worktree", permission: t("common.default"), path: w?.repoPath ?? at?.p.path ?? "" };
+    setFormRows(1);
+    const m: FormPop = { k: "form", kind, values, focus: 0, ...(made && { ws: wsId(made.host, made.id) }) };
     setPop({ ...m, focus: formFields(m).findIndex((f) => !f.choices && f.shown === undefined) });
   }
 
+  // The same menu serves the new-chat form's first message: the commands a new chat of its agent would have
+  // (agent.commands, as no session exists yet) and none of duckdock's own (they act on a chat).
+  const formSlash = formPrompt(pop) ? (pop as FormPop) : undefined;
+  const formProject = formSlash && wsChoices(formSlash.values.host ?? "").find((c) => c.label === formSlash.values.workspace)?.projectId;
+  const slashSrc = formSlash ? `${formSlash.values.host}\0${formSlash.values.agent}\0${formProject ?? ""}` : cur?.key;
+  const slashing = (!!formSlash || !!cur) && slashQ !== null;
+  // Asked on each opening: claude's list changes as skills are found.
+  useEffect(() => {
+    if (!slashing || !slashSrc) return;
+    let live = true;
+    const k = slashSrc;
+    setCmds(slashCache.get(k) ?? []);
+    setSlashErr("");
+    const asked = formSlash
+      ? call(formSlash.values.host!, "agent.commands", { agent: formSlash.values.agent as AgentKind, ...(formProject && { project: formProject }) }).then((r) => (r.error ? Promise.reject(new Error(r.error)) : r.commands))
+      : call(cur!.host.name, "session.commands", { session: cur!.session.id }).then((r) => r.commands);
+    asked.then((cs) => (slashCache.set(k, cs), live && setCmds(cs)), (e) => live && setSlashErr(String(e?.message ?? e).slice(0, 80)));
+    return () => void (live = false);
+  }, [slashSrc, slashing]);
+  useEffect(() => setSlashIdx(0), [slashQ]);
+  // Into or out of the form's message: the query is that field's, or the composer's again.
+  useEffect(() => (setSlashShut(null), reslash()), [!!formSlash]);
+  const slashList = (slashing && (formSlash || (!pop && focus === "composer")) && slashShut !== slashQ
+    && slashMatches([...(slashMid || formSlash ? [] : builtins()), ...cmds], `/${slashQ}`)) || [];
+  // The command menu's rows (the composer's and the new-chat form's): a window of max around the pick.
+  const slashRows = (max: number) => <>
+    {slashList.slice(windowStart(slashIdx, slashList.length, max)).slice(0, max).map((c) => (
+      <text key={c.name} height={1} flexShrink={0} wrapMode="none" bg={c === slashList[Math.min(slashIdx, slashList.length - 1)] ? C.selBg : undefined}>
+        <span fg={C.text}>/{c.name}</span><span fg={C.dim}>{c.argumentHint ? ` ${c.argumentHint}` : ""}  {c.description}</span>
+      </text>
+    ))}
+    {slashErr && <text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{t("chat.slashUnavailable", { error: slashErr })}</text>}
+  </>;
   async function submitForm(m: FormPop, values: Record<string, string>) {
     const v = (k: string) => values[k]?.trim() ?? "";
     const agent = v("agent") as AgentKind;
     const permission = v("permission") === "bypass" || v("permission") === "ask" ? { permission: v("permission") as "bypass" | "ask" } : {};
-    const opts = { ...(v("prompt") && { prompt: v("prompt") }), ...(v("model") && { model: v("model") }), ...(v("effort") && { effort: v("effort") }), ...(v("fast") && { fast: true }) };
+    // The first message as typed (its spaces and blank lines are the user's); only an empty one is left out.
+    const opts = { ...(v("prompt") && { prompt: values.prompt! }), ...(v("model") && { model: v("model") }), ...(v("effort") && { effort: v("effort") }), ...(v("fast") && { fast: true }) };
     let s;
     if (m.kind === "import") {
       if (!v("id")) throw new Error(t("tui.idRequired"));
@@ -887,10 +932,15 @@ function App({ client }: { client: Client }) {
     },
     open: () => (w ? focusOn("chats") : at ? setFocus("main") : false),
     info: () => (w ? setFocus("main") : false),
+    // A new workspace opens the new-chat form on it, filled in as the form fills itself; esc or its "no chat" row
+    // leave the workspace without a chat.
     newWs: () => {
       if (!at) return false;
       const host = at.h.name, p = at.p;
-      run(call(host, "workspace.create", { project: p.id, mode: p.git ? "worktree" : "folder" }).then((x) => setWsPick(wsId(host, x.id))));
+      run(call(host, "workspace.create", { project: p.id, mode: p.git ? "worktree" : "folder" }).then((x) => {
+        setWsPick(wsId(host, x.id));
+        openForm("new", { host, id: x.id });
+      }));
     },
     addProject: () => {
       const hosts = connectedHosts();
@@ -1107,12 +1157,15 @@ function App({ client }: { client: Client }) {
     }
     const fields = formFields(pop);
     const f = fields[Math.min(pop.focus, fields.length - 1)]!;
-    if (id === "escape") setPop(null);
-    else if (f.shown !== undefined && (id === "return" || id === "m")) setPop({ k: "menu", kind: "models", q: "", idx: 0, back: pop });
-    else if (id === "tab" || id === "shift+tab" || id === "up" || id === "down") {
+    if (formPrompt(pop) && slashList.length && slashKey(id)) return true; // the menu's keys first, esc too
+    // In the message, ↑/↓ move between its lines (the textarea's); tab and shift-tab still change fields.
+    if (id === "escape" || (f.key === "skip" && id === "return")) (setPop(null), pop.ws && (pickWs(pop.ws), focusOn("ws")));
+    else if (id === "tab" || id === "shift+tab" || ((id === "up" || id === "down") && !formPrompt(pop))) {
       const d = id === "up" || id === "shift+tab" ? -1 : 1;
       setPop({ ...pop, focus: (pop.focus + d + fields.length) % fields.length });
-    } else if (f.choices && (id === "left" || id === "right")) {
+    } else if (f.key === "skip") return !!c || id === "m";
+    else if (f.shown !== undefined && (id === "return" || id === "m")) setPop({ k: "menu", kind: "models", q: "", idx: 0, back: pop });
+    else if (f.choices && (id === "left" || id === "right")) {
       const i = f.choices.indexOf(pop.values[f.key] ?? "") + (id === "left" ? -1 : 1);
       const c = f.choices[(i + f.choices.length) % f.choices.length]!;
       // another agent: its default model, until m picks one
@@ -1247,7 +1300,7 @@ function App({ client }: { client: Client }) {
     if (enter && slashList.some((c) => c.name === slashQ)) return false; // complete already: submit sends it
     if (id === "down" || id === "up") setSlashIdx((i) => (i + (id === "down" ? 1 : slashList.length - 1)) % slashList.length);
     else if (id === "tab" || enter) {
-      const ta = inputRef.current, s = ta?.plainText ?? "", at = ta && slashAt(s, caret(ta));
+      const ta = formPrompt(popRef.current) ? formRef.current : inputRef.current, s = ta?.plainText ?? "", at = ta && slashAt(s, caret(ta));
       if (!ta || !at) return false;
       const head = s.slice(0, at.from) + `/${slashList[Math.min(slashIdx, slashList.length - 1)]!.name} `;
       ta.setText(head); // its end, in the textarea's units, is where the cursor goes back to
@@ -1293,8 +1346,13 @@ function App({ client }: { client: Client }) {
   }
   // The word at the cursor: typed, or the cursor moved onto or off it.
   function reslash() {
+    if (formPrompt(popRef.current)) {
+      const fa = formRef.current;
+      return void setSlash(fa ? slashAt(fa.plainText, caret(fa)) : null);
+    }
     const ta = inputRef.current;
     if (ta && cur) setSlash(isShell(drafts.current.get(cur.key)) ? null : slashAt(ta.plainText, caret(ta)));
+    else setSlash(null);
   }
   function submit() {
     if (!cur) return;
@@ -1406,12 +1464,7 @@ function App({ client }: { client: Client }) {
         </box>
       </>;
       slash = slashList.length > 0 && <box position="absolute" left={2} right={2} bottom={inRows + 2 + picRows} zIndex={5} backgroundColor={C.bg} flexDirection="column">
-          {slashList.slice(windowStart(slashIdx, slashList.length, slashMax)).slice(0, slashMax).map((c) => (
-            <text key={c.name} height={1} flexShrink={0} wrapMode="none" bg={c === slashList[Math.min(slashIdx, slashList.length - 1)] ? C.selBg : undefined}>
-              <span fg={C.text}>/{c.name}</span><span fg={C.dim}>{c.argumentHint ? ` ${c.argumentHint}` : ""}  {c.description}</span>
-            </text>
-          ))}
-          {slashErr && <text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{t("chat.slashUnavailable", { error: slashErr })}</text>}
+          {slashRows(slashMax)}
         </box>;
     }
     if (at) tabbed = true;
@@ -1528,14 +1581,16 @@ function App({ client }: { client: Client }) {
     keysHint = pop.hint ?? t("tui.archiveKeys");
   } else if (pop?.k === "form") {
     const fields = formFields(pop);
+    const menu = formPrompt(pop) && slashList.length ? Math.min(SLASH_MAX, slashList.length) + (slashErr ? 1 : 0) : 0;
+    keysHint = formPrompt(pop) ? t(pop.ws ? "tui.formPromptKeysNew" : "tui.formPromptKeys") : pop.ws ? t("tui.formKeysNew") : t("tui.formKeys");
     popup = (
-      <Popup title={pop.kind === "new" ? t("tui.newSession") : t("tui.importSession")} cols={cols} rows={lines} height={fields.length + 3} hint={t("tui.formKeys")}>
+      <Popup title={pop.kind === "new" ? t("tui.newSession") : t("tui.importSession")} cols={cols} rows={lines} height={fields.reduce((n, f) => n + (f.rows ?? 1), 0) + menu + 3} hint={keysHint}>
         <Form fields={fields} values={pop.values} focus={pop.focus}
           onInput={(k, v) => setPop((m) => (m?.k === "form" ? { ...m, values: { ...m.values, [k]: v } } : m))}
           onSubmit={(k, v) => run(submitForm(pop, { ...pop.values, [k]: v }))} />
+        {menu > 0 && <box flexDirection="column" flexShrink={0}>{slashRows(SLASH_MAX)}</box>}
       </Popup>
     );
-    keysHint = t("tui.formKeys");
   } else if (pop?.k === "trust") {
     const p = findProject(pop.host, pop.project);
     const trustKeys = fit(KEYS.filter((b) => b.ctx.includes("trust")).map((b) => `${keyText(b)} ${t(b.label)}`), cols, `esc ${t("tui.close")}`);

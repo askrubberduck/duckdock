@@ -4,9 +4,9 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { adapters, listers, usages } from "../adapters/index.ts";
+import { adapters, commanders, listers, usages } from "../adapters/index.ts";
 import { opencodeAuthOf } from "../adapters/opencode.ts";
-import { isV1, NEEDS_V2, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, VERSION } from "../protocol.ts";
+import { isV1, NEEDS_V2, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListCommands, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, VERSION } from "../protocol.ts";
 import { createBlobs } from "./blob.ts";
 import { ensureHome, openDb } from "./db.ts";
 import { gh, listPrs, viewPr } from "./gh.ts";
@@ -158,6 +158,7 @@ export async function startServer(
   onShutdown = () => {},
   lister: (a: AgentKind) => ListModels = (a) => listers[a],
   usager: (a: AgentKind) => ListUsage = (a) => usages[a],
+  commander: (a: AgentKind) => ListCommands = (a) => commanders[a],
 ) {
   ensureHome(home);
   const path = join(home, "hostd.sock");
@@ -267,6 +268,28 @@ export async function startServer(
         )
         .finally(() => modelRuns.delete(key));
       modelRuns.set(key, run);
+    }
+    return run;
+  }
+
+  // agent.commands: as agent.models, same key and lifetime.
+  type Commands = Result<"agent.commands">;
+  const commandCache = new Map<string, Commands>();
+  const commandRuns = new Map<string, Promise<Commands>>();
+  function agentCommands(p: Params<"agent.commands">): Commands | Promise<Commands> {
+    const { env, binary, secrets, cwd, untrusted, key } = listing(p.agent, p.project);
+    const hit = commandCache.get(key);
+    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.modelsTtl) return hit;
+    let run = commandRuns.get(key);
+    if (!run) {
+      run = timed(p.agent, (signal) => commander(p.agent)({ binary, env, cwd, signal, untrusted }))
+        .then((commands) => {
+          const r = { commands, fetchedAt: Date.now() };
+          commandCache.set(key, r);
+          return r;
+        }, (e) => ({ commands: [], error: failure(e, secrets), fetchedAt: Date.now() }))
+        .finally(() => commandRuns.delete(key));
+      commandRuns.set(key, run);
     }
     return run;
   }
@@ -462,6 +485,7 @@ export async function startServer(
     },
     "host.system": hostSystem,
     "agent.models": agentModels,
+    "agent.commands": agentCommands,
     "agent.usage": agentUsage,
     "pr.list": prList,
     "pr.view": prView,

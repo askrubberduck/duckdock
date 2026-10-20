@@ -569,7 +569,6 @@ function App({ client }: { client: Client }) {
   const call: Client["call"] = (h, m, p) => client.call(h, m, p);
   const att = useAttachments(view === "chat" && cur && !composing ? cur.key : undefined);
   const bang = /^!\S/.test(text); // runs as session.shell
-  const slash = useSlash(call, cur?.host.name, composing ? undefined : cur?.session.id, cur?.session.agent, text, setText);
   const toChat = () => setView("chat");
   const wsRef = useRef(wsKey);
   wsRef.current = wsKey;
@@ -577,6 +576,8 @@ function App({ client }: { client: Client }) {
   const why = useAvailability(call, wsRow?.host.name, !!wsRow?.host.connected, project?.id);
   // The composer's model: the pick, else the first loadout slot this host can run, else the host's agent default.
   const pickSel: Slot = sel ?? loadout().find((s) => !why(s)) ?? { agent: "claude", model: "" };
+  // The composer's command menu: the chat's commands, or in the new-chat composer the picked agent's.
+  const slash = useSlash(call, wsRow?.host.name, composing ? { agent: pickSel.agent, ...(project && { project: project.id }) } : cur && { session: cur.session.id }, text, setText);
   const agent = pickSel.agent;
   const defPerm = defaultPerm(hostSettings, agent, project?.trustMode === "unsafe");
 
@@ -1318,9 +1319,11 @@ function App({ client }: { client: Client }) {
           <div className="compose">
             <div className="composer">
               <div className="box">
+                {slash.popup}
                 <textarea ref={input} rows={Math.max(4, Math.min(12, text.split("\n").length))} value={text} placeholder={t("chat.whatToDo", { name: wsRow!.ws.name })}
                   onChange={(e) => setText(e.target.value)}
                   onKeyDown={(e) => {
+                    if (slash.onKey(e)) return;
                     if (e.key === "Enter" && !e.shiftKey && !imeKey(e.nativeEvent)) (e.preventDefault(), send());
                   }} />
                 <div className="box-row chips">

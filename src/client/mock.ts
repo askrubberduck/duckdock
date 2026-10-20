@@ -752,6 +752,10 @@ export function createMockClient(): Client {
         { name: "compact", description: "Clear history but keep a summary in context" },
       ] };
     },
+    "agent.commands": (_, p) => ({ commands: p.agent === "codex" ? [] : [
+      { name: "review", description: "Review the current changes", argumentHint: "[pr]" },
+      { name: "init", description: "Write an AGENTS.md for this repository" },
+    ], fetchedAt: Date.now() }),
     "session.taskOutput": (host, p) => {
       const x = find(host, p.session).s.tasks?.find((x) => x.id === p.task);
       if (!x) throw new Error(`no task ${p.task} in session ${p.session}`);

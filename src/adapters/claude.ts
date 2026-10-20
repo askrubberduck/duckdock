@@ -1,6 +1,6 @@
 import { query, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type Options, type PermissionResult, type PermissionUpdate, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
 import { which } from "../hostd/proc.ts";
-import type { AdapterEvent, AdapterFactory, AdapterImage, AdapterStart, BgTask, Hunk, AgentUsage, ApprovalDecision, ListModels, ListUsage, ModelInfo, SlashCommand, UsageWindow } from "../protocol.ts";
+import type { AdapterEvent, AdapterFactory, AdapterImage, AdapterStart, BgTask, Hunk, AgentUsage, ApprovalDecision, ListCommands, ListModels, ListUsage, ModelInfo, SlashCommand, UsageWindow } from "../protocol.ts";
 
 const CAP = 4000;
 
@@ -190,6 +190,7 @@ async function idle<T>(o: Parameters<ListModels>[0], f: (q: ReturnType<typeof qu
   }
 }
 export const listModels: ListModels = (o) => idle(o, async (q) => claudeModels(await q.supportedModels()));
+export const listCommands: ListCommands = (o) => idle(o, async (q) => claudeCommands(await q.supportedCommands()));
 
 const WINDOWS = { five_hour: "5h", seven_day: "week", seven_day_opus: "week:Opus", seven_day_sonnet: "week:Sonnet" } as const;
 // utilization: rate_limit_event's is a 0..1 fraction (the usage answer's is a percentage, see claudeUsage).

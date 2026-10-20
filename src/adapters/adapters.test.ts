@@ -4,11 +4,12 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { chmodSync } from "node:fs";
+import { getEventListeners } from "node:events";
 import { type AdapterEvent, type AdapterStart, type ApprovalDecision, ASK_CAP, askNote, isV1, NEEDS_V2 } from "../protocol.ts";
 import { claudeCommands, claudeContent, claudeModels, claudeOptions, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
 import { approvalOf, codex, codexInput, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
 import { findAgentSession } from "./import.ts";
-import { askInput, COMPACTION_LOOP, granted, wildcard, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeFiles, opencodeLimits, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
+import { askInput, commandLimits, COMPACTION_LOOP, listCommands as listOpencodeCommands, STILL_LOADING, granted, wildcard, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeFiles, opencodeLimits, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
 
 const homes: string[] = [];
 afterEach(async () => {
@@ -426,17 +427,123 @@ test("opencode always: kept by the adapter, which answers matching asks once; ne
   expect(first.reqs.filter((r) => r.method === "PATCH")).toEqual([]);
 });
 
-test("opencode: an empty command list (the location still loading) is not kept: a slash command is looked up again", async () => {
+// opencode lists nothing until the location has loaded: the listing and the chat both wait (readyCommands).
+test("opencode commands wait for the location: listed after it loads; still loading past the bound is an error, not an empty list", async () => {
+  const binary = await fakeBin();
+  const names = ["init", "review", "jsonhi", "hello"];
+  expect((await withFake("fake-opencode.ts", () => listOpencodeCommands({ cwd: tmpdir(), binary, env: { FAKE_OPENCODE_LATE: "2" } }))).map((c) => c.name)).toEqual(names);
+  const was = { ...commandLimits };
+  commandLimits.readyMs = 600;
+  try {
+    await expect(withFake("fake-opencode.ts", () => listOpencodeCommands({ cwd: tmpdir(), binary, env: { FAKE_OPENCODE_LATE: "1000" } }))).rejects.toThrow(STILL_LOADING);
+  } finally {
+    Object.assign(commandLimits, was);
+  }
+  const a = await withFake("fake-opencode.ts", () => opencode({ cwd: tmpdir(), binary, env: { FAKE_OPENCODE_LATE: "1" }, permission: "bypass", emit() {}, beforeTool: async () => {} }));
+  try {
+    expect((await a.commands!()).map((c) => c.name)).toEqual(names); // the chat's own menu, right after start
+  } finally {
+    await a.stop();
+  }
+});
+
+test("opencode: a slash command as the very first message waits for the list and goes through /command", async () => {
   const binary = await fakeBin();
   const log: AdapterEvent[] = [];
   const ended = Promise.withResolvers<void>();
   const a = await withFake("fake-opencode.ts", () =>
-    opencode({ cwd: tmpdir(), binary, env: { FAKE_OPENCODE_LATE: "1" }, permission: "bypass", emit: (e) => (log.push(e), e.type === "turn_complete" && ended.resolve()), beforeTool: async () => {} }));
+    opencode({ cwd: tmpdir(), binary, env: { FAKE_OPENCODE_LATE: "2" }, permission: "bypass", emit: (e) => (log.push(e), e.type === "turn_complete" && ended.resolve()), beforeTool: async () => {} }));
   try {
-    expect(await a.commands!()).toEqual([]);
-    a.send("/hello duck"); // a listed command now: through /command, not a prompt (the fake refuses that)
+    a.send("/hello duck"); // nothing listed yet; the fake refuses a command sent as a prompt
     await ended.promise;
     expect(log.map((e) => e.type)).toEqual(["assistant_text", "context", "turn_complete"]);
+  } finally {
+    await a.stop();
+  }
+});
+
+// Interrupted while a "/name" message waits for the list: the wait ends, nothing is posted, the turn ends. The listing
+// itself goes on (bounded by readyMs) for the next send.
+test("opencode: an interrupt during the command-list wait cancels the send", async () => {
+  const binary = await fakeBin();
+  const dir = await mkdtemp(join(tmpdir(), "dd-oclog-"));
+  homes.push(dir);
+  const env = { FAKE_OPENCODE_LATE: "100000", FAKE_OPENCODE_LOG: join(dir, "log") };
+  const reqs = async () => (await Bun.file(env.FAKE_OPENCODE_LOG).text()).trim().split("\n").map((l) => JSON.parse(l) as { method: string; path: string });
+  const log: AdapterEvent[] = [];
+  const a = await withFake("fake-opencode.ts", () => opencode({ cwd: tmpdir(), binary, env, permission: "bypass", emit: (e) => void log.push(e), beforeTool: async () => {} }));
+  try {
+    a.send("/hello duck");
+    for (let i = 0; i < 50 && !(await reqs()).some((r) => r.path === "/api/command"); i++) await Bun.sleep(20);
+    await a.interrupt();
+    await Bun.sleep(commandLimits.stepMs * 3);
+    const after = (await reqs()).slice((await reqs()).findIndex((r) => r.path.endsWith("/interrupt")) + 1);
+    expect(after.filter((r) => r.method === "POST")).toEqual([]); // nothing sent
+    expect(log.filter((e) => e.type === "turn_complete")).toHaveLength(1);
+  } finally {
+    await a.stop();
+  }
+});
+
+// The listing outlives a cancelled send: the next "/name" right after the interrupt still goes to /command.
+test("opencode: a slash command sent right after an interrupt in the command-list wait goes through /command", async () => {
+  const binary = await fakeBin();
+  const dir = await mkdtemp(join(tmpdir(), "dd-oclog-"));
+  homes.push(dir);
+  const env = { FAKE_OPENCODE_LATE: "3", FAKE_OPENCODE_LOG: join(dir, "log") };
+  const reqs = async () => (await Bun.file(env.FAKE_OPENCODE_LOG).text()).trim().split("\n").map((l) => JSON.parse(l) as { method: string; path: string; body: any });
+  const log: AdapterEvent[] = [];
+  const a = await withFake("fake-opencode.ts", () => opencode({ cwd: tmpdir(), binary, env, permission: "bypass", emit: (e) => void log.push(e), beforeTool: async () => {} }));
+  try {
+    a.send("/hello duck");
+    for (let i = 0; i < 50 && !(await reqs()).some((r) => r.path === "/api/command"); i++) await Bun.sleep(20);
+    await a.interrupt();
+    a.send("/hello duck");
+    for (let i = 0; i < 150 && !log.some((e) => e.type === "assistant_text"); i++) await Bun.sleep(20); // the command's turn
+    const sent = (await reqs()).filter((r) => r.method === "POST" && /\/(command|prompt)$/.test(r.path));
+    expect(sent).toEqual([{ method: "POST", path: "/api/session/ses_fake/command", body: { name: "hello", text: "duck", files: [] } }]);
+    expect(log.filter((e) => e.type === "error")).toEqual([]);
+  } finally {
+    await a.stop();
+  }
+});
+
+// Each slash send's wait listens for an interrupt only while it waits.
+test("opencode: completed slash sends leave no abort listeners behind", async () => {
+  const added = new Set<EventTarget>();
+  const add = spyOn(AbortSignal.prototype, "addEventListener").mockImplementation(function (this: AbortSignal, ...args: Parameters<AbortSignal["addEventListener"]>) {
+    if (args[0] === "abort") added.add(this);
+    return EventTarget.prototype.addEventListener.apply(this, args);
+  });
+  const binary = await fakeBin();
+  const log: AdapterEvent[] = [];
+  const a = await withFake("fake-opencode.ts", () => opencode({ cwd: tmpdir(), binary, permission: "bypass", emit: (e) => void log.push(e), beforeTool: async () => {} }));
+  try {
+    for (let n = 1; n <= 25; n++) {
+      a.send("/hello duck");
+      for (let i = 0; i < 100 && log.filter((e) => e.type === "turn_complete").length < n; i++) await Bun.sleep(10);
+    }
+    expect(log.filter((e) => e.type === "turn_complete")).toHaveLength(25);
+    expect(log.filter((e) => e.type === "error")).toEqual([]);
+    expect(added.size).toBeGreaterThan(0);
+    expect([...added].map((s) => getEventListeners(s, "abort").length)).toEqual([...added].map(() => 0));
+  } finally {
+    add.mockRestore();
+    await a.stop();
+  }
+});
+
+// No command list to be had (the endpoint missing here): a message starting with "/" still goes, as a prompt.
+test("opencode: without a command list, text starting with / is sent as a prompt", async () => {
+  const binary = await fakeBin();
+  const log: AdapterEvent[] = [];
+  const ended = Promise.withResolvers<void>();
+  const a = await withFake("fake-opencode.ts", () =>
+    opencode({ cwd: tmpdir(), binary, env: { FAKE_OPENCODE_NOCMD: "1" }, permission: "bypass", emit: (e) => (log.push(e), e.type === "turn_complete" && ended.resolve()), beforeTool: async () => {} }));
+  try {
+    a.send("/tmp/example.ts please explain");
+    await ended.promise;
+    expect(log.map((e) => e.type)).toEqual(["tool_call", "tool_result", "context", "assistant_text", "context", "turn_complete"]);
   } finally {
     await a.stop();
   }

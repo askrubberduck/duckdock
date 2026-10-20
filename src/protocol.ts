@@ -562,6 +562,9 @@ export interface Methods {
   // config only, so opening a picker runs none of its hooks, plugins or MCP servers. Cached 10 min per agent, binary, cwd and env; refresh skips the cache. A failure returns
   // error (secrets redacted) and no models.
   "agent.models": [{ agent: AgentKind; project?: string; refresh?: boolean }, { models: ModelInfo[]; error?: string; fetchedAt: number }];
+  // The slash commands a new chat of the agent would offer (the new-chat window's, before there is a session to ask
+  // with session.commands): asked, cached and failing as agent.models, from the same env and dir. codex has none.
+  "agent.commands": [{ agent: AgentKind; project?: string; refresh?: boolean }, { commands: SlashCommand[]; error?: string; fetchedAt: number }];
   // Plan limits and balance of the host's agent account, asked with the host's env from the user's home (no
   // model call). Cached 60 s per agent (refresh skips it); running chats' rate-limit events update the cache
   // and go out as usage notifications. A failure returns error (secrets redacted) and no windows.
@@ -695,5 +698,7 @@ export type AdapterFactory = (opts: AdapterStart) => Promise<Adapter>;
 // Each adapter module exports one as listModels. Must not call a model; dies with signal. untrusted: cwd is
 // not a trusted project, read no project-level agent config (claude: user settings only; opencode: as at start).
 export type ListModels = (o: { binary?: string; env?: Record<string, string>; cwd: string; signal?: AbortSignal; untrusted?: boolean }) => Promise<ModelInfo[]>;
+// Each adapter module exports one as listCommands, under the same rules as ListModels.
+export type ListCommands = (o: Parameters<ListModels>[0]) => Promise<SlashCommand[]>;
 // Each adapter module exports one as listUsage, under the same rules as ListModels (always untrusted).
 export type ListUsage = (o: { binary?: string; env?: Record<string, string>; cwd: string; signal?: AbortSignal }) => Promise<Omit<AgentUsage, "fetchedAt">>;
