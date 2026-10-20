@@ -1,6 +1,6 @@
 // One `opencode serve` (v2) per session, bound to loopback with a random Basic-auth password; JSON under /api + SSE.
 import { exitOf, runFile } from "../hostd/proc.ts";
-import { askFit, isV1, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type SlashCommand } from "../protocol.ts";
+import { isV1, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type SlashCommand } from "../protocol.ts";
 
 
 
@@ -15,18 +15,6 @@ export function opencodeRules(p: PermissionMode): OpencodeRule[] {
 // A prompt's images: data URIs (opencode v2's prompt takes files by URI).
 export const opencodeFiles = (images?: AdapterImage[]) =>
   (images ?? []).map((i) => ({ uri: `data:${i.mime};base64,${i.data}`, name: i.path.slice(i.path.lastIndexOf("/") + 1) }));
-// An approval's input: resources whole (what "always" grants), metadata's strings up to ASK_CAP in all (askFit; an
-// edit's metadata holds the file before and after).
-export function askInput(patterns: unknown, metadata: unknown, cutAt?: (s: string, p: number) => number): { input: unknown; hidden?: number } {
-  const b = askFit(cutAt);
-  const walk = (v: unknown): unknown =>
-    typeof v === "string" ? b.fit(v)
-    : Array.isArray(v) ? v.map(walk)
-    : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]))
-    : v;
-  const input = { patterns, metadata: walk(metadata) };
-  return b.hidden ? { input, hidden: b.hidden } : { input };
-}
 // "always" is never sent: opencode v2 would save it for the project for good, also for the user's own sessions.
 // duckdock grants it to this session only (until its agent stops) and answers "once".
 export const replyOf = (d: ApprovalDecision) => (d === "deny" ? "reject" : "once");
@@ -340,7 +328,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       pending.set(q.id, q);
       const save: string[] = q.save?.length ? q.save : q.resources ?? [];
       const always = save.length ? `${q.action} matching ${save.join(", ")} until this chat's agent stops` : undefined;
-      return opts.emit({ type: "approval_request", id: q.id, tool: q.action, ...askInput(q.resources, q.metadata, opts.cutAt), ...(always && { always }) });
+      return opts.emit({ type: "approval_request", id: q.id, tool: q.action, input: { patterns: q.resources, metadata: q.metadata }, ...(always && { always }) }); // whole: hostd fits it (fitAsk)
     }
     for (const e of mapOpencodeEvent(ev, st)) {
       opts.emit(e);

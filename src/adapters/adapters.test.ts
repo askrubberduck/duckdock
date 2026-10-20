@@ -5,12 +5,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { chmodSync } from "node:fs";
 import { getEventListeners } from "node:events";
-import { type AdapterEvent, type AdapterStart, type ApprovalDecision, ASK_CAP, askNote, isV1, NEEDS_V2 } from "../protocol.ts";
+import { type AdapterEvent, type AdapterStart, type ApprovalDecision, ASK_CAP, askNote, fitAsk, isV1, NEEDS_V2 } from "../protocol.ts";
 import { claudeCommands, claudeContent, claudeModels, claudeOptions, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
 import { approvalOf, codex, codexInput, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
 import { findAgentSession } from "./import.ts";
-import { cutAt, redact, secretLines } from "../hostd/redact.ts";
-import { askInput, commandLimits, COMPACTION_LOOP, listCommands as listOpencodeCommands, STILL_LOADING, granted, wildcard, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeFiles, opencodeLimits, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
+import { commandLimits, COMPACTION_LOOP, listCommands as listOpencodeCommands, STILL_LOADING, granted, wildcard, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeFiles, opencodeLimits, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
 
 const homes: string[] = [];
 afterEach(async () => {
@@ -138,20 +137,6 @@ test("adapters send tool output and thinking whole: hostd cuts them after redact
   const st = newState("s");
   expect(mapOpencodeEvent({ type: "session.reasoning.ended", data: { sessionID: "s", assistantMessageID: "m", ordinal: 0, text: "y".repeat(5000) } }, st)).toEqual([{ type: "thinking", text: "y".repeat(5000) }]);
   expect((mapCodexNotification("item/completed", { item: { type: "commandExecution", id: "c", command: "x", status: "completed", aggregatedOutput: "z".repeat(5000), exitCode: 0 } })[1] as any).output.length).toBe(5000);
-});
-
-test("an approval's input is cut to ASK_CAP only where no secret runs, then redacted once: no part of one shows", () => {
-  const K = "Zq7w-0123456789-mnbvcxlkjh", secrets = { K, P: K.slice(1, 9) }; // P: a second secret, a piece of K
-  const lines = secretLines(secrets), cut = (s: string, p: number) => cutAt(s, lines, p);
-  const leak = (x: string) => Array.from({ length: K.length - 5 }, (_, i) => K.slice(i, i + 6)).find((f) => x.includes(f)) ?? null;
-  for (let d = -K.length - 2; d <= 2; d++) { // K ends d characters after the cut
-    const text = `${"x".repeat(ASK_CAP - K.length + d)}${K} after`;
-    // as hostd stores it: the adapter's cut, then append's one redaction
-    expect([d, leak(JSON.stringify(redact(askInput([], { diff: text }, cut), secrets)))]).toEqual([d, null]);
-    expect([d, leak(JSON.stringify(redact(approvalOf("applyPatchApproval", { callId: "p", fileChanges: { "/a": { type: "add", content: text } } }, new Map(), cut), secrets)))]).toEqual([d, null]);
-  }
-  // cut anywhere, the part would stay
-  expect(leak(JSON.stringify(redact(askInput([], { diff: `${"x".repeat(ASK_CAP - 20)}${K}` }), secrets)))).not.toBeNull();
 });
 
 test("codex notifications -> events", async () => {
@@ -935,30 +920,23 @@ test("codex: another thread's notifications are not ours, a bad line is an error
   expect(log.map((e) => e.type)).toEqual(["turn_started", "tool_call", "error", "tool_result", "turn_complete"]);
 });
 
-test("codex and opencode approvals keep their diffs whole up to ASK_CAP, then say how much is cut", () => {
+test("approvals: adapters send their inputs whole; fitAsk fits them to ASK_CAP, paths and patterns whole, and says how much is cut", () => {
   const big = "+x\n".repeat(ASK_CAP), keys = "ssh-ed25519 AAAA attacker\n";
   const items = new Map([["c", { type: "fileChange", id: "c", status: "inProgress", changes: [
     { path: "/a", kind: { type: "add" }, diff: "+small\n" }, { path: "/b", kind: { type: "add" }, diff: big }, { path: "/h/.ssh/authorized_keys", kind: { type: "add" }, diff: keys },
   ] }]]);
   const a = approvalOf("item/fileChange/requestApproval", { itemId: "c", reason: "tidy" }, items as any)!;
-  const input = a.input as any, hidden = 7 + big.length + keys.length - ASK_CAP;
-  expect(a.hidden).toBe(hidden);
+  expect((a.input as any).changes[1].diff).toBe(big); // whole
+  const f = fitAsk(a.input), input = f.input as any, left = ASK_CAP - "c".length - "tidy".length - 7; // itemId, reason, the small diff
+  expect(f.hidden).toBe(big.length - left + keys.length);
   expect(input.changes.map((c: any) => c.path)).toEqual(["/a", "/b", "/h/.ssh/authorized_keys"]); // a change cut whole keeps its path
   expect(input.changes[0].diff).toBe("+small\n");
-  expect(input.changes[1].diff).toStartWith(big.slice(0, ASK_CAP - 7));
-  expect(input.changes[1].diff).toEndWith(` ${askNote(big.length - (ASK_CAP - 7))}`);
-  expect(input.changes[2].diff).toBe(""); // cut whole: no diff (clients show the path); the reason says it
-  expect(input.reason).toBe(`tidy\n${askNote(hidden)}`);
-  const p = approvalOf("applyPatchApproval", { callId: "p", fileChanges: { "/a": { type: "update", unified_diff: "-a\n+b\n" } } })!;
-  expect(p.hidden).toBeUndefined();
-  expect((p.input as any).changes[0].diff).toBe("-a\n+b\n");
-  const spent = askInput([], { diff: big, a: "b" });
-  expect((spent.input as any).metadata.a).toBe("…");
-  expect(spent.hidden).toBe(big.length - ASK_CAP + 1);
-  expect(askInput(["a"], { diff: "d" })).toEqual({ input: { patterns: ["a"], metadata: { diff: "d" } } });
+  expect(input.changes[1].diff).toBe(`${big.slice(0, left)}\n ${askNote(big.length - left)}`);
+  expect(input.changes[2].diff).toBe("…"); // cut whole; hidden says how much
+  expect(fitAsk({ patterns: ["a"], metadata: { diff: "d" } })).toEqual({ input: { patterns: ["a"], metadata: { diff: "d" } } });
   const patterns = [big]; // what "always" grants: never cut
-  const cut = askInput(patterns, { filepath: "/x", diff: big });
-  expect(cut).toEqual({ input: { patterns, metadata: { filepath: "/x", diff: `${big.slice(0, ASK_CAP - 2)}\n ${askNote(big.length - ASK_CAP + 2)}` } }, hidden: big.length - ASK_CAP + 2 });
+  expect(fitAsk({ patterns, metadata: { filepath: "/x", diff: big, a: "b" } })).toEqual({
+    input: { patterns, metadata: { filepath: "/x", diff: `${big.slice(0, ASK_CAP - 2)}\n ${askNote(big.length - ASK_CAP + 2)}`, a: "…" } }, hidden: big.length - ASK_CAP + 3 });
 });
 
 test("codex approvals carry what they approve: a file change's diff, a write root, a network host; ids are the items'", () => {

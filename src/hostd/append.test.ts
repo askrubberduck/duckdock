@@ -2,13 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { askInput } from "../adapters/opencode.ts";
-import type { AdapterStart, SessionEvent } from "../protocol.ts";
+import { ASK_CAP, askNote, type AdapterStart, type SessionEvent } from "../protocol.ts";
 import { openDb } from "./db.ts";
 import { createSessions } from "./sessions.ts";
 import { createSettings } from "./settings.ts";
 
-// What an agent's events become in hostd: a chat whose adapter is the test, its emit and cutAt at hand.
+// What an agent's events become in hostd: a chat whose adapter is the test, its emit at hand.
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 async function chat(secrets: Record<string, string>) {
@@ -48,11 +47,36 @@ test("a multi-line secret's line as a tool or approval input key is redacted; th
 test("an approval's input is redacted once: hostd's placeholders are never matched again", async () => {
   const c = await chat({ K: "abcdefghij\ncret\nsecr" }); // its lines "cret" and "secr" are in "${secret:K:1}"
   try {
-    // the cut hook hostd hands adapters, as opencode's adapter uses it (an earlier one redacted there: the second pass)
-    const hook = c.opts as { cutAt?: unknown; redact?: unknown };
-    c.opts.emit({ type: "approval_request", id: "a", tool: "write", ...askInput([], { content: "abcdefghij" }, (hook.cutAt ?? hook.redact) as never) });
-    const e = c.events().stored.at(-1) as any;
-    expect(e.input.metadata.content).toBe("${secret:K:1}");
+    c.opts.emit({ type: "approval_request", id: "a", tool: "write", input: { patterns: [], metadata: { content: "abcdefghij" } } });
+    expect((c.events().stored.at(-1) as any).input.metadata.content).toBe("${secret:K:1}");
+  } finally {
+    await c.close();
+  }
+});
+
+test("an approval's input is fitted to ASK_CAP once redacted: 300 of them fit one answer, whatever a secret grows to", async () => {
+  const c = await chat({ TOKEN: "abcdefgh" }); // 8 characters whose placeholder takes 15
+  try {
+    const raw = "abcdefgh".repeat(ASK_CAP / 8); // ASK_CAP raw, 93,750 redacted
+    c.opts.emit({ type: "approval_request", id: "a", tool: "write", input: { patterns: [], metadata: { content: raw } } });
+    const e = c.events().stored.at(-1) as any, content: string = e.input.metadata.content;
+    expect(content.length).toBe(ASK_CAP + 2 + askNote(e.hidden).length);
+    expect(e.hidden).toBe((ASK_CAP / 8) * 15 - ASK_CAP);
+    expect(JSON.stringify({ id: 1, result: Array(300).fill(e) }).length).toBeLessThan(16 << 20);
+  } finally {
+    await c.close();
+  }
+});
+
+test("an approval's input cut anywhere around ASK_CAP shows no part of a secret: redacted first", async () => {
+  const K = "Zq7w-0123456789-mnbvcxlkjh";
+  const c = await chat({ K, P: K.slice(1, 9) }); // P: a piece of K
+  const leak = (x: string) => Array.from({ length: K.length - 5 }, (_, i) => K.slice(i, i + 6)).find((f) => x.includes(f)) ?? null;
+  try {
+    for (let d = -K.length - 2; d <= 2; d++) { // K ends d characters after ASK_CAP raw
+      c.opts.emit({ type: "approval_request", id: `a${d}`, tool: "write", input: { patterns: [], metadata: { diff: `${"x".repeat(ASK_CAP - K.length + d)}${K} after` } } });
+      expect([d, leak(JSON.stringify(c.events().stored.at(-1)))]).toEqual([d, null]);
+    }
   } finally {
     await c.close();
   }
@@ -60,18 +84,15 @@ test("an approval's input is redacted once: hostd's placeholders are never match
 
 test("a 16 MiB tool output is redacted only as far as it is kept, in bounded memory", async () => {
   const c = await chat({ K: "01234567" });
-  const redact = c.settings.redact, longest: number[] = [];
-  const size = (v: unknown): number => (typeof v === "string" ? v.length : v && typeof v === "object" ? Math.max(0, ...Object.values(v).map(size)) : 0);
-  c.settings.redact = (v, x) => (longest.push(size(v)), redact(v, x));
   try {
     const raw = "01234567".repeat((16 << 20) / 8); // all secret
-    const rss = process.memoryUsage().rss;
+    const rss = process.memoryUsage().rss, t = performance.now();
     c.opts.emit({ type: "tool_result", id: "huge", output: raw, isError: false });
-    const grew = (process.memoryUsage().rss - rss) / (1 << 20);
+    const ms = performance.now() - t, grew = (process.memoryUsage().rss - rss) / (1 << 20);
     const e = c.events().stored.at(-1) as any;
     expect([e.output.length, e.output.includes("0123"), e.output.endsWith("…")]).toEqual([4001, false, true]);
-    expect(Math.max(...longest)).toBeLessThan(8192); // TEXT_CAP and a few secrets' lengths, never the 16 MiB
     expect(grew).toBeLessThan(64); // was 338 MiB redacting it all
+    expect(ms).toBeLessThan(150); // was 174 ms
   } finally {
     await c.close();
   }

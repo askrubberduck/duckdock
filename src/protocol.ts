@@ -32,7 +32,8 @@ export interface Hunk { oldStart: number; newStart: number; lines: string[] }
 export const IMAGE_MIMES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
 export type ImageMime = (typeof IMAGE_MIMES)[number];
 export const MAX_IMAGES = 4;
-// An approval's input (codex diffs, opencode metadata) at most: a backlog page of 300 still fits one 16 MB answer.
+// An approval's input (codex diffs, opencode metadata) at most, as stored (redacted): a backlog page of 300 still
+// fits one 16 MB answer.
 export const ASK_CAP = 50_000;
 // ASK_CAP characters for one approval's texts, in order: a text past it is cut and ends saying so, for clients that
 // read no approval_request.hidden too; as a context line (leading space), so a diff view keeps it. hidden: the characters cut.
@@ -45,13 +46,28 @@ export const isV1 = (version: string | null | undefined) => !!version && /^(open
 // (hostd/redact.ts capRedacted), so a secret is never cut in half. Adapters send them whole.
 export const TEXT_CAP = 4000;
 
-// cutAt: hostd's (AdapterStart.cutAt): a text is cut only where no secret runs; hostd redacts what is kept.
-export function askFit(cutAt: (s: string, p: number) => number = (_s, p) => p) {
+// An approval's input fitted to ASK_CAP (hostd's, on the redacted input; adapters send it whole): its strings in order,
+// those under WHOLE never cut nor counted (what "always" grants, a change's path and kind: a change cut whole still
+// says which file). hidden: the characters cut.
+const WHOLE = new Set(["patterns", "path", "kind", "grantRoot"]);
+export function fitAsk(input: unknown): { input: unknown; hidden?: number } {
+  const b = askFit();
+  const walk = (v: unknown): unknown =>
+    typeof v === "string" ? b.fit(v)
+    : Array.isArray(v) ? v.map(walk)
+    : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, WHOLE.has(k) ? x : walk(x)]))
+    : v;
+  const out = walk(input);
+  return b.hidden ? { input: out, hidden: b.hidden } : { input: out };
+}
+function askFit() {
   const b = {
     left: ASK_CAP,
     hidden: 0,
     fit(s: string) {
-      const keep = s.slice(0, Math.max(0, cutAt(s, Math.max(b.left, 0)))), n = s.length - keep.length;
+      let keep = s.slice(0, Math.max(0, b.left));
+      if (/[\uD800-\uDBFF]$/.test(keep) && keep.length < s.length) keep = keep.slice(0, -1); // not half a pair
+      const n = s.length - keep.length;
       b.left -= keep.length;
       if (!n) return s;
       b.hidden += n;
@@ -682,8 +698,6 @@ export interface AdapterStart {
 
   resume?: string; // agent session id; a start that fails because it cannot be resumed throws an error with resume: true
   emit: (e: AdapterEvent) => void;
-  // Where to cut a raw text at p at the latest so it splits no secret (hostd redacts what is kept, once): askFit's cut.
-  cutAt?: (s: string, p: number) => number;
   // Awaited before each tool runs; hostd takes the turn's start checkpoint on the first call.
   beforeTool: () => Promise<void>;
 }

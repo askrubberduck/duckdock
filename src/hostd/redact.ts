@@ -108,26 +108,22 @@ export function redactStored<T>(v: T, ...sets: Record<string, string>[]): T {
 // An agent's tool or approval input (an event's input, wherever the event sits) is arbitrary JSON, its keys too:
 // those are redacted as well, matched as values are (a multi-line secret's lines too). The event's own keys, and
 // every other object's, never: they are the protocol's. Of two keys made equal, the first is kept.
+// One traversal: inInput, below an event's input, where keys are redacted too (each once, however the input nests).
 function redactWith<T>(v: T, lines: [string, string][], stored: boolean): T {
   if (!lines.length) return v;
-  const keys = (x: unknown): unknown => {
-    if (Array.isArray(x)) return x.map(keys);
+  const walk = (x: unknown, inInput: boolean): unknown => {
+    if (typeof x === "string") return text(x, lines, stored);
+    if (Array.isArray(x)) return x.map((y) => walk(y, inInput));
     if (typeof x !== "object" || x === null) return x;
+    const event = !inInput && "input" in x && "type" in x && (x.type === "tool_call" || x.type === "approval_request");
     const m = new Map<string, unknown>();
     for (const [k, y] of Object.entries(x)) {
-      const r = text(k, lines, stored);
-      if (!m.has(r)) m.set(r, keys(y));
+      const r = inInput ? text(k, lines, stored) : k;
+      if (!m.has(r)) m.set(r, walk(y, inInput || (event && k === "input")));
     }
     return Object.fromEntries(m);
   };
-  const walk = (x: unknown): unknown => {
-    if (typeof x === "string") return text(x, lines, stored);
-    if (Array.isArray(x)) return x.map(walk);
-    if (typeof x !== "object" || x === null) return x;
-    const input = "input" in x && "type" in x && (x.type === "tool_call" || x.type === "approval_request");
-    return Object.fromEntries(Object.entries(x).map(([k, y]) => [k, walk(input && k === "input" ? keys(y) : y)]));
-  };
-  return walk(v) as T;
+  return walk(v, false) as T;
 }
 
 // Redacts a stream into out piece by piece, in bounded memory. The longest secret's length less one stays back, raw,
@@ -170,19 +166,15 @@ export function capRedacted(text: string, redact: (s: string) => string, cap: nu
   return from === "head" ? r.slice(0, at) + mark : mark + r.slice(at);
 }
 
-// Where to cut raw text at p at the latest so no secret is split, looking only a secret's length past p: what is kept
-// is redacted afterwards (askFit's cut, through AdapterStart.cutAt).
-export const cutAt = (text: string, lines: [string, string][], p: number) =>
-  p >= text.length ? text.length : safeAt(text.slice(0, p + Math.max(0, ...lines.map(([, v]) => v.length))), lines, p, "back");
-
 // The head of text, redacted and cut to cap characters (mark where it was cut), without redacting all of a long one:
-// raw text past cap and the longest secret is cut first (cutAt), so a secret starting before cap is kept whole and
-// matched. What lies past that would be cut anyway.
-export function capHead(text: string, lines: [string, string][], redact: (s: string) => string, cap: number, mark = "…"): string {
-  const max = Math.max(0, ...lines.map(([, v]) => v.length));
-  if (text.length <= cap + max) return capRedacted(text, redact, cap, "head", mark);
-  const r = redact(text.slice(0, cutAt(text, lines, cap + max)));
-  return r.length > cap ? capRedacted(r, (x) => x, cap, "head", mark) : r + mark;
+// it goes through redactStream a piece at a time until more than cap has come out, so what is kept is exactly the
+// head of the redacted text, however much a secret shrinks or grows in it.
+const PIECE = 64 << 10;
+export function capHead(text: string, lines: [string, string][], cap: number, mark = "…"): string {
+  let out = "";
+  const push = redactStream(() => lines, (s) => (out += s));
+  for (let i = 0; out.length <= cap && i < text.length; i += PIECE) push(text.slice(i, i + PIECE), i + PIECE >= text.length);
+  return capRedacted(out, (x) => x, cap, "head", mark);
 }
 
 // Offset p in raw text moved off any secret it falls inside: to the start (back) or end (forward) of the overlapping

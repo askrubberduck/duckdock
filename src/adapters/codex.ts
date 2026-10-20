@@ -1,5 +1,5 @@
 import { exitOf } from "../hostd/proc.ts";
-import { askFit, askNote, type AdapterEvent, type AdapterFactory, type AdapterImage, type AgentUsage, type ApprovalDecision, type ListModels, type ListUsage, type ModelInfo, type UsageWindow } from "../protocol.ts";
+import { type AdapterEvent, type AdapterFactory, type AdapterImage, type AgentUsage, type ApprovalDecision, type ListModels, type ListUsage, type ModelInfo, type UsageWindow } from "../protocol.ts";
 import type { GetAccountRateLimitsResponse } from "./codex-protocol/v2/GetAccountRateLimitsResponse.ts";
 import type { GetAccountResponse } from "./codex-protocol/v2/GetAccountResponse.ts";
 import type { RateLimitSnapshot } from "./codex-protocol/v2/RateLimitSnapshot.ts";
@@ -11,16 +11,6 @@ import type { TurnStartResponse } from "./codex-protocol/v2/TurnStartResponse.ts
 import type { UserInput } from "./codex-protocol/v2/UserInput.ts";
 import type { ThreadStartResponse } from "./codex-protocol/v2/ThreadStartResponse.ts";
 
-// An approval's diffs in full up to ASK_CAP in all (askFit); every change keeps its path, one cut whole with no diff.
-// A cut also ends the reason, which every client shows, even where a diff view drops a line between hunks.
-function fitDiffs<T extends { diff: string }>(cs: T[], reason: unknown, cutAt?: (s: string, p: number) => number) {
-  const b = askFit(cutAt);
-  const changes = cs.map((c) => {
-    const whole = b.left <= 0, diff = b.fit(c.diff);
-    return { ...c, diff: whole ? "" : diff };
-  });
-  return { changes, reason: b.hidden ? [reason, askNote(b.hidden)].filter(Boolean).join("\n") : reason, ...(b.hidden && { hidden: b.hidden }) };
-}
 
 // A fileChange's changes as one unified diff, file by file: an added or deleted file's content (codex sends it, not a
 // diff) as its one hunk. The totals are counted here, whole, as patchCut: past TEXT_CAP hostd cuts the output.
@@ -92,7 +82,7 @@ export function mapCodexNotification(method: string, params: any, started = new 
 // id (a fileChange approval names only its item, whose changes carry the diffs). id: unique across app-server
 // processes (JSON-RPC ids restart at 0), the item's so the approval joins its tool row. always: what
 // acceptForSession grants.
-export function approvalOf(method: string, params: any, items: Map<string, ThreadItem> = new Map(), cutAt?: (s: string, p: number) => number): { id: string; tool: string; input: unknown; always: string; legacy: boolean; hidden?: number } | null {
+export function approvalOf(method: string, params: any, items: Map<string, ThreadItem> = new Map()): { id: string; tool: string; input: unknown; always: string; legacy: boolean } | null {
   const id = (item: string, sub?: string | null) => (sub ? `${item}:${sub}` : item);
   switch (method) {
     case "item/commandExecution/requestApproval": {
@@ -107,27 +97,25 @@ export function approvalOf(method: string, params: any, items: Map<string, Threa
     }
     case "item/fileChange/requestApproval": {
       const it = items.get(params.itemId);
-      const fit = it?.type === "fileChange" ? fitDiffs(it.changes.map((c) => ({ path: c.path, kind: c.kind, diff: c.diff })), params.reason, cutAt) : undefined;
+      const changes = it?.type === "fileChange" ? it.changes.map((c) => ({ path: c.path, kind: c.kind, diff: c.diff })) : undefined;
       return {
         id: id(params.itemId),
         tool: "Edit",
-        input: { itemId: params.itemId, reason: fit ? fit.reason : params.reason, ...(params.grantRoot && { grantRoot: params.grantRoot }), ...(fit && { changes: fit.changes }) },
+        input: { itemId: params.itemId, reason: params.reason, ...(params.grantRoot && { grantRoot: params.grantRoot }), ...(changes && { changes }) },
         always: params.grantRoot ? `writes under ${params.grantRoot} for the rest of this chat's agent session` : "these files' changes for the rest of this chat's agent session",
         legacy: false,
-        ...(fit?.hidden && { hidden: fit.hidden }),
       };
     }
     case "execCommandApproval":
       return { id: id(params.callId, params.approvalId), tool: "Bash", input: { command: params.command.join(" "), cwd: params.cwd, reason: params.reason }, always: "this exact command for the rest of this chat's agent session", legacy: true };
     case "applyPatchApproval": {
-      const fit = fitDiffs(Object.entries(params.fileChanges as Record<string, any>).map(([path, c]) => ({ path, kind: { type: c.type }, diff: String(c.type === "update" ? c.unified_diff : c.content) })), params.reason, cutAt);
+      const changes = Object.entries(params.fileChanges as Record<string, any>).map(([path, c]) => ({ path, kind: { type: c.type }, diff: String(c.type === "update" ? c.unified_diff : c.content) }));
       return {
         id: id(params.callId),
         tool: "Edit",
-        input: { changes: fit.changes, reason: fit.reason, ...(params.grantRoot && { grantRoot: params.grantRoot }) },
+        input: { changes, reason: params.reason, ...(params.grantRoot && { grantRoot: params.grantRoot }) },
         always: params.grantRoot ? `writes under ${params.grantRoot} for the rest of this chat's agent session` : "these files' changes for the rest of this chat's agent session",
         legacy: true,
-        ...(fit.hidden && { hidden: fit.hidden }),
       };
     }
   }
@@ -300,12 +288,12 @@ export const codex: AdapterFactory = async (opts) => {
 
   async function onRequest(id: number | string, method: string, params: any) {
     const { write } = await server;
-    const a = approvalOf(method, params, items, opts.cutAt);
+    const a = approvalOf(method, params, items);
     if (!a) return write({ id, error: { code: -32601, message: `duckdock: unsupported request ${method}` } });
     let d: ApprovalDecision = "allow";
     if (opts.permission === "ask") {
       const decision = new Promise<ApprovalDecision>((r) => pending.set(a.id, r));
-      opts.emit({ type: "approval_request", id: a.id, tool: a.tool, input: a.input, always: a.always, ...(a.hidden && { hidden: a.hidden }) });
+      opts.emit({ type: "approval_request", id: a.id, tool: a.tool, input: a.input, always: a.always });
       d = await decision;
     }
     write({ id, result: decisionReply(d, a.legacy) });

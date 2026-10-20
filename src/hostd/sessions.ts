@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import {
   AGENTS,
+  fitAsk,
   TEXT_CAP,
   type Adapter,
   type AdapterEvent,
@@ -30,7 +31,7 @@ import type { Scripts } from "./scripts.ts";
 import { checkBranch, checkpoint, cleanOrigin, diffRefs, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, snapshot, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
 import { resolveTarget } from "./gh.ts";
 import { exitOf, runFile } from "./proc.ts";
-import { capHead, capRedacted, cutAt, redactStream, safeAt } from "./redact.ts";
+import { capHead, capRedacted, redactStream, safeAt } from "./redact.ts";
 import { handoffText, handoffTitle, MAX_HANDOFF_PROMPT } from "./handoff.ts";
 import { checkImages, createImages } from "./images.ts";
 
@@ -209,13 +210,19 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   const redact = <T>(v: T, extra?: Record<string, string>) => settings.redact(v, extra);
   // append and notify stay synchronous together: session.events reads the backlog and subscribes
   // in one tick, so a subscriber can neither miss nor double-see an event.
-  // Each event is redacted once. Tool output, thinking and errors come whole (adapters cut nothing): those are cut to
-  // TEXT_CAP by capHead, which redacts only the head it keeps; the rest of the event apart from them.
+  // Each event is redacted once, then its sizes are enforced on the redacted text (adapters cut nothing): tool output,
+  // thinking and errors to TEXT_CAP by capHead, which redacts only the head it keeps (the rest of the event apart from
+  // them); an approval's input to ASK_CAP (fitAsk).
   const append = (id: string, e: AgentEvent) => {
-    const secrets = lives.get(id)?.secrets, cap = (x: string) => capHead(x, settings.secretLines(secrets), (y) => redact(y, secrets), TEXT_CAP);
+    const secrets = lives.get(id)?.secrets, cap = (x: string) => capHead(x, settings.secretLines(secrets), TEXT_CAP);
+    const ask = (r: Extract<AgentEvent, { type: "approval_request" }>) => {
+      const { hidden: _, ...rest } = r; // hostd's count, not the agent's
+      return { ...rest, ...fitAsk(r.input) };
+    };
     event(db.appendEvent(id, e.type === "tool_result" ? { ...redact({ ...e, output: "" }, secrets), output: cap(e.output) }
       : e.type === "thinking" ? { ...redact({ ...e, text: "" }, secrets), text: cap(e.text) }
       : e.type === "error" ? { ...redact({ ...e, message: "" }, secrets), message: cap(e.message) }
+      : e.type === "approval_request" ? ask(redact(e, secrets))
       : redact(e, secrets)));
   };
   const setStatus = (id: string, status: SessionStatus) => {
@@ -359,7 +366,6 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         ...(resumed && { costUsd: db.cost(s.id) }),
         ...start,
         spawned: scripts.track,
-        cutAt: (x, p) => cutAt(x, settings.secretLines(l.secrets), p),
         emit: (e) => {
           if (l.gen !== gen) return;
           // An agent that resumes lazily (claude) exits saying so.

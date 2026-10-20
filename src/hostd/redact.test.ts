@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { git } from "./git.ts";
-import { capRedacted, redact, redactStored, redactStream, safeAt, secretLines } from "./redact.ts";
+import { capHead, capRedacted, redact, redactStored, redactStream, safeAt, secretLines } from "./redact.ts";
 
 // A secret and a second one that is a piece of it: replacing the piece changes the length inside the first.
 const K = "Zq7w-0123456789-mnbvcxlkjh"; // shares no 6 characters with a ${secret:…} placeholder
@@ -180,4 +180,18 @@ test("safeAt: between two adjacent whole secrets is a cut, so a text of nothing 
   const raw = "01234567".repeat(100), lines = secretLines({ K: "01234567" });
   expect([safeAt(raw, lines, 404, "back"), safeAt(raw, lines, 404, "forward"), safeAt(raw, lines, 400, "back")]).toEqual([400, 408, 400]);
   expect(redact(raw.slice(0, safeAt(raw, lines, 404, "back")), { K: "01234567" })).toBe("${secret:K}".repeat(50));
+});
+
+test("capHead keeps the head of the redacted text, as redacting it all would: a long self-overlapping secret shrinks to its placeholder", () => {
+  const ss = { K: "SENSITIVE-".repeat(100) }, raw = `${ss.K.repeat(8)}\nUSEFUL ERROR: command failed with exit code 42`;
+  expect(capHead(raw, secretLines(ss), 4000)).toBe(capRedacted(raw, (x) => redact(x, ss), 4000, "head"));
+  expect(capHead(raw, secretLines(ss), 4000)).toContain("USEFUL ERROR");
+  const dense = "01234567".repeat(100_000); // longer than one piece: cut, marked
+  expect(capHead(dense, secretLines({ K: "01234567" }), 4000)).toBe(capRedacted(dense, (x) => redact(x, { K: "01234567" }), 4000, "head"));
+});
+
+test("an event-shaped object inside an input has its keys redacted once, as every key below the input", () => {
+  const ss = { K: "abcdefghij\ncret\nsecr" };
+  const e = redact({ type: "tool_call", id: "x", name: "MCP", input: { type: "tool_call", input: { abcdefghij: "safe" } } }, ss) as any;
+  expect(e).toEqual({ type: "tool_call", id: "x", name: "MCP", input: { type: "tool_call", input: { "${secret:K:1}": "safe" } } });
 });
