@@ -144,10 +144,10 @@ test("new text: placeholder-shaped text never shields a secret, whatever names i
   expect(redact("before-${secret:OTHER}-after", { S: "before-${secret:OTHER}-after", OTHER })).toBe("${secret:S}");
 });
 
-test("an agent's tool and approval input: its keys redacted against whole secrets, the first of two made equal kept; the event's own keys never", () => {
+test("an agent's tool and approval input: its keys redacted as its values are (a secret's lines too), the first of two made equal kept; the event's own keys never", () => {
   const s = { TOKEN: "DEADBEEF01234567", K: "abcd\ntype\nefgh" };
   expect(redact({ type: "tool_call", id: "t", name: "x", input: { records: { DEADBEEF01234567: "a", "${secret:TOKEN}": "b" }, type: "type" } } as { type: string }, s) as unknown)
-    .toEqual({ type: "tool_call", id: "t", name: "x", input: { records: { "${secret:TOKEN}": "a" }, type: "${secret:K:2}" } });
+    .toEqual({ type: "tool_call", id: "t", name: "x", input: { records: { "${secret:TOKEN}": "a" }, "${secret:K:2}": "${secret:K:2}" } });
   expect(redact({ type: "approval_request", id: "a", tool: "x", input: [{ DEADBEEF01234567: 1 }] } as { type: string }, s) as unknown).toEqual({ type: "approval_request", id: "a", tool: "x", input: [{ "${secret:TOKEN}": 1 }] });
   expect(redact({ type: "assistant_text", text: "type" }, s)).toEqual({ type: "assistant_text", text: "${secret:K:2}" });
 });
@@ -174,4 +174,10 @@ test("a multi-line secret streamed line by line or in small pieces: every line r
 test("stored events redacted again: a tool input's key that became a secret since is hidden too", () => {
   const e = { type: "tool_call", id: "t", name: "x", input: { records: { DEADBEEF01234567: "a" } } };
   expect(redactStored([e], { TOKEN: "DEADBEEF01234567" }) as unknown).toEqual([{ ...e, input: { records: { "${secret:TOKEN}": "a" } } }]);
+});
+
+test("safeAt: between two adjacent whole secrets is a cut, so a text of nothing but secrets still keeps some", () => {
+  const raw = "01234567".repeat(100), lines = secretLines({ K: "01234567" });
+  expect([safeAt(raw, lines, 404, "back"), safeAt(raw, lines, 404, "forward"), safeAt(raw, lines, 400, "back")]).toEqual([400, 408, 400]);
+  expect(redact(raw.slice(0, safeAt(raw, lines, 404, "back")), { K: "01234567" })).toBe("${secret:K}".repeat(50));
 });

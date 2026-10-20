@@ -1,0 +1,57 @@
+// A transcript step as one row, shared by the app and the TUI: what kind it is (its icon), a title (the agent's own
+// description when it gives one), a short preview (command, path, pattern), whether it failed and how, the lines
+// it changed and how long it took.
+import type { SessionEvent } from "../protocol.ts";
+import { t } from "../i18n/index.ts";
+import { changeOf, toolArg, toolLabel, type Change } from "./tools.ts";
+
+export type StepKind = "think" | "shell" | "read" | "edit" | "search" | "web" | "skill" | "agent" | "mcp" | "todo" | "tool";
+export interface Step {
+  kind: StepKind;
+  title: string;
+  preview: string;
+  isError: boolean;
+  error?: string; // a failed step's first output line
+  change: Change | null; // a file edit's lines; add/del also count a cut patch
+  ms?: number; // call to result
+}
+
+type Result = Extract<SessionEvent, { type: "tool_result" }>;
+
+// Tool name (any agent's spelling, case-insensitive) → kind. codex names an MCP call server.tool.
+const KINDS: [RegExp, StepKind][] = [
+  [/^(bash|shell|local_shell|exec_command|command_execution)$/, "shell"],
+  [/^read$/, "read"],
+  [/^(edit|write|multiedit|notebookedit|apply_patch|patch|file_change)$/, "edit"],
+  [/^(grep|glob|ls|list|toolsearch|codesearch)$/, "search"],
+  [/^(webfetch|websearch|web_search)$/, "web"],
+  [/^skill$/, "skill"],
+  [/^(task|agent)$/, "agent"],
+  [/^(todowrite|todoread|update_plan)$/, "todo"],
+  [/^mcp__|^[\w-]+\.[\w-]+$/, "mcp"],
+];
+export const kindOf = (name: string): StepKind => KINDS.find(([re]) => re.test(name.toLowerCase()))?.[1] ?? "tool";
+
+const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+// One row's text: its first non-blank line (\r ends one too), control characters as spaces.
+const oneLine = (s: string) => (s.split(/\r\n?|\n/).find((l) => l.trim()) ?? "").replace(/[\x00-\x1f\x7f-\x9f]/g, " ").trim();
+// A failure's line: the one giving the exit code when there is one (opencode's comes last), else the first.
+const errorLine = (s: string) => oneLine(s.match(/^.*\bexit(?:ed)?(?: with)? code\b.*$/im)?.[0] ?? s);
+
+// A call (or, before it comes, an approval's tool and input) with its result once it came.
+export function stepOf(name: string, input: unknown, r?: Pick<Result, "output" | "isError" | "patch" | "patchCut"> & { ts?: number }, at?: number): Step {
+  const kind = kindOf(name);
+  const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const change = r && !r.isError ? changeOf(name, input, r.output, r.patch, r.patchCut) : null;
+  const skill = kind === "skill" ? str(o.skill) ?? str(o.name) : undefined;
+  const title = oneLine(str(o.description) ?? skill ?? (change ? (change.write ? "Write" : "Update") : toolLabel(name)));
+  const preview = oneLine(kind === "skill" ? str(o.args) ?? "" : change?.path || toolArg(name, input));
+  return {
+    kind, title, preview, change,
+    isError: !!r?.isError,
+    ...(r?.isError && { error: errorLine(r.output) }),
+    ...(r?.ts !== undefined && at !== undefined && { ms: r.ts - at }),
+  };
+}
+
+export const thinkStep = (text: string): Step => ({ kind: "think", title: t("step.thinking"), preview: oneLine(text), isError: false, change: null });

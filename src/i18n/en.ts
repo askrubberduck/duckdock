@@ -30,6 +30,7 @@ export const en = {
   "notify.turn": "turn finished",
   "notify.error": "error",
 
+  "step.thinking": "Thinking",
   "ev.noOutput": "(no output)",
   "ev.allow": "allow",
   "ev.approval": "approval",

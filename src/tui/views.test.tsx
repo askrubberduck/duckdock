@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { SyntaxStyle } from "@opentui/core";
+import { MouseButton, SyntaxStyle } from "@opentui/core";
 import { testRender } from "@opentui/react/test-utils";
 import { useRenderer } from "@opentui/react";
-import { act, useMemo } from "react";
+import { act, useMemo, useState } from "react";
 import type { AgentEvent, SessionEvent } from "../protocol.ts";
 import { report } from "../client/store.ts";
 import { C, Entry, tree } from "./views.tsx";
@@ -90,4 +90,81 @@ test("codex approval extras: a rename shows both paths, a network ask its URL", 
   expect(mv).toContain("a.ts → b.ts");
   const net = await pendingFrame("Bash", { command: "curl x", network: { host: "example.com", protocol: "https" } });
   expect(net).toContain("Network access to https://example.com");
+});
+
+async function frame(es: AgentEvent[], open = false, width = 70, toggle?: (seq: number) => void) {
+  const nodes = tree(es.map((e, i): SessionEvent => ({ ...e, session: "x", seq: i + 1, ts: (i + 1) * 1000 })));
+  const E = () => {
+    const r = useRenderer();
+    const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r]);
+    return <box flexDirection="column">{nodes.map((n) => <Entry key={n.e.seq} n={n} pending={false} open={open} syntax={st} width={width} toggle={toggle} />)}</box>;
+  };
+  const s = await testRender(<E />, { width, height: 30 });
+  await act(async () => { await s.renderOnce(); });
+  const f = s.captureCharFrame().split("\n").map((l) => l.trimEnd()).filter(Boolean).join("\n");
+  return { f, s };
+}
+
+test("steps: one row each (kind, title, preview, +/- or the error), thinking one line; open shows today's full view; a turn's duration", async () => {
+  const es: AgentEvent[] = [
+    { type: "turn_start", turn: 1 },
+    { type: "thinking", text: "I should check the rules.\nThen more." },
+    { type: "tool_call", id: "b", name: "Bash", input: { command: "gh stack --help", description: "Check gh-stack" } },
+    { type: "tool_result", id: "b", output: "Exit code 128\nStacked PRs", isError: true },
+    { type: "tool_call", id: "e", name: "Edit", input: { file_path: "a.ts", old_string: "x", new_string: "y\nz" } },
+    { type: "tool_result", id: "e", output: "ok", isError: false },
+    { type: "turn_end", turn: 1 },
+  ];
+  const clicked: number[] = [];
+  const { f, s } = await frame(es, false, 70, (seq) => clicked.push(seq));
+  const y = s.captureCharFrame().split("\n").findIndex((l) => l.startsWith("$ Check"));
+  await act(async () => { await s.mockMouse.click(30, y); await s.renderOnce(); });
+  const y2 = s.captureCharFrame().split("\n").findIndex((l) => l.startsWith("✎ Update")), y0 = s.captureCharFrame().split("\n").findIndex((l) => l.startsWith("✻"));
+  await act(async () => { await s.mockMouse.click(30, y2, MouseButton.RIGHT); await s.mockMouse.click(5, y0, MouseButton.MIDDLE); await s.renderOnce(); });
+  s.renderer.destroy();
+  expect(clicked).toEqual([3]); // the Bash call's row opens it alone; other buttons open nothing
+  expect(f.split("\n")).toEqual([
+    "✻ Thinking  I should check the rules.",
+    "$ Check gh-stack  gh stack --help                        Exit code 128",
+    "✎ Update  a.ts                                                   +2 -1",
+    "── turn 1 done · 6s",
+  ]);
+  const open = await frame(es, true);
+  open.s.renderer.destroy();
+  expect(open.f).toContain("Then more.");
+  expect(open.f).toContain("● Bash(gh stack --help)");
+  expect(open.f).toContain("Stacked PRs");
+  expect(open.f).toMatch(/- x\n.*\+ y\n.*\+ z/);
+});
+
+test("a step opened in place lays out at its full height (no row left at one line)", async () => {
+  const [n] = tree(([
+    { type: "tool_call", id: "b", name: "Bash", input: { command: "ls" } },
+    { type: "tool_result", id: "b", output: "a\nb\nc", isError: false },
+  ] as AgentEvent[]).map((e, i): SessionEvent => ({ ...e, session: "x", seq: i + 1, ts: 0 })));
+  let flip = () => {};
+  const E = () => {
+    const r = useRenderer();
+    const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r]);
+    const [open, setOpen] = useState(false);
+    flip = () => setOpen(true);
+    return <box flexDirection="column"><Entry n={n!} pending={false} open={open} syntax={st} width={40} /><text>after</text></box>;
+  };
+  const s = await testRender(<E />, { width: 40, height: 12 });
+  await act(async () => { await s.renderOnce(); });
+  await act(async () => { flip(); });
+  await act(async () => { await s.renderOnce(); });
+  const f = s.captureCharFrame().split("\n").map((l) => l.trimEnd()).filter(Boolean);
+  s.renderer.destroy();
+  expect(f).toEqual(["● Bash(ls)", "  ⎿  a", "     b", "     c", "after"]);
+});
+
+test("a title or preview with \\r or control characters stays one row", async () => {
+  const { f, s } = await frame([
+    { type: "tool_call", id: "b", name: "Bash", input: { command: "ls\r-la\x1b[2J", description: "List\rfiles\x07 here\r\nmore" } },
+    { type: "tool_result", id: "b", output: "ok", isError: false },
+    { type: "thinking", text: "first\rsecond" },
+  ]);
+  s.renderer.destroy();
+  expect(f.split("\n")).toEqual(["$ List  ls", "✻ Thinking  first"]);
 });

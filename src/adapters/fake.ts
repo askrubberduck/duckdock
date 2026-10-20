@@ -1,7 +1,7 @@
 // Scripted adapter for hostd tests: each send is one turn that appends the text to fake.txt.
 import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Adapter, AdapterFactory, AdapterImage, ApprovalDecision, ListCommands, ListModels, ListUsage } from "../protocol.ts";
+import { TEXT_CAP, type Adapter, type AdapterFactory, type AdapterImage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage } from "../protocol.ts";
 
 // What hostd asked of fakes, in order: starts and configure calls with their model/effort.
 export const fakeCalls: { call: "start" | "configure"; model?: string; effort?: string; fast?: boolean }[] = [];
@@ -20,6 +20,14 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
     if (text === "!error") emit({ type: "error", message: "fake hiccup" });
     // "!bg <file>": a background task writing to file, running until stopTask.
     if (text.startsWith("!bg ")) emit({ type: "task", task: { id: `bg${n}`, kind: "bash", description: "fake bg", status: "running", startedAt: 1 }, outputFile: text.slice(4) });
+    // "!long <text>": thinking, a tool's output and an error whose text runs past TEXT_CAP, 10 characters before the cut
+    if (text.startsWith("!long ")) {
+      const long = `${"x".repeat(TEXT_CAP - 10)}${text.slice(6)} after`;
+      emit({ type: "thinking", text: long });
+      emit({ type: "tool_call", id: `${id}l`, name: "Bash", input: { command: "cat long" } });
+      emit({ type: "tool_result", id: `${id}l`, output: long, isError: false });
+      emit({ type: "error", message: long });
+    }
     if (text === "!usage") emit({ type: "usage", windows: [{ label: "5h", usedPercent: 90, resetsAt: 1, status: "warning" }] });
     emit({ type: "assistant_text", text: `echo: ${text}` });
     const input = { file: "fake.txt", text };

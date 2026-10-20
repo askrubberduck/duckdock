@@ -11,17 +11,38 @@ import type { TurnStartResponse } from "./codex-protocol/v2/TurnStartResponse.ts
 import type { UserInput } from "./codex-protocol/v2/UserInput.ts";
 import type { ThreadStartResponse } from "./codex-protocol/v2/ThreadStartResponse.ts";
 
-const CAP = 4000;
-const cap = (s: string) => (s.length > CAP ? s.slice(0, CAP) + "…" : s);
 // An approval's diffs in full up to ASK_CAP in all (askFit); every change keeps its path, one cut whole with no diff.
 // A cut also ends the reason, which every client shows, even where a diff view drops a line between hunks.
-function fitDiffs<T extends { diff: string }>(cs: T[], reason: unknown) {
-  const b = askFit();
+function fitDiffs<T extends { diff: string }>(cs: T[], reason: unknown, cutAt?: (s: string, p: number) => number) {
+  const b = askFit(cutAt);
   const changes = cs.map((c) => {
     const whole = b.left <= 0, diff = b.fit(c.diff);
     return { ...c, diff: whole ? "" : diff };
   });
   return { changes, reason: b.hidden ? [reason, askNote(b.hidden)].filter(Boolean).join("\n") : reason, ...(b.hidden && { hidden: b.hidden }) };
+}
+
+// A fileChange's changes as one unified diff, file by file: an added or deleted file's content (codex sends it, not a
+// diff) as its one hunk. The totals are counted here, whole, as patchCut: past TEXT_CAP hostd cuts the output.
+function changesDiff(cs: { path: string; kind: unknown; diff: string }[]): { output: string; patchCut: { add: number; del: number } } {
+  let add = 0, del = 0;
+  const output = cs.map((c) => {
+    const k = typeof c.kind === "string" ? c.kind : (c.kind as { type?: string; move_path?: string | null } | null)?.type;
+    const to = (c.kind as { move_path?: string | null } | null)?.move_path || c.path;
+    let body = c.diff;
+    if (k === "add" || k === "delete") { // its content, whatever it holds (an "@@" line too); empty: no lines
+      const ls = body ? body.replace(/\n$/, "").split("\n") : [], s = k === "add" ? "+" : "-";
+      body = ls.length ? `${k === "add" ? `@@ -0,0 +1,${ls.length} @@` : `@@ -1,${ls.length} +0,0 @@`}\n${ls.map((l) => s + l).join("\n")}` : "";
+    }
+    let ro = 0, rn = 0; // the lines the current hunk has left, as its header counts them
+    for (const l of body.split("\n")) {
+      const h = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(l);
+      if (h) (ro = +(h[1] ?? 1)), (rn = +(h[2] ?? 1));
+      else if ((ro > 0 || rn > 0) && l[0] !== "\\") l[0] === "+" ? (add++, rn--) : l[0] === "-" ? (del++, ro--) : (ro--, rn--);
+    }
+    return `--- ${k === "add" ? "/dev/null" : c.path}\n+++ ${k === "delete" ? "/dev/null" : to}${body ? `\n${body.replace(/\n$/, "")}` : ""}`;
+  }).join("\n");
+  return { output, patchCut: { add, del } }; // always: hostd cuts the redacted output, whose length only it knows
 }
 
 export function mapCodexNotification(method: string, params: any, started = new Set<string>()): AdapterEvent[] {
@@ -48,6 +69,10 @@ export function mapCodexNotification(method: string, params: any, started = new 
   if (method !== "item/started" && method !== "item/completed") return [];
   const it: ThreadItem = params.item;
   if (method === "item/completed" && it.type === "agentMessage") return [{ type: "assistant_text", text: it.text }];
+  if (method === "item/completed" && it.type === "reasoning") {
+    const text = (it.summary.length ? it.summary : it.content).join("\n\n").trim();
+    return text ? [{ type: "thinking", text }] : [];
+  }
   const call: AdapterEvent | null =
     it.type === "commandExecution" ? { type: "tool_call", id: it.id, name: "Bash", input: { command: it.command } }
     : it.type === "fileChange" ? { type: "tool_call", id: it.id, name: "Edit", input: { changes: it.changes.map((c) => ({ path: c.path, kind: c.kind })) } }
@@ -56,9 +81,9 @@ export function mapCodexNotification(method: string, params: any, started = new 
   if (!call) return [];
   if (method === "item/started") return started.has(it.id) ? [] : (started.add(it.id), [call]);
   const result: AdapterEvent | null =
-    it.type === "commandExecution" ? { type: "tool_result", id: it.id, output: cap(it.aggregatedOutput ?? ""), isError: it.status !== "completed" || (it.exitCode ?? 0) !== 0 }
-    : it.type === "fileChange" ? { type: "tool_result", id: it.id, output: cap(it.changes.map((c) => c.diff).join("\n")), isError: it.status !== "completed" }
-    : it.type === "mcpToolCall" ? { type: "tool_result", id: it.id, output: cap(JSON.stringify(it.error ?? it.result)), isError: it.status !== "completed" }
+    it.type === "commandExecution" ? { type: "tool_result", id: it.id, output: `${it.exitCode ? `Exit code ${it.exitCode}\n` : ""}${it.aggregatedOutput ?? ""}`, isError: it.status !== "completed" || (it.exitCode ?? 0) !== 0 }
+    : it.type === "fileChange" ? { type: "tool_result", id: it.id, ...changesDiff(it.changes), isError: it.status !== "completed" }
+    : it.type === "mcpToolCall" ? { type: "tool_result", id: it.id, output: JSON.stringify(it.error ?? it.result), isError: it.status !== "completed" }
     : null;
   return started.delete(it.id) ? [result!] : [call, result!];
 }
@@ -67,7 +92,7 @@ export function mapCodexNotification(method: string, params: any, started = new 
 // id (a fileChange approval names only its item, whose changes carry the diffs). id: unique across app-server
 // processes (JSON-RPC ids restart at 0), the item's so the approval joins its tool row. always: what
 // acceptForSession grants.
-export function approvalOf(method: string, params: any, items: Map<string, ThreadItem> = new Map()): { id: string; tool: string; input: unknown; always: string; legacy: boolean; hidden?: number } | null {
+export function approvalOf(method: string, params: any, items: Map<string, ThreadItem> = new Map(), cutAt?: (s: string, p: number) => number): { id: string; tool: string; input: unknown; always: string; legacy: boolean; hidden?: number } | null {
   const id = (item: string, sub?: string | null) => (sub ? `${item}:${sub}` : item);
   switch (method) {
     case "item/commandExecution/requestApproval": {
@@ -82,7 +107,7 @@ export function approvalOf(method: string, params: any, items: Map<string, Threa
     }
     case "item/fileChange/requestApproval": {
       const it = items.get(params.itemId);
-      const fit = it?.type === "fileChange" ? fitDiffs(it.changes.map((c) => ({ path: c.path, kind: c.kind, diff: c.diff })), params.reason) : undefined;
+      const fit = it?.type === "fileChange" ? fitDiffs(it.changes.map((c) => ({ path: c.path, kind: c.kind, diff: c.diff })), params.reason, cutAt) : undefined;
       return {
         id: id(params.itemId),
         tool: "Edit",
@@ -95,7 +120,7 @@ export function approvalOf(method: string, params: any, items: Map<string, Threa
     case "execCommandApproval":
       return { id: id(params.callId, params.approvalId), tool: "Bash", input: { command: params.command.join(" "), cwd: params.cwd, reason: params.reason }, always: "this exact command for the rest of this chat's agent session", legacy: true };
     case "applyPatchApproval": {
-      const fit = fitDiffs(Object.entries(params.fileChanges as Record<string, any>).map(([path, c]) => ({ path, kind: { type: c.type }, diff: String(c.type === "update" ? c.unified_diff : c.content) })), params.reason);
+      const fit = fitDiffs(Object.entries(params.fileChanges as Record<string, any>).map(([path, c]) => ({ path, kind: { type: c.type }, diff: String(c.type === "update" ? c.unified_diff : c.content) })), params.reason, cutAt);
       return {
         id: id(params.callId),
         tool: "Edit",
@@ -275,7 +300,7 @@ export const codex: AdapterFactory = async (opts) => {
 
   async function onRequest(id: number | string, method: string, params: any) {
     const { write } = await server;
-    const a = approvalOf(method, params, items);
+    const a = approvalOf(method, params, items, opts.cutAt);
     if (!a) return write({ id, error: { code: -32601, message: `duckdock: unsupported request ${method}` } });
     let d: ApprovalDecision = "allow";
     if (opts.permission === "ask") {

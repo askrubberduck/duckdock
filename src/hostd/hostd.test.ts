@@ -251,6 +251,62 @@ test("context: kept on the session across restarts; compact refused before conte
   c2.close();
 });
 
+test("every cut hostd makes leaves no part of a secret: tool output, thinking, errors, shell and task tails, handoff", async () => {
+  const dir = await temp();
+  const server = await start(await temp());
+  const c = await client(server.path);
+  // and a second secret that is a piece of the first: replacing it changes the length inside the first
+  const K = "Zq7w-0123456789-mnbvcxlkjh";
+  const leak = (x: string) => Array.from({ length: K.length - 5 }, (_, i) => K.slice(i, i + 6)).find((f) => x.includes(f)) ?? null;
+  const s = await chat(c, dir, "folder");
+  // sent before K is a secret: stored as is, and the handoff below cuts its transcript entry (4000) inside K
+  await c.call("session.send", { session: s.id, text: `${"x".repeat(3990)}${K} after` });
+  await waitStatus(c, s.id, "idle");
+  await c.call("secret.set", { name: "K", value: K });
+  await c.call("secret.set", { name: "PREFIX_TOKEN", value: K.slice(1, 9) });
+  const events = (id: string) => c.call<SessionEvent[]>("session.events", { session: id, since: 0 });
+  const cut: Record<string, string> = {};
+
+  await c.call("session.send", { session: s.id, text: `!long ${K}` }); // K starts 10 characters before TEXT_CAP
+  await waitStatus(c, s.id, "idle");
+  const evs = await events(s.id);
+  cut.thinking = (evs.findLast((e) => e.type === "thinking") as any).text;
+  cut.toolOutput = (evs.findLast((e) => e.type === "tool_result" && e.id.endsWith("l")) as any).output;
+  cut.error = (evs.findLast((e) => e.type === "error") as any).message;
+
+  // the 16 KB tail starts right after K; read a secret's length early, the read starts 1 character into K, its
+  // rest holding PREFIX_TOKEN
+  const out = join(dir, "bg.log");
+  writeFileSync(out, `${"a".repeat(100)}${K}${"y".repeat((16 << 10) + 1)}`);
+  await c.call("session.send", { session: s.id, text: `!bg ${out}` });
+  await waitStatus(c, s.id, "idle");
+  const task = (await c.call<Session[]>("session.list")).find((x) => x.id === s.id)!.tasks!.at(-1)!.id;
+  cut.taskTail = (await c.call<{ text: string }>("session.taskOutput", { session: s.id, task })).text;
+
+  const keep = shellLimits.keep;
+  shellLimits.keep = 100;
+  try { // the kept 100 start 1 character into K
+    const { id } = await c.call<{ id: string }>("session.shell", { session: s.id, command: `printf '${K}%0${101 - K.length}d' 0` });
+    for (let i = 0; i < 100 && !cut.shell; i++) {
+      const end = (await events(s.id)).find((e) => e.type === "shell_end" && e.id === id) as any;
+      if (end) cut.shell = end.output;
+      else await Bun.sleep(50);
+    }
+  } finally {
+    shellLimits.keep = keep;
+  }
+
+  const h = await c.call<Session>("session.handoff", { session: s.id, agent: "codex", permission: "bypass" });
+  await waitStatus(c, h.id, "idle");
+  cut.handoff = ((await events(h.id))[0] as any).text;
+
+  expect(Object.keys(cut)).toEqual(["thinking", "toolOutput", "error", "taskTail", "shell", "handoff"]);
+  expect(Object.fromEntries(Object.entries(cut).map(([k, v]) => [k, leak(v)]))).toEqual(Object.fromEntries(Object.keys(cut).map((k) => [k, null])));
+  expect([cut.thinking!, cut.toolOutput!, cut.error!].every((x) => x.endsWith("${secret:K…"))).toBe(true); // cut after redaction, through the placeholder
+  expect(cut.taskTail!.endsWith("yyy") && cut.shell!.endsWith("000")).toBe(true);
+  c.close();
+});
+
 test("background tasks: an output path in duckdock's own home is refused, also through a link", async () => {
   const dir = await temp(), home = await temp();
   const server = await start(home);
@@ -1970,6 +2026,9 @@ test("session.shell: workspace dir, project env without secrets, output redacted
     expect(eb).toMatchObject({ exitCode: 0, cut: true });
     expect(eb.output.length).toBe(100);
     expect(eb.output.endsWith("4999\n5000\n")).toBe(true);
+    // the kept tail starts inside a secret: redacted before the cut, so no part of it shows
+    const ec = await end((await c.call("session.shell", { session: s.id, command: "printf 'tok-value-123%095d' 0" })).id);
+    expect([ec.cut, ec.output.includes("-123"), ec.output.endsWith("000")]).toEqual([true, false, true]);
   } finally {
     shellLimits.keep = keep;
   }

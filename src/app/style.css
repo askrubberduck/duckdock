@@ -128,6 +128,12 @@ details.tool > .group-body { font: var(--text-md)/var(--lh-md) var(--font-sans);
 .tool .diff .add { background: var(--ok-soft); } .tool .diff .del { background: var(--err-soft); }
 .tool.bad .log { background: var(--err-soft); color: var(--err); border-color: color-mix(in srgb, var(--err) 30%, transparent); }
 .tool .spin { width: 14px; height: 14px; }
+.tool .stat { margin-left: auto; padding-left: var(--sp-2); flex: none; font-variant-numeric: tabular-nums; } /* a step's +/-: opens its diff */
+.tool .stat .add, .tool .stat .del { font-weight: 500; }
+.tool .log.input, .tool.bad .log.input { color: var(--fg); background: var(--surface-1); border-color: var(--border); overflow-wrap: anywhere; } /* what the step ran, failed or not */
+.tool.think[open] > summary > .sum { visibility: hidden; }
+.tool.think > summary > .sum { font-family: var(--font-sans); }
+.tool.think .think-body { margin: var(--sp-1) 0 var(--sp-2) 22px; color: var(--fg-muted); font: var(--text-sm)/var(--lh-sm) var(--font-sans); }
 .tool .dot { margin: 0 3px; }
 .group-head { min-height: 24px; justify-content: flex-start; gap: var(--sp-1-5); font-weight: 400; border: none; background: none; padding: 0; color: var(--fg-muted); font-size: var(--text-xs); text-align: left; }
 .group-head:hover:not(:disabled) { color: var(--fg); background-image: none; }

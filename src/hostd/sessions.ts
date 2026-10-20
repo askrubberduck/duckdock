@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import {
   AGENTS,
+  TEXT_CAP,
   type Adapter,
   type AdapterEvent,
   type AdapterFactory,
@@ -29,7 +30,7 @@ import type { Scripts } from "./scripts.ts";
 import { checkBranch, checkpoint, cleanOrigin, diffRefs, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, snapshot, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
 import { resolveTarget } from "./gh.ts";
 import { exitOf, runFile } from "./proc.ts";
-import { capRedacted, redactStream, safeAt } from "./redact.ts";
+import { capHead, capRedacted, cutAt, redactStream, safeAt } from "./redact.ts";
 import { handoffText, handoffTitle, MAX_HANDOFF_PROMPT } from "./handoff.ts";
 import { checkImages, createImages } from "./images.ts";
 
@@ -208,7 +209,15 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   const redact = <T>(v: T, extra?: Record<string, string>) => settings.redact(v, extra);
   // append and notify stay synchronous together: session.events reads the backlog and subscribes
   // in one tick, so a subscriber can neither miss nor double-see an event.
-  const append = (id: string, e: AgentEvent) => event(db.appendEvent(id, redact(e, lives.get(id)?.secrets)));
+  // Each event is redacted once. Tool output, thinking and errors come whole (adapters cut nothing): those are cut to
+  // TEXT_CAP by capHead, which redacts only the head it keeps; the rest of the event apart from them.
+  const append = (id: string, e: AgentEvent) => {
+    const secrets = lives.get(id)?.secrets, cap = (x: string) => capHead(x, settings.secretLines(secrets), (y) => redact(y, secrets), TEXT_CAP);
+    event(db.appendEvent(id, e.type === "tool_result" ? { ...redact({ ...e, output: "" }, secrets), output: cap(e.output) }
+      : e.type === "thinking" ? { ...redact({ ...e, text: "" }, secrets), text: cap(e.text) }
+      : e.type === "error" ? { ...redact({ ...e, message: "" }, secrets), message: cap(e.message) }
+      : redact(e, secrets)));
+  };
   const setStatus = (id: string, status: SessionStatus) => {
     db.setStatus(id, status);
     broadcast("session", must(id));
@@ -350,6 +359,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         ...(resumed && { costUsd: db.cost(s.id) }),
         ...start,
         spawned: scripts.track,
+        cutAt: (x, p) => cutAt(x, settings.secretLines(l.secrets), p),
         emit: (e) => {
           if (l.gen !== gen) return;
           // An agent that resumes lazily (claude) exits saying so.
@@ -482,7 +492,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       db.setLabel(s.workspace.id, title);
       wsChanged(s.workspace.id);
       if (slug && slug.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+){1,4}$/.test(slug)) await renameBranch(s.workspace.id, slug);
-    })().catch((e) => console.warn(`duckdock hostd: auto title for ${id}: ${redact(String((e as Error)?.message ?? e), secrets)}`))
+    })().catch((e) => console.warn(`duckdock hostd: auto title for ${id}: ${capRedacted(String((e as Error)?.message ?? e), (x) => redact(x, secrets), 2000, "head")}`))
       .finally(() => (clearTimeout(timer), l.titling === token && (l.titling = undefined)));
   }
   const cleanName = (v: unknown, k: string) => {
@@ -1227,7 +1237,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const model = src.model ?? events.findLast((e): e is Extract<SessionEvent, { type: "turn_end" }> => e.type === "turn_end" && !!e.model)?.model ?? settings.spawn(src.agent, w.projectId, {}).model;
       // Stored events were redacted with the secrets of their time; redact again with today's, both agents'.
       const secrets = { ...secretsOf(src.agent, w.projectId, db.sessionOpts(src.id)), ...lives.get(src.id)?.secrets, ...secretsOf(p.agent, w.projectId, checkSessionOpts(p)) };
-      const text = redact(handoffText({ agent: src.agent, model, events, status, diff, prompt: p.prompt }), secrets);
+      // redacted before handoffText cuts its entries (redact.ts)
+      const text = redact(handoffText({ agent: src.agent, model, events: settings.redactStored(events, secrets), status, diff: redact(diff, secrets), prompt: p.prompt }), secrets);
       const s = await api.create({ workspace: w.id, agent: p.agent, permission: p.permission, model: p.model, effort: p.effort, fast: p.fast }, check,
         { handoffFrom: src.id, title: handoffTitle(src, p.agent) });
       append(src.id, { type: "handoff", to: s.id, agent: s.agent });
@@ -1277,7 +1288,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       // Shell runs ended since the last send; ones ending while this awaits wait for the next.
       const ran = (l.ran ??= []), took = ran.length, bash = bashText(ran);
       const ctx = moved
-        ? handoffText({ agent: s.agent, model: s.model, events: db.events(s.id, 0), status: await git(dirOf(s.workspace), ["status", "--short"]).catch(() => null), diff: null,
+        ? handoffText({ agent: s.agent, model: s.model, events: settings.redactStored(db.events(s.id, 0), l.secrets), status: await git(dirOf(s.workspace), ["status", "--short"]).catch(() => null), diff: null,
           prompt: [bash, cmd ? "(context for the command above)" : p.text].filter(Boolean).join("\n\n") })
         : [note, bash].filter(Boolean).join("\n\n");
       // A running agent's secrets are those in its env; else the ones it will start with, resolved before the message

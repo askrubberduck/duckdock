@@ -200,6 +200,12 @@ function App({ client }: { client: Client }) {
   const nodes = useMemo(() => tree(evs ?? []), [evs]);
   const started = evs?.findLast((e) => e.type === "turn_start"); // the running turn's, while status is working
   const [open, setOpen] = useState(false); // v: tool results in full, subagent steps nested
+  const [opened, setOpened] = useState<{ k?: Key; seqs: Set<number> }>({ seqs: new Set() }); // steps opened one by one (a click), this chat's
+  const toggleStep = useCallback((seq: number) => setOpened((o) => {
+    const seqs = new Set(o.k === cur?.key ? o.seqs : []);
+    seqs.has(seq) ? seqs.delete(seq) : seqs.add(seq);
+    return { k: cur?.key, seqs };
+  }), [cur?.key]);
   // The transcript on screen is the chat being read (see; not under a popup, another view or a native session:
   // replies then stay unread), and scrolling to its top asks for the page before. Reaching the top does, not
   // staying there.
@@ -1436,7 +1442,7 @@ function App({ client }: { client: Client }) {
     body = (
       <scrollbox ref={transcriptRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1} verticalScrollbarOptions={{ visible: false }} onMouseScroll={scrolled}>
         {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
-        {nodes.map((n) => <box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}><Entry n={n} pending={n.e === pending} open={open} syntax={syntax} width={mainW - 5} /></box>)}
+        {nodes.map((n) => <box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}><Entry n={n} pending={n.e === pending} open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))} syntax={syntax} width={mainW - 5} toggle={toggleStep} /></box>)}
         {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} />}
       </scrollbox>
     );

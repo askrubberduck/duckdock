@@ -63,6 +63,7 @@ function line(e: AgentEvent): string | null {
     case "shell_end":
       return `  -> exit ${e.exitCode ?? "killed"}${firstLine(e.output) ? `: ${cut(firstLine(e.output), 200)}` : ""}`;
     case "status":
+    case "thinking": // the old agent's reasoning, not context the new one needs
       return null;
   }
 }

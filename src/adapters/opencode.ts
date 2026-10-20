@@ -2,8 +2,6 @@
 import { exitOf, runFile } from "../hostd/proc.ts";
 import { askFit, isV1, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type SlashCommand } from "../protocol.ts";
 
-const CAP = 4000;
-const cap = (s: string) => (s.length > CAP ? s.slice(0, CAP) + "…" : s);
 
 
 // Session rules come after the agent's own (build's) and the last match wins, so each set starts with `*`.
@@ -19,8 +17,8 @@ export const opencodeFiles = (images?: AdapterImage[]) =>
   (images ?? []).map((i) => ({ uri: `data:${i.mime};base64,${i.data}`, name: i.path.slice(i.path.lastIndexOf("/") + 1) }));
 // An approval's input: resources whole (what "always" grants), metadata's strings up to ASK_CAP in all (askFit; an
 // edit's metadata holds the file before and after).
-export function askInput(patterns: unknown, metadata: unknown): { input: unknown; hidden?: number } {
-  const b = askFit();
+export function askInput(patterns: unknown, metadata: unknown, cutAt?: (s: string, p: number) => number): { input: unknown; hidden?: number } {
+  const b = askFit(cutAt);
   const walk = (v: unknown): unknown =>
     typeof v === "string" ? b.fit(v)
     : Array.isArray(v) ? v.map(walk)
@@ -82,11 +80,13 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
     // once per call: a re-sent end must not read as a second result
     // A shell's exit status; codemode's execute marks a failed script metadata.error.
     case "session.tool.success":
-      return once(st, `${d.id}:end`) ? [{ type: "tool_result", id: d.id, output: cap(toolText(d.content)), isError: (d.metadata?.exit ?? 0) !== 0 || d.metadata?.error === true }] : [];
+      return once(st, `${d.id}:end`) ? [{ type: "tool_result", id: d.id, output: toolText(d.content), isError: (d.metadata?.exit ?? 0) !== 0 || d.metadata?.error === true }] : [];
     case "session.tool.failed":
-      return once(st, `${d.id}:end`) ? [{ type: "tool_result", id: d.id, output: cap(d.error?.message ?? ""), isError: true }] : [];
+      return once(st, `${d.id}:end`) ? [{ type: "tool_result", id: d.id, output: d.error?.message ?? "", isError: true }] : [];
     case "session.text.ended":
       return d.text && once(st, `${d.assistantMessageID}:${d.ordinal}`) ? [{ type: "assistant_text", text: d.text }] : [];
+    case "session.reasoning.ended":
+      return d.text && once(st, `r:${d.assistantMessageID}:${d.ordinal}`) ? [{ type: "thinking", text: d.text }] : [];
     case "session.step.ended":
     case "session.step.failed": {
       st.cost += d.cost ?? 0;
@@ -250,7 +250,7 @@ async function serve(o: { binary?: string; cwd: string; env?: Record<string, str
         headers: { ...s.auth, "content-type": "application/json" },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
-      if (!r.ok) throw new Error(`${method} ${path.split("?")[0]}: ${r.status} ${(await r.text()).slice(0, 200)}`);
+      if (!r.ok) throw new Error(`${method} ${path.split("?")[0]}: ${r.status} ${await r.text()}`); // whole: hostd cuts it once redacted
       const t = await r.text();
       return t ? JSON.parse(t) : null;
     },
@@ -340,7 +340,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       pending.set(q.id, q);
       const save: string[] = q.save?.length ? q.save : q.resources ?? [];
       const always = save.length ? `${q.action} matching ${save.join(", ")} until this chat's agent stops` : undefined;
-      return opts.emit({ type: "approval_request", id: q.id, tool: q.action, ...askInput(q.resources, q.metadata), ...(always && { always }) });
+      return opts.emit({ type: "approval_request", id: q.id, tool: q.action, ...askInput(q.resources, q.metadata, opts.cutAt), ...(always && { always }) });
     }
     for (const e of mapOpencodeEvent(ev, st)) {
       opts.emit(e);

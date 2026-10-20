@@ -41,12 +41,17 @@ export const askNote = (n: number) => `… ${n} more characters not shown; allow
 export const NEEDS_V2 = (version: string) => `opencode ${version} is too old: duckdock needs opencode v2 (Settings › Advanced › tools installs it)`;
 export const isV1 = (version: string | null | undefined) => !!version && /^(opencode )?v?1\./.test(version.trim());
 
-export function askFit() {
+// A tool result's output, thinking and an error message as logged, at most: hostd cuts them after redacting
+// (hostd/redact.ts capRedacted), so a secret is never cut in half. Adapters send them whole.
+export const TEXT_CAP = 4000;
+
+// cutAt: hostd's (AdapterStart.cutAt): a text is cut only where no secret runs; hostd redacts what is kept.
+export function askFit(cutAt: (s: string, p: number) => number = (_s, p) => p) {
   const b = {
     left: ASK_CAP,
     hidden: 0,
     fit(s: string) {
-      const keep = s.slice(0, Math.max(b.left, 0)), n = s.length - keep.length;
+      const keep = s.slice(0, Math.max(0, cutAt(s, Math.max(b.left, 0)))), n = s.length - keep.length;
       b.left -= keep.length;
       if (!n) return s;
       b.hidden += n;
@@ -65,6 +70,7 @@ export interface ImageRef { id: string; mime: ImageMime; bytes: number }
 export type AgentEvent =
   | { type: "user"; text: string; images?: ImageRef[] }
   | { type: "assistant_text"; text: string; parent?: string }
+  | { type: "thinking"; text: string; parent?: string } // the model's reasoning as the agent shows it (a summary, often)
   | { type: "tool_call"; id: string; name: string; input: unknown; parent?: string }
   | { type: "tool_result"; id: string; output: string; isError: boolean; parent?: string; patch?: Hunk[]; patchCut?: { add: number; del: number } } // patch: claude's Edit/Write diff (patchCut: cut short, with the full totals)
   // always: what an "always" decision would grant, in words ("Bash commands starting with npm test", "writes under
@@ -642,7 +648,7 @@ export type RpcMessage = RpcRequest | RpcResponse | RpcNotification;
 // What adapters emit. hostd owns turn numbering, checkpoints and status, so an adapter only
 // reports that the agent finished its turn.
 export type AdapterEvent =
-  | Extract<AgentEvent, { type: "assistant_text" | "tool_call" | "tool_result" | "approval_request" | "error" }>
+  | Extract<AgentEvent, { type: "assistant_text" | "thinking" | "tool_call" | "tool_result" | "approval_request" | "error" }>
   | { type: "turn_complete"; costUsd?: number; model?: string }
   // A turn began that hostd may not have prompted (a queued send, a task notification); hostd opens one if none is.
   | { type: "turn_started" }
@@ -676,6 +682,8 @@ export interface AdapterStart {
 
   resume?: string; // agent session id; a start that fails because it cannot be resumed throws an error with resume: true
   emit: (e: AdapterEvent) => void;
+  // Where to cut a raw text at p at the latest so it splits no secret (hostd redacts what is kept, once): askFit's cut.
+  cutAt?: (s: string, p: number) => number;
   // Awaited before each tool runs; hostd takes the turn's start checkpoint on the first call.
   beforeTool: () => Promise<void>;
 }

@@ -1,8 +1,9 @@
-import type { SyntaxStyle } from "@opentui/core";
+import { MouseButton, type MouseEvent, type SyntaxStyle } from "@opentui/core";
 import { memo, useEffect, useState, type ReactNode } from "react";
 import { type Project, type PullRequest, type ScriptState, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
+import { stepOf, thinkStep, type StepKind } from "../client/steps.ts";
 import { changeOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -180,12 +181,14 @@ export const chatNear = (near: string, id: string) => state.hosts.find((h) => h.
 // A transcript entry: an event, or a tool call with its result and (an Agent's) subagent steps. size counts the
 // events in it, so a memo'd entry redraws only when one joined it; the tree is rebuilt per events change.
 // of: on a background Agent's second result (its end, after the placeholder), the call; it is an entry of its own.
-// end: a shell's shell_end.
-export interface Node { e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; end?: Extract<SessionEvent, { type: "shell_end" }>; kids: Node[]; size: number; up?: Node; of?: Node }
+// end: a shell's shell_end. ms: on a turn_end, the turn's duration since its turn_start.
+export interface Node { e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; end?: Extract<SessionEvent, { type: "shell_end" }>; kids: Node[]; size: number; up?: Node; of?: Node; ms?: number }
 export function tree(es: SessionEvent[]): Node[] {
   const top: Node[] = [], calls = new Map<string, Node>(), shells = new Map<string, Node>();
   const bump = (n?: Node) => { for (; n; n = n.up) n.size++; };
+  let start: number | undefined;
   for (const e of es) {
+    if (e.type === "turn_start") start = e.ts;
     if (e.type === "shell_end") {
       const sh = shells.get(e.id);
       if (sh) (sh.end = e), sh.size++;
@@ -195,7 +198,7 @@ export function tree(es: SessionEvent[]): Node[] {
     const end = c?.res && c.e.type === "tool_call" && isAgentTool(c.e.name);
     if (c && !end) { c.res = e as Node["res"]; bump(c); continue; }
     const up = "parent" in e && e.parent ? calls.get(e.parent) : undefined;
-    const n: Node = { e, kids: [], size: 1, up, ...(end && { of: c }) };
+    const n: Node = { e, kids: [], size: 1, up, ...(end && { of: c }), ...(e.type === "turn_end" && start !== undefined && { ms: e.ts - start }) };
     if (e.type === "tool_call") calls.set(e.id, n);
     if (e.type === "shell") shells.set(e.id, n);
     (up ? up.kids : top).push(n);
@@ -277,10 +280,12 @@ function Asked({ tool, input, hidden }: { tool: string; input: unknown; hidden?:
 }
 
 const SHELL = 20; // a shell's output lines shown while not open
+const KIND: Record<StepKind, string> = { think: "✻", shell: "$", read: "≡", edit: "✎", search: "⌕", web: "◍", skill: "✦", agent: "◆", mcp: "⊞", todo: "☐", tool: "•" };
 // Claude Code's look: ● text as markdown, ● Tool(arg) with ⎿ its result, a blank row between entries. open: results
 // in full and subagent steps nested, else first lines and a count.
-// width: the transcript's, for the one-line tool headers.
-export const Entry = memo(function Entry({ n, pending, open, syntax, width }: { n: Node; pending: boolean; open: boolean; syntax: SyntaxStyle; width: number }): ReactNode {
+// width: the transcript's, for the one-line tool headers. A step is one row until open: its kind, title, preview and,
+// at the right, an edit's +/- or a failure's line; a click on it (toggle) opens that one alone.
+export const Entry = memo(function Entry({ n, pending, open, syntax, width, toggle }: { n: Node; pending: boolean; open: boolean; syntax: SyntaxStyle; width: number; toggle?: (seq: number) => void }): ReactNode {
   const e = n.e;
   switch (e.type) {
     case "user":
@@ -292,9 +297,30 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width }: { 
       );
     case "assistant_text":
       return <Gutter g="● " fg={C.text} top={1}><Md text={e.text} syntax={syntax} /></Gutter>;
+    case "thinking": {
+      const first = thinkStep(e.text).preview;
+      return (
+        <box flexDirection="column" marginTop={1} flexShrink={0} onMouseDown={(m: MouseEvent) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
+          <text fg={C.dim} wrapMode="none"><span fg={C.merged}>{KIND.think}</span> <b>{t("step.thinking")}</b>{!open && cut(`  ${first}`, width - 3 - t("step.thinking").length)}</text>
+          {open && <Gutter g="  ⎿  " fg={C.dim}><text fg={C.dim}>{e.text.trim()}</text></Gutter>}
+        </box>
+      );
+    }
     case "tool_call": {
       const r = n.res, arg = toolArg(e.name, e.input);
       const agent = n.kids.length > 0 || isAgentTool(e.name);
+      if (!open && !agent) {
+        const s = stepOf(e.name, e.input, r), ch = s.change;
+        const right = s.error ? ` ${s.error}` : ch ? ` +${ch.add} -${ch.del}` : e.name === "Read" && r ? ` ${tn("tool.read", readLines(r.output))}` : "";
+        const rw = Math.min(right.length, Math.floor(width / 3)), title = cut(s.title, width - 2 - rw);
+        return (
+          <box flexDirection="row" marginTop={1} flexShrink={0} onMouseDown={(m: MouseEvent) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
+            <text fg={s.isError ? C.err : C.text} wrapMode="none" flexShrink={0}><span fg={!r ? C.dim : s.isError ? C.err : C.ok}>{KIND[s.kind]}</span> <b>{title}</b></text>
+            <text fg={C.dim} wrapMode="none" flexGrow={1} flexShrink={1}>{cut(`  ${s.preview}`, Math.max(0, width - 2 - title.length - rw))}</text>
+            {right && <text fg={s.isError ? C.err : C.dim} wrapMode="none" flexShrink={0}>{ch ? <> <span fg={C.ok}>+{ch.add}</span> <span fg={C.err}>-{ch.del}</span></> : cut(right, rw)}</text>}
+          </box>
+        );
+      }
       const out = r ? report(r.output).trimEnd() : "";
       const lines = out.split("\n");
       const ch = r && !r.isError && !agent ? changeOf(e.name, e.input, r.output, r.patch, r.patchCut) : null;
@@ -303,7 +329,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width }: { 
       const keep = e.name === "Bash" ? 3 : 1; // collapsed: Bash's first lines, other tools' first line
       return (
         <box flexDirection="column" marginTop={1} flexShrink={0}>
-          <text fg={C.text} wrapMode="none" flexShrink={0}><span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{cut(name, width - 2)}</b>{cut(what ? `(${what})` : "", width - 2 - name.length)}</text>
+          <text fg={C.text} wrapMode="none" flexShrink={0} onMouseDown={(m: MouseEvent) => m.button === MouseButton.LEFT && toggle?.(e.seq)}><span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{cut(name, width - 2)}</b>{cut(what ? `(${what})` : "", width - 2 - name.length)}</text>
           {agent && (open
             ? <box flexDirection="column" paddingLeft={2} flexShrink={0}>{n.kids.map((k) => <Entry key={k.e.seq} n={k} pending={false} open syntax={syntax} width={width - 2} />)}</box>
             : <text fg={C.dim}>  ⎿  {tn("count.toolUses", n.kids.filter((k) => k.e.type === "tool_call").length)} · {t(!r ? "ev.running" : r.isError ? "ev.failed" : "ev.done")}</text>)}
@@ -361,7 +387,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width }: { 
       const stat = e.diffstat ?? [];
       const add = stat.reduce((n, d) => n + d.added, 0);
       const del = stat.reduce((n, d) => n + d.removed, 0);
-      const parts = [t("ev.turnDone", { n: e.turn })];
+      const parts = [t("ev.turnDone", { n: e.turn }), ...(n.ms !== undefined ? [fmtDuration(n.ms)] : [])];
       if (e.costUsd !== undefined) parts.push(usd(e.costUsd));
       if (stat.length) parts.push(`${tn("count.files", stat.length)} +${add} -${del}`);
       return <text fg={C.dim} marginTop={1}>── {parts.join(" · ")}</text>;

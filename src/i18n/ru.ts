@@ -30,6 +30,7 @@ export const ru: Record<keyof typeof en, string> = {
   "notify.turn": "ход завершён",
   "notify.error": "ошибка",
 
+  "step.thinking": "Размышление",
   "ev.noOutput": "(нет вывода)",
   "ev.allow": "разрешить",
   "ev.approval": "подтверждение",

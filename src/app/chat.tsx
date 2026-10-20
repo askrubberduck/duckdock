@@ -3,7 +3,8 @@
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
-import { type Change, changeOf, readLines, toolArg, toolLabel } from "../client/tools.ts";
+import { type StepKind, stepOf, thinkStep } from "../client/steps.ts";
+import { type Change, changeOf, readLines, toolLabel } from "../client/tools.ts";
 import { locale, t, tn, usd } from "../i18n/index.ts";
 import { type AgentKind, type ApprovalDecision, type SessionEvent, type SessionStatus } from "../protocol.ts";
 import { type LoadImage, Thumbs } from "./attach.tsx";
@@ -20,6 +21,7 @@ export interface Tool { k: "tool"; seq: number; id: string; call?: Ev<"tool_call
 export type Item =
   | { k: "user"; seq: number; e: Ev<"user">; steer: boolean }
   | { k: "text"; seq: number; e: Ev<"assistant_text"> }
+  | { k: "think"; seq: number; e: Ev<"thinking"> }
   | { k: "error"; seq: number; e: Ev<"error"> }
   | { k: "handoff"; seq: number; e: Ev<"handoff"> }
   | { k: "switch"; seq: number; e: Ev<"branch_switch"> | Ev<"moved"> }
@@ -77,6 +79,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       if (up && e.type === "tool_call") inner.add(e.id);
       if (e.type === "turn_end") c.end = e;
       else if (e.type === "assistant_text") list.push({ k: "text", seq: e.seq, e });
+      else if (e.type === "thinking") list.push({ k: "think", seq: e.seq, e });
       else if (e.type === "error") c.items.push({ k: "error", seq: e.seq, e });
       else if (e.type === "handoff") c.items.push({ k: "handoff", seq: e.seq, e });
       else if (e.type === "branch_switch" || e.type === "moved") c.items.push({ k: "switch", seq: e.seq, e });
@@ -117,7 +120,7 @@ export function collapse(turn: Turn): (Item | Group)[] {
     const tools = run.filter((i): i is Tool => i.k === "tool");
     if (tools.length < 3) out.push(...run);
     else out.push({
-      k: "group", seq: run[0]!.seq, items: run, tools: tools.length, msgs: run.length - tools.length,
+      k: "group", seq: run[0]!.seq, items: run, tools: tools.length, msgs: run.filter((i) => i.k === "text").length,
       failed: tools.filter((x) => x.result?.isError).length, names: [...new Set(tools.map((x) => toolLabel(toolName(x))))],
     });
     run = [];
@@ -163,17 +166,9 @@ export function Elapsed({ from }: { from: number }) {
 const CopyBtn = ({ text }: { text: string }) => <IconButton icon="copy" className="copy reveal" label={t("chat.copy")} onClick={() => copy(text)} />;
 
 const QUESTION: Record<string, "ap.bash" | "ap.edit" | "ap.web"> = { Bash: "ap.bash", Write: "ap.edit", Edit: "ap.edit", MultiEdit: "ap.edit", NotebookEdit: "ap.edit", WebFetch: "ap.web", WebSearch: "ap.web" };
-// Tool name (any agent's spelling, case-insensitive) → row icon; the rest get the wrench.
-const ICONS: [RegExp, IconName][] = [
-  [/^(bash|shell|local_shell|exec_command|command_execution)$/, "terminal"],
-  [/^read$/, "file"],
-  [/^(edit|write|multiedit|notebookedit|apply_patch|patch|file_change)$/, "pencil"],
-  [/^(grep|glob|ls|list)$/, "search"],
-  [/^(webfetch|websearch|web_search)$/, "globe"],
-  [/^(task|agent)$/, "sparkles"],
-  [/^(todowrite|todoread|update_plan)$/, "listChecks"],
-];
-const toolIcon = (name: string): IconName => ICONS.find(([re]) => re.test(name.toLowerCase()))?.[1] ?? "wrench";
+const ICON: Record<StepKind, IconName> = {
+  think: "brain", shell: "terminal", read: "file", edit: "pencil", search: "search", web: "globe", skill: "zap", agent: "sparkles", mcp: "plug", todo: "listChecks", tool: "wrench",
+};
 
 type Ask = Ev<"approval_request">;
 const askQuestion = ({ tool }: Ask) => (QUESTION[tool] ? t(QUESTION[tool]) : t("ap.tool", { tool }));
@@ -289,32 +284,43 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
   );
 }
 
-// One line: [icon or state] Name summary … hint. Output of more than one line folds open below.
+// One step, one line: [kind icon or state] title preview … hint, and a file edit's +/- at the right. Open: its input
+// in full, then its diff or output.
 function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   if (x.sub || isAgentTool(x.call?.name ?? "")) return <AgentRow x={x} running={running} />;
-  const bad = !!x.result?.isError || x.decision === "deny";
+  const name = toolName(x), input = x.call?.input ?? x.ask?.input;
+  const s = stepOf(name, input, x.result, x.call?.ts);
+  const bad = s.isError || x.decision === "deny";
   const asking = !x.call && !!x.ask && !x.decision;
   const spin = !x.result && running && !asking;
-  const name = toolName(x);
   const out = x.result?.output ?? "";
   const [first, ...rest] = out.split("\n");
-  // Edit/MultiEdit/Write: Update(path) with its +/- count, the diff inside.
-  const ch = x.call && x.result && !bad ? changeOf(name, x.call.input, out, x.result.patch, x.result.patchCut) : null;
-  const read = name === "Read" && !!x.result && !bad;
-  const head = (
-    <>
-      {spin ? <span className="spin" title={t("chat.running")} /> : asking ? <span className="dot warn" /> : <Icon name={toolIcon(name)} />}
-      <b>{ch && !ch.write ? "Update" : toolLabel(name)}</b>
-      <span className="sum">{ch?.path || toolArg(name, x.call?.input ?? x.ask?.input)}</span>
-      {x.decision && <span className={x.decision === "deny" ? "err" : "faint"}>{t(`decision.${x.decision}`)}</span>}
-      <span className="hint">{ch ? <><span className="add">+{ch.add}</span> <span className="del">−{ch.del}</span></> : read ? tn("tool.read", readLines(out)) : <>{first}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</>}</span>
-    </>
+  const ch = s.change;
+  const read = s.kind === "read" && !!x.result && !bad;
+  const cmd = str((input as { command?: unknown } | null)?.command);
+  return (
+    <details className={`tool${bad ? " bad" : ""}`}>
+      <summary title={s.ms === undefined ? undefined : fmtDuration(s.ms)}>
+        {spin ? <span className="spin" title={t("chat.running")} /> : asking ? <span className="dot warn" /> : <Icon name={bad ? "circleX" : ICON[s.kind]} />}
+        <b>{s.title}</b>
+        <span className="sum">{s.preview}</span>
+        {x.decision && <span className={x.decision === "deny" ? "err" : "faint"}>{t(`decision.${x.decision}`)}</span>}
+        {!ch && <span className="hint">{s.error ? <span className="err">{s.error}</span> : read ? tn("tool.read", readLines(out)) : <>{first}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</>}</span>}
+        {ch && <span className="stat" title={ch.path}><span className="add">+{ch.add}</span> <span className="del">−{ch.del}</span></span>}
+      </summary>
+      {!ch && input !== undefined && <pre className="log input">{cmd ?? (typeof input === "string" ? input : JSON.stringify(input, null, 2))}</pre>}
+      {ch ? <DiffLines ch={ch} /> : out && <pre className="log">{out}</pre>}
+    </details>
   );
-  if (ch) return <details className="tool"><summary>{head}</summary><DiffLines ch={ch} /></details>;
-  return rest.length
-    ? <details className={`tool${bad ? " bad" : ""}`}><summary>{head}</summary><pre className="log">{out}</pre></details>
-    : <div className={`tool${bad ? " bad" : ""}`}>{head}</div>;
 }
+
+// The model's reasoning: its first line, all of it open.
+const ThinkRow = ({ e }: { e: Ev<"thinking"> }) => (
+  <details className="tool think">
+    <summary><Icon name="brain" /><b>{t("step.thinking")}</b><span className="sum">{thinkStep(e.text).preview}</span></summary>
+    <div className="think-body"><Markdown text={e.text} /></div>
+  </details>
+);
 
 // A session.shell run, as a Bash row: ! command, the exit code when not 0, the output inside.
 function ShellRow({ i }: { i: Extract<Item, { k: "shell" }> }) {
@@ -357,6 +363,8 @@ function ItemView({ i, running, pending, strip, approve, link, k, image }: { i: 
       );
     case "text":
       return <Markdown text={i.e.text} />;
+    case "think":
+      return <ThinkRow e={i.e} />;
     case "error":
       return <div className="banner err"><pre>{i.e.message}</pre><CopyBtn text={i.e.message} /></div>;
     case "handoff": {

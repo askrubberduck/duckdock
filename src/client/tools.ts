@@ -84,20 +84,41 @@ function unified(diff: string): DiffLine[] {
 // Edit/MultiEdit/Write: claude's patch when the result carries one (real line numbers); else Claude's
 // old_string/new_string, codex's changes with a unified diff as the result, or a new file's content as context
 // lines (write: "Wrote N lines").
+// opencode spells them edit/write { filePath, oldString, newString, content }, and apply_patch { patchText }.
+const SPELLED: Record<string, string> = { edit: "Edit", write: "Write", multiedit: "MultiEdit" };
 export function changeOf(name: string, input: unknown, output = "", patch?: Hunk[], cut?: { add: number; del: number }): Change | null {
-  const o = (input ?? {}) as Record<string, unknown>;
+  const raw = (input ?? {}) as Record<string, unknown>;
+  const o: Record<string, unknown> = { ...raw, file_path: raw.file_path ?? raw.filePath, old_string: raw.old_string ?? raw.oldString, new_string: raw.new_string ?? raw.newString };
+  name = SPELLED[name] ?? name;
   const str = (v: unknown) => (typeof v === "string" ? v : undefined);
-  const path = str(o.file_path) ?? str(o.path) ?? str((o.changes as { path?: unknown }[] | undefined)?.[0]?.path) ?? "";
+  const text = str(o.patchText) ?? (name === "apply_patch" ? str(o.input) ?? str(input) : undefined);
+  if (text !== undefined && /^\*\*\* Begin Patch/m.test(text)) return applyPatch(text);
+  const paths = Array.isArray(o.changes) ? (o.changes as { path?: unknown }[]).flatMap((c) => str(c?.path) ?? []) : [];
+  const path = str(o.file_path) ?? str(o.path) ?? paths.join(", ");
   let lines: DiffLine[];
   const write = name === "Write" && !patch?.length;
   if (patch?.length && /^(Edit|MultiEdit|Write)$/.test(name)) lines = walk(patch);
   else if (write && str(o.content) !== undefined) lines = str(o.content)!.replace(/\n$/, "").split("\n").map((s, i) => ({ k: " ", n: i + 1, s }));
   else if (name === "Edit" && str(o.old_string) !== undefined) lines = hunk(str(o.old_string)!, str(o.new_string) ?? "", lineOf(output, (str(o.new_string) ?? "").split("\n")[0]!));
   else if (name === "MultiEdit" && Array.isArray(o.edits)) lines = (o.edits as Record<string, unknown>[]).flatMap((e) => hunk(str(e.old_string) ?? "", str(e.new_string) ?? "", 0));
-  else if (name === "Edit" && Array.isArray(o.changes)) lines = unified(output);
-  else return null;
-  const capped = !!(cut && patch?.length && lines.length);
-  return { path, write, capped, add: capped ? cut!.add : write ? lines.length : lines.filter((l) => l.k === "+").length, del: capped ? cut!.del : lines.filter((l) => l.k === "-").length, lines };
+  else if (name === "Edit" && Array.isArray(o.changes)) {
+    lines = unified(output);
+    // an older log's codex change: an added or deleted file's content, not a diff
+    const kind = (o.changes as { kind?: unknown }[]).length === 1 ? (o.changes as { kind?: { type?: unknown } | string }[])[0]!.kind : undefined;
+    const k = typeof kind === "string" ? kind : kind?.type;
+    if (!lines.length && output && !output.startsWith("--- ") && (k === "add" || k === "delete")) lines = output.replace(/\n$/, "").split("\n").map((s, i) => ({ k: k === "add" ? "+" : "-", n: i + 1, s }));
+  } else return null;
+  // cut: the whole change's totals, when lines is only its start (claude's patch past PATCH, codex's output past TEXT_CAP)
+  const add = write ? lines.length : lines.filter((l) => l.k === "+").length, del = lines.filter((l) => l.k === "-").length;
+  const capped = !!cut && !!lines.length && (cut.add !== add || cut.del !== del);
+  return { path, write, capped, add: capped ? cut!.add : add, del: capped ? cut!.del : del, lines };
+}
+
+// A codex-style patch (*** Begin Patch, *** Update File: path, @@, -/+ lines): its first file's path, every file's lines.
+function applyPatch(text: string): Change {
+  const path = /^\*\*\* (?:Update|Add|Delete) File: (.+)$/m.exec(text)?.[1]?.trim() ?? "";
+  const lines = text.split("\n").filter((l) => /^[-+ ]/.test(l) && !l.startsWith("***")).map((l): DiffLine => ({ k: l[0] as DiffLine["k"], n: 0, s: l.slice(1) }));
+  return { path, write: false, capped: false, add: lines.filter((l) => l.k === "+").length, del: lines.filter((l) => l.k === "-").length, lines };
 }
 
 // Read's result numbers its lines ("    12→text"); the count of those, else of all lines.

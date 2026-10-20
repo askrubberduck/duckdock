@@ -4,7 +4,7 @@ import type { AgentEvent, SessionEvent } from "../protocol.ts";
 import { fmtDuration } from "../client/store.ts";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { ApprovalStrip, askChanges, askNetwork, clock, collapse, duration, fmtTime, groupTurns, type Tool } from "./chat.tsx";
+import { ApprovalStrip, askChanges, Chat, askNetwork, clock, collapse, duration, fmtTime, groupTurns, type Tool } from "./chat.tsx";
 
 afterEach(() => setLang("en"));
 
@@ -216,4 +216,35 @@ test("an approval cut for transport says how much is hidden", () => {
   const strip = (hidden?: number) => renderToString(createElement(ApprovalStrip, { ask: { type: "approval_request", id: "a", tool: "Bash", input: { command: "ls" }, hidden, session: "s", seq: 1, ts: 0 }, approve: () => {} }));
   expect(strip(1234)).toContain("1234 more characters of this request are not shown");
   expect(strip()).not.toContain("not shown");
+});
+
+test("steps: one row each with its kind icon, the agent's description as title, the error line, an edit's +/- and the diff inside; thinking folds to its first line", () => {
+  const html = renderToString(createElement(Chat, {
+    k: "h/s", agent: "claude", status: "idle", ws: "w", dir: "/w", approve: () => {}, changes: () => {}, link: () => ({ title: "" }), image: () => new Promise<never>(() => {}),
+    events: evs(
+      { type: "user", text: "go" },
+      { type: "turn_start", turn: 1 },
+      { type: "thinking", text: "I should check the rules first.\nThen edit." },
+      { type: "tool_call", id: "b", name: "Bash", input: { command: "gh stack --help", description: "Check gh-stack" } },
+      { type: "tool_result", id: "b", output: "Exit code 128\nStacked PRs let you", isError: true },
+      { type: "tool_call", id: "e", name: "Edit", input: { file_path: "a.ts", old_string: "x", new_string: "y\nz" } },
+      { type: "tool_result", id: "e", output: "ok", isError: false },
+      { type: "assistant_text", text: "done" },
+      { type: "turn_end", turn: 1 },
+    ),
+  }));
+  const rows = [...html.matchAll(/<details class="tool[^"]*"><summary(?: title="[^"]*")?>(.*?)<\/summary>/g)].map((m) => m[1]!.replace(/<!-- -->/g, ""));
+  // icons by a path of theirs: brain, circleX (a failed step), pencil
+  const icon = (r: string, d: string) => r.startsWith("<svg") && r.slice(0, r.indexOf("</svg>")).includes(`d="${d}`);
+  expect([icon(rows[0]!, "M12 18V5"), icon(rows[1]!, "m15 9-6 6"), icon(rows[2]!, "M21.174")]).toEqual([true, true, true]);
+  const text = rows.map((r) => r.replace(/<svg.*?<\/svg>/, ""));
+  expect(text).toEqual([
+    '<b>Thinking</b><span class="sum">I should check the rules first.</span>',
+    '<b>Check gh-stack</b><span class="sum">gh stack --help</span><span class="hint"><span class="err">Exit code 128</span></span>',
+    '<b>Update</b><span class="sum">a.ts</span><span class="stat" title="a.ts"><span class="add">+2</span> <span class="del">−1</span></span>',
+  ]);
+  expect(html).toContain('<summary title="1s">'); // a step's duration, call to result
+  expect(html).toContain('<div class="think-body">');
+  expect(html).toContain('<pre class="log input">gh stack --help</pre>');
+  expect(html).toMatch(/<pre class="log diff">.*<div class="add">.*y<\/div>/);
 });

@@ -30,9 +30,9 @@ function period(v: string) {
   return v.length - f[v.length]!;
 }
 
-// The runs of text redaction replaces, in order: [start, end, hits], a hit ([start, name]) only one reaching past the
-// run so far. skip: hits left out.
-function runs(t: string, lines: [string, string][], skip = (_s: number, _e: number, _n: string) => false) {
+// Every occurrence of every secret line in t, [start, end, name], by start (the longer first); a repeat overlapping
+// itself is one.
+function hitsOf(t: string, lines: [string, string][]) {
   const hits: [number, number, string][] = [];
   for (const [n, v] of lines) {
     let last: [number, number, string] | undefined, p = 0, tail = "";
@@ -45,9 +45,14 @@ function runs(t: string, lines: [string, string][], skip = (_s: number, _e: numb
       i = t.startsWith(tail, i + v.length) ? i + p : t.indexOf(v, i + p + 1);
     }
   }
-  hits.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  return hits.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+}
+
+// The runs of text redaction replaces, in order: [start, end, hits], a hit ([start, name]) only one reaching past the
+// run so far; adjacent hits join a run too. skip: hits left out.
+function runs(t: string, lines: [string, string][], skip = (_s: number, _e: number, _n: string) => false) {
   const out: [number, number, [number, string][]][] = [];
-  for (const [s, e, n] of hits) {
+  for (const [s, e, n] of hitsOf(t, lines)) {
     if (skip(s, e, n)) continue;
     const r = out.at(-1);
     if (!r || s > r[1]) out.push([s, e, [[s, n]]]);
@@ -101,17 +106,16 @@ export function redactStored<T>(v: T, ...sets: Record<string, string>[]): T {
 }
 
 // An agent's tool or approval input (an event's input, wherever the event sits) is arbitrary JSON, its keys too:
-// those are redacted as well, against whole secrets only (a secret's line could be an ordinary key, "type"); the
-// event's own keys never. Of two keys made equal, the first is kept.
+// those are redacted as well, matched as values are (a multi-line secret's lines too). The event's own keys, and
+// every other object's, never: they are the protocol's. Of two keys made equal, the first is kept.
 function redactWith<T>(v: T, lines: [string, string][], stored: boolean): T {
   if (!lines.length) return v;
-  const whole = lines.filter(([n]) => !n.includes(":"));
   const keys = (x: unknown): unknown => {
     if (Array.isArray(x)) return x.map(keys);
     if (typeof x !== "object" || x === null) return x;
     const m = new Map<string, unknown>();
     for (const [k, y] of Object.entries(x)) {
-      const r = text(k, whole, stored);
+      const r = text(k, lines, stored);
       if (!m.has(r)) m.set(r, keys(y));
     }
     return Object.fromEntries(m);
@@ -166,10 +170,32 @@ export function capRedacted(text: string, redact: (s: string) => string, cap: nu
   return from === "head" ? r.slice(0, at) + mark : mark + r.slice(at);
 }
 
-// Offset p in raw text moved off any secret run it falls inside: to its start (back) or its end (forward).
-// lines: what redaction matches (settings.secretLines).
+// Where to cut raw text at p at the latest so no secret is split, looking only a secret's length past p: what is kept
+// is redacted afterwards (askFit's cut, through AdapterStart.cutAt).
+export const cutAt = (text: string, lines: [string, string][], p: number) =>
+  p >= text.length ? text.length : safeAt(text.slice(0, p + Math.max(0, ...lines.map(([, v]) => v.length))), lines, p, "back");
+
+// The head of text, redacted and cut to cap characters (mark where it was cut), without redacting all of a long one:
+// raw text past cap and the longest secret is cut first (cutAt), so a secret starting before cap is kept whole and
+// matched. What lies past that would be cut anyway.
+export function capHead(text: string, lines: [string, string][], redact: (s: string) => string, cap: number, mark = "…"): string {
+  const max = Math.max(0, ...lines.map(([, v]) => v.length));
+  if (text.length <= cap + max) return capRedacted(text, redact, cap, "head", mark);
+  const r = redact(text.slice(0, cutAt(text, lines, cap + max)));
+  return r.length > cap ? capRedacted(r, (x) => x, cap, "head", mark) : r + mark;
+}
+
+// Offset p in raw text moved off any secret it falls inside: to the start (back) or end (forward) of the overlapping
+// occurrences around it. Between two adjacent whole occurrences it stays: text cut there holds each one whole, and so
+// a text of nothing but secrets still keeps some. lines: what redaction matches (settings.secretLines).
 export function safeAt(raw: string, lines: [string, string][], p: number, dir: "back" | "forward"): number {
-  const r = runs(raw, lines).find(([s, e]) => s < p && p < e);
-  if (r) p = dir === "back" ? r[0] : r[1];
+  const blocks: [number, number][] = [];
+  for (const [s, e] of hitsOf(raw, lines)) {
+    const b = blocks.at(-1);
+    if (b && s < b[1]) b[1] = Math.max(b[1], e);
+    else blocks.push([s, e]);
+  }
+  const b = blocks.find(([s, e]) => s < p && p < e);
+  if (b) p = dir === "back" ? b[0] : b[1];
   return inPair(raw, p) ? p + (dir === "back" ? -1 : 1) : p;
 }

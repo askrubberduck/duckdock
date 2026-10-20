@@ -9,6 +9,7 @@ import { type AdapterEvent, type AdapterStart, type ApprovalDecision, ASK_CAP, a
 import { claudeCommands, claudeContent, claudeModels, claudeOptions, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
 import { approvalOf, codex, codexInput, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
 import { findAgentSession } from "./import.ts";
+import { cutAt, redact, secretLines } from "../hostd/redact.ts";
 import { askInput, commandLimits, COMPACTION_LOOP, listCommands as listOpencodeCommands, STILL_LOADING, granted, wildcard, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeFiles, opencodeLimits, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
 
 const homes: string[] = [];
@@ -27,6 +28,7 @@ test("claude SDK messages -> events", async () => {
     { type: "tool_call", id: "toolu_1", name: "Bash", input: { command: "touch a.txt" } },
     { type: "tool_result", id: "toolu_1", output: "", isError: false },
     { type: "tool_result", id: "toolu_2", output: "boom", isError: true },
+    { type: "thinking", text: "hm" },
     { type: "assistant_text", text: "done" },
     { type: "turn_complete", costUsd: 0.25, model: "claude-haiku" },
     { type: "turn_started" }, // a result with no answer before it still makes a turn
@@ -127,12 +129,29 @@ test("claude background tasks: a task event per change once backgrounded, with t
   ]);
 });
 
-test("claude tool_result output is capped", () => {
+test("adapters send tool output and thinking whole: hostd cuts them after redacting", () => {
   const [e] = mapClaudeMessage({
     type: "user",
     message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "x".repeat(5000) }] },
   } as any, { total: 0 });
-  expect((e as any).output.length).toBe(4001);
+  expect((e as any).output.length).toBe(5000);
+  const st = newState("s");
+  expect(mapOpencodeEvent({ type: "session.reasoning.ended", data: { sessionID: "s", assistantMessageID: "m", ordinal: 0, text: "y".repeat(5000) } }, st)).toEqual([{ type: "thinking", text: "y".repeat(5000) }]);
+  expect((mapCodexNotification("item/completed", { item: { type: "commandExecution", id: "c", command: "x", status: "completed", aggregatedOutput: "z".repeat(5000), exitCode: 0 } })[1] as any).output.length).toBe(5000);
+});
+
+test("an approval's input is cut to ASK_CAP only where no secret runs, then redacted once: no part of one shows", () => {
+  const K = "Zq7w-0123456789-mnbvcxlkjh", secrets = { K, P: K.slice(1, 9) }; // P: a second secret, a piece of K
+  const lines = secretLines(secrets), cut = (s: string, p: number) => cutAt(s, lines, p);
+  const leak = (x: string) => Array.from({ length: K.length - 5 }, (_, i) => K.slice(i, i + 6)).find((f) => x.includes(f)) ?? null;
+  for (let d = -K.length - 2; d <= 2; d++) { // K ends d characters after the cut
+    const text = `${"x".repeat(ASK_CAP - K.length + d)}${K} after`;
+    // as hostd stores it: the adapter's cut, then append's one redaction
+    expect([d, leak(JSON.stringify(redact(askInput([], { diff: text }, cut), secrets)))]).toEqual([d, null]);
+    expect([d, leak(JSON.stringify(redact(approvalOf("applyPatchApproval", { callId: "p", fileChanges: { "/a": { type: "add", content: text } } }, new Map(), cut), secrets)))]).toEqual([d, null]);
+  }
+  // cut anywhere, the part would stay
+  expect(leak(JSON.stringify(redact(askInput([], { diff: `${"x".repeat(ASK_CAP - 20)}${K}` }), secrets)))).not.toBeNull();
 });
 
 test("codex notifications -> events", async () => {
@@ -142,9 +161,9 @@ test("codex notifications -> events", async () => {
     { type: "tool_call", id: "call_1", name: "Bash", input: { command: "/bin/zsh -lc 'touch a.txt'" } },
     { type: "tool_result", id: "call_1", output: "", isError: false },
     { type: "tool_call", id: "call_2", name: "Bash", input: { command: "false" } },
-    { type: "tool_result", id: "call_2", output: "nope\n", isError: true },
+    { type: "tool_result", id: "call_2", output: "Exit code 1\nnope\n", isError: true }, // a failed command says its exit code first
     { type: "tool_call", id: "call_3", name: "Edit", input: { changes: [{ path: "/tmp/x/b.txt", kind: { type: "add" } }] } },
-    { type: "tool_result", id: "call_3", output: "+hello\n", isError: false },
+    { type: "tool_result", id: "call_3", output: "--- /dev/null\n+++ /tmp/x/b.txt\n@@ -0,0 +1,1 @@\n++hello", patchCut: { add: 1, del: 0 }, isError: false }, // an added file's content as its hunk
     { type: "assistant_text", text: "done" },
     { type: "turn_complete" },
     { type: "error", message: "codex: rate limited" },
@@ -235,9 +254,11 @@ const T = "turn_complete" as const;
 test("opencode v2 events -> events: a turn, a mid-turn steer, a failing command, a rejection, an interrupt, a bad model", async () => {
   const done = { type: T, costUsd: 0, model: "opencode/big-pickle" };
   expect(await recorded("bypass")).toEqual([ // a second prompt sent mid-turn joined the same turn
+    { type: "thinking", text: "The user wants me to run `sleep 3 && echo first` and reply with the single word first. Let me run it." },
     { type: "tool_call", id: "call_403c3d25b86249de865876fa", name: "shell", input: { command: "sleep 3 && echo first" } },
     { type: "tool_result", id: "call_403c3d25b86249de865876fa", output: "first\n", isError: false },
     { type: "context", used: 5925, window: 200000 },
+    { type: "thinking", text: "The user wants me to reply with the word second." },
     { type: "assistant_text", text: "second" },
     { type: "context", used: 5960, window: 200000 },
     done,
@@ -245,14 +266,14 @@ test("opencode v2 events -> events: a turn, a mid-turn steer, a failing command,
   expect((await recorded("exit3")).filter((e) => e.type === "tool_result")).toEqual([
     { type: "tool_result", id: "call_1a9d4302d5d64bbb84944d83", output: "(no output)\nExited with code 3", isError: true },
   ]);
-  expect((await recorded("reject")).slice(1)).toEqual([
+  expect((await recorded("reject")).slice(2)).toEqual([
     { type: "tool_result", id: "call_9823c9352b70433184b25adf", output: "The user declined this tool call", isError: true },
     done, // a declined call ends the turn (session.execution.interrupted)
   ]);
-  expect((await recorded("interrupt")).slice(1)).toEqual([{ type: "tool_result", id: "call_ef12eeffe483434692ab80ef", output: "Tool execution interrupted", isError: true }, done]);
+  expect((await recorded("interrupt")).slice(2)).toEqual([{ type: "tool_result", id: "call_ef12eeffe483434692ab80ef", output: "Tool execution interrupted", isError: true }, done]);
   expect(await recorded("badmodel")).toEqual([{ type: "error", message: "opencode: Model unavailable: nope/nothing" }, { type: T, costUsd: 0 }]);
   expect(await recorded("compact")).toEqual([{ type: T, costUsd: 0 }]); // a manual compaction is a turn of its own
-  expect(await recorded("command")).toEqual([{ type: "assistant_text", text: "Quack!" }, { type: "context", used: 5288, window: 200000 }, done]);
+  expect(await recorded("command")).toEqual([{ type: "thinking", text: "The user wants me to say hello to duck in one word. Just a simple greeting in one word." }, { type: "assistant_text", text: "Quack!" }, { type: "context", used: 5288, window: 200000 }, done]);
 });
 
 test("opencode v2: another session's events, a re-sent tool end and step costs", () => {
@@ -359,7 +380,7 @@ test("opencode v1 is refused before its serve starts, saying v2 is needed", asyn
 
 test("opencode takes the start checkpoint before the turn, so it precedes every tool; instructions are a synthetic message", async () => {
   const { order, log, reqs } = await fakeOpencode("bypass", "hi", { instructions: "be brief", model: "opencode/big-pickle" });
-  expect(order).toEqual(["checkpoint", "tool_call", "tool_result", "context", "assistant_text", "context", "turn_complete"]);
+  expect(order).toEqual(["checkpoint", "thinking", "tool_call", "tool_result", "context", "thinking", "assistant_text", "context", "turn_complete"]);
   expect(log.filter((e) => e.type === "context")).toEqual([{ type: "context", used: 5925, window: 200000 }, { type: "context", used: 5960, window: 200000 }]);
   const create = reqs.find((r) => r.path === "/api/session")!;
   expect(create.body).toEqual({ location: { directory: tmpdir() }, permissions: opencodeRules("bypass"), model: { providerID: "opencode", id: "big-pickle" } });
@@ -370,8 +391,8 @@ test("opencode takes the start checkpoint before the turn, so it precedes every 
 
 test("opencode runs a listed slash command through /command; others stay prompts", async () => {
   const { order } = await fakeOpencode("bypass", "/hello duck");
-  expect(order).toEqual(["checkpoint", "assistant_text", "context", "turn_complete"]);
-  expect((await fakeOpencode("bypass", "/nope x")).order).toEqual(["checkpoint", "tool_call", "tool_result", "context", "assistant_text", "context", "turn_complete"]);
+  expect(order).toEqual(["checkpoint", "thinking", "assistant_text", "context", "turn_complete"]);
+  expect((await fakeOpencode("bypass", "/nope x")).order).toEqual(["checkpoint", "thinking", "tool_call", "tool_result", "context", "thinking", "assistant_text", "context", "turn_complete"]);
   const bad = await fakeOpencode("bypass", "/hello other");
   expect(bad.order).toEqual(["checkpoint", "error", "turn_complete"]);
   expect(bad.log[0]).toMatchObject({ message: expect.stringContaining("POST /api/session/ses_fake/command: 400") });
@@ -393,8 +414,8 @@ test("slash command lists: claude keeps the CLI's own row of a shared name; open
 
 test("opencode ask: the approval, under the permission's own id, is answered once", async () => {
   const { log, reqs } = await fakeOpencode("ask");
-  expect(log.map((e) => e.type)).toEqual(["tool_call", "approval_request", "tool_result", "context", "assistant_text", "context", "turn_complete"]);
-  expect(log[1]).toEqual({
+  expect(log.map((e) => e.type)).toEqual(["thinking", "tool_call", "approval_request", "tool_result", "context", "thinking", "assistant_text", "context", "turn_complete"]);
+  expect(log[2]).toEqual({
     type: "approval_request",
     id: "per_15394c1e5001LFXL2A8QTumqfw",
     tool: "shell",
@@ -456,7 +477,7 @@ test("opencode: a slash command as the very first message waits for the list and
   try {
     a.send("/hello duck"); // nothing listed yet; the fake refuses a command sent as a prompt
     await ended.promise;
-    expect(log.map((e) => e.type)).toEqual(["assistant_text", "context", "turn_complete"]);
+    expect(log.map((e) => e.type)).toEqual(["thinking", "assistant_text", "context", "turn_complete"]);
   } finally {
     await a.stop();
   }
@@ -543,7 +564,7 @@ test("opencode: without a command list, text starting with / is sent as a prompt
   try {
     a.send("/tmp/example.ts please explain");
     await ended.promise;
-    expect(log.map((e) => e.type)).toEqual(["tool_call", "tool_result", "context", "assistant_text", "context", "turn_complete"]);
+    expect(log.map((e) => e.type)).toEqual(["thinking", "tool_call", "tool_result", "context", "thinking", "assistant_text", "context", "turn_complete"]);
   } finally {
     await a.stop();
   }
@@ -586,7 +607,7 @@ test("opencode's wildcard, as its own util/wildcard.ts", () => {
 
 test("opencode deny: rejected, and the declined call ends the turn", async () => {
   const { log, reqs } = await fakeOpencode("ask", "hi", { decide: "deny" });
-  expect(log.map((e) => e.type)).toEqual(["tool_call", "approval_request", "tool_result", "turn_complete"]);
+  expect(log.map((e) => e.type)).toEqual(["thinking", "tool_call", "approval_request", "tool_result", "turn_complete"]);
   expect(reqs.filter((r) => r.path.includes("/permission/")).map((r) => r.body)).toEqual([{ decision: "reject" }]);
 });
 
@@ -604,6 +625,24 @@ test("opencode interrupts a compaction loop and closes the turn", async () => {
     { type: "turn_complete", costUsd: 0 },
   ]);
   expect(reqs.some((r) => r.path.endsWith("/interrupt"))).toBe(true);
+});
+
+// What hostd redacts must reach it whole: an adapter cuts no text that may hold a secret.
+const K = "Zq7w-0123456789-mnbvcxlkjh";
+test("opencode passes an HTTP error's body and serve's stderr lines whole, a secret across the old cut included", async () => {
+  // the error body echoes the command's text: K straddles the 200 characters an earlier version kept
+  const bad = await fakeOpencode("bypass", `/hello ${"x".repeat(165)}${K}`);
+  expect((bad.log[0] as { message: string }).message).toContain(K);
+  const spawn = Bun.spawn;
+  const binary = await fakeBin();
+  // K starts serve's stderr, 2017 characters long: a 2000-character tail would start inside it
+  const fake = spyOn(Bun, "spawn").mockImplementation(((_: string[], o: any) => spawn([process.execPath, "-e", `console.error(${JSON.stringify(`${K}${"x".repeat(1990)}`)}); process.exit(1)`], o)) as any);
+  try {
+    const e = await opencode({ cwd: tmpdir(), binary, permission: "bypass", emit: () => {}, beforeTool: async () => {} }).catch((x: Error) => x);
+    expect((e as Error).message).toContain(K);
+  } finally {
+    fake.mockRestore();
+  }
 });
 
 test("opencode retries a start that hit a locked opencode.db, and reports serve's stderr", async () => {

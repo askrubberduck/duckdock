@@ -2,17 +2,13 @@ import { query, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, 
 import { which } from "../hostd/proc.ts";
 import type { AdapterEvent, AdapterFactory, AdapterImage, AdapterStart, BgTask, Hunk, AgentUsage, ApprovalDecision, ListCommands, ListModels, ListUsage, ModelInfo, SlashCommand, UsageWindow } from "../protocol.ts";
 
-const CAP = 4000;
-
-function stringify(content: unknown): string {
-  const s =
-    typeof content === "string"
-      ? content
-      : Array.isArray(content)
-        ? content.map((b) => (b?.type === "text" ? b.text : JSON.stringify(b))).join("\n")
-        : JSON.stringify(content ?? "");
-  return s.length > CAP ? s.slice(0, CAP) + "…" : s;
-}
+// Whole: hostd cuts it to TEXT_CAP after redacting.
+const stringify = (content: unknown): string =>
+  typeof content === "string"
+    ? content
+    : Array.isArray(content)
+      ? content.map((b) => (b?.type === "text" ? b.text : JSON.stringify(b))).join("\n")
+      : JSON.stringify(content ?? "");
 
 // Edit/Write's tool_use_result.structuredPatch (real line numbers): whole hunks up to PATCH lines; past that,
 // patchCut carries the whole patch's +/- totals. Undefined when not even the first hunk fits.
@@ -61,6 +57,7 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
       cost.used = u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + u.output_tokens;
     for (const b of m.message.content) {
       if (b.type === "text") out.push({ type: "assistant_text", text: b.text, ...p });
+      else if (b.type === "thinking" && b.thinking) out.push({ type: "thinking", text: b.thinking, ...p });
       else if (b.type === "tool_use") out.push({ type: "tool_call", id: b.id, name: b.name, input: b.input, ...p });
     }
   } else if (m.type === "user" && Array.isArray(m.message.content)) {
@@ -116,7 +113,7 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
     if (w) out.push({ type: "usage", windows: [w] });
   } else if (m.type === "result") {
     if (m.subtype !== "success") out.push({ type: "error", message: `claude: ${m.subtype} ${m.errors.join("; ")}`.trim() });
-    else if (m.is_error) out.push({ type: "error", message: `claude: ${m.result || "API error"}`.slice(0, CAP) }); // a turn that ended on an API error
+    else if (m.is_error) out.push({ type: "error", message: `claude: ${m.result || "API error"}` }); // a turn that ended on an API error
     const d = m.total_cost_usd - cost.total;
     cost.total = m.total_cost_usd;
     const ws = Object.entries(m.modelUsage ?? {});
@@ -242,14 +239,14 @@ export async function shortTitle(o: { text: string; binary?: string; env?: Recor
   const abortController = new AbortController();
   o.signal.addEventListener("abort", () => abortController.abort());
   const q = query({
-    prompt: `<message>\n${o.text.slice(0, 2000)}\n</message>`,
+    prompt: `<message>\n${o.text.slice(0, 2000)}\n</message>`, // o.text comes redacted (hostd's autoTitle)
     options: { pathToClaudeCodeExecutable: exe, cwd: o.cwd, env: { ...process.env, ...o.env }, model: "haiku", tools: [], maxTurns: 1, settingSources: [],
       persistSession: false, systemPrompt: TITLE_PROMPT, abortController },
   });
   try {
     for await (const m of q) {
       if (m.type !== "result") continue;
-      if (m.subtype !== "success" || m.is_error) throw new Error(`claude: ${m.subtype === "success" ? m.result : m.errors.join("; ")}`.slice(0, 500));
+      if (m.subtype !== "success" || m.is_error) throw new Error(`claude: ${m.subtype === "success" ? m.result : m.errors.join("; ")}`); // whole: hostd cuts it once redacted
       return m.result;
     }
     throw new Error("claude exited without a title");
