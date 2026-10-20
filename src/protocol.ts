@@ -128,6 +128,8 @@ export interface Session {
   // Background tasks of the running agent (claude's Bash run_in_background, background Agents), held in hostd's
   // memory: a stopped agent or a hostd restart ends them. Absent from hostds older than VERSION's build id.
   tasks?: BgTask[];
+  // Remote Control is on (session.remote): the claude.ai session that mirrors this chat, as its link.
+  remote?: string;
 }
 
 // startedAt/endedAt: hostd's clock (ms). The ended ones kept are the latest 20.
@@ -574,6 +576,13 @@ export interface Methods {
   "session.reclaim": [{ session: string }, {}];
   // Removes the chat only; its workspace stays.
   "session.remove": [{ session: string }, {}];
+  // Remote Control: on mirrors the chat to a claude.ai code session made with the host's claude.ai login (hostd reads
+  // it; it never leaves the host), both ways: the chat's events out (redacted, as session.events gives them, its
+  // history first), and what is done there in as a client's would be: messages with their images, approval answers
+  // (always where offered), interrupts, a model, a title (never a permission mode). Off closes it. Kept across hostd
+  // restarts; an archived workspace turns it off. A failure (no login, refused) is an error event in the chat, and
+  // Remote goes off. A released chat's mirror carries no new turns until it is reclaimed.
+  "session.remote": [{ session: string; on: boolean }, Session];
   // Login state is checked with the agent CLIs; credential files are never read.
   // gh's auth (a GitHub API call) is cached 60 s; refresh skips the cache (after a gh login) and re-reads the login
   // shell's PATH (after an install), so a tool just installed is found without restarting hostd.

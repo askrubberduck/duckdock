@@ -65,6 +65,7 @@ export function openDb(home: string) {
       ...(o.handoffFrom && { handoffFrom: o.handoffFrom }),
       ...(r.context && { context: JSON.parse(r.context) }),
       ...(r.moved_from && { movedFrom: JSON.parse(r.moved_from) }),
+      ...(r.remote && { remote: `https://claude.ai/code/${JSON.parse(r.remote).id}` }),
     };
   };
   const toEvent = (r: Row): SessionEvent => ({ ...JSON.parse(r.payload), session: r.session_id, seq: r.seq, ts: r.ts });
@@ -102,6 +103,13 @@ export function openDb(home: string) {
         db.query("DELETE FROM sessions WHERE id = ?").run(id);
       })();
     },
+    // Remote Control (remote.ts): the claude.ai session id and the last inbound sequence number, for a re-attach.
+    remote: (id: string) => one(db.query("SELECT remote FROM sessions WHERE id = ? AND remote IS NOT NULL").get(id), (r) => JSON.parse(r.remote) as RemoteRow),
+    // archived too: also those of archived workspaces, which a restart leaves alone.
+    remotes: (archived = false) => (db.query(`SELECT s.id, s.workspace_id, s.remote FROM sessions s JOIN workspaces w ON w.id = s.workspace_id
+      WHERE s.remote IS NOT NULL${archived ? "" : " AND w.archived_at IS NULL"}`).all() as Row[])
+      .map((r) => ({ session: r.id as string, workspace: r.workspace_id as string, ...(JSON.parse(r.remote) as RemoteRow) })),
+    setRemote: (id: string, r: RemoteRow | null) => db.query("UPDATE sessions SET remote = ? WHERE id = ?").run(r && JSON.stringify(r), id),
     cost: (session: string) =>
       (db.query("SELECT coalesce(sum(json_extract(payload, '$.costUsd')), 0) AS c FROM events WHERE session_id = ? AND type = 'turn_end'")
         .get(session) as Row).c as number,
@@ -171,6 +179,7 @@ export function openDb(home: string) {
 }
 
 export type Db = ReturnType<typeof openDb>;
+export interface RemoteRow { id: string; seq: number }
 
 export const newId = () => randomBytes(4).toString("hex");
 const one = <T>(r: unknown, f: (r: Row) => T) => (r ? f(r as Row) : null);
@@ -222,6 +231,7 @@ function migrate(db: Database) {
   if (!scols.includes("opts")) db.run("ALTER TABLE sessions ADD COLUMN opts TEXT");
   if (!scols.includes("context")) db.run("ALTER TABLE sessions ADD COLUMN context TEXT");
   if (!scols.includes("moved_from")) db.run("ALTER TABLE sessions ADD COLUMN moved_from TEXT");
+  if (!scols.includes("remote")) db.run("ALTER TABLE sessions ADD COLUMN remote TEXT");
   // Chats made before auto-titles: still titled with the workspace name, they take their first (stored, so redacted)
   // message's line; a default-named workspace then takes its first titled chat's. Once, as label arrives with them
   // (0.2.1): later, a chat at its workspace's name was renamed so.

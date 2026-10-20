@@ -552,3 +552,15 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
     </div>
   );
 }
+
+// Remote Control in the chat's bar: the toggle, and the claude.ai session's link while it is on.
+export function RemoteToggle({ url, toggle }: { url?: string; toggle: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <button aria-pressed={!!url} disabled={busy} title={t(url ? "remote.offTip" : "remote.onTip")}
+        onClick={() => (setBusy(true), void toggle().finally(() => setBusy(false)))}>{busy ? "…" : t("remote.label")}</button>
+      {url && <a className="dim" href={url} target="_blank" rel="noreferrer" title={t("remote.linkTip")}>{url.replace(/^https:\/\//, "")}</a>}
+    </>
+  );
+}

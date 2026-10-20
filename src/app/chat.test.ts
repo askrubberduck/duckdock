@@ -4,7 +4,7 @@ import type { AgentEvent, SessionEvent } from "../protocol.ts";
 import { fmtDuration } from "../client/store.ts";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { ApprovalStrip, askChanges, Chat, askNetwork, clock, collapse, duration, fmtTime, groupTurns, type Tool } from "./chat.tsx";
+import { ApprovalStrip, askChanges, Chat, askNetwork, clock, collapse, duration, fmtTime, groupTurns, RemoteToggle, type Tool } from "./chat.tsx";
 
 afterEach(() => setLang("en"));
 
@@ -247,4 +247,14 @@ test("steps: one row each with its kind icon, the agent's description as title, 
   expect(html).toContain('<div class="think-body">');
   expect(html).toContain('<pre class="log input">gh stack --help</pre>');
   expect(html).toMatch(/<pre class="log diff">.*<div class="add">.*y<\/div>/);
+});
+
+test("Remote Control in the chat's bar: a toggle, pressed with the claude.ai link while on", () => {
+  const html = (url?: string) => renderToString(createElement(RemoteToggle, { url, toggle: async () => {} }));
+  expect(html()).toContain('aria-pressed="false"');
+  expect(html()).not.toContain("<a");
+  const on = html("https://claude.ai/code/cse_1");
+  expect(on).toContain('aria-pressed="true"');
+  expect(on).toContain('href="https://claude.ai/code/cse_1" target="_blank"');
+  expect(on).toContain(">claude.ai/code/cse_1</a>");
 });

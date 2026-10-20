@@ -15,7 +15,7 @@ import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type 
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip, TasksChip } from "./agents.tsx";
 import { AttachButton, Pending, useAttachments } from "./attach.tsx";
-import { ApprovalStrip, Chat } from "./chat.tsx";
+import { ApprovalStrip, Chat, RemoteToggle } from "./chat.tsx";
 import { canSeed, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, peek, seedLoadout, setLoadout, SLOT_KEY, type Slot, slotLabel, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { links } from "./markdown.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
@@ -1304,6 +1304,7 @@ function App({ client }: { client: Client }) {
                 ]}>▾</MenuButton>
               </span>
             )}
+            {cur && !composing && <RemoteToggle url={cur.session.remote} toggle={() => run(call(cur.host.name, "session.remote", { session: cur.session.id, on: !cur.session.remote }))} />}
             <button className="x" title={t("bar.widthTip", { width: t(`bar.width.${prefs().chatWidth}`) })} aria-label={t("bar.widthTip", { width: t(`bar.width.${prefs().chatWidth}`) })}
               onClick={() => setPrefs({ chatWidth: WIDTHS[(WIDTHS.indexOf(prefs().chatWidth) + 1) % WIDTHS.length] })}><Icon name="width" size={14} /></button>
             <span className="split">

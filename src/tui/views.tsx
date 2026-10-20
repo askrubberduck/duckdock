@@ -467,6 +467,9 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
 // Under a running turn: a rippling glyph, the turn's verb and age, and a tip; mounted only while it runs, so it
 // leaves the tick with it. No token count: the events carry none mid-turn.
 const RIPPLE = ["·", "∘", "○", "◯", "○", "∘"];
+// The chat's Remote Control link (session.remote), opened by a click as the transcript's links are (useLinkClick).
+export const RemoteLine = ({ url }: { url: string }) => <text fg={C.dim} flexShrink={0}>⇄ {t("remote.title")}: <a href={url}><span fg={C.accent}>{url}</span></a></text>;
+
 export function Working({ from, turn }: { from: number; turn: number }) {
   useTick(true);
   const now = Date.now();

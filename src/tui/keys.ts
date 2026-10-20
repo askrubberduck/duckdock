@@ -56,6 +56,7 @@ export const KEYS: Binding[] = [
   // Also from the workspaces panel: an imported chat lands in a folder workspace of its own dir.
   { id: "import", ctx: ["ws", "chats"], keys: ["I", "ctrl+g"], label: "tui.k.import", footer: true },
   { id: "rename", ctx: ["ws", "chats"], keys: ["l"], label: "tui.k.rename", footer: true },
+  { id: "remote", ctx: ["chats", "main"], keys: ["R"], label: "tui.k.remote" },
   { id: "showMain", ctx: ["changes"], keys: ["return"], label: "tui.k.showDiff", footer: true },
   { id: "turnPrev", ctx: ["changes"], keys: ["["], label: "tui.k.turnPrev", footer: true },
   { id: "turnNext", ctx: ["changes"], keys: ["]"], label: "tui.k.turnNext", footer: true },

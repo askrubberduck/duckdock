@@ -723,6 +723,13 @@ export function createMockClient(): Client {
       retitle(s, name(p.title, "title"));
       return s;
     },
+    "session.remote": (host, p) => {
+      const { s } = find(host, p.session);
+      if (p.on) s.remote = `https://claude.ai/code/cse_mock${s.id}`;
+      else delete s.remote;
+      emit({ type: "hosts" });
+      return s;
+    },
     "workspace.rename": (host, p) => {
       const w = ws(host, p.id);
       w.label = name(p.label, "label");

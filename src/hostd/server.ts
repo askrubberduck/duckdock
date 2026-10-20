@@ -6,12 +6,13 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { adapters, commanders, listers, usages } from "../adapters/index.ts";
 import { opencodeAuthOf } from "../adapters/opencode.ts";
-import { isV1, NEEDS_V2, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListCommands, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, VERSION } from "../protocol.ts";
+import { isV1, NEEDS_V2, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListCommands, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, VERSION, type Workspace } from "../protocol.ts";
 import { createBlobs } from "./blob.ts";
 import { ensureHome, openDb } from "./db.ts";
 import { gh, listPrs, viewPr } from "./gh.ts";
 import { reloadPath, runFile, which } from "./proc.ts";
 import { capRedacted } from "./redact.ts";
+import { createRemote, type Remote } from "./remote.ts";
 import { createScripts } from "./scripts.ts";
 import { createSessions, listDirs } from "./sessions.ts";
 import { type Broadcast, createSettings, usesSecret } from "./settings.ts";
@@ -205,13 +206,23 @@ export async function startServer(
   };
 
   const db = openDb(home);
-  const broadcast: Broadcast = (method, params) => conns.forEach((s) => send(s, { method, params }));
+  let remote: Remote | undefined; // made once sessions are: it sends through them, they report to it
+  const broadcast: Broadcast = (method, params) => {
+    conns.forEach((s) => send(s, { method, params }));
+    if (method === "removed") remote?.drop((params as { session: string }).session);
+    if (method === "workspace" && (params as Workspace).archivedAt) remote?.archived((params as Workspace).id);
+  };
   const settings = createSettings(db, home, broadcast);
   // ponytail: script output goes to every client; subscribe per workspace if it gets chatty.
   const scripts = createScripts(db, settings, broadcast);
-  const event = (e: SessionEvent) => conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: "event", params: e }));
+  const event = (e: SessionEvent) => {
+    conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: "event", params: e }));
+    remote?.event(e);
+  };
   const blobs = createBlobs(tmp);
   const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts, blobs, (agent, e) => liveUsage(agent, e));
+  remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) });
+  remote.resume();
 
   // Runs f, aborting it when it takes longer than modelsTimeout.
   const timed = <T>(agent: AgentKind, f: (signal: AbortSignal) => Promise<T>): Promise<T> => {
@@ -478,6 +489,7 @@ export async function startServer(
     "session.release": sessions.release,
     "session.reclaim": sessions.reclaim,
     "session.remove": sessions.remove,
+    "session.remote": remote.set,
     // refresh (after a login or an install): the login shell's PATH again too, so a tool just installed is found.
     "host.status": async (p) => {
       if (p?.refresh) await reloadPath();
@@ -568,7 +580,7 @@ export async function startServer(
         if (existsSync(path)) unlinkSync(path);
         conns.clear();
         // An agent that will not stop must not keep this hostd (and its DB) alive beside a successor.
-        const done = Promise.all([sessions.stopAll(), scripts.stopAll()]).then(() => true);
+        const done = Promise.all([sessions.stopAll(), scripts.stopAll(), remote.stopAll()]).then(() => true);
         if (!(await Promise.race([done, Bun.sleep(limits.stopMs).then(() => false)]))) console.warn(`duckdock hostd: stop took over ${limits.stopMs / 1000} s; exiting anyway`);
         db.close();
       })()),

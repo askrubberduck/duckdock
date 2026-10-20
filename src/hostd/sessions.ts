@@ -1459,6 +1459,23 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return must(s.id);
     },
 
+    // For Remote Control (remote.ts): what goes to claude.ai redacted with today's secrets and the chat's own, an error
+    // line in the chat, and its row sent out again.
+    redactFor: <T>(id: string, v: T) => settings.redactStored(v, lives.get(id)?.secrets),
+    // Approvals still waiting (requests die with their adapter), as session.events gives them.
+    pending(id: string) {
+      const ids = lives.get(id)?.approvals;
+      if (!ids?.size) return [];
+      const asks = db.events(id, 0).filter((e): e is Extract<SessionEvent, { type: "approval_request" }> => e.type === "approval_request" && ids.has(e.id));
+      return settings.redactStored(asks, lives.get(id)?.secrets);
+    },
+    note: (id: string, message: string) => void (db.has(id) && append(id, { type: "error", message })),
+    changed(id: string) {
+      const s = must(id);
+      broadcast("session", s);
+      return withTasks(s);
+    },
+
     image: (p: Params<"session.image">) => images.read(must(p.session).id, p.id),
 
     // Synchronous on purpose, see append. limit/before: see protocol.ts.

@@ -5,7 +5,7 @@ import { useRenderer } from "@opentui/react";
 import { act, useMemo, useState } from "react";
 import type { AgentEvent, SessionEvent } from "../protocol.ts";
 import { report } from "../client/store.ts";
-import { C, Entry, tree, useLinkClick } from "./views.tsx";
+import { C, Entry, RemoteLine, tree, useLinkClick } from "./views.tsx";
 
 test("transcript tree: results under their own call, subagent steps under their Agent call, a background end apart", () => {
   const es = ([
@@ -272,4 +272,17 @@ test("a collapsed output's line count survives wide, emoji and tab first lines",
     expect(rows).toHaveLength(3);
     expect(rows[2]).toEndWith("(+1 line)");
   }
+});
+
+test("the chat's Remote Control line shows the claude.ai link, and a click opens it", async () => {
+  const url = "https://claude.ai/code/cse_01abc";
+  const opened: string[] = [];
+  const E = () => <box flexDirection="column" {...useLinkClick((u) => opened.push(u))}><RemoteLine url={url} /></box>;
+  const s = await testRender(<E />, { width: 60, height: 3 });
+  await act(async () => { await s.renderOnce(); });
+  const rows = s.captureCharFrame().split("\n");
+  expect(rows[0]).toContain(`Remote Control: ${url}`);
+  await act(async () => { await s.mockMouse.click(rows[0]!.indexOf("cse_") + 1, 0); await s.renderOnce(); });
+  s.renderer.destroy();
+  expect(opened).toEqual([url]);
 });
