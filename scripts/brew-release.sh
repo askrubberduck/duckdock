@@ -136,14 +136,37 @@ cask "duckdock-app" do
 end
 EOF
 
-grep -q '^## duckdock' README.md || cat >>README.md <<'EOF'
-
+# The duckdock section is rewritten each release (it runs to the end of the file); the rest is kept.
+awk '/^## duckdock$/ { exit } { print }' README.md >README.new && mv README.new README.md
+cat >>README.md <<'EOF'
 ## duckdock
 
+Install (Homebrew 7 loads a third-party tap only once you trust it):
+
 ```sh
-brew install askrubberduck/tap/duckdock              # CLI
+brew tap askrubberduck/tap
+brew trust --tap askrubberduck/tap
+brew install askrubberduck/tap/duckdock              # CLI and TUI
 brew install --cask askrubberduck/tap/duckdock-app   # macOS app (Apple silicon)
 ```
+
+Update. Each duckdock release updates this tap; `brew update` fetches it:
+
+```sh
+brew update
+brew upgrade duckdock
+brew upgrade --cask duckdock-app
+```
+
+Force. If `brew info askrubberduck/tap/duckdock` still shows an old version, or to reinstall the same one:
+
+```sh
+brew update --force
+brew reinstall duckdock
+brew reinstall --cask duckdock-app
+```
+
+A running host daemon keeps its old version until it restarts; the app offers the restart.
 EOF
 
 git add -A
