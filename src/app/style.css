@@ -1,7 +1,7 @@
 @import "./ui/tokens.css";
 @import "./ui/ui.css";
 @import "@xterm/xterm/css/xterm.css";
-/* App layout: sidebar | main (bar, sub, chat or terminals) | panel; settings screen. Components: ui/ui.css. */
+/* App layout: sidebar | main (bar, sub, chat or terminals, dock) | panel; settings screen. Components: ui/ui.css. */
 
 .app { display: flex; height: 100%; }
 .banner.flat { border-radius: 0; border-width: 0 0 1px; }
@@ -12,7 +12,9 @@
 .resizer.at-right { right: -3px; }
 .resizer.at-left { left: -3px; }
 .resizer:focus-visible { outline: none; }
+.resizer.at-top { top: -3px; bottom: auto; left: 0; right: 0; width: auto; height: 6px; cursor: row-resize; }
 .resizer:hover::after, .resizer:focus-visible::after { content: ""; position: absolute; inset: 0 2px; background: var(--accent); }
+.resizer.at-top:hover::after, .resizer.at-top:focus-visible::after { inset: 2px 0; }
 
 /* sidebar */
 .side { position: relative; width: clamp(200px, 22vw, 260px); min-width: 180px; max-width: 480px; flex-shrink: 1; display: flex; flex-direction: column; background: var(--surface-1); border-right: 1px solid var(--border); }
@@ -86,6 +88,7 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 /* sized by the row, not the window (the side panels take its width): the port and chip prefixes go first,
    then the editor label and long model names, then the effort chip; titles keep the meaning */
 .sub { container-type: inline-size; }
+.main > .bar, .main > .sub, .composer { flex-shrink: 0; } /* only the dock and the transcript give way */
 @container (max-width: 620px) { .sub > span.dim, .sub .model-chips .dim { display: none; } }
 @container (max-width: 480px) {
   .sub .editor-btn > span { display: none; }
@@ -95,7 +98,7 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 @container (max-width: 400px) { .sub .model-chips > .chip + .chip { display: none; } }
 
 /* chat (chat.tsx): a centered column; hierarchy from type and color, not borders */
-.chat-wrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.chat-wrap { flex: 1; min-height: 96px; position: relative; display: flex; flex-direction: column; }
 .chat { flex: 1; overflow: auto; padding: var(--sp-6) var(--sp-4); font-size: var(--text-md); line-height: var(--lh-md); }
 .chat-col { max-width: var(--chat-col); margin: 0 auto; display: flex; flex-direction: column; gap: var(--sp-8); }
 .chat-start { margin-top: 18vh; text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); }
@@ -310,6 +313,9 @@ details.tool > .group-body { font: var(--text-md)/var(--lh-md) var(--font-sans);
 .term-line { padding: var(--sp-1) var(--sp-2) var(--sp-2); }
 .term-line input { width: 100%; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2); padding: var(--sp-1-5) var(--sp-3); box-shadow: none !important; font: var(--text-md)/var(--lh-md) var(--font-mono); }
 .term-line input:focus { border-color: var(--ring); }
+/* the dock under the chat: setup, run and terminal tabs (dock.tsx); it shrinks before the transcript does */
+.dock { position: relative; height: 240px; min-height: 96px; max-height: 75vh; flex-direction: column; border-top: 1px solid var(--border); background: var(--surface-1); }
+.dock .tabs button:not(.x) { padding: 0 var(--sp-1-5); }
 
 /* settings screen (settings.tsx): left navigation, a page of section cards, a footer for drafts */
 .settings-screen { position: fixed; inset: 0; z-index: 20; display: flex; background: var(--bg); }

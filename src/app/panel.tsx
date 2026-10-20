@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 // Right panel for the selected workspace: a PR header (stack position, number, state, Ready for review), then
-// All files, Changes (diff.tsx), Checks (the PR), Status, Scripts. Refetches when `tick` moves (manual refresh, a
-// turn_end or a script exit in this workspace, or a script run).
+// All files, Changes (diff.tsx), Checks (the PR), Status; the scripts are in the dock (dock.tsx). Refetches when `tick`
+// moves (manual refresh, a turn_end or a script exit in this workspace, or a script run).
 import { lazy, Suspense, useEffect, useState } from "react";
-import { ANSI, notify, setupText, tail, type Key } from "../client/store.ts";
+import { notify, type Key } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { locale, t, usd } from "../i18n/index.ts";
 import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
@@ -15,7 +15,7 @@ import { IconButton, Resizer } from "./ui/ui.tsx";
 
 const DiffView = lazy(() => import("./diff.tsx"));
 const bytes = (n: number) => new Intl.NumberFormat(locale(), { style: "unit", unit: "byte", unitDisplay: "long" }).format(n);
-export type PanelTab = "changes" | "files" | "status" | "scripts" | "pr"; // pr: the Checks tab
+export type PanelTab = "changes" | "files" | "status" | "pr"; // pr: the Checks tab
 export type Confirm = (text: string, label: string, act: () => Promise<unknown>) => void;
 
 type Tree = Map<string, Tree | null>; // null = file
@@ -119,75 +119,6 @@ function Status({ client, host, ws, tick }: { client: Client; host: string; ws: 
           <span className="dim small">{s.agent} · {t(`status.${s.status}`)}{prefs().showCost ? ` · ${usd(s.costUsd)}` : ""}</span>
         </div>
       ))}
-    </div>
-  );
-}
-
-const SETUP: Record<string, string> = { running: "accent", ok: "ok", failed: "err" };
-
-function Log({ text }: { text?: string }) {
-  return text ? <pre className="log" ref={(el) => void (el && (el.scrollTop = el.scrollHeight))}>{text}</pre> : <div className="dim small">{t("panel.noOutput")}</div>;
-}
-
-// The log fetched via script.log replaces what streamed in before it: one socket keeps order, so later
-// chunks arrive after the reply and append.
-function Scripts({ client, host, ws, tick, refresh }: { client: Client; host: string; ws: Workspace; tick: number; refresh: () => void }) {
-  const [list, setList] = useState<Result<"script.list"> | null>(null);
-  const [err, setErr] = useState("");
-  const [logs, setLogs] = useState<Record<string, string>>({});
-  useEffect(() => {
-    setList(null);
-    setLogs({});
-    return client.on((u) => {
-      if (u.type === "script" && u.host === host && u.workspace === ws.id) setLogs((l) => ({ ...l, [u.name]: tail((l[u.name] ?? "") + u.chunk.replace(ANSI, "")) }));
-    });
-  }, [host, ws.id]);
-  useEffect(() => {
-    let live = true;
-    client.call(host, "script.list", { workspace: ws.id }).then((r) => live && (setList(r), setErr("")), (e) => live && setErr(String(e?.message ?? e)));
-    return () => void (live = false);
-  }, [host, ws.id, tick]);
-  const names = list ? ["setup", "teardown", ...list.run.map((r) => r.name)] : [];
-  useEffect(() => {
-    let live = true;
-    for (const name of names) {
-      client.call(host, "script.log", { workspace: ws.id, name }).then((r) => live && setLogs((l) => ({ ...l, [name]: tail(r.text.replace(ANSI, "")) })), () => {});
-    }
-    return () => void (live = false);
-  }, [host, ws.id, tick, names.join("\0")]);
-  const act = (p: Promise<unknown>) => p.then(refresh, (e) => notify(`✕ ${e?.message ?? e}`));
-  const setup = ws.setup;
-
-  if (err) return <div className="pad err">{err}</div>;
-  if (!list) return <div className="dim pad">{t("common.loading")}</div>;
-  return (
-    <div className="scripts">
-      <section>
-        <div className="script-head">
-          <span className={`badge ${SETUP[setup?.state ?? "none"] ?? ""}`}>{setupText(setup)}</span>
-          <b>setup</b>
-        </div>
-        <Log text={logs.setup} />
-      </section>
-      {!list.run.length && <div className="dim pad">{t("panel.noRun")}</div>}
-      {list.run.map((s) => (
-        <section key={s.name}>
-          <div className="script-head">
-            <span className={`badge ${s.running ? "accent" : s.code == null ? "" : s.code === 0 ? "ok" : "err"}`}>
-              {s.running ? t("script.running") : s.code === undefined ? t("script.idle") : s.code === null ? t("script.stopped") : t("script.exit", { code: s.code })}
-            </span>
-            <b>{s.name}</b>{s.default && <span className="dim small">{t("common.default")}</span>}
-            <span className="mono dim name" title={s.command}>{s.command}</span>
-            <button onClick={() => act(client.call(host, "script.run", { workspace: ws.id, name: s.name }))}>{s.running ? t("panel.restart") : t("panel.run")}</button>
-            {s.running && <button onClick={() => act(client.call(host, "script.stop", { workspace: ws.id, name: s.name }))}>{t("panel.stop")}</button>}
-          </div>
-          <Log text={logs[s.name]} />
-        </section>
-      ))}
-      <section>
-        <div className="script-head"><b>teardown</b> <span className="dim small">{t("panel.teardownNote")}</span></div>
-        <Log text={logs.teardown} />
-      </section>
     </div>
   );
 }
@@ -329,7 +260,7 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
       {thePr && <PrHead pr={thePr} stack={stack} ready={ready} />}
       <div className="bar">
         <div className="tabs">
-          {(["files", "changes", "pr", "status", "scripts"] as const).map((x) => (
+          {(["files", "changes", "pr", "status"] as const).map((x) => (
             <button key={x} className={tab === x ? "on" : ""} onClick={() => setTab(x)}>{label(x)}</button>
           ))}
         </div>
@@ -345,7 +276,6 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
       )}
       {tab === "files" && <Files client={client} host={host} ws={ws} tick={tick} editor={editor} />}
       {tab === "status" && <Status client={client} host={host} ws={ws} tick={tick} />}
-      {tab === "scripts" && <Scripts client={client} host={host} ws={ws} tick={tick} refresh={refresh} />}
       {tab === "pr" && (!branch ? <div className="dim pad">{t("pr.noBranch")}</div>
         : !list ? <div className="dim pad">{t("common.loading")}</div>
         : list.error ? <div className="pad"><div className="banner err">{list.error}</div></div>

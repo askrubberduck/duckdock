@@ -41,20 +41,23 @@ export function Dialog({ className = "", onClose, children, onKeyDown, ...rest }
   );
 }
 
-// Drag handle on the inner edge of a side column (its parent): edge is the column's edge it sits on. The
-// width is set live while dragging and saved on release; a drag that loses its pointer or the window (a
-// release missed outside it) is undone, unsaved. Double-click, Home or Enter resets it (undefined), ←/→ step 16px.
+// Drag handle on the inner edge of a side column or the dock (its parent): edge is the parent's edge it sits on. The
+// width (the dock's height) is set live while dragging and saved on release; a drag that loses its pointer or the window
+// (a release missed outside it) is undone, unsaved. Double-click, Home or Enter resets it (undefined), ←/→ (↑/↓) step 16px.
 export function Resizer({ edge, set, min, max, label }: {
-  edge: "left" | "right"; set: (w: number | undefined) => void; min: number; max: () => number; label: string;
+  edge: "left" | "right" | "top"; set: (w: number | undefined) => void; min: number; max: () => number; label: string;
 }) {
+  const tall = edge === "top";
+  const dim = tall ? "height" : "width";
+  const at = (e: { clientX: number; clientY: number }) => (tall ? e.clientY : e.clientX);
   const ref = useRef<HTMLDivElement>(null);
   // moved: a click alone saves nothing; was: the inline width to restore; ac: the drag's window listener
   const drag = useRef<{ x: number; w: number; was: string; ac: AbortController; moved?: boolean } | null>(null);
   const col = () => ref.current!.parentElement!;
-  const cur = () => col().getBoundingClientRect().width;
+  const cur = () => col().getBoundingClientRect()[dim];
   const fit = (w: number) => Math.round(Math.min(Math.max(w, min), Math.max(min, max())));
-  const toChat = edge === "right" ? 1 : -1; // moving toward the chat widens the column
-  const show = (w: number) => (col().style.width = `${w}px`, ref.current!.setAttribute("aria-valuenow", String(w)));
+  const toChat = edge === "right" ? 1 : -1; // moving toward the chat widens the column (raises the dock)
+  const show = (w: number) => (col().style[dim] = `${w}px`, ref.current!.setAttribute("aria-valuenow", String(w)));
   const end = (save: boolean) => {
     const d = drag.current;
     if (!d) return;
@@ -62,7 +65,7 @@ export function Resizer({ edge, set, min, max, label }: {
     d.ac.abort();
     if (!d.moved) return;
     if (save) set(fit(cur()));
-    else col().style.width = d.was;
+    else col().style[dim] = d.was;
   };
   const cancel = () => end(false);
   useLayoutEffect(() => {
@@ -75,7 +78,7 @@ export function Resizer({ edge, set, min, max, label }: {
     return () => removeEventListener("resize", aria);
   });
   return (
-    <div ref={ref} role="separator" aria-orientation="vertical" aria-label={label} aria-valuemin={min} tabIndex={0}
+    <div ref={ref} role="separator" aria-orientation={tall ? "horizontal" : "vertical"} aria-label={label} aria-valuemin={min} tabIndex={0}
       className={`resizer at-${edge}`} onDoubleClick={() => set(undefined)}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
@@ -83,20 +86,21 @@ export function Resizer({ edge, set, min, max, label }: {
         e.currentTarget.setPointerCapture(e.pointerId);
         const ac = new AbortController();
         addEventListener("blur", cancel, { signal: ac.signal });
-        drag.current = { x: e.clientX, w: cur(), was: col().style.width, ac };
+        drag.current = { x: at(e), w: cur(), was: col().style[dim], ac };
       }}
       onPointerMove={(e) => {
         const d = drag.current;
         if (!d) return;
         if (!(e.buttons & 1)) return cancel(); // released where no pointerup reached us
-        if (e.clientX !== d.x) (d.moved = true, show(fit(d.w + toChat * (e.clientX - d.x))));
+        if (at(e) !== d.x) (d.moved = true, show(fit(d.w + toChat * (at(e) - d.x))));
       }}
       onPointerUp={() => end(true)} onPointerCancel={cancel} onLostPointerCapture={cancel}
       onKeyDown={(e) => {
         if (e.key === "Home" || e.key === "Enter") return (e.preventDefault(), set(undefined));
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        const [less, more] = tall ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+        if (e.key !== less && e.key !== more) return;
         e.preventDefault();
-        set(fit(cur() + (e.key === "ArrowRight" ? 16 : -16) * toChat));
+        set(fit(cur() + (e.key === more ? 16 : -16) * toChat));
       }} />
   );
 }

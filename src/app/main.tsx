@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Desktop app UI (Tauri webview, or a browser in dev). Talks only to `duckdock serve` through ws.ts;
-// state lives in the TUI's store. Layout: hosts > projects > workspaces | a workspace's chats | panel.
+// state lives in the TUI's store. Layout: hosts > projects > workspaces | a workspace's chats over the dock | panel.
 // Keys: ⌘ on a Mac (Ctrl keeps its emacs/terminal meaning), Ctrl elsewhere outside a terminal; the command
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -19,6 +19,7 @@ import { ApprovalStrip, Chat } from "./chat.tsx";
 import { canSeed, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, peek, seedLoadout, setLoadout, SLOT_KEY, type Slot, slotLabel, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { links } from "./markdown.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
+import { Dock, useDock } from "./dock.tsx";
 import { Panel, PrBadge, type PanelTab } from "./panel.tsx";
 import { useSlash } from "./slash.tsx";
 import { lastPref, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
@@ -767,12 +768,6 @@ function App({ client }: { client: Client }) {
     setView((v) => (v === `t${id}` ? "chat" : v)); // functional: login's onExit holds an old closure
   }
 
-  function shell(r = cur) {
-    if (!r) return;
-    const { host, session: s } = r;
-    openTab({ k: r.key, host: host.name, title: ["tab.shell", { id: s.id }], argv: ["tmux", "new", "-A", "-s", `dd-${s.id}`, "-c", s.workspace.dir] });
-  }
-
   // Native agent TUI in tmux `dd-<id>-native`. Reclaim only when that tmux session is gone; a detach
   // (or closing the tab) leaves the session released and reopening reattaches.
   async function native(r = cur) {
@@ -904,15 +899,8 @@ function App({ client }: { client: Client }) {
       })()),
     });
   }
-  function runScript(name: string) {
-    if (!wsRow) return;
-    run(call(wsRow.host.name, "script.run", { workspace: wsRow.ws.id, name }).then(() => (setTick((n) => n + 1), setPanel("scripts"))));
-  }
-  function stopScripts(only?: string) {
-    if (!wsRow) return;
-    const { host, ws } = wsRow;
-    run(Promise.all(scripts.filter((s) => s.running && (!only || s.name === only)).map((s) => call(host.name, "script.stop", { workspace: ws.id, name: s.name }))).then(() => setTick((n) => n + 1)));
-  }
+  const dock = useDock(client, wsRow ? { host: wsRow.host.name, id: wsRow.ws.id, dir: wsRow.ws.dir } : null, () => setTick((n) => n + 1));
+  const stopAll = () => dock.stop(scripts.filter((s) => s.running).map((s) => s.name));
   const defScript = scripts.find((s) => s.default) ?? scripts[0];
 
   const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name);
@@ -951,10 +939,11 @@ function App({ client }: { client: Client }) {
     { id: "addProject", key: "O", label: t("cmd.addProject"), run: () => addProject(), keywords: "repo folder open" },
     { id: "editor", key: "e", label: t("cmd.editor", { editor: EDITORS[prefs().editor]() }), run: () => wsRow && openEditor(wsRow.host.name, wsRow.ws.dir), off: !wsRow },
     { id: "native", key: "o", label: t("cmd.native"), run: () => run(native()), off: !cur },
-    { id: "shell", key: "t", label: t("cmd.shell"), run: () => shell(), off: !cur },
+    { id: "shell", key: "t", label: t("cmd.shell"), run: () => dock.add(), off: !wsRow },
     { id: "run", key: "r", label: t("cmd.run", { name: defScript?.name ?? "" }), off: !defScript,
-      run: () => defScript && (defScript.running ? stopScripts(defScript.name) : runScript(defScript.name)) },
+      run: () => defScript && (defScript.running ? dock.stop([defScript.name]) : dock.run(defScript.name)) },
     { id: "panel", key: "d", label: t("cmd.panel"), run: () => setPanel((p) => (p ? null : "changes")), off: !wsRow },
+    { id: "dock", key: "j", label: t("cmd.dock"), run: dock.toggle, off: !wsRow, keywords: "terminal setup run scripts" },
     { id: "interrupt", key: ".", label: t("cmd.interrupt"), run: () => interrupt(), off: !cur },
     { id: "remove", key: "Backspace", label: t("cmd.removeChat"), run: () => remove(), off: !cur || composing }, // the composer hides the chat
     { id: "import", key: "i", label: t("cmd.import"), run: () => setOverlay({ k: "import" }) },
@@ -1081,9 +1070,9 @@ function App({ client }: { client: Client }) {
     const here = key(h.name, w.id) === wsKey;
     return [
       { label: t("cmd.newChat"), kbd: kbd("n"), disabled: !h.connected, act: () => (pickWs(h.name, w.id), setCompose(true)) },
-      { label: t("cmd.shell"), kbd: kbd("t"), disabled: !ss.length, act: () => shell(ss[0]) },
+      { label: t("cmd.shell"), kbd: kbd("t"), disabled: !h.connected, act: () => (pickWs(h.name, w.id), dock.add({ host: h.name, id: w.id, dir: w.dir })) },
       { label: t("menu.openEditor"), kbd: kbd("e"), act: () => openEditor(h.name, w.dir) },
-      ...(here && scripts.length ? [{ label: t("menu.run"), sub: scripts.map((s) => ({ label: `${s.running ? "● " : ""}${s.name}`, hint: s.command, act: () => runScript(s.name) })) }] : []),
+      ...(here && scripts.length ? [{ label: t("menu.run"), sub: scripts.map((s) => ({ label: `${s.running ? "● " : ""}${s.name}`, hint: s.command, act: () => dock.run(s.name) })) }] : []),
       { label: t("menu.rename"), disabled: !h.connected, act: () => setRenaming(`w${key(h.name, w.id)}`) },
       { label: t("menu.copyPath"), act: () => copy(w.dir) },
       ...(w.branch ? [{ label: t("menu.copyBranch"), act: () => copy(w.branch!) }] : []),
@@ -1102,7 +1091,7 @@ function App({ client }: { client: Client }) {
   };
   const chatMenu = (r: Row): MenuItems => [
     { label: t("cmd.native"), kbd: kbd("o"), act: () => (pickChat(r.host.name, r.session), run(native(r))) },
-    { label: t("cmd.shell"), kbd: kbd("t"), act: () => shell(r) },
+    { label: t("cmd.shell"), kbd: kbd("t"), act: () => (pickChat(r.host.name, r.session), dock.add({ host: r.host.name, id: r.session.workspace.id, dir: r.session.workspace.dir })) },
     { label: t("cmd.interrupt"), kbd: kbd("."), disabled: r.session.status !== "working", act: () => interrupt(r) },
     { label: t("cmd.handoff"), disabled: busy(r), hint: busy(r) ? t("handoff.busy") : undefined, act: () => continueWith(r) },
     { label: t("menu.rename"), disabled: !r.host.connected, act: () => setRenaming(`c${r.key}`) },
@@ -1219,7 +1208,7 @@ function App({ client }: { client: Client }) {
                           {pr && <button type="button" className="pr-btn" onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("pr"))}><PrBadge pr={pr} /></button>}
                           {w.setup?.state === "failed" && (
                             <span className="setup-bad" title={t("side.setupFailedTip", { state: setupText(w.setup) })}
-                              onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("scripts"))}>{t("side.setupFailed")}</span>
+                              onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), dock.show("setup"))}>{t("side.setupFailed")}</span>
                           )}
                           {w.setup?.state === "running" && <span className="dim small" title={t("side.setupRunningTip")}>{t("side.setupRunning")}</span>}
                           {unread ? <UnreadBadge n={unread} /> : null}
@@ -1278,6 +1267,7 @@ function App({ client }: { client: Client }) {
                 <b className="mk-bang">!</b>{tn("ap.waitingShort", waiting.length)}
               </button>
             )}
+            <button className={prefs().dockOpen ? "on" : ""} disabled={!wsRow} title={`${t("cmd.dock")} (${kbd("j")})`} onClick={cmd("dock").run}>{t("bar.dock")}</button>
             <button className={panel ? "on" : ""} disabled={!wsRow} title={`${t("cmd.panel")} (${kbd("d")})`} onClick={cmd("panel").run}>{t("bar.panel")}</button>
             <MenuButton title={t("menu.more")} items={() => [
               ...(["shell", "native", "interrupt", "handoff", "import", "notices"] as const).map((id) => ({ label: cmd(id).label, kbd: kbd(cmd(id).key), disabled: cmd(id).off, act: cmd(id).run,
@@ -1308,9 +1298,9 @@ function App({ client }: { client: Client }) {
                   {defScript.running ? <span className="run-dot">●</span> : "▶"} {defScript.name}
                 </button>
                 <MenuButton title={t("bar.runMenu")} items={() => [
-                  ...scripts.map((s) => ({ label: `${s.running ? "● " : ""}${s.name}`, hint: s.command, act: () => runScript(s.name) })),
+                  ...scripts.map((s) => ({ label: `${s.running ? "● " : ""}${s.name}`, hint: s.command, act: () => dock.run(s.name) })),
                   null,
-                  { label: t("bar.stopAll"), disabled: !scripts.some((s) => s.running), act: () => stopScripts() },
+                  { label: t("bar.stopAll"), disabled: !scripts.some((s) => s.running), act: stopAll },
                 ]}>▾</MenuButton>
               </span>
             )}
@@ -1415,6 +1405,7 @@ function App({ client }: { client: Client }) {
           ))}
           {activeTab?.note && <div className="banner warn flat">{t(...activeTab.note)}</div>}
         </div>
+        <Dock client={client} d={dock} host={wsRow?.host.name} ws={wsRow?.ws} tick={tick} />
       </main>
 
       {panel && wsRow && (

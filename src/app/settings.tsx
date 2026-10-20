@@ -37,6 +37,8 @@ export interface Prefs {
   loadout?: Slot[]; // legacy: moved once to serve's prefs file (models.tsx syncLoadout)
   sideWidth?: number; // px, dragged; absent: the stylesheet's default
   panelWidth?: number;
+  dockOpen: boolean; // the dock under the chat (dock.tsx)
+  dockHeight?: number; // px, dragged
 }
 // last.ts's store for the app: a key of its own, so another window's prefs write never puts back an old one.
 const LAST_KEY = "duckdock.last";
@@ -47,7 +49,7 @@ export const lastPref: LastStore = {
 const PREFS_KEY = "duckdock.prefs"; // index.html reads its theme before the first paint
 const DEFAULTS: Prefs = {
   fontSize: 12, fontFamily: "Menlo, Monaco, monospace", scrollback: 5000, editor: "code", editorTemplate: "subl {file}",
-  notify: { approval: true, turn: true, error: true }, lang: "auto", theme: "system", chatWidth: "full", showCost: false, recent: [], recentDirs: {},
+  notify: { approval: true, turn: true, error: true }, lang: "auto", theme: "system", chatWidth: "full", showCost: false, recent: [], recentDirs: {}, dockOpen: true,
 };
 let cached: Prefs | null = null;
 export function prefs(): Prefs {
