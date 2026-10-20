@@ -13,6 +13,7 @@ import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { AGENTS, type AgentKind, type HostSettings, type HostSystem, type Project, type ProjectSettings, type TrustMode } from "../protocol.ts";
 import type { Installable } from "../client/install.ts";
 import type { LoginKind } from "../client/native.ts";
+import type { LastStore } from "../client/last.ts";
 import { systemRows } from "../client/system.ts";
 import { AgentsPage, authDot, InstallButton, toInstall } from "./agents.tsx";
 import { Loadout, loadStatus, type Slot } from "./models.tsx";
@@ -36,6 +37,12 @@ export interface Prefs {
   sideWidth?: number; // px, dragged; absent: the stylesheet's default
   panelWidth?: number;
 }
+// last.ts's store for the app: a key of its own, so another window's prefs write never puts back an old one.
+const LAST_KEY = "duckdock.last";
+export const lastPref: LastStore = {
+  load: () => { try { return JSON.parse(localStorage.getItem(LAST_KEY)!); } catch {} },
+  save: (l) => { try { localStorage.setItem(LAST_KEY, JSON.stringify(l)); } catch {} },
+};
 const PREFS_KEY = "duckdock.prefs"; // index.html reads its theme before the first paint
 const DEFAULTS: Prefs = {
   fontSize: 12, fontFamily: "Menlo, Monaco, monospace", scrollback: 5000, editor: "code", editorTemplate: "subl {file}",

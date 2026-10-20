@@ -17,7 +17,8 @@ import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, Entry, onTick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { prOf } from "../client/prs.ts";
 import { toolLabel } from "../client/tools.ts";
-import { PREFS, readBell, readLoadout, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
+import { lastFile, PREFS, readBell, readLoadout, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
+import { useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
 import { clipImage, clipText, copyText, fileImage, freeN, imagePaths, kept, tag, tagBefore, type Pic, type TuiImage } from "./clip.ts";
 import { listing, listings } from "./listing.ts";
@@ -787,6 +788,7 @@ function App({ client }: { client: Client }) {
     const x = selectedRow();
     if (x) setWsPick(wsId(x.host.name, x.session.workspace.id));
   }
+  useLastOpen(lastStore, at?.w ? { host: at.h.name, ws: at.w.id, ...(cur && { chat: cur.session.id }) } : null, (host, ws, chat) => (chat ? pickChat(chat) : setWsPick(wsId(host, ws))));
   const scrollMain = (d: number) => (mainRef.current?.scrollBy(d), scrolled());
   // A chat tab (the tab bar, [ ] ← → 1-9, alt from anywhere): that chat in the chat view, or under the composer or the
   // workspaces panel where those have focus.
@@ -1685,6 +1687,7 @@ client.call = ((host, m, p) => {
 }) as Client["call"];
 client.on((u) => u.type === "scriptExit" && logActivity(`${u.host} ${u.workspace} ${u.name} ${t("script.exit", { code: String(u.code) })}`));
 connect(client, process.env.DUCKDOCK_MOCK ? { load: () => undefined, save() {} } : seenFile()); // mock seqs restart each run
+const lastStore = process.env.DUCKDOCK_MOCK ? { load: () => undefined, save() {} } : lastFile();
 // Mouse on: the wheel scrolls the scrollbox under the pointer; a drag selects (OpenTUI's own selection, since
 // the terminal's is taken) and is copied via OSC 52, which also reaches the local clipboard over ssh. Clicks do
 // not move focus: the app owns it. Hold the terminal's bypass modifier (shift, ⌥ in iTerm) for native selection.

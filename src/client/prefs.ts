@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { CONFIG } from "./hosts.ts";
 import { normalize, validLoadout, type Slot } from "./models.ts";
 import type { SeenStore } from "./store.ts";
+import type { LastStore } from "./last.ts";
 
 export const PREFS = join(process.env.DUCKDOCK_MOCK ? join(tmpdir(), "duckdock-mock") : CONFIG, "prefs.json");
 
@@ -45,6 +46,11 @@ export const readBell = (file = PREFS) => prefs(file).bell !== false;
 export const seenFile = (file = join(dirname(PREFS), "seen.json")): SeenStore => ({
   load: () => { try { return JSON.parse(readFileSync(file, "utf8")); } catch {} },
   save: (seen) => write(file, JSON.stringify(seen)),
+});
+// The TUI's last open chat (last.ts), beside them too.
+export const lastFile = (file = join(dirname(PREFS), "last.json")): LastStore => ({
+  load: () => { try { return JSON.parse(readFileSync(file, "utf8")); } catch {} },
+  save: (l) => write(file, JSON.stringify(l)),
 });
 
 // fn on every change of the file, whoever wrote it.

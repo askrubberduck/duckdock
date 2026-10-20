@@ -21,7 +21,8 @@ import { links } from "./markdown.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
 import { Panel, PrBadge, type PanelTab } from "./panel.tsx";
 import { useSlash } from "./slash.tsx";
-import { prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
+import { lastPref, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
+import { useLastOpen } from "../client/last.ts";
 import { approvalKey, imeKey, isMod } from "./keys.ts";
 import { notices, shown as shownNotices } from "./notices.ts";
 import { Term } from "./term.tsx";
@@ -605,6 +606,10 @@ function App({ client }: { client: Client }) {
     select(key(host, s.id));
     toChat();
   }
+  useLastOpen(lastPref, wsRow ? { host: wsRow.host.name, ws: wsRow.ws.id, ...(cur && { chat: cur.session.id }) } : null, (host, ws, chat) => {
+    setWsSel(key(host, ws));
+    if (chat) select(chat);
+  });
 
   // First run: the loadout is seeded once from the connected hosts' model settings (local's, when it has a row).
   const seeding = useRef(false);
