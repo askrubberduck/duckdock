@@ -472,7 +472,7 @@ export const en = {
   "tui.alwaysTool": "{tool}, as the agent scopes it",
   "tui.grantRoot": "also grants writes under {root}",
   "tui.quitDrafts": "quit with an unsent draft in {n} chat?|quit with unsent drafts in {n} chats?",
-  "tui.keyModel": "Typing goes to the message, from a panel too.\nesc from the message: the workspaces, typing still;\n  esc esc there mid-turn interrupts the turn\n! first: shell mode; a space before it sends a message\nesc elsewhere: command mode; the keys below act there,\n  a key none of them takes types again.\n^c clear the message · ^c ^c or ^q quit\ndrag selects text and copies it to the clipboard\nthe terminal's own selection: ⌥-drag in iTerm2;\n  in Terminal.app ⌘R turns mouse reporting off and on\nchat tabs: ← → [ ] 1-9 here, ← → in the workspaces;\n  alt+1-9 anywhere if alt sends meta,\n  alt+[ ] only with the kitty keyboard protocol;\n  click a tab or + for a new chat\npanels: tab / S-tab (^d changes, ^s scripts); 0 the chat\nthe tab title counts chats: ! waiting · ● unread; the bell\n  rings when one off screen waits or ends its turn\n  (\"bell\": false in {prefs} silences it)",
+  "tui.keyModel": "Typing goes to the message, from a panel too.\nesc from the message: the workspaces, typing still;\n  esc esc there mid-turn interrupts the turn\n! first: shell mode; a space before it sends a message\nesc elsewhere: command mode; the keys below act there,\n  a key none of them takes types again.\n^c clear the message · ^c ^c or ^q quit\ndrag selects text and copies it to the clipboard\nclick a link: open it in the browser\nthe terminal's own selection: ⌥-drag in iTerm2;\n  in Terminal.app ⌘R turns mouse reporting off and on\nchat tabs: ← → [ ] 1-9 here, ← → in the workspaces;\n  alt+1-9 anywhere if alt sends meta,\n  alt+[ ] only with the kitty keyboard protocol;\n  click a tab or + for a new chat\npanels: tab / S-tab (^d changes, ^s scripts); 0 the chat\nthe tab title counts chats: ! waiting · ● unread; the bell\n  rings when one off screen waits or ends its turn\n  (\"bell\": false in {prefs} silences it)",
   "tui.noChatToType": "no chat to type in here — esc for keys",
   "tui.quitAgain": "press ^c again to quit",
   "tui.escAgain": "esc again to interrupt",
@@ -482,6 +482,7 @@ export const en = {
   "tui.cmdMode": "[keys]",
   "tui.copiedN": "copied {n} character|copied {n} characters",
   "tui.copyFailed": "copy failed: {error}",
+  "tui.openFailed": "could not open {url}",
 
   "toast.dismiss": "Dismiss",
   "cmd.notices": "Recent notices",

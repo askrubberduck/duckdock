@@ -14,13 +14,13 @@ import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, keyOf, keyText, KEYS, layout, matches, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Screen, type Seg, type Side, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
-import { C, chatNear, Entry, onTick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
+import { C, chatNear, Entry, onTick, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { prOf } from "../client/prs.ts";
 import { toolLabel } from "../client/tools.ts";
 import { lastFile, PREFS, readBell, readLoadout, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
-import { clipImage, clipText, copyText, fileImage, freeN, imagePaths, kept, tag, tagBefore, type Pic, type TuiImage } from "./clip.ts";
+import { clipImage, clipText, copyText, openUrl, fileImage, freeN, imagePaths, kept, tag, tagBefore, type Pic, type TuiImage } from "./clip.ts";
 import { listing, listings } from "./listing.ts";
 import { dismissShown, label, shown as noticeShown, take } from "./notices.ts";
 
@@ -100,6 +100,7 @@ function App({ client }: { client: Client }) {
   useSyncExternalStore(subscribe, getVersion);
   const r = useRenderer();
   const { width: cols, height: lines } = useTerminalDimensions();
+  const links = useLinkClick((u) => void openUrl(u).then((ok) => ok || notify(t("tui.openFailed", { url: u }))));
   // Refs mirror focus and pop at once, so keys arriving in one burst (before a render) see the latest.
   const [focus, setFocusState] = useState<Focus>("chats");
   const focusRef = useRef(focus);
@@ -1442,7 +1443,8 @@ function App({ client }: { client: Client }) {
     // no chat title: the open tab shows it; model, limits, cost and age are on the status line
     title = cur ? `${cur.session.id} · ${cur.host.name} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
     body = (
-      <scrollbox ref={transcriptRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1} verticalScrollbarOptions={{ visible: false }} onMouseScroll={scrolled}>
+      <scrollbox ref={transcriptRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1} verticalScrollbarOptions={{ visible: false }} onMouseScroll={scrolled}
+        {...links}>
         {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
         {nodes.map((n) => <box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}><Entry n={n} pending={n.e === pending} open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))} syntax={syntax} width={mainW - 5} toggle={toggleStep} /></box>)}
         {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} />}

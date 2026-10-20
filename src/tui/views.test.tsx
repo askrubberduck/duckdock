@@ -5,7 +5,7 @@ import { useRenderer } from "@opentui/react";
 import { act, useMemo, useState } from "react";
 import type { AgentEvent, SessionEvent } from "../protocol.ts";
 import { report } from "../client/store.ts";
-import { C, Entry, tree } from "./views.tsx";
+import { C, Entry, tree, useLinkClick } from "./views.tsx";
 
 test("transcript tree: results under their own call, subagent steps under their Agent call, a background end apart", () => {
   const es = ([
@@ -167,4 +167,109 @@ test("a title or preview with \\r or control characters stays one row", async ()
   ]);
   s.renderer.destroy();
   expect(f.split("\n")).toEqual(["$ List  ls", "✻ Thinking  first"]);
+});
+
+test("a collapsed tool output of one long line takes one row: clipped by the width, then its line count", async () => {
+  const json = JSON.stringify({ verdict: "allow", acks: "x".repeat(2000) });
+  const { f, s } = await frame([
+    { type: "tool_call", id: "m", name: "mcp__docs__batch", input: { container: { kind: "project" } } },
+    { type: "tool_result", id: "m", output: json, isError: false },
+    { type: "tool_call", id: "ag", name: "Agent", input: { description: "look" } },
+    { type: "tool_result", id: "ag", output: `${json}\nsecond`, isError: false },
+    { type: "tool_result", id: "gone", output: json, isError: false },
+    { type: "tool_call", id: "bg", name: "Agent", input: { description: "d".repeat(60) } },
+    { type: "tool_result", id: "bg", output: "launched", isError: false },
+    { type: "tool_result", id: "bg", output: json, isError: false }, // its end, an entry of its own
+  ]);
+  s.renderer.destroy();
+  const rows = f.split("\n");
+  expect(rows.every((r) => r.length <= 70)).toBe(true);
+  expect(rows.filter((r) => r.includes('{"verdict"'))).toEqual([
+    expect.stringMatching(/^  ⎿  \{"verdict":"allow","acks":"x+ \(\+1 line\)$/),
+    expect.stringMatching(/^  ⎿  \{"verdict":"allow","acks":"x+$/),
+    expect.stringMatching(/^  ⎿  \{"verdict":"allow","acks":"x+$/),
+  ]);
+  expect(rows).toContainEqual(expect.stringMatching(/^● Agent "d+…" finished$/));
+  // the MCP step; the Agent's header, count, result; the stray result; the background Agent's three rows; its end's two
+  expect(rows).toHaveLength(10);
+});
+
+test("a click on a link opens its whole URL: a bare one wrapped over two rows, a markdown link's label; a drag does not", async () => {
+  const url = "https://claude.ai/code/artifact/78a016d7-236e-4f3f-9627-1974201f5dae";
+  const [n] = tree([{ type: "assistant_text", text: `Outline is up: ${url}. See [the docs](https://example.com/a_b) now.`, session: "x", seq: 1, ts: 0 }]);
+  const opened: string[] = [];
+  const E = () => {
+    const r = useRenderer();
+    const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r]);
+    return <box flexDirection="column" {...useLinkClick((u) => opened.push(u))}><Entry n={n!} pending={false} open={false} syntax={st} width={40} /></box>;
+  };
+  const s = await testRender(<E />, { width: 40, height: 10 });
+  await act(async () => { await s.renderOnce(); await Bun.sleep(1200); await s.renderOnce(); });
+  const rows = s.captureCharFrame().split("\n");
+  const at = (t: string) => { const y = rows.findIndex((l) => l.includes(t)); return [rows[y]!.indexOf(t) + 1, y] as const; };
+  const [x2, y2] = at("4f3f"), [xd, yd] = at("docs");
+  expect(y2).toBeGreaterThan(at("https")[1]); // the URL wraps
+  await act(async () => {
+    await s.mockMouse.click(x2, y2);
+    await s.mockMouse.click(xd, yd);
+    await s.mockMouse.click(xd, yd, MouseButton.RIGHT);
+    await s.mockMouse.drag(x2, y2, x2 + 6, y2);
+    await s.renderOnce();
+  });
+  s.renderer.destroy();
+  expect(opened).toEqual([url, "https://example.com/a_b"]);
+});
+
+// A transcript with one markdown link whose target can change mid-press, as main.tsx's scrollbox.
+async function linkFixture() {
+  let change: (u: string) => void = () => {};
+  const opened: string[] = [];
+  const App = () => {
+    const r = useRenderer();
+    const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r]);
+    const [url, setUrl] = useState("https://example.com/old");
+    change = setUrl;
+    const [n] = tree([{ type: "assistant_text", text: `[the docs](${url})`, session: "x", seq: 1, ts: 0 }]);
+    return <scrollbox height={8} {...useLinkClick((u) => opened.push(u))}><Entry n={n!} pending={false} open={false} syntax={st} width={50} /></scrollbox>;
+  };
+  const s = await testRender(<App />, { width: 50, height: 12 });
+  const settle = () => act(async () => { await s.renderOnce(); await Bun.sleep(1200); await s.renderOnce(); });
+  await settle();
+  const rows = s.captureCharFrame().split("\n"), y = rows.findIndex((l) => l.includes("the docs")), x = rows[y]!.indexOf("the docs") + 1;
+  return { s, x, y, opened, change, settle };
+}
+
+test("a press that drags (away and back, or a later ctrl-selection) opens nothing", async () => {
+  const { s, x, y, opened } = await linkFixture();
+  await act(async () => {
+    await s.mockMouse.pressDown(x, y); await s.mockMouse.moveTo(x + 5, y); await s.mockMouse.moveTo(x, y); await s.mockMouse.release(x, y);
+    await s.mockMouse.click(x, y); // opens
+    await s.mockMouse.pressDown(x + 4, y, MouseButton.LEFT, { modifiers: { ctrl: true } }); await s.mockMouse.release(x, y);
+  });
+  s.renderer.destroy();
+  expect(opened).toEqual(["https://example.com/old"]);
+});
+
+test("a link that changes under a held press opens nothing", async () => {
+  const { s, x, y, opened, change, settle } = await linkFixture();
+  await act(async () => { await s.mockMouse.pressDown(x, y); });
+  await act(async () => { change("https://example.com/new"); });
+  await settle();
+  expect(s.renderer.getLinkAt(x, y)).toBe("https://example.com/new");
+  await act(async () => { await s.mockMouse.release(x, y); });
+  s.renderer.destroy();
+  expect(opened).toEqual([]);
+});
+
+test("a collapsed output's line count survives wide, emoji and tab first lines", async () => {
+  for (const first of ["界".repeat(80), "👩‍👩‍👧‍👦".repeat(30), `${"\t".repeat(16)}hello`]) {
+    const { f, s } = await frame([
+      { type: "tool_call", id: "a", name: "Agent", input: { description: "test" } },
+      { type: "tool_result", id: "a", output: `${first}\nSECOND`, isError: false },
+    ], false, 40);
+    s.renderer.destroy();
+    const rows = f.split("\n");
+    expect(rows).toHaveLength(3);
+    expect(rows[2]).toEndWith("(+1 line)");
+  }
 });

@@ -1,5 +1,6 @@
 import { MouseButton, type MouseEvent, type SyntaxStyle } from "@opentui/core";
-import { memo, useEffect, useState, type ReactNode } from "react";
+import { useRenderer } from "@opentui/react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { type Project, type PullRequest, type ScriptState, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
@@ -206,6 +207,25 @@ export function tree(es: SessionEvent[]): Node[] {
   }
   return top;
 }
+// A plain left click on a link (OpenTUI's markdown marks bare URLs and [label](url)) hands go its whole URL, even
+// wrapped or cut: the press notes the cell and its link, any drag (it selects) forgets them, and the release on
+// that cell opens the link only if it is still the one pressed.
+export function useLinkClick(go: (url: string) => void) {
+  const r = useRenderer();
+  const press = useRef<{ x: number; y: number; url: string } | null>(null);
+  return {
+    onMouseDown: (m: MouseEvent) => {
+      const url = m.button === MouseButton.LEFT && r.getLinkAt(m.x, m.y);
+      press.current = url ? { x: m.x, y: m.y, url } : null;
+    },
+    onMouseDrag: () => void (press.current = null),
+    onMouseUp: (m: MouseEvent) => {
+      const p = press.current;
+      press.current = null;
+      if (p && p.x === m.x && p.y === m.y && r.getLinkAt(m.x, m.y) === p.url) go(p.url);
+    },
+  };
+}
 const MD = mdNode(C);
 // A last block of mdNode's leaves a blank row below; the negative margin takes it back.
 const Md = ({ text, syntax }: { text: string; syntax: SyntaxStyle }) =>
@@ -280,6 +300,16 @@ function Asked({ tool, input, hidden }: { tool: string; input: unknown; hidden?:
 }
 
 const SHELL = 20; // a shell's output lines shown while not open
+// A collapsed output in one row: its first line, clipped by the row, then how many lines follow.
+function FirstLine({ out, fg }: { out: string; fg: string }) {
+  const ls = out.split("\n");
+  return (
+    <box flexDirection="row" height={1} flexShrink={0}>
+      <text fg={fg} wrapMode="none" flexShrink={1}>{ls[0] || t("ev.noOutput")}</text>
+      {ls.length > 1 && <text fg={fg} wrapMode="none" flexShrink={0}> ({tn("count.lines", ls.length - 1)})</text>}
+    </box>
+  );
+}
 const KIND: Record<StepKind, string> = { think: "✻", shell: "$", read: "≡", edit: "✎", search: "⌕", web: "◍", skill: "✦", agent: "◆", mcp: "⊞", todo: "☐", tool: "•" };
 // Claude Code's look: ● text as markdown, ● Tool(arg) with ⎿ its result, a blank row between entries. open: results
 // in full and subagent steps nested, else first lines and a count.
@@ -322,11 +352,9 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
         );
       }
       const out = r ? report(r.output).trimEnd() : "";
-      const lines = out.split("\n");
       const ch = r && !r.isError && !agent ? changeOf(e.name, e.input, r.output, r.patch, r.patchCut) : null;
       const read = e.name === "Read" && r && !r.isError;
       const name = ch && !ch.write ? "Update" : toolLabel(e.name), what = ch?.path || arg;
-      const keep = e.name === "Bash" ? 3 : 1; // collapsed: Bash's first lines, other tools' first line
       return (
         <box flexDirection="column" marginTop={1} flexShrink={0}>
           <text fg={C.text} wrapMode="none" flexShrink={0} onMouseDown={(m: MouseEvent) => m.button === MouseButton.LEFT && toggle?.(e.seq)}><span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{cut(name, width - 2)}</b>{cut(what ? `(${what})` : "", width - 2 - name.length)}</text>
@@ -336,22 +364,22 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
           {r && <Gutter g="  ⎿  " fg={r.isError ? C.err : C.dim} top={open && n.kids.length ? 1 : 0}>
             {ch ? <Diff ch={ch} open={open} />
               : open && agent && !r.isError ? <Md text={out} syntax={syntax} />
-              : <text fg={r.isError ? C.err : C.dim}>{open ? out || t("ev.noOutput") : read ? tn("tool.read", readLines(out))
-                : `${lines.slice(0, keep).join("\n") || t("ev.noOutput")}${lines.length <= keep ? "" : keep > 1 ? `\n… ${tn("count.lines", lines.length - keep)}` : ` (${tn("count.lines", lines.length - 1)})`}`}</text>}
+              : open || read ? <text fg={r.isError ? C.err : C.dim}>{open ? out || t("ev.noOutput") : tn("tool.read", readLines(out))}</text>
+              : <FirstLine out={out} fg={r.isError ? C.err : C.dim} />}
           </Gutter>}
         </box>
       );
     }
     case "tool_result": { // a background agent's end, else one whose call is not in the log
       const call = n.of?.e;
-      if (call?.type !== "tool_call") return <text fg={e.isError ? C.err : C.dim}>  ⎿  {report(e.output).split("\n")[0] || t("ev.noOutput")}</text>;
-      const out = report(e.output).trim(), lines = out.split("\n");
+      if (call?.type !== "tool_call") return <Gutter g="  ⎿  " fg={e.isError ? C.err : C.dim}><FirstLine out={report(e.output)} fg={e.isError ? C.err : C.dim} /></Gutter>;
+      const out = report(e.output).trim(), done = t(e.isError ? "ev.failed" : "ev.finished");
       return (
         <box flexDirection="column" marginTop={1} flexShrink={0}>
-          <text fg={C.text}><span fg={e.isError ? C.err : C.ok}>●</span> {call.name} <b fg={C.accent}>"{summary(call.input)}"</b> {t(e.isError ? "ev.failed" : "ev.finished")}</text>
+          <text fg={C.text} wrapMode="none"><span fg={e.isError ? C.err : C.ok}>●</span> {call.name} <b fg={C.accent}>"{cut(summary(call.input), width - 6 - call.name.length - done.length)}"</b> {done}</text>
           <Gutter g="  ⎿  " fg={C.dim}>
             {open ? <Md text={out} syntax={syntax} />
-              : <text fg={C.dim} wrapMode="none">{lines[0] || t("ev.noOutput")}{lines.length > 1 ? ` (${tn("count.lines", lines.length - 1)})` : ""}</text>}
+              : <FirstLine out={out} fg={C.dim} />}
           </Gutter>
         </box>
       );

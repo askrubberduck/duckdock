@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { basename, isAbsolute } from "node:path";
 import { sniff } from "../hostd/images.ts";
 import { runFile } from "../hostd/proc.ts";
+import { urlArgv } from "../serve/main.ts";
 import { t } from "../i18n/index.ts";
 import { type ImageInput, MAX_IMAGE_BYTES } from "../protocol.ts";
 
@@ -45,6 +46,16 @@ export async function copyText(s: string) {
     : ["sh", "-c", 'if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-copy >/dev/null; then wl-copy; else xclip -selection clipboard; fi'];
   const r = await runFile(argv, { stdin: s, timeoutMs: 5_000 });
   if (r.code !== 0) throw new Error(r.stderr.trim() || `${argv[0]} ${r.code}`);
+}
+
+// A link in the browser of the machine running the TUI (open, xdg-open): http(s) only, no shell. False when no
+// opener ran or it failed.
+export async function openUrl(url: string) {
+  try {
+    return (await Bun.spawn(urlArgv(url), { env: process.env, stdio: ["ignore", "ignore", "ignore"] }).exited) === 0;
+  } catch {
+    return false;
+  }
 }
 
 // Shell-like words: whitespace splits outside quotes; a backslash escapes the next character (not inside '').
