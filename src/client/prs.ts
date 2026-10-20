@@ -1,5 +1,6 @@
 // pr.list rows as the app and TUI show them: a workspace's PR and the stack around it.
-import type { PullRequest } from "../protocol.ts";
+import { t } from "../i18n/index.ts";
+import type { PrCheck, PullRequest } from "../protocol.ts";
 
 // The PR of a branch: pass the live one (workspace.status) once loaded, else Workspace.branch. An open PR wins,
 // else the latest merged one. A fork PR matches only its local pr/<n> branch, never a same-named head.
@@ -27,4 +28,26 @@ export function stackOf(prs: PullRequest[], pr: PullRequest): PullRequest[] | nu
   }
   const all = [...down, pr, ...up];
   return all.length > 1 ? all : null;
+}
+
+// A check's run time: 6s, 2m, 1h 5m. Running ones count to now; never started: none.
+export function duration(c: PrCheck, now = Date.now()) {
+  if (!c.startedAt) return "";
+  const s = Math.max(0, Math.round(((c.completedAt ? Date.parse(c.completedAt) : now) - Date.parse(c.startedAt)) / 1000));
+  return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)}m` : `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m`;
+}
+
+// What the Changes tab can diff against, for an open PR: this PR's own branch (only what is not pushed to it), each
+// PR below it in the stack, nearest first, then the trunk. value undefined: the workspace's own base, the nearest
+// one below (the default).
+export type DiffBase = { value?: string; label: string; hint: string };
+export function diffBases(pr: PullRequest | undefined, stack: PullRequest[] | null): DiffBase[] {
+  if (!pr || pr.state !== "open") return [];
+  const below = stack ? stack.slice(0, stack.findIndex((p) => p.number === pr.number)).toReversed() : [];
+  const trunk = (stack?.[0] ?? pr).base;
+  return [
+    ...(pr.crossRepo ? [] : [{ value: pr.head, label: `#${pr.number}`, hint: t("diff.hintOwn") }]),
+    ...below.map((p, i) => (i ? { value: p.head, label: `#${p.number}`, hint: t("diff.hintBelow") } : { label: `#${p.number}`, hint: t("diff.hintPr") })),
+    below.length ? { value: trunk, label: trunk, hint: t("diff.hintBelow") } : { label: trunk, hint: t("diff.hintPr") },
+  ];
 }

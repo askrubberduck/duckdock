@@ -477,6 +477,7 @@ export function WsInfo({ h, w, st }: { h: HostState; w: Workspace; st: Workspace
         <text fg={C.text} flexShrink={0} wrapMode="none"><span fg={C.dim}>PR: </span><span fg={prColor(pr)}>#{pr.number}</span> {pr.title} <span fg={C.dim}>
           {[prState(pr), pr.checks && t(`pr.checks.${pr.checks}`), pr.review && t(`pr.review.${pr.review}`)].filter(Boolean).join(" · ")}</span></text>
       ) : null}
+      {pr ? <text fg={C.dim} flexShrink={0} wrapMode="none">    {pr.url}</text> : null}
       {stack ? <text fg={C.dim} marginTop={1} flexShrink={0}>{t("pr.stack")} · [ ] · {stack[0]!.base}</text> : null}
       {stack?.map((p) => {
         const other = p === pr ? undefined : holder(p);

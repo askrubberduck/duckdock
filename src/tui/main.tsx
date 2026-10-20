@@ -15,7 +15,7 @@ import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, keyOf, keyText, KEYS, layout, matches, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Screen, type Seg, type Side, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, Entry, onTick, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
-import { prOf } from "../client/prs.ts";
+import { diffBases, duration, prOf } from "../client/prs.ts";
 import { toolLabel } from "../client/tools.ts";
 import { lastFile, PREFS, readBell, readLoadout, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { useLastOpen } from "../client/last.ts";
@@ -34,9 +34,9 @@ type Ask = { text: string; act: () => Promise<unknown>; at: number };
 // ws: the workspace n just made ("host/id"): esc, or its "no chat" row, leaves it without one.
 type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, string>; focus: number; ws?: string };
 // Menus: help (?), activity (@), models (m; back: the new-chat form it fills), add (add project; q is the path),
-// find (^k: every chat).
+// find (^k: every chat), checks (c: the workspace PR's CI checks; enter opens one).
 type Pop =
-  | { k: "menu"; kind: "help" | "log" | "models" | "add" | "find"; q: string; idx: number; back?: FormPop; host?: string }
+  | { k: "menu"; kind: "help" | "log" | "models" | "add" | "find" | "checks"; q: string; idx: number; back?: FormPop; host?: string }
   | { k: "confirm"; text: string; act: () => Promise<unknown>; at: number; by?: string } // by: the letter that opened it
   | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string } // one letter picks; see letter
   | FormPop
@@ -95,12 +95,14 @@ const FADE = (({ r, g, b }) => new Float32Array([0.5, 0, 0, r / 2, 0, 0.5, 0, g 
 const isShell = (d: string | undefined) => !!d?.startsWith("!");
 const unbang = (d: string) => d.replace(/^!/, "");
 const slashCache = new Map<Key, SlashCommand[]>(); // shown while a fresh list loads
+const CHECK = { pass: ["✓", C.ok], fail: ["✕", C.err], pending: ["…", C.warn], skipped: ["–", C.dim] } as const; // a PR check's glyph
 
 function App({ client }: { client: Client }) {
   useSyncExternalStore(subscribe, getVersion);
   const r = useRenderer();
   const { width: cols, height: lines } = useTerminalDimensions();
-  const links = useLinkClick((u) => void openUrl(u).then((ok) => ok || notify(t("tui.openFailed", { url: u }))));
+  const openLink = (u: string) => void openUrl(u).then((ok) => ok || notify(t("tui.openFailed", { url: u })));
+  const links = useLinkClick(openLink);
   // Refs mirror focus and pop at once, so keys arriving in one burst (before a render) see the latest.
   const [focus, setFocusState] = useState<Focus>("chats");
   const focusRef = useRef(focus);
@@ -402,14 +404,31 @@ function App({ client }: { client: Client }) {
   // y/a/x answer it only while the main view shows the chat it waits in, not under the workspaces panel (a: add project).
   const asking = !!pending && ((view === "chats" && focus !== "ws") || !at);
 
-  // Changes: the workspace's branch diff, or the selected chat's turn N.
-  const diffKey = w && visible("changes") ? `${at.h.name}/${w.id}/${turn === undefined || !cur ? "" : `${cur.session.id}#${turn}`}` : "";
+  // workspace.status (ahead/behind, dirty, chat costs) of the selected workspace, for the changes title (also
+  // collapsed) and the workspace view; again with each diff load.
+  const statusKey = w ? `${at.h.name}/${w.id}` : "";
+  const [wsStatus, setWsStatus] = useState<{ for: string; st: WorkspaceStatus } | null>(null);
+  useEffect(() => {
+    if (!statusKey || !at || !w) return;
+    let live = true;
+    const timer = setTimeout(() => call(at.h.name, "workspace.status", { id: w.id }).then((st) => live && setWsStatus({ for: statusKey, st }), () => {}), LOAD_DELAY);
+    return () => { live = false; clearTimeout(timer); };
+  }, [statusKey, diff?.for]);
+  const st = wsStatus?.for === statusKey ? wsStatus.st : null;
+  // Changes: the workspace's branch diff against a base (b steps through the app's diffBases; one no longer offered
+  // falls back to the workspace's own), or the selected chat's turn N.
+  const bases = w ? (({ pr, stack }) => diffBases(pr, stack))(wsStack(at.h, w, st)) : [];
+  const [base, setBase] = useState<string>();
+  useEffect(() => setBase(undefined), [statusKey]);
+  const diffBase = bases.some((b) => b.value === base) ? base : undefined;
+  const vs = turn === undefined && diffBase !== undefined ? ` · ${t("diff.vs")}${bases.find((b) => b.value === diffBase)!.label}` : "";
+  const diffKey = w && visible("changes") ? `${at.h.name}/${w.id}/${turn === undefined || !cur ? "" : `${cur.session.id}#${turn}`}/${diffBase ?? ""}` : "";
   useEffect(() => {
     setFileIdx(0);
     if (!diffKey || !at || !w) return;
     let live = true;
     // Debounced: arrowing through rows loads only the one it stops on.
-    const timer = setTimeout(() => run(call(at.h.name, "workspace.diff", { id: w.id, ...(turn !== undefined && cur && { sessionId: cur.session.id, turn }) }).then(({ patch, stat }) => {
+    const timer = setTimeout(() => run(call(at.h.name, "workspace.diff", { id: w.id, ...(turn !== undefined && cur ? { sessionId: cur.session.id, turn } : diffBase !== undefined && { base: diffBase }) }).then(({ patch, stat }) => {
       const files = patch.split(/^(?=diff --git )/m).filter((f) => f.trim()).map((patch) => {
         const path = patch.match(/^diff --git a\/\S+ b\/(\S+)/)?.[1] ?? "?";
         const st = stat.find((s) => s.path === path);
@@ -422,17 +441,6 @@ function App({ client }: { client: Client }) {
   useEffect(() => setTurn(undefined), [cur?.key]);
   const files = diff?.for === diffKey ? diff.files : null;
   const file = files?.[Math.min(fileIdx, files.length - 1)];
-  // workspace.status (ahead/behind, dirty, chat costs) of the selected workspace, for the changes title (also
-  // collapsed) and the workspace view; again with each diff load.
-  const statusKey = w ? `${at.h.name}/${w.id}` : "";
-  const [wsStatus, setWsStatus] = useState<{ for: string; st: WorkspaceStatus } | null>(null);
-  useEffect(() => {
-    if (!statusKey || !at || !w) return;
-    let live = true;
-    const timer = setTimeout(() => call(at.h.name, "workspace.status", { id: w.id }).then((st) => live && setWsStatus({ for: statusKey, st }), () => {}), LOAD_DELAY);
-    return () => { live = false; clearTimeout(timer); };
-  }, [statusKey, diff?.for]);
-  const st = wsStatus?.for === statusKey ? wsStatus.st : null;
   // PRs of every git project on a connected host, for the badges: now, every 60 s (not while away), and on picking a workspace.
   const gitProjects = state.hosts.flatMap((h) => (h.connected ? h.projects.filter((p) => p.git).map((p) => [h.name, p.id] as const) : []));
   useEffect(() => {
@@ -905,6 +913,29 @@ function App({ client }: { client: Client }) {
     const opts = [undefined, ...Array.from({ length: last?.type === "turn_end" ? last.turn : 0 }, (_, i) => i + 1)];
     setTurn(opts[(opts.indexOf(turn) + d + opts.length) % opts.length]);
   }
+  function baseStep() {
+    if (!bases.length) return void notify(t("tui.noBases"));
+    setTurn(undefined);
+    setBase(bases[(bases.findIndex((b) => b.value === diffBase) + 1) % bases.length]!.value);
+  }
+  // c: the PR's checks (pr.view), in a menu.
+  const [prView, setPrView] = useState<{ for: string; n: number; v?: Result<"pr.view">; err?: string } | null>(null);
+  function openChecks() {
+    if (!at || !w || !onWs()) return false;
+    const { pr } = wsStack(at.h, w, st);
+    if (!pr) return void notify(t("pr.none", { branch: st?.branch ?? w.branch ?? "" }));
+    const f = `${at.h.name}/${w.projectId}#${pr.number}`;
+    const got = (x: { v?: Result<"pr.view">; err?: string }) => setPrView((p) => (p?.for === f ? { ...p, ...x } : p));
+    setPrView({ for: f, n: pr.number });
+    setPop({ k: "menu", kind: "checks", q: "", idx: 0 });
+    call(at.h.name, "pr.view", { project: w.projectId, number: pr.number }).then((v) => got({ v }), (e) => got({ err: String(e?.message ?? e) }));
+  }
+  const checkItems = (): Item[] => {
+    const v = prView?.v, err = prView?.err || v?.error;
+    if (err || !v) return [{ left: err || "…", right: "", fg: err ? C.err : C.dim }];
+    if (!v.checks.length) return [{ left: t("pr.noChecks"), right: "", fg: C.dim }];
+    return v.checks.map((c) => ({ left: `${CHECK[c.state][0]} ${c.name}`, right: c.state === "skipped" ? t("pr.skipped") : duration(c), fg: CHECK[c.state][1], run: c.url ? () => openLink(c.url!) : undefined }));
+  };
   function script(restart: boolean) {
     const s = scriptIdx ? list?.[scriptIdx - 1] : undefined;
     if (!s || !at || !w) return false;
@@ -1020,6 +1051,8 @@ function App({ client }: { client: Client }) {
     showMain: () => setFocus("main"),
     turnPrev: () => turnStep(-1),
     turnNext: () => turnStep(1),
+    base: () => baseStep(),
+    checks: () => openChecks(),
     toggle: () => script(false),
     restart: () => script(true),
     "focus.ws": () => focusOn("ws"),
@@ -1071,7 +1104,7 @@ function App({ client }: { client: Client }) {
     ...helpKeys(KEYS, ctx).map(({ b, keys }) => ({ left: `${keys.padEnd(7)} ${t(b.label)}`, right: "", run: () => ACT[b.id]?.(b.keys[0]) })),
   ];
   const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m) : m.kind === "find" ? findItems(m.q)
-    : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : activity.map((a) => ({ left: a, right: "" })))
+    : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : m.kind === "checks" ? checkItems() : activity.map((a) => ({ left: a, right: "" })))
       .filter((x) => fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()));
 
   // A choice's letter picks it (CONFIRM_DELAY after it opened, like y; earlier it is ignored); anything else cancels.
@@ -1422,7 +1455,7 @@ function App({ client }: { client: Client }) {
   const port = w?.port === undefined ? "" : ` · ${t("tui.port", { port: w.port })}`;
   const panels: Record<Side, { title: string; rows: Row[]; sel: string | undefined }> = {
     ws: { title: t("tui.p.ws") + filterNote, rows: wsList, sel: wsCur },
-    changes: { title: t("tui.p.changes") + (turn === undefined ? "" : ` · ${t("tui.diffTurn", { n: turn })}`) + changesNote, rows: fileRows, sel: file && String(files!.indexOf(file)) },
+    changes: { title: t("tui.p.changes") + (turn === undefined ? vs : ` · ${t("tui.diffTurn", { n: turn })}`) + changesNote, rows: fileRows, sel: file && String(files!.indexOf(file)) },
     scripts: { title: t("tui.p.scripts") + port, rows: scriptRows, sel: String(scriptIdx) },
   };
 
@@ -1483,7 +1516,7 @@ function App({ client }: { client: Client }) {
     body = w ? <scrollbox ref={mainRef} key={wsCur} flexGrow={1}><WsInfo h={at.h} w={w} st={st} /></scrollbox>
       : <Trust p={at.p} v={trustV} />;
   } else if (view === "changes") {
-    title = `${turn === undefined ? t("tui.diffBranch") : t("tui.diffTurn", { n: turn })}${file ? ` · ${file.path}` : ""}`;
+    title = `${turn === undefined ? t("tui.diffBranch") + vs : t("tui.diffTurn", { n: turn })}${file ? ` · ${file.path}` : ""}`;
     body = file ? (
       <scrollbox ref={mainRef} key={`${diffKey}-${file.path}`} flexGrow={1}>
         <diff diff={file.patch} view="unified" showLineNumbers filetype={pathToFiletype(file.path)} syntaxStyle={syntax} fg={C.text}
@@ -1516,7 +1549,7 @@ function App({ client }: { client: Client }) {
     const tg = pop.kind === "models" ? modelTarget(pop.back) : undefined;
     const title = pop.kind === "help" ? t("tui.helpTitle", { panel: ctx === "chats" ? t("tui.k.focusMain") : t(`tui.p.${ctx}`) })
       : pop.kind === "models" ? `${t("models.model")} · ${tg ? `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ""}`
-      : pop.kind === "add" ? t("modal.addProject") : pop.kind === "find" ? t("tui.k.find") : t("tui.k.log");
+      : pop.kind === "add" ? t("modal.addProject") : pop.kind === "find" ? t("tui.k.find") : pop.kind === "checks" ? `${t("pr.checks")} · #${prView?.n}` : t("tui.k.log");
     keysHint = pop.kind === "add" ? t("tui.addKeys") : t("tui.menuKeys");
     popup = (
       <Popup title={title} cols={cols} rows={lines} height={h} width={pop.kind === "help" ? 64 : pop.kind === "log" ? 100 : 72} hint={keysHint}>

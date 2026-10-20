@@ -7,7 +7,7 @@ import { ANSI, notify, setupText, tail, type Key } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { locale, t, usd } from "../i18n/index.ts";
 import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
-import { prOf, stackOf } from "../client/prs.ts";
+import { diffBases, duration, prOf, stackOf } from "../client/prs.ts";
 import { links, Markdown } from "./markdown.tsx";
 import { prefs, setPrefs, useLoad } from "./settings.tsx";
 import { Icon, type IconName } from "./ui/icons.tsx";
@@ -202,28 +202,6 @@ export function PrBadge({ pr }: { pr: PullRequest }) {
       {pr.checks && pr.state === "open" && <span className={`dot ${CHECK[pr.checks]}`} />}#{pr.number}
     </span>
   );
-}
-
-// A check's run time: 6s, 2m, 1h 5m. Running ones count to now; never started: none.
-export function duration(c: PrCheck, now = Date.now()) {
-  if (!c.startedAt) return "";
-  const s = Math.max(0, Math.round(((c.completedAt ? Date.parse(c.completedAt) : now) - Date.parse(c.startedAt)) / 1000));
-  return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)}m` : `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m`;
-}
-
-// What the Changes tab can diff against, for an open PR: this PR's own branch (only what is not pushed to it), each
-// PR below it in the stack, nearest first, then the trunk. value undefined: the workspace's own base, the nearest
-// one below (the default).
-export type DiffBase = { value?: string; label: string; hint: string };
-export function diffBases(pr: PullRequest | undefined, stack: PullRequest[] | null): DiffBase[] {
-  if (!pr || pr.state !== "open") return [];
-  const below = stack ? stack.slice(0, stack.findIndex((p) => p.number === pr.number)).toReversed() : [];
-  const trunk = (stack?.[0] ?? pr).base;
-  return [
-    ...(pr.crossRepo ? [] : [{ value: pr.head, label: `#${pr.number}`, hint: t("diff.hintOwn") }]),
-    ...below.map((p, i) => (i ? { value: p.head, label: `#${p.number}`, hint: t("diff.hintBelow") } : { label: `#${p.number}`, hint: t("diff.hintPr") })),
-    below.length ? { value: trunk, label: trunk, hint: t("diff.hintBelow") } : { label: trunk, hint: t("diff.hintPr") },
-  ];
 }
 
 const STATE_ICON: Record<PrCheck["state"], [IconName | "spin", string]> = { pass: ["check", "ok"], fail: ["x", "err"], pending: ["spin", "warn"], skipped: ["minus", "dim"] };

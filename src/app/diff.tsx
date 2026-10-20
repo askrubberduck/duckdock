@@ -8,7 +8,8 @@ import { notify, state, type Key } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { t, tn } from "../i18n/index.ts";
 import type { DiffAt, DiffStat } from "../protocol.ts";
-import type { Confirm, DiffBase } from "./panel.tsx";
+import type { DiffBase } from "../client/prs.ts";
+import type { Confirm } from "./panel.tsx";
 import { prefs } from "./settings.tsx";
 import { Chip } from "./ui/menu.tsx";
 import { IconButton } from "./ui/ui.tsx";
@@ -16,7 +17,7 @@ import { IconButton } from "./ui/ui.tsx";
 const CT: Record<string, string> = { new: "ok", deleted: "err", change: "warn" };
 
 // chat: the selected chat; its turns can be picked instead of the whole branch. bases: what else the branch can be
-// compared with (panel.tsx diffBases), the default first among them unvalued. A file of the branch view goes back
+// compared with (client/prs.ts diffBases), the default first among them unvalued. A file of the branch view goes back
 // to how it is at that base (workspace.revert) where hostd says it can (stat.revertable), after a confirm; not in a
 // folder workspace (canRevert false). branch: the workspace's live one; a switch hides reverts until the new diff.
 export default function DiffView({ client, host, ws, branch, chat, tick, bases, confirm, onCount, canRevert }: {

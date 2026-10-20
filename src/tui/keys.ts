@@ -34,6 +34,7 @@ export const KEYS: Binding[] = [
   { id: "removeWs", ctx: ["ws"], keys: ["d", "ctrl+r", "ctrl+x"], label: "tui.k.removeWs", footer: true },
   { id: "stackDown", ctx: ["ws"], keys: ["["], label: "tui.k.stackDown", footer: true },
   { id: "stackUp", ctx: ["ws"], keys: ["]"], label: "tui.k.stackUp", footer: true },
+  { id: "checks", ctx: ["ws"], keys: ["c"], label: "tui.k.checks", footer: true },
   { id: "moveWs", ctx: ["ws"], keys: ["m"], label: "tui.k.moveWs" },
   // The selected workspace's chats, shown in the main view while the panel has focus.
   { id: "tabPrev", ctx: ["ws"], keys: ["left"], label: "tui.k.tabPrev" },
@@ -58,6 +59,7 @@ export const KEYS: Binding[] = [
   { id: "showMain", ctx: ["changes"], keys: ["return"], label: "tui.k.showDiff", footer: true },
   { id: "turnPrev", ctx: ["changes"], keys: ["["], label: "tui.k.turnPrev", footer: true },
   { id: "turnNext", ctx: ["changes"], keys: ["]"], label: "tui.k.turnNext", footer: true },
+  { id: "base", ctx: ["changes"], keys: ["b"], label: "tui.k.base", footer: true },
   { id: "editor", ctx: ["ws", "changes"], keys: ["e"], label: "tui.k.editor", footer: true },
   { id: "toggle", ctx: ["scripts"], keys: ["space"], label: "tui.k.toggle", footer: true },
   { id: "restart", ctx: ["scripts"], keys: ["r"], label: "tui.k.restart", footer: true },

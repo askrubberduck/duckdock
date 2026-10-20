@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { PullRequest } from "../protocol.ts";
-import { diffBases as withHints, duration } from "./panel.tsx";
+import { diffBases as withHints, duration } from "../client/prs.ts";
 
 const diffBases = (...a: Parameters<typeof withHints>) => withHints(...a).map(({ hint: _, ...b }) => b);
 

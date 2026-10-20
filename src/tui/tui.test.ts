@@ -52,3 +52,34 @@ test.skipIf(!Bun.which("tmux"))("n opens the new-chat form on the new workspace:
   expect(s).toMatch(/\[0\] 1 \S? ?oXne │/); // one chat, in the new workspace (teal)
   expect(s).toMatch(/· mallard dd\/mallard/); // the first still has none
 }, 40_000);
+
+// The demo's workspace of #42 (a stack's middle PR) in a fresh TUI, the workspaces panel's keys on.
+async function onPr42(...k: string[]) {
+  tmux("kill-session", "-t", "tui");
+  tmux("-f", "/dev/null", "new-session", "-d", "-s", "tui", "-x", "160", "-y", "40", `DUCKDOCK_MOCK=1 DUCKDOCK_HOME=${home} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`);
+  await until("the workspaces", (s) => s.includes("Request logging"));
+  await keys("Escape", "Escape", ...k);
+}
+
+test.skipIf(!Bun.which("tmux"))("w: the PR header with its checks summary and link", async () => {
+  await onPr42("w");
+  await until("the PR header", (s) => /PR: #42 Log every request open · checks running/.test(s) && s.includes("https://github.com/me/demo/pull/42"));
+}, 20_000);
+
+test.skipIf(!Bun.which("tmux"))("c lists the PR's checks", async () => {
+  await onPr42("c");
+  const s = await until("the checks list", (s) => s.includes("Checks · #42") && /deploy preview\s+skipped/.test(s));
+  expect(s).toMatch(/✓ Validate PR title/);
+  expect(s).toMatch(/… test/); // running
+}, 20_000);
+
+test.skipIf(!Bun.which("tmux"))("b in changes switches the diff's base among the app's, asking hostd for that diff", async () => {
+  await onPr42("2");
+  await until("the branch diff", (s) => /diff · branch · src\/app\.ts/.test(s));
+  await keys("b");
+  await until("the diff against the trunk", (s) => /diff · branch · vs main · src\/app\.ts/.test(s));
+  await keys("b"); // this PR's own branch: only what is not pushed, another diff asked
+  await until("the diff against the PR's head", (s) => /diff · branch · vs #42 · README\.md/.test(s) && /changes · vs #42/.test(s));
+  await keys("b");
+  await until("the workspace's own base again", (s) => /diff · branch · src\/app\.ts/.test(s));
+}, 20_000);
