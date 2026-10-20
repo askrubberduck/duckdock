@@ -30,6 +30,7 @@ export interface Prefs {
   notify: { approval: boolean; turn: boolean; error: boolean };
   lang: "auto" | "en" | "ru"; // auto: the browser's language
   theme: "system" | "light" | "dark"; // system: the OS scheme
+  chatWidth: "narrow" | "medium" | "full"; // the chat column, cycled from its bar
   showCost: boolean; // turn cost in chat and the Status panel (an API-equivalent estimate)
   recent: string[]; // "host/workspaceId", last picked first (palette)
   recentDirs: Record<string, string[]>; // host -> parents of the last added project paths (folder picker)
@@ -46,7 +47,7 @@ export const lastPref: LastStore = {
 const PREFS_KEY = "duckdock.prefs"; // index.html reads its theme before the first paint
 const DEFAULTS: Prefs = {
   fontSize: 12, fontFamily: "Menlo, Monaco, monospace", scrollback: 5000, editor: "code", editorTemplate: "subl {file}",
-  notify: { approval: true, turn: true, error: true }, lang: "auto", theme: "system", showCost: false, recent: [], recentDirs: {},
+  notify: { approval: true, turn: true, error: true }, lang: "auto", theme: "system", chatWidth: "full", showCost: false, recent: [], recentDirs: {},
 };
 let cached: Prefs | null = null;
 export function prefs(): Prefs {
@@ -73,6 +74,7 @@ function apply(p: Prefs) {
     el.lang = l;
     if (p.theme === "system") delete el.dataset.theme;
     else el.dataset.theme = p.theme;
+    el.dataset.chatWidth = p.chatWidth;
   }
   return p;
 }

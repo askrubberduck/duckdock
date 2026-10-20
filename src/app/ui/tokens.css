@@ -95,3 +95,6 @@
   --agent-opencode: #c3a6ff;
   --merged: #b392f0;
 }
+
+:root[data-chat-width="narrow"] { --chat-col: 780px; }
+:root[data-chat-width="medium"] { --chat-col: 1100px; }

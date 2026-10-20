@@ -120,6 +120,10 @@ export const ru: Record<keyof typeof en, string> = {
   "bar.runMenu": "запустить…",
   "bar.editorTip": "Редактор",
   "bar.openEditorTip": "Открыть воркспейс в редакторе",
+  "bar.widthTip": "Ширина чата: {width}. Клик — следующая",
+  "bar.width.narrow": "узкая",
+  "bar.width.medium": "средняя",
+  "bar.width.full": "полная",
 
   "chat.loadOlder": "Загрузить ранние сообщения",
   "chat.approvalPlaceholder": "Esc, затем y / n — ответ на запрос, или введите сообщение",

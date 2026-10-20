@@ -120,6 +120,10 @@ export const en = {
   "bar.runMenu": "run…",
   "bar.editorTip": "Editor",
   "bar.openEditorTip": "Open the workspace in the editor",
+  "bar.widthTip": "Chat width: {width}. Click for the next",
+  "bar.width.narrow": "narrow",
+  "bar.width.medium": "medium",
+  "bar.width.full": "full",
 
   "chat.loadOlder": "Load earlier messages",
   "chat.approvalPlaceholder": "Esc, then y / n to answer the approval — or type a message",

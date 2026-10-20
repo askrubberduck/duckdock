@@ -89,6 +89,7 @@ function Rename({ value, label, save, done }: { value: string; label: string; sa
   );
 }
 const EDITORS: Record<Prefs["editor"], () => string> = { code: () => "VS Code", zed: () => "Zed", custom: () => t("settings.app.customCommand") };
+const WIDTHS: Prefs["chatWidth"][] = ["narrow", "medium", "full"];
 
 // k null: not tied to a chat (agent login), shown in every workspace.
 // title/note as t() arguments, rendered with the current language
@@ -1313,6 +1314,8 @@ function App({ client }: { client: Client }) {
                 ]}>▾</MenuButton>
               </span>
             )}
+            <button className="x" title={t("bar.widthTip", { width: t(`bar.width.${prefs().chatWidth}`) })} aria-label={t("bar.widthTip", { width: t(`bar.width.${prefs().chatWidth}`) })}
+              onClick={() => setPrefs({ chatWidth: WIDTHS[(WIDTHS.indexOf(prefs().chatWidth) + 1) % WIDTHS.length] })}><Icon name="width" size={14} /></button>
             <span className="split">
               <button className="editor-btn" title={`${t("bar.openEditorTip")} (${kbd("e")})`} aria-label={t("bar.openIn", { editor: EDITORS[prefs().editor]() })} onClick={() => openEditor(wsRow.host.name, wsRow.ws.dir)}>
                 <Icon name="file" size={12} /><span>{t("bar.openIn", { editor: EDITORS[prefs().editor]() })}</span>
