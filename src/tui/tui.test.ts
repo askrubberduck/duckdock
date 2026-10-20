@@ -83,3 +83,27 @@ test.skipIf(!Bun.which("tmux"))("b in changes switches the diff's base among the
   await keys("b");
   await until("the workspace's own base again", (s) => /diff · branch · src\/app\.ts/.test(s));
 }, 20_000);
+
+// The input grows with its wrapped rows, not only its newlines, and shrinks back.
+test.skipIf(!Bun.which("tmux"))("the composer and the form's message grow with a wrapping line and shrink when it goes", async () => {
+  tmux("kill-session", "-t", "tui");
+  const cmd = `DUCKDOCK_MOCK=1 DUCKDOCK_HOME=${home} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`;
+  tmux("-f", "/dev/null", "new-session", "-d", "-s", "tui", "-x", "100", "-y", "40", cmd);
+  await until("the chat", (s) => s.includes("type a message"));
+  const long = "w".repeat(150); // wider than the input: three rows
+  tmux("send-keys", "-t", "tui", "-l", "a");
+  await keys("M-Enter");
+  tmux("send-keys", "-t", "tui", "-l", long);
+  // every row shows: the first line was not scrolled away
+  await until("the composer grown to four rows", (s) => /│ › a\s+│\n.*│   w{20,}\s*│\n.*│   w{20,}\s*│\n.*│   w+\s*│\n.*└/.test(s));
+  await keys("C-u", "C-u", "C-k"); // clear: back to one row
+  await until("the composer shrunk to one row", (s) => /├─+┤\n.*│ › \S/.test(s));
+
+  await keys("Escape", "Escape", "n");
+  await until("the new-chat form", (s) => s.includes("new session"));
+  for (let i = 0; i < 12 && !/│› prompt/.test(screen()); i++) await keys("Tab");
+  tmux("send-keys", "-t", "tui", "-l", "a");
+  await keys("M-Enter");
+  tmux("send-keys", "-t", "tui", "-l", long);
+  await until("the form's message grown to its wrapped rows", (s) => /› prompt\s+a\s+│.*\n.*│\s+w{20,}\s*│.*\n.*│\s+w{20,}\s*│.*\n.*│  or /.test(s));
+}, 40_000);

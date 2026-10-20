@@ -77,6 +77,8 @@ const wsId = (host: string, id: string) => `w:${host}/${id}`;
 const LOAD_DELAY = 150;
 const SEE_DELAY = 1500;
 const COMPOSER_MAX = 6;
+// The rows a multi-line input's text takes, wrapped. (virtualLineCount stops at the rows already shown.)
+const textRows = (ta: TextareaRenderable) => Math.min(COMPOSER_MAX, Math.max(1, ta.editorView.getTotalVirtualLineCount()));
 // Enter sends; alt-enter, shift-enter (kitty keyboard) and ^j insert a newline.
 const COMPOSER_KEYS: TextareaKeyBinding[] = [
   { name: "return", action: "submit" }, { name: "kpenter", action: "submit" },
@@ -700,7 +702,7 @@ function App({ client }: { client: Client }) {
     const ta = formRef.current;
     if (!ta) return;
     setPop((m) => (m?.k === "form" ? { ...m, values: { ...m.values, prompt: ta.plainText } } : m));
-    setFormRows(Math.min(COMPOSER_MAX, Math.max(1, ta.virtualLineCount, ta.plainText.split("\n").length)));
+    setFormRows(textRows(ta));
     reslash();
   }
 
@@ -1383,8 +1385,7 @@ function App({ client }: { client: Client }) {
     if (kept(d, xs).length < xs.length) setAtts(cur.key, kept(d, xs)); // a placeholder edited away drops its image
     reslash();
     setBang(isShell(d));
-    // virtualLineCount (wrapped rows) can lag the edit by a frame; the newlines cannot
-    setInRows(Math.min(COMPOSER_MAX, Math.max(1, ta.virtualLineCount, ta.plainText.split("\n").length)));
+    setInRows(textRows(ta));
   }
   // The word at the cursor: typed, or the cursor moved onto or off it.
   function reslash() {
