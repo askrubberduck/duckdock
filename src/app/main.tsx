@@ -506,6 +506,7 @@ function MoveModal({ client, host, w, close, done }: { client: Client; host: str
 }
 
 function TrustDot({ p, open }: { p: Project; open: () => void }) {
+  if (p.trustColor === "grey") return null; // nothing to trust
   return <span className={`trust t-${p.trustColor}`} title={t("trust.dot", { tip: trustTip(p.trustColor), mode: t(`trust.mode.${p.trustMode}`) })}
     onClick={(e) => (e.stopPropagation(), open())} />;
 }
@@ -1190,7 +1191,7 @@ function App({ client }: { client: Client }) {
                       onClick={() => !wss.length && pickProject(h.name, p.id)}>
                       <TrustDot p={p} open={() => projectSettings(h.name, p)} />
                       <span className="name">{p.name}{p.git ? "" : <span className="dim"> · {t("common.folder")}</span>}</span>
-                      <Marks h={h} ss={h.sessions.filter((s) => s.workspace.projectId === p.id)} />
+                      {!wss.some((w) => !w.archivedAt) && <Marks h={h} ss={h.sessions.filter((s) => s.workspace.projectId === p.id)} />}
                       {canAddWs(h, p) && h.connected && (
                         <IconButton icon="plus" className="add-ws" label={t("side.newWsTip")} onClick={(e) => (e.altKey ? createFrom(h.name, p) : quickWs(h.name, p))} />
                       )}
