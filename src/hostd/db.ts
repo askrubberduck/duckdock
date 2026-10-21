@@ -184,7 +184,7 @@ export interface RemoteRow { id: string; seq: number }
 export const newId = () => randomBytes(4).toString("hex");
 const one = <T>(r: unknown, f: (r: Row) => T) => (r ? f(r as Row) : null);
 // Project without the trust fields, which settings computes from the project file.
-export type ProjectRow = Omit<Project, "trustMode" | "trustColor">;
+export type ProjectRow = Omit<Project, "trustMode" | "trustColor" | "origin">;
 // Default worktree names (sessions.ts duckName).
 export const DUCKS = ["mallard", "teal", "eider", "pintail", "wigeon", "gadwall", "scaup", "merganser", "bufflehead", "canvasback",
   "shoveler", "garganey", "smew", "goldeneye", "harlequin", "redhead", "ruddy", "muscovy", "pekin", "mandarin", "wood-duck", "black-duck",

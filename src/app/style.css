@@ -21,17 +21,18 @@
 .side-head { display: flex; gap: var(--sp-1); align-items: center; padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3); }
 .side-head b { font-weight: 600; letter-spacing: -.01em; }
 .side-list { flex: 1; overflow: auto; padding: 0 var(--sp-2); }
-.side-foot { margin: var(--sp-2); }
-.host + .host { margin-top: var(--sp-2); }
-.host-name { display: flex; align-items: center; min-height: var(--h-sm); padding: var(--sp-2) var(--sp-1) 0 var(--sp-2); color: var(--fg-muted); font-size: var(--text-2xs); line-height: var(--lh-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
-.host .banner { margin: var(--sp-1) 0; font-size: var(--text-xs); line-height: var(--lh-xs); }
-.host.off .host-name, .host.off .row, .host.off .proj-name { color: var(--fg-faint) !important; }
+/* hosts: a chip each (status, name, active/total workspaces); a click filters the list to that host */
+.side-foot { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: var(--sp-2); border-top: 1px solid var(--border); }
+.host-chip { display: inline-flex; align-items: center; gap: var(--sp-1-5); }
+.host-chip .dim { font-variant-numeric: tabular-nums; }
+.project.off .proj-name, .row.ws.off { color: var(--fg-faint) !important; }
+.row .remote { flex: none; display: inline-flex; color: var(--fg-faint); }
+.row .remote .icon { width: 12px; height: 12px; }
 .row { display: flex; gap: var(--sp-1-5); align-items: center; min-height: var(--h-md); padding: 0 var(--sp-1) 0 var(--sp-2); border-radius: var(--r-md); cursor: pointer; white-space: nowrap; }
 .row:hover { background: var(--hover); }
 .row.sel { background: var(--selected); }
 .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* the age is the row's last column, same x on every row; the hover actions overlay it */
-.row .age { flex-shrink: 0; min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--fg-faint); }
+.row .age { font-variant-numeric: tabular-nums; color: var(--fg-faint); }
 input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); padding: 0 var(--sp-1); font: inherit; }
 .sid { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg-muted); }
 .glyph { width: 1em; flex: none; text-align: center; color: var(--fg-faint); }
@@ -40,18 +41,20 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 .mk-bang { font-weight: 700; line-height: 1; }
 .mk-unread .name, .mk-unread .tt { font-weight: 600; color: var(--fg); }
 .glyph .spin { width: 10px; height: 10px; color: var(--ok); }
-.host-name .badge, .proj-name .badge { margin-left: var(--sp-1); }
+.proj-name .badge { margin-left: var(--sp-1); }
 .st-released .name { color: var(--fg-muted); }
 .project { margin-top: var(--sp-1); }
 .proj-name { display: flex; align-items: center; gap: var(--sp-1); min-height: var(--h-md); padding: 0 var(--sp-1) 0 var(--sp-2); border-radius: var(--r-md); font-weight: 600; }
 .proj-name .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .proj-name.sel { background: var(--selected); }
 .row.ws { position: relative; padding-left: var(--sp-4); }
-.ws-acts { position: absolute; right: 0; top: 0; bottom: 0; display: flex; align-items: center; padding: 0 var(--sp-1); border-radius: 0 var(--r-md) var(--r-md) 0; visibility: hidden; background: linear-gradient(var(--hover), var(--hover)), var(--surface-1); }
+/* a row's last column, the same width on every row: the age, covered on hover by the actions (two buttons fit) */
+.ws-end { position: relative; flex: none; align-self: stretch; width: calc(2 * var(--h-sm)); display: flex; align-items: center; justify-content: flex-end; }
+.ws-acts { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; visibility: hidden; background: linear-gradient(var(--hover), var(--hover)), var(--surface-1); }
 .row.ws.sel .ws-acts { background: linear-gradient(var(--selected), var(--selected)), var(--surface-1); }
 .row.ws:hover .ws-acts, .row.ws:focus-within .ws-acts { visibility: visible; }
-.row.ws button.x, .proj-name button.x, .host-name .dots { visibility: hidden; }
-.row.ws:hover button.x, .proj-name:hover button.x, .host-name:hover .dots, .row.ws:focus-within button.x, .proj-name:focus-within button.x, .host-name:focus-within .dots { visibility: visible; }
+.row.ws button.x, .proj-name button.x { visibility: hidden; }
+.row.ws:hover button.x, .proj-name:hover button.x, .row.ws:focus-within button.x, .proj-name:focus-within button.x { visibility: visible; }
 .trust { display: inline-block; width: 8px; height: 8px; border-radius: var(--r-full); flex-shrink: 0; margin-right: var(--sp-1); cursor: pointer; background: var(--fg-faint); }
 .trust.t-green { background: var(--ok); }
 .trust.t-yellow { background: var(--warn); box-shadow: 0 0 0 2px var(--warn-soft); }

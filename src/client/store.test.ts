@@ -122,7 +122,7 @@ test("activity: a chat's last send or turn end, not events mid-turn; else its cr
 });
 
 test("ages read in one unit", () => {
-  expect([0, 59e3, 3 * 60e3, 2 * 3600e3 + 5, 5 * 86400e3].map(ago)).toEqual(["now", "now", "3m", "2h", "5d"]);
+  expect([0, 59e3, 3 * 60e3, 2 * 3600e3 + 5, 5 * 86400e3].map(ago)).toEqual(["<1m", "<1m", "3m", "2h", "5d"]);
 });
 
 // A host with one long chat; session.events honours since/limit/before like hostd, or ignores them like an old one.

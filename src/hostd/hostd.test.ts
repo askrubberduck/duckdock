@@ -1588,6 +1588,24 @@ test("project.clone: clones with the host env, adds the project, refuses an exis
   c.close();
 });
 
+test("projects report their origin (credentials stripped); a repo without one and a folder report null", async () => {
+  const { origin } = await moveRig();
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const cloned = await c.call<Project>("project.clone", { url: origin, path: join(await temp(), "r") });
+  expect(cloned.origin).toBe(origin);
+  const tok = await repo();
+  await git(tok, ["remote", "add", "origin", "https://ci:tok12345@example.com/o/r.git"]);
+  const bare = await c.call<Project>("project.add", { path: await repo() });
+  const folder = await c.call<Project>("project.add", { path: await temp() });
+  await c.call("project.add", { path: tok });
+  const list = await c.call<Project[]>("project.list", {});
+  expect(Object.fromEntries(list.map((x) => [x.path, x.origin]))).toEqual({
+    [cloned.path]: origin, [realpathSync(tok)]: "https://example.com/o/r.git", [bare.path]: null, [folder.path]: null,
+  });
+  c.close();
+});
+
 // What the client does between export and import: the blobs, chunk by chunk, from one hostd to the other.
 async function relay(from: Client, to: Client, b: { token: string; size: number; sha256: string }) {
   const data = await readBlob(from, b.token);

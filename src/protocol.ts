@@ -46,6 +46,28 @@ export const isV1 = (version: string | null | undefined) => !!version && /^(open
 // (hostd/redact.ts capRedacted), so a secret is never cut in half. Adapters send them whole.
 export const TEXT_CAP = 4000;
 
+// Which repo a remote URL names, for comparing (hostd's project.match, the app's sidebar): scp (git@host:o/r),
+// ssh:// and https:// forms all become host/o/r, without .git, user or port; a local path stays a path. null when
+// unparseable.
+// ponytail: lower-cased whole, so two repos differing only in case on a case-sensitive server match.
+export function originKey(url: string): string | null {
+  const u = url.trim().replace(/\/+$/, "").replace(/\.git$/, "");
+  if (!u) return null;
+  let key = u;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) {
+    try {
+      const x = new URL(u);
+      key = `${x.hostname}/${x.pathname}`;
+    } catch {
+      return null;
+    }
+  } else {
+    const scp = /^(?:[^@/:]+@)?([^/:]+):(.+)$/.exec(u);
+    if (scp) key = `${scp[1]}/${scp[2]}`;
+  }
+  return key.replace(/\/+/g, "/").toLowerCase();
+}
+
 // An approval's input fitted to ASK_CAP (hostd's, on the redacted input; adapters send it whole): its strings in order,
 // those under WHOLE never cut nor counted (what "always" grants, a change's path and kind: a change cut whole still
 // says which file). hidden: the characters cut.
@@ -172,6 +194,7 @@ export interface Project {
   // approved; red: unsafe; grey: no project file. Recomputed when hostd next reads the file
   // (settings.get, chat start, workspace.create); a change is sent as a project notification.
   trustColor: "green" | "yellow" | "red" | "grey";
+  origin: string | null; // git origin URL, credentials stripped; null: none or not git
 }
 // How the project file is gated. ask (default): applies once the user approved this exact content
 // (settings.trust). trusted: applies as is, edits included; a file that fails validation blocks

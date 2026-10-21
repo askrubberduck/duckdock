@@ -1,11 +1,12 @@
 /** @jsxImportSource react */
 // Desktop app UI (Tauri webview, or a browser in dev). Talks only to `duckdock serve` through ws.ts;
-// state lives in the TUI's store. Layout: hosts > projects > workspaces | a workspace's chats | the panel over the dock.
+// state lives in the TUI's store. Layout: projects (across hosts) > workspaces, host chips below |
+// a workspace's chats | the panel over the dock.
 // Keys: ⌘ on a Mac (Ctrl keeps its emacs/terminal meaning), Ctrl elsewhere outside a terminal; the command
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { ago, byActivity, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, setupText, shownDir, state, subscribe, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
+import { ago, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, MARKS, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, setupText, shownDir, state, subscribe, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
@@ -27,6 +28,7 @@ import { useLastOpen } from "../client/last.ts";
 import { approvalKey, imeKey, isMod } from "./keys.ts";
 import { notices, shown as shownNotices } from "./notices.ts";
 import { Term } from "./term.tsx";
+import { addToHost, cloneDir, groups, groupWss, hostCounts, type Group } from "./sidebar.ts";
 import { putDraft, useDrafts } from "./drafts.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Confirm, Dialog, IconButton, Resizer } from "./ui/ui.tsx";
@@ -70,8 +72,10 @@ function MarkGlyph({ m, n = 0, released }: { m?: Mark; n?: number; released?: bo
   );
 }
 const UnreadBadge = ({ n }: { n: number }) => <span className="badge solid" title={tn("mark.unreadN", n)} aria-label={tn("mark.unreadN", n)}>{n}</span>;
-const Marks = ({ h, ss }: { h: HostState; ss: Session[] }) => {
-  const { mark: m, unread } = marksOf(h.name, ss);
+// The most urgent mark of these chats (on one host or several), and how many are unread.
+const Marks = ({ on }: { on: { h: HostState; ss: Session[] }[] }) => {
+  const ms = on.map(({ h, ss }) => marksOf(h.name, ss));
+  const m = MARKS.find((x) => ms.some((y) => y.mark === x)), unread = ms.reduce((n, y) => n + y.unread, 0);
   return m ? <><MarkGlyph m={m} n={unread} />{unread ? <UnreadBadge n={unread} /> : null}</> : null;
 };
 // Inline rename (double-click, or Rename… in the row's menu): Enter or leaving saves a changed value, Esc keeps it.
@@ -430,7 +434,7 @@ function MoveModal({ client, host, w, close, done }: { client: Client; host: str
       setHow(matches.length ? "match" : origin ? "clone" : "add");
       setPick(matches.length === 1 ? matches[0]!.id : "");
       setUrl(origin ?? "");
-      setPath(`~/code/${origin?.replace(/\.git$/, "").split(/[/:]/).pop() || w.name}`);
+      setPath(cloneDir(origin?.replace(/\.git$/, "").split(/[/:]/).pop() || w.name));
     });
     return () => void (live = false);
   }, [to]);
@@ -527,6 +531,7 @@ function App({ client }: { client: Client }) {
   const hist = useRef<{ k?: Key; i: number; draft: string; shown: string }>({ i: -1, draft: "", shown: "" }); // see histKey
   const [wsSel, setWsSel] = useState<string | null>(null); // "host/workspaceId"
   const [projSel, setProjSel] = useState<string | null>(null); // "host/projectId": a project picked without a workspace
+  const [hostFilter, setHostFilter] = useState<string | null>(null); // the sidebar shows only this host's projects
   const [panel, setPanel] = useState<PanelTab | null>("changes");
   const [tick, setTick] = useState(0);
   const [scripts, setScripts] = useState<ScriptState[]>([]);
@@ -953,8 +958,10 @@ function App({ client }: { client: Client }) {
     { id: "effort", key: "?", label: t("cmd.cycleEffort"), run: cycleEffort, off: !wsRow || (!composing && !cur) },
   ];
   const cmd = (id: string) => cmds.find((c) => c.id === id)!;
+  const only = state.hosts.some((h) => h.name === hostFilter) ? hostFilter : null; // a removed host's filter lapses
+  const side = groups(state.hosts, only);
   // Workspaces in sidebar order, for ⌘1…9.
-  const wsOrder = state.hosts.flatMap((h) => h.projects.flatMap((p) => byActivity(h, h.workspaces.filter((w) => w.projectId === p.id && !w.archivedAt)).map((w) => ({ h, w }))));
+  const wsOrder = side.flatMap((g) => groupWss(g).filter((x) => !x.w.archivedAt));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1027,6 +1034,9 @@ function App({ client }: { client: Client }) {
     <IconButton icon="more" className="dots" label={t("menu.more")} onClick={(e) => (e.stopPropagation(), setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items() }))} />
   );
   const hostMenu = (h: HostState): MenuItems => [
+    ...(!h.connected && h.error ? [{ label: `✕ ${h.error}`, disabled: true }, null] : []),
+    ...(h.outdated && h.connected ? [{ label: `${t(h.outdated === "hostd" ? "side.outdated" : "side.clientOlder")}: ${t(h.outdated === "hostd" ? "side.restartHostd" : "side.restartAnyway")}`,
+      act: () => setOverlay({ k: "confirm", text: t(h.outdated === "hostd" ? "confirm.restartHostd" : "confirm.restartNewerHostd", { name: h.name }), act: () => client.call(h.name, "host.shutdown", { force: true }) }) }, null] : []),
     { label: t("menu.addProjectHere"), disabled: !h.connected, act: () => addProject(h.name) },
     { label: t("menu.hostSettings"), act: () => settings("agents", { host: h.name }) },
     ...LOGINS.map((a) => ({ label: t("menu.login", { agent: loginName(a) }), disabled: !h.connected, act: () => login(h.name, a) })),
@@ -1053,6 +1063,41 @@ function App({ client }: { client: Client }) {
         text: wss.length ? tn("confirm.removeProjectWs", wss.length, { name: p.name }) : t("confirm.removeProject", { name: p.name }),
         act: () => call(h.name, "project.remove", { id: p.id, force: true }),
       }) },
+    ];
+  };
+  // A project on several hosts asks which one gets the new workspace (the selected workspace's host, else local, first).
+  const addable = (g: Group) => g.on.filter(({ h, p }) => h.connected && canAddWs(h, p));
+  const hostPick = (g: Group, go: (h: HostState, p: Project) => void): MenuItems => {
+    const on = addable(g), first = on.find((x) => x.h.name === wsRow?.host.name) ?? on.find((x) => x.h.name === "local") ?? on[0];
+    return [...on.filter((x) => x === first), ...on.filter((x) => x !== first)].map(({ h, p }) => ({ label: t("side.onHost", { host: h.name }), act: () => go(h, p) }));
+  };
+  const newWs = (g: Group, details: boolean, at: Anchor) => {
+    const go = (h: HostState, p: Project) => (details ? createFrom(h.name, p) : quickWs(h.name, p));
+    const on = addable(g);
+    if (on.length === 1) go(on[0]!.h, on[0]!.p);
+    else if (on.length) setCtx({ at, items: hostPick(g, go) });
+  };
+  // Not set up there: a clone of the origin (the new project joins this one), else a folder picked on that host.
+  const addTo = (g: Group, host: string) => {
+    const p = addToHost(call, g, host);
+    if (!p) return addProject(host);
+    notify(t("side.cloning", { name: g.name, host }));
+    run(p.then((x) => ok(t("side.cloned", { name: x.name, host }))));
+  };
+  const groupMenu = (g: Group): MenuItems => {
+    const missing = state.hosts.filter((h) => h.connected && !g.on.some((x) => x.h.name === h.name));
+    const add = { label: t("side.addToHost"), disabled: !missing.length, sub: missing.map((h) => ({ label: h.name, act: () => addTo(g, h.name) })) };
+    if (g.on.length === 1) {
+      const items = projectMenu(g.on[0]!.h, g.on[0]!.p), i = items.indexOf(null);
+      return [...items.slice(0, i), add, ...items.slice(i)];
+    }
+    const none = !addable(g).length;
+    return [
+      { label: t("menu.newWs"), disabled: none, sub: hostPick(g, (h, p) => quickWs(h.name, p)) },
+      { label: t("menu.newWsDetails"), disabled: none, sub: hostPick(g, (h, p) => createFrom(h.name, p)) },
+      add,
+      null,
+      ...g.on.map(({ h, p }) => ({ label: h.name, sub: projectMenu(h, p) })),
     ];
   };
   // hostd refuses a busy workspace (an agent turn, approval, task or shell) unless forced: that asks again. A dirty
@@ -1159,83 +1204,85 @@ function App({ client }: { client: Client }) {
           <IconButton icon="settings" label={t("side.settingsTip")} onClick={() => settings()} />
         </div>
         <div className="side-list">
-          {state.hosts.map((h) => (
-            <div key={h.name} className={`host${h.connected ? "" : " off"}`}>
-              <div className="host-name" {...menuOn(() => hostMenu(h))}>
-                <span className="grow">{h.name}{h.connected ? "" : ` · ${t("common.disconnected")}`}</span>
-                <Marks h={h} ss={h.sessions} />
-                {dots(() => hostMenu(h))}
-              </div>
-              {!h.connected && h.error && <div className="banner err">{h.error}</div>}
-              {h.outdated && h.connected && (
-                <div className={`banner ${h.outdated === "client" ? "quiet" : "warn"}`}>
-                  {t(h.outdated === "hostd" ? "side.outdated" : "side.clientOlder")} — <button className="link" onClick={() =>
-                    setOverlay({ k: "confirm", text: t(h.outdated === "hostd" ? "confirm.restartHostd" : "confirm.restartNewerHostd", { name: h.name }), act: () => client.call(h.name, "host.shutdown", { force: true }) })}>
-                    {t(h.outdated === "hostd" ? "side.restartHostd" : "side.restartAnyway")}
-                  </button>
+          {side.map((g) => {
+            const all = groupWss(g), live = all.filter((x) => !x.w.archivedAt), archived = all.filter((x) => x.w.archivedAt);
+            const { h: h0, p: p0 } = g.on[0]!;
+            return (
+              <div key={g.key} className={`project${g.on.some((x) => x.h.connected) ? "" : " off"}`}>
+                <div className={`proj-name${g.on.some(({ h, p }) => key(h.name, p.id) === projSel) ? " sel" : ""}`} title={g.on.map(({ h, p }) => `${h.name}:${p.path}`).join("\n")}
+                  {...menuOn(() => groupMenu(g))} onClick={() => !all.length && pickProject(h0.name, p0.id)}>
+                  <TrustDot p={p0} open={() => projectSettings(h0.name, p0)} />
+                  <span className="name">{g.name}{p0.git ? "" : <span className="dim"> · {t("common.folder")}</span>}</span>
+                  {!live.length && <Marks on={g.on.map(({ h, p }) => ({ h, ss: h.sessions.filter((s) => s.workspace.projectId === p.id) }))} />}
+                  {addable(g).length > 0 && (
+                    <IconButton icon="plus" className="add-ws" label={t("side.newWsTip")} onClick={(e) => (e.stopPropagation(), newWs(g, e.altKey, e.currentTarget.getBoundingClientRect()))} />
+                  )}
+                  {dots(() => groupMenu(g))}
                 </div>
-              )}
-              {h.projects.map((p) => {
-                const wss = h.workspaces.filter((w) => w.projectId === p.id);
-                return (
-                  <div key={p.id} className="project">
-                    <div className={`proj-name${key(h.name, p.id) === projSel ? " sel" : ""}`} title={`${h.name}:${p.path}`} {...menuOn(() => projectMenu(h, p))}
-                      onClick={() => !wss.length && pickProject(h.name, p.id)}>
-                      <TrustDot p={p} open={() => projectSettings(h.name, p)} />
-                      <span className="name">{p.name}{p.git ? "" : <span className="dim"> · {t("common.folder")}</span>}</span>
-                      {!wss.some((w) => !w.archivedAt) && <Marks h={h} ss={h.sessions.filter((s) => s.workspace.projectId === p.id)} />}
-                      {canAddWs(h, p) && h.connected && (
-                        <IconButton icon="plus" className="add-ws" label={t("side.newWsTip")} onClick={(e) => (e.altKey ? createFrom(h.name, p) : quickWs(h.name, p))} />
+                {live.map(({ h, p, w }) => {
+                  const ss = h.sessions.filter((s) => s.workspace.id === w.id);
+                  const { mark: m, unread } = marksOf(h.name, ss);
+                  const allReleased = !!ss.length && ss.every((s) => s.status === "released");
+                  const pr = prOf(prsOf(h.name, p.id), w.branch);
+                  const label = wsLabel(w), branch = w.branch ?? t("common.folder"), at = wsActive(h, w), rk = `w${key(h.name, w.id)}`;
+                  return (
+                    <div key={key(h.name, w.id)} className={`row ws${h.connected ? "" : " off"}${m ? ` mk-${m}` : allReleased ? " st-released" : ""}${key(h.name, w.id) === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)}
+                      {...menuOn(() => wsMenu(h, w))} title={`${h.name} · ${w.branch ?? t("common.folder")} · ${w.dir} · ${tn("count.chats", ss.length)}\n${t("rename.tip")}`}>
+                      <MarkGlyph m={m} n={unread} released={allReleased} />
+                      {renaming === rk ? <Rename value={label} label={t("rename.ws")} done={() => setRenaming(null)} save={(v) => call(h.name, "workspace.rename", { id: w.id, label: v })} />
+                        : <span className="name" onDoubleClick={() => h.connected && setRenaming(rk)}><b>{label}</b>{branch !== label && <span className="dim small"> {branch}</span>}</span>}
+                      {h.name !== "local" && <span className="remote" title={t("side.onHost", { host: h.name })} aria-label={t("side.onHost", { host: h.name })}><Icon name="server" /></span>}
+                      {pr && <button type="button" className="pr-btn" onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("pr"))}><PrBadge pr={pr} /></button>}
+                      {w.setup?.state === "failed" && (
+                        <span className="setup-bad" title={t("side.setupFailedTip", { state: setupText(w.setup) })}
+                          onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), dock.show("setup"))}>{t("side.setupFailed")}</span>
                       )}
-                      {dots(() => projectMenu(h, p))}
+                      {w.setup?.state === "running" && <span className="dim small" title={t("side.setupRunningTip")}>{t("side.setupRunning")}</span>}
+                      {unread ? <UnreadBadge n={unread} /> : null}
+                      {/* the hover actions cover only this cell, sized to fit them: nothing left of it moves or hides */}
+                      <span className="ws-end">
+                        {at ? <span className="small age">{ago(Date.now() - at)}</span> : null}
+                        <span className="ws-acts">
+                          {w.mode === "worktree" && h.connected && <IconButton icon="archive" label={`${t("cmd.archive")} (${kbd("A")})`} onClick={(e) => (e.stopPropagation(), archiveWs(h, w))} />}
+                          {dots(() => wsMenu(h, w))}
+                        </span>
+                      </span>
                     </div>
-                    {byActivity(h, wss.filter((w) => !w.archivedAt)).map((w) => {
-                      const ss = h.sessions.filter((s) => s.workspace.id === w.id);
-                      const { mark: m, unread } = marksOf(h.name, ss);
-                      const allReleased = !!ss.length && ss.every((s) => s.status === "released");
-                      const pr = prOf(prsOf(h.name, p.id), w.branch);
-                      const label = wsLabel(w), branch = w.branch ?? t("common.folder"), at = wsActive(h, w), rk = `w${key(h.name, w.id)}`;
-                      return (
-                        <div key={w.id} className={`row ws${m ? ` mk-${m}` : allReleased ? " st-released" : ""}${key(h.name, w.id) === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)}
-                          {...menuOn(() => wsMenu(h, w))} title={`${w.branch ?? t("common.folder")} · ${w.dir} · ${tn("count.chats", ss.length)}\n${t("rename.tip")}`}>
-                          <MarkGlyph m={m} n={unread} released={allReleased} />
-                          {renaming === rk ? <Rename value={label} label={t("rename.ws")} done={() => setRenaming(null)} save={(v) => call(h.name, "workspace.rename", { id: w.id, label: v })} />
-                            : <span className="name" onDoubleClick={() => h.connected && setRenaming(rk)}><b>{label}</b>{branch !== label && <span className="dim small"> {branch}</span>}</span>}
-                          {pr && <button type="button" className="pr-btn" onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("pr"))}><PrBadge pr={pr} /></button>}
-                          {w.setup?.state === "failed" && (
-                            <span className="setup-bad" title={t("side.setupFailedTip", { state: setupText(w.setup) })}
-                              onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), dock.show("setup"))}>{t("side.setupFailed")}</span>
-                          )}
-                          {w.setup?.state === "running" && <span className="dim small" title={t("side.setupRunningTip")}>{t("side.setupRunning")}</span>}
-                          {unread ? <UnreadBadge n={unread} /> : null}
-                          {at ? <span className="small age">{ago(Date.now() - at)}</span> : null}
-                          <span className="ws-acts">
-                            {w.mode === "worktree" && h.connected && <IconButton icon="archive" label={`${t("cmd.archive")} (${kbd("A")})`} onClick={(e) => (e.stopPropagation(), archiveWs(h, w))} />}
-                            {dots(() => wsMenu(h, w))}
-                          </span>
-                        </div>
-                      );
-                    })}
-                    {wss.some((w) => w.archivedAt) && (
-                      <details className="archived">
-                        <summary className="row ws">{t("side.archived", { n: wss.filter((w) => w.archivedAt).length })}</summary>
-                        {wss.filter((w) => w.archivedAt).map((w) => (
-                          <div key={w.id} className={`row ws${key(h.name, w.id) === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)} {...menuOn(() => wsMenu(h, w))} title={`${w.branch} · ${w.dir}`}>
-                            <StatusDot />
-                            <span className="name">{wsLabel(w)} <span className="dim small">{w.movedTo ? t("move.movedTo", { host: w.movedTo.host }) : w.branch}</span></span>
-                            <button disabled={!h.connected} onClick={(e) => (e.stopPropagation(), restoreWs(h, w))}>{t("side.restore")}</button>
-                            {dots(() => wsMenu(h, w))}
-                          </div>
-                        ))}
-                      </details>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          ))}
+                  );
+                })}
+                {archived.length > 0 && (
+                  <details className="archived">
+                    <summary className="row ws">{t("side.archived", { n: archived.length })}</summary>
+                    {archived.map(({ h, w }) => (
+                      <div key={key(h.name, w.id)} className={`row ws${key(h.name, w.id) === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)} {...menuOn(() => wsMenu(h, w))} title={`${h.name} · ${w.branch} · ${w.dir}`}>
+                        <StatusDot />
+                        <span className="name">{wsLabel(w)} <span className="dim small">{w.movedTo ? t("move.movedTo", { host: w.movedTo.host }) : w.branch}</span></span>
+                        <button disabled={!h.connected} onClick={(e) => (e.stopPropagation(), restoreWs(h, w))}>{t("side.restore")}</button>
+                        {dots(() => wsMenu(h, w))}
+                      </div>
+                    ))}
+                  </details>
+                )}
+              </div>
+            );
+          })}
         </div>
-        <button className="side-foot" onClick={addHost}>{t("side.addHost")}</button>
+        <div className="side-foot">
+          {only && <button className="chip host-chip" onClick={() => setHostFilter(null)}>{t("side.allHosts")}</button>}
+          {state.hosts.map((h) => {
+            const { active, total } = hostCounts(h);
+            const st = h.connected ? (h.outdated === "hostd" ? "warn" : "ok") : h.error ? "err" : "warn pulse";
+            const tip = [h.name, h.connected ? t("side.connected") : h.error ? `${t("common.disconnected")}: ${h.error}` : t("side.connecting"),
+              ...(h.outdated && h.connected ? [t(h.outdated === "hostd" ? "side.outdated" : "side.clientOlder")] : []), t("side.hostCount", { active, total }), t("side.filterTip", { host: h.name })].join("\n");
+            return (
+              <button key={h.name} className={`chip host-chip${only === h.name ? " on" : ""}`} title={tip} aria-pressed={only === h.name}
+                onClick={() => setHostFilter(only === h.name ? null : h.name)} {...menuOn(() => hostMenu(h))}>
+                <span className={`dot ${st}`} />{h.name}<span className="dim">{active}/{total}</span>
+              </button>
+            );
+          })}
+          <button className="chip" onClick={addHost}>{t("side.addHost")}</button>
+        </div>
       </aside>
 
       <main className="main">

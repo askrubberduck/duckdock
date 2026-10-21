@@ -1,5 +1,5 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
-import { secretNames } from "../protocol.ts";
+import { originKey, secretNames } from "../protocol.ts";
 import type { AgentEvent, AgentKind, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
@@ -122,12 +122,11 @@ const DEMO_PRS: PullRequest[] = [
 ];
 
 const rid = () => Math.random().toString(16).slice(2, 6);
-// Paths under /notes stand for plain (non-git) folders.
-const project = (id: string, path: string): Project => ({
-  id, path, name: path.split("/").pop()!, git: !path.includes("/notes"), createdAt: Date.now(), trustMode: "ask", trustColor: "grey",
-});
-// Every git project's origin is me/<name> on GitHub.
-const originOf = (p: Project) => (p.git ? `git@github.com:me/${p.name}.git` : null);
+// Paths under /notes stand for plain (non-git) folders. Every git project's origin is me/<name> on GitHub.
+const project = (id: string, path: string): Project => {
+  const name = path.split("/").pop()!, git = !path.includes("/notes");
+  return { id, path, name, git, createdAt: Date.now(), trustMode: "ask", trustColor: "grey", origin: git ? `git@github.com:me/${name}.git` : null };
+};
 // Folder tree for fs.list, the same on every host; "name*" is a git repo.
 const TREE: Record<string, string[]> = {
   "/": ["Users", "home", "srv"], "/Users": ["me"], "/home": ["me"], "/srv": ["app*", "data"],
@@ -169,6 +168,10 @@ export function createMockClient(): Client {
   const wl = workspace("l001", legacy, null);
   const wh = workspace("h1st", app, "dd/h1st"); // a long chat: older pages load on scroll (loadOlder)
   wh.label = "Long refactor";
+  // demo cloned on server-1 too (its origin in https form): the app shows one demo with both hosts' workspaces
+  const demo2 = { ...project("p5", "/home/me/src/demo"), origin: "https://github.com/me/demo.git" };
+  const wd = workspace("d201", demo2, "dd/d201");
+  wd.label = "Benchmark on the big box";
   const hosts: HostState[] = [
     { name: "local", connected: true, projects: [demo, notes, legacy], workspaces: [wa, wb, we, wf, wn, wl], sessions: [
       { ...session("a3f9", "claude", "working", "add request logging", wa), createdAt: Date.now() - 37 * 60_000,
@@ -184,7 +187,8 @@ export function createMockClient(): Client {
       session("n001", "claude", "idle", "summarise meeting notes", wn), // stays working
       session("l001", "codex", "idle", "port to node 22", wl), // its turn fails
     ] },
-    { name: "server-1", connected: true, projects: [app], workspaces: [wc, wh], sessions: [
+    { name: "server-1", connected: true, projects: [app, demo2], workspaces: [wc, wh, wd], sessions: [
+      { ...session("d201", "codex", "idle", "Benchmark on the big box", wd), createdAt: Date.now() - 40 * 60_000 },
       { ...session("7c21", "claude", "working", "clean build dir", wc), context: { used: 192_000, window: 200_000, compactAt: 167_000 } }, // err
       { ...session("h1st", "claude", "idle", "Long refactor, many turns", wh), createdAt: Date.now() - 3 * 24 * HOUR },
     ] },
@@ -448,13 +452,13 @@ export function createMockClient(): Client {
       return x;
     },
     "project.list": (host) => H(host).projects,
-    "project.match": (host, p) => H(host).projects.filter((x) => originOf(x)?.split(":")[1] === /[:/]([^/:]+\/[^/]+?)(\.git)?$/.exec(p.origin)?.[1] + ".git"),
+    "project.match": (host, p) => H(host).projects.filter((x) => x.origin && originKey(x.origin) === originKey(p.origin)),
     "project.clone": (host, p) => {
       if (!p.url) throw new Error("url must be a git URL");
       const h = H(host);
       const path = expand(host, p.path);
       if (h.projects.some((x) => x.path === path) || entry(path)) throw new Error(`${p.path} exists already`);
-      const x = project(rid(), path);
+      const x = { ...project(rid(), path), origin: p.url };
       h.projects.push(x);
       emit({ type: "hosts" });
       return x;
@@ -607,7 +611,7 @@ export function createMockClient(): Client {
         branch: w.branch, baseBranch: w.branch ? "main" : null, baseSha: w.baseSha, ahead: w.branch ? 1 : null, behind: w.branch ? 0 : null, dirty: 2,
         sessions: H(host).sessions.filter((s) => s.workspace.id === w.id).map((s) => ({ id: s.id, agent: s.agent, title: s.title, status: s.status,
           costUsd: (log.get(s.id) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? (e.costUsd ?? 0) : 0), 0) })),
-        origin: originOf(proj(host, w.projectId)),
+        origin: proj(host, w.projectId).origin ?? null,
       };
     },
     "session.create": (host, p) => {
@@ -956,7 +960,7 @@ export function createMockClient(): Client {
       return {
         bundle: blob("bundle"), chats: blob(JSON.stringify(moved)),
         meta: { workspace: w.id, name: w.name, ...(w.label && { label: w.label }), branch: w.branch!, baseSha: w.baseSha, headSha: "abc1234", checkpoint: "def5678", tree: "0123abc", ownsBranch: true,
-          origin: originOf(proj(host, w.projectId)), secretNames: secretNames(hostSettings.get(host) ?? {}), envDropped: [],
+          origin: proj(host, w.projectId).origin ?? null, secretNames: secretNames(hostSettings.get(host) ?? {}), envDropped: [],
           lastSeqs: Object.fromEntries(chats.map((s) => [s.id, s.lastSeq])) },
       };
     },

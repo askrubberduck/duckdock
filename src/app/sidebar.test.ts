@@ -1,0 +1,63 @@
+import { expect, test } from "bun:test";
+import { createMockClient } from "../client/mock.ts";
+import type { HostState } from "../client/types.ts";
+import type { Project, Session, Workspace } from "../protocol.ts";
+import { addToHost, groups, groupWss, hostCounts } from "./sidebar.ts";
+
+const proj = (id: string, path: string, o: Partial<Project> = {}): Project =>
+  ({ id, path, name: path.split("/").pop()!, git: true, createdAt: 0, trustMode: "ask", trustColor: "grey", origin: null, ...o });
+const ws = (id: string, p: Project, archivedAt?: number): Workspace =>
+  ({ id, projectId: p.id, name: id, repoPath: p.path, dir: `${p.path}/${id}`, mode: "worktree", branch: id, baseSha: null, ...(archivedAt && { archivedAt }) });
+const chat = (w: Workspace, status: Session["status"]): Session =>
+  ({ id: `s${w.id}${status}`, agent: "claude", agentSessionId: "x", status, permission: "ask", title: "", lastSeq: 0, createdAt: 0, workspace: w });
+const host = (name: string, projects: Project[], workspaces: Workspace[] = [], sessions: Session[] = []): HostState =>
+  ({ name, connected: true, projects, workspaces, sessions });
+const view = (hosts: HostState[], only?: string) => groups(hosts, only).map((g) => [g.name, g.on.map((x) => x.h.name)]);
+
+test("the mock's demo on two hosts (scp and https origins) is one project with both hosts' workspaces", () => {
+  const hosts = createMockClient().hosts();
+  const demo = groups(hosts).find((g) => g.name === "demo")!;
+  expect(demo.on.map((x) => x.h.name)).toEqual(["local", "server-1"]);
+  expect(groupWss(demo).map((x) => `${x.h.name}/${x.w.id}`)).toContain("server-1/d201");
+  expect(view(hosts)).toEqual([["demo", ["local", "server-1"]], ["notes", ["local"]], ["legacy", ["local"]], ["app", ["server-1"]]]);
+});
+
+test("grouping: by origin, not name; repos without an origin and folders stay per host", () => {
+  const a = host("local", [
+    proj("1", "/a/web", { origin: "git@github.com:me/web.git" }),
+    proj("2", "/a/api", { origin: "git@github.com:me/api.git" }),
+    proj("3", "/a/notes", { git: false }),
+    proj("4", "/a/scratch"),
+  ]);
+  const b = host("box", [
+    proj("1", "/b/web", { origin: "https://github.com/me/web" }),
+    proj("2", "/b/api", { origin: "git@github.com:someone/api.git" }), // same name, another repo
+    proj("3", "/a/notes", { git: false }), // a folder, even at the same path
+    proj("4", "/b/scratch"),
+  ]);
+  expect(view([a, b])).toEqual([["web", ["local", "box"]], ["api", ["local"]], ["notes", ["local"]], ["scratch", ["local"]], ["api", ["box"]], ["notes", ["box"]], ["scratch", ["box"]]]);
+});
+
+test("footer: active (working or waiting) of the non-archived workspaces; the filter keeps one host's projects", () => {
+  const p = proj("1", "/a/web", { origin: "git@github.com:me/web.git" });
+  const [w1, w2, w3, w4, w5] = ["w1", "w2", "w3", "w4"].map((id) => ws(id, p)).concat(ws("w5", p, 1));
+  const a = host("local", [p], [w1!, w2!, w3!, w4!, w5!], [chat(w1!, "working"), chat(w2!, "needs-approval"), chat(w3!, "idle"), chat(w3!, "error"), chat(w5!, "working")]);
+  const q = proj("2", "/b/web", { origin: "https://github.com/me/web" });
+  const b = host("box", [q, proj("3", "/b/api", { origin: "x:api" })], [ws("b1", q)]);
+  expect(hostCounts(a)).toEqual({ active: 2, total: 4 });
+  expect(hostCounts(b)).toEqual({ active: 0, total: 1 });
+  expect(view([a, b], "box")).toEqual([["web", ["box"]], ["api", ["box"]]]);
+  expect(groupWss(groups([a, b], "box")[0]!).map((x) => x.w.id)).toEqual(["b1"]);
+  expect(view([a, b], "local")).toEqual([["web", ["local"]]]);
+});
+
+test("Add to host clones the project's origin on that host; a folder has nothing to clone", async () => {
+  const client = createMockClient();
+  const calls: unknown[] = [];
+  const call: typeof client.call = (h, m, p) => (calls.push([h, m, p]), client.call(h, m, p));
+  const app = groups(client.hosts()).find((g) => g.name === "app")!;
+  await addToHost(call, app, "local");
+  expect(calls).toEqual([["local", "project.clone", { url: "git@github.com:me/app.git", path: "~/code/app" }]]);
+  expect(groups(client.hosts()).find((g) => g.name === "app")!.on.map((x) => x.h.name)).toEqual(["local", "server-1"]);
+  expect(addToHost(call, groups(client.hosts()).find((g) => g.name === "notes")!, "server-1")).toBeNull();
+});

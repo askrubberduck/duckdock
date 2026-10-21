@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { DiffStat } from "../protocol.ts";
+export { originKey } from "../protocol.ts";
 import { runFile } from "./proc.ts";
 
 export async function git(dir: string, args: string[], env: Record<string, string> = {}): Promise<string> {
@@ -125,25 +126,4 @@ export function cleanOrigin(url: string): string | null {
   } catch {
     return null;
   }
-}
-
-// Which repo a remote URL names, for comparing: scp (git@host:o/r), ssh:// and https:// forms all become
-// host/o/r, without .git, user or port; a local path stays a path. null when unparseable.
-// ponytail: lower-cased whole, so two repos differing only in case on a case-sensitive server match.
-export function originKey(url: string): string | null {
-  const u = url.trim().replace(/\/+$/, "").replace(/\.git$/, "");
-  if (!u) return null;
-  let key = u;
-  if (isUrl(u)) {
-    try {
-      const x = new URL(u);
-      key = `${x.hostname}/${x.pathname}`;
-    } catch {
-      return null;
-    }
-  } else {
-    const scp = /^(?:[^@/:]+@)?([^/:]+):(.+)$/.exec(u);
-    if (scp) key = `${scp[1]}/${scp[2]}`;
-  }
-  return key.replace(/\/+/g, "/").toLowerCase();
 }

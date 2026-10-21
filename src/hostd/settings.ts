@@ -4,6 +4,7 @@ import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdi
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { AGENTS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type Trust, type TrustMode } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
+import { cleanOrigin } from "./git.ts";
 import { runFile, which } from "./proc.ts";
 import { redact, redactStored, secretLines } from "./redact.ts";
 
@@ -318,10 +319,22 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   });
   // Last trustColor each project was shown with; any re-read that changes it notifies every client.
   const colors = new Map<string, Project["trustColor"]>();
+  // Read once per project per hostd run (the app groups projects across hosts by it): a later set-url shows after a restart.
+  const origins = new Map<string, string | null>();
+  const originOf = (p: ProjectRow) => {
+    if (!origins.has(p.id)) {
+      let o = "";
+      try {
+        if (p.git) o = Bun.spawnSync(["git", "remote", "get-url", "origin"], { cwd: p.path, stderr: "ignore" }).stdout.toString().trim();
+      } catch {} // the folder is gone
+      origins.set(p.id, o ? cleanOrigin(o) : null);
+    }
+    return origins.get(p.id)!;
+  };
   const view = (p: ProjectRow, file = readProjectFile(p.path)): Project => {
     const trustMode = modeOf(p.id);
     const color = trustColor(trustMode, file.source, trustOf(p.id, file).state);
-    const v = { ...p, trustMode, trustColor: color };
+    const v = { ...p, trustMode, trustColor: color, origin: originOf(p) };
     if (colors.has(p.id) && colors.get(p.id) !== color) broadcast("project", v);
     colors.set(p.id, color);
     return v;
