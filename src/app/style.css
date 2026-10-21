@@ -30,7 +30,8 @@
 .row:hover { background: var(--hover); }
 .row.sel { background: var(--selected); }
 .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.row .age { flex-shrink: 0; }
+/* the age is the row's last column, same x on every row; the hover actions overlay it */
+.row .age { flex-shrink: 0; min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--fg-faint); }
 input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); padding: 0 var(--sp-1); font: inherit; }
 .sid { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg-muted); }
 .glyph { width: 1em; flex: none; text-align: center; color: var(--fg-faint); }
@@ -45,7 +46,10 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 .proj-name { display: flex; align-items: center; gap: var(--sp-1); min-height: var(--h-md); padding: 0 var(--sp-1) 0 var(--sp-2); border-radius: var(--r-md); font-weight: 600; }
 .proj-name .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .proj-name.sel { background: var(--selected); }
-.row.ws { padding-left: var(--sp-4); }
+.row.ws { position: relative; padding-left: var(--sp-4); }
+.ws-acts { position: absolute; right: 0; top: 0; bottom: 0; display: flex; align-items: center; padding: 0 var(--sp-1); border-radius: 0 var(--r-md) var(--r-md) 0; visibility: hidden; background: linear-gradient(var(--hover), var(--hover)), var(--surface-1); }
+.row.ws.sel .ws-acts { background: linear-gradient(var(--selected), var(--selected)), var(--surface-1); }
+.row.ws:hover .ws-acts, .row.ws:focus-within .ws-acts { visibility: visible; }
 .row.ws button.x, .proj-name button.x, .host-name .dots { visibility: hidden; }
 .row.ws:hover button.x, .proj-name:hover button.x, .host-name:hover .dots, .row.ws:focus-within button.x, .proj-name:focus-within button.x, .host-name:focus-within .dots { visibility: visible; }
 .trust { display: inline-block; width: 8px; height: 8px; border-radius: var(--r-full); flex-shrink: 0; margin-right: var(--sp-1); cursor: pointer; background: var(--fg-faint); }

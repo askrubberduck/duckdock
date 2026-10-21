@@ -1201,7 +1201,6 @@ function App({ client }: { client: Client }) {
                           <MarkGlyph m={m} n={unread} released={allReleased} />
                           {renaming === rk ? <Rename value={label} label={t("rename.ws")} done={() => setRenaming(null)} save={(v) => call(h.name, "workspace.rename", { id: w.id, label: v })} />
                             : <span className="name" onDoubleClick={() => h.connected && setRenaming(rk)}><b>{label}</b>{branch !== label && <span className="dim small"> {branch}</span>}</span>}
-                          {at ? <span className="dim small age">{ago(Date.now() - at)}</span> : null}
                           {pr && <button type="button" className="pr-btn" onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("pr"))}><PrBadge pr={pr} /></button>}
                           {w.setup?.state === "failed" && (
                             <span className="setup-bad" title={t("side.setupFailedTip", { state: setupText(w.setup) })}
@@ -1209,8 +1208,11 @@ function App({ client }: { client: Client }) {
                           )}
                           {w.setup?.state === "running" && <span className="dim small" title={t("side.setupRunningTip")}>{t("side.setupRunning")}</span>}
                           {unread ? <UnreadBadge n={unread} /> : null}
-                          {w.mode === "worktree" && h.connected && <IconButton icon="archive" label={`${t("cmd.archive")} (${kbd("A")})`} onClick={(e) => (e.stopPropagation(), archiveWs(h, w))} />}
-                          {dots(() => wsMenu(h, w))}
+                          {at ? <span className="small age">{ago(Date.now() - at)}</span> : null}
+                          <span className="ws-acts">
+                            {w.mode === "worktree" && h.connected && <IconButton icon="archive" label={`${t("cmd.archive")} (${kbd("A")})`} onClick={(e) => (e.stopPropagation(), archiveWs(h, w))} />}
+                            {dots(() => wsMenu(h, w))}
+                          </span>
                         </div>
                       );
                     })}
