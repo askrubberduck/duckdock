@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { exitOf } from "../hostd/proc.ts";
-import { hostLogin } from "./hostlogin.ts";
+import { FALLBACK_MS, hostLogin } from "./hostlogin.ts";
 import { loginCmd } from "./native.ts";
 
 // The GitHub login as the app runs it on a remote host: loginCmd("gh") through the relay, in a PTY, over an ssh
@@ -24,17 +24,20 @@ echo "authorization timed out"; exit 1`);
 const browser = sh("browser", `for u; do :; done\necho "$u" > "${dir}/browser.url"\ntouch "${dir}/approved"\nexec sleep 30`);
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-async function login(withBrowser: boolean) {
+// pause: how long the user takes to press Enter at gh's prompt.
+async function login(withBrowser: boolean, pause = 0) {
   for (const f of ["gh.calls", "browser.url", "approved"]) rmSync(join(dir, f), { force: true });
   let out = "";
   const r = hostLogin("box", loginCmd("gh", gh), (b) => void (out += Buffer.from(b).toString()), withBrowser ? browser : null);
   // A host where GH_BROWSER is set to something else: the login's own wins.
   const p = Bun.spawn(r.argv, { env: { ...process.env, GH_BROWSER: "/bin/false" }, terminal: { cols: 200, rows: 24, data: (_, b) => r.data(b) } });
   for (const end = Date.now() + 5000; !out.includes("Press Enter"); await Bun.sleep(20)) if (Date.now() > end) throw new Error(out);
+  await Bun.sleep(pause);
+  const early = existsSync(join(dir, "browser.url"));
   p.terminal!.write("\r");
   const code = await exitOf(p);
   await r.close();
-  return { code, out, calls: readFileSync(join(dir, "gh.calls"), "utf8").trim().split("\n") };
+  return { code, out, early, calls: readFileSync(join(dir, "gh.calls"), "utf8").trim().split("\n") };
 }
 
 test("GitHub login: the device page opens through the relay, the code stays visible, nothing runs after it", async () => {
@@ -44,6 +47,15 @@ test("GitHub login: the device page opens through the relay, the code stays visi
   expect(out).toContain("ABCD-1234");
   expect(out).not.toContain("1337;Duckdock");
   expect(calls).toEqual(["auth login --web --git-protocol https --hostname github.com"]); // git: gh's own question decides
+}, 15000);
+
+// gh polls for the device only after its Enter: a page opened before (the printed-URL fallback did, 3 s in) got
+// approved while gh sat on its prompt, and the tab showed nothing more until something was typed.
+test("GitHub login: the page waits for gh's Enter, however long that takes", async () => {
+  const { code, early } = await login(true, FALLBACK_MS + 1000);
+  expect(early).toBe(false);
+  expect(code).toBe(0);
+  expect(readFileSync(join(dir, "browser.url"), "utf8").trim()).toBe("https://github.com/login/device");
 }, 15000);
 
 test("GitHub login that fails", async () => {

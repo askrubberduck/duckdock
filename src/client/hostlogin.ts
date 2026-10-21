@@ -203,6 +203,9 @@ export function hostLogin(host: string, argv: string[], write: (b: Uint8Array) =
   };
   const fallback = () => {
     if (got || closing) return;
+    // A URL in the line still open is in a prompt (gh: "Press Enter to open <url> in your browser... "): the CLI opens
+    // it once answered and goes on only then (gh polls for the device after that Enter). Asked again later.
+    if (/https:\/\//.test(seen.slice(seen.lastIndexOf("\n") + 1))) return void (timer = setTimeout(fallback, FALLBACK_MS));
     const url = authUrl([...printed]);
     log(`${host}: no OSC ${FALLBACK_MS} ms after a printed URL; fallback ${url ? logUrl(url) : `none of ${[...printed].map(logUrl).join(", ")}`}`);
     if (url) open(url);

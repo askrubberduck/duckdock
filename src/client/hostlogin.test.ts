@@ -236,6 +236,18 @@ test("a CLI that ignores the shims: its printed URL opens after a pause, unless 
   await q.close();
 }, 15000);
 
+test("fallback: a URL in a prompt still waiting for its answer opens only after it, if no OSC came then", async () => {
+  rmSync(join(dir, "browser.args"), { force: true });
+  const r = hostLogin("box", [], () => {}, browser);
+  r.data(Buffer.from("Press Enter to open https://auth.example/login/device in your browser... "));
+  await Bun.sleep(FALLBACK_MS + 300);
+  expect(existsSync(join(dir, "browser.args"))).toBe(false);
+  r.data(Buffer.from("\r\n"));
+  await Bun.sleep(FALLBACK_MS + 300);
+  expect(lines("browser.args").at(-1)).toBe("https://auth.example/login/device");
+  await r.close();
+}, 15000);
+
 test("findBrowser: macOS app bundles, Linux PATH with a display, else none", () => {
   const home = join(dir, "home"), app = join(home, "Applications/Chromium.app/Contents/MacOS");
   mkdirSync(app, { recursive: true });
