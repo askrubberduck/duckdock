@@ -37,7 +37,7 @@ export interface Prefs {
   loadout?: Slot[]; // legacy: moved once to serve's prefs file (models.tsx syncLoadout)
   sideWidth?: number; // px, dragged; absent: the stylesheet's default
   panelWidth?: number;
-  dockOpen: boolean; // the dock under the chat (dock.tsx)
+  dockOpen: boolean; // the dock under the right panel (dock.tsx)
   dockHeight?: number; // px, dragged
 }
 // last.ts's store for the app: a key of its own, so another window's prefs write never puts back an old one.

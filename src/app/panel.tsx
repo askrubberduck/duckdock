@@ -9,9 +9,9 @@ import { locale, t, usd } from "../i18n/index.ts";
 import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { diffBases, duration, prOf, stackOf } from "../client/prs.ts";
 import { links, Markdown } from "./markdown.tsx";
-import { prefs, setPrefs, useLoad } from "./settings.tsx";
+import { prefs, useLoad } from "./settings.tsx";
 import { Icon, type IconName } from "./ui/icons.tsx";
-import { IconButton, Resizer } from "./ui/ui.tsx";
+import { IconButton } from "./ui/ui.tsx";
 
 const DiffView = lazy(() => import("./diff.tsx"));
 const bytes = (n: number) => new Intl.NumberFormat(locale(), { style: "unit", unit: "byte", unitDisplay: "long" }).format(n);
@@ -255,8 +255,7 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
   });
   const label = (x: PanelTab) => (x === "changes" && count !== null ? <>{t("panel.tab.changes")} <span className="count">{count}</span></> : t(`panel.tab.${x}`));
   return (
-    <aside className="panel" style={{ width: prefs().panelWidth }}>
-      <Resizer edge="left" set={(w) => setPrefs({ panelWidth: w })} min={280} max={() => innerWidth * 0.6} label={t("panel.resize")} />
+    <div className="panel">
       {thePr && <PrHead pr={thePr} stack={stack} ready={ready} />}
       <div className="bar">
         <div className="tabs">
@@ -281,6 +280,6 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
         : list.error ? <div className="pad"><div className="banner err">{list.error}</div></div>
         : !thePr ? <div className="dim pad">{t("pr.none", { branch })}</div>
         : <PrView client={client} host={host} ws={ws} tick={tick} pr={thePr} stack={stack} ready={ready} {...prActs} />)}
-    </aside>
+    </div>
   );
 }

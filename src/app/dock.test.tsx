@@ -4,7 +4,7 @@ import { act, isValidElement, type ReactElement, type ReactNode, useState } from
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Workspace } from "../protocol.ts";
 import { t } from "../i18n/index.ts";
-import { Dock, type DockWs, type Docked, useDock } from "./dock.tsx";
+import { Dock, type DockWs, type Docked, Side, useDock } from "./dock.tsx";
 import { Panel } from "./panel.tsx";
 import { prefs, setPrefs } from "./settings.tsx";
 
@@ -35,6 +35,7 @@ async function mount(at: DockWs) {
     get d() { return d; }, get refreshed() { return refreshed; }, frame,
     move: async (x: DockWs) => (setAt(x), await frame()),
     tree: (x = w1) => Dock({ client, d, host: x.host, ws: ws(x), tick: 0 }),
+    side: (panel: ReactNode) => renderToStaticMarkup(<Side client={client} d={d} host="local" ws={ws(w1)} tick={0} panel={panel} />),
     done: () => s.renderer.destroy(),
   };
 }
@@ -131,6 +132,25 @@ test("⌘J hides and shows the dock; hidden, it renders nothing visible", async 
   expect(m.tree().props.style.display).toBe("none");
   m.d.toggle();
   expect(m.tree().props.style.display).toBe("flex");
+  m.done();
+});
+
+// main.tsx renders Side with the Panel, or null while it is closed (⌘D).
+test("the dock sits in the right column under the panel; either shows alone; with neither the column hides", async () => {
+  const m = await mount(w1);
+  const panel = <Panel client={client} host="local" ws={ws(w1)} tick={0} tab="status" setTab={() => {}} refresh={() => {}} editor={() => {}} close={() => {}}
+    pr={{ others: [], switchTo: () => {}, jump: () => {}, archive: () => {} }} confirm={() => {}} />;
+  const shown = (html: string) => [html.match(/^<aside class="right" style="([^"]*)"/)?.[1]?.includes("display:flex"),
+    html.includes('class="panel"'), /class="dock" style="[^"]*display:flex/.test(html)];
+  setPrefs({ dockOpen: true });
+  const both = m.side(panel);
+  expect(shown(both)).toEqual([true, true, true]);
+  expect(both.indexOf('class="panel"')).toBeLessThan(both.indexOf('class="dock"'));
+  expect(shown(m.side(null))).toEqual([true, false, true]);
+  setPrefs({ dockOpen: false });
+  expect(shown(m.side(panel))).toEqual([true, true, false]);
+  expect(shown(m.side(null))).toEqual([false, false, false]);
+  setPrefs({ dockOpen: true });
   m.done();
 });
 

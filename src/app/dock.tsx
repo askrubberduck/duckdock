@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
-// The dock under the chat, for the selected workspace: Setup (the setup and teardown scripts), Run (the run scripts)
-// and terminal tabs, each a tmux session in the workspace dir. Its height and shown state are prefs (⌘J toggles).
-import { useEffect, useRef, useState } from "react";
+// The dock at the bottom of the right column, for the selected workspace: Setup (the setup and teardown scripts), Run
+// (the run scripts) and terminal tabs, each a tmux session in the workspace dir. Its height and shown state are prefs
+// (⌘J toggles).
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ANSI, key, notify, setupText, tail } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import type { createWsClient } from "../client/ws.ts";
@@ -54,12 +55,27 @@ export function useDock(client: WsClient, ws: DockWs | null, refresh: () => void
 }
 export type Docked = ReturnType<typeof useDock>;
 
+type DockProps = { client: WsClient; d: Docked; host?: string; ws?: Workspace; tick: number };
+
+// The right column: the panel (panel.tsx) over the dock, sharing one width. Alone, either takes the full height
+// (style.css); with neither it hides, yet stays mounted for the terminals.
+export function Side({ panel, ...dock }: DockProps & { panel: ReactNode }) {
+  const shown = !!panel || (prefs().dockOpen && !!dock.ws);
+  return (
+    <aside className="right" style={{ width: prefs().panelWidth, display: shown ? "flex" : "none" }}>
+      <Resizer edge="left" set={(w) => setPrefs({ panelWidth: w })} min={280} max={() => innerWidth * 0.6} label={t("panel.resize")} />
+      {panel}
+      <Dock {...dock} />
+    </aside>
+  );
+}
+
 // Always rendered, hidden without a workspace or while closed: the terminals in it stay mounted.
-export function Dock({ client, d, host, ws, tick }: { client: WsClient; d: Docked; host?: string; ws?: Workspace; tick: number }) {
+export function Dock({ client, d, host, ws, tick }: DockProps) {
   const open = prefs().dockOpen && !!ws;
   return (
     <div className="dock" style={{ height: prefs().dockHeight, display: open ? "flex" : "none" }}>
-      <Resizer edge="top" set={(h) => setPrefs({ dockHeight: h })} min={120} max={() => innerHeight * 0.75} label={t("dock.resize")} />
+      <Resizer edge="top" set={(h) => setPrefs({ dockHeight: h })} min={120} max={() => innerHeight - 200} label={t("dock.resize")} />
       <div className="bar">
         <div className="tabs">
           {(["setup", "run"] as const).map((x) => <button key={x} className={d.tab === x ? "on" : ""} onClick={() => d.show(x)}>{t(`dock.${x}`)}</button>)}

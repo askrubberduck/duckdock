@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Desktop app UI (Tauri webview, or a browser in dev). Talks only to `duckdock serve` through ws.ts;
-// state lives in the TUI's store. Layout: hosts > projects > workspaces | a workspace's chats over the dock | panel.
+// state lives in the TUI's store. Layout: hosts > projects > workspaces | a workspace's chats | the panel over the dock.
 // Keys: ⌘ on a Mac (Ctrl keeps its emacs/terminal meaning), Ctrl elsewhere outside a terminal; the command
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -19,7 +19,7 @@ import { ApprovalStrip, Chat, RemoteToggle } from "./chat.tsx";
 import { canSeed, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, peek, seedLoadout, setLoadout, SLOT_KEY, type Slot, slotLabel, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { links } from "./markdown.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
-import { Dock, useDock } from "./dock.tsx";
+import { Side, useDock } from "./dock.tsx";
 import { Panel, PrBadge, type PanelTab } from "./panel.tsx";
 import { useSlash } from "./slash.tsx";
 import { lastPref, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
@@ -1403,10 +1403,9 @@ function App({ client }: { client: Client }) {
           ))}
           {activeTab?.note && <div className="banner warn flat">{t(...activeTab.note)}</div>}
         </div>
-        <Dock client={client} d={dock} host={wsRow?.host.name} ws={wsRow?.ws} tick={tick} />
       </main>
 
-      {panel && wsRow && (
+      <Side client={client} d={dock} host={wsRow?.host.name} ws={wsRow?.ws} tick={tick} panel={panel && wsRow && (
         <Panel client={client} host={wsRow.host.name} ws={wsRow.ws} chat={cur && { id: cur.session.id, k: cur.key }} tick={tick}
           tab={panel} setTab={setPanel} editor={(file) => openEditor(wsRow.host.name, wsRow.ws.dir, file)} close={() => setPanel(null)}
           confirm={(text, label, act) => setOverlay({ k: "confirm", text, label, act })}
@@ -1415,7 +1414,7 @@ function App({ client }: { client: Client }) {
             list: project && state.prs.get(key(wsRow.host.name, project.id)), others: wsRow.host.workspaces.filter((w) => w.projectId === wsRow.ws.projectId),
             switchTo: (x) => run(switchPr(wsRow.host, wsRow.ws, x)), jump: (w) => pickWs(wsRow.host.name, w.id), archive: () => archiveWs(wsRow.host, wsRow.ws),
           }} />
-      )}
+      )} />
 
       {ctx && <Menu anchor={ctx.at} items={ctx.items} close={() => setCtx(null)} />}
       {overlay?.k === "palette" && (
