@@ -1,4 +1,5 @@
 // The composer's drafts by key: a chat's key, or "new:" + the workspace for its new-chat composer.
+import { useEffect, useState } from "react";
 
 // An empty draft is no draft; the same map back when nothing changed, so React skips the render.
 export function putDraft(m: Map<string, string>, k: string, s: string): Map<string, string> {
@@ -21,4 +22,16 @@ export function loadDrafts(raw: string | null): Map<string, string> {
     if (typeof d?.k === "string" && typeof d.text === "string" && d.text) m.set(d.k, d.text);
     return m;
   } catch { return new Map(); }
+}
+
+const KEY = "duckdock.draft"; // desktop/src-tauri main.rs's error page reads it too
+
+// The drafts, kept in localStorage as they change (open: the shown one's key), so they outlive a quit. Last writer wins
+// between windows. Builds before 0.2.21 kept them in sessionStorage: read once, for a reload during the upgrade.
+export function useDrafts(open: string | undefined) {
+  const [drafts, setDrafts] = useState(() => { try { return loadDrafts(localStorage.getItem(KEY) ?? sessionStorage.getItem(KEY)); } catch { return new Map<string, string>(); } });
+  useEffect(() => {
+    try { localStorage.setItem(KEY, saveDrafts(drafts, open)); } catch {}
+  }, [drafts, open]);
+  return [drafts, setDrafts] as const;
 }

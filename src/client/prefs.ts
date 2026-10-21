@@ -24,10 +24,10 @@ export function readLoadout(file = PREFS, log: (s: string) => void = console.err
   log(`${file}: invalid loadout; seeding it again`);
 }
 
-function write(file: string, text: string) {
+function write(file: string, text: string, mode?: number) {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, text);
+  writeFileSync(tmp, text, { mode });
   renameSync(tmp, file); // atomic: a reader sees the old file or the new one
 }
 const prefs = (file: string) => {
@@ -51,6 +51,11 @@ export const seenFile = (file = join(dirname(PREFS), "seen.json")): SeenStore =>
 export const lastFile = (file = join(dirname(PREFS), "last.json")): LastStore => ({
   load: () => { try { return JSON.parse(readFileSync(file, "utf8")); } catch {} },
   save: (l) => write(file, JSON.stringify(l)),
+});
+// The TUI's unsent composer drafts by chat key, beside them too: the user's text, so only theirs to read.
+export const draftsFile = (file = join(dirname(PREFS), "drafts.json")) => ({
+  load: (): Record<string, string> => { try { return JSON.parse(readFileSync(file, "utf8")) ?? {}; } catch { return {}; } },
+  save: (d: Record<string, string>) => write(file, JSON.stringify(d), 0o600),
 });
 
 // fn on every change of the file, whoever wrote it.

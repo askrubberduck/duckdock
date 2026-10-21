@@ -17,7 +17,7 @@ import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, Click, Entry, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { diffBases, duration, prOf } from "../client/prs.ts";
 import { toolLabel } from "../client/tools.ts";
-import { lastFile, PREFS, readBell, readLoadout, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
+import { draftsFile, lastFile, PREFS, readBell, readLoadout, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
 import { clipImage, clipText, copyText, openUrl, fileImage, freeN, imagePaths, kept, tag, tagBefore, type Pic, type TuiImage } from "./clip.ts";
@@ -117,7 +117,7 @@ function App({ client }: { client: Client }) {
   const setPop = (p: Pop | null | ((m: Pop | null) => Pop | null)) => setPopState((popRef.current = typeof p === "function" ? p(popRef.current) : p));
   const [filter, setFilter] = useState<{ side: "ws"; q: string; typing: boolean } | null>(null);
   // Composer drafts, per chat, live outside React state: typing must not re-render the transcript.
-  const drafts = useRef(new Map<Key, string>());
+  const drafts = useRef(savedDrafts);
   const inputRef = useRef<TextareaRenderable>(null);
   const formRef = useRef<TextareaRenderable>(null); // the new-chat form's first message
   const [formRows, setFormRows] = useState(1);
@@ -1747,6 +1747,22 @@ client.call = ((host, m, p) => {
 client.on((u) => u.type === "scriptExit" && logActivity(`${u.host} ${u.workspace} ${u.name} ${t("script.exit", { code: String(u.code) })}`));
 connect(client, process.env.DUCKDOCK_MOCK ? { load: () => undefined, save() {} } : seenFile()); // mock seqs restart each run
 const lastStore = process.env.DUCKDOCK_MOCK ? { load: () => undefined, save() {} } : lastFile();
+// The composer's drafts outlive the TUI: in drafts.json, saved shortly after a change and on any exit (the destroy
+// listener below). Last writer wins between TUIs.
+const draftStore = process.env.DUCKDOCK_MOCK ? { load: () => ({}), save() {} } : draftsFile();
+let draftTimer: ReturnType<typeof setTimeout> | undefined;
+function flushDrafts() {
+  if (!draftTimer) return;
+  clearTimeout(draftTimer);
+  draftTimer = undefined;
+  try { draftStore.save(Object.fromEntries([...savedDrafts].filter(([, v]) => v))); } catch (e: any) { logActivity(`drafts ✕ ${e?.message ?? e}`); }
+}
+const later = () => void (draftTimer ??= setTimeout(flushDrafts, 500));
+class Drafts extends Map<Key, string> {
+  override set(k: Key, v: string) { later(); return super.set(k, v); }
+  override delete(k: Key) { later(); return super.delete(k); }
+}
+const savedDrafts = new Drafts(Object.entries(draftStore.load()).filter((e): e is [Key, string] => typeof e[1] === "string"));
 // Mouse on: the wheel scrolls the scrollbox under the pointer; a drag selects (OpenTUI's own selection, since
 // the terminal's is taken) and is copied via OSC 52, which also reaches the local clipboard over ssh. Clicks do
 // not move focus: the app owns it. Hold the terminal's bypass modifier (shift, ⌥ in iTerm) for native selection.
@@ -1779,7 +1795,7 @@ process.on("unhandledRejection", die);
 // OpenTUI only destroys itself on SIGHUP/SIGTERM; host connections would keep an orphan TUI alive.
 // After its teardown (closed), which clears the title, so the exit listener can pop the one from before. A login
 // in progress is ended first: its browser and profile would outlive the TUI.
-renderer.on("destroy", () => void (fatal || renderer.closed.finally(() => endLogins()).finally(() => process.exit(0)))); // die prints and exits itself
+renderer.on("destroy", () => void (flushDrafts(), fatal || renderer.closed.finally(() => endLogins()).finally(() => process.exit(0)))); // die prints and exits itself
 // ^q quits even when React no longer runs (stuck render, a handler that throws): raw bytes, plain or kitty-encoded.
 process.stdin.on("data", (b: Buffer) => {
   const s = b.toString("latin1");

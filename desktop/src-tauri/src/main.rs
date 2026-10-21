@@ -82,7 +82,7 @@ fn main() {
             app.manage(Endpoint(Mutex::new(ep)));
             app.manage(Sidecar(Mutex::new(child)));
             // serve died under us (crash, kill): start a new one and reload, so the UI fetches the new endpoint (the
-            // composer's draft survives in sessionStorage). On app exit the child is taken out first, so this never
+            // composer's draft survives in localStorage). On app exit the child is taken out first, so this never
             // restarts during shutdown.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -118,9 +118,9 @@ fn main() {
         .on_page_load(|webview, payload| {
             // a failed start shows its reason instead of a UI waiting forever
             if payload.event() != PageLoadEvent::Finished { return; }
-            // with the unsent draft (main.tsx DRAFT_KEY) below it, to copy
+            // with the unsent draft (src/app/drafts.ts KEY) below it, to copy
             if let Some(Err(e)) = webview.try_state::<Endpoint>().map(|s| s.0.lock().unwrap().clone()) {
-                let js = format!("document.body.innerHTML='<pre style=\"padding:2em;white-space:pre-wrap\"></pre><pre style=\"padding:0 2em;white-space:pre-wrap;opacity:.7\"></pre>';document.body.firstChild.textContent={};var d='';try{{d=JSON.parse(sessionStorage.getItem('duckdock.draft')).text||''}}catch(x){{}}if(d)document.body.lastChild.textContent='Unsent draft:\\n'+d;", serde_json::to_string(&e).unwrap());
+                let js = format!("document.body.innerHTML='<pre style=\"padding:2em;white-space:pre-wrap\"></pre><pre style=\"padding:0 2em;white-space:pre-wrap;opacity:.7\"></pre>';document.body.firstChild.textContent={};var d='';try{{d=JSON.parse(localStorage.getItem('duckdock.draft')).text||''}}catch(x){{}}if(d)document.body.lastChild.textContent='Unsent draft:\\n'+d;", serde_json::to_string(&e).unwrap());
                 let _ = webview.eval(js);
             }
         })
