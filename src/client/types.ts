@@ -1,4 +1,6 @@
 import type { Slot } from "./models.ts";
+import type { Ask } from "./hostlogin.ts";
+import type { OpenLinks } from "./prefs.ts";
 import type { Method, Notifications, Params, Result, Project, Session, SessionEvent, Workspace } from "../protocol.ts";
 
 export interface HostState {
@@ -20,7 +22,10 @@ export type ClientUpdate =
   | ({ type: "scriptExit"; host: string } & Notifications["scriptExit"])
   | ({ type: "usage"; host: string } & Notifications["usage"]) // agent.usage after a live update
   | ({ type: "notice"; host: string } & Notifications["notice"])
-  | { type: "loadout"; loadout?: Slot[] }; // ws.ts only: serve's prefs file (prefs.ts) on connect and on change
+  | { type: "loadout"; loadout?: Slot[]; openLinks?: OpenLinks } // ws.ts only: serve's prefs file (prefs.ts) on connect and on change
+  // ws.ts only: a login in serve's PTY pty wants url opened (hostlogin.ts); answered with openUrl(url, {pty}) for the host.
+  | { type: "openAsk"; host: string; pty: number; url: string }
+  | { type: "ptyExit"; pty: number }; // ws.ts only: serve's PTY pty ended (its login's asks are moot)
 
 // What the TUI and web app consume. Implemented by conn.ts, mock.ts and ws.ts (over `duckdock serve`).
 export interface Client {
@@ -29,8 +34,9 @@ export interface Client {
   // "session.events" also subscribes the caller to that session's live events (see protocol.ts).
   call<M extends Method>(host: string, method: M, params: Params<M>): Promise<Result<M>>;
   // Runs argv on the host with the terminal attached (real client: ssh -t); resolves to its exit code.
-  // Caller suspends the UI. relay: a remote agent login going through the host (hostlogin.ts); argv is the bare command.
-  interactive(host: string, argv: string[], relay?: boolean): Promise<number>;
+  // Caller suspends the UI. relay: an agent login whose URLs go to it (hostlogin.ts), a remote one through the host;
+  // argv is the bare command.
+  interactive(host: string, argv: string[], relay?: Ask): Promise<number>;
   // Adds/drops a host connection at runtime (removeHost stops reconnecting for good).
   addHost(name: string): Promise<void>;
   removeHost(name: string): Promise<void>;

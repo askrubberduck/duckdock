@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Markdown } from "./markdown.tsx";
+import { LinkHost, Markdown } from "./markdown.tsx";
 
 const html = (text: string) => renderToStaticMarkup(createElement(Markdown, { text }));
 
@@ -41,6 +41,11 @@ test("links: only http(s) gets an href (mailto stays text); images never load", 
   expect(h).toContain(" js ");
   expect(h).not.toContain("<img");
   expect(h).toContain('<a href="https://e.com/p.png" title="https://e.com/p.png" rel="noreferrer">pic</a>');
+});
+
+test("a link carries its chat's host (LinkHost), which a click opens it through", () => {
+  const h = renderToStaticMarkup(createElement(LinkHost.Provider, { value: "server-1" }, createElement(Markdown, { text: "[ok](https://e.com/x)" })));
+  expect(h).toContain('<a href="https://e.com/x" title="https://e.com/x" rel="noreferrer" data-host="server-1">ok</a>');
 });
 
 test("raw HTML stays text", () => {

@@ -229,6 +229,9 @@ details.tool > .group-body { font: var(--text-md)/var(--lh-md) var(--font-sans);
 .modal.palette { width: min(640px, 92vw); padding: var(--sp-2); }
 .modal.picker { width: min(600px, 92vw); }
 .modal.picker .pick-list { height: 40vh; }
+.modal.open-ask { width: min(520px, 92vw); }
+.modal.open-ask .url { margin: 0; overflow-wrap: anywhere; max-height: 6lh; overflow: auto; color: var(--fg-muted); }
+.modal.open-ask .actions { flex-wrap: wrap; }
 .modal.move .frow > button { justify-self: start; }
 .modal.move .pick-list { max-height: 30vh; }
 .pick-list .row.off { opacity: .5; cursor: default; }

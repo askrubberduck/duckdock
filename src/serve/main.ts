@@ -6,13 +6,13 @@ import { tmpdir } from "node:os";
 import { posix } from "node:path";
 import { createClient, terminalArgv } from "../client/conn.ts";
 import { deploy } from "../client/deploy.ts";
-import { endLogins, hostLogin, loginLog } from "../client/hostlogin.ts";
+import { endLogins, hostBrowse, hostLogin, loginLog, type Relay } from "../client/hostlogin.ts";
 import { INSTALLABLE, installCmd } from "../client/install.ts";
 import { addAlias, readHosts, removeAlias, validAlias } from "../client/hosts.ts";
 import { createMockClient } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { normalize, validLoadout } from "../client/models.ts";
-import { readLoadout, watchLoadout, writeLoadout } from "../client/prefs.ts";
+import { OPEN_LINKS, readLoadout, readOpenLinks, watchLoadout, writeLoadout, writeOpenLinks } from "../client/prefs.ts";
 import { exitOf } from "../hostd/proc.ts";
 import type { Method } from "../protocol.ts";
 import { BUSY, type FromServe, type ToServe } from "./wire.ts";
@@ -43,19 +43,20 @@ export async function main() {
   const client = process.env.DUCKDOCK_MOCK ? createMockClient() : createClient(["local", ...readHosts()]);
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex");
   const ptys = new Map<number, Subprocess>();
+  const relays = new Map<number, Relay>(); // the logins' among them
   let ptyId = 0;
   let ui: ServerWebSocket | null = null;
   const send = (m: FromServe) => void ui?.send(JSON.stringify(m));
 
-  client.on((u) => send(u.type === "hosts" ? { type: "hosts", hosts: client.hosts() } : u));
+  client.on((u) => u.type !== "ptyExit" && send(u.type === "hosts" ? { type: "hosts", hosts: client.hosts() } : u)); // ptyExit: ws.ts's own
   // The loadout file is shared with the TUI: its edits reach the UI; the UI's own writes are not echoed.
   // ponytail: last writer wins. Within one poll (250ms) of a UI write, a TUI write can land unseen by the
   // UI until the next change; a revision number on loadout.set if both ever edit at once.
   let sent = "";
   const sendLoadout = (force = false) => {
-    const loadout = readLoadout();
-    const s = JSON.stringify(loadout ?? null);
-    if (force || s !== sent) send({ type: "loadout", loadout });
+    const loadout = readLoadout(), openLinks = readOpenLinks();
+    const s = JSON.stringify([loadout ?? null, openLinks]);
+    if (force || s !== sent) send({ type: "loadout", loadout, openLinks });
     sent = s;
   };
   watchLoadout(() => sendLoadout());
@@ -130,14 +131,16 @@ export async function main() {
         const id = ++ptyId;
         const eof = Promise.withResolvers<void>();
         // mock: never ssh or tmux (mock hosts and paths aren't real). Agent logins and installs print and exit (codex
-        // fails), `tmux new` is a plain shell in a temp dir, other tmux commands report "no session".
+        // fails; a login asks to open a page first, as its CLI would through the shims), `tmux new` is a plain shell in
+        // a temp dir, other tmux commands report "no session".
         const mock = !!process.env.DUCKDOCK_MOCK;
         const out = (b: Uint8Array) => ptys.has(id) && send({ type: "pty.data", pty: id, data: Buffer.from(b).toString("base64") });
-        const relay = m.relay && !mock && m.host !== "local" ? hostLogin(m.host, m.argv, out, undefined, loginLog) : null;
-        const argv = relay ? relay.argv : !mock
-          ? terminalArgv(m.host, m.argv)
+        // The UI asks how to open a login's URL, and answers with url.open.
+        const relay = m.relay ? hostLogin(m.host, m.argv, out, undefined, mock ? undefined : loginLog, (url) => send({ type: "openAsk", host: m.host, pty: id, url })) : null;
+        if (relay) relays.set(id, relay);
+        const argv = !mock ? (relay ? relay.argv : terminalArgv(m.host, m.argv))
           : m.argv.includes("login") || INSTALLABLE.some((x) => installCmd(x).join("\0") === m.argv.join("\0"))
-            ? ["sh", "-c", `echo "[mock] $0 $*"; sleep 3; exit ${m.argv[0] === "codex" ? 1 : 0}`, ...m.argv]
+            ? ["sh", "-c", `echo "[mock] $0 $*"; ${relay ? "sleep 1; printf '\\033]1337;DuckdockOpen=https://example.com/login/mock\\007'; " : ""}sleep 3; exit ${m.argv[0] === "codex" ? 1 : 0}`, ...m.argv]
             : m.argv[0] === "tmux"
               ? m.argv[1] === "new" ? ["sh", "-c", 'echo "[mock] $0 $*"; exec sh', ...m.argv] : ["sh", "-c", "exit 1"]
               : m.argv;
@@ -156,6 +159,7 @@ export async function main() {
         void exitOf(p).then(async (code) => {
           await Promise.race([eof.promise, Bun.sleep(500)]); // flush output; a background job may hold the pty open
           if (relay) await relay.close();
+          relays.delete(id);
           if (ptys.delete(id)) send({ type: "pty.exit", pty: id, code: code ?? -1 }); // -1: exit event lost
         });
         return { pty: id };
@@ -170,10 +174,26 @@ export async function main() {
           return { written: false };
         }
         writeLoadout(m.loadout);
-        sent = JSON.stringify(normalize(m.loadout));
+        sent = JSON.stringify([normalize(m.loadout), readOpenLinks()]);
         return { written: true };
+      case "links.set":
+        if (!OPEN_LINKS.includes(m.openLinks)) throw new Error("invalid openLinks");
+        writeOpenLinks(m.openLinks);
+        sendLoadout();
+        return {};
       case "url.open": {
         const argv = urlArgv(m.url);
+        if (m.pty !== undefined) {
+          const r = relays.get(m.pty);
+          if (!r) throw new Error("the login has ended");
+          if (!process.env.DUCKDOCK_MOCK) r.open(argv[1]!);
+          return { argv: [] };
+        }
+        if (m.host !== undefined && m.host !== "local") {
+          known(m.host);
+          if (!process.env.DUCKDOCK_MOCK) await hostBrowse(m.host, argv[1]!, undefined, loginLog);
+          return { argv: [] };
+        }
         if (!process.env.DUCKDOCK_MOCK) Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"], env: process.env }).unref();
         return { argv };
       }

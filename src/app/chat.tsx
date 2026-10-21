@@ -8,7 +8,7 @@ import { type Change, changeOf, readLines, toolLabel } from "../client/tools.ts"
 import { locale, t, tn, usd } from "../i18n/index.ts";
 import { type AgentKind, type ApprovalDecision, type SessionEvent, type SessionStatus } from "../protocol.ts";
 import { type LoadImage, Thumbs } from "./attach.tsx";
-import { copy, Markdown } from "./markdown.tsx";
+import { copy, links, Markdown } from "./markdown.tsx";
 import { prefs } from "./settings.tsx";
 import { Icon, type IconName } from "./ui/icons.tsx";
 import { IconButton } from "./ui/ui.tsx";
@@ -554,13 +554,13 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
 }
 
 // Remote Control in the chat's bar: the toggle, and the claude.ai session's link while it is on.
-export function RemoteToggle({ url, toggle }: { url?: string; toggle: () => Promise<unknown> }) {
+export function RemoteToggle({ url, host, toggle }: { url?: string; host: string; toggle: () => Promise<unknown> }) {
   const [busy, setBusy] = useState(false);
   return (
     <>
       <button aria-pressed={!!url} disabled={busy} title={t(url ? "remote.offTip" : "remote.onTip")}
         onClick={() => (setBusy(true), void toggle().finally(() => setBusy(false)))}>{busy ? "…" : t("remote.label")}</button>
-      {url && <a className="dim" href={url} target="_blank" rel="noreferrer" title={t("remote.linkTip")}>{url.replace(/^https:\/\//, "")}</a>}
+      {url && <a className="dim" href={url} target="_blank" rel="noreferrer" title={t("remote.linkTip")} data-host={host} onClick={(e) => (e.preventDefault(), links.open(url, e.currentTarget.dataset.host))}>{url.replace(/^https:\/\//, "")}</a>}
     </>
   );
 }

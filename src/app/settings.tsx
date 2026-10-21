@@ -16,7 +16,7 @@ import type { LoginKind } from "../client/native.ts";
 import type { LastStore } from "../client/last.ts";
 import { systemRows } from "../client/system.ts";
 import { AgentsPage, authDot, InstallButton, toInstall } from "./agents.tsx";
-import { Loadout, loadStatus, type Slot } from "./models.tsx";
+import { Loadout, loadStatus, openLinks, setOpenLinks, type Slot } from "./models.tsx";
 import { Icon } from "./ui/icons.tsx";
 import { MenuButton, Seg, type MenuItems } from "./ui/menu.tsx";
 import { Confirm, IconButton } from "./ui/ui.tsx";
@@ -450,6 +450,10 @@ function GeneralPage() {
           </label>
         ))}
       </Sec>
+      <Sec id="links" title={t("settings.app.openLinks")} note={t("settings.app.openLinksNote")}>
+        <Seg name="openLinks" value={openLinks()} onChange={setOpenLinks}
+          options={[{ value: "ask", label: t("settings.app.linksAsk") }, { value: "system", label: t("settings.app.linksSystem") }, { value: "host", label: t("settings.app.linksHost") }]} />
+      </Sec>
       <Sec id="chat" title={t("settings.app.chat")}>
         <label className="check">
           <input type="checkbox" name="showCost" checked={p.showCost} onChange={(e) => setPrefs({ showCost: e.target.checked })} /> {t("settings.app.showCost")}
@@ -604,7 +608,7 @@ const ICON = { general: "settings", appearance: "sparkles", models: "listChecks"
 const pageTitle = (k: PageK) => t(`settings.page.${k}`);
 // Search terms per page beyond its title: its field labels, in the current language.
 const TERMS: Record<PageK, () => string[]> = {
-  general: () => [t("settings.app.language"), "English Русский language язык", t("settings.app.notifications"), t("settings.app.notifyApproval"), t("settings.app.notifyTurn"), t("settings.app.notifyError"), t("settings.app.showCost"), "cost price usd $"],
+  general: () => [t("settings.app.language"), "English Русский language язык", t("settings.app.notifications"), t("settings.app.notifyApproval"), t("settings.app.notifyTurn"), t("settings.app.notifyError"), t("settings.app.showCost"), "cost price usd $", t("settings.app.openLinks"), "link browser url"],
   appearance: () => [t("settings.app.theme"), t("settings.app.themeLight"), t("settings.app.themeDark"), "theme dark light", t("settings.app.terminal"), t("settings.app.fontSize"), t("settings.app.fontFamily"), t("settings.app.scrollback"), "font"],
   models: () => [t("loadout.title"), "model loadout favorites slot effort fast", t("models.effort"), t("models.fast")],
   editor: () => [t("settings.app.openWith"), t("settings.app.customCommand"), "vs code zed"],
@@ -619,7 +623,7 @@ export function Settings({ client, init, close, login, install, addHost, openFil
   client: Client;
   init: { tab: SettingsTab; host?: string; project?: string; agent?: AgentKind }; // project: "host/projectId"
   close: () => void;
-  login: (host: string, kind: LoginKind) => void;
+  login: (host: string, kind: LoginKind, device?: boolean) => void;
   install: (host: string, tool: Installable) => void;
   addHost: () => void;
   openFile: (host: string, path: string) => void; // an agent's settings file, in the user's editor
@@ -748,7 +752,7 @@ export function Settings({ client, init, close, login, install, addHost, openFil
             {page.k === "models" && <Loadout call={(...x) => client.call(...x)} host={host} setup={(a) => go({ k: "agents" }, host, a)} />}
             {hostPage && (gone ? <div className="dim">{t("settings.gone")}</div> : (
               <fieldset className="host-page" disabled={!h!.connected} key={host}>
-                {page.k === "agents" && <AgentsPage client={client} h={h!} agent={agent} setAgent={pickAgent} login={(a) => guard(() => login(host, a))}
+                {page.k === "agents" && <AgentsPage client={client} h={h!} agent={agent} setAgent={pickAgent} login={(a, device) => guard(() => login(host, a, device))}
                   install={(x) => guard(() => install(host, x))} openFile={(path) => openFile(host, path)} fileItems={(path) => fileItems(host, path)} editModels={() => go({ k: "models" })} />}
                 {page.k === "env" && <EnvPage client={client} h={h!} />}
                 {page.k === "git" && <GitPage client={client} h={h!} />}

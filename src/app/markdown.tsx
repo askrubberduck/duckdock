@@ -4,23 +4,25 @@
 // links (nothing remote loads). Code fences are CodeBlocks, highlighted lazily by the Shiki instance
 // @pierre/diffs already ships.
 import { Lexer, type MarkedToken, type Token, type Tokens } from "marked";
-import { Component, memo, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Component, createContext, memo, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { notify } from "../client/store.ts";
 import { t } from "../i18n/index.ts";
 import { IconButton } from "./ui/ui.tsx";
 
 export const copy = (s: string) => navigator.clipboard.writeText(s).then(() => notify(t("chat.copied")), (e) => notify(`✕ ${e?.message ?? e}`));
 
-// How a clicked http(s) link opens; main.tsx swaps in serve's url.open inside the desktop app.
-export const links = { open: (url: string) => void window.open(url, "_blank", "noopener") };
+// How a clicked http(s) link opens; main.tsx swaps in its ask (Settings › Open links). host: the chat's (LinkHost),
+// which the link can go through.
+export const links = { open: (url: string, _host?: string) => void window.open(url, "_blank", "noopener") };
+export const LinkHost = createContext<string | undefined>(undefined);
 const WEB = /^https?:/i;
 
 function Link({ href, title, children }: { href: string; title?: string | null; children: ReactNode }) {
-  const url = href.trim();
+  const url = href.trim(), host = useContext(LinkHost);
   if (/^mailto:/i.test(url)) return <span title={url}>{children}</span>;
   if (!WEB.test(url)) return <>{children}</>;
   return (
-    <a href={url} title={title ?? url} rel="noreferrer" onClick={(e) => (e.preventDefault(), links.open(url))}>{children}</a>
+    <a href={url} title={title ?? url} rel="noreferrer" data-host={host} onClick={(e) => (e.preventDefault(), links.open(url, e.currentTarget.dataset.host))}>{children}</a>
   );
 }
 

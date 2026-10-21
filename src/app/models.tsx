@@ -8,6 +8,7 @@ import type { Client } from "../client/types.ts";
 import { t } from "../i18n/index.ts";
 import { AGENTS, type AgentKind, type HostStatus, type ModelInfo, type Result } from "../protocol.ts";
 import { MAX_SLOTS, same, validLoadout, windowLabel, type Slot } from "../client/models.ts";
+import type { OpenLinks } from "../client/prefs.ts";
 import { prefs, setPrefs } from "./settings.tsx";
 import { AgentGlyph, Icon } from "./ui/icons.tsx";
 import { Menu, PickList, type MenuItems, type PickItem } from "./ui/menu.tsx";
@@ -53,6 +54,15 @@ export function setLoadout(l: Slot[], ifAbsent = false) {
   changed();
   save(shared, ifAbsent);
 }
+// Settings › Open links, in the same file (serve sends it with the loadout).
+let links: OpenLinks = "ask";
+let saveLinks = (_: OpenLinks) => {};
+export const openLinks = () => links;
+export function setOpenLinks(v: OpenLinks) {
+  links = v;
+  changed();
+  saveLinks(v);
+}
 const MIGRATED = "duckdock.loadout.migrated";
 const flag = (set?: true) => {
   try {
@@ -60,10 +70,12 @@ const flag = (set?: true) => {
   } catch {}
 };
 // Once: a valid loadout this browser kept before the file existed seeds it; either way it leaves localStorage.
-export function syncLoadout(client: Pick<Client, "on"> & { setLoadout(l: Slot[], ifAbsent?: boolean): Promise<unknown> }) {
+export function syncLoadout(client: Pick<Client, "on"> & { setLoadout(l: Slot[], ifAbsent?: boolean): Promise<unknown>; setOpenLinks?(v: OpenLinks): Promise<unknown> }) {
   save = (l, ifAbsent) => void client.setLoadout(l, ifAbsent).catch((e) => notify(t("loadout.notSaved", { err: String(e?.message ?? e) })));
+  saveLinks = (v) => void client.setOpenLinks?.(v).catch((e) => notify(`✕ ${e?.message ?? e}`));
   return client.on((u) => {
     if (u.type !== "loadout") return;
+    links = u.openLinks ?? "ask";
     const first = !flag();
     const old = first ? prefs().loadout : undefined;
     if (first) {

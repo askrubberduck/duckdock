@@ -6,14 +6,15 @@ export const withDir = (argv: string[]): string[] =>
   argv[0]!.includes("/") ? ["sh", "-c", 'PATH="${1%/*}:$PATH" exec "$@"', "sh", ...argv] : argv;
 
 // exe: host.status's path for the agent (its settings path, else hostd's PATH lookup); the bare name when unknown.
-// A remote login's browser runs here but goes through the host (hostlogin.ts): codex needs no --device-auth.
+// A remote login's browser runs here but goes through the host (hostlogin.ts); device: codex's device code instead
+// (remote hosts offer it), its page opens wherever the user likes.
 // gh asks itself whether git should use the login (its credential helper); the user's answer stands.
 const LOGIN_ARGS: Record<LoginKind, string[]> = {
   // opencode: --standalone, or it starts its background server and leaves it running on the host.
   claude: ["auth", "login"], codex: ["login"], opencode: ["auth", "login", "--standalone"],
   gh: ["auth", "login", "--web", "--git-protocol", "https", "--hostname", "github.com"],
 };
-export const loginCmd = (a: LoginKind, exe: string = a) => [exe, ...LOGIN_ARGS[a]];
+export const loginCmd = (a: LoginKind, exe: string = a, device = false) => [exe, ...LOGIN_ARGS[a], ...(device && a === "codex" ? ["--device-auth"] : [])];
 
 // What can be logged in on a host: the agents, and gh (GitHub: git over HTTPS, PRs).
 export type LoginKind = AgentKind | "gh";

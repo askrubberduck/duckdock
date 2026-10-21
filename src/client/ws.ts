@@ -5,6 +5,7 @@ import type { Method, Params, Result, SessionEvent } from "../protocol.ts";
 import { BUSY, type FromServe, type ToServe } from "../serve/wire.ts";
 import type { Slot } from "./models.ts";
 import type { MoveOpts, MoveResult } from "./move.ts";
+import type { OpenLinks } from "./prefs.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
 type Req = ToServe extends infer T ? (T extends { id: number } ? Omit<T, "id"> : never) : never;
@@ -69,12 +70,13 @@ export function createWsClient(url: string) {
       for (const [k, s] of subs) if (!hosts.some((h) => h.name === s.host && h.sessions.some((x) => x.id === s.session))) subs.delete(k);
       emit({ type: "hosts" });
     } else if (m.type === "event") held ? held.push(m) : deliver(m);
-    else if (m.type === "script" || m.type === "scriptExit" || m.type === "usage" || m.type === "notice" || m.type === "loadout") emit(m);
+    else if (m.type === "script" || m.type === "scriptExit" || m.type === "usage" || m.type === "notice" || m.type === "loadout" || m.type === "openAsk") emit(m);
     else if (m.type === "log") log(m.text);
     else if (m.type === "pty.data") ptys.get(m.pty)?.onData(fromBase64(m.data));
     else if (m.type === "pty.exit") {
       ptys.get(m.pty)?.onExit(m.code);
       ptys.delete(m.pty);
+      emit({ type: "ptyExit", pty: m.pty });
     }
   };
 
@@ -88,7 +90,7 @@ export function createWsClient(url: string) {
         sock = null;
         for (const p of pending.values()) p.rej(new Error("serve is disconnected"));
         pending.clear();
-        for (const p of ptys.values()) p.onExit(-1); // serve kills a UI's PTYs with its socket
+        for (const [pty, p] of ptys) p.onExit(-1), emit({ type: "ptyExit", pty }); // serve kills a UI's PTYs with its socket
         ptys.clear();
         hosts = hosts.map((h) => ({ ...h, connected: false }));
         emit({ type: "hosts" });
@@ -180,8 +182,11 @@ export function createWsClient(url: string) {
     openEditor(host: string, dir: string, file?: string, editor?: "code" | "zed" | "custom", template?: string): Promise<{ argv: string[]; fallback: boolean }> {
       return rpc({ op: "editor.open", host, dir, file, editor, template });
     },
-    openUrl(url: string): Promise<{ argv: string[] }> {
-      return rpc({ op: "url.open", url });
+    openUrl(url: string, via: { pty?: number; host?: string } = {}): Promise<{ argv: string[] }> {
+      return rpc({ op: "url.open", url, ...via });
+    },
+    setOpenLinks(openLinks: OpenLinks): Promise<unknown> {
+      return rpc({ op: "links.set", openLinks });
     },
     setLoadout(loadout: Slot[], ifAbsent?: boolean): Promise<{ written: boolean }> {
       return rpc({ op: "loadout.set", loadout, ifAbsent });

@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 // The real TUI (mock client) in a terminal of its own: a tmux server on a private socket, never the user's.
 const home = mkdtempSync(join(tmpdir(), "dd-tw-"));
@@ -54,9 +54,10 @@ test.skipIf(!Bun.which("tmux"))("n opens the new-chat form on the new workspace:
 }, 40_000);
 
 // The demo's workspace of #42 (a stack's middle PR) in a fresh TUI, the workspaces panel's keys on.
+let env = ""; // more of the TUI's environment, as VAR=value words
 async function onPr42(...k: string[]) {
   tmux("kill-session", "-t", "tui");
-  tmux("-f", "/dev/null", "new-session", "-d", "-s", "tui", "-x", "160", "-y", "40", `DUCKDOCK_MOCK=1 DUCKDOCK_HOME=${home} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`);
+  tmux("-f", "/dev/null", "new-session", "-d", "-s", "tui", "-x", "160", "-y", "40", `${env} DUCKDOCK_MOCK=1 DUCKDOCK_HOME=${home} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`);
   await until("the workspaces", (s) => s.includes("Request logging"));
   await keys("Escape", "Escape", ...k);
 }
@@ -72,6 +73,38 @@ test.skipIf(!Bun.which("tmux"))("c lists the PR's checks", async () => {
   expect(s).toMatch(/✓ Validate PR title/);
   expect(s).toMatch(/… test/); // running
 }, 20_000);
+
+test.skipIf(!Bun.which("tmux"))("a link (a check's) asks how to open it; with the prefs' openLinks on my browser it opens at once", async () => {
+  // The system opener: a stand-in first in PATH. The mock's prefs file: under TMPDIR.
+  const bin = join(home, "bin"), opened = join(home, "opened"), prefs = join(home, "t", "duckdock-mock", "prefs.json");
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(dirname(prefs), { recursive: true });
+  for (const n of ["open", "xdg-open"]) writeFileSync(join(bin, n), `#!/bin/sh\nfor u; do :; done\necho "$u" >> "${opened}"\n`, { mode: 0o755 });
+  const url = "https://github.com/me/demo/pull/42/checks";
+  env = `PATH=${bin}:$PATH TMPDIR=${join(home, "t")}`;
+  try {
+    await onPr42("c");
+    await until("the checks list", (s) => s.includes("Checks · #42"));
+    await keys("t", "e", "s", "t", "Enter");
+    await until("the ask", (s) => s.includes(`open ${url}`) && s.includes("b my browser  c copy link  esc cancel"));
+    expect(existsSync(opened)).toBe(false);
+    await Bun.sleep(400); // a letter right after a choice opens is a typo, not the pick (CONFIRM_DELAY)
+    await keys("b");
+    await until("the link opened", () => existsSync(opened));
+    expect(readFileSync(opened, "utf8")).toBe(`${url}\n`);
+
+    rmSync(opened);
+    writeFileSync(prefs, JSON.stringify({ ...JSON.parse(readFileSync(prefs, "utf8")), openLinks: "system" }));
+    await onPr42("c");
+    await until("the checks list", (s) => s.includes("Checks · #42"));
+    await keys("t", "e", "s", "t", "Enter");
+    await until("the link opened", () => existsSync(opened));
+    expect(readFileSync(opened, "utf8")).toBe(`${url}\n`);
+    expect(screen()).not.toContain(`open ${url}`);
+  } finally {
+    env = "";
+  }
+}, 30_000);
 
 test.skipIf(!Bun.which("tmux"))("b in changes switches the diff's base among the app's, asking hostd for that diff", async () => {
   await onPr42("2");

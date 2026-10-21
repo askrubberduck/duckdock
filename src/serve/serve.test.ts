@@ -4,7 +4,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Slot } from "../client/models.ts";
-import { readLoadout, writeLoadout } from "../client/prefs.ts";
+import { readLoadout, readOpenLinks, writeLoadout } from "../client/prefs.ts";
+import type { ClientUpdate } from "../client/types.ts";
 import { loginCmd } from "../client/native.ts";
 import { createWsClient } from "../client/ws.ts";
 import { BUSY } from "./wire.ts";
@@ -239,6 +240,59 @@ test("pty (mock): logins never run, the GitHub one included", async () => {
     c.disconnect(); // one UI at a time: the next tests connect
   }
 }, 15000);
+
+test("pty (mock): a login's page comes to the UI as an ask, not into its terminal; url.open answers it", async () => {
+  const c = await connect(s.url);
+  await until(() => c.hosts().length > 0);
+  try {
+    const asks: Extract<ClientUpdate, { type: "openAsk" }>[] = [], ended: number[] = [];
+    c.on((u) => void (u.type === "openAsk" ? asks.push(u) : u.type === "ptyExit" && ended.push(u.pty)));
+    let out = "";
+    const dec = new TextDecoder();
+    const done = new Promise((res) => void c.openPty("server-1", loginCmd("claude"), 200, 24, (b) => (out += dec.decode(b, { stream: true })), res, true));
+    await until(() => asks.length > 0);
+    const { url, pty } = asks[0]!;
+    expect(asks).toEqual([{ type: "openAsk", host: "server-1", pty, url: "https://example.com/login/mock" }]);
+    expect(await c.openUrl(url, { pty })).toEqual({ argv: [] }); // through the host: that login's tunnel
+    expect(await c.openUrl(url)).toEqual({ argv: [process.platform === "darwin" ? "open" : "xdg-open", url] }); // my browser
+    expect(ended).toEqual([]);
+    await done;
+    expect(ended).toEqual([pty]); // the app drops that login's asks still open
+    expect(out).toContain("[mock] claude auth login");
+    expect(out).not.toContain("1337;Duckdock");
+    await expect(c.openUrl(url, { pty })).rejects.toThrow("the login has ended");
+  } finally {
+    c.disconnect();
+  }
+}, 15000);
+
+test("a dropped socket ends the UI's PTYs: each one's ptyExit, so a login's open asks go", async () => {
+  const c = await connect(s.url);
+  await until(() => c.hosts().length > 0);
+  const ended: number[] = [];
+  c.on((u) => void (u.type === "ptyExit" && ended.push(u.pty)));
+  let exit = 0;
+  await c.openPty("server-1", loginCmd("claude"), 200, 24, () => {}, (code) => void (exit = code), true);
+  c.disconnect();
+  await until(() => ended.length > 0);
+  expect(ended.length).toBe(1);
+  expect(exit).toBe(-1);
+});
+
+test("links.set: Settings › Open links lands in the prefs file the TUI reads, and comes back with the loadout", async () => {
+  const c = await connect(s.url);
+  try {
+    const got: unknown[] = [];
+    c.on((u) => void (u.type === "loadout" && got.push(u.openLinks)));
+    await c.setOpenLinks("system");
+    await until(() => got.includes("system"));
+    expect(readOpenLinks(join(home, "duckdock-mock", "prefs.json"))).toBe("system");
+    await expect(c.setOpenLinks("nope" as never)).rejects.toThrow("invalid openLinks");
+    await c.setOpenLinks("ask");
+  } finally {
+    c.disconnect();
+  }
+});
 
 test("reconnect replays events missed while the socket was down, once", async () => {
   const c = await connect(s.url);

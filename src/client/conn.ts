@@ -327,7 +327,7 @@ export function createClient(names: string[]): Client {
     },
     call: <M extends Method>(host: string, method: M, params: Params<M>) => byName(host).call(method, params) as Promise<Result<M>>,
     async interactive(host, argv, relay) {
-      if (relay && host !== "local") return interactiveLogin(host, argv, undefined, undefined, loginLog);
+      if (relay) return interactiveLogin(host, argv, undefined, undefined, loginLog, relay);
       return (await exitOf(Bun.spawn(terminalArgv(host, argv), { stdin: "inherit", stdout: "inherit", stderr: "inherit" }))) ?? -1; // -1: exit event lost
     },
     async addHost(name) {

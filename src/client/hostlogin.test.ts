@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { t } from "../i18n/index.ts";
 import { exitOf } from "../hostd/proc.ts";
-import { browserArgv, browserProfile, endLogins, loginLog, FALLBACK_MS, findBrowser, hostLogin, interactiveLogin, resetLoginsForTests } from "./hostlogin.ts";
+import { browserArgv, browserProfile, endLogins, loginLog, FALLBACK_MS, findBrowser, hostBrowse, hostLogin, interactiveLogin, resetLoginsForTests } from "./hostlogin.ts";
 import { loginCmd } from "./native.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "dd-hostlogin-"));
@@ -53,7 +53,7 @@ test("remote login: the CLI's browser call reaches this side as an OSC, the brow
 
     expect(out).toContain("waiting for the browser");
     expect(out).toContain("logged in");
-    expect(out).toContain(t("login.relayed", { host: "box" }));
+    expect(out).not.toContain("duckdock"); // the login's own output only
     expect(out).not.toContain("1337;Duckdock");
     const sa = lines("ssh.args");
     const port = sa[sa.indexOf("-D") + 1]!.replace("127.0.0.1:", "");
@@ -105,7 +105,7 @@ test("logged URLs: none on the host; the client's has scheme, host, path and red
   const url = "https://u:pw@auth.example/oauth/authorize?code=SECRET&redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fcb&state=S#frag";
   const { code, out, log, host } = await relayed(`"$BROWSER" '${url}'`);
   expect(code).toBe(0);
-  expect(out).toContain(url); // the no-browser note: what would open
+  expect(out).not.toContain(url); // no note in the terminal
   const shim = host.find((l) => l.includes(" shim "))!;
   expect(shim.replace(/^\S+ /, "").replace(/tty=\S+/, "tty=T")).toBe("shim open via=tty tty=T");
   expect(host.filter((l) => l.includes("auth.example"))).toEqual([]); // no URL on the host: the call and its write only
@@ -190,21 +190,29 @@ test("the host log stays at 200 lines through a login that calls the browser 300
 
 test("gh's GH_BROWSER survives a HOME with a space (gh splits it like a shell)", async () => {
   // gh stand-in: GH_BROWSER split on blanks, as shlex does for an unquoted path.
-  const { out, host } = await relayed('set -- $GH_BROWSER; "$@" https://github.com/login/device', {}, join(dir, "home with space"));
+  const { log, host } = await relayed('set -- $GH_BROWSER; "$@" https://github.com/login/device', {}, join(dir, "home with space"));
   expect(host.some((l) => / shim open via=tty tty=\S+$/.test(l))).toBe(true);
-  expect(out).toContain("https://github.com/login/device");
+  expect(log).toContain("box: open https://github.com/login/device");
 }, 15000);
 
-test("no Chromium-family browser: the URL is shown with the tunnel, nothing opens", async () => {
+test("no Chromium-family browser: opening through the host says why, with the URL and the tunnel; nothing in the terminal", async () => {
   let out = "";
-  const r = await hostLogin("box", ["sh", "-c", '"$BROWSER" https://auth.example/x; echo after'], (b) => void (out += Buffer.from(b).toString()), null);
+  const errs: string[] = [];
+  const r = await hostLogin("box", ["sh", "-c", '"$BROWSER" https://auth.example/x; echo after'], (b) => void (out += Buffer.from(b).toString()), null, undefined, (_, via) => {
+    try {
+      via();
+    } catch (e) {
+      errs.push((e as Error).message);
+    }
+  });
   const p = Bun.spawn(r.argv, { terminal: { cols: 200, rows: 24, data: (_, b) => r.data(b) } });
   expect(await exitOf(p)).toBe(0);
   await Bun.sleep(100);
   await r.close();
   const port = lines("ssh.args").find((a) => a.startsWith("127.0.0.1:"))!.slice(10);
-  expect(out).toContain(t("login.noBrowser", { host: "box", url: "https://auth.example/x", port }));
+  expect(errs).toEqual([t("login.noBrowser", { host: "box", url: "https://auth.example/x", port })]);
   expect(out).toContain("after");
+  expect(out).not.toContain("socks5");
 }, 15000);
 
 test("TUI: stdout reaches the terminal byte for byte, without the OSC (split across writes)", async () => {
@@ -214,7 +222,7 @@ test("TUI: stdout reaches the terminal byte for byte, without the OSC (split acr
     (b) => void chunks.push(b), browser);
   expect(code).toBe(0);
   const got = Buffer.concat(chunks).toString();
-  expect(got).toBe(`привет \x1b[31mred\x1b[0m \r\n[duckdock] ${t("login.relayed", { host: "box" })}\r\n end\n`);
+  expect(got).toBe("привет \x1b[31mred\x1b[0m  end\n");
   expect(lines("browser.args").at(-1)).toBe("https://auth.example/y");
 }, 15000);
 
@@ -263,6 +271,8 @@ test("findBrowser: macOS app bundles, Linux PATH with a display, else none", () 
 test("codex logs in with the browser on remote hosts too: no --device-auth", () => {
   expect(loginCmd("codex")).toEqual(["codex", "login"]);
   expect(loginCmd("claude", "/opt/claude")).toEqual(["/opt/claude", "auth", "login"]);
+  expect(loginCmd("codex", "/opt/codex", true)).toEqual(["/opt/codex", "login", "--device-auth"]); // a remote codex's device code
+  expect(loginCmd("claude", "claude", true)).toEqual(["claude", "auth", "login"]); // codex only
 });
 
 test("the remote command line works under any login shell: sh, bash, zsh, csh, tcsh", async () => {
@@ -276,11 +286,11 @@ test("the remote command line works under any login shell: sh, bash, zsh, csh, t
     const p = Bun.spawn(r.argv, { env: { ...process.env, DD_SHELL: shell }, terminal: { cols: 80, rows: 24, data: (_, b) => r.data(b) } });
     expect([shell, await exitOf(p)]).toEqual([shell, 0]);
     await r.close();
-    expect([shell, out.includes("logged in"), out.includes(t("login.relayed", { host: "box" })), out.includes("1337;Duckdock")]).toEqual([shell, true, true, false]);
+    expect([shell, out.includes("logged in"), lines("browser.args").at(-1)!.endsWith("/cb"), out.includes("1337;Duckdock")]).toEqual([shell, true, true, false]);
   }
 }, 30000);
 
-test("printed-URL fallback: the latest authorization-looking URL, not a docs link; none: listed, nothing opens", async () => {
+test("printed-URL fallback: the latest authorization-looking URL, not a docs link; none: nothing opens, nothing is added", async () => {
   rmSync(join(dir, "browser.args"), { force: true });
   const r = await hostLogin("box", [], () => {}, browser);
   r.data(Buffer.from("Docs: https://docs.example/getting-started\r\nOpen https://auth.example/oauth/authorize?client_id=1\r\n"));
@@ -295,7 +305,7 @@ test("printed-URL fallback: the latest authorization-looking URL, not a docs lin
   q.data(Buffer.from("Docs: https://docs.example/getting-started and https://example.com/pricing\r\n"));
   await Bun.sleep(FALLBACK_MS + 500);
   expect(existsSync(join(dir, "browser.args"))).toBe(false);
-  expect(out).toContain(t("login.noAuthUrl", { urls: "https://docs.example/getting-started https://example.com/pricing" }));
+  expect(out).toBe("Docs: https://docs.example/getting-started and https://example.com/pricing\r\n");
   await q.close();
 }, 15000);
 
@@ -480,7 +490,7 @@ test("fallback: an authorization URL printed after the first wait still opens, 3
   const r = await hostLogin("box", [], (b) => void (out += Buffer.from(b).toString()), browser);
   r.data(Buffer.from("Docs: https://docs.example/start\r\nPress Enter to continue\r\n"));
   await Bun.sleep(FALLBACK_MS + 300);
-  expect(out).toContain(t("login.noAuthUrl", { urls: "https://docs.example/start" }));
+  expect(out).toBe("Docs: https://docs.example/start\r\nPress Enter to continue\r\n");
   r.data(Buffer.from("Open https://auth.example/oauth/authorize?c=1\r\n"));
   await Bun.sleep(FALLBACK_MS - 1000);
   expect(existsSync(join(dir, "browser.args"))).toBe(false); // debounced from this URL, not the first
@@ -525,19 +535,24 @@ test("a login closed before its ssh is attached kills that ssh at once", () => {
   expect(killed).toBe(true);
 });
 
-test("a browser that can't start: the URL and proxy are shown, output keeps flowing", async () => {
+test("a browser that can't start: opening says why, with the URL and proxy; output keeps flowing", async () => {
   const gone = sh("gone-browser", "");
   rmSync(gone);
-  let out = "";
-  const r = hostLogin("box", [], (b) => void (out += Buffer.from(b).toString()), gone);
+  let out = "", err = "";
+  const r = hostLogin("box", [], (b) => void (out += Buffer.from(b).toString()), gone, undefined, (_, via) => {
+    try {
+      via();
+    } catch (e) {
+      err = (e as Error).message;
+    }
+  });
   expect(() => r.data(Buffer.from(`before ${OPEN("https://auth.example/c")} after`))).not.toThrow();
   r.data(Buffer.from(" more"));
   await r.close();
-  expect(out).toContain("before ");
-  expect(out).toContain(" after more");
-  expect(out).toContain("https://auth.example/c");
-  expect(out).toContain("socks5://127.0.0.1:");
-  expect(out).toContain(gone);
+  expect(out).toBe("before  after more");
+  expect(err).toContain("https://auth.example/c");
+  expect(err).toContain("socks5://127.0.0.1:");
+  expect(err).toContain(gone);
 });
 
 test("a login queued behind endLogins stays refused after it resolves", async () => {
@@ -547,3 +562,105 @@ test("a login queued behind endLogins stays refused after it resolves", async ()
   expect(() => hostLogin("box", [], () => {}, null)).toThrow(t("login.ending"));
   expect(existsSync(join(dir, "ssh.pid"))).toBe(false);
 });
+
+test("a login's page is asked about: nothing opens and nothing is written until the answer; through the host opens the tunnel browser", async () => {
+  rmSync(join(dir, "browser.args"), { force: true });
+  let out = "";
+  const asked: [string, boolean][] = [];
+  const r = hostLogin("box", [process.execPath, cli, "browser"], (b) => void (out += Buffer.from(b).toString()), browser, undefined, (u, via) => {
+    asked.push([u, existsSync(join(dir, "browser.args"))]);
+    setTimeout(via, 300); // the user answering
+  });
+  const p = Bun.spawn(r.argv, { terminal: { cols: 80, rows: 24, data: (_, b) => r.data(b) } });
+  expect(await exitOf(p)).toBe(0);
+  await r.close();
+  expect(asked.length).toBe(1);
+  expect(asked[0]![0]).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/cb$/);
+  expect(asked[0]![1]).toBe(false); // no browser before the answer
+  expect(lines("browser.args").at(-1)).toBe(asked[0]![0]);
+  expect(lines("browser.args")).toContain(`--proxy-server=socks5://127.0.0.1:${lines("ssh.args").find((a) => a.startsWith("127.0.0.1:"))!.slice(10)}`);
+  expect(out.replace(/\s+/g, " ").trim()).toBe("waiting for the browser logged in"); // the CLI's lines, nothing of duckdock's
+}, 15000);
+
+test("a local login is relayed too, without ssh: its page is asked about", async () => {
+  rmSync(join(dir, "ssh.args"), { force: true });
+  const asked: string[] = [];
+  let out = "";
+  const r = hostLogin("local", ["sh", "-c", '"$BROWSER" https://auth.example/local; echo done'], (b) => void (out += Buffer.from(b).toString()), browser, undefined, (u) => void asked.push(u));
+  expect(r.argv[0]).toBe("sh");
+  const p = Bun.spawn(r.argv, { env: { ...process.env, HOME: join(dir, "home") }, terminal: { cols: 80, rows: 24, data: (_, b) => r.data(b) } });
+  expect(await exitOf(p)).toBe(0);
+  await r.close();
+  expect(asked).toEqual(["https://auth.example/local"]);
+  expect(existsSync(join(dir, "ssh.args"))).toBe(false);
+  expect(out.trim()).toBe("done");
+  expect(() => r.open("https://auth.example/local")).not.toThrow(); // closed: nothing opens
+}, 15000);
+
+test("links through the host: one tunnel of their own (ssh -N -D) and one browser per host, later links in it; both gone when it closes", async () => {
+  // ssh stand-in for the tunnel: listens on the -D port as ssh would, until killed.
+  const tunnel = sh("ssh-tunnel", `printf '%s\\n' "$@" > "${dir}/tunnel.args"\necho $$ > "${dir}/tunnel.pid"\necho >> "${dir}/tunnels"
+while [ $# -gt 0 ]; do [ "$1" = -D ] && p=\${2#*:}; shift; done
+exec "${process.execPath}" -e "Bun.listen({ hostname: '127.0.0.1', port: $p, socket: { data() {} } }); setInterval(() => {}, 1e9)"`);
+  const was = process.env.DUCKDOCK_SSH;
+  process.env.DUCKDOCK_SSH = tunnel;
+  try {
+    rmSync(join(dir, "browser.args"), { force: true });
+    rmSync(join(dir, "tunnels"), { force: true });
+    await hostBrowse("box", "http://127.0.0.1:1/page", browser);
+    const ta = lines("tunnel.args"), port = ta[ta.indexOf("-D") + 1]!.slice(10);
+    expect(ta.slice(-6)).toEqual(["-N", "-D", `127.0.0.1:${port}`, "-o", "ExitOnForwardFailure=yes", "box"]);
+    for (const end = Date.now() + 5000; !existsSync(join(dir, "browser.args")); await Bun.sleep(50)) if (Date.now() > end) throw new Error("no browser");
+    await Bun.sleep(100);
+    const ba = lines("browser.args"), profile = ba[0]!.replace("--user-data-dir=", "");
+    expect(ba).toContain(`--proxy-server=socks5://127.0.0.1:${port}`);
+    expect(ba.at(-1)).toBe("http://127.0.0.1:1/page");
+    const first = Number(lines("browser.pid")[0]);
+    await hostBrowse("box", "http://127.0.0.1:1/second", browser); // the same tunnel and profile, a tab (no --new-window)
+    for (const end = Date.now() + 5000; lines("browser.args").at(-1) !== "http://127.0.0.1:1/second"; await Bun.sleep(50)) if (Date.now() > end) throw new Error("no second link");
+    expect(lines("browser.args").slice(0, -1)).toEqual(ba.slice(0, -1).filter((a) => a !== "--new-window"));
+    expect(lines("tunnels").length).toBe(1);
+    const second = Number(lines("browser.pid")[0]);
+    process.kill(first); // the user quits the browser
+    for (const end = Date.now() + 5000; alive(second) || alive(Number(lines("tunnel.pid")[0])) || existsSync(profile); await Bun.sleep(50)) if (Date.now() > end) throw new Error("tunnel, browser or profile left");
+    expect(lines("tunnels").length).toBe(1);
+
+    await hostBrowse("box", "http://127.0.0.1:1/again", browser); // a client exiting closes it too
+    const pid = Number(lines("tunnel.pid")[0]);
+    await endLogins();
+    expect(alive(pid)).toBe(false);
+
+    process.env.DUCKDOCK_SSH = sh("ssh-fails", "echo 'Permission denied (publickey).' >&2; exit 255");
+    resetLoginsForTests();
+    await expect(hostBrowse("box", "http://127.0.0.1:1/x", browser)).rejects.toThrow(t("open.tunnelFailed", { host: "box", error: "Permission denied (publickey)." }));
+    await expect(hostBrowse("box", "http://127.0.0.1:1/x", null)).rejects.toThrow(t("open.noBrowser", { host: "box" }));
+  } finally {
+    process.env.DUCKDOCK_SSH = was;
+  }
+}, 20000);
+
+test("TUI: a local login is relayed too: its page is asked about, though the terminal is the user's", async () => {
+  // As the TUI runs it: in the user's own terminal (a PTY here), stdout piped.
+  const script = join(dir, "tui-local.ts");
+  writeFileSync(script, `import { interactiveLogin } from ${JSON.stringify(join(import.meta.dir, "hostlogin.ts"))};
+const code = await interactiveLogin("local", ["sh", "-c", '"$BROWSER" https://auth.example/tui; sleep 0.5; echo done'], (b) => void process.stdout.write(b), null, undefined, (u) => console.log("ASKED " + u));
+console.log("EXIT " + code);`);
+  let out = "";
+  const p = Bun.spawn([process.execPath, script], { env: { ...process.env, HOME: join(dir, "home") }, terminal: { cols: 200, rows: 24, data: (_, b) => void (out += Buffer.from(b).toString()) } });
+  await exitOf(p);
+  expect(out).toContain("ASKED https://auth.example/tui");
+  expect(out).toContain("done");
+  expect(out).toContain("EXIT 0");
+  expect(out).not.toContain("1337;Duckdock");
+}, 15000);
+
+test("a local login has no printed-URL fallback: a CLI that opened its page itself is not asked about again", async () => {
+  rmSync(join(dir, "browser.args"), { force: true });
+  const asked: string[] = [];
+  const r = hostLogin("local", [], () => {}, browser, undefined, (u, via) => (asked.push(u), via()));
+  r.data(Buffer.from("If your browser did not open, navigate to: https://auth.example/oauth/authorize?x=1\r\n"));
+  await Bun.sleep(FALLBACK_MS + 300);
+  await r.close();
+  expect(asked).toEqual([]);
+  expect(existsSync(join(dir, "browser.args"))).toBe(false);
+}, 15000);

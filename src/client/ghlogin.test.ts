@@ -61,7 +61,8 @@ test("GitHub login: the page waits for gh's Enter, however long that takes", asy
 test("GitHub login that fails", async () => {
   const { code, out, calls } = await login(false); // nobody approves the device
   expect(code).toBe(1);
-  expect(out).toContain("https://github.com/login/device"); // the no-browser note
+  expect(out).toContain("https://github.com/login/device"); // gh's own prompt
+  expect(out).not.toContain("duckdock");
   expect(existsSync(join(dir, "approved"))).toBe(false);
   expect(calls).toEqual(["auth login --web --git-protocol https --hostname github.com"]);
 }, 15000);

@@ -250,11 +250,12 @@ test("steps: one row each with its kind icon, the agent's description as title, 
 });
 
 test("Remote Control in the chat's bar: a toggle, pressed with the claude.ai link while on", () => {
-  const html = (url?: string) => renderToString(createElement(RemoteToggle, { url, toggle: async () => {} }));
+  const html = (url?: string) => renderToString(createElement(RemoteToggle, { url, host: "server-1", toggle: async () => {} }));
   expect(html()).toContain('aria-pressed="false"');
   expect(html()).not.toContain("<a");
   const on = html("https://claude.ai/code/cse_1");
   expect(on).toContain('aria-pressed="true"');
   expect(on).toContain('href="https://claude.ai/code/cse_1" target="_blank"');
   expect(on).toContain(">claude.ai/code/cse_1</a>");
+  expect(on).toContain('data-host="server-1"'); // a click opens it as Settings › Open links says, through the chat's host
 });

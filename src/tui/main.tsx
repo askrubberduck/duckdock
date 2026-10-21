@@ -5,9 +5,9 @@ import { homedir } from "node:os";
 import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
-import { endLogins } from "../client/hostlogin.ts";
+import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from "../client/hostlogin.ts";
 import { INSTALL_KEYS, installCmd, installDone, type Installable } from "../client/install.ts";
-import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, withDir, type LoginKind } from "../client/native.ts";
+import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
 import { isV1, AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecision, type HostSystem, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
@@ -17,7 +17,7 @@ import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, Click, Entry, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { diffBases, duration, prOf } from "../client/prs.ts";
 import { toolLabel } from "../client/tools.ts";
-import { draftsFile, lastFile, PREFS, readBell, readLoadout, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
+import { draftsFile, lastFile, PREFS, readBell, readLoadout, readOpenLinks, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
 import { clipImage, clipText, copyText, openUrl, fileImage, freeN, imagePaths, kept, tag, tagBefore, type Pic, type TuiImage } from "./clip.ts";
@@ -103,7 +103,21 @@ function App({ client }: { client: Client }) {
   useSyncExternalStore(subscribe, getVersion);
   const r = useRenderer();
   const { width: cols, height: lines } = useTerminalDimensions();
-  const openLink = (u: string) => void openUrl(u).then((ok) => ok || notify(t("tui.openFailed", { url: u })));
+  // A link, as the prefs file's openLinks says (the app's Settings › Open links), else asked; through the host: the
+  // open chat's, when remote.
+  function openLink(u: string) {
+    const host = cur && cur.host.name !== "local" ? cur.host.name : undefined, m = readOpenLinks();
+    const ways = linkWays(u, host ? () => run(hostBrowse(host, u, undefined, loginLog)) : undefined);
+    if (m === "host" && host) return ways.h!();
+    if (m !== "ask") return ways.b();
+    setPop({ k: "choose", at: Date.now(), text: t("tui.openAsk", { url: u }), hint: host ? t("tui.openKeys", { host }) : t("tui.openKeysLocal"), opts: ways });
+  }
+  // The ask's choices by letter: h through the host (when there is one), b the system browser, c the clipboard.
+  const linkWays = (u: string, viaHost?: () => unknown) => ({
+    ...(viaHost && { h: viaHost }),
+    b: () => void openUrl(u).then((ok) => ok || notify(t("tui.openFailed", { url: u }))),
+    c: () => run(copyText(u).then(() => notify(t("toast.copied", { text: u })))),
+  });
   const links = useLinkClick(openLink);
   // Refs mirror focus and pop at once, so keys arriving in one burst (before a render) see the latest.
   const [focus, setFocusState] = useState<Focus>("chats");
@@ -531,14 +545,29 @@ function App({ client }: { client: Client }) {
     }
   }
 
-  // 1-4 in the host popup (the agents, then GitHub), as the app's login tab: in this terminal, a remote one through
-  // the host (hostlogin.ts).
+  // 1-4 in the host popup (the agents, then GitHub; 5 codex's device code, remote), as the app's login tab: in this
+  // terminal, relayed (hostlogin.ts). The terminal is the login's while it runs, so it asks how its page opens first
+  // (unless the prefs say); through the host only for a remote one.
   // host.status then says whether it took (retried: the CLI may write its credentials late).
-  async function login(host: string, kind: LoginKind) {
+  async function login(host: string, kind: LoginKind, device = false) {
     const exe = (await call(host, "host.status", {}).catch(() => null))?.tools[kind]?.path;
-    const cmd = loginCmd(kind, exe), remote = host !== "local", agent = loginName(kind);
+    const cmd = loginCmd(kind, exe, device), m = readOpenLinks(), remote = host !== "local", h = remote && !!findBrowser();
+    const via = (how: "h" | "b" | "c"): LoginAsk => (u, viaHost) => void linkWays(u, () => {
+      try {
+        viaHost();
+      } catch (e) {
+        notify(`✕ ${(e as Error)?.message ?? e}`);
+      }
+    })[how]?.();
+    if (m !== "ask") return loggedIn(host, kind, cmd, via(m === "host" && remote ? "h" : "b"));
+    const go = (how: "h" | "b" | "c") => () => run(loggedIn(host, kind, cmd, via(how)));
+    setPop({ k: "choose", at: Date.now(), text: t("tui.loginAsk", { agent: loginName(kind), host }), hint: t(h ? "tui.openKeys" : "tui.openKeysLocal", { host }),
+      opts: { ...(h && { h: go("h") }), b: go("b"), c: go("c") } });
+  }
+  async function loggedIn(host: string, kind: LoginKind, argv: string[], relay?: LoginAsk) {
+    const agent = loginName(kind);
     let code = -1;
-    await suspended(async () => void (code = await client.interactive(host, remote ? cmd : withDir(cmd), remote)));
+    await suspended(async () => void (code = await client.interactive(host, argv, relay)));
     for (const ms of [0, 500, 1000, 2000]) {
       await Bun.sleep(ms);
       if (loginAuth(await call(host, "host.status", { refresh: kind === "gh" }).catch(() => null), kind)?.auth === "ok") return notify(t("login.ok", { agent, host }));
@@ -1167,10 +1196,10 @@ function App({ client }: { client: Client }) {
       return true;
     }
     if (pop.k === "host") {
-      const kind = LOGINS[Number(id) - 1];
+      const kind = LOGINS[Number(id) - 1], device = id === "5" && pop.host !== "local"; // 5: codex's device code, remote only
       const tool = (Object.keys(INSTALL_KEYS) as Installable[]).find((x) => INSTALL_KEYS[x] === id && missing?.host === pop.host && missing.tools.includes(x));
-      if (id === "escape" || kind || tool) setPop(null);
-      if (kind) run(login(pop.host, kind));
+      if (id === "escape" || kind || tool || device) setPop(null);
+      if (kind || device) run(login(pop.host, kind ?? "codex", device));
       if (tool) run(install(pop.host, tool));
       return true;
     }
@@ -1581,7 +1610,7 @@ function App({ client }: { client: Client }) {
     const gone = missing?.host === pop.host ? missing.tools : [];
     if (gone.length) out.push([t("tui.install"), gone.map((x) => `${INSTALL_KEYS[x as Installable]} ${x}`).join("  ")]);
     const w = Math.max(...out.map(([k]) => k.length));
-    keysHint = t("tui.hostKeys");
+    keysHint = t(pop.host === "local" ? "tui.hostKeys" : "tui.hostKeysRemote");
     popup = (
       <Popup title={t("tui.hostTitle", { host: pop.host })} cols={cols} rows={lines} height={out.length + 3} width={72} hint={keysHint}>
         {out.map(([k, v], i) => <text key={i} fg={sys?.err ? C.err : C.text} flexShrink={0} wrapMode="none"><span fg={C.dim}>{k.padEnd(w)}  </span>{v}</text>)}

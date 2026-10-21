@@ -41,6 +41,12 @@ const prefs = (file: string) => {
 export const writeLoadout = (loadout: Slot[], file = PREFS) => write(file, JSON.stringify({ ...prefs(file), loadout: normalize(loadout) }, null, 2) + "\n");
 // The TUI rings the terminal bell unless "bell": false.
 export const readBell = (file = PREFS) => prefs(file).bell !== false;
+// How a link opens (a chat's, a login's page), in the app and the TUI: asked each time, the system browser, or through
+// the link's host (the system browser for the local one).
+export type OpenLinks = "ask" | "system" | "host";
+export const OPEN_LINKS: OpenLinks[] = ["ask", "system", "host"];
+export const readOpenLinks = (file = PREFS): OpenLinks => (OPEN_LINKS.includes(prefs(file).openLinks) ? prefs(file).openLinks : "ask");
+export const writeOpenLinks = (v: OpenLinks, file = PREFS) => write(file, JSON.stringify({ ...prefs(file), openLinks: v }, null, 2) + "\n");
 
 // The TUI's seen reply seqs (store.ts SeenStore), beside the prefs. Unreadable counts as never saved.
 export const seenFile = (file = join(dirname(PREFS), "seen.json")): SeenStore => ({

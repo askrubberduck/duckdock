@@ -247,7 +247,7 @@ export const toInstall = (tool: string, x: { version?: string | null } | null | 
 
 function AgentTab({ client, h, a, hs, st, setHost, recheck, reloadSettings, login, install, editModels }: {
   client: Client; h: HostState; a: AgentKind; hs: HostSettings; st: HostStatus | null; setHost: (p: unknown) => Promise<unknown>; recheck: () => void; reloadSettings: () => void;
-  login: () => void; install: (t: Installable) => void; editModels: () => void;
+  login: (device?: boolean) => void; install: (t: Installable) => void; editModels: () => void;
 }) {
   useSyncExternalStore(subscribe, getVersion);
   const host = h.name;
@@ -282,6 +282,9 @@ function AgentTab({ client, h, a, hs, st, setHost, recheck, reloadSettings, logi
   const envRows = draft ?? rowsOf(cur.env);
   const envPatch = patch(cur.env, objOf(envRows));
   const cmd = loginCmd(a, tool?.path).join(" ");
+  const run = ( // the bare command; its path in the tooltip
+    <button disabled={!h.connected || !tool} title={t("settings.hosts.loginTip", { host, command: cmd })} onClick={() => login()}><Icon name="play" size={10} /> {t("agents.run", { command: loginCmd(a).join(" ") })}</button>
+  );
   const dot = auth?.auth === "ok" ? "ok" : auth?.auth === "missing" || !tool ? "err" : "";
   const status = !tool ? t("agents.notInstalled", { agent: a }) : t(`agents.status.${auth?.auth ?? "unknown"}` as MsgKey);
   return (
@@ -324,7 +327,12 @@ function AgentTab({ client, h, a, hs, st, setHost, recheck, reloadSettings, logi
               </div>
             )}
             <div className="row-actions">
-              <button disabled={!h.connected || !tool} title={t("settings.hosts.loginTip", { host, command: cmd })} onClick={login}><Icon name="play" size={10} /> {t("agents.run", { command: cmd })}</button>
+              {a === "codex" && host !== "local" ? ( // a remote codex can log in with a device code too
+                <span className="split">
+                  {run}
+                  <MenuButton title={t("agents.loginMenu")} items={() => [{ label: t("menu.loginDevice"), hint: loginCmd(a, undefined, true).join(" "), disabled: !h.connected || !tool, act: () => login(true) }]}>▾</MenuButton>
+                </span>
+              ) : run}
               {a === "opencode" && <span className="dim small">{t("agents.opencodeLogin")}</span>}
             </div>
             {auth?.warning && <div className="banner warn">{auth.warning}</div>}
@@ -369,7 +377,7 @@ function AgentTab({ client, h, a, hs, st, setHost, recheck, reloadSettings, logi
 }
 
 export function AgentsPage({ client, h, agent, setAgent, login, install, openFile, fileItems, editModels }: {
-  client: Client; h: HostState; agent: AgentKind; setAgent: (a: AgentKind) => void; login: (a: LoginKind) => void; install: (t: Installable) => void;
+  client: Client; h: HostState; agent: AgentKind; setAgent: (a: AgentKind) => void; login: (a: LoginKind, device?: boolean) => void; install: (t: Installable) => void;
   openFile: (path: string) => void; fileItems: (path: string) => MenuItems; editModels: () => void;
 }) {
   const host = h.name;
@@ -394,7 +402,7 @@ export function AgentsPage({ client, h, agent, setAgent, login, install, openFil
       <Err e={err || stErr} />
       {!v && !err ? <div className="dim">{t("common.loading")}</div> : (
         <AgentTab key={`${host}/${agent}`} client={client} h={h} a={agent} hs={v?.host ?? {}} st={st} setHost={setHost} recheck={recheck} reloadSettings={reload}
-          login={() => login(agent)} install={install} editModels={editModels} />
+          login={(device) => login(agent, device)} install={install} editModels={editModels} />
       )}
       <GitHub h={h} st={st} recheck={recheck} login={() => login("gh")} install={install} />
     </>

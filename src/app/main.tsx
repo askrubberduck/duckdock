@@ -11,14 +11,14 @@ import { prOf, stackOf } from "../client/prs.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
 import { installCmd, installDone, type Installable } from "../client/install.ts";
-import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, withDir, type LoginKind } from "../client/native.ts";
+import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
 import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type PullRequest, type Result, type ScriptState, secretNames, type Session, type SessionEvent, type SessionStatus, type TrustMode, type Workspace, type WorkspaceMode } from "../protocol.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip, TasksChip } from "./agents.tsx";
 import { AttachButton, Pending, useAttachments } from "./attach.tsx";
 import { ApprovalStrip, Chat, RemoteToggle } from "./chat.tsx";
-import { canSeed, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, peek, seedLoadout, setLoadout, SLOT_KEY, type Slot, slotLabel, switchBy, syncLoadout, useAvailability } from "./models.tsx";
-import { links } from "./markdown.tsx";
+import { canSeed, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, seedLoadout, setLoadout, SLOT_KEY, type Slot, slotLabel, switchBy, syncLoadout, useAvailability } from "./models.tsx";
+import { LinkHost, links } from "./markdown.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
 import { Side, useDock } from "./dock.tsx";
 import { Panel, PrBadge, type PanelTab } from "./panel.tsx";
@@ -130,6 +130,9 @@ function keyOf(e: KeyboardEvent) {
 const ok = (text: string) => notify(text, "ok"); // a success toast (green)
 const run = (p: Promise<unknown>) => p.catch((e) => notify(`✕ ${e?.message ?? e}`));
 const copy = (text: string) => run(navigator.clipboard.writeText(text).then(() => ok(t("toast.copied", { text }))));
+// Tauri ignores target=_blank: serve opens links in the system browser.
+const sysOpen = (client: Client, url: string) =>
+  (window as any).__TAURI_INTERNALS__ ? void run(client.openUrl(url)) : void window.open(url, "_blank", "noopener");
 
 // Home dir per host (from fs.list), to show paths as ~/…
 const homes = new Map<string, string>();
@@ -512,6 +515,30 @@ function MoveModal({ client, host, w, close, done }: { client: Client; host: str
   );
 }
 
+// The ask before a link opens: through its host (remote only), the system browser, or onto the clipboard. Each choice
+// has its letter; Esc cancels.
+function OpenAsk({ url, host, pty, go, close }: { url: string; host?: string; pty?: number; go: (how: "host" | "system" | "copy") => void; close: () => void }) {
+  const opts = [...(host ? [["host", "h", t("open.viaHost", { host })] as const] : []), ["system", "b", t("open.system")] as const, ["copy", "c", t("open.copy")] as const];
+  const pick = (how: "host" | "system" | "copy") => (close(), go(how));
+  return (
+    <Dialog className="open-ask" onClose={close} onKeyDown={(e) => {
+      const o = opts.find((x) => x[1] === e.key);
+      if (o) (e.preventDefault(), pick(o[0]));
+      else if (e.key === "Escape") (e.preventDefault(), close()); // only the ask: what is under it stays
+    }}>
+      <b>{t(pty === undefined ? "open.title" : "open.loginTitle")}</b>
+      <p className="mono url">{url}</p>
+      {host && <small className="dim">{t(pty === undefined ? "open.hostNote" : "open.loginNote", { host })}</small>}
+      <div className="actions">
+        <button onClick={close}>{t("common.cancel")}</button>
+        {opts.map(([how, k, label], i) => (
+          <button key={how} autoFocus={i === 0} className={i === 0 ? "primary" : ""} onClick={() => pick(how)}>{label} <kbd>{k}</kbd></button>
+        ))}
+      </div>
+    </Dialog>
+  );
+}
+
 function TrustDot({ p, open }: { p: Project; open: () => void }) {
   if (p.trustColor === "grey") return null; // nothing to trust
   return <span className={`trust t-${p.trustColor}`} title={t("trust.dot", { tip: trustTip(p.trustColor), mode: t(`trust.mode.${p.trustMode}`) })}
@@ -852,6 +879,26 @@ function App({ client }: { client: Client }) {
   ];
   const split = (path: string) => [parent(path), path.slice(path.lastIndexOf("/") + 1)] as const;
 
+  // A link, as Settings › Open links says, else asked. host: the one it can go through (a chat's link: the open
+  // workspace's); pty: a login's, through its own tunnel.
+  function openLink(url: string, host?: string, pty?: number) {
+    const via = host && host !== "local" ? host : undefined, m = openLinks();
+    if (m === "host" && via) run(client.openUrl(url, { host: via, pty }));
+    else if (m !== "ask") sysOpen(client, url);
+    else setAsks((a) => [...a, { url, host: via, pty }]);
+  }
+  links.open = (url, host = wsRow?.host.name) => void openLink(url, host); // no host given: the workspace's (its PR)
+  const openRef = useRef(openLink);
+  openRef.current = openLink;
+  // Asks wait in turn on top of whatever is open; a login's go with it.
+  const [asks, setAsks] = useState<{ url: string; host?: string; pty?: number }[]>([]);
+  useEffect(() => {
+    const off = client.on((u) => {
+      if (u.type === "openAsk") openRef.current(u.url, u.host, u.pty);
+      if (u.type === "ptyExit") setAsks((a) => a.filter((x) => x.pty !== u.pty));
+    });
+    return () => void off();
+  }, []);
   const settings = (tab: SettingsTab = "general", extra: { host?: string; project?: string; agent?: AgentKind } = {}) =>
     setOverlay({ k: "settings", tab, host: extra.host ?? wsRow?.host.name, ...extra });
   const projectSettings = (host: string, p: Project) => settings("project", { host, project: key(host, p.id) });
@@ -866,13 +913,13 @@ function App({ client }: { client: Client }) {
     return false;
   }
   // Run by the path hostd uses: an agent outside the ssh shell's PATH, or set in its settings, logs in too.
-  async function login(host: string, kind: LoginKind) {
+  // relay: its URLs come back as asks (openLink), a remote one's through the host's network; device: codex's device code.
+  async function login(host: string, kind: LoginKind, device = false) {
     setOverlay(null);
     const exe = (await call(host, "host.status", {}).catch(() => null))?.tools[kind]?.path;
-    const cmd = loginCmd(kind, exe), relay = host !== "local"; // remote: through the host's network, in serve
     const agent = loginName(kind);
     const id = openTab({
-      k: null, host, title: ["tab.login", { agent, host }], argv: relay ? cmd : withDir(cmd), relay,
+      k: null, host, title: ["tab.login", { agent, host }], argv: loginCmd(kind, exe, device), relay: true,
       onExit: (code) => run((async () => {
         if (!tabsRef.current.some((x) => x.id === id)) return;
         if (code === -1) return notify(`✕ ${t("login.lost", { agent, host })}`);
@@ -967,7 +1014,7 @@ function App({ client }: { client: Client }) {
     const onKey = (e: KeyboardEvent) => {
       if (imeKey(e)) return; // Enter/Escape confirm or cancel the IME, wherever its field sits
       const t = e.target as HTMLElement;
-      if (t.closest?.(".menu")) return; // the open menu has the keys
+      if (t.closest?.(".menu, .open-ask")) return; // the open menu (an ask) has the keys
       const inTerm = !!t.closest?.(".xterm");
       const mod = isMod(e, MAC, inTerm);
       const editable = t.isContentEditable || !!t.matches?.("input, textarea, select");
@@ -1040,6 +1087,7 @@ function App({ client }: { client: Client }) {
     { label: t("menu.addProjectHere"), disabled: !h.connected, act: () => addProject(h.name) },
     { label: t("menu.hostSettings"), act: () => settings("agents", { host: h.name }) },
     ...LOGINS.map((a) => ({ label: t("menu.login", { agent: loginName(a) }), disabled: !h.connected, act: () => login(h.name, a) })),
+    ...(h.name === "local" ? [] : [{ label: t("menu.loginDevice"), disabled: !h.connected, act: () => login(h.name, "codex", true) }]),
     ...(h.name === "local" ? [] : [null, { label: t("side.removeHost"), danger: true, act: () => setOverlay({ k: "confirm", text: t("confirm.removeHost", { name: h.name }), act: () => client.removeHost(h.name) }) }]),
   ];
   const setTrust = (h: string, p: Project, mode: TrustMode) => call(h, "project.setTrust", { project: p.id, mode });
@@ -1183,6 +1231,7 @@ function App({ client }: { client: Client }) {
         ...(h.connected ? [{ id: `ap${h.name}`, label: t("pal.addProjectOn", { host: h.name }), run: () => addProject(h.name) }] : []),
         { id: `hs${h.name}`, label: t("pal.hostSettings", { host: h.name }), run: () => settings("agents", { host: h.name }) },
         ...(h.connected ? LOGINS.map((a) => ({ id: `li${h.name}${a}`, label: t("pal.login", { agent: loginName(a), host: h.name }), run: () => login(h.name, a) })) : []),
+        ...(h.connected && h.name !== "local" ? [{ id: `ld${h.name}`, label: t("pal.loginDevice", { host: h.name }), run: () => login(h.name, "codex", true) }] : []),
       ].map((x) => ({ ...x, group: t("pal.hosts") }))),
     ];
   }
@@ -1350,7 +1399,7 @@ function App({ client }: { client: Client }) {
                 ]}>▾</MenuButton>
               </span>
             )}
-            {cur && !composing && <RemoteToggle url={cur.session.remote} toggle={() => run(call(cur.host.name, "session.remote", { session: cur.session.id, on: !cur.session.remote }))} />}
+            {cur && !composing && <RemoteToggle url={cur.session.remote} host={cur.host.name} toggle={() => run(call(cur.host.name, "session.remote", { session: cur.session.id, on: !cur.session.remote }))} />}
             <button className="x" title={t("bar.widthTip", { width: t(`bar.width.${prefs().chatWidth}`) })} aria-label={t("bar.widthTip", { width: t(`bar.width.${prefs().chatWidth}`) })}
               onClick={() => setPrefs({ chatWidth: WIDTHS[(WIDTHS.indexOf(prefs().chatWidth) + 1) % WIDTHS.length] })}><Icon name="width" size={14} /></button>
             <span className="split">
@@ -1387,8 +1436,8 @@ function App({ client }: { client: Client }) {
           </div>
         ) : cur ? (
           <>
-            <Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsRow!.ws.name} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => setPanel("changes")}
-              link={chatLink} from={cur.session.handoffFrom} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} />
+            <LinkHost.Provider value={cur.host.name}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsRow!.ws.name} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => setPanel("changes")}
+              link={chatLink} from={cur.session.handoffFrom} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} /></LinkHost.Provider>
             {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}
             <div className="composer">
               <div className="box">
@@ -1555,6 +1604,11 @@ function App({ client }: { client: Client }) {
           </form>
         </Dialog>
       )}
+      {asks[0] && (() => {
+        const a = asks[0];
+        return <OpenAsk key={`${a.pty}:${a.url}`} {...a} close={() => setAsks((x) => x.slice(1))}
+          go={(how) => how === "copy" ? copy(a.url) : how === "host" ? run(client.openUrl(a.url, { host: a.host, pty: a.pty })) : sysOpen(client, a.url)} />;
+      })()}
       <div className="toasts" role="status" aria-live="polite">
         {shownNotices(notices()).map((x) => (
           <div key={x.id} className={`toast ${x.level}`} role={x.level === "error" ? "alert" : undefined}>
@@ -1584,8 +1638,6 @@ endpoint().then(
     const hidden = () => document.documentElement.toggleAttribute("data-hidden", document.hidden);
     document.addEventListener("visibilitychange", hidden);
     syncLoadout(client);
-    // Tauri ignores target=_blank: serve opens links in the system browser
-    if ((window as any).__TAURI_INTERNALS__) links.open = (url) => void run(client.openUrl(url));
     root.render(<App client={client} />);
   },
   (e) => root.render(<div className="pad err">{t("err.serve", { err: String(e?.message ?? e) })}</div>),
