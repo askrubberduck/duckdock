@@ -1,16 +1,18 @@
 // A remote agent login goes out through the host's network, though nobody sits at the host: the ssh that runs it
 // also opens a SOCKS tunnel (-D), the login's browser opener is replaced by shims handing the URL back over the
-// terminal as an OSC, and the client asks how to open it: through the host is a throwaway Chromium-family browser
-// proxied through the tunnel, so the OAuth pages and the CLI's http://localhost callback both see the host. Used by
-// serve (the app's login tab, local logins too: no tunnel) and the TUI (interactive with stdout piped).
+// terminal as an OSC, and the client asks how to open it: through the host is a Chromium-family browser (which, and
+// its profile: Settings › General) proxied through the tunnel, so the OAuth pages and the CLI's http://localhost
+// callback both see the host. Used by serve (the app's login tab, local logins too: no tunnel) and the TUI
+// (interactive with stdout piped).
 import type { Subprocess } from "bun";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { exitOf } from "../hostd/proc.ts";
 import { t } from "../i18n/index.ts";
 import { terminalArgv } from "./conn.ts";
 import { ssh } from "./deploy.ts";
+import { readHostBrowser, type BrowserProfile } from "./prefs.ts";
 
 const OSC = "\x1b]1337;Duckdock";
 const OPENERS = ["open", "xdg-open", "sensible-browser", "x-www-browser", "www-browser"];
@@ -79,22 +81,30 @@ export function freePort() {
   return port;
 }
 
-const MAC = ["Google Chrome", "Chromium", "Microsoft Edge", "Brave Browser"];
-const LINUX = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"];
-// A Chromium-family browser on this machine: only those take a SOCKS proxy and a fresh profile from flags.
+// id (the prefs' hostBrowser, the profiles' dir), the macOS app, the Linux commands.
+const BROWSERS = [
+  ["chrome", "Google Chrome", ["google-chrome", "google-chrome-stable"]],
+  ["chromium", "Chromium", ["chromium", "chromium-browser"]],
+  ["edge", "Microsoft Edge", ["microsoft-edge"]],
+  ["brave", "Brave Browser", ["brave-browser"]],
+] as const;
+export type Browser = { id: string; name: string; exe: string };
+// The Chromium-family browsers on this machine: only those take a SOCKS proxy and a profile dir from flags.
 // A Linux client with no display has none that can show: the URL and the proxy are shown instead.
-export function findBrowser(platform = process.platform, home = homedir(), env = process.env): string | null {
-  if (platform === "darwin") {
-    for (const dir of ["/Applications", join(home, "Applications")])
-      for (const n of MAC) if (existsSync(join(dir, `${n}.app/Contents/MacOS/${n}`))) return join(dir, `${n}.app/Contents/MacOS/${n}`);
-    return null;
-  }
-  if (!env.DISPLAY && !env.WAYLAND_DISPLAY) return null;
-  for (const n of LINUX) {
-    const p = Bun.which(n, { PATH: env.PATH ?? "" }); // Bun resolves against its startup PATH otherwise (serve/env.ts)
-    if (p) return p;
-  }
-  return null;
+export function findBrowsers(platform = process.platform, home = homedir(), env = process.env): Browser[] {
+  if (platform !== "darwin" && !env.DISPLAY && !env.WAYLAND_DISPLAY) return [];
+  return BROWSERS.flatMap(([id, name, cmds]) => {
+    const exe = platform === "darwin"
+      ? ["/Applications", join(home, "Applications")].map((d) => join(d, `${name}.app/Contents/MacOS/${name}`)).find((p) => existsSync(p))
+      : cmds.map((n) => Bun.which(n, { PATH: env.PATH ?? "" })).find(Boolean); // Bun resolves against its startup PATH otherwise (serve/env.ts)
+    return exe ? [{ id, name, exe }] : [];
+  });
+}
+export type HostBrowser = Browser & { profile: BrowserProfile };
+// The one Settings › General picked (prefs.json, shared with the TUI), else the first found; with its profile kind.
+export function findBrowser(platform = process.platform, home = homedir(), env = process.env, want = readHostBrowser()): HostBrowser | null {
+  const all = findBrowsers(platform, home, env), b = all.find((x) => x.id === want.browser) ?? all[0];
+  return b ? { ...b, profile: want.profile } : null;
 }
 
 // Nothing may leave from this machine's own IP. <-loopback> drops Chromium's implicit localhost bypass (the CLI's
@@ -102,17 +112,59 @@ export function findBrowser(platform = process.platform, home = homedir(), env =
 // carries none (the old --force-webrtc-ip-handling-policy is ignored by current Chrome); fewer background requests.
 // No --host-resolver-rules: Chrome shows an "unsupported command-line flag" bar for it; the profile's no-prediction
 // pref (browserProfile) covers prefetch and preconnect instead.
-// A throwaway profile with network prediction off (2: never): no DNS prefetch or preconnect of its own.
-export function browserProfile() {
-  const dir = mkdtempSync(join(tmpdir(), "duckdock-login-"));
-  mkdirSync(join(dir, "Default"));
-  writeFileSync(join(dir, "Default", "Preferences"), JSON.stringify({ net: { network_prediction_options: 2 } }));
+// The profile, network prediction off (2: never): no DNS prefetch or preconnect of its own. A pref, not a flag, so
+// written again right before every start (a browser exiting may save its own over it). One-time: a temp dir. Kept:
+// ~/.duckdock/browser/<id>/h-<host, URI-encoded: no "..", no two hosts alike> or <id>/shared, per browser (its
+// cookies are encrypted with that browser's own keychain key).
+export function browserProfile(b?: HostBrowser, host = "") {
+  const dir = !b || b.profile === "once" ? mkdtempSync(join(tmpdir(), "duckdock-login-"))
+    : join(process.env.HOME || homedir(), ".duckdock", "browser", b.id, b.profile === "shared" ? "shared" : `h-${encodeURIComponent(host)}`);
+  mkdirSync(join(dir, "Default"), { recursive: true, mode: 0o700 });
+  const f = join(dir, "Default", "Preferences");
+  let p: any = {};
+  try {
+    p = JSON.parse(readFileSync(f, "utf8"));
+  } catch {}
+  writeFileSync(f, JSON.stringify({ ...p, net: { ...p?.net, network_prediction_options: 2 } }));
   return dir;
 }
 export const browserArgv = (exe: string, profile: string, port: number, url: string) => [exe, `--user-data-dir=${profile}`,
   `--proxy-server=socks5://127.0.0.1:${port}`, "--proxy-bypass-list=<-loopback>",
   "--webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-background-networking",
   "--no-first-run", "--no-default-browser-check", "--new-window", url];
+const spawnBrowser = (argv: string[]) => Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"], env: process.env });
+
+const alive = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch (e) {
+    return (e as { code?: string }).code === "EPERM";
+  }
+};
+// A browser still holding a kept profile (a crashed client's) would take a URL onto its own proxy: Chromium hands a
+// start on a held profile to its holder. Its SingletonLock (hostname-pid) names it; one whose command line is this
+// browser's executable with this exact profile is stopped first (a reused pid is not), anything else refuses the start.
+// ponytail: the pid only, not the hostname: a profile on a home shared with another machine is not guarded.
+async function freeProfile(dir: string, exe: string) {
+  let lock: string;
+  try {
+    lock = readlinkSync(join(dir, "SingletonLock"));
+  } catch {
+    return;
+  }
+  const pid = Number(lock.slice(lock.lastIndexOf("-") + 1));
+  if (!(pid > 0) || !alive(pid)) return; // stale: Chromium takes it over
+  const cmd = Bun.spawnSync(["ps", "-o", "command=", "-p", String(pid)]).stdout.toString().trimEnd();
+  if (!cmd.startsWith(`${exe} `) || !`${cmd} `.includes(` --user-data-dir=${dir} `)) throw new Error(t("open.profileBusy", { dir, pid }));
+  for (const [sig, ms] of [["SIGTERM", 3000], ["SIGKILL", 1000]] as const) {
+    try {
+      process.kill(pid, sig);
+    } catch {}
+    for (const end = Date.now() + ms; alive(pid) && Date.now() < end;) await Bun.sleep(50);
+    if (!alive(pid)) return;
+  }
+  throw new Error(t("open.profileBusy", { dir, pid }));
+}
 
 // A CLI that ignores both $BROWSER and the PATH shims (or opens nothing on a headless host) still prints its URL.
 // This long after the last new one that looks like an authorization, with no OSC, it is asked about; a docs link
@@ -145,8 +197,8 @@ export const resetLoginsForTests = () => void (ending = false);
 export interface Relay {
   argv: string[];
   data(b: Uint8Array): void; // the terminal's bytes; written on without the OSCs
-  open(url: string): void; // through the host, in the throwaway browser; throws why none started. Nothing after close
-  close(): Promise<void>; // the login ended: the browser is killed and its profile removed. Final: nothing opens after
+  open(url: string): Promise<void>; // through the host, in the chosen browser; rejects with why none started. Nothing after close
+  close(): Promise<void>; // the login ended: the browser is killed, a one-time profile removed. Final: nothing opens after
   kill?: () => void; // ends the login itself (its ssh)
   attach(kill: () => void): void; // by whoever spawned argv; a login closed meanwhile is killed at once
 }
@@ -179,15 +231,15 @@ export function logUrl(u: string) {
 
 // A URL the login wants opened, once each (serve: the app's ask; the TUI: the way picked before the login); viaHost
 // opens it through the host (Relay.open).
-export type Ask = (url: string, viaHost: () => void) => void;
+export type Ask = (url: string, viaHost: () => Promise<void>) => void;
 
 // write: where the terminal's output goes, only the login's own. ask: by default through the host, a failure logged.
 // Synchronous up to its registration: endLogins can't miss it.
-export function hostLogin(host: string, argv: string[], write: (b: Uint8Array) => void, browser: string | null = findBrowser(),
+export function hostLogin(host: string, argv: string[], write: (b: Uint8Array) => void, browser: HostBrowser | null = findBrowser(),
   log: (line: string) => void = () => {}, ask?: Ask): Relay {
   if (ending) throw new Error(t("login.ending"));
   const port = freePort();
-  log(`${host}: start ${argv[0]} port=${port} browser=${browser ?? "none"}`);
+  log(`${host}: start ${argv[0]} port=${port} browser=${browser ? `${browser.exe} profile=${browser.profile}` : "none"}`);
   const procs: Subprocess[] = [];
   let profile = "", held = "", seen = "", got = false, timer: ReturnType<typeof setTimeout> | undefined, closing: Promise<void> | undefined;
   const printed = new Set<string>();
@@ -197,13 +249,7 @@ export function hostLogin(host: string, argv: string[], write: (b: Uint8Array) =
     if (closing || !/^https?:\/\//.test(url) || asked.has(url)) return;
     asked.add(url);
     log(`${host}: open ${logUrl(url)}`);
-    (ask ?? ((_, via) => {
-      try {
-        via();
-      } catch {
-        log(`${host}: not opened`); // the error has the URL; the log never does
-      }
-    }))(url, () => r.open(url));
+    (ask ?? ((_, via) => void via().catch(() => log(`${host}: not opened`))))(url, () => r.open(url)); // the error has the URL; the log never does
   };
   const fallback = () => {
     if (got || closing) return;
@@ -226,17 +272,20 @@ export function hostLogin(host: string, argv: string[], write: (b: Uint8Array) =
   const r: Relay = {
     argv: host === "local" ? relayArgv(argv) : loginArgv(host, argv, port),
     close,
-    open(url) {
+    async open(url) {
       if (closing) return;
       if (host === "local") throw new Error("no tunnel to the local host");
       if (!browser) throw new Error(t("login.noBrowser", { host, url, port }));
-      profile ||= browserProfile();
-      // A second URL goes to the same profile: Chromium hands it to the running instance.
       try {
-        procs.push(Bun.spawn(browserArgv(browser, profile, port, url), { stdio: ["ignore", "ignore", "ignore"], env: process.env }));
+        // A kept profile's browser is the host's, on its link tunnel (hostBrowse): a login and chat links on one host
+        // share it, and the login's end leaves it. A one-time one is the login's own, on its tunnel.
+        if (browser.profile !== "once") return await hostBrowse(host, url, browser, log);
+        // A second URL goes to the same profile: Chromium hands it to the running instance.
+        profile ||= browserProfile(browser, host);
+        procs.push(spawnBrowser(browserArgv(browser.exe, profile, port, url)));
       } catch (e) {
         log(`${host}: browser failed: ${(e as Error)?.message ?? e}`);
-        throw new Error(t("login.browserFailed", { browser, error: String((e as Error)?.message ?? e), host, url, port }));
+        throw new Error(t("login.browserFailed", { browser: browser.exe, error: String((e as Error)?.message ?? e), host, url, port }));
       }
     },
     attach(kill) {
@@ -287,7 +336,7 @@ export function hostLogin(host: string, argv: string[], write: (b: Uint8Array) =
 
 // The TUI's login: stdout piped through the relay, stdin and stderr stay the terminal's (ssh -t needs its tty). A local
 // one's shims can't use that terminal (the user's, not a pty of the relay's): DD_SHIM_TTY.
-export async function interactiveLogin(host: string, argv: string[], write = (b: Uint8Array) => void process.stdout.write(b), browser?: string | null,
+export async function interactiveLogin(host: string, argv: string[], write = (b: Uint8Array) => void process.stdout.write(b), browser?: HostBrowser | null,
   log?: (line: string) => void, ask?: Ask) {
   const r = hostLogin(host, argv, write, browser, log, ask);
   try {
@@ -307,56 +356,74 @@ export async function interactiveLogin(host: string, argv: string[], write = (b:
   }
 }
 
-// Links through the host outside a login (a chat's): one tunnel of their own per host (ssh -N -D) and one throwaway
-// browser on it, which later links open in (Chromium hands a URL for a running profile to that instance). Both go
-// when that browser exits; registered as a login is, so a client exiting closes them too. Resolves once the link is
-// handed to the browser. A macOS browser whose windows are closed keeps running, and its tunnel with it, until quit:
-// Chromium tells no one about its last window closing.
-const browsing = new Map<string, { ready: Promise<void>; profile: string; port: number; procs: Subprocess[] }>();
-export async function hostBrowse(host: string, url: string, browser: string | null = findBrowser(), log: (line: string) => void = () => {}) {
+// Links through the host outside a login (a chat's), and a login's pages in a kept profile: one tunnel of their own
+// per host (ssh -N -D) and one browser on it, which later links open in (Chromium hands a URL for a running profile to
+// that instance, a tab). Both go when that browser exits; registered as a login is, so a client exiting closes them
+// too. Resolves once the link is handed to the browser. A macOS browser whose windows are closed keeps running, and
+// its tunnel with it, until quit: Chromium tells no one about its last window closing.
+// One per profile: by its dir (a kept one: the browser and kind are in it), a one-time one by browser and host. A
+// shared profile serves one host at a time: another host's link restarts its browser on that host's tunnel, the tabs
+// restored. Opens of one profile run one after another, so none hands its URL to a browser on another proxy.
+type Browse = { host: string; port: number; profile: string; procs: Subprocess[]; close(): Promise<void> };
+const browsing = new Map<string, Browse>();
+const queue = new Map<string, Promise<unknown>>(); // ponytail: one settled promise kept per profile ever used
+export async function hostBrowse(host: string, url: string, browser: HostBrowser | null = findBrowser(), log: (line: string) => void = () => {}) {
   if (ending) throw new Error(t("login.ending"));
   if (!/^https?:\/\//.test(url)) throw new Error(`refusing to open ${url}`);
   if (!browser) throw new Error(t("open.noBrowser", { host }));
-  const b = browsing.get(host);
-  if (b) {
-    await b.ready;
-    log(`${host}: browse ${logUrl(url)} (open browser)`);
-    b.procs.push(Bun.spawn(browserArgv(browser, b.profile, b.port, url).filter((a) => a !== "--new-window"), { stdio: ["ignore", "ignore", "ignore"], env: process.env }));
-    return;
-  }
-  const port = freePort(), profile = browserProfile(), procs: Subprocess[] = [];
-  log(`${host}: browse ${logUrl(url)} port=${port}`);
+  const key = browser.profile === "once" ? `once ${browser.id} ${host}` : browserProfile(browser, host);
+  const run = (queue.get(key) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    if (ending) throw new Error(t("login.ending"));
+    const b = browsing.get(key);
+    if (b?.host === host) {
+      log(`${host}: browse ${logUrl(url)} (open browser)`);
+      b.procs.push(spawnBrowser(browserArgv(browser.exe, b.profile, b.port, url).filter((a) => a !== "--new-window")));
+      return;
+    }
+    if (b) await b.close();
+    await startBrowse(key, host, url, browser, !!b, log);
+  });
+  queue.set(key, run);
+  await run;
+}
+
+async function startBrowse(key: string, host: string, url: string, browser: HostBrowser, restore: boolean, log: (line: string) => void) {
+  if (ending) throw new Error(t("login.ending")); // the client exited while the last browser closed
+  const port = freePort(), procs: Subprocess[] = [];
+  log(`${host}: browse ${logUrl(url)} port=${port} profile=${browser.profile}`);
   const tunnel = Bun.spawn([...ssh(), "-N", "-D", `127.0.0.1:${port}`, "-o", "ExitOnForwardFailure=yes", host], { stdio: ["ignore", "ignore", "pipe"] });
   let closing: Promise<void> | undefined;
   const close = () => (closing ??= (async () => {
-    if (browsing.get(host)?.profile === profile) browsing.delete(host);
+    if (browsing.get(key) === me) browsing.delete(key);
     tunnel.kill();
     procs.forEach((p) => p.kill());
-    await Promise.all([exitOf(tunnel), ...procs.map((p) => exitOf(p))]);
-    rmSync(profile, { recursive: true, force: true });
+    await Promise.all([exitOf(tunnel), ...procs.map((p) => Promise.race([exitOf(p), Bun.sleep(3000).then(() => (p.kill("SIGKILL"), exitOf(p)))]))]);
+    if (browser.profile === "once" && me.profile) rmSync(me.profile, { recursive: true, force: true });
     log(`${host}: browse closed`);
-  })().finally(() => logins.delete(entry)));
-  const entry = { close };
-  logins.add(entry);
+  })().finally(() => logins.delete(me)));
+  const me: Browse = { host, port, profile: "", procs, close };
+  logins.add(me);
+  browsing.set(key, me);
   void exitOf(tunnel).then(close);
-  const ready = (async () => {
-    // Up once its port takes a connection; ssh may still be asking the host for its keys.
-    for (const end = Date.now() + 15_000; ; await Bun.sleep(100)) {
-      if (closing || Date.now() > end) {
-        await close();
-        throw new Error(t("open.tunnelFailed", { host, error: (await new Response(tunnel.stderr).text()).trim().split("\n").at(-1) ?? "" }));
-      }
-      const up = await Bun.connect({ hostname: "127.0.0.1", port, socket: { data() {} } }).then((s) => (s.end(), true), () => false);
-      if (up) break;
-    }
-    try {
-      procs.push(Bun.spawn(browserArgv(browser, profile, port, url), { stdio: ["ignore", "ignore", "ignore"], env: process.env }));
-    } catch (e) {
+  // Up once its port takes a connection; ssh may still be asking the host for its keys.
+  for (const end = Date.now() + 15_000; ; await Bun.sleep(100)) {
+    if (closing || Date.now() > end) {
       await close();
-      throw e;
+      throw new Error(t("open.tunnelFailed", { host, error: (await new Response(tunnel.stderr).text()).trim().split("\n").at(-1) ?? "" }));
     }
-    void exitOf(procs[0]!).then(close);
-  })();
-  browsing.set(host, { ready, profile, port, procs });
-  await ready;
+    const up = await Bun.connect({ hostname: "127.0.0.1", port, socket: { data() {} } }).then((s) => (s.end(), true), () => false);
+    if (up) break;
+  }
+  try {
+    if (browser.profile !== "once") await freeProfile(key, browser.exe);
+    if (closing) throw new Error(t("login.ending")); // closed meanwhile (a client exiting): nothing starts after
+    me.profile = browserProfile(browser, host); // after the last browser on it is gone: its prefs can't be saved over
+    const argv = browserArgv(browser.exe, me.profile, port, url);
+    if (restore) argv.splice(-1, 0, "--restore-last-session");
+    procs.push(spawnBrowser(argv));
+  } catch (e) {
+    await close();
+    throw e;
+  }
+  void exitOf(procs[0]!).then(close);
 }

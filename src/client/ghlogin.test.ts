@@ -21,7 +21,7 @@ read x
 for i in 1 2 3 4 5 6 7 8 9 10; do [ -f "${dir}/approved" ] && exit 0; sleep 0.2; done
 echo "authorization timed out"; exit 1`);
 // The user's browser: records the URL and approves the device.
-const browser = sh("browser", `for u; do :; done\necho "$u" > "${dir}/browser.url"\ntouch "${dir}/approved"\nexec sleep 30`);
+const browser = { id: "fake", name: "Fake", exe: sh("browser", `for u; do :; done\necho "$u" > "${dir}/browser.url"\ntouch "${dir}/approved"\nexec sleep 30`), profile: "once" as const };
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 // pause: how long the user takes to press Enter at gh's prompt.

@@ -552,13 +552,7 @@ function App({ client }: { client: Client }) {
   async function login(host: string, kind: LoginKind, device = false) {
     const exe = (await call(host, "host.status", {}).catch(() => null))?.tools[kind]?.path;
     const cmd = loginCmd(kind, exe, device), m = readOpenLinks(), remote = host !== "local", h = remote && !!findBrowser();
-    const via = (how: "h" | "b" | "c"): LoginAsk => (u, viaHost) => void linkWays(u, () => {
-      try {
-        viaHost();
-      } catch (e) {
-        notify(`✕ ${(e as Error)?.message ?? e}`);
-      }
-    })[how]?.();
+    const via = (how: "h" | "b" | "c"): LoginAsk => (u, viaHost) => void linkWays(u, () => viaHost().catch((e) => notify(`✕ ${(e as Error)?.message ?? e}`)))[how]?.();
     if (m !== "ask") return loggedIn(host, kind, cmd, via(m === "host" && remote ? "h" : "b"));
     const go = (how: "h" | "b" | "c") => () => run(loggedIn(host, kind, cmd, via(how)));
     setPop({ k: "choose", at: Date.now(), text: t("tui.loginAsk", { agent: loginName(kind), host }), hint: t(h ? "tui.openKeys" : "tui.openKeysLocal", { host }),

@@ -6,13 +6,13 @@ import { tmpdir } from "node:os";
 import { posix } from "node:path";
 import { createClient, terminalArgv } from "../client/conn.ts";
 import { deploy } from "../client/deploy.ts";
-import { endLogins, hostBrowse, hostLogin, loginLog, type Relay } from "../client/hostlogin.ts";
+import { endLogins, findBrowsers, hostBrowse, hostLogin, loginLog, type Relay } from "../client/hostlogin.ts";
 import { INSTALLABLE, installCmd } from "../client/install.ts";
 import { addAlias, readHosts, removeAlias, validAlias } from "../client/hosts.ts";
 import { createMockClient } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { normalize, validLoadout } from "../client/models.ts";
-import { OPEN_LINKS, readLoadout, readOpenLinks, watchLoadout, writeLoadout, writeOpenLinks } from "../client/prefs.ts";
+import { BROWSER_IDS, BROWSER_PROFILES, OPEN_LINKS, readHostBrowser, readLoadout, readOpenLinks, watchLoadout, writeLinks, writeLoadout } from "../client/prefs.ts";
 import { exitOf } from "../hostd/proc.ts";
 import type { Method } from "../protocol.ts";
 import { BUSY, type FromServe, type ToServe } from "./wire.ts";
@@ -53,10 +53,12 @@ export async function main() {
   // ponytail: last writer wins. Within one poll (250ms) of a UI write, a TUI write can land unseen by the
   // UI until the next change; a revision number on loadout.set if both ever edit at once.
   let sent = "";
+  const linksSent = (...a: unknown[]) => JSON.stringify(a.map((x) => x ?? null));
   const sendLoadout = (force = false) => {
-    const loadout = readLoadout(), openLinks = readOpenLinks();
-    const s = JSON.stringify([loadout ?? null, openLinks]);
-    if (force || s !== sent) send({ type: "loadout", loadout, openLinks });
+    const loadout = readLoadout(), openLinks = readOpenLinks(), { browser: hostBrowser, profile: browserProfile } = readHostBrowser();
+    const s = linksSent(loadout, openLinks, hostBrowser, browserProfile);
+    // The browsers installed here, for Settings › General to pick from: looked for again on each send.
+    if (force || s !== sent) send({ type: "loadout", loadout, openLinks, hostBrowser, browserProfile, browsers: findBrowsers().map(({ id, name }) => ({ id, name })) });
     sent = s;
   };
   watchLoadout(() => sendLoadout());
@@ -174,11 +176,13 @@ export async function main() {
           return { written: false };
         }
         writeLoadout(m.loadout);
-        sent = JSON.stringify([normalize(m.loadout), readOpenLinks()]);
+        sent = linksSent(normalize(m.loadout), readOpenLinks(), readHostBrowser().browser, readHostBrowser().profile);
         return { written: true };
       case "links.set":
-        if (!OPEN_LINKS.includes(m.openLinks)) throw new Error("invalid openLinks");
-        writeOpenLinks(m.openLinks);
+        if (m.openLinks !== undefined && !OPEN_LINKS.includes(m.openLinks)) throw new Error("invalid openLinks");
+        if (m.browserProfile !== undefined && !BROWSER_PROFILES.includes(m.browserProfile)) throw new Error("invalid browserProfile");
+        if (m.hostBrowser !== undefined && !BROWSER_IDS.includes(m.hostBrowser)) throw new Error("invalid hostBrowser");
+        writeLinks({ openLinks: m.openLinks, hostBrowser: m.hostBrowser, browserProfile: m.browserProfile });
         sendLoadout();
         return {};
       case "url.open": {
@@ -186,7 +190,7 @@ export async function main() {
         if (m.pty !== undefined) {
           const r = relays.get(m.pty);
           if (!r) throw new Error("the login has ended");
-          if (!process.env.DUCKDOCK_MOCK) r.open(argv[1]!);
+          if (!process.env.DUCKDOCK_MOCK) await r.open(argv[1]!);
           return { argv: [] };
         }
         if (m.host !== undefined && m.host !== "local") {

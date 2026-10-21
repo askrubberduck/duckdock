@@ -8,7 +8,7 @@ import type { Client } from "../client/types.ts";
 import { t } from "../i18n/index.ts";
 import { AGENTS, type AgentKind, type HostStatus, type ModelInfo, type Result } from "../protocol.ts";
 import { MAX_SLOTS, same, validLoadout, windowLabel, type Slot } from "../client/models.ts";
-import type { OpenLinks } from "../client/prefs.ts";
+import type { BrowserProfile, Links, OpenLinks } from "../client/prefs.ts";
 import { prefs, setPrefs } from "./settings.tsx";
 import { AgentGlyph, Icon } from "./ui/icons.tsx";
 import { Menu, PickList, type MenuItems, type PickItem } from "./ui/menu.tsx";
@@ -54,12 +54,15 @@ export function setLoadout(l: Slot[], ifAbsent = false) {
   changed();
   save(shared, ifAbsent);
 }
-// Settings › Open links, in the same file (serve sends it with the loadout).
-let links: OpenLinks = "ask";
-let saveLinks = (_: OpenLinks) => {};
-export const openLinks = () => links;
-export function setOpenLinks(v: OpenLinks) {
-  links = v;
+// Settings › Open links and the browser through the host, in the same file (serve sends them with the loadout, and
+// the browsers installed on its machine).
+type LinksState = { openLinks: OpenLinks; hostBrowser?: string; browserProfile: BrowserProfile; browsers: { id: string; name: string }[] };
+let links: LinksState = { openLinks: "ask", browserProfile: "host", browsers: [] };
+let saveLinks = (_: Links) => {};
+export const openLinks = () => links.openLinks;
+export const hostBrowsing = () => links;
+export function setLinks(v: Links) {
+  links = { ...links, ...v };
   changed();
   saveLinks(v);
 }
@@ -70,12 +73,12 @@ const flag = (set?: true) => {
   } catch {}
 };
 // Once: a valid loadout this browser kept before the file existed seeds it; either way it leaves localStorage.
-export function syncLoadout(client: Pick<Client, "on"> & { setLoadout(l: Slot[], ifAbsent?: boolean): Promise<unknown>; setOpenLinks?(v: OpenLinks): Promise<unknown> }) {
+export function syncLoadout(client: Pick<Client, "on"> & { setLoadout(l: Slot[], ifAbsent?: boolean): Promise<unknown>; setLinks?(v: Links): Promise<unknown> }) {
   save = (l, ifAbsent) => void client.setLoadout(l, ifAbsent).catch((e) => notify(t("loadout.notSaved", { err: String(e?.message ?? e) })));
-  saveLinks = (v) => void client.setOpenLinks?.(v).catch((e) => notify(`✕ ${e?.message ?? e}`));
+  saveLinks = (v) => void client.setLinks?.(v).catch((e) => notify(`✕ ${e?.message ?? e}`));
   return client.on((u) => {
     if (u.type !== "loadout") return;
-    links = u.openLinks ?? "ask";
+    links = { openLinks: u.openLinks ?? "ask", hostBrowser: u.hostBrowser, browserProfile: u.browserProfile ?? "host", browsers: u.browsers ?? [] };
     const first = !flag();
     const old = first ? prefs().loadout : undefined;
     if (first) {

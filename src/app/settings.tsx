@@ -16,7 +16,7 @@ import type { LoginKind } from "../client/native.ts";
 import type { LastStore } from "../client/last.ts";
 import { systemRows } from "../client/system.ts";
 import { AgentsPage, authDot, InstallButton, toInstall } from "./agents.tsx";
-import { Loadout, loadStatus, openLinks, setOpenLinks, type Slot } from "./models.tsx";
+import { hostBrowsing, Loadout, loadStatus, setLinks, type Slot } from "./models.tsx";
 import { Icon } from "./ui/icons.tsx";
 import { MenuButton, Seg, type MenuItems } from "./ui/menu.tsx";
 import { Confirm, IconButton } from "./ui/ui.tsx";
@@ -436,7 +436,7 @@ function ProjectPage({ client, host, p, workspaces, removed }: { client: Client;
 
 // APP pages (this browser's prefs, every host).
 function GeneralPage() {
-  const p = prefs();
+  const p = prefs(), l = hostBrowsing();
   return (
     <>
       <Sec id="language" title={t("settings.app.language")}>
@@ -451,8 +451,18 @@ function GeneralPage() {
         ))}
       </Sec>
       <Sec id="links" title={t("settings.app.openLinks")} note={t("settings.app.openLinksNote")}>
-        <Seg name="openLinks" value={openLinks()} onChange={setOpenLinks}
+        <Seg name="openLinks" value={l.openLinks} onChange={(openLinks) => setLinks({ openLinks })}
           options={[{ value: "ask", label: t("settings.app.linksAsk") }, { value: "system", label: t("settings.app.linksSystem") }, { value: "host", label: t("settings.app.linksHost") }]} />
+      </Sec>
+      <Sec id="hostBrowser" title={t("settings.app.hostBrowser")} note={t("settings.app.hostBrowserNote")}>
+        {l.browsers.length
+          ? <Seg name="hostBrowser" value={l.browsers.some((b) => b.id === l.hostBrowser) ? l.hostBrowser! : l.browsers[0]!.id} onChange={(hostBrowser) => setLinks({ hostBrowser })}
+              options={l.browsers.map((b) => ({ value: b.id, label: b.name }))} />
+          : <small className="dim">{t("settings.app.noHostBrowser")}</small>}
+      </Sec>
+      <Sec id="browserProfile" title={t("settings.app.browserProfile")} note={t("settings.app.browserProfileNote")}>
+        <Seg name="browserProfile" value={l.browserProfile} onChange={(browserProfile) => setLinks({ browserProfile })}
+          options={[{ value: "once", label: t("settings.app.profileOnce") }, { value: "host", label: t("settings.app.profileHost") }, { value: "shared", label: t("settings.app.profileShared") }]} />
       </Sec>
       <Sec id="chat" title={t("settings.app.chat")}>
         <label className="check">
@@ -608,7 +618,7 @@ const ICON = { general: "settings", appearance: "sparkles", models: "listChecks"
 const pageTitle = (k: PageK) => t(`settings.page.${k}`);
 // Search terms per page beyond its title: its field labels, in the current language.
 const TERMS: Record<PageK, () => string[]> = {
-  general: () => [t("settings.app.language"), "English Русский language язык", t("settings.app.notifications"), t("settings.app.notifyApproval"), t("settings.app.notifyTurn"), t("settings.app.notifyError"), t("settings.app.showCost"), "cost price usd $", t("settings.app.openLinks"), "link browser url"],
+  general: () => [t("settings.app.language"), "English Русский language язык", t("settings.app.notifications"), t("settings.app.notifyApproval"), t("settings.app.notifyTurn"), t("settings.app.notifyError"), t("settings.app.showCost"), "cost price usd $", t("settings.app.openLinks"), "link browser url", t("settings.app.hostBrowser"), "chrome chromium edge brave", t("settings.app.browserProfile"), "profile cookies профиль"],
   appearance: () => [t("settings.app.theme"), t("settings.app.themeLight"), t("settings.app.themeDark"), "theme dark light", t("settings.app.terminal"), t("settings.app.fontSize"), t("settings.app.fontFamily"), t("settings.app.scrollback"), "font"],
   models: () => [t("loadout.title"), "model loadout favorites slot effort fast", t("models.effort"), t("models.fast")],
   editor: () => [t("settings.app.openWith"), t("settings.app.customCommand"), "vs code zed"],

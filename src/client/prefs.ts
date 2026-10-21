@@ -46,7 +46,19 @@ export const readBell = (file = PREFS) => prefs(file).bell !== false;
 export type OpenLinks = "ask" | "system" | "host";
 export const OPEN_LINKS: OpenLinks[] = ["ask", "system", "host"];
 export const readOpenLinks = (file = PREFS): OpenLinks => (OPEN_LINKS.includes(prefs(file).openLinks) ? prefs(file).openLinks : "ask");
-export const writeOpenLinks = (v: OpenLinks, file = PREFS) => write(file, JSON.stringify({ ...prefs(file), openLinks: v }, null, 2) + "\n");
+// Through the host (Settings › General): which browser (hostlogin.ts BROWSERS; absent, unknown or not installed: the
+// first found) and its profile: one-time (removed when it closes), per host, or one shared by every host.
+export const BROWSER_IDS = ["chrome", "chromium", "edge", "brave"];
+export type BrowserProfile = "once" | "host" | "shared";
+export const BROWSER_PROFILES: BrowserProfile[] = ["once", "host", "shared"];
+export function readHostBrowser(file = PREFS): { browser?: string; profile: BrowserProfile } {
+  const p = prefs(file);
+  return { browser: BROWSER_IDS.includes(p.hostBrowser) ? p.hostBrowser : undefined, profile: BROWSER_PROFILES.includes(p.browserProfile) ? p.browserProfile : "host" };
+}
+export type Links = { openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile };
+// Only the keys given (undefined ones would drop the file's).
+export const writeLinks = (v: Links, file = PREFS) =>
+  write(file, JSON.stringify({ ...prefs(file), ...Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)) }, null, 2) + "\n");
 
 // The TUI's seen reply seqs (store.ts SeenStore), beside the prefs. Unreadable counts as never saved.
 export const seenFile = (file = join(dirname(PREFS), "seen.json")): SeenStore => ({

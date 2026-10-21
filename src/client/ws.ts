@@ -5,7 +5,7 @@ import type { Method, Params, Result, SessionEvent } from "../protocol.ts";
 import { BUSY, type FromServe, type ToServe } from "../serve/wire.ts";
 import type { Slot } from "./models.ts";
 import type { MoveOpts, MoveResult } from "./move.ts";
-import type { OpenLinks } from "./prefs.ts";
+import type { Links } from "./prefs.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
 type Req = ToServe extends infer T ? (T extends { id: number } ? Omit<T, "id"> : never) : never;
@@ -185,8 +185,8 @@ export function createWsClient(url: string) {
     openUrl(url: string, via: { pty?: number; host?: string } = {}): Promise<{ argv: string[] }> {
       return rpc({ op: "url.open", url, ...via });
     },
-    setOpenLinks(openLinks: OpenLinks): Promise<unknown> {
-      return rpc({ op: "links.set", openLinks });
+    setLinks(links: Links): Promise<unknown> {
+      return rpc({ op: "links.set", ...links });
     },
     setLoadout(loadout: Slot[], ifAbsent?: boolean): Promise<{ written: boolean }> {
       return rpc({ op: "loadout.set", loadout, ifAbsent });

@@ -1,10 +1,11 @@
 import { afterAll, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Slot } from "../client/models.ts";
-import { readLoadout, readOpenLinks, writeLoadout } from "../client/prefs.ts";
+import { readHostBrowser, readLoadout, readOpenLinks, writeLoadout } from "../client/prefs.ts";
+import { findBrowsers } from "../client/hostlogin.ts";
 import type { ClientUpdate } from "../client/types.ts";
 import { loginCmd } from "../client/native.ts";
 import { createWsClient } from "../client/ws.ts";
@@ -279,16 +280,29 @@ test("a dropped socket ends the UI's PTYs: each one's ptyExit, so a login's open
   expect(exit).toBe(-1);
 });
 
-test("links.set: Settings › Open links lands in the prefs file the TUI reads, and comes back with the loadout", async () => {
+test("links.set: Settings › Open links and the browser through the host land in the prefs file the TUI reads, and come back with the loadout", async () => {
   const c = await connect(s.url);
+  const file = join(home, "duckdock-mock", "prefs.json");
   try {
-    const got: unknown[] = [];
-    c.on((u) => void (u.type === "loadout" && got.push(u.openLinks)));
-    await c.setOpenLinks("system");
-    await until(() => got.includes("system"));
-    expect(readOpenLinks(join(home, "duckdock-mock", "prefs.json"))).toBe("system");
-    await expect(c.setOpenLinks("nope" as never)).rejects.toThrow("invalid openLinks");
-    await c.setOpenLinks("ask");
+    const got: Extract<ClientUpdate, { type: "loadout" }>[] = [];
+    c.on((u) => void (u.type === "loadout" && got.push(u)));
+    await c.setLinks({ openLinks: "system" });
+    await until(() => got.some((u) => u.openLinks === "system"));
+    expect(readOpenLinks(file)).toBe("system");
+    expect(got.at(-1)!.browserProfile).toBe("host"); // the default
+    expect(got.at(-1)!.browsers).toEqual(findBrowsers().map(({ id, name }) => ({ id, name }))); // this machine's, to pick from
+    await c.setLinks({ hostBrowser: "brave", browserProfile: "shared" });
+    await until(() => got.at(-1)?.browserProfile === "shared");
+    expect(got.at(-1)).toMatchObject({ openLinks: "system", hostBrowser: "brave", browserProfile: "shared" });
+    expect(readHostBrowser(file)).toEqual({ browser: "brave", profile: "shared" });
+    expect(readOpenLinks(file)).toBe("system"); // one key set, the others kept
+    await expect(c.setLinks({ openLinks: "nope" as never })).rejects.toThrow("invalid openLinks");
+    await expect(c.setLinks({ browserProfile: "nope" as never })).rejects.toThrow("invalid browserProfile");
+    await expect(c.setLinks({ hostBrowser: "../x" })).rejects.toThrow("invalid hostBrowser");
+    expect(readHostBrowser(file).browser).toBe("brave");
+    writeFileSync(file, JSON.stringify({ hostBrowser: "typo", browserProfile: "weird" })); // a hand edit: ignored
+    expect(readHostBrowser(file)).toEqual({ browser: undefined, profile: "host" });
+    await c.setLinks({ openLinks: "ask", browserProfile: "host" });
   } finally {
     c.disconnect();
   }

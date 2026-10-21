@@ -3,7 +3,7 @@
 import type { ClientUpdate, HostState } from "../client/types.ts";
 import type { MoveOpts } from "../client/move.ts";
 import type { Slot } from "../client/models.ts";
-import type { OpenLinks } from "../client/prefs.ts";
+import type { BrowserProfile, Links, OpenLinks } from "../client/prefs.ts";
 import type { SessionEvent } from "../protocol.ts";
 
 // One UI at a time: serve closes a second socket with this (the connected UI keeps serve), and ws.ts stops
@@ -25,7 +25,7 @@ export type ToServe =
   // http(s) only, in this machine's browser. Result {argv}. pty: through that login's host (openAsk); host (no pty):
   // through that remote host, a tunnel of its own (hostBrowse). Result {argv: []} for both.
   | { id: number; op: "url.open"; url: string; pty?: number; host?: string }
-  | { id: number; op: "links.set"; openLinks: OpenLinks } // into the prefs file, sent back as a loadout message
+  | ({ id: number; op: "links.set" } & Links) // the keys given, into the prefs file; sent back as a loadout message
   // Writes client/prefs.ts's file, which the TUI shares. ifAbsent (seeding): only if it has no loadout yet;
   // otherwise the file's loadout is sent back. Result {written}.
   | { id: number; op: "loadout.set"; loadout: Slot[]; ifAbsent?: boolean }
@@ -39,7 +39,8 @@ export type FromServe =
   | { type: "hosts"; hosts: HostState[] } // on connect and on every change
   | { type: "event"; host: string; event: SessionEvent }
   | Extract<ClientUpdate, { type: "script" | "scriptExit" | "usage" | "notice" }>
-  | { type: "loadout"; loadout?: Slot[]; openLinks?: OpenLinks } // on connect and on every change of the file; absent: never set
+  // On connect and on every change of the file; absent: never set. browsers: those installed on serve's machine.
+  | { type: "loadout"; loadout?: Slot[]; openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile; browsers?: { id: string; name: string }[] }
   | { type: "openAsk"; host: string; pty: number; url: string }
   | { type: "log"; text: string }
   | { type: "pty.data"; pty: number; data: string } // base64
