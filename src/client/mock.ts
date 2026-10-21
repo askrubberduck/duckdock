@@ -139,10 +139,11 @@ const entry = (p: string) => (TREE[p.slice(0, p.lastIndexOf("/")) || "/"] ?? [])
 const isGit = (p: string) => !!entry(p)?.endsWith("*");
 let nextPort = 41000;
 const FILES = ["README.md", "package.json", "src/app.ts", "src/log.ts", "src/lib/util.ts", "assets/logo.png", "data/big.log"];
+// branch null: a folder workspace, on main in a git project.
 function workspace(id: string, p: Project, branch: string | null): Workspace {
   return {
     id, projectId: p.id, name: branch ? id : p.name, repoPath: p.path, dir: branch ? `${p.path}/.duckdock/${id}` : p.path,
-    mode: branch ? "worktree" : "folder", branch, baseSha: branch ? "abc1234" : null, port: (nextPort += 10),
+    mode: branch ? "worktree" : "folder", branch: branch ?? (p.git ? "main" : null), baseSha: p.git ? "abc1234" : null, port: (nextPort += 10),
   };
 }
 function session(id: string, agent: Session["agent"], status: SessionStatus, title: string, workspace: Workspace): Session {
@@ -608,7 +609,7 @@ export function createMockClient(): Client {
     "workspace.status": (host, p) => {
       const w = ws(host, p.id);
       return {
-        branch: w.branch, baseBranch: w.branch ? "main" : null, baseSha: w.baseSha, ahead: w.branch ? 1 : null, behind: w.branch ? 0 : null, dirty: 2,
+        branch: w.branch, baseBranch: w.mode === "worktree" ? "main" : null, baseSha: w.baseSha, ahead: w.mode === "worktree" ? 1 : null, behind: w.mode === "worktree" ? 0 : null, dirty: 2,
         sessions: H(host).sessions.filter((s) => s.workspace.id === w.id).map((s) => ({ id: s.id, agent: s.agent, title: s.title, status: s.status,
           costUsd: (log.get(s.id) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? (e.costUsd ?? 0) : 0), 0) })),
         origin: proj(host, w.projectId).origin ?? null,

@@ -6,7 +6,6 @@ export const ru: Record<keyof typeof en, string> = {
   "common.remove": "Удалить",
   "common.loading": "загрузка…",
   "common.disconnected": "отключён",
-  "common.folder": "папка",
   "common.default": "по умолчанию",
   "common.host": "хост",
   "common.agent": "агент",

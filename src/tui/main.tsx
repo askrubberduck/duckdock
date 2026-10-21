@@ -1036,7 +1036,7 @@ function App({ client }: { client: Client }) {
       if (focusRef.current === "ws") {
         if (!w) return false;
         const host = at.h.name, id = w.id;
-        setPop({ k: "rename", text: t("tui.renameWs", { name: w.branch ?? w.name }), q: wsLabel(w), save: (label) => call(host, "workspace.rename", { id, label }) });
+        setPop({ k: "rename", text: t("tui.renameWs", { name: w.mode === "worktree" ? w.branch ?? w.name : w.name }), q: wsLabel(w), save: (label) => call(host, "workspace.rename", { id, label }) });
       } else {
         if (!cur) return false;
         const host = cur.host.name, session = cur.session.id;

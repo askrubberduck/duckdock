@@ -31,7 +31,7 @@ test.skipIf(!Bun.which("tmux"))("n opens the new-chat form on the new workspace:
   await keys("n");
   await until("the new-chat form on the new workspace", (s) => s.includes("new session") && s.includes("[0] mallard · local") && s.includes("open the workspace without a chat"));
   await keys("Escape"); // no chat: the workspace alone
-  await until("the workspace without a chat", (s) => !s.includes("new session") && /›\s+· mallard dd\/mallard/.test(s) && s.includes("0 chats"));
+  await until("the workspace without a chat", (s) => !s.includes("new session") && /›\s+· mallard\s+│/.test(s) && s.includes("0 chats"));
 
   await keys("n");
   await until("the second workspace's form", (s) => s.includes("new session") && s.includes("[0] teal · local"));
@@ -50,7 +50,7 @@ test.skipIf(!Bun.which("tmux"))("n opens the new-chat form on the new workspace:
   // Sent as typed: the leading spaces stay.
   const s = await until("the chat started with both lines", (s) => !s.includes("new session") && /❯   oXne\s+│\n│.*││\s+two\s/.test(s));
   expect(s).toMatch(/\[0\] 1 \S? ?oXne │/); // one chat, in the new workspace (teal)
-  expect(s).toMatch(/· mallard dd\/mallard/); // the first still has none
+  expect(s).toMatch(/· mallard\s+│/); // the first still has none (rows show no branch)
 }, 40_000);
 
 // The demo's workspace of #42 (a stack's middle PR) in a fresh TUI, the workspaces panel's keys on.

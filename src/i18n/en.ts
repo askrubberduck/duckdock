@@ -6,7 +6,6 @@ export const en = {
   "common.remove": "Remove",
   "common.loading": "loading…",
   "common.disconnected": "disconnected",
-  "common.folder": "folder",
   "common.default": "default",
   "common.host": "host",
   "common.agent": "agent",

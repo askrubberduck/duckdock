@@ -3,9 +3,9 @@ import { MouseButton, SyntaxStyle } from "@opentui/core";
 import { testRender } from "@opentui/react/test-utils";
 import { useRenderer } from "@opentui/react";
 import { act, useMemo, useState } from "react";
-import type { AgentEvent, SessionEvent } from "../protocol.ts";
-import { report } from "../client/store.ts";
-import { C, Entry, RemoteLine, tree, useLinkClick } from "./views.tsx";
+import type { AgentEvent, Project, SessionEvent, Workspace } from "../protocol.ts";
+import { report, state } from "../client/store.ts";
+import { C, Entry, RemoteLine, tree, useLinkClick, wsRows } from "./views.tsx";
 
 test("transcript tree: results under their own call, subagent steps under their Agent call, a background end apart", () => {
   const es = ([
@@ -285,4 +285,20 @@ test("the chat's Remote Control line shows the claude.ai link, and a click opens
   await act(async () => { await s.mockMouse.click(rows[0]!.indexOf("cse_") + 1, 0); await s.renderOnce(); });
   s.renderer.destroy();
   expect(opened).toEqual([url]);
+});
+
+test("workspace rows show only the label: no branch (a folder workspace's, a worktree's) and no folder word", async () => {
+  const proj = (id: string, git: boolean): Project => ({ id, path: `/x/${id}`, name: id, git, createdAt: 0, trustMode: "ask", trustColor: "grey", origin: null });
+  const folder = (id: string, p: Project, branch: string | null): Workspace => ({ id, projectId: p.id, name: `${p.name}-ws`, repoPath: p.path, dir: p.path, mode: "folder", branch, baseSha: null });
+  const [g, n] = [proj("repo", true), proj("notes", false)];
+  const was = state.hosts;
+  state.hosts = [{ name: "local", connected: true, projects: [g, n], workspaces: [folder("a", g, "trunk"), folder("b", n, null), { ...folder("c", g, "feat/x"), name: "c", dir: "/x/repo/c", mode: "worktree" }], sessions: [] }];
+  const rows = wsRows("");
+  const s = await testRender(<box flexDirection="column">{rows.map((r, i) => <box key={i}>{r.node(false, false)}</box>)}</box>, { width: 60, height: 10 });
+  await act(async () => { await s.renderOnce(); });
+  const f = s.captureCharFrame().split("\n").map((l) => l.trimEnd()).filter(Boolean);
+  s.renderer.destroy();
+  state.hosts = was;
+  expect(f.some((l) => /repo-ws$/.test(l)) && f.some((l) => /notes-ws$/.test(l)) && f.some((l) => / c$/.test(l))).toBe(true);
+  for (const x of ["trunk", "feat/x", "folder"]) expect(f.join("\n")).not.toContain(x);
 });

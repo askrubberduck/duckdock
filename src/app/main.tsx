@@ -1212,7 +1212,7 @@ function App({ client }: { client: Client }) {
                 <div className={`proj-name${g.on.some(({ h, p }) => key(h.name, p.id) === projSel) ? " sel" : ""}`} title={g.on.map(({ h, p }) => `${h.name}:${p.path}`).join("\n")}
                   {...menuOn(() => groupMenu(g))} onClick={() => !all.length && pickProject(h0.name, p0.id)}>
                   <TrustDot p={p0} open={() => projectSettings(h0.name, p0)} />
-                  <span className="name">{g.name}{p0.git ? "" : <span className="dim"> · {t("common.folder")}</span>}</span>
+                  <span className="name">{g.name}</span>
                   {!live.length && <Marks on={g.on.map(({ h, p }) => ({ h, ss: h.sessions.filter((s) => s.workspace.projectId === p.id) }))} />}
                   {addable(g).length > 0 && (
                     <IconButton icon="plus" className="add-ws" label={t("side.newWsTip")} onClick={(e) => (e.stopPropagation(), newWs(g, e.altKey, e.currentTarget.getBoundingClientRect()))} />
@@ -1224,13 +1224,13 @@ function App({ client }: { client: Client }) {
                   const { mark: m, unread } = marksOf(h.name, ss);
                   const allReleased = !!ss.length && ss.every((s) => s.status === "released");
                   const pr = prOf(prsOf(h.name, p.id), w.branch);
-                  const label = wsLabel(w), branch = w.branch ?? t("common.folder"), at = wsActive(h, w), rk = `w${key(h.name, w.id)}`;
+                  const label = wsLabel(w), at = wsActive(h, w), rk = `w${key(h.name, w.id)}`;
                   return (
                     <div key={key(h.name, w.id)} className={`row ws${h.connected ? "" : " off"}${m ? ` mk-${m}` : allReleased ? " st-released" : ""}${key(h.name, w.id) === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)}
-                      {...menuOn(() => wsMenu(h, w))} title={`${h.name} · ${w.branch ?? t("common.folder")} · ${w.dir} · ${tn("count.chats", ss.length)}\n${t("rename.tip")}`}>
+                      {...menuOn(() => wsMenu(h, w))} title={`${h.name}${w.branch ? ` · ${w.branch}` : ""} · ${w.dir} · ${tn("count.chats", ss.length)}\n${t("rename.tip")}`}>
                       <MarkGlyph m={m} n={unread} released={allReleased} />
                       {renaming === rk ? <Rename value={label} label={t("rename.ws")} done={() => setRenaming(null)} save={(v) => call(h.name, "workspace.rename", { id: w.id, label: v })} />
-                        : <span className="name" onDoubleClick={() => h.connected && setRenaming(rk)}><b>{label}</b>{branch !== label && <span className="dim small"> {branch}</span>}</span>}
+                        : <span className="name" onDoubleClick={() => h.connected && setRenaming(rk)}><b>{label}</b></span>}
                       {h.name !== "local" && <span className="remote" title={t("side.onHost", { host: h.name })} aria-label={t("side.onHost", { host: h.name })}><Icon name="server" /></span>}
                       {pr && <button type="button" className="pr-btn" onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("pr"))}><PrBadge pr={pr} /></button>}
                       {w.setup?.state === "failed" && (
@@ -1256,7 +1256,7 @@ function App({ client }: { client: Client }) {
                     {archived.map(({ h, w }) => (
                       <div key={key(h.name, w.id)} className={`row ws${key(h.name, w.id) === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)} {...menuOn(() => wsMenu(h, w))} title={`${h.name} · ${w.branch} · ${w.dir}`}>
                         <StatusDot />
-                        <span className="name">{wsLabel(w)} <span className="dim small">{w.movedTo ? t("move.movedTo", { host: w.movedTo.host }) : w.branch}</span></span>
+                        <span className="name">{wsLabel(w)}{w.movedTo && <span className="dim small"> {t("move.movedTo", { host: w.movedTo.host })}</span>}</span>
                         <button disabled={!h.connected} onClick={(e) => (e.stopPropagation(), restoreWs(h, w))}>{t("side.restore")}</button>
                         {dots(() => wsMenu(h, w))}
                       </div>
@@ -1333,7 +1333,7 @@ function App({ client }: { client: Client }) {
             {project && <TrustDot p={project} open={() => projectSettings(wsRow.host.name, project)} />}
             <span className="where">
               <b>{wsRow.host.name}</b> · {project?.name ?? "?"} / {wsLabel(wsRow.ws)}
-              <span className="dim"> · {wsRow.ws.branch ?? t("common.folder")}{cur && !composing ? ` · ${cur.session.agent} · ${cur.session.permission}` : ""}</span>
+              <span className="dim">{wsRow.ws.branch && ` · ${wsRow.ws.branch}`}{cur && !composing ? ` · ${cur.session.agent} · ${cur.session.permission}` : ""}</span>
             </span>
             <button className="path-btn dim" title={t("bar.copyPathTip", { path: wsRow.ws.dir })} onClick={() => copy(wsRow.ws.dir)}>{tilde(wsRow.host.name, wsRow.ws.dir)}</button>
             {wsRow.ws.port !== undefined && <span className="dim" title={t("bar.portTip", { port: wsRow.ws.port })}>:{wsRow.ws.port}</span>}

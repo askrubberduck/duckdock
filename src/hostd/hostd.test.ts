@@ -168,6 +168,27 @@ test("start clears temp indexes a killed hostd left in <home>/tmp", async () => 
   expect(existsSync(join(home, "tmp", "index-stale"))).toBe(false);
 });
 
+test("folder workspace: branch is the one checked out in the project dir, refreshed by list and status; none outside git", async () => {
+  const src = await repo();
+  await git(src, ["checkout", "-qb", "trunk"]);
+  const plain = await temp();
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const g = await c.call<Project>("project.add", { path: src });
+  const f = await c.call<Workspace>("workspace.create", { project: g.id, mode: "folder" });
+  expect(f).toMatchObject({ mode: "folder", branch: "trunk" });
+  const p = await c.call<Project>("project.add", { path: plain });
+  expect(await c.call<Workspace>("workspace.create", { project: p.id, mode: "folder" })).toMatchObject({ mode: "folder", branch: null });
+
+  await git(src, ["switch", "-qc", "other"]);
+  expect((await c.call<Workspace[]>("workspace.list", { project: g.id }))[0]!.branch).toBe("other");
+  await git(src, ["switch", "-q", "trunk"]);
+  expect((await c.call<WorkspaceStatus>("workspace.status", { id: f.id })).branch).toBe("trunk");
+  await Bun.sleep(20);
+  expect(c.notes.filter((n) => n.method === "workspace" && n.params.id === f.id).map((n) => n.params.branch)).toEqual(["trunk", "other", "trunk"]); // create, list, status
+  c.close();
+});
+
 test("folder outside git: works, checkpoints skipped", async () => {
   const dir = await temp();
   const server = await start(await temp());
@@ -723,9 +744,9 @@ test("the first auto title renames a fresh duck worktree's placeholder branch, a
       expect(await current(w.dir)).not.toBe("duckdock/kept-branch");
     }
 
-    // A folder workspace has no branch to rename.
+    // A folder workspace's branch (the one checked out in the project) is not renamed.
     s = await fresh("folder");
-    expect((await titled(s, "Folder work\nfolder-work", "Folder work")).branch).toBeNull();
+    expect((await titled(s, "Folder work\nfolder-work", "Folder work")).branch).toBe(await current(src));
     expect(await current(src)).not.toBe("folder-work");
 
     // A slow rename (git branch -m held up by a wrapper on PATH) leaves sends and new chats free.
