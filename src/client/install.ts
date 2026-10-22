@@ -62,9 +62,6 @@ export function installCmd(t: Installable): string[] {
   return ["sh", "-c", PKG, "sh", t];
 }
 
-// The TUI host popup's key per tool (1-4 are the logins there).
-export const INSTALL_KEYS: Record<Installable, string> = { claude: "c", codex: "x", opencode: "o", gh: "h", git: "g", tmux: "t" };
-
 // After the install tab: hostd re-reads its login-shell PATH (refresh), then says whether the tool is there now.
 export async function installDone(client: Pick<Client, "call">, host: string, tool: Installable, code: number): Promise<"ok" | "missing" | "fail" | "lost"> {
   if (code === -1) return "lost";

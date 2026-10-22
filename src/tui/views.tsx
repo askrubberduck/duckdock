@@ -122,7 +122,7 @@ export function Click({ click, backgroundColor, children, ...p }: BoxProps & { c
 }
 
 // The open workspace's chats as tabs in the chat view's top border (keys.ts tabBorder), the chat's info dim at its
-// right: ` n m title │`, n the digit opening it. The open one is dark on the accent, which reads on dark and light
+// right: ` n m title │`, n the digit alt opens it with. The open one is dark on the accent, which reads on dark and light
 // terminals alike (selBg barely shows); the hidden ones are counted, then +. A click picks a tab (a count: the
 // nearest hidden one); + starts a new chat.
 export function Tabs({ h, keys, open, width, head, info, focused, pick, add }: {
@@ -167,11 +167,11 @@ export const textRow = (id: string, left: string, right: string, fg = C.text): R
   ),
 });
 
-// A numbered side panel: a bordered list with an "N of M" footer, or (collapsed, accordion) its title line.
-export function Panel({ n, title, focused, height, width, rows, sel, pick }: {
-  n: number; title: string; focused: boolean; height: number; width: number; rows: Row[]; sel: string | undefined; pick: (id: string) => void;
+// A side panel: a bordered list with an "N of M" footer, or (collapsed, accordion) its title line.
+export function Panel({ title, focused, height, width, rows, sel, pick }: {
+  title: string; focused: boolean; height: number; width: number; rows: Row[]; sel: string | undefined; pick: (id: string) => void;
 }) {
-  const head = `${focused ? "» " : ""}[${n}] ${title}`;
+  const head = `${focused ? "» " : ""}${title}`;
   if (height <= 1) return <text height={1} flexShrink={0} fg={focused ? C.accent : C.dim} wrapMode="none">{cut(` ${head}`, width)}</text>;
   const inner = height - 2;
   const i = rows.findIndex((r) => r.id !== undefined && r.id === sel);
@@ -575,13 +575,13 @@ export function Form({ fields, values, focus, onInput, onSubmit, pick }: {
 export const scriptState = (s: ScriptState) =>
   s.running ? t("script.running") : s.code === undefined ? t("script.idle") : s.code === null ? t("script.stopped") : t("script.exit", { code: s.code });
 
-export function Trust({ p, v, ask }: { p: Project; v: SettingsView | null; ask?: string }) {
+export function Trust({ p, v }: { p: Project; v: SettingsView | null }) {
   const tr = v?.trust;
   return (
     <box flexDirection="column" flexGrow={1}>
       <text flexShrink={0} fg={TRUST[p.trustColor]}>● {t(`trust.${p.trustColor}`)}</text>
       {(["trusted", "ask", "unsafe"] as const).map((m) => (
-        <text key={m} flexShrink={0} fg={m === p.trustMode ? C.accent : C.dim}>{m === p.trustMode ? "›" : " "} [{m[0]}] {t(`trust.mode.${m}`)} <span fg={C.dim}>{t(`settings.project.${m}`)}</span></text>
+        <text key={m} flexShrink={0} fg={m === p.trustMode ? C.accent : C.dim}>{m === p.trustMode ? "›" : " "} {t(`trust.mode.${m}`)} <span fg={C.dim}>{t(`settings.project.${m}`)}</span></text>
       ))}
       {v ? (
         <>
@@ -589,7 +589,6 @@ export function Trust({ p, v, ask }: { p: Project; v: SettingsView | null; ask?:
           {v.error ? <text flexShrink={0} fg={C.err}>{v.error}</text> : null}
           {v.warning ? <text flexShrink={0} fg={C.warn}>{v.warning}</text> : null}
           {p.trustMode === "unsafe" && v.fileText !== undefined ? <text flexShrink={0} fg={C.err}>{t("settings.project.unsafeIgnored")}</text> : null}
-          {ask ? <text flexShrink={0} fg={C.err}>{ask} y/n</text> : null}
           <box border borderColor={C.dim} flexGrow={1}>
             <scrollbox flexGrow={1}><text flexShrink={0} fg={v.fileText === undefined ? C.dim : C.text}>{v.fileText ?? t("settings.project.noFile")}</text></scrollbox>
           </box>
@@ -599,7 +598,7 @@ export function Trust({ p, v, ask }: { p: Project; v: SettingsView | null; ask?:
   );
 }
 
-// The one popup frame (menu, confirm, form, trust, activity): centred over everything, esc closes.
+// The one popup frame (menu, confirm, form, tasks): centred over everything, esc closes.
 export function Popup({ title, cols, rows, height, width = 100, hint, children }: {
   title: string; cols: number; rows: number; height: number; width?: number; hint: string; children: ReactNode;
 }) {

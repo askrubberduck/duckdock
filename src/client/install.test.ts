@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, sy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostStatus } from "../protocol.ts";
-import { INSTALL_KEYS, INSTALLABLE, installCmd, installDone, type Installable } from "./install.ts";
+import { INSTALLABLE, installCmd, installDone, type Installable } from "./install.ts";
 
 // Each install command runs as the terminal tab runs it (sh -c on the "host"), with a PATH of stand-ins only: no real
 // curl, wget, sudo, package manager or brew is reachable (/opt/homebrew/bin and /usr/local/bin are checked below).
@@ -116,13 +116,6 @@ test("after the install tab: hostd re-reads its PATH (refresh), then whether the
   expect(await installDone(client(false), "box", "git", 0)).toBe("missing");
   expect(await installDone(client(false), "box", "git", 100)).toBe("fail");
   expect(await installDone(client(true), "box", "git", -1)).toBe("lost");
-});
-
-test("the TUI's install keys don't clash with each other or the login keys 1-4", () => {
-  const keys = Object.values(INSTALL_KEYS);
-  expect(new Set(keys).size).toBe(keys.length);
-  expect(keys.filter((k) => /^[1-4]$/.test(k))).toEqual([]);
-  expect(Object.keys(INSTALL_KEYS).sort()).toEqual([...INSTALLABLE].sort());
 });
 
 test("through a csh login shell, as ssh hands the quoted line to it, the command runs the same", () => {

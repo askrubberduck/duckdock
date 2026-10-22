@@ -22,14 +22,14 @@ test("a Russian layout's letter is the Latin key it sits on: bindings and y answ
   expect(keyId(k("н", { sequence: "н" }))).toBe("y");
   expect(keyId(k("Т", { shift: true, sequence: "Т" }))).toBe("N");
   expect(keyId(k("х", { sequence: "х" }))).toBe("["); // its punctuation keys too, shifted ones included
-  expect(["ъ", "Х", "Ъ", "ж", "э", "б", "ю", "ё", ".", ",", "\""].map((c) => keyId(k(c, { sequence: c })))).toEqual(["]", "{", "}", ";", "'", ",", ".", "`", "/", "?", "@"]);
+  expect(["ъ", "Х", "Ъ", "ж", "э", "б", "ю", "ё", ".", ","].map((c) => keyId(k(c, { sequence: c })))).toEqual(["]", "{", "}", ";", "'", ",", ".", "`", "/", "?"]);
   expect(answer("н", CONFIRM_DELAY, 0)).toBe("yes");
   expect(answer("т", CONFIRM_DELAY, 0)).toBe("no");
 });
 
 test("every binding has a label in en and ru, and no key means two things in one context", () => {
   for (const b of KEYS) expect([b.id, en[b.label] && ru[b.label] ? "ok" : "missing"]).toEqual([b.id, "ok"]);
-  const ctxs: Ctx[] = [...SIDES, "chats", "main", "trust"];
+  const ctxs: Ctx[] = [...SIDES, "chats", "main"];
   for (const c of ctxs) {
     const seen = new Map<string, string>();
     for (const b of KEYS.filter((b) => b.ctx.includes(c))) for (const key of b.keys) {
@@ -40,33 +40,29 @@ test("every binding has a label in en and ru, and no key means two things in one
   }
 });
 
-test("dispatch: the context first, then global; ctrl aliases from anywhere; a passing action falls through", () => {
+test("dispatch: the context first, then global; a passing action falls through", () => {
   const ran: string[] = [];
   const run = (pass: string[]) => (b: { id: string }) => (ran.push(b.id), !pass.includes(b.id));
-  expect(dispatch(KEYS, "chats", "m", run(["model"]))).toBe(false);
-  expect(ran).toEqual(["model"]);
-  expect(matches(KEYS, "chats", "n").map((b) => b.id)).toEqual(["newChat"]);
-  expect(matches(KEYS, "main", "u").map((b) => b.id)).toEqual(["usage"]);
+  expect(dispatch(KEYS, "chats", "escape", run(["interrupt", "back"]))).toBe(false); // nothing running: back, the notice's
+  expect(ran).toEqual(["interrupt", "back"]);
+  expect(matches(KEYS, "ws", "n").map((b) => b.id)).toEqual(["newWs"]);
   expect(matches(KEYS, "chats", "y")).toEqual([]); // approvals are the prompt's (main.tsx)
-  expect(matches(KEYS, "ws", "ctrl+x").map((b) => b.id)).toEqual(["removeWs", "removeChat"]); // ^x on a workspace: archive or remove
   expect(matches(KEYS, "scripts", "d")).toEqual([]);
   expect(matches(KEYS, "ws", "r").map((b) => b.id)).toEqual(["restoreWs"]); // its confirm wants a y
   expect(matches(KEYS, "scripts", "r").map((b) => b.id)).toEqual(["restart"]);
-  expect(matches(KEYS, "chats", "r")).toEqual([]); // a typed r there starts a message
-  expect(matches(KEYS, "changes", "1").map((b) => b.id)).toEqual(["focus.ws"]);
-  expect(matches(KEYS, "scripts", "2").map((b) => b.id)).toEqual(["focus.changes"]); // panels renumbered: no chats panel
+  for (const x of ["1", "2", "3", "0", "+", "_", "q", "ctrl+p", "ctrl+r", "ctrl+x", "ctrl+d", "ctrl+s", "ctrl+g", "ctrl+o", "ctrl+t", "ctrl+n", "ctrl+q"]) expect([x, matches(KEYS, "ws", x)]).toEqual([x, []]); // gone (step 10)
   expect(matches(KEYS, "ws", "return").map((b) => b.id)).toEqual(["open"]);
   expect(dispatch(KEYS, "main", "y", () => false)).toBe(false);
 });
 
 test("every footer key is in the ? list of its context", () => {
-  for (const c of [...SIDES, "chats", "main", "trust"] as Ctx[]) {
+  for (const c of [...SIDES, "chats", "main"] as Ctx[]) {
     const help = forCtx(KEYS, c);
     for (const b of KEYS.filter((b) => b.footer && b.ctx.includes(c))) expect(help).toContain(b);
   }
-  expect(shownKeys(KEYS.find((b) => b.id === "removeChat")!)).toBe("d");
+  expect(shownKeys(KEYS.find((b) => b.id === "removeWs")!)).toBe("d");
   expect(shownKeys(KEYS.find((b) => b.id === "down")!)).toBe("↓ j");
-  expect(shownKeys(KEYS.find((b) => b.id === "find")!)).toBe("^k");
+  expect(shownKeys(KEYS.find((b) => b.id === "palette")!)).toBe("^k");
 });
 
 test("fit never wraps and keeps the last part", () => {
@@ -91,19 +87,17 @@ test("cut and fit count terminal columns and never split a grapheme", () => {
   expect(cut("x", -3)).toBe("");
 });
 
-test("layout: accordion below 100 columns, side width, + modes, short terminals", () => {
-  const wide = layout(120, 40, 0, "changes");
+test("layout: accordion below 100 columns, side width, short terminals", () => {
+  const wide = layout(120, 40, "changes");
   expect(wide).toMatchObject({ side: 40, accordion: false });
   expect(wide.heights.reduce((a, b) => a + b, 0)).toBe(40 - 1);
   expect(Math.min(...wide.heights)).toBeGreaterThanOrEqual(3);
-  const narrow = layout(80, 24, 0, "ws");
+  const narrow = layout(80, 24, "ws");
   expect(narrow).toMatchObject({ side: 28, accordion: true });
   expect(narrow.heights).toEqual([21, 1, 1]);
-  expect(layout(80, 24, 0, "scripts").heights).toEqual([1, 1, 21]);
-  expect(layout(200, 50, 0, "ws").side).toBe(44);
-  expect(layout(120, 40, 1, "ws").side).toBe(24);
-  expect(layout(120, 40, 2, "ws").side).toBe(0);
-  expect(layout(120, 12, 0, "ws")).toMatchObject({ accordion: true, heights: [9, 1, 1] });
+  expect(layout(80, 24, "scripts").heights).toEqual([1, 1, 21]);
+  expect(layout(200, 50, "ws").side).toBe(44);
+  expect(layout(120, 12, "ws")).toMatchObject({ accordion: true, heights: [9, 1, 1] });
 });
 
 test("windowStart keeps the selection in view", () => {
@@ -119,7 +113,7 @@ test("windowStart keeps the selection in view", () => {
 
 // Types `text` key by key, gap ms apart, from `focus`: what each key routes to. A key that opens the composer moves
 // focus there, as main.tsx does.
-function typed(text: string, focus: Ctx | "composer", m: Mode = { cmd: false, escAt: 0, quitAt: 0 }, gap = 150, working = true) {
+function typed(text: string, focus: Ctx | "composer", m: Mode = { escAt: 0, quitAt: 0 }, gap = 150, working = true) {
   let now = 1e6;
   return [...text].map((ch) => {
     const r = route(m, { focus, id: keyId(k(ch)), ch, text: focus === "composer", working, now: (now += gap) });
@@ -127,56 +121,54 @@ function typed(text: string, focus: Ctx | "composer", m: Mode = { cmd: false, es
     return r;
   });
 }
+const key = (focus: Ctx | "composer", id: string, o: Partial<{ text: boolean; working: boolean; now: number; m: Mode }> = {}) =>
+  route(o.m ?? { escAt: 0, quitAt: 0 }, { focus, id, ch: "", text: o.text ?? false, working: o.working ?? false, now: o.now ?? 1 });
 
-test("router: typed words never run a verb from any focus, at any speed", () => {
-  for (const w of ["and", "can", "deploy", "yes", "quit"]) for (const f of [...SIDES, "chats", "main", "composer"] as const) for (const gap of [5, 60, 150, 600]) {
-    const rs = typed(w, f, undefined, gap);
-    expect([w, f, rs.includes("verb")]).toEqual([w, f, false]);
-    expect(rs[0]).toBe(f === "composer" ? "input" : "compose");
+test("router: the composer always types, at any speed: words, digits, [ ] ? and the old chat letters", () => {
+  for (const w of ["and", "can", "deploy", "yes", "quit", "mudcovtIlRH", "[]1209?!/@"]) for (const gap of [5, 60, 150, 600]) {
+    expect([w, typed(w, "composer", undefined, gap).every((r) => r === "input")]).toEqual([w, true]);
   }
 });
 
-test("router: esc is command mode, where bound letters act and an unbound one types again", () => {
-  const m: Mode = { cmd: false, escAt: 0, quitAt: 0 };
-  expect(route(m, { focus: "chats", id: "escape", ch: "", text: false, working: false, now: 1 })).toBe("verb"); // back, and command mode
-  expect(m.cmd).toBe(true);
-  expect(typed("jjm", "chats", m)).toEqual(["verb", "verb", "verb"]); // m: model
-  expect(typed("z", "chats", m)).toEqual(["compose"]);
-  expect(m.cmd).toBe(false);
-  expect(typed("m", "chats", m)).toEqual(["compose"]);
-  // Leaving the composer (for the workspaces panel) is not: typing goes on; arrows, enter and ctrl aliases work either way.
-  m.cmd = true;
-  expect(route(m, { focus: "composer", id: "escape", ch: "", text: true, working: false, now: 1 })).toBe("leave");
-  expect(m.cmd).toBe(false);
-  expect(typed("now", "ws", m)).toEqual(["compose", "input", "input"]); // not n: new workspace
-  for (const id of ["down", "return", "tab", "ctrl+n"]) expect(route({ cmd: false, escAt: 0, quitAt: 0 }, { focus: "chats", id, ch: "", text: false, working: false, now: 1 })).toBe("verb");
+test("router: a list's bound letters act while it has focus; one no verb takes opens the composer with it", () => {
+  expect(typed("nadl", "ws")).toEqual(["verb", "verb", "verb", "verb"]);
+  expect(typed("zoo", "ws")).toEqual(["compose", "input", "input"]);
+  expect(typed("[]be", "changes")).toEqual(["verb", "verb", "verb", "verb"]);
+  expect(typed("x", "scripts")).toEqual(["compose"]);
+  for (const id of ["down", "return", "tab", "ctrl+k", "escape"]) expect([id, key("ws", id)]).toEqual([id, "verb"]);
 });
 
-test("router: the composer keeps every ctrl key but ^c ^v ^q", () => {
-  const m: Mode = { cmd: false, escAt: 0, quitAt: 0 };
-  for (const id of ["ctrl+k", "ctrl+o", "ctrl+t", "ctrl+x", "ctrl+n", "ctrl+d", "ctrl+a", "ctrl+w", "ctrl+u"]) expect([id, route(m, { focus: "composer", id, ch: "", text: true, working: true, now: 1 })]).toEqual([id, "input"]);
-  expect(route(m, { focus: "composer", id: "ctrl+v", ch: "", text: true, working: false, now: 1 })).toBe("paste");
-  expect(route(m, { focus: "composer", id: "ctrl+q", ch: "", text: true, working: false, now: 1 })).toBe("quit");
+test("router: the composer's verbs: tab, ^k, page up/down, alt+1-9, and ← → only with nothing typed", () => {
+  for (const id of ["tab", "shift+tab", "ctrl+k", "pageup", "pagedown", "meta+1", "meta+9", "meta+[", "meta+]"]) expect([id, key("composer", id, { text: true })]).toEqual([id, "verb"]);
+  expect([key("composer", "left"), key("composer", "right")]).toEqual(["verb", "verb"]);
+  expect([key("composer", "left", { text: true }), key("composer", "right", { text: true })]).toEqual(["input", "input"]);
+  for (const id of ["return", "up", "down", "home", "end", "meta+return"]) expect([id, key("composer", id, { text: true })]).toEqual([id, "input"]);
+});
+
+test("router: esc interrupts a running turn from anywhere; else a list goes back; a draft clears on a quick second esc", () => {
+  for (const f of ["composer", "ws", "changes", "main"] as const) expect([f, key(f, "escape", { working: true, text: true })]).toEqual([f, "interrupt"]);
+  expect([key("ws", "escape", { text: true }), key("main", "escape")]).toEqual(["verb", "verb"]); // back
+  expect(key("composer", "escape")).toBe("verb"); // nothing typed: the notice goes
+  const m: Mode = { escAt: 0, quitAt: 0 };
+  expect([key("composer", "escape", { m, text: true, now: 1000 }), key("composer", "escape", { m, text: true, now: 1500 })]).toEqual(["clearArm", "clear"]);
+  expect([key("composer", "escape", { m, text: true, now: 5000 }), key("composer", "escape", { m, text: true, now: 5000 + ESC_AGAIN })]).toEqual(["clearArm", "clearArm"]); // too slow
+});
+
+test("router: the composer keeps every ctrl key but ^c ^v and the palette's ^k; ^q is no quit", () => {
+  for (const id of ["ctrl+o", "ctrl+t", "ctrl+x", "ctrl+n", "ctrl+d", "ctrl+a", "ctrl+w", "ctrl+u", "ctrl+q", "ctrl+s"]) expect([id, key("composer", id, { text: true, working: true })]).toEqual([id, "input"]);
+  expect(key("composer", "ctrl+v", { text: true })).toBe("paste");
+  expect(key("ws", "ctrl+q")).toBe("verb"); // which no binding takes
 });
 
 test("router: ^c clears a draft on screen from any focus, then twice within QUIT_AGAIN quits", () => {
-  const m: Mode = { cmd: false, escAt: 0, quitAt: 0 };
+  const m: Mode = { escAt: 0, quitAt: 0 };
   const c = (focus: Ctx | "composer", text: boolean, now: number) => route(m, { focus, id: "ctrl+c", ch: "", text, working: true, now });
   expect(c("ws", true, 500)).toBe("clear");
   expect(c("composer", true, 1000)).toBe("clear");
   expect(c("composer", false, 1100)).toBe("quitArm");
   expect(c("composer", false, 1200)).toBe("quit");
-  expect(c("chats", false, 10_000)).toBe("quitArm");
-  expect(c("chats", false, 10_000 + QUIT_AGAIN)).toBe("quitArm"); // too late: asks again
-});
-
-test("router: esc esc from the composer interrupts a running turn, not an idle one or a slow second esc", () => {
-  const esc = (m: Mode, focus: Ctx | "composer", now: number, working = true) => route(m, { focus, id: "escape", ch: "", text: false, working, now });
-  const m: Mode = { cmd: false, escAt: 0, quitAt: 0 };
-  expect([esc(m, "composer", 1000), esc(m, "chats", 1300)]).toEqual(["leave", "interrupt"]);
-  expect([esc(m, "composer", 5000), esc(m, "chats", 5000 + ESC_AGAIN)]).toEqual(["leave", "verb"]);
-  expect([esc(m, "composer", 9000, false), esc(m, "chats", 9100, false)]).toEqual(["leave", "verb"]);
-  expect([esc(m, "chats", 20_000), esc(m, "chats", 20_100)]).toEqual(["verb", "verb"]); // from a panel: back, back
+  expect(c("scripts", false, 10_000)).toBe("quitArm");
+  expect(c("scripts", false, 10_000 + QUIT_AGAIN)).toBe("quitArm"); // too late: asks again
 });
 
 test("slash word: at the start or after a space, under the cursor; a pick replaces just it", () => {
@@ -210,7 +202,7 @@ test("caret: the textarea's cursor as a plainText index, past Cyrillic, CJK and 
 test("approval line: what runs (the prompt's question); another chat's names it and how to get there", () => {
   expect(asks({ agent: "claude", tool: "Bash", input: { command: "npm test\nrm -rf x" } })).toBe("◐ Claude wants to run: npm test");
   expect(asks({ agent: "codex", tool: "Edit", input: { file_path: "a.ts" } })).toBe("◐ Codex wants to use Edit: a.ts");
-  expect(asks({ agent: "claude", tool: "Bash", input: { command: "ls" }, chat: "fix tests", more: 2 })).toBe("◐ fix tests: Claude wants to run: ls — esc ! opens it (+2)");
+  expect(asks({ agent: "claude", tool: "Bash", input: { command: "ls" }, chat: "fix tests", more: 2 })).toBe("◐ fix tests: Claude wants to run: ls — ^k enter opens it (+2)");
   expect(asks({ agent: "claude", tool: "Bash", input: { command: "ls" }, chat: "fix tests", here: true })).toBe("◐ fix tests: Claude wants to run: ls — enter to answer");
 });
 
@@ -266,9 +258,10 @@ test("pathParts: the directory fs.list lists and the part that filters it", () =
   expect(pathParts("code")).toEqual({ dir: "~/", tail: "code" });
 });
 
-test("m on a workspace moves it; on a chat it still picks the model", () => {
+test("m on a workspace moves it; the chat's model is /model", () => {
   expect(matches(KEYS, "ws", "m").map((b) => b.id)).toEqual(["moveWs"]);
-  expect(matches(KEYS, "chats", "m").map((b) => b.id)).toEqual(["model"]);
+  expect(matches(KEYS, "chats", "m")).toEqual([]);
+  expect(SLASH.model).toBe("model");
 });
 
 test("parentDir: one level up, none above the root", () => {
@@ -310,20 +303,14 @@ test("attention: title counts waiting and unread chats; the bell rings on an off
   expect(attention(m({}), m({ b: "input" })).ring).toBe(true); // a new chat already waiting
 });
 
-test("chat tabs: [ ] and 1-9 in command mode, alt+ from anywhere; typed in the composer or outside command mode they type", () => {
-  expect(matches(KEYS, "chats", "[").map((b) => b.id)).toEqual(["tabPrev"]);
-  expect(matches(KEYS, "chats", "]").map((b) => b.id)).toEqual(["tabNext"]);
-  expect(matches(KEYS, "chats", "3")[0]!.id).toBe("tab"); // before the global focus.scripts
+test("chat tabs: ← → on an empty composer and in the workspaces panel, alt+[ ] alt+1-9 from anywhere", () => {
+  expect(matches(KEYS, "chats", "left").map((b) => b.id)).toEqual(["tabPrev"]);
+  expect(matches(KEYS, "chats", "meta+]").map((b) => b.id)).toEqual(["tabNext"]);
+  expect(matches(KEYS, "chats", "3")).toEqual([]);
   expect(matches(KEYS, "ws", "[").map((b) => b.id)).toEqual(["stackDown"]); // the tree's own [ ]
   expect(matches(KEYS, "ws", "meta+2").map((b) => b.id)).toEqual(["tab"]);
-  const m: Mode = { cmd: true, escAt: 0, quitAt: 0 };
-  expect(typed("[]19", "chats", m)).toEqual(["verb", "verb", "verb", "verb"]);
-  expect(typed("[1]", "composer", m)).toEqual(["input", "input", "input"]);
-  expect(typed("1[", "chats")).toEqual(["compose", "input"]); // not in command mode: a message
-  for (const id of ["meta+1", "meta+9", "meta+[", "meta+]"]) expect(route({ cmd: false, escAt: 0, quitAt: 0 }, { focus: "composer", id, ch: "", text: true, working: false, now: 1 })).toBe("verb");
-  expect(route({ cmd: false, escAt: 0, quitAt: 0 }, { focus: "composer", id: "meta+return", ch: "", text: true, working: false, now: 1 })).toBe("input"); // a newline
   expect(keyId(k("1", { meta: true, sequence: "\x1b1" }))).toBe("meta+1");
-  expect(shownKeys(KEYS.find((b) => b.id === "tab")!)).toBe("1-9");
+  expect(shownKeys(KEYS.find((b) => b.id === "tab")!)).toBe("M-1-9");
 });
 
 test("tab bar: whole titles when they fit, then cut, then a window around the open tab with hidden counts and marks", () => {
@@ -440,32 +427,21 @@ test("no chat open while the workspace has tabs (removed elsewhere): reopen pick
   expect(reopen(left, "h/b", () => undefined)).toBe("h/a");
 });
 
-test("the chat view's ? list: digits are tabs there, so the panel keys show their other keys or not at all", () => {
+test("the composer's ? list: its own keys and the global ones that are not typed there; no / command's", () => {
   const chat = new Map(helpKeys(KEYS, "chats").map(({ b, keys }) => [b.id, keys]));
-  expect(chat.get("tab")).toBe("1-9");
-  expect(chat.has("focus.ws")).toBe(false);
-  expect(chat.get("focus.changes")).toBe("^d");
-  expect(chat.get("focus.scripts")).toBe("^s");
-  expect(chat.get("focus.main")).toBe("0");
-  expect(chat.get("next")).toBe("tab");
-  const ws = new Map(helpKeys(KEYS, "ws").map(({ b, keys }) => [b.id, keys]));
-  expect([ws.get("focus.ws"), ws.get("focus.changes")]).toEqual(["1", "2"]);
+  expect([chat.get("send"), chat.get("newline"), chat.get("commands"), chat.get("interrupt"), chat.get("clearDraft")]).toEqual(["enter", "^j", "/", "esc", "esc esc"]);
+  expect([chat.get("tabPrev"), chat.get("tab"), chat.get("palette"), chat.get("next")]).toEqual(["← M-[", "M-1-9", "^k", "tab"]);
+  expect(chat.get("scrollDown")).toBe("pgdn"); // not J: it types
+  for (const id of ["help", "back", "down", "quit", "log", "model"]) expect([id, chat.has(id)]).toEqual([id, false]);
   expect(KEYS.filter((b) => b.footer && ["tab", "tabPrev", "tabNext"].includes(b.id))).toEqual([]);
 });
 
-test("jump keys: g/G and home/end in the chat view and the main view; import moved off g", () => {
-  for (const c of ["chats", "main"] as Ctx[]) {
-    expect(["g", "home"].map((x) => matches(KEYS, c, x)[0]?.id)).toEqual(["top", "top"]);
-    expect(["G", "end"].map((x) => matches(KEYS, c, x)[0]?.id)).toEqual(["bottom", "bottom"]);
-    expect(helpKeys(KEYS, c).find((x) => x.b.id === "top")?.keys).toBe("g home");
-  }
-  expect(matches(KEYS, "chats", "I").map((b) => b.id)).toEqual(["import"]);
-  // Import is found where chats start: the workspaces panel and the chats, in both footers.
-  for (const c of ["ws", "chats"] as Ctx[]) {
-    expect(["I", "ctrl+g"].map((x) => matches(KEYS, c, x)[0]?.id)).toEqual(["import", "import"]);
-    expect(forCtx(KEYS, c).some((b) => b.id === "import" && b.footer)).toBe(true);
-  }
+test("g/G and home/end in the main view (a diff, a log); the composer keeps them", () => {
+  expect(["g", "home"].map((x) => matches(KEYS, "main", x)[0]?.id)).toEqual(["top", "top"]);
+  expect(["G", "end"].map((x) => matches(KEYS, "main", x)[0]?.id)).toEqual(["bottom", "bottom"]);
+  expect(matches(KEYS, "chats", "home")).toEqual([]);
   expect(matches(KEYS, "ws", "g")).toEqual([]); // types into the composer there
+  expect(matches(KEYS, "ws", "I").map((b) => b.id)).toEqual(["import"]);
 });
 
 test("transcript place: the entry at the top and the rows into it, kept as pages load above; gone or at the end: the bottom", () => {

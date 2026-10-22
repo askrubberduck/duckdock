@@ -45,9 +45,9 @@ const start = () => {
 };
 // The open chat's transcript: its first message echoed.
 const open = (s: string) => s.match(/echo: (alpha|bravo)/g)?.join() ?? "";
-// ^q, then the TUI's exit ends its tmux session.
+// ^c ^c, then the TUI's exit ends its tmux session.
 const quit = async () => {
-  await keys("C-q");
+  await keys("C-c", "C-c");
   for (let i = 0; i < 50 && tmux("has-session", "-t", "tui").exitCode === 0; i++) await Bun.sleep(100);
   expect(tmux("has-session", "-t", "tui").exitCode).not.toBe(0);
 };
@@ -67,14 +67,14 @@ beforeAll(async () => {
 it("the chat open when the TUI was killed is open on the next start", async () => {
   start();
   await until("the first chat (the usual start)", (s) => open(s) === "echo: alpha");
-  await keys("Escape", "Escape"); // the composer, then the workspaces panel
+  await keys("Tab"); // the workspaces panel
   await keys("Down", "Down"); // past the other project's row to its workspace
   await until("the bravo chat", (s) => open(s) === "echo: bravo");
   start(); // the terminal killed under it (start's kill-server), not a quit: remembered as it changed
   await until("the bravo chat again", (s) => open(s) === "echo: bravo");
 }, 30_000);
 
-it("the chat open on ^q is open on the next start", async () => {
+it("the chat open on quitting is open on the next start", async () => {
   await quit();
   start();
   await until("the bravo chat after a quit", (s) => open(s) === "echo: bravo");

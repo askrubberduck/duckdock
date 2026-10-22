@@ -7,27 +7,29 @@ import type { ContextUsage, UsageWindow } from "../protocol.ts";
 export type Side = "ws" | "changes" | "scripts";
 // What the main view shows: a panel's row, or (chats) the open chat under its workspace's tabs.
 export type View = Side | "chats";
-export type Ctx = View | "main" | "trust" | "global";
+export type Ctx = View | "main" | "global";
 export const SIDES: Side[] = ["ws", "changes", "scripts"];
 
-// keys[0] is the one shown (show: instead). Ctrl keys are the old bindings: hidden aliases that work from any
-// panel, never from the composer. Printable keys are verbs only in command mode (see route); a meta (alt) key works
-// from anywhere, the composer too, for the terminals that send one.
+// keys[0] is the one shown (show: instead). A list's printable keys are verbs while it has focus; the composer's
+// ("chats") are the router's and the textarea's (see route), listed here for the hint and ?. A meta (alt) key works
+// from anywhere, the composer too, for the terminals that send one. No keys: a / command and palette row.
 export interface Binding { id: string; ctx: Ctx[]; keys: string[]; label: MsgKey; footer?: boolean; show?: string }
 const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 const G: Ctx[] = ["global"];
 export const KEYS: Binding[] = [
+  // While a turn runs, from anywhere (route): first in every hint then.
+  { id: "interrupt", ctx: ["chats", ...SIDES, "main"], keys: ["escape"], label: "tui.k.interrupt", footer: true },
   // First in its group: on an archived row it is the one footer key that matters.
   { id: "restoreWs", ctx: ["ws"], keys: ["r"], label: "tui.k.restoreWs", footer: true },
   { id: "restartHostd", ctx: ["ws"], keys: ["R"], label: "tui.k.restartHostd", footer: true },
-  { id: "hostInfo", ctx: ["ws", "chats", "main"], keys: ["H"], label: "tui.k.hostInfo", footer: true },
+  { id: "hostInfo", ctx: ["ws"], keys: ["H"], label: "tui.k.hostInfo", footer: true },
   { id: "open", ctx: ["ws"], keys: ["return"], label: "tui.k.open", footer: true },
   { id: "info", ctx: ["ws"], keys: ["w"], label: "tui.k.wsInfo", footer: true },
   { id: "newWs", ctx: ["ws"], keys: ["n"], label: "tui.k.newWs", footer: true },
   { id: "addProject", ctx: ["ws"], keys: ["a"], label: "tui.k.addProject", footer: true },
-  { id: "trust", ctx: ["ws"], keys: ["p", "ctrl+p"], label: "tui.k.trust", footer: true },
-  { id: "removeWs", ctx: ["ws"], keys: ["d", "ctrl+r", "ctrl+x"], label: "tui.k.removeWs", footer: true },
+  { id: "trust", ctx: ["ws"], keys: ["p"], label: "tui.k.trust", footer: true },
+  { id: "removeWs", ctx: ["ws"], keys: ["d"], label: "tui.k.removeWs", footer: true },
   { id: "stackDown", ctx: ["ws"], keys: ["["], label: "tui.k.stackDown", footer: true },
   { id: "stackUp", ctx: ["ws"], keys: ["]"], label: "tui.k.stackUp", footer: true },
   { id: "checks", ctx: ["ws"], keys: ["c"], label: "tui.k.checks", footer: true },
@@ -35,24 +37,29 @@ export const KEYS: Binding[] = [
   // The selected workspace's chats, shown in the main view while the panel has focus.
   { id: "tabPrev", ctx: ["ws"], keys: ["left"], label: "tui.k.tabPrev" },
   { id: "tabNext", ctx: ["ws"], keys: ["right"], label: "tui.k.tabNext" },
-  // Not in the footer: the composer's hint names them (tui.typeKeys).
-  { id: "tabPrev", ctx: ["chats"], keys: ["[", "meta+[", "left"], label: "tui.k.tabPrev" },
-  { id: "tabNext", ctx: ["chats"], keys: ["]", "meta+]", "right"], label: "tui.k.tabNext" },
-  { id: "tab", ctx: ["chats"], keys: [...DIGITS, ...DIGITS.map((d) => `meta+${d}`)], label: "tui.k.tab", show: "1-9" },
-  { id: "compose", ctx: ["chats"], keys: ["return"], label: "tui.k.compose", footer: true },
-  { id: "model", ctx: ["chats", "main"], keys: ["m"], label: "tui.k.model", footer: true },
-  { id: "usage", ctx: ["chats", "main"], keys: ["u"], label: "tui.k.usage", footer: true },
-  { id: "tasks", ctx: ["chats", "main"], keys: ["b"], label: "tui.k.tasks", footer: true },
-  { id: "expand", ctx: ["chats", "main"], keys: ["v"], label: "tui.k.expand", footer: true },
-  { id: "newChat", ctx: ["chats"], keys: ["n", "ctrl+n"], label: "tui.k.newChat", footer: true },
-  { id: "removeChat", ctx: ["chats"], keys: ["d", "ctrl+x"], label: "tui.k.removeChat", footer: true },
-  { id: "interrupt", ctx: ["chats", "main"], keys: ["c"], label: "tui.k.interrupt", footer: true },
-  { id: "native", ctx: ["chats"], keys: ["o", "ctrl+o"], label: "tui.k.native", footer: true },
-  { id: "shell", ctx: ["chats"], keys: ["t", "ctrl+t"], label: "tui.k.shell", footer: true },
-  // Also from the workspaces panel: an imported chat lands in a folder workspace of its own dir.
-  { id: "import", ctx: ["ws", "chats"], keys: ["I", "ctrl+g"], label: "tui.k.import", footer: true },
-  { id: "rename", ctx: ["ws", "chats"], keys: ["l"], label: "tui.k.rename", footer: true },
-  { id: "remote", ctx: ["chats", "main"], keys: ["R"], label: "tui.k.remote" },
+  // An imported chat lands in a folder workspace of its own dir.
+  { id: "import", ctx: ["ws"], keys: ["I"], label: "tui.k.import", footer: true },
+  { id: "rename", ctx: ["ws"], keys: ["l"], label: "tui.k.rename", footer: true },
+  // The composer: it always types; these keys are its own (the textarea's, or route's), in its hint.
+  { id: "send", ctx: ["chats"], keys: ["return"], label: "tui.k.send", footer: true },
+  { id: "newline", ctx: ["chats"], keys: ["ctrl+j"], label: "tui.k.newline", footer: true },
+  { id: "commands", ctx: ["chats"], keys: ["/"], label: "tui.k.commands", footer: true },
+  { id: "shellMode", ctx: ["chats"], keys: ["!"], label: "tui.k.shellMode" },
+  { id: "clearDraft", ctx: ["chats"], keys: [], label: "tui.k.clearDraft", show: "esc esc" },
+  // ← → with nothing typed (else they move the cursor).
+  { id: "tabPrev", ctx: ["chats"], keys: ["left", "meta+["], label: "tui.k.tabPrev" },
+  { id: "tabNext", ctx: ["chats"], keys: ["right", "meta+]"], label: "tui.k.tabNext" },
+  { id: "tab", ctx: ["chats"], keys: DIGITS.map((d) => `meta+${d}`), label: "tui.k.tab", show: "M-1-9" },
+  // The chat's commands: / and the palette.
+  { id: "model", ctx: ["chats"], keys: [], label: "tui.k.model" },
+  { id: "usage", ctx: ["chats"], keys: [], label: "tui.k.usage" },
+  { id: "tasks", ctx: ["chats"], keys: [], label: "tui.k.tasks" },
+  { id: "expand", ctx: ["chats"], keys: [], label: "tui.k.expand" },
+  { id: "newChat", ctx: ["chats"], keys: [], label: "tui.k.newChat" },
+  { id: "removeChat", ctx: ["chats"], keys: [], label: "tui.k.removeChat" },
+  { id: "native", ctx: ["chats"], keys: [], label: "tui.k.native" },
+  { id: "shell", ctx: ["chats"], keys: [], label: "tui.k.shell" },
+  { id: "remote", ctx: ["chats"], keys: [], label: "tui.k.remote" },
   { id: "showMain", ctx: ["changes"], keys: ["return"], label: "tui.k.showDiff", footer: true },
   { id: "turnPrev", ctx: ["changes"], keys: ["["], label: "tui.k.turnPrev", footer: true },
   { id: "turnNext", ctx: ["changes"], keys: ["]"], label: "tui.k.turnNext", footer: true },
@@ -61,33 +68,24 @@ export const KEYS: Binding[] = [
   { id: "toggle", ctx: ["scripts"], keys: ["space"], label: "tui.k.toggle", footer: true },
   { id: "restart", ctx: ["scripts"], keys: ["r"], label: "tui.k.restart", footer: true },
   { id: "showMain", ctx: ["scripts"], keys: ["return"], label: "tui.k.showLog", footer: true },
-  { id: "setTrusted", ctx: ["trust"], keys: ["t"], label: "tui.k.trusted", footer: true },
-  { id: "setAsk", ctx: ["trust"], keys: ["a"], label: "tui.k.ask", footer: true },
-  { id: "setUnsafe", ctx: ["trust"], keys: ["u"], label: "tui.k.unsafe", footer: true },
-  { id: "approve", ctx: ["trust"], keys: ["A"], label: "tui.k.approve", footer: true },
-  { id: "focus.ws", ctx: G, keys: ["1"], label: "tui.k.focusWs" },
-  { id: "focus.changes", ctx: G, keys: ["2", "ctrl+d"], label: "tui.k.focusChanges" },
-  { id: "focus.scripts", ctx: G, keys: ["3", "ctrl+s"], label: "tui.k.focusScripts" },
-  { id: "focus.main", ctx: G, keys: ["0"], label: "tui.k.focusMain" },
-  { id: "next", ctx: G, keys: ["tab"], label: "tui.k.next" },
+  { id: "filter", ctx: ["ws"], keys: ["/"], label: "tui.k.filter" },
+  // One palette: chats, workspaces and actions; ? and the activity log are views of it.
+  { id: "palette", ctx: ["chats", "global"], keys: ["ctrl+k"], label: "tui.k.palette", footer: true },
+  // tab: between the composer and the lists.
+  { id: "next", ctx: ["chats", "global"], keys: ["tab"], label: "tui.k.next", footer: true },
   { id: "prev", ctx: G, keys: ["shift+tab"], label: "tui.k.prev" },
-  { id: "down", ctx: G, keys: ["down", "j"], label: "tui.k.down" },
-  { id: "up", ctx: G, keys: ["up", "k"], label: "tui.k.up" },
+  { id: "down", ctx: [...SIDES, "main"], keys: ["down", "j"], label: "tui.k.down" },
+  { id: "up", ctx: [...SIDES, "main"], keys: ["up", "k"], label: "tui.k.up" },
   { id: "scrollDown", ctx: ["main", "global"], keys: ["J", "pagedown"], label: "tui.k.scrollDown", footer: true },
   { id: "scrollUp", ctx: ["main", "global"], keys: ["K", "pageup"], label: "tui.k.scrollUp", footer: true },
   // As in less: g the oldest loaded (the top loads the page before), G the newest and following again.
-  { id: "top", ctx: ["chats", "main"], keys: ["g", "home"], label: "tui.k.top" },
-  { id: "bottom", ctx: ["chats", "main"], keys: ["G", "end"], label: "tui.k.bottom" },
-  { id: "compose", ctx: G, keys: ["i"], label: "tui.k.compose" },
-  { id: "filter", ctx: G, keys: ["/"], label: "tui.k.filter" },
-  { id: "find", ctx: G, keys: ["ctrl+k"], label: "tui.k.find" },
+  { id: "top", ctx: ["main"], keys: ["g", "home"], label: "tui.k.top" },
+  { id: "bottom", ctx: ["main"], keys: ["G", "end"], label: "tui.k.bottom" },
+  // From a list: back to the composer.
   { id: "back", ctx: G, keys: ["escape"], label: "tui.k.back" },
-  { id: "bigger", ctx: G, keys: ["+"], label: "tui.k.bigger" },
-  { id: "smaller", ctx: G, keys: ["_"], label: "tui.k.smaller" },
-  { id: "jump", ctx: G, keys: ["!"], label: "tui.k.jump" },
-  { id: "log", ctx: G, keys: ["@"], label: "tui.k.log" },
+  { id: "log", ctx: G, keys: [], label: "tui.k.log" }, // the palette's activity row, /log
   { id: "help", ctx: G, keys: ["?"], label: "tui.k.help" },
-  { id: "quit", ctx: G, keys: ["q", "ctrl+q"], label: "tui.k.quit" },
+  { id: "quit", ctx: G, keys: [], label: "tui.k.quit" }, // /quit, ^c ^c
 ];
 
 // duckdock's own / commands in the composer (besides /compact), by the binding each runs; its label describes it.
@@ -95,14 +93,15 @@ export const SLASH: Record<string, string> = {
   model: "model", usage: "usage", tasks: "tasks", new: "newChat", rename: "rename", remove: "removeChat", native: "native", shell: "shell",
   import: "import", remote: "remote", host: "hostInfo", trust: "trust", editor: "editor", expand: "expand", log: "log", keys: "help", quit: "quit",
   checks: "checks", "stack-below": "stackDown", "stack-above": "stackUp", move: "moveWs",
+  top: "top", latest: "bottom", // the transcript's (or the main view's) oldest loaded and newest
 };
 
 interface KeyLike { name: string; ctrl: boolean; meta: boolean; shift: boolean; sequence: string }
 // A Russian layout's letter as the Latin one on the same key (a terminal sends only the character), so bindings
 // and y/n answers work on either layout; text typed into the composer stays as typed. Its punctuation keys too, so
-// on a Latin layout . , " also act as / ? @.
+// on a Latin layout . , also act as / ?.
 const RU = "йцукенгшщзфывапролдячсмить", EN = "qwertyuiopasdfghjklzxcvbnm";
-const RU_P = "хъжэбюёХЪЖЭБЮЁ.,\"", EN_P = "[];',.`{}:\"<>~/?@";
+const RU_P = "хъжэбюёХЪЖЭБЮЁ.,", EN_P = "[];',.`{}:\"<>~/?";
 export function latin(c: string) {
   const p = RU_P.indexOf(c);
   if (p >= 0) return EN_P[p]!;
@@ -121,24 +120,23 @@ const SHOW: Record<string, string> = { down: "↓", up: "↑", left: "←", righ
 export const showKey = (k: string) => SHOW[k] ?? (k.startsWith("ctrl+") ? `^${k.slice(5)}` : k.startsWith("meta+") ? `M-${k.slice(5)}` : k);
 // What the footer shows for a binding.
 export const keyText = (b: Binding) => b.show ?? showKey(b.keys[0]!);
-// What ? lists: the keys without the hidden ctrl aliases (a ctrl key that is the only key stays), less `skip`.
-export const shownKeys = (b: Binding, skip: string[] = []) =>
-  b.show ?? b.keys.filter((k) => !skip.includes(k)).filter((k, i) => i === 0 || !k.startsWith("ctrl+")).map(showKey).join(" ");
-// The ? list of a context: a global binding without the keys the context takes for itself (the chat view's digits
-// are tabs, not panels); one left with none is not listed.
+// What ? lists: the keys, less `skip`.
+export const shownKeys = (b: Binding, skip: string[] = []) => b.show ?? b.keys.filter((k) => !skip.includes(k)).map(showKey).join(" ");
+// The ? list of a context: a global binding without the keys the context takes for itself (the composer: every
+// printable one, which types there); one left with none (or none to begin with: a / command) is not listed.
 export const helpKeys = (table: Binding[], ctx: Ctx) => {
-  const own = table.filter((b) => b.ctx.includes(ctx)).flatMap((b) => b.keys);
+  const own = [...table.filter((b) => b.ctx.includes(ctx)).flatMap((b) => b.keys), ...(ctx === "chats" ? table.flatMap((b) => b.keys).filter((k) => k.length === 1) : [])];
   return forCtx(table, ctx).flatMap((b) => {
     const keys = shownKeys(b, b.ctx.includes(ctx) ? [] : own);
     return keys ? [{ b, keys }] : [];
   });
 };
 
-// Bindings for a key in a context: that context's first, then global ones; a ctrl or meta key matches anywhere.
+// Bindings for a key in a context: that context's first, then global ones; a meta key matches anywhere.
 export function matches(table: Binding[], ctx: Ctx, id: string): Binding[] {
   const has = (b: Binding) => b.keys.includes(id);
   const local = table.filter((b) => has(b) && b.ctx.includes(ctx));
-  const rest = table.filter((b) => has(b) && !b.ctx.includes(ctx) && (b.ctx.includes("global") || /^(ctrl|meta)\+/.test(id)));
+  const rest = table.filter((b) => has(b) && !b.ctx.includes(ctx) && (b.ctx.includes("global") || id.startsWith("meta+")));
   return [...local, ...rest];
 }
 
@@ -150,44 +148,37 @@ export function dispatch(table: Binding[], ctx: Ctx, id: string, run: (b: Bindin
 // Keys a context shows: its own, then global ones.
 export const forCtx = (table: Binding[], ctx: Ctx) => [...new Set([...table.filter((b) => b.ctx.includes(ctx)), ...table.filter((b) => b.ctx.includes("global"))])];
 
-// The key router. Printable keys type: the composer takes them, and a panel or the main view hands them to it
-// (the key opens the composer with it). esc from the composer goes to the workspaces panel (main.tsx), typing still;
-// esc elsewhere switches to command mode, where a printable key the focused context binds runs that verb and one no
-// verb takes types again. So text never runs a verb and a verb is never a timing guess. Esc from the composer
-// during a turn, then esc again within ESC_AGAIN, interrupts it. ^c clears
-// the composer, else asks for a second ^c within QUIT_AGAIN to quit; ^q quits. The composer gets no other ctrl
-// key of the app's: its own line editing (^a ^e ^k ^u ^w) keeps them; a bound meta key (alt+1: a chat tab) is a verb.
-// ^c clears a draft on screen from any focus, not only the composer's.
+// The key router. Two zones, tab between them. The composer always types: a printable key is its, and of the rest
+// only tab, ^k, page up/down, a bound meta key (alt+1: a chat tab) and, with nothing typed, ← → are verbs; its line
+// editing (^a ^e ^u ^w) keeps the other ctrl keys. A list (or the main view) runs the verb its focused context binds
+// to a key; a printable key no verb takes opens the composer with it. Esc: interrupt a running turn, else from a list
+// back to the composer, else (a draft) esc again within ESC_AGAIN clears it (a popup's esc is the popup's). ^c clears
+// a draft on screen from any focus, else asks for a second ^c within QUIT_AGAIN to quit.
 export const ESC_AGAIN = 1000, QUIT_AGAIN = 2000;
-export interface Mode { cmd: boolean; escAt: number; quitAt: number }
-export type Route = "quit" | "quitArm" | "clear" | "paste" | "input" | "leave" | "interrupt" | "compose" | "verb";
+export interface Mode { escAt: number; quitAt: number }
+export type Route = "quit" | "quitArm" | "clear" | "clearArm" | "paste" | "input" | "interrupt" | "compose" | "verb";
+const COMPOSER_VERBS = ["tab", "shift+tab", "ctrl+k", "pageup", "pagedown"];
 export const keyOf = (c: string) => (c === " " ? "space" : latin(c));
 // ch: what the key types ("" for none); text: the composer on screen holds some; working: the chat is mid-turn.
 export function route(m: Mode, o: { focus: Ctx | "composer"; id: string; ch: string; text: boolean; working: boolean; now: number }): Route {
-  if (o.id === "ctrl+q") return "quit";
   if (o.id === "ctrl+c") {
     if (o.text) return (m.quitAt = 0), "clear";
     if (m.quitAt > 0 && o.now - m.quitAt < QUIT_AGAIN) return "quit";
     return (m.quitAt = o.now), "quitArm";
   }
+  if (o.id === "escape") {
+    if (o.working) return (m.escAt = 0), "interrupt";
+    if (o.focus !== "composer" || !o.text) return (m.escAt = 0), "verb";
+    if (m.escAt > 0 && o.now - m.escAt < ESC_AGAIN) return (m.escAt = 0), "clear";
+    return (m.escAt = o.now), "clearArm";
+  }
   if (o.focus === "composer") {
     if (o.id === "ctrl+v") return "paste";
-    if (o.id.startsWith("meta+") && matches(KEYS, "chats", o.id).length) return "verb";
-    if (o.id !== "escape") return "input";
-    m.cmd = false;
-    m.escAt = o.working ? o.now : 0;
-    return "leave";
-  }
-  if (o.id === "escape") {
-    const again = o.working && m.escAt > 0 && o.now - m.escAt < ESC_AGAIN;
-    m.escAt = 0;
-    m.cmd = true;
-    return again ? "interrupt" : "verb";
+    if (COMPOSER_VERBS.includes(o.id) || (o.id.startsWith("meta+") && matches(KEYS, "chats", o.id).length)) return "verb";
+    return !o.text && (o.id === "left" || o.id === "right") ? "verb" : "input";
   }
   if (!o.ch) return "verb";
-  if (m.cmd && matches(KEYS, o.focus, keyOf(o.ch)).length) return "verb";
-  m.cmd = false;
-  return "compose";
+  return matches(KEYS, o.focus, keyOf(o.ch)).length ? "verb" : "compose";
 }
 // Destructive and trust confirms: only a y pressed CONFIRM_DELAY ms or more after the question opened says yes;
 // an early y is ignored; any other key says no.
@@ -255,14 +246,13 @@ export function cut(s: string, n: number): string {
   return `${out}…`;
 }
 
-export type Screen = 0 | 1 | 2; // normal, half, full (main view only)
 export interface Layout { side: number; accordion: boolean; heights: number[] }
 
-// Side column: a third of the width (28-44); half mode 20%; full mode none. Below 100 columns the
+// Side column: a third of the width (28-44). Below 100 columns the
 // side panels (or too few rows for all) become an accordion: the open one takes the height, the others
 // shrink to their title. The composer lives in the chat view; only the status line spans the bottom.
-export function layout(cols: number, rows: number, screen: Screen, open: Side): Layout {
-  const side = screen === 2 ? 0 : screen === 1 ? Math.max(20, Math.round(cols * 0.2)) : Math.min(44, Math.max(28, Math.round(cols / 3)));
+export function layout(cols: number, rows: number, open: Side): Layout {
+  const side = Math.min(44, Math.max(28, Math.round(cols / 3)));
   const h = Math.max(rows - 1, SIDES.length);
   const accordion = cols < 100 || h < SIDES.length * 3 + 4;
   const i = SIDES.indexOf(open);

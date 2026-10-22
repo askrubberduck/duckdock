@@ -1,17 +1,17 @@
-import { createCliRenderer, decodePasteBytes, type KeyBinding as TextareaKeyBinding, type TextareaRenderable, pathToFiletype, RGBA, stripAnsiSequences, SyntaxStyle, TargetChannel, type BoxRenderable, type KeyEvent, type MouseEvent, type OptimizedBuffer, type ScrollBoxRenderable } from "@opentui/core";
+import { createCliRenderer, decodePasteBytes, type PasteEvent, type KeyBinding as TextareaKeyBinding, type TextareaRenderable, pathToFiletype, RGBA, stripAnsiSequences, SyntaxStyle, TargetChannel, type BoxRenderable, type KeyEvent, type MouseEvent, type OptimizedBuffer, type ScrollBoxRenderable } from "@opentui/core";
 import { systemRows } from "../client/system.ts";
 import { createRoot, useKeyboard, usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
 import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from "../client/hostlogin.ts";
-import { INSTALL_KEYS, installCmd, installDone, type Installable } from "../client/install.ts";
+import { installCmd, installDone, type Installable } from "../client/install.ts";
 import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
 import { isV1, AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecision, type HostSystem, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, keyOf, latin, keyText, KEYS, layout, matches, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SLASH, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Screen, type Seg, type Side, type View, width } from "./keys.ts";
+import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, layout, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SLASH, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Seg, type Side, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, Click, Entry, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { diffBases, duration, prOf } from "../client/prs.ts";
@@ -26,29 +26,26 @@ import { dismissShown, label, shown as noticeShown, take } from "./notices.ts";
 procStats.onLost = () => {}; // stderr would garble the screen; procStats.polled still counts
 const NEW = () => t("tui.new");
 
-// chats: the chat view (the main view with the open chat), in command mode.
-type Focus = View | "main" | "composer";
-// at: when the question opened (a y needs CONFIRM_DELAY after it).
-type Ask = { text: string; act: () => Promise<unknown>; at: number };
+// The composer (the chat view's), a side list, or the main view showing a list's row (enter).
+type Focus = Side | "main" | "composer";
 // ws: the workspace n just made ("host/id"): esc, or its "no chat" row, leaves it without one.
 type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, string>; focus: number; ws?: string };
-// Menus: help (?), activity (@), models (m; back: the new-chat form it fills), add (add project; q is the path),
-// find (^k: every chat), checks (c: the workspace PR's CI checks; enter opens one).
+// Menus: the palette (^k: chats, workspaces, actions) and its views help (?) and activity (/log), models (/model;
+// back: the new-chat form it fills), add (add project; q is the path), checks (c: the workspace PR's CI checks; enter
+// opens one), host (H: the machine and its hostd, logins, installs), usage (/usage: context and plan limits), trust
+// (p: the project's trust mode).
 type Pop =
-  | { k: "menu"; kind: "help" | "log" | "models" | "add" | "find" | "checks"; q: string; idx: number; back?: FormPop; host?: string }
+  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "trust"; q: string; idx: number; back?: FormPop; host?: string; project?: string }
   | { k: "confirm"; text: string; act: () => Promise<unknown>; at: number; by?: string } // by: the letter that opened it
   | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string } // one letter picks; see letter
   | FormPop
-  | { k: "trust"; host: string; project: string; ask?: Ask }
-  | { k: "usage" }
-  | { k: "host"; host: string } // H: the machine and its hostd
-  | { k: "tasks"; idx: number } // b: the chat's background tasks
+  | { k: "tasks"; idx: number } // /tasks: the chat's background tasks
   | { k: "rename"; text: string; q: string; save: (v: string) => Promise<unknown> }; // l: a workspace label or chat title
 // A menu row; keep: running it leaves the menu open (effort, fast).
 type Item = { left: string; right: string; run?: () => unknown; keep?: boolean; fg?: string; add?: () => unknown };
 type DiffFile = { path: string; patch: string; added?: number; removed?: number };
 
-// Activity log (@): every RPC this TUI made, with its host and outcome, and script exits.
+// Activity log (/log): every RPC this TUI made, with its host and outcome, and script exits.
 // Notices too (notices.ts), taken on each store change.
 const activity: string[] = [];
 function pushActivity(line: string) {
@@ -119,12 +116,11 @@ function App({ client }: { client: Client }) {
   });
   const links = useLinkClick(openLink);
   // Refs mirror focus and pop at once, so keys arriving in one burst (before a render) see the latest.
-  const [focus, setFocusState] = useState<Focus>("chats");
+  const [focus, setFocusState] = useState<Focus>("composer");
   const focusRef = useRef(focus);
   const setFocus = (f: Focus) => setFocusState((focusRef.current = f));
   // What the main view follows: the focused panel or the chat view, or the last one before the main view or the composer.
   const [side, setSide] = useState<View>("chats");
-  const [screen, setScreen] = useState<Screen>(0);
   const [pop, setPopState] = useState<Pop | null>(null);
   const popRef = useRef(pop);
   const setPop = (p: Pop | null | ((m: Pop | null) => Pop | null)) => setPopState((popRef.current = typeof p === "function" ? p(popRef.current) : p));
@@ -193,16 +189,21 @@ function App({ client }: { client: Client }) {
   // chat tabs, in creation order (stable: a tab never moves).
   const q = filter?.q.toLowerCase() ?? "";
   const wsList = wsRows(q);
-  const wsIds = wsList.flatMap((x) => (x.id ? [x.id] : []));
-  const sel = selectedRow();
-  const selWs = sel && wsId(sel.host.name, sel.session.workspace.id);
-  const wsCur = wsPick && wsIds.includes(wsPick) ? wsPick : selWs && wsIds.includes(selWs) ? selWs : wsIds[0];
-  const at = place(wsCur);
   const chatsOf = (k: string | undefined) => {
     const p = place(k);
     return p ? p.h.sessions.filter((s) => (p.w ? s.workspace.id === p.w.id : s.workspace.projectId === p.p.id)).sort((a, b) => a.createdAt - b.createdAt).map((s) => ({ s, k: key(p.h.name, s.id), h: p.h })) : [];
   };
   const chatKeys = (k: string | undefined): Key[] => chatsOf(k).map((x) => x.k);
+  // From live state (the store, wsPickRef): a key handler compares it with this render's (see stale).
+  const selection = () => {
+    const ids = wsRows(q).flatMap((x) => (x.id ? [x.id] : []));
+    const sel = selectedRow(), pick = wsPickRef.current;
+    const selWs = sel && wsId(sel.host.name, sel.session.workspace.id);
+    const wsCur = pick && ids.includes(pick) ? pick : selWs && ids.includes(selWs) ? selWs : ids[0];
+    return { ids, sel, wsCur, cur: sel && chatKeys(wsCur).includes(sel.key) ? sel : undefined };
+  };
+  const { ids: wsIds, sel, wsCur } = selection();
+  const at = place(wsCur);
   const chats = chatKeys(wsCur);
   const cur = sel && chats.includes(sel.key) ? sel : undefined;
   // The workspaces panel shows a workspace's chat (its details on w), a project row its trust page.
@@ -216,7 +217,7 @@ function App({ client }: { client: Client }) {
   const evs = cur && state.events.get(cur.key);
   const nodes = useMemo(() => tree(evs ?? []), [evs]);
   const started = evs?.findLast((e) => e.type === "turn_start"); // the running turn's, while status is working
-  const [open, setOpen] = useState(false); // v: tool results in full, subagent steps nested
+  const [open, setOpen] = useState(false); // /expand: tool results in full, subagent steps nested
   const [opened, setOpened] = useState<{ k?: Key; seqs: Set<number> }>({ seqs: new Set() }); // steps opened one by one (a click), this chat's
   const toggleStep = useCallback((seq: number) => setOpened((o) => {
     const seqs = new Set(o.k === cur?.key ? o.seqs : []);
@@ -369,9 +370,9 @@ function App({ client }: { client: Client }) {
     setSlashShut(null);
     hist.current = { i: -1, draft: "", shown: "" };
   }, [cur?.key]);
-  // Opened from another view the composer mounts with its draft and the cursor at 0: it goes after the text.
+  // The composer mounts (another view, another chat, the first) with its draft and the cursor at 0: it goes after the text.
   const composing = !pop && focus === "composer";
-  useEffect(() => void (composing && inputRef.current?.gotoBufferEnd()), [composing]);
+  useEffect(() => void (composing && inputRef.current?.gotoBufferEnd()), [composing, cur?.key]);
   const [cmds, setCmds] = useState<SlashCommand[]>([]);
   const [slashErr, setSlashErr] = useState(""); // why the agent's list is missing
   const [slashIdx, setSlashIdx] = useState(0);
@@ -388,8 +389,8 @@ function App({ client }: { client: Client }) {
   }, [uKey]);
   // H's popup: host.system, again every 5 s while open.
   const [sys, setSys] = useState<{ host: string; s?: HostSystem; err?: string } | null>(null);
-  const [missing, setMissing] = useState<{ host: string; tools: string[] } | null>(null); // the host popup's install keys
-  const sysHost = pop?.k === "host" ? pop.host : undefined;
+  const [missing, setMissing] = useState<{ host: string; tools: string[] } | null>(null); // the host popup's install rows
+  const sysHost = pop?.k === "menu" && pop.kind === "host" ? pop.host : undefined;
   useEffect(() => {
     if (!sysHost) return void setSys(null);
     let on = true;
@@ -419,7 +420,7 @@ function App({ client }: { client: Client }) {
   // Chats waiting for approval, less the one whose prompt is on screen: the approval line over the status line.
   const waiting = rows().filter((x) => x.session.status === "needs-approval" && !(asking && x.key === cur?.key));
   const lift = waiting.length ? 1 : 0; // the approval line's row
-  const L = layout(cols, lines - lift, screen, side === "chats" ? "ws" : side); // the chat view: the tree stays open
+  const L = layout(cols, lines - lift, side === "chats" ? "ws" : side); // the chat view: the tree stays open
   // The approval prompt, in the composer's place while the chat asks: its request and chat, the last key or paste it
   // took (an answer needs CONFIRM_DELAY of quiet before it: typing meant for the composer is not one), whether ↑↓
   // moved in it (enter answers only then: a stray enter does not), answered yet, and the highlighted answer (a ref
@@ -465,7 +466,7 @@ function App({ client }: { client: Client }) {
     })), LOAD_DELAY);
     return () => { live = false; clearTimeout(timer); };
   }, [diffKey]);
-  useEffect(() => setTurn(undefined), [cur?.key]);
+  useEffect(() => void (setTurn(undefined), (mode.current.escAt = 0)), [cur?.key]);
   const files = diff?.for === diffKey ? diff.files : null;
   const file = files?.[Math.min(fileIdx, files.length - 1)];
   // PRs of every git project on a connected host, for the badges: now, every 60 s (not while away), and on picking a workspace.
@@ -514,7 +515,7 @@ function App({ client }: { client: Client }) {
   }, [scriptsKey, scriptName, view]);
 
   // Trust: for the popup, or the main view on a project row.
-  const trustKey = pop?.k === "trust" ? `${pop.host}/${pop.project}` : view === "ws" && at && !w ? `${at.h.name}/${at.p.id}` : "";
+  const trustKey = pop?.k === "menu" && pop.kind === "trust" ? `${pop.host}/${pop.project}` : view === "ws" && at && !w ? `${at.h.name}/${at.p.id}` : "";
   const loadTrust = (host: string, project: string) => call(host, "settings.get", { project }).then((v) => setTrust({ for: `${host}/${project}`, v }));
   useEffect(() => {
     if (!trustKey) return;
@@ -525,7 +526,8 @@ function App({ client }: { client: Client }) {
   const findProject = (host: string, id: string) => state.hosts.find((h) => h.name === host)?.projects.find((p) => p.id === id);
   // The project went away (removed, host disconnected): close its popup.
   useEffect(() => {
-    if ((pop?.k === "trust" && !findProject(pop.host, pop.project)) || ((pop?.k === "usage" || pop?.k === "tasks") && !cur)) setPop(null);
+    const m = pop?.k === "menu" ? pop : undefined;
+    if ((m?.kind === "trust" && !findProject(m.host!, m.project!)) || ((m?.kind === "usage" || pop?.k === "tasks") && !cur)) setPop(null);
   });
 
   async function suspended(fn: () => Promise<unknown>) {
@@ -540,7 +542,7 @@ function App({ client }: { client: Client }) {
     if (!cur) return;
     const { host: { name: host }, session: s } = cur;
     const rel = await call(host, "session.release", { session: s.id });
-    // Reclaim only once the native tmux session is gone; a detach keeps it released (o reattaches).
+    // Reclaim only once the native tmux session is gone; a detach keeps it released (/native reattaches).
     let gone = true;
     try {
       if (!rel.agentSessionId) throw new Error(t("err.noAgentSession"));
@@ -556,7 +558,7 @@ function App({ client }: { client: Client }) {
     }
   }
 
-  // 1-4 in the host popup (the agents, then GitHub; 5 codex's device code, remote), as the app's login tab: in this
+  // A login row in the host popup (the agents, GitHub; codex's device code, remote), as the app's login tab: in this
   // terminal, relayed (hostlogin.ts). The terminal is the login's while it runs, so it asks how its page opens first
   // (unless the prefs say); through the host only for a remote one.
   // host.status then says whether it took (retried: the CLI may write its credentials late).
@@ -580,7 +582,7 @@ function App({ client }: { client: Client }) {
     notify(`✕ ${t(code === 0 ? "login.notYet" : "login.fail", { agent, host, code })}`);
   }
 
-  // A key in the host popup per missing tool: its install in this terminal (sudo prompts work); then hostd re-reads
+  // A row in the host popup per missing tool: its install in this terminal (sudo prompts work); then hostd re-reads
   // its login PATH and says whether the tool is there.
   async function install(host: string, tool: Installable) {
     let code = -1;
@@ -811,10 +813,11 @@ function App({ client }: { client: Client }) {
     setFilter(null);
     setWsPick(wsId(v("host"), s.workspace.id));
     select(key(v("host"), s.id));
-    focusOn("chats");
+    focusOn("composer");
   }
 
   function focusOn(f: Focus) {
+    mode.current.escAt = 0;
     setFocus(f);
     if (f !== "main" && f !== "composer") setSide(f);
     if (f === "composer") setSide("chats");
@@ -838,12 +841,12 @@ function App({ client }: { client: Client }) {
   }
   useLastOpen(lastStore, at?.w ? { host: at.h.name, ws: at.w.id, ...(cur && { chat: cur.session.id }) } : null, (host, ws, chat) => (chat ? pickChat(chat) : setWsPick(wsId(host, ws))));
   const scrollMain = (d: number) => (mainRef.current?.scrollBy(d), scrolled());
-  // A chat tab (the tab bar, [ ] ← → 1-9, alt from anywhere): that chat in the chat view, or under the composer or the
-  // workspaces panel where those have focus.
+  // A chat tab (the tab bar, ← → with nothing typed, alt+1-9 from anywhere): that chat in the chat view, its composer
+  // focused unless the workspaces panel has focus.
   function tabTo(k: Key | undefined) {
     if (!k) return;
     pickChat(k);
-    if (focusRef.current !== "composer" && focusRef.current !== "ws") focusOn("chats");
+    if (focusRef.current !== "composer" && focusRef.current !== "ws") focusOn("composer");
   }
   const tabStep = (d: number) => {
     if (focusRef.current === "ws" && !at?.w) return false; // a project row's chats are its workspaces'
@@ -876,14 +879,17 @@ function App({ client }: { client: Client }) {
     if (i < 0 || !quiet || p.done) return true;
     // This render's chat and request may be stale within a burst (the finder opened another chat, esc left): live state.
     const r = selectedRow();
-    if (focusRef.current === "ws" || popRef.current || r?.key !== p.key || pendingApproval(r.key)?.id !== p.id) return true;
+    if (focusRef.current !== "composer" || popRef.current || r?.key !== p.key || pendingApproval(r.key)?.id !== p.id) return true;
     p.done = true; // the prompt stays until hostd resolves it: a second key does nothing
     run(call(r.host.name, "session.approve", { session: r.session.id, id: p.id, decision: ANSWERS[i]! }));
     return true;
   }
-  // The workspaces panel, or the main view showing its row: ^x elsewhere is remove chat's.
-  // Or a / command, which acts on the open chat's workspace.
+  // The workspaces panel, or the main view showing its row; or a / command, which acts on the open chat's workspace.
   const viaSlash = useRef(false);
+  function slashRun(name: string) {
+    viaSlash.current = true;
+    try { ACT[SLASH[name]!]!(); } finally { viaSlash.current = false; }
+  }
   const onWs = () => viaSlash.current || focusRef.current === "ws" || (focusRef.current === "main" && view === "ws");
   // A worktree asks archive (a) or remove (r) first; remove then wants its y.
   function removeWs() {
@@ -925,7 +931,7 @@ function App({ client }: { client: Client }) {
     setPop({ k: "confirm", at: Date.now(), text: t(h.outdated === "hostd" ? "confirm.restartHostd" : "confirm.restartNewerHostd", { name: h.name }) + (h.outdated === "hostd" ? t("tui.restartHostdApp") : ""),
       act: () => call(h.name, "host.shutdown", { force: true }) });
   }
-  // m: the worktree to another connected host (move.ts in this process), picked by number. Only into the one project
+  // m (/move): the worktree to another connected host (move.ts in this process), picked by number. Only into the one project
   // there with the same origin; diverged branches and the rest are the app's.
   function moveWs() {
     if (!at || !w || !onWs() || w.mode !== "worktree" || w.archivedAt) return false;
@@ -999,25 +1005,66 @@ function App({ client }: { client: Client }) {
     const m = s.running && !restart ? "script.stop" : "script.run";
     run(call(host, m, { workspace: ws, name: s.name }).then(() => loadScripts(host, ws)));
   }
-  function trustAct(id: string) {
-    const pop = popRef.current;
-    if (pop?.k !== "trust") return false;
-    const { host, project } = pop;
+  // The trust popup's rows: the three modes (trusted and unsafe ask a y first), then approving the exact file.
+  function trustItems(host: string, project: string): Item[] {
     const p = findProject(host, project);
-    const setMode = (m: TrustMode) => () => call(host, "project.setTrust", { project, mode: m });
-    const ask = (text: string, act: () => Promise<unknown>) => setPop({ ...pop, ask: { text, act, at: Date.now() } });
-    if (id === "setTrusted") return p?.trustMode !== "trusted" && ask(t("tui.setTrusted", { name: p?.name ?? "" }), setMode("trusted"));
-    if (id === "setUnsafe") return p?.trustMode !== "unsafe" && ask(t("tui.setUnsafe", { name: p?.name ?? "" }), setMode("unsafe"));
-    if (id === "setAsk") return void run(setMode("ask")().then(() => loadTrust(host, project)));
-    if (id !== "approve") return false;
+    if (!p) return [];
     const tr = trustV?.trust;
-    if (p?.trustMode !== "ask" || !tr?.hash || tr.state === "trusted" || trustV?.error) return void notify(t("tui.nothingToApprove"));
-    ask(t("tui.approveFile", { name: p.name, hash: tr.hash.slice(0, 12) }), () => call(host, "settings.trust", { project, hash: tr.hash! }));
+    const setMode = (m: TrustMode) => () => call(host, "project.setTrust", { project, mode: m });
+    // Reload after: a refusal (file changed since shown) must show the current file, not the stale hash.
+    const ask = (text: string, act: () => Promise<unknown>) => setPop({ k: "confirm", text, at: Date.now(), act: () => act().finally(() => loadTrust(host, project)) });
+    const go: Record<TrustMode, () => unknown> = {
+      trusted: () => p.trustMode !== "trusted" && ask(t("tui.setTrusted", { name: p.name }), setMode("trusted")),
+      ask: () => run(setMode("ask")().then(() => loadTrust(host, project))),
+      unsafe: () => p.trustMode !== "unsafe" && ask(t("tui.setUnsafe", { name: p.name }), setMode("unsafe")),
+    };
+    const approve = () => {
+      if (p.trustMode !== "ask" || !tr?.hash || tr.state === "trusted" || trustV?.error) return void notify(t("tui.nothingToApprove"));
+      ask(t("tui.approveFile", { name: p.name, hash: tr.hash.slice(0, 12) }), () => call(host, "settings.trust", { project, hash: tr.hash! }));
+    };
+    return [
+      ...(["trusted", "ask", "unsafe"] as const).map((m) => ({ left: t(`trust.mode.${m}`), right: m === p.trustMode ? "✓" : "", run: go[m] })),
+      { left: t("tui.k.approve"), right: tr ? `${t(`settings.project.state.${tr.state}`)}${tr.hash ? ` · ${tr.hash.slice(0, 12)}` : ""}` : "", run: approve },
+    ];
+  }
+  // The host popup's rows: log in each agent and GitHub (codex by device code too, remote), install what is missing,
+  // then the machine's facts.
+  function hostItems(host: string): Item[] {
+    const facts: [string, string][] = sys?.host !== host ? [[t("common.loading"), ""]] : sys.err ? [[sys.err, ""]] : systemRows(sys.s!);
+    const pad = Math.max(...facts.map(([k]) => width(k)));
+    return [
+      ...LOGINS.map((kind) => ({ left: t("tui.loginRow", { agent: loginName(kind) }), right: "", run: () => run(login(host, kind)) })),
+      ...(host !== "local" ? [{ left: t("tui.deviceRow"), right: "", run: () => run(login(host, "codex", true)) }] : []),
+      ...(missing?.host === host ? missing.tools as Installable[] : []).map((tool) => ({ left: t("tui.installRow", { tool }), right: "", run: () => run(install(host, tool)) })),
+      ...facts.map(([k, v]) => ({ left: `${k.padEnd(pad)}  ${v}`, right: "", fg: sys?.err ? C.err : C.dim, keep: true })),
+    ];
+  }
+  // The usage popup's rows: the chat's context and its agent's plan limits, then compact and refresh.
+  function usageItems(): Item[] {
+    if (!cur) return [];
+    const u = usage[uKey!], c = cur.session.context, pct = c ? ctxPct(c) : 0, now = Date.now();
+    const lvl = (l: string) => (l === "err" ? C.err : l === "warn" ? C.warn : C.text);
+    const L = (left: string, fg: string = C.text): Item => ({ left, right: "", fg, keep: true });
+    const host = cur.host.name, sid = cur.session.id, k = uKey!, agent = cur.session.agent, status = cur.session.status;
+    return [
+      L(`${t("ctx.title")}  ${c ? `${bar(pct, 10)} ${tokens(c.used)} / ${tokens(c.window)} (${pct}%)` : "—"}`, c ? lvl(ctxLevel(pct)) : C.text),
+      L(`${!c ? t("ctx.none") : c.compactAt ? t("ctx.untilCompact", { n: tokens(Math.max(0, c.compactAt - c.used)) }) : t("ctx.left", { n: tokens(Math.max(0, c.window - c.used)) })} · ${t("ctx.age", { d: span(now - cur.session.createdAt) })}`, C.dim),
+      L(`${t("ctx.limits")}${u?.account?.plan ? ` · ${u.account.plan}` : ""}`),
+      ...(!u ? [L(t("common.loading"), C.dim)] : u.account?.kind === "apiKey" ? [L(t("usage.perToken"), C.dim)] : [
+        ...u.windows.map((x, _, ws) => L(`${windowLabel(x.label).padEnd(Math.max(...ws.map((y) => windowLabel(y.label).length)))} ${bar(x.usedPercent ?? 0, 10)} ${x.usedPercent === null ? "?" : `${x.usedPercent}%`}  ${x.resetsAt ? resetText(x.resetsAt, now) : ""}`, lvl(windowLevel(x)))),
+        ...(u.credits ? [L(`${t("usage.credits")}  ${creditsText(u.credits)}`)] : []),
+        ...(!u.windows.length && !u.credits ? [L(!u.error || u.error === "plan limits unavailable" ? t("usage.afterReply") : u.error, C.dim)] : []),
+        L(t("usage.updated", { time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) }) + (u.live ? ` · ${t("usage.live")}` : ""), C.dim),
+      ]),
+      { left: t("tui.compactRow"), right: "/compact", run: () => midTurn(status) ? notify(`✕ ${t("ctx.busy")}`) : !c ? notify(`✕ ${t("ctx.none")}`)
+        : setPop({ k: "confirm", text: t("tui.compactAsk", { id: sid }), act: () => call(host, "session.compact", { session: sid }), at: Date.now() }) },
+      { left: t("tui.refreshRow"), right: "", keep: true, run: () => run(call(host, "agent.usage", { agent, refresh: true }).then((u) => setUsage((m) => ({ ...m, [k]: u })))) },
+    ];
   }
 
   // Actions by binding id, given the key; returning false passes the key on (to the next binding, or the input).
   const ACT: Record<string, (id?: string) => unknown> = {
-    open: () => (w ? focusOn("chats") : at ? setFocus("main") : false),
+    open: () => (w ? focusOn("composer") : at ? setFocus("main") : false),
     info: () => (w ? setFocus("main") : false),
     // A new workspace opens the new-chat form on it, filled in as the form fills itself; esc or its "no chat" row
     // leave the workspace without a chat.
@@ -1042,26 +1089,16 @@ function App({ client }: { client: Client }) {
       run(suspended(() => client.interactive(host, ["sh", "-lc", 'cd "$1" && exec ${VISUAL:-${EDITOR:-vi}} "$2"', "sh", dir, f])));
     },
     model: () => (cur ? setPop({ k: "menu", kind: "models", q: "", idx: 0 }) : false),
-    usage: () => (cur ? setPop({ k: "usage" }) : false),
+    usage: () => (cur ? setPop({ k: "menu", kind: "usage", q: "", idx: 0 }) : false),
     hostInfo: () => {
       const host = cur?.host.name ?? at?.h.name ?? connectedHosts()[0];
-      return host ? setPop({ k: "host", host }) : false;
+      return host ? setPop({ k: "menu", kind: "host", q: "", idx: 0, host }) : false;
     },
     tasks: () => (cur ? setPop({ k: "tasks", idx: 0 }) : false),
     expand: () => (cur ? setOpen((o) => !o) : false),
-    // The next chat waiting for approval after the selected one, on any host.
-    jump: () => {
-      const all = rows();
-      const i = all.findIndex((x) => x.key === state.selected);
-      const r = [...all.slice(i + 1), ...all.slice(0, i + 1)].find((x) => x.session.status === "needs-approval");
-      if (!r) return void notify(t("tui.noWaiting"));
-      setFilter(null);
-      pickChat(r.key);
-      focusOn("chats");
-    },
     trust: () => {
       if (!at) return false;
-      setPop({ k: "trust", host: at.h.name, project: at.p.id });
+      setPop({ k: "menu", kind: "trust", q: "", idx: 0, host: at.h.name, project: at.p.id });
     },
     tabPrev: () => tabStep(-1),
     tabNext: () => tabStep(1),
@@ -1072,7 +1109,6 @@ function App({ client }: { client: Client }) {
     moveWs,
     stackDown: () => stackStep(-1),
     stackUp: () => stackStep(1),
-    compose: () => (cur ? focusOn("composer") : false),
     newChat: () => openForm("new"),
     import: () => openForm("import"),
     rename: () => {
@@ -1093,7 +1129,7 @@ function App({ client }: { client: Client }) {
       // The neighbour tab opens at once; a refused remove leaves the chat's tab where it was.
       setPop({ k: "confirm", text: t("tui.removeChat", { id: s.id, title: s.title }), act: () => (next && pickChat(next), call(host.name, "session.remove", { session: s.id })), at: Date.now() });
     },
-    interrupt: () => cur && void run(call(cur.host.name, "session.interrupt", { session: cur.session.id })),
+    interrupt: () => (cur && midTurn(cur.session.status) ? void run(call(cur.host.name, "session.interrupt", { session: cur.session.id })) : false),
     native: () => void run(native()),
     shell: () => cur && void run(suspended(() => client.interactive(cur.host.name, ["tmux", "new", "-A", "-s", `dd-${cur.session.id}`, "-c", cur.session.workspace.dir]))),
     showMain: () => setFocus("main"),
@@ -1103,10 +1139,6 @@ function App({ client }: { client: Client }) {
     checks: () => openChecks(),
     toggle: () => script(false),
     restart: () => script(true),
-    "focus.ws": () => focusOn("ws"),
-    "focus.changes": () => focusOn("changes"),
-    "focus.scripts": () => focusOn("scripts"),
-    "focus.main": () => focusOn("chats"),
     next: () => cycle(1),
     prev: () => cycle(-1),
     down: () => move(1),
@@ -1115,14 +1147,14 @@ function App({ client }: { client: Client }) {
     scrollUp: () => scrollMain(-Math.max(1, lines >> 1)),
     top: () => (mainRef.current?.scrollTo(0), scrolled()),
     bottom: () => toBottom(),
-    filter: () => (focusRef.current === "ws" ? setFilter({ side: "ws", q: "", typing: true }) : focusRef.current === "chats" ? openFind() : false),
-    find: () => openFind(),
-    back: () => (filter ? setFilter(null) : focusRef.current === "main" ? setFocus(side) : focusRef.current === "chats" ? leaveChat() : dismissShown()),
-    bigger: () => setScreen((s) => Math.min(2, s + 1) as Screen),
-    smaller: () => setScreen((s) => Math.max(0, s - 1) as Screen),
+    filter: () => setFilter({ side: "ws", q: "", typing: true }),
+    palette: () => openPalette(),
+    // A list's esc: its filter first, the main view back to its list; else the composer. The composer's: a notice.
+    back: () => (filter ? setFilter(null) : focusRef.current === "main" ? setFocus(side === "chats" ? "composer" : side)
+      : focusRef.current !== "composer" && cur ? focusOn("composer") : dismissShown()),
     log: () => setPop({ k: "menu", kind: "log", q: "", idx: Math.max(0, activity.length - 1) }),
     help: () => setPop({ k: "menu", kind: "help", q: "", idx: 0 }),
-    // q: asks first while a chat has an unsent draft or images (^q and ^c ^c do not).
+    // /quit: asks first while a chat has an unsent draft or images (^c ^c does not).
     quit: () => {
       const n = new Set([...[...drafts.current].filter(([, v]) => unbang(v).trim()).map(([k]) => k), ...[...atts].filter(([, v]) => v.length).map(([k]) => k)]).size;
       if (!n) return exit();
@@ -1130,40 +1162,53 @@ function App({ client }: { client: Client }) {
     },
   };
   function exit() { flushSeen(); r.destroy(); } // the destroy listener exits
-  const openFind = () => setPop({ k: "menu", kind: "find", q: "", idx: 0 });
-  // The finder: every chat, best match first (store.ts find); enter opens it.
-  const findItems = (q: string): Item[] => find(q.toLowerCase()).flatMap((x) => (x.session ? [{
-    left: `${x.mark === "input" ? "!" : x.mark === "unread" ? "●" : x.mark === "error" ? "✕" : x.mark === "working" ? "◐" : x.mark === "bg" ? "⧗" : " "} ${hitPath(x)}`,
-    right: `${x.session.agent} ${ago(Date.now() - lastActive(x.host.name, x.session))}`, fg: x.mark === "input" ? C.warn : undefined,
-    run: () => (setFilter(null), tabTo(x.key)),
-  }] : []));
-  const order: Focus[] = [...SIDES, "chats", "main"];
-  // main (a panel's row in the main view) is reached by enter, and Tab goes on from it as before.
+  const openPalette = () => setPop({ k: "menu", kind: "palette", q: "", idx: 0 });
+  // The palette: every chat and workspace, best match first (store.ts find; nothing typed: the ones waiting first),
+  // and the actions: the focused panel's verbs (with their key) and duckdock's / commands. Nothing typed: the chats
+  // first. An action whose words hold the query comes before the chats, which match loosely.
+  function paletteItems(q: string): Item[] {
+    const found = find(q.toLowerCase());
+    const hits = (q ? found : [...found.filter((x) => x.session), ...found.filter((x) => !x.session)]).map((x): Item => ({
+      left: `${x.mark === "input" ? "!" : x.mark === "unread" ? "●" : x.mark === "error" ? "✕" : x.mark === "working" ? "◐" : x.mark === "bg" ? "⧗" : " "} ${hitPath(x)}`,
+      right: x.session ? `${x.session.agent} ${ago(Date.now() - lastActive(x.host.name, x.session))}` : t("common.workspace"), fg: x.mark === "input" ? C.warn : undefined,
+      run: () => (setFilter(null), x.session ? tabTo(x.key) : (pickWs(wsId(x.host.name, x.ws.id)), focusOn("ws"))),
+    }));
+    const keyed = KEYS.filter((b) => b.footer && b.ctx.includes(ctx) && live(b) && ACT[b.id]); // not the composer's own (send, newline)
+    const acts: Item[] = [
+      ...keyed.map((b) => ({ left: t(b.label), right: keyText(b), run: () => ACT[b.id]?.(b.keys[0]) })),
+      ...Object.entries(SLASH).filter(([, id]) => !keyed.some((b) => b.id === id)).map(([name, id]) => ({ left: t(KEYS.find((b) => b.id === id)!.label), right: `/${name}`, run: () => slashRun(name) })),
+    ];
+    const ql = q.toLowerCase(), has = (x: Item) => `${x.left} ${x.right}`.toLowerCase().includes(ql);
+    return ql ? [...acts.filter(has), ...hits, ...acts.filter((x) => !has(x) && fuzzy(ql, `${x.left} ${x.right}`.toLowerCase()))] : [...hits, ...acts];
+  }
+  // Tab: the composer, then the lists; from the main view (a list's row, by enter) it goes on from that list. No chat
+  // open: no composer.
   const cycle = (d: number) => {
-    let i = order.indexOf(focusRef.current);
-    do i = (i + d + order.length) % order.length; while (order[i] === "main");
-    focusOn(order[i]!);
+    const order: Focus[] = [...(cur ? ["composer" as const] : []), ...SIDES];
+    const f = focusRef.current, at = f === "main" ? (side === "chats" ? "composer" : side) : f;
+    focusOn(order[(order.indexOf(at) + d + order.length) % order.length]!);
   };
   const ctx = ctxOf(focus);
 
   // Keys that do something here: no chat open, no chat verbs but new chat and import; a row's own by the row.
   const stack = w ? wsStack(at.h, w, st) : undefined;
-  const live = (b: Binding) => (cur || (ctx !== "chats" && ctx !== "main") || !b.ctx.includes("chats") || b.id === "newChat" || b.id === "import")
-    && (b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? !!cur?.session.tasks?.length
+  const live = (b: Binding) => (cur || (ctx !== "chats" && ctx !== "main") || !b.ctx.includes("chats") || b.id === "newChat")
+    && (b.id === "interrupt" ? !!cur && midTurn(cur.session.status) : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? !!cur?.session.tasks?.length
       : b.id === "moveWs" ? w?.mode === "worktree" && !w.archivedAt : b.id === "checks" ? !!stack?.pr : b.id === "stackDown" || b.id === "stackUp" ? !!stack?.stack : true);
   // Two lines of the key model (route in keys.ts), then the context's keys.
   const helpItems = (): Item[] => [
     ...t("tui.keyModel").split("\n").map((left) => ({ left, right: "", fg: C.dim })),
     ...helpKeys(KEYS, ctx).filter(({ b }) => live(b)).map(({ b, keys }) => ({ left: `${keys.padEnd(7)} ${t(b.label)}`, right: "", run: () => ACT[b.id]?.(b.keys[0]) })),
   ];
-  const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m) : m.kind === "find" ? findItems(m.q)
-    : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : m.kind === "checks" ? checkItems() : activity.map((a) => ({ left: a, right: "" })))
+  const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m) : m.kind === "palette" ? paletteItems(m.q)
+    : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : m.kind === "checks" ? checkItems() : m.kind === "host" ? hostItems(m.host!)
+      : m.kind === "usage" ? usageItems() : m.kind === "trust" ? trustItems(m.host!, m.project!) : activity.map((a) => ({ left: a, right: "" })))
       .filter((x) => fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()));
 
   // A choice's letter picks it (CONFIRM_DELAY after it opened, like y; earlier it is ignored); anything else cancels.
   // A confirm wants its y. A letter that cancels either, opened by a letter, means the user was typing: both go to
-  // the composer, so a slow "deploy" in command mode is a message, not "eploy".
-  function letter(pop: Extract<Pop, { k: "confirm" | "choose" | "trust" }>, c: string) {
+  // the composer, so a slow "deploy" in the workspaces list is a message, not "eploy".
+  function letter(pop: Extract<Pop, { k: "confirm" | "choose" }>, c: string) {
     const now = Date.now();
     if (pop.k === "choose") {
       const pick = pop.opts[latin(c)];
@@ -1172,17 +1217,11 @@ function App({ client }: { client: Client }) {
       if (!pick && pop.by && /^[\p{L}\p{N}]/u.test(c)) compose(pop.by + c);
       return void pick?.();
     }
-    if (pop.k === "trust" && !pop.ask) return void matches(KEYS, "trust", keyOf(c)).some((b) => b.ctx.includes("trust") && trustAct(b.id) !== false);
-    const q = pop.k === "confirm" ? pop : pop.ask!;
-    const r = answer(c, now, q.at);
+    const r = answer(c, now, pop.at);
     if (r === "wait") return;
-    if (r === "yes") {
-      if (pop.k === "confirm") run(pop.act());
-      // Reload after: a refusal (file changed since shown) must show the current file, not the stale hash.
-      else run(q.act().finally(() => loadTrust(pop.host, pop.project)));
-    }
-    setPop(pop.k === "trust" ? { ...pop, ask: undefined } : null);
-    if (r === "no" && pop.k === "confirm" && pop.by && latin(c) !== "n" && /^[\p{L}\p{N}]/u.test(c)) compose(pop.by + c);
+    if (r === "yes") run(pop.act());
+    setPop(null);
+    if (r === "no" && pop.by && latin(c) !== "n" && /^[\p{L}\p{N}]/u.test(c)) compose(pop.by + c);
   }
   function popKey(id: string, k: KeyEvent, c: string): boolean {
     const pop = popRef.current;
@@ -1214,27 +1253,6 @@ function App({ client }: { client: Client }) {
       else return false; // the input's
       return true;
     }
-    if (pop.k === "host") {
-      const kind = LOGINS[Number(id) - 1], device = id === "5" && pop.host !== "local"; // 5: codex's device code, remote only
-      const tool = (Object.keys(INSTALL_KEYS) as Installable[]).find((x) => INSTALL_KEYS[x] === id && missing?.host === pop.host && missing.tools.includes(x));
-      if (id === "escape" || kind || tool || device) setPop(null);
-      if (kind || device) run(login(pop.host, kind ?? "codex", device));
-      if (tool) run(install(pop.host, tool));
-      return true;
-    }
-    if (pop.k === "usage") {
-      if (id === "escape") setPop(null);
-      else if (id === "C" && cur) {
-        const c = cur.session.context, host = cur.host.name, sid = cur.session.id;
-        if (midTurn(cur.session.status)) notify(`✕ ${t("ctx.busy")}`);
-        else if (!c) notify(`✕ ${t("ctx.none")}`);
-        else setPop({ k: "confirm", text: t("tui.compactAsk", { id: sid }), act: () => call(host, "session.compact", { session: sid }), at: Date.now() });
-      } else if (id === "r" && cur) {
-        const k = uKey!;
-        run(call(cur.host.name, "agent.usage", { agent: cur.session.agent, refresh: true }).then((u) => setUsage((m) => ({ ...m, [k]: u }))));
-      }
-      return true;
-    }
     if (pop.k === "tasks") {
       if (id === "escape") setPop(null);
       else if (id === "down" || id === "up") setPop({ ...pop, idx: Math.max(0, Math.min(tasks.length - 1, pop.idx + (id === "up" ? -1 : 1))) });
@@ -1244,9 +1262,9 @@ function App({ client }: { client: Client }) {
       }
       return true;
     }
-    // Confirm, choose and trust: one letter each; enter never confirms.
-    if (pop.k === "confirm" || pop.k === "choose" || pop.k === "trust") {
-      if (id === "escape") setPop(pop.k === "trust" && pop.ask ? { ...pop, ask: undefined } : null);
+    // Confirm and choose: one letter each; enter never confirms.
+    if (pop.k === "confirm" || pop.k === "choose") {
+      if (id === "escape") setPop(null);
       else if (c) letter(pop, c);
       return true;
     }
@@ -1270,13 +1288,11 @@ function App({ client }: { client: Client }) {
     return true;
   }
 
-  // The key router (route in keys.ts): command mode, the double esc and the double ^c live in mode.
-  const mode = useRef<Mode>({ cmd: false, escAt: 0, quitAt: 0 });
-  const [cmd, setCmd] = useState(false);
+  // The key router (route in keys.ts): the double esc and the double ^c live in mode.
+  const mode = useRef<Mode>({ escAt: 0, quitAt: 0 });
   // Typed or pasted while no input had focus: into the composer of the selected chat. Focused at once, so the
   // rest of a burst (before the next render) lands in it.
   function compose(s: string) {
-    mode.current.cmd = false;
     if (!cur) return void notify(t("tui.noChatToType"));
     const text = (drafts.current.get(cur.key) ?? "") + s;
     drafts.current.set(cur.key, text);
@@ -1284,34 +1300,26 @@ function App({ client }: { client: Client }) {
     setBang(isShell(text)); // setText of the same text fires no change
     focusOn("composer");
   }
-  // esc from the chat (the composer or its command mode): the workspaces panel, the cursor on the chat's workspace,
-  // typing still going to the composer (command mode there would make n a new workspace); esc again is command mode.
-  function leaveChat() {
-    if (cur) pickChat(cur.key);
-    focusOn("ws");
-    mode.current.cmd = false;
-    setCmd(false);
-  }
   const printable = (k: KeyEvent) => (!k.ctrl && !k.meta && k.sequence.length === 1 && k.sequence >= " " && k.sequence !== "\x7f" ? k.sequence : "");
 
   function handle(id: string, k: KeyEvent): boolean {
     const c = printable(k), focus = focusRef.current;
+    if (id !== "escape") mode.current.escAt = 0; // esc esc: two in a row, nothing between
     if (!popRef.current && !filter?.typing) {
-      if (asking && promptKey(id, c, !!k.repeated || k.eventType === "repeat")) return true;
-      // ? with no draft: the keys, from any focus (in the composer as in Claude Code).
-      if (c === "?" && !(cur && drafts.current.get(cur.key))) return ACT.help!(), true;
-      // ! from a panel: the chat waiting, as the approval line says (esc !), never shell mode.
-      if (c === "!" && focus !== "composer" && waiting.length) return ACT.jump!(), true;
+      // The prompt's keys only while its composer has focus (live: tab may have left it earlier in this burst).
+      if (asking && focus === "composer" && promptKey(id, c, !!k.repeated || k.eventType === "repeat")) return true;
+      // ? on an empty composer: the keys (as in Claude Code); a list's ? is its binding's.
+      if (c === "?" && focus === "composer" && !inputRef.current?.plainText && !(cur && drafts.current.get(cur.key))) return ACT.help!(), true;
     }
-    // esc in the composer closes its slash popup first; the next one leaves.
-    if (id === "escape" && focus === "composer" && !popRef.current && slashList.length) return slashKey(id);
+    // esc and tab in the composer are its slash popup's first (close, complete).
+    if ((id === "escape" || id === "tab") && focus === "composer" && !popRef.current && slashList.length) return slashKey(id);
     const pics = !!cur && !!atts.get(cur.key)?.length;
     const r = id === "ctrl+c" || id === "ctrl+q" || (!popRef.current && !filter?.typing)
       ? route(mode.current, { focus: focus === "composer" ? "composer" : ctxOf(focus), id, ch: c, text: !popRef.current && !!inputRef.current && (!!inputRef.current.plainText || pics), working: !!cur && midTurn(cur.session.status), now: Date.now() })
       : null;
-    setCmd(mode.current.cmd);
     if (r === "quit") return exit(), true;
     if (r === "quitArm") return notify(t("tui.quitAgain")), true;
+    if (r === "clearArm") return notify(t("tui.escAgain")), true;
     if (r === "clear") {
       inputRef.current?.setText("");
       if (pics) setAtts(cur!.key, []);
@@ -1326,12 +1334,6 @@ function App({ client }: { client: Client }) {
       return true;
     }
     if (r === "paste") return pasteClip(), true;
-    if (r === "leave") {
-      inputRef.current?.blur();
-      leaveChat();
-      if (mode.current.escAt) notify(t("tui.escAgain"));
-      return true;
-    }
     if (r === "interrupt") return ACT.interrupt!(), true;
     if (r === "compose") return pending ? focusOn("composer") : compose(c), true; // its prompt: typing is not an answer
     if (r === "input") {
@@ -1355,8 +1357,33 @@ function App({ client }: { client: Client }) {
     return done || !!c;
   }
 
+  // Keys and pastes run against this render's state (cur, at, the palette's rows, ACT's closures). One that arrives
+  // after an earlier one in its burst changed the chat, workspace, focus or popup waits for the next render and runs
+  // then, against the new state, as do those after it (in order); so a burst never acts on the chat it left.
+  const stale = () => {
+    const x = selection();
+    return x.cur?.key !== cur?.key || x.wsCur !== wsCur || focusRef.current !== focus || popRef.current !== pop;
+  };
+  const queue = useRef<({ k: KeyEvent } | { paste: PasteEvent })[]>([]);
+  const [, rerender] = useState(0);
+  const deferred = (e: { k: KeyEvent } | { paste: PasteEvent }) => {
+    if (!queue.current.length && !stale()) return false;
+    queue.current.push(e);
+    rerender((n) => n + 1);
+    return true;
+  };
+  // A replayed key or paste nobody took goes where OpenTUI would have sent it: the focused input.
+  const replay = (e: { k: KeyEvent } | { paste: PasteEvent }) => {
+    const f = r.currentFocusedRenderable;
+    if ("k" in e) return void (handle(keyId(e.k), e.k) || f?.handleKeyPress?.(e.k));
+    if (!onPaste(e.paste)) f?.handlePaste?.(e.paste);
+  };
+  useEffect(() => {
+    // The first right after a render (as fresh as it gets), then on while nothing went stale again.
+    for (let first = true; queue.current.length && (first || !stale()); first = false) replay(queue.current.shift()!);
+  });
   useKeyboard((k) => {
-    if (handle(keyId(k), k)) k.preventDefault();
+    if (deferred({ k }) || handle(keyId(k), k)) k.preventDefault();
   });
   // A click on a row selects it as ↑/↓ would, then presses its key (enter; tab for a slash command) once that
   // selection has rendered, so the key sees it.
@@ -1397,14 +1424,17 @@ function App({ client }: { client: Client }) {
     return true;
   }
   // Bracketed paste while no input has focus opens the composer with it; a focused input takes its own.
-  usePaste((e) => {
+  usePaste((e) => void ((deferred({ paste: e }) || onPaste(e)) && e.preventDefault()));
+  // true: taken (else the focused input's).
+  function onPaste(e: PasteEvent) {
+    mode.current.escAt = 0;
     // A paste on the approval prompt is not an answer, nor a draft: dropped, and the prompt waits again.
-    if (prompt.current.id && !popRef.current) return void ((prompt.current.at = Date.now()), e.preventDefault());
-    if (focusRef.current === "composer" && !popRef.current && attachPath(stripAnsiSequences(decodePasteBytes(e.bytes)))) return void e.preventDefault();
-    if (popRef.current || filter?.typing || focusRef.current === "composer") return;
+    if (prompt.current.id && !popRef.current) return (prompt.current.at = Date.now()), true;
+    if (focusRef.current === "composer" && !popRef.current && attachPath(stripAnsiSequences(decodePasteBytes(e.bytes)))) return true;
+    if (popRef.current || filter?.typing || focusRef.current === "composer") return false;
     compose(stripAnsiSequences(decodePasteBytes(e.bytes)));
-    e.preventDefault();
-  });
+    return true;
+  }
 
   function onFilter(v: string) {
     if (!filter?.typing) return;
@@ -1492,9 +1522,7 @@ function App({ client }: { client: Client }) {
     if (value.trim().startsWith("/") && Object.hasOwn(SLASH, name)) {
       drafts.current.delete(k);
       inputRef.current?.setText("");
-      viaSlash.current = true;
-      try { ACT[SLASH[name]!]!(); } finally { viaSlash.current = false; }
-      return;
+      return slashRun(name);
     }
     // As in the app; refused: the text stays.
     if (value.trim() === "/compact") return void run(call(cur.host.name, "session.compact", { session: cur.session.id }).then(() => {
@@ -1622,12 +1650,12 @@ function App({ client }: { client: Client }) {
       </scrollbox>
     );
   }
-  const mainOn = focus === "main" || focus === "chats";
+  const mainOn = focus === "main" || focus === "composer";
   const line = (lineRef.current = mainOn ? C.accent : C.dim);
   const glow = bang ? C.shell : C.accent; // the composer's frame while typing
   const foot = footBorder(pct === undefined ? "" : pct ? `${pct}%` : t("tui.scrollTop"), below ? t("tui.newBelow", { n: below }) : "", mainW);
-  const head = `${mainOn ? "» " : ""}[0]`, info = title;
-  title = `${head} ${title}`;
+  const head = mainOn ? "» " : "", info = title;
+  title = `${head}${title}`;
 
   // Popup.
   const popRows = (text: string) => 3 + Math.ceil(width(text) / Math.max(1, Math.min(cols - 4, 72) - 2)); // a 72-wide confirm's
@@ -1637,46 +1665,15 @@ function App({ client }: { client: Client }) {
     const items = menuItems(pop);
     const h = Math.min(lines - 2, Math.max(items.length, 1) + 4);
     const tg = pop.kind === "models" ? modelTarget(pop.back) : undefined;
-    const title = pop.kind === "help" ? t("tui.helpTitle", { panel: ctx === "chats" ? t("tui.k.focusMain") : t(`tui.p.${ctx}`) })
+    const title = pop.kind === "help" ? t("tui.helpTitle", { panel: ctx === "chats" ? t("tui.chatView") : t(`tui.p.${ctx}`) })
       : pop.kind === "models" ? `${t("models.model")} · ${tg ? `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ""}`
-      : pop.kind === "add" ? t("modal.addProject") : pop.kind === "find" ? t("tui.k.find") : pop.kind === "checks" ? `${t("pr.checks")} · #${prView?.n}` : t("tui.k.log");
+      : pop.kind === "add" ? t("modal.addProject") : pop.kind === "palette" ? t("tui.paletteTitle") : pop.kind === "checks" ? `${t("pr.checks")} · #${prView?.n}`
+      : pop.kind === "host" ? t("tui.hostTitle", { host: pop.host! }) : pop.kind === "usage" && cur ? t("tui.usageTitle", { agent: cur.session.agent, host: cur.host.name })
+      : pop.kind === "trust" ? t("tui.trust", { name: findProject(pop.host!, pop.project!)?.name ?? "" }) : t("tui.k.log");
     keysHint = pop.kind === "add" ? t("tui.addKeys") : t("tui.menuKeys");
     popup = (
       <Popup title={title} cols={cols} rows={lines} height={h} width={pop.kind === "help" ? 64 : pop.kind === "log" ? 100 : 72} hint={keysHint}>
         <MenuList q={pop.q} items={items} idx={pop.idx} height={h - 4} prompt={pop.kind === "add" ? `${pop.host}:` : "/"} pick={(idx) => (setPop({ ...pop, idx }), press("return"))} />
-      </Popup>
-    );
-  } else if (pop?.k === "host") {
-    const out: [string, string][] = sys?.host !== pop.host ? [[t("common.loading"), ""]] : sys.err ? [[sys.err, ""]] : systemRows(sys.s!);
-    const gone = missing?.host === pop.host ? missing.tools : [];
-    if (gone.length) out.push([t("tui.install"), gone.map((x) => `${INSTALL_KEYS[x as Installable]} ${x}`).join("  ")]);
-    const w = Math.max(...out.map(([k]) => k.length));
-    keysHint = t(pop.host === "local" ? "tui.hostKeys" : "tui.hostKeysRemote");
-    popup = (
-      <Popup title={t("tui.hostTitle", { host: pop.host })} cols={cols} rows={lines} height={out.length + 3} width={72} hint={keysHint}>
-        {out.map(([k, v], i) => <text key={i} fg={sys?.err ? C.err : C.text} flexShrink={0} wrapMode="none"><span fg={C.dim}>{k.padEnd(w)}  </span>{v}</text>)}
-      </Popup>
-    );
-  } else if (pop?.k === "usage" && cur) {
-    const u = usage[uKey!], c = cur.session.context, pct = c ? ctxPct(c) : 0, now = Date.now();
-    const lvl = (l: string) => (l === "err" ? C.err : l === "warn" ? C.warn : C.text);
-    const L = (text: string, fg: string = C.text): [string, string] => [text, fg];
-    const out = [
-      L(`${t("ctx.title")}  ${c ? `${bar(pct, 10)} ${tokens(c.used)} / ${tokens(c.window)} (${pct}%)` : "—"}`, c ? lvl(ctxLevel(pct)) : C.text),
-      L(`${!c ? t("ctx.none") : c.compactAt ? t("ctx.untilCompact", { n: tokens(Math.max(0, c.compactAt - c.used)) }) : t("ctx.left", { n: tokens(Math.max(0, c.window - c.used)) })} · ${t("ctx.age", { d: span(now - cur.session.createdAt) })}`, C.dim),
-      L(""),
-      L(`${t("ctx.limits")}${u?.account?.plan ? ` · ${u.account.plan}` : ""}`),
-      ...(!u ? [L(t("common.loading"), C.dim)] : u.account?.kind === "apiKey" ? [L(t("usage.perToken"), C.dim)] : [
-        ...u.windows.map((x, _, ws) => L(`${windowLabel(x.label).padEnd(Math.max(...ws.map((y) => windowLabel(y.label).length)))} ${bar(x.usedPercent ?? 0, 10)} ${x.usedPercent === null ? "?" : `${x.usedPercent}%`}  ${x.resetsAt ? resetText(x.resetsAt, now) : ""}`, lvl(windowLevel(x)))),
-        ...(u.credits ? [L(`${t("usage.credits")}  ${creditsText(u.credits)}`)] : []),
-        ...(!u.windows.length && !u.credits ? [L(!u.error || u.error === "plan limits unavailable" ? t("usage.afterReply") : u.error, C.dim)] : []),
-        L(t("usage.updated", { time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) }) + (u.live ? ` · ${t("usage.live")}` : ""), C.dim),
-      ]),
-    ];
-    keysHint = t("tui.usageKeys");
-    popup = (
-      <Popup title={t("tui.usageTitle", { agent: cur.session.agent, host: cur.host.name })} cols={cols} rows={lines} height={out.length + 3} width={72} hint={keysHint}>
-        {out.map(([text, fg], i) => <text key={i} fg={fg} flexShrink={0} wrapMode="none">{text}</text>)}
       </Popup>
     );
   } else if (pop?.k === "tasks" && cur) {
@@ -1728,11 +1725,6 @@ function App({ client }: { client: Client }) {
         {menu > 0 && <box flexDirection="column" flexShrink={0}>{slashRows(SLASH_MAX)}</box>}
       </Popup>
     );
-  } else if (pop?.k === "trust") {
-    const p = findProject(pop.host, pop.project);
-    const trustKeys = fit(KEYS.filter((b) => b.ctx.includes("trust")).map((b) => `${keyText(b)} ${t(b.label)}`), cols, `esc ${t("tui.close")}`);
-    keysHint = pop.ask ? t("tui.confirmKeys") : trustKeys;
-    popup = p ? <Popup title={t("tui.trust", { name: p.name })} cols={cols} rows={lines} height={lines} hint={keysHint}><Trust p={p} v={trustV} ask={pop.ask?.text} /></Popup> : null;
   }
 
   // Approval line over the status line: the chat on screen under the workspaces panel (enter answers it), else the
@@ -1745,9 +1737,8 @@ function App({ client }: { client: Client }) {
   const note = noticeShown(state.notices);
   const left = note.n ? `${label(note.n)}${note.more ? ` +${note.more}` : ""}` : "";
   const shown = (b: Binding) => b.footer && live(b);
-  const keys = keysHint ?? (filter?.typing ? t("tui.filterKeys") : asking ? t("tui.promptKeys") : focus === "composer" ? t(slashList.length ? "tui.slashKeys" : "tui.composerKeys")
-    : !cmd ? t("tui.typeKeys")
-    : fit([t("tui.cmdMode"), ...KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)).map((b) => `${keyText(b)} ${t(b.label)}`)], cols - width(left) - 3, `? ${t("tui.k.help")}`));
+  const keys = keysHint ?? (filter?.typing ? t("tui.filterKeys") : asking ? t("tui.promptKeys") : focus === "composer" && slashList.length ? t("tui.slashKeys")
+    : fit(KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)).map((b) => `${keyText(b)} ${t(b.label)}`), cols - width(left) - 3, `? ${t("tui.k.help")}`));
 
   // A panel filter is typed on the status line.
   const filterLine = filter?.typing && !pop ? (
@@ -1763,7 +1754,7 @@ function App({ client }: { client: Client }) {
         {sideW ? (
           <box flexDirection="column" width={sideW} flexShrink={0}>
             {SIDES.map((s, i) => (
-              <Panel key={s} n={i + 1} title={panels[s].title} focused={focus === s} height={L.heights[i]!} width={sideW} rows={panels[s].rows} sel={panels[s].sel} pick={pickRow(s)} />
+              <Panel key={s} title={panels[s].title} focused={focus === s} height={L.heights[i]!} width={sideW} rows={panels[s].rows} sel={panels[s].sel} pick={pickRow(s)} />
             ))}
           </box>
         ) : null}
@@ -1861,14 +1852,6 @@ process.on("unhandledRejection", die);
 // After its teardown (closed), which clears the title, so the exit listener can pop the one from before. A login
 // in progress is ended first: its browser and profile would outlive the TUI.
 renderer.on("destroy", () => void (flushDrafts(), fatal || renderer.closed.finally(() => endLogins()).finally(() => process.exit(0)))); // die prints and exits itself
-// ^q quits even when React no longer runs (stuck render, a handler that throws): raw bytes, plain or kitty-encoded.
-process.stdin.on("data", (b: Buffer) => {
-  const s = b.toString("latin1");
-  if (s === "\x11" || s.startsWith("\x1b[113;5u")) {
-    flushSeen();
-    renderer.destroy();
-  }
-});
 class Guard extends Component<{ children: ReactNode }> {
   override componentDidCatch(e: unknown) { die(e); }
   static getDerivedStateFromError() { return {}; }

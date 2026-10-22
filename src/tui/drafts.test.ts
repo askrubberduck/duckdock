@@ -40,8 +40,15 @@ const start = () => {
   const cmd = `DUCKDOCK_BUILD=${process.env.DUCKDOCK_BUILD} DUCKDOCK_HOME=${home} XDG_CONFIG_HOME=${cfg} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`;
   tmux("-f", "/dev/null", "new-session", "-d", "-s", "tui", "-x", "160", "-y", "40", cmd);
 };
+// The palette's quit (^c would clear the draft), its confirm (a draft is unsent), y once CONFIRM_DELAY passed.
 const quit = async () => {
-  tmux("send-keys", "-t", "tui", "C-q");
+  tmux("send-keys", "-t", "tui", "C-k");
+  await Bun.sleep(300);
+  tmux("send-keys", "-t", "tui", "-l", "quit");
+  await Bun.sleep(300);
+  tmux("send-keys", "-t", "tui", "Enter");
+  await Bun.sleep(600);
+  tmux("send-keys", "-t", "tui", "y");
   for (let i = 0; i < 50 && tmux("has-session", "-t", "tui").exitCode === 0; i++) await Bun.sleep(100);
   expect(tmux("has-session", "-t", "tui").exitCode).not.toBe(0);
 };
@@ -57,7 +64,7 @@ beforeAll(async () => {
   await client.call("local", "session.create", { workspace: w.id, agent: "claude", permission: "bypass", prompt: "alpha" });
 });
 
-it("a draft typed and not sent is in the composer again after ^q and a new start", async () => {
+it("a draft typed and not sent is in the composer again after quitting and a new start", async () => {
   start();
   await until("the chat", (s) => s.includes("echo: alpha"));
   tmux("send-keys", "-t", "tui", "-l", "half a thought");

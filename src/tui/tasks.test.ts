@@ -70,7 +70,7 @@ beforeAll(async () => {
 
 // The turn ended with the dev server running: the tab carries ⧗ (not a bare idle tab), the status line counts it.
 test.skipIf(!ok)("a claude background task marks its chat's tab once the turn ended", async () => {
-  const out = await until("the background task's mark on the tab", (x) => x.includes("Dev server started.") && /\[0\] 1 ⧗ start the dev server/.test(x));
+  const out = await until("the background task's mark on the tab", (x) => x.includes("Dev server started.") && / 1 ⧗ start the dev server/.test(x));
   expect(out).toContain("⧗ 1 bg");
 }, 20_000);
 
