@@ -259,3 +259,14 @@ test("Remote Control in the chat's bar: a toggle, pressed with the claude.ai lin
   expect(on).toContain(">claude.ai/code/cse_1</a>");
   expect(on).toContain('data-host="server-1"'); // a click opens it as Settings › Open links says, through the chat's host
 });
+
+test("a turn an error ended says failed, not interrupted; a cut turn still says interrupted", () => {
+  const html = (events: SessionEvent[], status: "idle" | "error" = "error") => renderToString(createElement(Chat, {
+    k: "h/s", agent: "claude", status, ws: "w", dir: "/w", approve: () => {}, changes: () => {}, link: () => ({ title: "" }), image: () => new Promise<never>(() => {}), events,
+  }));
+  const failed = html(evs({ type: "user", text: "go" }, { type: "error", message: "agent start failed: claude executable not found on PATH" }));
+  expect(failed).toContain(">failed<!-- --> · ");
+  expect(failed).not.toContain("interrupted");
+  const cut = html(evs({ type: "user", text: "go" }, { type: "turn_start", turn: 1 }, { type: "assistant_text", text: "a" }, { type: "user", text: "next" }, { type: "turn_start", turn: 2 }), "idle");
+  expect(cut).toContain(">interrupted<!-- --> · ");
+});

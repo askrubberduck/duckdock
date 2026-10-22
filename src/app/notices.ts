@@ -1,6 +1,6 @@
 // Toasts: the store's notices (errors until dismissed, the rest gone after 6 s, repeats counted), the newest three
 // shown. The store drops what expires or is dismissed; this copy by id keeps it for the notices history (⋯ menu).
-import { type Notice, state, subscribe } from "../client/store.ts";
+import { type Notice, state } from "../client/store.ts";
 import { t } from "../i18n/index.ts";
 
 export type Logged = Notice & { gone?: boolean };
@@ -17,6 +17,7 @@ export function sync(list: Logged[], from: Notice[]): Logged[] {
 }
 export const shown = (list: Logged[]) => list.filter((x) => !x.gone && !quiet(x.text)).slice(-SHOWN);
 
+// Synced on read, not on the store's (per-frame) notification: a render in between would read a stale log and the
+// version it saw would then skip the re-render, leaving a new toast unshown.
 let log: Logged[] = [], last: Notice[] | undefined;
-subscribe(() => void (state.notices !== last && ((last = state.notices), (log = sync(log, last)))));
-export const notices = () => log;
+export const notices = () => (state.notices !== last && ((last = state.notices), (log = sync(log, last))), log);

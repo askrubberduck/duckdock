@@ -38,7 +38,8 @@ export interface Client {
   // Caller suspends the UI. relay: an agent login whose URLs go to it (hostlogin.ts), a remote one through the host;
   // argv is the bare command.
   interactive(host: string, argv: string[], relay?: Ask): Promise<number>;
-  // Adds/drops a host connection at runtime (removeHost stops reconnecting for good).
+  // Adds/drops a host connection at runtime (removeHost stops reconnecting for good). addHost of a known host that is
+  // down retries now instead of after its backoff.
   addHost(name: string): Promise<void>;
   removeHost(name: string): Promise<void>;
 }

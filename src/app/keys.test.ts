@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import { approvalKey, imeKey, isMod, termLine } from "./keys.ts";
+import { approvalKey, imeKey, isMod, keyChar, keyOf, letter, termLine } from "./keys.ts";
 
-const k = (key: string, m: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean }> = {}) => ({ key, metaKey: false, ctrlKey: false, altKey: false, ...m });
+const k = (key: string, m: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; code: string }> = {}) =>
+  ({ key, code: /^[a-z]$/.test(key) ? `Key${key.toUpperCase()}` : key, metaKey: false, ctrlKey: false, altKey: false, ...m });
 
 test("y/n/a answer an approval only outside text fields and unmodified; a only with a named scope", () => {
   expect(approvalKey(k("y"), false, false)).toBe("allow");
@@ -12,6 +13,32 @@ test("y/n/a answer an approval only outside text fields and unmodified; a only w
   expect(approvalKey(k("y", { ctrlKey: true }), false, true)).toBeNull();
   expect(approvalKey(k("y", { metaKey: true }), false, true)).toBeNull();
   expect(approvalKey(k("x"), false, true)).toBeNull();
+});
+
+test("a bare letter is its key's position: y/n/a answer on a Russian layout too", () => {
+  expect(approvalKey(k("н", { code: "KeyY" }), false, false)).toBe("allow");
+  expect(approvalKey(k("т", { code: "KeyN" }), false, false)).toBe("deny");
+  expect(approvalKey(k("ф", { code: "KeyA" }), false, true)).toBe("askAlways");
+  expect(letter({ key: "р", code: "KeyH" })).toBe("h");
+  expect(letter({ key: "1", code: "Digit1" })).toBeUndefined();
+});
+
+test("a Latin layout's letter is what it types (Dvorak, AZERTY), not its US position; digits by position", () => {
+  expect(approvalKey(k("y", { code: "KeyT" }), false, false)).toBe("allow"); // Dvorak y
+  expect(approvalKey(k("f", { code: "KeyY" }), false, false)).toBeNull(); // Dvorak f on the US y
+  expect(approvalKey(k("a", { code: "KeyQ" }), false, true)).toBe("askAlways"); // AZERTY a
+  expect(approvalKey(k("q", { code: "KeyA" }), false, true)).toBeNull(); // AZERTY q on the US a
+  const sh = (key: string, code: string, shiftKey = false) => keyOf({ key, code, shiftKey });
+  expect(sh("k", "KeyV")).toBe("k"); // Dvorak ⌘K
+  expect(sh("л", "KeyK")).toBe("k"); // Russian ⌘K
+  expect(sh("A", "KeyQ", true)).toBe("A"); // AZERTY ⌘⇧A
+  expect(sh("&", "Digit1")).toBe("1"); // AZERTY ⌘1
+  expect(sh(",", "KeyM")).toBe(","); // AZERTY ⌘,
+  expect(sh("б", "Comma")).toBe(","); // Russian ⌘,
+  expect(sh("?", "Slash", true)).toBe("?");
+  expect(sh("S", "KeyS")).toBe("s"); // Caps Lock: still ⌘S, not ⌘⇧S
+  expect(keyChar({ key: "F", code: "KeyF" })).toBe("f");
+  expect(sh("Backspace", "Backspace")).toBe("Backspace");
 });
 
 test("on a Mac only ⌘ is the shortcut modifier; elsewhere Ctrl outside a terminal", () => {

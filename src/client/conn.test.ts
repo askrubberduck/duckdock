@@ -170,6 +170,45 @@ test("removeHost cancels a pending reconnect", async () => {
   process.env.DUCKDOCK_SSH = prev;
 });
 
+test("a workspace's update keeps its place in the host's list (creation order: the sidebar's, ⌘1…9)", async () => {
+  process.env.DUCKDOCK_HOME = home;
+  const c = createClient(["local"]);
+  try {
+    await until(() => c.hosts()[0]!.connected);
+    const ids: string[] = [];
+    for (const d of ["order-a", "order-b"]) {
+      mkdirSync(join(home, d), { recursive: true });
+      const p = await c.call("local", "project.add", { path: join(home, d) });
+      ids.push((await c.call("local", "workspace.create", { project: p.id, mode: "folder" })).id);
+    }
+    const order = () => c.hosts()[0]!.workspaces.map((w) => w.id).filter((id) => ids.includes(id));
+    await until(() => order().length === 2);
+    expect(order()).toEqual(ids);
+    await c.call("local", "workspace.rename", { id: ids[0]!, label: "renamed" });
+    await until(() => c.hosts()[0]!.workspaces.some((w) => w.label === "renamed"));
+    expect(order()).toEqual(ids);
+  } finally {
+    await c.removeHost("local");
+  }
+});
+
+test("addHost of a known host that is down retries now, not after its backoff (Reconnect now)", async () => {
+  const count = join(home, "retry-spawns"), fakeSsh = join(home, "retry-ssh");
+  writeFileSync(fakeSsh, `#!/bin/sh\necho x >> ${count}\nexit 255\n`);
+  chmodSync(fakeSsh, 0o755);
+  const prev = process.env.DUCKDOCK_SSH;
+  process.env.DUCKDOCK_SSH = fakeSsh;
+  const c = createClient(["retry"]);
+  const spawns = () => { try { return (readFileSync(count, "utf8").match(/x/g) ?? []).length; } catch { return 0; } };
+  await until(() => spawns() >= 3); // at 0, 1 s and 3 s: the next one is 4 s away
+  await Bun.sleep(300);
+  const n = spawns();
+  await c.addHost("retry");
+  await until(() => spawns() > n, 1500);
+  await c.removeHost("retry");
+  process.env.DUCKDOCK_SSH = prev;
+});
+
 test("a hostd that fails to start: the host row says why, one notice per reason; a connect clears it", async () => {
   const count = join(home, "fail-spawns"), ok = join(home, "fail-ok"), fakeSsh = join(home, "fail-ssh");
   writeFileSync(fakeSsh, `#!/bin/sh\n[ -e ${ok} ] && exec env DUCKDOCK_HOME=${home} bun ${MAIN} hostd --bridge\necho x >> ${count}\necho 'Warning: added host key' >&2\necho 'duckdock hostd --bridge: hostd did not start; see ~/.duckdock/hostd.log: error: no such column' >&2\nexit 1\n`);

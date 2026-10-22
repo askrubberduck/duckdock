@@ -95,12 +95,19 @@ export const KEYS: Binding[] = [
 ];
 
 interface KeyLike { name: string; ctrl: boolean; meta: boolean; shift: boolean; sequence: string }
+// A Russian layout's letter as the Latin one on the same key (a terminal sends only the character), so bindings
+// and y/n answers work on either layout; text typed into the composer stays as typed.
+const RU = "йцукенгшщзфывапролдячсмить", EN = "qwertyuiopasdfghjklzxcvbnm";
+export function latin(c: string) {
+  const i = RU.indexOf(c.toLowerCase());
+  return i < 0 ? c : c === c.toLowerCase() ? EN[i]! : EN[i]!.toUpperCase();
+}
 // "j", "J", "?", "ctrl+x", "shift+tab", "return", "space", ...: printable keys by what they type.
 export function keyId(k: KeyLike): string {
   if (k.ctrl) return `ctrl+${k.name}`;
   if (k.meta) return `meta+${k.name}`;
   if (k.name === "tab" && k.shift) return "shift+tab";
-  return k.sequence.length === 1 && k.sequence > " " && k.sequence !== "\x7f" ? k.sequence : k.name;
+  return k.sequence.length === 1 && k.sequence > " " && k.sequence !== "\x7f" ? latin(k.sequence) : k.name;
 }
 
 const SHOW: Record<string, string> = { down: "↓", up: "↑", left: "←", right: "→", return: "enter", escape: "esc", pagedown: "pgdn", pageup: "pgup", "shift+tab": "S-tab" };
@@ -146,7 +153,7 @@ export const forCtx = (table: Binding[], ctx: Ctx) => [...new Set([...table.filt
 export const ESC_AGAIN = 1000, QUIT_AGAIN = 2000;
 export interface Mode { cmd: boolean; escAt: number; quitAt: number }
 export type Route = "quit" | "quitArm" | "clear" | "paste" | "input" | "leave" | "interrupt" | "compose" | "verb";
-export const keyOf = (c: string) => (c === " " ? "space" : c);
+export const keyOf = (c: string) => (c === " " ? "space" : latin(c));
 // ch: what the key types ("" for none); text: the composer holds some; working: the chat is mid-turn.
 export function route(m: Mode, o: { focus: Ctx | "composer"; id: string; ch: string; text: boolean; working: boolean; now: number }): Route {
   if (o.id === "ctrl+q") return "quit";
@@ -178,7 +185,7 @@ export function route(m: Mode, o: { focus: Ctx | "composer"; id: string; ch: str
 // an early y is ignored; any other key says no.
 export const CONFIRM_DELAY = 400;
 export const answer = (c: string, at: number, opened: number) =>
-  c !== "y" ? "no" : at - opened >= CONFIRM_DELAY ? "yes" : "wait";
+  latin(c) !== "y" ? "no" : at - opened >= CONFIRM_DELAY ? "yes" : "wait";
 
 // The approval line: who asks for what and the keys, a naming what always grants (outside command mode esc
 // comes first). chat: another chat's request, with the jump key (here: the one on screen under the workspaces panel,

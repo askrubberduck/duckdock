@@ -187,14 +187,15 @@ const consoleOf = (a: AgentKind) => {
   return <a href={`https://${host}`} target="_blank" rel="noreferrer">{host}</a>;
 };
 
-function Usage({ client, host, a, connected, api }: { client: Client; host: string; a: AgentKind; connected: boolean; api: boolean }) {
+// off: why none is fetched (host offline, agent not installed), shown in place of "loading".
+function Usage({ client, host, a, connected, off, api }: { client: Client; host: string; a: AgentKind; connected: boolean; off?: string; api: boolean }) {
   const [u, get] = useUsage(client, host, a, connected);
   if (a === "opencode" && (!u || (u.error && !u.credits))) return null; // no usage API without an OpenRouter key
   const head = u && <><span className="grow" /><span className="dim small">{t("usage.updated", { time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })}{u.live ? ` · ${t("usage.live")}` : ""}</span>
     <IconButton icon="refresh" label={t("usage.refresh")} disabled={!connected} onClick={() => get(true)} /></>;
   return (
     <Sec id="usage" title={t("usage.title")} head={head}>
-      {!u ? <div className="dim">{t("common.loading")}</div>
+      {!u ? <div className="dim">{off ?? t("common.loading")}</div>
         : api || u.account?.kind === "apiKey" ? <p className="dim">{t("usage.perToken")} {consoleOf(a)}</p>
         : <>
           {u.account?.plan && <div className="dim small">{t("usage.plan", { plan: u.account.plan })}</div>}
@@ -285,8 +286,9 @@ function AgentTab({ client, h, a, hs, st, setHost, recheck, reloadSettings, logi
   const run = ( // the bare command; its path in the tooltip
     <button disabled={!h.connected || !tool} title={t("settings.hosts.loginTip", { host, command: cmd })} onClick={() => login()}><Icon name="play" size={10} /> {t("agents.run", { command: loginCmd(a).join(" ") })}</button>
   );
-  const dot = auth?.auth === "ok" ? "ok" : auth?.auth === "missing" || !tool ? "err" : "";
-  const status = !tool ? t("agents.notInstalled", { agent: a }) : t(`agents.status.${auth?.auth ?? "unknown"}` as MsgKey);
+  const dot = !st ? "" : auth?.auth === "ok" ? "ok" : auth?.auth === "missing" || !tool ? "err" : "";
+  // No status (offline and never seen, or still loading): unknown, not "not installed".
+  const status = !st ? (h.connected ? t("common.loading") : t("agents.offline", { host })) : !tool ? t("agents.notInstalled", { agent: a }) : t(`agents.status.${auth?.auth ?? "unknown"}` as MsgKey);
   return (
     <>
       <Sec id="signin" title={t("agents.signin")} head={<><span className="grow" /><Mark s={sign} /></>}>
@@ -340,7 +342,8 @@ function AgentTab({ client, h, a, hs, st, setHost, recheck, reloadSettings, logi
         )}
         <Err e={sign.err} />
       </Sec>
-      <Usage client={client} host={host} a={a} connected={h.connected && !!tool} api={api} />
+      <Usage client={client} host={host} a={a} connected={h.connected && !!tool} api={api}
+        off={!h.connected ? t("usage.offline", { host }) : st && !tool ? t("agents.notInstalled", { agent: a }) : undefined} />
       <Sec id="defaults" title={t("agents.defaults")} head={<><span className="grow" /><Mark s={s} /></>}>
         <div className="field">
           <span>{t("agents.defaultModel")}</span>
@@ -399,7 +402,7 @@ export function AgentsPage({ client, h, agent, setAgent, login, install, openFil
           <MenuButton title={t("bar.editorTip")} items={() => fileItems(file)}>▾</MenuButton>
         </span>}
       </div>
-      <Err e={err || stErr} />
+      <Err e={h.connected ? err || stErr : ""} /> {/* offline: "is disconnected", which the screen's banner says with why */}
       {!v && !err ? <div className="dim">{t("common.loading")}</div> : (
         <AgentTab key={`${host}/${agent}`} client={client} h={h} a={agent} hs={v?.host ?? {}} st={st} setHost={setHost} recheck={recheck} reloadSettings={reload}
           login={(device) => login(agent, device)} install={install} editModels={editModels} />
@@ -411,13 +414,13 @@ export function AgentsPage({ client, h, agent, setAgent, login, install, openFil
 // gh on the host: git over HTTPS and PRs. Its login goes like the agents' (through the host when remote).
 function GitHub({ h, st, recheck, login, install }: { h: HostState; st: HostStatus | null; recheck: () => void; login: () => void; install: (t: Installable) => void }) {
   const tool = st?.tools.gh, auth = st?.gh;
-  const dot = auth?.auth === "ok" ? "ok" : auth?.auth === "missing" || !tool ? "err" : "";
+  const dot = !st ? "" : auth?.auth === "ok" ? "ok" : auth?.auth === "missing" || !tool ? "err" : "";
   const command = loginCmd("gh", tool?.path).join(" ");
   return (
     <Sec id="github" title="GitHub">
       <div className="status-line">
         <span className={`dot ${dot}`} />
-        <span>{!tool ? t("agents.notInstalled", { agent: "gh" }) : t(`agents.status.${auth?.auth ?? "unknown"}` as MsgKey)}</span>
+        <span>{!st ? (h.connected ? t("common.loading") : t("agents.offline", { host: h.name })) : !tool ? t("agents.notInstalled", { agent: "gh" }) : t(`agents.status.${auth?.auth ?? "unknown"}` as MsgKey)}</span>
         <span className="dim small grow">{tool ? auth?.detail : ""}</span>
         {st && !tool && <InstallButton tool="gh" host={h.name} install={install} />}
         <button className="ghost" onClick={recheck}><Icon name="refresh" size={12} /> {t("agents.refresh")}</button>

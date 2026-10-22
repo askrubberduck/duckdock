@@ -75,6 +75,7 @@ export function createClient(names: string[]): Client {
     let delay = 1000;
     let upAt = 0; // when it last came up; a connection that drops sooner keeps the backoff growing
     let timer: ReturnType<typeof setTimeout> | undefined; // the pending reconnect
+    let waiting = false; // timer is armed: no connect under way
     let skip = false; // a bad line closed this connection: ignore the rest of its data
     let info: HostInfo | null = null;
     let replaced = false; // replaced since the last connect at VERSION: don't again (stale dist on a remote)
@@ -151,7 +152,8 @@ export function createClient(names: string[]): Client {
           emit({ type: "hosts" });
         } else if (m.method === "workspace") {
           const w = m.params as Workspace;
-          state.workspaces = [...state.workspaces.filter((x) => x.id !== w.id), w];
+          // in its place: the list's order is creation order (the sidebar's)
+          state.workspaces = state.workspaces.some((x) => x.id === w.id) ? state.workspaces.map((x) => (x.id === w.id ? w : x)) : [...state.workspaces, w];
           emit({ type: "hosts" });
         } else if (m.method === "script" || m.method === "scriptExit" || m.method === "usage" || m.method === "notice") {
           emit({ type: m.method, host: name, ...(m.params as any) });
@@ -180,7 +182,8 @@ export function createClient(names: string[]): Client {
     const retry = () => {
       if (removed) return;
       clearTimeout(timer);
-      timer = setTimeout(connect, delay);
+      waiting = true;
+      timer = setTimeout(() => ((waiting = false), connect()), delay);
       delay = Math.min(Math.max(delay * 2, 1000), 30000);
     };
 
@@ -305,6 +308,15 @@ export function createClient(names: string[]): Client {
         subs.set(params.session, Math.max(subs.get(params.session) ?? 0, evs.at(-1)?.seq ?? 0));
         return evs;
       },
+      // Asked for (Reconnect now): the pending retry runs at once, its backoff starts over, and a failure is noticed again.
+      retryNow() {
+        if (!waiting || removed) return;
+        clearTimeout(timer);
+        waiting = false;
+        delay = 1000;
+        said = "";
+        void connect();
+      },
       stop() {
         removed = true;
         clearTimeout(timer);
@@ -331,7 +343,8 @@ export function createClient(names: string[]): Client {
       return (await exitOf(Bun.spawn(terminalArgv(host, argv), { stdin: "inherit", stdout: "inherit", stderr: "inherit" }))) ?? -1; // -1: exit event lost
     },
     async addHost(name) {
-      if (hosts.some((x) => x.state.name === name)) return;
+      const had = hosts.find((x) => x.state.name === name);
+      if (had) return had.retryNow();
       hosts.push(host(name));
       emit({ type: "hosts" });
     },

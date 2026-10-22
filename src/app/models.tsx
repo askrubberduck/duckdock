@@ -35,11 +35,13 @@ export function load(call: Call, host: string, agent: AgentKind, project?: strin
 // host.status per host, for slot availability; refresh asks again (after a login, on leaving settings).
 const statuses = new Map<string, HostStatus | null>();
 export const peekStatus = (host: string) => statuses.get(host);
+// A refresh keeps the known status until the answer replaces it (null: never loaded), and has hostd look again
+// (its login PATH: an agent installed meanwhile).
 export function loadStatus(call: Call, host: string, refresh = false) {
   if (statuses.has(host) && !refresh) return;
   if (!statuses.has(host)) statuses.set(host, null);
   queueMicrotask(changed);
-  call(host, "host.status", {}).then((s) => (statuses.set(host, s), changed()), () => (statuses.delete(host), changed()));
+  call(host, "host.status", refresh ? { refresh: true } : {}).then((s) => (statuses.set(host, s), changed()), () => (statuses.delete(host), changed()));
 }
 
 // The loadout lives in serve's prefs file (client/prefs.ts), shared with the TUI; serve sends it on connect and

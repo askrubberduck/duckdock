@@ -20,6 +20,7 @@ import { hostBrowsing, Loadout, loadStatus, setLinks, type Slot } from "./models
 import { Icon } from "./ui/icons.tsx";
 import { MenuButton, Seg, type MenuItems } from "./ui/menu.tsx";
 import { Confirm, IconButton } from "./ui/ui.tsx";
+import { keyChar } from "./keys.ts";
 
 export interface Prefs {
   fontSize: number;
@@ -38,6 +39,7 @@ export interface Prefs {
   sideWidth?: number; // px, dragged; absent: the stylesheet's default
   panelWidth?: number;
   dockOpen: boolean; // the dock under the right panel (dock.tsx)
+  bypassNoted?: boolean; // the first chat's "runs in bypass" line was shown (main.tsx)
   dockHeight?: number; // px, dragged
 }
 // last.ts's store for the app: a key of its own, so another window's prefs write never puts back an old one.
@@ -186,16 +188,17 @@ export const objOf = (r: Rows) => Object.fromEntries(r.filter(([k]) => k.trim())
 // at: where hostd's errors put this table ("local.env"), so a row its error names is marked.
 export function KV({ rows, set, err = "", at = "" }: { rows: Rows; set: (r: Rows) => void; err?: string; at?: string }) {
   const edit = (i: number, j: 0 | 1, v: string) => set(rows.map((r, n) => (n === i ? (j ? [r[0], v] : [v, r[1]]) : r)));
+  const added = useRef(false); // a row "+ variable" adds takes the focus (autoFocus acts on mount only)
   return (
     <div className="kv">
       {rows.map(([k, v], i) => (
         <div key={i} className={`kv-row${at && k.trim() && err.includes(`${at}.${k.trim()} `) ? " bad" : ""}`}>
-          <input className="mono" value={k} placeholder="NAME" spellCheck={false} onChange={(e) => edit(i, 0, e.target.value)} />
+          <input className="mono" value={k} placeholder="NAME" spellCheck={false} autoFocus={added.current && i === rows.length - 1} onChange={(e) => edit(i, 0, e.target.value)} />
           <input className="mono" value={v} placeholder={t("settings.kvValue")} spellCheck={false} onChange={(e) => edit(i, 1, e.target.value)} />
           <IconButton icon="x" className="rm" label={t("common.remove")} onClick={() => set(rows.filter((_, n) => n !== i))} />
         </div>
       ))}
-      <button className="add-row" onClick={() => set([...rows, ["", ""]])}>{t("settings.addVar")}</button>
+      <button className="add-row" onClick={() => ((added.current = true), set([...rows, ["", ""]]))}>{t("settings.addVar")}</button>
     </div>
   );
 }
@@ -235,7 +238,7 @@ export function Dirty({ on, save, discard, s }: { on: boolean; save: () => void;
   useEffect(() => (c.setDirty(on), () => c.setDirty(false)), [on]);
   useEffect(() => {
     if (!on) return;
-    const k = (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && e.key === "s" && (e.preventDefault(), ref.current());
+    const k = (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && keyChar(e) === "s" && (e.preventDefault(), ref.current());
     addEventListener("keydown", k);
     return () => removeEventListener("keydown", k);
   }, [on]);
@@ -309,6 +312,7 @@ function LocalForm({ cur, save, discard, s: sv }: { cur: ProjectSettings; save: 
   const [run, setRun] = useState(Object.entries(cur.scripts?.run ?? {}).map(([name, r]) => ({ name, command: r.command, cwd: r.cwd ?? "", default: !!r.default })));
   const s = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   const editRun = (i: number, p: Partial<(typeof run)[number]>) => setRun(run.map((r, n) => (n === i ? { ...r, ...p } : r)));
+  const addedRun = useRef(false); // as KV's added
   const files = f.files.split("\n").map((x) => x.trim()).filter(Boolean);
   const next: ProjectSettings = {
     env: objOf(env),
@@ -337,14 +341,14 @@ function LocalForm({ cur, save, discard, s: sv }: { cur: ProjectSettings; save: 
         <div className="kv">
           {run.map((r, i) => (
             <div key={i} className="kv-row run-row">
-              <input className="mono" value={r.name} placeholder={t("common.name")} onChange={(e) => editRun(i, { name: e.target.value })} />
+              <input className="mono" value={r.name} placeholder={t("common.name")} autoFocus={addedRun.current && i === run.length - 1} onChange={(e) => editRun(i, { name: e.target.value })} />
               <input className="mono" value={r.command} placeholder={t("common.command")} onChange={(e) => editRun(i, { command: e.target.value })} />
               <input className="mono" value={r.cwd} placeholder="cwd" onChange={(e) => editRun(i, { cwd: e.target.value })} />
               <label title={t("settings.project.defaultTip")}><input type="radio" checked={r.default} onChange={() => setRun(run.map((x, n) => ({ ...x, default: n === i })))} /> {t("common.default")}</label>
               <IconButton icon="x" className="rm" label={t("common.remove")} onClick={() => setRun(run.filter((_, n) => n !== i))} />
             </div>
           ))}
-          <button className="add-row" onClick={() => setRun([...run, { name: "", command: "", cwd: "", default: !run.length }])}>{t("settings.project.addScript")}</button>
+          <button className="add-row" onClick={() => ((addedRun.current = true), setRun([...run, { name: "", command: "", cwd: "", default: !run.length }]))}>{t("settings.project.addScript")}</button>
         </div>
       </div>
       <Field label={t("settings.project.files")} area value={f.files} set={s("files")} placeholder={".env\nconfig/*.local.json"} hint={t("settings.project.filesHint")} />
@@ -670,14 +674,17 @@ export function Settings({ client, init, close, login, install, addHost, openFil
     f?.();
   };
 
+  // The screen takes the keys: what was focused behind it (the composer) would get them (main.tsx makes it inert).
+  useEffect(() => search.current?.focus(), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (e.defaultPrevented || el.closest?.(".menu")) return;
       const mod = e.metaKey || e.ctrlKey;
-      if (mod && e.key === ",") return (e.preventDefault(), guard(close)); // ⌘, toggles the screen
-      if (mod && e.key === "f") return (e.preventDefault(), search.current?.focus(), search.current?.select());
-      if (mod && e.key === "s") return e.preventDefault(); // nothing to save; not the browser's Save Page
+      const k = keyChar(e); // as main.tsx's keys: any layout
+      if (mod && k === ",") return (e.preventDefault(), guard(close)); // ⌘, toggles the screen
+      if (mod && k === "f") return (e.preventDefault(), search.current?.focus(), search.current?.select());
+      if (mod && k === "s") return e.preventDefault(); // nothing to save; not the browser's Save Page
       if (e.key !== "Escape") return;
       e.preventDefault();
       if (leaving) setLeaving(null);
@@ -755,7 +762,7 @@ export function Settings({ client, init, close, login, install, addHost, openFil
         </div>
         <Ctx.Provider value={{ target: "", jump: 0, foot, setDirty, leaving: !!leaving, stay: () => setLeaving(null), leave }}>
           <div className="settings-body">
-            {hostPage && h && !h.connected && <div className="banner warn">{t("settings.offline", { host })}</div>}
+            {hostPage && h && !h.connected && <div className="banner warn">{t("settings.offline", { host })}{h.error ? `\n${h.error}` : ""}</div>}
             {page.k === "general" && <GeneralPage />}
             {page.k === "appearance" && <AppearancePage />}
             {page.k === "editor" && <EditorPage />}

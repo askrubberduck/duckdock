@@ -411,8 +411,9 @@ function GroupRow({ g, open, toggle, running }: { g: Group; open: boolean; toggl
 function TurnFooter({ turn, live, changes }: { turn: Turn; live: boolean; changes: () => void }) {
   const end = turn.end;
   if (!end) {
-    return !live && (turn.cut || turn.items.some((i) => i.k === "error"))
-      ? <div className="foot err">{t("chat.interrupted")} · {fmtDuration(duration(turn))}</div>
+    const failed = turn.items.some((i) => i.k === "error"); // an error ended it (the agent did not start): not a cut
+    return !live && (turn.cut || failed)
+      ? <div className="foot err">{t(failed ? "chat.turnFailed" : "chat.interrupted")} · {fmtDuration(duration(turn))}</div>
       : null;
   }
   const stat = end.diffstat ?? [];

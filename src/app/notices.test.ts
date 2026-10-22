@@ -15,3 +15,11 @@ test("the newest three of the store's notices are shown; one the store dropped s
 test("serve going away is the banner's, not a toast", () => {
   expect(shown(sync([], [n(1, "serve is disconnected", "error"), n(2, "serve disconnected — reconnecting…", "error")]))).toEqual([]);
 });
+
+test("a notice is in the log at once, not only after the store's next frame (a render in between showed no toast)", async () => {
+  const { dismiss, notify } = await import("../client/store.ts");
+  const { notices } = await import("./notices.ts");
+  const id = notify("✕ login failed");
+  expect(shown(notices()).map((x) => x.text)).toContain("login failed");
+  dismiss(id); // the store is shared with the other test files
+});

@@ -59,10 +59,10 @@ type DockProps = { client: WsClient; d: Docked; host?: string; ws?: Workspace; t
 
 // The right column: the panel (panel.tsx) over the dock, sharing one width. Alone, either takes the full height
 // (style.css); with neither it hides, yet stays mounted for the terminals.
-export function Side({ panel, ...dock }: DockProps & { panel: ReactNode }) {
+export function Side({ panel, inert, ...dock }: DockProps & { panel: ReactNode; inert?: boolean }) {
   const shown = !!panel || (prefs().dockOpen && !!dock.ws);
   return (
-    <aside className="right" style={{ width: prefs().panelWidth, display: shown ? "flex" : "none" }}>
+    <aside className="right" inert={inert} style={{ width: prefs().panelWidth, display: shown ? "flex" : "none" }}>
       <Resizer edge="left" set={(w) => setPrefs({ panelWidth: w })} min={280} max={() => innerWidth * 0.6} label={t("panel.resize")} />
       {panel}
       <Dock {...dock} />

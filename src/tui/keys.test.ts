@@ -18,6 +18,14 @@ test("keyId names printable keys by what they type", () => {
   expect(keyId(k("return", { sequence: "\r" }))).toBe("return");
 });
 
+test("a Russian layout's letter is the Latin key it sits on: bindings and y answer there too", () => {
+  expect(keyId(k("н", { sequence: "н" }))).toBe("y");
+  expect(keyId(k("Т", { shift: true, sequence: "Т" }))).toBe("N");
+  expect(keyId(k("х", { sequence: "х" }))).toBe("х"); // no letter there on a Latin layout
+  expect(answer("н", CONFIRM_DELAY, 0)).toBe("yes");
+  expect(answer("т", CONFIRM_DELAY, 0)).toBe("no");
+});
+
 test("every binding has a label in en and ru, and no key means two things in one context", () => {
   for (const b of KEYS) expect([b.id, en[b.label] && ru[b.label] ? "ok" : "missing"]).toEqual([b.id, "ok"]);
   const ctxs: Ctx[] = [...SIDES, "chats", "main", "trust"];

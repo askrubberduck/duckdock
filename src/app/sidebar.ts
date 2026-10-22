@@ -1,5 +1,4 @@
 // The sidebar's model: projects across hosts (one repo on several hosts is one project), the footer's host counts.
-import { wsActive } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
 import { originKey, type Project } from "../protocol.ts";
 
@@ -25,10 +24,9 @@ export function groups(hosts: HostState[], only?: string | null): Group[] {
   return [...m.values()];
 }
 
-// A group's workspaces from every host, the most recently active first (stable: ties keep host order).
-export const groupWss = (g: Group) =>
-  g.on.flatMap(({ h, p }) => h.workspaces.filter((w) => w.projectId === p.id).map((w) => ({ h, p, w, at: wsActive(h, w) })))
-    .sort((a, b) => b.at - a.at);
+// A group's workspaces from every host, in host order, each host's oldest first (hostd lists them by creation): an order
+// activity never changes, so ⌘1…9 keep their targets.
+export const groupWss = (g: Group) => g.on.flatMap(({ h, p }) => h.workspaces.filter((w) => w.projectId === p.id).map((w) => ({ h, p, w })));
 
 // Workspaces with an agent working or waiting for the user, of the host's non-archived ones.
 export function hostCounts(h: HostState) {

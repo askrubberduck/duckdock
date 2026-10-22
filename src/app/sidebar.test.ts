@@ -61,3 +61,12 @@ test("Add to host clones the project's origin on that host; a folder has nothing
   expect(groups(client.hosts()).find((g) => g.name === "app")!.on.map((x) => x.h.name)).toEqual(["local", "server-1"]);
   expect(addToHost(call, groups(client.hosts()).find((g) => g.name === "notes")!, "server-1")).toBeNull();
 });
+
+test("a group's workspaces keep host and creation order, whatever chat was active last (⌘1…9 stay put)", () => {
+  const p = proj("1", "/a/web", { origin: "git@github.com:me/web.git" });
+  const [w1, w2] = [ws("w1", p), ws("w2", p)];
+  const late = { ...chat(w2!, "idle"), createdAt: Date.now() }; // w2's chat is the most recent
+  const q = proj("2", "/b/web", { origin: "https://github.com/me/web" });
+  const b = host("box", [q], [ws("b1", q)], [{ ...chat(ws("b1", q), "idle"), createdAt: Date.now() + 1 }]);
+  expect(groupWss(groups([host("local", [p], [w1!, w2!], [chat(w1!, "idle"), late]), b])[0]!).map((x) => x.w.id)).toEqual(["w1", "w2", "b1"]);
+});

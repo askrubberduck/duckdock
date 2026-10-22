@@ -3,7 +3,7 @@
 // All files, Changes (diff.tsx), Checks (the PR), Status; the scripts are in the dock (dock.tsx). Refetches when `tick`
 // moves (manual refresh, a turn_end or a script exit in this workspace, or a script run).
 import { lazy, Suspense, useEffect, useState } from "react";
-import { notify, type Key } from "../client/store.ts";
+import { notify, wsLabel, type Key } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { locale, t, usd } from "../i18n/index.ts";
 import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
@@ -203,7 +203,7 @@ function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, arc
                 onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), e.currentTarget.click())}>
                 <PrBadge pr={p} />
                 <span className="name">{p.title}</span>
-                <span className="dim small">{here ? t("pr.here") : other ? t("pr.inWs", { name: other.name }) : p.head}</span>
+                <span className="dim small">{here ? t("pr.here") : other ? t("pr.inWs", { name: wsLabel(other) }) : p.head}</span>
               </div>
             );
           })}

@@ -167,6 +167,9 @@ export function createWsClient(url: string) {
       log = onLog;
       return rpc({ op: "workspace.move", from, to, ...o });
     },
+    async reconnectHost(alias: string) {
+      await rpc({ op: "host.reconnect", alias });
+    },
     async removeHost(alias: string) {
       await rpc({ op: "host.rm", alias });
     },

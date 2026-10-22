@@ -12,7 +12,7 @@ import { isV1, AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type Approva
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, keyOf, keyText, KEYS, layout, matches, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Screen, type Seg, type Side, type View, width } from "./keys.ts";
+import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, keyOf, latin, keyText, KEYS, layout, matches, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Screen, type Seg, type Side, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, Click, Entry, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { diffBases, duration, prOf } from "../client/prs.ts";
@@ -865,7 +865,7 @@ function App({ client }: { client: Client }) {
       return setPop({ k: "confirm", text, act: () => call(host, "project.remove", { id: p.id, force: true }).then(() => setWsPick(null)), at: Date.now() });
     }
     const n = at.h.sessions.filter((s) => s.workspace.id === w.id).length;
-    const text = (n ? tn("tui.removeWsChats", n, { name: w.name }) : t("tui.removeWs", { name: w.name })) + (w.mode === "worktree" ? t("tui.removeWsTree", { dir: w.dir }) : "");
+    const text = (n ? tn("tui.removeWsChats", n, { name: wsLabel(w) }) : t("tui.removeWs", { name: wsLabel(w) })) + (w.mode === "worktree" ? t("tui.removeWsTree", { dir: w.dir }) : "");
     const host = at.h.name;
     // A busy workspace (an agent mid-turn, a task or shell) is refused without force: a second confirm says what
     // force does, then retries with it. ponytail: matches the refusal by "busy" in its message; a code if hostd grows one.
@@ -874,11 +874,11 @@ function App({ client }: { client: Client }) {
       setPop({ k: "confirm", text: ask, act: () => go(true), at: Date.now() });
     });
     const remove = () => setPop({ k: "confirm", text, at: Date.now(), act: () => orForce((force) =>
-      call(host, "workspace.remove", { id: w.id, ...(force && { force }) }).then(() => setWsPick(null)), t("tui.removeBusy", { name: w.name })) });
+      call(host, "workspace.remove", { id: w.id, ...(force && { force }) }).then(() => setWsPick(null)), t("tui.removeBusy", { name: wsLabel(w) })) });
     if (w.mode !== "worktree" || w.archivedAt) return remove();
-    setPop({ k: "choose", text: t("tui.archiveOrRemove", { name: w.name }), at: Date.now(), opts: {
-      a: () => run(orForce((force) => call(host, "workspace.archive", { id: w.id, ...(force && { force }) }).then(() => notify(t("toast.archived", { name: w.name }))),
-        t("tui.archiveBusy", { name: w.name }))),
+    setPop({ k: "choose", text: t("tui.archiveOrRemove", { name: wsLabel(w) }), at: Date.now(), opts: {
+      a: () => run(orForce((force) => call(host, "workspace.archive", { id: w.id, ...(force && { force }) }).then(() => notify(t("toast.archived", { name: wsLabel(w) }))),
+        t("tui.archiveBusy", { name: wsLabel(w) }))),
       r: remove,
     } });
   }
@@ -886,8 +886,8 @@ function App({ client }: { client: Client }) {
   function restoreWs() {
     if (!at || !w || !onWs() || !w.archivedAt || w.mode !== "worktree") return false;
     const host = at.h.name, ws = w;
-    setPop({ k: "confirm", at: Date.now(), text: t("tui.restoreWs", { name: ws.name, branch: ws.branch ?? "?" }),
-      act: () => call(host, "workspace.restore", { id: ws.id }).then(() => notify(t("toast.restored", { name: ws.name }))) });
+    setPop({ k: "confirm", at: Date.now(), text: t("tui.restoreWs", { name: wsLabel(ws), branch: ws.branch ?? "?" }),
+      act: () => call(host, "workspace.restore", { id: ws.id }).then(() => notify(t("toast.restored", { name: wsLabel(ws) }))) });
   }
   // R: restart the selected row's host when its hostd is outdated, as the app's restart link.
   function restartHostd() {
@@ -909,9 +909,9 @@ function App({ client }: { client: Client }) {
       if (ps.length !== 1) return notify(`✕ ${t("tui.moveNoProject", { origin: origin ?? "?", host: to })}`);
       const r = await moveWorkspace(call, host, to, { workspace: ws.id, project: ps[0]!.id }, (l) => notify(l));
       notify("diverged" in r ? `✕ ${t("move.diverged", { branch: r.diverged, host: to })}`
-        : [t("move.done", { name: ws.name, host: to }), ...(r.envDropped.length ? [t("move.envDropped", { names: r.envDropped.join(", ") })] : [])].join(" · "));
+        : [t("move.done", { name: wsLabel(ws), host: to }), ...(r.envDropped.length ? [t("move.envDropped", { names: r.envDropped.join(", ") })] : [])].join(" · "));
     })());
-    setPop({ k: "choose", at: Date.now(), text: t("tui.moveTo", { name: ws.name, hosts: others.map((h, i) => `${i + 1} ${h.name}`).join("  ") }),
+    setPop({ k: "choose", at: Date.now(), text: t("tui.moveTo", { name: wsLabel(ws), hosts: others.map((h, i) => `${i + 1} ${h.name}`).join("  ") }),
       hint: t("tui.moveKeys"), opts: Object.fromEntries(others.map((h, i) => [String(i + 1), () => go(h.name)])) });
   }
   // [ ]: the PR below or above in the stack, checked out here after a y (force, with a checkpoint, when dirty).
@@ -926,7 +926,7 @@ function App({ client }: { client: Client }) {
     const other = at.h.workspaces.find((x) => x.id !== ws.id && x.projectId === ws.projectId && !x.archivedAt && prOf([to], x.branch));
     if (other) return pickWs(wsId(host, other.id));
     run(call(host, "workspace.status", { id: ws.id }).then((s) => setPop({
-      k: "confirm", at: Date.now(), text: t("tui.switchPr", { n: to.number, branch: to.crossRepo ? `pr/${to.number}` : to.head, name: ws.name }) + (s.dirty ? t("tui.switchDirty") : ""),
+      k: "confirm", at: Date.now(), text: t("tui.switchPr", { n: to.number, branch: to.crossRepo ? `pr/${to.number}` : to.head, name: wsLabel(ws) }) + (s.dirty ? t("tui.switchDirty") : ""),
       act: () => call(host, "workspace.switch", { id: ws.id, pr: to.number, ...(s.dirty && { force: true }) }).then((r) => {
         if (r.existing) return pickWs(wsId(host, r.id));
         return call(host, "workspace.status", { id: ws.id }).then((st) => setWsStatus({ for: `${host}/${ws.id}`, st }));
@@ -1141,7 +1141,7 @@ function App({ client }: { client: Client }) {
   function letter(pop: Extract<Pop, { k: "confirm" | "choose" | "trust" }>, c: string) {
     const now = Date.now();
     if (pop.k === "choose") {
-      const pick = pop.opts[c];
+      const pick = pop.opts[latin(c)];
       if (pick && now - pop.at < CONFIRM_DELAY) return;
       setPop(null);
       if (!pick && pop.by && /^[\p{L}\p{N}]/u.test(c)) compose(pop.by + c);
@@ -1157,7 +1157,7 @@ function App({ client }: { client: Client }) {
       else run(q.act().finally(() => loadTrust(pop.host, pop.project)));
     }
     setPop(pop.k === "trust" ? { ...pop, ask: undefined } : null);
-    if (r === "no" && pop.k === "confirm" && pop.by && c !== "n" && /^[\p{L}\p{N}]/u.test(c)) compose(pop.by + c);
+    if (r === "no" && pop.k === "confirm" && pop.by && latin(c) !== "n" && /^[\p{L}\p{N}]/u.test(c)) compose(pop.by + c);
   }
   function popKey(id: string, k: KeyEvent, c: string): boolean {
     const pop = popRef.current;
@@ -1317,7 +1317,7 @@ function App({ client }: { client: Client }) {
     }
     const ctx = ctxOf(focusRef.current), before = popRef.current;
     // y/a/x where they answer nothing here (a panel's own a is add project): point at the chat.
-    if (pending && !asking && ["y", "a", "x"].includes(c) && !matches(KEYS, ctx, c).some((b) => !["allow", "always", "deny"].includes(b.id))) return notify(t("tui.approvalElsewhere")), true;
+    if (pending && !asking && ["y", "a", "x"].includes(latin(c)) && !matches(KEYS, ctx, latin(c)).some((b) => !["allow", "always", "deny"].includes(b.id))) return notify(t("tui.approvalElsewhere")), true;
     const done = dispatch(KEYS, ctx, id, (b) => ACT[b.id]?.(id) as boolean);
     // A confirm a letter opened remembers it: cancelled by a letter, the two were typing (see popKey).
     const p = popRef.current as Pop | null; // ACT may have opened one

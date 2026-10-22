@@ -96,3 +96,20 @@ test("syncLoadout: serve's file wins; a valid browser loadout seeds it once; edi
   expect(needsSeed()).toBe(true);
   delete (globalThis as { localStorage?: Storage }).localStorage;
 });
+
+test("loadStatus: a refresh asks hostd to look again and keeps the known status until it answers (no flicker)", async () => {
+  const { loadStatus, peekStatus } = await import("./models.tsx");
+  const asked: unknown[] = [];
+  let answer = (_: unknown) => {};
+  const call = ((_h: string, _m: string, p: unknown) => (asked.push(p), new Promise((r) => (answer = r)))) as never;
+  loadStatus(call, "stale-box");
+  expect(peekStatus("stale-box")).toBeNull(); // never loaded: unknown
+  answer({ tools: {}, agents: {} }); // claude missing
+  await Bun.sleep(0);
+  loadStatus(call, "stale-box", true); // reconnected, or the window came back
+  expect(peekStatus("stale-box")).toEqual({ tools: {}, agents: {} } as never);
+  answer({ tools: { claude: { path: "/bin/claude" } }, agents: {} });
+  await Bun.sleep(0);
+  expect(peekStatus("stale-box")?.tools.claude).toBeTruthy();
+  expect(asked).toEqual([{}, { refresh: true }]); // re-reads the login PATH: a fresh install is found
+});

@@ -123,6 +123,10 @@ export async function main() {
         known(m.to);
         return moveWorkspace((h, method, p) => client.call(h, method, p), m.from, m.to,
           { workspace: m.workspace, project: m.project, chats: m.chats, onDiverged: m.onDiverged }, (text) => send({ type: "log", text }));
+      case "host.reconnect":
+        known(m.alias);
+        await client.addHost(m.alias);
+        return {};
       case "host.rm":
         alias(m.alias);
         if (!process.env.DUCKDOCK_MOCK) removeAlias(m.alias);

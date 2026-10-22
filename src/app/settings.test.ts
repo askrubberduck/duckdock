@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { merge } from "../hostd/settings.ts";
 import { diffPatch, prune } from "./settings.tsx";
 
@@ -9,4 +11,14 @@ test("diffPatch + prune: the patch merges the old settings into the edited ones"
   expect(p).toEqual({ env: { B: null, D: "4" }, scripts: { setup: null, run: { dev: { command: "d2", default: null } } }, files: ["b"] });
   expect(merge(old, p)).toEqual({ env: { A: "1", D: "4" }, scripts: { run: { dev: { command: "d2" } } }, files: ["b"] });
   expect(diffPatch({}, {})).toEqual({});
+});
+
+test("every Settings section title is in sentence case, en and ru; the Remote toggle is translated", async () => {
+  const { en } = await import("../i18n/en.ts");
+  const { ru } = await import("../i18n/ru.ts");
+  const src = ["settings.tsx", "agents.tsx"].map((f) => readFileSync(join(import.meta.dir, f), "utf8")).join("\n");
+  const keys = [...src.matchAll(/<Sec id="\w+" title=\{t\("([\w.]+)"|<summary><b>\{t\("([\w.]+)"/g)].map((m) => (m[1] ?? m[2]) as keyof typeof en);
+  expect(keys.length).toBeGreaterThan(15);
+  for (const k of keys) for (const s of [en[k], ru[k]]) expect([k, s[0]]).toEqual([k, s[0]!.toUpperCase()]);
+  expect(ru["remote.label"]).not.toBe(en["remote.label"]);
 });

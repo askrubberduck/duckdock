@@ -13,6 +13,7 @@ export const BUSY = { code: 4001, reason: "another duckdock window is connected 
 export type ToServe =
   | { id: number; op: "call"; host: string; method: string; params: unknown }
   | { id: number; op: "host.add" | "host.rm"; alias: string } // host.add deploys (log frames), then saves and connects
+  | { id: number; op: "host.reconnect"; alias: string } // a known host that is down: connect now, not after the backoff
   // move.ts moveWorkspace from host `from` to `to`, progress as log frames. Result: MoveResult.
   | ({ id: number; op: "workspace.move"; from: string; to: string } & MoveOpts)
   | { id: number; op: "pty.open"; host: string; argv: string[]; cols: number; rows: number; relay?: boolean } // result {pty}
