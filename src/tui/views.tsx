@@ -4,7 +4,7 @@ import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { type Project, type PullRequest, type ScriptState, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
-import { stepOf, thinkStep, type StepKind } from "../client/steps.ts";
+import { stepLine, stepOf, thinkStep, type StepKind } from "../client/steps.ts";
 import { changeOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -45,7 +45,7 @@ const useTick = (on: boolean) => {
 };
 
 // A chat's mark (store.ts markOf), or for a workspace the most urgent of its chats'. working spins while drawn.
-const MARK: Record<Mark, [string, string]> = { input: ["!", C.warn], working: ["", C.ok], error: ["✕", C.err], unread: ["●", C.accent] };
+const MARK: Record<Mark, [string, string]> = { input: ["!", C.warn], working: ["", C.ok], error: ["✕", C.err], unread: ["●", C.accent], bg: ["⧗", C.ok] };
 function MarkText({ m, on, none = " ", pre = "", post = "", fg: over }: { m?: Mark; on: boolean; none?: string; pre?: string; post?: string; fg?: string }) {
   useTick(m === "working");
   const [g, fg] = m ? MARK[m] : [none, C.dim];
@@ -100,6 +100,7 @@ export function wsRows(q: string): Row[] {
               <text fg={on && !w.archivedAt ? C.text : C.dim} flexGrow={1} wrapMode="none"><b>{label}</b></text>
               {w.archivedAt ? <text fg={C.dim} flexShrink={0}> {w.movedTo ? t("move.movedTo", { host: w.movedTo.host }) : t("tui.archived")}</text> : pr ? <text fg={on ? prColor(pr) : C.dim} flexShrink={0}> #{pr.number}</text> : null}
               {w.setup?.state === "failed" ? <text fg={C.err} flexShrink={0}> {t("tui.setupFailed")}</text> : null}
+              {w.running ? <text fg={on ? C.ok : C.dim} flexShrink={0}> ▶{w.running}</text> : null}
               {unread ? <text fg={C.accent} flexShrink={0}> {unread}</text> : null}
               {at ? <text fg={C.dim} flexShrink={0}> {ago(Date.now() - at)}</text> : null}
             </box>
@@ -194,7 +195,8 @@ export const chatNear = (near: string, id: string) => state.hosts.find((h) => h.
 // events in it, so a memo'd entry redraws only when one joined it; the tree is rebuilt per events change.
 // of: on a background Agent's second result (its end, after the placeholder), the call; it is an entry of its own.
 // end: a shell's shell_end. ms: on a turn_end, the turn's duration since its turn_start.
-export interface Node { e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; end?: Extract<SessionEvent, { type: "shell_end" }>; kids: Node[]; size: number; up?: Node; of?: Node; ms?: number }
+// step: an Agent call's latest progress event.
+export interface Node { e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; end?: Extract<SessionEvent, { type: "shell_end" }>; kids: Node[]; size: number; up?: Node; of?: Node; ms?: number; step?: Extract<SessionEvent, { type: "progress" }> }
 export function tree(es: SessionEvent[]): Node[] {
   const top: Node[] = [], calls = new Map<string, Node>(), shells = new Map<string, Node>();
   const bump = (n?: Node) => { for (; n; n = n.up) n.size++; };
@@ -204,6 +206,11 @@ export function tree(es: SessionEvent[]): Node[] {
     if (e.type === "shell_end") {
       const sh = shells.get(e.id);
       if (sh) (sh.end = e), sh.size++;
+      continue;
+    }
+    if (e.type === "progress") {
+      const c = calls.get(e.parent);
+      if (c) (c.step = e), bump(c);
       continue;
     }
     const c = e.type === "tool_result" ? calls.get(e.id) : undefined;
@@ -369,7 +376,10 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
     }
     case "tool_call": {
       const r = n.res, arg = toolArg(e.name, e.input);
-      const agent = n.kids.length > 0 || isAgentTool(e.name);
+      const agent = n.kids.length > 0 || isAgentTool(e.name), last = n.kids.findLast((k) => k.e.type === "tool_call")?.e;
+      // what it does now: its latest step, a tool call of its own or a progress report
+      const now = n.step && !(last && last.seq > n.step.seq) ? n.step.text : last?.type === "tool_call" ? stepLine(last.name, last.input) : "";
+      const uses = Math.max(n.kids.filter((k) => k.e.type === "tool_call").length, n.step?.tools ?? 0);
       if (!open && !agent) {
         const s = stepOf(e.name, e.input, r), ch = s.change;
         const right = s.error ? ` ${s.error}` : ch ? ` +${ch.add} -${ch.del}` : e.name === "Read" && r ? ` ${tn("tool.read", readLines(r.output))}` : "";
@@ -391,7 +401,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
           <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}><text fg={C.text} wrapMode="none" flexGrow={1}><span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{cut(name, width - 2)}</b>{cut(what ? `(${what})` : "", width - 2 - name.length)}</text></Click>
           {agent && (open
             ? <box flexDirection="column" paddingLeft={2} flexShrink={0}>{n.kids.map((k) => <Entry key={k.e.seq} n={k} pending={false} open syntax={syntax} width={width - 2} />)}</box>
-            : <text fg={C.dim}>  ⎿  {tn("count.toolUses", n.kids.filter((k) => k.e.type === "tool_call").length)} · {t(!r ? "ev.running" : r.isError ? "ev.failed" : "ev.done")}</text>)}
+            : <text fg={C.dim} wrapMode="none">{cut(`  ⎿  ${tn("count.toolUses", uses)} · ${t(!r ? "ev.running" : r.isError ? "ev.failed" : "ev.done")}${!r && now ? ` · ${now}` : ""}`, width)}</text>)}
           {r && <Gutter g="  ⎿  " fg={r.isError ? C.err : C.dim} top={open && n.kids.length ? 1 : 0}>
             {ch ? <Diff ch={ch} open={open} />
               : open && agent && !r.isError ? <Md text={out} syntax={syntax} />

@@ -1,0 +1,16 @@
+{"method":"turn/started","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"inProgress","error":null}}}
+{"method":"item/started","params":{"threadId":"th-1","turnId":"tu-1","item":{"type":"collabAgentToolCall","id":"call_s","tool":"spawnAgent","status":"inProgress","senderThreadId":"th-1","receiverThreadIds":[],"prompt":"Audit handlers\nin detail","model":null,"reasoningEffort":null,"agentsStates":{}}}}
+{"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","item":{"type":"collabAgentToolCall","id":"call_s","tool":"spawnAgent","status":"completed","senderThreadId":"th-1","receiverThreadIds":["th-sub"],"prompt":"Audit handlers\nin detail","model":null,"reasoningEffort":null,"agentsStates":{"th-sub":{"status":"running","message":null}}}}}
+{"method":"turn/started","params":{"threadId":"th-sub","turn":{"id":"tu-sub","items":[],"status":"inProgress","error":null}}}
+{"method":"item/started","params":{"threadId":"th-sub","turnId":"tu-sub","item":{"type":"commandExecution","id":"call_g","command":"rg fetch","cwd":"/tmp/x","status":"inProgress","aggregatedOutput":null,"exitCode":null}}}
+{"method":"item/completed","params":{"threadId":"th-sub","turnId":"tu-sub","item":{"type":"commandExecution","id":"call_g","command":"rg fetch","cwd":"/tmp/x","status":"completed","aggregatedOutput":"src/server.ts:2","exitCode":0,"durationMs":5}}}
+{"method":"item/completed","params":{"threadId":"th-sub","turnId":"tu-sub","item":{"type":"agentMessage","id":"s1","text":"two handlers fetch","phase":"final_answer","memoryCitation":null,"delivery":null,"questions":null}}}
+{"method":"turn/completed","params":{"threadId":"th-sub","turn":{"id":"tu-sub","items":[],"status":"completed","error":null}}}
+{"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","item":{"type":"collabAgentToolCall","id":"call_w","tool":"wait","status":"completed","senderThreadId":"th-1","receiverThreadIds":["th-sub"],"prompt":null,"model":null,"reasoningEffort":null,"agentsStates":{"th-sub":{"status":"completed","message":"two handlers fetch"}}}}}
+{"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","item":{"type":"collabAgentToolCall","id":"call_f","tool":"sendInput","status":"completed","senderThreadId":"th-1","receiverThreadIds":["th-sub"],"prompt":"now the tests","model":null,"reasoningEffort":null,"agentsStates":{"th-sub":{"status":"running","message":null}}}}}
+{"method":"turn/started","params":{"threadId":"th-sub","turn":{"id":"tu-sub2","items":[],"status":"inProgress","error":null}}}
+{"method":"item/completed","params":{"threadId":"th-sub","turnId":"tu-sub2","item":{"type":"agentMessage","id":"s2","text":"tests pass","phase":"final_answer","memoryCitation":null,"delivery":null,"questions":null}}}
+{"method":"turn/completed","params":{"threadId":"th-sub","turn":{"id":"tu-sub2","items":[],"status":"completed","error":null}}}
+{"method":"thread/closed","params":{"threadId":"th-sub"}}
+{"method":"item/completed","params":{"threadId":"th-sub","turnId":"tu-sub3","item":{"type":"agentMessage","id":"s3","text":"after close","phase":"final_answer","memoryCitation":null,"delivery":null,"questions":null}}}
+{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"completed","error":null}}}

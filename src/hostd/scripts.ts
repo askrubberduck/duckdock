@@ -83,6 +83,13 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
   const closing = new Set<string>(); // workspaces being removed: nothing new starts
   let shutting = false; // stopAll began: nothing new starts
   const key = (ws: string, name: string) => `${ws}/${name}`;
+  // Workspace.running: run scripts only (setup and teardown show as Workspace.setup and the archive).
+  const runs = (ws: string) => [...procs.values()].filter((p) => p.ws === ws && p.name !== "setup" && p.name !== "teardown").length;
+  const withRuns = (w: Workspace): Workspace => (runs(w.id) ? { ...w, running: runs(w.id) } : w);
+  const runsChanged = (ws: string) => {
+    const w = db.workspace(ws);
+    if (w) broadcast("workspace", withRuns(w));
+  };
   const text = (k: string) => logs.get(k)?.chunks.join("") ?? "";
 
   // Output notifications not yet sent, by "ws/name"; all go out together, and before any scriptExit.
@@ -195,10 +202,12 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       release();
       sendNotes();
       broadcast("scriptExit", { workspace: w.id, name, code: c });
+      runsChanged(w.id);
       return c;
     });
     const p: Proc = { ws: w.id, name, child, exited };
     procs.set(k, p);
+    runsChanged(w.id);
     return p;
   }
 
@@ -232,7 +241,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
   const setSetup = (id: string, s: SetupState) => {
     db.setSetup(id, s);
     const w = db.workspace(id);
-    if (w) broadcast("workspace", w);
+    if (w) broadcast("workspace", withRuns(w));
   };
 
   const mustWs = (id: string) => {
@@ -346,6 +355,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
 
     running: () => procs.size,
     runningIn: (ws: string) => [...procs.values()].filter((p) => p.ws === ws).length,
+    withRuns,
 
     stopAll() {
       shutting = true;

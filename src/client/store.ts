@@ -166,11 +166,12 @@ export const received = new Map<string, number>();
 const forget = (k: Key) => { for (const r of received.keys()) if (r.startsWith(`${k}#`)) received.delete(r); };
 
 // A chat's mark, most urgent first (TUI and app). unread: a reply after the seen seq, so the user's own messages,
-// status and tool events never count; derived from the events, so older hostds need nothing new.
-export const MARKS = ["input", "working", "error", "unread"] as const;
+// status and tool events never count; derived from the events, so older hostds need nothing new. bg: background
+// tasks run (a dev server, an agent) with nothing more urgent, so a chat whose turn ended does not look idle.
+export const MARKS = ["input", "working", "error", "unread", "bg"] as const;
 export type Mark = (typeof MARKS)[number];
-export const markOf = (status: SessionStatus, unread: boolean): Mark | undefined =>
-  status === "needs-approval" ? "input" : status === "working" ? "working" : status === "error" ? "error" : unread ? "unread" : undefined;
+export const markOf = (status: SessionStatus, unread: boolean, bg = false): Mark | undefined =>
+  status === "needs-approval" ? "input" : status === "working" ? "working" : status === "error" ? "error" : unread ? "unread" : bg ? "bg" : undefined;
 // A workspace, project or host: its chats' most urgent mark, and how many chats are unread.
 export function marksOf(host: string, ss: Session[]) {
   const ms = ss.map((s) => chatMark(host, s));
@@ -180,7 +181,7 @@ const REPLY = new Set(["assistant_text", "approval_request", "turn_end", "error"
 const replies = new Map<Key, number>(); // each chat's last reply seq, kept by append: survives evict()
 const lastReply = (k: Key) => replies.get(k) ?? state.events.get(k)?.findLast((e) => REPLY.has(e.type))?.seq ?? 0;
 export const isUnread = (k: Key) => lastReply(k) > (state.seen.get(k) ?? 0);
-export const chatMark = (host: string, s: Session) => markOf(s.status, isUnread(key(host, s.id)));
+export const chatMark = (host: string, s: Session) => markOf(s.status, isUnread(key(host, s.id)), runningTasks(s) > 0);
 
 export const wsLabel = (w: Workspace) => w.label || w.name; // label: absent from older hostds
 // A chat's last message sent or turn ended (hostd's clock; not every event, so rows hold still mid-turn), else its

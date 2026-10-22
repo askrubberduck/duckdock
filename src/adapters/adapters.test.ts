@@ -69,6 +69,17 @@ test("claude context: within a compaction turn the compacted size stands; withou
   expect(run([assistant, result])).toEqual([{ type: "context", used: 501_000, window: 1_000_000 }]); // next turn counts again
 });
 
+test("claude task_progress: a subagent's latest step, once per change, unless its own tool calls show (a summary still does)", () => {
+  const prog = (id: string, o: object = {}) => ({ type: "system", subtype: "task_progress", task_id: `t_${id}`, tool_use_id: id, description: "d", usage: { total_tokens: 1, tool_uses: 3, duration_ms: 1 }, last_tool_name: "WebSearch", ...o }) as any;
+  const cost = { total: 0 };
+  expect(mapClaudeMessage(prog("toolu_a"), cost)).toEqual([{ type: "progress", text: "WebSearch", tools: 3, parent: "toolu_a" }]);
+  expect(mapClaudeMessage(prog("toolu_a"), cost)).toEqual([]); // the same report again: nothing new to store or send
+  expect(mapClaudeMessage(prog("toolu_a", { usage: { total_tokens: 2, tool_uses: 4, duration_ms: 2 } }), cost)).toEqual([{ type: "progress", text: "WebSearch", tools: 4, parent: "toolu_a" }]);
+  mapClaudeMessage({ type: "assistant", parent_tool_use_id: "toolu_b", message: { content: [{ type: "tool_use", id: "x", name: "Read", input: {} }], usage: {} } } as any, cost);
+  expect(mapClaudeMessage(prog("toolu_b"), cost)).toEqual([]);
+  expect(mapClaudeMessage(prog("toolu_b", { summary: "Reading handlers" }), cost)).toEqual([{ type: "progress", text: "Reading handlers", tools: 3, parent: "toolu_b" }]);
+});
+
 test("claude subagent output carries its Agent call; a background agent's end is its second result", () => {
   const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0 };
   const msgs = [
@@ -921,6 +932,30 @@ test("codex: another thread's notifications are not ours, a bad line is an error
   await Bun.sleep(100);
   await a.stop();
   expect(log.map((e) => e.type)).toEqual(["turn_started", "tool_call", "error", "tool_result", "turn_complete"]);
+});
+
+test("codex: a spawned sub-agent is an Agent call with its steps under it, a background task while a turn of its runs, and stays so through more work", async () => {
+  const { a, log, done } = await fakeCodex({}, { FAKE_CODEX_TURN: "codex-spawn.jsonl" });
+  a.send("hi");
+  await done;
+  await a.stop();
+  const tasks = log.filter((e) => e.type === "task").map((e) => e.type === "task" && e.task);
+  expect(log.filter((e) => e.type !== "task")).toEqual([
+    { type: "turn_started" },
+    { type: "tool_call", id: "call_s", name: "Agent", input: { description: "Audit handlers\nin detail" } },
+    { type: "tool_call", id: "call_g", name: "Bash", input: { command: "rg fetch" }, parent: "call_s" },
+    { type: "tool_result", id: "call_g", output: "src/server.ts:2", isError: false, parent: "call_s" },
+    { type: "assistant_text", text: "two handlers fetch", parent: "call_s" },
+    { type: "tool_result", id: "call_s", output: "two handlers fetch", isError: false },
+    { type: "tool_call", id: "call_w", name: "wait", input: { agents: ["th-sub"] } },
+    { type: "tool_result", id: "call_w", output: "two handlers fetch", isError: false },
+    { type: "tool_call", id: "call_f", name: "sendInput", input: { agents: ["th-sub"] } },
+    { type: "tool_result", id: "call_f", output: "running", isError: false },
+    { type: "assistant_text", text: "tests pass", parent: "call_s" }, // the follow-up, under the same call; its result came already
+    { type: "turn_complete" }, // nothing from it once its thread closed
+  ]);
+  expect(tasks).toMatchObject([{ id: "th-sub", kind: "agent", description: "Audit handlers", status: "running" }, { id: "th-sub", status: "completed", endedAt: expect.any(Number) },
+    { id: "th-sub", status: "running" }, { id: "th-sub", status: "completed" }]);
 });
 
 test("approvals: adapters send their inputs whole; fitAsk fits them to ASK_CAP, paths and patterns whole, and says how much is cut", () => {

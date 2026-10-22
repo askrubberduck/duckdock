@@ -39,10 +39,11 @@ function patchOf(r: unknown): { patch: Hunk[]; patchCut?: { add: number; del: nu
 type Run = { task: BgTask; tool?: string; bg: boolean; out?: string };
 const STATUS = { pending: "running", running: "running", paused: "running", completed: "completed", failed: "failed", killed: "stopped" } as const;
 export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: boolean; model?: string; used?: number; window?: number; compacted?: boolean; bg?: Set<string>; tasks?: Map<string, string>;
-  runs?: Map<string, Run>; outs?: Map<string, string> }): AdapterEvent[] {
+  runs?: Map<string, Run>; outs?: Map<string, string>; nested?: Set<string>; progress?: Map<string, string> }): AdapterEvent[] {
   const out: AdapterEvent[] = [];
   const parent = m.type === "assistant" || m.type === "user" ? m.parent_tool_use_id ?? undefined : undefined;
   const p = parent && { parent };
+  if (parent) (cost.nested ??= new Set()).add(parent);
   const runs = (cost.runs ??= new Map());
   const emit = (r?: Run) => r?.bg && out.push({ type: "task", task: { ...r.task }, ...(r.out && { outputFile: r.out }) });
   if (m.type === "system" && m.subtype === "compact_boundary") (cost.used = m.compact_metadata.post_tokens), (cost.compacted = true);
@@ -64,8 +65,10 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
     // tool_use_result names no call: it is the patch only of a message holding a single result.
     const results = m.message.content.filter((b) => b.type === "tool_result");
     const patch = results.length === 1 ? patchOf(m.tool_use_result) : undefined;
-    for (const b of results)
+    for (const b of results) {
       out.push({ type: "tool_result", id: b.tool_use_id, output: stringify(b.content), isError: b.is_error ?? false, ...p, ...patch });
+      cost.nested?.delete(b.tool_use_id), cost.progress?.delete(b.tool_use_id); // a call's end (a background one's placeholder: they come back)
+    }
     // A background Bash's placeholder result names its output file; a background Agent's tool_use_result does.
     const r = results.length === 1 ? (m.tool_use_result as { backgroundTaskId?: unknown; status?: unknown; outputFile?: unknown } | undefined) : undefined;
     const file = r?.status === "async_launched" && typeof r.outputFile === "string" ? r.outputFile
@@ -87,6 +90,14 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
       if (file) run.out = file;
       runs.set(m.task_id, run);
       emit(run);
+    }
+  } else if (m.type === "system" && m.subtype === "task_progress") {
+    // Where the subagent's own tool calls come too (cost.nested), they say more than a tool's name; a summary still shows.
+    // A report like the last one for that call is dropped: each is stored and sent to every client.
+    const text = m.summary || (!cost.nested?.has(m.tool_use_id ?? "") && m.last_tool_name), said = `${text}\0${m.usage.tool_uses}`;
+    if (m.tool_use_id && text && (cost.progress ??= new Map()).get(m.tool_use_id) !== said) {
+      cost.progress.set(m.tool_use_id, said);
+      out.push({ type: "progress", text, tools: m.usage.tool_uses, parent: m.tool_use_id });
     }
   } else if (m.type === "system" && m.subtype === "task_updated") {
     const id = cost.tasks?.get(m.task_id);

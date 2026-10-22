@@ -129,7 +129,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const ts = lives.get(s.id)?.tasks;
     return ts?.size ? { ...s, tasks: [...ts.values()].map((x) => x.task) } : s;
   };
-  const broadcast: Broadcast = (m, p) => notify(m, m === "session" ? withTasks(p as Session) as typeof p : p);
+  const broadcast: Broadcast = (m, p) => notify(m, m === "session" ? withTasks(p as Session) as typeof p : m === "workspace" ? scripts.withRuns(p as Workspace) as typeof p : p);
   const live = (id: string) => {
     let l = lives.get(id);
     if (!l) lives.set(id, (l = { turn: db.turns(id), startTaken: false, approvals: new Set() }));
@@ -1577,7 +1577,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     },
     workspaceCreate: createWorkspace,
     workspaceList: (p: Params<"workspace.list">) =>
-      Promise.all(db.workspaces(p.project).map(async (w) => (w.mode === "folder" ? syncFolder(w, await checkedOut(w.dir)) : w))),
+      Promise.all(db.workspaces(p.project).map(async (w) => scripts.withRuns(w.mode === "folder" ? syncFolder(w, await checkedOut(w.dir)) : w))),
     workspaceRename(p: Params<"workspace.rename">) {
       const w = mustWs(p.id);
       db.setLabel(w.id, cleanName(redact(p.label), "label")); // redacted first: cleanName joins whitespace

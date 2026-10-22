@@ -67,7 +67,7 @@ function MarkGlyph({ m, n = 0, released }: { m?: Mark; n?: number; released?: bo
   const tip = m === "unread" && n > 1 ? tn("mark.unreadN", n) : t(`mark.${m}`);
   return (
     <span className="glyph" role="img" title={tip} aria-label={tip}>
-      {m === "working" ? <span className="spin" /> : m === "input" ? <b className="mk-bang">!</b> : <span className={`dot ${m === "error" ? "err" : "accent"}`} />}
+      {m === "working" ? <span className="spin" /> : m === "input" ? <b className="mk-bang">!</b> : m === "bg" ? <span className="bg-mark">⧗</span> : <span className={`dot ${m === "error" ? "err" : "accent"}`} />}
     </span>
   );
 }
@@ -1320,6 +1320,8 @@ function App({ client }: { client: Client }) {
                           onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), dock.show("setup"))}>{t("side.setupFailed")}</span>
                       )}
                       {w.setup?.state === "running" && <span className="dim small" title={t("side.setupRunningTip")}>{t("side.setupRunning")}</span>}
+                      {w.running ? <span className="runs small" title={tn("side.scriptsRunning", w.running)} aria-label={tn("side.scriptsRunning", w.running)}
+                        onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), dock.show("run"))}>▶ {w.running}</span> : null}
                       {unread ? <UnreadBadge n={unread} /> : null}
                       {/* the hover actions cover only this cell, sized to fit them: nothing left of it moves or hides */}
                       <span className="ws-end">

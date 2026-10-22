@@ -67,6 +67,7 @@ export const ru: Record<keyof typeof en, string> = {
   "mark.working": "работает",
   "mark.error": "последний ход с ошибкой",
   "mark.unread": "новый ответ",
+  "mark.bg": "идут фоновые задачи",
   "mark.unreadN": "{n} чат с новыми ответами|{n} чата с новыми ответами|{n} чатов с новыми ответами",
 
   "err.noAgentSession": "у агента ещё нет id сессии",
@@ -104,6 +105,7 @@ export const ru: Record<keyof typeof en, string> = {
   "side.setupFailed": "setup ✕",
   "side.setupRunningTip": "setup выполняется",
   "side.setupRunning": "setup…",
+  "side.scriptsRunning": "{n} скрипт запущен|{n} скрипта запущено|{n} скриптов запущено",
   "side.addHost": "+ хост",
   "side.outdated": "hostd устарел",
   "side.restartHostd": "перезапустить",

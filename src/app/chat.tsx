@@ -3,7 +3,7 @@
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
-import { type StepKind, stepOf, thinkStep } from "../client/steps.ts";
+import { type StepKind, stepLine, stepOf, thinkStep } from "../client/steps.ts";
 import { type Change, changeOf, readLines, toolLabel } from "../client/tools.ts";
 import { locale, t, tn, usd } from "../i18n/index.ts";
 import { type AgentKind, type ApprovalDecision, type SessionEvent, type SessionStatus } from "../protocol.ts";
@@ -16,8 +16,8 @@ import { IconButton } from "./ui/ui.tsx";
 type Ev<T extends SessionEvent["type"]> = Extract<SessionEvent, { type: T }>;
 // A tool_call, its tool_result and its approval share an id (claude: approval id = toolUseID); codex
 // approvals have their own id and stay a row of their own.
-// sub: an Agent call's subagent steps (events whose parent is its id).
-export interface Tool { k: "tool"; seq: number; id: string; call?: Ev<"tool_call">; result?: Ev<"tool_result">; ask?: Ev<"approval_request">; decision?: ApprovalDecision; sub?: Item[] }
+// sub: an Agent call's subagent steps (events whose parent is its id); step: its latest progress event.
+export interface Tool { k: "tool"; seq: number; id: string; call?: Ev<"tool_call">; result?: Ev<"tool_result">; ask?: Ev<"approval_request">; decision?: ApprovalDecision; sub?: Item[]; step?: Ev<"progress"> }
 export type Item =
   | { k: "user"; seq: number; e: Ev<"user">; steer: boolean }
   | { k: "text"; seq: number; e: Ev<"assistant_text"> }
@@ -42,6 +42,9 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   const inner = new Set<string>();
   const agents = new Map<string, Ev<"tool_call">>(); // every turn's Agent calls: a background one ends later, maybe turns later
   const shells = new Map<string, Extract<Item, { k: "shell" }>>(); // by id: an end may come turns later
+  // A subagent outlives the turn that started it (a background one, a codex child): its steps go under its call by
+  // these, kept across turns, and never open a turn. rows: Agent calls; subs: the calls made inside them.
+  const rows = new Map<string, Tool>(), subs = new Map<string, Tool>();
   let cur: Turn | undefined;
   const open = (e: SessionEvent) => {
     cur = { seq: e.seq, start: e.ts, last: e.ts, started: false, items: [] };
@@ -56,6 +59,25 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   };
   for (const e of events) {
     if (e.type === "status") continue;
+    const row = "parent" in e && e.parent ? rows.get(e.parent) : undefined;
+    if (row) {
+      const list = (row.sub ??= []);
+      if (e.type === "progress") row.step = e;
+      else if (e.type === "assistant_text") list.push({ k: "text", seq: e.seq, e });
+      else if (e.type === "thinking") list.push({ k: "think", seq: e.seq, e });
+      else if (e.type === "tool_call") {
+        const x: Tool = { k: "tool", seq: e.seq, id: e.id, call: e };
+        list.push(x), subs.set(e.id, x), inner.add(e.id);
+        if (isAgentTool(e.name)) rows.set(e.id, x);
+      } else if (e.type === "tool_result") {
+        const x = subs.get(e.id);
+        if (x) x.result = e;
+        else list.push({ k: "tool", seq: e.seq, id: e.id, result: e });
+      }
+      if (cur && !cur.end) cur.last = e.ts;
+      continue;
+    }
+    if (e.type === "progress") continue; // its call is not loaded
     if (e.type === "shell_end") {
       const x = shells.get(e.id);
       if (x) x.end = e;
@@ -89,8 +111,9 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
         c.items.push(x);
       }
       else if (e.type === "tool_call") {
-        tool(list, e.id, e.seq).call = e;
-        if (isAgentTool(e.name)) agents.set(e.id, e);
+        const x = tool(list, e.id, e.seq);
+        x.call = e;
+        if (isAgentTool(e.name)) agents.set(e.id, e), rows.set(e.id, x);
       } else if (e.type === "tool_result") {
         const a = agents.get(e.id), x = tools.get(e.id);
         if (a && (!x || x.result)) c.items.push({ k: "done", seq: e.seq, e, call: a }); // after its placeholder result
@@ -98,7 +121,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       }
       else if (e.type === "approval_request") ask(e.id).ask = e;
       else if (e.type === "approval_resolved" && inner.has(e.id)) { // answered: the row goes, the decision joins the step
-        const a = tools.get(`ask:${e.id}`), x = tools.get(e.id);
+        const a = tools.get(`ask:${e.id}`), x = tools.get(e.id) ?? subs.get(e.id);
         if (a) c.items.splice(c.items.indexOf(a), 1), tools.delete(`ask:${e.id}`);
         if (x) Object.assign(x, { ask: a?.ask ?? x.ask, decision: e.decision });
       } else if (e.type === "approval_resolved") ask(e.id).decision = e.decision;
@@ -266,7 +289,10 @@ export function ApprovalStrip({ ask, approve, waiting }: { ask: Ask; approve: Ap
 
 // An Agent call: one line with its step count and state; open, its steps and the report (hand-back frame dropped).
 function AgentRow({ x, running }: { x: Tool; running: boolean }) {
-  const r = x.result, sub = x.sub ?? [];
+  const r = x.result, sub = x.sub ?? [], last = sub.findLast((i): i is Tool => i.k === "tool" && !!i.call)?.call;
+  // what it does now: its latest step, a tool call of its own or a progress report
+  const now = x.step && !(last && last.seq > x.step.seq) ? x.step.text : last ? stepLine(last.name, last.input) : "";
+  const uses = Math.max(sub.filter((i) => i.k === "tool").length, x.step?.tools ?? 0);
   const out = r ? report(r.output).trim() : "";
   return (
     <details className={`tool${r?.isError ? " bad" : ""}`}>
@@ -274,7 +300,7 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
         {!r && running ? <span className="spin" title={t("chat.running")} /> : <Icon name="sparkles" />}
         <b>{toolName(x)}</b>
         <span className="sum">{summary(x.call?.input)}</span>
-        <span className="hint">{tn("count.toolUses", sub.filter((i) => i.k === "tool").length)} · {t(!r ? "ev.running" : r.isError ? "ev.failed" : "ev.done")}{out && ` · ${out.split("\n")[0]!.replace(/^#+\s*/, "")}`}</span>
+        <span className="hint">{tn("count.toolUses", uses)} · {t(!r ? "ev.running" : r.isError ? "ev.failed" : "ev.done")}{!r && now && ` · ${now}`}{out && ` · ${out.split("\n")[0]!.replace(/^#+\s*/, "")}`}</span>
       </summary>
       <div className="group-body">
         {sub.map((i) => <ItemView key={i.seq} i={i} running={running} pending={false} approve={() => {}} link={() => ({ title: "" })} />)}

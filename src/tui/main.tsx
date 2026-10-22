@@ -1133,7 +1133,7 @@ function App({ client }: { client: Client }) {
   const openFind = () => setPop({ k: "menu", kind: "find", q: "", idx: 0 });
   // The finder: every chat, best match first (store.ts find); enter opens it.
   const findItems = (q: string): Item[] => find(q.toLowerCase()).flatMap((x) => (x.session ? [{
-    left: `${x.mark === "input" ? "!" : x.mark === "unread" ? "●" : x.mark === "error" ? "✕" : x.mark === "working" ? "◐" : " "} ${hitPath(x)}`,
+    left: `${x.mark === "input" ? "!" : x.mark === "unread" ? "●" : x.mark === "error" ? "✕" : x.mark === "working" ? "◐" : x.mark === "bg" ? "⧗" : " "} ${hitPath(x)}`,
     right: `${x.session.agent} ${ago(Date.now() - lastActive(x.host.name, x.session))}`, fg: x.mark === "input" ? C.warn : undefined,
     run: () => (setFilter(null), tabTo(x.key)),
   }] : []));

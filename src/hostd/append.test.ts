@@ -19,7 +19,7 @@ async function chat(secrets: Record<string, string>) {
   db.insertProject({ id: "p", path: dir, name: "p", git: false, createdAt: Date.now() });
   db.insertWorkspace({ id: "w", projectId: "p", repoPath: dir, dir, mode: "folder", name: "w", branch: null, baseSha: null }, false);
   let opts!: AdapterStart;
-  const sessions = createSessions(db, home, () => async (o) => ((opts = o), { send() {}, stop: async () => {} }) as any, (e) => live.push(e), () => {}, settings, {} as any, {} as any);
+  const sessions = createSessions(db, home, () => async (o) => ((opts = o), { send() {}, stop: async () => {} }) as any, (e) => live.push(e), () => {}, settings, { withRuns: (w: unknown) => w } as any, {} as any);
   const s = await sessions.create({ workspace: "w", agent: "opencode", permission: "ask" });
   await sessions.send({ session: s.id, text: "go" });
   const events = () => ({ stored: db.events(s.id, 0), read: sessions.events({ session: s.id, since: 0 }) as SessionEvent[], live });
@@ -39,6 +39,16 @@ test("a multi-line secret's line as a tool or approval input key is redacted; th
       expect(Object.keys(ask).sort()).toEqual(["id", "input", "seq", "session", "tool", "ts", "type"]);
       expect(call.input).toEqual({ records: [{ "${secret:PEM:2}": "safe" }], "${secret:T:2}": "x" });
     }
+  } finally {
+    await c.close();
+  }
+});
+
+test("a subagent's progress report is redacted like every event: stored, read back and sent live", async () => {
+  const c = await chat({ TOKEN: "sk-progress-0123456789" });
+  try {
+    c.opts.emit({ type: "progress", text: "curl -H sk-progress-0123456789", tools: 2, parent: "toolu_a" });
+    for (const [where, es] of Object.entries(c.events())) expect([where, (es.at(-1) as any).text]).toEqual([where, "curl -H ${secret:TOKEN}"]);
   } finally {
     await c.close();
   }

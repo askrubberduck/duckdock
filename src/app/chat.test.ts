@@ -270,3 +270,24 @@ test("a turn an error ended says failed, not interrupted; a cut turn still says 
   const cut = html(evs({ type: "user", text: "go" }, { type: "turn_start", turn: 1 }, { type: "assistant_text", text: "a" }, { type: "user", text: "next" }, { type: "turn_start", turn: 2 }), "idle");
   expect(cut).toContain(">interrupted<!-- --> · ");
 });
+
+test("a subagent outliving its turn (a codex child) keeps its steps, results and progress under its Agent call", () => {
+  const ts = groupTurns(evs(
+    { type: "user", text: "go" },
+    { type: "turn_start", turn: 1 },
+    call("ag", "Agent"),
+    { type: "turn_end", turn: 1 },
+    { type: "tool_call", id: "c1", name: "Bash", input: { command: "rg" }, parent: "ag" },
+    { type: "user", text: "next" },
+    { type: "turn_start", turn: 2 },
+    { type: "tool_result", id: "c1", output: "hit", isError: false, parent: "ag" },
+    { type: "progress", text: "WebSearch", tools: 4, parent: "ag" },
+    { type: "assistant_text", text: "found it", parent: "ag" },
+    { type: "turn_end", turn: 2 },
+  ));
+  expect(ts.map((x) => kinds(x.items))).toEqual([["user", "tool"], ["user"]]);
+  const ag = ts[0]!.items[1] as Tool;
+  expect(kinds(ag.sub!)).toEqual(["tool", "text"]);
+  expect((ag.sub![0] as Tool).result?.output).toBe("hit");
+  expect(ag.step).toMatchObject({ text: "WebSearch", tools: 4 });
+});

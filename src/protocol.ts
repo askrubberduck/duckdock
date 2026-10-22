@@ -111,6 +111,9 @@ export type AgentEvent =
   | { type: "thinking"; text: string; parent?: string } // the model's reasoning as the agent shows it (a summary, often)
   | { type: "tool_call"; id: string; name: string; input: unknown; parent?: string }
   | { type: "tool_result"; id: string; output: string; isError: boolean; parent?: string; patch?: Hunk[]; patchCut?: { add: number; del: number } } // patch: claude's Edit/Write diff (patchCut: cut short, with the full totals)
+  // A running subagent's latest step where its own steps don't show (claude's task_progress): a summary, else the last
+  // tool's name; tools: how many it used.
+  | { type: "progress"; text: string; tools?: number; parent: string }
   // always: what an "always" decision would grant, in words ("Bash commands starting with npm test", "writes under
   // src/"); absent when the agent offers no wider grant, and clients then offer allow/deny only. hidden: characters
   // of input cut to ASK_CAP, which the approval grants too; clients say so.
@@ -220,6 +223,7 @@ export interface Workspace {
   archivedAt?: number; // workspace.archive: worktree deleted, branch and chats kept, no port; workspace.restore undoes it
   movedFrom?: { host: string; workspace: string }; // created by workspace.import; host: the client's name for it
   movedTo?: { host: string; workspace: string }; // archived by a move to there; workspace.restore drops it
+  running?: number; // run scripts going now (hostd's memory, not setup or teardown); absent: none
 }
 // code: exit code; null when killed, failed to start, or interrupted by a hostd restart.
 export interface SetupState {
@@ -699,7 +703,7 @@ export type RpcMessage = RpcRequest | RpcResponse | RpcNotification;
 // What adapters emit. hostd owns turn numbering, checkpoints and status, so an adapter only
 // reports that the agent finished its turn.
 export type AdapterEvent =
-  | Extract<AgentEvent, { type: "assistant_text" | "thinking" | "tool_call" | "tool_result" | "approval_request" | "error" }>
+  | Extract<AgentEvent, { type: "assistant_text" | "thinking" | "tool_call" | "tool_result" | "progress" | "approval_request" | "error" }>
   | { type: "turn_complete"; costUsd?: number; model?: string }
   // A turn began that hostd may not have prompted (a queued send, a task notification); hostd opens one if none is.
   | { type: "turn_started" }

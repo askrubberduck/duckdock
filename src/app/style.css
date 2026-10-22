@@ -39,6 +39,7 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 .glyph { display: inline-flex; justify-content: center; }
 .st-needs-approval .name, .mk-input .name, .mk-input .tt, .mk-bang { color: var(--warn); }
 .mk-bang { font-weight: 700; line-height: 1; }
+.bg-mark { color: var(--ok); line-height: 1; }
 .mk-unread .name, .mk-unread .tt { font-weight: 600; color: var(--fg); }
 .glyph .spin { width: 10px; height: 10px; color: var(--ok); }
 .proj-name .badge { margin-left: var(--sp-1); }
@@ -61,6 +62,7 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 .trust.t-red { background: var(--err); }
 .trust.t-grey { background: var(--fg-faint); }
 .setup-bad { color: var(--err); font-size: var(--text-2xs); border: 1px solid color-mix(in srgb, var(--err) 40%, transparent); border-radius: var(--r-sm); padding: 0 var(--sp-1); }
+.runs { color: var(--ok); cursor: pointer; }
 
 /* main: tab bar, workspace line */
 .main { flex: 1; min-width: min(360px, 100vw - 460px); display: flex; flex-direction: column; }

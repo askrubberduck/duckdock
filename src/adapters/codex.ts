@@ -1,5 +1,5 @@
 import { exitOf } from "../hostd/proc.ts";
-import { type AdapterEvent, type AdapterFactory, type AdapterImage, type AgentUsage, type ApprovalDecision, type ListModels, type ListUsage, type ModelInfo, type UsageWindow } from "../protocol.ts";
+import { type AdapterEvent, type AdapterFactory, type AdapterImage, type AgentUsage, type ApprovalDecision, type BgTask, type ListModels, type ListUsage, type ModelInfo, type UsageWindow } from "../protocol.ts";
 import type { GetAccountRateLimitsResponse } from "./codex-protocol/v2/GetAccountRateLimitsResponse.ts";
 import type { GetAccountResponse } from "./codex-protocol/v2/GetAccountResponse.ts";
 import type { RateLimitSnapshot } from "./codex-protocol/v2/RateLimitSnapshot.ts";
@@ -67,13 +67,18 @@ export function mapCodexNotification(method: string, params: any, started = new 
     it.type === "commandExecution" ? { type: "tool_call", id: it.id, name: "Bash", input: { command: it.command } }
     : it.type === "fileChange" ? { type: "tool_call", id: it.id, name: "Edit", input: { changes: it.changes.map((c) => ({ path: c.path, kind: c.kind })) } }
     : it.type === "mcpToolCall" ? { type: "tool_call", id: it.id, name: `${it.server}.${it.tool}`, input: it.arguments }
+    // A sub-agent's spawn shows as an Agent call (its steps nest under it, see codex()); wait and the rest as tools.
+    : it.type === "collabAgentToolCall" ? { type: "tool_call", id: it.id, name: it.tool === "spawnAgent" ? "Agent" : it.tool, input: it.tool === "spawnAgent" ? { description: it.prompt ?? "" } : { agents: it.receiverThreadIds } }
     : null;
   if (!call) return [];
   if (method === "item/started") return started.has(it.id) ? [] : (started.add(it.id), [call]);
+  // A spawned agent's call ends with that agent's turn, not here.
+  if (it.type === "collabAgentToolCall" && it.tool === "spawnAgent" && it.status === "completed") return started.delete(it.id) ? [] : [call];
   const result: AdapterEvent | null =
     it.type === "commandExecution" ? { type: "tool_result", id: it.id, output: `${it.exitCode ? `Exit code ${it.exitCode}\n` : ""}${it.aggregatedOutput ?? ""}`, isError: it.status !== "completed" || (it.exitCode ?? 0) !== 0 }
     : it.type === "fileChange" ? { type: "tool_result", id: it.id, ...changesDiff(it.changes), isError: it.status !== "completed" }
     : it.type === "mcpToolCall" ? { type: "tool_result", id: it.id, output: JSON.stringify(it.error ?? it.result), isError: it.status !== "completed" }
+    : it.type === "collabAgentToolCall" ? { type: "tool_result", id: it.id, output: Object.values(it.agentsStates).map((a) => a?.message ?? a?.status).join("\n"), isError: it.status !== "completed" }
     : null;
   return started.delete(it.id) ? [result!] : [call, result!];
 }
@@ -304,9 +309,43 @@ export const codex: AdapterFactory = async (opts) => {
   let sent: string | undefined; // the model override of the running turn; it sticks once the turn ran
   const items = new Map<string, ThreadItem>(); // the running turn's started items, for approvals naming one
   const started = new Set<string>();
+  // Sub-agents run threads of their own on this app-server; only ours makes this chat's turns. A spawned one's items
+  // go under its spawn call, and it is a background task of the chat while a turn of its runs; its first turn's last
+  // message is the call's result. Kept once done, without that turn's payloads, until its thread closes: the parent
+  // may give it more work (sendInput, followupTask).
+  // subs: thread -> spawn call, description, last message, whether a turn runs and whether the call has its result.
+  const subs = new Map<string, { call: string; description: string; text: string; startedAt: number; started: Set<string>; running: boolean; answered: boolean }>();
+  const subTask = (id: string, sub: { description: string; startedAt: number }, status: BgTask["status"]) =>
+    opts.emit({ type: "task", task: { id, kind: "agent", description: sub.description, status, startedAt: sub.startedAt, ...(status !== "running" && { endedAt: Date.now() }) } });
+  function onSub(method: string, params: any) {
+    const sub = subs.get(params.threadId);
+    if (!sub) return;
+    if (method === "thread/closed") return void subs.delete(params.threadId); // no more work can come to it
+    if (method === "turn/started" && !sub.running) (sub.running = true), (sub.startedAt = Date.now()), subTask(params.threadId, sub, "running");
+    if (method === "turn/completed") {
+      const failed = params.turn.status !== "completed";
+      if (!sub.answered) opts.emit({ type: "tool_result", id: sub.call, output: sub.text, isError: failed });
+      sub.answered = true;
+      sub.running = false;
+      sub.text = "";
+      sub.started.clear();
+      return subTask(params.threadId, sub, failed ? "failed" : "completed");
+    }
+    for (const e of mapCodexNotification(method, params, sub.started)) {
+      if (e.type === "assistant_text") sub.text = e.text;
+      if (e.type === "assistant_text" || e.type === "thinking" || e.type === "tool_call" || e.type === "tool_result") opts.emit({ ...e, parent: sub.call });
+    }
+  }
   function onNotification(method: string, params: any) {
-    // Sub-agents run threads of their own on this app-server; only ours makes this chat's turns.
-    if (threadId && typeof params?.threadId === "string" && params.threadId !== threadId) return;
+    if (threadId && typeof params?.threadId === "string" && params.threadId !== threadId) return onSub(method, params);
+    const it = method === "item/completed" || method === "item/started" ? params.item : undefined;
+    if (it?.type === "collabAgentToolCall" && it.tool === "spawnAgent")
+      for (const t of it.receiverThreadIds as string[]) {
+        if (subs.has(t)) continue;
+        const sub = { call: it.id, description: String(it.prompt ?? "").split("\n")[0]!, text: "", startedAt: Date.now(), started: new Set<string>(), running: true, answered: false };
+        subs.set(t, sub);
+        subTask(t, sub, "running");
+      }
     if (method === "turn/started") {
       if (!turn) turn = Promise.resolve(params.turn.id); // a compaction's turn, or one we did not start: later sends steer it
       opts.emit({ type: "turn_started" }); // hostd opens a turn unless one is open (a send's, a compaction's)

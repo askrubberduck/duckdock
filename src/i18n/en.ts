@@ -67,6 +67,7 @@ export const en = {
   "mark.working": "working",
   "mark.error": "last turn failed",
   "mark.unread": "new reply",
+  "mark.bg": "background tasks running",
   "mark.unreadN": "{n} chat with new replies|{n} chats with new replies",
 
   "err.noAgentSession": "agent has no session id yet",
@@ -104,6 +105,7 @@ export const en = {
   "side.setupFailed": "setup ✕",
   "side.setupRunningTip": "setup running",
   "side.setupRunning": "setup…",
+  "side.scriptsRunning": "{n} script running|{n} scripts running",
   "side.addHost": "+ host",
   "side.outdated": "hostd outdated",
   "side.restartHostd": "restart",

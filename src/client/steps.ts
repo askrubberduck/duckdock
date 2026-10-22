@@ -54,4 +54,9 @@ export function stepOf(name: string, input: unknown, r?: Pick<Result, "output" |
   };
 }
 
+// A running subagent's latest step, as its Agent row shows it (Claude Code's "⎿ Read(src/x.ts)").
+export const stepLine = (name: string, input: unknown) => {
+  const s = stepOf(name, input);
+  return s.preview ? `${s.title} ${s.preview}` : s.title;
+};
 export const thinkStep = (text: string): Step => ({ kind: "think", title: t("step.thinking"), preview: oneLine(text), isError: false, change: null });
