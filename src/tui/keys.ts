@@ -18,10 +18,6 @@ const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 const G: Ctx[] = ["global"];
 export const KEYS: Binding[] = [
-  // Approvals: only while the pending one shows in the main view (the chat transcript); a asks before it grants.
-  { id: "allow", ctx: ["chats", "main"], keys: ["y"], label: "tui.k.allow", footer: true },
-  { id: "always", ctx: ["chats", "main"], keys: ["a"], label: "tui.k.always", footer: true },
-  { id: "deny", ctx: ["chats", "main"], keys: ["x"], label: "tui.k.deny", footer: true },
   // First in its group: on an archived row it is the one footer key that matters.
   { id: "restoreWs", ctx: ["ws"], keys: ["r"], label: "tui.k.restoreWs", footer: true },
   { id: "restartHostd", ctx: ["ws"], keys: ["R"], label: "tui.k.restartHostd", footer: true },
@@ -94,11 +90,22 @@ export const KEYS: Binding[] = [
   { id: "quit", ctx: G, keys: ["q", "ctrl+q"], label: "tui.k.quit" },
 ];
 
+// duckdock's own / commands in the composer (besides /compact), by the binding each runs; its label describes it.
+export const SLASH: Record<string, string> = {
+  model: "model", usage: "usage", tasks: "tasks", new: "newChat", rename: "rename", remove: "removeChat", native: "native", shell: "shell",
+  import: "import", remote: "remote", host: "hostInfo", trust: "trust", editor: "editor", expand: "expand", log: "log", keys: "help", quit: "quit",
+  checks: "checks", "stack-below": "stackDown", "stack-above": "stackUp", move: "moveWs",
+};
+
 interface KeyLike { name: string; ctrl: boolean; meta: boolean; shift: boolean; sequence: string }
 // A Russian layout's letter as the Latin one on the same key (a terminal sends only the character), so bindings
-// and y/n answers work on either layout; text typed into the composer stays as typed.
+// and y/n answers work on either layout; text typed into the composer stays as typed. Its punctuation keys too, so
+// on a Latin layout . , " also act as / ? @.
 const RU = "йцукенгшщзфывапролдячсмить", EN = "qwertyuiopasdfghjklzxcvbnm";
+const RU_P = "хъжэбюёХЪЖЭБЮЁ.,\"", EN_P = "[];',.`{}:\"<>~/?@";
 export function latin(c: string) {
+  const p = RU_P.indexOf(c);
+  if (p >= 0) return EN_P[p]!;
   const i = RU.indexOf(c.toLowerCase());
   return i < 0 ? c : c === c.toLowerCase() ? EN[i]! : EN[i]!.toUpperCase();
 }
@@ -150,15 +157,16 @@ export const forCtx = (table: Binding[], ctx: Ctx) => [...new Set([...table.filt
 // during a turn, then esc again within ESC_AGAIN, interrupts it. ^c clears
 // the composer, else asks for a second ^c within QUIT_AGAIN to quit; ^q quits. The composer gets no other ctrl
 // key of the app's: its own line editing (^a ^e ^k ^u ^w) keeps them; a bound meta key (alt+1: a chat tab) is a verb.
+// ^c clears a draft on screen from any focus, not only the composer's.
 export const ESC_AGAIN = 1000, QUIT_AGAIN = 2000;
 export interface Mode { cmd: boolean; escAt: number; quitAt: number }
 export type Route = "quit" | "quitArm" | "clear" | "paste" | "input" | "leave" | "interrupt" | "compose" | "verb";
 export const keyOf = (c: string) => (c === " " ? "space" : latin(c));
-// ch: what the key types ("" for none); text: the composer holds some; working: the chat is mid-turn.
+// ch: what the key types ("" for none); text: the composer on screen holds some; working: the chat is mid-turn.
 export function route(m: Mode, o: { focus: Ctx | "composer"; id: string; ch: string; text: boolean; working: boolean; now: number }): Route {
   if (o.id === "ctrl+q") return "quit";
   if (o.id === "ctrl+c") {
-    if (o.focus === "composer" && o.text) return (m.quitAt = 0), "clear";
+    if (o.text) return (m.quitAt = 0), "clear";
     if (m.quitAt > 0 && o.now - m.quitAt < QUIT_AGAIN) return "quit";
     return (m.quitAt = o.now), "quitArm";
   }
@@ -187,14 +195,13 @@ export const CONFIRM_DELAY = 400;
 export const answer = (c: string, at: number, opened: number) =>
   latin(c) !== "y" ? "no" : at - opened >= CONFIRM_DELAY ? "yes" : "wait";
 
-// The approval line: who asks for what and the keys, a naming what always grants (outside command mode esc
-// comes first). chat: another chat's request, with the jump key (here: the one on screen under the workspaces panel,
-// with enter); more: how many others wait besides it.
-export function asks(o: { agent: string; tool: string; input: unknown; always?: string; cmd?: boolean; chat?: string; more?: number; here?: boolean }): string {
+// Who asks for what: the approval prompt's question. chat: another chat's request, with the jump key (here: the one
+// on screen under the workspaces panel, with enter); more: how many others wait besides it.
+export function asks(o: { agent: string; tool: string; input: unknown; chat?: string; more?: number; here?: boolean }): string {
   const agent = o.agent.charAt(0).toUpperCase() + o.agent.slice(1), what = summary(o.input);
   const q = o.tool === "Bash" ? t("tui.ask.run", { agent, what }) : t("tui.ask.use", { agent, tool: toolLabel(o.tool), what });
   if (o.chat) return `◐ ${o.chat}: ${q} — ${t(o.here ? "tui.ask.enter" : "tui.ask.jump")}${o.more ? ` (+${o.more})` : ""}`;
-  return `◐ ${q} — ${o.cmd ? "" : t("tui.ask.esc")}${t("tui.ask.keys", { scope: o.always ?? "" })}`;
+  return `◐ ${q}`;
 }
 
 // The composer's command popup (app/slash.tsx's rules): the word at the cursor, at the start or after a space, is "/"

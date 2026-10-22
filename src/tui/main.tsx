@@ -1,7 +1,6 @@
 import { createCliRenderer, decodePasteBytes, type KeyBinding as TextareaKeyBinding, type TextareaRenderable, pathToFiletype, RGBA, stripAnsiSequences, SyntaxStyle, TargetChannel, type BoxRenderable, type KeyEvent, type MouseEvent, type OptimizedBuffer, type ScrollBoxRenderable } from "@opentui/core";
 import { systemRows } from "../client/system.ts";
 import { createRoot, useKeyboard, usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
-import { homedir } from "node:os";
 import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
@@ -12,7 +11,7 @@ import { isV1, AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type Approva
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, keyOf, latin, keyText, KEYS, layout, matches, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Screen, type Seg, type Side, type View, width } from "./keys.ts";
+import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, keyOf, latin, keyText, KEYS, layout, matches, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SLASH, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Screen, type Seg, type Side, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { C, chatNear, Click, Entry, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { diffBases, duration, prOf } from "../client/prs.ts";
@@ -187,8 +186,6 @@ function App({ client }: { client: Client }) {
 
   const run = (p: Promise<unknown>) => p.catch((e) => notify(`✕ ${e?.message ?? e}`));
   const call: Client["call"] = (host, m, p) => client.call(host, m, p);
-  const lift = rows().some((x) => x.session.status === "needs-approval") ? 1 : 0; // the approval line's row
-  const L = layout(cols, lines - lift, screen, side === "chats" ? "ws" : side); // the chat view: the tree stays open
   // Changes and scripts load while their panel or the main view shows them.
   const visible = (s: Side) => s === view || (L.side > 0 && L.heights[SIDES.indexOf(s)]! > 1);
 
@@ -417,8 +414,22 @@ function App({ client }: { client: Client }) {
     return () => clearInterval(timer);
   }, [taskKey]);
   const w = at?.w;
-  // y/a/x answer it only while the main view shows the chat it waits in, not under the workspaces panel (a: add project).
+  // Its prompt answers it only while the main view shows the chat it waits in, not under the workspaces panel (a: add project).
   const asking = !!pending && ((view === "chats" && focus !== "ws") || !at);
+  // Chats waiting for approval, less the one whose prompt is on screen: the approval line over the status line.
+  const waiting = rows().filter((x) => x.session.status === "needs-approval" && !(asking && x.key === cur?.key));
+  const lift = waiting.length ? 1 : 0; // the approval line's row
+  const L = layout(cols, lines - lift, screen, side === "chats" ? "ws" : side); // the chat view: the tree stays open
+  // The approval prompt, in the composer's place while the chat asks: its request and chat, the last key or paste it
+  // took (an answer needs CONFIRM_DELAY of quiet before it: typing meant for the composer is not one), whether ↑↓
+  // moved in it (enter answers only then: a stray enter does not), answered yet, and the highlighted answer (a ref
+  // too: keys in one burst run before the next render).
+  const promptId = asking ? pending.id : "";
+  const prompt = useRef({ id: "", key: "", at: 0, moved: false, done: false });
+  const pickRef = useRef(0);
+  if (prompt.current.id !== promptId) (prompt.current = { id: promptId, key: cur?.key ?? "", at: Date.now(), moved: false, done: false }), (pickRef.current = 0);
+  const [pick, setPick] = useState(0);
+  useEffect(() => setPick(0), [promptId]);
 
   // workspace.status (ahead/behind, dirty, chat costs) of the selected workspace, for the changes title (also
   // collapsed) and the workspace view; again with each diff load.
@@ -762,8 +773,9 @@ function App({ client }: { client: Client }) {
   useEffect(() => setSlashIdx(0), [slashQ]);
   // Into or out of the form's message: the query is that field's, or the composer's again.
   useEffect(() => (setSlashShut(null), reslash()), [!!formSlash]);
-  const slashList = (slashing && (formSlash || (!pop && focus === "composer")) && slashShut !== slashQ
-    && slashMatches([...(slashMid || formSlash ? [] : builtins()), ...cmds], `/${slashQ}`)) || [];
+  const own = () => Object.entries(SLASH).map(([name, id]) => ({ name, description: t(KEYS.find((b) => b.id === id)!.label) }));
+  const slashList = (slashing && (formSlash || (!pop && focus === "composer" && !asking)) && slashShut !== slashQ
+    && slashMatches([...(slashMid || formSlash ? [] : [...builtins(), ...own()]), ...cmds], `/${slashQ}`)) || [];
   // The command menu's rows (the composer's and the new-chat form's): a window of max around the pick.
   const slashRows = (max: number) => <>
     {slashList.slice(windowStart(slashIdx, slashList.length, max)).slice(0, max).map((c) => (
@@ -850,12 +862,29 @@ function App({ client }: { client: Client }) {
   }
   // What "always" grants, in words: hostd's (approval_request.always), else the tool.
   const scopeOf = (p: { tool: string; always?: string }) => p.always ?? t("tui.alwaysTool", { tool: toolLabel(p.tool) });
-  const approve = (decision: ApprovalDecision) => {
-    if (!asking || !pending || !cur) return false;
-    run(call(cur.host.name, "session.approve", { session: cur.session.id, id: pending.id, decision }));
-  };
+  // Only a deliberate key answers: y a n or 1 2 3 (the prompt names always' scope, so no confirm), or enter after
+  // ↑↓. Other typing, a held (repeat) key and a bare enter are dropped. false: not the prompt's key (esc, tab, ctrl
+  // keys go on as anywhere). ponytail: a terminal that sends no repeat flag cannot mark a held y; the quiet wait covers it.
+  const ANSWERS: ApprovalDecision[] = ["allow", "always", "deny"];
+  function promptKey(id: string, c: string, repeat: boolean): boolean {
+    const p = prompt.current;
+    if (id === "up" || id === "down") return (p.moved = true), setPick((pickRef.current = (pickRef.current + (id === "up" ? 2 : 1)) % 3)), true;
+    if (!c && id !== "return") return false;
+    const now = Date.now(), quiet = now - p.at >= CONFIRM_DELAY;
+    p.at = now; // every key it takes restarts the wait, so slow typing ("data") never answers
+    const i = repeat ? -1 : c ? Math.max("yan".indexOf(latin(c)), "123".indexOf(c)) : p.moved ? pickRef.current : -1;
+    if (i < 0 || !quiet || p.done) return true;
+    // This render's chat and request may be stale within a burst (the finder opened another chat, esc left): live state.
+    const r = selectedRow();
+    if (focusRef.current === "ws" || popRef.current || r?.key !== p.key || pendingApproval(r.key)?.id !== p.id) return true;
+    p.done = true; // the prompt stays until hostd resolves it: a second key does nothing
+    run(call(r.host.name, "session.approve", { session: r.session.id, id: p.id, decision: ANSWERS[i]! }));
+    return true;
+  }
   // The workspaces panel, or the main view showing its row: ^x elsewhere is remove chat's.
-  const onWs = () => focusRef.current === "ws" || (focusRef.current === "main" && view === "ws");
+  // Or a / command, which acts on the open chat's workspace.
+  const viaSlash = useRef(false);
+  const onWs = () => viaSlash.current || focusRef.current === "ws" || (focusRef.current === "main" && view === "ws");
   // A worktree asks archive (a) or remove (r) first; remove then wants its y.
   function removeWs() {
     if (!at || !onWs()) return false;
@@ -988,15 +1017,6 @@ function App({ client }: { client: Client }) {
 
   // Actions by binding id, given the key; returning false passes the key on (to the next binding, or the input).
   const ACT: Record<string, (id?: string) => unknown> = {
-    allow: () => approve("allow"),
-    deny: () => approve("deny"),
-    // Always grants more than this one call: a confirm names what (approval_request.always).
-    always: () => {
-      if (!asking || !pending || !cur) return false;
-      const host = cur.host.name, session = cur.session.id, p = pending;
-      setPop({ k: "confirm", at: Date.now(), text: t("tui.alwaysAsk", { scope: scopeOf(p) }),
-        act: () => call(host, "session.approve", { session, id: p.id, decision: "always" }) });
-    },
     open: () => (w ? focusOn("chats") : at ? setFocus("main") : false),
     info: () => (w ? setFocus("main") : false),
     // A new workspace opens the new-chat form on it, filled in as the form fills itself; esc or its "no chat" row
@@ -1126,10 +1146,15 @@ function App({ client }: { client: Client }) {
   };
   const ctx = ctxOf(focus);
 
-  // The key model first (route in keys.ts), then the context's keys.
+  // Keys that do something here: no chat open, no chat verbs but new chat and import; a row's own by the row.
+  const stack = w ? wsStack(at.h, w, st) : undefined;
+  const live = (b: Binding) => (cur || (ctx !== "chats" && ctx !== "main") || !b.ctx.includes("chats") || b.id === "newChat" || b.id === "import")
+    && (b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? !!cur?.session.tasks?.length
+      : b.id === "moveWs" ? w?.mode === "worktree" && !w.archivedAt : b.id === "checks" ? !!stack?.pr : b.id === "stackDown" || b.id === "stackUp" ? !!stack?.stack : true);
+  // Two lines of the key model (route in keys.ts), then the context's keys.
   const helpItems = (): Item[] => [
-    ...t("tui.keyModel", { prefs: PREFS.replace(homedir(), "~") }).split("\n").map((left) => ({ left, right: "", fg: C.dim })),
-    ...helpKeys(KEYS, ctx).map(({ b, keys }) => ({ left: `${keys.padEnd(7)} ${t(b.label)}`, right: "", run: () => ACT[b.id]?.(b.keys[0]) })),
+    ...t("tui.keyModel").split("\n").map((left) => ({ left, right: "", fg: C.dim })),
+    ...helpKeys(KEYS, ctx).filter(({ b }) => live(b)).map(({ b, keys }) => ({ left: `${keys.padEnd(7)} ${t(b.label)}`, right: "", run: () => ACT[b.id]?.(b.keys[0]) })),
   ];
   const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m) : m.kind === "find" ? findItems(m.q)
     : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : m.kind === "checks" ? checkItems() : activity.map((a) => ({ left: a, right: "" })))
@@ -1271,11 +1296,18 @@ function App({ client }: { client: Client }) {
 
   function handle(id: string, k: KeyEvent): boolean {
     const c = printable(k), focus = focusRef.current;
+    if (!popRef.current && !filter?.typing) {
+      if (asking && promptKey(id, c, !!k.repeated || k.eventType === "repeat")) return true;
+      // ? with no draft: the keys, from any focus (in the composer as in Claude Code).
+      if (c === "?" && !(cur && drafts.current.get(cur.key))) return ACT.help!(), true;
+      // ! from a panel: the chat waiting, as the approval line says (esc !), never shell mode.
+      if (c === "!" && focus !== "composer" && waiting.length) return ACT.jump!(), true;
+    }
     // esc in the composer closes its slash popup first; the next one leaves.
     if (id === "escape" && focus === "composer" && !popRef.current && slashList.length) return slashKey(id);
     const pics = !!cur && !!atts.get(cur.key)?.length;
     const r = id === "ctrl+c" || id === "ctrl+q" || (!popRef.current && !filter?.typing)
-      ? route(mode.current, { focus: focus === "composer" ? "composer" : ctxOf(focus), id, ch: c, text: !popRef.current && (!!inputRef.current?.plainText || pics), working: !!cur && midTurn(cur.session.status), now: Date.now() })
+      ? route(mode.current, { focus: focus === "composer" ? "composer" : ctxOf(focus), id, ch: c, text: !popRef.current && !!inputRef.current && (!!inputRef.current.plainText || pics), working: !!cur && midTurn(cur.session.status), now: Date.now() })
       : null;
     setCmd(mode.current.cmd);
     if (r === "quit") return exit(), true;
@@ -1301,7 +1333,7 @@ function App({ client }: { client: Client }) {
       return true;
     }
     if (r === "interrupt") return ACT.interrupt!(), true;
-    if (r === "compose") return compose(c), true;
+    if (r === "compose") return pending ? focusOn("composer") : compose(c), true; // its prompt: typing is not an answer
     if (r === "input") {
       // ⌫ right after a placeholder takes it whole, and so its image
       const ta = inputRef.current, o = ta?.cursorOffset ?? 0;
@@ -1316,8 +1348,6 @@ function App({ client }: { client: Client }) {
       return (id === "up" || id === "down") && histKey(id === "up");
     }
     const ctx = ctxOf(focusRef.current), before = popRef.current;
-    // y/a/x where they answer nothing here (a panel's own a is add project): point at the chat.
-    if (pending && !asking && ["y", "a", "x"].includes(latin(c)) && !matches(KEYS, ctx, latin(c)).some((b) => !["allow", "always", "deny"].includes(b.id))) return notify(t("tui.approvalElsewhere")), true;
     const done = dispatch(KEYS, ctx, id, (b) => ACT[b.id]?.(id) as boolean);
     // A confirm a letter opened remembers it: cancelled by a letter, the two were typing (see popKey).
     const p = popRef.current as Pop | null; // ACT may have opened one
@@ -1368,6 +1398,8 @@ function App({ client }: { client: Client }) {
   }
   // Bracketed paste while no input has focus opens the composer with it; a focused input takes its own.
   usePaste((e) => {
+    // A paste on the approval prompt is not an answer, nor a draft: dropped, and the prompt waits again.
+    if (prompt.current.id && !popRef.current) return void ((prompt.current.at = Date.now()), e.preventDefault());
     if (focusRef.current === "composer" && !popRef.current && attachPath(stripAnsiSequences(decodePasteBytes(e.bytes)))) return void e.preventDefault();
     if (popRef.current || filter?.typing || focusRef.current === "composer") return;
     compose(stripAnsiSequences(decodePasteBytes(e.bytes)));
@@ -1455,7 +1487,16 @@ function App({ client }: { client: Client }) {
     }
     // A typed path to an image: attached (its placeholder replacing the path), not sent.
     if (imagePaths(value)) return void (drafts.current.delete(k), inputRef.current?.setText(""), attachPath(value));
-    // duckdock's own, as in the app; refused: the text stays.
+    // duckdock's own: a binding's action, the draft gone.
+    const name = value.trim().slice(1);
+    if (value.trim().startsWith("/") && Object.hasOwn(SLASH, name)) {
+      drafts.current.delete(k);
+      inputRef.current?.setText("");
+      viaSlash.current = true;
+      try { ACT[SLASH[name]!]!(); } finally { viaSlash.current = false; }
+      return;
+    }
+    // As in the app; refused: the text stays.
     if (value.trim() === "/compact") return void run(call(cur.host.name, "session.compact", { session: cur.session.id }).then(() => {
       if (drafts.current.get(k) !== value) return; // typed on meanwhile
       drafts.current.delete(k);
@@ -1539,7 +1580,13 @@ function App({ client }: { client: Client }) {
       // shell mode: its note in their place// `└─… ─┘`, right-aligned
       if (bang) segs = [{ text: cut(t("shell.mode"), mainW - 6), level: "shell" }];
       typed = typing;
-      composer = <>
+      // The approval prompt in its place: the question, then the answers (the draft waits).
+      composer = asking ? <>
+        <text height={1} flexShrink={0} wrapMode="none" fg={C.warn}>{cut(asks({ agent: cur.session.agent, tool: pending.tool, input: pending.input }), mainW - 4)}</text>
+        <text height={1} flexShrink={0} wrapMode="none"><span fg={C.accent}>› </span>
+          {[t("tui.ask.yes"), t("tui.ask.always", { scope: scopeOf(pending) }), t("tui.ask.no")].map((x, i) => <span key={i} fg={i === pick ? C.text : C.dim} bg={i === pick ? C.selBg : undefined}>{` ${i + 1} ${x} `}</span>)}
+        </text>
+      </> : <>
         {pics.length > 0 && <text height={1} flexShrink={0} wrapMode="none" fg={C.accent}>
           {pics.map((x) => t("attach.chip", { tag: tag(x.n), ext: imgExt(x.mime), size: kb(x.bytes) })).join("  ")}<span fg={C.dim}>  {t("attach.tuiHint")}</span>
         </text>}
@@ -1688,22 +1735,17 @@ function App({ client }: { client: Client }) {
     popup = p ? <Popup title={t("tui.trust", { name: p.name })} cols={cols} rows={lines} height={lines} hint={keysHint}><Trust p={p} v={trustV} ask={pop.ask?.text} /></Popup> : null;
   }
 
-  // Approval line over the status line: this chat's request with its keys, else the first other chat waiting.
-  const waiting = rows().filter((x) => x.session.status === "needs-approval");
-  // Not asking here: the chat on screen under the workspaces panel (enter answers it), else the first chat waiting,
-  // the selected one too when the main view shows something else.
+  // Approval line over the status line: the chat on screen under the workspaces panel (enter answers it), else the
+  // first chat waiting, the selected one too when the main view shows something else; the open chat's own is its prompt.
   const here = !asking && view === "chats" && !!pending && !!cur;
-  const other = asking ? undefined : here ? cur : waiting[0];
-  const otherAsk = !asking && other ? pendingApproval(other.key) : undefined;
-  const askLine = !lift ? "" : asking && pending && cur ? asks({ agent: cur.session.agent, tool: pending.tool, input: pending.input, always: scopeOf(pending), cmd: cmd && focus !== "composer" })
-    : other ? asks({ agent: other.session.agent, tool: otherAsk?.tool ?? "", input: otherAsk?.input, chat: other.session.title || other.session.id, more: waiting.length - 1, here }) : "";
+  const other = here ? cur : waiting[0];
+  const otherAsk = other && pendingApproval(other.key);
+  const askLine = other ? asks({ agent: other.session.agent, tool: otherAsk?.tool ?? "", input: otherAsk?.input, chat: other.session.title || other.session.id, more: waiting.length - 1, here }) : "";
   // Status line: the notice, then the focused context's keys (in command mode, its verbs), cut to fit.
   const note = noticeShown(state.notices);
   const left = note.n ? `${label(note.n)}${note.more ? ` +${note.more}` : ""}` : "";
-  // No chat open: no chat verbs but new chat and import.
-  const shown = (b: Binding) =>
-    b.footer && (cur || (ctx !== "chats" && ctx !== "main") || !b.ctx.includes("chats") || b.id === "newChat" || b.id === "import") && (["allow", "deny", "always"].includes(b.id) ? asking : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? !!cur?.session.tasks?.length : true);
-  const keys = keysHint ?? (filter?.typing ? t("tui.filterKeys") : focus === "composer" ? t(slashList.length ? "tui.slashKeys" : "tui.composerKeys")
+  const shown = (b: Binding) => b.footer && live(b);
+  const keys = keysHint ?? (filter?.typing ? t("tui.filterKeys") : asking ? t("tui.promptKeys") : focus === "composer" ? t(slashList.length ? "tui.slashKeys" : "tui.composerKeys")
     : !cmd ? t("tui.typeKeys")
     : fit([t("tui.cmdMode"), ...KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)).map((b) => `${keyText(b)} ${t(b.label)}`)], cols - width(left) - 3, `? ${t("tui.k.help")}`));
 

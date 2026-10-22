@@ -3,7 +3,7 @@ import { en } from "../i18n/en.ts";
 import { ru } from "../i18n/ru.ts";
 import { usd } from "../i18n/index.ts";
 import { recall } from "../client/store.ts";
-import { anchorOf, answer, asks, attention, barW, edgeTop, footBorder, scrollPct, tabBorder, thumb, ESC_AGAIN, parentDir, QUIT_AGAIN, reopen, route, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, layout, matches, neighbour, newBelow, restoreTop, SEP, shortModel, shownKeys, SIDES, caret, slashAt, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, type Ctx } from "./keys.ts";
+import { anchorOf, answer, asks, attention, barW, edgeTop, footBorder, scrollPct, tabBorder, thumb, ESC_AGAIN, parentDir, QUIT_AGAIN, reopen, route, SLASH, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, layout, matches, neighbour, newBelow, restoreTop, SEP, shortModel, shownKeys, SIDES, caret, slashAt, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, type Ctx } from "./keys.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });
@@ -21,7 +21,8 @@ test("keyId names printable keys by what they type", () => {
 test("a Russian layout's letter is the Latin key it sits on: bindings and y answer there too", () => {
   expect(keyId(k("н", { sequence: "н" }))).toBe("y");
   expect(keyId(k("Т", { shift: true, sequence: "Т" }))).toBe("N");
-  expect(keyId(k("х", { sequence: "х" }))).toBe("х"); // no letter there on a Latin layout
+  expect(keyId(k("х", { sequence: "х" }))).toBe("["); // its punctuation keys too, shifted ones included
+  expect(["ъ", "Х", "Ъ", "ж", "э", "б", "ю", "ё", ".", ",", "\""].map((c) => keyId(k(c, { sequence: c })))).toEqual(["]", "{", "}", ";", "'", ",", ".", "`", "/", "?", "@"]);
   expect(answer("н", CONFIRM_DELAY, 0)).toBe("yes");
   expect(answer("т", CONFIRM_DELAY, 0)).toBe("no");
 });
@@ -42,10 +43,11 @@ test("every binding has a label in en and ru, and no key means two things in one
 test("dispatch: the context first, then global; ctrl aliases from anywhere; a passing action falls through", () => {
   const ran: string[] = [];
   const run = (pass: string[]) => (b: { id: string }) => (ran.push(b.id), !pass.includes(b.id));
-  expect(dispatch(KEYS, "chats", "y", run(["allow"]))).toBe(false);
-  expect(ran).toEqual(["allow"]);
+  expect(dispatch(KEYS, "chats", "m", run(["model"]))).toBe(false);
+  expect(ran).toEqual(["model"]);
   expect(matches(KEYS, "chats", "n").map((b) => b.id)).toEqual(["newChat"]);
-  expect(matches(KEYS, "main", "x").map((b) => b.id)).toEqual(["deny"]);
+  expect(matches(KEYS, "main", "u").map((b) => b.id)).toEqual(["usage"]);
+  expect(matches(KEYS, "chats", "y")).toEqual([]); // approvals are the prompt's (main.tsx)
   expect(matches(KEYS, "ws", "ctrl+x").map((b) => b.id)).toEqual(["removeWs", "removeChat"]); // ^x on a workspace: archive or remove
   expect(matches(KEYS, "scripts", "d")).toEqual([]);
   expect(matches(KEYS, "ws", "r").map((b) => b.id)).toEqual(["restoreWs"]); // its confirm wants a y
@@ -138,10 +140,10 @@ test("router: esc is command mode, where bound letters act and an unbound one ty
   const m: Mode = { cmd: false, escAt: 0, quitAt: 0 };
   expect(route(m, { focus: "chats", id: "escape", ch: "", text: false, working: false, now: 1 })).toBe("verb"); // back, and command mode
   expect(m.cmd).toBe(true);
-  expect(typed("jja", "chats", m)).toEqual(["verb", "verb", "verb"]); // a: always (it asks first, main.tsx)
+  expect(typed("jjm", "chats", m)).toEqual(["verb", "verb", "verb"]); // m: model
   expect(typed("z", "chats", m)).toEqual(["compose"]);
   expect(m.cmd).toBe(false);
-  expect(typed("a", "chats", m)).toEqual(["compose"]);
+  expect(typed("m", "chats", m)).toEqual(["compose"]);
   // Leaving the composer (for the workspaces panel) is not: typing goes on; arrows, enter and ctrl aliases work either way.
   m.cmd = true;
   expect(route(m, { focus: "composer", id: "escape", ch: "", text: true, working: false, now: 1 })).toBe("leave");
@@ -157,9 +159,10 @@ test("router: the composer keeps every ctrl key but ^c ^v ^q", () => {
   expect(route(m, { focus: "composer", id: "ctrl+q", ch: "", text: true, working: false, now: 1 })).toBe("quit");
 });
 
-test("router: ^c clears the composer, then twice within QUIT_AGAIN quits", () => {
+test("router: ^c clears a draft on screen from any focus, then twice within QUIT_AGAIN quits", () => {
   const m: Mode = { cmd: false, escAt: 0, quitAt: 0 };
   const c = (focus: Ctx | "composer", text: boolean, now: number) => route(m, { focus, id: "ctrl+c", ch: "", text, working: true, now });
+  expect(c("ws", true, 500)).toBe("clear");
   expect(c("composer", true, 1000)).toBe("clear");
   expect(c("composer", false, 1100)).toBe("quitArm");
   expect(c("composer", false, 1200)).toBe("quit");
@@ -204,12 +207,15 @@ test("caret: the textarea's cursor as a plainText index, past Cyrillic, CJK and 
   renderer.destroy();
 });
 
-test("approval line: what runs, the keys with the always scope; another chat's names it", () => {
-  expect(asks({ agent: "claude", tool: "Bash", input: { command: "npm test\nrm -rf x" }, always: "Bash commands starting with npm test", cmd: true }))
-    .toBe("◐ Claude wants to run: npm test — y allow · a always (Bash commands starting with npm test) · x deny");
-  expect(asks({ agent: "codex", tool: "Edit", input: { file_path: "a.ts" }, always: "edits", cmd: false })).toStartWith("◐ Codex wants to use Edit: a.ts — esc, then y allow");
+test("approval line: what runs (the prompt's question); another chat's names it and how to get there", () => {
+  expect(asks({ agent: "claude", tool: "Bash", input: { command: "npm test\nrm -rf x" } })).toBe("◐ Claude wants to run: npm test");
+  expect(asks({ agent: "codex", tool: "Edit", input: { file_path: "a.ts" } })).toBe("◐ Codex wants to use Edit: a.ts");
   expect(asks({ agent: "claude", tool: "Bash", input: { command: "ls" }, chat: "fix tests", more: 2 })).toBe("◐ fix tests: Claude wants to run: ls — esc ! opens it (+2)");
-  expect(asks({ agent: "claude", tool: "Bash", input: { command: "ls" }, chat: "fix tests", here: true })).toBe("◐ fix tests: Claude wants to run: ls — enter, then y/a/x");
+  expect(asks({ agent: "claude", tool: "Bash", input: { command: "ls" }, chat: "fix tests", here: true })).toBe("◐ fix tests: Claude wants to run: ls — enter to answer");
+});
+
+test("duckdock's own / commands each run a binding (its label is the description)", () => {
+  for (const [name, id] of Object.entries(SLASH)) expect([name, KEYS.some((b) => b.id === id)]).toEqual([name, true]);
 });
 
 test("answer: only a lone y after CONFIRM_DELAY says yes; any other key cancels", () => {

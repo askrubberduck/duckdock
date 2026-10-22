@@ -434,7 +434,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
     case "approval_request":
       return pending
         ? <box flexDirection="column" marginTop={1} flexShrink={0}>
-          <text fg={C.warn} bg={C.selBg}>◐ {t("ev.allow")} {toolLabel(e.tool)}?  {t("tui.approvalKeys")}</text>
+          <text fg={C.warn} bg={C.selBg}>◐ {t("ev.allow")} {toolLabel(e.tool)}?</text>
           <Gutter g="  ⎿  " fg={C.warn}><Asked tool={e.tool} input={e.input} hidden={e.hidden} /></Gutter>
         </box>
         : <text fg={C.dim} marginTop={1}>◐ {t("ev.approval")}: {toolLabel(e.tool)} {summary(e.input)}</text>;
