@@ -28,13 +28,17 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
       emit({ type: "tool_result", id: `${id}l`, output: long, isError: false });
       emit({ type: "error", message: long });
     }
+    // "!wide": a tool call of 80 strings of 5000 characters, too large for a reply even with each string cut (a test's small cap)
+    if (text === "!wide") emit({ type: "tool_call", id: `${id}w`, name: "Bash", input: { parts: Array.from({ length: 80 }, () => "w".repeat(5000)) } });
     if (text === "!usage") emit({ type: "usage", windows: [{ label: "5h", usedPercent: 90, resetsAt: 1, status: "warning" }] });
     emit({ type: "assistant_text", text: `echo: ${text}` });
     const input = { file: "fake.txt", text };
     emit({ type: "tool_call", id, name: "write", input });
     if (permission === "ask") {
       const decision = new Promise<ApprovalDecision>((r) => pending.set(id, r));
-      emit({ type: "approval_request", id, tool: "write", input });
+      // "!scope <n>": the approval grants a pattern of n characters
+      const scope = text.startsWith("!scope ") ? { patterns: ["p".repeat(Number(text.slice(7)))] } : {};
+      emit({ type: "approval_request", id, tool: "write", input: { ...input, ...scope } });
       if ((await decision) === "deny") {
         emit({ type: "tool_result", id, output: "denied", isError: true });
         return emit({ type: "turn_complete" });

@@ -131,7 +131,8 @@ export type AgentEvent =
   | { type: "shell"; id: string; command: string }
   | { type: "shell_end"; id: string; output: string; exitCode: number | null; cut?: boolean };
 
-export type SessionEvent = AgentEvent & { session: string; seq: number; ts: number };
+// omitted: what hostd left out of an event too large to send (its heavy payload: "diffstat (4.3 MB)").
+export type SessionEvent = AgentEvent & { session: string; seq: number; ts: number; omitted?: string };
 
 export interface Session {
   id: string;
@@ -342,7 +343,6 @@ export interface AgentSettings {
   effort?: string; // claude: low|medium|high|xhigh|max; codex: model_reasoning_effort; opencode: variant
   defaultPermission?: PermissionMode; // when session.create omits permission
   env?: Record<string, string>;
-  favorites?: string[]; // deprecated: seeds the app's loadout once (models.tsx seedLoadout); dropped next release
 }
 // The env var naming an agent's own home dir (its login and config). hostd's sign-in check and the app's login
 // use the agent env's value too, so they see the login its chats use.
@@ -592,9 +592,10 @@ export interface Methods {
   // The agent's own slash commands (starts its adapter; none for a released chat or an agent without them).
   // Sent as "/name args" through session.send. duckdock's own (/compact) are the client's.
   "session.commands": [{ session: string }, { commands: SlashCommand[] }];
-  // Returns events with seq > since, then the caller is subscribed to live ones. limit: only the newest `limit` of
-  // them (seqs are contiguous, so a first seq above since+1 means older ones exist). before: only seq < before, for
-  // loading older pages; the caller is not (re)subscribed then. A hostd that predates these ignores them.
+  // Returns the newest events with seq > since, then the caller is subscribed to live ones: at most `limit`, and only
+  // as many as fit a reply (a quarter of hostd's output cap; at least one, an event over it with its long strings cut,
+  // as live ones are). Seqs are contiguous, so a first seq above since+1 means older ones exist. before: only
+  // seq < before, for loading older pages; the caller is not (re)subscribed then.
   "session.events": [{ session: string; since: number; limit?: number; before?: number }, SessionEvent[]];
   // The last 16 KB of a Session.tasks entry's output, read on the host from the file the agent reported for that
   // task (never a path from the caller); empty until it reported one. Secrets redacted.

@@ -624,7 +624,7 @@ const pageTitle = (k: PageK) => t(`settings.page.${k}`);
 const TERMS: Record<PageK, () => string[]> = {
   general: () => [t("settings.app.language"), "English Русский language язык", t("settings.app.notifications"), t("settings.app.notifyApproval"), t("settings.app.notifyTurn"), t("settings.app.notifyError"), t("settings.app.showCost"), "cost price usd $", t("settings.app.openLinks"), "link browser url", t("settings.app.hostBrowser"), "chrome chromium edge brave", t("settings.app.browserProfile"), "profile cookies профиль"],
   appearance: () => [t("settings.app.theme"), t("settings.app.themeLight"), t("settings.app.themeDark"), "theme dark light", t("settings.app.terminal"), t("settings.app.fontSize"), t("settings.app.fontFamily"), t("settings.app.scrollback"), "font"],
-  models: () => [t("loadout.title"), "model loadout favorites slot effort fast", t("models.effort"), t("models.fast")],
+  models: () => [t("loadout.title"), "model loadout slot effort fast", t("models.effort"), t("models.fast")],
   editor: () => [t("settings.app.openWith"), t("settings.app.customCommand"), "vs code zed"],
   agents: () => [AGENTS.join(" "), "github gh git", t("agents.signin"), t("agents.cli"), t("agents.api"), "api key login usage limit plan balance credits", t("usage.title"), t("agents.executable"), t("agents.advTitle"), "proxy base url home CLAUDE_CONFIG_DIR CODEX_HOME", t("settings.agents.defaultPermission"), t("agents.defaultModel"), "settings.json config.toml"],
   env: () => ["environment variables PATH secret token key password", t("settings.tab.secrets"), t("settings.secrets.value")],

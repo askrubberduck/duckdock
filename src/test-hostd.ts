@@ -46,8 +46,9 @@ export async function stopHostd(home: string) {
   return true;
 }
 
-// Registered homes where a hostd still answers on its socket. Report only.
+// Registered homes where a hostd still answers on its socket. Report only. project.list, not host.info: that one
+// runs every tool's --version, over a second on a loaded machine.
 export async function leakedHostds(): Promise<string[]> {
-  const live = await Promise.all([...homes].map(async (home) => ((await ask(home, "host.info", {}, 1000)) ? [home] : [])));
+  const live = await Promise.all([...homes].map(async (home) => ((await ask(home, "project.list", {}, 1000)) ? [home] : [])));
   return live.flat();
 }

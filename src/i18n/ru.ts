@@ -74,7 +74,7 @@ export const ru: Record<keyof typeof en, string> = {
   "err.serve": "не найден duckdock serve: {err}",
 
   "tab.shell": "терминал {id}",
-  "tab.native": "native {id}",
+  "tab.native": "native-терминал {id}",
   "tab.login": "вход {agent} · {host}",
   "tab.install": "установка {tool} · {host}",
   "tab.line": "Введите или вставьте сюда, Enter отправит в терминал",

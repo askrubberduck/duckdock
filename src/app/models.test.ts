@@ -4,17 +4,18 @@ import type { ClientUpdate } from "../client/types.ts";
 import { canSeed, loadout, needsSeed, nextEffort, outside, seedLoadout, setLoadout, switchBy, syncLoadout, unavailable, type Slot } from "./models.tsx";
 import { prefs, setPrefs } from "./settings.tsx";
 
-test("seedLoadout: model then favorites per agent, local first, deduplicated, at most 5, with the host's effort", () => {
-  expect(seedLoadout([{ name: "local", settings: { agents: { claude: { model: "opus", favorites: ["sonnet"] } } } }]))
-    .toEqual([{ agent: "claude", model: "opus" }, { agent: "claude", model: "sonnet" }]);
+test("seedLoadout: each host's model per agent, local first, deduplicated, at most 5, with the host's effort", () => {
+  expect(seedLoadout([{ name: "local", settings: { agents: { claude: { model: "opus" } } } }])).toEqual([{ agent: "claude", model: "opus" }]);
+  const h = (claude: string, codex: string, opencode: string) => ({ agents: { claude: { model: claude }, codex: { model: codex }, opencode: { model: opencode } } });
   const r = seedLoadout([
-    { name: "server-1", settings: { agents: { claude: { model: "haiku", favorites: ["opus"] } } } },
-    { name: "local", settings: { agents: { codex: { model: "gpt-6.1-sol", effort: "high" }, claude: { favorites: ["opus", "fable"] }, opencode: { favorites: ["a/b", "c/d"] } } } },
+    { name: "server-1", settings: h("opus", "gpt-6-astra", "e/f") },
+    { name: "local", settings: { agents: { codex: { model: "gpt-6.1-sol", effort: "high" }, claude: { model: "opus" }, opencode: { model: "a/b" } } } },
+    { name: "server-2", settings: h("haiku", "x", "y/z") },
   ]);
   expect(r).toEqual([
-    { agent: "claude", model: "opus" }, { agent: "claude", model: "fable" }, { agent: "codex", model: "gpt-6.1-sol", effort: "high" },
-    { agent: "opencode", model: "a/b" }, { agent: "opencode", model: "c/d" },
-  ]); // server-1's haiku is the sixth: cut
+    { agent: "claude", model: "opus" }, { agent: "codex", model: "gpt-6.1-sol", effort: "high" }, { agent: "opencode", model: "a/b" },
+    { agent: "codex", model: "gpt-6-astra" }, { agent: "opencode", model: "e/f" },
+  ]); // server-1's opus is a duplicate; server-2's are past five: cut
   expect(seedLoadout([{ name: "local", settings: {} }])).toEqual([]);
 });
 

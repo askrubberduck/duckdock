@@ -2322,8 +2322,12 @@ test("an answer over the send cap is an error, not a cut connection; an endless 
   const saved = { ...limits };
   try {
     limits.outBytes = 4096;
-    await expect(c.call("session.events", { session: s.id, since: 0 })).rejects.toThrow(/answer too large/);
-    expect(await c.call("session.events", { session: s.id, since: 0, limit: 1 })).toHaveLength(1); // same connection
+    await expect(c.call("workspace.read", { id: s.workspace.id, path: "fake.txt" })).rejects.toThrow(/answer too large/); // the fake's 6000 x
+    // History comes as much as fits a quarter of the cap, its newest first: never too large, on the same connection.
+    const evs = await c.call("session.events", { session: s.id, since: 0 });
+    expect(evs.length).toBeGreaterThan(0);
+    expect(evs.at(-1)!.type).toBe("turn_end");
+    expect(JSON.stringify(evs).length).toBeLessThan(1024);
     limits.inBytes = 1000;
     let closed = false;
     let got = "";
@@ -2332,6 +2336,92 @@ test("an answer over the send cap is an error, not a cut connection; an endless 
     raw.write("x".repeat(600));
     await until(() => closed);
     expect(JSON.parse(got)).toMatchObject({ id: 0, error: { message: "request over 0 MB" } });
+  } finally {
+    Object.assign(limits, saved);
+  }
+});
+
+test("an event too large even with its strings cut goes out bounded, its payload omitted, live and in history; none is dropped", async () => {
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const s = await chat(c, await temp(), "folder");
+  await c.call("session.events", { session: s.id, since: 0 });
+  const saved = { ...limits };
+  try {
+    limits.outBytes = 256 << 10;
+    await c.call("session.send", { session: s.id, text: "!wide" });
+    await waitStatus(c, s.id, "idle");
+    const live = c.events(s.id), seqs = live.map((e) => e.seq);
+    expect(seqs).toEqual(seqs.map((_, i) => seqs[0]! + i));
+    const wide = live.find((e) => e.type === "tool_call" && e.id.endsWith("w"))!;
+    expect(wide).toMatchObject({ name: "Bash", input: null, omitted: "input (0.4 MB)" });
+    expect(await c.call("session.events", { session: s.id, since: 0, before: wide.seq + 1, limit: 1 })).toEqual([wide]);
+  } finally {
+    Object.assign(limits, saved);
+  }
+});
+
+test("an approval whose scope is too large to show whole is denied with a reason, never shown cut", async () => {
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const s = await chat(c, await temp(), "folder", { permission: "ask" });
+  await c.call("session.events", { session: s.id, since: 0 });
+  const saved = { ...limits };
+  try {
+    limits.outBytes = 256 << 10; // events up to 64 KB
+    await c.call("session.send", { session: s.id, text: "!scope 100000" });
+    await waitStatus(c, s.id, "idle");
+    const evs: SessionEvent[] = await c.call("session.events", { session: s.id, since: 0 });
+    expect(evs.some((e) => e.type === "approval_request")).toBe(false);
+    expect(evs.some((e) => e.type === "error" && /write asked for approval with a scope too large to show \(0\.1 MB\): denied/.test(e.message))).toBe(true);
+    expect(evs.some((e) => e.type === "tool_result" && e.output === "denied")).toBe(true);
+  } finally {
+    Object.assign(limits, saved);
+  }
+});
+
+// An adapter whose every send runs turn(cwd, emit) as its turn.
+const scripted = (turn: (cwd: string, emit: (e: AdapterEvent) => void, beforeTool: () => Promise<void>) => Promise<void> | void): AdapterFactory =>
+  async ({ cwd, emit, beforeTool }) => ({ agentSessionId: "scripted", send: () => void Promise.resolve(turn(cwd, emit, beforeTool)).then(() => emit({ type: "turn_complete", costUsd: 0.01 })), interrupt: async () => {}, approve() {}, stop: async () => {} }) as any;
+
+test("history that redaction makes larger still comes in a reply under the budget, newest first", async () => {
+  const text = "abcdefgh ".repeat(1200);
+  const server = await start(await temp(), scripted((_, emit) => { for (let i = 0; i < 300; i++) emit({ type: "assistant_text", text }); }));
+  const c = await client(server.path);
+  const s = await chat(c, await temp(), "folder");
+  await c.call("session.send", { session: s.id, text: "go" });
+  await waitStatus(c, s.id, "idle");
+  await c.call("secret.set", { name: "A_RATHER_LONG_SECRET_NAME_FOR_THIS_TEST_X", value: "abcdefgh" }); // 8 characters become 51
+  const evs: SessionEvent[] = await c.call("session.events", { session: s.id, since: 0, limit: 300 });
+  expect(Buffer.byteLength(JSON.stringify(evs))).toBeLessThanOrEqual(limits.outBytes / 4);
+  expect(evs.at(-1)!.type).toBe("turn_end");
+  expect(evs.map((e) => e.seq)).toEqual(evs.map((_, i) => evs[0]!.seq + i));
+  expect((evs.findLast((e) => e.type === "assistant_text") as { text: string }).text).toStartWith("${secret:A_RATHER_LONG");
+});
+
+test("an event too large keeps its type and ties, its heavy payload omitted: a turn still ends, a result still pairs with its call", async () => {
+  const src = await repo();
+  const patch = [{ oldStart: 1, newStart: 1, lines: Array.from({ length: 2000 }, (_, i) => `+line ${i} ${"p".repeat(40)}`) }];
+  const server = await start(await temp(), scripted(async (cwd, emit, beforeTool) => {
+    await beforeTool(); // the turn's start checkpoint
+    for (let i = 0; i < 800; i++) writeFileSync(join(cwd, `${"d".repeat(60)}-${i}.txt`), "x\n"); // a diffstat of 800 files
+    emit({ type: "tool_call", id: "t1", name: "Edit", input: { file_path: "a.txt" } });
+    emit({ type: "tool_result", id: "t1", output: "ok", isError: false, patch });
+  }));
+  const c = await client(server.path);
+  const s = await chat(c, src, "worktree");
+  const saved = { ...limits };
+  try {
+    limits.outBytes = 256 << 10; // events up to 64 KB
+    await c.call("session.send", { session: s.id, text: "go" });
+    await waitStatus(c, s.id, "idle");
+    const evs: SessionEvent[] = [];
+    do evs.unshift(...await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0, before: evs[0]?.seq ?? 1e9 })); while (evs[0]!.seq > 1);
+    expect(evs.find((e) => e.type === "tool_result")).toMatchObject({ id: "t1", isError: false, omitted: expect.stringMatching(/^patch \(/) });
+    const end = evs.find((e) => e.type === "turn_end")!;
+    expect(end).toMatchObject({ turn: 1, costUsd: 0.01, omitted: expect.stringMatching(/^diffstat \(/) });
+    expect("diffstat" in end).toBe(false);
+    expect(evs.some((e) => e.type === "error")).toBe(false);
   } finally {
     Object.assign(limits, saved);
   }

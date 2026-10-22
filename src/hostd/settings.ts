@@ -64,11 +64,6 @@ const agent = shape({
   effort: str,
   defaultPermission: (v, at) => void (v !== "bypass" && v !== "ask" && bad(at, `"bypass" or "ask"`)),
   env,
-  favorites: (v, at) => {
-    if (!Array.isArray(v)) bad(at, "a list of model ids");
-    (v as unknown[]).forEach((x, i) => void ((typeof x !== "string" || !x) && bad(`${at}[${i}]`, "a non-empty string")));
-    if (new Set(v as unknown[]).size !== (v as unknown[]).length) bad(at, "a list without duplicates");
-  },
 });
 const runScript = shape({ command: str, cwd: str, default: bool });
 const branchPrefix: Check = (v, at) => void ((typeof v !== "string" || !BRANCH_PREFIX.test(v)) && bad(at, BRANCH_PREFIX_RULE));

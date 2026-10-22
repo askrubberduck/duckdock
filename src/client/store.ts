@@ -298,7 +298,7 @@ export function loadOlder(k: Key): Promise<void> {
   const p = loading.get(k) ?? client.call(r.host.name, "session.events", { session: r.session.id, since: 0, before: first.seq, limit: PAGE })
     .then((evs) => {
       if (state.events.get(k)?.[0]?.seq !== first.seq) return; // trimmed meanwhile: the page would leave a gap
-      append(k, evs.filter((e) => e.seq < first.seq).slice(-PAGE), false); // a hostd that ignores before/limit sends all
+      append(k, evs, false);
       changed();
     }, (err: Error) => void notify(`✕ ${err.message ?? err}`))
     .finally(() => loading.delete(k));
@@ -377,7 +377,46 @@ export function connect(client: Client, seen?: SeenStore) {
   const saved = (seenStore = seen)?.load();
   const seeded = new Set<string>(); // first run: hosts whose chats were added to toSeed
   for (const [k, n] of Object.entries(saved ?? {})) if (typeof n === "number") state.seen.set(k, n);
+  // Each chat reads its newest events after the last it keeps that has none missing before it, and so subscribes
+  // (hostd bounds the reply); past a gap from what is kept, that tail replaces it and older pages load on demand.
+  // Read again when its host comes back, when a live event skips a seq or the chat's lastSeq is past the newest kept
+  // (one lost on the way, the last one too), and after a failed read, on a timer doubling to 30 s while they fail.
+  // One read per chat at a time.
   const subscribed = new Set<Key>();
+  const reading = new Map<Key, object>(); // the read under way; a reply to one forgotten meanwhile is ignored
+  let wait = 1000, retry: ReturnType<typeof setTimeout> | undefined;
+  const behind = (k: Key, lastSeq = rows().find((x) => x.key === k)?.session.lastSeq ?? 0) => {
+    const arr = state.events.get(k) ?? [], last = arr.at(-1)?.seq ?? 0;
+    return (arr.length > 0 && last - arr[0]!.seq >= arr.length) || lastSeq > last;
+  };
+  const read = (k: Key) => {
+    const r = rows().find((x) => x.key === k);
+    if (reading.has(k) || !r?.host.connected) return;
+    const mine = {}, kept = state.events.get(k) ?? [];
+    let i = 0;
+    while (i + 1 < kept.length && kept[i + 1]!.seq === kept[i]!.seq + 1) i++;
+    const since = kept[i]?.seq ?? 0;
+    reading.set(k, mine);
+    subscribed.add(k);
+    client.call(r.host.name, "session.events", { session: r.session.id, since, limit: TAIL }).then((evs) => {
+      if (reading.get(k) !== mine) return;
+      reading.delete(k);
+      wait = 1000;
+      const last = evs.at(-1)?.seq ?? 0;
+      if (since && evs[0] && evs[0].seq > since + 1) state.events.set(k, (state.events.get(k) ?? []).filter((e) => e.seq > last));
+      append(k, evs, false);
+      if (evs.length && behind(k)) read(k); // one lost while this was read; nothing new: the next update reads again
+      changed();
+    }, (err: Error) => {
+      if (reading.get(k) !== mine) return; // its host went down: read again once it is back
+      reading.delete(k);
+      subscribed.delete(k);
+      notify(String(err.message ?? err));
+      if (retry) return;
+      retry = setTimeout(() => ((retry = undefined), sync()), wait);
+      wait = Math.min(wait * 2, 30_000);
+    });
+  };
   // ws.ts (over serve): one standing notice while serve is down, once it has been up.
   const up = (client as { connected?: () => boolean }).connected;
   let wasUp = false;
@@ -392,23 +431,11 @@ export function connect(client: Client, seen?: SeenStore) {
       for (const s of h.sessions) toSeed.add(key(h.name, s.id));
     }
     for (const { host, session, key: k } of rows()) {
-      if (subscribed.has(k) || !host.connected) continue;
-      subscribed.add(k);
-      const since = state.events.get(k)?.at(-1)?.seq ?? 0;
-      client.call(host.name, "session.events", { session: session.id, since, limit: TAIL })
-        .then((evs) => {
-          evs = evs.slice(-TAIL); // a hostd that ignores limit sends all
-          const last = evs.at(-1)?.seq ?? 0;
-          // More than TAIL missed since a failed subscribe: this tail replaces what was kept, which would leave a gap.
-          if (since && evs[0] && evs[0].seq > since + 1) state.events.set(k, (state.events.get(k) ?? []).filter((e) => e.seq > last));
-          append(k, evs, false);
-          changed();
-        })
-        .catch((err) => { subscribed.delete(k); notify(String(err.message ?? err)); });
+      if (!host.connected) (subscribed.delete(k), reading.delete(k));
+      else if (!subscribed.has(k) || behind(k, session.lastSeq)) read(k);
     }
-    // Resubscribe on reconnect is the client's job (conn.ts replays events(since)).
     const live = new Set(rows().map((r) => r.key));
-    for (const k of subscribed) if (!live.has(k)) (subscribed.delete(k), state.events.delete(k), active.delete(k), replies.delete(k), viewed.delete(k), forget(k));
+    for (const k of subscribed) if (!live.has(k)) (subscribed.delete(k), reading.delete(k), state.events.delete(k), active.delete(k), replies.delete(k), viewed.delete(k), forget(k));
     if (!state.selected || !selectedRow()) {
       const first = rows()[0]?.key;
       if (first) select(first);
@@ -425,7 +452,9 @@ export function connect(client: Client, seen?: SeenStore) {
       return void (offline = notify(u.text));
     }
     if (u.type !== "event") return; // script output: not shown in the TUI yet
-    append(key(u.host, u.event.session), [u.event], true);
+    const k = key(u.host, u.event.session), last = state.events.get(k)?.at(-1)?.seq;
+    append(k, [u.event], true);
+    if (last !== undefined && u.event.seq > last + 1) read(k);
     changed();
   });
   sync();

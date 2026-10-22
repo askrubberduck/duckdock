@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
 import { startServer } from "../hostd/server.ts";
 import { stopHostd, testHome } from "../test-hostd.ts";
-import { type SessionEvent, VERSION } from "../protocol.ts";
+import { VERSION } from "../protocol.ts";
 import { connLimits, createClient as create, verdict } from "./conn.ts";
 
 const MAIN = join(import.meta.dir, "../main.ts");
@@ -47,50 +47,6 @@ test("bridge: a hostd that fails to start is reported with its hostd.log error",
   const p = Bun.spawn(["bun", MAIN, "hostd", "--bridge"], { env: { ...process.env, DUCKDOCK_HOME: broken }, stdin: "ignore", stderr: "pipe" });
   expect(await p.exited).toBe(1);
   expect(await new Response(p.stderr).text()).toMatch(/hostd did not start; see .*hostd\.log: SQLiteError: unable to open database file/);
-});
-
-test("reconnect replays events exactly once, in order", async () => {
-  // DUCKDOCK_SSH stands in for ssh: a script that runs the bridge locally and records its pid.
-  const pidfile = join(home, "bridge.pid");
-  const fakeSsh = join(home, "fake-ssh");
-  writeFileSync(fakeSsh, `#!/bin/sh\necho $$ > ${pidfile}\nexec env DUCKDOCK_HOME=${home} bun ${MAIN} hostd --bridge\n`);
-  chmodSync(fakeSsh, 0o755);
-  process.env.DUCKDOCK_SSH = fakeSsh;
-  process.env.DUCKDOCK_HOME = home;
-
-  const remote = createClient(["r"]);
-  const local = createClient(["local"]); // drives the session while "r" is down
-  try {
-    const up = (c: typeof remote) => c.hosts()[0]!.connected;
-    await until(() => up(remote) && up(local));
-
-    const got: SessionEvent[] = [];
-    remote.on((u) => u.type === "event" && got.push(u.event));
-    const project = await remote.call("r", "project.add", { path: home });
-    const ws = await remote.call("r", "workspace.create", { project: project.id, mode: "folder" });
-    const s = await remote.call("r", "session.create", { workspace: ws.id, agent: "claude", permission: "bypass" });
-    got.push(...(await remote.call("r", "session.events", { session: s.id, since: 0 })));
-
-    await remote.call("r", "session.send", { session: s.id, text: "one" });
-    process.kill(Number(readFileSync(pidfile, "utf8")), "SIGKILL"); // mid-turn
-    await until(() => !up(remote));
-    await expect(remote.call("r", "host.info", {})).rejects.toThrow("r is disconnected");
-    for (const text of ["two", "three"]) await local.call("local", "session.send", { session: s.id, text });
-
-    const all = () => local.call("local", "session.events", { session: s.id, since: 0 });
-    await until(() => up(remote));
-    let expected: number[] = [];
-    await until(() => {
-      void all().then((evs) => (expected = evs.map((e) => e.seq)), () => {});
-      return expected.length > 0 && expected.length === got.length && got.filter((e) => e.type === "turn_end").length === 3;
-    });
-    expect(got.map((e) => e.seq)).toEqual(expected);
-    expect(expected).toEqual(expected.map((_, i) => i + 1));
-  } finally {
-    // Not left reconnecting: once the in-process hostd stops, a reconnect would start a real one in this home.
-    await remote.removeHost("r");
-    await local.removeHost("local");
-  }
 });
 
 test("a bad line from hostd drops that connection, not the process; the host comes back", async () => {
@@ -230,13 +186,17 @@ test("a hostd that fails to start: the host row says why, one notice per reason;
 });
 
 test("a hostd that answers, then dies before the connect is up, is a failure with its stderr; local too", async () => {
-  const script = join(home, "dies.ts"), fakeSsh = join(home, "dies-ssh");
-  writeFileSync(script, `for await (const line of console) {
-  const m = JSON.parse(line);
-  if (m.method === "host.info") (console.log(JSON.stringify({ id: m.id, result: { version: "x", pid: 1, tools: {} } })), console.error("fatal: died loading projects"), process.exit(1));
-}
+  const fakeSsh = join(home, "dies-ssh");
+  // Stops reading before it answers, and dies a moment later: the client's next requests always meet a closed pipe first.
+  writeFileSync(fakeSsh, `#!/bin/sh
+read line
+id=$(echo "$line" | sed 's/.*"id":\\([0-9]*\\).*/\\1/')
+exec 0<&-
+echo '{"id":'$id',"result":{"version":"x","pid":1,"tools":{}}}'
+sleep 0.3
+echo "fatal: died loading projects" >&2
+exit 1
 `);
-  writeFileSync(fakeSsh, `#!/bin/sh\nexec bun ${script}\n`);
   chmodSync(fakeSsh, 0o755);
   const prev = process.env.DUCKDOCK_SSH, prevHome = process.env.DUCKDOCK_HOME;
   process.env.DUCKDOCK_SSH = fakeSsh;

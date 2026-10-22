@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { leakedHostds, ownHome, stopHostd } from "./test-hostd.ts";
@@ -32,7 +32,11 @@ test("a stale pidfile naming a live unrelated process: never signalled, not repo
 
 test("a live test hostd is reported, then stopped over its socket; an unregistered home is refused", async () => {
   const home = ownHome(mkdtempSync(join(tmpdir(), "dd-live-")));
-  const p = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "hostd"], { env: { ...process.env, DUCKDOCK_HOME: home }, stderr: "ignore" });
+  // A git slower than leakedHostds waits: host.info (every tool's --version) takes as long, as on a loaded machine.
+  mkdirSync(join(home, "bin"));
+  writeFileSync(join(home, "bin", "git"), "#!/bin/sh\nsleep 2\n", { mode: 0o755 });
+  const env = { ...process.env, DUCKDOCK_HOME: home, PATH: `${join(home, "bin")}:${process.env.PATH}` };
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "hostd"], { env, stderr: "ignore" });
   try {
     for (let i = 0; i < 100 && !existsSync(join(home, "hostd.sock")); i++) await Bun.sleep(50);
     expect(await leakedHostds()).toContain(home);

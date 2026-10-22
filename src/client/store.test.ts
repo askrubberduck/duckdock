@@ -125,8 +125,8 @@ test("ages read in one unit", () => {
   expect([0, 59e3, 3 * 60e3, 2 * 3600e3 + 5, 5 * 86400e3].map(ago)).toEqual(["<1m", "<1m", "3m", "2h", "5d"]);
 });
 
-// A host with one long chat; session.events honours since/limit/before like hostd, or ignores them like an old one.
-function long(host: string, n: number, old = false) {
+// A host with one long chat; session.events honours since/limit/before like hostd.
+function long(host: string, n: number) {
   const fns = new Set<(u: ClientUpdate) => void>();
   const all = Array.from({ length: n }, (_, i) => ({ type: "assistant_text", text: `#${i + 1}`, session: "l", seq: i + 1, ts: i }) as SessionEvent);
   const calls: unknown[] = [];
@@ -135,7 +135,6 @@ function long(host: string, n: number, old = false) {
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
     call: async (_h: string, _m: string, p: { since: number; limit?: number; before?: number }) => {
       calls.push(p);
-      if (old) return all.filter((e) => e.seq > p.since);
       const evs = all.filter((e) => e.seq > p.since && (p.before == null || e.seq < p.before));
       return p.limit ? evs.slice(-p.limit) : evs;
     },
@@ -144,27 +143,26 @@ function long(host: string, n: number, old = false) {
   return { client, emit, calls };
 }
 
-for (const old of [false, true])
-  test(`long chats: a bounded tail, then older pages on demand${old ? " (hostd ignoring limit/before)" : ""}`, async () => {
-    const h = old ? "old" : "new", k = `${h}/l`;
-    const { client, calls } = long(h, 1000, old);
-    connect(client);
-    await Bun.sleep(10);
-    const seqs = () => state.events.get(k)!.map((e) => e.seq);
-    expect(calls[0]).toEqual({ session: "l", since: 0, limit: 300 });
-    expect(seqs()).toEqual(Array.from({ length: 300 }, (_, i) => 701 + i));
-    expect(hasOlder(k)).toBe(true);
-    await Promise.all([loadOlder(k), loadOlder(k)]); // one request
-    expect(calls.length).toBe(2);
-    expect(calls[1]).toEqual({ session: "l", since: 0, before: 701, limit: 300 });
-    expect(seqs()[0]).toBe(401);
-    await loadOlder(k);
-    await loadOlder(k);
-    expect(seqs()).toEqual(Array.from({ length: 1000 }, (_, i) => i + 1));
-    expect(hasOlder(k)).toBe(false);
-    await loadOlder(k); // nothing older: no call
-    expect(calls.length).toBe(4);
-  });
+test("long chats: a bounded tail, then older pages on demand", async () => {
+  const k = "new/l";
+  const { client, calls } = long("new", 1000);
+  connect(client);
+  await Bun.sleep(10);
+  const seqs = () => state.events.get(k)!.map((e) => e.seq);
+  expect(calls[0]).toEqual({ session: "l", since: 0, limit: 300 });
+  expect(seqs()).toEqual(Array.from({ length: 300 }, (_, i) => 701 + i));
+  expect(hasOlder(k)).toBe(true);
+  await Promise.all([loadOlder(k), loadOlder(k)]); // one request
+  expect(calls.length).toBe(2);
+  expect(calls[1]).toEqual({ session: "l", since: 0, before: 701, limit: 300 });
+  expect(seqs()[0]).toBe(401);
+  await loadOlder(k);
+  await loadOlder(k);
+  expect(seqs()).toEqual(Array.from({ length: 1000 }, (_, i) => i + 1));
+  expect(hasOlder(k)).toBe(false);
+  await loadOlder(k); // nothing older: no call
+  expect(calls.length).toBe(4);
+});
 
 test("a chat pinned at its bottom keeps a bounded tail as events come; scrolled up, older pages load again", async () => {
   const { client, emit } = long("pin", 1000);

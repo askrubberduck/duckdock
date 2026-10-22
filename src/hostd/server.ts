@@ -14,6 +14,7 @@ import { reloadPath, runFile, which } from "./proc.ts";
 import { capRedacted } from "./redact.ts";
 import { createRemote, type Remote } from "./remote.ts";
 import { createScripts } from "./scripts.ts";
+import { eventBytes, fit, limits } from "./limits.ts";
 import { createSessions, listDirs } from "./sessions.ts";
 import { type Broadcast, createSettings, usesSecret } from "./settings.ts";
 
@@ -24,11 +25,7 @@ interface Conn {
   outBytes: number;
   subs: Set<string>;
 }
-// Mutable for tests. A client this far behind is dropped; it reconnects and resyncs (a session.image answer is ~7 MB). agent.models: cache
-// lifetime and how long one listing may take (a cold `opencode serve` alone took 17-30 s on a dev Mac).
-// prPollMs: read at start.
-// inBytes: the longest request line taken (a send with images is ~28 MB of base64). stopMs: how long a stop may take.
-export const limits = { outBytes: 16 << 20, inBytes: 64 << 20, stopMs: 15_000, modelsTtl: 10 * 60_000, modelsTimeout: 60_000, usageTtl: 60_000, prsTtl: 60_000, prPollMs: 5 * 60_000 };
+export { limits };
 type Sock = Socket<Conn>;
 
 // null when it can't be run. out: stdout, else stderr, trimmed. code null: killed after 15 s.
@@ -196,7 +193,7 @@ export async function startServer(
     if (!conns.has(s)) return;
     let line = new TextEncoder().encode(JSON.stringify(msg) + "\n");
     // One message over the cap would cut the connection again on every retry: an answer becomes an error saying
-    // so, a notification is dropped (the client resyncs what it misses on its next session.events).
+    // so, a notification is dropped (never an event: those come fitted, see fit).
     if (line.length > limits.outBytes) {
       const id = (msg as { id?: unknown }).id;
       if (id === undefined) return console.warn(`duckdock hostd: dropped a ${line.length >> 20} MB ${(msg as { method?: string }).method} notification`);
@@ -212,6 +209,12 @@ export async function startServer(
   };
 
   const db = openDb(home);
+  // Retired agents.<agent>.favorites in saved host settings: dropped once, or every settings.setHost would refuse it.
+  const saved = db.settings("host") as { agents?: Record<string, { favorites?: unknown }> };
+  if (Object.values(saved.agents ?? {}).some((a) => a && "favorites" in a)) {
+    for (const a of Object.values(saved.agents!)) delete a?.favorites;
+    db.setSettings("host", saved);
+  }
   let remote: Remote | undefined; // made once sessions are: it sends through them, they report to it
   const broadcast: Broadcast = (method, params) => {
     conns.forEach((s) => send(s, { method, params }));
@@ -222,7 +225,8 @@ export async function startServer(
   // ponytail: script output goes to every client; subscribe per workspace if it gets chatty.
   const scripts = createScripts(db, settings, broadcast);
   const event = (e: SessionEvent) => {
-    conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: "event", params: e }));
+    const fitted = fit(e);
+    conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: "event", params: fitted }));
     remote?.event(e);
   };
   const blobs = createBlobs(tmp);
@@ -488,7 +492,11 @@ export async function startServer(
     "session.taskOutput": sessions.taskOutput,
     "session.stopTask": sessions.stopTask,
     "session.events": (p, s) => {
-      const backlog = sessions.events(p);
+      // The newest that fit, as they go out (redacted, fitted): redaction can make stored events larger.
+      const evs = sessions.events(p, eventBytes()).map(fit);
+      let i = evs.length, n = 0;
+      while (i > 0 && (n += Buffer.byteLength(JSON.stringify(evs[i - 1])) + 1) <= eventBytes()) i--;
+      const backlog = evs.slice(Math.min(i, Math.max(evs.length - 1, 0)));
       if (p.before === undefined) s.data.subs.add(p.session); // same tick as the read: no gap, no duplicate
       return backlog;
     },

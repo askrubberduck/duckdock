@@ -31,6 +31,7 @@ import type { Scripts } from "./scripts.ts";
 import { checkBranch, checkpoint, cleanOrigin, diffRefs, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, snapshot, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
 import { resolveTarget } from "./gh.ts";
 import { exitOf, runFile } from "./proc.ts";
+import { eventBytes } from "./limits.ts";
 import { capHead, capRedacted, redactStream, safeAt } from "./redact.ts";
 import { handoffText, handoffTitle, MAX_HANDOFF_PROMPT } from "./handoff.ts";
 import { checkImages, createImages } from "./images.ts";
@@ -301,6 +302,14 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       setStatus(id, "error");
       void stopAdapter(id); // next send resumes a fresh process
       return;
+    }
+    if (e.type === "approval_request") {
+      // Its patterns and paths are what allowing grants, never cut (fitAsk): one too large to show whole is refused.
+      const n = Buffer.byteLength(JSON.stringify({ ...e, ...fitAsk(redact(e, l.secrets).input) })) + 100; // 100: session, seq, ts
+      if (n > eventBytes()) {
+        void l.adapter?.then((a) => a.approve(e.id, "deny"));
+        return append(id, { type: "error", message: `${e.tool} asked for approval with a scope too large to show (${(n / (1 << 20)).toFixed(1)} MB): denied` });
+      }
     }
     append(id, e);
     if (e.type === "approval_request") {
@@ -1486,15 +1495,15 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
     image: (p: Params<"session.image">) => images.read(must(p.session).id, p.id),
 
-    // Synchronous on purpose, see append. limit/before: see protocol.ts.
-    events(p: Params<"session.events">) {
+    // Synchronous on purpose, see append. limit/before: see protocol.ts; bytes: what the reply may carry.
+    events(p: Params<"session.events">, bytes?: number) {
       must(p.session);
       const n = (v: unknown, k: string) => {
         if (v !== undefined && (!Number.isSafeInteger(v) || (v as number) < (k === "since" ? 0 : 1))) throw new Error(`${k} must be ${k === "since" ? "a non-negative" : "a positive"} integer`);
         return v as number | undefined;
       };
       // Again with today's secrets: an event stored before one existed must not reach a client either.
-      return settings.redactStored(db.events(p.session, n(p.since, "since") ?? 0, n(p.limit, "limit"), n(p.before, "before")), lives.get(p.session)?.secrets);
+      return settings.redactStored(db.events(p.session, n(p.since, "since") ?? 0, n(p.limit, "limit"), n(p.before, "before"), bytes), lives.get(p.session)?.secrets);
     },
 
     async release(p: Params<"session.release">) {

@@ -412,9 +412,9 @@ export function createMockClient(): Client {
   legacy.trustMode = "unsafe";
   [demo, app, notes, legacy].forEach(recolor);
 
-  // local: a model and favorites as before the loadout, so the app seeds its loadout from them once.
+  // local: models per agent, so the app seeds its loadout from them once.
   const hostSettings = new Map<string, HostSettings>([["local", { env: { GITHUB_TOKEN: "${secret:GITHUB_TOKEN}" },
-    agents: { claude: { model: "opus", favorites: ["sonnet"] }, codex: { favorites: ["gpt-6.1-sol"], env: { OPENAI_API_KEY: "${secret:OPENAI_API_KEY}" } } } }]]);
+    agents: { claude: { model: "opus" }, codex: { model: "gpt-6.1-sol", env: { OPENAI_API_KEY: "${secret:OPENAI_API_KEY}" } } } }]]);
   const localSettings = new Map<string, ProjectSettings>(); // "host/project"
   const secrets = new Map<string, Map<string, number>>(); // host -> name -> updatedAt; values are dropped
   const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!;

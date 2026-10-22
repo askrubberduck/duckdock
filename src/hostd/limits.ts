@@ -1,0 +1,46 @@
+import type { SessionEvent } from "../protocol.ts";
+
+// Mutable for tests. A client this far behind is dropped; it reconnects and resyncs (a session.image answer is ~7 MB). agent.models: cache
+// lifetime and how long one listing may take (a cold `opencode serve` alone took 17-30 s on a dev Mac).
+// prPollMs: read at start.
+// inBytes: the longest request line taken (a send with images is ~28 MB of base64). stopMs: how long a stop may take.
+export const limits = { outBytes: 16 << 20, inBytes: 64 << 20, stopMs: 15_000, modelsTtl: 10 * 60_000, modelsTimeout: 60_000, usageTtl: 60_000, prsTtl: 60_000, prPollMs: 5 * 60_000 };
+// What one session.events reply carries at most (the newest events that fit, at least one), and one event: a quarter
+// of the cap, so a reply never hits it.
+export const eventBytes = () => limits.outBytes / 4;
+// An event over eventBytes (a message of megabytes) goes out with its long strings cut, live and in replies alike; one
+// still over it with its heavy payload left out, its type and the fields that tie it to the rest (ids, turn, success,
+// cost) kept and `omitted` saying what went; only one still over it after that as an error saying so. An approval is
+// never cut: its patterns and paths are what allowing grants (sessions.ts refuses one too large to show), so one over
+// it can only be that error.
+const HEAVY: Partial<Record<SessionEvent["type"], string[]>> = {
+  user: ["images", "text"], assistant_text: ["text"], thinking: ["text"], progress: ["text"], tool_call: ["input"],
+  tool_result: ["patch", "output"], turn_end: ["diffstat"], error: ["message"], shell: ["command"], shell_end: ["output"],
+};
+const size = (x: unknown) => Buffer.byteLength(JSON.stringify(x));
+const mb = (n: number) => `${(n / (1 << 20)).toFixed(1)} MB`;
+export function fit(e: SessionEvent): SessionEvent {
+  const max = eventBytes(), n = size(e);
+  if (n <= max) return e;
+  if (e.type === "approval_request") return tooLarge(e, n);
+  const keep = max >> 4; // characters: up to 6 bytes each in JSON, room for a few such strings
+  const cut = (v: unknown): unknown =>
+    typeof v === "string" ? (v.length > keep ? `${v.slice(0, keep)}…` : v)
+    : Array.isArray(v) ? v.map(cut)
+    : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, cut(x)]))
+    : v;
+  const c = cut(e) as Record<string, unknown>;
+  const omitted: string[] = [];
+  for (const k of HEAVY[e.type] ?? []) {
+    if (size(c) <= max) break;
+    if (c[k] === undefined) continue;
+    omitted.push(`${k} (${mb(size((e as Record<string, unknown>)[k]))})`);
+    if (typeof c[k] === "string") c[k] = `[${k} too large to show]`; // a text the event must have
+    else if (k === "input") c[k] = null;
+    else delete c[k];
+    c.omitted = omitted.join(", ");
+  }
+  return size(c) <= max ? (c as SessionEvent) : tooLarge(e, n);
+}
+const tooLarge = (e: SessionEvent, n: number): SessionEvent =>
+  ({ type: "error", message: `${e.type} event too large (${mb(n)}) to show`, session: e.session, seq: e.seq, ts: e.ts });

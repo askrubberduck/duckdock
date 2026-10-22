@@ -1,7 +1,7 @@
 // Client over `duckdock serve` (wire.ts), for the web UI and tests. Browser-safe: global WebSocket only.
-// A dropped socket rejects pending calls (never retried) and reconnects with backoff; then every
-// session subscribed through call("session.events") is replayed from its last seen seq, once.
-import type { Method, Params, Result, SessionEvent } from "../protocol.ts";
+// A dropped socket rejects pending calls (never retried) and reconnects with backoff; what a chat missed
+// meanwhile its store reads again (store.ts).
+import type { Method, Params, Result } from "../protocol.ts";
 import { BUSY, type FromServe, type ToServe } from "../serve/wire.ts";
 import type { Slot } from "./models.ts";
 import type { MoveOpts, MoveResult } from "./move.ts";
@@ -9,7 +9,6 @@ import type { Links } from "./prefs.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
 type Req = ToServe extends infer T ? (T extends { id: number } ? Omit<T, "id"> : never) : never;
-type EventUpdate = Extract<ClientUpdate, { type: "event" }>;
 export interface Pty {
   write(data: string): void;
   resize(cols: number, rows: number): void;
@@ -34,21 +33,12 @@ export function createWsClient(url: string) {
   let upAt = 0; // when the socket opened
   let flapped = false; // the last socket closed within 1 s of opening: counts as a failed attempt
   let refused = 0; // BUSY closes in a row; a few are a reload racing its old page's close
-  let held: EventUpdate[] | null = null; // live events parked while a reconnect replays backlogs
   let reconnecting: Promise<void> | null = null;
   let log = (_: string) => {};
   const pending = new Map<number, { res: (r: any) => void; rej: (e: Error) => void }>();
   const listeners = new Set<(u: ClientUpdate) => void>();
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u));
   const ptys = new Map<number, { onData: (b: Uint8Array) => void; onExit: (code: number) => void }>();
-  const subs = new Map<string, { host: string; session: string; seq: number }>(); // "host/session" -> last seq delivered
-
-  const deliver = (u: EventUpdate) => {
-    const s = subs.get(`${u.host}/${u.event.session}`);
-    if (!s || u.event.seq <= s.seq) return; // serve forwards every session its client follows, for any UI
-    s.seq = u.event.seq;
-    emit(u);
-  };
   const send = (m: ToServe) => sock?.send(JSON.stringify(m));
   const rpc = (m: Req) =>
     new Promise<any>((res, rej) => {
@@ -67,10 +57,8 @@ export function createWsClient(url: string) {
     } else if (m.type === "hosts") {
       refused = 0; // serve took this socket
       hosts = m.hosts;
-      for (const [k, s] of subs) if (!hosts.some((h) => h.name === s.host && h.sessions.some((x) => x.id === s.session))) subs.delete(k);
       emit({ type: "hosts" });
-    } else if (m.type === "event") held ? held.push(m) : deliver(m);
-    else if (m.type === "script" || m.type === "scriptExit" || m.type === "usage" || m.type === "notice" || m.type === "loadout" || m.type === "openAsk") emit(m);
+    } else if (m.type === "event" || m.type === "script" || m.type === "scriptExit" || m.type === "usage" || m.type === "notice" || m.type === "loadout" || m.type === "openAsk") emit(m);
     else if (m.type === "log") log(m.text);
     else if (m.type === "pty.data") ptys.get(m.pty)?.onData(fromBase64(m.data));
     else if (m.type === "pty.exit") {
@@ -114,23 +102,10 @@ export function createWsClient(url: string) {
       stopped = false;
       if (!sock && flapped) await backoff();
       flapped = false;
-      while (!sock && !stopped) {
-        held = [];
-        await open().catch(backoff);
-      }
-      await Promise.all(
-        [...subs.values()].map((s) =>
-          rpc({ op: "call", host: s.host, method: "session.events", params: { session: s.session, since: s.seq } })
-            .then((evs: SessionEvent[]) => evs.forEach((event) => deliver({ type: "event", host: s.host, event })))
-            .catch(() => {}), // host down: conn.ts on the serve side replays when it returns
-        ),
-      );
-      const h = held ?? [];
-      held = null;
-      h.sort((a, b) => a.event.seq - b.event.seq).forEach(deliver);
+      while (!sock && !stopped) await open().catch(backoff);
     })().finally(() => {
       reconnecting = null;
-      if (!sock && !stopped) void reconnect(); // dropped again during the replay: its onclose found us still busy
+      if (!sock && !stopped) void reconnect(); // dropped again meanwhile: its onclose found us still busy
     }));
 
   const client = {
@@ -140,20 +115,8 @@ export function createWsClient(url: string) {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
-    async call<M extends Method>(host: string, method: M, params: Params<M>): Promise<Result<M>> {
-      const p = params as Params<"session.events">;
-      if (method !== "session.events" || p.before != null) return rpc({ op: "call", host, method, params }); // an older page: no subscription
-      const k = `${host}/${p.session}`;
-      const s = subs.get(k) ?? { host, session: p.session, seq: 0 };
-      const known = subs.has(k);
-      s.seq = Math.max(s.seq, p.since);
-      subs.set(k, s);
-      const evs: SessionEvent[] = await rpc({ op: "call", host, method, params }).catch((e) => {
-        if (!known) subs.delete(k);
-        throw e;
-      });
-      s.seq = Math.max(s.seq, evs.at(-1)?.seq ?? 0);
-      return evs as Result<M>;
+    call<M extends Method>(host: string, method: M, params: Params<M>): Promise<Result<M>> {
+      return rpc({ op: "call", host, method, params });
     },
     async interactive(): Promise<number> {
       throw new Error("interactive() is not available over serve; use openPty");

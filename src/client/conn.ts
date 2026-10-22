@@ -1,5 +1,5 @@
 // Real Client: one NDJSON connection per host (local socket, or ssh running `hostd --bridge`).
-// Owns reconnects: tracks subscribed sessions + last seq and replays events(since) after a drop.
+// Owns reconnects; what a chat missed meanwhile its store reads again (store.ts).
 import { connectHostd } from "../hostd/bridge.ts";
 import { exitOf, runFile } from "../hostd/proc.ts";
 import { type HostInfo, type Method, type Params, type Project, type Result, type RpcMessage, type Session, type SessionEvent, type Workspace, VERSION } from "../protocol.ts";
@@ -43,7 +43,13 @@ async function open(host: string, onData: (s: string) => void, onClose: (why?: s
   })();
   void exitOf(p).then(() => Bun.sleep(1000)).then(close); // ssh gone with its stdout EOF lost
   return {
-    write: (l) => (p.stdin.write(l), void p.stdin.flush()),
+    // ssh gone: EPIPE, ignored. Its close reports why, with its stderr; a failed rpc would report the EPIPE.
+    write: (l) => {
+      try {
+        p.stdin.write(l);
+        void Promise.resolve(p.stdin.flush()).catch(() => {});
+      } catch {}
+    },
     close: () => p.kill(),
   };
 }
@@ -61,7 +67,7 @@ export function verdict(version: string, self = VERSION): "ok" | "restart" | "ne
   return built(version) < built(self) ? "restart" : "newer";
 }
 
-export const connLimits = { initMs: 30_000 }; // silence allowed in host.info, the lists and the replays after a connect
+export const connLimits = { initMs: 30_000 }; // silence allowed in host.info and the lists after a connect
 
 export function createClient(names: string[]): Client {
   const listeners = new Set<(u: ClientUpdate) => void>();
@@ -83,7 +89,6 @@ export function createClient(names: string[]): Client {
     let said = ""; // the failure last noticed: one notice per distinct reason, not per retry
     const forwarded = new Set<string>(); // remote versions this run deployed over: once each, no loop
     const pending = new Map<number, { res: (r: any) => void; rej: (e: Error) => void }>();
-    const subs = new Map<string, number>(); // session -> last seq delivered
 
     // apply: run on the reply as it is read, in order with the notifications around it.
     const rpc = (method: string, params: unknown, apply?: (r: any) => void) =>
@@ -92,13 +97,6 @@ export function createClient(names: string[]): Client {
         pending.set(++id, { res: apply ? (r) => (apply(r), res(r)) : res, rej });
         t.write(JSON.stringify({ id, method, params }) + "\n");
       });
-
-    const deliver = (e: SessionEvent) => {
-      const last = subs.get(e.session);
-      if (last === undefined || e.seq <= last) return;
-      subs.set(e.session, e.seq);
-      emit({ type: "event", host: name, event: e });
-    };
 
     let deadline: Timer | undefined; // a connect's init stalled: data arriving restarts it (a big reply is coming in)
     const undeadline = () => (clearTimeout(deadline), (deadline = undefined));
@@ -128,7 +126,7 @@ export function createClient(names: string[]): Client {
           pending.delete(m.id);
           if ("error" in m && m.error) p?.rej(new Error(m.error.message));
           else p?.res("result" in m ? m.result : undefined);
-        } else if (m.method === "event") deliver(m.params as SessionEvent);
+        } else if (m.method === "event") emit({ type: "event", host: name, event: m.params as SessionEvent });
         else if (m.method === "session") {
           const s = m.params as Session;
           const i = state.sessions.findIndex((x) => x.id === s.id);
@@ -138,7 +136,6 @@ export function createClient(names: string[]): Client {
         } else if (m.method === "removed") {
           const { session } = m.params as { session: string };
           state.sessions = state.sessions.filter((x) => x.id !== session);
-          subs.delete(session);
           emit({ type: "hosts" });
         } else if (m.method === "project") {
           const p = m.params as Project;
@@ -256,8 +253,6 @@ export function createClient(names: string[]): Client {
         const v = verdict(info!.version);
         state.outdated = v === "ok" ? undefined : v === "newer" ? "client" : "hostd";
         if (v === "ok") replaced = deployed = false;
-        for (const s of subs.keys()) if (!state.sessions.some((x) => x.id === s)) subs.delete(s);
-        await Promise.all([...subs].map(([session, since]) => rpc("session.events", { session, since }).then((evs) => evs.forEach(deliver))));
         undeadline();
         up = true;
         state.connected = true;
@@ -298,15 +293,7 @@ export function createClient(names: string[]): Client {
           if (info!.version === old) throw new Error(name === "local" ? `hostd is still ${old}` : `deploy didn't change the version (${old}); is dist outdated?`);
           return {};
         }
-        if (method !== "session.events" || params.before != null) return rpc(method, params); // an older page: no subscription
-        const known = subs.has(params.session);
-        subs.set(params.session, Math.max(subs.get(params.session) ?? 0, params.since));
-        const evs: SessionEvent[] = await rpc(method, params).catch((e) => {
-          if (!known) subs.delete(params.session);
-          throw e;
-        });
-        subs.set(params.session, Math.max(subs.get(params.session) ?? 0, evs.at(-1)?.seq ?? 0));
-        return evs;
+        return rpc(method, params);
       },
       // Asked for (Reconnect now): the pending retry runs at once, its backoff starts over, and a failure is noticed again.
       retryNow() {

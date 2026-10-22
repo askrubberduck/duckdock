@@ -163,10 +163,23 @@ export function openDb(home: string) {
       const { session: _, seq, ts, ...rest } = e;
       db.query("INSERT INTO events VALUES (?, ?, ?, ?, ?)").run(session, seq, ts, rest.type, JSON.stringify(rest));
     },
-    // limit: the newest that many; before: only seqs below it.
-    events: (session: string, since: number, limit?: number, before?: number) =>
-      (db.query("SELECT * FROM (SELECT * FROM events WHERE session_id = ? AND seq > ? AND seq < ? ORDER BY seq DESC LIMIT ?) ORDER BY seq")
-        .all(session, since, before ?? Number.MAX_SAFE_INTEGER, limit ?? -1) as Row[]).map(toEvent),
+    // limit: the newest that many; before: only seqs below it; bytes: the newest that fit in about that many, at least one.
+    events: (session: string, since: number, limit?: number, before?: number, bytes = Infinity) => {
+      const out: SessionEvent[] = [];
+      let n = 0;
+      // Its own statement: a cached one left mid-iteration by the break fails its next run (Bun 1.4).
+      const q = db.prepare("SELECT * FROM events WHERE session_id = ? AND seq > ? AND seq < ? ORDER BY seq DESC LIMIT ?");
+      try {
+        for (const r of q.iterate(session, since, before ?? Number.MAX_SAFE_INTEGER, limit ?? -1) as IterableIterator<Row>) {
+          n += Buffer.byteLength(r.payload) + 100; // 100: session, seq and ts around it
+          if (out.length && n > bytes) break;
+          out.push(toEvent(r));
+        }
+      } finally {
+        q.finalize();
+      }
+      return out.reverse();
+    },
     lastEvent: <T extends AgentEvent["type"]>(session: string, type: T) =>
       one(db.query("SELECT * FROM events WHERE session_id = ? AND type = ? ORDER BY seq DESC LIMIT 1").get(session, type), toEvent) as Extract<SessionEvent, { type: T }> | null,
     // shell events of the session with no shell_end of the same id.

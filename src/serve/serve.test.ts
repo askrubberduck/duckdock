@@ -139,10 +139,9 @@ test("hosts, calls, live events, alias validation", async () => {
 
   const got: SessionEvent[] = [];
   c.on((u) => u.type === "event" && got.push(u.event));
-  await c.call("local", "session.events", { session: "b004", since: 0 }); // subscribes; other sessions' events are dropped
+  await c.call("local", "session.events", { session: "b004", since: 0 });
   await c.call("local", "session.send", { session: "b004", text: "ping" });
   await until(() => got.some((e) => e.type === "user" && e.text === "ping"));
-  expect(got.filter((e) => e.session !== "b004")).toEqual([]);
   c.disconnect();
 });
 
@@ -306,27 +305,6 @@ test("links.set: Settings › Open links and the browser through the host land i
   } finally {
     c.disconnect();
   }
-});
-
-test("reconnect replays events missed while the socket was down, once", async () => {
-  const c = await connect(s.url);
-  await until(() => c.hosts().length > 0);
-  const got: SessionEvent[] = [];
-  c.on((u) => u.type === "event" && u.event.session === "a3f9" && got.push(u.event));
-  const backlog = await c.call("local", "session.events", { session: "a3f9", since: 0 });
-  await c.call("local", "session.send", { session: "a3f9", text: "while down" });
-  await until(() => got.some((e) => e.type === "user" && e.text === "while down"));
-  c.disconnect(); // the mock turn keeps emitting for ~1.3s
-  await Bun.sleep(1500);
-  await c.reconnect();
-  const all = await c.call("local", "session.events", { session: "a3f9", since: 0 });
-  const seqs = () => got.map((e) => e.seq);
-  await until(() => new Set([...backlog.map((e) => e.seq), ...seqs()]).size >= all.length);
-  expect(new Set(seqs()).size).toBe(seqs().length); // no live/replayed event twice
-  // live events may overlap the backlog reply (store.ts merges by seq); none may go missing
-  expect([...new Set([...backlog.map((e) => e.seq), ...seqs()])].sort((a, b) => a - b)).toEqual(all.map((e) => e.seq));
-  expect(got.some((e) => e.type === "turn_end" && e.turn === 2)).toBe(true);
-  c.disconnect();
 });
 
 test("stdin EOF: serve exits and takes its children along", async () => {

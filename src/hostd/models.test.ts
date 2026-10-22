@@ -5,6 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fake, fakeCalls, listCommands as fakeCommands, listModels as fakeModels, listUsage as fakeUsage } from "../adapters/fake.ts";
 import type { AdapterFactory, AgentUsage, ListCommands, ListModels, ListUsage, Project, Session, SessionEvent, SettingsView, Workspace } from "../protocol.ts";
+import { openDb } from "./db.ts";
 import { configFiles, limits, startServer } from "./server.ts";
 
 const temps: string[] = [];
@@ -197,16 +198,15 @@ test("session.configure: persisted, broadcast, applied live, kept across restart
   h.close();
 });
 
-test("favorites: a list of unique non-empty ids; a patch replaces the whole list", async () => {
-  const h = await hostd();
-  const set = (favorites: unknown) => h.call("settings.setHost", { patch: { agents: { codex: { favorites } } } });
-  expect((await set(["gpt-6-luna", "gpt-6.1-sol"])).agents.codex.favorites).toEqual(["gpt-6-luna", "gpt-6.1-sol"]);
-  expect((await set(["gpt-6-astra"])).agents.codex.favorites).toEqual(["gpt-6-astra"]);
-  expect((await h.call("settings.get")).effective.agents.codex.favorites).toEqual(["gpt-6-astra"]);
-  await expect(set("gpt")).rejects.toThrow("host.agents.codex.favorites must be a list of model ids");
-  await expect(set(["a", ""])).rejects.toThrow("host.agents.codex.favorites[1] must be a non-empty string");
-  await expect(set(["a", "a"])).rejects.toThrow("host.agents.codex.favorites must be a list without duplicates");
-  expect((await set(null)).agents.codex).toEqual({});
+test("favorites is no longer a setting: a saved one is dropped at start, a patch setting it is refused", async () => {
+  const home = await temp();
+  const db = openDb(home);
+  db.setSettings("host", { shell: "/bin/sh", agents: { codex: { model: "m", favorites: ["a"] }, claude: { favorites: [] } } });
+  db.close();
+  const h = await hostd(fakeModels, home);
+  expect((await h.call("settings.get")).host).toEqual({ shell: "/bin/sh", agents: { codex: { model: "m" }, claude: {} } });
+  expect(await h.call("settings.setHost", { patch: { shell: "/bin/zsh" } })).toMatchObject({ shell: "/bin/zsh" });
+  await expect(h.call("settings.setHost", { patch: { agents: { codex: { favorites: ["a"] } } } })).rejects.toThrow("unknown setting host.agents.codex.favorites");
   h.close();
 });
 
