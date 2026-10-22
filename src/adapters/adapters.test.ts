@@ -776,8 +776,11 @@ test("claude usage: plan windows with reset times, per-model weeks deduped, acco
   expect(u.credits).toBeUndefined(); // extra usage off
   const low = { ...usage.rate_limits, five_hour: { ...usage.rate_limits.five_hour, utilization: 1 } };
   expect(claudeUsage(accountInfo, { ...usage, rate_limits: low }).windows[0]?.usedPercent).toBe(1); // the answer's 1 is 1%
-  const on = { ...usage.rate_limits, extra_usage: { is_enabled: true, monthly_limit: 50, used_credits: 12.4, utilization: 25, currency: "USD" } };
-  expect(claudeUsage(accountInfo, { ...usage, rate_limits: on }).credits).toEqual({ used: 12.4, limit: 50, currency: "USD", source: "claude extra usage" });
+  // minor units: $1000 limit arrives as 100000 cents
+  const on = { ...usage.rate_limits, extra_usage: { is_enabled: true, monthly_limit: 100000, used_credits: 1240, utilization: 1, currency: "USD" } };
+  expect(claudeUsage(accountInfo, { ...usage, rate_limits: on }).credits).toEqual({ used: 12.4, limit: 1000, currency: "USD", source: "claude extra usage" });
+  const yen = { ...usage.rate_limits, extra_usage: { is_enabled: true, monthly_limit: 5000, used_credits: 300, utilization: 6, currency: "JPY" } };
+  expect(claudeUsage(accountInfo, { ...usage, rate_limits: yen }).credits).toMatchObject({ used: 300, limit: 5000 });
   // API key: no plan limits; the experimental call failing: the account still shows
   expect(claudeUsage({ apiKeySource: "ANTHROPIC_API_KEY" }, { ...usage, subscription_type: null, rate_limits_available: false, rate_limits: null }))
     .toEqual({ account: { kind: "apiKey" }, windows: [] });

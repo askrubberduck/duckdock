@@ -214,8 +214,11 @@ export function claudeUsage(a: AccountInfo, u: SDKControlGetUsageResponse | null
     ...(r.model_scoped ?? []).flatMap((m) => win(`week:${m.display_name}`, m)),
   ].filter((w, i, all) => all.findIndex((x) => x.label === w.label) === i);
   const x = r.extra_usage;
-  // ponytail: amounts taken as the account's currency units; scale by decimal_places if they turn out minor units.
-  const credits = x?.is_enabled ? { used: x.used_credits ?? 0, limit: x.monthly_limit, ...(x.currency && { currency: x.currency }), source: "claude extra usage" as const } : undefined;
+  // Amounts come in the currency's minor units (cents for USD).
+  const unit = 10 ** new Intl.NumberFormat("en", { style: "currency", currency: x?.currency || "USD" }).resolvedOptions().maximumFractionDigits!;
+  const credits = x?.is_enabled
+    ? { used: (x.used_credits ?? 0) / unit, limit: x.monthly_limit === null ? null : x.monthly_limit / unit, ...(x.currency && { currency: x.currency }), source: "claude extra usage" as const }
+    : undefined;
   return { account, windows, ...(credits && { credits }) };
 }
 // Usage is experimental in the SDK: a failure there still reports the account.
