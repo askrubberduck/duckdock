@@ -35,12 +35,13 @@ L=$HOME/.duckdock/login.log; ${LOG("shim ${0##*/} via=$how tty=$t${e:+ error=$e}
 // As a printf format, so the remote command line has no newline or "!": a csh login shell rejects the one and
 // expands the other. %s: the terminal's path.
 const SHIM = SHIM_SH.replaceAll("\\", "\\\\").replaceAll("%", "%%").replaceAll("\n", "\\n").replaceAll("!", "\\041").replace("@TTY@", "%s");
-// $1 the shim, then the login argv. Nothing is installed on the host: the shims live in a temp dir for the login's
+// $1 the shim, then the login argv (maybe behind `env VAR=value`). Nothing is installed on the host: the shims live in a temp dir for the login's
 // lifetime. An agent given by path gets its dir in PATH (withDir's job), after the shims: /usr/bin has xdg-open.
 // Done on exit lets the client close the browser, whose open connections would keep ssh -D from exiting.
 const PRELUDE = [
   "s=$1; shift",
-  "case $1 in */*) PATH=${1%/*}:$PATH ;; esac",
+  // past an `env VAR=value` wrapper (an agent's home-dir override) to the executable
+  "for a; do case $a in env|*=*) ;; */*) PATH=${a%/*}:$PATH; break ;; *) break ;; esac; done",
   // The log: one line per start, shim call and exit, for a login that doesn't open its page.
   '{ [ -d "$HOME/.duckdock" ] || (umask 077; mkdir -p "$HOME/.duckdock"); } 2>/dev/null',
   TRIM,

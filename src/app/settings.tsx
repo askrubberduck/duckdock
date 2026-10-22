@@ -626,7 +626,7 @@ const TERMS: Record<PageK, () => string[]> = {
   appearance: () => [t("settings.app.theme"), t("settings.app.themeLight"), t("settings.app.themeDark"), "theme dark light", t("settings.app.terminal"), t("settings.app.fontSize"), t("settings.app.fontFamily"), t("settings.app.scrollback"), "font"],
   models: () => [t("loadout.title"), "model loadout favorites slot effort fast", t("models.effort"), t("models.fast")],
   editor: () => [t("settings.app.openWith"), t("settings.app.customCommand"), "vs code zed"],
-  agents: () => [AGENTS.join(" "), "github gh git", t("agents.signin"), t("agents.cli"), t("agents.api"), "api key login usage limit plan balance credits", t("usage.title"), t("agents.executable"), t("settings.agents.defaultPermission"), t("agents.defaultModel"), "settings.json config.toml"],
+  agents: () => [AGENTS.join(" "), "github gh git", t("agents.signin"), t("agents.cli"), t("agents.api"), "api key login usage limit plan balance credits", t("usage.title"), t("agents.executable"), t("agents.advTitle"), "proxy base url home CLAUDE_CONFIG_DIR CODEX_HOME", t("settings.agents.defaultPermission"), t("agents.defaultModel"), "settings.json config.toml"],
   env: () => ["environment variables PATH secret token key password", t("settings.tab.secrets"), t("settings.secrets.value")],
   git: () => [t("settings.project.branchPrefix"), "branch prefix"],
   advanced: () => [t("settings.adv.shell"), "shell git tmux version tools", t("settings.hosts.missing"), t("settings.hosts.remove")],
@@ -650,14 +650,14 @@ export function Settings({ client, init, close, login, install, addHost, openFil
     return state.hosts.some((h) => h.name === want) ? want! : state.hosts[0]?.name ?? "local";
   });
   const [page, setPage] = useState<Page>(() => (init.tab === "project" && pk ? { k: "project", id: pk.slice(pk.indexOf("/") + 1) } : { k: init.tab === "project" ? "general" : init.tab }));
-  const [agent, setAgent] = useState<AgentKind>(init.agent ?? "claude");
+  const [agent, setAgent] = useState<AgentKind | "gh" | null>(init.agent ?? "claude"); // the open row on Agents
   const [q, setQ] = useState("");
   const [dirty, setDirty] = useState(false);
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const [foot, setFoot] = useState<HTMLDivElement | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const guard = (go: () => void) => (dirty ? setLeaving(() => go) : go());
-  const pickAgent = (a: AgentKind) => a !== agent && guard(() => setAgent(a)); // the draft is the shown agent's
+  const pickAgent = (a: AgentKind | "gh" | null) => a !== agent && guard(() => setAgent(a)); // the draft is the open agent's
   const go = (to: Page, toHost = host, a?: AgentKind) => {
     if (JSON.stringify(to) === JSON.stringify(page) && toHost === host) return a && pickAgent(a);
     guard(() => {

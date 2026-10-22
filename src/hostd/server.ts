@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { adapters, commanders, listers, usages } from "../adapters/index.ts";
 import { opencodeAuthOf } from "../adapters/opencode.ts";
-import { isV1, NEEDS_V2, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListCommands, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, VERSION, type Workspace } from "../protocol.ts";
+import { isV1, NEEDS_V2, AGENT_HOME, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListCommands, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, VERSION, type Workspace } from "../protocol.ts";
 import { createBlobs } from "./blob.ts";
 import { ensureHome, openDb } from "./db.ts";
 import { gh, listPrs, viewPr } from "./gh.ts";
@@ -49,10 +49,11 @@ async function toolVersion(tool: string, path = tool): Promise<string | null> {
 
 // Login state comes from the CLIs' own status commands; credential files are never opened. info: the
 // details table, configFile: the agent's settings file (only its path: the user opens it in an editor).
-async function claudeAuth(path: string | null, keySet: boolean): Promise<AgentAuth> {
+// home: the agent's home-dir override (homeEnv), so a status reads the login its chats use.
+async function claudeAuth(path: string | null, keySet: boolean, home: Record<string, string>): Promise<AgentAuth> {
   if (!path) return { auth: "unknown", detail: "claude not found" };
   // Without the key, so the result shows the login itself; the key is reported as a warning.
-  const r = await run([path, "auth", "status", "--json"], { ANTHROPIC_API_KEY: undefined });
+  const r = await run([path, "auth", "status", "--json"], { ANTHROPIC_API_KEY: undefined, ...home });
   let j: any;
   try {
     j = JSON.parse(r!.out);
@@ -72,9 +73,9 @@ async function claudeAuth(path: string | null, keySet: boolean): Promise<AgentAu
   };
 }
 
-async function codexAuth(path: string | null): Promise<AgentAuth> {
+async function codexAuth(path: string | null, home: Record<string, string>): Promise<AgentAuth> {
   if (!path) return { auth: "unknown", detail: "codex not found" };
-  const r = await run([path, "login", "status"]);
+  const r = await run([path, "login", "status"], home);
   if (!r) return { auth: "unknown", detail: "codex login status failed" };
   const detail = r.out.split("\n").findLast(Boolean) ?? ""; // skips warnings printed before the status
   if (r.code === 0) return { auth: "ok", detail, info: [["login", detail]] };
@@ -82,10 +83,10 @@ async function codexAuth(path: string | null): Promise<AgentAuth> {
 }
 
 // --standalone: a plain `opencode auth list` starts opencode's background server and leaves it running.
-async function opencodeAuth(path: string | null, version: string | null | undefined): Promise<AgentAuth> {
+async function opencodeAuth(path: string | null, version: string | null | undefined, home: Record<string, string>): Promise<AgentAuth> {
   if (!path) return { auth: "unknown", detail: "opencode not found" };
   if (isV1(version)) return { auth: "unknown", detail: NEEDS_V2(version!) };
-  const r = await run([path, "auth", "list", "--standalone", "--format", "json"]);
+  const r = await run([path, "auth", "list", "--standalone", "--format", "json"], home);
   return r ? opencodeAuthOf(r.out) : { auth: "unknown", detail: "opencode auth list failed" };
 }
 
@@ -111,7 +112,7 @@ const TOOLS: Tool[] = ["git", "tmux", "gh", ...AGENTS];
 // a path built from a ${secret:…} value is no path.
 export function configFiles(env: Record<string, string | undefined>): Record<AgentKind, string | undefined> {
   const home = env.HOME || homedir();
-  const oc = join(env.XDG_CONFIG_HOME || join(home, ".config"), "opencode", "opencode");
+  const oc = env.OPENCODE_CONFIG_DIR ? join(env.OPENCODE_CONFIG_DIR, "opencode") : join(env.XDG_CONFIG_HOME || join(home, ".config"), "opencode", "opencode");
   const ok = (p: string) => (usesSecret(p) ? undefined : p);
   return { claude: undefined, codex: ok(join(env.CODEX_HOME || join(home, ".codex"), "config.toml")), opencode: ok(existsSync(`${oc}.jsonc`) ? `${oc}.jsonc` : `${oc}.json`) };
 }
@@ -131,10 +132,15 @@ async function hostStatus(s: HostSettings, env: () => Record<string, string>, re
   } catch {}
   if (refresh || !ghLast || Date.now() - ghLast.at > GH_TTL_MS) ghLast = { at: Date.now(), v: ghAuth(tools.gh?.path ?? null, ghEnv) };
   const ghP = ghLast.v;
+  // The home-dir override as the agent's chats get it (host env, then its own); a ${secret:…} one is skipped.
+  const homeEnv = (a: AgentKind): Record<string, string> => {
+    const v = { ...s.env, ...s.agents?.[a]?.env }[AGENT_HOME[a]];
+    return v && !usesSecret(v) ? { [AGENT_HOME[a]]: v } : {};
+  };
   const auths = await Promise.all([
-    claudeAuth(tools.claude?.path ?? null, keySet),
-    codexAuth(tools.codex?.path ?? null),
-    opencodeAuth(tools.opencode?.path ?? null, tools.opencode?.version),
+    claudeAuth(tools.claude?.path ?? null, keySet, homeEnv("claude")),
+    codexAuth(tools.codex?.path ?? null, homeEnv("codex")),
+    opencodeAuth(tools.opencode?.path ?? null, tools.opencode?.version, homeEnv("opencode")),
   ]);
   const gh = await ghP;
   const agents = Object.fromEntries(AGENTS.map((a, i) => {

@@ -12,7 +12,7 @@ import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
 import { installable, installCmd, installDone, type Installable } from "../client/install.ts";
 import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type PullRequest, type Result, type ScriptState, secretNames, type Session, type SessionEvent, type SessionStatus, type TrustMode, type Workspace, type WorkspaceMode } from "../protocol.ts";
+import { AGENT_HOME, AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type PullRequest, type Result, type ScriptState, secretNames, type Session, type SessionEvent, type SessionStatus, type TrustMode, type Workspace, type WorkspaceMode } from "../protocol.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip, TasksChip } from "./agents.tsx";
 import { AttachButton, Pending, useAttachments } from "./attach.tsx";
@@ -106,7 +106,7 @@ type Overlay =
   | { k: "keys" }
   | { k: "notices" } // recent notices, newest first
   | { k: "confirm"; text: string; act: () => Promise<unknown>; label?: string }
-  | { k: "host"; alias: string; log: string; busy: boolean }
+  | { k: "host"; alias: string; log: string; busy: boolean; err?: string }
   | { k: "project"; host: string; q: string }
   | { k: "workspace"; host: string; project: Project }
   | { k: "import" }
@@ -267,6 +267,7 @@ function AddProject({ call, host, q, set, add, close }: {
   const [busy, setBusy] = useState(false);
   const target = (tail ? q : dir).replace(/(.)\/$/, "$1");
   const git = tail ? cur?.r?.dirs.find((d) => d.name === tail)?.git : cur?.r?.git;
+  const home = target === "~" || target === cur?.r?.home; // the whole home folder: offered, not the obvious click
   const h = state.hosts.find((x) => x.name === host);
   const shortcuts = [...new Set(["~/", ...(prefs().recentDirs[host] ?? []), ...(h?.projects.map((p) => parent(p.path)) ?? [])].map((p) => (p === "~/" ? p : `${tilde(host, p).replace(/\/$/, "")}/`)))].slice(0, 8);
   const go = (path: string) => {
@@ -299,7 +300,7 @@ function AddProject({ call, host, q, set, add, close }: {
           }} />
         {cur?.r?.truncated && <div className="dim small">{t("pick.truncated")}</div>}
         <div className="actions">
-          <button className="primary" disabled={busy || !valid} onClick={() => go(target)}>{busy ? "…" : t("pick.add", { path: target })}</button>
+          <button className={home ? "" : "primary"} disabled={busy || !valid} onClick={() => go(target)}>{busy ? "…" : t("pick.add", { path: target })}</button>
           <span className="dim small">{git === undefined ? "" : git ? t("pick.gitNote") : t("pick.folderNote")}</span>
         </div>
         <div className="dim small">{t("pick.keys")}</div>
@@ -657,6 +658,7 @@ function App({ client }: { client: Client }) {
   // changed what this host can run.
   const statusHost = wsRow?.host.connected ? wsRow.host.name : null;
   useEffect(() => void (!overlay && statusHost && loadStatus(call, statusHost, true)), [overlay?.k === "settings", statusHost]);
+  useEffect(() => void (state.hosts.every((h) => !h.projects.length) && loadStatus(call, "local", true)), [overlay?.k === "settings", connected.join()]);
   useEffect(() => {
     const back = () => statusHost && loadStatus(call, statusHost, true);
     addEventListener("focus", back);
@@ -926,10 +928,13 @@ function App({ client }: { client: Client }) {
   // relay: its URLs come back as asks (openLink), a remote one's through the host's network; device: codex's device code.
   async function login(host: string, kind: LoginKind, device = false) {
     setOverlay(null);
-    const exe = (await call(host, "host.status", {}).catch(() => null))?.tools[kind]?.path;
+    const [st, hs] = await Promise.all([call(host, "host.status", {}).catch(() => null), kind === "gh" ? null : call(host, "settings.get", {}).catch(() => null)]);
+    const exe = st?.tools[kind]?.path;
+    // The agent's home-dir override, as its chats get it: the login lands where they look (never a ${secret:…} one).
+    const homeVar = kind === "gh" ? "" : AGENT_HOME[kind], home = homeVar && { ...hs?.host.env, ...hs?.host.agents?.[kind as AgentKind]?.env }[homeVar];
     const agent = loginName(kind);
     const id = openTab({
-      k: null, host, title: ["tab.login", { agent, host }], argv: loginCmd(kind, exe, device), relay: true,
+      k: null, host, title: ["tab.login", { agent, host }], argv: [...(home && !home.includes("${secret:") ? ["env", `${homeVar}=${home}`] : []), ...loginCmd(kind, exe, device)], relay: true,
       onExit: (code) => run((async () => {
         if (!tabsRef.current.some((x) => x.id === id)) return;
         if (code === -1) return notify(`✕ ${t("login.lost", { agent, host })}`);
@@ -1102,7 +1107,6 @@ function App({ client }: { client: Client }) {
   ];
   const setTrust = (h: string, p: Project, mode: TrustMode) => call(h, "project.setTrust", { project: p.id, mode });
   const projectMenu = (h: HostState, p: Project): MenuItems => {
-    const wss = h.workspaces.filter((w) => w.projectId === p.id);
     const add = canAddWs(h, p) && h.connected;
     return [
       { label: t("menu.newWs"), disabled: !add, act: () => quickWs(h.name, p) },
@@ -1116,12 +1120,16 @@ function App({ client }: { client: Client }) {
       })) },
       { label: t("menu.projectSettings"), act: () => projectSettings(h.name, p) },
       null,
-      { label: t("side.removeProject"), danger: true, act: () => setOverlay({
-        k: "confirm",
-        text: wss.length ? tn("confirm.removeProjectWs", wss.length, { name: p.name }) : t("confirm.removeProject", { name: p.name }),
-        act: () => call(h.name, "project.remove", { id: p.id, force: true }),
-      }) },
+      { label: t("side.removeProject"), danger: true, act: () => removeProject(h, p) },
     ];
+  };
+  const removeProject = (h: HostState, p: Project) => {
+    const wss = h.workspaces.filter((w) => w.projectId === p.id);
+    setOverlay({
+      k: "confirm",
+      text: wss.length ? tn("confirm.removeProjectWs", wss.length, { name: p.name }) : t("confirm.removeProject", { name: p.name }),
+      act: () => call(h.name, "project.remove", { id: p.id, force: true }),
+    });
   };
   // A project on several hosts asks which one gets the new workspace (the selected workspace's host, else local, first).
   const addable = (g: Group) => g.on.filter(({ h, p }) => h.connected && canAddWs(h, p));
@@ -1154,8 +1162,12 @@ function App({ client }: { client: Client }) {
       { label: t("menu.newWs"), disabled: none, sub: hostPick(g, (h, p) => quickWs(h.name, p)) },
       { label: t("menu.newWsDetails"), disabled: none, sub: hostPick(g, (h, p) => createFrom(h.name, p)) },
       add,
+      // settings and remove per host up here too, not only in the host's submenu
+      ...g.on.map(({ h, p }) => ({ label: t("menu.projectSettingsOn", { host: h.name }), act: () => projectSettings(h.name, p) })),
       null,
       ...g.on.map(({ h, p }) => ({ label: h.name, sub: projectMenu(h, p) })),
+      null,
+      ...g.on.map(({ h, p }) => ({ label: t("side.removeProjectFrom", { host: h.name }), danger: true, act: () => removeProject(h, p) })),
     ];
   };
   // hostd refuses a busy workspace (an agent turn, approval, task or shell) unless forced: that asks again. A dirty
@@ -1251,6 +1263,7 @@ function App({ client }: { client: Client }) {
   const activeTab = wsTabs.find((t) => view === `t${t.id}`);
   const close = (next?: Overlay | null) => setOverlay(next ?? null);
   const noProjects = state.hosts.every((h) => !h.projects.length);
+  const localSt = noProjects ? peekStatus("local") : null; // first launch: say when no agent is installed
   const behind = overlay?.k === "settings"; // full screen: what it covers takes no focus, keys or clicks
   const noSend = (missing && !bang) || offline || hostDown;
   const sendTip = offline ? t("chat.sendOffline") : hostDown ? t("chat.sendHostDown", { host: wsRow!.host.name }) : noSend ? t("loadout.notInstalled", { agent: sendAgent!, host: wsRow!.host.name }) : undefined;
@@ -1512,9 +1525,12 @@ function App({ client }: { client: Client }) {
               </>
             ) : noProjects ? <p>{t("empty.noProjects")}</p> : <p className="dim">{t("chat.pick")}</p>}
             {!bare && <div className="actions">
-              <button className="primary" onClick={() => addProject("local")}>{t("empty.addLocal")} <kbd>{kbd("O")}</kbd></button>
+              <button className="primary" autoFocus={noProjects} onClick={() => addProject("local")}>{t("empty.addLocal")} <kbd>{kbd("O")}</kbd></button>
               <button onClick={addHost}>{t("side.addHost")}</button>
             </div>}
+            {noProjects && localSt && !AGENTS.some((a) => localSt.tools[a]) && (
+              <p className="dim agents-none">{t("empty.noAgents")} <button className="link" onClick={() => settings("agents", { host: "local" })}>{t("chat.agentSettings")}</button></p>
+            )}
             <p className="dim">{t("empty.paletteHint")}</p>
           </div>
         ))}
@@ -1555,7 +1571,7 @@ function App({ client }: { client: Client }) {
             <h3>{t("keys.title")}</h3>
             <dl>
               {cmds.filter((c) => c.key).map((c) => <Fragment key={c.id}><dt><kbd>{kbd(c.key)}</kbd></dt><dd>{c.label}</dd></Fragment>)}
-              {([[`${MOD}1…9`, "keys.ws"], [`${SLOT_KEY}1…5`, "keys.slot"], [`${ALT}↑ ${ALT}↓`, "keys.switch"], [`${MOD}${ALT}↓`, "keys.nextApproval"], ["y n a", "keys.approve"], ["esc", "keys.back"]] as const).map(([k, m]) => (
+              {([[`${MOD}1…9`, "keys.ws"], [`${SLOT_KEY}1…5`, "keys.slot"], [`${ALT}↑ ${ALT}↓`, "keys.switch"], [`${MOD}${ALT}↓`, "keys.nextApproval"], ["y n a", "keys.approve"], ["esc", "keys.back"], [`${MOD}F`, "keys.settingsSearch"], [`${MOD}S`, "keys.settingsSave"]] as const).map(([k, m]) => (
                 <Fragment key={k}><dt><kbd>{k}</kbd></dt><dd>{t(m)}</dd></Fragment>
               ))}
             </dl>
@@ -1617,16 +1633,19 @@ function App({ client }: { client: Client }) {
         <Dialog>
           <form onSubmit={(e) => {
             e.preventDefault();
-            const o = { ...overlay, busy: true, log: "" };
+            const o = { ...overlay, busy: true, log: "", err: undefined };
             setOverlay(o);
             const log = (s: string) => setOverlay((x) => (x?.k === "host" ? { ...x, log: x.log + s + (s.endsWith("\n") ? "" : "\n") } : x));
             client.addHost(o.alias.trim(), log).then(
               () => setOverlay(null),
-              (err) => (log(`✕ ${err?.message ?? err}`), setOverlay((x) => (x?.k === "host" ? { ...x, busy: false } : x))),
+              (err) => setOverlay((x) => (x?.k === "host" ? { ...x, busy: false, err: String(err?.message ?? err) } : x)),
             );
           }}>
             <label>{t("modal.sshAlias")} <input autoFocus value={overlay.alias} disabled={overlay.busy} onChange={(e) => setOverlay({ ...overlay, alias: e.target.value })} /></label>
-            {overlay.log && <pre className="log">{overlay.log}</pre>}
+            {overlay.err && <div className="banner warn host-err">{t("modal.addHostFailed", { host: overlay.alias.trim(), why: sshReason(overlay.err) })}<br />{t("modal.addHostHint")}</div>}
+            {(overlay.log || overlay.err) && (
+              <details open={overlay.busy}><summary className="dim small">{t("modal.details")}</summary><pre className="log">{overlay.log}{overlay.err && `✕ ${overlay.err}`}</pre></details>
+            )}
             <div className="actions">
               <button type="button" disabled={overlay.busy} onClick={() => setOverlay(null)}>{t("common.cancel")}</button>
               <button type="submit" className="primary" disabled={overlay.busy || !overlay.alias.trim()}>{overlay.busy ? t("modal.deploying") : t("modal.addHost")}</button>
@@ -1651,6 +1670,9 @@ function App({ client }: { client: Client }) {
     </div>
   );
 }
+
+// deploy's errors lead with the ssh argv ("ssh -o … box uname -sm: ssh: Could not resolve …"): the reason only.
+const sshReason = (e: string) => (/^ssh /.test(e) && e.includes(": ") ? e.slice(e.indexOf(": ") + 2) : e).replace(/^ssh: /, "");
 
 const SEEN_KEY = "duckdock.seen"; // store.ts SeenStore
 const root = createRoot(document.getElementById("root")!);

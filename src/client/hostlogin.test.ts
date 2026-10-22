@@ -294,6 +294,21 @@ test("codex logs in with the browser on remote hosts too: no --device-auth", () 
   expect(loginCmd("claude", "claude", true)).toEqual(["claude", "auth", "login"]); // codex only
 });
 
+// An agent's home-dir override comes as `env VAR=value <exe> …`: the executable's dir still goes first in PATH, for a
+// node-script agent (nvm) whose `#!/usr/bin/env node` finds its node next to it.
+test("a login behind an env wrapper still gets its executable's dir in PATH", async () => {
+  const bin = join(dir, "agentbin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "agent"), `#!/bin/sh\necho "path=$PATH home=$X_HOME"\n`, { mode: 0o755 });
+  let out = "";
+  const r = await hostLogin("box", ["env", "X_HOME=/alt/x", join(bin, "agent"), "login"], (b) => void (out += Buffer.from(b).toString()), browser);
+  const p = Bun.spawn(r.argv, { terminal: { cols: 200, rows: 24, data: (_, b) => r.data(b) } });
+  expect(await exitOf(p)).toBe(0);
+  await r.close();
+  expect(out).toContain("home=/alt/x");
+  expect(out.match(/path=(\S*)/)?.[1]?.split(":")).toContain(bin);
+}, 15000);
+
 test("the remote command line works under any login shell: sh, bash, zsh, csh, tcsh", async () => {
   for (const shell of ["sh", "bash", "zsh", "csh", "tcsh"]) {
     if (!Bun.which(shell)) {

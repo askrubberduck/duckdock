@@ -340,6 +340,9 @@ export interface AgentSettings {
   env?: Record<string, string>;
   favorites?: string[]; // deprecated: seeds the app's loadout once (models.tsx seedLoadout); dropped next release
 }
+// The env var naming an agent's own home dir (its login and config). hostd's sign-in check and the app's login
+// use the agent env's value too, so they see the login its chats use.
+export const AGENT_HOME: Record<AgentKind, string> = { claude: "CLAUDE_CONFIG_DIR", codex: "CODEX_HOME", opencode: "OPENCODE_CONFIG_DIR" };
 export interface HostSettings {
   agents?: Partial<Record<AgentKind, AgentSettings>>;
   env?: Record<string, string>;

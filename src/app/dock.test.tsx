@@ -160,5 +160,5 @@ test("the right panel has no Scripts tab: the scripts moved to the dock", () => 
       pr={{ others: [], switchTo: () => {}, jump: () => {}, archive: () => {} }} confirm={() => {}} />,
   );
   const tabs = [...html.matchAll(/<button class="(?:on)?">([^<]+)<\/button>/g)].map((x) => x[1]);
-  expect(tabs).toEqual(["all files", "changes", "checks", "status"]);
+  expect(tabs).toEqual(["all files", "changes", "PR", "status"]);
 });

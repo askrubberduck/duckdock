@@ -142,6 +142,12 @@ test("adapter gets 5-layer env with secrets resolved, agent settings, prompt; mi
   expect(await h.call("session.events", { session: s2.id, since: 0 })).toEqual([]); // refused before the message was stored
   await expect(h.call("settings.setHost", { patch: { agents: { claude: { defaultPermission: "maybe" } } } })).rejects.toThrow(/defaultPermission/);
   await expect(h.call("settings.setHost", { patch: { brnachPrefix: "x/" } })).rejects.toThrow("unknown setting host.brnachPrefix");
+  // an agent's home dir: a literal absolute path only (passed to its chats, sign-in check and login unexpanded)
+  for (const bad of ["~/.codex", "$HOME/.codex", "rel/dir", "${secret:H}", "/a/$X"]) {
+    await expect(h.call("settings.setHost", { patch: { agents: { codex: { env: { CODEX_HOME: bad } } } } })).rejects.toThrow("host.agents.codex.env.CODEX_HOME: an absolute path");
+  }
+  await expect(h.call("settings.setHost", { patch: { env: { CLAUDE_CONFIG_DIR: "~/c" } } })).rejects.toThrow("host.env.CLAUDE_CONFIG_DIR");
+  await h.call("settings.setHost", { patch: { agents: { codex: { env: { CODEX_HOME: "/alt/codex" } } } } });
 });
 
 // An untrusted project file, however broken or hostile, never breaks the project: it is reported

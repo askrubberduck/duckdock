@@ -15,7 +15,7 @@ import { IconButton } from "./ui/ui.tsx";
 
 const DiffView = lazy(() => import("./diff.tsx"));
 const bytes = (n: number) => new Intl.NumberFormat(locale(), { style: "unit", unit: "byte", unitDisplay: "long" }).format(n);
-export type PanelTab = "changes" | "files" | "status" | "pr"; // pr: the Checks tab
+export type PanelTab = "changes" | "files" | "status" | "pr"; // pr: the PR tab (details, checks, stack)
 export type Confirm = (text: string, label: string, act: () => Promise<unknown>) => void;
 
 type Tree = Map<string, Tree | null>; // null = file

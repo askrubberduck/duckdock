@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import { AGENTS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type Trust, type TrustMode } from "../protocol.ts";
+import { AGENT_HOME, AGENTS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type Trust, type TrustMode } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
 import { cleanOrigin } from "./git.ts";
 import { runFile, which } from "./proc.ts";
@@ -96,7 +96,18 @@ const checkProjectShape = shape({
   prompt: str,
   autoArchiveOnMerge: bool,
 });
-export const checkHost = (v: unknown): HostSettings => (checkHostShape(v, "host"), v as HostSettings);
+// An agent's home dir is passed as is to its chats, its sign-in check and its login, none of which expands
+// anything: only a literal absolute path works in all three.
+export const checkHost = (v: unknown): HostSettings => {
+  checkHostShape(v, "host");
+  const s = v as HostSettings;
+  for (const a of AGENTS) {
+    for (const [at, x] of [["env", s.env?.[AGENT_HOME[a]]], [`agents.${a}.env`, s.agents?.[a]?.env?.[AGENT_HOME[a]]]] as const) {
+      if (x !== undefined && !/^\/[^$]*$/.test(x)) throw new Error(`host.${at}.${AGENT_HOME[a]}: an absolute path, without ~, $VAR or \${secret:…}`);
+    }
+  }
+  return s;
+};
 // at: "project" (repo file, untrusted content) or "local" (written by the user over RPC).
 export const checkProject = (v: unknown, at: "project" | "local" = "project"): ProjectSettings => {
   checkProjectShape(v, at);
