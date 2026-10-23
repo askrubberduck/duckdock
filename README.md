@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/askrubberduck/skills/main/assets/logo.svg" width="112" alt="askrubberduck">
+  <img src="assets/logo.svg" width="112" alt="duckdock">
 </p>
 
 # duckdock
