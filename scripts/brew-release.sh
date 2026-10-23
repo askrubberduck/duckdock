@@ -30,8 +30,11 @@ done
 # The tap's releases are immutable once published: upload to a draft, then publish. A published one
 # is taken as complete (a rerun after the push failed).
 if [ -z "$dry" ]; then
+  # The source's "vX.Y.Z — phrase" becomes "duckdock X.Y.Z — phrase".
+  name=$(gh release view "$tag" -R "$src" --json name -q .name)
+  case $name in "$tag"*) phrase=${name#"$tag"} ;; *) phrase= ;; esac
   gh release view "$rel" -R "$tap" >/dev/null 2>&1 ||
-    gh release create "$rel" -R "$tap" --draft --target main --title "duckdock $ver" \
+    gh release create "$rel" -R "$tap" --draft --target main --title "duckdock $ver$phrase" \
       --notes "Binaries for the duckdock formula and duckdock-app cask ($tag)."
   if [ "$(gh release view "$rel" -R "$tap" --json isDraft -q .isDraft)" = true ]; then
     gh release upload "$rel" -R "$tap" --clobber "$tmp"/dl/*
