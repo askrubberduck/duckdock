@@ -172,10 +172,12 @@ export const MARKS = ["input", "working", "error", "unread", "bg"] as const;
 export type Mark = (typeof MARKS)[number];
 export const markOf = (status: SessionStatus, unread: boolean, bg = false): Mark | undefined =>
   status === "needs-approval" ? "input" : status === "working" ? "working" : status === "error" ? "error" : unread ? "unread" : bg ? "bg" : undefined;
-// A workspace, project or host: its chats' most urgent mark, and how many chats are unread.
+// A workspace, project or host: its chats' most urgent mark, how many chats are unread, and how many wait for the
+// user (unread or asking: the app's Dock badge).
 export function marksOf(host: string, ss: Session[]) {
   const ms = ss.map((s) => chatMark(host, s));
-  return { mark: MARKS.find((m) => ms.includes(m)), unread: ms.filter((m) => m === "unread").length };
+  const unread = ms.filter((m) => m === "unread").length;
+  return { mark: MARKS.find((m) => ms.includes(m)), unread, waiting: unread + ms.filter((m) => m === "input").length };
 }
 const REPLY = new Set(["assistant_text", "approval_request", "turn_end", "error"]);
 const replies = new Map<Key, number>(); // each chat's last reply seq, kept by append: survives evict()

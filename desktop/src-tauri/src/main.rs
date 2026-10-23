@@ -29,6 +29,12 @@ fn notify(app: tauri::AppHandle, title: String, body: String) -> Result<(), Stri
     app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())
 }
 
+// UI: invoke("badge", { n }) — the Dock icon's count of chats waiting for the user; 0 clears it.
+#[tauri::command]
+fn badge(window: tauri::Window, n: i64) -> Result<(), String> {
+    window.set_badge_count((n > 0).then_some(n)).map_err(|e| e.to_string())
+}
+
 fn start() -> (Option<Child>, Result<String, String>) {
     let bin = std::env::current_exe().map(|e| e.with_file_name("duckdock")).unwrap_or_default();
     // stdin stays a pipe we own: EOF on it is serve's signal to quit.
@@ -124,7 +130,7 @@ fn main() {
                 let _ = webview.eval(js);
             }
         })
-        .invoke_handler(tauri::generate_handler![endpoint, notify])
+        .invoke_handler(tauri::generate_handler![endpoint, notify, badge])
         .build(tauri::generate_context!())
         .expect("tauri build")
         .run(|app, ev| {

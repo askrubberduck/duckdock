@@ -558,6 +558,9 @@ function App({ client }: { client: Client }) {
   const [hostFilter, setHostFilter] = useState<string | null>(null); // the sidebar shows only this host's projects
   const [panel, setPanel] = useState<PanelTab | null>("changes");
   const [tick, setTick] = useState(0);
+  // The Dock icon's badge: chats that wait for an answer or have an unread reply (no-op in a browser).
+  const attention = state.hosts.reduce((n, h) => n + marksOf(h.name, h.sessions).waiting, 0);
+  useEffect(() => void (window as any).__TAURI_INTERNALS__?.invoke("badge", { n: attention }).catch(() => {}), [attention]);
   // New chat composer: shown for a workspace without chats, or after ⌘N.
   const [compose, setCompose] = useState(false);
   const [perm, setPerm] = useState<"" | PermissionMode>("");
