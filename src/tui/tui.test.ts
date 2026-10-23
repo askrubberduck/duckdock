@@ -531,3 +531,27 @@ test.skipIf(!Bun.which("tmux"))("review: during a turn the lists' hint says esc 
   await keys("Tab");
   await until("the hint", (s) => s.trimEnd().split("\n").at(-1)!.startsWith("esc interrupt  H host"));
 }, 30_000);
+
+// A stalled TUI (DUCKDOCK_TEST_STALL, F12) still quits on ^c ^c; the shell after it shows the exit code and the tty.
+async function stalled(how: "queue" | "loop") {
+  tmux("kill-session", "-t", "tui");
+  const tui = `DUCKDOCK_TEST_STALL=${how} DUCKDOCK_MOCK=1 DUCKDOCK_HOME=${home} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`;
+  tmux("-f", "/dev/null", "new-session", "-d", "-s", "tui", "-x", "160", "-y", "40", `sh -c '${tui}; echo EXIT=$?; stty -a; sleep 60'`);
+  await until("the workspaces", (s) => s.includes("Request logging"));
+  await keys("F12");
+}
+
+test.skipIf(!Bun.which("tmux"))("^c ^c quits while the key queue is stuck", async () => {
+  await stalled("queue");
+  await keys("C-c", "C-c");
+  await until("the TUI gone", (s) => s.includes("EXIT=0"), 30);
+}, 30_000);
+
+test.skipIf(!Bun.which("tmux"))("^c ^c quits while the JS loop is blocked: the watchdog kills it and gives the terminal back cooked", async () => {
+  await stalled("loop");
+  await Bun.sleep(2500); // the heartbeat missed for 2 s
+  await keys("C-c", "C-c");
+  const s = await until("the TUI killed", (s) => s.includes("EXIT=137"), 30); // well before the 10 s stall ends
+  expect(s).toMatch(/(^|\s)icanon/);
+  expect(s).not.toContain("Request logging"); // off the alternate screen
+}, 30_000);

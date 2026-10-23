@@ -22,8 +22,11 @@ import { builtins, slashMatches } from "../app/slash.tsx";
 import { clipImage, clipText, copyText, openUrl, fileImage, freeN, imagePaths, kept, tag, tagBefore, type Pic, type TuiImage } from "./clip.ts";
 import { listing, listings } from "./listing.ts";
 import { dismissShown, label, shown as noticeShown, take } from "./notices.ts";
+import { watchdog } from "./watchdog.ts";
 
 procStats.onLost = () => {}; // stderr would garble the screen; procStats.polled still counts
+// tui.test only: F12 stalls the key queue (queue) or blocks the JS loop for 10 s (loop).
+const STALL = process.env.DUCKDOCK_TEST_STALL;
 const NEW = () => t("tui.new");
 
 // The composer (the chat view's), a side list, or the main view showing a list's row (enter).
@@ -1360,9 +1363,10 @@ function App({ client }: { client: Client }) {
   // Keys and pastes run against this render's state (cur, at, the palette's rows, ACT's closures). One that arrives
   // after an earlier one in its burst changed the chat, workspace, focus or popup waits for the next render and runs
   // then, against the new state, as do those after it (in order); so a burst never acts on the chat it left.
+  const stuck = useRef(false); // DUCKDOCK_TEST_STALL=queue
   const stale = () => {
     const x = selection();
-    return x.cur?.key !== cur?.key || x.wsCur !== wsCur || focusRef.current !== focus || popRef.current !== pop;
+    return stuck.current || x.cur?.key !== cur?.key || x.wsCur !== wsCur || focusRef.current !== focus || popRef.current !== pop;
   };
   const queue = useRef<({ k: KeyEvent } | { paste: PasteEvent })[]>([]);
   const [, rerender] = useState(0);
@@ -1380,10 +1384,13 @@ function App({ client }: { client: Client }) {
   };
   useEffect(() => {
     // The first right after a render (as fresh as it gets), then on while nothing went stale again.
-    for (let first = true; queue.current.length && (first || !stale()); first = false) replay(queue.current.shift()!);
+    for (let first = true; !stuck.current && queue.current.length && (first || !stale()); first = false) replay(queue.current.shift()!);
   });
   useKeyboard((k) => {
-    if (deferred({ k }) || handle(keyId(k), k)) k.preventDefault();
+    if (STALL && k.name === "f12") return void (STALL === "loop" ? Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10_000) : (stuck.current = true));
+    const id = keyId(k);
+    // ^c past the queue: a stuck one must not keep the TUI from quitting.
+    if ((id !== "ctrl+c" && deferred({ k })) || handle(id, k)) k.preventDefault();
   });
   // A click on a row selects it as ↑/↓ would, then presses its key (enter; tab for a slash command) once that
   // selection has rendered, so the key sees it.
@@ -1827,6 +1834,7 @@ const PUSH_TITLE = "\x1b[22;0t", POP_TITLE = "\x1b[23;0t";
 process.stdout.write(PUSH_TITLE);
 process.on("exit", () => process.stdout.write(POP_TITLE));
 const renderer = await createCliRenderer({ exitOnCtrlC: false, useMouse: true, autoFocus: false });
+watchdog();
 // Locally the system clipboard first (OSC 52 "succeeds" in terminals that drop it, Terminal.app); over ssh only
 // OSC 52 reaches the user's machine.
 renderer.on("selection", (sel: { getSelectedText(): string }) => {
