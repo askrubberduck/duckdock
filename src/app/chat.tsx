@@ -28,7 +28,7 @@ export type Item =
   | { k: "done"; seq: number; e: Ev<"tool_result">; call: Ev<"tool_call"> } // a background agent's end
   | { k: "shell"; seq: number; e: Ev<"shell">; end?: Ev<"shell_end"> } // session.shell, with its end once it came
   | Tool;
-export interface Group { k: "group"; seq: number; items: Item[]; tools: number; msgs: number; failed: number; names: string[] }
+export interface Group { k: "group"; seq: number; items: Item[]; tools: number; msgs: number; failed: number; names: string[]; add: number; del: number }
 export interface Turn { seq: number; n?: number; start: number; last: number; started: boolean; end?: Ev<"turn_end">; cut?: boolean; items: Item[] }
 
 // A turn runs turn_start..turn_end; a user message right before turn_start opens it, one inside it is
@@ -145,6 +145,10 @@ export function collapse(turn: Turn): (Item | Group)[] {
     else out.push({
       k: "group", seq: run[0]!.seq, items: run, tools: tools.length, msgs: run.filter((i) => i.k === "text").length,
       failed: tools.filter((x) => x.result?.isError).length, names: [...new Set(tools.map((x) => toolLabel(toolName(x))))],
+      ...tools.reduce((n, x) => {
+        const c = stepOf(toolName(x), x.call?.input ?? x.ask?.input, x.result).change;
+        return { add: n.add + (c?.add ?? 0), del: n.del + (c?.del ?? 0) };
+      }, { add: 0, del: 0 }),
     });
     run = [];
   };
@@ -428,6 +432,7 @@ function GroupRow({ g, open, toggle, running }: { g: Group; open: boolean; toggl
         {tn("chat.tools", g.tools)} · {names}
         {g.failed ? <span className="err" title={t("chat.failed", { n: g.failed })}>✕{g.failed}</span> : null}
         {g.msgs ? <span>· {tn("chat.msgs", g.msgs)}</span> : null}
+        {g.add || g.del ? <span className="stat"><span className="add">+{g.add}</span> <span className="del">−{g.del}</span></span> : null}
       </button>
       {open && <div className="group-body">{g.items.map((i) => <ItemView key={i.seq} i={i} running={running} pending={false} approve={() => {}} link={() => ({ title: "" })} />)}</div>}
     </div>

@@ -62,6 +62,16 @@ test("collapse: ≥3 tools fold, the last text stays, a running turn keeps its l
   expect(kinds(shown)).toEqual(["group", "text"]);
   expect(shown[0]).toMatchObject({ tools: 3, msgs: 1, failed: 1, names: ["Read", "Edit"] });
 
+  // the group's head sums its edits' lines (a failed edit changed nothing)
+  const edits = collapse(groupTurns(evs(
+    { type: "turn_start", turn: 1 },
+    { type: "tool_call", id: "1", name: "Edit", input: { file_path: "a.ts", old_string: "x\ny", new_string: "z" } }, res("1"),
+    { type: "tool_call", id: "2", name: "Write", input: { file_path: "b.ts", content: "1\n2\n3\n" } }, res("2"),
+    { type: "tool_call", id: "3", name: "Edit", input: { file_path: "c.ts", old_string: "q", new_string: "w" } }, res("3", true),
+    { type: "turn_end", turn: 1 },
+  ))[0]!);
+  expect(edits[0]).toMatchObject({ k: "group", add: 4, del: 2 });
+
   const two = groupTurns(evs({ type: "turn_start", turn: 1 }, call("1"), res("1"), call("2"), res("2"), { type: "turn_end", turn: 1 }))[0]!;
   expect(kinds(collapse(two))).toEqual(["tool", "tool"]);
 
