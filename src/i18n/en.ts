@@ -31,6 +31,7 @@ export const en = {
 
   "step.thinking": "Thinking",
   "ev.noOutput": "(no output)",
+  "ev.omitted": "⋯ {what} not shown — open",
   "ev.allow": "allow",
   "ev.approval": "approval",
   "ev.turnDone": "turn {n} done",
@@ -77,6 +78,7 @@ export const en = {
   "tab.native": "native {id}",
   "tab.login": "{agent} login · {host}",
   "tab.install": "install {tool} · {host}",
+  "tab.event": "event {seq} in full",
   "tab.line": "Type or paste here, Enter sends to the terminal",
   "tab.close": "Close tab",
   "tab.exited": "exited {code}",
@@ -520,6 +522,7 @@ export const en = {
   "tui.keyModel": "the message always types · tab: the lists, where letters act\n^k palette · / commands · ! shell · esc interrupt · esc esc clear · ^c ^c quit",
   "tui.noChatToType": "no chat to type in here",
   "tui.quitAgain": "press ^c again to quit",
+  "tui.openOmitted": "Open the latest part not shown",
   "tui.escAgain": "esc again to clear the draft",
   "tui.newBelow": "↓ {n} new",
   "tui.scrollTop": "top",

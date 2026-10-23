@@ -173,6 +173,7 @@ details.tool > .group-body { font: var(--text-md)/var(--lh-md) var(--font-sans);
 .working-tip { flex-basis: 100%; padding-left: var(--sp-1); color: var(--fg-faint); }
 .working .clock { color: var(--fg); font-variant-numeric: tabular-nums; }
 .handoff-row { display: flex; gap: var(--sp-1); align-items: center; }
+button.link.omitted { display: block; align-self: flex-start; color: var(--accent); }
 .jump { position: absolute; left: 50%; transform: translateX(-50%); bottom: var(--sp-3); border-radius: var(--r-full); box-shadow: var(--shadow-pop); }
 .composer { padding: var(--sp-2) var(--sp-4) var(--sp-3); }
 .composer .box { max-width: var(--chat-col); margin: 0 auto; display: flex; flex-direction: column; gap: var(--sp-1); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3); transition: border-color var(--dur) var(--ease); }

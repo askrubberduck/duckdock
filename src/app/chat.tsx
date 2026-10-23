@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 // The chat feed: events grouped into turns (user bubble, one agent head, tool rows, footer), runs of
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
-import { type StepKind, stepLine, stepOf, thinkStep } from "../client/steps.ts";
+import { omittedOf, type StepKind, stepLine, stepOf, thinkStep } from "../client/steps.ts";
 import { type Change, changeOf, readLines, toolLabel } from "../client/tools.ts";
 import { locale, t, tn, usd } from "../i18n/index.ts";
 import { type AgentKind, type ApprovalDecision, type SessionEvent, type SessionStatus } from "../protocol.ts";
@@ -377,7 +377,17 @@ export type Link = (id: string) => { title: string; agent?: AgentKind; open?: ()
 const LinkRow = ({ text, open }: { text: string; open?: () => void }) => (
   <div className="handoff-row dim small"><Icon name="chevronRight" size={12} />{open ? <button className="link" onClick={open}>{text}</button> : text}</div>
 );
-function ItemView({ i, running, pending, strip, approve, link, k, image }: { i: Item; running: boolean; pending: boolean; strip?: string; approve: Approve; link: Link; k?: Key; image?: LoadImage }) {
+// How an event's part not shown opens (main.tsx: session.dump, then the host's pager in a terminal tab).
+export const OpenEvent = createContext<((seq: number) => void) | undefined>(undefined);
+export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: number) => void }) =>
+  evs.map((e) => <button key={e.seq} className="link small omitted" onClick={() => open?.(e.seq)}>{t("ev.omitted", { what: e.omitted! })}</button>);
+// An item, then a line for each of its events with a part not shown.
+function ItemView(p: Parameters<typeof ItemBody>[0]) {
+  const i = p.i, open = useContext(OpenEvent);
+  const evs = omittedOf(...(i.k === "tool" ? [i.call, i.result] : [i.e, i.k === "shell" ? i.end : undefined]));
+  return evs.length ? <><ItemBody {...p} /><Omitted evs={evs} open={open} /></> : <ItemBody {...p} />;
+}
+function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: Item; running: boolean; pending: boolean; strip?: string; approve: Approve; link: Link; k?: Key; image?: LoadImage }) {
   switch (i.k) {
     case "user":
       return (
@@ -440,7 +450,7 @@ function GroupRow({ g, open, toggle, running }: { g: Group; open: boolean; toggl
 }
 
 function TurnFooter({ turn, live, changes }: { turn: Turn; live: boolean; changes: () => void }) {
-  const end = turn.end;
+  const end = turn.end, open = useContext(OpenEvent);
   if (!end) {
     const failed = turn.items.some((i) => i.k === "error"); // an error ended it (the agent did not start): not a cut
     return !live && (turn.cut || failed)
@@ -456,6 +466,7 @@ function TurnFooter({ turn, live, changes }: { turn: Turn; live: boolean; change
       {prefs().showCost && end.costUsd !== undefined && ` · ${usd(end.costUsd)}`}
       {stat.length > 0 && <> · <button className="link" title={stat.map((d) => d.path).join("\n")} onClick={changes}>{tn("count.files", stat.length)} <span className="add">+{stat.reduce((n, d) => n + d.added, 0)}</span> <span className="del">−{stat.reduce((n, d) => n + d.removed, 0)}</span></button></>}
       {final?.k === "text" && <CopyBtn text={final.e.text} />}
+      <Omitted evs={omittedOf(end)} open={open} />
     </div>
   );
 }

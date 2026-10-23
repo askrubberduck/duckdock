@@ -597,6 +597,9 @@ export interface Methods {
   // as live ones are). Seqs are contiguous, so a first seq above since+1 means older ones exist. before: only
   // seq < before, for loading older pages; the caller is not (re)subscribed then.
   "session.events": [{ session: string; since: number; limit?: number; before?: number }, SessionEvent[]];
+  // The heavy fields of event seq (what an event too large to send leaves out, see `omitted`), in full and redacted,
+  // as text in a file on the host (its tmp, wiped at hostd start) for a pager there: the bytes never leave the host.
+  "session.dump": [{ session: string; seq: number }, { path: string }];
   // The last 16 KB of a Session.tasks entry's output, read on the host from the file the agent reported for that
   // task (never a path from the caller); empty until it reported one. Secrets redacted.
   "session.taskOutput": [{ session: string; task: string }, { text: string; truncated: boolean }];

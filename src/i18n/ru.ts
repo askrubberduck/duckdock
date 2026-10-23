@@ -31,6 +31,7 @@ export const ru: Record<keyof typeof en, string> = {
 
   "step.thinking": "Размышление",
   "ev.noOutput": "(нет вывода)",
+  "ev.omitted": "⋯ {what} не показан — открыть",
   "ev.allow": "разрешить",
   "ev.approval": "подтверждение",
   "ev.turnDone": "ход {n} завершён",
@@ -77,6 +78,7 @@ export const ru: Record<keyof typeof en, string> = {
   "tab.native": "native-терминал {id}",
   "tab.login": "вход {agent} · {host}",
   "tab.install": "установка {tool} · {host}",
+  "tab.event": "событие {seq} целиком",
   "tab.line": "Введите или вставьте сюда, Enter отправит в терминал",
   "tab.close": "Закрыть вкладку",
   "tab.exited": "завершён с кодом {code}",
@@ -520,6 +522,7 @@ export const ru: Record<keyof typeof en, string> = {
   "tui.keyModel": "набор всегда идёт в сообщение · tab: списки, где буквы — действия\n^k палитра · / команды · ! шелл · esc прервать · esc esc очистить · ^c ^c выход",
   "tui.noChatToType": "здесь нет чата для ввода",
   "tui.quitAgain": "нажмите ^c ещё раз для выхода",
+  "tui.openOmitted": "Открыть последнее непоказанное",
   "tui.escAgain": "esc ещё раз — очистить черновик",
   "tui.newBelow": "↓ новых: {n}",
   "tui.scrollTop": "начало",

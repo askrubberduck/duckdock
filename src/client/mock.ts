@@ -779,6 +779,7 @@ export function createMockClient(): Client {
         : "bun test v1.3.0\n\n 42 pass\n 0 fail\nRan 42 tests across 9 files. [1.2s]";
       return { text, truncated: x.status === "running" };
     },
+    "session.dump": (_, p) => ({ path: `/tmp/event-${p.session}-${p.seq}.txt` }),
     "session.stopTask": (host, p) => {
       const x = find(host, p.session).s.tasks?.find((x) => x.id === p.task);
       if (x?.status !== "running") throw new Error(`no running task ${p.task} in session ${p.session}`);

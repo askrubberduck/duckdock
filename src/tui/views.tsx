@@ -4,7 +4,7 @@ import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { type Project, type PullRequest, type ScriptState, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
-import { stepLine, stepOf, thinkStep, type StepKind } from "../client/steps.ts";
+import { omittedOf, stepLine, stepOf, thinkStep, type StepKind } from "../client/steps.ts";
 import { changeOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -473,6 +473,12 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       return <text fg={C.dim} marginTop={1} wrapMode="none">⇄ {t("move.line", { host: e.fromHost })}</text>;
   }
 }, (a, b) => a.n.e === b.n.e && a.n.size === b.n.size && a.pending === b.pending && a.open === b.open && a.syntax === b.syntax && a.width === b.width);
+
+// Under an entry, a line for each of its events with a part not shown; a click opens it (dump).
+export const Omitted = ({ n, dump }: { n: Node; dump: (seq: number) => void }) =>
+  omittedOf(n.e, n.res, n.end).map((e) => (
+    <Click key={e.seq} click={(m) => m.button === MouseButton.LEFT && dump(e.seq)}><text fg={C.accent} wrapMode="none">  ⎿  {t("ev.omitted", { what: e.omitted! })}</text></Click>
+  ));
 
 // Under a running turn: a rippling glyph, the turn's verb and age, and a tip; mounted only while it runs, so it
 // leaves the tick with it. No token count: the events carry none mid-turn.

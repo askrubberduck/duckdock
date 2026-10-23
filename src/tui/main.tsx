@@ -13,9 +13,10 @@ import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, layout, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SLASH, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Seg, type Side, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
-import { C, chatNear, Click, Entry, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
+import { C, chatNear, Click, Entry, Omitted, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { diffBases, duration, prOf } from "../client/prs.ts";
 import { toolLabel } from "../client/tools.ts";
+import { pagerCmd } from "../client/steps.ts";
 import { draftsFile, lastFile, PREFS, readBell, readLoadout, readOpenLinks, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
@@ -1165,6 +1166,12 @@ function App({ client }: { client: Client }) {
     },
   };
   function exit() { flushSeen(); r.destroy(); } // the destroy listener exits
+  // An event's part not shown (session.dump) in the host's pager, the TUI suspended.
+  const dump = (seq: number) => {
+    if (!cur) return;
+    const host = cur.host.name;
+    run(call(host, "session.dump", { session: cur.session.id, seq }).then(({ path }) => suspended(() => client.interactive(host, pagerCmd(path)))));
+  };
   const openPalette = () => setPop({ k: "menu", kind: "palette", q: "", idx: 0 });
   // The palette: every chat and workspace, best match first (store.ts find; nothing typed: the ones waiting first),
   // and the actions: the focused panel's verbs (with their key) and duckdock's / commands. Nothing typed: the chats
@@ -1177,7 +1184,9 @@ function App({ client }: { client: Client }) {
       run: () => (setFilter(null), x.session ? tabTo(x.key) : (pickWs(wsId(x.host.name, x.ws.id)), focusOn("ws"))),
     }));
     const keyed = KEYS.filter((b) => b.footer && b.ctx.includes(ctx) && live(b) && ACT[b.id]); // not the composer's own (send, newline)
+    const omitted = evs?.findLast((e) => e.omitted);
     const acts: Item[] = [
+      ...(omitted ? [{ left: t("tui.openOmitted"), right: omitted.omitted!, run: () => dump(omitted.seq) }] : []),
       ...keyed.map((b) => ({ left: t(b.label), right: keyText(b), run: () => ACT[b.id]?.(b.keys[0]) })),
       ...Object.entries(SLASH).filter(([, id]) => !keyed.some((b) => b.id === id)).map(([name, id]) => ({ left: t(KEYS.find((b) => b.id === id)!.label), right: `/${name}`, run: () => slashRun(name) })),
     ];
@@ -1598,7 +1607,7 @@ function App({ client }: { client: Client }) {
         {...links}>
         {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
         {cur?.session.remote && <RemoteLine url={cur.session.remote} />}
-        {nodes.map((n) => <box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}><Entry n={n} pending={n.e === pending} open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))} syntax={syntax} width={mainW - 5} toggle={toggleStep} /></box>)}
+        {nodes.map((n) => <box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}><Entry n={n} pending={n.e === pending} open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))} syntax={syntax} width={mainW - 5} toggle={toggleStep} /><Omitted n={n} dump={dump} /></box>)}
         {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} />}
       </scrollbox>
     );

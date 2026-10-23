@@ -16,7 +16,8 @@ import { AGENT_HOME, AGENTS, type AgentKind, type ApprovalDecision, type HostSet
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip, TasksChip } from "./agents.tsx";
 import { AttachButton, Pending, useAttachments } from "./attach.tsx";
-import { ApprovalStrip, Chat, RemoteToggle } from "./chat.tsx";
+import { ApprovalStrip, Chat, OpenEvent, RemoteToggle } from "./chat.tsx";
+import { pagerCmd } from "../client/steps.ts";
 import { canSeed, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, SLOT_KEY, type Slot, slotLabel, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { LinkHost, links } from "./markdown.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
@@ -834,6 +835,13 @@ function App({ client }: { client: Client }) {
     });
   }
 
+  // An event's part not shown (session.dump), in the host's pager in a terminal tab; closed when the pager quits.
+  async function openEvent(seq: number, r = cur) {
+    if (!r) return;
+    const host = r.host.name, { path } = await call(host, "session.dump", { session: r.session.id, seq });
+    const id = openTab({ k: r.key, host, title: ["tab.event", { seq }], argv: pagerCmd(path), onExit: (code) => code === 0 && closeTab(id) });
+  }
+
   function remove(r = cur) {
     if (!r) return;
     const { host, session: s } = r;
@@ -1474,8 +1482,8 @@ function App({ client }: { client: Client }) {
           </div>
         ) : cur ? (
           <>
-            <LinkHost.Provider value={cur.host.name}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => setPanel("changes")}
-              link={chatLink} from={cur.session.handoffFrom} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} /></LinkHost.Provider>
+            <LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => setPanel("changes")}
+              link={chatLink} from={cur.session.handoffFrom} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} /></OpenEvent.Provider></LinkHost.Provider>
             {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}
             <div className="composer">
               {sendWarn}

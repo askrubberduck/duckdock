@@ -59,4 +59,7 @@ export const stepLine = (name: string, input: unknown) => {
   const s = stepOf(name, input);
   return s.preview ? `${s.title} ${s.preview}` : s.title;
 };
+// An event too large to send left part of it out (`omitted`): session.dump writes that part on the host, for its pager.
+export const omittedOf = (...es: (SessionEvent | undefined)[]) => es.filter((e): e is SessionEvent => !!e?.omitted);
+export const pagerCmd = (path: string) => ["sh", "-lc", 'exec ${PAGER:-less} "$1"', "sh", path];
 export const thinkStep = (text: string): Step => ({ kind: "think", title: t("step.thinking"), preview: oneLine(text), isError: false, change: null });

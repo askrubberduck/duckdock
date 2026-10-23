@@ -5,7 +5,7 @@ import { useRenderer } from "@opentui/react";
 import { act, useMemo, useState } from "react";
 import type { AgentEvent, Project, SessionEvent, Workspace } from "../protocol.ts";
 import { report, state } from "../client/store.ts";
-import { C, Entry, RemoteLine, tree, useLinkClick, wsRows } from "./views.tsx";
+import { C, Entry, Omitted, RemoteLine, tree, useLinkClick, wsRows } from "./views.tsx";
 
 test("transcript tree: results under their own call, subagent steps under their Agent call, a background end apart", () => {
   const es = ([
@@ -301,4 +301,25 @@ test("workspace rows show only the label: no branch (a folder workspace's, a wor
   state.hosts = was;
   expect(f.some((l) => /repo-ws$/.test(l)) && f.some((l) => /notes-ws$/.test(l)) && f.some((l) => / c$/.test(l))).toBe(true);
   for (const x of ["trunk", "feat/x", "folder"]) expect(f.join("\n")).not.toContain(x);
+});
+
+test("a step with a part not shown has a line under it; a click on the line opens that event", async () => {
+  const nodes = tree(([
+    { type: "tool_call", id: "e", name: "Edit", input: { file_path: "a.ts" } },
+    { type: "tool_result", id: "e", output: "ok", isError: false, omitted: "patch (6.0 MB)" },
+    { type: "assistant_text", text: "done" },
+  ] as SessionEvent[]).map((e, i) => ({ ...e, session: "x", seq: i + 1, ts: 0 })));
+  const opened: number[] = [];
+  const E = () => {
+    const r = useRenderer();
+    const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r]);
+    return <box flexDirection="column">{nodes.map((n) => <box key={n.e.seq} flexShrink={0}><Entry n={n} pending={false} open={false} syntax={st} width={70} /><Omitted n={n} dump={(seq) => opened.push(seq)} /></box>)}</box>;
+  };
+  const s = await testRender(<E />, { width: 70, height: 20 });
+  await act(async () => { await s.renderOnce(); });
+  const lines = s.captureCharFrame().split("\n"), y = lines.findIndex((l) => l.includes("⋯ patch (6.0 MB) not shown — open"));
+  expect(y).toBe(lines.findIndex((l) => l.startsWith("✎")) + 1); // right under its step
+  await act(async () => { await s.mockMouse.click(20, y); await s.renderOnce(); });
+  s.renderer.destroy();
+  expect(opened).toEqual([2]);
 });

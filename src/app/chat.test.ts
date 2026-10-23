@@ -4,7 +4,7 @@ import type { AgentEvent, SessionEvent } from "../protocol.ts";
 import { fmtDuration } from "../client/store.ts";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { ApprovalStrip, askChanges, Chat, askNetwork, clock, collapse, duration, fmtTime, groupTurns, RemoteToggle, type Tool } from "./chat.tsx";
+import { ApprovalStrip, askChanges, Chat, askNetwork, clock, collapse, duration, fmtTime, groupTurns, Omitted, RemoteToggle, type Tool } from "./chat.tsx";
 
 afterEach(() => setLang("en"));
 
@@ -300,4 +300,23 @@ test("a subagent outliving its turn (a codex child) keeps its steps, results and
   expect(kinds(ag.sub!)).toEqual(["tool", "text"]);
   expect((ag.sub![0] as Tool).result?.output).toBe("hit");
   expect(ag.step).toMatchObject({ text: "WebSearch", tools: 4 });
+});
+
+test("a step or message with a part not shown has a line to open it, which opens that event", () => {
+  const events = evs(
+    { type: "turn_start", turn: 1 },
+    { type: "tool_call", id: "e", name: "Edit", input: { file_path: "a.ts" } },
+    { type: "tool_result", id: "e", output: "ok", isError: false },
+    { type: "assistant_text", text: "[text too large to show]" },
+    { type: "turn_end", turn: 1 },
+  ).map((e) => (e.seq === 3 ? { ...e, omitted: "patch (6.0 MB)" } : e.seq === 4 ? { ...e, omitted: "text (5.1 MB)" } : e));
+  const html = renderToString(createElement(Chat, {
+    k: "h/s", agent: "claude", status: "idle", ws: "w", dir: "/w", approve: () => {}, changes: () => {}, link: () => ({ title: "" }), image: () => new Promise<never>(() => {}), events,
+  })).replace(/<!-- -->/g, "");
+  expect(html).toMatch(/<\/details><button class="link small omitted">⋯ patch \(6\.0 MB\) not shown — open<\/button>/);
+  expect(html).toContain("⋯ text (5.1 MB) not shown — open");
+  const opened: number[] = [];
+  const [b] = Omitted({ evs: [events[2]!], open: (seq) => opened.push(seq) }) as { props: { onClick: () => void } }[];
+  b!.props.onClick();
+  expect(opened).toEqual([3]);
 });

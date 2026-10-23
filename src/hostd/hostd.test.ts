@@ -2427,6 +2427,33 @@ test("an event too large keeps its type and ties, its heavy payload omitted: a t
   }
 });
 
+test("session.dump writes an event's omitted payload in full, redacted, to a file on the host", async () => {
+  const SECRET = "sk-dump-0123456789abcdef";
+  const lines = Array.from({ length: 60_000 }, (_, i) => `+line ${i} ${"p".repeat(90)}`);
+  lines[30_000] = `+token ${SECRET}`;
+  const home = await temp();
+  const server = await start(home, scripted((_, emit) => {
+    emit({ type: "tool_call", id: "t1", name: "Edit", input: { file_path: "a.txt" } });
+    emit({ type: "tool_result", id: "t1", output: "ok", isError: false, patch: [{ oldStart: 1, newStart: 1, lines }] }); // ~6 MB
+  }));
+  const c = await client(server.path);
+  await c.call("secret.set", { name: "DUMP_KEY", value: SECRET });
+  const s = await chat(c, await temp(), "folder");
+  await c.call("session.send", { session: s.id, text: "go" });
+  await waitStatus(c, s.id, "idle");
+  const evs: SessionEvent[] = []; // a page each: the stored event is over the reply's budget
+  do evs.unshift(...await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0, before: evs[0]?.seq ?? 1e9 })); while (evs[0]!.seq > 1);
+  const r = evs.find((e) => e.type === "tool_result")!;
+  expect(r).toMatchObject({ id: "t1", omitted: expect.stringMatching(/^patch \([56]\.\d MB\)$/) });
+  const { path } = await c.call<{ path: string }>("session.dump", { session: s.id, seq: r.seq });
+  expect(path.startsWith(join(home, "tmp"))).toBe(true);
+  const text = readFileSync(path, "utf8");
+  expect(text).toContain("line 59999 ");
+  expect(text).toContain("+token ${secret:DUMP_KEY}");
+  expect(text).not.toContain(SECRET);
+  await expect(c.call("session.dump", { session: s.id, seq: 1e6 })).rejects.toThrow(/no event/);
+});
+
 test("methods are the handlers' own, not Object's", async () => {
   const c = await client((await start(await temp())).path);
   for (const m of ["constructor", "__proto__", "toString", "hasOwnProperty"]) await expect(c.call(m)).rejects.toThrow(`unknown method ${m}`);

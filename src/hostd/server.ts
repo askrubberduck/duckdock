@@ -1,7 +1,7 @@
 import type { Socket } from "bun";
 import { hostSystem } from "./system.ts";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, rmSync, unlinkSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { adapters, commanders, listers, usages } from "../adapters/index.ts";
@@ -14,7 +14,7 @@ import { reloadPath, runFile, which } from "./proc.ts";
 import { capRedacted } from "./redact.ts";
 import { createRemote, type Remote } from "./remote.ts";
 import { createScripts } from "./scripts.ts";
-import { eventBytes, fit, limits } from "./limits.ts";
+import { eventBytes, fit, HEAVY, limits } from "./limits.ts";
 import { createSessions, listDirs } from "./sessions.ts";
 import { type Broadcast, createSettings, usesSecret } from "./settings.ts";
 
@@ -499,6 +499,14 @@ export async function startServer(
       const backlog = evs.slice(Math.min(i, Math.max(evs.length - 1, 0)));
       if (p.before === undefined) s.data.subs.add(p.session); // same tick as the read: no gap, no duplicate
       return backlog;
+    },
+    "session.dump": (p) => {
+      const e = sessions.events({ session: p.session, since: p.seq - 1, before: p.seq + 1 })[0] as Record<string, unknown> | undefined;
+      if (!e) throw new Error(`no event ${p.seq} in session ${p.session}`);
+      const path = join(tmp, `event-${p.session}-${p.seq}.txt`);
+      const text = (HEAVY[e.type as SessionEvent["type"]] ?? []).filter((k) => e[k] != null).map((k) => `── ${k} ──\n${typeof e[k] === "string" ? e[k] : JSON.stringify(e[k], null, 2)}\n`);
+      writeFileSync(path, text.join("\n"), { mode: 0o600 });
+      return { path };
     },
     "session.release": sessions.release,
     "session.reclaim": sessions.reclaim,

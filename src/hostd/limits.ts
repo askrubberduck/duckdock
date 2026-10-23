@@ -13,8 +13,8 @@ export const eventBytes = () => limits.outBytes / 4;
 // cost) kept and `omitted` saying what went; only one still over it after that as an error saying so. An approval is
 // never cut: its patterns and paths are what allowing grants (sessions.ts refuses one too large to show), so one over
 // it can only be that error.
-const HEAVY: Partial<Record<SessionEvent["type"], string[]>> = {
-  user: ["images", "text"], assistant_text: ["text"], thinking: ["text"], progress: ["text"], tool_call: ["input"],
+export const HEAVY: Partial<Record<SessionEvent["type"], string[]>> = {
+  user: ["text", "images"], assistant_text: ["text"], thinking: ["text"], progress: ["text"], tool_call: ["input"],
   tool_result: ["patch", "output"], turn_end: ["diffstat"], error: ["message"], shell: ["command"], shell_end: ["output"],
 };
 const size = (x: unknown) => Buffer.byteLength(JSON.stringify(x));
