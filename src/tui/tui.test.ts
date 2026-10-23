@@ -130,7 +130,7 @@ test.skipIf(!Bun.which("tmux"))("the composer and the form's message grow with a
   // every row shows: the first line was not scrolled away
   await until("the composer grown to four rows", (s) => /│ › a\s+│\n.*│   w{20,}\s*│\n.*│   w{20,}\s*│\n.*│   w+\s*│\n.*└/.test(s));
   await keys("C-c"); // clear: back to one row
-  await until("the composer shrunk to one row", (s) => /├─+┤\n.*│ › \S/.test(s));
+  await until("the composer shrunk to one row", (s) => /├─+┤\n(.*│ [◐⧗▶] .*\n)*.*│ › \S/.test(s)); // under the running strip
 
   await keys("Tab", "n");
   await until("the new-chat form", (s) => s.includes("new session"));
@@ -533,6 +533,22 @@ test.skipIf(!Bun.which("tmux"))("review: during a turn the lists' hint says esc 
 }, 30_000);
 
 // A stalled TUI (DUCKDOCK_TEST_STALL, F12) still quits on ^c ^c; the shell after it shows the exit code and the tty.
+// What runs in the open chat shows above its composer (the demo's background shell and agent, then a run script started
+// from the scripts panel); ↓ in the empty composer opens /tasks, and enter on the script there shows its log.
+test.skipIf(!Bun.which("tmux"))("the running strip above the composer opens the tasks popup with ↓", async () => {
+  tmux("kill-session", "-t", "tui");
+  tmux("-f", "/dev/null", "new-session", "-d", "-s", "tui", "-x", "160", "-y", "40", `DUCKDOCK_MOCK=1 DUCKDOCK_HOME=${home} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`);
+  await until("the strip", (s) => /│ ◐ Run the slow suite · .*↓ to view\s+│\n.*│ ⧗ bun run dev --watch · \d+m \d+s\s+│\n.*│ › /.test(s), 300);
+  await until("the background agent's latest step", (s) => s.includes("◐ Run the slow suite · 4 tool uses · Bash bun test e2e"), 300);
+  await keys("Tab", "Tab", "Tab", "Down", "Space", "Tab"); // the scripts panel: run dev; on to the composer
+  await until("the running script in the strip", (s) => /│ ▶ dev\s+│\n.*│ › /.test(s));
+  await keys("Down");
+  const s = await until("the tasks popup", (s) => s.includes("Background tasks") && /▶ script\s+dev\s+running/.test(s));
+  expect(s).toMatch(/⧗ agent\s+Run the slow suite/);
+  await keys("Down", "Down", "Down", "Enter");
+  await until("the script's log", (s) => s.includes("scripts · a3f9") && s.includes("· dev") && s.includes("listening on http://localhost"));
+}, 60_000);
+
 async function stalled(how: "queue" | "loop" | "away") {
   tmux("kill-session", "-t", "tui");
   const tui = `DUCKDOCK_TEST_STALL=${how} DUCKDOCK_MOCK=1 DUCKDOCK_HOME=${home} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`;

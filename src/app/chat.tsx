@@ -3,7 +3,7 @@
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
-import { omittedOf, type StepKind, stepLine, stepOf, thinkStep } from "../client/steps.ts";
+import { agentNow, agentUses, omittedOf, type StepKind, stepOf, thinkStep } from "../client/steps.ts";
 import { type Change, changeOf, readLines, toolLabel } from "../client/tools.ts";
 import { locale, t, tn, usd } from "../i18n/index.ts";
 import { type AgentKind, type ApprovalDecision, type SessionEvent, type SessionStatus } from "../protocol.ts";
@@ -294,9 +294,7 @@ export function ApprovalStrip({ ask, approve, waiting }: { ask: Ask; approve: Ap
 // An Agent call: one line with its step count and state; open, its steps and the report (hand-back frame dropped).
 function AgentRow({ x, running }: { x: Tool; running: boolean }) {
   const r = x.result, sub = x.sub ?? [], last = sub.findLast((i): i is Tool => i.k === "tool" && !!i.call)?.call;
-  // what it does now: its latest step, a tool call of its own or a progress report
-  const now = x.step && !(last && last.seq > x.step.seq) ? x.step.text : last ? stepLine(last.name, last.input) : "";
-  const uses = Math.max(sub.filter((i) => i.k === "tool").length, x.step?.tools ?? 0);
+  const now = agentNow(x.step, last), uses = agentUses(sub.filter((i) => i.k === "tool").length, x.step);
   const out = r ? report(r.output).trim() : "";
   return (
     <details className={`tool${r?.isError ? " bad" : ""}`}>

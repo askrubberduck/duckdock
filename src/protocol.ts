@@ -158,11 +158,13 @@ export interface Session {
   remote?: string;
 }
 
-// startedAt/endedAt: hostd's clock (ms). The ended ones kept are the latest 20.
+// startedAt/endedAt: hostd's clock (ms). The ended ones kept are the latest 20. tool: the call that started it
+// (claude's Bash or Agent, codex's sub-agent spawn), when the agent says.
 export interface BgTask {
   id: string;
   kind: "bash" | "agent";
   description: string;
+  tool?: string;
   status: "running" | "completed" | "failed" | "stopped";
   startedAt: number;
   endedAt?: number;

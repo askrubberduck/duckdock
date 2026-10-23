@@ -178,7 +178,7 @@ export function createMockClient(): Client {
       { ...session("a3f9", "claude", "working", "add request logging", wa), createdAt: Date.now() - 37 * 60_000,
         context: { used: 693_000, window: 1_000_000, compactAt: 963_000 }, tasks: [
           { id: "bt1", kind: "bash", description: "bun run dev --watch", status: "running", startedAt: Date.now() - 12 * 60_000 },
-          { id: "bt2", kind: "agent", description: "Audit request logging for PII", status: "running", startedAt: Date.now() - 3 * 60_000 },
+          { id: "bt2", kind: "agent", description: "Run the slow suite", tool: "ag2", status: "running", startedAt: Date.now() - 3 * 60_000 },
           { id: "bt3", kind: "bash", description: "bun test", status: "completed", startedAt: Date.now() - 20 * 60_000, endedAt: Date.now() - 19 * 60_000 },
         ] },
       { ...session("b004", "codex", "idle", "explain build", wb), context: { used: 172_000, window: 200_000 } }, // warn
@@ -332,6 +332,7 @@ export function createMockClient(): Client {
     [500, { type: "tool_result", id: "ag1", output: "[Subagent hand-back] The text below is the final report of a subagent. The report follows:\n  ## Handlers\n  \n  Only **src/server.ts** has a `fetch` handler; it now logs.", isError: false }],
     [300, { type: "tool_call", id: "ag2", name: "Agent", input: { description: "Run the slow suite", prompt: "Run the e2e tests", run_in_background: true } }],
     [200, { type: "tool_result", id: "ag2", output: "Async agent launched successfully.", isError: false }],
+    [300, { type: "progress", text: "Bash bun test e2e", tools: 4, parent: "ag2" }],
     [1500, { type: "assistant_text", text: [
       "Logging is in place; one **pre-existing** test fails (*unrelated*). The logger lives in `src/log.ts`:",
       "", "```ts", "export const log = (msg: string) => console.log(`[${new Date().toISOString()}] ${msg}`);", "```",
@@ -430,12 +431,20 @@ export function createMockClient(): Client {
       scriptLogs.set(k, (scriptLogs.get(k) ?? "") + chunk);
       emit({ type: "script", host, workspace, name, chunk });
     }, delay);
+  // Workspace.running, as hostd keeps it
+  const counted = (host: string, workspace: string) => {
+    const w = ws(host, workspace), n = [...running.keys()].filter((k) => k.startsWith(`${host}/${workspace}/`)).length;
+    if (n) w.running = n;
+    else delete w.running;
+    emit({ type: "hosts" });
+  };
   const stopScript = (host: string, workspace: string, name: string) => {
     const k = `${host}/${workspace}/${name}`;
     if (!running.has(k)) return;
     clearInterval(running.get(k));
     running.delete(k);
     exits.set(k, null);
+    counted(host, workspace);
     emit({ type: "scriptExit", host, workspace, name, code: null });
   };
 
@@ -924,8 +933,10 @@ export function createMockClient(): Client {
         clearInterval(running.get(k));
         running.delete(k);
         exits.set(k, 0);
+        counted(host, w.id);
         emit({ type: "scriptExit", host, workspace: w.id, name, code: 0 });
       }, 1000));
+      counted(host, w.id);
       return { ...s, running: true };
     },
     "script.stop": (host, p) => (ws(host, p.workspace), stopScript(host, p.workspace, p.name), {}),

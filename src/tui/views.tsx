@@ -4,7 +4,7 @@ import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { type Project, type PullRequest, type ScriptState, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
-import { omittedOf, stepLine, stepOf, thinkStep, type StepKind } from "../client/steps.ts";
+import { agentNow, agentUses, omittedOf, stepOf, thinkStep, type StepKind } from "../client/steps.ts";
 import { changeOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -376,10 +376,8 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
     }
     case "tool_call": {
       const r = n.res, arg = toolArg(e.name, e.input);
-      const agent = n.kids.length > 0 || isAgentTool(e.name), last = n.kids.findLast((k) => k.e.type === "tool_call")?.e;
-      // what it does now: its latest step, a tool call of its own or a progress report
-      const now = n.step && !(last && last.seq > n.step.seq) ? n.step.text : last?.type === "tool_call" ? stepLine(last.name, last.input) : "";
-      const uses = Math.max(n.kids.filter((k) => k.e.type === "tool_call").length, n.step?.tools ?? 0);
+      const agent = n.kids.length > 0 || isAgentTool(e.name), calls = n.kids.flatMap((k) => (k.e.type === "tool_call" ? [k.e] : []));
+      const now = agentNow(n.step, calls.at(-1)), uses = agentUses(calls.length, n.step);
       if (!open && !agent) {
         const s = stepOf(e.name, e.input, r), ch = s.change;
         const right = s.error ? ` ${s.error}` : ch ? ` +${ch.add} -${ch.del}` : e.name === "Read" && r ? ` ${tn("tool.read", readLines(r.output))}` : "";

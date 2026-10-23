@@ -130,12 +130,12 @@ test("claude background tasks: a task event per change once backgrounded, with t
   Date.now = now;
   const bash = { kind: "bash", startedAt: 5, status: "running" } as const;
   expect(evs).toEqual([
-    { type: "task", task: { id: "b1", description: "bun run dev", ...bash } },
-    { type: "task", task: { id: "b1", description: "bun run dev", ...bash }, outputFile: "/tmp/b1.output" },
-    { type: "task", task: { id: "a1", kind: "agent", description: "Audit", status: "running", startedAt: 5 }, outputFile: "/tmp/a1.output" },
-    { type: "task", task: { id: "fg", description: "ls", ...bash } },
-    { type: "task", task: { id: "b1", description: "bun run dev", ...bash, status: "stopped", endedAt: 9 }, outputFile: "/tmp/b1.output" },
-    { type: "task", task: { id: "a1", kind: "agent", description: "Audit", status: "completed", startedAt: 5, endedAt: 5 }, outputFile: "/tmp/a1.final" },
+    { type: "task", task: { id: "b1", description: "bun run dev", tool: "toolu_b", ...bash } },
+    { type: "task", task: { id: "b1", description: "bun run dev", tool: "toolu_b", ...bash }, outputFile: "/tmp/b1.output" },
+    { type: "task", task: { id: "a1", kind: "agent", description: "Audit", tool: "toolu_a", status: "running", startedAt: 5 }, outputFile: "/tmp/a1.output" },
+    { type: "task", task: { id: "fg", description: "ls", tool: "toolu_f", ...bash } },
+    { type: "task", task: { id: "b1", description: "bun run dev", tool: "toolu_b", ...bash, status: "stopped", endedAt: 9 }, outputFile: "/tmp/b1.output" },
+    { type: "task", task: { id: "a1", kind: "agent", description: "Audit", tool: "toolu_a", status: "completed", startedAt: 5, endedAt: 5 }, outputFile: "/tmp/a1.final" },
   ]);
 });
 
@@ -954,7 +954,7 @@ test("codex: a spawned sub-agent is an Agent call with its steps under it, a bac
     { type: "assistant_text", text: "tests pass", parent: "call_s" }, // the follow-up, under the same call; its result came already
     { type: "turn_complete" }, // nothing from it once its thread closed
   ]);
-  expect(tasks).toMatchObject([{ id: "th-sub", kind: "agent", description: "Audit handlers", status: "running" }, { id: "th-sub", status: "completed", endedAt: expect.any(Number) },
+  expect(tasks).toMatchObject([{ id: "th-sub", kind: "agent", description: "Audit handlers", tool: "call_s", status: "running" }, { id: "th-sub", status: "completed", endedAt: expect.any(Number) },
     { id: "th-sub", status: "running" }, { id: "th-sub", status: "completed" }]);
 });
 

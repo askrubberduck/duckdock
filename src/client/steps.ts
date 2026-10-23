@@ -59,6 +59,11 @@ export const stepLine = (name: string, input: unknown) => {
   const s = stepOf(name, input);
   return s.preview ? `${s.title} ${s.preview}` : s.title;
 };
+type Call = Extract<SessionEvent, { type: "tool_call" }>;
+type Progress = Extract<SessionEvent, { type: "progress" }>;
+// What a subagent does now: its latest step, a tool call of its own (last) or a progress report; and how many tools it used.
+export const agentNow = (step?: Progress, last?: Call) => step && !(last && last.seq > step.seq) ? step.text : last ? stepLine(last.name, last.input) : "";
+export const agentUses = (calls: number, step?: Progress) => Math.max(calls, step?.tools ?? 0);
 // An event too large to send left part of it out (`omitted`): session.dump writes that part on the host, for its pager.
 export const omittedOf = (...es: (SessionEvent | undefined)[]) => es.filter((e): e is SessionEvent => !!e?.omitted);
 // The dump goes once read: hostd only wipes its tmp at start.

@@ -453,9 +453,13 @@ button.ctx-ring:hover, button.ctx-ring[aria-expanded="true"] { background-color:
 .ctx-meter { --c: var(--accent); display: block; } .ctx-meter.warn { --c: var(--warn); } .ctx-meter.err { --c: var(--err); }
 .ctx-meter .meter { display: block; position: relative; overflow: visible; }
 .ctx-mark { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--fg-muted); }
-/* the composer's background-task count and its popover (agents.tsx TasksChip) */
-button.tasks-chip { min-height: var(--h-sm); padding: 0 var(--sp-2); border-color: transparent; background-color: transparent; color: var(--accent); font-size: var(--text-xs); }
-button.tasks-chip:hover, button.tasks-chip[aria-expanded="true"] { background-color: var(--surface-3); }
+/* the running strip above the composer and its tasks popover (agents.tsx RunningStrip) */
+.run-strip { display: flex; flex-direction: column; max-width: var(--chat-col); margin: 0 auto var(--sp-1); }
+button.run-line { display: flex; gap: var(--sp-2); align-items: baseline; justify-content: flex-start; min-height: 0; padding: 1px var(--sp-2); border-color: transparent; background-color: transparent;
+  font: var(--text-xs)/var(--lh-xs) var(--font-mono); text-align: left; }
+button.run-line:hover { background-color: var(--surface-3); }
+.run-line.agent .run-text { color: var(--accent); } .run-line.script .run-text { color: var(--ok); }
+.run-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .tasks-pop { width: min(560px, calc(100vw - 2 * var(--sp-4))); }
 .task-row { display: grid; grid-template-columns: 9ch 6ch minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; text-align: left; min-height: 0; padding: var(--sp-1) var(--sp-2);
   border-color: transparent; background-color: transparent; font-size: var(--text-xs); }

@@ -17,6 +17,7 @@ import { C, chatNear, Click, Entry, Omitted, onTick, RemoteLine, useLinkClick, W
 import { diffBases, duration, prOf } from "../client/prs.ts";
 import { toolLabel } from "../client/tools.ts";
 import { pagerCmd } from "../client/steps.ts";
+import { runningOf, strip, type RunLine } from "../client/running.ts";
 import { draftsFile, lastFile, PREFS, readBell, readLoadout, readOpenLinks, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
@@ -407,7 +408,7 @@ function App({ client }: { client: Client }) {
   useEffect(() => client.on((u) => void (u.type === "usage" && setUsage((m) => ({ ...m, [`${u.host}/${u.agent}`]: u.usage })))), []);
   // The tasks popup's selected task output, polled every 2 s while it shows.
   const tasks = cur ? taskList(cur.session) : [];
-  const task = pop?.k === "tasks" ? tasks[Math.min(pop.idx, tasks.length - 1)] : undefined;
+  const task = pop?.k === "tasks" && pop.idx < tasks.length ? tasks[pop.idx] : undefined;
   const taskKey = task && cur ? `${cur.host.name}/${cur.session.id}/${task.id}` : "";
   const [taskOut, setTaskOut] = useState<{ for: string; text: string }>();
   useEffect(() => {
@@ -419,6 +420,18 @@ function App({ client }: { client: Client }) {
     return () => clearInterval(timer);
   }, [taskKey]);
   const w = at?.w;
+  // The open chat's workspace's running run scripts, by name: re-listed as hostd's count of them changes.
+  const [runScripts, setRunScripts] = useState<{ for: string; names: string[] }>();
+  const runKey = cur && at && w?.running && cur.session.workspace.id === w.id ? `${at.h.name}/${w.id}/${w.running}` : "";
+  useEffect(() => {
+    if (!runKey) return;
+    void call(at!.h.name, "script.list", { workspace: w!.id }).then((x) => setRunScripts({ for: runKey, names: x.run.filter((s) => s.running).map((s) => s.name) }), () => {});
+  }, [runKey]);
+  const runNames = runScripts?.for === runKey && runKey ? runScripts.names : [];
+  // What runs in the open chat: the strip above its composer; ↓ (an empty composer) or a click opens /tasks, at that line.
+  const runLines = cur ? runningOf(cur.session, evs ?? [], runNames, Date.now()) : [];
+  const runScript = pop?.k === "tasks" && pop.idx >= tasks.length ? runNames[pop.idx - tasks.length] : undefined;
+  const openRun = (x?: RunLine) => setPop({ k: "tasks", idx: Math.max(0, x?.script ? tasks.length + runNames.indexOf(x.script) : tasks.findIndex((y) => y.id === x?.task)) });
   // Its prompt answers it only while the main view shows the chat it waits in, not under the workspaces panel (a: add project).
   const asking = !!pending && ((view === "chats" && focus !== "ws") || !at);
   // Chats waiting for approval, less the one whose prompt is on screen: the approval line over the status line.
@@ -510,6 +523,12 @@ function App({ client }: { client: Client }) {
     });
     return () => { clearTimeout(timer); off(); };
   }, [scriptsKey]);
+  // A script picked in /tasks: its log, once the list has it (after the reset above).
+  const [wantScript, setWantScript] = useState<string>();
+  useEffect(() => {
+    const i = list?.findIndex((s) => s.name === wantScript) ?? -1;
+    if (i >= 0) setScriptIdx(i + 1), setWantScript(undefined);
+  }, [list, wantScript]);
   useEffect(() => {
     if (!scriptsKey || !scriptName || view !== "scripts" || !at || !w) return;
     let live = true;
@@ -1099,7 +1118,7 @@ function App({ client }: { client: Client }) {
       const host = cur?.host.name ?? at?.h.name ?? connectedHosts()[0];
       return host ? setPop({ k: "menu", kind: "host", q: "", idx: 0, host }) : false;
     },
-    tasks: () => (cur ? setPop({ k: "tasks", idx: 0 }) : false),
+    tasks: () => (cur ? openRun() : false),
     expand: () => (cur ? setOpen((o) => !o) : false),
     trust: () => {
       if (!at) return false;
@@ -1206,7 +1225,7 @@ function App({ client }: { client: Client }) {
   // Keys that do something here: no chat open, no chat verbs but new chat and import; a row's own by the row.
   const stack = w ? wsStack(at.h, w, st) : undefined;
   const live = (b: Binding) => (cur || (ctx !== "chats" && ctx !== "main") || !b.ctx.includes("chats") || b.id === "newChat")
-    && (b.id === "interrupt" ? !!cur && midTurn(cur.session.status) : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? !!cur?.session.tasks?.length
+    && (b.id === "interrupt" ? !!cur && midTurn(cur.session.status) : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? !!cur?.session.tasks?.length || runNames.length > 0
       : b.id === "moveWs" ? w?.mode === "worktree" && !w.archivedAt : b.id === "checks" ? !!stack?.pr : b.id === "stackDown" || b.id === "stackUp" ? !!stack?.stack : true);
   // Two lines of the key model (route in keys.ts), then the context's keys.
   const helpItems = (): Item[] => [
@@ -1268,7 +1287,8 @@ function App({ client }: { client: Client }) {
     }
     if (pop.k === "tasks") {
       if (id === "escape") setPop(null);
-      else if (id === "down" || id === "up") setPop({ ...pop, idx: Math.max(0, Math.min(tasks.length - 1, pop.idx + (id === "up" ? -1 : 1))) });
+      else if (id === "down" || id === "up") setPop({ ...pop, idx: Math.max(0, Math.min(tasks.length + runNames.length - 1, pop.idx + (id === "up" ? -1 : 1))) });
+      else if (id === "return" && runScript) setPop(null), setWantScript(runScript), setSide("scripts"), focusOn("main");
       else if (id === "x" && cur && task?.status === "running") {
         const host = cur.host.name, session = cur.session.id, x = task.id;
         setPop({ k: "confirm", text: t("tasks.stopAsk", { name: task.description }), act: () => call(host, "session.stopTask", { session, task: x }), at: Date.now() });
@@ -1360,6 +1380,7 @@ function App({ client }: { client: Client }) {
         return true;
       }
       if (slashList.length && slashKey(id)) return true;
+      if (id === "down" && !ta?.plainText && runLines.length) return openRun(), true;
       return (id === "up" || id === "down") && histKey(id === "up");
     }
     const ctx = ctxOf(focusRef.current), before = popRef.current;
@@ -1619,7 +1640,8 @@ function App({ client }: { client: Client }) {
     if (cur) {
       const typing = !pop && focus === "composer";
       const cost = (state.events.get(cur.key) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? e.costUsd ?? 0 : 0), 0);
-      const pics = atts.get(cur.key) ?? [], picRows = pics.length ? 1 : 0;
+      const run = strip(asking ? [] : runLines), hint = `  ${t("run.openKey")}`, aw = mainW - 4;
+      const pics = atts.get(cur.key) ?? [], picRows = (pics.length ? 1 : 0) + run.lines.length + (run.more ? 1 : 0); // and the running strip's
       // rows left above the composer (its bottom border) less the notes under the list
       const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 4 - (inRows + 1 + picRows) - (slashErr ? 1 : 0)));
       segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session) }, mainW - 6);
@@ -1633,6 +1655,14 @@ function App({ client }: { client: Client }) {
           {[t("tui.ask.yes"), t("tui.ask.always", { scope: scopeOf(pending) }), t("tui.ask.no")].map((x, i) => <span key={i} fg={i === pick ? C.text : C.dim} bg={i === pick ? C.selBg : undefined}>{` ${i + 1} ${x} `}</span>)}
         </text>
       </> : <>
+        {run.lines.map((x, i) => (
+          <Click key={i} click={() => openRun(x)}><text height={1} flexShrink={0} wrapMode="none">
+            <span fg={x.kind === "script" ? C.ok : C.accent}>{x.text.slice(0, 2)}</span>
+            <span fg={C.text}>{cut(x.text.slice(2), aw - 2 - (i ? 0 : hint.length))}</span>
+            {!i && <span fg={C.dim}>{hint}</span>}
+          </text></Click>
+        ))}
+        {run.more > 0 && <Click click={() => openRun(runLines[3])}><text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>  {t("run.more", { n: run.more })}</text></Click>}
         {pics.length > 0 && <text height={1} flexShrink={0} wrapMode="none" fg={C.accent}>
           {pics.map((x) => t("attach.chip", { tag: tag(x.n), ext: imgExt(x.mime), size: kb(x.bytes) })).join("  ")}<span fg={C.dim}>  {t("attach.tuiHint")}</span>
         </text>}
@@ -1695,21 +1725,31 @@ function App({ client }: { client: Client }) {
       </Popup>
     );
   } else if (pop?.k === "tasks" && cur) {
-    const now = Date.now(), width = Math.max(1, Math.min(cols - 4, 100)), h = Math.min(lines - 2, Math.max(1, Math.min(8, tasks.length)) + (task ? 21 : 0) + 3);
+    const n = tasks.length + runNames.length, from = windowStart(pop.idx, n, 8), now = Date.now(), width = Math.max(1, Math.min(cols - 4, 100)), h = Math.min(lines - 2, Math.max(1, Math.min(8, n)) + (task ? 21 : 0) + 3);
     const fg = { running: C.accent, completed: C.ok, failed: C.err, stopped: C.dim } as const;
     const text = task && taskOut?.for === taskKey ? lastLines(taskOut.text) : "";
     keysHint = t("tui.tasksKeys");
     popup = (
       <Popup title={t("tasks.title")} cols={cols} rows={lines} height={h} width={width} hint={keysHint}>
-        {!tasks.length && <text fg={C.dim}>{t("tasks.none")}</text>}
-        {tasks.slice(windowStart(pop.idx, tasks.length, 8)).slice(0, 8).map((x) => (
-          <Click key={x.id} click={() => setPop({ ...pop, idx: tasks.indexOf(x) })}><text height={1} flexShrink={0} wrapMode="none" bg={x === task ? C.selBg : undefined}>
-            <span fg={fg[x.status]}>{x.status === "running" ? "⧗" : x.status === "completed" ? "✓" : "✕"} </span>
-            <span fg={C.dim}>{t(`tasks.${x.kind}`).padEnd(6)}</span>
-            <span fg={C.text}>{cut(x.description, width - 34).padEnd(width - 33)}</span>
-            <span fg={C.dim}>{taskAge(x, now).padStart(8)}  {t(`tasks.${x.status}`)}</span>
-          </text></Click>
-        ))}
+        {!n && <text fg={C.dim}>{t("tasks.none")}</text>}
+        {[...tasks, ...runNames].slice(from).slice(0, 8).map((x, i) => {
+          const idx = from + i, on = idx === pop.idx;
+          return (
+            <Click key={typeof x === "string" ? `script ${x}` : x.id} click={() => setPop({ ...pop, idx })}><text height={1} flexShrink={0} wrapMode="none" bg={on ? C.selBg : undefined}>
+              {typeof x === "string" ? <>
+                <span fg={C.ok}>▶ </span>
+                <span fg={C.dim}>{t("tasks.script").padEnd(7)}</span>
+                <span fg={C.text}>{cut(x, width - 35).padEnd(width - 34)}</span>
+                <span fg={C.dim}>{"".padStart(8)}  {t("script.running")}</span>
+              </> : <>
+                <span fg={fg[x.status]}>{x.status === "running" ? "⧗" : x.status === "completed" ? "✓" : "✕"} </span>
+                <span fg={C.dim}>{t(`tasks.${x.kind}`).padEnd(7)}</span>
+                <span fg={C.text}>{cut(x.description, width - 35).padEnd(width - 34)}</span>
+                <span fg={C.dim}>{taskAge(x, now).padStart(8)}  {t(`tasks.${x.status}`)}</span>
+              </>}
+            </text></Click>
+          );
+        })}
         {task && <text height={1} flexShrink={0} wrapMode="none" fg={C.selBg}>{"─".repeat(Math.max(0, width - 2))}</text>}
         {task && <text fg={text ? C.text : C.dim} wrapMode="none">{text || t("panel.noOutput")}</text>}
       </Popup>

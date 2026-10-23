@@ -315,8 +315,8 @@ export const codex: AdapterFactory = async (opts) => {
   // may give it more work (sendInput, followupTask).
   // subs: thread -> spawn call, description, last message, whether a turn runs and whether the call has its result.
   const subs = new Map<string, { call: string; description: string; text: string; startedAt: number; started: Set<string>; running: boolean; answered: boolean }>();
-  const subTask = (id: string, sub: { description: string; startedAt: number }, status: BgTask["status"]) =>
-    opts.emit({ type: "task", task: { id, kind: "agent", description: sub.description, status, startedAt: sub.startedAt, ...(status !== "running" && { endedAt: Date.now() }) } });
+  const subTask = (id: string, sub: { call: string; description: string; startedAt: number }, status: BgTask["status"]) =>
+    opts.emit({ type: "task", task: { id, kind: "agent", description: sub.description, tool: sub.call, status, startedAt: sub.startedAt, ...(status !== "running" && { endedAt: Date.now() }) } });
   function onSub(method: string, params: any) {
     const sub = subs.get(params.threadId);
     if (!sub) return;

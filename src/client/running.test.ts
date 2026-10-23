@@ -1,0 +1,51 @@
+import { expect, test } from "bun:test";
+import type { AgentEvent, BgTask, Session, SessionEvent } from "../protocol.ts";
+import { runningOf, strip } from "./running.ts";
+
+const log = (es: AgentEvent[]) => es.map((e, i) => ({ ...e, session: "s", seq: i + 1, ts: (i + 1) * 1000 }) as SessionEvent);
+const chat = (status: Session["status"], tasks: BgTask[]) => ({ status, tasks }) as Session;
+const task = (id: string, kind: BgTask["kind"], description: string, startedAt: number, x: Partial<BgTask> = {}): BgTask => ({ id, kind, description, status: "running", startedAt, ...x });
+const now = 1_000_000;
+
+test("a chat's running work: shell tasks, subagents with their latest step, scripts; newest first", () => {
+  const es = log([
+    // claude: a subagent in the turn, its own steps nested under it
+    { type: "tool_call", id: "ag1", name: "Agent", input: { description: "Check handlers" } },
+    { type: "tool_call", id: "s1", name: "Glob", input: { pattern: "src/**" }, parent: "ag1" },
+    { type: "tool_result", id: "s1", output: "", isError: false, parent: "ag1" },
+    { type: "tool_call", id: "s2", name: "Read", input: { file_path: "src/server.ts" }, parent: "ag1" },
+    // a background one: answered at once (the placeholder), running while its task runs; known by progress reports
+    { type: "tool_call", id: "ag2", name: "Agent", input: { description: "Run the slow suite", run_in_background: true } },
+    { type: "tool_result", id: "ag2", output: "Async agent launched successfully.", isError: false },
+    { type: "progress", text: "Bash bun test e2e", tools: 4, parent: "ag2" },
+    // codex: a sub-agent's spawn, its task named by thread
+    { type: "tool_call", id: "sp1", name: "Agent", input: { description: "Audit the API\nin depth" } },
+    { type: "tool_call", id: "c1", name: "Bash", input: { command: "rg fetch" }, parent: "sp1" },
+    // done, and an ended background one: not running
+    { type: "tool_call", id: "ag3", name: "Agent", input: { description: "Done already" } },
+    { type: "tool_result", id: "ag3", output: "ok", isError: false },
+    { type: "tool_call", id: "ag4", name: "Agent", input: { description: "Ended in background" } },
+    { type: "tool_result", id: "ag4", output: "Async agent launched successfully.", isError: false },
+  ]);
+  const s = chat("working", [
+    task("b1", "bash", "bun run dev", now - 12 * 60_000, { tool: "t1" }),
+    task("a2", "agent", "Run the slow suite", 7000, { tool: "ag2" }),
+    task("th", "agent", "Audit the API", 9500, { tool: "sp1" }),
+    task("a4", "agent", "Ended in background", 13_000, { tool: "ag4", status: "completed", endedAt: 14_000 }),
+    task("lone", "agent", "Its call not loaded", 100, { tool: "gone" }),
+  ]);
+  expect(runningOf(s, es, ["dev"], now)).toEqual([
+    { kind: "bash", task: "b1", text: "⧗ bun run dev · 12m 0s" },
+    { kind: "agent", task: "th", text: "◐ Audit the API · 1 tool use · Bash rg fetch" },
+    { kind: "agent", task: "a2", text: "◐ Run the slow suite · 4 tool uses · Bash bun test e2e" },
+    { kind: "agent", task: undefined, text: "◐ Check handlers · 2 tool uses · Read src/server.ts" },
+    { kind: "agent", task: "lone", text: "◐ Its call not loaded · 16m 40s" },
+    { kind: "script", script: "dev", text: "▶ dev" },
+  ]);
+  // The turn ended (interrupted): its unanswered subagent stops counting; background ones go on.
+  expect(runningOf({ ...s, status: "idle" }, es, [], now).map((x) => x.text)).not.toContain("◐ Check handlers · 2 tool uses · Read src/server.ts");
+  expect(runningOf(chat("idle", []), [], [], now)).toEqual([]);
+  // The strip: three lines, then how many more.
+  expect(strip(runningOf(s, es, ["dev"], now))).toMatchObject({ lines: [{ task: "b1" }, { task: "th" }, { task: "a2" }], more: 3 });
+  expect(strip([]).more).toBe(0);
+});

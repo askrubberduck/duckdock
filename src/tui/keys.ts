@@ -53,7 +53,7 @@ export const KEYS: Binding[] = [
   // The chat's commands: / and the palette.
   { id: "model", ctx: ["chats"], keys: [], label: "tui.k.model" },
   { id: "usage", ctx: ["chats"], keys: [], label: "tui.k.usage" },
-  { id: "tasks", ctx: ["chats"], keys: [], label: "tui.k.tasks" },
+  { id: "tasks", ctx: ["chats"], keys: [], label: "tui.k.tasks", show: "↓" }, // ↓ in an empty composer, while the running strip shows
   { id: "expand", ctx: ["chats"], keys: [], label: "tui.k.expand" },
   { id: "newChat", ctx: ["chats"], keys: [], label: "tui.k.newChat" },
   { id: "removeChat", ctx: ["chats"], keys: [], label: "tui.k.removeChat" },

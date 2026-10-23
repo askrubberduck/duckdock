@@ -3,10 +3,11 @@
 // as a hostd secret behind a ${secret:NAME} env reference), details from the CLI, plan usage, defaults, proxy and
 // paths, and the agent's own env. Everything here is the switched host's; the loadout is app-wide (models.tsx).
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ctxLevel, ctxPct, getVersion, lastLines, notify, runningTasks, span, subscribe, taskAge, taskList, tokens, windowLevel as level } from "../client/store.ts";
+import { ctxLevel, ctxPct, getVersion, lastLines, notify, span, subscribe, taskAge, taskList, tokens, windowLevel as level } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
 import { locale, t, tn, type MsgKey } from "../i18n/index.ts";
-import { isV1, AGENT_HOME, AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session, type UsageWindow } from "../protocol.ts";
+import { isV1, AGENT_HOME, AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session, type SessionEvent, type UsageWindow } from "../protocol.ts";
+import { runningOf, strip, type RunLine } from "../client/running.ts";
 import { load, loadout, peek, setLoadout, slotsFor } from "./models.tsx";
 import { creditsText, resetText, windowLabel, type Slot } from "../client/models.ts";
 import type { Installable } from "../client/install.ts";
@@ -140,15 +141,22 @@ function useOutside(open: boolean, setOpen: (o: boolean) => void) {
   return ref;
 }
 
-// The composer's running background-task count (hidden while none runs). Its popover lists the chat's tasks, the
-// picked one's output tail (polled every 2 s while open) and Stop for a running one.
-export function TasksChip({ client, host, session }: { client: Client; host: string; session: Session }) {
+// What runs in the open chat, above its composer while anything does (client/running.ts). A line opens the tasks
+// popover at it: the chat's background tasks, the picked one's output tail (polled every 2 s while open) and Stop
+// for a running one, then the workspace's running scripts, whose logs are in the dock's Run tab.
+export function RunningStrip({ client, host, session, events, scripts, showRun }: { client: Client; host: string; session: Session; events: SessionEvent[]; scripts: string[]; showRun: () => void }) {
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState<string>();
   const [out, setOut] = useState<{ for: string; text: string }>();
+  const [now, setNow] = useState(Date.now);
   const ref = useOutside(open, setOpen);
-  const n = runningTasks(session), tasks = taskList(session);
+  const all = runningOf(session, events, scripts, now), { lines, more } = strip(all), tasks = taskList(session);
   const task = tasks.find((x) => x.id === sel) ?? tasks[0];
+  useEffect(() => {
+    if (!all.length) return;
+    const i = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(i);
+  }, [!all.length]);
   useEffect(() => {
     if (!open || !task) return;
     const id = task.id;
@@ -157,21 +165,35 @@ export function TasksChip({ client, host, session }: { client: Client; host: str
     const timer = setInterval(load, 2000);
     return () => clearInterval(timer);
   }, [open, host, session.id, task?.id]);
-  if (!n && !open) return null;
+  if (!all.length && !open) return null;
   const stop = (id: string) => client.call(host, "session.stopTask", { session: session.id, task: id }).catch((e: Error) => notify(`✕ ${e.message}`));
+  const pick = (x?: RunLine) => (x?.task && setSel(x.task), setOpen(true));
   return (
-    <span ref={ref} className="usage-chip-wrap">
-      <button type="button" className="tasks-chip mono" aria-expanded={open} aria-haspopup="dialog" title={t("tasks.title")} onClick={() => setOpen(!open)}>⧗ {tn("tasks.count", n)}</button>
+    <span ref={ref} className="run-strip usage-chip-wrap" role="region" aria-label={t("tasks.title")}>
+      {lines.map((x, i) => (
+        <button type="button" key={i} className={`run-line ${x.kind}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => pick(x)}>
+          <span className="run-text">{x.text}</span>{!i && <span className="dim small">{t("run.openClick")}</span>}
+        </button>
+      ))}
+      {more > 0 && <button type="button" className="run-line dim" onClick={() => pick(all[3])}>{t("run.more", { n: more })}</button>}
       {open && (
-        <div className="usage-pop ctx-pop tasks-pop" role="dialog" aria-label={t("tasks.title")}>
+        <div className="usage-pop tasks-pop" role="dialog" aria-label={t("tasks.title")}>
           <div className="usage-pop-head"><b>{t("tasks.title")}</b></div>
-          {!tasks.length && <div className="dim">{t("tasks.none")}</div>}
+          {!tasks.length && !scripts.length && <div className="dim">{t("tasks.none")}</div>}
           {tasks.map((x) => (
             <button type="button" key={x.id} className="task-row" aria-pressed={x === task} onClick={() => setSel(x.id)}>
               <span className={`task-st ${x.status}`}>{t(`tasks.${x.status}`)}</span>
               <span className="dim">{t(`tasks.${x.kind}`)}</span>
               <span className="task-desc">{x.description}</span>
-              <span className="dim mono">{taskAge(x, Date.now())}</span>
+              <span className="dim mono">{taskAge(x, now)}</span>
+            </button>
+          ))}
+          {scripts.map((x) => (
+            <button type="button" key={`script ${x}`} className="task-row" onClick={() => (setOpen(false), showRun())}>
+              <span className="task-st running">{t("script.running")}</span>
+              <span className="dim">{t("tasks.script")}</span>
+              <span className="task-desc">{x}</span>
+              <span />
             </button>
           ))}
           {task && <pre className="task-out mono">{out?.for === task.id ? lastLines(out.text) || t("panel.noOutput") : t("common.loading")}</pre>}

@@ -36,7 +36,7 @@ function patchOf(r: unknown): { patch: Hunk[]; patchCut?: { add: number; del: nu
 // so, or moved there later: cost.tasks maps task ids to calls); their tool_result is a placeholder and the end
 // comes as a task_notification, mapped to a second tool_result. cost.runs: every task by id, a task event per change
 // once it is in the background; out: the output file the CLI named (outs: by tool call, until its task is known).
-type Run = { task: BgTask; tool?: string; bg: boolean; out?: string };
+type Run = { task: BgTask; bg: boolean; out?: string };
 const STATUS = { pending: "running", running: "running", paused: "running", completed: "completed", failed: "failed", killed: "stopped" } as const;
 export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: boolean; model?: string; used?: number; window?: number; compacted?: boolean; bg?: Set<string>; tasks?: Map<string, string>;
   runs?: Map<string, Run>; outs?: Map<string, string>; nested?: Set<string>; progress?: Map<string, string> }): AdapterEvent[] {
@@ -76,7 +76,7 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
     if (file) {
       const tool = results[0]!.tool_use_id;
       (cost.outs ??= new Map()).set(tool, file);
-      const run = [...runs.values()].find((x) => x.tool === tool && !x.out);
+      const run = [...runs.values()].find((x) => x.task.tool === tool && !x.out);
       if (run) (run.out = file), emit(run);
     }
   } else if (m.type === "system" && m.subtype === "task_started") {
@@ -84,8 +84,8 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
     if (m.is_backgrounded && m.tool_use_id) (cost.bg ??= new Set()).add(m.tool_use_id);
     // Bash and Agent tasks only: other kinds' output paths (mcp_task, workflows) are not the CLI's own files.
     if (m.task_id && !m.ambient && (m.task_type === "local_bash" || m.task_type === "local_agent")) {
-      const run: Run = { task: { id: m.task_id, kind: m.task_type === "local_agent" ? "agent" : "bash", description: m.description, status: "running", startedAt: Date.now() },
-        bg: !!m.is_backgrounded, ...(m.tool_use_id && { tool: m.tool_use_id }) };
+      const run: Run = { task: { id: m.task_id, kind: m.task_type === "local_agent" ? "agent" : "bash", description: m.description, status: "running", startedAt: Date.now(), ...(m.tool_use_id && { tool: m.tool_use_id }) },
+        bg: !!m.is_backgrounded };
       const file = m.tool_use_id && cost.outs?.get(m.tool_use_id);
       if (file) run.out = file;
       runs.set(m.task_id, run);

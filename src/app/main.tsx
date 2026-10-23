@@ -14,7 +14,7 @@ import { installable, installCmd, installDone, type Installable } from "../clien
 import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
 import { AGENT_HOME, AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type PullRequest, type Result, type ScriptState, secretNames, type Session, type SessionEvent, type SessionStatus, type TrustMode, type Workspace, type WorkspaceMode } from "../protocol.ts";
 import { t, tn, usd } from "../i18n/index.ts";
-import { ContextChip, TasksChip } from "./agents.tsx";
+import { ContextChip, RunningStrip } from "./agents.tsx";
 import { AttachButton, Pending, useAttachments } from "./attach.tsx";
 import { ApprovalStrip, Chat, OpenEvent, RemoteToggle } from "./chat.tsx";
 import { pagerCmd } from "../client/steps.ts";
@@ -1487,6 +1487,7 @@ function App({ client }: { client: Client }) {
             {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}
             <div className="composer">
               {sendWarn}
+              <RunningStrip client={client} host={cur.host.name} session={cur.session} events={events} scripts={scripts.filter((x) => x.running).map((x) => x.name)} showRun={() => dock.show("run")} />
               <div className="box">
                 {slash.popup}
                 <Pending atts={att.atts} remove={att.remove} />
@@ -1510,7 +1511,6 @@ function App({ client }: { client: Client }) {
                   <ModelMenu call={call} host={cur.host.name} project={project?.id} fixed={cur.session.agent} value={chatSel(cur)} set={(m) => switchModel(cur, m)}
                     busy={busy(cur) ? t("handoff.busy") : undefined} handoff={handoffReq?.k === cur.key ? handoffReq.n : undefined}
                     editLoadout={() => settings("models")} openAgent={(a) => settings("agents", { host: cur.host.name, agent: a })} note={noted === cur.key ? t("models.nextTurn") : undefined} />
-                  <TasksChip client={client} host={cur.host.name} session={cur.session} />
                   <ContextChip client={client} host={cur.host.name} agent={cur.session.agent} session={cur.session} open={overlay?.k === "usage"} setOpen={(o) => setOverlay(o ? { k: "usage" } : null)} keyHint={kbd("u")!}
                     compact={busy(cur) ? undefined : () => run(call(cur.host.name, "session.compact", { session: cur.session.id }))}
                     details={() => settings("agents", { host: cur.host.name, agent: cur.session.agent })} />
