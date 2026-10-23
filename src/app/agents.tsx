@@ -3,11 +3,11 @@
 // as a hostd secret behind a ${secret:NAME} env reference), details from the CLI, plan usage, defaults, proxy and
 // paths, and the agent's own env. Everything here is the switched host's; the loadout is app-wide (models.tsx).
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ctxLevel, ctxPct, getVersion, lastLines, notify, span, subscribe, taskAge, taskList, tokens, windowLevel as level } from "../client/store.ts";
+import { ctxLevel, ctxPct, getVersion, lastLines, notify, span, subscribe, taskAge, tokens, windowLevel as level } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
 import { locale, t, tn, type MsgKey } from "../i18n/index.ts";
 import { isV1, AGENT_HOME, AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session, type SessionEvent, type UsageWindow } from "../protocol.ts";
-import { runningOf, strip, type RunLine } from "../client/running.ts";
+import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
 import { load, loadout, peek, setLoadout, slotsFor } from "./models.tsx";
 import { creditsText, resetText, windowLabel, type Slot } from "../client/models.ts";
 import type { Installable } from "../client/install.ts";
@@ -143,15 +143,15 @@ function useOutside(open: boolean, setOpen: (o: boolean) => void) {
 
 // What runs in the open chat, above its composer while anything does (client/running.ts). A line opens the tasks
 // popover at it: the chat's background tasks, the picked one's output tail (polled every 2 s while open) and Stop
-// for a running one, then the workspace's running scripts, whose logs are in the dock's Run tab.
+// for a running one, then the agents running in the turn and the workspace's running scripts (logs in the dock's Run tab).
 export function RunningStrip({ client, host, session, events, scripts, showRun }: { client: Client; host: string; session: Session; events: SessionEvent[]; scripts: string[]; showRun: () => void }) {
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState<string>();
   const [out, setOut] = useState<{ for: string; text: string }>();
   const [now, setNow] = useState(Date.now);
   const ref = useOutside(open, setOpen);
-  const all = runningOf(session, events, scripts, now), { lines, more } = strip(all), tasks = taskList(session);
-  const task = tasks.find((x) => x.id === sel) ?? tasks[0];
+  const all = runningOf(session, events, scripts, now), { lines, more } = strip(all), items = detailsOf(session, all);
+  const picked = items.find((x) => x.id === sel) ?? items[0], task = picked?.task;
   useEffect(() => {
     if (!all.length) return;
     const i = setInterval(() => setNow(Date.now()), 1000);
@@ -167,7 +167,7 @@ export function RunningStrip({ client, host, session, events, scripts, showRun }
   }, [open, host, session.id, task?.id]);
   if (!all.length && !open) return null;
   const stop = (id: string) => client.call(host, "session.stopTask", { session: session.id, task: id }).catch((e: Error) => notify(`✕ ${e.message}`));
-  const pick = (x?: RunLine) => (x?.task && setSel(x.task), setOpen(true));
+  const pick = (x: RunLine) => (setSel(detailId(x)), setOpen(true));
   return (
     <span ref={ref} className="run-strip usage-chip-wrap" role="region" aria-label={t("tasks.title")}>
       {lines.map((x, i) => (
@@ -175,24 +175,24 @@ export function RunningStrip({ client, host, session, events, scripts, showRun }
           <span className="run-text">{x.text}</span>{!i && <span className="dim small">{t("run.openClick")}</span>}
         </button>
       ))}
-      {more > 0 && <button type="button" className="run-line dim" onClick={() => pick(all[3])}>{t("run.more", { n: more })}</button>}
+      {more > 0 && <button type="button" className="run-line dim" onClick={() => pick(all[3]!)}>{t("run.more", { n: more })}</button>}
       {open && (
         <div className="usage-pop tasks-pop" role="dialog" aria-label={t("tasks.title")}>
           <div className="usage-pop-head"><b>{t("tasks.title")}</b></div>
-          {!tasks.length && !scripts.length && <div className="dim">{t("tasks.none")}</div>}
-          {tasks.map((x) => (
-            <button type="button" key={x.id} className="task-row" aria-pressed={x === task} onClick={() => setSel(x.id)}>
+          {!items.length && <div className="dim">{t("tasks.none")}</div>}
+          {items.map(({ id, task: x, line }) => x ? (
+            <button type="button" key={id} className="task-row" aria-pressed={x === task} onClick={() => setSel(id)}>
               <span className={`task-st ${x.status}`}>{t(`tasks.${x.status}`)}</span>
               <span className="dim">{t(`tasks.${x.kind}`)}</span>
               <span className="task-desc">{x.description}</span>
               <span className="dim mono">{taskAge(x, now)}</span>
             </button>
-          ))}
-          {scripts.map((x) => (
-            <button type="button" key={`script ${x}`} className="task-row" onClick={() => (setOpen(false), showRun())}>
-              <span className="task-st running">{t("script.running")}</span>
-              <span className="dim">{t("tasks.script")}</span>
-              <span className="task-desc">{x}</span>
+          ) : line && (
+            // an agent in the turn: its step, no output to show; a script: its log in the dock
+            <button type="button" key={id} className="task-row" aria-pressed={line === picked?.line} onClick={() => (line.script ? (setOpen(false), showRun()) : setSel(id))}>
+              <span className="task-st running">{t("tasks.running")}</span>
+              <span className="dim">{t(line.script ? "tasks.script" : "tasks.agent")}</span>
+              <span className="task-desc">{line.text.slice(2)}</span>
               <span />
             </button>
           ))}

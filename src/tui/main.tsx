@@ -8,7 +8,7 @@ import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } fr
 import { installCmd, installDone, type Installable } from "../client/install.ts";
 import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
 import { isV1, AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecision, type HostSystem, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
-import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, taskList, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
+import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, layout, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SLASH, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Seg, type Side, type View, width } from "./keys.ts";
@@ -17,7 +17,7 @@ import { C, chatNear, Click, Entry, Omitted, onTick, RemoteLine, useLinkClick, W
 import { diffBases, duration, prOf } from "../client/prs.ts";
 import { toolLabel } from "../client/tools.ts";
 import { pagerCmd } from "../client/steps.ts";
-import { runningOf, strip, type RunLine } from "../client/running.ts";
+import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
 import { draftsFile, lastFile, PREFS, readBell, readLoadout, readOpenLinks, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
@@ -406,19 +406,6 @@ function App({ client }: { client: Client }) {
     return () => ((on = false), clearInterval(id));
   }, [sysHost]);
   useEffect(() => client.on((u) => void (u.type === "usage" && setUsage((m) => ({ ...m, [`${u.host}/${u.agent}`]: u.usage })))), []);
-  // The tasks popup's selected task output, polled every 2 s while it shows.
-  const tasks = cur ? taskList(cur.session) : [];
-  const task = pop?.k === "tasks" && pop.idx < tasks.length ? tasks[pop.idx] : undefined;
-  const taskKey = task && cur ? `${cur.host.name}/${cur.session.id}/${task.id}` : "";
-  const [taskOut, setTaskOut] = useState<{ for: string; text: string }>();
-  useEffect(() => {
-    if (!taskKey || !cur || !task) return;
-    const host = cur.host.name, session = cur.session.id, id = task.id;
-    const load = () => call(host, "session.taskOutput", { session, task: id }).then((r) => setTaskOut({ for: taskKey, text: r.text }), () => {});
-    void load();
-    const timer = setInterval(load, 2000);
-    return () => clearInterval(timer);
-  }, [taskKey]);
   const w = at?.w;
   // The open chat's workspace's running run scripts, by name: re-listed as hostd's count of them changes.
   const [runScripts, setRunScripts] = useState<{ for: string; names: string[] }>();
@@ -430,8 +417,20 @@ function App({ client }: { client: Client }) {
   const runNames = runScripts?.for === runKey && runKey ? runScripts.names : [];
   // What runs in the open chat: the strip above its composer; ↓ (an empty composer) or a click opens /tasks, at that line.
   const runLines = cur ? runningOf(cur.session, evs ?? [], runNames, Date.now()) : [];
-  const runScript = pop?.k === "tasks" && pop.idx >= tasks.length ? runNames[pop.idx - tasks.length] : undefined;
-  const openRun = (x?: RunLine) => setPop({ k: "tasks", idx: Math.max(0, x?.script ? tasks.length + runNames.indexOf(x.script) : tasks.findIndex((y) => y.id === x?.task)) });
+  const details = cur ? detailsOf(cur.session, runLines) : [];
+  const openRun = (x?: RunLine) => setPop({ k: "tasks", idx: Math.max(0, x ? details.findIndex((d) => d.id === detailId(x)) : 0) });
+  // The tasks popup's selected task output, polled every 2 s while it shows.
+  const detail = pop?.k === "tasks" ? details[pop.idx] : undefined, task = detail?.task, runScript = detail?.line?.script;
+  const taskKey = task && cur ? `${cur.host.name}/${cur.session.id}/${task.id}` : "";
+  const [taskOut, setTaskOut] = useState<{ for: string; text: string }>();
+  useEffect(() => {
+    if (!taskKey || !cur || !task) return;
+    const host = cur.host.name, session = cur.session.id, id = task.id;
+    const load = () => call(host, "session.taskOutput", { session, task: id }).then((r) => setTaskOut({ for: taskKey, text: r.text }), () => {});
+    void load();
+    const timer = setInterval(load, 2000);
+    return () => clearInterval(timer);
+  }, [taskKey]);
   // Its prompt answers it only while the main view shows the chat it waits in, not under the workspaces panel (a: add project).
   const asking = !!pending && ((view === "chats" && focus !== "ws") || !at);
   // Chats waiting for approval, less the one whose prompt is on screen: the approval line over the status line.
@@ -1225,7 +1224,7 @@ function App({ client }: { client: Client }) {
   // Keys that do something here: no chat open, no chat verbs but new chat and import; a row's own by the row.
   const stack = w ? wsStack(at.h, w, st) : undefined;
   const live = (b: Binding) => (cur || (ctx !== "chats" && ctx !== "main") || !b.ctx.includes("chats") || b.id === "newChat")
-    && (b.id === "interrupt" ? !!cur && midTurn(cur.session.status) : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? !!cur?.session.tasks?.length || runNames.length > 0
+    && (b.id === "interrupt" ? !!cur && midTurn(cur.session.status) : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? details.length > 0
       : b.id === "moveWs" ? w?.mode === "worktree" && !w.archivedAt : b.id === "checks" ? !!stack?.pr : b.id === "stackDown" || b.id === "stackUp" ? !!stack?.stack : true);
   // Two lines of the key model (route in keys.ts), then the context's keys.
   const helpItems = (): Item[] => [
@@ -1287,7 +1286,7 @@ function App({ client }: { client: Client }) {
     }
     if (pop.k === "tasks") {
       if (id === "escape") setPop(null);
-      else if (id === "down" || id === "up") setPop({ ...pop, idx: Math.max(0, Math.min(tasks.length + runNames.length - 1, pop.idx + (id === "up" ? -1 : 1))) });
+      else if (id === "down" || id === "up") setPop({ ...pop, idx: Math.max(0, Math.min(details.length - 1, pop.idx + (id === "up" ? -1 : 1))) });
       else if (id === "return" && runScript) setPop(null), setWantScript(runScript), setSide("scripts"), focusOn("main");
       else if (id === "x" && cur && task?.status === "running") {
         const host = cur.host.name, session = cur.session.id, x = task.id;
@@ -1725,27 +1724,28 @@ function App({ client }: { client: Client }) {
       </Popup>
     );
   } else if (pop?.k === "tasks" && cur) {
-    const n = tasks.length + runNames.length, from = windowStart(pop.idx, n, 8), now = Date.now(), width = Math.max(1, Math.min(cols - 4, 100)), h = Math.min(lines - 2, Math.max(1, Math.min(8, n)) + (task ? 21 : 0) + 3);
+    const n = details.length, from = windowStart(pop.idx, n, 8), now = Date.now(), width = Math.max(1, Math.min(cols - 4, 100)), h = Math.min(lines - 2, Math.max(1, Math.min(8, n)) + (task ? 21 : 0) + 3);
     const fg = { running: C.accent, completed: C.ok, failed: C.err, stopped: C.dim } as const;
     const text = task && taskOut?.for === taskKey ? lastLines(taskOut.text) : "";
     keysHint = t("tui.tasksKeys");
     popup = (
       <Popup title={t("tasks.title")} cols={cols} rows={lines} height={h} width={width} hint={keysHint}>
         {!n && <text fg={C.dim}>{t("tasks.none")}</text>}
-        {[...tasks, ...runNames].slice(from).slice(0, 8).map((x, i) => {
+        {details.slice(from).slice(0, 8).map(({ id, task: x, line }, i) => {
           const idx = from + i, on = idx === pop.idx;
           return (
-            <Click key={typeof x === "string" ? `script ${x}` : x.id} click={() => setPop({ ...pop, idx })}><text height={1} flexShrink={0} wrapMode="none" bg={on ? C.selBg : undefined}>
-              {typeof x === "string" ? <>
-                <span fg={C.ok}>▶ </span>
-                <span fg={C.dim}>{t("tasks.script").padEnd(7)}</span>
-                <span fg={C.text}>{cut(x, width - 35).padEnd(width - 34)}</span>
-                <span fg={C.dim}>{"".padStart(8)}  {t("script.running")}</span>
-              </> : <>
+            <Click key={id} click={() => setPop({ ...pop, idx })}><text height={1} flexShrink={0} wrapMode="none" bg={on ? C.selBg : undefined}>
+              {x ? <>
                 <span fg={fg[x.status]}>{x.status === "running" ? "⧗" : x.status === "completed" ? "✓" : "✕"} </span>
                 <span fg={C.dim}>{t(`tasks.${x.kind}`).padEnd(7)}</span>
                 <span fg={C.text}>{cut(x.description, width - 35).padEnd(width - 34)}</span>
                 <span fg={C.dim}>{taskAge(x, now).padStart(8)}  {t(`tasks.${x.status}`)}</span>
+              </> : line && <>
+                {/* an agent in the turn (its step, no output to show) or a script (enter: its log) */}
+                <span fg={line.kind === "script" ? C.ok : C.accent}>{line.text.slice(0, 2)}</span>
+                <span fg={C.dim}>{t(line.kind === "script" ? "tasks.script" : "tasks.agent").padEnd(7)}</span>
+                <span fg={C.text}>{cut(line.text.slice(2), width - 35).padEnd(width - 34)}</span>
+                <span fg={C.dim}>{"".padStart(8)}  {t("tasks.running")}</span>
               </>}
             </text></Click>
           );

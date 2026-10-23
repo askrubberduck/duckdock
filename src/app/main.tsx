@@ -12,7 +12,7 @@ import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
 import { installable, installCmd, installDone, type Installable } from "../client/install.ts";
 import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { AGENT_HOME, AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type PullRequest, type Result, type ScriptState, secretNames, type Session, type SessionEvent, type SessionStatus, type TrustMode, type Workspace, type WorkspaceMode } from "../protocol.ts";
+import { AGENT_HOME, AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type PullRequest, type Result, secretNames, type Session, type SessionEvent, type SessionStatus, type TrustMode, type Workspace, type WorkspaceMode } from "../protocol.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip, RunningStrip } from "./agents.tsx";
 import { AttachButton, Pending, useAttachments } from "./attach.tsx";
@@ -21,7 +21,7 @@ import { pagerCmd } from "../client/steps.ts";
 import { canSeed, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, SLOT_KEY, type Slot, slotLabel, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { LinkHost, links } from "./markdown.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
-import { Side, useDock } from "./dock.tsx";
+import { Side, useDock, useScripts } from "./dock.tsx";
 import { Panel, PrBadge, type PanelTab } from "./panel.tsx";
 import { useSlash } from "./slash.tsx";
 import { lastPref, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
@@ -558,7 +558,6 @@ function App({ client }: { client: Client }) {
   const [hostFilter, setHostFilter] = useState<string | null>(null); // the sidebar shows only this host's projects
   const [panel, setPanel] = useState<PanelTab | null>("changes");
   const [tick, setTick] = useState(0);
-  const [scripts, setScripts] = useState<ScriptState[]>([]);
   // New chat composer: shown for a workspace without chats, or after ⌘N.
   const [compose, setCompose] = useState(false);
   const [perm, setPerm] = useState<"" | PermissionMode>("");
@@ -683,15 +682,9 @@ function App({ client }: { client: Client }) {
     });
     return () => void off();
   }, []);
-  // Run scripts for the header; tick also moves on a script exit here and after run/stop.
+  // tick also moves on a script exit here and after run/stop
   const wsHost = wsRow?.host.connected ? wsRow.host.name : null;
-  useEffect(() => {
-    setScripts([]);
-    if (!wsHost || !wsRow) return;
-    let live = true;
-    call(wsHost, "script.list", { workspace: wsRow.ws.id }).then((r) => live && setScripts(r.run), () => {}); // untrusted file etc.: no Run button
-    return () => void (live = false);
-  }, [wsKey, wsHost, tick]);
+  const scripts = useScripts(client, wsHost && wsRow ? { host: wsHost, id: wsRow.ws.id, running: wsRow.ws.running } : null, tick);
   useEffect(() => {
     if (wsHost && !homes.has(wsHost)) call(wsHost, "fs.list", {}).then((r) => (homes.set(wsHost, r.home), bump((n) => n + 1)), () => {});
   }, [wsHost]);

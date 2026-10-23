@@ -4,7 +4,7 @@ import { act, isValidElement, type ReactElement, type ReactNode, useState } from
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Workspace } from "../protocol.ts";
 import { t } from "../i18n/index.ts";
-import { Dock, type DockWs, type Docked, Side, useDock } from "./dock.tsx";
+import { Dock, type DockWs, type Docked, Side, useDock, useScripts } from "./dock.tsx";
 import { Panel } from "./panel.tsx";
 import { prefs, setPrefs } from "./settings.tsx";
 
@@ -161,4 +161,26 @@ test("the right panel has no Scripts tab: the scripts moved to the dock", () => 
   );
   const tabs = [...html.matchAll(/<button class="(?:on)?">([^<]+)<\/button>/g)].map((x) => x[1]);
   expect(tabs).toEqual(["all files", "changes", "PR", "status"]);
+});
+
+// Another client started a script: only hostd's count on the workspace changes, and the list (the header's Run, the
+// running strip) is fetched again.
+test("the workspace's run scripts are re-listed when its count of running ones changes", async () => {
+  let setRunning = (_: number | undefined) => {}, list: unknown[] = [];
+  const lister = { call: async (_h: string, m: string) => (calls.push([m, null]), { run: [{ name: "dev", running: calls.length > 1 }] }) } as never;
+  function Host() {
+    const [running, set] = useState<number | undefined>();
+    setRunning = set;
+    list = useScripts(lister, { host: "local", id: "w1", running }, 0);
+    return <text>scripts</text>;
+  }
+  calls.length = 0;
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const frame = () => act(async () => { await Bun.sleep(0); await s.renderOnce(); });
+  await frame();
+  expect([calls.length, list]).toEqual([1, [{ name: "dev", running: false }]]);
+  await act(async () => setRunning(1));
+  await frame();
+  expect([calls.length, list]).toEqual([2, [{ name: "dev", running: true }]]);
+  s.renderer.destroy();
 });

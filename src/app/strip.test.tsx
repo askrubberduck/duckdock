@@ -60,3 +60,28 @@ test("nothing runs: no strip", async () => {
   expect(el).toBeNull();
   s.renderer.destroy();
 });
+
+// Agents running in the turn have no background task: the popover lists them too, and a click lands on the one clicked.
+test("a subagent of the turn is in the popover; its line and +N more open at the clicked one", async () => {
+  const turn = ([{ type: "turn_start", turn: 1 }, ...["one", "two", "three"].map((d) => ({ type: "tool_call", id: d, name: "Agent", input: { description: `Agent ${d}` } }))] as AgentEvent[])
+    .map((e, i) => ({ ...e, session: "s", seq: i + 1, ts: Date.now() + i }) as SessionEvent);
+  let el: ReactNode;
+  function Host() {
+    el = RunningStrip({ client, host: "local", session: { ...session, tasks: [] }, events: turn, scripts: ["dev"], showRun: () => {} });
+    return <text>strip</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const frame = () => act(async () => { await Bun.sleep(0); await s.renderOnce(); });
+  await frame();
+  const html = () => renderToStaticMarkup(el as ReactElement);
+  const pressed = () => all(el).filter((e) => e.props["aria-pressed"] === true).map((e) => renderToStaticMarkup(e));
+  expect(html()).toContain("+1 more"); // three agents, then the script
+  await act(async () => all(el).find((e) => e.props.className === "run-line agent" && renderToStaticMarkup(e).includes("Agent two"))!.props.onClick());
+  await frame();
+  expect(html()).not.toContain("No background tasks");
+  expect(pressed()).toEqual([expect.stringContaining("Agent two · 0 tool uses")]);
+  await act(async () => all(el).find((e) => e.props.className === "run-line dim")!.props.onClick()); // +1 more: the script
+  await frame();
+  expect(pressed()).toEqual([expect.stringContaining("dev")]);
+  s.renderer.destroy();
+});

@@ -7,7 +7,7 @@ import { ANSI, key, notify, setupText, tail } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import type { createWsClient } from "../client/ws.ts";
 import { t } from "../i18n/index.ts";
-import type { Result, Workspace } from "../protocol.ts";
+import type { Result, ScriptState, Workspace } from "../protocol.ts";
 import { prefs, setPrefs } from "./settings.tsx";
 import { Term } from "./term.tsx";
 import { IconButton, Resizer } from "./ui/ui.tsx";
@@ -54,6 +54,21 @@ export function useDock(client: WsClient, ws: DockWs | null, refresh: () => void
   };
 }
 export type Docked = ReturnType<typeof useDock>;
+
+// A workspace's run scripts (the header's Run button, the running strip): on picking it, on tick (a run, stop or exit
+// here) and as hostd's count of running ones changes (one started from another client). An untrusted file etc.: none.
+export function useScripts(client: Pick<Client, "call">, ws: { host: string; id: string; running?: number } | null, tick: number) {
+  const [scripts, setScripts] = useState<ScriptState[]>([]);
+  const k = ws && key(ws.host, ws.id);
+  useEffect(() => setScripts([]), [k]);
+  useEffect(() => {
+    if (!ws) return;
+    let live = true;
+    client.call(ws.host, "script.list", { workspace: ws.id }).then((r) => live && setScripts(r.run), () => {});
+    return () => void (live = false);
+  }, [k, tick, ws?.running]);
+  return scripts;
+}
 
 type DockProps = { client: WsClient; d: Docked; host?: string; ws?: Workspace; tick: number };
 
