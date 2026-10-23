@@ -13,3 +13,6 @@ bun run test                         # bun test, with the 15 s timeout
 ```
 
 Remote hosts, logins and GitHub access: [docs/hosts.md](docs/hosts.md).
+
+The desktop app is unsigned. `brew install --cask askrubberduck/tap/duckdock-app` removes its quarantine flag; a
+zip downloaded by hand needs `xattr -dr com.apple.quarantine duckdock.app` before the first launch.
