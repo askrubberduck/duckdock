@@ -138,7 +138,7 @@ function Scripts({ client, host, ws, tick, part, run, stop }: {
     let live = true;
     client.call(host, "script.list", { workspace: ws.id }).then((r) => live && (setList(r), setErr("")), (e) => live && setErr(String(e?.message ?? e)));
     return () => void (live = false);
-  }, [host, ws.id, tick]);
+  }, [host, ws.id, tick, ws.running]); // running: a script another client started
   const names = list ? ["setup", "teardown", ...list.run.map((r) => r.name)] : [];
   useEffect(() => {
     let live = true;
