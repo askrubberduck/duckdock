@@ -23,10 +23,10 @@ import { builtins, slashMatches } from "../app/slash.tsx";
 import { clipImage, clipText, copyText, openUrl, fileImage, freeN, imagePaths, kept, tag, tagBefore, type Pic, type TuiImage } from "./clip.ts";
 import { listing, listings } from "./listing.ts";
 import { dismissShown, label, shown as noticeShown, take } from "./notices.ts";
-import { watchdog } from "./watchdog.ts";
+import { watchdog, watchdogAway } from "./watchdog.ts";
 
 procStats.onLost = () => {}; // stderr would garble the screen; procStats.polled still counts
-// tui.test only: F12 stalls the key queue (queue) or blocks the JS loop for 10 s (loop).
+// tui.test only: F12 stalls the key queue (queue), blocks the JS loop for 10 s (loop) or for 5 s while suspended with the tty raw, as a pager has it (away).
 const STALL = process.env.DUCKDOCK_TEST_STALL;
 const NEW = () => t("tui.new");
 
@@ -537,9 +537,10 @@ function App({ client }: { client: Client }) {
   async function suspended(fn: () => Promise<unknown>) {
     setAway(true);
     spin.current?.(), (spin.current = undefined); // before the effect sees away: no frame into the child's terminal
+    watchdogAway(true);
     await r.suspend(); // its teardown clears the title: then the one from before the TUI, kept for the next exit
     process.stdout.write(`${POP_TITLE}${PUSH_TITLE}`);
-    try { await fn(); } finally { await r.resume(); setAway(false); }
+    try { await fn(); } finally { await r.resume(); watchdogAway(false); setAway(false); }
   }
 
   async function native() {
@@ -1396,7 +1397,8 @@ function App({ client }: { client: Client }) {
     for (let first = true; !stuck.current && queue.current.length && (first || !stale()); first = false) replay(queue.current.shift()!);
   });
   useKeyboard((k) => {
-    if (STALL && k.name === "f12") return void (STALL === "loop" ? Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10_000) : (stuck.current = true));
+    const block = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+    if (STALL && k.name === "f12") return void (STALL === "loop" ? block(10_000) : STALL === "away" ? run(suspended(async () => (Bun.spawnSync(["sh", "-c", "stty raw < /dev/tty"]), block(5000)))) : (stuck.current = true));
     const id = keyId(k);
     // ^c past the queue: a stuck one must not keep the TUI from quitting.
     if ((id !== "ctrl+c" && deferred({ k })) || handle(id, k)) k.preventDefault();

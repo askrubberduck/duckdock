@@ -533,7 +533,7 @@ test.skipIf(!Bun.which("tmux"))("review: during a turn the lists' hint says esc 
 }, 30_000);
 
 // A stalled TUI (DUCKDOCK_TEST_STALL, F12) still quits on ^c ^c; the shell after it shows the exit code and the tty.
-async function stalled(how: "queue" | "loop") {
+async function stalled(how: "queue" | "loop" | "away") {
   tmux("kill-session", "-t", "tui");
   const tui = `DUCKDOCK_TEST_STALL=${how} DUCKDOCK_MOCK=1 DUCKDOCK_HOME=${home} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`;
   tmux("-f", "/dev/null", "new-session", "-d", "-s", "tui", "-x", "160", "-y", "40", `sh -c '${tui}; echo EXIT=$?; stty -a; sleep 60'`);
@@ -554,4 +554,12 @@ test.skipIf(!Bun.which("tmux"))("^c ^c quits while the JS loop is blocked: the w
   const s = await until("the TUI killed", (s) => s.includes("EXIT=137"), 30); // well before the 10 s stall ends
   expect(s).toMatch(/(^|\s)icanon/);
   expect(s).not.toContain("Request logging"); // off the alternate screen
+}, 30_000);
+
+test.skipIf(!Bun.which("tmux"))("the watchdog leaves the terminal to a child: a stall while suspended is not killed", async () => {
+  await stalled("away");
+  await Bun.sleep(2500);
+  await keys("C-c", "C-c"); // the TUI reads them once it resumes: a normal quit, not the watchdog's kill
+  const s = await until("the TUI quit", (s) => s.includes("EXIT="), 100);
+  expect(s).toContain("EXIT=0");
 }, 30_000);
