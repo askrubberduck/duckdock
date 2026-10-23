@@ -22,9 +22,9 @@ setInterval(() => {
       n += buf.toString("latin1", 0, k).match(/\\x03|\\x1b\\[99(:\\d*)*;5(:[12])?u|\\x1b\\[27;5;99~/g)?.length ?? 0;
       if (n < 2) continue;
       // What OpenTUI's teardown undoes: kitty keys, modifyOtherKeys, mouse, paste, focus, sync, cursor, alt screen;
-      // then the title pushed at start. Best effort: the kill comes whatever fails.
+      // then the title pushed at start. Best effort, never blocking (a stopped terminal): the kill comes whatever fails.
       try {
-        writeSync(openSync("/dev/tty", "w"), "\\x1b[<u\\x1b[>4;0m\\x1b[?1000l\\x1b[?1002l\\x1b[?1003l\\x1b[?1006l\\x1b[?2004l\\x1b[?1004l\\x1b[?2027l\\x1b[?2031l\\x1b[?2026l\\x1b[?25h\\x1b[?1049l\\x1b[23;0t");
+        writeSync(openSync("/dev/tty", constants.O_WRONLY | constants.O_NONBLOCK), "\\x1b[<u\\x1b[>4;0m\\x1b[?1000l\\x1b[?1002l\\x1b[?1003l\\x1b[?1006l\\x1b[?2004l\\x1b[?1004l\\x1b[?2027l\\x1b[?2031l\\x1b[?2026l\\x1b[?25h\\x1b[?1049l\\x1b[23;0t");
         spawnSync("sh", ["-c", "stty sane < /dev/tty"], { timeout: 1000 });
       } catch {}
       process.kill(process.pid, "SIGKILL");
