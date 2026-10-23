@@ -1,18 +1,125 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/askrubberduck/skills/main/assets/logo.svg" width="112" alt="askrubberduck">
+</p>
+
 # duckdock
 
-Run Claude Code, Codex and opencode sessions on your own SSH hosts and switch between them from one TUI,
-web UI or desktop app.
+[English](README.md) · [Русский](README.ru.md)
+
+**One dock for every agent you let loose.**
+
+Run Claude Code, Codex and opencode sessions on your own SSH hosts. Watch, approve, steer, hand off and
+move them from one TUI, desktop app or web UI. A small daemon, `hostd`, lives on each host and keeps the
+sessions, the secrets and the logins there, where the work is.
+
+Rubber duck debugging started with one developer explaining one bug to one duck. Now there is a Claude on
+your laptop, a Codex on the build box, an opencode on the big machine, and six terminal tabs that all say
+`waiting for approval`.
+
+The ducks need a dock. Close the client and hostd keeps going. Your laptop can leave the conversation; the
+work stays where it runs.
+
+## You say, the duck does
+
+| You say | What comes back |
+|---|---|
+| "give this task some room" | A workspace: its own git worktree on a branch named after a duck (`mallard`, `teal`, `eider`…), setup script run, a port of its own. Several chats can share it. A plain folder works too. |
+| "run it there, not here" | `duckdock host add <ssh-alias>`: the build streams to `~/.duckdock/bin/duckdock` on the host, hostd starts on first connect, chats outlive your session. |
+| "ask before you do that" | In `ask` mode, every tool call waits for allow, deny or always, from the TUI, the app or a notification. What "always" grants is spelled out before you grant it. |
+| "Codex, take it from here" | A handoff: a new chat in the same workspace, opening with the old chat's condensed transcript and the git state, secrets redacted. The original chat stays. |
+| "this belongs on the other machine" | Move an idle workspace between hosts: commits, uncommitted and untracked work, chats if you want them. Ignored files and host secrets stay behind. |
+| "what did it change?" | The changes panel: the workspace against its base, or one turn at a time. Revert a file; a checkpoint is taken first. Folded steps show their `+N −M`. |
+| "open the PR" | PR, review state, CI checks and mergeability next to the work. A workspace straight from a PR number. Merged branches archived for you if you ask. |
+| "run the project" | Setup, teardown and named run scripts, with their output and start, stop, restart. |
+| "how much runway is left?" | Context use and plan limits (the 5-hour and weekly windows, credits) as each agent reports them. |
+| "where do the keys live?" | On the host. Agent and GitHub logins run there, through the host's network. Clients can set a secret and list names; no call returns a value. |
+| "give me the terminal" | `/native` hands the chat to the agent's own TUI on the host, then takes it back. `!` in the composer runs a shell command in the workspace. |
+
+[`src/protocol.ts`](src/protocol.ts) is the contract: every row above is a method there, and every client follows it.
+
+## Install
+
+The client runs on your machine. A host is anything you can `ssh` to without a password prompt.
+
+```bash
+brew install askrubberduck/tap/duckdock              # CLI, TUI and hostd: one binary
+brew install --cask askrubberduck/tap/duckdock-app   # desktop app, Apple Silicon
+```
+
+Release assets for doing it by hand: `duckdock-darwin-arm64`, `duckdock-linux-{x64,arm64}.gz` (`gunzip`,
+`chmod +x`) and `duckdock-macos-arm64.app.zip`.
+
+The app is unsigned. The cask removes its quarantine flag; a zip you unpacked yourself needs
+`xattr -dr com.apple.quarantine duckdock.app` before the first launch.
+
+From source:
 
 ```bash
 bun install
-bun src/main.ts                      # TUI
-bun src/main.ts host add <ssh-alias> # deploy hostd to a host
-bun src/main.ts hostd                # host daemon
-bun src/main.ts serve                # local server for the web UI and desktop app
-bun run test                         # bun test, with the 15 s timeout
+bun src/main.ts       # TUI
+bun run app:dev       # web UI, prints its URL
 ```
 
-Remote hosts, logins and GitHub access: [docs/hosts.md](docs/hosts.md).
+## First host, first chat
 
-The desktop app is unsigned. `brew install --cask askrubberduck/tap/duckdock-app` removes its quarantine flag; a
-zip downloaded by hand needs `xattr -dr com.apple.quarantine duckdock.app` before the first launch.
+`local` is always there. For another machine, use an alias from `~/.ssh/config`:
+
+```bash
+duckdock host add buildbox
+duckdock
+```
+
+The host popup (`H` in the TUI, the host's menu in the app) shows what is missing there and installs it:
+claude, codex, opencode, gh, git, tmux. Log in from the same popup. The browser opens on your machine;
+the traffic goes through the host, so the login belongs to the host. opencode must be v2.
+
+Then, in the TUI: `a` adds a project, `n` makes a workspace and opens the new-chat form, pick the agent,
+the model and the permission mode, type, `enter`.
+
+**Pick `ask` if you want approvals.** The default is `bypass`, unless you changed it in settings or the
+project is not trusted, which forces `ask`.
+
+## In the TUI
+
+The composer always types. `tab` moves between it and the lists, whose letters act only while they have
+focus. `^k` is the palette: chats, workspaces, every action. `/` lists commands (`/model`, `/usage`,
+`/tasks`, `/move`, `/native`, `/shell`, `/keys` …). `?` on an empty composer shows the keys. `esc`
+interrupts a running turn; `^c ^c` quits, even a hung TUI.
+
+| Where | Keys |
+|---|---|
+| Workspaces | `n` new, `a` add project, `d` remove, `m` move, `r` restore, `w` details, `p` trust, `c` checks, `[` `]` the PR stack, `I` import a chat |
+| Chats | `enter` send, `^j` newline, `!` shell, `←` `→` between chat tabs |
+| Host | `H` host popup, `R` restart an outdated hostd |
+
+On a Russian keyboard layout the keys still work: the duck reads the key, not the letter.
+
+## Trust, secrets, approvals
+
+- A project's own `.duckdock/settings.toml` (scripts, env, prompt) applies only after you approved that
+  exact content, or marked the project trusted. An edited file waits for approval again.
+- `${secret:NAME}` in env is resolved by hostd alone, when it starts the agent. Values never reach a
+  client; agent output is redacted before it is stored.
+- Setup and teardown scripts run unasked, so they run without secrets.
+
+## Upgrading
+
+```bash
+brew upgrade askrubberduck/tap/duckdock
+brew upgrade --cask askrubberduck/tap/duckdock-app
+```
+
+A newer client brings an idle hostd up to its version by itself. A busy one is left alone and marked
+outdated: quit the app, then in the TUI select the host's row and press `R`. Running turns and scripts
+stop; the chats resume afterwards.
+
+## Read next
+
+- [docs/hosts.md](docs/hosts.md): hosts, tools, logins through the host, GitHub access, and why not `ssh -A`.
+- [desktop/README.md](desktop/README.md): building the desktop app and the Linux `.deb`.
+
+## Known limits
+
+- The desktop app is macOS on Apple Silicon only, and unsigned.
+- Hosts: Linux x86_64 and aarch64, macOS on Apple Silicon.
+- `host add` needs an alias that works with `BatchMode=yes`: no password prompts, no agent forwarding.
