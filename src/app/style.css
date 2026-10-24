@@ -299,7 +299,16 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .diff-files { max-height: 35%; flex-shrink: 0; overflow: auto; border-bottom: 1px solid var(--border); padding: var(--sp-1); font: var(--text-xs)/var(--lh-xs) var(--font-mono); }
 .diff-files .row { min-height: var(--h-sm); }
 .diff-body { flex: 1; overflow: auto; }
+.changes .fname { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* rtl: a long dir loses its start, the part far from the file */
+.changes .row .dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; color: var(--fg-faint); }
+.diff-files .row.dir { gap: var(--sp-1); min-height: var(--h-sm); }
+.diff-files .row.dir .icon, .diff-head > .icon { width: 12px; height: 12px; flex: none; color: var(--fg-muted); }
+.diff-head { position: sticky; top: 0; z-index: 1; padding: 0 var(--sp-2); background: var(--surface-1); border-bottom: 1px solid var(--border); cursor: pointer; font: var(--text-xs)/var(--lh-xs) var(--font-mono); }
+.diff-head.sel, .diff-head:hover { background: var(--selected); }
+.diff-sum .x.on { color: var(--accent); }
 .ct { width: 1em; text-align: center; font-weight: 600; text-transform: uppercase; color: var(--fg-muted); }
+.ct.ok { color: var(--ok); } .ct.warn { color: var(--warn); } .ct.err { color: var(--err); } .ct.accent { color: var(--accent); }
 .files, .status, .fileview { flex: 1; min-height: 0; overflow: auto; font-size: var(--text-xs); line-height: var(--lh-xs); }
 .files { padding: var(--sp-1); font-family: var(--font-mono); }
 .files .row { all: unset; box-sizing: border-box; display: flex; gap: var(--sp-1); align-items: center; width: 100%; padding: var(--sp-0-5) var(--sp-2); border-radius: var(--r-sm); cursor: pointer; }

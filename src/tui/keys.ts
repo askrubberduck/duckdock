@@ -4,11 +4,12 @@ import { toolLabel } from "../client/tools.ts";
 import { t, tn, usd, type MsgKey } from "../i18n/index.ts";
 import type { ContextUsage, UsageWindow } from "../protocol.ts";
 
-export type Side = "ws" | "changes" | "scripts";
-// What the main view shows: a panel's row, or (chats) the open chat under its workspace's tabs.
-export type View = Side | "chats";
+// The left column's lists. changes is the main view's tab beside the chat: its file list and the diff.
+export type Side = "ws" | "scripts";
+// What the main view shows: a panel's row, the changes, or (chats) the open chat under its workspace's tabs.
+export type View = Side | "changes" | "chats";
 export type Ctx = View | "main" | "global";
-export const SIDES: Side[] = ["ws", "changes", "scripts"];
+export const SIDES: Side[] = ["ws", "scripts"];
 
 // keys[0] is the one shown (show: instead). A list's printable keys are verbs while it has focus; the composer's
 // ("chats") are the router's and the textarea's (see route), listed here for the hint and ?. A meta (alt) key works
@@ -19,7 +20,7 @@ const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 const G: Ctx[] = ["global"];
 export const KEYS: Binding[] = [
   // While a turn runs, from anywhere (route): first in every hint then.
-  { id: "interrupt", ctx: ["chats", ...SIDES, "main"], keys: ["escape"], label: "tui.k.interrupt", footer: true },
+  { id: "interrupt", ctx: ["chats", ...SIDES, "changes", "main"], keys: ["escape"], label: "tui.k.interrupt", footer: true },
   // First in its group: on an archived row it is the one footer key that matters.
   { id: "restoreWs", ctx: ["ws"], keys: ["r"], label: "tui.k.restoreWs", footer: true },
   { id: "restartHostd", ctx: ["ws"], keys: ["R"], label: "tui.k.restartHostd", footer: true },
@@ -60,7 +61,8 @@ export const KEYS: Binding[] = [
   { id: "native", ctx: ["chats"], keys: [], label: "tui.k.native" },
   { id: "shell", ctx: ["chats"], keys: [], label: "tui.k.shell" },
   { id: "remote", ctx: ["chats"], keys: [], label: "tui.k.remote" },
-  { id: "showMain", ctx: ["changes"], keys: ["return"], label: "tui.k.showDiff", footer: true },
+  { id: "fold", ctx: ["changes"], keys: ["return", "space"], label: "tui.k.fold", footer: true },
+  { id: "tree", ctx: ["changes"], keys: ["t"], label: "tui.k.tree", footer: true },
   { id: "turnPrev", ctx: ["changes"], keys: ["["], label: "tui.k.turnPrev", footer: true },
   { id: "turnNext", ctx: ["changes"], keys: ["]"], label: "tui.k.turnNext", footer: true },
   { id: "base", ctx: ["changes"], keys: ["b"], label: "tui.k.base", footer: true },
@@ -74,8 +76,8 @@ export const KEYS: Binding[] = [
   // tab: between the composer and the lists.
   { id: "next", ctx: ["chats", "global"], keys: ["tab"], label: "tui.k.next", footer: true },
   { id: "prev", ctx: G, keys: ["shift+tab"], label: "tui.k.prev" },
-  { id: "down", ctx: [...SIDES, "main"], keys: ["down", "j"], label: "tui.k.down" },
-  { id: "up", ctx: [...SIDES, "main"], keys: ["up", "k"], label: "tui.k.up" },
+  { id: "down", ctx: [...SIDES, "changes", "main"], keys: ["down", "j"], label: "tui.k.down" },
+  { id: "up", ctx: [...SIDES, "changes", "main"], keys: ["up", "k"], label: "tui.k.up" },
   { id: "scrollDown", ctx: ["main", "global"], keys: ["J", "pagedown"], label: "tui.k.scrollDown", footer: true },
   { id: "scrollUp", ctx: ["main", "global"], keys: ["K", "pageup"], label: "tui.k.scrollUp", footer: true },
   // As in less: g the oldest loaded (the top loads the page before), G the newest and following again.
@@ -245,6 +247,15 @@ export function cut(s: string, n: number): string {
   }
   return `${out}…`;
 }
+// cut from the left: "…/app/ui" keeps a long dir's end, the part next to the file.
+export function cutStart(s: string, n: number): string {
+  if (n <= 0) return "";
+  if (width(s) <= n) return s;
+  const gs = [...graphemes.segment(s)].map((x) => x.segment);
+  let out = "", w = 0;
+  for (let i = gs.length - 1; i >= 0 && w + width(gs[i]!) <= n - 1; i--) (out = gs[i]! + out), (w += width(gs[i]!));
+  return `…${out}`;
+}
 
 export interface Layout { side: number; accordion: boolean; heights: number[] }
 
@@ -259,7 +270,7 @@ export function layout(cols: number, rows: number, open: Side): Layout {
   let heights: number[];
   if (accordion) heights = SIDES.map((_, j) => (j === i ? h - (SIDES.length - 1) : 1));
   else {
-    // Weights 2:1:1, the open panel one more; at least 3 rows (border and one row) each.
+    // Weights 2:1, the open panel one more; at least 3 rows (border and one row) each.
     const w = SIDES.map((_, j) => (j === 0 ? 2 : 1) + (j === i ? 1 : 0));
     const sum = w.reduce((a, b) => a + b, 0);
     heights = w.map((x) => Math.max(3, Math.floor((h * x) / sum)));

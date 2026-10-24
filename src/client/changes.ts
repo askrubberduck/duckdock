@@ -1,0 +1,81 @@
+// The changes view's files, shared by the TUI and the app: workspace.diff's patch cut into files, each with its
+// status, name and dir, +/- and its own patch; a folder tree over them; when the diff on screen is stale.
+import type { DiffStat } from "../protocol.ts";
+import { state } from "./store.ts";
+import type { Client } from "./types.ts";
+
+export type FileStatus = "A" | "M" | "D" | "R";
+export interface ChangedFile {
+  path: string;
+  name: string; // the last part of path
+  dir: string; // the rest, "" at the root
+  status: FileStatus;
+  prev?: string; // a rename's old path
+  added: number;
+  removed: number;
+  patch: string; // this file's part of the patch, from its "diff --git" line
+  hunks: number; // 0: binary, a pure rename or a mode change
+  revertable?: boolean;
+}
+
+// hostd takes the patch and the numstat from one git diff, so stat[i] is the patch's file i (its paths unquoted).
+export function changedFiles(patch: string, stat: DiffStat[]): ChangedFile[] {
+  return patch.split(/^(?=diff --git )/m).filter((p) => p.startsWith("diff --git ")).map((p, i) => {
+    const s = stat[i], at = p.search(/^@@/m), head = at < 0 ? p : p.slice(0, at);
+    const status: FileStatus = /^new file mode/m.test(head) ? "A" : /^deleted file mode/m.test(head) ? "D" : /^rename from /m.test(head) ? "R" : "M";
+    const path = s?.path ?? p.match(/^diff --git a\/.+ b\/(.+)$/m)?.[1] ?? "?";
+    const prev = s?.from ?? head.match(/^rename from (.+)$/m)?.[1];
+    const lines = p.split("\n").filter((l) => !/^(\+\+\+|---) /.test(l));
+    const cut = path.lastIndexOf("/");
+    return {
+      path, name: path.slice(cut + 1), dir: cut < 0 ? "" : path.slice(0, cut), status, ...(prev !== undefined && { prev }),
+      added: s?.added ?? lines.filter((l) => l[0] === "+").length, removed: s?.removed ?? lines.filter((l) => l[0] === "-").length,
+      patch: p, hunks: p.match(/^@@/gm)?.length ?? 0, ...(s?.revertable && { revertable: true }),
+    };
+  });
+}
+
+// The files as a folder tree: a folder's subfolders, then its files, by name; a folder holding only one folder is
+// shown with it as one row ("src/app"). i: the file's index in files.
+export type TreeRow = { kind: "dir"; name: string; depth: number } | { kind: "file"; i: number; depth: number };
+interface Node { dirs: Map<string, Node>; files: number[] }
+export function changeTree(files: ChangedFile[]): TreeRow[] {
+  const root: Node = { dirs: new Map(), files: [] };
+  files.forEach((f, i) => {
+    let n = root;
+    for (const part of f.dir ? f.dir.split("/") : []) n = n.dirs.get(part) ?? (n.dirs.set(part, { dirs: new Map(), files: [] }), n.dirs.get(part)!);
+    n.files.push(i);
+  });
+  const out: TreeRow[] = [];
+  const walk = (n: Node, depth: number) => {
+    for (const [name, d] of [...n.dirs].sort(([a], [b]) => a.localeCompare(b))) {
+      let label = name, c = d;
+      while (!c.files.length && c.dirs.size === 1) {
+        const [next, cc] = [...c.dirs][0]!;
+        (label += `/${next}`), (c = cc);
+      }
+      out.push({ kind: "dir", name: label, depth });
+      walk(c, depth + 1);
+    }
+    for (const i of [...n.files].sort((a, b) => files[a]!.name.localeCompare(files[b]!.name))) out.push({ kind: "file", i, depth });
+  };
+  walk(root, 0);
+  return out;
+}
+
+// The files' order on screen: as git lists them, or the tree's.
+export const fileOrder = (files: ChangedFile[], tree: boolean) =>
+  tree ? changeTree(files).flatMap((r) => (r.kind === "file" ? [r.i] : [])) : files.map((_, i) => i);
+
+// A diff on screen goes stale as the workspace's chats work: any tool result (an edit, a write, or a command that
+// wrote) or a turn's end there calls stale, at most once per wait.
+// ponytail: every tool result, not only edits; a read costs one git diff a second at most.
+export function watchEdits(client: Client, host: string, ws: string, stale: () => void, wait = 1000) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const off = client.on((u) => {
+    if (u.type !== "event" || u.host !== host || (u.event.type !== "tool_result" && u.event.type !== "turn_end")) return;
+    const s = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === u.event.session);
+    if (s?.workspace.id === ws) timer ??= setTimeout(() => ((timer = undefined), stale()), wait);
+  });
+  return () => (off(), clearTimeout(timer));
+}

@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
-// Changes panel (lazy chunk: @pierre/diffs + shiki are big). Only the selected file is rendered, so a
-// large patch costs one parse, not one highlighted DOM per file.
+// Changes panel (lazy chunk: @pierre/diffs + shiki are big), as Claude's changes view: the file list (flat or a
+// folder tree), then every file's diff under a header that folds it; a file picked in the list scrolls the diff to it.
 import { parsePatchFiles } from "@pierre/diffs";
 import { FileDiff } from "@pierre/diffs/react";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { changedFiles, changeTree, fileOrder, watchEdits, type ChangedFile } from "../client/changes.ts";
 import { notify, state, type Key } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { t, tn } from "../i18n/index.ts";
@@ -11,14 +12,17 @@ import type { DiffAt, DiffStat } from "../protocol.ts";
 import type { DiffBase } from "../client/prs.ts";
 import type { Confirm } from "./panel.tsx";
 import { prefs } from "./settings.tsx";
+import { Icon } from "./ui/icons.tsx";
 import { Chip } from "./ui/menu.tsx";
 import { IconButton } from "./ui/ui.tsx";
 
-const CT: Record<string, string> = { new: "ok", deleted: "err", change: "warn" };
+const CT: Record<ChangedFile["status"], string> = { A: "ok", D: "err", M: "warn", R: "accent" };
+// ponytail: a file this big starts folded, so one generated file does not stall the panel; unfold renders it.
+const BIG = 1500;
 
 // chat: the selected chat; its turns can be picked instead of the whole branch. bases: what else the branch can be
 // compared with (client/prs.ts diffBases), the default first among them unvalued. A file of the branch view goes back
-// to how it is at that base (workspace.revert) where hostd says it can (stat.revertable), after a confirm; not in a
+// to how it is at that base (workspace.revert) where hostd says it can (revertable), after a confirm; not in a
 // folder workspace (canRevert false). branch: the workspace's live one; a switch hides reverts until the new diff.
 export default function DiffView({ client, host, ws, branch, chat, tick, bases, confirm, onCount, canRevert }: {
   client: Client;
@@ -36,19 +40,25 @@ export default function DiffView({ client, host, ws, branch, chat, tick, bases, 
   const [base, setBase] = useState<string | undefined>(undefined);
   const [again, setAgain] = useState(0);
   const [res, asked] = useDiff(client, host, ws, branch, chat?.id, turn, base, `${tick}\0${again}`, onCount);
-  const [idx, setIdx] = useState<number | null>(null);
+  const [sel, setSel] = useState<number | null>(null);
+  const [asTree, setAsTree] = useState(false);
+  const [folded, setFolded] = useState<Map<string, boolean>>(new Map()); // by path; unset: BIG files only
+  const heads = useRef(new Map<number, HTMLElement>());
   const last = chat && state.events.get(chat.k)?.findLast((e) => e.type === "turn_end");
   const turns = Array.from({ length: last?.type === "turn_end" ? last.turn : 0 }, (_, i) => i + 1);
   useEffect(() => {
     setTurn(undefined);
-    setIdx(null);
+    setSel(null);
   }, [chat?.k, ws]);
   useEffect(() => setBase(undefined), [ws, bases.map((b) => b.value).join("\0")]);
+  // The workspace's chats editing: the diff asked again (client/changes.ts watchEdits).
+  useEffect(() => watchEdits(client, host, ws, () => setAgain((n) => n + 1)), [host, ws]);
 
-  const files = useMemo(() => (res ? parsePatchFiles(res.patch).flatMap((p) => p.files) : []), [res]);
-  const f = idx === null ? undefined : files[Math.min(idx, files.length - 1)];
-  const stat = (name: string) => res?.stat.find((s) => s.path === name);
-  const sum = (k: "added" | "removed") => res?.stat.reduce((n, s) => n + s[k], 0) ?? 0;
+  const files = useMemo(() => (res ? changedFiles(res.patch, res.stat) : []), [res]);
+  const order = fileOrder(files, asTree);
+  const sum = (k: "added" | "removed") => files.reduce((n, f) => n + f[k], 0);
+  const isOpen = (f: ChangedFile) => !(folded.get(f.path) ?? f.added + f.removed > BIG);
+  const fold = (f: ChangedFile) => setFolded((m) => new Map(m).set(f.path, isOpen(f)));
   // One chip: the branch against a base (or the workspace's own), or a chat turn. "b:<branch>", "t:<n>", "": default.
   const pick = turn !== undefined ? `t:${turn}` : base !== undefined ? `b:${base}` : "";
   // An older hostd ignores base and sends no at: no bases then, so no diff is labeled with one it wasn't taken against.
@@ -57,27 +67,40 @@ export default function DiffView({ client, host, ws, branch, chat, tick, bases, 
     ...(known ? bases.map((b) => ({ value: b.value === undefined ? "" : `b:${b.value}`, label: b.label, hint: b.hint })) : [{ value: "", label: t("diff.wholeBranch") }]),
     ...turns.map((n) => ({ value: `t:${n}`, label: t("diff.turn", { id: chat!.id, n }) })),
   ];
-  const choose = (v: string) => (setIdx(null), setTurn(v.startsWith("t:") ? Number(v.slice(2)) : undefined), setBase(v.startsWith("b:") ? v.slice(2) : undefined));
+  const choose = (v: string) => (setSel(null), setTurn(v.startsWith("t:") ? Number(v.slice(2)) : undefined), setBase(v.startsWith("b:") ? v.slice(2) : undefined));
   // Only a branch view's rows, while they are the diff now picked (not a previous workspace's or base's).
-  const revertable = (s?: DiffStat) => canRevert && turn === undefined && res?.for === asked && !!res.at && !!s?.revertable;
-  const revert = (s: DiffStat) => {
+  const revertable = (f: ChangedFile) => canRevert && turn === undefined && res?.for === asked && !!res.at && !!f.revertable;
+  const revert = (f: ChangedFile) => {
     const r = res!;
-    confirm(t("diff.revertConfirm", { path: s.path }), t("diff.revert"), async () => {
+    confirm(t("diff.revertConfirm", { path: f.path }), t("diff.revert"), async () => {
       try {
-        await client.call(host, "workspace.revert", { id: r.ws, path: s.path, ...(s.from !== undefined && { from: s.from }), at: r.at!, ...(r.base !== undefined && { base: r.base }) });
+        await client.call(host, "workspace.revert", { id: r.ws, path: f.path, ...(f.prev !== undefined && { from: f.prev }), at: r.at!, ...(r.base !== undefined && { base: r.base }) });
       } finally {
         setAgain((n) => n + 1);
       }
     });
   };
+  const show = (i: number) => (setSel(i), heads.current.get(i)?.scrollIntoView({ block: "start" }));
 
   function onKey(e: React.KeyboardEvent) {
+    if ((e.target as Element).closest?.("button") || !files.length) return;
     const d = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-    if (!d || (e.target as Element).closest?.("button") || !files.length) return;
+    const at = sel === null ? -1 : order.indexOf(sel);
+    if (d) show(order[(at + d + order.length) % order.length]!);
+    else if ((e.key === "Enter" || e.key === " ") && sel !== null && files[sel]) fold(files[sel]);
+    else return;
     e.preventDefault();
-    setIdx((i) => ((i ?? -1) + d + files.length) % files.length);
   }
 
+  const row = (i: number, depth: number, dir: boolean) => {
+    const f = files[i]!;
+    return (
+      <div key={`f${i}`} className={`row${i === sel ? " sel" : ""}`} style={depth ? { paddingLeft: `${depth}em` } : undefined} onClick={() => show(i)} title={f.prev ? `${f.prev} → ${f.path}` : f.path}>
+        <FileName f={f} dir={dir} />
+        {revertable(f) && <IconButton icon="undo" className="revert" label={t("diff.revertTip")} onClick={(e) => (e.stopPropagation(), revert(f))} />}
+      </div>
+    );
+  };
   return (
     <div className="changes" tabIndex={0} onKeyDown={onKey}>
       <div className="panel-tools">
@@ -88,33 +111,54 @@ export default function DiffView({ client, host, ws, branch, chat, tick, bases, 
         <div className="diff-sum small">
           <b className="grow">{tn("diff.files", files.length)}</b>
           <span className="add">+{sum("added")}</span> <span className="del">-{sum("removed")}</span>
+          <IconButton icon="folder" className={asTree ? "on" : ""} aria-pressed={asTree} label={t("diff.tree")} onClick={() => setAsTree((x) => !x)} />
         </div>
       )}
       <div className="diff-files">
         {res === null ? <div className="dim pad">{t("common.loading")}</div> : !files.length ? <div className="dim pad">{t("diff.noChanges")}</div> : null}
-        {files.map((x, i) => {
-          const s = stat(x.name);
-          return (
-            <div key={i} className={`row${x === f ? " sel" : ""}`} onClick={() => setIdx(x === f ? null : i)} title={x.name}
-              ref={x === f ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}>
-              <span className={`ct ${CT[x.type] ?? ""}`}>{x.type[0]}</span>
-              <span className="name">{x.prevName ? `${x.prevName} → ` : ""}{x.name}</span>
-              {s && <span className="small"><span className="add">+{s.added}</span> <span className="del">-{s.removed}</span></span>}
-              {revertable(s) && <IconButton icon="undo" className="revert" label={t("diff.revertTip")} onClick={(e) => (e.stopPropagation(), revert(s!))} />}
-            </div>
-          );
-        })}
+        {asTree
+          ? changeTree(files).map((r, j) => (r.kind === "dir"
+            ? <div key={`d${j}`} className="row dir dim" style={r.depth ? { paddingLeft: `${r.depth}em` } : undefined}><Icon name="folder" />{r.name}</div>
+            : row(r.i, r.depth, false)))
+          : order.map((i) => row(i, 0, true))}
       </div>
-      {f && (
+      {files.length > 0 && (
         <div className="diff-body">
-          {f.hunks.length
-            ? <FileDiff key={`${turn}-${f.name}`} fileDiff={f} options={{ theme: { dark: "pierre-dark", light: "pierre-light" }, themeType: prefs().theme, diffStyle: "unified" }} />
-            : <div className="dim pad">{f.prevName ? t("diff.renamedFrom", { name: f.prevName }) : f.name}: {f.type === "rename-pure" ? t("diff.noContent") : t("diff.binary")}</div>}
+          {order.map((i) => {
+            const f = files[i]!, open = isOpen(f);
+            return (
+              <div key={f.path} className="diff-file">
+                <div className={`row diff-head${i === sel ? " sel" : ""}`} ref={(el) => void (el ? heads.current.set(i, el) : heads.current.delete(i))} onClick={() => (setSel(i), fold(f))}>
+                  <Icon name={open ? "chevronDown" : "chevronRight"} />
+                  <FileName f={f} dir />
+                </div>
+                {open && (f.hunks
+                  ? <Patch key={`${turn}-${f.patch}`} patch={f.patch} />
+                  : <div className="dim pad">{f.prev ? `${t("diff.renamedFrom", { name: f.prev })}: ` : ""}{f.status === "R" ? t("diff.noContent") : t("diff.binary")}</div>)}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
   );
 }
+
+// A file's line: its status, name, dir (dim), +N -M.
+const FileName = ({ f, dir }: { f: ChangedFile; dir: boolean }) => (
+  <>
+    <span className={`ct ${CT[f.status]}`}>{f.status}</span>
+    <span className="fname">{f.name}</span>
+    <span className="dir">{dir && f.dir && <bdi>{f.dir}</bdi>}</span>
+    <span className="small"><span className="add">+{f.added}</span> <span className="del">-{f.removed}</span></span>
+  </>
+);
+
+// One file's patch, parsed once; its header is the row above.
+const Patch = memo(({ patch }: { patch: string }) => {
+  const fd = useMemo(() => parsePatchFiles(patch)[0]?.files[0], [patch]);
+  return fd ? <FileDiff fileDiff={fd} options={{ theme: { dark: "pierre-dark", light: "pierre-light" }, themeType: prefs().theme, diffStyle: "unified", disableFileHeader: true }} /> : null;
+});
 
 // The diff picked, fetched again whenever anything in asked changes (a refresh tick or a branch switch counts). for:
 // what the shown diff was asked for; a revert goes to that workspace and base with the diff's own at (hostd refuses

@@ -13,8 +13,9 @@ import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, layout, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SLASH, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Seg, type Side, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
-import { C, chatNear, Click, Entry, Omitted, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
+import { C, chatNear, Click, Entry, FileLine, Omitted, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { diffBases, duration, prOf } from "../client/prs.ts";
+import { changedFiles, changeTree, fileOrder, watchEdits, type ChangedFile } from "../client/changes.ts";
 import { toolLabel } from "../client/tools.ts";
 import { pagerCmd } from "../client/steps.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
@@ -31,8 +32,8 @@ procStats.onLost = () => {}; // stderr would garble the screen; procStats.polled
 const STALL = process.env.DUCKDOCK_TEST_STALL;
 const NEW = () => t("tui.new");
 
-// The composer (the chat view's), a side list, or the main view showing a list's row (enter).
-type Focus = Side | "main" | "composer";
+// The composer (the chat view's), a side list, the changes' file list, or the main view showing a list's row (enter).
+type Focus = Side | "changes" | "main" | "composer";
 // ws: the workspace n just made ("host/id"): esc, or its "no chat" row, leaves it without one.
 type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, string>; focus: number; ws?: string };
 // Menus: the palette (^k: chats, workspaces, actions) and its views help (?) and activity (/log), models (/model;
@@ -48,7 +49,6 @@ type Pop =
   | { k: "rename"; text: string; q: string; save: (v: string) => Promise<unknown> }; // l: a workspace label or chat title
 // A menu row; keep: running it leaves the menu open (effort, fast).
 type Item = { left: string; right: string; run?: () => unknown; keep?: boolean; fg?: string; add?: () => unknown };
-type DiffFile = { path: string; patch: string; added?: number; removed?: number };
 
 // Activity log (/log): every RPC this TUI made, with its host and outcome, and script exits.
 // Notices too (notices.ts), taken on each store change.
@@ -167,8 +167,13 @@ function App({ client }: { client: Client }) {
   const wsPickRef = useRef(wsPick);
   const setWsPick = (id: string | null) => setWsPickState((wsPickRef.current = id));
   const [turn, setTurn] = useState<number | undefined>();
-  const [fileIdx, setFileIdx] = useState(0);
-  const [diff, setDiff] = useState<{ for: string; files: DiffFile[] } | null>(null);
+  const [fileIdx, setFileIdxState] = useState(0);
+  const fileIdxRef = useRef(0); // keys in one burst see the file the one before picked
+  const setFileIdx = (i: number) => setFileIdxState((fileIdxRef.current = i));
+  const [diff, setDiff] = useState<{ for: string; files: ChangedFile[] } | null>(null);
+  const [diffTick, setDiffTick] = useState(0); // the diff on screen asked again (watchEdits, back from the editor)
+  const [asTree, setAsTree] = useState(false); // the changes' files as a folder tree (t), else flat
+  const [folded, setFolded] = useState<{ for: string; paths: Set<string> }>({ for: "", paths: new Set() });
   // Index 0 is setup, then list[i - 1].
   const [scriptIdx, setScriptIdx] = useState(0);
   const [scripts, setScripts] = useState<{ for: string; list: ScriptState[] | null; err: string } | null>(null);
@@ -187,8 +192,8 @@ function App({ client }: { client: Client }) {
 
   const run = (p: Promise<unknown>) => p.catch((e) => notify(`✕ ${e?.message ?? e}`));
   const call: Client["call"] = (host, m, p) => client.call(host, m, p);
-  // Changes and scripts load while their panel or the main view shows them.
-  const visible = (s: Side) => s === view || (L.side > 0 && L.heights[SIDES.indexOf(s)]! > 1);
+  // Changes load while the main view shows them, scripts while their panel or the main view does.
+  const visible = (s: View) => s === view || (s === "scripts" && L.side > 0 && L.heights[SIDES.indexOf(s)]! > 1);
 
   // Selection: the workspaces row (picked, else the selected chat's workspace, else the first row) scopes the
   // chat tabs, in creation order (stable: a tab never moves).
@@ -436,7 +441,7 @@ function App({ client }: { client: Client }) {
   // Chats waiting for approval, less the one whose prompt is on screen: the approval line over the status line.
   const waiting = rows().filter((x) => x.session.status === "needs-approval" && !(asking && x.key === cur?.key));
   const lift = waiting.length ? 1 : 0; // the approval line's row
-  const L = layout(cols, lines - lift, side === "chats" ? "ws" : side); // the chat view: the tree stays open
+  const L = layout(cols, lines - lift, side === "scripts" ? "scripts" : "ws"); // the chat view: the tree stays open
   // The approval prompt, in the composer's place while the chat asks: its request and chat, the last key or paste it
   // took (an answer needs CONFIRM_DELAY of quiet before it: typing meant for the composer is not one), whether ↑↓
   // moved in it (enter answers only then: a stray enter does not), answered yet, and the highlighted answer (a ref
@@ -457,7 +462,7 @@ function App({ client }: { client: Client }) {
     let live = true;
     const timer = setTimeout(() => call(at.h.name, "workspace.status", { id: w.id }).then((st) => live && setWsStatus({ for: statusKey, st }), () => {}), LOAD_DELAY);
     return () => { live = false; clearTimeout(timer); };
-  }, [statusKey, diff?.for]);
+  }, [statusKey, diff]);
   const st = wsStatus?.for === statusKey ? wsStatus.st : null;
   // Changes: the workspace's branch diff against a base (b steps through the app's diffBases; one no longer offered
   // falls back to the workspace's own), or the selected chat's turn N.
@@ -467,24 +472,36 @@ function App({ client }: { client: Client }) {
   const diffBase = bases.some((b) => b.value === base) ? base : undefined;
   const vs = turn === undefined && diffBase !== undefined ? ` · ${t("diff.vs")}${bases.find((b) => b.value === diffBase)!.label}` : "";
   const diffKey = w && visible("changes") ? `${at.h.name}/${w.id}/${turn === undefined || !cur ? "" : `${cur.session.id}#${turn}`}/${diffBase ?? ""}` : "";
+  useEffect(() => setFileIdx(0), [diffKey]);
   useEffect(() => {
-    setFileIdx(0);
     if (!diffKey || !at || !w) return;
     let live = true;
     // Debounced: arrowing through rows loads only the one it stops on.
     const timer = setTimeout(() => run(call(at.h.name, "workspace.diff", { id: w.id, ...(turn !== undefined && cur ? { sessionId: cur.session.id, turn } : diffBase !== undefined && { base: diffBase }) }).then(({ patch, stat }) => {
-      const files = patch.split(/^(?=diff --git )/m).filter((f) => f.trim()).map((patch) => {
-        const path = patch.match(/^diff --git a\/\S+ b\/(\S+)/)?.[1] ?? "?";
-        const st = stat.find((s) => s.path === path);
-        return { path, patch, added: st?.added, removed: st?.removed };
-      });
-      if (live) setDiff({ for: diffKey, files });
+      if (live) setDiff({ for: diffKey, files: changedFiles(patch, stat) });
     })), LOAD_DELAY);
     return () => { live = false; clearTimeout(timer); };
-  }, [diffKey]);
+  }, [diffKey, diffTick]);
+  // The diff follows the file picked in the list: its header to the top.
+  useEffect(() => {
+    if (view !== "changes") return;
+    const timer = setTimeout(() => {
+      const b = mainRef.current, c = b?.content.getChildren().find((x) => x.id === `cf-${fileIdx}`);
+      if (b && c) b.scrollTo(c.y - b.content.y);
+    });
+    return () => clearTimeout(timer);
+  }, [fileIdx, view, !diff]);
+  useEffect(() => (diffKey && at && w ? watchEdits(client, at.h.name, w.id, () => setDiffTick((n) => n + 1)) : undefined), [diffKey]);
   useEffect(() => void (setTurn(undefined), (mode.current.escAt = 0)), [cur?.key]);
   const files = diff?.for === diffKey ? diff.files : null;
+  const order = files ? fileOrder(files, asTree) : [];
   const file = files?.[Math.min(fileIdx, files.length - 1)];
+  const fold = folded.for === diffKey ? folded.paths : new Set<string>();
+  const toggleFold = (path: string) => setFolded((x) => {
+    const paths = new Set(x.for === diffKey ? x.paths : []);
+    if (!paths.delete(path)) paths.add(path);
+    return { for: diffKey, paths };
+  });
   // PRs of every git project on a connected host, for the badges: now, every 60 s (not while away), and on picking a workspace.
   const gitProjects = state.hosts.flatMap((h) => (h.connected ? h.projects.filter((p) => p.git).map((p) => [h.name, p.id] as const) : []));
   useEffect(() => {
@@ -882,7 +899,7 @@ function App({ client }: { client: Client }) {
     const focus = focusRef.current;
     const pick = wsPickRef.current;
     if (focus === "ws") pickWs(step(wsIds, pick && wsIds.includes(pick) ? pick : wsCur, d));
-    else if (focus === "changes") setFileIdx((i) => Math.max(0, Math.min((files?.length ?? 1) - 1, i + d)));
+    else if (focus === "changes") setFileIdx(order[Math.max(0, Math.min(order.length - 1, order.indexOf(fileIdxRef.current) + d))] ?? 0);
     else if (focus === "scripts") setScriptIdx((i) => Math.max(0, Math.min(list?.length ?? 0, i + d)));
     else scrollMain(d);
   }
@@ -1109,7 +1126,7 @@ function App({ client }: { client: Client }) {
     editor: () => {
       if (!at || (focusRef.current === "changes" && !file)) return false;
       const host = at.h.name, dir = w?.dir ?? at.p.path, f = focusRef.current === "changes" ? file!.path : ".";
-      run(suspended(() => client.interactive(host, ["sh", "-lc", 'cd "$1" && exec ${VISUAL:-${EDITOR:-vi}} "$2"', "sh", dir, f])));
+      run(suspended(() => client.interactive(host, ["sh", "-lc", 'cd "$1" && exec ${VISUAL:-${EDITOR:-vi}} "$2"', "sh", dir, f])).then(() => setDiffTick((n) => n + 1)));
     },
     model: () => (cur ? setPop({ k: "menu", kind: "models", q: "", idx: 0 }) : false),
     usage: () => (cur ? setPop({ k: "menu", kind: "usage", q: "", idx: 0 }) : false),
@@ -1156,6 +1173,8 @@ function App({ client }: { client: Client }) {
     native: () => void run(native()),
     shell: () => cur && void run(suspended(() => client.interactive(cur.host.name, ["tmux", "new", "-A", "-s", `dd-${cur.session.id}`, "-c", cur.session.workspace.dir]))),
     showMain: () => setFocus("main"),
+    fold: () => ((f) => (f ? toggleFold(f.path) : false))(files?.[fileIdxRef.current]),
+    tree: () => setAsTree((x) => !x),
     turnPrev: () => turnStep(-1),
     turnNext: () => turnStep(1),
     base: () => baseStep(),
@@ -1215,7 +1234,7 @@ function App({ client }: { client: Client }) {
   // Tab: the composer, then the lists; from the main view (a list's row, by enter) it goes on from that list. No chat
   // open: no composer.
   const cycle = (d: number) => {
-    const order: Focus[] = [...(cur ? ["composer" as const] : []), ...SIDES];
+    const order: Focus[] = [...(cur ? ["composer" as const] : []), "ws", "changes", "scripts"];
     const f = focusRef.current, at = f === "main" ? (side === "chats" ? "composer" : side) : f;
     focusOn(order[(order.indexOf(at) + d + order.length) % order.length]!);
   };
@@ -1434,7 +1453,6 @@ function App({ client }: { client: Client }) {
     if (popRef.current) return; // behind a popup: the popup owns the keys
     focusOn(s);
     if (s === "ws") pickWs(id);
-    else if (s === "changes") setFileIdx(Number(id));
     else setScriptIdx(Number(id));
     press("return");
   };
@@ -1586,9 +1604,6 @@ function App({ client }: { client: Client }) {
 
   // Side panels.
   const sideW = L.side;
-  const fileRows: Row[] = !w ? [] : files === null ? [{ node: () => <text key="…" fg={C.dim}>…</text> }]
-    : files.length ? files.map((f, i) => textRow(String(i), f.path, f.added === undefined ? "" : `+${f.added} -${f.removed}`))
-    : [{ node: () => <text key="none" fg={C.dim}>{t("diff.noChanges")}</text> }];
   const scriptRows: Row[] = !w ? [] : [
     textRow("0", "setup", setupText(w.setup)),
     ...(list === null ? [{ node: () => <text key="…" fg={C.dim}>…</text> }] : []),
@@ -1596,15 +1611,15 @@ function App({ client }: { client: Client }) {
       : list && !list.length ? [{ node: () => <text key="none" fg={C.dim}>{t("tui.noRun")}</text> }] : []),
     ...(list ?? []).map((s, i) => textRow(String(i + 1), `${s.name}${s.default ? ` (${t("common.default")})` : ""}  ${s.command}`, scriptState(s), s.running ? C.ok : C.text)),
   ];
-  // ↑ahead ↓behind · dirty · the diff's +/- (branch or turn).
-  const sum = (k: "added" | "removed") => files?.reduce((n, f) => n + (f[k] ?? 0), 0) ?? 0;
-  const changesNote = (st?.ahead == null ? "" : ` · ↑${st.ahead}${st.behind ? ` ↓${st.behind}` : ""}`) + (st?.dirty ? ` · ${t("tui.dirty", { n: st.dirty })}` : "")
-    + (files?.length ? ` · +${sum("added")} -${sum("removed")}` : "");
+  // The changes' totals: N files +A -D · what against (branch and base, or the turn) · ↑ahead ↓behind · dirty.
+  const sum = (k: "added" | "removed") => files?.reduce((n, f) => n + f[k], 0) ?? 0;
+  const changesNote = (files?.length ? `${tn("diff.files", files.length)} +${sum("added")} -${sum("removed")} · ` : "")
+    + (turn === undefined ? t("tui.diffBranch") + vs : t("tui.diffTurn", { n: turn }))
+    + (st?.ahead == null ? "" : ` · ↑${st.ahead}${st.behind ? ` ↓${st.behind}` : ""}`) + (st?.dirty ? ` · ${t("tui.dirty", { n: st.dirty })}` : "");
   const filterNote = filter ? ` · /${filter.q}` : "";
   const port = w?.port === undefined ? "" : ` · ${t("tui.port", { port: w.port })}`;
   const panels: Record<Side, { title: string; rows: Row[]; sel: string | undefined }> = {
     ws: { title: t("tui.p.ws") + filterNote, rows: wsList, sel: wsCur },
-    changes: { title: t("tui.p.changes") + (turn === undefined ? vs : ` · ${t("tui.diffTurn", { n: turn })}`) + changesNote, rows: fileRows, sel: file && String(files!.indexOf(file)) },
     scripts: { title: t("tui.p.scripts") + port, rows: scriptRows, sel: String(scriptIdx) },
   };
 
@@ -1681,13 +1696,44 @@ function App({ client }: { client: Client }) {
     body = w ? <scrollbox ref={mainRef} key={wsCur} flexGrow={1}><WsInfo h={at.h} w={w} st={st} /></scrollbox>
       : <Trust p={at.p} v={trustV} />;
   } else if (view === "changes") {
-    title = `${turn === undefined ? t("tui.diffBranch") + vs : t("tui.diffTurn", { n: turn })}${file ? ` · ${file.path}` : ""}`;
-    body = file ? (
-      <scrollbox ref={mainRef} key={`${diffKey}-${file.path}`} flexGrow={1}>
-        <diff diff={file.patch} view="unified" showLineNumbers filetype={pathToFiletype(file.path)} syntaxStyle={syntax} fg={C.text}
-          lineNumberFg={C.dim} addedSignColor={C.ok} removedSignColor={C.err} addedBg={C.diffAdd} removedBg={C.diffDel} />
-      </scrollbox>
-    ) : <text fg={C.dim}>{files ? t("diff.noChanges") : "…"}</text>;
+    // The file list on the left, every file's diff under its header on the right (as Claude's changes view).
+    title = changesNote;
+    tabbed = true;
+    const inner = mainW - 4, lw = Math.min(44, Math.max(20, Math.floor(inner / 3))), rows = Math.max(1, lines - lift - 4);
+    const list: ({ i: number; depth: number } | { dir: string; depth: number })[] = !files ? [] : asTree
+      ? changeTree(files).map((r) => (r.kind === "dir" ? { dir: r.name, depth: r.depth } : { i: r.i, depth: r.depth }))
+      : order.map((i) => ({ i, depth: 0 }));
+    const selRow = list.findIndex((r) => "i" in r && r.i === fileIdx), from = windowStart(Math.max(0, selRow), list.length, rows);
+    const onList = focus === "changes";
+    body = !files ? <text fg={C.dim}>{w ? "…" : t("diff.noChanges")}</text> : !files.length ? <text fg={C.dim}>{t("diff.noChanges")}</text> : (
+      <box flexDirection="row" flexGrow={1}>
+        <box flexDirection="column" width={lw} flexShrink={0} border={["right"]} borderColor={C.dim} paddingRight={1}>
+          {list.slice(from, from + rows).map((r) => "dir" in r
+            ? <text key={`d${r.dir}${r.depth}`} height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{cut(`${"  ".repeat(r.depth)}${r.dir}/`, lw - 2)}</text>
+            : <Click key={r.i} click={() => (focusOn("changes"), setFileIdx(r.i))} backgroundColor={r.i === fileIdx ? (onList ? C.selBg : undefined) : undefined}>
+              <FileLine f={files[r.i]!} width={lw - 2} indent={"  ".repeat(r.depth)} dir={!asTree} sel={r.i === fileIdx} />
+            </Click>)}
+        </box>
+        <scrollbox ref={mainRef} key={diffKey} flexGrow={1} paddingLeft={1}>
+          {order.map((i) => {
+            const f = files[i]!, open = !fold.has(f.path);
+            return (
+              <box key={f.path} id={`cf-${i}`} flexDirection="column" flexShrink={0}>
+                <Click click={() => (focusOn("changes"), setFileIdx(i), toggleFold(f.path))} backgroundColor={i === fileIdx ? C.selBg : undefined}>
+                  <text fg={C.dim} flexShrink={0} wrapMode="none">{open ? "▾ " : "▸ "}</text>
+                  <FileLine f={f} width={inner - lw - 3} dir sel={i === fileIdx} />
+                </Click>
+                {open && (f.hunks
+                  ? <diff diff={f.patch} view="unified" showLineNumbers filetype={pathToFiletype(f.path)} syntaxStyle={syntax} fg={C.text}
+                    lineNumberFg={C.dim} addedSignColor={C.ok} removedSignColor={C.err} addedBg={C.diffAdd} removedBg={C.diffDel} />
+                  : <text fg={C.dim} wrapMode="none">  {f.prev ? `${t("diff.renamedFrom", { name: f.prev })}: ` : ""}{f.status === "R" ? t("diff.noContent") : t("diff.binary")}</text>)}
+                <text height={1} flexShrink={0}> </text>
+              </box>
+            );
+          })}
+        </scrollbox>
+      </box>
+    );
   } else {
     const log = scriptName && logs[scriptName];
     title = `${t("tui.scripts", { name: w?.name ?? at.p.name })}${port}${scriptName ? ` · ${scriptName}` : ""}`;
@@ -1697,10 +1743,10 @@ function App({ client }: { client: Client }) {
       </scrollbox>
     );
   }
-  const mainOn = focus === "main" || focus === "composer";
+  const mainOn = focus === "main" || focus === "composer" || focus === "changes";
   const line = (lineRef.current = mainOn ? C.accent : C.dim);
   const glow = bang ? C.shell : C.accent; // the composer's frame while typing
-  const foot = footBorder(pct === undefined ? "" : pct ? `${pct}%` : t("tui.scrollTop"), below ? t("tui.newBelow", { n: below }) : "", mainW);
+  const foot = footBorder(pct === undefined || view !== "chats" ? "" : pct ? `${pct}%` : t("tui.scrollTop"), below && view === "chats" ? t("tui.newBelow", { n: below }) : "", mainW);
   const head = mainOn ? "» " : "", info = title;
   title = `${head}${title}`;
 
@@ -1819,7 +1865,8 @@ function App({ client }: { client: Client }) {
         {/* keyed apart: a box reused across the two keeps the other's paddingX */}
         {tabbed && at ? (
           <box key="tabbed" flexGrow={1} flexDirection="column">
-            <Tabs h={at.h} keys={chats} open={cur?.key} width={mainW} head={head} info={info} focused={mainOn} pick={(k) => popRef.current || tabTo(k)} add={() => popRef.current || openForm("new")} />
+            <Tabs h={at.h} keys={chats} open={view === "changes" ? undefined : cur?.key} width={mainW} head={head} info={info} focused={mainOn} pick={(k) => popRef.current || tabTo(k)} add={() => popRef.current || openForm("new")}
+              changes={{ on: view === "changes", label: t("tui.p.changes"), click: () => popRef.current || focusOn("changes") }} />
             <box ref={frameRef} border={["left", "right"]} borderColor={line} flexGrow={1} flexDirection="column" paddingX={1} onMouseDown={onEdge} onMouseDrag={onEdge}>
               <text height={1} flexShrink={0}> </text>
               {body}

@@ -7,8 +7,9 @@ import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb,
 import { agentNow, agentUses, omittedOf, stepOf, thinkStep, type StepKind } from "../client/steps.ts";
 import { changeOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
+import type { ChangedFile } from "../client/changes.ts";
 import { t, tn, usd } from "../i18n/index.ts";
-import { cut, SPIN, tabBorder, windowStart } from "./keys.ts";
+import { cut, cutStart, SPIN, tabBorder, width as cols, windowStart } from "./keys.ts";
 import { endsCustom, mdNode } from "./md.ts";
 
 export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", merged: "#cba6f7", shell: "#f5c2e7", selBg: "#313244", userBg: "#3e3e3e", bright: "#ffffff", bg: "#1e1e2e", diffAdd: "#2a3a2f", diffDel: "#3f2a33", synKeyword: "#cba6f7", synNumber: "#fab387", synOperator: "#89dceb" };
@@ -125,13 +126,15 @@ export function Click({ click, backgroundColor, children, ...p }: BoxProps & { c
 // right: ` n m title │`, n the digit alt opens it with. The open one is dark on the accent, which reads on dark and light
 // terminals alike (selBg barely shows); the hidden ones are counted, then +. A click picks a tab (a count: the
 // nearest hidden one); + starts a new chat.
-export function Tabs({ h, keys, open, width, head, info, focused, pick, add }: {
+export function Tabs({ h, keys, open, width, head, info, focused, pick, add, changes }: {
   h: HostState; keys: Key[]; open: Key | undefined; width: number; head: string; info: string; focused: boolean; pick: (k: Key) => void; add: () => void;
+  changes: { on: boolean; label: string; click: () => void }; // the changes tab, after the chats' (on: shown instead of the chat)
 }) {
   const ss = keys.map((k) => h.sessions.find((s) => key(h.name, s.id) === k)!);
   const ms = ss.map((s) => chatMark(h.name, s));
   const at = keys.indexOf(open ?? "");
-  const { b, info: shown, fill } = tabBorder(ss.map((s, i) => ({ title: s.title || s.id, mark: ms[i] })), at, head, info, width);
+  const ch = ` ${changes.label} `;
+  const { b, info: shown, fill } = tabBorder(ss.map((s, i) => ({ title: s.title || s.id, mark: ms[i] })), at, head, info, width - cols(ch) - 1);
   const on = h.connected, line = focused ? C.accent : C.dim;
   return (
     <box flexDirection="row" height={1} flexShrink={0}>
@@ -152,8 +155,26 @@ export function Tabs({ h, keys, open, width, head, info, focused, pick, add }: {
       })}
       {b.right ? <Click click={() => pick(keys[keys.length - b.right]!)}><text fg={C.dim} wrapMode="none"> {b.rightMark && <span fg={MARK[b.rightMark][1]}>{MARK[b.rightMark][0] || "◐"} </span>}{b.right} › </text></Click> : null}
       <Click click={add}><text fg={C.accent} wrapMode="none"> + </text></Click>
+      <text fg={C.dim} flexShrink={0} wrapMode="none">│</text>
+      <Click click={changes.click} backgroundColor={changes.on ? (on ? C.accent : C.dim) : undefined}>
+        <text fg={changes.on ? C.bg : C.text} flexShrink={0} wrapMode="none">{changes.on ? <b>{ch}</b> : ch}</text>
+      </Click>
       <text fg={line} flexShrink={0} wrapMode="none">{"─".repeat(fill)}{shown && <span fg={C.dim}> {shown} </span>}─┐</text>
     </box>
+  );
+}
+
+// A changed file's line, width columns: its status (coloured), name, dir (dim, its start cut), +N -M at the right.
+const STATUS_FG = { A: C.ok, M: C.warn, D: C.err, R: C.accent };
+export function FileLine({ f, width: w, indent = "", dir, sel }: { f: ChangedFile; width: number; indent?: string; dir: boolean; sel: boolean }) {
+  const stat = `+${f.added} -${f.removed}`, room = Math.max(1, w - cols(indent) - 2 - cols(stat) - 1);
+  const name = cut(f.name, room), left = room - cols(name) - 1;
+  const d = dir && f.dir && left > 2 ? cutStart(f.dir, left) : "";
+  return (
+    <text height={1} flexShrink={0} wrapMode="none">
+      {indent}<span fg={STATUS_FG[f.status]}>{f.status}</span> <span fg={sel ? C.bright : C.text}><b>{name}</b></span>{d && <span fg={C.dim}> {d}</span>}
+      {" ".repeat(Math.max(0, room - cols(name) - (d ? cols(d) + 1 : 0)))} <span fg={C.ok}>+{f.added}</span> <span fg={C.err}>-{f.removed}</span>
+    </text>
   );
 }
 

@@ -29,7 +29,7 @@ test("a Russian layout's letter is the Latin key it sits on: bindings and y answ
 
 test("every binding has a label in en and ru, and no key means two things in one context", () => {
   for (const b of KEYS) expect([b.id, en[b.label] && ru[b.label] ? "ok" : "missing"]).toEqual([b.id, "ok"]);
-  const ctxs: Ctx[] = [...SIDES, "chats", "main"];
+  const ctxs: Ctx[] = [...SIDES, "changes", "chats", "main"];
   for (const c of ctxs) {
     const seen = new Map<string, string>();
     for (const b of KEYS.filter((b) => b.ctx.includes(c))) for (const key of b.keys) {
@@ -56,7 +56,7 @@ test("dispatch: the context first, then global; a passing action falls through",
 });
 
 test("every footer key is in the ? list of its context", () => {
-  for (const c of [...SIDES, "chats", "main"] as Ctx[]) {
+  for (const c of [...SIDES, "changes", "chats", "main"] as Ctx[]) {
     const help = forCtx(KEYS, c);
     for (const b of KEYS.filter((b) => b.footer && b.ctx.includes(c))) expect(help).toContain(b);
   }
@@ -88,16 +88,16 @@ test("cut and fit count terminal columns and never split a grapheme", () => {
 });
 
 test("layout: accordion below 100 columns, side width, short terminals", () => {
-  const wide = layout(120, 40, "changes");
+  const wide = layout(120, 40, "scripts");
   expect(wide).toMatchObject({ side: 40, accordion: false });
   expect(wide.heights.reduce((a, b) => a + b, 0)).toBe(40 - 1);
   expect(Math.min(...wide.heights)).toBeGreaterThanOrEqual(3);
   const narrow = layout(80, 24, "ws");
   expect(narrow).toMatchObject({ side: 28, accordion: true });
-  expect(narrow.heights).toEqual([21, 1, 1]);
-  expect(layout(80, 24, "scripts").heights).toEqual([1, 1, 21]);
+  expect(narrow.heights).toEqual([22, 1]);
+  expect(layout(80, 24, "scripts").heights).toEqual([1, 22]);
   expect(layout(200, 50, "ws").side).toBe(44);
-  expect(layout(120, 12, "ws")).toMatchObject({ accordion: true, heights: [9, 1, 1] });
+  expect(layout(120, 9, "ws")).toMatchObject({ accordion: true, heights: [7, 1] });
 });
 
 test("windowStart keeps the selection in view", () => {
@@ -133,7 +133,7 @@ test("router: the composer always types, at any speed: words, digits, [ ] ? and 
 test("router: a list's bound letters act while it has focus; one no verb takes opens the composer with it", () => {
   expect(typed("nadl", "ws")).toEqual(["verb", "verb", "verb", "verb"]);
   expect(typed("zoo", "ws")).toEqual(["compose", "input", "input"]);
-  expect(typed("[]be", "changes")).toEqual(["verb", "verb", "verb", "verb"]);
+  expect(typed("[]bet ", "changes")).toEqual(["verb", "verb", "verb", "verb", "verb", "verb"]);
   expect(typed("x", "scripts")).toEqual(["compose"]);
   for (const id of ["down", "return", "tab", "ctrl+k", "escape"]) expect([id, key("ws", id)]).toEqual([id, "verb"]);
 });

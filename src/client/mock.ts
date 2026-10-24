@@ -280,15 +280,22 @@ export function createMockClient(): Client {
   };
   const shells = new Map<string, (() => void)[]>(); // session -> running "sleep" shells' ends
   const pics = new Map<string, { mime: ImageMime; data: string }>(); // "session/id" -> a sent image
+  // "write <path>": the turn writes that file (workspace.diff then lists it) and runs on a while after.
   const turn = (host: string, id: string, text: string, prompt = true, images?: ImageRef[]): Step[] => {
     const n = (turns.get(id) ?? 0) + 1;
     turns.set(id, n);
+    const wrote = /^write (\S+)$/.exec(text)?.[1];
     return [
       ...(prompt ? ([[0, { type: "user", text, ...(images?.length && { images }) }]] as Step[]) : []),
       [0, { type: "status", status: "working" }],
       [0, { type: "turn_start", turn: n }],
       [400, { type: "tool_call", id: `r${n}`, name: "Read", input: { file_path: "src/app.ts" } }],
       [300, { type: "tool_result", id: `r${n}`, output: "import { serve } from \"bun\";\n\nserve({ ... })", isError: false }],
+      ...(wrote ? ([
+        [300, { type: "tool_call", id: `mw${n}`, name: "Write", input: { file_path: wrote, content: "written\n" } }],
+        [300, { type: "tool_result", id: `mw${n}`, output: `File created successfully at: ${wrote}`, isError: false, patch: [{ oldStart: 0, newStart: 1, lines: ["+written"] }] }],
+        [8000, { type: "assistant_text", text: "Still working." }],
+      ] as Step[]) : []),
       [400, { type: "assistant_text", text: `echo: ${text}` }],
       [200, { type: "turn_end", turn: n, costUsd: 0.0123 * n, diffstat: stat(PATCH_TURN), model: modelNow(host, id) }],
       [0, { type: "status", status: "idle" }],
@@ -601,7 +608,10 @@ export function createMockClient(): Client {
     "workspace.diff": (host, p) => {
       ws(host, p.id);
       // A stack's lower PR as base: only this PR's own part.
-      const patch = p.turn === undefined && (!p.base || p.base === "main") ? PATCH_BRANCH : PATCH_TURN;
+      const written = H(host).sessions.filter((s) => s.workspace.id === p.id).flatMap((s) => (log.get(s.id) ?? []).flatMap((e) =>
+        e.type === "tool_call" && e.id.startsWith("mw") && log.get(s.id)!.some((r) => r.type === "tool_result" && r.id === e.id) ? [(e.input as { file_path: string }).file_path] : []));
+      const patch = (p.turn === undefined && (!p.base || p.base === "main") ? PATCH_BRANCH : PATCH_TURN)
+        + written.map((f) => `diff --git a/${f} b/${f}\nnew file mode 100644\n--- /dev/null\n+++ b/${f}\n@@ -0,0 +1 @@\n+written\n`).join("");
       if (p.turn !== undefined) return { patch, stat: stat(patch) };
       return { patch, stat: stat(patch).map((x) => ({ ...x, revertable: true })), at: { base: "0000000", head: "1111111", branch: ws(host, p.id).branch } };
     },

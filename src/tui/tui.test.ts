@@ -107,15 +107,38 @@ test.skipIf(!Bun.which("tmux"))("a link (a check's) asks how to open it; with th
 }, 30_000);
 
 test.skipIf(!Bun.which("tmux"))("b in changes switches the diff's base among the app's, asking hostd for that diff", async () => {
-  await onPr42("Tab"); // the changes panel
-  await until("the branch diff", (s) => /diff · branch · src\/app\.ts/.test(s));
+  await onPr42("Tab"); // the changes tab
+  await until("the branch diff", (s) => s.includes("2 files changed +8 -1 · diff · branch · ↑1"));
   await keys("b");
-  await until("the diff against the trunk", (s) => /diff · branch · vs main · src\/app\.ts/.test(s));
+  await until("the diff against the trunk", (s) => s.includes("2 files changed +8 -1 · diff · branch · vs main"));
   await keys("b"); // this PR's own branch: only what is not pushed, another diff asked
-  await until("the diff against the PR's head", (s) => /diff · branch · vs #42 · README\.md/.test(s) && /changes · vs #42/.test(s));
+  await until("the diff against the PR's head", (s) => s.includes("1 file changed +2 -1 · diff · branch · vs #42") && /M README\.md\s+\+2 -1 │/.test(s));
   await keys("b");
-  await until("the workspace's own base again", (s) => /diff · branch · src\/app\.ts/.test(s));
+  await until("the workspace's own base again", (s) => s.includes("2 files changed +8 -1 · diff · branch · ↑1"));
 }, 20_000);
+
+// The changes are a tab beside the chat's: the file list on the left (status, name, dir, +/-), every file's diff on
+// the right under its header. An edit mid-turn shows without leaving it.
+test.skipIf(!Bun.which("tmux"))("changes: a main-view tab with the file list and the stacked diff; t tree, enter folds; a mid-turn edit refreshes it", async () => {
+  await fresh();
+  const left = (s: string) => s.split("\n").map((l) => l.slice(0, 44)).join("\n");
+  expect(left(screen())).not.toContain("changes"); // the left column: workspaces and scripts only
+  tmux("send-keys", "-t", "tui", "-l", "write notes.md");
+  await keys("Enter", "Tab", "Tab"); // the workspaces, then changes
+  let s = await until("the changes tab", (s) => /│ \+ │ changes ─/.test(s) && /│ M app\.ts src\s+\+5 -1 │ ▾ M app\.ts src\s+\+5 -1 │/.test(s) && /│ A log\.ts src\s+\+3 -0 │/.test(s));
+  expect(s).toMatch(/▾ A log\.ts src\s+\+3 -0 │\n.*1 \+ export function log/);
+  expect(s).toContain("enter fold/unfold  t tree/flat");
+  s = await until("the file the turn wrote, while it still runs", (s) => /│ A notes\.md\s+\+1 -0 │/.test(s) && s.includes("3 files changed +9 -1"), 40);
+  expect(s).not.toContain("echo: write notes.md"); // the turn has not ended (nor is its chat on screen)
+  await keys("t");
+  await until("the tree", (s) => /│ src\/\s+│ ▾ M app\.ts/.test(s) && /│   M app\.ts\s+\+5 -1 │/.test(s) && /│ A notes\.md\s+\+1 -0 │/.test(s));
+  await keys("Enter"); // folds the file picked: app.ts, the first
+  await until("app.ts folded", (s) => /│ ▸ M app\.ts src\s+\+5 -1 │\n[^\n]*│\s+│\n[^\n]*│ ▾ A log\.ts/.test(s));
+  await keys("j", "Space"); // log.ts
+  await until("log.ts folded too", (s) => /│ ▸ M app\.ts/.test(s) && /│ ▸ A log\.ts/.test(s) && /│ ▾ A notes\.md/.test(s));
+  await keys("Tab", "Tab"); // the scripts, then the composer (esc would interrupt the turn)
+  await until("the chat again", (s) => s.includes("› message (enter to send)") && !/│ ▸ M app\.ts/.test(s));
+}, 40_000);
 
 // The input grows with its wrapped rows, not only its newlines, and shrinks back.
 test.skipIf(!Bun.which("tmux"))("the composer and the form's message grow with a wrapping line and shrink when it goes", async () => {

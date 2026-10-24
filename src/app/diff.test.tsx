@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
-import { act, useState } from "react";
-import { useDiff } from "./diff.tsx";
+import { act, isValidElement, useState, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { state } from "../client/store.ts";
+import type { ClientUpdate } from "../client/types.ts";
+import DiffView, { useDiff } from "./diff.tsx";
 
 // A branch switch alone asks again: the shown diff's at names the old branch, so revert stays hidden until then.
 test("useDiff: a branch change fetches the diff again", async () => {
@@ -20,4 +23,82 @@ test("useDiff: a branch change fetches the diff again", async () => {
   await act(async () => { setBranch("b"); await s.renderOnce(); await Bun.sleep(0); });
   expect(asked).toEqual([{ id: "w1" }, { id: "w1" }]);
   s.renderer.destroy();
+});
+
+const PATCH = (more = "") => `diff --git a/src/app/main.ts b/src/app/main.ts
+--- a/src/app/main.ts
++++ b/src/app/main.ts
+@@ -1,2 +1,2 @@
+ a
+-b
++c
+diff --git a/README.md b/README.md
+new file mode 100644
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1 @@
++hi
+${more}`;
+const NOTES = "diff --git a/notes.md b/notes.md\nnew file mode 100644\n--- /dev/null\n+++ b/notes.md\n@@ -0,0 +1 @@\n+x\n";
+function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
+  if (Array.isArray(n)) n.forEach((x) => all(x, out));
+  else if (isValidElement(n)) (out.push(n as ReactElement<any>), all((n as ReactElement<any>).props.children, out));
+  return out;
+}
+
+// DiffView's hooks run in OpenTUI's test renderer (as dock.test's); its tree is read, and pressed, without a DOM.
+async function mount(patch: () => string) {
+  const fns = new Set<(u: ClientUpdate) => void>();
+  let calls = 0;
+  const client = {
+    call: async (_h: string, m: string) => (m === "workspace.diff" && calls++, { patch: patch(), stat: [] }),
+    on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => fns.delete(fn)),
+  } as never;
+  let el: ReactNode;
+  function Host() {
+    el = DiffView({ client, host: "box", ws: "w1", branch: "b", tick: 0, bases: [], confirm: () => {}, onCount: () => {}, canRevert: true });
+    return <text>diff</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const frame = () => act(async () => { await Bun.sleep(0); await s.renderOnce(); });
+  await frame();
+  return {
+    frame, calls: () => calls, html: () => renderToStaticMarkup(el as ReactElement), els: () => all(el),
+    emit: (u: ClientUpdate) => fns.forEach((fn) => fn(u)), done: () => s.renderer.destroy(),
+  };
+}
+
+test("DiffView: the file list (status, name, dir, +/-) and every file's diff under a header; the folder tree; a header folds", async () => {
+  const v = await mount(() => PATCH());
+  const list = () => v.html().split('class="diff-body"')[0]!, body = () => v.html().split('class="diff-body"')[1] ?? "";
+  expect(list()).toContain('<span class="ct warn">M</span><span class="fname">main.ts</span><span class="dir"><bdi>src/app</bdi></span><span class="small"><span class="add">+1</span> <span class="del">-1</span>');
+  expect(list()).toContain('<span class="ct ok">A</span><span class="fname">README.md</span>');
+  expect(v.html()).toContain("2 files changed");
+  expect(body().match(/class="row diff-head/g)?.length).toBe(2);
+  expect(body().match(/<diffs-container/g)?.length).toBe(2); // both patches, stacked
+
+  await act(async () => v.els().find((e) => e.props["aria-pressed"] === false)!.props.onClick());
+  await v.frame();
+  expect(list()).toMatch(/class="row dir dim"[^>]*>.*src\/app<\/div>/);
+  expect(list().indexOf("main.ts")).toBeLessThan(list().indexOf("README.md")); // folders first
+
+  await act(async () => v.els().filter((e) => typeof e.props.className === "string" && e.props.className.startsWith("row diff-head"))[0]!.props.onClick());
+  await v.frame();
+  expect(body().match(/<diffs-container/g)?.length).toBe(1);
+  v.done();
+});
+
+test("DiffView: an edit in one of the workspace's chats asks for the diff again, mid-turn", async () => {
+  let more = "";
+  state.hosts = [{ name: "box", connected: true, projects: [], workspaces: [], sessions: [{ id: "s1", workspace: { id: "w1" } }] }] as never;
+  const v = await mount(() => PATCH(more));
+  expect(v.calls()).toBe(1);
+  more = NOTES;
+  v.emit({ type: "event", host: "box", event: { type: "tool_result", id: "t1", output: "ok", isError: false, session: "s1", seq: 9, ts: 0 } });
+  for (let i = 0; i < 30 && v.calls() < 2; i++) await act(async () => void (await Bun.sleep(50)));
+  await v.frame();
+  expect(v.calls()).toBe(2);
+  expect(v.html()).toContain("notes.md");
+  v.done();
+  state.hosts = [];
 });
