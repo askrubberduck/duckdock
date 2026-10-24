@@ -128,14 +128,18 @@ test.skipIf(!Bun.which("tmux"))("changes: a main-view tab with the file list and
   let s = await until("the changes tab", (s) => /│ \+ │ changes ─/.test(s) && /│ M app\.ts src\s+\+5 -1 │ ▾ M app\.ts src\s+\+5 -1 │/.test(s) && /│ A log\.ts src\s+\+3 -0 │/.test(s));
   expect(s).toMatch(/▾ A log\.ts src\s+\+3 -0 │\n.*1 \+ export function log/);
   expect(s).toContain("enter fold/unfold  t tree/flat");
-  s = await until("the file the turn wrote, while it still runs", (s) => /│ A notes\.md\s+\+1 -0 │/.test(s) && s.includes("3 files changed +9 -1"), 40);
+  await keys("j"); // log.ts, before the turn writes
+  s = await until("the file the turn wrote, while it still runs", (s) => /│ A notes\.md\s+\+1 -0 │/.test(s) && s.includes("3 files changed +9 -1"), 60);
   expect(s).not.toContain("echo: write notes.md"); // the turn has not ended (nor is its chat on screen)
+  expect(s.indexOf("A notes.md")).toBeLessThan(s.indexOf("M app.ts")); // listed before the file picked
+  await keys("Enter"); // still log.ts, by its path
+  await until("log.ts folded", (s) => /│ ▸ A log\.ts/.test(s) && /│ ▾ M app\.ts/.test(s) && /│ ▾ A notes\.md/.test(s));
   await keys("t");
-  await until("the tree", (s) => /│ src\/\s+│ ▾ M app\.ts/.test(s) && /│   M app\.ts\s+\+5 -1 │/.test(s) && /│ A notes\.md\s+\+1 -0 │/.test(s));
-  await keys("Enter"); // folds the file picked: app.ts, the first
-  await until("app.ts folded", (s) => /│ ▸ M app\.ts src\s+\+5 -1 │\n[^\n]*│\s+│\n[^\n]*│ ▾ A log\.ts/.test(s));
-  await keys("j", "Space"); // log.ts
-  await until("log.ts folded too", (s) => /│ ▸ M app\.ts/.test(s) && /│ ▸ A log\.ts/.test(s) && /│ ▾ A notes\.md/.test(s));
+  await until("the tree", (s) => /│ src\/\s+│/.test(s) && /│   M app\.ts\s+\+5 -1 │/.test(s) && /│ A notes\.md\s+\+1 -0 │/.test(s));
+  await keys("k", "Enter"); // app.ts: above log.ts in the tree
+  await until("app.ts folded", (s) => /│ ▸ M app\.ts src\s+\+5 -1 │/.test(s) && /│ ▸ A log\.ts/.test(s));
+  await keys("j", "j", "Space"); // notes.md, after the src folder
+  await until("all folded", (s) => /│ ▸ M app\.ts/.test(s) && /│ ▸ A log\.ts/.test(s) && /│ ▸ A notes\.md/.test(s));
   await keys("Tab", "Tab"); // the scripts, then the composer (esc would interrupt the turn)
   await until("the chat again", (s) => s.includes("› message (enter to send)") && !/│ ▸ M app\.ts/.test(s));
 }, 40_000);

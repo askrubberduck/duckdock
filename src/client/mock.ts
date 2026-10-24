@@ -292,7 +292,7 @@ export function createMockClient(): Client {
       [400, { type: "tool_call", id: `r${n}`, name: "Read", input: { file_path: "src/app.ts" } }],
       [300, { type: "tool_result", id: `r${n}`, output: "import { serve } from \"bun\";\n\nserve({ ... })", isError: false }],
       ...(wrote ? ([
-        [300, { type: "tool_call", id: `mw${n}`, name: "Write", input: { file_path: wrote, content: "written\n" } }],
+        [2500, { type: "tool_call", id: `mw${n}`, name: "Write", input: { file_path: wrote, content: "written\n" } }],
         [300, { type: "tool_result", id: `mw${n}`, output: `File created successfully at: ${wrote}`, isError: false, patch: [{ oldStart: 0, newStart: 1, lines: ["+written"] }] }],
         [8000, { type: "assistant_text", text: "Still working." }],
       ] as Step[]) : []),
@@ -610,8 +610,9 @@ export function createMockClient(): Client {
       // A stack's lower PR as base: only this PR's own part.
       const written = H(host).sessions.filter((s) => s.workspace.id === p.id).flatMap((s) => (log.get(s.id) ?? []).flatMap((e) =>
         e.type === "tool_call" && e.id.startsWith("mw") && log.get(s.id)!.some((r) => r.type === "tool_result" && r.id === e.id) ? [(e.input as { file_path: string }).file_path] : []));
-      const patch = (p.turn === undefined && (!p.base || p.base === "main") ? PATCH_BRANCH : PATCH_TURN)
-        + written.map((f) => `diff --git a/${f} b/${f}\nnew file mode 100644\n--- /dev/null\n+++ b/${f}\n@@ -0,0 +1 @@\n+written\n`).join("");
+      // first: a refresh lists them before the file picked
+      const patch = written.map((f) => `diff --git a/${f} b/${f}\nnew file mode 100644\n--- /dev/null\n+++ b/${f}\n@@ -0,0 +1 @@\n+written\n`).join("")
+        + (p.turn === undefined && (!p.base || p.base === "main") ? PATCH_BRANCH : PATCH_TURN);
       if (p.turn !== undefined) return { patch, stat: stat(patch) };
       return { patch, stat: stat(patch).map((x) => ({ ...x, revertable: true })), at: { base: "0000000", head: "1111111", branch: ws(host, p.id).branch } };
     },

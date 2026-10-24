@@ -36,8 +36,8 @@ export function changedFiles(patch: string, stat: DiffStat[]): ChangedFile[] {
 }
 
 // The files as a folder tree: a folder's subfolders, then its files, by name; a folder holding only one folder is
-// shown with it as one row ("src/app"). i: the file's index in files.
-export type TreeRow = { kind: "dir"; name: string; depth: number } | { kind: "file"; i: number; depth: number };
+// shown with it as one row ("src/app"). i: the file's index in files; path: the folder's whole path.
+export type TreeRow = { kind: "dir"; name: string; path: string; depth: number } | { kind: "file"; i: number; depth: number };
 interface Node { dirs: Map<string, Node>; files: number[] }
 export function changeTree(files: ChangedFile[]): TreeRow[] {
   const root: Node = { dirs: new Map(), files: [] };
@@ -47,19 +47,19 @@ export function changeTree(files: ChangedFile[]): TreeRow[] {
     n.files.push(i);
   });
   const out: TreeRow[] = [];
-  const walk = (n: Node, depth: number) => {
+  const walk = (n: Node, depth: number, at: string) => {
     for (const [name, d] of [...n.dirs].sort(([a], [b]) => a.localeCompare(b))) {
       let label = name, c = d;
       while (!c.files.length && c.dirs.size === 1) {
         const [next, cc] = [...c.dirs][0]!;
         (label += `/${next}`), (c = cc);
       }
-      out.push({ kind: "dir", name: label, depth });
-      walk(c, depth + 1);
+      out.push({ kind: "dir", name: label, path: at + label, depth });
+      walk(c, depth + 1, `${at}${label}/`);
     }
     for (const i of [...n.files].sort((a, b) => files[a]!.name.localeCompare(files[b]!.name))) out.push({ kind: "file", i, depth });
   };
-  walk(root, 0);
+  walk(root, 0, "");
   return out;
 }
 
@@ -67,13 +67,14 @@ export function changeTree(files: ChangedFile[]): TreeRow[] {
 export const fileOrder = (files: ChangedFile[], tree: boolean) =>
   tree ? changeTree(files).flatMap((r) => (r.kind === "file" ? [r.i] : [])) : files.map((_, i) => i);
 
-// A diff on screen goes stale as the workspace's chats work: any tool result (an edit, a write, or a command that
-// wrote) or a turn's end there calls stale, at most once per wait.
+// A diff on screen goes stale as the workspace's chats work: any tool result there (an edit, a write, or a command
+// that wrote) calls stale, at most once per wait. Not a turn's end: its edits came as tool results (and the app's tick
+// moves on it already).
 // ponytail: every tool result, not only edits; a read costs one git diff a second at most.
 export function watchEdits(client: Client, host: string, ws: string, stale: () => void, wait = 1000) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const off = client.on((u) => {
-    if (u.type !== "event" || u.host !== host || (u.event.type !== "tool_result" && u.event.type !== "turn_end")) return;
+    if (u.type !== "event" || u.host !== host || u.event.type !== "tool_result") return;
     const s = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === u.event.session);
     if (s?.workspace.id === ws) timer ??= setTimeout(() => ((timer = undefined), stale()), wait);
   });

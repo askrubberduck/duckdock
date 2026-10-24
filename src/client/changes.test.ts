@@ -67,11 +67,14 @@ test("changeTree: folders first, by name; a folder of one folder is one row; fil
   const fs = changedFiles(PATCH, STAT);
   const rows = changeTree(fs).map((r) => (r.kind === "dir" ? `${"  ".repeat(r.depth)}${r.name}/` : `${"  ".repeat(r.depth)}${fs[r.i]!.name}`));
   expect(rows).toEqual(["docs/", "  b.md", "src/app/", "  ui/", "    new.ts", "  main.ts", "logo.png", "old name.txt"]);
+  const ui = (p: string) => `diff --git a/${p} b/${p}\n--- a/${p}\n+++ b/${p}\n@@ -1 +1 @@\n-a\n+b\n`;
+  const dirs = changeTree(changedFiles(ui("src/app/ui/a.ts") + ui("src/tui/ui/b.ts"), [])).flatMap((r) => (r.kind === "dir" ? [[r.name, r.path]] : []));
+  expect(dirs).toEqual([["src", "src"], ["app/ui", "src/app/ui"], ["tui/ui", "src/tui/ui"]]); // one name, two paths (a list's keys)
   expect(fileOrder(fs, true)).toEqual([3, 1, 0, 4, 2]);
   expect(fileOrder(fs, false)).toEqual([0, 1, 2, 3, 4]);
 });
 
-test("watchEdits: a tool result or turn end in the workspace's chats calls once per wait; other workspaces' do not", async () => {
+test("watchEdits: a tool result in the workspace's chats calls once per wait; other workspaces' and turn ends do not", async () => {
   const fns = new Set<(u: ClientUpdate) => void>();
   const client = { on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => fns.delete(fn)) } as never;
   state.hosts = [{ name: "box", connected: true, projects: [], workspaces: [], sessions: [{ id: "s1", workspace: { id: "w1" } }, { id: "s2", workspace: { id: "w2" } }] }] as never;
@@ -86,12 +89,12 @@ test("watchEdits: a tool result or turn end in the workspace's chats calls once 
   ev("s1", "tool_result");
   await Bun.sleep(40);
   expect(n).toBe(1);
-  ev("s1", "turn_end");
+  ev("s1", "turn_end"); // the app's tick moves on it
   await Bun.sleep(40);
-  expect(n).toBe(2);
+  expect(n).toBe(1);
   off();
   ev("s1", "tool_result");
   await Bun.sleep(40);
-  expect(n).toBe(2);
+  expect(n).toBe(1);
   state.hosts = [];
 });

@@ -167,9 +167,11 @@ function App({ client }: { client: Client }) {
   const wsPickRef = useRef(wsPick);
   const setWsPick = (id: string | null) => setWsPickState((wsPickRef.current = id));
   const [turn, setTurn] = useState<number | undefined>();
-  const [fileIdx, setFileIdxState] = useState(0);
-  const fileIdxRef = useRef(0); // keys in one burst see the file the one before picked
-  const setFileIdx = (i: number) => setFileIdxState((fileIdxRef.current = i));
+  // The changes' picked file, by path (a refresh may list new files before it); none: the first shown. A ref too: keys
+  // in one burst see the file the one before picked.
+  const [filePath, setFilePathState] = useState<string>();
+  const filePathRef = useRef<string>(undefined);
+  const setFilePath = (p: string | undefined) => setFilePathState((filePathRef.current = p));
   const [diff, setDiff] = useState<{ for: string; files: ChangedFile[] } | null>(null);
   const [diffTick, setDiffTick] = useState(0); // the diff on screen asked again (watchEdits, back from the editor)
   const [asTree, setAsTree] = useState(false); // the changes' files as a folder tree (t), else flat
@@ -472,7 +474,7 @@ function App({ client }: { client: Client }) {
   const diffBase = bases.some((b) => b.value === base) ? base : undefined;
   const vs = turn === undefined && diffBase !== undefined ? ` · ${t("diff.vs")}${bases.find((b) => b.value === diffBase)!.label}` : "";
   const diffKey = w && visible("changes") ? `${at.h.name}/${w.id}/${turn === undefined || !cur ? "" : `${cur.session.id}#${turn}`}/${diffBase ?? ""}` : "";
-  useEffect(() => setFileIdx(0), [diffKey]);
+  useEffect(() => setFilePath(undefined), [diffKey]);
   useEffect(() => {
     if (!diffKey || !at || !w) return;
     let live = true;
@@ -482,20 +484,22 @@ function App({ client }: { client: Client }) {
     })), LOAD_DELAY);
     return () => { live = false; clearTimeout(timer); };
   }, [diffKey, diffTick]);
-  // The diff follows the file picked in the list: its header to the top.
-  useEffect(() => {
-    if (view !== "changes") return;
-    const timer = setTimeout(() => {
-      const b = mainRef.current, c = b?.content.getChildren().find((x) => x.id === `cf-${fileIdx}`);
-      if (b && c) b.scrollTo(c.y - b.content.y);
-    });
-    return () => clearTimeout(timer);
-  }, [fileIdx, view, !diff]);
   useEffect(() => (diffKey && at && w ? watchEdits(client, at.h.name, w.id, () => setDiffTick((n) => n + 1)) : undefined), [diffKey]);
   useEffect(() => void (setTurn(undefined), (mode.current.escAt = 0)), [cur?.key]);
   const files = diff?.for === diffKey ? diff.files : null;
   const order = files ? fileOrder(files, asTree) : [];
-  const file = files?.[Math.min(fileIdx, files.length - 1)];
+  const picked = files?.findIndex((f) => f.path === filePath) ?? -1;
+  const fileIdx = picked >= 0 ? picked : order[0] ?? 0;
+  const file = files?.[fileIdx];
+  // The diff follows the file picked in the list: its header to the top.
+  useEffect(() => {
+    if (view !== "changes") return;
+    const timer = setTimeout(() => {
+      const b = mainRef.current, c = b?.content.getChildren().find((x) => x.id === `cf-${file?.path}`);
+      if (b && c) b.scrollTo(c.y - b.content.y);
+    });
+    return () => clearTimeout(timer);
+  }, [file?.path, view, !diff]);
   const fold = folded.for === diffKey ? folded.paths : new Set<string>();
   const toggleFold = (path: string) => setFolded((x) => {
     const paths = new Set(x.for === diffKey ? x.paths : []);
@@ -899,7 +903,10 @@ function App({ client }: { client: Client }) {
     const focus = focusRef.current;
     const pick = wsPickRef.current;
     if (focus === "ws") pickWs(step(wsIds, pick && wsIds.includes(pick) ? pick : wsCur, d));
-    else if (focus === "changes") setFileIdx(order[Math.max(0, Math.min(order.length - 1, order.indexOf(fileIdxRef.current) + d))] ?? 0);
+    else if (focus === "changes") {
+      const at = Math.max(0, order.indexOf(files?.findIndex((f) => f.path === filePathRef.current) ?? -1));
+      setFilePath(files?.[order[Math.max(0, Math.min(order.length - 1, at + d))]!]?.path);
+    }
     else if (focus === "scripts") setScriptIdx((i) => Math.max(0, Math.min(list?.length ?? 0, i + d)));
     else scrollMain(d);
   }
@@ -1173,7 +1180,7 @@ function App({ client }: { client: Client }) {
     native: () => void run(native()),
     shell: () => cur && void run(suspended(() => client.interactive(cur.host.name, ["tmux", "new", "-A", "-s", `dd-${cur.session.id}`, "-c", cur.session.workspace.dir]))),
     showMain: () => setFocus("main"),
-    fold: () => ((f) => (f ? toggleFold(f.path) : false))(files?.[fileIdxRef.current]),
+    fold: () => ((f) => (f ? toggleFold(f.path) : false))(files?.find((x) => x.path === filePathRef.current) ?? files?.[order[0]!]),
     tree: () => setAsTree((x) => !x),
     turnPrev: () => turnStep(-1),
     turnNext: () => turnStep(1),
@@ -1700,8 +1707,8 @@ function App({ client }: { client: Client }) {
     title = changesNote;
     tabbed = true;
     const inner = mainW - 4, lw = Math.min(44, Math.max(20, Math.floor(inner / 3))), rows = Math.max(1, lines - lift - 4);
-    const list: ({ i: number; depth: number } | { dir: string; depth: number })[] = !files ? [] : asTree
-      ? changeTree(files).map((r) => (r.kind === "dir" ? { dir: r.name, depth: r.depth } : { i: r.i, depth: r.depth }))
+    const list: ({ i: number; depth: number } | { dir: string; name: string; depth: number })[] = !files ? [] : asTree
+      ? changeTree(files).map((r) => (r.kind === "dir" ? { dir: r.path, name: r.name, depth: r.depth } : { i: r.i, depth: r.depth }))
       : order.map((i) => ({ i, depth: 0 }));
     const selRow = list.findIndex((r) => "i" in r && r.i === fileIdx), from = windowStart(Math.max(0, selRow), list.length, rows);
     const onList = focus === "changes";
@@ -1709,8 +1716,8 @@ function App({ client }: { client: Client }) {
       <box flexDirection="row" flexGrow={1}>
         <box flexDirection="column" width={lw} flexShrink={0} border={["right"]} borderColor={C.dim} paddingRight={1}>
           {list.slice(from, from + rows).map((r) => "dir" in r
-            ? <text key={`d${r.dir}${r.depth}`} height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{cut(`${"  ".repeat(r.depth)}${r.dir}/`, lw - 2)}</text>
-            : <Click key={r.i} click={() => (focusOn("changes"), setFileIdx(r.i))} backgroundColor={r.i === fileIdx ? (onList ? C.selBg : undefined) : undefined}>
+            ? <text key={`d${r.dir}`} height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{cut(`${"  ".repeat(r.depth)}${r.name}/`, lw - 2)}</text>
+            : <Click key={r.i} click={() => (focusOn("changes"), setFilePath(files[r.i]!.path))} backgroundColor={r.i === fileIdx ? (onList ? C.selBg : undefined) : undefined}>
               <FileLine f={files[r.i]!} width={lw - 2} indent={"  ".repeat(r.depth)} dir={!asTree} sel={r.i === fileIdx} />
             </Click>)}
         </box>
@@ -1718,8 +1725,8 @@ function App({ client }: { client: Client }) {
           {order.map((i) => {
             const f = files[i]!, open = !fold.has(f.path);
             return (
-              <box key={f.path} id={`cf-${i}`} flexDirection="column" flexShrink={0}>
-                <Click click={() => (focusOn("changes"), setFileIdx(i), toggleFold(f.path))} backgroundColor={i === fileIdx ? C.selBg : undefined}>
+              <box key={f.path} id={`cf-${f.path}`} flexDirection="column" flexShrink={0}>
+                <Click click={() => (focusOn("changes"), setFilePath(f.path), toggleFold(f.path))} backgroundColor={i === fileIdx ? C.selBg : undefined}>
                   <text fg={C.dim} flexShrink={0} wrapMode="none">{open ? "▾ " : "▸ "}</text>
                   <FileLine f={f} width={inner - lw - 3} dir sel={i === fileIdx} />
                 </Click>

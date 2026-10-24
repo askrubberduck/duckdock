@@ -25,7 +25,7 @@ test("useDiff: a branch change fetches the diff again", async () => {
   s.renderer.destroy();
 });
 
-const PATCH = (more = "") => `diff --git a/src/app/main.ts b/src/app/main.ts
+const PATCH = (more = "") => `${more}diff --git a/src/app/main.ts b/src/app/main.ts
 --- a/src/app/main.ts
 +++ b/src/app/main.ts
 @@ -1,2 +1,2 @@
@@ -38,7 +38,7 @@ new file mode 100644
 +++ b/README.md
 @@ -0,0 +1 @@
 +hi
-${more}`;
+`;
 const NOTES = "diff --git a/notes.md b/notes.md\nnew file mode 100644\n--- /dev/null\n+++ b/notes.md\n@@ -0,0 +1 @@\n+x\n";
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out));
@@ -88,17 +88,39 @@ test("DiffView: the file list (status, name, dir, +/-) and every file's diff und
   v.done();
 });
 
-test("DiffView: an edit in one of the workspace's chats asks for the diff again, mid-turn", async () => {
+const sel = (html: string) => /class="row sel"[^>]*><span class="ct \w+">\w<\/span><span class="fname">([^<]+)/.exec(html)?.[1];
+const key = (v: Awaited<ReturnType<typeof mount>>, k: string) =>
+  act(async () => v.els().find((e) => e.props.className === "changes")!.props.onKeyDown({ key: k, target: { closest: () => null }, preventDefault() {} }));
+
+test("DiffView: ↑ with nothing picked picks the last file, ↓ the first", async () => {
+  const v = await mount(() => PATCH());
+  await key(v, "ArrowUp");
+  await v.frame();
+  expect(sel(v.html())).toBe("README.md");
+  v.done();
+  const w = await mount(() => PATCH());
+  await key(w, "ArrowDown");
+  await w.frame();
+  expect(sel(w.html())).toBe("main.ts");
+  w.done();
+});
+
+test("DiffView: an edit in one of the workspace's chats asks for the diff again, mid-turn; the file picked stays picked", async () => {
   let more = "";
   state.hosts = [{ name: "box", connected: true, projects: [], workspaces: [], sessions: [{ id: "s1", workspace: { id: "w1" } }] }] as never;
   const v = await mount(() => PATCH(more));
   expect(v.calls()).toBe(1);
+  await act(async () => v.els().find((e) => e.props.title === "README.md")!.props.onClick());
+  await v.frame();
+  expect(sel(v.html())).toBe("README.md");
   more = NOTES;
   v.emit({ type: "event", host: "box", event: { type: "tool_result", id: "t1", output: "ok", isError: false, session: "s1", seq: 9, ts: 0 } });
   for (let i = 0; i < 30 && v.calls() < 2; i++) await act(async () => void (await Bun.sleep(50)));
   await v.frame();
   expect(v.calls()).toBe(2);
   expect(v.html()).toContain("notes.md");
+  expect(v.html().indexOf("notes.md")).toBeLessThan(v.html().indexOf("README.md")); // listed before it
+  expect(sel(v.html())).toBe("README.md");
   v.done();
   state.hosts = [];
 });

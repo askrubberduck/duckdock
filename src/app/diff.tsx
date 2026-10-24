@@ -40,10 +40,10 @@ export default function DiffView({ client, host, ws, branch, chat, tick, bases, 
   const [base, setBase] = useState<string | undefined>(undefined);
   const [again, setAgain] = useState(0);
   const [res, asked] = useDiff(client, host, ws, branch, chat?.id, turn, base, `${tick}\0${again}`, onCount);
-  const [sel, setSel] = useState<number | null>(null);
+  const [sel, setSel] = useState<string | null>(null); // a path: a refresh may list new files before it
   const [asTree, setAsTree] = useState(false);
   const [folded, setFolded] = useState<Map<string, boolean>>(new Map()); // by path; unset: BIG files only
-  const heads = useRef(new Map<number, HTMLElement>());
+  const heads = useRef(new Map<string, HTMLElement>());
   const last = chat && state.events.get(chat.k)?.findLast((e) => e.type === "turn_end");
   const turns = Array.from({ length: last?.type === "turn_end" ? last.turn : 0 }, (_, i) => i + 1);
   useEffect(() => {
@@ -80,14 +80,15 @@ export default function DiffView({ client, host, ws, branch, chat, tick, bases, 
       }
     });
   };
-  const show = (i: number) => (setSel(i), heads.current.get(i)?.scrollIntoView({ block: "start" }));
+  const show = (f: ChangedFile) => (setSel(f.path), heads.current.get(f.path)?.scrollIntoView({ block: "start" }));
+  const picked = files.find((f) => f.path === sel);
 
   function onKey(e: React.KeyboardEvent) {
     if ((e.target as Element).closest?.("button") || !files.length) return;
     const d = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-    const at = sel === null ? -1 : order.indexOf(sel);
-    if (d) show(order[(at + d + order.length) % order.length]!);
-    else if ((e.key === "Enter" || e.key === " ") && sel !== null && files[sel]) fold(files[sel]);
+    const at = picked ? order.indexOf(files.indexOf(picked)) : -1, n = order.length;
+    if (d) show(files[order[at < 0 ? (d > 0 ? 0 : n - 1) : (at + d + n) % n]!]!);
+    else if ((e.key === "Enter" || e.key === " ") && picked) fold(picked);
     else return;
     e.preventDefault();
   }
@@ -95,7 +96,8 @@ export default function DiffView({ client, host, ws, branch, chat, tick, bases, 
   const row = (i: number, depth: number, dir: boolean) => {
     const f = files[i]!;
     return (
-      <div key={`f${i}`} className={`row${i === sel ? " sel" : ""}`} style={depth ? { paddingLeft: `${depth}em` } : undefined} onClick={() => show(i)} title={f.prev ? `${f.prev} → ${f.path}` : f.path}>
+      <div key={`f${i}`} className={`row${f === picked ? " sel" : ""}`} style={depth ? { paddingLeft: `${depth}em` } : undefined} onClick={() => show(f)} title={f.prev ? `${f.prev} → ${f.path}` : f.path}
+        ref={f === picked ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}>
         <FileName f={f} dir={dir} />
         {revertable(f) && <IconButton icon="undo" className="revert" label={t("diff.revertTip")} onClick={(e) => (e.stopPropagation(), revert(f))} />}
       </div>
@@ -117,8 +119,8 @@ export default function DiffView({ client, host, ws, branch, chat, tick, bases, 
       <div className="diff-files">
         {res === null ? <div className="dim pad">{t("common.loading")}</div> : !files.length ? <div className="dim pad">{t("diff.noChanges")}</div> : null}
         {asTree
-          ? changeTree(files).map((r, j) => (r.kind === "dir"
-            ? <div key={`d${j}`} className="row dir dim" style={r.depth ? { paddingLeft: `${r.depth}em` } : undefined}><Icon name="folder" />{r.name}</div>
+          ? changeTree(files).map((r) => (r.kind === "dir"
+            ? <div key={`d${r.path}`} className="row dir dim" style={r.depth ? { paddingLeft: `${r.depth}em` } : undefined}><Icon name="folder" />{r.name}</div>
             : row(r.i, r.depth, false)))
           : order.map((i) => row(i, 0, true))}
       </div>
@@ -128,7 +130,7 @@ export default function DiffView({ client, host, ws, branch, chat, tick, bases, 
             const f = files[i]!, open = isOpen(f);
             return (
               <div key={f.path} className="diff-file">
-                <div className={`row diff-head${i === sel ? " sel" : ""}`} ref={(el) => void (el ? heads.current.set(i, el) : heads.current.delete(i))} onClick={() => (setSel(i), fold(f))}>
+                <div className={`row diff-head${f === picked ? " sel" : ""}`} ref={(el) => void (el ? heads.current.set(f.path, el) : heads.current.delete(f.path))} onClick={() => (setSel(f.path), fold(f))}>
                   <Icon name={open ? "chevronDown" : "chevronRight"} />
                   <FileName f={f} dir />
                 </div>
