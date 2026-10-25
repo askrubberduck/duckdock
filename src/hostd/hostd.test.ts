@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, expect, mock, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -1167,7 +1167,7 @@ test("host.info: pid and busy; host.shutdown refuses while busy unless force", a
   await c.call("session.send", { session: s.id, text: "one" });
   await waitStatus(c, s.id, "needs-approval");
   expect((await c.call("host.info")).busy).toEqual({ sessions: 1, scripts: 0 });
-  await expect(c.call("host.shutdown")).rejects.toThrow("hostd is busy: 1 working sessions, 0 running scripts");
+  await expect(c.call("host.shutdown")).rejects.toThrow("hostd is busy: 1 chats working or with background tasks, 0 running scripts");
   expect(await c.call("host.shutdown", { force: true })).toEqual({});
   for (let i = 0; i < 100 && !shut; i++) await Bun.sleep(20);
   expect(shut).toBe(1);
@@ -1175,8 +1175,8 @@ test("host.info: pid and busy; host.shutdown refuses while busy unless force", a
 });
 
 // A real hostd process from source, faking an older build.
-async function oldHostd(home: string, build = "dev-old") {
-  const p = Bun.spawn(["bun", join(import.meta.dir, "../main.ts"), "hostd"], { env: { ...process.env, DUCKDOCK_HOME: home, DUCKDOCK_BUILD: build }, stderr: "ignore" });
+async function oldHostd(home: string, build = "dev-old", env: Record<string, string> = {}) {
+  const p = Bun.spawn(["bun", join(import.meta.dir, "../main.ts"), "hostd"], { env: { ...process.env, DUCKDOCK_HOME: home, DUCKDOCK_BUILD: build, ...env }, stderr: "ignore" });
   for (let i = 0; i < 100 && !existsSync(join(home, "hostd.sock")); i++) await Bun.sleep(50);
   return p;
 }
@@ -1260,6 +1260,29 @@ test("busy outdated hostd is left running and flagged; host.shutdown needs force
     await old.exited;
     await until(() => c.hosts()[0]!.connected && !c.hosts()[0]!.outdated);
     expect(c.hosts()[0]!.workspaces.map((x) => x.id)).toEqual([w.id]); // state lives in the DB
+  });
+});
+
+// Real claude adapter on fixtures/fake-claude.ts: a turn that leaves a Monitor running, which claude reports only in
+// background_tasks_changed.
+test("an outdated hostd whose idle chat has background work is not replaced under it", async () => {
+  const home = await temp(), bin = await temp(), dir = await repo();
+  writeFileSync(join(bin, "claude"), `#!/bin/sh\nexec ${process.execPath} ${join(import.meta.dir, "../adapters/fixtures/fake-claude.ts")} "$@"\n`);
+  chmodSync(join(bin, "claude"), 0o755);
+  const old = await oldHostd(home, "dev-old", { HOME: await temp(), PATH: `${bin}:${process.env.PATH}`, FAKE_CLAUDE_TURN: "claude-monitor.jsonl" });
+  const raw = await client(join(home, "hostd.sock"));
+  const s = await chat(raw, dir, "folder");
+  await raw.call("session.send", { session: s.id, text: "watch CI" });
+  await waitStatus(raw, s.id, "idle");
+  raw.close();
+
+  await localClient(home, async (c) => {
+    await until(() => c.hosts()[0]!.connected);
+    expect(c.hosts()[0]!.outdated).toBe("hostd");
+    await Bun.sleep(500); // a replace would have stopped it by now
+    expect(old.exitCode).toBeNull();
+    await c.call("local", "host.shutdown", { force: true });
+    await old.exited;
   });
 });
 
@@ -2484,6 +2507,48 @@ test("an idle agent is stopped after a while and resumed on the next send; one w
   } finally {
     Object.assign(idleLimits, saved);
   }
+});
+
+test("the idle stop keeps an agent whose background work makes no task events, and sweeps it once that ends", async () => {
+  const saved = { ...idleLimits };
+  Object.assign(idleLimits, { idleMs: 100, sweepMs: 20 });
+  try {
+    let stops = 0;
+    const f: AdapterFactory = async (o) => {
+      const a = await fake(o);
+      return { ...a, stop: async () => (stops++, a.stop()) };
+    };
+    const c = await client((await start(await temp(), f)).path);
+    const s = await chat(c, await temp(), "folder");
+    await c.call("session.send", { session: s.id, text: "!live 1" });
+    await waitStatus(c, s.id, "idle");
+    await Bun.sleep(300);
+    expect(stops).toBe(0);
+    await c.call("session.send", { session: s.id, text: "!live 0" });
+    await waitStatus(c, s.id, "idle");
+    await until(() => stops === 1);
+    expect((await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).some((e) => e.type === "agent_stopped")).toBe(false); // nothing ended with it
+  } finally {
+    Object.assign(idleLimits, saved);
+  }
+});
+
+test("an agent stopped with background work says why in the chat", async () => {
+  const c = await client((await start(await temp())).path);
+  const dir = await repo();
+  const s = await chat(c, dir, "worktree");
+  const stopped = async () => (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).filter((e) => e.type === "agent_stopped").map(({ reason, tasks }: any) => ({ reason, tasks }));
+  await c.call("session.send", { session: s.id, text: `!bg ${join(dir, "bg.out")}` });
+  await waitStatus(c, s.id, "idle");
+  await c.call("session.send", { session: s.id, text: "!exit" });
+  await waitStatus(c, s.id, "error");
+  expect(await stopped()).toEqual([{ reason: "exited", tasks: 1 }]);
+  await c.call("session.send", { session: s.id, text: "!live 2" });
+  await waitStatus(c, s.id, "idle");
+  await expect(c.call("workspace.archive", { id: s.workspace.id })).rejects.toThrow("workspace busy: 2 background task(s) running");
+  await c.call("workspace.archive", { id: s.workspace.id, force: true });
+  expect(await stopped()).toEqual([{ reason: "exited", tasks: 1 }, { reason: "archived", tasks: 2 }]);
+  c.close();
 });
 
 test("a stop that hangs on an agent ends after the deadline", async () => {

@@ -38,6 +38,14 @@ test("claude SDK messages -> events", async () => {
   ]);
 });
 
+test("claude background_tasks_changed: a Monitor makes no task event, but counts; ambient ones don't", async () => {
+  const cost = { total: 0 };
+  const evs = (await lines("claude-monitor.jsonl")).flatMap((m) => mapClaudeMessage(m, cost));
+  expect(evs.filter((e) => e.type === "task" || e.type === "background")).toEqual([{ type: "background", live: 1 }]);
+  const changed = (tasks: object[]) => mapClaudeMessage({ type: "system", subtype: "background_tasks_changed", tasks } as any, cost);
+  expect(changed([{ task_id: "w", task_type: "monitor_mcp", description: "watch", ambient: true }])).toEqual([{ type: "background", live: 0 }]);
+});
+
 test("claude context: the main thread's last response usage against the model's window, compaction resets it", () => {
   const cost = { total: 0 };
   const usage = (input: number) => ({ input_tokens: input, cache_read_input_tokens: 600_000, cache_creation_input_tokens: 2_000, output_tokens: 1_000 });

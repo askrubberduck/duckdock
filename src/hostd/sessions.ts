@@ -19,6 +19,7 @@ import {
   type Session,
   type SessionEvent,
   type SessionStatus,
+  type StopReason,
   type MovedChat,
   secretNames,
   type Workspace,
@@ -102,6 +103,7 @@ interface Live {
   ctxSince?: number; // context held back from an opencode command turn: the turn_start seq the next send checks from
   quietFailed?: boolean; // a quiet start failed: the command list does not retry until a send starts the agent
   tasks?: Map<string, { task: BgTask; out?: string }>; // Session.tasks, with the output file the agent named
+  bgLive?: number; // background tasks the agent process says it runs (AdapterEvent background), task events or not
   shells?: Map<string, () => void>; // running session.shell runs: what stops each
   ran?: { command: string; output: string; exitCode: number | null }[]; // ended since the last send, for its text
   titling?: object; // the pending auto-title call; a rename clears it, so its answer is dropped
@@ -297,10 +299,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       for (const x of ended.slice(0, Math.max(0, ended.length - KEEP_TASKS))) ts.delete(x.task.id);
       return broadcast("session", must(id));
     }
+    if (e.type === "background") return void (l.bgLive = e.live);
     if (e.type === "exit") {
       append(id, { type: "error", message: e.message });
       setStatus(id, "error");
-      void stopAdapter(id); // next send resumes a fresh process
+      void stopAdapter(id, "exited"); // next send resumes a fresh process
       return;
     }
     if (e.type === "approval_request") {
@@ -378,7 +381,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         emit: (e) => {
           if (l.gen !== gen) return;
           // An agent that resumes lazily (claude) exits saying so.
-          if (e.type === "exit" && e.resume && resumed) return void (stopAdapter(s.id), resumeFailed(s.id, s.agent, resumed, e.message));
+          if (e.type === "exit" && e.resume && resumed) return void (stopAdapter(s.id, "exited"), resumeFailed(s.id, s.agent, resumed, e.message));
           onEvent(s.id, e);
         },
         beforeTool: async () => {
@@ -409,7 +412,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     return (l.adapter = p);
   }
 
-  const tasksRunning = (l: Live) => [...(l.tasks?.values() ?? [])].some((x) => x.task.status === "running");
+  // The background work an agent has: what dies with it. Its own count, where it gives one, covers kinds without
+  // task events.
+  const bgCount = (l?: Live) => Math.max([...(l?.tasks?.values() ?? [])].filter((x) => x.task.status === "running").length, l?.bgLive ?? 0);
   const RESTARTS = "project trust changed: the agent restarts with it";
   // The project's trust moved since this idle chat's agent started: it stops, to start with the trust as now, unless
   // background tasks run (they would die with it, a dev server say); then it waits for them, said once.
@@ -417,25 +422,28 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const l = lives.get(s.id);
     if (!l?.adapter || s.status === "working" || s.status === "needs-approval") return;
     if (l.trusted === settings.trusted(s.workspace.projectId)) return void (l.retrustSaid = false); // changed back
-    if (tasksRunning(l)) {
+    if (bgCount(l)) {
       if (!l.retrustSaid) append(s.id, { type: "error", message: "project trust changed: the agent keeps the old trust until its background tasks end" });
       l.retrustSaid = true;
       return;
     }
     l.retrustSaid = false;
-    await stopAdapter(s.id);
+    await stopAdapter(s.id, "trust");
     append(s.id, { type: "error", message: RESTARTS });
   }
 
-  async function stopAdapter(id: string) {
+  // reason: said in the chat when background work ends with the agent.
+  async function stopAdapter(id: string, reason: StopReason) {
     const l = lives.get(id);
     const p = l?.adapter;
     if (!l || !p) return;
-    l.adapter = l.instance = l.gen = undefined;
+    const n = bgCount(l);
+    l.adapter = l.instance = l.gen = l.bgLive = undefined;
     l.approvals.clear();
     // Its background tasks die with the agent process.
     const running = [...(l.tasks?.values() ?? [])].filter((x) => x.task.status === "running");
     for (const x of running) x.task = { ...x.task, status: "stopped", endedAt: Date.now() };
+    if (n && db.has(id)) append(id, { type: "agent_stopped", reason, tasks: n });
     if (running.length && db.has(id)) broadcast("session", must(id));
     await (await p.catch(() => null))?.stop();
   }
@@ -664,7 +672,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   function busyWhy(ws: string) {
     const ids = chatsIn(ws);
     const chats = ids.filter((s) => s.status === "working" || s.status === "needs-approval").length;
-    const tasks = ids.reduce((n, s) => n + [...(lives.get(s.id)?.tasks?.values() ?? [])].filter((x) => x.task.status === "running").length, 0);
+    const tasks = ids.reduce((n, s) => n + bgCount(lives.get(s.id)), 0);
     const shells = ids.reduce((n, s) => n + (lives.get(s.id)?.shells?.size ?? 0), 0);
     const runs = scripts.runningIn(ws);
     if (!chats && !tasks && !shells && !runs) return null;
@@ -672,10 +680,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   }
   const dirty = async (dir: string) => (await git(dir, ["status", "--porcelain"])).trim() !== "";
   // The next send starts each chat's agent afresh, in the tree as it is then.
-  async function stopChats(ws: string, why: string) {
+  async function stopChats(ws: string, why: string, reason: StopReason) {
     for (const s of chatsIn(ws)) {
       stopShells(s.id);
-      await stopAdapter(s.id);
+      await stopAdapter(s.id, reason);
       if (s.status === "working" || s.status === "needs-approval") {
         append(s.id, { type: "error", message: `stopped: ${why}` });
         setStatus(s.id, "idle");
@@ -716,7 +724,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (p.expectSeqs !== undefined && chatsIn(w.id).some((s) => !(s.lastSeq <= (p.expectSeqs![s.id] ?? -1)))) {
         throw new Error(`a chat in workspace ${w.name} went on since it was exported; not archived`);
       }
-      await stopChats(w.id, "workspace archived");
+      await stopChats(w.id, "workspace archived", "archived");
       // Before teardown: the work as the user left it.
       if (there && (await dirty(w.dir))) await checkpoint(w.dir, `archive-${w.id}`, join(home, "tmp"));
       await scripts.teardown(w);
@@ -814,7 +822,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (force && !p.force) throw new Error("uncommitted changes; commit or archive first");
       if (force) await checkpoint(w.dir, `switch-${w.id}-${Date.now()}`, join(home, "tmp"));
       await git(w.dir, ["checkout", "-q", ...(force ? ["-f"] : []), ...(t.startRef ? ["--track", "-b", t.branch, t.startRef] : [t.branch]), "--"]);
-      await stopChats(w.id, "branch switched");
+      await stopChats(w.id, "branch switched", "switched");
       db.setBranch(w.id, t.branch, await baseOf(w.repoPath, t.prBase, t.branch));
       for (const s of chatsIn(w.id)) append(s.id, { type: "branch_switch", from, to: t.branch });
       return wsChanged(w.id);
@@ -831,7 +839,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (await gitBusy(dirOf(w))) throw new Error(`a merge or rebase is under way in ${w.dir}; finish or abort it first`);
       const branch = (await tryGit(w.dir, ["symbolic-ref", "-q", "HEAD"]))?.replace(/^refs\/heads\//, "");
       if (!branch) throw new Error(`workspace ${w.name} has a detached HEAD; check out a branch first`);
-      await stopChats(w.id, "workspace moving");
+      await stopChats(w.id, "workspace moving", "moving");
       const checkpointSha = await checkpoint(w.dir, `move-${w.id}`, join(home, "tmp"));
       if (!checkpointSha) throw new Error(`cannot save the tree of ${w.dir}`);
       const [headSha, tree, origin] = await Promise.all([
@@ -1216,13 +1224,13 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const now = Date.now();
     for (const [id, l] of lives) {
       if (!l.instance || l.ending || l.approvals.size || l.shells?.size || now - (l.last ?? now) < idleLimits.idleMs) continue;
-      if (tasksRunning(l)) continue;
+      if (bgCount(l)) continue;
       const s = db.get(id);
       if (s?.status !== "idle" && s?.status !== "error") continue;
       // A restart retrust deferred for background tasks: this stop is it.
       const deferred = l.retrustSaid && l.trusted !== settings.trusted(s.workspace.projectId);
       l.retrustSaid = false;
-      void stopAdapter(id).then(() => deferred && append(id, { type: "error", message: RESTARTS }));
+      void stopAdapter(id, "idle").then(() => deferred && append(id, { type: "error", message: RESTARTS }));
     }
   }, idleLimits.sweepMs);
   sweep.unref();
@@ -1230,6 +1238,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
   const api = {
     list: () => db.list().map(withTasks),
+    // Chats a hostd replace would cut short: a turn under way, or background work.
+    busy: () => db.list().filter((s) => s.status === "working" || s.status === "needs-approval" || bgCount(lives.get(s.id))).length,
 
     // check: as configure's. link: session.handoff's.
     async create(p: Params<"session.create">, check: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) => void = () => {},
@@ -1507,7 +1517,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     },
 
     async release(p: Params<"session.release">) {
-      await stopAdapter(must(p.session).id);
+      await stopAdapter(must(p.session).id, "released");
       setStatus(p.session, "released");
       const s = must(p.session);
       const exe = settings.exe(s.agent);
@@ -1516,7 +1526,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
     async reclaim(p: Params<"session.reclaim">) {
       const s = liveSession(p.session);
-      await stopAdapter(s.id);
+      await stopAdapter(s.id, "released");
       setStatus(s.id, "idle");
       await adapterFor(s);
       return {};
@@ -1526,9 +1536,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return once(removingSessions, p.session, async () => {
         const s = must(p.session);
         stopShells(s.id);
-        await stopAdapter(s.id);
+        await stopAdapter(s.id, "released"); // the chat goes, and its line with it
         await removeCheckpoints(s.workspace.repoPath, s.id).catch(() => {}); // outside git: nothing to drop
-        await stopAdapter(s.id); // belt: liveSession should have kept any new one from starting
+        await stopAdapter(s.id, "released"); // belt: liveSession should have kept any new one from starting
         db.remove(s.id);
         lives.delete(s.id);
         images.drop(s.id);
@@ -1773,7 +1783,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       down = true;
       clearInterval(sweep);
       for (const id of lives.keys()) stopShells(id);
-      await Promise.all([...lives.keys()].map(stopAdapter));
+      await Promise.all([...lives.keys()].map((id) => stopAdapter(id, "hostd")));
     },
   };
   return api;

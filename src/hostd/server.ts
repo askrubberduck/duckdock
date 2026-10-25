@@ -445,12 +445,12 @@ export async function startServer(
   }, limits.prPollMs);
   prPoll.unref();
 
-  const busy = () => ({ sessions: sessions.list().filter((s) => s.status === "working" || s.status === "needs-approval").length, scripts: scripts.running() });
+  const busy = () => ({ sessions: sessions.busy(), scripts: scripts.running() });
   const handlers: { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> } = {
     "host.info": () => hostInfo(busy()),
     "host.shutdown": (p) => {
       const b = busy();
-      if (!p.force && b.sessions + b.scripts) throw new Error(`hostd is busy: ${b.sessions} working sessions, ${b.scripts} running scripts`);
+      if (!p.force && b.sessions + b.scripts) throw new Error(`hostd is busy: ${b.sessions} chats working or with background tasks, ${b.scripts} running scripts`);
       setTimeout(() => void server.stop().then(onShutdown)); // after the reply is written
       return {};
     },

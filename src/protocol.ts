@@ -126,10 +126,14 @@ export type AgentEvent =
   | { type: "handoff"; to: string; agent: AgentKind } // this chat was continued in session `to` (session.handoff)
   | { type: "branch_switch"; from: string | null; to: string } // workspace.switch; from: null when HEAD was detached
   | { type: "moved"; fromHost: string } // workspace.import brought this chat here (fromHost: the client's name for the source)
+  // hostd stopped the agent while it had background work, which ended with it; tasks: how many ran.
+  | { type: "agent_stopped"; reason: StopReason; tasks: number }
   // session.shell: start, then end. output: stdout+stderr interleaved, the last 64 KB (cut: more came), secrets
   // redacted; exitCode null: killed (session.interrupt, the 10 min cap, a hostd restart) or failed to start.
   | { type: "shell"; id: string; command: string }
   | { type: "shell_end"; id: string; output: string; exitCode: number | null; cut?: boolean };
+
+export type StopReason = "idle" | "exited" | "trust" | "archived" | "switched" | "moving" | "released" | "hostd";
 
 // omitted: what hostd left out of an event too large to send (its heavy payload: "diffstat (4.3 MB)").
 export type SessionEvent = AgentEvent & { session: string; seq: number; ts: number; omitted?: string };
@@ -333,7 +337,7 @@ export interface HostInfo {
   tools: Record<Tool, string | null>; // version or null if missing
   // Absent from hostds older than VERSION's build id.
   pid?: number;
-  busy?: { sessions: number; scripts: number }; // turns working or awaiting approval; running script processes
+  busy?: { sessions: number; scripts: number }; // chats working, awaiting approval or with background work; running script processes
 }
 
 // Settings layers, later wins: host (hostd) -> project file (<project>/.duckdock/settings.toml, else a
@@ -719,6 +723,9 @@ export type AdapterEvent =
   | ({ type: "context" } & ContextUsage)
   // A background task started or changed. outputFile: where the agent says it writes the output; hostd keeps it.
   | { type: "task"; task: BgTask; outputFile?: string }
+  // How many background tasks of any kind the agent process runs now (claude's background_tasks_changed), task
+  // events or not: hostd keeps such an agent loaded.
+  | { type: "background"; live: number }
   // The agent process is gone; hostd drops the adapter and resumes a fresh one on next send.
   // `error` events, by contrast, are logged and the session keeps going.
   // resume: it exited before taking the resumed session back (the id is gone, say); hostd then forgets that id.

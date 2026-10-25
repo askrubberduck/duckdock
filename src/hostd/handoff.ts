@@ -58,6 +58,8 @@ function line(e: AgentEvent): string | null {
       return `[workspace switched from branch ${e.from ?? "(detached HEAD)"} to ${e.to}]`;
     case "moved":
       return `[workspace moved here from host ${e.fromHost}]`;
+    case "agent_stopped":
+      return `[agent stopped (${e.reason}): ${e.tasks} background task(s) ended]`;
     case "shell":
       return `[user ran: ${cut(firstLine(e.command), 200)}]`;
     case "shell_end":

@@ -110,6 +110,9 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
       if (run.task.status !== "running") run.task.endedAt ??= m.patch.end_time ?? Date.now();
       emit(run);
     }
+  } else if (m.type === "system" && m.subtype === "background_tasks_changed") {
+    // Every kind (Monitor, workflows, teammates too, which make no task events); ambient ones are housekeeping.
+    out.push({ type: "background", live: m.tasks.filter((x) => !x.ambient).length });
   } else if (m.type === "system" && m.subtype === "task_notification") {
     if (m.tool_use_id && cost.bg?.delete(m.tool_use_id)) out.push({ type: "tool_result", id: m.tool_use_id, output: m.summary, isError: m.status !== "completed" });
     const run = runs.get(m.task_id);

@@ -24,7 +24,7 @@ export type Item =
   | { k: "think"; seq: number; e: Ev<"thinking"> }
   | { k: "error"; seq: number; e: Ev<"error"> }
   | { k: "handoff"; seq: number; e: Ev<"handoff"> }
-  | { k: "switch"; seq: number; e: Ev<"branch_switch"> | Ev<"moved"> }
+  | { k: "switch"; seq: number; e: Ev<"branch_switch"> | Ev<"moved"> | Ev<"agent_stopped"> }
   | { k: "done"; seq: number; e: Ev<"tool_result">; call: Ev<"tool_call"> } // a background agent's end
   | { k: "shell"; seq: number; e: Ev<"shell">; end?: Ev<"shell_end"> } // session.shell, with its end once it came
   | Tool;
@@ -104,7 +104,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       else if (e.type === "thinking") list.push({ k: "think", seq: e.seq, e });
       else if (e.type === "error") c.items.push({ k: "error", seq: e.seq, e });
       else if (e.type === "handoff") c.items.push({ k: "handoff", seq: e.seq, e });
-      else if (e.type === "branch_switch" || e.type === "moved") c.items.push({ k: "switch", seq: e.seq, e });
+      else if (e.type === "branch_switch" || e.type === "moved" || e.type === "agent_stopped") c.items.push({ k: "switch", seq: e.seq, e });
       else if (e.type === "shell") {
         const x = { k: "shell" as const, seq: e.seq, e };
         shells.set(e.id, x);
@@ -410,7 +410,7 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
       return <LinkRow text={t("handoff.to", { title: l.title, agent: i.e.agent })} open={l.open} />;
     }
     case "switch":
-      return <div className="handoff-row dim small"><Icon name="refresh" size={12} />{i.e.type === "moved" ? t("move.line", { host: i.e.fromHost }) : i.e.from ? t("pr.switchLine", { from: i.e.from, to: i.e.to }) : t("pr.switchLineDetached", { to: i.e.to })}</div>;
+      return <div className="handoff-row dim small"><Icon name="refresh" size={12} />{i.e.type === "agent_stopped" ? tn("stop.line", i.e.tasks, { why: t(`stop.${i.e.reason}`) }) : i.e.type === "moved" ? t("move.line", { host: i.e.fromHost }) : i.e.from ? t("pr.switchLine", { from: i.e.from, to: i.e.to }) : t("pr.switchLineDetached", { to: i.e.to })}</div>;
     case "done": {
       const out = report(i.e.output).trim();
       return (
