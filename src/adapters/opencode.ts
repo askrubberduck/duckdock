@@ -44,7 +44,7 @@ export const COMPACTION_LOOP = "opencode: compaction loop (prompt too large for 
 export const newState = (sid = "", limits: Record<string, number> = {}): OpencodeState =>
   ({ sid, seen: new Set(), tools: new Map(), cost: 0, busy: false, compactions: 0, limits });
 const once = (st: OpencodeState, key: string) => !st.seen.has(key) && !!st.seen.add(key);
-const toolText = (content: unknown) =>
+export const toolText = (content: unknown) =>
   Array.isArray(content) ? content.map((c: any) => (c?.type === "text" ? c.text : "")).filter(Boolean).join("\n") : "";
 
 // SSE event ({type, data}) -> adapter events. Permissions are handled by the adapter.

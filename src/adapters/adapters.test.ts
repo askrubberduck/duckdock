@@ -241,8 +241,8 @@ test("findAgentSession on a fake home", async () => {
     join(day, "rollout-2026-10-13T10-00-00-019e-aa.jsonl"),
     '{"type":"session_meta","payload":{"id":"019e-aa","cwd":"/c"}}\n{"type":"event_msg","payload":{}}\n',
   );
-  expect(await findAgentSession("claude", "abc-1", home)).toEqual({ cwd: "/w" });
-  expect(await findAgentSession("codex", "019e-aa", home)).toEqual({ cwd: "/c" });
+  expect(await findAgentSession("claude", "abc-1", home)).toMatchObject({ cwd: "/w" });
+  expect(await findAgentSession("codex", "019e-aa", home)).toMatchObject({ cwd: "/c" });
   expect(await findAgentSession("claude", "missing", home)).toBeNull();
   expect(await findAgentSession("codex", "../*", home)).toBeNull();
   expect(await findAgentSession("codex", "x", join(home, "nope"))).toBeNull();
@@ -690,12 +690,12 @@ test("findAgentSession opencode reads its sqlite db: v2's session_v2, then v1's 
   const db = new Database(join(home, ".local/share/opencode/opencode.db"));
   db.run("create table session (id text primary key, directory text not null)");
   db.run("insert into session values ('ses_1', '/o')");
-  expect(await findAgentSession("opencode", "ses_1", home)).toEqual({ cwd: "/o" }); // a v1 db
+  expect(await findAgentSession("opencode", "ses_1", home)).toMatchObject({ cwd: "/o" }); // a v1 db
   db.run("create table session_v2 (id text primary key, directory text not null)");
   db.run("insert into session_v2 values ('ses_2', '/v2')");
   db.close();
-  expect(await findAgentSession("opencode", "ses_2", home)).toEqual({ cwd: "/v2" });
-  expect(await findAgentSession("opencode", "ses_1", home)).toEqual({ cwd: "/o" }); // migrated v1 rows stay in session
+  expect(await findAgentSession("opencode", "ses_2", home)).toMatchObject({ cwd: "/v2" });
+  expect(await findAgentSession("opencode", "ses_1", home)).toMatchObject({ cwd: "/o" }); // migrated v1 rows stay in session
   expect(await findAgentSession("opencode", "ses_3", home)).toBeNull();
   expect(await findAgentSession("opencode", "../*", home)).toBeNull();
 });

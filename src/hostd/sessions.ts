@@ -1281,9 +1281,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     },
 
     async import(p: Params<"session.import">) {
-      const { findAgentSession } = await import("../adapters/import.ts");
-      const found = await findAgentSession(p.agent, p.agentSessionId);
+      const { findAgentSession, readHistory } = await import("../adapters/import.ts");
+      const found = await findAgentSession(p.agent, p.agentSessionId, userHome());
       if (!found) throw new Error(`${p.agent} session ${p.agentSessionId} not found`);
+      const history = await readHistory(p.agent, p.agentSessionId, found.file).catch((e: Error) => e);
       const proj = await addProject(found.cwd);
       const folder = () => db.workspaces(proj.id).find((x) => x.mode === "folder");
       // A concurrent import may create the folder workspace first: use theirs.
@@ -1295,6 +1296,13 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const w = liveWs(created.id);
       const id = newId();
       const s = insert(id, p.agent, p.permission ?? settings.defaultPermission(p.agent, proj.id) ?? "bypass", w.id, `${p.agent} ${p.agentSessionId.slice(0, 8)}`, p.agentSessionId);
+      // Stored as the agent's live output is (append redacts and caps), with the secrets it will start with; a
+      // failing lookup fails adapterFor below, as for any chat, and the stored secrets still apply.
+      try {
+        live(id).secrets = settings.spawn(p.agent, proj.id, {}).secrets;
+      } catch {}
+      if (history instanceof Error) append(id, { type: "error", message: `could not read the ${p.agent} session's history: ${history.message}` });
+      else for (const e of history) append(id, e);
       await adapterFor(s);
       return must(id);
     },

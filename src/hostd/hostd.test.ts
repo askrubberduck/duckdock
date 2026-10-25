@@ -978,15 +978,23 @@ test("workspace.read/diff: duckdock's own home as a folder workspace is refused"
   c.close();
 });
 
+// session.import looks transcripts up under the hostd user's HOME.
+async function withHome<T>(home: string, f: () => Promise<T>) {
+  const saved = process.env.HOME;
+  process.env.HOME = home;
+  try {
+    return await f();
+  } finally {
+    process.env.HOME = saved;
+  }
+}
+
 test("import lands in the project's folder workspace, creating both on demand", async () => {
   const dir = await repo();
   const fakeHome = await temp();
   mkdirSync(join(fakeHome, ".claude/projects/x"), { recursive: true });
   for (const id of ["abc-123", "abc-456"]) writeFileSync(join(fakeHome, `.claude/projects/x/${id}.jsonl`), JSON.stringify({ cwd: dir }) + "\n");
-  const real = await import("../adapters/import.ts");
-  const find = real.findAgentSession;
-  mock.module("../adapters/import.ts", () => ({ findAgentSession: (a: any, id: string) => find(a, id, fakeHome) }));
-  try {
+  await withHome(fakeHome, async () => {
     const server = await start(await temp());
     const c = await client(server.path);
     // Concurrent: both race to create the folder workspace; the loser joins the winner's.
@@ -997,9 +1005,148 @@ test("import lands in the project's folder workspace, creating both on demand", 
     expect(b!.workspace.id).toBe(a!.workspace.id);
     expect((await c.call<Workspace[]>("workspace.list")).length).toBe(1);
     c.close();
-  } finally {
-    mock.module("../adapters/import.ts", () => ({ findAgentSession: find }));
-  }
+  });
+});
+
+// An imported chat's events, less session/seq/ts.
+async function imported(home: string, agent: string, id: string, secret?: string) {
+  return withHome(home, async () => {
+    const c = await client((await start(await temp())).path);
+    if (secret) await c.call("secret.set", { name: "TOKEN", value: secret });
+    const s = await c.call<Session>("session.import", { agent, agentSessionId: id });
+    const es = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
+    return { c, s, events: es.map(({ session: _, seq: __, ts: ___, ...e }) => e) };
+  });
+}
+
+const SECRET = "sk-imported-0123456789abcdef";
+test("import: a claude transcript's history becomes the chat's events; secrets redacted, bad lines skipped", async () => {
+  const dir = await repo();
+  const home = await temp();
+  const l = (o: object) => JSON.stringify({ cwd: dir, sessionId: "cl-1", ...o });
+  mkdirSync(join(home, ".claude/projects/x"), { recursive: true });
+  writeFileSync(join(home, ".claude/projects/x/cl-1.jsonl"), [
+    l({ type: "summary", summary: "old" }),
+    l({ type: "user", isMeta: true, message: { role: "user", content: "<local-command-caveat>meta</local-command-caveat>" } }),
+    l({ type: "user", message: { role: "user", content: "list files" } }),
+    l({ type: "assistant", message: { role: "assistant", model: "claude-opus-5-5", content: [{ type: "thinking", thinking: "use ls", signature: "x" }] } }),
+    l({ type: "assistant", message: { role: "assistant", model: "claude-opus-5-5", content: [{ type: "tool_use", id: "tu1", name: "Bash", input: { command: "ls" } }] } }),
+    "{not json",
+    l({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tu1", content: `README.md ${SECRET}`, is_error: false }] }, toolUseResult: { stdout: "README.md" } }),
+    l({ type: "assistant", isSidechain: true, message: { role: "assistant", content: [{ type: "text", text: "a subagent" }] } }),
+    l({ type: "assistant", message: { role: "assistant", model: "claude-opus-5-5", content: [{ type: "text", text: "One file." }] } }),
+    l({ type: "user", message: { role: "user", content: "<command-name>/compact</command-name>\n<command-message>compact</command-message>\n<command-args>keep it</command-args>" } }),
+    "",
+  ].join("\n"));
+  const { c, s, events } = await imported(home, "claude", "cl-1", SECRET);
+  expect(events).toEqual([
+    { type: "user", text: "list files" },
+    { type: "turn_start", turn: 1 },
+    { type: "thinking", text: "use ls" },
+    { type: "tool_call", id: "tu1", name: "Bash", input: { command: "ls" } },
+    { type: "tool_result", id: "tu1", output: expect.stringMatching(/^README\.md (?!.*sk-imported)/), isError: false },
+    { type: "assistant_text", text: "One file." },
+    { type: "turn_end", turn: 1, model: "claude-opus-5-5" },
+    { type: "user", text: "/compact keep it" },
+    { type: "turn_start", turn: 2 },
+    { type: "turn_end", turn: 2, model: "claude-opus-5-5" },
+  ]);
+  expect(JSON.stringify(events)).not.toContain(SECRET);
+  const after = (await c.call<Session[]>("session.list")).find((x) => x.id === s.id)!;
+  expect(after).toMatchObject({ status: "idle", agentSessionId: "cl-1" });
+  // The next turn continues the numbering; the handoff transcript reads the imported turns as a native chat's.
+  await c.call("session.send", { session: s.id, text: "more" });
+  await waitStatus(c, s.id, "idle");
+  expect((await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).find((e) => e.type === "turn_start" && e.turn === 3)).toBeTruthy();
+  const h = await c.call<Session>("session.handoff", { session: s.id, agent: "codex", permission: "bypass" });
+  await waitStatus(c, h.id, "idle");
+  const text = ((await c.call<SessionEvent[]>("session.events", { session: h.id, since: 0 }))[0] as any).text as string;
+  const order = ["USER: list files", "--- turn 1 ---", "[tool Bash] ls", "  -> ok: README.md", "ASSISTANT: One file.", "--- turn 1 end ---", "USER: /compact keep it", "USER: more"];
+  const at = order.map((x) => text.indexOf(x));
+  expect(at.every((i) => i >= 0)).toBe(true);
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+  c.close();
+});
+
+test("import: a codex rollout's history", async () => {
+  const dir = await repo();
+  const home = await temp();
+  const day = join(home, ".codex/sessions/2026/10/25");
+  mkdirSync(day, { recursive: true });
+  const ri = (payload: object) => JSON.stringify({ timestamp: "2026-10-25T10:00:00Z", type: "response_item", payload });
+  writeFileSync(join(day, "rollout-2026-10-25T10-00-00-019f-cx.jsonl"), [
+    JSON.stringify({ type: "session_meta", payload: { id: "019f-cx", cwd: dir } }),
+    JSON.stringify({ type: "turn_context", payload: { cwd: dir, model: "gpt-5.5-codex" } }),
+    ri({ type: "message", role: "user", content: [{ type: "input_text", text: "<environment_context>injected</environment_context>" }] }),
+    ri({ type: "message", role: "user", content: [{ type: "input_text", text: "run the tests" }] }),
+    JSON.stringify({ type: "event_msg", payload: { type: "user_message", message: "run the tests" } }),
+    ri({ type: "reasoning", summary: [{ type: "summary_text", text: "Run bun test." }], encrypted_content: null }),
+    ri({ type: "function_call", name: "shell", arguments: JSON.stringify({ command: ["bash", "-lc", "bun test"] }), call_id: "c1" }),
+    ri({ type: "function_call_output", call_id: "c1", output: JSON.stringify({ output: "1 fail", metadata: { exit_code: 1 } }) }),
+    ri({ type: "custom_tool_call", name: "apply_patch", input: "*** Begin Patch", call_id: "c2" }),
+    ri({ type: "custom_tool_call_output", call_id: "c2", output: "Success." }),
+    JSON.stringify({ type: "event_msg", payload: { type: "agent_message", message: "Fixed." } }),
+    ri({ type: "message", role: "assistant", content: [{ type: "output_text", text: "Fixed." }] }),
+  ].join("\n") + "\n");
+  const { c, events } = await imported(home, "codex", "019f-cx");
+  expect(events).toEqual([
+    { type: "user", text: "run the tests" },
+    { type: "turn_start", turn: 1 },
+    { type: "thinking", text: "Run bun test." },
+    { type: "tool_call", id: "c1", name: "Bash", input: { command: "bun test" } },
+    { type: "tool_result", id: "c1", output: "1 fail", isError: true },
+    { type: "tool_call", id: "c2", name: "apply_patch", input: "*** Begin Patch" },
+    { type: "tool_result", id: "c2", output: "Success.", isError: false },
+    { type: "assistant_text", text: "Fixed." },
+    { type: "turn_end", turn: 1, model: "gpt-5.5-codex" },
+  ]);
+  c.close();
+});
+
+test("import: an opencode v2 session's history from its db", async () => {
+  const dir = await repo();
+  const home = await temp();
+  mkdirSync(join(home, ".local/share/opencode"), { recursive: true });
+  const db = new Database(join(home, ".local/share/opencode/opencode.db"));
+  db.run("create table session_v2 (id text primary key, directory text not null)");
+  db.run("create table session_message (id text primary key, session_id text not null, type text not null, seq integer not null, data text not null)");
+  db.run("insert into session_v2 values ('ses_oc', ?)", [dir]);
+  const msg = (seq: number, type: string, data: object | string) =>
+    db.run("insert into session_message values (?, 'ses_oc', ?, ?, ?)", [`msg_${seq}`, type, seq, typeof data === "string" ? data : JSON.stringify(data)]);
+  msg(1, "synthetic", { text: "duckdock instructions", time: { created: 1 } });
+  msg(2, "user", { text: "say hi", time: { created: 2 } });
+  msg(3, "assistant", { agent: "build", model: { providerID: "opencode", id: "big-pickle" }, time: { created: 3 }, content: [
+    { type: "reasoning", text: "greet" },
+    { type: "tool", id: "call_1", name: "shell", state: { status: "completed", input: { command: "echo hi" }, content: [{ type: "text", text: "hi\n" }], metadata: { exit: 0 } }, time: { created: 3 } },
+    { type: "tool", id: "call_2", name: "shell", state: { status: "error", input: { command: "false" }, error: { type: "unknown", message: "boom" } }, time: { created: 3 } },
+    { type: "text", text: "hi" },
+  ] });
+  msg(4, "assistant", "{broken");
+  msg(5, "idle", { outcome: "succeeded", time: { created: 5 } });
+  db.close();
+  const { c, events } = await imported(home, "opencode", "ses_oc");
+  expect(events).toEqual([
+    { type: "user", text: "say hi" },
+    { type: "turn_start", turn: 1 },
+    { type: "thinking", text: "greet" },
+    { type: "tool_call", id: "call_1", name: "shell", input: { command: "echo hi" } },
+    { type: "tool_result", id: "call_1", output: "hi\n", isError: false },
+    { type: "tool_call", id: "call_2", name: "shell", input: { command: "false" } },
+    { type: "tool_result", id: "call_2", output: "boom", isError: true },
+    { type: "assistant_text", text: "hi" },
+    { type: "turn_end", turn: 1, model: "opencode/big-pickle" },
+  ]);
+  c.close();
+});
+
+test("import: a wholly unreadable transcript still makes the chat, saying so", async () => {
+  const dir = await repo();
+  const home = await temp();
+  mkdirSync(join(home, ".claude/projects/x"), { recursive: true });
+  writeFileSync(join(home, ".claude/projects/x/cl-2.jsonl"), [JSON.stringify({ cwd: dir }), "{garbage", "more garbage"].join("\n") + "\n");
+  const { c, events } = await imported(home, "claude", "cl-2");
+  expect(events).toEqual([{ type: "error", message: expect.stringContaining("could not read the claude session's history") }]);
+  c.close();
 });
 
 test("migration: old one-workspace-per-session DB gets projects; idempotent", async () => {
