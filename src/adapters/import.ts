@@ -1,4 +1,4 @@
-import { getSessionInfo, getSessionMessages, type SDKMessage, type SessionMessage } from "@anthropic-ai/claude-agent-sdk";
+import { getSessionInfo, getSessionMessages, renameSession, type SDKMessage, type SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import os from "node:os";
 import type { AdapterEvent, AgentEvent, AgentKind } from "../protocol.ts";
 import { mapClaudeMessage } from "./claude.ts";
@@ -119,6 +119,29 @@ export async function agentSession(agent: AgentKind, id: string, o: { binary?: s
   } finally {
     found.close?.();
   }
+}
+
+// Names the agent's stored session as agentSession reads it: claude's transcript (a custom-title entry, as /rename
+// writes), codex's thread/name/set and opencode's session update through a short-lived server.
+export async function renameAgentSession(agent: AgentKind, id: string, title: string, o: { binary?: string; env?: Record<string, string> }) {
+  if (agent === "claude") return renameSession(id, title);
+  if (agent === "codex") {
+    const { p, call } = await appServer({ ...o, cwd: os.homedir() });
+    try {
+      await call("thread/name/set", { threadId: id, name: title });
+    } finally {
+      p.kill();
+    }
+    return;
+  }
+  const s = await serve({ ...o, cwd: os.homedir(), untrusted: true });
+  try {
+    s.url = await listening(s.p.stdout);
+    await s.api("PATCH", `/api/session/${encodeURIComponent(id)}`, { title });
+  } catch (e) {
+    return s.failed(e);
+  }
+  s.p.kill();
 }
 
 function layout(steps: Step[]): AgentEvent[] {

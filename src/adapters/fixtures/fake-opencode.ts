@@ -3,6 +3,7 @@
 // turn, which waits at permission.asked for a reply (a "reject" plays the recorded rejection). The prompt "loop" sends
 // one malformed event, then automatic compactions until interrupted. "seq"/"par": one shell call that asks twice
 // (external_directory, then shell), one ask at a time or both at once; "twice": two shell calls asking for echo. Each request is appended to $FAKE_OPENCODE_LOG.
+// A session update with a title echoes session.renamed.
 // FAKE_OPENCODE_SESSIONS: a json file of { info, messages } by session id, which GET /api/session/:id and its message
 // pages (oldest first; the cursor is an index) answer.
 import { appendFileSync } from "node:fs";
@@ -79,7 +80,10 @@ const server = Bun.serve({
       const q = new URL(req.url).searchParams, from = Number(q.get("cursor") ?? 0), data = stored[got[1]!]!.messages.slice(from, from + Number(q.get("limit") ?? 50));
       return Response.json({ data, cursor: { next: data.length ? String(from + data.length) : undefined } });
     }
-    if (pathname === `/api/session/${SID}` && req.method === "PATCH") return Response.json({ data: { id: SID } });
+    if (pathname === `/api/session/${SID}` && req.method === "PATCH") {
+      if (body.title) event("session.renamed", { title: body.title });
+      return Response.json({ data: { id: SID } });
+    }
     // FAKE_OPENCODE_NOCMD: a serve without the command endpoint. FAKE_OPENCODE_LATE=n: the first n listings come
     // before the location has loaded its commands.
     if (pathname === "/api/command" && process.env.FAKE_OPENCODE_NOCMD) return new Response("", { status: 404 });

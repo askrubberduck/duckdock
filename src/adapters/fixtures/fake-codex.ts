@@ -2,7 +2,7 @@
 // pages model/list through codex-models.json, answers account/read and account/rateLimits/read from their fixtures.
 // FAKE_CODEX_TURN: another fixture to replay (its lines verbatim, a broken one too); FAKE_CODEX_LOG: a file each
 // request is appended to. FAKE_CODEX_THREADS: a json file of threads by id, which thread/read answers (turns only when
-// asked for); any other id is not found.
+// asked for); any other id is not found. thread/name/set echoes thread/name/updated.
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -27,4 +27,5 @@ for await (const line of console) {
   const page = m.method === "model/list" && pages[m.params.cursor ? pages.findIndex((p) => p.nextCursor === m.params.cursor) + 1 : 0];
   console.log(JSON.stringify({ id: m.id, result: page || (results[m.method] ?? {}) }));
   if (m.method === "turn/start") for (const l of turn) console.log(l);
+  if (m.method === "thread/name/set") console.log(JSON.stringify({ method: "thread/name/updated", params: { threadId: m.params.threadId, threadName: m.params.name } }));
 }

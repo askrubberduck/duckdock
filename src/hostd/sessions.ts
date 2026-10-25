@@ -107,7 +107,7 @@ interface Live {
   shells?: Map<string, () => void>; // running session.shell runs: what stops each
   ran?: { command: string; output: string; exitCode: number | null }[]; // ended since the last send, for its text
   titling?: object; // the pending auto-title call; a rename clears it, so its answer is dropped
-  renamed?: boolean; // renamed in duckdock: the agent's own names for it no longer apply (agentTitle)
+  naming?: Promise<void>; // the agent-side renames, one at a time (nameAgent)
 }
 // Mutable for tests. A codex chat's first message of more than `words` words gets a short title from claude's Haiku
 // within timeoutMs; until then, and when that fails, the chat keeps its first line. claude and opencode name their
@@ -253,6 +253,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if (s && a.agentSessionId && a.agentSessionId !== s.agentSessionId) {
       db.setAgentSessionId(id, a.agentSessionId);
       broadcast("session", must(id));
+      nameAgent(id); // a chat renamed before its agent had a session
     }
   }
 
@@ -525,12 +526,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       .finally(() => (clearTimeout(timer), l.titling === token && (l.titling = undefined)));
   }
   // The agent's own name for the chat: it retitles the chat and, as autoTitle's does, the workspace label taken from the
-  // old title and a fresh duck worktree's placeholder branch (its slug from the title). A rename in duckdock wins.
-  // ponytail: that rename is remembered in memory; after a hostd restart a later name from the agent applies again.
+  // old title and a fresh duck worktree's placeholder branch (its slug from the title). Ignored while a rename in
+  // duckdock has not reached the agent (nameAgent); its echo is the chat's title already.
   function agentTitle(id: string, l: Live, t: string) {
     const s = must(id);
     const title = titleOf(redact(t, l.secrets));
-    if (l.renamed || !title || title === s.title) return;
+    if (db.renamed(id) || !title || title === titleOf(s.title)) return; // titleOf: the echo of a rename's longer name
     l.titling = undefined;
     db.setTitle(id, title);
     if (s.workspace.label !== s.title) return broadcast("session", must(id));
@@ -538,6 +539,27 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     wsChanged(s.workspace.id);
     const slug = slugOf(title);
     if (slug) renameBranch(s.workspace.id, slug).catch((e) => console.warn(`duckdock hostd: branch rename for ${id}: ${redact(String((e as Error)?.message ?? e), l.secrets)}`));
+  }
+  // A rename in duckdock names the agent's session too: through the running agent (one without rename is left alone),
+  // else as import reads it. Without an agent session yet, the first one takes it (syncAgentId). Best-effort: a failure
+  // is only logged, and the agent's names keep waiting (agentTitle) until a later rename gets through.
+  function nameAgent(id: string) {
+    const l = live(id);
+    l.naming = (l.naming ?? Promise.resolve()).then(async () => {
+      const s = db.get(id);
+      if (!s?.agentSessionId || !db.renamed(id)) return;
+      const o = settings.listEnv(s.agent); // host layers only, as import
+      try {
+        const a = l.instance;
+        if (a?.agentSessionId === s.agentSessionId) {
+          if (!a.rename) return;
+          await a.rename(s.title);
+        } else await (await import("../adapters/import.ts")).renameAgentSession(s.agent, s.agentSessionId, s.title, o);
+        if (db.get(id)?.title === s.title) db.setRenamed(id, false);
+      } catch (e) {
+        console.warn(`duckdock hostd: agent rename for ${id}: ${capRedacted(String((e as Error)?.message ?? e), (x) => redact(x, { ...o.secrets, ...l.secrets }), 2000, "head")}`);
+      }
+    });
   }
   const cleanName = (v: unknown, k: string) => {
     const s = typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
@@ -1494,8 +1516,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const s = liveSession(p.session);
       const l = live(s.id);
       l.titling = undefined;
-      l.renamed = true;
       retitle(s.id, cleanName(redact(p.title, l.secrets), "title")); // redacted first: cleanName joins whitespace
+      db.setRenamed(s.id, true);
+      nameAgent(s.id);
       return must(s.id);
     },
 

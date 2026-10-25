@@ -471,6 +471,9 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       effort = c.effort;
       await setModel();
     },
+    async rename(title) {
+      await api("PATCH", `/api/session/${st.sid}`, { title });
+    },
     async stop() {
       stopped = true;
       cancel.abort();

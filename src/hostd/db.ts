@@ -95,6 +95,9 @@ export function openDb(home: string) {
     setTitle: (id: string, title: string) => db.query("UPDATE sessions SET title = ? WHERE id = ?").run(title, id),
     setContext: (id: string, c: ContextUsage) => db.query("UPDATE sessions SET context = ? WHERE id = ?").run(JSON.stringify(c), id),
     setAgentSessionId: (id: string, a: string) => db.query("UPDATE sessions SET agent_session_id = ? WHERE id = ?").run(a, id),
+    // Renamed in duckdock and not yet on the agent's side: its own names wait until it has this one (sessions.ts).
+    renamed: (id: string) => !!(db.query("SELECT renamed FROM sessions WHERE id = ?").get(id) as Row | null)?.renamed,
+    setRenamed: (id: string, on: boolean) => db.query("UPDATE sessions SET renamed = ? WHERE id = ?").run(on ? 1 : null, id),
     // A chat moved back here: its agent session and context stayed on the other host.
     resetAgent: (id: string) => db.query("UPDATE sessions SET agent_session_id = NULL, context = NULL, status = 'idle' WHERE id = ?").run(id),
     remove(id: string) {
@@ -245,6 +248,7 @@ function migrate(db: Database) {
   if (!scols.includes("context")) db.run("ALTER TABLE sessions ADD COLUMN context TEXT");
   if (!scols.includes("moved_from")) db.run("ALTER TABLE sessions ADD COLUMN moved_from TEXT");
   if (!scols.includes("remote")) db.run("ALTER TABLE sessions ADD COLUMN remote TEXT");
+  if (!scols.includes("renamed")) db.run("ALTER TABLE sessions ADD COLUMN renamed INTEGER");
   // Chats made before auto-titles: still titled with the workspace name, they take their first (stored, so redacted)
   // message's line; a default-named workspace then takes its first titled chat's. Once, as label arrives with them
   // (0.2.1): later, a chat at its workspace's name was renamed so.

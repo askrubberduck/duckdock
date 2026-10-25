@@ -5,6 +5,8 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { claude } from "../adapters/claude.ts";
+import { codex } from "../adapters/codex.ts";
+import { opencode } from "../adapters/opencode.ts";
 import { fake, fakeSends } from "../adapters/fake.ts";
 import type { AdapterEvent, AdapterFactory, AdapterStart, AgentEvent, ApprovalDecision, FileContent, Project, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { createClient } from "../client/conn.ts";
@@ -1212,7 +1214,7 @@ test("a chat takes its agent's own name for it, the label and a fresh duck workt
     expect((await get(s.id)).workspace).toMatchObject({ label: "Login loop, part 2", branch: "duckdock/fix-the-safari-login-loop" });
     await waitStatus(c, s.id, "idle");
 
-    // Renamed in duckdock: the agent's names no longer apply.
+    // Renamed in duckdock, and the agent cannot take it (the fake's is no claude session): the agent's names wait.
     await c.call("session.rename", { session: s.id, title: "Mine" });
     await c.call("session.send", { session: s.id, text: "!title The agent's name" });
     await waitStatus(c, s.id, "idle");
@@ -1247,16 +1249,83 @@ test("a claude chat takes claude's name for its session, read from its transcrip
       if (i > 300) throw new Error(`not retitled: ${await title()}`);
       await Bun.sleep(10);
     }
-    // A /rename in claude after a rename in duckdock: duckdock's stays.
+    // A rename in duckdock is claude's too (a custom-title in its transcript); its echo at the next turn's end changes
+    // nothing, and a later /rename in claude follows again.
     await c.call("session.rename", { session: s.id, title: "Mine" });
-    appendFileSync(join(home, `.claude/projects/-x/${CL1}.jsonl`), JSON.stringify({ type: "custom-title", customTitle: "Claude's", sessionId: CL1 }) + "\n");
+    await until(() => customTitles(home, CL1).includes("Mine"));
     await c.call("session.send", { session: s.id, text: "again" });
     await waitStatus(c, s.id, "idle");
     await Bun.sleep(200);
     expect(await title()).toBe("Mine");
+    appendFileSync(join(home, `.claude/projects/-x/${CL1}.jsonl`), JSON.stringify({ type: "custom-title", customTitle: "Claude's", sessionId: CL1 }) + "\n");
+    await c.call("session.send", { session: s.id, text: "more" });
+    for (let i = 0; (await title()) !== "Claude's"; i++) {
+      if (i > 300) throw new Error(`not retitled: ${await title()}`);
+      await Bun.sleep(10);
+    }
     c.close();
   });
 });
+
+const customTitles = (home: string, id: string) =>
+  readFileSync(join(home, `.claude/projects/-x/${id}.jsonl`), "utf8").split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } })
+    .filter((e) => e.type === "custom-title").map((e) => e.customTitle as string);
+
+test("a chat renamed before its first message keeps the name over claude's first title, across a hostd restart", async () => {
+  const home = await temp(), dir = await repo(), hd = await temp();
+  claudeTranscript(home, CL2, dir, [said("hi"), { type: "ai-title", aiTitle: "Greeting the user", sessionId: CL2 }]);
+  await withClaudeDir(home, async () => {
+    let server = await start(hd, claude);
+    let c = await client(server.path);
+    await c.call("settings.setHost", { patch: { agents: { claude: { binary: await fakeBin("fake-claude.ts"), env: { FAKE_CLAUDE_SESSION: CL2 } } } } });
+    const s = await chat(c, dir, "folder");
+    await c.call("session.rename", { session: s.id, title: "Mine" });
+    c.close();
+    await server.stop();
+    server = await start(hd, claude);
+    c = await client(server.path);
+    // The first turn's end reads the session's name: its ai title, or duckdock's once claude has it.
+    for (const text of ["hi", "again"]) {
+      await c.call("session.send", { session: s.id, text });
+      await waitStatus(c, s.id, "idle");
+    }
+    await Bun.sleep(200);
+    expect((await c.call<Session[]>("session.list")).find((x) => x.id === s.id)!.title).toBe("Mine");
+    await until(() => customTitles(home, CL2).includes("Mine"));
+    c.close();
+  });
+});
+
+// The real adapters on their fakes: a rename goes through the running agent, and with none running, through a
+// short-lived server of the agent's (as import reads it); the agent's echo changes nothing.
+for (const [agent, factory, script, env, renamed] of [
+  ["codex", codex, "fake-codex.ts", "FAKE_CODEX_LOG", (m: any, t: string) => m.method === "thread/name/set" && m.params.threadId === "th-1" && m.params.name === t],
+  ["opencode", opencode, "fake-opencode.ts", "FAKE_OPENCODE_LOG", (m: any, t: string) => m.method === "PATCH" && m.path === "/api/session/ses_fake" && m.body?.title === t],
+] as const) {
+  test(`a rename in duckdock renames the ${agent} session too, running or not`, async () => {
+    const hd = await temp(), dir = await repo(), log = join(await temp(), "log");
+    const asked = (t: string) => existsSync(log) && readFileSync(log, "utf8").split("\n").filter(Boolean).some((l) => renamed(JSON.parse(l), t));
+    let server = await start(hd, factory);
+    let c = await client(server.path);
+    await c.call("settings.setHost", { patch: { agents: { [agent]: { binary: await fakeBin(script), env: { [env]: log } } } } });
+    const s = await chat(c, dir, "folder", { agent });
+    const title = async () => (await c.call<Session[]>("session.list")).find((x) => x.id === s.id)!.title;
+    await c.call("session.send", { session: s.id, text: "hi" });
+    await waitStatus(c, s.id, "idle");
+    await c.call("session.rename", { session: s.id, title: "Mine" });
+    await until(() => asked("Mine"));
+    await Bun.sleep(200);
+    expect(await title()).toBe("Mine");
+    c.close();
+    await server.stop();
+    server = await start(hd, factory);
+    c = await client(server.path);
+    await c.call("session.rename", { session: s.id, title: "Mine again" });
+    await until(() => asked("Mine again"));
+    expect(await title()).toBe("Mine again");
+    c.close();
+  });
+}
 
 test("migration: old one-workspace-per-session DB gets projects; idempotent", async () => {
   const src = await repo();

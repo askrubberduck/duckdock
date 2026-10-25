@@ -1,4 +1,4 @@
-import { getSessionInfo, query, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type Options, type PermissionResult, type PermissionUpdate, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
+import { getSessionInfo, query, renameSession, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type Options, type PermissionResult, type PermissionUpdate, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
 import { which } from "../hostd/proc.ts";
 import type { AdapterEvent, AdapterFactory, AdapterImage, AdapterStart, BgTask, Hunk, AgentUsage, ApprovalDecision, ListCommands, ListModels, ListUsage, ModelInfo, SlashCommand, UsageWindow } from "../protocol.ts";
 
@@ -425,6 +425,10 @@ export const claude: AdapterFactory = async (opts) => {
     },
     async stopTask(id) {
       await q.stopTask(id);
+    },
+    // The transcript's custom-title, as /rename writes it; the CLI has no call for it.
+    async rename(title) {
+      if (agentSessionId) await renameSession(agentSessionId, title);
     },
     // null clears the flag layer's effort: back to the model's default.
     async configure(c) {

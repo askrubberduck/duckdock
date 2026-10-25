@@ -770,6 +770,8 @@ export interface Adapter {
   compact?(): void;
   commands?(): Promise<SlashCommand[]>;
   stopTask?(id: string): Promise<void>;
+  // Names the agent's session, through the running agent (without it: import.ts renameAgentSession).
+  rename?(title: string): Promise<void>;
   stop(): Promise<void>;
 }
 export type AdapterFactory = (opts: AdapterStart) => Promise<Adapter>;

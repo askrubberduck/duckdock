@@ -445,6 +445,9 @@ export const codex: AdapterFactory = async (opts) => {
     async configure(c: { model?: string; effort?: string; fast?: boolean }) {
       next = nextTurn(await allModels(call), c);
     },
+    async rename(title: string) {
+      await call("thread/name/set", { threadId, name: title });
+    },
     async stop() {
       stopped = true;
       kill(p);
