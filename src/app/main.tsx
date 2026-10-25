@@ -1384,6 +1384,8 @@ function App({ client }: { client: Client }) {
                 <button key={c.key} onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)} className={`chat-tab st-${c.session.status}${m ? ` mk-${m}` : ""}${view === "chat" && !composing && c === cur ? " on" : ""}`} title={`${title}\n${c.session.agent} · ${t(`status.${c.session.status}`)} · ${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t("rename.tip")}`}
                   onClick={() => pickChat(c.host.name, c.session)} {...menuOn(() => chatMenu(c))}>
                   <MarkGlyph m={m} released={c.session.status === "released"} /><span className="tt">{title}</span>
+                  {/* a span: a button can't hold a button; remove() still asks first */}
+                  {c.host.connected && <span className="x" role="button" aria-label={t("cmd.removeChat")} title={t("cmd.removeChat")} onClick={(e) => (e.stopPropagation(), remove(c))}><Icon name="x" /></span>}
                 </button>
               );
             })}
