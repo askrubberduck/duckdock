@@ -320,3 +320,20 @@ test("a step or message with a part not shown has a line to open it, which opens
   b!.props.onClick();
   expect(opened).toEqual([3]);
 });
+
+test("/clear: what came before the last cleared marker folds behind one line; a later clear folds again", () => {
+  const html = (events: SessionEvent[]) => renderToString(createElement(Chat, {
+    k: "h/s", agent: "claude", status: "idle", ws: "w", dir: "/w", approve: () => {}, changes: () => {}, link: () => ({ title: "" }), image: () => new Promise<never>(() => {}), events,
+  }));
+  const clear: AgentEvent[] = [{ type: "user", text: "/clear" }, { type: "turn_start", turn: 9 }, { type: "cleared" }, { type: "turn_end", turn: 9 }];
+  const before: AgentEvent[] = [{ type: "user", text: "old ask" }, { type: "turn_start", turn: 1 }, { type: "assistant_text", text: "old answer" }, { type: "turn_end", turn: 1 }];
+  const out = html(evs(...before, ...clear, { type: "user", text: "new ask" }));
+  expect(out).toContain("6 earlier events — show");
+  expect(out).toContain("Context cleared");
+  expect(out).toContain("new ask");
+  expect(out).not.toContain("old ask");
+  const again = html(evs(...before, ...clear, { type: "user", text: "mid ask" }, ...clear));
+  expect(again).toContain("11 earlier events — show");
+  expect(again).not.toContain("mid ask");
+  expect(html(evs(...before))).toContain("old ask"); // no clear: nothing folds
+});

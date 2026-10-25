@@ -3,6 +3,7 @@
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
+import { useCleared } from "../client/cleared.ts";
 import { agentNow, agentUses, omittedOf, type StepKind, stepOf, thinkStep } from "../client/steps.ts";
 import { type Change, changeOf, readLines, toolLabel } from "../client/tools.ts";
 import { locale, t, tn, usd } from "../i18n/index.ts";
@@ -24,7 +25,7 @@ export type Item =
   | { k: "think"; seq: number; e: Ev<"thinking"> }
   | { k: "error"; seq: number; e: Ev<"error"> }
   | { k: "handoff"; seq: number; e: Ev<"handoff"> }
-  | { k: "switch"; seq: number; e: Ev<"branch_switch"> | Ev<"moved"> | Ev<"agent_stopped"> }
+  | { k: "switch"; seq: number; e: Ev<"branch_switch"> | Ev<"moved"> | Ev<"agent_stopped"> | Ev<"cleared"> }
   | { k: "done"; seq: number; e: Ev<"tool_result">; call: Ev<"tool_call"> } // a background agent's end
   | { k: "shell"; seq: number; e: Ev<"shell">; end?: Ev<"shell_end"> } // session.shell, with its end once it came
   | Tool;
@@ -104,7 +105,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       else if (e.type === "thinking") list.push({ k: "think", seq: e.seq, e });
       else if (e.type === "error") c.items.push({ k: "error", seq: e.seq, e });
       else if (e.type === "handoff") c.items.push({ k: "handoff", seq: e.seq, e });
-      else if (e.type === "branch_switch" || e.type === "moved" || e.type === "agent_stopped") c.items.push({ k: "switch", seq: e.seq, e });
+      else if (e.type === "branch_switch" || e.type === "moved" || e.type === "agent_stopped" || e.type === "cleared") c.items.push({ k: "switch", seq: e.seq, e });
       else if (e.type === "shell") {
         const x = { k: "shell" as const, seq: e.seq, e };
         shells.set(e.id, x);
@@ -410,7 +411,7 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
       return <LinkRow text={t("handoff.to", { title: l.title, agent: i.e.agent })} open={l.open} />;
     }
     case "switch":
-      return <div className="handoff-row dim small"><Icon name="refresh" size={12} />{i.e.type === "agent_stopped" ? tn("stop.line", i.e.tasks, { why: t(`stop.${i.e.reason}`) }) : i.e.type === "moved" ? t("move.line", { host: i.e.fromHost }) : i.e.from ? t("pr.switchLine", { from: i.e.from, to: i.e.to }) : t("pr.switchLineDetached", { to: i.e.to })}</div>;
+      return <div className="handoff-row dim small"><Icon name="refresh" size={12} />{i.e.type === "cleared" ? t("chat.cleared") : i.e.type === "agent_stopped" ? tn("stop.line", i.e.tasks, { why: t(`stop.${i.e.reason}`) }) : i.e.type === "moved" ? t("move.line", { host: i.e.fromHost }) : i.e.from ? t("pr.switchLine", { from: i.e.from, to: i.e.to }) : t("pr.switchLineDetached", { to: i.e.to })}</div>;
     case "done": {
       const out = report(i.e.output).trim();
       return (
@@ -496,8 +497,9 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
   const [stuck, setStuck] = useState(true);
   const seen = useRef(0); // events when the user scrolled away
   const [open, setOpen] = useState<Set<number>>(new Set());
+  const cleared = useCleared(events);
   // length: the store may append in place
-  const turns = useMemo(() => groupTurns(events).map((turn) => ({ turn, shown: collapse(turn) })), [events, events.length]);
+  const turns = useMemo(() => groupTurns(cleared.events).map((turn) => ({ turn, shown: collapse(turn) })), [cleared.events, cleared.events.length]);
   const busy = status === "working" || status === "needs-approval";
   const older = useRef<{ h: number; first: number } | null>(null); // scrollHeight and first seq while older events load
 
@@ -529,7 +531,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
     const atEnd = c.scrollHeight - c.scrollTop - c.clientHeight < 40;
     if (!atEnd && stuck) seen.current = events.length;
     if (atEnd !== stuck) setStuck(atEnd);
-    if (c.scrollTop < 40 && hasOlder) loadOlder();
+    if (c.scrollTop < 40 && hasOlder && !cleared.hidden) loadOlder();
   };
   const toggle = (seq: number) => setOpen((s) => {
     const n = new Set(s);
@@ -545,7 +547,8 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
     <div className="chat-wrap">
       <div className="chat" ref={el} onScroll={onScroll}>
         <div className="chat-col">
-          {hasOlder && <button className="link small older" onClick={loadOlder}>{t("chat.loadOlder")}</button>}
+          {hasOlder && !cleared.hidden && <button className="link small older" onClick={loadOlder}>{t("chat.loadOlder")}</button>}
+          {cleared.hidden > 0 && <button className="link small older" onClick={cleared.show}>{tn("chat.earlier", cleared.hidden)}</button>}
           {src && <LinkRow text={t("handoff.from", { title: src.title, agent: src.agent ?? "?" })} open={src.open} />}
           {!events.length && (
             <div className="chat-start">

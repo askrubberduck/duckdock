@@ -1594,6 +1594,33 @@ test("session.handoff: new chat in the workspace starts with the condensed trans
   c.close();
 });
 
+test("/clear: a cleared marker, the agent's new session id kept, the handoff transcript starting after it", async () => {
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const s = await chat(c, await repo(), "worktree");
+  await c.call("session.events", { session: s.id, since: 0 });
+  await c.call("session.send", { session: s.id, text: "before the clear" });
+  await waitStatus(c, s.id, "idle");
+  const old = (await c.call<Session[]>("session.list")).find((x) => x.id === s.id)!.agentSessionId;
+  await c.call("session.send", { session: s.id, text: "/clear" });
+  await waitStatus(c, s.id, "idle");
+  await c.call("session.send", { session: s.id, text: "after the clear" });
+  await waitStatus(c, s.id, "idle");
+  const evs = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
+  expect(types(evs).slice(types(evs).indexOf("cleared") - 2)).toEqual(["user", "turn_start", "cleared", "turn_end", "user", "turn_start", "assistant_text", "tool_call", "tool_result", "turn_end"]);
+  const now = (await c.call<Session[]>("session.list")).find((x) => x.id === s.id)!.agentSessionId;
+  expect(old).toStartWith("fake-");
+  expect(now).toStartWith("fake-");
+  expect(now).not.toBe(old);
+  const h = await c.call<Session>("session.handoff", { session: s.id, agent: "codex" });
+  await waitStatus(c, h.id, "idle");
+  const text = ((await c.call<SessionEvent[]>("session.events", { session: h.id, since: 0 }))[0] as any).text as string;
+  expect(text).toContain("USER: after the clear");
+  expect(text).not.toContain("before the clear");
+  expect(text).not.toContain("/clear");
+  c.close();
+});
+
 test("session.commands: a failed quiet start records nothing; codex spawns nothing", async () => {
   const src = await repo();
   const started: string[] = [];

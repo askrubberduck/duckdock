@@ -13,9 +13,16 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
   let n = 0;
   let queue = Promise.resolve();
   const pending = new Map<string, (d: ApprovalDecision) => void>();
+  let sid = resume ?? `fake-${crypto.randomUUID()}`;
 
   async function turn(text: string) {
     const id = `t${++n}`;
+    // "/clear": as claude's, a new agent session and no model turn
+    if (text === "/clear") {
+      sid = `fake-${crypto.randomUUID()}`;
+      emit({ type: "cleared" });
+      return emit({ type: "turn_complete", costUsd: 0 });
+    }
     if (text === "!exit") return emit({ type: "exit", message: "fake died" });
     if (text === "!error") emit({ type: "error", message: "fake hiccup" });
     // "!bg <file>": a background task writing to file, running until stopTask.
@@ -54,7 +61,9 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
   }
 
   const adapter: Adapter = {
-    agentSessionId: resume ?? `fake-${crypto.randomUUID()}`,
+    get agentSessionId() {
+      return sid;
+    },
     send(text, images) {
       fakeSends.push({ text, ...(images && { images }) });
       queue = queue.then(() => turn(text)).catch((e) => emit({ type: "error", message: String(e) }));

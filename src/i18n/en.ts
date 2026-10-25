@@ -175,6 +175,8 @@ export const en = {
   "chat.slashCompact": "Summarize the conversation to free context",
   "chat.slashUnavailable": "Agent commands unavailable: {error}. If hostd is outdated, restart it (the app's restart link, or R in the TUI's workspaces).",
   "chat.compacted": "Context compacted",
+  "chat.cleared": "Context cleared",
+  "chat.earlier": "{n} earlier event — show|{n} earlier events — show",
   "chat.cost": "chat total {usd}",
   "chat.costTip": "This chat's cost so far: the sum of its turns (an API-equivalent estimate)",
   "dur.s": "{s}s",

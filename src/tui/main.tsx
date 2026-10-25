@@ -7,12 +7,13 @@ import { moveWorkspace } from "../client/move.ts";
 import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from "../client/hostlogin.ts";
 import { installCmd, installDone, type Installable } from "../client/install.ts";
 import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { isV1, AGENTS, MAX_IMAGES, type AgentKind, type AgentUsage, type ApprovalDecision, type HostSystem, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
+import { isV1, AGENTS, MAX_IMAGES, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type HostSystem, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, layout, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SLASH, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Seg, type Side, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
+import { useCleared } from "../client/cleared.ts";
 import { C, chatNear, Click, Entry, FileLine, Omitted, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { diffBases, duration, prOf } from "../client/prs.ts";
 import { changedFiles, changeTree, fileOrder, watchEdits, type ChangedFile } from "../client/changes.ts";
@@ -77,6 +78,7 @@ const wsId = (host: string, id: string) => `w:${host}/${id}`;
 // Diff and script loads wait this long after the selection last changed.
 const LOAD_DELAY = 150;
 const SEE_DELAY = 1500;
+const NONE: SessionEvent[] = [];
 const COMPOSER_MAX = 6;
 // The rows a multi-line input's text takes, wrapped. (virtualLineCount stops at the rows already shown.)
 const textRows = (ta: TextareaRenderable) => Math.min(COMPOSER_MAX, Math.max(1, ta.editorView.getTotalVirtualLineCount()));
@@ -227,9 +229,10 @@ function App({ client }: { client: Client }) {
   useEffect(() => void (!cur && wsCur && chats.length && pickWs(wsCur)), [cur?.key, wsCur, chats.join()]);
   const pending = cur && pendingApproval(cur.key);
   const evs = cur && state.events.get(cur.key);
-  const nodes = useMemo(() => tree(evs ?? []), [evs]);
   const started = evs?.findLast((e) => e.type === "turn_start"); // the running turn's, while status is working
   const [open, setOpen] = useState(false); // /expand: tool results in full, subagent steps nested
+  const cleared = useCleared(evs ?? NONE, open); // /expand shows what came before a clear too
+  const nodes = useMemo(() => tree(cleared.events), [cleared.events]);
   const [opened, setOpened] = useState<{ k?: Key; seqs: Set<number> }>({ seqs: new Set() }); // steps opened one by one (a click), this chat's
   const toggleStep = useCallback((seq: number) => setOpened((o) => {
     const seqs = new Set(o.k === cur?.key ? o.seqs : []);
@@ -285,7 +288,7 @@ function App({ client }: { client: Client }) {
       setFaded(top > 0);
       setPct(b ? scrollPct(b.scrollTop, b.scrollHeight, b.viewport.height) : undefined);
       if (b && !up) seen.current.set(shownChat, tailSeq.current);
-      if (top === 0 && last !== 0 && hasOlder(shownChat)) {
+      if (top === 0 && last !== 0 && !cleared.hidden && hasOlder(shownChat)) {
         // The page goes in above: the view keeps its place (once laid out), so the next page waits for the top again.
         const h = mainRef.current!.scrollHeight;
         void loadOlder(shownChat).then(() => {
@@ -303,7 +306,7 @@ function App({ client }: { client: Client }) {
     // Not at once: a chat just opened is not laid out yet (its top would read as 0 and load older pages).
     const timer = working || up ? setInterval(() => look.current(), 500) : setTimeout(() => look.current(), 500);
     return () => clearInterval(timer); // a timeout too
-  }, [shownChat, working, up, cols, lines]); // a resize moves the view too
+  }, [shownChat, working, up, cols, lines, cleared.hidden]); // a resize moves the view too
   const scrolled = () => void setTimeout(() => look.current()); // after the scrollbox has moved
   // Each chat's transcript keeps its place this run (keys.ts anchorOf): saved as it goes (another chat, a panel),
   // put back once laid out, else it opens at the bottom. Scrolled up, the frame's line under it counts entries that came
@@ -1651,6 +1654,7 @@ function App({ client }: { client: Client }) {
         {...links}>
         {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
         {cur?.session.remote && <RemoteLine url={cur.session.remote} />}
+        {cleared.hidden > 0 && <Click flexShrink={0} click={cleared.show}><text fg={C.accent} wrapMode="none">▸ {tn("chat.earlier", cleared.hidden)}</text></Click>}
         {nodes.map((n) => <box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}><Entry n={n} pending={n.e === pending} open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))} syntax={syntax} width={mainW - 5} toggle={toggleStep} /><Omitted n={n} dump={dump} /></box>)}
         {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} />}
       </scrollbox>

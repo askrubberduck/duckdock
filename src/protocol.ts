@@ -128,6 +128,8 @@ export type AgentEvent =
   | { type: "moved"; fromHost: string } // workspace.import brought this chat here (fromHost: the client's name for the source)
   // hostd stopped the agent while it had background work, which ended with it; tasks: how many ran.
   | { type: "agent_stopped"; reason: StopReason; tasks: number }
+  // The agent dropped its context (claude's /clear): clients fold what came before, handoffs start after it.
+  | { type: "cleared" }
   // session.shell: start, then end. output: stdout+stderr interleaved, the last 64 KB (cut: more came), secrets
   // redacted; exitCode null: killed (session.interrupt, the 10 min cap, a hostd restart) or failed to start.
   | { type: "shell"; id: string; command: string }
@@ -713,7 +715,7 @@ export type RpcMessage = RpcRequest | RpcResponse | RpcNotification;
 // What adapters emit. hostd owns turn numbering, checkpoints and status, so an adapter only
 // reports that the agent finished its turn.
 export type AdapterEvent =
-  | Extract<AgentEvent, { type: "assistant_text" | "thinking" | "tool_call" | "tool_result" | "progress" | "approval_request" | "error" }>
+  | Extract<AgentEvent, { type: "assistant_text" | "thinking" | "tool_call" | "tool_result" | "progress" | "approval_request" | "error" | "cleared" }>
   | { type: "turn_complete"; costUsd?: number; model?: string }
   // A turn began that hostd may not have prompted (a queued send, a task notification); hostd opens one if none is.
   | { type: "turn_started" }

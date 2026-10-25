@@ -5,7 +5,9 @@ import { useRenderer } from "@opentui/react";
 import { act, useMemo, useState } from "react";
 import type { AgentEvent, Project, SessionEvent, Workspace } from "../protocol.ts";
 import { report, state } from "../client/store.ts";
-import { C, Entry, Omitted, RemoteLine, tree, useLinkClick, wsRows } from "./views.tsx";
+import { C, Click, Entry, Omitted, RemoteLine, tree, useLinkClick, wsRows } from "./views.tsx";
+import { useCleared } from "../client/cleared.ts";
+import { tn } from "../i18n/index.ts";
 
 test("transcript tree: results under their own call, subagent steps under their Agent call, a background end apart", () => {
   const es = ([
@@ -322,4 +324,38 @@ test("a step with a part not shown has a line under it; a click on the line open
   await act(async () => { await s.mockMouse.click(20, y); await s.renderOnce(); });
   s.renderer.destroy();
   expect(opened).toEqual([2]);
+});
+
+test("/clear: what came before the last cleared marker folds into one line; a click on it shows it again", async () => {
+  const es = ([
+    { type: "user", text: "old ask" }, { type: "turn_start", turn: 1 }, { type: "assistant_text", text: "old answer" }, { type: "turn_end", turn: 1 },
+    { type: "user", text: "/clear" }, { type: "turn_start", turn: 2 }, { type: "cleared" }, { type: "turn_end", turn: 2 },
+    { type: "user", text: "new ask" },
+  ] as AgentEvent[]).map((e, i): SessionEvent => ({ ...e, session: "x", seq: i + 1, ts: (i + 1) * 1000 }));
+  // As main.tsx's transcript.
+  const E = () => {
+    const r = useRenderer();
+    const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r]);
+    const cleared = useCleared(es);
+    return (
+      <box flexDirection="column">
+        {cleared.hidden > 0 && <Click flexShrink={0} click={cleared.show}><text wrapMode="none">▸ {tn("chat.earlier", cleared.hidden)}</text></Click>}
+        {tree(cleared.events).map((n) => <Entry key={n.e.seq} n={n} pending={false} open={false} syntax={st} width={60} />)}
+      </box>
+    );
+  };
+  const s = await testRender(<E />, { width: 60, height: 30 });
+  await act(async () => { await s.renderOnce(); });
+  const before = s.captureCharFrame();
+  expect(before).toContain("▸ 6 earlier events — show");
+  expect(before).toContain("○ Context cleared");
+  expect(before).toContain("new ask");
+  expect(before).not.toContain("old ask");
+  await act(async () => { await s.mockMouse.click(3, before.split("\n").findIndex((l) => l.startsWith("▸"))); });
+  await act(async () => { await s.renderOnce(); });
+  const after = s.captureCharFrame();
+  s.renderer.destroy();
+  expect(after).not.toContain("earlier events");
+  expect(after).toContain("old ask");
+  expect(after).toContain("○ Context cleared");
 });

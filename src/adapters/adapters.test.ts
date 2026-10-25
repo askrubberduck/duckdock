@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { chmodSync } from "node:fs";
 import { getEventListeners } from "node:events";
 import { type AdapterEvent, type AdapterStart, type ApprovalDecision, ASK_CAP, askNote, fitAsk, isV1, NEEDS_V2 } from "../protocol.ts";
-import { claudeCommands, claudeContent, claudeModels, claudeOptions, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
+import { claude, claudeCommands, claudeContent, claudeModels, claudeOptions, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
 import { approvalOf, codex, codexInput, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
 import { commandLimits, COMPACTION_LOOP, listCommands as listOpencodeCommands, STILL_LOADING, granted, wildcard, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeFiles, opencodeLimits, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
 
@@ -34,6 +34,33 @@ test("claude SDK messages -> events", async () => {
     { type: "turn_started" },
     { type: "turn_complete", costUsd: 0.125, model: "claude-haiku" }, // total dropped: reset by /clear
   ]);
+});
+
+// The CLI (2.1.310) on /clear: conversation_reset, then an init with a new session id, then a result of no turns.
+// context: answered later (getContextUsage), so left out of the order.
+test("claude /clear: a cleared event, and the agent session id moves to the new session", async () => {
+  const d = await mkdtemp(join(tmpdir(), "dd-clbin-"));
+  homes.push(d);
+  await writeFile(join(d, "claude"), `#!/bin/sh\nexec ${process.execPath} ${join(import.meta.dir, "fixtures/fake-claude.ts")} "$@"\n`);
+  chmodSync(join(d, "claude"), 0o755);
+  const log: AdapterEvent[] = [];
+  let done = () => {};
+  const turn = () => new Promise<void>((r) => (done = r));
+  const a = await claude({ cwd: tmpdir(), binary: join(d, "claude"), env: { FAKE_CLAUDE_TURN: "claude-clear.jsonl" }, permission: "bypass", beforeTool: async () => {},
+    emit: (e) => (log.push(e), e.type === "turn_complete" && done()) });
+  try {
+    let t = turn();
+    a.send("hi");
+    await t;
+    expect(a.agentSessionId).toBe("s-1");
+    t = turn();
+    a.send("/clear");
+    await t;
+    expect(log.map((e) => e.type).filter((x) => x !== "context")).toEqual(["turn_started", "assistant_text", "turn_complete", "cleared", "turn_started", "turn_complete"]);
+    expect(a.agentSessionId).toBe("s-2");
+  } finally {
+    await a.stop();
+  }
 });
 
 test("claude background_tasks_changed: a Monitor makes no task event, but counts; ambient ones don't", async () => {

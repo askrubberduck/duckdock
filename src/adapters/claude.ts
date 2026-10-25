@@ -122,6 +122,10 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
       if (m.output_file) run.out = m.output_file;
       emit(run);
     }
+  } else if (m.type === "conversation_reset") {
+    // /clear (and plan-mode exit's clear): an init with the new session's id follows, then a result.
+    cost.used = undefined;
+    out.push({ type: "cleared" });
   } else if (m.type === "rate_limit_event") {
     const w = rateLimitWindow(m.rate_limit_info);
     if (w) out.push({ type: "usage", windows: [w] });
