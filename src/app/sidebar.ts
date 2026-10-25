@@ -1,5 +1,6 @@
 // The sidebar's model: projects across hosts (one repo on several hosts is one project), the footer's host counts.
 import type { Client, HostState } from "../client/types.ts";
+import { chatMark, lastActive, MARKS } from "../client/store.ts";
 import { originKey, type Project } from "../protocol.ts";
 
 export interface Group { key: string; name: string; on: { h: HostState; p: Project }[] }
@@ -27,6 +28,16 @@ export function groups(hosts: HostState[], only?: string | null): Group[] {
 // A group's workspaces from every host, in host order, each host's oldest first (hostd lists them by creation): an order
 // activity never changes, so ⌘1…9 keep their targets.
 export const groupWss = (g: Group) => g.on.flatMap(({ h, p }) => h.workspaces.filter((w) => w.projectId === p.id).map((w) => ({ h, p, w })));
+
+// "Needs you": every chat asking, failed or unread, in that order (MARKS'), latest activity first within; only: just that host's.
+const NEEDS = MARKS.filter((m) => m === "input" || m === "error" || m === "unread");
+export function needsYou(hosts: HostState[], only?: string | null, mark = chatMark, at = lastActive) {
+  const all = hosts.filter((h) => !only || h.name === only).flatMap((h) => h.sessions.map((s) => ({ h, s, m: mark(h.name, s), t: at(h.name, s) })));
+  return NEEDS.flatMap((m) => all.filter((x) => x.m === m).sort((a, b) => b.t - a.t)).flatMap(({ h, s, m }) => {
+    const w = h.workspaces.find((x) => x.id === s.workspace.id) ?? s.workspace, p = h.projects.find((x) => x.id === w.projectId);
+    return p && !w.archivedAt ? [{ h, p, w, s, m: m! }] : [];
+  });
+}
 
 // Workspaces with an agent working or waiting for the user, of the host's non-archived ones.
 export function hostCounts(h: HostState) {

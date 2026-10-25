@@ -8,7 +8,7 @@ import { imeKey } from "../keys.ts";
 import { Icon } from "./icons.tsx";
 
 // checked set: a radio item. null in a list: separator. sub: a submenu (→ / hover opens it).
-export interface MenuItem { label: string; hint?: string; kbd?: string; danger?: boolean; disabled?: boolean; checked?: boolean; sub?: MenuItems; act?: () => void }
+export interface MenuItem { label: string; hint?: string; title?: string; kbd?: string; danger?: boolean; disabled?: boolean; checked?: boolean; sub?: MenuItems; act?: () => void }
 export type MenuItems = (MenuItem | null)[];
 export type Anchor = { x: number; y: number } | DOMRect;
 
@@ -80,7 +80,7 @@ export function Menu({ anchor, items, close, back }: { anchor: Anchor; items: Me
       {items.map((it, i) =>
         it ? (
           <div key={i} ref={(el) => void (rows.current[i] = el)} role={it.checked === undefined ? "menuitem" : "menuitemradio"} aria-checked={it.checked}
-            aria-disabled={it.disabled} className={`mi${i === idx ? " on" : ""}${it.danger ? " danger" : ""}${it.disabled ? " off" : ""}`}
+            aria-disabled={it.disabled} title={it.title} className={`mi${i === idx ? " on" : ""}${it.danger ? " danger" : ""}${it.disabled ? " off" : ""}`}
             onMouseEnter={() => (setIdx(i), it.sub && !it.disabled ? openSub(i) : setOpen(null))} onClick={() => pick(i)}>
             {radio && <span className="mi-check">{it.checked && <Icon name="check" />}</span>}
             <span className="mi-label">{it.label}{it.hint && <span className="dim"> {it.hint}</span>}</span>

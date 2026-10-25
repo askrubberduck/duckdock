@@ -6,7 +6,7 @@
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { ago, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, MARKS, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, setupText, shownDir, state, subscribe, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
+import { ago, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, MARKS, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, setupText, shownDir, state, subscribe, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
@@ -16,7 +16,7 @@ import { AGENT_HOME, AGENTS, type AgentKind, type ApprovalDecision, type HostSet
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip, RunningStrip } from "./agents.tsx";
 import { AttachButton, Pending, useAttachments } from "./attach.tsx";
-import { ApprovalStrip, Chat, OpenEvent, RemoteToggle } from "./chat.tsx";
+import { ApprovalStrip, Chat, OpenEvent } from "./chat.tsx";
 import { pagerCmd } from "../client/steps.ts";
 import { canSeed, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, SLOT_KEY, type Slot, slotLabel, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { LinkHost, links } from "./markdown.tsx";
@@ -29,7 +29,7 @@ import { useLastOpen } from "../client/last.ts";
 import { approvalKey, imeKey, isMod, keyOf, letter } from "./keys.ts";
 import { notices, shown as shownNotices } from "./notices.ts";
 import { Term } from "./term.tsx";
-import { addToHost, cloneDir, groups, groupWss, hostCounts, type Group } from "./sidebar.ts";
+import { addToHost, cloneDir, groups, groupWss, hostCounts, needsYou, type Group } from "./sidebar.ts";
 import { putDraft, useDrafts } from "./drafts.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Confirm, Dialog, IconButton, Resizer } from "./ui/ui.tsx";
@@ -60,6 +60,11 @@ function onAttention(row: Row, kind: Attention) {
 }
 
 const DOT: Record<SessionStatus, string> = { working: "ok pulse", "needs-approval": "warn", idle: "", error: "err", released: "hollow" };
+// A host's dot class and status word: the sidebar's host list and the status bar.
+const hostSt = (h: HostState) => ({
+  dot: h.connected ? (h.outdated === "hostd" ? "warn" : "ok") : h.error ? "err" : "warn pulse",
+  word: h.connected ? t(h.outdated ? (h.outdated === "hostd" ? "side.outdated" : "side.clientOlder") : "side.connected") : t(h.error ? "common.disconnected" : "side.connecting"),
+});
 const StatusDot = ({ s }: { s?: SessionStatus }) => <span className="glyph"><span className={`dot ${s ? DOT[s] : "none"}`} /></span>;
 // A chat's mark (store.ts markOf), or the most urgent of a workspace's, project's or host's chats with n of them
 // unread; none: a faded dot (a released chat's hollow one).
@@ -1012,6 +1017,8 @@ function App({ client }: { client: Client }) {
     { id: "dock", key: "j", label: t("cmd.dock"), run: dock.toggle, off: !wsRow, keywords: "terminal setup run scripts" },
     { id: "interrupt", key: ".", label: t("cmd.interrupt"), run: () => interrupt(), off: !cur },
     { id: "remove", key: "Backspace", label: t("cmd.removeChat"), run: () => remove(), off: !cur || composing }, // the composer hides the chat
+    { id: "remote", label: t("cmd.remote"), run: () => cur && run(call(cur.host.name, "session.remote", { session: cur.session.id, on: !cur.session.remote })), off: !cur || composing, keywords: "claude.ai mirror" },
+    { id: "width", label: t("cmd.width", { width: t(`bar.width.${prefs().chatWidth}`) }), run: () => setPrefs({ chatWidth: WIDTHS[(WIDTHS.indexOf(prefs().chatWidth) + 1) % WIDTHS.length] }), keywords: "narrow medium full" },
     { id: "import", key: "i", label: t("cmd.import"), run: () => setOverlay({ k: "import" }) },
     { id: "addHost", label: t("cmd.addHost"), run: addHost, keywords: "ssh" },
     { id: "settings", key: ",", label: t("cmd.settings"), run: () => settings() },
@@ -1023,7 +1030,7 @@ function App({ client }: { client: Client }) {
   ];
   const cmd = (id: string) => cmds.find((c) => c.id === id)!;
   const only = state.hosts.some((h) => h.name === hostFilter) ? hostFilter : null; // a removed host's filter lapses
-  const side = groups(state.hosts, only);
+  const side = groups(state.hosts, only), needs = needsYou(state.hosts, only);
   // Workspaces in sidebar order, for ⌘1…9.
   const wsOrder = side.flatMap((g) => groupWss(g).filter((x) => !x.w.archivedAt));
 
@@ -1290,6 +1297,21 @@ function App({ client }: { client: Client }) {
           <IconButton icon="settings" label={t("side.settingsTip")} onClick={() => settings()} />
         </div>
         <div className="side-list">
+          {needs.length > 0 && (
+            <div className="needs">
+              <div className="needs-head">{t("side.needsYou")}<span className="dim">{needs.length}</span></div>
+              {needs.map(({ h, p, w, s, m }) => {
+                const ask = m === "input" && pendingApproval(key(h.name, s.id));
+                return (
+                  <div key={key(h.name, s.id)} className={`row need mk-${m}`} onClick={() => pickChat(h.name, s)} title={`${h.name} · ${s.title || s.id}`}>
+                    <MarkGlyph m={m} />
+                    <span className="name"><span>{p.name} / <b>{wsLabel(w)}</b></span><span className="why">{ask ? `${ask.tool} ${summary(ask.input)}` : t(`mark.${m}`)}</span></span>
+                    <span className="small age">{ago(Date.now() - lastActive(h.name, s))}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {side.map((g) => {
             const all = groupWss(g), live = all.filter((x) => !x.w.archivedAt), archived = all.filter((x) => x.w.archivedAt);
             const { h: h0, p: p0 } = g.on[0]!;
@@ -1316,7 +1338,7 @@ function App({ client }: { client: Client }) {
                       {...menuOn(() => wsMenu(h, w))} title={`${h.name}${w.branch ? ` · ${w.branch}` : ""} · ${w.dir} · ${tn("count.chats", ss.length)}\n${t("rename.tip")}`}>
                       <MarkGlyph m={m} n={unread} released={allReleased} />
                       {renaming === rk ? <Rename value={label} label={t("rename.ws")} done={() => setRenaming(null)} save={(v) => call(h.name, "workspace.rename", { id: w.id, label: v })} />
-                        : <span className="name" onDoubleClick={() => h.connected && setRenaming(rk)}><b>{label}</b></span>}
+                        : <span className="name" onDoubleClick={() => h.connected && setRenaming(rk)}>{label === p.name && w.branch ? <span className="branch">{w.branch}</span> : <b>{label}</b>}</span>}
                       {h.name !== "local" && <span className="remote" title={t("side.onHost", { host: h.name })} aria-label={t("side.onHost", { host: h.name })}><Icon name="server" /></span>}
                       {pr && <button type="button" className="pr-btn" onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("pr"))}><PrBadge pr={pr} /></button>}
                       {w.setup?.state === "failed" && (
@@ -1356,25 +1378,55 @@ function App({ client }: { client: Client }) {
           })}
         </div>
         <div className="side-foot">
-          {only && <button className="chip host-chip" onClick={() => setHostFilter(null)}>{t("side.allHosts")}</button>}
           {state.hosts.map((h) => {
             const { active, total } = hostCounts(h);
-            const st = h.connected ? (h.outdated === "hostd" ? "warn" : "ok") : h.error ? "err" : "warn pulse";
+            const { dot: st, word } = hostSt(h);
             const tip = [h.name, h.connected ? t("side.connected") : h.error ? `${t("common.disconnected")}: ${h.error}` : t("side.connecting"),
               ...(h.outdated && h.connected ? [t(h.outdated === "hostd" ? "side.outdated" : "side.clientOlder")] : []), t("side.hostCount", { active, total }), t("side.filterTip", { host: h.name })].join("\n");
             return (
-              <button key={h.name} className={`chip host-chip${only === h.name ? " on" : ""}`} title={tip} aria-pressed={only === h.name}
-                onClick={() => setHostFilter(only === h.name ? null : h.name)} {...menuOn(() => hostMenu(h))}>
-                <span className={`dot ${st}`} />{h.name}<span className="dim">{active}/{total}</span>
-              </button>
+              <Fragment key={h.name}>
+                <button className={`ghost host-row${only === h.name ? " on" : ""}`} title={tip} aria-pressed={only === h.name}
+                  onClick={() => setHostFilter(only === h.name ? null : h.name)} {...menuOn(() => hostMenu(h))}>
+                  <span className={`dot ${st}`} /><span className="name">{h.name}</span><span className="dim">{word}</span><span className="dim n">{active}/{total}</span>
+                </button>
+                {!h.connected && h.error && (
+                  <div className="host-why dim"><span title={h.error}>{sshReason(h.error)}</span>
+                    <button className="link" onClick={() => run(client.reconnectHost(h.name))}>{t("menu.reconnect")}</button></div>
+                )}
+              </Fragment>
             );
           })}
-          <button className="chip" onClick={addHost}>{t("side.addHost")}</button>
+          <div className="host-acts">
+            {only && <button className="chip" onClick={() => setHostFilter(null)}>{t("side.allHosts")}</button>}
+            <button className="chip" onClick={addHost}>{t("side.addHost")}</button>
+          </div>
         </div>
       </aside>
 
       <main className="main" inert={behind}>
         <div className="bar">
+          {wsRow && !(activeTab && !activeTab.k) && ( // a host's tab (login, install) is no workspace's
+            <MenuButton className="crumb" title={`${wsRow.host.name} · ${wsRow.ws.dir}`} items={() => [
+              { label: wsRow.host.name, hint: cur && !composing ? `${cur.session.agent} · ${cur.session.permission}` : undefined },
+              { label: tilde(wsRow.host.name, wsRow.ws.dir), title: t("bar.copyPathTip", { path: wsRow.ws.dir }), act: () => copy(wsRow.ws.dir) },
+              ...(wsRow.ws.port !== undefined ? [{ label: `:${wsRow.ws.port}`, title: t("bar.portTip", { port: wsRow.ws.port }) }] : []),
+              ...(scripts.length ? [null, ...scripts.map((s) => ({ label: `${s.running ? "● " : ""}${s.name}`, hint: s.command, title: t("bar.runTip", { name: s.name, command: s.command }),
+                kbd: s === defScript ? kbd("r") : undefined, act: () => dock.run(s.name) })),
+              { label: t("bar.stopAll"), disabled: !scripts.some((s) => s.running), act: stopAll }] : []),
+              null,
+              ...(cur && !composing ? [{ label: t("remote.title"), checked: !!cur.session.remote, title: t(cur.session.remote ? "remote.offTip" : "remote.onTip"), act: cmd("remote").run },
+                ...(cur.session.remote ? [{ label: cur.session.remote.replace(/^https:\/\//, ""), title: t("remote.linkTip"), act: () => links.open(cur.session.remote!, cur.host.name) }] : [])] : []),
+              { label: cmd("width").label, title: t("bar.widthTip", { width: t(`bar.width.${prefs().chatWidth}`) }), act: cmd("width").run },
+              null,
+              { label: t("bar.openIn", { editor: EDITORS[prefs().editor]() }), title: t("bar.openEditorTip"), kbd: kbd("e"), act: cmd("editor").run },
+              { label: t("bar.editorTip"), sub: editorItems(wsRow.host.name, wsRow.ws.dir) },
+            ]}>
+              {project && <TrustDot p={project} open={() => projectSettings(wsRow.host.name, project)} />}
+              <span className="tt">{wsLabel(wsRow.ws) === project?.name ? project.name : `${project?.name ?? "?"} / ${wsLabel(wsRow.ws)}`}</span>
+              {wsRow.ws.branch && wsRow.ws.branch !== wsLabel(wsRow.ws) && <span className="tt dim">{wsRow.ws.branch}</span>}
+              <Icon name="chevronDown" size={12} />
+            </MenuButton>
+          )}
           <div className="tabs">
             {chats.map((c) => {
               const m = chatMark(c.host.name, c.session);
@@ -1403,7 +1455,11 @@ function App({ client }: { client: Client }) {
                 <b className="mk-bang">!</b>{tn("ap.waitingShort", waiting.length)}
               </button>
             )}
-            <button className={prefs().dockOpen ? "on" : ""} disabled={!wsRow} title={`${t("cmd.dock")} (${kbd("j")})`} onClick={cmd("dock").run}>{t("bar.dock")}</button>
+            {defScript && wsRow && (
+              <button title={`${t("bar.runTip", { name: defScript.name, command: defScript.command })} (${kbd("r")})`} aria-label={cmd("run").label} onClick={cmd("run").run}>
+                {defScript.running ? <span className="run-dot">●</span> : "▶"}
+              </button>
+            )}
             <button className={panel ? "on" : ""} disabled={!wsRow} title={`${t("cmd.panel")} (${kbd("d")})`} onClick={cmd("panel").run}>{t("bar.panel")}</button>
             <MenuButton title={t("menu.more")} items={() => [
               ...(["shell", "native", "interrupt", "handoff", "import", "notices"] as const).map((id) => ({ label: cmd(id).label, kbd: kbd(cmd(id).key), disabled: cmd(id).off, act: cmd(id).run,
@@ -1416,40 +1472,6 @@ function App({ client }: { client: Client }) {
         {!client.connected() && <div className="banner warn flat">{t("bar.disconnected")}</div>}
         {wsRow?.ws.archivedAt && (
           <div className="banner warn flat">{wsRow.ws.movedTo ? t("move.archivedNote", { host: wsRow.ws.movedTo.host }) : t("side.archivedNote")} <button className="link" disabled={!wsRow.host.connected} onClick={() => restoreWs(wsRow.host, wsRow.ws)}>{t("side.restore")}</button></div>
-        )}
-
-        {wsRow && !(activeTab && !activeTab.k) && ( // a host's tab (login, install) is no workspace's
-          <div className="sub">
-            {project && <TrustDot p={project} open={() => projectSettings(wsRow.host.name, project)} />}
-            <span className="where">
-              <b>{wsRow.host.name}</b> · {project?.name ?? "?"} / {wsLabel(wsRow.ws)}
-              <span className="dim">{wsRow.ws.branch && ` · ${wsRow.ws.branch}`}{cur && !composing ? ` · ${cur.session.agent} · ${cur.session.permission}` : ""}</span>
-            </span>
-            <button className="path-btn dim" title={t("bar.copyPathTip", { path: wsRow.ws.dir })} onClick={() => copy(wsRow.ws.dir)}>{tilde(wsRow.host.name, wsRow.ws.dir)}</button>
-            {wsRow.ws.port !== undefined && <span className="dim" title={t("bar.portTip", { port: wsRow.ws.port })}>:{wsRow.ws.port}</span>}
-            <span className="grow" />
-            {defScript && (
-              <span className="split">
-                <button title={`${t("bar.runTip", { name: defScript.name, command: defScript.command })} (${kbd("r")})`} onClick={cmd("run").run}>
-                  {defScript.running ? <span className="run-dot">●</span> : "▶"} {defScript.name}
-                </button>
-                <MenuButton title={t("bar.runMenu")} items={() => [
-                  ...scripts.map((s) => ({ label: `${s.running ? "● " : ""}${s.name}`, hint: s.command, act: () => dock.run(s.name) })),
-                  null,
-                  { label: t("bar.stopAll"), disabled: !scripts.some((s) => s.running), act: stopAll },
-                ]}>▾</MenuButton>
-              </span>
-            )}
-            {cur && !composing && <RemoteToggle url={cur.session.remote} host={cur.host.name} toggle={() => run(call(cur.host.name, "session.remote", { session: cur.session.id, on: !cur.session.remote }))} />}
-            <button className="x" title={t("bar.widthTip", { width: t(`bar.width.${prefs().chatWidth}`) })} aria-label={t("bar.widthTip", { width: t(`bar.width.${prefs().chatWidth}`) })}
-              onClick={() => setPrefs({ chatWidth: WIDTHS[(WIDTHS.indexOf(prefs().chatWidth) + 1) % WIDTHS.length] })}><Icon name="width" size={14} /></button>
-            <span className="split">
-              <button className="editor-btn" title={`${t("bar.openEditorTip")} (${kbd("e")})`} aria-label={t("bar.openIn", { editor: EDITORS[prefs().editor]() })} onClick={() => openEditor(wsRow.host.name, wsRow.ws.dir)}>
-                <Icon name="file" size={12} /><span>{t("bar.openIn", { editor: EDITORS[prefs().editor]() })}</span>
-              </button>
-              <MenuButton title={t("bar.editorTip")} items={() => editorItems(wsRow.host.name, wsRow.ws.dir)}>▾</MenuButton>
-            </span>
-          </div>
         )}
         {view === "chat" && (composing ? (
           <div className="compose">
@@ -1489,7 +1511,7 @@ function App({ client }: { client: Client }) {
               <div className="box">
                 {slash.popup}
                 <Pending atts={att.atts} remove={att.remove} />
-                <textarea ref={input} rows={Math.min(12, text.split("\n").length)} value={text}
+                <textarea ref={input} rows={Math.max(3, Math.min(12, text.split("\n").length))} value={text}
                   placeholder={pending ? t("chat.approvalPlaceholder") : t("chat.placeholder")}
                   onChange={(e) => setText(e.target.value)} onPaste={att.onPaste}
                   onKeyDown={(e) => {
@@ -1567,6 +1589,27 @@ function App({ client }: { client: Client }) {
           }} />
       )} />
 
+      <footer className="statusbar" inert={behind}>
+        {wsRow && (() => {
+          const { dot, word } = hostSt(wsRow.host), su = wsRow.ws.setup;
+          return (
+            <>
+              <span className="sbtn"><span className={`dot ${dot}`} />{wsRow.host.name}<span className="dim">{word}</span></span>
+              {defScript && (
+                <button className={`ghost sbtn${defScript.running ? "" : " dim"}`} onClick={() => dock.show("run")}>
+                  {defScript.running && <span className="run-dot">●</span>}{defScript.name}{defScript.running ? (wsRow.ws.port !== undefined ? ` · :${wsRow.ws.port}` : "") : ` · ${t("sbar.idle")}`}
+                </button>
+              )}
+              {su && <button className={`ghost sbtn ${su.state === "failed" ? "err" : "dim"}`} onClick={() => dock.show("setup")}>{t("dock.setup")} · {setupText(su)}</button>}
+            </>
+          );
+        })()}
+        <span className="grow" />
+        <button className={`ghost sbtn${prefs().dockOpen ? " on" : ""}`} disabled={!wsRow} title={`${t("cmd.dock")} (${kbd("j")})`} onClick={cmd("dock").run}>{t("bar.dock")}</button>
+        <span className="hints dim" aria-label={t("cmd.keys")}>
+          <span><kbd>{kbd("k")}</kbd>{t("sbar.commands")}</span><span><kbd>{kbd("j")}</kbd>{t("bar.dock")}</span><span><kbd>{kbd("d")}</kbd>{t("bar.panel")}</span>
+        </span>
+      </footer>
       {ctx && <Menu anchor={ctx.at} items={ctx.items} close={() => setCtx(null)} />}
       {overlay?.k === "palette" && (
         <Dialog className="palette" onClose={() => setOverlay(null)}>
