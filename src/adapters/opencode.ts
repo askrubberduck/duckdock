@@ -82,6 +82,8 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
       const k = d.tokens, window = st.model && st.limits[st.model];
       return ev.type === "session.step.ended" && k && window ? [{ type: "context", used: k.input + k.output + k.reasoning + k.cache.read + k.cache.write, window }] : [];
     }
+    case "session.renamed": // its own title for the session (opencode names it after the first prompt), or a rename
+      return d.title ? [{ type: "title", title: d.title }] : [];
     case "session.compaction.started":
       if (d.reason === "manual") return [];
       return ++st.compactions === 3 ? [{ type: "error", message: COMPACTION_LOOP }] : [];
@@ -160,7 +162,7 @@ export const listUsage: ListUsage = async (o) => {
   return openrouterUsage(await r.json());
 };
 
-async function listening(stdout: ReadableStream<Uint8Array>): Promise<string> {
+export async function listening(stdout: ReadableStream<Uint8Array>): Promise<string> {
   const dec = new TextDecoder();
   let buf = "";
   const reader = stdout.getReader();
@@ -211,7 +213,7 @@ async function versionOf(o: { binary?: string; env?: Record<string, string> }) {
 // no stdin to notice). untrusted: OPENCODE_DISABLE_PROJECT_CONFIG skips the repo's opencode.json(c), .opencode,
 // .claude and .agents and its AGENTS.md (checked in 2.0.32's source and against a real serve); the user's own config
 // still loads.
-async function serve(o: { binary?: string; cwd: string; env?: Record<string, string>; signal?: AbortSignal; spawned?: (pid: number) => () => void; untrusted?: boolean }) {
+export async function serve(o: { binary?: string; cwd: string; env?: Record<string, string>; signal?: AbortSignal; spawned?: (pid: number) => () => void; untrusted?: boolean }) {
   const version = await versionOf(o);
   if (isV1(version)) throw new Error(NEEDS_V2(version));
   const password = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("hex");

@@ -726,6 +726,8 @@ export type AdapterEvent =
   // How many background tasks of any kind the agent process runs now (claude's background_tasks_changed), task
   // events or not: hostd keeps such an agent loaded.
   | { type: "background"; live: number }
+  // The agent's own name for its session, as it makes or changes one; hostd retitles the chat unless renamed there.
+  | { type: "title"; title: string }
   // The agent process is gone; hostd drops the adapter and resumes a fresh one on next send.
   // `error` events, by contrast, are logged and the session keeps going.
   // resume: it exited before taking the resumed session back (the id is gone, say); hostd then forgets that id.

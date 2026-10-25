@@ -1,6 +1,7 @@
 // Stand-in for the claude CLI under the Agent SDK (stream-json both ways): answers every control request with
 // success, and on each user message replays the next turn of FAKE_CLAUDE_TURN: a jsonl of SDK messages whose
-// {"next": true} lines end turns (the last repeats); a {"sleep": ms} line waits.
+// {"next": true} lines end turns (the last repeats); a {"sleep": ms} line waits. FAKE_CLAUDE_SESSION: the session id
+// every message carries.
 import { join } from "node:path";
 
 const turns = (await Bun.file(join(import.meta.dir, process.env.FAKE_CLAUDE_TURN ?? "claude-turn.jsonl")).text()).trim().split(/^\{"next": ?true\}\n/m);
@@ -14,6 +15,6 @@ for await (const line of console) {
   for (const l of turns[Math.min(n++, turns.length - 1)]!.trim().split("\n")) {
     const x = JSON.parse(l);
     if (x.sleep) await Bun.sleep(x.sleep);
-    else out({ ...base, ...x });
+    else out({ ...base, ...x, ...(process.env.FAKE_CLAUDE_SESSION && { session_id: process.env.FAKE_CLAUDE_SESSION }) });
   }
 }

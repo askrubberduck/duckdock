@@ -1,4 +1,4 @@
-import { query, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type Options, type PermissionResult, type PermissionUpdate, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
+import { getSessionInfo, query, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type Options, type PermissionResult, type PermissionUpdate, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
 import { which } from "../hostd/proc.ts";
 import type { AdapterEvent, AdapterFactory, AdapterImage, AdapterStart, BgTask, Hunk, AgentUsage, ApprovalDecision, ListCommands, ListModels, ListUsage, ModelInfo, SlashCommand, UsageWindow } from "../protocol.ts";
 
@@ -347,6 +347,17 @@ export const claude: AdapterFactory = async (opts) => {
   const q = query({ prompt: input(), options: claudeOptions(opts, exe, pending) });
 
   const cost: Parameters<typeof mapClaudeMessage>[1] = { total: opts.resume ? (opts.costUsd ?? 0) : 0 };
+  // The CLI names the session in its transcript (an ai-title from the first prompt, a custom-title from /rename), not
+  // on the stream: read at each turn's end. A resumed session's name is the one it already had.
+  // ponytail: an ai title written after the first turn ended shows at the next one's end.
+  let named = opts.resume ? getSessionInfo(opts.resume).then((i) => i?.customTitle, () => undefined) : Promise.resolve(undefined as string | undefined);
+  const title = (id: string) => {
+    named = named.then(async (was) => {
+      const t = await getSessionInfo(id).then((i) => i?.customTitle, () => undefined); // customTitle: the custom one, else the ai one
+      if (t && t !== was && !closed) opts.emit({ type: "title", title: t });
+      return t ?? was;
+    });
+  };
   // The CLI resumes as it starts: one that exits before saying anything, or answers first with an error result
   // ("no conversation found" can come so), may not have; hostd checks whether the transcript is there.
   let heard = false, gone = false;
@@ -376,6 +387,7 @@ export const claude: AdapterFactory = async (opts) => {
         // A compaction without post_tokens: the CLI's own estimate of what's left.
         const window = cost.window;
         if (unsized && window) void q.getContextUsage({ detail: "summary" }).then((c) => opts.emit({ type: "context", used: c.totalTokens, window, ...compactAt(c) }), () => {});
+        if (m.type === "result" && agentSessionId) title(agentSessionId);
       }
       exit("claude exited");
     } catch (err) {

@@ -1,6 +1,5 @@
-import { Database } from "bun:sqlite";
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { chmodSync } from "node:fs";
@@ -8,7 +7,6 @@ import { getEventListeners } from "node:events";
 import { type AdapterEvent, type AdapterStart, type ApprovalDecision, ASK_CAP, askNote, fitAsk, isV1, NEEDS_V2 } from "../protocol.ts";
 import { claudeCommands, claudeContent, claudeModels, claudeOptions, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
 import { approvalOf, codex, codexInput, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
-import { findAgentSession } from "./import.ts";
 import { commandLimits, COMPACTION_LOOP, listCommands as listOpencodeCommands, STILL_LOADING, granted, wildcard, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeFiles, opencodeLimits, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
 
 const homes: string[] = [];
@@ -212,6 +210,11 @@ test("codex takes the start checkpoint before the turn, so it precedes every too
   expect(log.filter((t) => t !== "turn_started").slice(0, 3)).toEqual(["checkpoint", "tool_call", "tool_result"]);
 });
 
+test("codex: a thread name (thread/name/set by a client) is the session's title", () => {
+  expect(mapCodexNotification("thread/name/updated", { threadId: "th-1", threadName: "Fix the tests" })).toEqual([{ type: "title", title: "Fix the tests" }]);
+  expect(mapCodexNotification("thread/name/updated", { threadId: "th-1" })).toEqual([]);
+});
+
 test("codex approvals", async () => {
   const req = (await lines("codex-turn.jsonl")).find((m) => m.id !== undefined && m.method);
   expect(approvalOf(req.method, req.params)).toEqual({
@@ -227,27 +230,6 @@ test("codex approvals", async () => {
   expect(decisionReply("allow", true)).toEqual({ decision: "approved" });
 });
 
-test("findAgentSession on a fake home", async () => {
-  const home = await mkdtemp(join(tmpdir(), "dd-home-"));
-  homes.push(home);
-  await mkdir(join(home, ".claude/projects/-w"), { recursive: true });
-  await writeFile(
-    join(home, ".claude/projects/-w/abc-1.jsonl"),
-    ['{"type":"last-prompt","sessionId":"abc-1"}', "not json", '{"type":"user","cwd":"/w","sessionId":"abc-1"}'].join("\n"),
-  );
-  const day = join(home, ".codex/sessions/2026/10/13");
-  await mkdir(day, { recursive: true });
-  await writeFile(
-    join(day, "rollout-2026-10-13T10-00-00-019e-aa.jsonl"),
-    '{"type":"session_meta","payload":{"id":"019e-aa","cwd":"/c"}}\n{"type":"event_msg","payload":{}}\n',
-  );
-  expect(await findAgentSession("claude", "abc-1", home)).toMatchObject({ cwd: "/w" });
-  expect(await findAgentSession("codex", "019e-aa", home)).toMatchObject({ cwd: "/c" });
-  expect(await findAgentSession("claude", "missing", home)).toBeNull();
-  expect(await findAgentSession("codex", "../*", home)).toBeNull();
-  expect(await findAgentSession("codex", "x", join(home, "nope"))).toBeNull();
-});
-
 // Streams recorded from a real opencode 2.0.32 serve (free model, no credentials) through the mapper.
 const recorded = async (name: string) => {
   const evs = await lines(`opencode-v2-${name}.jsonl`);
@@ -258,6 +240,7 @@ const T = "turn_complete" as const;
 test("opencode v2 events -> events: a turn, a mid-turn steer, a failing command, a rejection, an interrupt, a bad model", async () => {
   const done = { type: T, costUsd: 0, model: "opencode/big-pickle" };
   expect(await recorded("bypass")).toEqual([ // a second prompt sent mid-turn joined the same turn
+    { type: "title", title: "Running shell command test" }, // opencode names the session itself
     { type: "thinking", text: "The user wants me to run `sleep 3 && echo first` and reply with the single word first. Let me run it." },
     { type: "tool_call", id: "call_403c3d25b86249de865876fa", name: "shell", input: { command: "sleep 3 && echo first" } },
     { type: "tool_result", id: "call_403c3d25b86249de865876fa", output: "first\n", isError: false },
@@ -274,10 +257,10 @@ test("opencode v2 events -> events: a turn, a mid-turn steer, a failing command,
     { type: "tool_result", id: "call_9823c9352b70433184b25adf", output: "The user declined this tool call", isError: true },
     done, // a declined call ends the turn (session.execution.interrupted)
   ]);
-  expect((await recorded("interrupt")).slice(2)).toEqual([{ type: "tool_result", id: "call_ef12eeffe483434692ab80ef", output: "Tool execution interrupted", isError: true }, done]);
+  expect((await recorded("interrupt")).slice(2)).toEqual([{ type: "title", title: "Running sleep 30 shell command" }, { type: "tool_result", id: "call_ef12eeffe483434692ab80ef", output: "Tool execution interrupted", isError: true }, done]);
   expect(await recorded("badmodel")).toEqual([{ type: "error", message: "opencode: Model unavailable: nope/nothing" }, { type: T, costUsd: 0 }]);
   expect(await recorded("compact")).toEqual([{ type: T, costUsd: 0 }]); // a manual compaction is a turn of its own
-  expect(await recorded("command")).toEqual([{ type: "thinking", text: "The user wants me to say hello to duck in one word. Just a simple greeting in one word." }, { type: "assistant_text", text: "Quack!" }, { type: "context", used: 5288, window: 200000 }, done]);
+  expect(await recorded("command")).toEqual([{ type: "title", title: expect.any(String) }, { type: "thinking", text: "The user wants me to say hello to duck in one word. Just a simple greeting in one word." }, { type: "assistant_text", text: "Quack!" }, { type: "context", used: 5288, window: 200000 }, done]);
 });
 
 test("opencode v2: another session's events, a re-sent tool end and step costs", () => {
@@ -384,7 +367,7 @@ test("opencode v1 is refused before its serve starts, saying v2 is needed", asyn
 
 test("opencode takes the start checkpoint before the turn, so it precedes every tool; instructions are a synthetic message", async () => {
   const { order, log, reqs } = await fakeOpencode("bypass", "hi", { instructions: "be brief", model: "opencode/big-pickle" });
-  expect(order).toEqual(["checkpoint", "thinking", "tool_call", "tool_result", "context", "thinking", "assistant_text", "context", "turn_complete"]);
+  expect(order).toEqual(["checkpoint", "title", "thinking", "tool_call", "tool_result", "context", "thinking", "assistant_text", "context", "turn_complete"]);
   expect(log.filter((e) => e.type === "context")).toEqual([{ type: "context", used: 5925, window: 200000 }, { type: "context", used: 5960, window: 200000 }]);
   const create = reqs.find((r) => r.path === "/api/session")!;
   expect(create.body).toEqual({ location: { directory: tmpdir() }, permissions: opencodeRules("bypass"), model: { providerID: "opencode", id: "big-pickle" } });
@@ -395,8 +378,8 @@ test("opencode takes the start checkpoint before the turn, so it precedes every 
 
 test("opencode runs a listed slash command through /command; others stay prompts", async () => {
   const { order } = await fakeOpencode("bypass", "/hello duck");
-  expect(order).toEqual(["checkpoint", "thinking", "assistant_text", "context", "turn_complete"]);
-  expect((await fakeOpencode("bypass", "/nope x")).order).toEqual(["checkpoint", "thinking", "tool_call", "tool_result", "context", "thinking", "assistant_text", "context", "turn_complete"]);
+  expect(order).toEqual(["checkpoint", "title", "thinking", "assistant_text", "context", "turn_complete"]);
+  expect((await fakeOpencode("bypass", "/nope x")).order).toEqual(["checkpoint", "title", "thinking", "tool_call", "tool_result", "context", "thinking", "assistant_text", "context", "turn_complete"]);
   const bad = await fakeOpencode("bypass", "/hello other");
   expect(bad.order).toEqual(["checkpoint", "error", "turn_complete"]);
   expect(bad.log[0]).toMatchObject({ message: expect.stringContaining("POST /api/session/ses_fake/command: 400") });
@@ -418,7 +401,7 @@ test("slash command lists: claude keeps the CLI's own row of a shared name; open
 
 test("opencode ask: the approval, under the permission's own id, is answered once", async () => {
   const { log, reqs } = await fakeOpencode("ask");
-  expect(log.map((e) => e.type)).toEqual(["thinking", "tool_call", "approval_request", "tool_result", "context", "thinking", "assistant_text", "context", "turn_complete"]);
+  expect(log.map((e) => e.type)).toEqual(["thinking", "tool_call", "approval_request", "tool_result", "context", "title", "thinking", "assistant_text", "context", "turn_complete"]);
   expect(log[2]).toEqual({
     type: "approval_request",
     id: "per_15394c1e5001LFXL2A8QTumqfw",
@@ -481,7 +464,7 @@ test("opencode: a slash command as the very first message waits for the list and
   try {
     a.send("/hello duck"); // nothing listed yet; the fake refuses a command sent as a prompt
     await ended.promise;
-    expect(log.map((e) => e.type)).toEqual(["thinking", "assistant_text", "context", "turn_complete"]);
+    expect(log.map((e) => e.type)).toEqual(["title", "thinking", "assistant_text", "context", "turn_complete"]);
   } finally {
     await a.stop();
   }
@@ -568,7 +551,7 @@ test("opencode: without a command list, text starting with / is sent as a prompt
   try {
     a.send("/tmp/example.ts please explain");
     await ended.promise;
-    expect(log.map((e) => e.type)).toEqual(["thinking", "tool_call", "tool_result", "context", "thinking", "assistant_text", "context", "turn_complete"]);
+    expect(log.map((e) => e.type)).toEqual(["title", "thinking", "tool_call", "tool_result", "context", "thinking", "assistant_text", "context", "turn_complete"]);
   } finally {
     await a.stop();
   }
@@ -680,24 +663,6 @@ test("opencode drops an over-long stderr line to its newline: no later piece of 
   } finally {
     fake.mockRestore();
   }
-});
-
-test("findAgentSession opencode reads its sqlite db: v2's session_v2, then v1's session", async () => {
-  const home = await mkdtemp(join(tmpdir(), "dd-home-"));
-  homes.push(home);
-  expect(await findAgentSession("opencode", "ses_1", home)).toBeNull(); // no db
-  await mkdir(join(home, ".local/share/opencode"), { recursive: true });
-  const db = new Database(join(home, ".local/share/opencode/opencode.db"));
-  db.run("create table session (id text primary key, directory text not null)");
-  db.run("insert into session values ('ses_1', '/o')");
-  expect(await findAgentSession("opencode", "ses_1", home)).toMatchObject({ cwd: "/o" }); // a v1 db
-  db.run("create table session_v2 (id text primary key, directory text not null)");
-  db.run("insert into session_v2 values ('ses_2', '/v2')");
-  db.close();
-  expect(await findAgentSession("opencode", "ses_2", home)).toMatchObject({ cwd: "/v2" });
-  expect(await findAgentSession("opencode", "ses_1", home)).toMatchObject({ cwd: "/o" }); // migrated v1 rows stay in session
-  expect(await findAgentSession("opencode", "ses_3", home)).toBeNull();
-  expect(await findAgentSession("opencode", "../*", home)).toBeNull();
 });
 
 test("opencode auth list --format json", async () => {

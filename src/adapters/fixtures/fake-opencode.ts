@@ -3,6 +3,8 @@
 // turn, which waits at permission.asked for a reply (a "reject" plays the recorded rejection). The prompt "loop" sends
 // one malformed event, then automatic compactions until interrupted. "seq"/"par": one shell call that asks twice
 // (external_directory, then shell), one ask at a time or both at once; "twice": two shell calls asking for echo. Each request is appended to $FAKE_OPENCODE_LOG.
+// FAKE_OPENCODE_SESSIONS: a json file of { info, messages } by session id, which GET /api/session/:id and its message
+// pages (oldest first; the cursor is an index) answer.
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -13,6 +15,7 @@ const read = async (name: string) => {
   return ls.filter((l) => JSON.parse(l).type !== "server.connected").map((l) => (sid ? l.replaceAll(sid, SID) : l));
 };
 const turns = { bypass: await read("bypass"), ask: await read("ask"), reject: await read("reject"), command: await read("command"), compact: await read("compact") };
+const stored: Record<string, { info: object; messages: object[] }> = process.env.FAKE_OPENCODE_SESSIONS ? await Bun.file(process.env.FAKE_OPENCODE_SESSIONS).json() : {};
 const fixture = (n: string) => new Response(Bun.file(join(import.meta.dir, n)));
 
 const auth = `Basic ${btoa(`opencode:${process.env.OPENCODE_SERVER_PASSWORD}`)}`;
@@ -68,6 +71,13 @@ const server = Bun.serve({
     if (pathname === "/api/session" && req.method === "POST") {
       mode = body.permissions[0].effect === "ask" ? "ask" : "bypass";
       return Response.json({ data: { id: SID } });
+    }
+    const got = req.method === "GET" && /^\/api\/session\/([^/]+)(\/message)?$/.exec(pathname);
+    if (got && !stored[got[1]!]) return new Response(JSON.stringify({ name: "SessionNotFoundError" }), { status: 404 });
+    if (got && !got[2]) return Response.json({ data: stored[got[1]!]!.info });
+    if (got) {
+      const q = new URL(req.url).searchParams, from = Number(q.get("cursor") ?? 0), data = stored[got[1]!]!.messages.slice(from, from + Number(q.get("limit") ?? 50));
+      return Response.json({ data, cursor: { next: data.length ? String(from + data.length) : undefined } });
     }
     if (pathname === `/api/session/${SID}` && req.method === "PATCH") return Response.json({ data: { id: SID } });
     // FAKE_OPENCODE_NOCMD: a serve without the command endpoint. FAKE_OPENCODE_LATE=n: the first n listings come

@@ -107,9 +107,11 @@ interface Live {
   shells?: Map<string, () => void>; // running session.shell runs: what stops each
   ran?: { command: string; output: string; exitCode: number | null }[]; // ended since the last send, for its text
   titling?: object; // the pending auto-title call; a rename clears it, so its answer is dropped
+  renamed?: boolean; // renamed in duckdock: the agent's own names for it no longer apply (agentTitle)
 }
-// Mutable for tests. A first message of more than `words` words gets a short title from claude's Haiku within
-// timeoutMs; until then, and when that fails, the chat keeps its first line.
+// Mutable for tests. A codex chat's first message of more than `words` words gets a short title from claude's Haiku
+// within timeoutMs; until then, and when that fails, the chat keeps its first line. claude and opencode name their
+// sessions themselves (AdapterEvent title); codex's app-server leaves that to its TUI.
 export const titling = {
   timeoutMs: 20_000,
   words: 5,
@@ -122,6 +124,9 @@ export const shellLimits = { timeoutMs: 10 * 60_000, keep: 64 << 10, prompt: 16 
 export const idleLimits = { idleMs: 10 * 60_000, sweepMs: 60_000 };
 const KEEP_TASKS = 20;
 const TASK_TAIL = 16 << 10;
+const autoTitled = (a: AgentKind) => a === "codex";
+// A branch slug from a title: its ascii words, at most 5 and 40 characters; "" when it has no ascii letter.
+const slugOf = (t: string) => t.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").slice(0, 5).join("-").slice(0, 40).replace(/-+$/, "").replace(/^[^a-z]*$/, "");
 
 // usage: a running agent's rate-limit update; not logged, the server merges it into agent.usage.
 export function createSessions(db: Db, home: string, factory: (a: AgentKind) => AdapterFactory, event: (e: SessionEvent) => void, notify: Broadcast, settings: Settings, scripts: Scripts, blobs: Blobs,
@@ -300,6 +305,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return broadcast("session", must(id));
     }
     if (e.type === "background") return void (l.bgLive = e.live);
+    if (e.type === "title") return agentTitle(id, l, e.title);
     if (e.type === "exit") {
       append(id, { type: "error", message: e.message });
       setStatus(id, "error");
@@ -321,11 +327,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     }
   }
 
-  // The agent could not take its stored session back. Only a transcript that is really gone is forgotten, so the next
-  // send starts a new one; one still on disk (a broken binary, a bad hook, OOM) is an ordinary failure and the id
-  // stays. ponytail: looked up under the hostd user's home, not a CODEX_HOME or XDG_DATA_HOME set in agent env.
+  // The agent could not take its stored session back. Only a session the agent says is gone is forgotten, so the next
+  // send starts a new one; one it still has (a broken binary, a bad hook, OOM), or one it cannot be asked about, is an
+  // ordinary failure and the id stays. Asked with the host layers' env, not a project's.
   async function resumeFailed(id: string, agent: AgentKind, agentSessionId: string, message: string) {
-    const kept = await (await import("../adapters/import.ts")).findAgentSession(agent, agentSessionId, userHome()).catch(() => null);
+    const kept = await import("../adapters/import.ts").then((m) => m.agentSession(agent, agentSessionId, settings.listEnv(agent), false)).catch(() => true);
     if (!db.has(id)) return;
     if (kept) {
       append(id, { type: "error", message });
@@ -517,6 +523,21 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (slug && slug.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+){1,4}$/.test(slug)) await renameBranch(s.workspace.id, slug);
     })().catch((e) => console.warn(`duckdock hostd: auto title for ${id}: ${capRedacted(String((e as Error)?.message ?? e), (x) => redact(x, secrets), 2000, "head")}`))
       .finally(() => (clearTimeout(timer), l.titling === token && (l.titling = undefined)));
+  }
+  // The agent's own name for the chat: it retitles the chat and, as autoTitle's does, the workspace label taken from the
+  // old title and a fresh duck worktree's placeholder branch (its slug from the title). A rename in duckdock wins.
+  // ponytail: that rename is remembered in memory; after a hostd restart a later name from the agent applies again.
+  function agentTitle(id: string, l: Live, t: string) {
+    const s = must(id);
+    const title = titleOf(redact(t, l.secrets));
+    if (l.renamed || !title || title === s.title) return;
+    l.titling = undefined;
+    db.setTitle(id, title);
+    if (s.workspace.label !== s.title) return broadcast("session", must(id));
+    db.setLabel(s.workspace.id, title);
+    wsChanged(s.workspace.id);
+    const slug = slugOf(title);
+    if (slug) renameBranch(s.workspace.id, slug).catch((e) => console.warn(`duckdock hostd: branch rename for ${id}: ${redact(String((e as Error)?.message ?? e), l.secrets)}`));
   }
   const cleanName = (v: unknown, k: string) => {
     const s = typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
@@ -1281,10 +1302,13 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     },
 
     async import(p: Params<"session.import">) {
-      const { findAgentSession, readHistory } = await import("../adapters/import.ts");
-      const found = await findAgentSession(p.agent, p.agentSessionId, userHome());
+      const { agentSession } = await import("../adapters/import.ts");
+      const o = settings.listEnv(p.agent); // the host layers: there is no project yet
+      const found = await agentSession(p.agent, p.agentSessionId, o).catch((e: Error) => {
+        throw new Error(redact(e.message, o.secrets));
+      });
       if (!found) throw new Error(`${p.agent} session ${p.agentSessionId} not found`);
-      const history = await readHistory(p.agent, p.agentSessionId, found.file).catch((e: Error) => e);
+      const history = found.events;
       const proj = await addProject(found.cwd);
       const folder = () => db.workspaces(proj.id).find((x) => x.mode === "folder");
       // A concurrent import may create the folder workspace first: use theirs.
@@ -1301,15 +1325,16 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       try {
         live(id).secrets = settings.spawn(p.agent, proj.id, {}).secrets;
       } catch {}
-      if (history instanceof Error) append(id, { type: "error", message: `could not read the ${p.agent} session's history: ${history.message}` });
+      if (history instanceof Error) append(id, { type: "error", message: `could not read the ${p.agent} session's history: ${redact(history.message, o.secrets)}` });
       else for (const e of history) append(id, e);
-      // Titled as a send would title it, from its first message: the id says nothing of what is inside.
+      // The agent's own name for it; else titled as a send would title it, from its first message.
+      const named = found.title && titleOf(redact(found.title, live(id).secrets));
       const first = history instanceof Error ? undefined : history.find((e) => e.type === "user" && !e.text.startsWith("/"));
       const text = first?.type === "user" ? redact(first.text, live(id).secrets) : "";
-      const was = titleOf(text);
+      const was = named || titleOf(text);
       if (was) {
         db.setTitle(id, was);
-        if (text.trim().split(/\s+/).length > titling.words) autoTitle(id, text, was);
+        if (!named && autoTitled(p.agent) && text.trim().split(/\s+/).length > titling.words) autoTitle(id, text, was);
       }
       await adapterFor(s);
       return must(id);
@@ -1349,7 +1374,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       append(s.id, { type: "user", text: p.text, ...(refs.length && { images: refs }) });
       const title = s.title === s.workspace.name && titleOf(redact(p.text, l.secrets));
       if (title) retitle(s.id, title);
-      if (title && !cmd && p.text.trim().split(/\s+/).length > titling.words) autoTitle(s.id, redact(p.text, l.secrets), title);
+      if (title && !cmd && autoTitled(s.agent) && p.text.trim().split(/\s+/).length > titling.words) autoTitle(s.id, redact(p.text, l.secrets), title);
       if (s.status !== "working" && s.status !== "needs-approval") startTurn(s.id);
       const a = await adapterFor(s);
       l.ctxSince = undefined;
@@ -1467,9 +1492,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     // takes it before it is persisted, so a refusal there changes nothing.
     rename(p: Params<"session.rename">) {
       const s = liveSession(p.session);
-      const l = lives.get(s.id);
-      if (l) l.titling = undefined;
-      retitle(s.id, cleanName(redact(p.title, l?.secrets), "title")); // redacted first: cleanName joins whitespace
+      const l = live(s.id);
+      l.titling = undefined;
+      l.renamed = true;
+      retitle(s.id, cleanName(redact(p.title, l.secrets), "title")); // redacted first: cleanName joins whitespace
       return must(s.id);
     },
 

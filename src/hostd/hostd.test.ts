@@ -1,9 +1,10 @@
 import { Database } from "bun:sqlite";
 import { afterEach, expect, mock, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { claude } from "../adapters/claude.ts";
 import { fake, fakeSends } from "../adapters/fake.ts";
 import type { AdapterEvent, AdapterFactory, AdapterStart, AgentEvent, ApprovalDecision, FileContent, Project, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { createClient } from "../client/conn.ts";
@@ -611,7 +612,7 @@ test("an untitled chat takes its first message's line, a default-named workspace
   c.close();
 });
 
-test("a long first message gets a short title later, the workspace label too; renames, races and failures keep theirs", async () => {
+test("a codex chat's long first message gets a short title later, the workspace label too; renames, races and failures keep theirs", async () => {
   const asked: { text: string; answer: (t: string) => void; fail: (e: Error) => void; signal: AbortSignal }[] = [];
   const was = { ...titling };
   titling.title = (o) => new Promise((answer, fail) => asked.push({ text: o.text, answer, fail, signal: o.signal }));
@@ -621,8 +622,8 @@ test("a long first message gets a short title later, the workspace label too; re
     const get = async (id: string) => (await c.call<Session[]>("session.list")).find((x) => x.id === id)!;
     const until = async (f: () => Promise<boolean>) => { for (let i = 0; !(await f()); i++) { if (i > 200) throw new Error("timed out"); await Bun.sleep(10); } };
     const fresh = async (ws?: string) => ws
-      ? c.call<Session>("session.create", { workspace: ws, agent: "claude", permission: "bypass" })
-      : chat(c, src, "worktree");
+      ? c.call<Session>("session.create", { workspace: ws, agent: "codex", permission: "bypass" })
+      : chat(c, src, "worktree", { agent: "codex" });
     const send = (id: string, text: string) => c.call("session.send", { session: id, text });
 
     // Answered after the turn: title and the label taken from it change; quotes and the trailing period go.
@@ -682,7 +683,7 @@ test("a long first message gets a short title later, the workspace label too; re
   }
 });
 
-test("the first auto title renames a fresh duck worktree's placeholder branch, and only that", async () => {
+test("a codex chat's first auto title renames a fresh duck worktree's placeholder branch, and only that", async () => {
   const was = { ...titling };
   let reply = "";
   titling.title = async () => reply;
@@ -693,7 +694,7 @@ test("the first auto title renames a fresh duck worktree's placeholder branch, a
     const ws = async () => (await c.call<Workspace[]>("workspace.list", { project: project.id })).find((x) => x.id === w.id)!;
     const fresh = async (mode = "worktree", workspace?: string) => {
       const wid = workspace ?? (await c.call<Workspace>("workspace.create", { project: project.id, mode })).id;
-      return c.call<Session>("session.create", { workspace: wid, agent: "claude", permission: "bypass" });
+      return c.call<Session>("session.create", { workspace: wid, agent: "codex", permission: "bypass" });
     };
     // The workspace once the title came, and the branch is renamed to want or (no want) had time to be.
     const titled = async (s: Session, answer: string, title: string, want?: string) => {
@@ -765,7 +766,7 @@ test("the first auto title renames a fresh duck worktree's placeholder branch, a
       }
       await waitStatus(c, s.id, "idle");
       await c.call("session.send", { session: s.id, text: "more" });
-      await c.call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "bypass" });
+      await c.call<Session>("session.create", { workspace: w.id, agent: "codex", permission: "bypass" });
       expect((await ws()).branch).toBe(`duckdock/${w.name}`); // still renaming
       for (let i = 0; (await ws()).branch !== "duckdock/slow-rename-here"; i++) {
         if (i > 300) throw new Error("not renamed");
@@ -978,68 +979,96 @@ test("workspace.read/diff: duckdock's own home as a folder workspace is refused"
   c.close();
 });
 
-// session.import looks transcripts up under the hostd user's HOME.
-async function withHome<T>(home: string, f: () => Promise<T>) {
-  const saved = process.env.HOME;
-  process.env.HOME = home;
+// session.import reads claude's transcripts through the SDK, under hostd's claude config dir.
+async function withClaudeDir<T>(home: string, f: () => Promise<T>) {
+  const saved = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = join(home, ".claude");
   try {
     return await f();
   } finally {
-    process.env.HOME = saved;
+    if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = saved;
   }
 }
+// A claude transcript in home's config dir: entries chained by parentUuid in order, unless one names its parent
+// (at: an earlier entry's index), a rewind. Entries without a type are written as given (metadata, bad lines).
+function claudeTranscript(home: string, id: string, cwd: string, entries: (object | string)[]) {
+  const uuid = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
+  let prev: string | null = null;
+  const lines = entries.map((e, i) => {
+    if (typeof e === "string" || !("type" in e) || !["user", "assistant"].includes((e as { type: string }).type)) return typeof e === "string" ? e : JSON.stringify(e);
+    const { at, ...o } = e as { at?: number };
+    const line = JSON.stringify({ parentUuid: at === undefined ? prev : uuid(at), isSidechain: false, cwd, sessionId: id, timestamp: new Date(1e12 + i * 1000).toISOString(), uuid: uuid(i), ...o });
+    prev = uuid(i);
+    return line;
+  });
+  mkdirSync(join(home, ".claude/projects/-x"), { recursive: true });
+  writeFileSync(join(home, `.claude/projects/-x/${id}.jsonl`), lines.join("\n") + "\n");
+}
+const CL1 = "c1a0de00-0000-4000-8000-000000000001", CL2 = "c1a0de00-0000-4000-8000-000000000002", M1 = "6d000000-0000-4000-8000-000000000001"; // M1: manual()'s
+const said = (content: unknown) => ({ type: "user", message: { role: "user", content } });
+const answered = (...content: object[]) => ({ type: "assistant", message: { role: "assistant", model: "claude-opus-5-5", content } });
 
 test("import lands in the project's folder workspace, creating both on demand", async () => {
   const dir = await repo();
   const fakeHome = await temp();
-  mkdirSync(join(fakeHome, ".claude/projects/x"), { recursive: true });
-  for (const id of ["abc-123", "abc-456"]) writeFileSync(join(fakeHome, `.claude/projects/x/${id}.jsonl`), JSON.stringify({ cwd: dir }) + "\n");
-  await withHome(fakeHome, async () => {
+  for (const id of [CL1, CL2]) claudeTranscript(fakeHome, id, dir, [said("hi")]);
+  await withClaudeDir(fakeHome, async () => {
     const server = await start(await temp());
     const c = await client(server.path);
     // Concurrent: both race to create the folder workspace; the loser joins the winner's.
-    const [a, b] = await Promise.all(["abc-123", "abc-456"].map((id) => c.call<Session>("session.import", { agent: "claude", agentSessionId: id })));
+    const [a, b] = await Promise.all([CL1, CL2].map((id) => c.call<Session>("session.import", { agent: "claude", agentSessionId: id })));
     expect(a!.workspace).toMatchObject({ mode: "folder", dir: realpathSync(dir) });
     const [p] = await c.call<Project[]>("project.list");
     expect(p).toMatchObject({ path: realpathSync(dir), git: true, id: a!.workspace.projectId });
     expect(b!.workspace.id).toBe(a!.workspace.id);
     expect((await c.call<Workspace[]>("workspace.list")).length).toBe(1);
+    await expect(c.call("session.import", { agent: "claude", agentSessionId: "c1a0de00-0000-4000-8000-00000000000f" })).rejects.toThrow("not found");
     c.close();
   });
 });
 
-// An imported chat's events, less session/seq/ts.
-async function imported(home: string, agent: string, id: string, secret?: string) {
-  return withHome(home, async () => {
+// An imported chat's events, less session/seq/ts. agents: host settings for the agents (a fake's binary and env).
+async function imported(home: string, agent: string, id: string, o: { secret?: string; agents?: object } = {}) {
+  return withClaudeDir(home, async () => {
     const c = await client((await start(await temp())).path);
-    if (secret) await c.call("secret.set", { name: "TOKEN", value: secret });
+    if (o.secret) await c.call("secret.set", { name: "TOKEN", value: o.secret });
+    if (o.agents) await c.call("settings.setHost", { patch: { agents: o.agents } });
     const s = await c.call<Session>("session.import", { agent, agentSessionId: id });
     const es = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
     return { c, s, events: es.map(({ session: _, seq: __, ts: ___, ...e }) => e) };
   });
 }
+// A fake agent binary: the fixture script under bun; --version says a v2.
+async function fakeBin(script: string) {
+  const bin = join(await temp(), "agent");
+  writeFileSync(bin, `#!/bin/sh\n[ "$1" = --version ] && echo 2.0.32 && exit 0\nexec ${process.execPath} ${join(import.meta.dir, "../adapters/fixtures", script)} "$@"\n`, { mode: 0o755 });
+  return bin;
+}
 
 const SECRET = "sk-imported-0123456789abcdef";
-test("import: a claude transcript's history becomes the chat's events; secrets redacted, bad lines skipped", async () => {
+test("import: a claude session through the SDK: its chain (no rewound branch), its /rename title; secrets redacted", async () => {
   const dir = await repo();
   const home = await temp();
-  const l = (o: object) => JSON.stringify({ cwd: dir, sessionId: "cl-1", ...o });
-  mkdirSync(join(home, ".claude/projects/x"), { recursive: true });
-  writeFileSync(join(home, ".claude/projects/x/cl-1.jsonl"), [
-    l({ type: "summary", summary: "old" }),
-    l({ type: "user", isMeta: true, message: { role: "user", content: "<local-command-caveat>meta</local-command-caveat>" } }),
-    l({ type: "user", message: { role: "user", content: "list files" } }),
-    l({ type: "assistant", message: { role: "assistant", model: "claude-opus-5-5", content: [{ type: "thinking", thinking: "use ls", signature: "x" }] } }),
-    l({ type: "assistant", message: { role: "assistant", model: "claude-opus-5-5", content: [{ type: "tool_use", id: "tu1", name: "Bash", input: { command: "ls" } }] } }),
+  claudeTranscript(home, CL1, dir, [
+    { type: "summary", summary: "old" },
+    { ...said("<local-command-caveat>meta</local-command-caveat>"), isMeta: true },
+    said("list files"),
+    answered({ type: "thinking", thinking: "use ls", signature: "x" }),
+    answered({ type: "tool_use", id: "tu1", name: "Bash", input: { command: "ls" } }),
     "{not json",
-    l({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tu1", content: `README.md ${SECRET}`, is_error: false }] }, toolUseResult: { stdout: "README.md" } }),
-    l({ type: "assistant", isSidechain: true, message: { role: "assistant", content: [{ type: "text", text: "a subagent" }] } }),
-    l({ type: "assistant", message: { role: "assistant", model: "claude-opus-5-5", content: [{ type: "text", text: "One file." }] } }),
-    l({ type: "user", message: { role: "user", content: "<command-name>/compact</command-name>\n<command-message>compact</command-message>\n<command-args>keep it</command-args>" } }),
+    { ...said([{ type: "tool_result", tool_use_id: "tu1", content: `README.md ${SECRET}`, is_error: false }]), toolUseResult: { stdout: "README.md" } },
+    { ...answered({ type: "text", text: "a subagent" }), isSidechain: true },
+    answered({ type: "text", text: "One file." }), // 8
+    said("an idea later rewound"),
+    answered({ type: "text", text: "rewound away" }),
+    { ...said("<command-name>/rename</command-name>\n<command-message>rename</command-message>\n<command-args>Стенд 1</command-args>"), at: 8 },
+    said("<local-command-stdout>Session renamed to: Стенд 1</local-command-stdout>"),
+    { type: "custom-title", customTitle: "Стенд 1", sessionId: CL1 },
     "",
-  ].join("\n"));
-  const { c, s, events } = await imported(home, "claude", "cl-1", SECRET);
-  expect(s.title).toBe("list files"); // its first message, not "claude cl-1"
+  ]);
+  const { c, s, events } = await imported(home, "claude", CL1, { secret: SECRET });
+  expect(s.title).toBe("Стенд 1"); // claude's name for it, not its first message
   expect(events).toEqual([
     { type: "user", text: "list files" },
     { type: "turn_start", turn: 1 },
@@ -1048,13 +1077,13 @@ test("import: a claude transcript's history becomes the chat's events; secrets r
     { type: "tool_result", id: "tu1", output: expect.stringMatching(/^README\.md (?!.*sk-imported)/), isError: false },
     { type: "assistant_text", text: "One file." },
     { type: "turn_end", turn: 1, model: "claude-opus-5-5" },
-    { type: "user", text: "/compact keep it" },
+    { type: "user", text: "/rename Стенд 1" },
     { type: "turn_start", turn: 2 },
     { type: "turn_end", turn: 2, model: "claude-opus-5-5" },
   ]);
   expect(JSON.stringify(events)).not.toContain(SECRET);
   const after = (await c.call<Session[]>("session.list")).find((x) => x.id === s.id)!;
-  expect(after).toMatchObject({ status: "idle", agentSessionId: "cl-1" });
+  expect(after).toMatchObject({ status: "idle", agentSessionId: CL1 });
   // The next turn continues the numbering; the handoff transcript reads the imported turns as a native chat's.
   await c.call("session.send", { session: s.id, text: "more" });
   await waitStatus(c, s.id, "idle");
@@ -1062,92 +1091,171 @@ test("import: a claude transcript's history becomes the chat's events; secrets r
   const h = await c.call<Session>("session.handoff", { session: s.id, agent: "codex", permission: "bypass" });
   await waitStatus(c, h.id, "idle");
   const text = ((await c.call<SessionEvent[]>("session.events", { session: h.id, since: 0 }))[0] as any).text as string;
-  const order = ["USER: list files", "--- turn 1 ---", "[tool Bash] ls", "  -> ok: README.md", "ASSISTANT: One file.", "--- turn 1 end ---", "USER: /compact keep it", "USER: more"];
+  const order = ["USER: list files", "--- turn 1 ---", "[tool Bash] ls", "  -> ok: README.md", "ASSISTANT: One file.", "--- turn 1 end ---", "USER: /rename Стенд 1", "USER: more"];
   const at = order.map((x) => text.indexOf(x));
   expect(at.every((i) => i >= 0)).toBe(true);
   expect(at).toEqual([...at].sort((a, b) => a - b));
+  expect(text).not.toContain("rewound");
   c.close();
 });
 
-test("import: a codex rollout's history", async () => {
+test("import: a codex thread through the app-server's thread/read, named by its thread name", async () => {
   const dir = await repo();
   const home = await temp();
-  const day = join(home, ".codex/sessions/2026/10/25");
-  mkdirSync(day, { recursive: true });
-  const ri = (payload: object) => JSON.stringify({ timestamp: "2026-10-25T10:00:00Z", type: "response_item", payload });
-  writeFileSync(join(day, "rollout-2026-10-25T10-00-00-019f-cx.jsonl"), [
-    JSON.stringify({ type: "session_meta", payload: { id: "019f-cx", cwd: dir } }),
-    JSON.stringify({ type: "turn_context", payload: { cwd: dir, model: "gpt-5.5-codex" } }),
-    ri({ type: "message", role: "user", content: [{ type: "input_text", text: "<environment_context>injected</environment_context>" }] }),
-    ri({ type: "message", role: "user", content: [{ type: "input_text", text: "run the tests" }] }),
-    JSON.stringify({ type: "event_msg", payload: { type: "user_message", message: "run the tests" } }),
-    ri({ type: "reasoning", summary: [{ type: "summary_text", text: "Run bun test." }], encrypted_content: null }),
-    ri({ type: "function_call", name: "shell", arguments: JSON.stringify({ command: ["bash", "-lc", "bun test"] }), call_id: "c1" }),
-    ri({ type: "function_call_output", call_id: "c1", output: JSON.stringify({ output: "1 fail", metadata: { exit_code: 1 } }) }),
-    ri({ type: "custom_tool_call", name: "apply_patch", input: "*** Begin Patch", call_id: "c2" }),
-    ri({ type: "custom_tool_call_output", call_id: "c2", output: "Success." }),
-    JSON.stringify({ type: "event_msg", payload: { type: "agent_message", message: "Fixed." } }),
-    ri({ type: "message", role: "assistant", content: [{ type: "output_text", text: "Fixed." }] }),
-  ].join("\n") + "\n");
-  const { c, events } = await imported(home, "codex", "019f-cx");
+  const file = join(home, "threads.json");
+  const item = (o: object) => ({ id: `i${Math.random()}`, ...o });
+  writeFileSync(file, JSON.stringify({
+    "019f-cx": { id: "019f-cx", cwd: dir, name: "Fix the tests", model: "gpt-5.5-codex", turns: [{ id: "t1", items: [
+      item({ type: "userMessage", clientId: null, content: [{ type: "text", text: "run the tests", text_elements: [] }] }),
+      item({ type: "reasoning", summary: ["Run bun test."], content: [] }),
+      { id: "c1", type: "commandExecution", command: "bun test", status: "completed", exitCode: 1, aggregatedOutput: "1 fail" },
+      { id: "c2", type: "fileChange", status: "completed", changes: [{ path: "a.ts", kind: { type: "update", move_path: null }, diff: "@@ -1 +1 @@\n-a\n+b\n" }] },
+      item({ type: "agentMessage", text: "Fixed." }),
+    ] }] },
+    "019f-unnamed": { id: "019f-unnamed", cwd: dir, name: null, model: null, turns: [{ id: "t1", items: [item({ type: "userMessage", clientId: null, content: [{ type: "text", text: "hello there", text_elements: [] }] })] }] },
+  }));
+  const agents = { codex: { binary: await fakeBin("fake-codex.ts"), env: { FAKE_CODEX_THREADS: file } } };
+  const { c, s, events } = await imported(home, "codex", "019f-cx", { agents });
+  expect(s.title).toBe("Fix the tests");
   expect(events).toEqual([
     { type: "user", text: "run the tests" },
     { type: "turn_start", turn: 1 },
     { type: "thinking", text: "Run bun test." },
     { type: "tool_call", id: "c1", name: "Bash", input: { command: "bun test" } },
-    { type: "tool_result", id: "c1", output: "1 fail", isError: true },
-    { type: "tool_call", id: "c2", name: "apply_patch", input: "*** Begin Patch" },
-    { type: "tool_result", id: "c2", output: "Success.", isError: false },
+    { type: "tool_result", id: "c1", output: "Exit code 1\n1 fail", isError: true },
+    { type: "tool_call", id: "c2", name: "Edit", input: { changes: [{ path: "a.ts", kind: { type: "update", move_path: null } }] } },
+    { type: "tool_result", id: "c2", output: "--- a.ts\n+++ a.ts\n@@ -1 +1 @@\n-a\n+b", isError: false, patchCut: { add: 1, del: 1 } },
     { type: "assistant_text", text: "Fixed." },
     { type: "turn_end", turn: 1, model: "gpt-5.5-codex" },
   ]);
+  // No thread name: its first message, as a send would title it.
+  expect((await c.call<Session>("session.import", { agent: "codex", agentSessionId: "019f-unnamed" })).title).toBe("hello there");
+  await expect(c.call("session.import", { agent: "codex", agentSessionId: "019f-none" })).rejects.toThrow("codex session 019f-none not found");
   c.close();
 });
 
-test("import: an opencode v2 session's history from its db", async () => {
+test("import: an opencode session through its serve: the session's title, its messages page by page", async () => {
   const dir = await repo();
   const home = await temp();
-  mkdirSync(join(home, ".local/share/opencode"), { recursive: true });
-  const db = new Database(join(home, ".local/share/opencode/opencode.db"));
-  db.run("create table session_v2 (id text primary key, directory text not null)");
-  db.run("create table session_message (id text primary key, session_id text not null, type text not null, seq integer not null, data text not null)");
-  db.run("insert into session_v2 values ('ses_oc', ?)", [dir]);
-  const msg = (seq: number, type: string, data: object | string) =>
-    db.run("insert into session_message values (?, 'ses_oc', ?, ?, ?)", [`msg_${seq}`, type, seq, typeof data === "string" ? data : JSON.stringify(data)]);
-  msg(1, "synthetic", { text: "duckdock instructions", time: { created: 1 } });
-  msg(2, "user", { text: "say hi", time: { created: 2 } });
-  msg(3, "assistant", { agent: "build", model: { providerID: "opencode", id: "big-pickle" }, time: { created: 3 }, content: [
-    { type: "reasoning", text: "greet" },
-    { type: "tool", id: "call_1", name: "shell", state: { status: "completed", input: { command: "echo hi" }, content: [{ type: "text", text: "hi\n" }], metadata: { exit: 0 } }, time: { created: 3 } },
-    { type: "tool", id: "call_2", name: "shell", state: { status: "error", input: { command: "false" }, error: { type: "unknown", message: "boom" } }, time: { created: 3 } },
-    { type: "text", text: "hi" },
-  ] });
-  msg(4, "assistant", "{broken");
-  msg(5, "idle", { outcome: "succeeded", time: { created: 5 } });
-  db.close();
-  const { c, events } = await imported(home, "opencode", "ses_oc");
-  expect(events).toEqual([
+  const file = join(home, "sessions.json");
+  const many = Array.from({ length: 250 }, (_, i) => ({ id: `msg_${i}`, type: i % 2 ? "assistant" : "user", ...(i % 2 ? { content: [{ type: "text", text: `a${i}` }] } : { text: `u${i}` }) }));
+  writeFileSync(file, JSON.stringify({ ses_oc: { info: { id: "ses_oc", title: "Greeting probe", location: { directory: dir } }, messages: [
+    ...many,
+    { id: "msg_s", type: "synthetic", text: "duckdock instructions" },
+    { id: "msg_u", type: "user", text: "say hi" },
+    { id: "msg_a", type: "assistant", agent: "build", model: { providerID: "opencode", id: "big-pickle" }, content: [
+      { type: "reasoning", text: "greet" },
+      { type: "tool", id: "call_1", name: "shell", state: { status: "completed", input: { command: "echo hi" }, content: [{ type: "text", text: "hi\n" }], metadata: { exit: 0 } } },
+      { type: "tool", id: "call_2", name: "shell", state: { status: "error", input: { command: "false" }, error: { type: "unknown", message: "boom" } } },
+      { type: "text", text: "hi" },
+    ] },
+    { id: "msg_i", type: "idle", outcome: "succeeded" },
+  ] } }));
+  const agents = { opencode: { binary: await fakeBin("fake-opencode.ts"), env: { FAKE_OPENCODE_SESSIONS: file } } };
+  const { c, s, events } = await imported(home, "opencode", "ses_oc", { agents });
+  expect(s.title).toBe("Greeting probe");
+  expect(events.filter((e) => e.type === "user").length).toBe(126); // all 250 + 3 messages: two pages and a bit
+  expect(events.slice(-9)).toEqual([
     { type: "user", text: "say hi" },
-    { type: "turn_start", turn: 1 },
+    { type: "turn_start", turn: 126 },
     { type: "thinking", text: "greet" },
     { type: "tool_call", id: "call_1", name: "shell", input: { command: "echo hi" } },
     { type: "tool_result", id: "call_1", output: "hi\n", isError: false },
     { type: "tool_call", id: "call_2", name: "shell", input: { command: "false" } },
     { type: "tool_result", id: "call_2", output: "boom", isError: true },
     { type: "assistant_text", text: "hi" },
-    { type: "turn_end", turn: 1, model: "opencode/big-pickle" },
+    { type: "turn_end", turn: 126, model: "opencode/big-pickle" },
   ]);
+  await expect(c.call("session.import", { agent: "opencode", agentSessionId: "ses_none" })).rejects.toThrow("opencode session ses_none not found");
   c.close();
 });
 
-test("import: a wholly unreadable transcript still makes the chat, saying so", async () => {
+test("import: a session whose messages cannot be read still makes the chat, saying so", async () => {
   const dir = await repo();
   const home = await temp();
-  mkdirSync(join(home, ".claude/projects/x"), { recursive: true });
-  writeFileSync(join(home, ".claude/projects/x/cl-2.jsonl"), [JSON.stringify({ cwd: dir }), "{garbage", "more garbage"].join("\n") + "\n");
-  const { c, events } = await imported(home, "claude", "cl-2");
+  claudeTranscript(home, CL2, dir, [{ type: "summary", summary: "kept", cwd: dir, sessionId: CL2 }, "{garbage", "more garbage"]);
+  const { c, s, events } = await imported(home, "claude", CL2);
+  expect(s.title).toBe("kept");
   expect(events).toEqual([{ type: "error", message: expect.stringContaining("could not read the claude session's history") }]);
   c.close();
+});
+
+// The fake adapter, naming its session when told: a send "!title <name>" emits that name as it starts the turn.
+const naming: AdapterFactory = async (o) => {
+  const a = await fake(o);
+  return { ...a, send: (text, images) => (text.startsWith("!title ") && o.emit({ type: "title", title: text.slice(7) }), a.send(text, images)) };
+};
+
+test("a chat takes its agent's own name for it, the label and a fresh duck worktree's branch too; a duckdock rename wins", async () => {
+  const was = { ...titling };
+  let asked = 0;
+  titling.title = async () => (asked++, "Never\nnever-used");
+  try {
+    const src = await repo();
+    const c = await client((await start(await temp(), naming)).path);
+    const get = async (id: string) => (await c.call<Session[]>("session.list")).find((x) => x.id === id)!;
+    const until = async (f: (s: Session) => boolean, id: string) => {
+      for (let i = 0; !f(await get(id)); i++) {
+        if (i > 300) throw new Error(`timed out: ${JSON.stringify(await get(id))}`);
+        await Bun.sleep(10);
+      }
+    };
+    const s = await chat(c, src, "worktree");
+    await c.call("session.send", { session: s.id, text: "!title Fix the Safari login loop that never ends" });
+    await until((x) => x.title === "Fix the Safari login loop that never ends" && x.workspace.branch === "duckdock/fix-the-safari-login-loop", s.id);
+    expect((await get(s.id)).workspace).toMatchObject({ label: "Fix the Safari login loop that never ends", name: s.workspace.name, dir: s.workspace.dir });
+    await waitStatus(c, s.id, "idle");
+
+    // A later name from the agent (a rename in it) follows, with the label; the branch stays.
+    await c.call("session.send", { session: s.id, text: "!title Login loop, part 2" });
+    await until((x) => x.title === "Login loop, part 2", s.id);
+    expect((await get(s.id)).workspace).toMatchObject({ label: "Login loop, part 2", branch: "duckdock/fix-the-safari-login-loop" });
+    await waitStatus(c, s.id, "idle");
+
+    // Renamed in duckdock: the agent's names no longer apply.
+    await c.call("session.rename", { session: s.id, title: "Mine" });
+    await c.call("session.send", { session: s.id, text: "!title The agent's name" });
+    await waitStatus(c, s.id, "idle");
+    expect((await get(s.id)).title).toBe("Mine");
+
+    // A name without an ascii letter makes no slug: the branch stays.
+    const r = await chat(c, src, "worktree");
+    await c.call("session.send", { session: r.id, text: "!title Стенд 1" });
+    await until((x) => x.title === "Стенд 1", r.id);
+    await waitStatus(c, r.id, "idle");
+    await Bun.sleep(200);
+    expect((await get(r.id)).workspace.branch).toBe(`duckdock/${r.workspace.name}`);
+    expect(asked).toBe(0); // claude names its sessions: no title call of hostd's own
+    c.close();
+  } finally {
+    Object.assign(titling, was);
+  }
+});
+
+// The real claude adapter on fixtures/fake-claude.ts, its session's transcript in a temp claude config dir.
+test("a claude chat takes claude's name for its session, read from its transcript through the SDK at a turn's end", async () => {
+  const home = await temp(), dir = await repo();
+  claudeTranscript(home, CL1, dir, [said("hi"), { type: "ai-title", aiTitle: "Greeting the user", sessionId: CL1 }]);
+  await withClaudeDir(home, async () => {
+    const c = await client((await start(await temp(), claude)).path);
+    await c.call("settings.setHost", { patch: { agents: { claude: { binary: await fakeBin("fake-claude.ts"), env: { FAKE_CLAUDE_SESSION: CL1 } } } } });
+    const s = await chat(c, dir, "folder");
+    await c.call("session.send", { session: s.id, text: "hi" });
+    await waitStatus(c, s.id, "idle");
+    const title = async () => (await c.call<Session[]>("session.list")).find((x) => x.id === s.id)!.title;
+    for (let i = 0; (await title()) !== "Greeting the user"; i++) {
+      if (i > 300) throw new Error(`not retitled: ${await title()}`);
+      await Bun.sleep(10);
+    }
+    // A /rename in claude after a rename in duckdock: duckdock's stays.
+    await c.call("session.rename", { session: s.id, title: "Mine" });
+    appendFileSync(join(home, `.claude/projects/-x/${CL1}.jsonl`), JSON.stringify({ type: "custom-title", customTitle: "Claude's", sessionId: CL1 }) + "\n");
+    await c.call("session.send", { session: s.id, text: "again" });
+    await waitStatus(c, s.id, "idle");
+    await Bun.sleep(200);
+    expect(await title()).toBe("Mine");
+    c.close();
+  });
 });
 
 test("migration: old one-workspace-per-session DB gets projects; idempotent", async () => {
@@ -2350,7 +2458,7 @@ function manual() {
   const factory: AdapterFactory = async (o) => {
     seen.starts.push(o);
     emit = o.emit;
-    return { agentSessionId: o.resume ?? "m-1", send: (t) => void seen.sends.push(t), interrupt: async () => {}, approve: (id, d) => void seen.approved.push([id, d]), stop: async () => {} };
+    return { agentSessionId: o.resume ?? M1, send: (t) => void seen.sends.push(t), interrupt: async () => {}, approve: (id, d) => void seen.approved.push([id, d]), stop: async () => {} };
   };
   return { factory, seen, emit: (e: AdapterEvent) => emit(e) };
 }
@@ -2460,7 +2568,7 @@ test("a resumed agent starts with the chat's stored cost, so a running total doe
   server = await start(home, m.factory);
   c = await client(server.path);
   await c.call("session.send", { session: s.id, text: "two" });
-  expect(m.seen.starts[1]).toMatchObject({ resume: "m-1", costUsd: 0.25 });
+  expect(m.seen.starts[1]).toMatchObject({ resume: M1, costUsd: 0.25 });
 });
 
 test("session.events: limit takes the newest, before pages back without subscribing; bad values refused", async () => {
@@ -2808,22 +2916,17 @@ test("a resumed agent that fails while its transcript is still there keeps its s
   c.close();
   await server.stop();
   servers.splice(servers.indexOf(server), 1);
-  mkdirSync(join(userHome, ".claude/projects/p"), { recursive: true });
-  writeFileSync(join(userHome, ".claude/projects/p/m-1.jsonl"), JSON.stringify({ cwd: "/x" }) + "\n");
-  const saved = process.env.HOME;
-  process.env.HOME = userHome;
-  try {
+  claudeTranscript(userHome, M1, "/x", [said("one")]);
+  await withClaudeDir(userHome, async () => {
     server = await start(home, m.factory);
     c = await client(server.path);
     await c.call("session.send", { session: s.id, text: "two" });
     m.emit({ type: "exit", message: "claude: hook failed", resume: true }); // a broken hook, not a lost session
     const after = await waitStatus(c, s.id, "error");
-    expect(after.agentSessionId).toBe("m-1");
+    expect(after.agentSessionId).toBe(M1);
     const es = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
     expect(es.findLast((e) => e.type === "error")).toMatchObject({ message: "claude: hook failed" });
-  } finally {
-    process.env.HOME = saved;
-  }
+  });
 });
 
 test("a turn begun behind the last one's end takes its own start checkpoint", async () => {

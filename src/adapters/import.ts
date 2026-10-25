@@ -1,63 +1,11 @@
-import { Database } from "bun:sqlite";
-import { createReadStream } from "node:fs";
+import { getSessionInfo, getSessionMessages, type SDKMessage, type SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import os from "node:os";
-import { join } from "node:path";
-import { createInterface } from "node:readline";
 import type { AdapterEvent, AgentEvent, AgentKind } from "../protocol.ts";
 import { mapClaudeMessage } from "./claude.ts";
-import { toolText } from "./opencode.ts";
-
-// Transcripts can be large; stream lines until one yields a cwd.
-async function scan(file: string, pick: (j: any) => unknown): Promise<string | null> {
-  const rl = createInterface({ input: createReadStream(file) });
-  try {
-    for await (const line of rl) {
-      try {
-        const cwd = pick(JSON.parse(line));
-        if (typeof cwd === "string") return cwd;
-      } catch {}
-    }
-  } finally {
-    rl.close();
-  }
-  return null;
-}
-
-// file: the transcript (claude, codex) or opencode's db, which readHistory reads.
-export async function findAgentSession(agent: AgentKind, id: string, home = os.homedir()): Promise<{ cwd: string; file: string } | null> {
-  if (!/^[\w-]+$/.test(id)) return null; // id goes into a glob
-  if (agent === "opencode") {
-    const file = join((home === os.homedir() && process.env.XDG_DATA_HOME) || join(home, ".local/share"), "opencode/opencode.db");
-    try {
-      const db = new Database(file, { readonly: true });
-      try {
-        // v2 keeps its sessions in session_v2; a v1 db (or v1's rows, which v2 leaves in place) has session.
-        for (const table of ["session_v2", "session"]) {
-          try {
-            const r = db.query<{ directory: string }, [string]>(`select directory from ${table} where id = ?`).get(id);
-            if (r) return { cwd: r.directory, file };
-          } catch {} // no such table
-        }
-        return null;
-      } finally {
-        db.close();
-      }
-    } catch {
-      return null; // no db, or its schema changed
-    }
-  }
-  const [root, pattern, pick] =
-    agent === "claude"
-      ? [join(home, ".claude/projects"), `*/${id}.jsonl`, (j: any) => j.cwd]
-      : [join(home, ".codex/sessions"), `**/rollout-*-${id}.jsonl`, (j: any) => (j.type === "session_meta" ? j.payload?.cwd : undefined)];
-  try {
-    for await (const f of new Bun.Glob(pattern).scan({ cwd: root, absolute: true })) {
-      const cwd = await scan(f, pick);
-      if (cwd) return { cwd, file: f };
-    }
-  } catch {} // root missing
-  return null;
-}
+import { appServer, mapCodexNotification } from "./codex.ts";
+import type { Thread } from "./codex-protocol/v2/Thread.ts";
+import type { ThreadReadResponse } from "./codex-protocol/v2/ThreadReadResponse.ts";
+import { listening, serve, toolText } from "./opencode.ts";
 
 // What an imported chat keeps: the newest this many events, from a turn's start. ponytail: a count, not bytes (each
 // event is capped as it is stored, as live ones are, which no count bounds).
@@ -65,138 +13,115 @@ export const IMPORT_EVENTS = 5000;
 
 type Step = Extract<AgentEvent, { type: "user" | "assistant_text" | "thinking" | "tool_call" | "tool_result" }> | { type: "model"; model: string };
 const isStep = (e: AdapterEvent): e is Extract<AdapterEvent, Step> => ["assistant_text", "thinking", "tool_call", "tool_result"].includes(e.type);
+type Found = { cwd: string; title?: string; steps: () => Promise<Step[]>; close?: () => void };
 
-// claude's jsonl: SDK messages with meta lines between. Subagent (sidechain), meta and compaction-summary lines are
-// skipped; a user line's text is the message, its tool_result blocks go through the live mapping.
-function claudeLine(j: any, cost: Parameters<typeof mapClaudeMessage>[1]): Step[] {
-  if ((j.type !== "user" && j.type !== "assistant") || j.isSidechain || j.isMeta || j.isCompactSummary || !j.message) return [];
-  const c = j.message.content;
-  const said: string = j.type !== "user" ? "" : typeof c === "string" ? c : Array.isArray(c) ? c.filter((b) => b?.type === "text").map((b) => b.text).join("\n") : "";
-  const cmd = /<command-name>(.*?)<\/command-name>/.exec(said)?.[1]; // a slash command, as typed
+// The SDK's own reader, under hostd's claude config dir (CLAUDE_CONFIG_DIR, else ~/.claude): the conversation chain
+// only, so a rewound branch drops out, without subagent messages. customTitle: a /rename's, else the ai title; summary
+// falls back to the prompts. ponytail: no tool_use_result in it, so an Edit's result comes without its patch.
+async function claudeSession(id: string): Promise<Found | null> {
+  const info = await getSessionInfo(id);
+  if (!info?.cwd) return null;
+  const cost = { total: 0, inTurn: true }; // inTurn: no turn_started; turns are made below
+  return { cwd: info.cwd, title: info.customTitle ?? info.summary, steps: async () => (await getSessionMessages(id)).flatMap((m) => claudeSteps(m, cost)) };
+}
+// A user message's text is the message (a slash command as typed); its tool_result blocks and the assistant's go
+// through the live mapping. Meta and compaction-summary messages are skipped.
+function claudeSteps(m: SessionMessage, cost: Parameters<typeof mapClaudeMessage>[1]): Step[] {
+  const msg = m.message as { content?: unknown; model?: unknown } | null;
+  if ((m.type !== "user" && m.type !== "assistant") || (m as { is_meta?: boolean }).is_meta || !msg) return [];
+  const c = msg.content;
+  const said: string = m.type !== "user" ? "" : typeof c === "string" ? c : Array.isArray(c) ? c.filter((b) => b?.type === "text").map((b) => b.text).join("\n") : "";
+  const cmd = /<command-name>(.*?)<\/command-name>/.exec(said)?.[1];
   const text = cmd ? `${cmd} ${/<command-args>([\s\S]*?)<\/command-args>/.exec(said)?.[1] ?? ""}`.trim() : /^(<local-command-|\[Request interrupted)/.test(said) ? "" : said;
-  const model = j.type === "assistant" && typeof j.message.model === "string" && !j.message.model.startsWith("<") ? j.message.model : undefined; // not "<synthetic>"
+  const model = m.type === "assistant" && typeof msg.model === "string" && !msg.model.startsWith("<") ? msg.model : undefined; // not "<synthetic>"
   return [
     ...(text ? [{ type: "user" as const, text }] : []),
-    ...mapClaudeMessage({ ...j, parent_tool_use_id: null, tool_use_result: j.toolUseResult }, cost).filter(isStep),
+    ...mapClaudeMessage({ ...m, parent_tool_use_id: null } as unknown as SDKMessage, cost).filter(isStep),
     ...(model ? [{ type: "model" as const, model }] : []),
   ];
 }
 
-// A command tool's command line ("bash -lc x" as x), else undefined.
-function commandOf(a: any): string | undefined {
-  const c = a?.command ?? a?.cmd;
-  if (typeof c === "string") return c;
-  if (Array.isArray(c)) return c.length === 3 && /(^|\/)(ba|z)?sh$/.test(c[0]) && c[1] === "-lc" ? c[2] : c.join(" ");
+// codex's app-server, as the adapter runs it: thread/read finds the thread (an error: none), its turns hold the items
+// the live mapping takes. ponytail: the thread's current model stands for every turn's.
+async function codexSession(id: string, o: { binary?: string; env?: Record<string, string> }): Promise<Found | null> {
+  const { p, call } = await appServer({ ...o, cwd: os.homedir() });
+  const read = (includeTurns: boolean) => call<ThreadReadResponse>("thread/read", { threadId: id, includeTurns }).then((r) => r.thread);
+  const t = await read(false).catch(() => null);
+  if (!t) return p.kill(), null;
+  return { cwd: t.cwd, title: t.name ?? undefined, steps: () => read(true).then(codexSteps), close: () => p.kill() };
 }
-function outputOf(o: any): { output: string; isError: boolean } {
-  let output = typeof o === "string" ? o : Array.isArray(o) ? o.map((x) => x?.text ?? "").join("\n") : typeof o?.content === "string" ? o.content : JSON.stringify(o ?? "");
-  let code: unknown;
-  try {
-    const j = JSON.parse(output);
-    if (typeof j?.output === "string") (output = j.output), (code = j.metadata?.exit_code);
-  } catch {}
-  code ??= /^(?:Exit code: |Process exited with code )(\d+)$/m.exec(output.split("\nOutput:\n")[0]!)?.[1];
-  return { output, isError: o?.success === false || (code !== undefined && Number(code) !== 0) };
-}
-// codex's rollout: user messages from event_msg (response_item's user messages carry injected context too), the
-// rest from response_item. Tools keep codex's names; shell commands show as Bash, as live.
-function codexLine(j: any): Step[] {
-  const p = j.payload;
-  if (j.type === "event_msg") return p?.type === "user_message" && p.message ? [{ type: "user", text: p.message }] : [];
-  if (j.type === "turn_context") return typeof p?.model === "string" ? [{ type: "model", model: p.model }] : [];
-  if (j.type !== "response_item") return [];
-  const texts = (xs: any) => (Array.isArray(xs) ? xs.map((x) => x?.text ?? "").filter(Boolean).join("\n\n").trim() : "");
-  switch (p?.type) {
-    case "message": {
-      const text = p.role === "assistant" && texts(p.content);
-      return text ? [{ type: "assistant_text", text }] : [];
+function codexSteps(t: Thread): Step[] {
+  const steps: Step[] = t.model ? [{ type: "model", model: t.model }] : [];
+  for (const it of t.turns.flatMap((x) => x.items)) {
+    if (it.type !== "userMessage") steps.push(...mapCodexNotification("item/completed", { item: it }).filter(isStep));
+    else {
+      const text = it.content.map((c) => (c.type === "text" ? c.text : "")).filter(Boolean).join("\n");
+      if (text) steps.push({ type: "user", text });
     }
-    case "reasoning": {
-      const text = texts(p.summary) || texts(p.content);
-      return text ? [{ type: "thinking", text }] : [];
-    }
-    case "function_call": {
-      let input: unknown = p.arguments;
-      try {
-        input = JSON.parse(p.arguments);
-      } catch {}
-      const command = commandOf(input);
-      return [{ type: "tool_call", id: p.call_id, name: command === undefined ? p.name : "Bash", input: command === undefined ? input : { command } }];
-    }
-    case "local_shell_call":
-      return [{ type: "tool_call", id: p.call_id ?? p.id, name: "Bash", input: { command: commandOf(p.action) ?? "" } }];
-    case "custom_tool_call":
-      return [{ type: "tool_call", id: p.call_id, name: p.name, input: p.input }];
-    case "function_call_output":
-    case "custom_tool_call_output":
-      return [{ type: "tool_result", id: p.call_id, ...outputOf(p.output) }];
   }
-  return [];
+  return steps;
 }
 
-async function jsonlSteps(file: string, line: (j: any) => Step[]) {
-  const steps: Step[] = [];
-  let bad = 0;
-  const input = createReadStream(file);
-  const rl = createInterface({ input });
-  const failed = new Promise<never>((_, no) => input.once("error", no)); // a file gone or unreadable: readHistory throws
+// opencode's serve, as the adapter runs it: the session (404: none) and its messages, oldest first, a page at a time.
+// Shell runs, synthetic and system messages are skipped.
+const PAGE = 200; // the most the endpoint gives at once
+async function opencodeSession(id: string, o: { binary?: string; env?: Record<string, string> }): Promise<Found | null> {
+  const s = await serve({ ...o, cwd: os.homedir(), untrusted: true });
+  const path = `/api/session/${encodeURIComponent(id)}`;
+  let info;
   try {
-    await Promise.race([failed, (async () => {
-      for await (const l of rl) {
-        if (!l.trim()) continue;
-        try {
-          steps.push(...line(JSON.parse(l)));
-        } catch {
-          bad++;
-        }
-      }
-    })()]);
+    s.url = await listening(s.p.stdout);
+    info = await s.api("GET", path).catch((e: Error) => (/: 40[04] /.test(e.message) ? null : Promise.reject(e)));
+  } catch (e) {
+    return s.failed(e);
+  }
+  const cwd: string | undefined = info?.data?.location?.directory;
+  if (!cwd) return s.p.kill(), null;
+  const steps = async () => {
+    const all: any[] = [];
+    for (let cursor = ""; ; ) {
+      const r = await s.api("GET", `${path}/message?limit=${PAGE}&${cursor ? `cursor=${encodeURIComponent(cursor)}` : "order=asc"}`);
+      all.push(...r.data);
+      if (r.data.length < PAGE || !r.cursor?.next) return all.flatMap(opencodeSteps);
+      cursor = r.cursor.next;
+    }
+  };
+  return { cwd, title: info.data.title || undefined, steps, close: () => s.p.kill() };
+}
+function opencodeSteps(d: any): Step[] {
+  if (d.type === "user") return d.text ? [{ type: "user", text: d.text }] : [];
+  if (d.type !== "assistant") return [];
+  const steps: Step[] = d.model?.providerID ? [{ type: "model", model: `${d.model.providerID}/${d.model.id}` }] : [];
+  for (const c of d.content ?? []) {
+    if (c.type === "text" && c.text) steps.push({ type: "assistant_text", text: c.text });
+    else if (c.type === "reasoning" && c.text) steps.push({ type: "thinking", text: c.text });
+    else if (c.type === "tool") {
+      const st = c.state ?? {};
+      steps.push({ type: "tool_call", id: c.id, name: c.name, input: st.input });
+      // As the live mapping's ends: a shell's exit status, codemode's metadata.error.
+      if (st.status === "completed" || st.status === "error")
+        steps.push({ type: "tool_result", id: c.id, output: toolText(st.content) || st.error?.message || "", isError: st.status === "error" || (st.metadata?.exit ?? 0) !== 0 || st.metadata?.error === true });
+    }
+  }
+  return steps;
+}
+
+// The agent's own session through its own API: its cwd, its name for it, and (history) its conversation as a chat's
+// events, laid out as a send's: each user message, then a turn that ends before the next one. null: the agent has no
+// such session; an unreadable history is an Error in events. o: the agent's binary and env from the host layers.
+export async function agentSession(agent: AgentKind, id: string, o: { binary?: string; env?: Record<string, string> }, history = true) {
+  const found = await (agent === "claude" ? claudeSession(id) : agent === "codex" ? codexSession(id, o) : opencodeSession(id, o));
+  if (!found) return null;
+  try {
+    const steps = history ? await found.steps().catch((e: Error) => e) : [];
+    const events = steps instanceof Error ? steps : steps.length || !history ? layout(steps) : new Error("no message in it could be read");
+    return { cwd: found.cwd, title: found.title, events };
   } finally {
-    rl.close();
-  }
-  return { steps, bad };
-}
-
-// opencode v2's session_message rows (data: the message less type and id). Shell runs, synthetic and system messages
-// are skipped; a v1 session has no rows here.
-function opencodeSteps(file: string, id: string) {
-  const db = new Database(file, { readonly: true });
-  try {
-    const steps: Step[] = [];
-    let bad = 0;
-    for (const r of db.query<{ type: string; data: string }, [string]>("select type, data from session_message where session_id = ? order by seq").all(id)) {
-      try {
-        const d = JSON.parse(r.data);
-        if (r.type === "user" && d.text) steps.push({ type: "user", text: d.text });
-        if (r.type !== "assistant") continue;
-        if (d.model?.providerID) steps.push({ type: "model", model: `${d.model.providerID}/${d.model.id}` });
-        for (const c of d.content ?? []) {
-          if (c.type === "text" && c.text) steps.push({ type: "assistant_text", text: c.text });
-          else if (c.type === "reasoning" && c.text) steps.push({ type: "thinking", text: c.text });
-          else if (c.type === "tool") {
-            const s = c.state ?? {};
-            steps.push({ type: "tool_call", id: c.id, name: c.name, input: s.input });
-            // As the live mapping's ends: a shell's exit status, codemode's metadata.error.
-            if (s.status === "completed" || s.status === "error")
-              steps.push({ type: "tool_result", id: c.id, output: toolText(s.content) || s.error?.message || "", isError: s.status === "error" || (s.metadata?.exit ?? 0) !== 0 || s.metadata?.error === true });
-          }
-        }
-      } catch {
-        bad++;
-      }
-    }
-    return { steps, bad };
-  } finally {
-    db.close();
+    found.close?.();
   }
 }
 
-// The agent's own transcript as a chat's events, laid out as a send's: each user message, then a turn that ends
-// before the next one. Lines that do not parse are skipped; throws when none could be read.
-export async function readHistory(agent: AgentKind, id: string, file: string): Promise<AgentEvent[]> {
-  const cost = { total: 0, inTurn: true }; // inTurn: no turn_started; turns are made below
-  const { steps, bad } = agent === "opencode" ? opencodeSteps(file, id) : await jsonlSteps(file, agent === "claude" ? (j) => claudeLine(j, cost) : codexLine);
-  if (!steps.length && bad) throw new Error(`no message in ${file} could be read`);
+function layout(steps: Step[]): AgentEvent[] {
   const out: AgentEvent[] = [];
   let turn = 0, open = false, model: string | undefined;
   const close = () => open && out.push({ type: "turn_end", turn, ...(model && { model }) });

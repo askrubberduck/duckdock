@@ -47,6 +47,7 @@ export function mapCodexNotification(method: string, params: any, started = new 
     const u: ThreadTokenUsage = params.tokenUsage;
     return u.modelContextWindow ? [{ type: "context", used: u.last.totalTokens - u.last.reasoningOutputTokens, window: u.modelContextWindow }] : [];
   }
+  if (method === "thread/name/updated") return params.threadName ? [{ type: "title", title: params.threadName }] : [];
   if (method === "turn/completed") {
     const t = params.turn;
     return [
@@ -183,7 +184,7 @@ function kill(p: { pid: number; kill(): void }) {
 }
 
 // `codex app-server` over stdio, handshake done. onExit runs once stdout ends (or the process is gone); pending calls fail then.
-async function appServer(
+export async function appServer(
   o: { binary?: string; cwd: string; env?: Record<string, string>; signal?: AbortSignal; spawned?: (pid: number) => () => void },
   on: { request?: (id: number | string, method: string, params: any) => void; notification?: (method: string, params: any) => void; exit?: () => void; bad?: (e: Error) => void } = {},
 ) {
