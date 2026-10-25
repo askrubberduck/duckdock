@@ -1039,6 +1039,7 @@ test("import: a claude transcript's history becomes the chat's events; secrets r
     "",
   ].join("\n"));
   const { c, s, events } = await imported(home, "claude", "cl-1", SECRET);
+  expect(s.title).toBe("list files"); // its first message, not "claude cl-1"
   expect(events).toEqual([
     { type: "user", text: "list files" },
     { type: "turn_start", turn: 1 },

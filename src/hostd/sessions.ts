@@ -1303,6 +1303,14 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       } catch {}
       if (history instanceof Error) append(id, { type: "error", message: `could not read the ${p.agent} session's history: ${history.message}` });
       else for (const e of history) append(id, e);
+      // Titled as a send would title it, from its first message: the id says nothing of what is inside.
+      const first = history instanceof Error ? undefined : history.find((e) => e.type === "user" && !e.text.startsWith("/"));
+      const text = first?.type === "user" ? redact(first.text, live(id).secrets) : "";
+      const was = titleOf(text);
+      if (was) {
+        db.setTitle(id, was);
+        if (text.trim().split(/\s+/).length > titling.words) autoTitle(id, text, was);
+      }
       await adapterFor(s);
       return must(id);
     },
