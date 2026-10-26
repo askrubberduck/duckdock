@@ -736,7 +736,8 @@ function App({ client }: { client: Client }) {
     });
     return () => void off();
   }, []);
-  // tick also moves on a script exit here and after run/stop
+  // tick also moves on a script exit here, after run/stop, and as the project's trust changes (its file's scripts appear or go)
+  useEffect(() => setTick((n) => n + 1), [project?.trustColor, project?.trustMode]);
   const wsHost = wsRow?.host.connected ? wsRow.host.name : null;
   const scripts = useScripts(client, wsHost && wsRow ? { host: wsHost, id: wsRow.ws.id, running: wsRow.ws.running } : null, tick);
   useEffect(() => {
