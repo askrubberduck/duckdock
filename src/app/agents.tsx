@@ -184,7 +184,7 @@ export function RunningStrip({ client, host, session, events, scripts, showRun }
             <button type="button" key={id} className="task-row" aria-pressed={x === task} onClick={() => setSel(id)}>
               <span className={`task-st ${x.status}`}>{t(`tasks.${x.status}`)}</span>
               <span className="dim">{t(`tasks.${x.kind}`)}</span>
-              <span className="task-desc">{x.description}</span>
+              <span className="task-desc">{(x.name ?? x.agentType) && <span className="agent-name">{x.name ?? x.agentType} · </span>}{x.description}</span>
               <span className="dim mono">{taskAge(x, now)}</span>
             </button>
           ) : line && (

@@ -1,6 +1,7 @@
 {"method":"turn/started","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"inProgress","error":null}}}
 {"method":"item/started","params":{"threadId":"th-1","turnId":"tu-1","item":{"type":"collabAgentToolCall","id":"call_s","tool":"spawnAgent","status":"inProgress","senderThreadId":"th-1","receiverThreadIds":[],"prompt":"Audit handlers\nin detail","model":null,"reasoningEffort":null,"agentsStates":{}}}}
 {"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","item":{"type":"collabAgentToolCall","id":"call_s","tool":"spawnAgent","status":"completed","senderThreadId":"th-1","receiverThreadIds":["th-sub"],"prompt":"Audit handlers\nin detail","model":null,"reasoningEffort":null,"agentsStates":{"th-sub":{"status":"running","message":null}}}}}
+{"method":"thread/started","params":{"thread":{"id":"th-sub","agentNickname":"Euclid","agentRole":"explorer"}}}
 {"method":"turn/started","params":{"threadId":"th-sub","turn":{"id":"tu-sub","items":[],"status":"inProgress","error":null}}}
 {"method":"item/started","params":{"threadId":"th-sub","turnId":"tu-sub","item":{"type":"commandExecution","id":"call_g","command":"rg fetch","cwd":"/tmp/x","status":"inProgress","aggregatedOutput":null,"exitCode":null}}}
 {"method":"item/completed","params":{"threadId":"th-sub","turnId":"tu-sub","item":{"type":"commandExecution","id":"call_g","command":"rg fetch","cwd":"/tmp/x","status":"completed","aggregatedOutput":"src/server.ts:2","exitCode":0,"durationMs":5}}}

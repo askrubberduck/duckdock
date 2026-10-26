@@ -63,7 +63,7 @@ export function summary(input: unknown): string {
   if (typeof input === "string") return input.slice(0, 60);
   if (input && typeof input === "object") {
     const o = input as Record<string, unknown>;
-    const v = o.command ?? o.file_path ?? o.path ?? o.pattern ?? o.url ?? Object.values(o).find((x) => typeof x === "string");
+    const v = o.command ?? o.file_path ?? o.path ?? o.pattern ?? o.url ?? o.description ?? Object.values(o).find((x) => typeof x === "string");
     if (typeof v === "string") return v.split("\n")[0]!.slice(0, 60);
   }
   return "";

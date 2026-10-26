@@ -161,6 +161,7 @@ details.tool { display: block; }
 .tool .hint { margin-left: auto; padding-left: var(--sp-2); color: var(--fg-faint); overflow: hidden; text-overflow: ellipsis; max-width: 40%; flex-shrink: 0; }
 .tool.bad > .icon, .tool.bad > b, .tool.bad > summary > .icon, .tool.bad > summary > b { color: var(--err); }
 .tool.done .who-name { color: var(--accent); font-weight: 600; }
+.agent-name { color: var(--accent); }
 details.tool > .group-body { font: var(--text-md)/var(--lh-md) var(--font-sans); color: var(--fg); } /* an Agent's steps and report */
 .tool .log { margin: var(--sp-1) 0 var(--sp-2) 22px; max-height: 300px; color: var(--fg-muted); }
 .tool .diff .add { background: var(--ok-soft); } .tool .diff .del { background: var(--err-soft); }

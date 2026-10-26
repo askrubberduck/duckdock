@@ -8,6 +8,7 @@ import { type AdapterEvent, type AdapterStart, type ApprovalDecision, ASK_CAP, a
 import { claude, claudeCommands, claudeContent, claudeModels, claudeOptions, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
 import { approvalOf, codex, codexInput, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
 import { commandLimits, COMPACTION_LOOP, listCommands as listOpencodeCommands, STILL_LOADING, granted, wildcard, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeFiles, opencodeLimits, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
+import { agentChat } from "./import.ts";
 
 const homes: string[] = [];
 afterEach(async () => {
@@ -133,6 +134,34 @@ test("claude subagent output carries its Agent call; a background agent's end is
     { type: "tool_result", id: "toolu_c", output: "Agent \"scan\" failed", isError: true },
     { type: "tool_result", id: "toolu_d", output: "moved, then done", isError: false },
   ]);
+});
+
+// task_started names neither: the Agent call's input does. A teammate's task is never "backgrounded": it always is.
+test("claude agent tasks carry the Agent call's name and subagent type; teammates are tasks too", () => {
+  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0 };
+  const evs = [
+    { type: "assistant", message: { content: [{ type: "tool_use", id: "toolu_a", name: "Agent", input: { description: "Fix app freeze", prompt: "…", subagent_type: "oh-my-claudecode:executor", name: "freeze", run_in_background: true } }] } },
+    { type: "system", subtype: "task_started", task_id: "a1", tool_use_id: "toolu_a", description: "Fix app freeze", task_type: "local_agent", subagent_type: "oh-my-claudecode:executor", is_backgrounded: true },
+    { type: "assistant", message: { content: [{ type: "tool_use", id: "toolu_e", name: "Agent", input: { description: "Look around", prompt: "…" } }] } },
+    { type: "system", subtype: "task_started", task_id: "a2", tool_use_id: "toolu_e", description: "Look around", task_type: "local_agent", subagent_type: "Explore", is_backgrounded: true },
+    { type: "assistant", message: { content: [{ type: "tool_use", id: "toolu_t", name: "Agent", input: { description: "Review the diff", prompt: "…", name: "critic" } }] } },
+    { type: "system", subtype: "task_started", task_id: "t1", tool_use_id: "toolu_t", description: "Review the diff", task_type: "in_process_teammate" },
+  ].flatMap((m) => mapClaudeMessage(m as any, cost)).flatMap((e) => (e.type === "task" ? [e.task] : []));
+  expect(evs).toMatchObject([
+    { id: "a1", kind: "agent", name: "freeze", agentType: "oh-my-claudecode:executor", description: "Fix app freeze" },
+    { id: "a2", kind: "agent", agentType: "Explore" },
+    { id: "t1", kind: "agent", name: "critic", description: "Review the diff", status: "running" },
+  ]);
+  expect(evs[1]!.name).toBeUndefined();
+});
+
+// The popup's output of a subagent task: its transcript as a chat, no JSON, no hook or meta lines.
+test("claude: a subagent's transcript reads as a short chat", async () => {
+  const chat = agentChat(await Bun.file(join(import.meta.dir, "fixtures/claude-subagent.jsonl")).text());
+  expect(chat).toBe(["> Find why the app freezes on open", "Looking at the render loop.", "[Bash] grep -rn useEffect src/app", "[Read] src/app/main.tsx",
+    "The effect at main.tsx:12 has no deps: it runs every render."].join("\n"));
+  // a line the tail cut in half is dropped, not shown as JSON
+  expect(agentChat('ok","isSidechain":true}\n{"type":"assistant","message":{"content":[{"type":"text","text":"hi"}]}}')).toBe("hi");
 });
 
 test("claude background tasks: a task event per change once backgrounded, with the output file the CLI named", () => {
@@ -955,8 +984,9 @@ test("codex: a spawned sub-agent is an Agent call with its steps under it, a bac
     { type: "assistant_text", text: "tests pass", parent: "call_s" }, // the follow-up, under the same call; its result came already
     { type: "turn_complete" }, // nothing from it once its thread closed
   ]);
-  expect(tasks).toMatchObject([{ id: "th-sub", kind: "agent", description: "Audit handlers", tool: "call_s", status: "running" }, { id: "th-sub", status: "completed", endedAt: expect.any(Number) },
-    { id: "th-sub", status: "running" }, { id: "th-sub", status: "completed" }]);
+  expect(tasks).toMatchObject([{ id: "th-sub", kind: "agent", description: "Audit handlers", tool: "call_s", status: "running" },
+    { id: "th-sub", name: "Euclid", status: "running" }, // its thread/started names it
+    { id: "th-sub", name: "Euclid", status: "completed", endedAt: expect.any(Number) }, { id: "th-sub", status: "running" }, { id: "th-sub", status: "completed" }]);
 });
 
 test("approvals: adapters send their inputs whole; fitAsk fits them to ASK_CAP, paths and patterns whole, and says how much is cut", () => {

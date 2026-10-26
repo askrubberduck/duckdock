@@ -50,6 +50,28 @@ test("the running strip lists what runs above the composer; a line opens the tas
   s.renderer.destroy();
 });
 
+// A subagent's line and row name it: its Agent call's name, else its task's (a background one, a teammate).
+test("the strip and the popover name each agent", async () => {
+  let el: ReactNode;
+  const named = ([{ type: "tool_call", id: "ag2", name: "Agent", input: { description: "Fix app freeze", name: "freeze", subagent_type: "oh-my-claudecode:executor" } }] as AgentEvent[])
+    .map((e, i) => ({ ...e, session: "s", seq: i + 1, ts: Date.now() }) as SessionEvent);
+  const tasks = [{ id: "t1", kind: "agent", description: "Review the diff", name: "critic", status: "running", startedAt: Date.now() - 1000 }] as Session["tasks"];
+  function Host() {
+    el = RunningStrip({ client, host: "local", session: { ...session, tasks }, events: named, scripts: [], showRun: () => {} });
+    return <text>strip</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const frame = () => act(async () => { await Bun.sleep(0); await s.renderOnce(); });
+  await frame();
+  const html = () => renderToStaticMarkup(el as ReactElement);
+  expect(html()).toContain("◐ freeze · Fix app freeze");
+  expect(html()).toContain("◐ critic · Review the diff · 1s");
+  await act(async () => all(el).find((e) => e.props.className === "run-line agent")!.props.onClick());
+  await frame();
+  expect(html()).toContain('<span class="agent-name">critic · </span>Review the diff');
+  s.renderer.destroy();
+});
+
 test("nothing runs: no strip", async () => {
   let el: ReactNode = "unset";
   function Host() {

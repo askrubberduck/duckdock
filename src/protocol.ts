@@ -173,6 +173,8 @@ export interface BgTask {
   kind: "bash" | "agent";
   description: string;
   command?: string; // claude's bash: the command it runs, redacted, at most TASK_CMD characters
+  name?: string; // claude's agent: its Agent call's name (a teammate's), redacted
+  agentType?: string; // claude's agent: its subagent_type (e.g. "Explore")
   tool?: string;
   status: "running" | "completed" | "failed" | "stopped";
   startedAt: number;

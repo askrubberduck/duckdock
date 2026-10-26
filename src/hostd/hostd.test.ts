@@ -375,6 +375,26 @@ test("background tasks: listed on the session, output tail capped, stop by id on
   c.close();
 });
 
+// An agent task's output is its transcript: the popup shows it as a chat, no JSON, no hook lines, still redacted.
+test("background tasks: an agent's output reads as its chat", async () => {
+  const dir = await temp();
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const s = await chat(c, dir, "folder");
+  const K = "Zq7w-agent-secret-0123456789";
+  await c.call("secret.set", { name: "K", value: K });
+  const out = join(dir, "agent.jsonl");
+  const fixture = readFileSync(join(import.meta.dir, "../adapters/fixtures/claude-subagent.jsonl"), "utf8");
+  writeFileSync(out, fixture.replace("runs every render.", `runs every render. ${K}`));
+  await c.call("session.send", { session: s.id, text: `!bgagent ${out}` });
+  await waitStatus(c, s.id, "idle");
+  const r = await c.call<{ text: string }>("session.taskOutput", { session: s.id, task: "bg1" });
+  expect(r.text.split("\n").slice(0, 4)).toEqual(["> Find why the app freezes on open", "Looking at the render loop.", "[Bash] grep -rn useEffect src/app", "[Read] src/app/main.tsx"]);
+  expect(r.text).toContain("runs every render. ${secret:K}");
+  expect([r.text.includes(K), r.text.includes("{\""), r.text.includes("hook")]).toEqual([false, false, false]);
+  c.close();
+});
+
 test("release, reclaim, remove", async () => {
   const src = await repo();
   const server = await start(await temp());

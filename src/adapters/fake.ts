@@ -25,8 +25,9 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
     }
     if (text === "!exit") return emit({ type: "exit", message: "fake died" });
     if (text === "!error") emit({ type: "error", message: "fake hiccup" });
-    // "!bg <file>": a background task writing to file, running until stopTask.
-    if (text.startsWith("!bg ")) emit({ type: "task", task: { id: `bg${n}`, kind: "bash", description: "fake bg", status: "running", startedAt: 1 }, outputFile: text.slice(4) });
+    // "!bg <file>": a background task writing to file, running until stopTask; "!bgagent <file>": an agent's.
+    if (text.startsWith("!bgagent ")) emit({ type: "task", task: { id: `bg${n}`, kind: "agent", description: "fake agent", status: "running", startedAt: 1 }, outputFile: text.slice(9) });
+    else if (text.startsWith("!bg ")) emit({ type: "task", task: { id: `bg${n}`, kind: "bash", description: "fake bg", status: "running", startedAt: 1 }, outputFile: text.slice(4) });
     // "!live <n>": the process runs n background tasks that make no task events (claude's Monitor, say)
     if (text.startsWith("!live ")) emit({ type: "background", live: Number(text.slice(6)) });
     // "!long <text>": thinking, a tool's output and an error whose text runs past TEXT_CAP, 10 characters before the cut

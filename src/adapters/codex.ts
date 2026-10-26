@@ -316,12 +316,14 @@ export const codex: AdapterFactory = async (opts) => {
   // may give it more work (sendInput, followupTask).
   // subs: thread -> spawn call, description, last message, whether a turn runs and whether the call has its result.
   const subs = new Map<string, { call: string; description: string; text: string; startedAt: number; started: Set<string>; running: boolean; answered: boolean }>();
+  // names: a sub-agent thread's nickname (else its role), from its thread/started, before or after the spawn's item.
+  const names = new Map<string, string>();
   const subTask = (id: string, sub: { call: string; description: string; startedAt: number }, status: BgTask["status"]) =>
-    opts.emit({ type: "task", task: { id, kind: "agent", description: sub.description, tool: sub.call, status, startedAt: sub.startedAt, ...(status !== "running" && { endedAt: Date.now() }) } });
+    opts.emit({ type: "task", task: { id, kind: "agent", description: sub.description, tool: sub.call, status, startedAt: sub.startedAt, ...(names.has(id) && { name: names.get(id) }), ...(status !== "running" && { endedAt: Date.now() }) } });
   function onSub(method: string, params: any) {
     const sub = subs.get(params.threadId);
     if (!sub) return;
-    if (method === "thread/closed") return void subs.delete(params.threadId); // no more work can come to it
+    if (method === "thread/closed") return void (subs.delete(params.threadId), names.delete(params.threadId)); // no more work can come to it
     if (method === "turn/started" && !sub.running) (sub.running = true), (sub.startedAt = Date.now()), subTask(params.threadId, sub, "running");
     if (method === "turn/completed") {
       const failed = params.turn.status !== "completed";
@@ -340,6 +342,12 @@ export const codex: AdapterFactory = async (opts) => {
   function onNotification(method: string, params: any) {
     if (threadId && typeof params?.threadId === "string" && params.threadId !== threadId) return onSub(method, params);
     const it = method === "item/completed" || method === "item/started" ? params.item : undefined;
+    const th = method === "thread/started" ? params.thread : undefined, name = th && th.id !== threadId && (th.agentNickname || th.agentRole);
+    if (name) {
+      names.set(th.id, name);
+      const sub = subs.get(th.id);
+      if (sub?.running) subTask(th.id, sub, "running");
+    }
     if (it?.type === "collabAgentToolCall" && it.tool === "spawnAgent")
       for (const t of it.receiverThreadIds as string[]) {
         if (subs.has(t)) continue;

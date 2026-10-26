@@ -54,6 +54,14 @@ export function stepOf(name: string, input: unknown, r?: Pick<Result, "output" |
   };
 }
 
+// Who an Agent call (or its task) runs: its name (claude's teammates and named subagents), else its subagent type.
+export const agentWho = (input: unknown) => {
+  const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  return str(o.name) ?? str(o.subagent_type);
+};
+// "who · what", as an agent's row reads.
+export const withWho = (who: string | undefined, text: string) => (who ? `${who} · ${text}` : text);
+
 // A running subagent's latest step, as its Agent row shows it (Claude Code's "⎿ Read(src/x.ts)").
 export const stepLine = (name: string, input: unknown) => {
   const s = stepOf(name, input);

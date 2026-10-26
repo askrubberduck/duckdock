@@ -4,7 +4,7 @@
 import { tn } from "../i18n/index.ts";
 import type { BgTask, Session, SessionEvent } from "../protocol.ts";
 import { midTurn } from "./models.ts";
-import { agentNow, agentUses, stepOf } from "./steps.ts";
+import { agentNow, agentUses, agentWho, stepOf, withWho } from "./steps.ts";
 import { isAgentTool, taskAge, taskList } from "./store.ts";
 
 // task: its background task; call: an agent's Agent call
@@ -33,10 +33,10 @@ export function runningOf(s: Session, es: SessionEvent[], scripts: string[], now
     if (!task && (answered.has(e.id) || e.seq < turn)) continue;
     if (task) shown.add(task.id);
     const calls = kids.get(e.id) ?? [], step = steps.get(e.id);
-    const text = [`◐ ${stepOf(e.name, e.input).title}`, tn("count.toolUses", agentUses(calls.length, step)), agentNow(step, calls.at(-1))];
+    const text = [`◐ ${withWho(agentWho(e.input) ?? task?.name ?? task?.agentType, stepOf(e.name, e.input).title)}`, tn("count.toolUses", agentUses(calls.length, step)), agentNow(step, calls.at(-1))];
     out.push({ kind: "agent", task: task?.id, call: e.id, at: task?.startedAt ?? e.ts, text: text.filter(Boolean).join(" · ") });
   }
-  for (const x of tasks) if (!shown.has(x.id)) out.push({ kind: x.kind, task: x.id, at: x.startedAt, text: `${x.kind === "bash" ? "⧗" : "◐"} ${x.description} · ${taskAge(x, now)}` });
+  for (const x of tasks) if (!shown.has(x.id)) out.push({ kind: x.kind, task: x.id, at: x.startedAt, text: `${x.kind === "bash" ? "⧗" : "◐"} ${withWho(x.name ?? x.agentType, x.description)} · ${taskAge(x, now)}` });
   out.sort((a, b) => b.at - a.at);
   return [...out.map(({ at: _, ...x }) => x), ...scripts.map((n): RunLine => ({ kind: "script", script: n, text: `▶ ${n}` }))];
 }

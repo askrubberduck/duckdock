@@ -4,7 +4,7 @@ import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { type Project, type PullRequest, type ScriptState, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
-import { agentNow, agentUses, omittedOf, stepOf, thinkStep, type StepKind } from "../client/steps.ts";
+import { agentNow, agentUses, agentWho, omittedOf, stepOf, thinkStep, withWho, type StepKind } from "../client/steps.ts";
 import { changeOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import type { ChangedFile } from "../client/changes.ts";
@@ -414,10 +414,10 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       const out = r ? report(r.output).trimEnd() : "";
       const ch = r && !r.isError && !agent ? changeOf(e.name, e.input, r.output, r.patch, r.patchCut) : null;
       const read = e.name === "Read" && r && !r.isError;
-      const name = ch && !ch.write ? "Update" : toolLabel(e.name), what = ch?.path || arg;
+      const name = ch && !ch.write ? "Update" : toolLabel(e.name), what = ch?.path || arg, who = agent ? agentWho(e.input) : undefined, room = width - 2 - name.length;
       return (
         <box flexDirection="column" marginTop={1} flexShrink={0}>
-          <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}><text fg={C.text} wrapMode="none" flexGrow={1}><span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{cut(name, width - 2)}</b>{cut(what ? `(${what})` : "", width - 2 - name.length)}</text></Click>
+          <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}><text fg={C.text} wrapMode="none" flexGrow={1}><span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{cut(name, width - 2)}</b>{who ? <>{cut("(", room)}<span fg={C.accent}>{cut(who, room - 1)}</span>{cut(` · ${what})`, room - 1 - who.length)}</> : cut(what ? `(${what})` : "", room)}</text></Click>
           {agent && (open
             ? <box flexDirection="column" paddingLeft={2} flexShrink={0}>{n.kids.map((k) => <Entry key={k.e.seq} n={k} pending={false} open syntax={syntax} width={width - 2} />)}</box>
             : <text fg={C.dim} wrapMode="none">{cut(`  ⎿  ${tn("count.toolUses", uses)} · ${t(!r ? "ev.running" : r.isError ? "ev.failed" : "ev.done")}${!r && now ? ` · ${now}` : ""}`, width)}</text>)}
@@ -433,10 +433,10 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
     case "tool_result": { // a background agent's end, else one whose call is not in the log
       const call = n.of?.e;
       if (call?.type !== "tool_call") return <Gutter g="  ⎿  " fg={e.isError ? C.err : C.dim}><FirstLine out={report(e.output)} fg={e.isError ? C.err : C.dim} /></Gutter>;
-      const out = report(e.output).trim(), done = t(e.isError ? "ev.failed" : "ev.finished");
+      const out = report(e.output).trim(), done = t(e.isError ? "ev.failed" : "ev.finished"), lead = withWho(agentWho(call.input), "");
       return (
         <box flexDirection="column" marginTop={1} flexShrink={0}>
-          <text fg={C.text} wrapMode="none"><span fg={e.isError ? C.err : C.ok}>●</span> {call.name} <b fg={C.accent}>"{cut(summary(call.input), width - 6 - call.name.length - done.length)}"</b> {done}</text>
+          <text fg={C.text} wrapMode="none"><span fg={e.isError ? C.err : C.ok}>●</span> {call.name} <b fg={C.accent}>{lead}"{cut(summary(call.input), width - 6 - call.name.length - done.length - lead.length)}"</b> {done}</text>
           <Gutter g="  ⎿  " fg={C.dim}>
             {open ? <Md text={out} syntax={syntax} />
               : <FirstLine out={out} fg={C.dim} />}

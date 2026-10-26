@@ -124,7 +124,7 @@ export const shellLimits = { timeoutMs: 10 * 60_000, keep: 64 << 10, prompt: 16 
 // Mutable for tests; read at start.
 export const idleLimits = { idleMs: 10 * 60_000, sweepMs: 60_000 };
 const KEEP_TASKS = 20;
-const TASK_TAIL = 16 << 10;
+const TASK_TAIL = 16 << 10, AGENT_TAIL = 1 << 20;
 const autoTitled = (a: AgentKind) => a === "codex";
 // A branch slug from a title: its ascii words, at most 5 and 40 characters; "" when it has no ascii letter.
 const slugOf = (t: string) => t.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").slice(0, 5).join("-").slice(0, 40).replace(/-+$/, "").replace(/^[^a-z]*$/, "");
@@ -1447,7 +1447,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return {};
     },
 
-    taskOutput(p: Params<"session.taskOutput">) {
+    async taskOutput(p: Params<"session.taskOutput">) {
       must(p.session);
       const l = lives.get(p.session);
       const x = l?.tasks?.get(p.task);
@@ -1477,15 +1477,22 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         if (!st.isFile()) throw new Error(`task ${p.task} output is not a file`);
         // A secret's length more is read before the tail, and the tail starts where no secret runs (redact.ts): a
         // secret its start falls in is dropped whole, and the part of one begun before the read is in what is dropped.
+        // An agent's is its transcript: a longer tail, shown as a chat (whole lines only, redacted once parsed). ponytail:
+        // parsed again on every read; keep the chat by offset if a poll of a long transcript shows.
+        const agent = x.task.kind === "agent", tail = agent ? AGENT_TAIL : TASK_TAIL;
         const lines = settings.secretLines(l!.secrets);
-        const more = Math.max(0, Math.min(Math.max(0, ...lines.map(([, v]) => Buffer.byteLength(v))), st.size - TASK_TAIL));
-        const buf = Buffer.alloc(Math.min(st.size, TASK_TAIL + more));
+        const more = Math.max(0, Math.min(Math.max(0, ...lines.map(([, v]) => Buffer.byteLength(v))), st.size - tail));
+        const buf = Buffer.alloc(Math.min(st.size, tail + more));
         let n = 0;
         for (let r; n < buf.length && (r = readSync(fd, buf, n, buf.length - n, st.size - buf.length + n)); ) n += r;
         // A cut tail may start mid-character: drop its continuation bytes.
         let i = 0;
         if (st.size > buf.length) while (i < 3 && i < n && (buf[i]! & 0xc0) === 0x80) i++;
         const raw = buf.subarray(i, n).toString("utf8");
+        if (agent) {
+          const chat = (await import("../adapters/import.ts")).agentChat(raw);
+          return { text: capRedacted(chat, (s) => redact(s, l!.secrets), TASK_TAIL, "tail"), truncated: st.size > tail || chat.length > TASK_TAIL };
+        }
         const at = safeAt(raw, lines, more > i ? buf.subarray(i, more).toString("utf8").length : 0, "forward");
         return { text: redact(raw.slice(at), l!.secrets), truncated: st.size > TASK_TAIL };
       } finally {

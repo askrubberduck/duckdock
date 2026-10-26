@@ -36,11 +36,12 @@ function patchOf(r: unknown): { patch: Hunk[]; patchCut?: { add: number; del: nu
 // so, or moved there later: cost.tasks maps task ids to calls); their tool_result is a placeholder and the end
 // comes as a task_notification, mapped to a second tool_result. cost.runs: every task by id, a task event per change
 // once it is in the background; out: the output file the CLI named (outs: by tool call, until its task is known);
-// cmds: Bash calls' commands until their result, for their task (task_started names none).
+// calls: Bash and Agent calls' inputs until their result, for their task: task_started names no command and no Agent
+// name. A teammate (in_process_teammate) is an agent task always in the background.
 type Run = { task: BgTask; bg: boolean; out?: string };
 const STATUS = { pending: "running", running: "running", paused: "running", completed: "completed", failed: "failed", killed: "stopped" } as const;
 export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: boolean; model?: string; used?: number; window?: number; compacted?: boolean; bg?: Set<string>; tasks?: Map<string, string>;
-  runs?: Map<string, Run>; outs?: Map<string, string>; cmds?: Map<string, string>; nested?: Set<string>; progress?: Map<string, string> }): AdapterEvent[] {
+  runs?: Map<string, Run>; outs?: Map<string, string>; calls?: Map<string, unknown>; nested?: Set<string>; progress?: Map<string, string> }): AdapterEvent[] {
   const out: AdapterEvent[] = [];
   const parent = m.type === "assistant" || m.type === "user" ? m.parent_tool_use_id ?? undefined : undefined;
   const p = parent && { parent };
@@ -62,8 +63,7 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
       else if (b.type === "thinking" && b.thinking) out.push({ type: "thinking", text: b.thinking, ...p });
       else if (b.type === "tool_use") {
         out.push({ type: "tool_call", id: b.id, name: b.name, input: b.input, ...p });
-        const c = (b.input as { command?: unknown } | null)?.command;
-        if (b.name === "Bash" && typeof c === "string") (cost.cmds ??= new Map()).set(b.id, c);
+        if (b.name === "Bash" || b.name === "Agent" || b.name === "Task") (cost.calls ??= new Map()).set(b.id, b.input);
       }
     }
   } else if (m.type === "user" && Array.isArray(m.message.content)) {
@@ -72,7 +72,7 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
     const patch = results.length === 1 ? patchOf(m.tool_use_result) : undefined;
     for (const b of results) {
       out.push({ type: "tool_result", id: b.tool_use_id, output: stringify(b.content), isError: b.is_error ?? false, ...p, ...patch });
-      cost.nested?.delete(b.tool_use_id), cost.progress?.delete(b.tool_use_id), cost.cmds?.delete(b.tool_use_id); // a call's end (a background one's placeholder: they come back)
+      cost.nested?.delete(b.tool_use_id), cost.progress?.delete(b.tool_use_id), cost.calls?.delete(b.tool_use_id); // a call's end (a background one's placeholder: they come back)
     }
     // A background Bash's placeholder result names its output file ("…written to: <path>. You will be notified…": a path
     // with whitespace is missed); a background Agent's tool_use_result does.
@@ -88,14 +88,19 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
   } else if (m.type === "system" && m.subtype === "task_started") {
     if (m.tool_use_id) (cost.tasks ??= new Map()).set(m.task_id, m.tool_use_id);
     if (m.is_backgrounded && m.tool_use_id) (cost.bg ??= new Set()).add(m.tool_use_id);
-    // Bash and Agent tasks only: other kinds' output paths (mcp_task, workflows) are not the CLI's own files.
-    if (m.task_id && !m.ambient && (m.task_type === "local_bash" || m.task_type === "local_agent")) {
-      const run: Run = { task: { id: m.task_id, kind: m.task_type === "local_agent" ? "agent" : "bash", description: m.description, status: "running", startedAt: Date.now(), ...(m.tool_use_id && { tool: m.tool_use_id }) },
-        bg: !!m.is_backgrounded };
+    // Bash, Agent and teammate tasks only: other kinds' output paths (mcp_task, workflows) are not the CLI's own files.
+    const mate = m.task_type === "in_process_teammate";
+    if (m.task_id && !m.ambient && (m.task_type === "local_bash" || m.task_type === "local_agent" || mate)) {
+      const run: Run = { task: { id: m.task_id, kind: m.task_type === "local_bash" ? "bash" : "agent", description: m.description, status: "running", startedAt: Date.now(), ...(m.tool_use_id && { tool: m.tool_use_id }) },
+        bg: mate || !!m.is_backgrounded };
       const file = m.tool_use_id && cost.outs?.get(m.tool_use_id);
       if (file) run.out = file;
-      const cmd = m.tool_use_id && cost.cmds?.get(m.tool_use_id);
-      if (cmd) run.task.command = cmd; // whole: hostd cuts it after redacting
+      const i = (m.tool_use_id && cost.calls?.get(m.tool_use_id)) as { command?: unknown; name?: unknown; subagent_type?: unknown } | undefined;
+      const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+      if (run.task.kind === "bash" && str(i?.command)) run.task.command = str(i?.command); // whole: hostd cuts it after redacting
+      const name = run.task.kind === "agent" && str(i?.name), type = run.task.kind === "agent" && (m.subagent_type || str(i?.subagent_type));
+      if (name) run.task.name = name;
+      if (type) run.task.agentType = type;
       runs.set(m.task_id, run);
       emit(run);
     }

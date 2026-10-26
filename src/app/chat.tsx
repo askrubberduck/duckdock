@@ -4,7 +4,7 @@
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { useCleared } from "../client/cleared.ts";
-import { agentNow, agentUses, omittedOf, type StepKind, stepOf, thinkStep } from "../client/steps.ts";
+import { agentNow, agentUses, agentWho, omittedOf, type StepKind, stepOf, thinkStep, withWho } from "../client/steps.ts";
 import { type Change, changeOf, readLines, toolLabel } from "../client/tools.ts";
 import { locale, t, tn, usd } from "../i18n/index.ts";
 import { type AgentKind, type ApprovalDecision, type SessionEvent, type SessionStatus } from "../protocol.ts";
@@ -302,7 +302,7 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
       <summary>
         {!r && running ? <span className="spin" title={t("chat.running")} /> : <Icon name="sparkles" />}
         <b>{toolName(x)}</b>
-        <span className="sum">{summary(x.call?.input)}</span>
+        <span className="sum">{agentWho(x.call?.input) && <span className="agent-name">{agentWho(x.call?.input)} · </span>}{summary(x.call?.input)}</span>
         <span className="hint">{tn("count.toolUses", uses)} · {t(!r ? "ev.running" : r.isError ? "ev.failed" : "ev.done")}{!r && now && ` · ${now}`}{out && ` · ${out.split("\n")[0]!.replace(/^#+\s*/, "")}`}</span>
       </summary>
       <div className="group-body">
@@ -420,7 +420,7 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
         <details className={`tool done${i.e.isError ? " bad" : ""}`}>
           <summary>
             <span className={`dot ${i.e.isError ? "err" : "ok"}`} />
-            <b>{i.call.name}</b><span className="who-name">"{summary(i.call.input)}"</span>{t(i.e.isError ? "ev.failed" : "ev.finished")}
+            <b>{i.call.name}</b><span className="who-name">{withWho(agentWho(i.call.input), `"${summary(i.call.input)}"`)}</span>{t(i.e.isError ? "ev.failed" : "ev.finished")}
             <span className="hint">{out.split("\n")[0]}</span>
           </summary>
           <div className="group-body">{i.e.isError ? <pre className="log">{out}</pre> : <Markdown text={out} />}</div>

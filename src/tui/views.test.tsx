@@ -196,6 +196,21 @@ test("a collapsed tool output of one long line takes one row: clipped by the wid
   expect(rows).toHaveLength(10);
 });
 
+// claude's Agent call names its agent (a teammate's name, else its subagent type): its rows say who runs.
+test("an Agent call's rows name its agent", async () => {
+  const { f, s } = await frame([
+    { type: "tool_call", id: "ag", name: "Agent", input: { name: "freeze", subagent_type: "oh-my-claudecode:executor", description: "Fix app freeze", prompt: "…" } },
+    { type: "tool_call", id: "ex", name: "Agent", input: { subagent_type: "Explore", description: "Look around", prompt: "…" } },
+    { type: "tool_result", id: "ex", output: "launched", isError: false },
+    { type: "tool_result", id: "ex", output: "found it", isError: false },
+  ]);
+  s.renderer.destroy();
+  const rows = f.split("\n");
+  expect(rows).toContain("● Agent(freeze · Fix app freeze)");
+  expect(rows).toContain("● Agent(Explore · Look around)");
+  expect(rows).toContain('● Agent Explore · "Look around" finished');
+});
+
 test("a click on a link opens its whole URL: a bare one wrapped over two rows, a markdown link's label; a drag does not", async () => {
   const url = "https://claude.ai/code/artifact/78a016d7-236e-4f3f-9627-1974201f5dae";
   const [n] = tree([{ type: "assistant_text", text: `Outline is up: ${url}. See [the docs](https://example.com/a_b) now.`, session: "x", seq: 1, ts: 0 }]);

@@ -41,6 +41,26 @@ function claudeSteps(m: SessionMessage, cost: Parameters<typeof mapClaudeMessage
   ];
 }
 
+// A claude subagent's transcript (an agent task's output file, JSONL) as a short chat: its prompts, replies and a line
+// per tool call. Attachments (hooks), meta and system lines are left out, as is a line the read's tail cut.
+export function agentChat(jsonl: string): string {
+  const cost = { total: 0, inTurn: true }, out: string[] = [];
+  for (const line of jsonl.split("\n")) {
+    let m: any;
+    try { m = JSON.parse(line); } catch { continue; }
+    if (!m || typeof m !== "object") continue;
+    for (const s of claudeSteps({ ...m, is_meta: m.isMeta } as SessionMessage, cost)) {
+      if (s.type === "user") out.push(`> ${s.text.trim()}`);
+      else if (s.type === "assistant_text" && s.text.trim()) out.push(s.text.trim());
+      else if (s.type === "tool_call") {
+        const o = (s.input ?? {}) as Record<string, unknown>, v = [o.command, o.file_path, o.path, o.pattern, o.url, o.description].find((x) => typeof x === "string");
+        out.push(`[${s.name}] ${(v as string | undefined)?.split("\n")[0] ?? ""}`.trimEnd());
+      }
+    }
+  }
+  return out.join("\n");
+}
+
 // codex's app-server, as the adapter runs it: thread/read finds the thread (an error: none), its turns hold the items
 // the live mapping takes. ponytail: the thread's current model stands for every turn's.
 async function codexSession(id: string, o: { binary?: string; env?: Record<string, string> }): Promise<Found | null> {

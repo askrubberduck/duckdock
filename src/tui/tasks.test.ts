@@ -86,11 +86,21 @@ test.skipIf(!ok)("the tasks popup shows a bash task's command", async () => {
 // One subagent's own tool calls come, the other's only as claude's task_progress: both rows say what they do now.
 test.skipIf(!ok)("a running foreground subagent's row shows its latest step", async () => {
   await host!.call("session.send", { session: s.id, text: "audit" });
-  await until("the subagent's latest step", (x) => x.includes("Agent(Audit handlers)") && x.includes("2 tool uses · running · Read src/server.ts"));
+  await until("the subagent's latest step", (x) => x.includes("Agent(auditor · Audit handlers)") && x.includes("2 tool uses · running · Read src/server.ts"));
+}, 20_000);
+
+// The Agent call's name, else its subagent type: in the chat, the strip and the tasks popup.
+test.skipIf(!ok)("a subagent shows its name", async () => {
+  await until("the strip's named line", (x) => x.includes("◐ auditor · Audit handlers"));
+  tmux("send-keys", "-t", "tui", "Down");
+  const out = await until("the popup's named row", (x) => x.includes("Background tasks") && /◐ agent\s+auditor · Audit handlers/.test(x));
+  expect(out).toContain("general-purpose · Search the web");
+  tmux("send-keys", "-t", "tui", "Escape");
+  await until("the popup closed", (x) => !x.includes("Background tasks"));
 }, 20_000);
 
 test.skipIf(!ok)("a running subagent known only by its progress reports shows its latest step", async () => {
-  await until("the progress-only subagent's step", (x) => x.includes("Agent(Search the web)") && x.includes("3 tool uses · running · WebSearch"));
+  await until("the progress-only subagent's step", (x) => x.includes("Agent(general-purpose · Search the web)") && x.includes("3 tool uses · running · WebSearch"));
 }, 20_000);
 
 test.skipIf(!ok)("a running script shows on its workspace's row", async () => {

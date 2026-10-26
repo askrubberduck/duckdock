@@ -1789,13 +1789,14 @@ function App({ client }: { client: Client }) {
       <Popup title={t("tasks.title")} cols={cols} rows={lines} height={h} width={width} hint={keysHint}>
         {!n && <text fg={C.dim}>{t("tasks.none")}</text>}
         {details.slice(from).slice(0, 8).map(({ id, task: x, line }, i) => {
-          const idx = from + i, on = idx === pop.idx;
+          const idx = from + i, on = idx === pop.idx, who = x?.name ?? x?.agentType, lead = who ? cut(`${who} · `, Math.floor((width - 35) / 2)) : "";
           return (
             <Click key={id} click={() => setPop({ ...pop, idx })}><text height={1} flexShrink={0} wrapMode="none" bg={on ? C.selBg : undefined}>
               {x ? <>
                 <span fg={fg[x.status]}>{x.status === "running" ? "⧗" : x.status === "completed" ? "✓" : "✕"} </span>
                 <span fg={C.dim}>{t(`tasks.${x.kind}`).padEnd(7)}</span>
-                <span fg={C.text}>{cut(x.description, width - 35).padEnd(width - 34)}</span>
+                {lead && <span fg={C.accent}>{lead}</span>}
+                <span fg={C.text}>{cut(x.description, width - 35 - lead.length).padEnd(width - 34 - lead.length)}</span>
                 <span fg={C.dim}>{taskAge(x, now).padStart(8)}  {t(`tasks.${x.status}`)}</span>
               </> : line && <>
                 {/* an agent in the turn (its step, no output to show) or a script (enter: its log) */}
