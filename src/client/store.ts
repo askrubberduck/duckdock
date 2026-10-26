@@ -1,6 +1,6 @@
 // UI state (TUI and web app): host/session rows from the client, events per session, what each chat has seen.
 import { t } from "../i18n/index.ts";
-import type { AgentKind, BgTask, ContextUsage, PermissionMode, Project, Result, Session, SessionEvent, SessionStatus, SetupState, UsageWindow, Workspace, WorkspaceMode } from "../protocol.ts";
+import type { AgentKind, BgTask, ContextUsage, Params, PermissionMode, Project, Result, Session, SessionEvent, SessionStatus, SetupState, UsageWindow, Workspace, WorkspaceMode } from "../protocol.ts";
 import type { Client, HostState } from "./types.ts";
 
 export type Key = string; // "host/sessionId"
@@ -293,11 +293,21 @@ export const hasOlder = (k: Key) => (state.events.get(k)?.[0]?.seq ?? 1) > 1;
 // Resolves when merged (or at once: nothing older, or already loading).
 const loading = new Map<Key, Promise<void>>();
 let current: Client | undefined; // connect()'s
+// One session.events read per host at a time: hostd drops a connection whose unsent output passes limits.outBytes and
+// a reply may be a quarter of that, so reading every chat at once (connect, a host back) cut the connection, failing
+// every call on it, and again on each reconnect. go: still wanted when its turn comes. ponytail: a read that never
+// answers holds the host's others; the connection's close rejects it.
+const lanes = new Map<string, Promise<unknown>>();
+function readEvents(client: Client, host: string, p: Params<"session.events">, go = () => true) {
+  const r = (lanes.get(host) ?? Promise.resolve()).then(() => (go() ? client.call(host, "session.events", p) : []));
+  lanes.set(host, r.catch(() => {}));
+  return r;
+}
 export function loadOlder(k: Key): Promise<void> {
   const first = state.events.get(k)?.[0], r = rows().find((x) => x.key === k);
   if (!current || !r || !first || first.seq <= 1) return Promise.resolve();
   const client = current;
-  const p = loading.get(k) ?? client.call(r.host.name, "session.events", { session: r.session.id, since: 0, before: first.seq, limit: PAGE })
+  const p = loading.get(k) ?? readEvents(client, r.host.name, { session: r.session.id, since: 0, before: first.seq, limit: PAGE })
     .then((evs) => {
       if (state.events.get(k)?.[0]?.seq !== first.seq) return; // trimmed meanwhile: the page would leave a gap
       append(k, evs, false);
@@ -400,7 +410,7 @@ export function connect(client: Client, seen?: SeenStore) {
     const since = kept[i]?.seq ?? 0;
     reading.set(k, mine);
     subscribed.add(k);
-    client.call(r.host.name, "session.events", { session: r.session.id, since, limit: TAIL }).then((evs) => {
+    readEvents(client, r.host.name, { session: r.session.id, since, limit: TAIL }, () => reading.get(k) === mine).then((evs) => {
       if (reading.get(k) !== mine) return;
       reading.delete(k);
       wait = 1000;
@@ -432,7 +442,8 @@ export function connect(client: Client, seen?: SeenStore) {
       seeded.add(h.name);
       for (const s of h.sessions) toSeed.add(key(h.name, s.id));
     }
-    for (const { host, session, key: k } of rows()) {
+    // the open chat read first
+    for (const { host, session, key: k } of rows().sort((a, b) => Number(b.key === state.selected) - Number(a.key === state.selected))) {
       if (!host.connected) (subscribed.delete(k), reading.delete(k));
       else if (!subscribed.has(k) || behind(k, session.lastSeq)) read(k);
     }

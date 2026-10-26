@@ -25,6 +25,31 @@ test("useDiff: a branch change fetches the diff again", async () => {
   s.renderer.destroy();
 });
 
+// The app starting: the panel asks before its host is up. No toast stays behind; the diff comes once the host is back.
+test("useDiff: a host that is down gives no toast, and the diff is asked again once it is back", async () => {
+  const had = state.hosts, notices = state.notices;
+  state.hosts = [{ name: "local", connected: false, projects: [], workspaces: [], sessions: [] }];
+  let n = 0, got: unknown = null, rerender = () => {};
+  const client = { call: async () => (++n === 1 ? Promise.reject(new Error("local is disconnected")) : { patch: "", stat: [] }) } as never;
+  function Page() {
+    const [, set] = useState(0);
+    rerender = () => set((x) => x + 1);
+    got = useDiff(client, "local", "w1", "a", undefined, undefined, undefined, "0", () => {})[0];
+    return <text>page</text>;
+  }
+  const s = await testRender(<Page />, { width: 20, height: 2 });
+  await act(async () => { await s.renderOnce(); await Bun.sleep(0); });
+  expect(n).toBe(1);
+  expect(state.notices.filter((x) => x.text.includes("disconnected"))).toEqual([]);
+  state.hosts = [{ ...state.hosts[0]!, connected: true }];
+  await act(async () => { rerender(); await s.renderOnce(); await Bun.sleep(0); });
+  expect(n).toBe(2);
+  expect(got).toMatchObject({ patch: "", stat: [] });
+  s.renderer.destroy();
+  state.hosts = had;
+  state.notices = notices;
+});
+
 const PATCH = (more = "") => `${more}diff --git a/src/app/main.ts b/src/app/main.ts
 --- a/src/app/main.ts
 +++ b/src/app/main.ts

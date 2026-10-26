@@ -4,7 +4,7 @@
 // links (nothing remote loads). Code fences are CodeBlocks, highlighted lazily by the Shiki instance
 // @pierre/diffs already ships.
 import { Lexer, type MarkedToken, type Token, type Tokens } from "marked";
-import { Component, createContext, memo, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Component, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { notify } from "../client/store.ts";
 import { t } from "../i18n/index.ts";
 import { IconButton } from "./ui/ui.tsx";
@@ -161,20 +161,47 @@ async function highlight(code: string, lang: string): Promise<Line[]> {
   return h.codeToTokens(code, { lang: lang as never, themes: { light: "pierre-light", dark: "pierre-dark" }, defaultColor: false }).tokens;
 }
 
-// Plain at once; highlighted when the lazy chunk and the language load (skipped for no/unknown lang
-// or a huge block). While the code streams in, highlighting waits for a 300 ms pause and the last
-// highlight stays, with the newer tail plain.
+// Highlights run one per task, so a chat opening with many code blocks never tokenizes them all in one long task
+// (measured: 16 blocks of 120 lines, ~0.9 s of long tasks after the first paint). ponytail: one huge block is still
+// one task; a worker if that shows.
+const jobs: (() => Promise<unknown>)[] = [];
+let pumping = false;
+export function queueHighlight(job: () => Promise<unknown>) {
+  jobs.push(job);
+  if (pumping) return;
+  pumping = true;
+  void (async () => {
+    while (jobs.length) {
+      await new Promise((r) => setTimeout(r, 0));
+      await jobs.shift()!().catch(() => {});
+    }
+    pumping = false;
+  })();
+}
+
+// Plain at once; highlighted once on screen (not in a folded row or far up the transcript) when the lazy chunk and the
+// language load (skipped for no/unknown lang or a huge block). While the code streams in, highlighting waits for a
+// 300 ms pause and the last highlight stays, with the newer tail plain.
 export function CodeBlock({ code, lang }: { code: string; lang: string }) {
   const [hl, setHl] = useState<{ code: string; lines: Line[] } | null>(null);
+  const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!lang || code.length > MAX.bytes || code.split("\n").length > MAX.lines) return;
-    let live = true;
-    const timer = setTimeout(() => highlight(code, lang).then((lines) => live && setHl({ code, lines }), () => {}), 300);
-    return () => (clearTimeout(timer), void (live = false));
+    let live = true, seen: IntersectionObserver | undefined;
+    const go = () => queueHighlight(async () => {
+      const lines = live && (await highlight(code, lang));
+      if (lines && live) setHl({ code, lines });
+    });
+    const timer = setTimeout(() => {
+      if (typeof IntersectionObserver === "undefined" || !el.current) return go();
+      seen = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && (seen!.disconnect(), go()), { rootMargin: "400px" });
+      seen.observe(el.current);
+    }, 300);
+    return () => (clearTimeout(timer), seen?.disconnect(), void (live = false));
   }, [code, lang]);
   const lines = hl && code.startsWith(hl.code) ? hl.lines : null;
   return (
-    <div className="md-code">
+    <div className="md-code" ref={el}>
       <header>
         <span>{lang}</span>
         <IconButton icon="copy" className="reveal" label={t("chat.copy")} onClick={() => copy(code)} />

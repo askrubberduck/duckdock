@@ -151,6 +151,17 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
       expect(Buffer.byteLength(JSON.stringify(all))).toBeLessThan(limits.outBytes);
     }, 30000);
 
+    test("chats that each gained a reply's worth while the client was away all load once it is back: reading them does not cut its connection", async () => {
+      const ss: string[] = [];
+      for (let i = 0; i < 6; i++) ss.push(await chat());
+      await until(() => ss.every((s) => state.events.has(`${K.host}/${s}`)));
+      await K.down();
+      const last = new Map<string, number>();
+      for (const s of ss) for (let i = 0; i < 3; i++) last.set(s, await send(s, "z".repeat(20_000))); // events under the cut, replies full
+      await K.back();
+      await until(() => K.up() && ss.every((s) => upTo(`${K.host}/${s}`, last.get(s)!)), 20000);
+    }, 40000);
+
     test("a read that fails is tried again by itself, with nothing else happening, until the host answers", async () => {
       tap.fail = true;
       tap.failed = 0;

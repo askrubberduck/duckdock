@@ -165,18 +165,20 @@ const Patch = memo(({ patch }: { patch: string }) => {
 // The diff picked, fetched again whenever anything in asked changes (a refresh tick or a branch switch counts). for:
 // what the shown diff was asked for; a revert goes to that workspace and base with the diff's own at (hostd refuses
 // it if the tree's base, HEAD or branch moved), and only while it is still what is picked.
+// Its host down (the app starting, a reconnect): no toast, the last diff stays, and it is asked again once the host is back.
 export function useDiff(client: Client, host: string, ws: string, branch: string | null, chatId: string | undefined, turn: number | undefined, base: string | undefined, tick: string, onCount: (n: number) => void) {
   const [res, setRes] = useState<{ patch: string; stat: DiffStat[]; at?: DiffAt; for: string; ws: string; base?: string } | null>(null);
   const asked = `${host}\0${ws}\0${branch ?? ""}\0${chatId ?? ""}\0${turn ?? ""}\0${base ?? ""}\0${tick}`;
+  const up = state.hosts.find((h) => h.name === host)?.connected;
   useEffect(() => {
     let live = true;
     const t = chatId !== undefined && turn !== undefined ? { sessionId: chatId, turn } : base !== undefined ? { base } : {};
     const at = { for: asked, ws, ...(base !== undefined && { base }) };
     client.call(host, "workspace.diff", { id: ws, ...t }).then(
       (r) => live && (setRes({ ...r, ...at }), turn === undefined && base === undefined && onCount(r.stat.length)),
-      (e) => live && (setRes({ patch: "", stat: [], ...at }), notify(`✕ diff: ${e?.message ?? e}`)),
+      (e: Error) => live && !/ is disconnected$/.test(e?.message) && (setRes({ patch: "", stat: [], ...at }), notify(`✕ diff: ${e?.message ?? e}`)),
     );
     return () => void (live = false);
-  }, [asked]);
+  }, [asked, up]);
   return [res, asked] as const;
 }

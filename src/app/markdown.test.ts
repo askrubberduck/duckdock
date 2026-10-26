@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { LinkHost, Markdown } from "./markdown.tsx";
+import { LinkHost, Markdown, queueHighlight } from "./markdown.tsx";
 
 const html = (text: string) => renderToStaticMarkup(createElement(Markdown, { text }));
 
@@ -97,4 +97,15 @@ test("entities in text decode as text, not in code", () => {
   expect(h).toContain("a &amp; b &lt;i&gt; &quot;q&quot; &#x27;s&#x27; AB ! &amp;bogus; &amp;#0; <code>&amp;amp;</code>");
   expect(h).toContain("<pre><code>&amp;lt;</code></pre>");
   expect(h).not.toContain("<i>");
+});
+
+// A chat opening with many code blocks: their highlights run one per task, not all in one long one.
+test("highlights queue one per task, in order, a failed one not stopping the rest", async () => {
+  const ran: number[] = [];
+  for (let i = 0; i < 4; i++) queueHighlight(async () => { ran.push(i); if (i === 1) throw new Error("no such lang"); });
+  expect(ran).toEqual([]);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(ran).toEqual([0]);
+  for (let i = 0; i < 10 && ran.length < 4; i++) await new Promise((r) => setTimeout(r, 1));
+  expect(ran).toEqual([0, 1, 2, 3]);
 });
