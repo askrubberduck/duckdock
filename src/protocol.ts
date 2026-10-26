@@ -42,7 +42,7 @@ export const ASK_CAP = 50_000;
 // read no approval_request.hidden too; as a context line (leading space), so a diff view keeps it. hidden: the characters cut.
 export const askNote = (n: number) => `… ${n} more characters not shown; allowing grants them too`;
 // duckdock speaks opencode v2's API; a v1 binary (1.x) can't serve it. version: `opencode --version`'s line.
-export const NEEDS_V2 = (version: string) => `opencode ${version} is too old: duckdock needs opencode v2 (Settings › Advanced › tools installs it)`;
+export const NEEDS_V2 = (version: string) => `opencode ${version} is too old: duckdock needs opencode v2 (Settings › Advanced › tools updates it)`;
 export const isV1 = (version: string | null | undefined) => !!version && /^(opencode )?v?1\./.test(version.trim());
 
 // A tool result's output, thinking and an error message as logged, at most: hostd cuts them after redacting

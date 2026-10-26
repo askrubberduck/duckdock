@@ -261,10 +261,11 @@ function KeyField({ name, envVar, secrets, used, save }: {
 }
 
 // A missing tool's Install (or an opencode v1's upgrade): a terminal tab on the host running its method (client/install.ts).
-export function InstallButton({ tool, host, install }: { tool: Installable; host: string; install: (t: Installable) => void }) {
+// upgrade: the tool is there but too old, so the button says so rather than "Install".
+export function InstallButton({ tool, host, install, upgrade }: { tool: Installable; host: string; install: (t: Installable) => void; upgrade?: boolean }) {
   return (
-    <button className="ghost" title={t("install.tip", { tool, host })} onClick={() => install(tool)}>
-      <Icon name="arrowDown" size={12} /> {t("install.button")}
+    <button className="ghost" title={t(upgrade ? "install.upgradeTip" : "install.tip", { tool, host })} onClick={() => install(tool)}>
+      <Icon name="arrowDown" size={12} /> {t(upgrade ? "install.upgrade" : "install.button")}
     </button>
   );
 }
@@ -402,7 +403,7 @@ function AgentBody({ client, h, a, hs, st, setHost, recheck, reloadSettings, log
             <div className="status-line">
               <span className={`dot ${dot}`} /><span>{status}</span>
               <span className="dim small grow">{auth?.auth !== "ok" && tool ? auth?.detail : ""}</span>
-              {st && toInstall(a, tool) && <InstallButton tool={a} host={host} install={install} />}
+              {st && toInstall(a, tool) && <InstallButton tool={a} host={host} install={install} upgrade={!!tool} />}
               <CheckButton recheck={recheck} />
             </div>
             {auth?.info && auth.info.length > 0 && <Info info={auth.info} />}

@@ -228,6 +228,8 @@ export const ru: Record<keyof typeof en, string> = {
   "login.ok": "{agent} на {host}: вход выполнен",
   "login.fail": "{agent} на {host}: вход не удался (код {code})",
   "install.button": "Установить",
+  "install.upgrade": "Обновить до v2",
+  "install.upgradeTip": "Обновить {tool} на {host} до v2 во вкладке терминала",
   "install.tip": "Установить {tool} на {host} во вкладке терминала",
   "install.ok": "{tool} установлен на {host}",
   "install.fail": "{tool} на {host}: установка не удалась (код {code}); причина во вкладке",

@@ -608,7 +608,7 @@ function AdvancedPage({ client, h, install, remove }: { client: Client; h: HostS
                 <tr key={tool}>
                   <td>{tool}</td>
                   <td className="mono">{x ? x.version ?? "?" : <span className="err">{t("settings.hosts.missing")}</span>}</td>
-                  <td className="mono dim">{x?.path} {toInstall(tool, x) && <InstallButton tool={tool as Installable} host={h.name} install={install} />}</td>
+                  <td className="mono dim">{x?.path} {toInstall(tool, x) && <InstallButton tool={tool as Installable} host={h.name} install={install} upgrade={!!x} />}</td>
                 </tr>
               ))}
             </tbody>

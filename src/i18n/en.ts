@@ -228,6 +228,8 @@ export const en = {
   "login.ok": "{agent} on {host}: logged in",
   "login.fail": "{agent} on {host}: login failed (exit {code})",
   "install.button": "Install",
+  "install.upgrade": "Update to v2",
+  "install.upgradeTip": "Update {tool} on {host} to v2 in a terminal tab",
   "install.tip": "Install {tool} on {host} in a terminal tab",
   "install.ok": "{tool} installed on {host}",
   "install.fail": "{tool} on {host}: install failed (exit {code}); the tab says why",

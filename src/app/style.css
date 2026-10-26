@@ -326,7 +326,7 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .pr-badge { gap: 3px; height: 18px; border-radius: var(--r-sm); font: 500 var(--text-2xs)/1 var(--font-mono); }
 .badge.pr-open { --c: var(--ok); } .badge.pr-merged { --c: var(--merged); } .badge.pr-closed { --c: var(--err); }
 .badge.pr-draft { background: none; border: 1px dashed var(--border-strong); }
-.pr-view { display: flex; flex-direction: column; gap: var(--sp-2); }
+.pr-view { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-2); } /* scrolls inside the panel, never over the dock */
 .pr-view .chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 .pr-title { display: flex; gap: var(--sp-1-5); align-items: baseline; }
 .pr-view section { display: flex; flex-direction: column; gap: var(--sp-1); }
