@@ -3,8 +3,10 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
 import type { AdapterStart, Project, Session, Workspace } from "../protocol.ts";
+import { openDb } from "./db.ts";
 import { git } from "./git.ts";
 import { startServer } from "./server.ts";
+import { createSettings } from "./settings.ts";
 import { createTrackers, NO_CLIENT, trackerLimits } from "./trackers.ts";
 import { stopHostd, testHome } from "../test-hostd.ts";
 
@@ -128,6 +130,19 @@ test("sync: synced trackers are served here, no client asked; the token is not i
   expect(e).not.toContain(TOKEN);
   expect(seen.every((a) => a === TOKEN)).toBe(true);
   expect(asked).toEqual([]);
+});
+
+test("sync: the synced repos route as the client would: a key both trackers have, the repo mapped to Jira, goes to Jira", async () => {
+  const home = await temp(), settings = createSettings(openDb(home), home, () => {});
+  settings.setHost({ patch: { trackers: { linear: {}, jira: { site: "https://acme.atlassian.net", email: "me@acme.com" }, repos: { "github.com/acme/web": { tracker: "jira", project: "ENG" } } } } });
+  settings.secretSet({ name: "DUCKDOCK_LINEAR_KEY", value: "lin_api_x" });
+  settings.secretSet({ name: "DUCKDOCK_JIRA_TOKEN", value: "jira_x" });
+  const urls: string[] = [];
+  const f = async (url: string) => (urls.push(url), new Response(JSON.stringify({ data: { issue: { id: "u1" }, commentCreate: { success: true } } })));
+  const { t } = unit({ synced: settings.trackers(), fetch: f });
+  const token = t.spec("s1", true)!.env.DUCKDOCK_MCP_TOKEN!;
+  await t.call({ token, op: "comment", args: { text: "x" } });
+  expect(urls).toEqual(["https://acme.atlassian.net/rest/api/3/issue/ENG-7/comment"]);
 });
 
 // The whole path: hostd gives the agent the server once a client offered; the shim (as the agent runs it) calls with

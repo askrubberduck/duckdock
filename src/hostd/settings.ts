@@ -68,7 +68,15 @@ const agent = shape({
 });
 const runScript = shape({ command: str, cwd: str, default: bool });
 const branchPrefix: Check = (v, at) => void ((typeof v !== "string" || !BRANCH_PREFIX.test(v)) && bad(at, BRANCH_PREFIX_RULE));
-const trackers = shape({ linear: shape({}), jira: shape({ site: str, email: str }) });
+const repoMap = shape({ tracker: (v, at) => void (v !== "linear" && v !== "jira" && bad(at, `"linear" or "jira"`)), team: str, project: str, jql: str });
+const repos: Check = (v, at) => {
+  if (!isObj(v)) bad(at, "a table");
+  for (const [k, x] of Object.entries(v as Obj)) {
+    repoMap(x, `${at}.${k}`);
+    if (!(x as Obj).tracker) bad(`${at}.${k}.tracker`, `"linear" or "jira"`);
+  }
+};
+const trackers = shape({ linear: shape({}), jira: shape({ site: str, email: str }), repos });
 const checkHostShape = shape({ agents: shape(Object.fromEntries(AGENTS.map((a) => [a, agent]))), env, branchPrefix, shell: str, trackers });
 const checkProjectShape = shape({
   scripts: shape({
@@ -488,7 +496,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     trackers(): Trackers {
       const t = host().trackers ?? {}, v = secrets.values();
       const key = v[TRACKER_SECRETS.linear], token = v[TRACKER_SECRETS.jira];
-      return { ...(t.linear && key && { linear: { apiKey: key } }), ...(t.jira && token && { jira: { ...t.jira, token } }) };
+      return { ...(t.linear && key && { linear: { apiKey: key } }), ...(t.jira && token && { jira: { ...t.jira, token } }), ...(t.repos && { repos: t.repos }) };
     },
     // The host env layer, secrets resolved: what host-side tools (gh) run with. secrets: for redacting their output.
     hostEnv() {

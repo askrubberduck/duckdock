@@ -3,6 +3,7 @@
 import { connectHostd } from "../hostd/bridge.ts";
 import { exitOf, runFile } from "../hostd/proc.ts";
 import { type HostInfo, type Method, type Notifications, type Params, type Project, type Result, type RpcMessage, type Session, type SessionEvent, type Workspace, TRACKER_OPS, TRACKER_SECRETS, TRACKER_WRITES, VERSION } from "../protocol.ts";
+import { redact } from "../hostd/redact.ts";
 import { createTickets, runOp, type Trackers } from "../tickets.ts";
 import { deploy, REMOTE_BIN, ssh } from "./deploy.ts";
 import { interactiveLogin, loginLog } from "./hostlogin.ts";
@@ -171,9 +172,24 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
     // The host's agents and the trackers, as the agents setting says. relay: this client answers their tracker.ask
     // (it offers when a tracker is set); sync: the tokens go to the host as secrets, and which trackers are set to its
     // settings (hostd then calls the trackers itself); off: neither. What another mode left there is removed. An
-    // older hostd refuses these: its agents get no ticket tools.
+    // older hostd refuses these: its agents get no ticket tools. One run at a time per host, each with the config as
+    // it is when it starts; asked for meanwhile, one more runs after it: the host ends as the latest config says.
+    let syncing = false, again = false;
     const syncTrackers = async () => {
+      if (syncing) return void (again = true);
+      syncing = true;
+      try {
+        do {
+          again = false;
+          await syncOnce();
+        } while (again);
+      } finally {
+        syncing = false;
+      }
+    };
+    const syncOnce = async () => {
       const c = trackers!.read(), mode = c.agents ?? "relay", sync = mode === "sync";
+      const warn = (e: unknown) => console.warn(redact(`duckdock: ${name}: trackers not synced: ${(e as Error)?.message ?? e}`, { LINEAR: c.linear?.apiKey ?? "", JIRA: c.jira?.token ?? "" }));
       try {
         const [had, s] = await Promise.all([rpc("secret.list", {}) as Promise<Result<"secret.list">>, rpc("settings.get", {}) as Promise<Result<"settings.get">>]);
         const want = { linear: sync ? c.linear?.apiKey : undefined, jira: sync ? c.jira?.token : undefined };
@@ -182,10 +198,15 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
           if (value) await rpc("secret.set", { name, value });
           else if (had.some((h) => h.name === name)) await rpc("secret.delete", { name });
         }
-        const next = sync && (c.linear || c.jira) ? { ...(c.linear && { linear: {} }), ...(c.jira && { jira: { site: c.jira.site, email: c.jira.email } }) } : null;
-        if (JSON.stringify(s.host.trackers ?? null) !== JSON.stringify(next)) await rpc("settings.setHost", { patch: { trackers: next && { linear: next.linear ?? null, jira: next.jira ?? null } } });
-      } catch {}
-      await rpc("tracker.offer", { on: mode === "relay" && !!(c.linear || c.jira) }).catch(() => {});
+        const repos = c.repos && Object.keys(c.repos).length ? c.repos : undefined;
+        const next = sync && (c.linear || c.jira) ? { ...(c.linear && { linear: {} }), ...(c.jira && { jira: { site: c.jira.site, email: c.jira.email } }), ...(repos && { repos }) } : null;
+        // A merge patch: what the host has and the config no longer does is nulled.
+        const reposPatch = repos && { ...Object.fromEntries(Object.keys(s.host.trackers?.repos ?? {}).map((k) => [k, null])), ...Object.fromEntries(Object.entries(repos).map(([k, v]) => [k, { team: null, project: null, jql: null, ...v }])) };
+        if (JSON.stringify(s.host.trackers ?? null) !== JSON.stringify(next)) await rpc("settings.setHost", { patch: { trackers: next && { linear: next.linear ?? null, jira: next.jira ?? null, repos: reposPatch ?? null } } });
+      } catch (e) {
+        warn(e);
+      }
+      await rpc("tracker.offer", { on: mode === "relay" && !!(c.linear || c.jira) }).catch(warn);
     };
     // Only the four ops; writes only for a trusted project (hostd refuses them too); only while relaying.
     const answer = async (a: Notifications["tracker.ask"]) => {

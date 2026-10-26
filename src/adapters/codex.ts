@@ -98,11 +98,12 @@ export const codexConfig = (opts: Pick<AdapterStart, "effort" | "mcp">) =>
 export function approvalOf(method: string, params: any, items: Map<string, ThreadItem> = new Map()): { id: string; tool: string; input: unknown; always: string; legacy: boolean; mcp?: true } | null {
   const id = (item: string, sub?: string | null) => (sub ? `${item}:${sub}` : item);
   switch (method) {
-    // An MCP tool call codex asks about (one not marked read-only, in an "ask" chat), as a form elicitation; other
-    // elicitations are not approvals.
+    // A call of duckdock's own MCP tools codex asks about (one not marked read-only, in an "ask" chat), as a form
+    // elicitation. Any other elicitation (another server's, url mode) is not an approval: refused, in bypass too.
     case "mcpServer/elicitation/request": {
-      if (params._meta?.codex_approval_kind !== "mcp_tool_call") return null;
-      const tool = /tool "([^"]+)"/.exec(params.message ?? "")?.[1] ?? "tool";
+      if (params.serverName !== "duckdock" || params.mode !== "form" || params._meta?.codex_approval_kind !== "mcp_tool_call") return null;
+      const named = params._meta.tool_name;
+      const tool = typeof named === "string" ? named : /tool "([^"]+)"/.exec(params.message ?? "")?.[1] ?? "tool";
       return { id: crypto.randomUUID(), tool: `${params.serverName}.${tool}`, input: params._meta.tool_params ?? {}, always: `${params.serverName}'s ${tool} for the rest of this chat's agent session`, legacy: false, mcp: true };
     }
     case "item/commandExecution/requestApproval": {

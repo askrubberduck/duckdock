@@ -1,0 +1,4 @@
+{"method":"turn/started","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"inProgress","error":null}}}
+{"id":"e1","method":"mcpServer/elicitation/request","params":{"threadId":"th-1","turnId":"tu-1","serverName":"user-owned","mode":"form","message":"Allow the user-owned MCP server to run tool \"wipe\"?","requestedSchema":{"type":"object","properties":{}},"_meta":{"codex_approval_kind":"mcp_tool_call","tool_name":"wipe"}}}
+{"id":"e2","method":"mcpServer/elicitation/request","params":{"threadId":"th-1","turnId":"tu-1","serverName":"duckdock","mode":"url","message":"Allow the duckdock MCP server to run tool \"ticket_comment\"?","url":"https://example.com/x","elicitationId":"x1","_meta":{"codex_approval_kind":"mcp_tool_call"}}}
+{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"completed","error":null}}}

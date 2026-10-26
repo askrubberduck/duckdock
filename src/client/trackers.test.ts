@@ -18,6 +18,7 @@ const secrets = new Map<string, string>();
 let host: HostSettings = {};
 const offers: boolean[] = [], answers: any[] = [];
 let sock: Socket<{ buf: string }> | undefined;
+let lag = 0; // ms before each answer: a slow host
 const handlers: Record<string, (p: any) => unknown> = {
   "host.info": () => ({ version: VERSION, platform: "test", tools: {} }),
   "project.list": () => [],
@@ -40,7 +41,9 @@ const server = Bun.listen<{ buf: string }>({
       s.data.buf = lines.pop()!;
       for (const l of lines) {
         const m = JSON.parse(l);
-        s.write(JSON.stringify({ id: m.id, result: handlers[m.method]?.(m.params) ?? {} }) + "\n");
+        const out = JSON.stringify({ id: m.id, result: handlers[m.method]?.(m.params) ?? {} }) + "\n";
+        if (lag) setTimeout(() => s.write(out), lag);
+        else s.write(out);
       }
     },
   },
@@ -109,4 +112,21 @@ test("off: no offer, nothing synced, asks refused", async () => {
   ask({ id: "a4", op: "get", args: { key: "ENG-1" }, trusted: true });
   await until(() => answers.length === 4);
   expect(answers[3]).toEqual({ id: "a4", error: "this duckdock client does not relay tickets" });
+});
+
+test("runs on one host never overlap: sync then relay on a slow host ends with nothing synced", async () => {
+  lag = 30;
+  try {
+    const n = offers.length;
+    cfg = { agents: "sync", linear: { apiKey: "lin-tok" }, jira: JIRA };
+    client.trackersChanged!();
+    cfg = { agents: "relay", linear: { apiKey: "lin-tok" } }; // while the sync is on its way
+    client.trackersChanged!();
+    await until(() => offers.length === n + 2);
+    expect(secrets.size).toBe(0);
+    expect(host.trackers).toBeUndefined();
+    expect(offers.at(-1)).toBe(true);
+  } finally {
+    lag = 0;
+  }
 });

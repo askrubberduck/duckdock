@@ -376,8 +376,13 @@ export interface HostSettings {
   branchPrefix?: string; // default "duckdock/"
   shell?: string; // runs project scripts (`<shell> -lc <command>`); default $SHELL, else /bin/sh
   // Trackers a client synced here (its agents setting "sync"): which are set, never a token; the tokens are the
-  // secrets TRACKER_SECRETS names. With both, hostd serves tracker.call itself.
-  trackers?: { linear?: Record<string, never>; jira?: { site: string; email: string } };
+  // secrets TRACKER_SECRETS names. With both, hostd serves tracker.call itself. repos: the client's tracker per repo
+  // (by originKey) and its filter, so hostd routes and filters as the client would.
+  trackers?: {
+    linear?: Record<string, never>;
+    jira?: { site: string; email: string };
+    repos?: Record<string, { tracker: "linear" | "jira"; team?: string; project?: string; jql?: string }>;
+  };
 }
 // Linear's API key and Jira's API token on a host, as secrets (sync mode).
 export const TRACKER_SECRETS = { linear: "DUCKDOCK_LINEAR_KEY", jira: "DUCKDOCK_JIRA_TOKEN" } as const;

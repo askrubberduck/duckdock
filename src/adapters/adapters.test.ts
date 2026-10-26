@@ -914,6 +914,9 @@ test("duckdock's MCP server: beside the user's own in each agent's start; its wr
   const el = { threadId: "th", turnId: "tu", serverName: "duckdock", mode: "form", message: 'Allow the duckdock MCP server to run tool "ticket_comment"?', requestedSchema: { type: "object", properties: {} }, _meta: { codex_approval_kind: "mcp_tool_call", persist: ["session", "always"], tool_params: { text: "x" } } };
   expect(approvalOf("mcpServer/elicitation/request", el)).toMatchObject({ tool: "duckdock.ticket_comment", input: { text: "x" }, mcp: true });
   expect(approvalOf("mcpServer/elicitation/request", { ...el, _meta: null })).toBeNull(); // another server's own form: not an approval
+  expect(approvalOf("mcpServer/elicitation/request", { ...el, message: "Run it?", _meta: { ...el._meta, tool_name: "ticket_move" } })).toMatchObject({ tool: "duckdock.ticket_move" });
+  expect(approvalOf("mcpServer/elicitation/request", { ...el, serverName: "user-owned" })).toBeNull(); // only duckdock's own tools
+  expect(approvalOf("mcpServer/elicitation/request", { ...el, mode: "url", url: "https://example.com/x", elicitationId: "x1" })).toBeNull();
   expect((["allow", "always", "deny"] as const).map((d) => decisionReply(d, false, true))).toEqual([
     { action: "accept", content: null, _meta: null },
     { action: "accept", content: null, _meta: { persist: "session" } },
@@ -979,6 +982,20 @@ async function fakeCodex(o: Partial<AdapterStart>, env: Record<string, string> =
     spy.mockRestore();
   }
 }
+
+test("codex: an elicitation not duckdock's own form-mode tool approval is refused, also in bypass", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "dd-codex-"));
+  homes.push(dir);
+  const { a, log, done } = await fakeCodex({ permission: "bypass" }, { FAKE_CODEX_TURN: "codex-elicit.jsonl", FAKE_CODEX_LOG: join(dir, "log") });
+  a.send("hi");
+  await done;
+  await Bun.sleep(100);
+  await a.stop();
+  const replies = (await Bun.file(join(dir, "log")).text()).trim().split("\n").map((l) => JSON.parse(l)).filter((r) => r.id === "e1" || r.id === "e2");
+  const refused = { code: -32601, message: "duckdock: unsupported request mcpServer/elicitation/request" };
+  expect(replies).toEqual([{ id: "e1", error: refused }, { id: "e2", error: refused }]);
+  expect(log.some((e) => e.type === "approval_request")).toBe(false);
+});
 
 test("codex thread/resume keeps the chat's approval policy and sandbox", async () => {
   const dir = await mkdtemp(join(tmpdir(), "dd-codex-"));

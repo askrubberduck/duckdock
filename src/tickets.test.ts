@@ -165,3 +165,11 @@ test("runOp checks what an agent asked: key shape, text, state, op", async () =>
   await expect(runOp(t, "delete" as never, {})).rejects.toThrow("unknown tracker op delete");
   expect(await runOp(t, "search", {})).toMatchObject({ tickets: [], unset: true });
 });
+
+test("view: cached per tracker and origin; a key Linear has does not answer for a repo mapped to Jira", async () => {
+  const { f, calls } = fake((url) => (url.includes("linear") ? { data: { issue: { ...LIN_NODE, identifier: "ENG-7", description: "", comments: { nodes: [] } } } } : { ...JIRA_ISSUE, key: "ENG-7" }));
+  const tk = createTickets(() => ({ ...cfg, repos: { "github.com/acme/api": { tracker: "jira" } } }), f);
+  expect((await tk.view("ENG-7")).ticket.tracker).toBe("linear");
+  expect((await tk.view("ENG-7", "git@github.com:acme/api.git")).ticket.tracker).toBe("jira");
+  expect(calls.map((c) => new URL(c.url).hostname)).toEqual(["api.linear.app", "acme.atlassian.net"]);
+});

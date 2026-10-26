@@ -21,7 +21,7 @@ import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type Chang
 import { toolLabel } from "../client/tools.ts";
 import { pagerCmd } from "../client/steps.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
-import { draftsFile, lastFile, PREFS, readBell, readLoadout, readOpenLinks, readTrackers, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
+import { draftsFile, lastFile, PREFS, readBell, readLoadout, readOpenLinks, readTrackers, seenFile, TRACKERS, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { createTickets, draftOf, keyOf as ticketKey, slugOf, type Ticket, type Tickets } from "../tickets.ts";
 import { reopen, useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
@@ -1980,6 +1980,7 @@ if (process.env.DUCKDOCK_MOCK) {
 } else {
   client = (await import("../client/conn.ts")).createClient(["local", ...(await import("../client/hosts.ts")).readHosts()], { read: () => readTrackers() });
   tickets = createTickets(() => readTrackers());
+  watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS); // as serve: the hosts follow trackers.json
 }
 const rpc = client.call.bind(client);
 client.call = ((host, m, p) => {

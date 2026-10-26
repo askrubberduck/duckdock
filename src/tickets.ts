@@ -250,9 +250,11 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
   const set = (c: Trackers) => (["linear", "jira"] as const).filter((x) => c[x]);
   const repo = (c: Trackers, origin?: string) => (origin && c.repos?.[originKey(origin) ?? ""]) || undefined;
 
-  async function each<T>(c: Trackers, key: string, origin: string | undefined, run: (x: Tracker) => Promise<T>): Promise<T> {
+  async function ownerOf(c: Trackers, key: string, origin: string | undefined): Promise<Tracker | undefined> {
     const listed: (TicketList | null)[] = await Promise.all([...cache].filter(([k]) => k.startsWith("l:")).map(([, v]) => v.p.catch(() => null)));
-    const owner = repo(c, origin)?.tracker ?? listed.flatMap((l) => l?.tickets ?? []).find((x) => x.key === key)?.tracker;
+    return repo(c, origin)?.tracker ?? listed.flatMap((l) => l?.tickets ?? []).find((x) => x.key === key)?.tracker;
+  }
+  async function each<T>(c: Trackers, owner: Tracker | undefined, run: (x: Tracker) => Promise<T>): Promise<T> {
     const order = owner ? [owner] : set(c);
     if (!order.length) throw new Error("no tracker is set up");
     let err: unknown;
@@ -283,19 +285,20 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       return ql ? { ...r, tickets: r.tickets.filter((x) => `${x.key} ${x.title}`.toLowerCase().includes(ql)) } : r;
     },
     // A key both trackers could own goes to the repo's tracker, else the one that listed it, else Linear then Jira.
-    view(key: string, origin?: string, refresh?: boolean): Promise<TicketView> {
-      const c = read();
-      return once(`v:${key}`, refresh, () => each(c, key, origin, (x) => view(c, x, key)));
+    // Cached by the tracker it resolves to and the origin: the same key can be another ticket in the other tracker.
+    async view(key: string, origin?: string, refresh?: boolean): Promise<TicketView> {
+      const c = read(), owner = await ownerOf(c, key, origin);
+      return once(`v:${owner ?? "*"}:${(origin && originKey(origin)) ?? ""}:${key}`, refresh, () => each(c, owner, (x) => view(c, x, key)));
     },
     async comment(key: string, text: string, origin?: string): Promise<{}> {
       const c = read();
-      await each(c, key, origin, (x) => comment(c, x, key, text));
-      cache.delete(`v:${key}`);
+      await each(c, await ownerOf(c, key, origin), (x) => comment(c, x, key, text));
+      for (const k of cache.keys()) if (k.startsWith("v:") && k.endsWith(`:${key}`)) cache.delete(k);
       return {};
     },
     async move(key: string, to: "started" | "done", origin?: string): Promise<{ state: string }> {
       const c = read();
-      const r = await each(c, key, origin, (x) => move(c, x, key, to));
+      const r = await each(c, await ownerOf(c, key, origin), (x) => move(c, x, key, to));
       cache.clear(); // its listings changed too
       return r;
     },

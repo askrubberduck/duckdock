@@ -12,7 +12,7 @@ import { addAlias, readHosts, removeAlias, validAlias } from "../client/hosts.ts
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { normalize, validLoadout } from "../client/models.ts";
-import { BROWSER_IDS, BROWSER_PROFILES, OPEN_LINKS, readHostBrowser, readLoadout, readOpenLinks, readTrackers, watchLoadout, writeLinks, writeLoadout, writeTrackers } from "../client/prefs.ts";
+import { BROWSER_IDS, BROWSER_PROFILES, OPEN_LINKS, readHostBrowser, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout, writeTrackers } from "../client/prefs.ts";
 import { exitOf } from "../hostd/proc.ts";
 import type { Method } from "../protocol.ts";
 import { createTickets, patchTrackers, trackersView } from "../tickets.ts";
@@ -64,6 +64,8 @@ export async function main() {
     sent = s;
   };
   watchLoadout(() => sendLoadout());
+  // trackers.json edited by anyone (another client, by hand): the hosts follow, the tickets are fetched again.
+  watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS);
 
   const kill = (p: Subprocess) => {
     p.terminal?.close(); // SIGHUP to the pty's foreground group
