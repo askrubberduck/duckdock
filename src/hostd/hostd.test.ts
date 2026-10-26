@@ -225,6 +225,10 @@ test("approval flow; restart while waiting marks idle", async () => {
     "user", "turn_start", "assistant_text", "tool_call", "approval_request", "approval_resolved", "tool_result", "turn_end",
   ]);
   expect((await c.call("workspace.diff", { id: s.workspace.id, sessionId: s.id })).stat).toEqual([{ path: "fake.txt", added: 1, removed: 0, revertable: false }]); // untracked
+  // a folder shows what is not committed: once committed, nothing (not every commit since the chat began)
+  await git(dir, ["add", "fake.txt"]), await git(dir, ["commit", "-qm", "fake"]);
+  expect((await c.call("workspace.diff", { id: s.workspace.id, sessionId: s.id })).stat).toEqual([]);
+  expect((await c.call("workspace.diff", { id: s.workspace.id })).stat).toEqual([]);
 
   await expect(c.call("session.approve", { session: s.id, id: (req as any).id, decision: "allow" })).rejects.toThrow(/no pending approval/);
   await c.call("session.send", { session: s.id, text: "two" });
@@ -1391,8 +1395,8 @@ test("migration: old one-workspace-per-session DB gets projects; idempotent", as
     expect(sessions.map((s) => [s.id, s.workspace.id])).toEqual([["aaaa", "aaaa"], ["bbbb", "bbbb"], ["cccc", "bbbb"], ["dddd", "dddd"]]);
     expect(sessions[0]!.workspace.projectId).toBe(projects[0]!.id);
     expect(await c.call("session.events", { session: "aaaa", since: 0 })).toMatchObject([{ type: "user", text: "hi" }]);
-    // Merged chat keeps its own base: cccc saw y.txt committed already, bbbb did not.
-    expect((await c.call("workspace.diff", { id: "bbbb", sessionId: "bbbb" })).stat).toMatchObject([{ path: "y.txt", added: 1, removed: 0 }]);
+    // A folder shows what is not committed: y.txt is, for either chat.
+    expect((await c.call("workspace.diff", { id: "bbbb", sessionId: "bbbb" })).stat).toEqual([]);
     expect((await c.call("workspace.diff", { id: "bbbb", sessionId: "cccc" })).stat).toEqual([]);
     c.close();
     await servers.pop()!.stop();

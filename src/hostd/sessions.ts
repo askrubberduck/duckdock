@@ -1100,7 +1100,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
   // workspace.diff's base: a branch is where HEAD left it (origin's copy first: what its PR shows), else baseSha.
   async function diffBase(w: Workspace, base: unknown) {
-    if (base === undefined) return w.baseSha;
+    if (base === undefined) return w.mode === "folder" ? head(w.dir) : w.baseSha;
     const b = await checkBranch(w.repoPath, base);
     for (const r of [`refs/remotes/origin/${b}`, `refs/heads/${b}`]) {
       if (await hasRef(w.dir, r)) {
@@ -1180,8 +1180,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return branchDiff(dirOf(w), await diffBase(w, p.base));
     }
     if (p.sessionId !== undefined && must(p.sessionId).workspace.id !== w.id) throw new Error(`session ${p.sessionId} is not in workspace ${w.id}`);
-    // A folder chat merged by the migration keeps its own base (see db.ts).
-    if (p.turn === undefined) return branchDiff(w.dir, (p.sessionId ? db.sessionBase(p.sessionId) : null) ?? w.baseSha);
+    // A folder is the user's own checkout: what is not committed yet, not every commit since duckdock first saw it.
+    if (p.turn === undefined) return branchDiff(w.dir, await diffBase(w, undefined));
     if (!Number.isInteger(p.turn)) throw new Error("turn must be an integer");
     if (!p.sessionId) throw new Error(`a turn diff needs a session of workspace ${w.id}`);
     return diffRefs(w.dir, ref(p.sessionId, p.turn, "start"), ref(p.sessionId, p.turn, "end"));
