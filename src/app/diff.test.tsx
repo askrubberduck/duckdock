@@ -4,6 +4,7 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 import { renderToStaticMarkup } from "react-dom/server";
 import { state } from "../client/store.ts";
 import type { ClientUpdate } from "../client/types.ts";
+import type { DiffStat } from "../protocol.ts";
 import DiffView, { useDiff } from "./diff.tsx";
 
 // A branch switch alone asks again: the shown diff's at names the old branch, so revert stays hidden until then.
@@ -72,11 +73,11 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
 }
 
 // DiffView's hooks run in OpenTUI's test renderer (as dock.test's); its tree is read, and pressed, without a DOM.
-async function mount(patch: () => string) {
+async function mount(patch: () => string, stat: DiffStat[] = []) {
   const fns = new Set<(u: ClientUpdate) => void>();
   let calls = 0;
   const client = {
-    call: async (_h: string, m: string) => (m === "workspace.diff" && calls++, { patch: patch(), stat: [] }),
+    call: async (_h: string, m: string) => (m === "workspace.diff" && calls++, { patch: patch(), stat }),
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => fns.delete(fn)),
   } as never;
   let el: ReactNode;
@@ -111,6 +112,26 @@ test("DiffView: the file list (status, name, dir, +/-) and every file's diff und
   await v.frame();
   expect(body().match(/<diffs-container/g)?.length).toBe(1);
   v.done();
+});
+
+// Hundreds of files: a patch is parsed and highlighted only once it nears the screen, not all on open (an
+// IntersectionObserver that has seen nothing yet: no diff at all, a block in each place). A file hostd cut (too
+// large to send) says so, open.
+test("DiffView: patches wait to be on screen; a file hostd cut says it is too large", async () => {
+  const had = globalThis.IntersectionObserver;
+  globalThis.IntersectionObserver = class { observe() {} disconnect() {} } as never;
+  try {
+    const big = "diff --git a/package-lock.json b/package-lock.json\nindex 1..2 100644\n--- a/package-lock.json\n+++ b/package-lock.json\n";
+    const v = await mount(() => PATCH() + big, [{ path: "src/app/main.ts", added: 1, removed: 1 }, { path: "README.md", added: 1, removed: 0 }, { path: "package-lock.json", added: 30000, removed: 30000, cut: true }]);
+    const body = v.html().split('class="diff-body"')[1] ?? "";
+    expect(body.match(/class="row diff-head/g)?.length).toBe(3);
+    expect(body).not.toContain("<diffs-container");
+    expect(body.match(/<div style="height:\d+px"><\/div>/g)?.length).toBe(2);
+    expect(body).toContain("too large to show here");
+    v.done();
+  } finally {
+    globalThis.IntersectionObserver = had;
+  }
 });
 
 const sel = (html: string) => /class="row sel"[^>]*><span class="ct \w+">\w<\/span><span class="fname">([^<]+)/.exec(html)?.[1];

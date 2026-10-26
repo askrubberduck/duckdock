@@ -14,8 +14,9 @@ export interface ChangedFile {
   added: number;
   removed: number;
   patch: string; // this file's part of the patch, from its "diff --git" line
-  hunks: number; // 0: binary, a pure rename or a mode change
+  hunks: number; // 0: binary, a pure rename, a mode change, or cut
   revertable?: boolean;
+  cut?: boolean; // too large: hostd sent its header alone
 }
 
 // hostd takes the patch and the numstat from one git diff, so stat[i] is the patch's file i (its paths unquoted).
@@ -30,7 +31,7 @@ export function changedFiles(patch: string, stat: DiffStat[]): ChangedFile[] {
     return {
       path, name: path.slice(cut + 1), dir: cut < 0 ? "" : path.slice(0, cut), status, ...(prev !== undefined && { prev }),
       added: s?.added ?? lines.filter((l) => l[0] === "+").length, removed: s?.removed ?? lines.filter((l) => l[0] === "-").length,
-      patch: p, hunks: p.match(/^@@/gm)?.length ?? 0, ...(s?.revertable && { revertable: true }),
+      patch: p, hunks: p.match(/^@@/gm)?.length ?? 0, ...(s?.revertable && { revertable: true }), ...(s?.cut && { cut: true }),
     };
   });
 }

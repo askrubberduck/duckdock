@@ -17,7 +17,8 @@ import { Chip } from "./ui/menu.tsx";
 import { IconButton } from "./ui/ui.tsx";
 
 const CT: Record<ChangedFile["status"], string> = { A: "ok", D: "err", M: "warn", R: "accent" };
-// ponytail: a file this big starts folded, so one generated file does not stall the panel; unfold renders it.
+// ponytail: a file this big starts folded, so one generated file does not stall the panel; unfold renders it (one
+// hostd cut, DiffStat.cut, has only its note to show and starts open).
 const BIG = 1500;
 
 // chat: the selected chat; its turns can be picked instead of the whole branch. bases: what else the branch can be
@@ -57,7 +58,7 @@ export default function DiffView({ client, host, ws, branch, chat, tick, bases, 
   const files = useMemo(() => (res ? changedFiles(res.patch, res.stat) : []), [res]);
   const order = fileOrder(files, asTree);
   const sum = (k: "added" | "removed") => files.reduce((n, f) => n + f[k], 0);
-  const isOpen = (f: ChangedFile) => !(folded.get(f.path) ?? f.added + f.removed > BIG);
+  const isOpen = (f: ChangedFile) => !(folded.get(f.path) ?? (!f.cut && f.added + f.removed > BIG));
   const fold = (f: ChangedFile) => setFolded((m) => new Map(m).set(f.path, isOpen(f)));
   // One chip: the branch against a base (or the workspace's own), or a chat turn. "b:<branch>", "t:<n>", "": default.
   const pick = turn !== undefined ? `t:${turn}` : base !== undefined ? `b:${base}` : "";
@@ -136,7 +137,7 @@ export default function DiffView({ client, host, ws, branch, chat, tick, bases, 
                 </div>
                 {open && (f.hunks
                   ? <Patch key={`${turn}-${f.patch}`} patch={f.patch} />
-                  : <div className="dim pad">{f.prev ? `${t("diff.renamedFrom", { name: f.prev })}: ` : ""}{f.status === "R" ? t("diff.noContent") : t("diff.binary")}</div>)}
+                  : <div className="dim pad">{f.prev ? `${t("diff.renamedFrom", { name: f.prev })}: ` : ""}{f.cut ? t("diff.tooLarge") : f.status === "R" ? t("diff.noContent") : t("diff.binary")}</div>)}
               </div>
             );
           })}
@@ -156,10 +157,20 @@ const FileName = ({ f, dir }: { f: ChangedFile; dir: boolean }) => (
   </>
 );
 
-// One file's patch, parsed once; its header is the row above.
+// One file's patch, parsed and highlighted once it nears the screen: of hundreds of files only the few seen cost
+// anything (all at once: seconds of long tasks). Until then a block of about its height. Its header is the row above.
 const Patch = memo(({ patch }: { patch: string }) => {
-  const fd = useMemo(() => parsePatchFiles(patch)[0]?.files[0], [patch]);
-  return fd ? <FileDiff fileDiff={fd} options={{ theme: { dark: "pierre-dark", light: "pierre-light" }, themeType: prefs().theme, diffStyle: "unified", disableFileHeader: true }} /> : null;
+  const el = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    if (seen || !el.current) return;
+    const o = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && (o.disconnect(), setSeen(true)), { rootMargin: "400px" });
+    o.observe(el.current);
+    return () => o.disconnect();
+  }, [seen]);
+  const fd = useMemo(() => (seen ? parsePatchFiles(patch)[0]?.files[0] : undefined), [patch, seen]);
+  if (!seen) return <div ref={el} style={{ height: `${patch.split("\n").length * 20}px` }} />;
+  return fd ?<FileDiff fileDiff={fd} options={{ theme: { dark: "pierre-dark", light: "pierre-light" }, themeType: prefs().theme, diffStyle: "unified", disableFileHeader: true }} /> : null;
 });
 
 // The diff picked, fetched again whenever anything in asked changes (a refresh tick or a branch switch counts). for:

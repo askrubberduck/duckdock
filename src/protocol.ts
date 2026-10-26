@@ -21,6 +21,7 @@ export interface DiffStat {
   removed: number;
   from?: string; // a rename's old path
   revertable?: boolean; // workspace.diff's branch view: workspace.revert takes it (a rename: both paths)
+  cut?: boolean; // too large to send: its part of the patch is the header alone, no hunks (hostd limits.ts diffFileBytes)
 }
 // What a branch diff was taken against: the base commit and the workspace's HEAD and branch then.
 export interface DiffAt { base: string; head: string | null; branch: string | null }

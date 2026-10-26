@@ -1737,7 +1737,7 @@ function App({ client }: { client: Client }) {
                 {open && (f.hunks
                   ? <diff diff={f.patch} view="unified" showLineNumbers filetype={pathToFiletype(f.path)} syntaxStyle={syntax} fg={C.text}
                     lineNumberFg={C.dim} addedSignColor={C.ok} removedSignColor={C.err} addedBg={C.diffAdd} removedBg={C.diffDel} />
-                  : <text fg={C.dim} wrapMode="none">  {f.prev ? `${t("diff.renamedFrom", { name: f.prev })}: ` : ""}{f.status === "R" ? t("diff.noContent") : t("diff.binary")}</text>)}
+                  : <text fg={C.dim} wrapMode="none">  {f.prev ? `${t("diff.renamedFrom", { name: f.prev })}: ` : ""}{f.cut ? t("diff.tooLarge") : f.status === "R" ? t("diff.noContent") : t("diff.binary")}</text>)}
                 <text height={1} flexShrink={0}> </text>
               </box>
             );

@@ -4,7 +4,9 @@ import type { SessionEvent } from "../protocol.ts";
 // lifetime and how long one listing may take (a cold `opencode serve` alone took 17-30 s on a dev Mac).
 // prPollMs: read at start.
 // inBytes: the longest request line taken (a send with images is ~28 MB of base64). stopMs: how long a stop may take.
-export const limits = { outBytes: 16 << 20, inBytes: 64 << 20, stopMs: 15_000, modelsTtl: 10 * 60_000, modelsTimeout: 60_000, usageTtl: 60_000, prsTtl: 60_000, prPollMs: 5 * 60_000 };
+// diffFileBytes, diffBytes: one file's part of a workspace.diff patch, and all of it; a file past either is sent
+// as its header alone (DiffStat.cut), so a generated file or a lockfile neither stalls a client nor nears outBytes.
+export const limits = { outBytes: 16 << 20, inBytes: 64 << 20, stopMs: 15_000, modelsTtl: 10 * 60_000, modelsTimeout: 60_000, usageTtl: 60_000, prsTtl: 60_000, prPollMs: 5 * 60_000, diffFileBytes: 256 << 10, diffBytes: 4 << 20 };
 // What one session.events reply carries at most (the newest events that fit, at least one), and one event: a quarter
 // of the cap, so a reply never hits it.
 export const eventBytes = () => limits.outBytes / 4;

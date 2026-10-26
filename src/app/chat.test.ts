@@ -228,7 +228,7 @@ test("an approval cut for transport says how much is hidden", () => {
   expect(strip()).not.toContain("not shown");
 });
 
-test("steps: one row each with its kind icon, the agent's description as title, the error line, an edit's +/- and the diff inside; thinking folds to its first line", () => {
+test("steps: one row each with its kind icon, the agent's description as title, the error line, an edit's +/-, no body until opened; thinking folds to its first line", () => {
   const html = renderToString(createElement(Chat, {
     k: "h/s", agent: "claude", status: "idle", ws: "w", dir: "/w", approve: () => {}, changes: () => {}, link: () => ({ title: "" }), image: () => new Promise<never>(() => {}),
     events: evs(
@@ -255,8 +255,8 @@ test("steps: one row each with its kind icon, the agent's description as title, 
   ]);
   expect(html).toContain('<summary title="1s">'); // a step's duration, call to result
   expect(html).toContain('<div class="think-body">');
-  expect(html).toContain('<pre class="log input">gh stack --help</pre>');
-  expect(html).toMatch(/<pre class="log diff">.*<div class="add">.*y<\/div>/);
+  // A closed step holds no body: its input, output or diff render once it opens (a hundred closed edits: none of them).
+  expect(html).not.toContain('<pre class="log');
 });
 
 test("a turn an error ended says failed, not interrupted; a cut turn still says interrupted", () => {

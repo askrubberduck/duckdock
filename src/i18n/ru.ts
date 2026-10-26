@@ -376,6 +376,7 @@ export const ru: Record<keyof typeof en, string> = {
   "diff.renamedFrom": "переименован из {name}",
   "diff.noContent": "содержимое не изменилось",
   "diff.binary": "бинарный файл или изменились только права",
+  "diff.tooLarge": "слишком большой, чтобы показать здесь",
 
   "tui.setupFailed": "setup ✕",
   "tui.port": "порт {port}",

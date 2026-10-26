@@ -314,11 +314,13 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
 }
 
 // One step, one line: [kind icon or state] title preview … hint, and a file edit's +/- at the right. Open: its input
-// in full, then its diff or output.
+// in full, then its diff or output. Its step (an edit's diff) worked out once per event, the body only while open:
+// a hundred closed edits would otherwise hold tens of thousands of diff lines in the page.
 function ToolRow({ x, running }: { x: Tool; running: boolean }) {
-  if (x.sub || isAgentTool(x.call?.name ?? "")) return <AgentRow x={x} running={running} />;
+  const [open, setOpen] = useState(false);
   const name = toolName(x), input = x.call?.input ?? x.ask?.input;
-  const s = stepOf(name, input, x.result, x.call?.ts);
+  const s = useMemo(() => stepOf(name, input, x.result, x.call?.ts), [name, input, x.result, x.call?.ts]);
+  if (x.sub || isAgentTool(x.call?.name ?? "")) return <AgentRow x={x} running={running} />;
   const bad = s.isError || x.decision === "deny";
   const asking = !x.call && !!x.ask && !x.decision;
   const spin = !x.result && running && !asking;
@@ -328,7 +330,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   const read = s.kind === "read" && !!x.result && !bad;
   const cmd = str((input as { command?: unknown } | null)?.command);
   return (
-    <details className={`tool${bad ? " bad" : ""}`}>
+    <details className={`tool${bad ? " bad" : ""}`} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary title={s.ms === undefined ? undefined : fmtDuration(s.ms)}>
         {spin ? <span className="spin" title={t("chat.running")} /> : asking ? <span className="dot warn" /> : <Icon name={bad ? "circleX" : ICON[s.kind]} />}
         <b>{s.title}</b>
@@ -337,8 +339,8 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
         {!ch && <span className="hint">{s.error ? <span className="err">{s.error}</span> : read ? tn("tool.read", readLines(out)) : <>{first}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</>}</span>}
         {ch && <span className="stat" title={ch.path}><span className="add">+{ch.add}</span> <span className="del">−{ch.del}</span></span>}
       </summary>
-      {!ch && input !== undefined && <pre className="log input">{cmd ?? (typeof input === "string" ? input : JSON.stringify(input, null, 2))}</pre>}
-      {ch ? <DiffLines ch={ch} /> : out && <pre className="log">{out}</pre>}
+      {open && !ch && input !== undefined && <pre className="log input">{cmd ?? (typeof input === "string" ? input : JSON.stringify(input, null, 2))}</pre>}
+      {open && (ch ? <DiffLines ch={ch} /> : out && <pre className="log">{out}</pre>)}
     </details>
   );
 }

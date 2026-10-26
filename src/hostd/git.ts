@@ -3,6 +3,7 @@ import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { DiffStat } from "../protocol.ts";
 export { originKey } from "../protocol.ts";
+import { limits } from "./limits.ts";
 import { runFile } from "./proc.ts";
 
 export async function git(dir: string, args: string[], env: Record<string, string> = {}): Promise<string> {
@@ -98,7 +99,17 @@ async function diffRange(dir: string, from: string, to: string) {
     if (path) stat.push({ path, added: Number(added) || 0, removed: Number(removed) || 0 });
     else stat.push({ path: f[(i += 2)]!, from: f[i - 1]!, added: Number(added) || 0, removed: Number(removed) || 0 });
   }
-  return { patch, stat };
+  // A file too large, or past the total: its header only. Part i is stat[i] (client/changes.ts changedFiles).
+  // ponytail: files keep git's order, so the ones past the total are whichever come last.
+  let total = 0;
+  const parts = patch.split(/^(?=diff --git )/m).filter((p) => p.startsWith("diff --git ")).map((p, i) => {
+    if (p.length <= limits.diffFileBytes && (total += p.length) <= limits.diffBytes) return p;
+    const at = p.search(/^@@/m);
+    if (at < 0) return p; // no hunks (binary, a pure rename): its header is all it has
+    if (stat[i]) stat[i]!.cut = true;
+    return p.slice(0, at);
+  });
+  return { patch: parts.join(""), stat };
 }
 
 // base vs current state, including untracked files.

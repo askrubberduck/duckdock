@@ -376,6 +376,7 @@ export const en = {
   "diff.renamedFrom": "renamed from {name}",
   "diff.noContent": "no content change",
   "diff.binary": "binary or mode-only change",
+  "diff.tooLarge": "too large to show here",
 
   "tui.setupFailed": "setup ✕",
   "tui.port": "port {port}",
