@@ -5,6 +5,7 @@ import type { MoveOpts } from "../client/move.ts";
 import type { Slot } from "../client/models.ts";
 import type { BrowserProfile, Links, OpenLinks } from "../client/prefs.ts";
 import type { SessionEvent } from "../protocol.ts";
+import type { Tracker, TrackersPatch } from "../tickets.ts";
 
 // One UI at a time: serve closes a second socket with this (the connected UI keeps serve), and ws.ts stops
 // retrying on it instead of taking turns with the other window.
@@ -30,6 +31,13 @@ export type ToServe =
   // Writes client/prefs.ts's file, which the TUI shares. ifAbsent (seeding): only if it has no loadout yet;
   // otherwise the file's loadout is sent back. Result {written}.
   | { id: number; op: "loadout.set"; loadout: Slot[]; ifAbsent?: boolean }
+  // trackers.json (tickets.ts), on serve's machine. get and set answer a TrackersView: no secret leaves serve.
+  // test: {user} the saved credentials sign in as.
+  | { id: number; op: "trackers.get" }
+  | { id: number; op: "trackers.set"; patch: TrackersPatch }
+  | { id: number; op: "trackers.test"; tracker: Tracker }
+  | { id: number; op: "tickets.list"; origin?: string; q?: string; refresh?: boolean } // TicketList
+  | { id: number; op: "ticket.view"; key: string; origin?: string; refresh?: boolean } // TicketView
   | { op: "pty.input"; pty: number; data: string }
   | { op: "pty.resize"; pty: number; cols: number; rows: number }
   | { op: "pty.close"; pty: number };

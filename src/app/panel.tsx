@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Right panel for the selected workspace: a PR header (stack position, number, state, Ready for review), then
-// All files, Changes (diff.tsx), Checks (the PR), Status; the scripts are in the dock (dock.tsx). Refetches when `tick`
+// All files, Changes (diff.tsx), Checks (the PR), Ticket (the branch's, tickets.ts), Status; the scripts are in the dock (dock.tsx). Refetches when `tick`
 // moves (manual refresh, a turn_end or a script exit in this workspace, or a script run).
 import { lazy, Suspense, useEffect, useState } from "react";
 import { notify, wsLabel, type Key } from "../client/store.ts";
@@ -8,6 +8,7 @@ import type { Client } from "../client/types.ts";
 import { locale, t, usd } from "../i18n/index.ts";
 import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { diffBases, duration, prOf, stackOf } from "../client/prs.ts";
+import type { Category, Ticket, TicketView as TicketData } from "../tickets.ts";
 import { links, Markdown } from "./markdown.tsx";
 import { prefs, useLoad } from "./settings.tsx";
 import { Icon, type IconName } from "./ui/icons.tsx";
@@ -15,7 +16,7 @@ import { IconButton } from "./ui/ui.tsx";
 
 const DiffView = lazy(() => import("./diff.tsx"));
 const bytes = (n: number) => new Intl.NumberFormat(locale(), { style: "unit", unit: "byte", unitDisplay: "long" }).format(n);
-export type PanelTab = "changes" | "files" | "status" | "pr"; // pr: the PR tab (details, checks, stack)
+export type PanelTab = "changes" | "files" | "status" | "pr" | "ticket"; // pr: the PR tab (details, checks, stack)
 export type Confirm = (text: string, label: string, act: () => Promise<unknown>) => void;
 
 type Tree = Map<string, Tree | null>; // null = file
@@ -136,6 +137,46 @@ export function PrBadge({ pr }: { pr: PullRequest }) {
   );
 }
 
+// Dot + key; the dot is the status category (to do hollow, started amber, done green).
+const TICKET_DOT: Record<Category, string> = { todo: "hollow", started: "warn", done: "ok", canceled: "" };
+export function TicketBadge({ x }: { x: Ticket }) {
+  const label = t("ticket.chip", { key: x.key, state: x.state });
+  return (
+    <span className="badge pr-badge" role="img" aria-label={label} title={`${label} · ${x.title}`}>
+      <span className={`dot ${TICKET_DOT[x.category]}`} />{x.key}
+    </span>
+  );
+}
+
+// The branch's ticket: status, assignee, description and comments (markdown), and a link to it.
+function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promise<TicketData> }; tick: number }) {
+  const [v, err] = useLoad(ticket.view, [ticket.key, tick]);
+  if (err) return <div className="pad"><div className="banner err">{err}</div></div>;
+  if (!v) return <div className="dim pad">{t("common.loading")}</div>;
+  const x = v.ticket;
+  return (
+    <div className="pr-view pad">
+      <div className="pr-title"><b>{x.title}</b></div>
+      <div className="pr-line">
+        <TicketBadge x={x} />
+        <span className="grow dim small">{x.state} · {x.assignee ?? t("ticket.unassigned")}</span>
+        <button onClick={() => links.open(x.url)}>{t("ticket.open")} <Icon name="arrowUpRight" size={12} /></button>
+      </div>
+      {v.body ? <div className="pr-body"><Markdown text={v.body} /></div> : <div className="dim small">{t("ticket.noBody")}</div>}
+      <section>
+        <h4>{t("ticket.comments")}</h4>
+        {!v.comments.length && <div className="dim small">{t("ticket.noComments")}</div>}
+        {v.comments.map((c, i) => (
+          <div key={i}>
+            <div className="dim small">{c.author} · {new Date(c.createdAt).toLocaleString(locale())}</div>
+            <Markdown text={c.body} />
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}
+
 const STATE_ICON: Record<PrCheck["state"], [IconName | "spin", string]> = { pass: ["check", "ok"], fail: ["x", "err"], pending: ["spin", "warn"], skipped: ["minus", "dim"] };
 
 // The workspace's PR: title and body, its git state, CI checks, and the stack around it. A stack row switches this
@@ -227,7 +268,7 @@ function PrHead({ pr, stack, ready }: { pr: PullRequest; stack: PullRequest[] | 
   );
 }
 
-export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, editor, close, pr, confirm }: {
+export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, editor, close, pr, ticket, confirm }: {
   client: Client;
   host: string;
   ws: Workspace;
@@ -239,6 +280,7 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
   editor: (file?: string) => void;
   close: () => void;
   pr: { list?: Result<"pr.list"> } & Pick<Parameters<typeof PrView>[0], "others" | "switchTo" | "jump" | "archive">;
+  ticket?: Parameters<typeof TicketView>[0]["ticket"]; // the branch names a ticket and a tracker is set up
   confirm: Confirm;
 }) {
   // The PR by the live branch (workspace.status) once loaded, else Workspace.branch.
@@ -260,7 +302,7 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
       {thePr && <PrHead pr={thePr} stack={stack} ready={ready} />}
       <div className="bar">
         <div className="tabs">
-          {(["files", "changes", "pr", "status"] as const).map((x) => (
+          {(["files", "changes", "pr", ...(ticket ? ["ticket" as const] : []), "status"] as const).map((x) => (
             <button key={x} className={tab === x ? "on" : ""} onClick={() => setTab(x)}>{label(x)}</button>
           ))}
         </div>
@@ -281,6 +323,7 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
         : list.error ? <div className="pad"><div className="banner err">{list.error}</div></div>
         : !thePr ? <div className="dim pad">{t("pr.none", { branch })}</div>
         : <PrView client={client} host={host} ws={ws} tick={tick} pr={thePr} stack={stack} ready={ready} {...prActs} />)}
+      {tab === "ticket" && (ticket ? <TicketView ticket={ticket} tick={tick} /> : <div className="dim pad">{t("ticket.none")}</div>)}
     </div>
   );
 }

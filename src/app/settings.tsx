@@ -14,6 +14,8 @@ import { AGENTS, type AgentKind, type HostSystem, type Project, type ProjectSett
 import type { Installable } from "../client/install.ts";
 import type { LoginKind } from "../client/native.ts";
 import type { LastStore } from "../client/last.ts";
+import type { createWsClient } from "../client/ws.ts";
+import type { Tracker, TrackersPatch } from "../tickets.ts";
 import { systemRows } from "../client/system.ts";
 import { AgentsPage, InstallButton, toInstall } from "./agents.tsx";
 import { fmtTime } from "./chat.tsx";
@@ -521,6 +523,55 @@ function EditorPage() {
   );
 }
 
+// Linear and Jira, in trackers.json on serve's machine: one place for every host. A saved token is never shown again;
+// Test signs in with the saved one.
+type TicketsApi = ReturnType<typeof createWsClient>["tickets"];
+function TrackersPage({ api }: { api: TicketsApi }) {
+  const [v, err, reload] = useLoad(() => api.config(), []);
+  const [user, setUser] = useState<Partial<Record<Tracker, string>>>({});
+  const sl = useSave(), sj = useSave();
+  const save = (s: Save, patch: TrackersPatch) => s.go(() => api.configure(patch).then(reload));
+  const test = (s: Save, x: Tracker) => s.go(() => api.test(x).then((r) => setUser((u) => ({ ...u, [x]: r.user }))));
+  const saved = (s: Save, x: Tracker) => (
+    <div className="secret-row">
+      <span className="grow">{user[x] ? t("trackers.as", { user: user[x] }) : t("trackers.saved")}</span>
+      <button disabled={s.busy} onClick={() => test(s, x)}>{t("trackers.test")}</button>
+      <button disabled={s.busy} onClick={() => save(s, { [x]: null }).then(() => setUser((u) => ({ ...u, [x]: undefined })))}>{t("trackers.clear")}</button>
+    </div>
+  );
+  return (
+    <>
+      <Err e={err} />
+      <Sec id="linear" title="Linear" note={t("trackers.linearNote")} head={<><span className="grow" /><Mark s={sl} /></>}>
+        <form className="secret-add" onSubmit={(e) => {
+          e.preventDefault();
+          const f = e.currentTarget;
+          save(sl, { linear: { apiKey: String(new FormData(f).get("apiKey")) } }).then((ok) => ok && f.reset());
+        }}>
+          <input type="password" name="apiKey" autoComplete="new-password" placeholder={v?.linear ? t("trackers.replaceKey") : "lin_api_…"} required />
+          <button className="primary" disabled={sl.busy}>{t("common.save")}</button>
+        </form>
+        {v?.linear && saved(sl, "linear")}
+        <Err e={sl.err} />
+      </Sec>
+      <Sec id="jira" title="Jira Cloud" note={t("trackers.jiraNote")} head={<><span className="grow" /><Mark s={sj} /></>}>
+        <form key={JSON.stringify(v?.jira)} className="secret-add" onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget), token = String(f.get("token"));
+          save(sj, { jira: { site: String(f.get("site")), email: String(f.get("email")), ...(token && { token }) } });
+        }}>
+          <input name="site" defaultValue={v?.jira?.site} placeholder="https://acme.atlassian.net" required spellCheck={false} />
+          <input name="email" type="email" defaultValue={v?.jira?.email} placeholder="me@acme.com" required />
+          <input type="password" name="token" autoComplete="new-password" placeholder={v?.jira ? t("trackers.replaceKey") : t("trackers.jiraToken")} required={!v?.jira} />
+          <button className="primary" disabled={sj.busy}>{t("common.save")}</button>
+        </form>
+        {v?.jira && saved(sj, "jira")}
+        <Err e={sj.err} />
+      </Sec>
+    </>
+  );
+}
+
 // HOST pages. A disconnected host shows its last known values; its form controls are disabled.
 function useHostSettings(client: Client, h: HostState) {
   const [v, err, reload] = useLoad(() => remember(`${h.name}/settings`, client.call(h.name, "settings.get", {})), [h.name, h.connected], [h.name]);
@@ -625,11 +676,11 @@ function AdvancedPage({ client, h, install, remove }: { client: Client; h: HostS
 }
 
 // The deep-link vocabulary main.tsx uses: a page, plus the agent tab and the project.
-export type SettingsTab = "general" | "appearance" | "models" | "editor" | "agents" | "env" | "git" | "advanced" | "project";
-const APP_PAGES = ["general", "appearance", "notifications", "models", "editor"] as const;
+export type SettingsTab = "general" | "appearance" | "models" | "editor" | "trackers" | "agents" | "env" | "git" | "advanced" | "project";
+const APP_PAGES = ["general", "appearance", "notifications", "models", "editor", "trackers"] as const;
 const HOST_PAGES = ["agents", "env", "git", "advanced"] as const;
 type PageK = (typeof APP_PAGES)[number] | (typeof HOST_PAGES)[number];
-const ICON = { general: "settings", appearance: "sparkles", notifications: "bell", models: "listChecks", editor: "pencil", agents: "terminal", env: "key", git: "file", advanced: "wrench" } as const;
+const ICON = { general: "settings", appearance: "sparkles", notifications: "bell", models: "listChecks", editor: "pencil", trackers: "plug", agents: "terminal", env: "key", git: "file", advanced: "wrench" } as const;
 const pageTitle = (k: PageK) => t(`settings.page.${k}`);
 // Search terms per page beyond its title: its field labels, in the current language.
 const TERMS: Record<PageK, () => string[]> = {
@@ -638,6 +689,7 @@ const TERMS: Record<PageK, () => string[]> = {
   appearance: () => [t("settings.app.theme"), t("settings.app.themeLight"), t("settings.app.themeDark"), "theme dark light", t("settings.app.terminal"), t("settings.app.fontSize"), t("settings.app.fontFamily"), t("settings.app.scrollback"), "font"],
   models: () => [t("loadout.title"), "model loadout slot effort fast", t("models.effort"), t("models.fast")],
   editor: () => [t("settings.app.openWith"), t("settings.app.customCommand"), "vs code zed"],
+  trackers: () => ["linear jira atlassian ticket issue token api key", t("trackers.test")],
   agents: () => [AGENTS.join(" "), "github gh git", t("agents.signin"), t("agents.cli"), t("agents.api"), "api key login usage limit plan balance credits", t("usage.title"), t("agents.executable"), t("agents.advTitle"), "proxy base url home CLAUDE_CONFIG_DIR CODEX_HOME", t("settings.agents.defaultPermission"), t("agents.defaultModel"), "settings.json config.toml"],
   env: () => ["environment variables PATH secret token key password", t("settings.tab.secrets"), t("settings.secrets.value")],
   git: () => [t("settings.project.branchPrefix"), "branch prefix"],
@@ -645,8 +697,9 @@ const TERMS: Record<PageK, () => string[]> = {
 };
 type Page = { k: PageK } | { k: "project"; id: string };
 
-export function Settings({ client, init, close, login, install, addHost, reconnect, openFile, fileItems }: {
+export function Settings({ client, tickets, init, close, login, install, addHost, reconnect, openFile, fileItems }: {
   client: Client;
+  tickets: TicketsApi;
   init: { tab: SettingsTab; host?: string; project?: string; agent?: AgentKind }; // project: "host/projectId"
   close: () => void;
   login: (host: string, kind: LoginKind, device?: boolean) => void;
@@ -782,6 +835,7 @@ export function Settings({ client, init, close, login, install, addHost, reconne
             {page.k === "notifications" && <NotificationsPage />}
             {page.k === "appearance" && <AppearancePage />}
             {page.k === "editor" && <EditorPage />}
+            {page.k === "trackers" && <TrackersPage api={tickets} />}
             {page.k === "models" && <Loadout call={(...x) => client.call(...x)} host={host} setup={(a) => go({ k: "agents" }, host, a)} />}
             {hostPage && (gone ? <div className="dim">{t("settings.gone")}</div> : (
               <fieldset className="host-page" disabled={!h!.connected} key={host}>

@@ -6,8 +6,9 @@
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { ago, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, MARKS, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, setupText, shownDir, state, subscribe, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
+import { ago, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, loadTickets, MARKS, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, setupText, shownDir, state, subscribe, summary, ticketOf, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { prOf, stackOf } from "../client/prs.ts";
+import { draftOf, keyOf as ticketKey, slugOf, type Ticket } from "../tickets.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
 import { installable, installCmd, installDone, type Installable } from "../client/install.ts";
@@ -22,7 +23,7 @@ import { canSeed, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort
 import { LinkHost, links } from "./markdown.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
 import { Side, useDock, useScripts } from "./dock.tsx";
-import { Panel, PrBadge, type PanelTab } from "./panel.tsx";
+import { Panel, PrBadge, TicketBadge, type PanelTab } from "./panel.tsx";
 import { useSlash } from "./slash.tsx";
 import { lastPref, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
 import { reopen, useLastOpen } from "../client/last.ts";
@@ -332,14 +333,16 @@ function AddProject({ call, host, q, set, add, close }: {
   );
 }
 
-// New workspace: a new branch (name, branch), an existing branch (local or origin's, fetched first) or an open
-// PR, picked from a filtered list. A branch or PR some workspace already has opens that one instead.
+// New workspace: a new branch (name, branch), an existing branch (local or origin's, fetched first), an open
+// PR or a ticket, picked from a filtered list. A branch, PR or ticket some workspace already has opens that one instead.
+// A ticket's workspace opens with the ticket as its new chat's draft (filled).
 type WsParams = { mode: WorkspaceMode; name?: string; branch?: string; pr?: number };
-function NewWorkspace({ client, host, p, close, create, jump }: {
-  client: Client; host: string; p: Project; close: () => void; create: (v: WsParams) => Promise<void>; jump: (w: Workspace) => void;
+function NewWorkspace({ client, host, p, close, create, jump, filled }: {
+  client: Client; host: string; p: Project; close: () => void; create: (v: WsParams) => Promise<Workspace>; jump: (w: Workspace) => void;
+  filled: (w: Workspace, x: Ticket) => void;
 }) {
   const [mode, setMode] = useState<WorkspaceMode>(p.git ? "worktree" : "folder");
-  const [src, setSrc] = useState<"new" | "branch" | "pr">("new");
+  const [src, setSrc] = useState<"new" | "branch" | "pr" | "ticket">("new");
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [br, setBr] = useState<Result<"project.branches"> | null>(null);
@@ -347,11 +350,12 @@ function NewWorkspace({ client, host, p, close, create, jump }: {
     setQ("");
     if (src === "branch" && !br) client.call(host, "project.branches", { project: p.id, fetch: true }).then(setBr, (e) => setBr({ local: [], remote: [], error: String(e?.message ?? e) }));
     if (src === "pr") void loadPrs(client, host, p.id);
+    if (src === "ticket") void loadTickets(client.tickets.list, p.origin ?? "");
   }, [src]);
-  const go = (v: Omit<WsParams, "mode">) => {
+  const go = (v: Omit<WsParams, "mode">, x?: Ticket) => {
     if (busy) return;
     setBusy(true);
-    create({ mode, ...v }).then(close, (e) => (notify(`✕ ${e?.message ?? e}`), setBusy(false)));
+    create({ mode, ...v }).then((w) => (close(), x && filled(w, x)), (e) => (notify(`✕ ${e?.message ?? e}`), setBusy(false)));
   };
   const wss = state.hosts.find((h) => h.name === host)?.workspaces.filter((w) => w.projectId === p.id && !w.archivedAt) ?? [];
   const hasFolder = wss.some((w) => w.mode === "folder");
@@ -363,6 +367,9 @@ function NewWorkspace({ client, host, p, close, create, jump }: {
     .map(({ b, hint }) => ({ id: `${hint}/${b}`, label: b, hint, b, badge: inWs(held(b)) })) : [];
   const prs = (list?.prs ?? []).filter((x) => x.state === "open")
     .map((x) => ({ id: String(x.number), label: `#${x.number} ${x.title}`, hint: `${x.head} · ${x.author}`, x, badge: inWs(wss.find((w) => prOf([x], w.branch))) ?? (x.draft ? t("pr.state.draft") : undefined) }));
+  const tl = state.tickets.get(p.origin ?? "");
+  const ticketWs = (x: Ticket) => wss.find((w) => ticketKey(w.branch) === x.key);
+  const tickets = (tl?.tickets ?? []).map((x) => ({ id: x.key, label: `${x.key} ${x.title}`, hint: `${x.state} · ${x.tracker}`, x, badge: inWs(ticketWs(x)) }));
   const tree = mode === "worktree";
   return (
     <Dialog className={`form-modal${tree && src !== "new" ? " picker" : ""}`} aria-busy={busy}>
@@ -375,7 +382,7 @@ function NewWorkspace({ client, host, p, close, create, jump }: {
       </div>
       {tree && (
         <div className="frow">{t("modal.source")}
-          <Seg value={src} onChange={setSrc} options={[{ value: "new", label: t("modal.src.new") }, { value: "branch", label: t("modal.src.branch") }, { value: "pr", label: t("modal.src.pr") }]} />
+          <Seg value={src} onChange={setSrc} options={[{ value: "new", label: t("modal.src.new") }, { value: "branch", label: t("modal.src.branch") }, { value: "pr", label: t("modal.src.pr") }, { value: "ticket", label: t("modal.src.ticket") }]} />
         </div>
       )}
       {tree && src === "branch" ? (
@@ -393,6 +400,17 @@ function NewWorkspace({ client, host, p, close, create, jump }: {
               w ? open(w) : go({ pr: x.number });
             }} />
           <div className="dim small">{t("modal.srcKeys")}</div>
+        </>
+      ) : tree && src === "ticket" ? (
+        <>
+          {tl?.error && <div className="banner warn">{tl.error}</div>}
+          <PickList items={tickets} q={q} setQ={setQ} placeholder={t("modal.filterTickets")} empty={tl?.unset ? t("modal.noTrackers") : tl ? t("modal.noTickets") : t("common.loading")}
+            onPick={({ x }) => {
+              const w = ticketWs(x);
+              // Linear's own branch name links the PR to it; else <branchPrefix>eng-123-title
+              w ? open(w) : go(x.branch ? { branch: x.branch } : { name: slugOf(x) }, x);
+            }} />
+          <div className="dim small">{t("modal.ticketKeys")}</div>
         </>
       ) : (
         <form onSubmit={(e) => {
@@ -753,6 +771,16 @@ function App({ client }: { client: Client }) {
     return () => clearInterval(timer);
   }, [gitProjects.join()]);
   useEffect(() => void (wsHost && project?.git && loadPrs(client, wsHost, project.id)), [wsKey]);
+  // Tickets of every connected project's origin, as its PRs (one listing per origin; serve caches 60 s).
+  const origins = [...new Set(state.hosts.flatMap((h) => (h.connected ? h.projects.flatMap((p) => (p.origin ? [p.origin] : [])) : [])))];
+  useEffect(() => {
+    const load = (all: boolean) => (all || document.hasFocus()) && origins.forEach((o) => void loadTickets(client.tickets.list, o));
+    load(true);
+    const timer = setInterval(() => load(false), 60_000);
+    return () => clearInterval(timer);
+  }, [origins.join()]);
+  const tl = project?.origin ? state.tickets.get(project.origin) : undefined;
+  const curTicket = ticketKey(wsRow?.ws.branch);
   const prsOf = (host: string, projectId: string) => state.prs.get(key(host, projectId))?.prs ?? [];
   // In place: a dirty tree asks first, then saves it to a checkpoint (force). A PR another workspace has opens that one.
   async function switchPr(h: HostState, w: Workspace, pr: PullRequest) {
@@ -774,7 +802,12 @@ function App({ client }: { client: Client }) {
     const w = await call(host, "workspace.create", { project: p.id, ...v });
     if (w.existing) notify(t("pr.existing", { branch: w.branch ?? "", name: wsLabel(w) }));
     pickWs(host, w.id);
+    return w;
   }
+  // The ticket as a workspace's new-chat draft, unless one is typed there: never sent by itself (untrusted text).
+  const fillTicket = (host: string, p: Project, w: Workspace, x: Ticket) =>
+    client.tickets.view(x.key, p.origin ?? undefined).catch(() => ({ ticket: x, body: "", comments: [] }))
+      .then((v) => setDraft(`new:${key(host, w.id)}`, (was) => was || draftOf(v)));
   // A busy workspace (an agent turn, approval, task or shell) is refused unless forced: that asks again.
   const archive = (h: HostState, w: Workspace, force = false): Promise<unknown> =>
     call(h.name, "workspace.archive", { id: w.id, ...(force && { force }) }).then(() => ok(t("toast.archived", { name: wsLabel(w) })), (e: Error) => {
@@ -1359,7 +1392,7 @@ function App({ client }: { client: Client }) {
     const k = key(h.name, w.id), ss = h.sessions.filter((s) => s.workspace.id === w.id);
     const { mark: m, unread } = marksOf(h.name, ss);
     const allReleased = !!ss.length && ss.every((s) => s.status === "released");
-    const pr = prOf(prsOf(h.name, p.id), w.branch), d = w.diff;
+    const pr = prOf(prsOf(h.name, p.id), w.branch), d = w.diff, tk = ticketOf(p.origin, w.branch);
     const label = wsLabel(w), at = wsActive(h, w), rk = `w${k}`;
     return (
       <div key={k} className={`row ws${h.connected ? "" : " off"}${m ? ` mk-${m}` : allReleased ? " st-released" : ""}${k === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)}
@@ -1379,6 +1412,7 @@ function App({ client }: { client: Client }) {
         {w.running ? <span className="runs small" title={tn("side.scriptsRunning", w.running)} aria-label={tn("side.scriptsRunning", w.running)}
           onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), dock.show("run"))}>▶ {w.running}</span> : null}
         {unread ? <UnreadBadge n={unread} /> : null}
+        {tk && <button type="button" className="pr-btn" onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("ticket"))}><TicketBadge x={tk} /></button>}
         {pr && <button type="button" className="pr-btn" onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("pr"))}><PrBadge pr={pr} /></button>}
         {/* the hover actions cover this cell from its right edge: nothing left of it moves or hides */}
         <span className="ws-end">
@@ -1771,7 +1805,8 @@ function App({ client }: { client: Client }) {
           pr={{
             list: project && state.prs.get(key(wsRow.host.name, project.id)), others: wsRow.host.workspaces.filter((w) => w.projectId === wsRow.ws.projectId),
             switchTo: (x) => run(switchPr(wsRow.host, wsRow.ws, x)), jump: (w) => pickWs(wsRow.host.name, w.id), archive: () => archiveWs(wsRow.host, wsRow.ws),
-          }} />
+          }}
+          ticket={curTicket && tl && !tl.unset ? { key: curTicket, view: () => client.tickets.view(curTicket, project?.origin ?? undefined) } : undefined} />
       )} />
 
       <footer className="statusbar" inert={behind}>
@@ -1831,7 +1866,7 @@ function App({ client }: { client: Client }) {
         </Dialog>
       )}
       {overlay?.k === "settings" && (
-        <Settings client={client} init={overlay} close={() => setOverlay(null)} login={login} install={install} addHost={addHost} reconnect={(h) => run(client.reconnectHost(h))}
+        <Settings client={client} tickets={client.tickets} init={overlay} close={() => setOverlay(null)} login={login} install={install} addHost={addHost} reconnect={(h) => run(client.reconnectHost(h))}
           openFile={(host, path) => openEditor(host, ...split(path))} fileItems={(host, path) => editorItems(host, ...split(path))} />
       )}
       {overlay?.k === "confirm" && (
@@ -1854,7 +1889,7 @@ function App({ client }: { client: Client }) {
       )}
       {overlay?.k === "workspace" && (
         <NewWorkspace client={client} host={overlay.host} p={overlay.project} close={() => setOverlay(null)} create={(v) => createWs(overlay.host, overlay.project, v)}
-          jump={(w) => pickWs(overlay.host, w.id)} />
+          jump={(w) => pickWs(overlay.host, w.id)} filled={(w, x) => void fillTicket(overlay.host, overlay.project, w, x)} />
       )}
       {overlay?.k === "handoff" && (
         <HandoffModal call={call} r={overlay.r} slot={overlay.slot} close={() => setOverlay(null)} done={(s) => pickChat(overlay.r.host.name, s)}

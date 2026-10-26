@@ -7,6 +7,7 @@ import type { Slot } from "./models.ts";
 import type { MoveOpts, MoveResult } from "./move.ts";
 import type { Links } from "./prefs.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
+import type { TicketList, TicketView, Tracker, TrackersPatch, TrackersView } from "../tickets.ts";
 
 type Req = ToServe extends infer T ? (T extends { id: number } ? Omit<T, "id"> : never) : never;
 export interface Pty {
@@ -156,6 +157,14 @@ export function createWsClient(url: string) {
     },
     setLoadout(loadout: Slot[], ifAbsent?: boolean): Promise<{ written: boolean }> {
       return rpc({ op: "loadout.set", loadout, ifAbsent });
+    },
+    // serve's trackers.json and the tickets it reaches (tickets.ts).
+    tickets: {
+      config: (): Promise<TrackersView> => rpc({ op: "trackers.get" }),
+      configure: (patch: TrackersPatch): Promise<TrackersView> => rpc({ op: "trackers.set", patch }),
+      test: (tracker: Tracker): Promise<{ user: string }> => rpc({ op: "trackers.test", tracker }),
+      list: (origin?: string, refresh?: boolean): Promise<TicketList> => rpc({ op: "tickets.list", origin, refresh }),
+      view: (key: string, origin?: string, refresh?: boolean): Promise<TicketView> => rpc({ op: "ticket.view", key, origin, refresh }),
     },
     reconnect,
     connected: () => sock !== null,

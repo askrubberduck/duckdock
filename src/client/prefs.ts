@@ -7,6 +7,7 @@ import { CONFIG } from "./hosts.ts";
 import { normalize, validLoadout, type Slot } from "./models.ts";
 import type { SeenStore } from "./store.ts";
 import type { LastStore } from "./last.ts";
+import type { Trackers } from "../tickets.ts";
 
 export const PREFS = join(process.env.DUCKDOCK_MOCK ? join(tmpdir(), "duckdock-mock") : CONFIG, "prefs.json");
 
@@ -75,6 +76,19 @@ export const draftsFile = (file = join(dirname(PREFS), "drafts.json")) => ({
   load: (): Record<string, string> => { try { return JSON.parse(readFileSync(file, "utf8")) ?? {}; } catch { return {}; } },
   save: (d: Record<string, string>) => write(file, JSON.stringify(d), 0o600),
 });
+
+// Linear and Jira credentials (tickets.ts), beside the prefs: tokens, so only the user's to read. Unreadable counts as
+// none set.
+export const TRACKERS = join(dirname(PREFS), "trackers.json");
+export const readTrackers = (file = TRACKERS): Trackers => {
+  try {
+    const c = JSON.parse(readFileSync(file, "utf8"));
+    return c?.constructor === Object ? c : {};
+  } catch {
+    return {};
+  }
+};
+export const writeTrackers = (c: Trackers, file = TRACKERS) => write(file, JSON.stringify(c, null, 2) + "\n", 0o600);
 
 // fn on every change of the file, whoever wrote it.
 // ponytail: stat polling (250ms); fs.watch on the dir if that lag ever matters.

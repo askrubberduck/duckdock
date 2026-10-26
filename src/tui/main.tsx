@@ -7,8 +7,8 @@ import { moveWorkspace } from "../client/move.ts";
 import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from "../client/hostlogin.ts";
 import { installCmd, installDone, type Installable } from "../client/install.ts";
 import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { isV1, AGENTS, MAX_IMAGES, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type HostSystem, type DiffCommit, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
-import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
+import { isV1, AGENTS, MAX_IMAGES, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type HostSystem, type DiffCommit, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
+import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, layout, parentDir, pathParts, neighbour, newBelow, restoreTop, route, scrollPct, SLASH, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type Side, type View, width } from "./keys.ts";
@@ -21,7 +21,8 @@ import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type Chang
 import { toolLabel } from "../client/tools.ts";
 import { pagerCmd } from "../client/steps.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
-import { draftsFile, lastFile, PREFS, readBell, readLoadout, readOpenLinks, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
+import { draftsFile, lastFile, PREFS, readBell, readLoadout, readOpenLinks, readTrackers, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
+import { createTickets, draftOf, keyOf as ticketKey, slugOf, type Ticket, type Tickets } from "../tickets.ts";
 import { reopen, useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
 import { clipImage, clipText, copyText, openUrl, fileImage, freeN, imagePaths, kept, tag, tagBefore, type Pic, type TuiImage } from "./clip.ts";
@@ -41,9 +42,9 @@ type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, strin
 // Menus: the palette (^k: chats, workspaces, actions) and its views help (?) and activity (/log), models (/model;
 // back: the new-chat form it fills), add (add project; q is the path), checks (c: the workspace PR's CI checks; enter
 // opens one), host (H: the machine and its hostd, logins, installs), usage (/usage: context and plan limits), trust
-// (p: the project's trust mode).
+// (p: the project's trust mode), tickets (T: a new workspace from one).
 type Pop =
-  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "trust" | "turns"; q: string; idx: number; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
+  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "trust" | "turns" | "tickets"; q: string; idx: number; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
   | { k: "confirm"; text: string; act: () => Promise<unknown>; at: number; by?: string } // by: the letter that opened it
   | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string } // one letter picks; see letter
   | FormPop
@@ -795,11 +796,11 @@ function App({ client }: { client: Client }) {
   }
 
   // made: a workspace just created (n), preselected; the form can leave it without a chat.
-  function openForm(kind: "new" | "import", made?: { host: string; id: string }) {
+  function openForm(kind: "new" | "import", made?: { host: string; id: string }, prompt?: string) {
     const hosts = connectedHosts();
     const host = made?.host ?? (at && hosts.includes(at.h.name) ? at.h.name : hosts[0] ?? "");
     const ws = made ? wsChoices(host).find((c) => c.id === made.id)?.label ?? defaultWs(host) : defaultWs(host);
-    const values = { host, workspace: ws, agent: cur?.session.agent ?? "claude", mode: "worktree", permission: t("common.default"), path: w?.repoPath ?? at?.p.path ?? "" };
+    const values = { host, workspace: ws, agent: cur?.session.agent ?? "claude", mode: "worktree", permission: t("common.default"), path: w?.repoPath ?? at?.p.path ?? "", ...(prompt && { prompt }) };
     setFormRows(1);
     const m: FormPop = { k: "form", kind, values, focus: 0, ...(made && { ws: wsId(made.host, made.id) }) };
     setPop({ ...m, focus: formFields(m).findIndex((f) => !f.choices && f.shown === undefined) });
@@ -1179,6 +1180,11 @@ function App({ client }: { client: Client }) {
       if (!at) return false;
       setPop({ k: "menu", kind: "trust", q: "", idx: 0, host: at.h.name, project: at.p.id });
     },
+    ticketWs: () => {
+      if (!at?.p.git) return false;
+      setPop({ k: "menu", kind: "tickets", q: "", idx: 0, host: at.h.name, project: at.p.id });
+      void loadTickets((o) => tickets.list(o), at.p.origin ?? "");
+    },
     tabPrev: () => tabStep(-1),
     tabNext: () => tabStep(1),
     tab: (id) => void tabTo(chats[Number(id?.slice(-1)) - 1]), // never passes: a digit here is a tab, not a panel
@@ -1297,9 +1303,26 @@ function App({ client }: { client: Client }) {
         ...rows.map(({ b, keys }) => ({ left: `${keys.padEnd(7)} ${t(b.desc ?? b.label)}`, right: "", ...(here && { run: () => ACT[b.id]?.(b.keys[0]) }) }))] : [];
     });
   };
+  // T: the project's tickets; one some workspace's branch names opens that workspace.
+  const ticketItems = (host: string, id: string): Item[] => {
+    const p = findProject(host, id), tl = p && state.tickets.get(p.origin ?? "");
+    if (!p || !tl) return [{ left: "…", right: "", fg: C.dim }];
+    const note = tl.unset ? [{ left: t("modal.noTrackers"), right: "", fg: C.dim }] : tl.error ? [{ left: tl.error, right: "", fg: C.err }] : [];
+    return [...note, ...tl.tickets.map((x) => ({ left: `${x.key} ${x.title}`, right: x.state, run: () => run(fromTicket(host, p, x)) }))];
+  };
+  // Its own branch (Linear's) or <branchPrefix>eng-123-title; then the new-chat form with the ticket as the message,
+  // to read and send (ticket text is untrusted).
+  async function fromTicket(host: string, p: Project, x: Ticket) {
+    const held = state.hosts.find((h) => h.name === host)?.workspaces.find((w) => w.projectId === p.id && !w.archivedAt && ticketKey(w.branch) === x.key);
+    if (held) return (pickWs(wsId(host, held.id)), focusOn("ws"));
+    const w = await call(host, "workspace.create", { project: p.id, mode: "worktree", ...(x.branch ? { branch: x.branch } : { name: slugOf(x) }) });
+    const v = await tickets.view(x.key, p.origin ?? undefined).catch(() => ({ ticket: x, body: "", comments: [] }));
+    setWsPick(wsId(host, w.id));
+    openForm("new", { host, id: w.id }, draftOf(v));
+  }
   const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m) : m.kind === "palette" ? paletteItems(m.q)
     : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : m.kind === "checks" ? checkItems() : m.kind === "host" ? hostItems(m.host!)
-      : m.kind === "usage" ? usageItems() : m.kind === "turns" ? turnItems(m.how!) : m.kind === "trust" ? trustItems(m.host!, m.project!) : activity.map((a) => ({ left: a, right: "" })))
+      : m.kind === "usage" ? usageItems() : m.kind === "turns" ? turnItems(m.how!) : m.kind === "trust" ? trustItems(m.host!, m.project!) : m.kind === "tickets" ? ticketItems(m.host!, m.project!) : activity.map((a) => ({ left: a, right: "" })))
       .filter((x) => fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()));
 
   // A choice's letter picks it (CONFIRM_DELAY after it opened, like y; earlier it is ignored); anything else cancels.
@@ -1812,7 +1835,7 @@ function App({ client }: { client: Client }) {
       : pop.kind === "models" ? `${t("models.model")} · ${tg ? `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ""}`
       : pop.kind === "add" ? t("modal.addProject") : pop.kind === "palette" ? t("tui.paletteTitle") : pop.kind === "checks" ? `${t("pr.checks")} · #${prView?.n}`
       : pop.kind === "host" ? t("tui.hostTitle", { host: pop.host! }) : pop.kind === "usage" && cur ? t("tui.usageTitle", { agent: cur.session.agent, host: cur.host.name })
-      : pop.kind === "trust" ? t("tui.trust", { name: findProject(pop.host!, pop.project!)?.name ?? "" })
+      : pop.kind === "trust" ? t("tui.trust", { name: findProject(pop.host!, pop.project!)?.name ?? "" }) : pop.kind === "tickets" ? t("tui.ticketsTitle")
       : pop.kind === "turns" ? t(pop.how === "reset" ? "fork.reset" : pop.how === "workspace" ? "fork.workspace" : "fork.tab") : t("tui.k.log");
     keysHint = pop.kind === "add" ? t("tui.addKeys") : pop.kind === "help" ? t("tui.helpKeys") : t("tui.menuKeys");
     popup = (
@@ -1950,9 +1973,14 @@ function App({ client }: { client: Client }) {
 // POSIX order: LC_ALL, then LC_MESSAGES, then LANG; DUCKDOCK_LANG overrides.
 const env = process.env;
 setLang(langOf(env.DUCKDOCK_LANG || env.LC_ALL || env.LC_MESSAGES || env.LANG));
-let client: Client;
-if (process.env.DUCKDOCK_MOCK) client = (await import("../client/mock.ts")).createMockClient();
-else client = (await import("../client/conn.ts")).createClient(["local", ...(await import("../client/hosts.ts")).readHosts()]);
+let client: Client, tickets: Tickets;
+if (process.env.DUCKDOCK_MOCK) {
+  const mock = await import("../client/mock.ts");
+  [client, tickets] = [mock.createMockClient(), mock.mockTickets()];
+} else {
+  client = (await import("../client/conn.ts")).createClient(["local", ...(await import("../client/hosts.ts")).readHosts()]);
+  tickets = createTickets(() => readTrackers());
+}
 const rpc = client.call.bind(client);
 client.call = ((host, m, p) => {
   const x = rpc(host, m, p);

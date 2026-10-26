@@ -2,6 +2,7 @@
 import { t } from "../i18n/index.ts";
 import type { AgentKind, BgTask, ContextUsage, Params, PermissionMode, Project, Result, Session, SessionEvent, SessionStatus, SetupState, UsageWindow, Workspace, WorkspaceMode } from "../protocol.ts";
 import type { Client, HostState } from "./types.ts";
+import { keyOf, type TicketList } from "../tickets.ts";
 
 export type Key = string; // "host/sessionId"
 export const key = (host: string, id: string): Key => `${host}/${id}`;
@@ -13,6 +14,7 @@ export const state = {
   selected: null as Key | null,
   notices: [] as Notice[], // oldest first, the last 50; a new array on every change
   prs: new Map<Key, Result<"pr.list">>(), // "host/projectId"; see loadPrs
+  tickets: new Map<string, TicketList>(), // by Project.origin; see loadTickets
 };
 
 let version = 0;
@@ -367,6 +369,19 @@ export async function loadPrs(client: Client, host: string, project: string, ref
   state.prs.set(k, r);
   changed();
   return r;
+}
+
+// A project's tickets (tickets.ts), asked as its PRs are; list: serve's (the app) or tickets.ts's own (the TUI).
+export async function loadTickets(list: (origin: string, refresh?: boolean) => Promise<TicketList>, origin: string, refresh = false) {
+  const r = await list(origin, refresh).catch((e: Error) => ({ tickets: [], error: e.message, fetchedAt: Date.now() }));
+  state.tickets.set(origin, r);
+  changed();
+  return r;
+}
+// The listed ticket a branch names (keyOf). One not listed (done, or someone else's) has no badge.
+export function ticketOf(origin: string | null | undefined, branch: string | null | undefined) {
+  const k = keyOf(branch);
+  return k && origin ? state.tickets.get(origin)?.tickets.find((x) => x.key === k) : undefined;
 }
 
 // Old-style "new session at path": add (or reuse) the project, reuse its folder workspace or make a

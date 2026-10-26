@@ -9,12 +9,13 @@ import { deploy } from "../client/deploy.ts";
 import { endLogins, findBrowsers, hostBrowse, hostLogin, loginLog, type Relay } from "../client/hostlogin.ts";
 import { INSTALLABLE, installCmd } from "../client/install.ts";
 import { addAlias, readHosts, removeAlias, validAlias } from "../client/hosts.ts";
-import { createMockClient } from "../client/mock.ts";
+import { createMockClient, mockTickets } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { normalize, validLoadout } from "../client/models.ts";
-import { BROWSER_IDS, BROWSER_PROFILES, OPEN_LINKS, readHostBrowser, readLoadout, readOpenLinks, watchLoadout, writeLinks, writeLoadout } from "../client/prefs.ts";
+import { BROWSER_IDS, BROWSER_PROFILES, OPEN_LINKS, readHostBrowser, readLoadout, readOpenLinks, readTrackers, watchLoadout, writeLinks, writeLoadout, writeTrackers } from "../client/prefs.ts";
 import { exitOf } from "../hostd/proc.ts";
 import type { Method } from "../protocol.ts";
+import { createTickets, patchTrackers, trackersView } from "../tickets.ts";
 import { BUSY, type FromServe, type ToServe } from "./wire.ts";
 
 // Editor command template -> argv: whitespace-split words, placeholders replaced inside each word, so a
@@ -41,6 +42,7 @@ const ORIGIN = /^(https?:\/\/localhost|http:\/\/127\.0\.0\.1)(:\d+)?$|^tauri:\/\
 
 export async function main() {
   const client = process.env.DUCKDOCK_MOCK ? createMockClient() : createClient(["local", ...readHosts()]);
+  const tickets = process.env.DUCKDOCK_MOCK ? mockTickets() : createTickets(() => readTrackers());
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex");
   const ptys = new Map<number, Subprocess>();
   const relays = new Map<number, Relay>(); // the logins' among them
@@ -189,6 +191,22 @@ export async function main() {
         writeLinks({ openLinks: m.openLinks, hostBrowser: m.hostBrowser, browserProfile: m.browserProfile });
         sendLoadout();
         return {};
+      case "trackers.get":
+        return trackersView(readTrackers());
+      case "trackers.set": {
+        const c = patchTrackers(readTrackers(), m.patch ?? {});
+        writeTrackers(c);
+        tickets.clear();
+        return trackersView(c);
+      }
+      case "trackers.test":
+        if (m.tracker !== "linear" && m.tracker !== "jira") throw new Error("tracker must be linear or jira");
+        return tickets.test(m.tracker);
+      case "tickets.list":
+        return tickets.list(m.origin, m.q, m.refresh);
+      case "ticket.view":
+        if (typeof m.key !== "string") throw new Error("key must be a string");
+        return tickets.view(m.key, m.origin, m.refresh);
       case "url.open": {
         const argv = urlArgv(m.url);
         if (m.pty !== undefined) {

@@ -41,6 +41,7 @@ export const KEYS: Binding[] = [
   { id: "trust", ctx: ["ws"], keys: ["p"], label: "tui.k.trust", footer: true, desc: "tui.d.trust" },
   { id: "hostInfo", ctx: ["ws"], keys: ["H"], label: "tui.k.hostInfo", footer: true, desc: "tui.d.hostInfo" },
   { id: "moveWs", ctx: ["ws"], keys: ["m"], label: "tui.k.moveWs", desc: "tui.d.moveWs" },
+  { id: "ticketWs", ctx: ["ws"], keys: ["T"], label: "tui.k.ticket", desc: "tui.d.ticket" },
   // The selected workspace's chats, shown in the main view while the panel has focus.
   { id: "tabPrev", ctx: ["ws"], keys: ["left"], label: "tui.k.tabPrev" },
   { id: "tabNext", ctx: ["ws"], keys: ["right"], label: "tui.k.tabNext" },

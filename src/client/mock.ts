@@ -7,6 +7,7 @@ import { checkImages } from "../hostd/images.ts";
 import { createHash } from "node:crypto";
 import { defaultNamed, DUCKS } from "../hostd/db.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
+import type { Ticket, Tickets } from "../tickets.ts";
 
 type Step = [delayMs: number, e: AgentEvent];
 
@@ -121,6 +122,29 @@ const DEMO_PRS: PullRequest[] = [
   pr(40, "dd/old-cleanup", "main", "Remove dead code", { state: "merged", checks: null, mergeable: "unknown", mergedAt: ago(30) }),
 ];
 
+// Tickets for the Ticket source, badge and tab, whatever trackers.json says.
+const ticket = (key: string, title: string, state: string, category: Ticket["category"], h: number, o: Partial<Ticket> = {}): Ticket => ({
+  key, title, state, category, tracker: key.startsWith("API") ? "jira" : "linear", assignee: "Me", updatedAt: ago(h),
+  url: key.startsWith("API") ? `https://acme.atlassian.net/browse/${key}` : `https://linear.app/acme/issue/${key.toLowerCase()}`, ...o,
+});
+const MOCK_TICKETS: Ticket[] = [
+  ticket("ENG-142", "Fix the login redirect loop", "In Progress", "started", 2, { priority: 2, branch: "eng-142-fix-login-redirect" }),
+  ticket("ENG-151", "Rate-limit the webhook endpoint", "Todo", "todo", 5, { priority: 3, branch: "me/eng-151-rate-limit-the-webhook-endpoint" }),
+  ticket("API-88", "Paginate the audit log export", "To Do", "todo", 26),
+  ticket("API-91", "Retry failed payouts", "In Review", "started", 50),
+];
+export const mockTickets = (): Tickets => ({
+  list: async (_origin?: string, q = "") => ({ tickets: MOCK_TICKETS.filter((x) => `${x.key} ${x.title}`.toLowerCase().includes(q.trim().toLowerCase())), fetchedAt: Date.now() }),
+  async view(key: string) {
+    const x = MOCK_TICKETS.find((t) => t.key === key);
+    if (!x) throw new Error(`linear: no issue ${key}`);
+    const body = `Users who sign in from a deep link land on \`/login\` again.\n\n- Repro: open \`/settings\` signed out\n- Expected: back to \`/settings\` after sign-in`;
+    return { ticket: x, body, comments: [{ author: "Dana", body: "Seen on Safari too.", createdAt: ago(30) }, { author: "Me", body: "Looks like the `next` param is dropped.", createdAt: ago(3) }], fetchedAt: Date.now() };
+  },
+  test: async () => ({ user: "Me (mock)" }),
+  clear() {},
+});
+
 const rid = () => Math.random().toString(16).slice(2, 6);
 // Paths under /notes stand for plain (non-git) folders. Every git project's origin is me/<name> on GitHub.
 const project = (id: string, path: string): Project => {
@@ -157,7 +181,7 @@ export function createMockClient(): Client {
   const wb = workspace("b004", demo, null);
   const wc = workspace("7c21", app, "dd/7c21");
   const we = workspace("e441", demo, "dd/e441"); // default-named, its chat untitled: the first send names both
-  const wf = workspace("f00d", demo, "fix/login-redirect");
+  const wf = workspace("f00d", demo, "eng-142-fix-login-redirect"); // MOCK_TICKETS' ENG-142
   wa.label = "Request logging";
   wf.label = "Fix the login redirect loop";
   wc.label = "clean build dir";

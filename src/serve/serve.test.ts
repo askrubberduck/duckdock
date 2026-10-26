@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -302,6 +302,28 @@ test("links.set: Settings › Open links and the browser through the host land i
     writeFileSync(file, JSON.stringify({ hostBrowser: "typo", browserProfile: "weird" })); // a hand edit: ignored
     expect(readHostBrowser(file)).toEqual({ browser: undefined, profile: "host" });
     await c.setLinks({ openLinks: "ask", browserProfile: "host" });
+  } finally {
+    c.disconnect();
+  }
+});
+
+test("trackers: set lands in trackers.json (0600), get and set answer without secrets; mock tickets list and view", async () => {
+  const c = await connect(s.url);
+  try {
+    const file = join(home, "duckdock-mock", "trackers.json");
+    const key = "lin_api_serveSECRET789", token = "ATATTserveJIRA000";
+    expect(await c.tickets.config()).toEqual({ repos: {}, agents: "off" });
+    const set = await c.tickets.configure({ linear: { apiKey: key }, jira: { site: "https://acme.atlassian.net", email: "me@acme.com", token } });
+    expect(set).toEqual({ linear: { set: true }, jira: { site: "https://acme.atlassian.net", email: "me@acme.com", set: true }, repos: {}, agents: "off" });
+    expect(JSON.stringify(await c.tickets.config())).not.toMatch(/SECRET|JIRA000/);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(readFileSync(file, "utf8")).linear.apiKey).toBe(key);
+    await expect(c.tickets.configure({ jira: { site: "http://plain.example" } })).rejects.toThrow("https");
+    expect(await c.tickets.configure({ linear: null })).not.toHaveProperty("linear");
+    expect((await c.tickets.test("jira")).user).toBe("Me (mock)");
+    const l = await c.tickets.list("git@github.com:me/demo.git");
+    expect(l.tickets.map((x) => x.key)).toContain("ENG-142");
+    expect((await c.tickets.view("ENG-142")).ticket.title).toBe("Fix the login redirect loop");
   } finally {
     c.disconnect();
   }
