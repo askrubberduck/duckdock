@@ -1356,6 +1356,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const was = named || titleOf(text);
       if (was) {
         db.setTitle(id, was);
+        broadcast("session", must(id)); // insert told the clients its placeholder
         if (!named && autoTitled(p.agent) && text.trim().split(/\s+/).length > titling.words) autoTitle(id, text, was);
       }
       await adapterFor(s);

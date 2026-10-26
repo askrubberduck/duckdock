@@ -1071,6 +1071,8 @@ test("import: a claude session through the SDK: its chain (no rewound branch), i
   ]);
   const { c, s, events } = await imported(home, "claude", CL1, { secret: SECRET });
   expect(s.title).toBe("Стенд 1"); // claude's name for it, not its first message
+  // and the clients hear it, not only the importer's reply
+  expect(c.notes.findLast((n) => n.method === "session" && n.params.id === s.id)?.params.title).toBe("Стенд 1");
   expect(events).toEqual([
     { type: "user", text: "list files" },
     { type: "turn_start", turn: 1 },
