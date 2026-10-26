@@ -42,6 +42,21 @@ export function needsYou(hosts: HostState[], only?: string | null, mark = chatMa
 // The host's asking or failed chats, asking first (needsYou's order): the switcher's counts; the first is the one to open.
 export const waitingOf = (h: HostState, mark = chatMark, at = lastActive) => needsYou([h], null, mark, at).filter((x) => x.m !== "unread");
 
+// The current host: the open workspace's (however it was opened, a restore too), else the pref's while configured, else local.
+export const currentHost = (hosts: HostState[], open: string | undefined, pref: string | undefined) =>
+  hosts.find((h) => h.name === open) ?? hosts.find((h) => h.name === pref) ?? hosts.find((h) => h.name === "local");
+
+// Switching to h opens its first waiting chat (an asking one first), else its last workspace, else its first, else nothing.
+export function landing(h: HostState, last: string | undefined, mark = chatMark, at = lastActive) {
+  const x = waitingOf(h, mark, at)[0];
+  if (x) return { ws: x.w.id, chat: x.s };
+  const ws = h.workspaces.filter((w) => !w.archivedAt);
+  return { ws: (ws.find((w) => w.id === last) ?? ws[0])?.id };
+}
+
+// The group as it is on every host (g may be one host's view of it): where "Add to host…" need not offer.
+export const everywhere = (hosts: HostState[], g: Group) => groups(hosts).find((x) => x.key === g.key) ?? g;
+
 // Where "Add to host…" clones, as the move dialog does.
 export const cloneDir = (name: string) => `~/code/${name}`;
 

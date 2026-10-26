@@ -29,7 +29,7 @@ import { reopen, useLastOpen } from "../client/last.ts";
 import { approvalKey, imeKey, isMod, keyOf, letter } from "./keys.ts";
 import { notices, shown as shownNotices } from "./notices.ts";
 import { Term } from "./term.tsx";
-import { addToHost, cloneDir, groups, groupWss, liveKey, membersOn, needsYou, prune, place, placeOf, rekey, waitingOf, type Group, type Place, type UserGroup } from "./sidebar.ts";
+import { addToHost, cloneDir, currentHost, everywhere, groups, groupWss, landing, liveKey, membersOn, needsYou, prune, place, placeOf, rekey, waitingOf, type Group, type Place, type UserGroup } from "./sidebar.ts";
 import { putDraft, useDrafts } from "./drafts.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Confirm, Dialog, IconButton, Resizer } from "./ui/ui.tsx";
@@ -639,7 +639,7 @@ function App({ client }: { client: Client }) {
     setWsSel(k);
     setProjSel(null);
     resetComposer();
-    setPrefs({ host, recent: [k, ...prefs().recent.filter((x) => x !== k)].slice(0, 5) });
+    setPrefs({ recent: [k, ...prefs().recent.filter((x) => x !== k)].slice(0, 5) });
     const here = rows().filter((r) => r.host.name === host && r.session.workspace.id === wsId);
     const open = reopen(here.map((r) => r.key), lastChat.current.get(k), (x) => {
       const r = here.find((y) => y.key === x)!;
@@ -648,25 +648,29 @@ function App({ client }: { client: Client }) {
     if (open) select(open);
     toChat();
   }
-  // Opening one on another host switches to it.
   function pickChat(host: string, s: Session) {
-    setPrefs({ host });
     setWsSel(key(host, s.workspace.id));
     setProjSel(null);
     resetComposer();
     select(key(host, s.id));
     toChat();
   }
-  // The switcher: that host's last workspace (and its last chat), else its first, else nothing open there.
-  function switchHost(host: string) {
-    const ws = state.hosts.find((h) => h.name === host)?.workspaces.filter((w) => !w.archivedAt) ?? [];
-    const w = prefs().recent.flatMap((k) => ws.filter((x) => key(host, x.id) === k))[0] ?? ws[0];
-    if (w) return pickWs(host, w.id);
-    setPrefs({ host });
+  // The switcher (sidebar.ts landing); nothing to open there: its empty state.
+  function switchHost(h: HostState) {
+    const to = landing(h, prefs().lastWs[h.name]);
+    if (to.chat) return pickChat(h.name, to.chat);
+    if (to.ws) return pickWs(h.name, to.ws);
+    setPrefs({ host: h.name });
     setWsSel(""); // not the selected chat's workspace: the empty state
     setProjSel(null);
     resetComposer();
   }
+  // Opening a workspace anywhere (a pick, the palette, a restore) makes its host the current one and its last there.
+  const openAt = wsRow && [wsRow.host.name, wsRow.ws.id] as const;
+  useEffect(() => {
+    const [h, w] = openAt ?? [];
+    if (h && w && (prefs().host !== h || prefs().lastWs[h] !== w)) setPrefs({ host: h, lastWs: { ...prefs().lastWs, [h]: w } });
+  }, [openAt?.[0], openAt?.[1]]);
   useLastOpen(lastPref, wsRow ? { host: wsRow.host.name, ws: wsRow.ws.id, ...(cur && { chat: cur.session.id }) } : null, (host, ws, chat) => {
     setWsSel(key(host, ws));
     if (chat) select(chat);
@@ -995,8 +999,7 @@ function App({ client }: { client: Client }) {
   const defScript = scripts.find((s) => s.default) ?? scripts[0];
 
   const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name);
-  // The host the sidebar shows (app pref); one no longer configured, or none yet: local.
-  const curH = state.hosts.find((h) => h.name === prefs().host) ?? state.hosts.find((h) => h.name === "local"), curHost = curH?.name ?? "local";
+  const curH = currentHost(state.hosts, wsRow?.host.name, prefs().host), curHost = curH?.name ?? "local";
   const addProject = (host = curHost, q = "~/") => setOverlay({ k: "project", host, q });
   async function addProjectAt(host: string, path: string) {
     const p = await call(host, "project.add", { path });
@@ -1162,7 +1165,7 @@ function App({ client }: { client: Client }) {
     ...state.hosts.map((h) => {
       const { dot, word } = hostSt(h), n = waitingOf(h).length, working = h.sessions.filter((s) => s.status === "working").length;
       return {
-        label: h.name, checked: h.name === curHost, title: h.error, act: () => h.name !== curHost && switchHost(h.name), glyph: <span className={`dot ${dot}`} />,
+        label: h.name, checked: h.name === curHost, title: h.error, act: () => h.name !== curHost && switchHost(h), glyph: <span className={`dot ${dot}`} />,
         note: !h.connected ? [word, ...(h.error ? [sshReason(h.error)] : [])].join(" · ")
           : <>{[word, ...(working ? [tn("side.working", working)] : [])].join(" · ")}{n > 0 && <> · <span className="badge solid">{n}</span> {tn("side.needYou", n)}</>}</>,
         end: !h.connected && <button className="sm" onClick={() => run(client.reconnectHost(h.name))}>{t("menu.reconnect")}</button>,
@@ -1224,7 +1227,7 @@ function App({ client }: { client: Client }) {
     run(p.then((x) => ok(t("side.cloned", { name: x.name, host }))));
   };
   const groupMenu = (g: Group): MenuItems => {
-    const missing = state.hosts.filter((h) => h.connected && !g.on.some((x) => x.h.name === h.name));
+    const on = everywhere(state.hosts, g).on, missing = state.hosts.filter((h) => h.connected && !on.some((x) => x.h.name === h.name));
     const add = { label: t("side.addToHost"), disabled: !missing.length, sub: missing.map((h) => ({ label: h.name, act: () => addTo(g, h.name) })) };
     if (g.on.length === 1) {
       const items = projectMenu(g.on[0]!.h, g.on[0]!.p), i = items.indexOf(null);
@@ -1318,7 +1321,8 @@ function App({ client }: { client: Client }) {
   };
   // A workspace named as its project (the folder workspace) goes by its branch, in mono: no "app / app".
   const byBranch = (p: Project, w: Workspace) => wsLabel(w) === p.name && !!w.branch;
-  // A workspace's row (a project's or a group's), draggable. Its end: the PR, else the diff vs base; on hover the age and actions.
+  // A workspace's row (a project's or a group's), draggable. Its end: the PR (opens the PR tab; stays on hover), else the
+  // diff vs base, which hover covers with the age; on hover the actions.
   const wsLine = ({ h, p, w }: { h: HostState; p: Project; w: Workspace }) => {
     const k = key(h.name, w.id), ss = h.sessions.filter((s) => s.workspace.id === w.id);
     const { mark: m, unread } = marksOf(h.name, ss);
@@ -1340,11 +1344,12 @@ function App({ client }: { client: Client }) {
         {w.running ? <span className="runs small" title={tn("side.scriptsRunning", w.running)} aria-label={tn("side.scriptsRunning", w.running)}
           onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), dock.show("run"))}>▶ {w.running}</span> : null}
         {unread ? <UnreadBadge n={unread} /> : null}
+        {pr && <button type="button" className="pr-btn" onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("pr"))}><PrBadge pr={pr} /></button>}
         {/* the hover actions cover this cell from its right edge: nothing left of it moves or hides */}
         <span className="ws-end">
-          {pr ? <PrBadge pr={pr} /> : d && (d.added || d.removed) ? <span className="ws-diff"><span className="a">+{d.added}</span> <span className="d">−{d.removed}</span></span> : null}
+          {!pr && d && (d.added || d.removed) ? <span className="ws-diff"><span className="a">+{d.added}</span> <span className="d">−{d.removed}</span></span> : null}
           <span className="ws-acts">
-            {at ? <span className="small age">{ago(Date.now() - at)}</span> : null}
+            {at && !pr ? <span className="small age">{ago(Date.now() - at)}</span> : null}
             {w.mode === "worktree" && h.connected && <IconButton icon="archive" label={`${t("cmd.archive")} (${kbd("A")})`} onClick={(e) => (e.stopPropagation(), archiveWs(h, w))} />}
             {dots(() => wsMenu(h, w))}
           </span>

@@ -7,7 +7,7 @@
 // one; hostd validates and its error shows inline. App prefs live in this browser only, except the loadout (models.tsx).
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { changed, getVersion, key, notify, state, subscribe } from "../client/store.ts";
+import { changed, getVersion, notify, state, subscribe } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { AGENTS, type AgentKind, type HostSystem, type Project, type ProjectSettings, type TrustMode } from "../protocol.ts";
@@ -36,6 +36,7 @@ export interface Prefs {
   showCost: boolean; // turn cost in chat and the Status panel (an API-equivalent estimate)
   recent: string[]; // "host/workspaceId", last picked first (palette)
   host?: string; // the host the sidebar shows (main.tsx); absent or no longer configured: local
+  lastWs: Record<string, string>; // host -> the workspace open there last (main.tsx switchHost)
   recentDirs: Record<string, string[]>; // host -> parents of the last added project paths (folder picker)
   loadout?: Slot[]; // legacy: moved once to serve's prefs file (models.tsx syncLoadout)
   sideWidth?: number; // px, dragged; absent: the stylesheet's default
@@ -55,7 +56,7 @@ export const lastPref: LastStore = {
 const PREFS_KEY = "duckdock.prefs"; // index.html reads its theme before the first paint
 const DEFAULTS: Prefs = {
   fontSize: 12, fontFamily: "Menlo, Monaco, monospace", scrollback: 5000, editor: "code", editorTemplate: "subl {file}",
-  notify: { approval: true, turn: true, error: true }, lang: "auto", theme: "system", chatWidth: "full", showCost: false, recent: [], recentDirs: {}, dockOpen: true, groups: [], pins: [],
+  notify: { approval: true, turn: true, error: true }, lang: "auto", theme: "system", chatWidth: "full", showCost: false, recent: [], lastWs: {}, recentDirs: {}, dockOpen: true, groups: [], pins: [],
 };
 let cached: Prefs | null = null;
 export function prefs(): Prefs {

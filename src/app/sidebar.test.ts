@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createMockClient } from "../client/mock.ts";
 import type { HostState } from "../client/types.ts";
 import type { Project, Session, Workspace } from "../protocol.ts";
-import { addToHost, groups, groupWss, liveKey, membersOn, needsYou, place, placeOf, prune, rekey, type Shelf, waitingOf } from "./sidebar.ts";
+import { addToHost, currentHost, everywhere, groups, groupWss, landing, liveKey, membersOn, needsYou, place, placeOf, prune, rekey, type Shelf, waitingOf } from "./sidebar.ts";
 
 const proj = (id: string, path: string, o: Partial<Project> = {}): Project =>
   ({ id, path, name: path.split("/").pop()!, git: true, createdAt: 0, trustMode: "ask", trustColor: "grey", origin: null, ...o });
@@ -110,4 +110,32 @@ test("groups and pins: one place per workspace; a drop moves it, a move to anoth
   const shelf = { groups: [g("c", ["local/w1", "local/gone", "off/x"])], pins: ["local/w2", "box/gone", "nohost/w1"] };
   expect(prune(shelf, hosts)).toEqual({ groups: [g("c", ["local/w1", "off/x"])], pins: ["local/w2", "nohost/w1"] });
   expect(prune({ groups: [g("c", ["local/w1"])], pins: ["off/x"] }, hosts)).toBeNull();
+});
+
+test("current host: the open workspace's (a restored remote chat after an upgrade without the pref), else the pref's, else local", () => {
+  const hosts = [host("local", []), host("box", [])];
+  expect(currentHost(hosts, "box", undefined)?.name).toBe("box");
+  expect(currentHost(hosts, "box", "local")?.name).toBe("box");
+  expect(currentHost(hosts, undefined, "box")?.name).toBe("box");
+  expect(currentHost(hosts, undefined, "gone")?.name).toBe("local");
+});
+
+test("switching to a host: its first waiting chat (asking first), else its last workspace, else its first live one", () => {
+  const p = proj("1", "/b/web");
+  const [b1, b2, b3] = [ws("b1", p), ws("b2", p), ws("b3", p, 1)];
+  const m = (_: string, s: Session) => (s.status === "needs-approval" ? "input" : s.status === "error" ? "error" : undefined);
+  const quiet = host("box", [p], [b1, b2, b3]);
+  expect(landing(quiet, "b2", m)).toEqual({ ws: "b2" });
+  expect(landing(quiet, "b3", m)).toEqual({ ws: "b1" }); // archived since
+  expect(landing(quiet, undefined, m)).toEqual({ ws: "b1" });
+  expect(landing(host("box", [p]), "b1", m)).toEqual({ ws: undefined });
+  const asks = chat(b2, "needs-approval");
+  expect(landing(host("box", [p], [b1, b2], [chat(b1, "error"), asks]), "b1", m)).toEqual({ ws: "b2", chat: asks });
+});
+
+test("Add to host offers only hosts the project is not on, whichever host the sidebar shows", () => {
+  const hosts = createMockClient().hosts();
+  const demo = groups(hosts, "local").find((g) => g.name === "demo")!;
+  expect(demo.on.map((x) => x.h.name)).toEqual(["local"]);
+  expect(everywhere(hosts, demo).on.map((x) => x.h.name)).toEqual(["local", "server-1"]);
 });
