@@ -4,7 +4,7 @@ import { ru } from "../i18n/ru.ts";
 import { usd } from "../i18n/index.ts";
 import { recall } from "../client/store.ts";
 import { reopen } from "../client/last.ts";
-import { anchorOf, answer, asks, attention, barW, edgeTop, footBorder, scrollPct, tabBorder, thumb, ESC_AGAIN, parentDir, QUIT_AGAIN, route, SLASH, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, layout, matches, neighbour, newBelow, restoreTop, SEP, shortModel, shownKeys, SIDES, caret, slashAt, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, type Ctx } from "./keys.ts";
+import { anchorOf, answer, asks, attention, barW, choiceLine, edgeTop, footBorder, scrollPct, tabBorder, thumb, ESC_AGAIN, parentDir, QUIT_AGAIN, route, SLASH, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, layout, matches, neighbour, newBelow, restoreTop, SEP, shortModel, shownKeys, SIDES, caret, slashAt, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, type Ctx } from "./keys.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });
@@ -263,6 +263,32 @@ test("m on a workspace moves it; the chat's model is /model", () => {
   expect(matches(KEYS, "ws", "m").map((b) => b.id)).toEqual(["moveWs"]);
   expect(matches(KEYS, "chats", "m")).toEqual([]);
   expect(SLASH.model).toBe("model");
+});
+
+test("the main view showing a list: its own keys first, then that list's verbs, then global; none types into the composer", () => {
+  expect(matches(KEYS, "main", "[", "ws").map((b) => b.id)).toEqual(["stackDown"]);
+  expect(matches(KEYS, "main", "j", "ws").map((b) => b.id)).toEqual(["down"]); // main's scroll wins
+  expect(matches(KEYS, "main", "space", "scripts").map((b) => b.id)).toEqual(["toggle"]);
+  expect(matches(KEYS, "main", "escape", "ws").map((b) => b.id)).toEqual(["interrupt", "back"]);
+  expect(matches(KEYS, "main", "[")).toEqual([]);
+  const ran: string[] = [];
+  expect(dispatch(KEYS, "main", "r", (b) => void ran.push(b.id), "scripts")).toBe(true);
+  expect(ran).toEqual(["restart"]);
+  const r = (ch: string, also?: Ctx) => route({ escAt: 0, quitAt: 0 }, { focus: "main", id: keyId(k(ch)), ch, text: false, working: false, now: 1, also });
+  expect(["[", "d", "c", "l"].map((ch) => r(ch, "ws"))).toEqual(["verb", "verb", "verb", "verb"]);
+  expect([r("["), r("z", "ws")]).toEqual(["compose", "compose"]);
+});
+
+test("choiceLine: all choices when they fit, else a window that keeps the pick, marked where some are hidden", () => {
+  const cs = Array.from({ length: 12 }, (_, i) => `workspace-${i}`);
+  expect(choiceLine(["a", "b"], "b", 20)).toBe(" a  [b]");
+  for (const sel of [cs[0]!, cs[6]!, cs[11]!]) {
+    const s = choiceLine(cs, sel, 50);
+    expect(width(s)).toBeLessThanOrEqual(50);
+    expect(s).toContain(`[${sel}]`);
+  }
+  expect(choiceLine(cs, cs[6], 50)).toMatch(/^‹ .* ›$/);
+  expect(choiceLine(cs, cs[0], 50).startsWith("‹")).toBe(false);
 });
 
 test("parentDir: one level up, none above the root", () => {

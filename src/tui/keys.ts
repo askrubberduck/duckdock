@@ -13,8 +13,9 @@ export const SIDES: Side[] = ["ws", "scripts"];
 
 // keys[0] is the one shown (show: instead). A list's printable keys are verbs while it has focus; the composer's
 // ("chats") are the router's and the textarea's (see route), listed here for the hint and ?. A meta (alt) key works
-// from anywhere, the composer too, for the terminals that send one. No keys: a / command and palette row.
-export interface Binding { id: string; ctx: Ctx[]; keys: string[]; label: MsgKey; footer?: boolean; show?: string }
+// from anywhere, the composer too, for the terminals that send one. No keys: a / command and palette row. desc: what
+// the / list, the palette and ? say, where the footer's short label would only repeat the name.
+export interface Binding { id: string; ctx: Ctx[]; keys: string[]; label: MsgKey; footer?: boolean; show?: string; desc?: MsgKey }
 const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 const G: Ctx[] = ["global"];
@@ -24,26 +25,28 @@ export const KEYS: Binding[] = [
   // First in its group: on an archived row it is the one footer key that matters.
   { id: "restoreWs", ctx: ["ws"], keys: ["r"], label: "tui.k.restoreWs", footer: true },
   { id: "restartHostd", ctx: ["ws"], keys: ["R"], label: "tui.k.restartHostd", footer: true },
-  { id: "hostInfo", ctx: ["ws"], keys: ["H"], label: "tui.k.hostInfo", footer: true },
+  // The footer's order, most used first: a narrow one drops from the end.
   { id: "open", ctx: ["ws"], keys: ["return"], label: "tui.k.open", footer: true },
-  { id: "info", ctx: ["ws"], keys: ["w"], label: "tui.k.wsInfo", footer: true },
   { id: "newWs", ctx: ["ws"], keys: ["n"], label: "tui.k.newWs", footer: true },
-  { id: "addProject", ctx: ["ws"], keys: ["a"], label: "tui.k.addProject", footer: true },
-  { id: "trust", ctx: ["ws"], keys: ["p"], label: "tui.k.trust", footer: true },
   { id: "removeWs", ctx: ["ws"], keys: ["d"], label: "tui.k.removeWs", footer: true },
-  { id: "stackDown", ctx: ["ws"], keys: ["["], label: "tui.k.stackDown", footer: true },
-  { id: "stackUp", ctx: ["ws"], keys: ["]"], label: "tui.k.stackUp", footer: true },
-  { id: "checks", ctx: ["ws"], keys: ["c"], label: "tui.k.checks", footer: true },
-  { id: "moveWs", ctx: ["ws"], keys: ["m"], label: "tui.k.moveWs" },
+  { id: "rename", ctx: ["ws"], keys: ["l"], label: "tui.k.rename", footer: true, desc: "tui.d.rename" },
+  { id: "info", ctx: ["ws"], keys: ["w"], label: "tui.k.wsInfo", footer: true },
+  { id: "addProject", ctx: ["ws"], keys: ["a"], label: "tui.k.addProject", footer: true },
+  // An imported chat lands in a folder workspace of its own dir.
+  { id: "import", ctx: ["ws"], keys: ["I"], label: "tui.k.import", footer: true, desc: "tui.d.import" },
+  { id: "editor", ctx: ["ws"], keys: ["e"], label: "tui.k.editor", footer: true, desc: "tui.d.editor" },
+  { id: "checks", ctx: ["ws"], keys: ["c"], label: "tui.k.checks", footer: true, desc: "tui.d.checks" },
+  { id: "stackDown", ctx: ["ws"], keys: ["["], label: "tui.k.stackDown", footer: true, desc: "tui.d.stackDown" },
+  { id: "stackUp", ctx: ["ws"], keys: ["]"], label: "tui.k.stackUp", footer: true, desc: "tui.d.stackUp" },
+  { id: "trust", ctx: ["ws"], keys: ["p"], label: "tui.k.trust", footer: true, desc: "tui.d.trust" },
+  { id: "hostInfo", ctx: ["ws"], keys: ["H"], label: "tui.k.hostInfo", footer: true, desc: "tui.d.hostInfo" },
+  { id: "moveWs", ctx: ["ws"], keys: ["m"], label: "tui.k.moveWs", desc: "tui.d.moveWs" },
   // The selected workspace's chats, shown in the main view while the panel has focus.
   { id: "tabPrev", ctx: ["ws"], keys: ["left"], label: "tui.k.tabPrev" },
   { id: "tabNext", ctx: ["ws"], keys: ["right"], label: "tui.k.tabNext" },
-  // An imported chat lands in a folder workspace of its own dir.
-  { id: "import", ctx: ["ws"], keys: ["I"], label: "tui.k.import", footer: true },
-  { id: "rename", ctx: ["ws"], keys: ["l"], label: "tui.k.rename", footer: true },
   // The composer: it always types; these keys are its own (the textarea's, or route's), in its hint.
   { id: "send", ctx: ["chats"], keys: ["return"], label: "tui.k.send", footer: true },
-  { id: "newline", ctx: ["chats"], keys: ["ctrl+j"], label: "tui.k.newline", footer: true },
+  { id: "newline", ctx: ["chats"], keys: ["ctrl+j"], label: "tui.k.newline" }, // in ? only: the 80-column footer keeps ^k and tab mid-turn
   { id: "commands", ctx: ["chats"], keys: ["/"], label: "tui.k.commands", footer: true },
   { id: "shellMode", ctx: ["chats"], keys: ["!"], label: "tui.k.shellMode" },
   { id: "clearDraft", ctx: ["chats"], keys: [], label: "tui.k.clearDraft", show: "esc esc" },
@@ -52,21 +55,21 @@ export const KEYS: Binding[] = [
   { id: "tabNext", ctx: ["chats"], keys: ["right", "meta+]"], label: "tui.k.tabNext" },
   { id: "tab", ctx: ["chats"], keys: DIGITS.map((d) => `meta+${d}`), label: "tui.k.tab", show: "M-1-9" },
   // The chat's commands: / and the palette.
-  { id: "model", ctx: ["chats"], keys: [], label: "tui.k.model" },
-  { id: "usage", ctx: ["chats"], keys: [], label: "tui.k.usage" },
-  { id: "tasks", ctx: ["chats"], keys: [], label: "tui.k.tasks", show: "↓" }, // ↓ in an empty composer, while the running strip shows
-  { id: "expand", ctx: ["chats"], keys: [], label: "tui.k.expand" },
-  { id: "newChat", ctx: ["chats"], keys: [], label: "tui.k.newChat" },
-  { id: "removeChat", ctx: ["chats"], keys: [], label: "tui.k.removeChat" },
-  { id: "native", ctx: ["chats"], keys: [], label: "tui.k.native" },
-  { id: "shell", ctx: ["chats"], keys: [], label: "tui.k.shell" },
-  { id: "remote", ctx: ["chats"], keys: [], label: "tui.k.remote" },
+  { id: "model", ctx: ["chats"], keys: [], label: "tui.k.model", desc: "tui.d.model" },
+  { id: "usage", ctx: ["chats"], keys: [], label: "tui.k.usage", desc: "tui.d.usage" },
+  { id: "tasks", ctx: ["chats"], keys: [], label: "tui.k.tasks", show: "↓", desc: "tui.d.tasks" }, // ↓ in an empty composer, while the running strip shows
+  { id: "expand", ctx: ["chats"], keys: [], label: "tui.k.expand", desc: "tui.d.expand" },
+  { id: "newChat", ctx: ["chats"], keys: [], label: "tui.k.newChat", desc: "tui.d.newChat" },
+  { id: "removeChat", ctx: ["chats"], keys: [], label: "tui.k.removeChat", desc: "tui.d.removeChat" },
+  { id: "native", ctx: ["chats"], keys: [], label: "tui.k.native", desc: "tui.d.native" },
+  { id: "shell", ctx: ["chats"], keys: [], label: "tui.k.shell", desc: "tui.d.shell" },
+  { id: "remote", ctx: ["chats"], keys: [], label: "tui.k.remote", desc: "tui.d.remote" },
   { id: "fold", ctx: ["changes"], keys: ["return", "space"], label: "tui.k.fold", footer: true },
   { id: "tree", ctx: ["changes"], keys: ["t"], label: "tui.k.tree", footer: true },
   { id: "turnPrev", ctx: ["changes"], keys: ["["], label: "tui.k.turnPrev", footer: true },
   { id: "turnNext", ctx: ["changes"], keys: ["]"], label: "tui.k.turnNext", footer: true },
   { id: "base", ctx: ["changes"], keys: ["b"], label: "tui.k.base", footer: true },
-  { id: "editor", ctx: ["ws", "changes"], keys: ["e"], label: "tui.k.editor", footer: true },
+  { id: "editor", ctx: ["changes"], keys: ["e"], label: "tui.k.editor", footer: true, desc: "tui.d.editor" },
   { id: "toggle", ctx: ["scripts"], keys: ["space"], label: "tui.k.toggle", footer: true },
   { id: "restart", ctx: ["scripts"], keys: ["r"], label: "tui.k.restart", footer: true },
   { id: "showMain", ctx: ["scripts"], keys: ["return"], label: "tui.k.showLog", footer: true },
@@ -81,16 +84,16 @@ export const KEYS: Binding[] = [
   { id: "scrollDown", ctx: ["main", "global"], keys: ["J", "pagedown"], label: "tui.k.scrollDown", footer: true },
   { id: "scrollUp", ctx: ["main", "global"], keys: ["K", "pageup"], label: "tui.k.scrollUp", footer: true },
   // As in less: g the oldest loaded (the top loads the page before), G the newest and following again.
-  { id: "top", ctx: ["main"], keys: ["g", "home"], label: "tui.k.top" },
-  { id: "bottom", ctx: ["main"], keys: ["G", "end"], label: "tui.k.bottom" },
+  { id: "top", ctx: ["main"], keys: ["g", "home"], label: "tui.k.top", desc: "tui.d.top" },
+  { id: "bottom", ctx: ["main"], keys: ["G", "end"], label: "tui.k.bottom", desc: "tui.d.bottom" },
   // From a list: back to the composer.
   { id: "back", ctx: G, keys: ["escape"], label: "tui.k.back" },
-  { id: "log", ctx: G, keys: [], label: "tui.k.log" }, // the palette's activity row, /log
-  { id: "help", ctx: G, keys: ["?"], label: "tui.k.help" },
-  { id: "quit", ctx: G, keys: [], label: "tui.k.quit" }, // /quit, ^c ^c
+  { id: "log", ctx: G, keys: [], label: "tui.k.log", desc: "tui.d.log" }, // the palette's activity row, /log
+  { id: "help", ctx: G, keys: ["?"], label: "tui.k.help", desc: "tui.d.help" },
+  { id: "quit", ctx: G, keys: [], label: "tui.k.quit", desc: "tui.d.quit" }, // /quit, ^c ^c
 ];
 
-// duckdock's own / commands in the composer (besides /compact), by the binding each runs; its label describes it.
+// duckdock's own / commands in the composer (besides /compact), by the binding each runs; its desc (else label) describes it.
 export const SLASH: Record<string, string> = {
   model: "model", usage: "usage", tasks: "tasks", new: "newChat", rename: "rename", remove: "removeChat", native: "native", shell: "shell",
   import: "import", remote: "remote", host: "hostInfo", trust: "trust", editor: "editor", expand: "expand", log: "log", keys: "help", quit: "quit",
@@ -134,17 +137,19 @@ export const helpKeys = (table: Binding[], ctx: Ctx) => {
   });
 };
 
-// Bindings for a key in a context: that context's first, then global ones; a meta key matches anywhere.
-export function matches(table: Binding[], ctx: Ctx, id: string): Binding[] {
+// Bindings for a key in a context: that context's first, then also's (the list the main view shows: its verbs act
+// there too), then global ones; a meta key matches anywhere.
+export function matches(table: Binding[], ctx: Ctx, id: string, also?: Ctx): Binding[] {
   const has = (b: Binding) => b.keys.includes(id);
   const local = table.filter((b) => has(b) && b.ctx.includes(ctx));
-  const rest = table.filter((b) => has(b) && !b.ctx.includes(ctx) && (b.ctx.includes("global") || id.startsWith("meta+")));
-  return [...local, ...rest];
+  const side = also ? table.filter((b) => has(b) && !b.ctx.includes(ctx) && b.ctx.includes(also)) : [];
+  const rest = table.filter((b) => has(b) && !local.includes(b) && !side.includes(b) && (b.ctx.includes("global") || id.startsWith("meta+")));
+  return [...local, ...side, ...rest];
 }
 
 // Runs the first binding whose action takes the key; an action returns false to pass (e.g. y with no approval).
-export function dispatch(table: Binding[], ctx: Ctx, id: string, run: (b: Binding) => boolean | void): boolean {
-  return matches(table, ctx, id).some((b) => run(b) !== false);
+export function dispatch(table: Binding[], ctx: Ctx, id: string, run: (b: Binding) => boolean | void, also?: Ctx): boolean {
+  return matches(table, ctx, id, also).some((b) => run(b) !== false);
 }
 
 // Keys a context shows: its own, then global ones.
@@ -162,7 +167,8 @@ export type Route = "quit" | "quitArm" | "clear" | "clearArm" | "paste" | "input
 const COMPOSER_VERBS = ["tab", "shift+tab", "ctrl+k", "pageup", "pagedown"];
 export const keyOf = (c: string) => (c === " " ? "space" : latin(c));
 // ch: what the key types ("" for none); text: the composer on screen holds some; working: the chat is mid-turn.
-export function route(m: Mode, o: { focus: Ctx | "composer"; id: string; ch: string; text: boolean; working: boolean; now: number }): Route {
+// also: the list the main view shows (matches).
+export function route(m: Mode, o: { focus: Ctx | "composer"; id: string; ch: string; text: boolean; working: boolean; now: number; also?: Ctx }): Route {
   if (o.id === "ctrl+c") {
     if (o.text) return (m.quitAt = 0), "clear";
     if (m.quitAt > 0 && o.now - m.quitAt < QUIT_AGAIN) return "quit";
@@ -180,7 +186,7 @@ export function route(m: Mode, o: { focus: Ctx | "composer"; id: string; ch: str
     return !o.text && (o.id === "left" || o.id === "right") ? "verb" : "input";
   }
   if (!o.ch) return "verb";
-  return matches(KEYS, o.focus, keyOf(o.ch)).length ? "verb" : "compose";
+  return matches(KEYS, o.focus, keyOf(o.ch), o.also).length ? "verb" : "compose";
 }
 // Destructive and trust confirms: only a y pressed CONFIRM_DELAY ms or more after the question opened says yes;
 // an early y is ignored; any other key says no.
@@ -352,6 +358,21 @@ export function tabBar(tabs: { title: string; mark?: Mark }[], open: number, w: 
   const b = bar(TAB_MIN, from, to);
   const over = size(b) - w;
   return over > 0 ? bar(Math.max(1, width(b.shown[0]!.title) - over), from, to) : b; // over: only the open tab shows
+}
+
+// A form's choices on one line, ` a  [b]  c `, w columns: too many, a window around the picked one, `‹ ` / ` ›` where
+// some are hidden, so the pick always shows.
+export function choiceLine(choices: string[], sel: string | undefined, w: number): string {
+  const tok = choices.map((c) => (c === sel ? `[${c}]` : ` ${c} `));
+  const line = (from: number, to: number) => `${from ? "‹ " : ""}${tok.slice(from, to).join(" ")}${to < tok.length ? " ›" : ""}`;
+  if (width(line(0, tok.length)) <= w) return line(0, tok.length);
+  let from = Math.max(0, choices.indexOf(sel ?? "")), to = from + 1;
+  for (let grew = true; grew;) {
+    grew = false;
+    if (to < tok.length && width(line(from, to + 1)) <= w) (to++, grew = true);
+    if (from > 0 && width(line(from - 1, to)) <= w) (from--, grew = true);
+  }
+  return cut(line(from, to), w);
 }
 
 export const barW = (b: TabBar) => b.shown.reduce((s, x) => s + tabW(x.title), 3) + moreW(b.left, b.leftMark) + moreW(b.right, b.rightMark); // 3: ` + `
