@@ -837,7 +837,7 @@ dependencies = [
 
 [[package]]
 name = "duckdock-app"
-version = "0.2.36"
+version = "0.2.37"
 dependencies = [
  "serde_json",
  "tauri",
