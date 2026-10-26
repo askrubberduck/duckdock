@@ -11,7 +11,7 @@ import { isV1, AGENTS, MAX_IMAGES, type AgentKind, type SessionEvent, type Agent
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, layout, parentDir, pathParts, neighbour, newBelow, reopen, restoreTop, route, scrollPct, SLASH, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Seg, type Side, type View, width } from "./keys.ts";
+import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, layout, parentDir, pathParts, neighbour, newBelow, restoreTop, route, scrollPct, SLASH, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Seg, type Side, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { useCleared } from "../client/cleared.ts";
 import { C, chatNear, Click, Entry, FileLine, Omitted, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
@@ -21,7 +21,7 @@ import { toolLabel } from "../client/tools.ts";
 import { pagerCmd } from "../client/steps.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
 import { draftsFile, lastFile, PREFS, readBell, readLoadout, readOpenLinks, seenFile, watchLoadout, writeLoadout } from "../client/prefs.ts";
-import { useLastOpen } from "../client/last.ts";
+import { reopen, useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
 import { clipImage, clipText, copyText, openUrl, fileImage, freeN, imagePaths, kept, tag, tagBefore, type Pic, type TuiImage } from "./clip.ts";
 import { listing, listings } from "./listing.ts";

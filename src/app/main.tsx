@@ -25,7 +25,7 @@ import { Side, useDock, useScripts } from "./dock.tsx";
 import { Panel, PrBadge, type PanelTab } from "./panel.tsx";
 import { useSlash } from "./slash.tsx";
 import { lastPref, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
-import { useLastOpen } from "../client/last.ts";
+import { reopen, useLastOpen } from "../client/last.ts";
 import { approvalKey, imeKey, isMod, keyOf, letter } from "./keys.ts";
 import { notices, shown as shownNotices } from "./notices.ts";
 import { Term } from "./term.tsx";
@@ -584,6 +584,9 @@ function App({ client }: { client: Client }) {
   const project = wsRow?.host.projects.find((p) => p.id === wsRow.ws.projectId);
   const chats = rows().filter((r) => wsRow && r.host.name === wsRow.host.name && r.session.workspace.id === wsRow.ws.id);
   const cur = chats.find((r) => r.key === state.selected);
+  // The chat open last in each workspace, reopened on coming back to it (this run only, as the TUI's).
+  const lastChat = useRef(new Map<string, string>());
+  if (wsRow && cur) lastChat.current.set(key(wsRow.host.name, wsRow.ws.id), cur.key);
   const composing = !!wsRow && (compose || !cur);
   // Each chat keeps its own draft, as does each workspace's new-chat composer ("new:" + the workspace). They outlive a
   // quit and a reload (a restarted serve, desktop/src-tauri main.rs, whose error page shows the open one's text).
@@ -637,8 +640,12 @@ function App({ client }: { client: Client }) {
     setProjSel(null);
     resetComposer();
     setPrefs({ recent: [k, ...prefs().recent.filter((x) => x !== k)].slice(0, 5) });
-    const first = rows().find((r) => r.host.name === host && r.session.workspace.id === wsId);
-    if (first) select(first.key);
+    const here = rows().filter((r) => r.host.name === host && r.session.workspace.id === wsId);
+    const open = reopen(here.map((r) => r.key), lastChat.current.get(k), (x) => {
+      const r = here.find((y) => y.key === x)!;
+      return chatMark(r.host.name, r.session);
+    });
+    if (open) select(open);
     toChat();
   }
   function pickChat(host: string, s: Session) {
