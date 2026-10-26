@@ -560,6 +560,7 @@ function App({ client }: { client: Client }) {
   const hist = useRef<{ k?: Key; i: number; draft: string; shown: string }>({ i: -1, draft: "", shown: "" }); // see histKey
   const [wsSel, setWsSel] = useState<string | null>(null); // "host/workspaceId"
   const [projSel, setProjSel] = useState<string | null>(null); // "host/projectId": a project picked without a workspace
+  const [remoteBusy, setRemoteBusy] = useState(new Set<Key>()); // chats whose Remote Control switch is in flight
   const [hostFilter, setHostFilter] = useState<string | null>(null); // the sidebar shows only this host's projects
   const [panel, setPanel] = useState<PanelTab | null>("changes");
   const [tick, setTick] = useState(0);
@@ -1017,7 +1018,12 @@ function App({ client }: { client: Client }) {
     { id: "dock", key: "j", label: t("cmd.dock"), run: dock.toggle, off: !wsRow, keywords: "terminal setup run scripts" },
     { id: "interrupt", key: ".", label: t("cmd.interrupt"), run: () => interrupt(), off: !cur },
     { id: "remove", key: "Backspace", label: t("cmd.removeChat"), run: () => remove(), off: !cur || composing }, // the composer hides the chat
-    { id: "remote", label: t("cmd.remote"), run: () => cur && run(call(cur.host.name, "session.remote", { session: cur.session.id, on: !cur.session.remote })), off: !cur || composing, keywords: "claude.ai mirror" },
+    { id: "remote", label: t("cmd.remote"), run: () => {
+      if (!cur || remoteBusy.has(cur.key)) return; // one switch at a time: hostd refuses a second while the first runs
+      const k = cur.key;
+      setRemoteBusy((s) => new Set(s).add(k));
+      run(call(cur.host.name, "session.remote", { session: cur.session.id, on: !cur.session.remote })).finally(() => setRemoteBusy((s) => (s.delete(k), new Set(s))));
+    }, off: !cur || composing || remoteBusy.has(cur.key), keywords: "claude.ai mirror" },
     { id: "width", label: t("cmd.width", { width: t(`bar.width.${prefs().chatWidth}`) }), run: () => setPrefs({ chatWidth: WIDTHS[(WIDTHS.indexOf(prefs().chatWidth) + 1) % WIDTHS.length] }), keywords: "narrow medium full" },
     { id: "import", key: "i", label: t("cmd.import"), run: () => setOverlay({ k: "import" }) },
     { id: "addHost", label: t("cmd.addHost"), run: addHost, keywords: "ssh" },
@@ -1410,11 +1416,11 @@ function App({ client }: { client: Client }) {
               { label: wsRow.host.name, hint: cur && !composing ? `${cur.session.agent} · ${cur.session.permission}` : undefined },
               { label: tilde(wsRow.host.name, wsRow.ws.dir), title: t("bar.copyPathTip", { path: wsRow.ws.dir }), act: () => copy(wsRow.ws.dir) },
               ...(wsRow.ws.port !== undefined ? [{ label: `:${wsRow.ws.port}`, title: t("bar.portTip", { port: wsRow.ws.port }) }] : []),
-              ...(scripts.length ? [null, ...scripts.map((s) => ({ label: `${s.running ? "● " : ""}${s.name}`, hint: s.command, title: t("bar.runTip", { name: s.name, command: s.command }),
+              ...(scripts.length ? [null, { label: t("bar.scripts"), sub: [...scripts.map((s) => ({ label: `${s.running ? "● " : ""}${s.name}`, hint: s.command, title: t("bar.runTip", { name: s.name, command: s.command }),
                 kbd: s === defScript ? kbd("r") : undefined, act: () => dock.run(s.name) })),
-              { label: t("bar.stopAll"), disabled: !scripts.some((s) => s.running), act: stopAll }] : []),
+              null, { label: t("bar.stopAll"), disabled: !scripts.some((s) => s.running), act: stopAll }] }] : []),
               null,
-              ...(cur && !composing ? [{ label: t("remote.title"), checked: !!cur.session.remote, title: t(cur.session.remote ? "remote.offTip" : "remote.onTip"), act: cmd("remote").run },
+              ...(cur && !composing ? [{ label: t("remote.title"), checked: !!cur.session.remote, disabled: remoteBusy.has(cur.key), title: t(cur.session.remote ? "remote.offTip" : "remote.onTip"), act: cmd("remote").run },
                 ...(cur.session.remote ? [{ label: cur.session.remote.replace(/^https:\/\//, ""), title: t("remote.linkTip"), act: () => links.open(cur.session.remote!, cur.host.name) }] : [])] : []),
               { label: cmd("width").label, title: t("bar.widthTip", { width: t(`bar.width.${prefs().chatWidth}`) }), act: cmd("width").run },
               null,
@@ -1605,7 +1611,7 @@ function App({ client }: { client: Client }) {
           );
         })()}
         <span className="grow" />
-        <button className={`ghost sbtn${prefs().dockOpen ? " on" : ""}`} disabled={!wsRow} title={`${t("cmd.dock")} (${kbd("j")})`} onClick={cmd("dock").run}>{t("bar.dock")}</button>
+        <button className={`ghost sbtn dock-btn${prefs().dockOpen ? " on" : ""}`} disabled={!wsRow} title={`${t("cmd.dock")} (${kbd("j")})`} onClick={cmd("dock").run}>{t("bar.dock")}</button>
         <span className="hints dim" aria-label={t("cmd.keys")}>
           <span><kbd>{kbd("k")}</kbd>{t("sbar.commands")}</span><span><kbd>{kbd("j")}</kbd>{t("bar.dock")}</span><span><kbd>{kbd("d")}</kbd>{t("bar.panel")}</span>
         </span>

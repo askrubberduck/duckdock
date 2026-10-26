@@ -10,6 +10,10 @@
 .statusbar button.sbtn:not(.dim, .err) { color: var(--fg); }
 .statusbar button.sbtn.on { background-color: var(--selected); }
 .statusbar .hints { display: flex; gap: var(--sp-3); white-space: nowrap; }
+/* long host or script names clip; Dock and the hints keep their place, the hints leave narrow windows */
+.statusbar > .sbtn { min-width: 0; overflow: hidden; }
+.statusbar > .dock-btn, .statusbar .hints { flex-shrink: 0; }
+@media (max-width: 900px) { .statusbar .hints { display: none; } }
 .statusbar .hints kbd { margin: 0 var(--sp-1) 0 0; }
 .banner.flat { border-radius: 0; border-width: 0 0 1px; }
 

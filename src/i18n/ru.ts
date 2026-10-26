@@ -549,6 +549,7 @@ export const ru: Record<keyof typeof en, string> = {
   "toast.copied": "скопировано: {text}",
   "side.newWsTip": "Новый воркспейс (⌥-клик: имя и ветка)",
   "bar.openIn": "Открыть в {editor}",
+  "bar.scripts": "Скрипты",
   "bar.stopAll": "■ Остановить все",
   "bar.copyPathTip": "{path} — нажмите, чтобы скопировать",
   "bar.hint": "⌘K команды · ⌘/ клавиши · правый клик — ещё",

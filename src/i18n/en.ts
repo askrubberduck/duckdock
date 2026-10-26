@@ -549,6 +549,7 @@ export const en = {
   "toast.copied": "copied {text}",
   "side.newWsTip": "New workspace (⌥-click: name and branch)",
   "bar.openIn": "Open in {editor}",
+  "bar.scripts": "Scripts",
   "bar.stopAll": "■ Stop all",
   "bar.copyPathTip": "{path} — click to copy",
   "bar.hint": "⌘K commands · ⌘/ shortcuts · right-click for more",
