@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import { AGENT_HOME, AGENTS, TRACKER_SECRETS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type Trust, type TrustMode } from "../protocol.ts";
+import { AGENT_HOME, AGENTS, TRACKER_SECRETS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
 import { cleanOrigin } from "./git.ts";
 import { runFile, which } from "./proc.ts";
@@ -77,7 +77,7 @@ const repos: Check = (v, at) => {
   }
 };
 const trackers = shape({ linear: shape({}), jira: shape({ site: str, email: str }), repos });
-const checkHostShape = shape({ agents: shape(Object.fromEntries(AGENTS.map((a) => [a, agent]))), env, branchPrefix, shell: str, trackers });
+const checkHostShape = shape({ agents: shape(Object.fromEntries(AGENTS.map((a) => [a, agent]))), env, branchPrefix, shell: str });
 const checkProjectShape = shape({
   scripts: shape({
     setup: str,
@@ -491,10 +491,15 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
     // The agent's executable: its settings path, else hostd's PATH lookup (what host.status reports).
     exe: (a: AgentKind) => host().agents?.[a]?.binary ?? which(a) ?? undefined,
-    // The trackers a client synced (HostSettings.trackers), each only with its token stored: what tracker.call
-    // serves itself. Never sent anywhere.
+    syncTrackers(p: Params<"tracker.sync">) {
+      if (p.trackers === null) db.deleteSettings("trackers");
+      else (trackers(p.trackers, "trackers"), db.setSettings("trackers", p.trackers));
+      return {};
+    },
+    // The trackers a client synced (tracker.sync), each only with its token stored: what tracker.call serves itself.
+    // Never sent anywhere.
     trackers(): Trackers {
-      const t = host().trackers ?? {}, v = secrets.values();
+      const t: SyncedTrackers = db.settings("trackers"), v = secrets.values();
       const key = v[TRACKER_SECRETS.linear], token = v[TRACKER_SECRETS.jira];
       return { ...(t.linear && key && { linear: { apiKey: key } }), ...(t.jira && token && { jira: { ...t.jira, token } }), ...(t.repos && { repos: t.repos }) };
     },

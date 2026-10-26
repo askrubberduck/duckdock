@@ -981,6 +981,7 @@ export function createMockClient(): Client {
     "secret.list": (host) => [...secretsOf(host)].map(([name, updatedAt]) => ({ name, updatedAt })),
     // No agents run here to call trackers.
     "tracker.offer": () => ({}),
+    "tracker.sync": () => ({}),
     "tracker.answer": () => ({}),
     "tracker.call": () => {
       throw new Error("no trackers in mock mode");

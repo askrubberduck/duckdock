@@ -33,8 +33,8 @@ export function openDb(home: string) {
   db.run(`CREATE TABLE IF NOT EXISTS events (
     session_id TEXT NOT NULL, seq INTEGER NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL,
     payload TEXT NOT NULL, PRIMARY KEY (session_id, seq))`);
-  // scope: "host", "local:<project id>", "trust:<project id>" or "mode:<project id>"; json: HostSettings /
-  // ProjectSettings / {hash} / {mode: TrustMode} (absent: "ask").
+  // scope: "host", "trackers", "local:<project id>", "trust:<project id>" or "mode:<project id>"; json: HostSettings /
+  // SyncedTrackers / ProjectSettings / {hash} / {mode: TrustMode} (absent: "ask").
   db.run("CREATE TABLE IF NOT EXISTS settings (scope TEXT PRIMARY KEY, json TEXT NOT NULL)");
 
   // Running script process groups (pgid = leader pid) and the leader's `ps -o lstart=`, so a hostd
@@ -243,6 +243,8 @@ function migrate(db: Database) {
   if (!cols.includes("label")) db.run("ALTER TABLE workspaces ADD COLUMN label TEXT");
   if (!cols.includes("diff")) db.run("ALTER TABLE workspaces ADD COLUMN diff TEXT");
   db.run("CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)");
+  // Where an unreleased 0.2.45 build kept synced trackers (a rolled-back hostd refuses it): the client syncs again.
+  db.run("UPDATE settings SET json = json_remove(json, '$.trackers') WHERE scope = 'host'");
   // A setup still running when hostd stopped was killed with it.
   db.run(`UPDATE workspaces SET setup = '{"state":"failed","code":null}' WHERE json_extract(setup, '$.state') = 'running'`);
   const scols = (db.query("PRAGMA table_info(sessions)").all() as Row[]).map((c) => c.name);

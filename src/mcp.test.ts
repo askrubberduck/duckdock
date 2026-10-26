@@ -103,3 +103,44 @@ test("no hostd listening: a tool error, and none is started", async () => {
   expect(await Bun.file(join(empty, "hostd.sock")).exists()).toBe(false);
   await rm(empty, { recursive: true, force: true });
 });
+
+test("concurrent first calls share one hostd connection; replies in chunks reach both, the shim lives on", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "dd-mcp-two-"));
+  let opened = 0;
+  const got: { s: any; id: number; op: string }[] = [];
+  const reply = (r: { id: number; op: string }) => JSON.stringify({ id: r.id, result: { tickets: [{ key: `ENG-${r.op}`, title: "T".repeat(4000), url: "u", state: "Todo" }], fetchedAt: 1 } }) + "\n";
+  const fake = Bun.listen<{ buf: string }>({
+    unix: join(dir, "hostd.sock"),
+    socket: {
+      open: (s) => void ((s.data = { buf: "" }), opened++),
+      data(s, chunk) {
+        const lines = (s.data.buf + chunk.toString()).split("\n");
+        s.data.buf = lines.pop()!;
+        for (const l of lines) {
+          const m = JSON.parse(l);
+          got.push({ s, id: m.id, op: m.params.args.query });
+        }
+        if (got.length !== 2) return;
+        const [a, b] = got as [(typeof got)[0], (typeof got)[0]], ra = reply(a), half = ra.length >> 1;
+        a.s.write(ra.slice(0, half)); // a's reply in two chunks; b's in between when on another connection, else after
+        const one = a.s === b.s;
+        setTimeout(() => (one || b.s.write(reply(b)), setTimeout(() => a.s.write(ra.slice(half) + (one ? reply(b) : "")), 20)), 20);
+      },
+    },
+  });
+  const p = Bun.spawn(["bun", MAIN, "mcp"], { env: { ...process.env, DUCKDOCK_HOME: dir, DUCKDOCK_MCP_TOKEN: "t" }, stdin: "pipe", stdout: "pipe" });
+  const call = (id: number, query: string) => JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "ticket_search", arguments: { query } } }) + "\n";
+  p.stdin.write(call(1, "a") + call(2, "b"));
+  p.stdin.flush();
+  await Bun.sleep(300);
+  p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 3, method: "ping" }) + "\n");
+  p.stdin.end();
+  const out = (await new Response(p.stdout).text()).split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  fake.stop(true);
+  await rm(dir, { recursive: true, force: true });
+  expect(opened).toBe(1);
+  const text = (id: number) => out.find((m) => m.id === id)?.result.content[0].text as string;
+  expect(text(1)).toStartWith("ENG-a [Todo]");
+  expect(text(2)).toStartWith("ENG-b [Todo]");
+  expect(out.find((m) => m.id === 3)).toMatchObject({ result: {} });
+});

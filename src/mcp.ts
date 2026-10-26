@@ -37,40 +37,52 @@ export function textOf(op: TrackerOp, r: any): string {
   return "Comment posted.";
 }
 
-// One connection to hostd, made on the first call and again after it drops.
+// One connection to hostd, made on the first call (concurrent first calls share it) and again after it drops.
 function hostd(path: string) {
-  let s: Socket | null = null, id = 0, buf = "";
-  const pending = new Map<number, { res: (v: unknown) => void; rej: (e: Error) => void }>();
-  const open = () =>
-    new Promise<Socket>((res, rej) => {
-      const x = connect(path);
+  type Conn = { x: Socket; pending: Map<number, { res: (v: unknown) => void; rej: (e: Error) => void }> };
+  let s: Promise<Conn> | null = null, id = 0;
+  const open = () => {
+    const c: Promise<Conn> = new Promise((res, rej) => {
+      const x = connect(path), pending: Conn["pending"] = new Map();
+      let buf = "";
+      const fail = (e: Error) => {
+        for (const p of pending.values()) p.rej(e);
+        pending.clear();
+      };
       x.setEncoding("utf8");
-      x.once("connect", () => res(x));
+      x.once("connect", () => res({ x, pending }));
       x.on("error", (e) => rej(new Error(`duckdock hostd is not reachable (${(e as NodeJS.ErrnoException).code ?? e.message})`)));
       x.on("close", () => {
-        if (s === x) s = null;
-        for (const p of pending.values()) p.rej(new Error("duckdock hostd closed the connection"));
-        pending.clear();
+        if (s === c) s = null;
+        fail(new Error("duckdock hostd closed the connection"));
       });
       x.on("data", (chunk: string) => {
         const lines = (buf + chunk).split("\n");
         buf = lines.pop()!;
         for (const l of lines) {
           if (!l.trim()) continue;
-          const m = JSON.parse(l);
-          const p = pending.get(m.id);
-          pending.delete(m.id);
-          if (m.error) p?.rej(new Error(m.error.message));
+          let m: any;
+          try {
+            m = JSON.parse(l);
+          } catch {
+            fail(new Error("duckdock hostd sent a malformed reply"));
+            return void x.destroy();
+          }
+          const p = pending.get(m?.id);
+          pending.delete(m?.id);
+          if (m?.error) p?.rej(new Error(m.error.message));
           else p?.res(m.result);
         }
       });
     });
+    return c;
+  };
   return async (method: string, params: unknown) => {
-    s ??= await open();
+    const { x, pending } = await (s ??= open());
     const n = ++id;
     return new Promise<any>((res, rej) => {
       pending.set(n, { res, rej });
-      s!.write(JSON.stringify({ id: n, method, params }) + "\n");
+      x.write(JSON.stringify({ id: n, method, params }) + "\n");
     });
   };
 }

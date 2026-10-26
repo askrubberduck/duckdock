@@ -170,8 +170,8 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
     };
 
     // The host's agents and the trackers, as the agents setting says. relay: this client answers their tracker.ask
-    // (it offers when a tracker is set); sync: the tokens go to the host as secrets, and which trackers are set to its
-    // settings (hostd then calls the trackers itself); off: neither. What another mode left there is removed. An
+    // (it offers when a tracker is set); sync: the tokens go to the host as secrets, and which trackers are set with
+    // tracker.sync (hostd then calls the trackers itself); off: neither. What another mode left there is removed. An
     // older hostd refuses these: its agents get no ticket tools. One run at a time per host, each with the config as
     // it is when it starts; asked for meanwhile, one more runs after it: the host ends as the latest config says.
     let syncing = false, again = false;
@@ -191,7 +191,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
       const c = trackers!.read(), mode = c.agents ?? "relay", sync = mode === "sync";
       const warn = (e: unknown) => console.warn(redact(`duckdock: ${name}: trackers not synced: ${(e as Error)?.message ?? e}`, { LINEAR: c.linear?.apiKey ?? "", JIRA: c.jira?.token ?? "" }));
       try {
-        const [had, s] = await Promise.all([rpc("secret.list", {}) as Promise<Result<"secret.list">>, rpc("settings.get", {}) as Promise<Result<"settings.get">>]);
+        const had = (await rpc("secret.list", {})) as Result<"secret.list">;
         const want = { linear: sync ? c.linear?.apiKey : undefined, jira: sync ? c.jira?.token : undefined };
         for (const x of ["linear", "jira"] as const) {
           const name = TRACKER_SECRETS[x], value = want[x];
@@ -199,10 +199,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
           else if (had.some((h) => h.name === name)) await rpc("secret.delete", { name });
         }
         const repos = c.repos && Object.keys(c.repos).length ? c.repos : undefined;
-        const next = sync && (c.linear || c.jira) ? { ...(c.linear && { linear: {} }), ...(c.jira && { jira: { site: c.jira.site, email: c.jira.email } }), ...(repos && { repos }) } : null;
-        // A merge patch: what the host has and the config no longer does is nulled.
-        const reposPatch = repos && { ...Object.fromEntries(Object.keys(s.host.trackers?.repos ?? {}).map((k) => [k, null])), ...Object.fromEntries(Object.entries(repos).map(([k, v]) => [k, { team: null, project: null, jql: null, ...v }])) };
-        if (JSON.stringify(s.host.trackers ?? null) !== JSON.stringify(next)) await rpc("settings.setHost", { patch: { trackers: next && { linear: next.linear ?? null, jira: next.jira ?? null, repos: reposPatch ?? null } } });
+        await rpc("tracker.sync", { trackers: sync && (c.linear || c.jira) ? { ...(c.linear && { linear: {} }), ...(c.jira && { jira: { site: c.jira.site, email: c.jira.email } }), ...(repos && { repos }) } : null });
       } catch (e) {
         warn(e);
       }

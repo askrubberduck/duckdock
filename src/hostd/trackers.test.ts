@@ -134,7 +134,7 @@ test("sync: synced trackers are served here, no client asked; the token is not i
 
 test("sync: the synced repos route as the client would: a key both trackers have, the repo mapped to Jira, goes to Jira", async () => {
   const home = await temp(), settings = createSettings(openDb(home), home, () => {});
-  settings.setHost({ patch: { trackers: { linear: {}, jira: { site: "https://acme.atlassian.net", email: "me@acme.com" }, repos: { "github.com/acme/web": { tracker: "jira", project: "ENG" } } } } });
+  settings.syncTrackers({ trackers: { linear: {}, jira: { site: "https://acme.atlassian.net", email: "me@acme.com" }, repos: { "github.com/acme/web": { tracker: "jira", project: "ENG" } } } });
   settings.secretSet({ name: "DUCKDOCK_LINEAR_KEY", value: "lin_api_x" });
   settings.secretSet({ name: "DUCKDOCK_JIRA_TOKEN", value: "jira_x" });
   const urls: string[] = [];
@@ -192,14 +192,15 @@ test("hostd: a chat's agent gets the duckdock server; its calls reach the offeri
   }
 });
 
-test("hostd: synced trackers (host settings + their secret) give agents the server with no client; settings hold no token", async () => {
+test("hostd: synced trackers (tracker.sync + their secret) give agents the server with no client; host settings hold neither", async () => {
   const home = await temp(), src = await temp();
   const starts: AdapterStart[] = [];
   const server = (await startServer(home, () => async (o) => (starts.push(o), fake(o))))!;
   const ws = await conn(server.path);
   try {
-    await expect(ws.call("settings.setHost", { patch: { trackers: { jira: { site: "https://a.atlassian.net", email: "e", token: "x" } } } })).rejects.toThrow("unknown setting host.trackers.jira.token");
-    expect(await ws.call("settings.setHost", { patch: { trackers: { linear: {} } } })).toMatchObject({ trackers: { linear: {} } });
+    await expect(ws.call("tracker.sync", { trackers: { jira: { site: "https://a.atlassian.net", email: "e", token: "x" } } })).rejects.toThrow("unknown setting trackers.jira.token");
+    expect(await ws.call("tracker.sync", { trackers: { linear: {} } })).toEqual({});
+    expect(await ws.call("settings.setHost", { patch: { shell: "/bin/sh" } })).toEqual({ shell: "/bin/sh" }); // what a rolled-back hostd reads
     const p: Project = await ws.call("project.add", { path: src });
     const w: Workspace = await ws.call("workspace.create", { project: p.id, mode: "folder" });
     const chat = async () => {
@@ -219,3 +220,8 @@ test("hostd: synced trackers (host settings + their secret) give agents the serv
   }
 });
 
+test("a trackers key an unreleased build left in host settings is dropped at start", async () => {
+  const home = await temp();
+  openDb(home).setSettings("host", { shell: "/bin/sh", trackers: { linear: {} } });
+  expect(openDb(home).settings("host")).toEqual({ shell: "/bin/sh" });
+});

@@ -375,14 +375,15 @@ export interface HostSettings {
   env?: Record<string, string>;
   branchPrefix?: string; // default "duckdock/"
   shell?: string; // runs project scripts (`<shell> -lc <command>`); default $SHELL, else /bin/sh
-  // Trackers a client synced here (its agents setting "sync"): which are set, never a token; the tokens are the
-  // secrets TRACKER_SECRETS names. With both, hostd serves tracker.call itself. repos: the client's tracker per repo
-  // (by originKey) and its filter, so hostd routes and filters as the client would.
-  trackers?: {
-    linear?: Record<string, never>;
-    jira?: { site: string; email: string };
-    repos?: Record<string, { tracker: "linear" | "jira"; team?: string; project?: string; jql?: string }>;
-  };
+}
+// Trackers a client synced here (its agents setting "sync", tracker.sync): which are set, never a token; the tokens
+// are the secrets TRACKER_SECRETS names. With both, hostd serves tracker.call itself. repos: the client's tracker per
+// repo (by originKey) and its filter, so hostd routes and filters as the client would. Kept apart from HostSettings,
+// so a rolled-back hostd never meets it there.
+export interface SyncedTrackers {
+  linear?: Record<string, never>;
+  jira?: { site: string; email: string };
+  repos?: Record<string, { tracker: "linear" | "jira"; team?: string; project?: string; jql?: string }>;
 }
 // Linear's API key and Jira's API token on a host, as secrets (sync mode).
 export const TRACKER_SECRETS = { linear: "DUCKDOCK_LINEAR_KEY", jira: "DUCKDOCK_JIRA_TOKEN" } as const;
@@ -712,6 +713,8 @@ export interface Methods {
   // Agent ticket access, relayed (tracker.ask) to a client that holds the tracker tokens. on: this connection answers
   // tracker.ask from now on (off, or its close: no longer).
   "tracker.offer": [{ on: boolean }, {}];
+  // Replaces the synced trackers (null: none).
+  "tracker.sync": [{ trackers: SyncedTrackers | null }, {}];
   // A tracker.ask's answer, from the connection it went to: result, or error (a message, no token in it).
   "tracker.answer": [{ id: string; result?: unknown; error?: string }, {}];
   // The MCP server's call. token: its chat's (DUCKDOCK_MCP_TOKEN, valid while that chat's agent runs). Served with

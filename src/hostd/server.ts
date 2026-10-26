@@ -550,6 +550,7 @@ export async function startServer(
     "secret.delete": settings.secretDelete,
     "secret.list": settings.secretList,
     "tracker.offer": trackers.offer,
+    "tracker.sync": settings.syncTrackers,
     "tracker.answer": trackers.answer,
     "tracker.call": trackers.call,
     "script.run": sessions.runScript,

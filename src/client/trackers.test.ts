@@ -4,8 +4,7 @@ import { afterAll, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Socket } from "bun";
-import { merge } from "../hostd/settings.ts";
-import { VERSION, type HostSettings } from "../protocol.ts";
+import { VERSION, type SyncedTrackers } from "../protocol.ts";
 import type { Trackers } from "../tickets.ts";
 import { testHome } from "../test-hostd.ts";
 import { createClient } from "./conn.ts";
@@ -15,7 +14,7 @@ const was = process.env.DUCKDOCK_HOME;
 process.env.DUCKDOCK_HOME = home;
 
 const secrets = new Map<string, string>();
-let host: HostSettings = {};
+let synced: SyncedTrackers | null = null;
 const offers: boolean[] = [], answers: any[] = [];
 let sock: Socket<{ buf: string }> | undefined;
 let lag = 0; // ms before each answer: a slow host
@@ -27,8 +26,7 @@ const handlers: Record<string, (p: any) => unknown> = {
   "secret.list": () => [...secrets.keys()].map((name) => ({ name, updatedAt: 1 })),
   "secret.set": (p) => (secrets.set(p.name, p.value), {}),
   "secret.delete": (p) => (secrets.delete(p.name), {}),
-  "settings.get": () => ({ host, effective: host, source: null }),
-  "settings.setHost": (p) => (host = merge(host, p.patch)),
+  "tracker.sync": (p) => ((synced = p.trackers), {}),
   "tracker.offer": (p) => (offers.push(p.on), {}),
   "tracker.answer": (p) => (answers.push(p), {}),
 };
@@ -69,17 +67,17 @@ async function until(cond: () => boolean, ms = 5000) {
 }
 const ask = (p: object) => sock!.write(JSON.stringify({ method: "tracker.ask", params: p }) + "\n");
 
-test("sync on connect: tokens as secrets, which trackers in host settings, no offer", async () => {
+test("sync on connect: tokens as secrets, which trackers synced, no offer", async () => {
   await until(() => offers.length === 1);
   expect(Object.fromEntries(secrets)).toEqual({ DUCKDOCK_LINEAR_KEY: "lin-tok", DUCKDOCK_JIRA_TOKEN: "jira-tok" });
-  expect(host.trackers).toEqual({ linear: {}, jira: { site: JIRA.site, email: JIRA.email } });
+  expect(synced).toEqual({ linear: {}, jira: { site: JIRA.site, email: JIRA.email } });
   expect(offers).toEqual([false]);
 
   cfg = { agents: "sync", linear: { apiKey: "lin-tok2" } }; // Jira cleared, Linear rotated
   client.trackersChanged!();
   await until(() => offers.length === 2);
   expect(Object.fromEntries(secrets)).toEqual({ DUCKDOCK_LINEAR_KEY: "lin-tok2" });
-  expect(host.trackers).toEqual({ linear: {} });
+  expect(synced).toEqual({ linear: {} });
 });
 
 test("relay: what sync left is removed, the client offers and answers asks with its own trackers", async () => {
@@ -88,7 +86,7 @@ test("relay: what sync left is removed, the client offers and answers asks with 
   await until(() => offers.length === 3);
   expect(offers.at(-1)).toBe(true);
   expect(secrets.size).toBe(0);
-  expect(host.trackers).toBeUndefined();
+  expect(synced).toBeNull();
 
   ask({ id: "a1", op: "search", args: { query: "fix" }, trusted: false });
   await until(() => answers.length === 1);
@@ -124,7 +122,7 @@ test("runs on one host never overlap: sync then relay on a slow host ends with n
     client.trackersChanged!();
     await until(() => offers.length === n + 2);
     expect(secrets.size).toBe(0);
-    expect(host.trackers).toBeUndefined();
+    expect(synced).toBeNull();
     expect(offers.at(-1)).toBe(true);
   } finally {
     lag = 0;
