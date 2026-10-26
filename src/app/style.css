@@ -502,6 +502,7 @@ button.run-line:hover { background-color: var(--surface-3); }
 .task-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-st.running { color: var(--accent); } .task-st.completed { color: var(--ok); } .task-st.failed { color: var(--err); } .task-st.stopped { color: var(--fg-muted); }
 .task-out { margin: 0; max-height: 18em; overflow: auto; padding: var(--sp-2); background: var(--surface-1); border-radius: var(--r-sm); white-space: pre-wrap; word-break: break-all; }
+.task-cmd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .box-row .chip-val { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .usage-pop { position: absolute; z-index: 40; left: 0; bottom: calc(100% + var(--sp-1)); width: min(460px, calc(100vw - 2 * var(--sp-4))); display: grid; gap: var(--sp-1-5);
   padding: var(--sp-2) var(--sp-3); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-pop); font-size: var(--text-xs); }

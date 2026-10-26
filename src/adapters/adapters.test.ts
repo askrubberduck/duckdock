@@ -142,8 +142,9 @@ test("claude background tasks: a task event per change once backgrounded, with t
   const tasks = [
     { type: "system", subtype: "task_started", task_id: "fg", tool_use_id: "toolu_f", description: "ls", task_type: "local_bash" },
     { type: "system", subtype: "task_started", task_id: "amb", description: "watch", task_type: "local_bash", is_backgrounded: true, ambient: true },
+    { type: "assistant", message: { content: [{ type: "tool_use", id: "toolu_b", name: "Bash", input: { command: "bun run dev --port 3000", run_in_background: true } }] } },
     { type: "system", subtype: "task_started", task_id: "b1", tool_use_id: "toolu_b", description: "bun run dev", task_type: "local_bash", is_backgrounded: true },
-    { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_b", content: "Command running in background with ID: b1. Output is being written to: /tmp/b1.output" }] },
+    { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_b", content: "Command running in background with ID: b1. Output is being written to: /tmp/b1.output. You will be notified when it completes. To check interim output, use Read on that file path." }] },
       tool_use_result: { stdout: "", stderr: "", interrupted: false, backgroundTaskId: "b1" } },
     // foreground output that merely looks like the placeholder names no file
     { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_f", content: "Output is being written to: /etc/passwd" }] }, tool_use_result: { stdout: "" } },
@@ -161,13 +162,13 @@ test("claude background tasks: a task event per change once backgrounded, with t
   ];
   const evs = tasks.flatMap((m) => mapClaudeMessage(m as any, cost)).filter((e) => e.type === "task");
   Date.now = now;
-  const bash = { kind: "bash", startedAt: 5, status: "running" } as const;
+  const bash = { kind: "bash", startedAt: 5, status: "running" } as const, b1 = { id: "b1", description: "bun run dev", command: "bun run dev --port 3000", tool: "toolu_b" };
   expect(evs).toEqual([
-    { type: "task", task: { id: "b1", description: "bun run dev", tool: "toolu_b", ...bash } },
-    { type: "task", task: { id: "b1", description: "bun run dev", tool: "toolu_b", ...bash }, outputFile: "/tmp/b1.output" },
+    { type: "task", task: { ...b1, ...bash } },
+    { type: "task", task: { ...b1, ...bash }, outputFile: "/tmp/b1.output" },
     { type: "task", task: { id: "a1", kind: "agent", description: "Audit", tool: "toolu_a", status: "running", startedAt: 5 }, outputFile: "/tmp/a1.output" },
     { type: "task", task: { id: "fg", description: "ls", tool: "toolu_f", ...bash } },
-    { type: "task", task: { id: "b1", description: "bun run dev", tool: "toolu_b", ...bash, status: "stopped", endedAt: 9 }, outputFile: "/tmp/b1.output" },
+    { type: "task", task: { ...b1, ...bash, status: "stopped", endedAt: 9 }, outputFile: "/tmp/b1.output" },
     { type: "task", task: { id: "a1", kind: "agent", description: "Audit", tool: "toolu_a", status: "completed", startedAt: 5, endedAt: 5 }, outputFile: "/tmp/a1.final" },
   ]);
 });

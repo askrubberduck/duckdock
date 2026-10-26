@@ -196,6 +196,7 @@ export function RunningStrip({ client, host, session, events, scripts, showRun }
               <span />
             </button>
           ))}
+          {task?.command && <div className="task-cmd mono dim" title={task.command}>$ {task.command}</div>}
           {task && <pre className="task-out mono">{out?.for === task.id ? lastLines(out.text) || t("panel.noOutput") : t("common.loading")}</pre>}
           {task?.status === "running" && <div className="usage-pop-head"><span className="grow" /><Confirm danger label={t("tasks.stop")} act={() => stop(task.id)} /></div>}
         </div>

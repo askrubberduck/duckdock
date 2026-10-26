@@ -45,6 +45,7 @@ export const isV1 = (version: string | null | undefined) => !!version && /^(open
 // A tool result's output, thinking and an error message as logged, at most: hostd cuts them after redacting
 // (hostd/redact.ts capRedacted), so a secret is never cut in half. Adapters send them whole.
 export const TEXT_CAP = 4000;
+export const TASK_CMD = 500;
 
 // Which repo a remote URL names, for comparing (hostd's project.match, the app's sidebar): scp (git@host:o/r),
 // ssh:// and https:// forms all become host/o/r, without .git, user or port; a local path stays a path. null when
@@ -170,6 +171,7 @@ export interface BgTask {
   id: string;
   kind: "bash" | "agent";
   description: string;
+  command?: string; // claude's bash: the command it runs, redacted, at most TASK_CMD characters
   tool?: string;
   status: "running" | "completed" | "failed" | "stopped";
   startedAt: number;

@@ -35,11 +35,12 @@ function patchOf(r: unknown): { patch: Hunk[]; patchCut?: { add: number; del: nu
 // the CLI when it omits post_tokens). cost.window: the last result's. cost.bg: background Agent calls (started
 // so, or moved there later: cost.tasks maps task ids to calls); their tool_result is a placeholder and the end
 // comes as a task_notification, mapped to a second tool_result. cost.runs: every task by id, a task event per change
-// once it is in the background; out: the output file the CLI named (outs: by tool call, until its task is known).
+// once it is in the background; out: the output file the CLI named (outs: by tool call, until its task is known);
+// cmds: Bash calls' commands until their result, for their task (task_started names none).
 type Run = { task: BgTask; bg: boolean; out?: string };
 const STATUS = { pending: "running", running: "running", paused: "running", completed: "completed", failed: "failed", killed: "stopped" } as const;
 export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: boolean; model?: string; used?: number; window?: number; compacted?: boolean; bg?: Set<string>; tasks?: Map<string, string>;
-  runs?: Map<string, Run>; outs?: Map<string, string>; nested?: Set<string>; progress?: Map<string, string> }): AdapterEvent[] {
+  runs?: Map<string, Run>; outs?: Map<string, string>; cmds?: Map<string, string>; nested?: Set<string>; progress?: Map<string, string> }): AdapterEvent[] {
   const out: AdapterEvent[] = [];
   const parent = m.type === "assistant" || m.type === "user" ? m.parent_tool_use_id ?? undefined : undefined;
   const p = parent && { parent };
@@ -59,7 +60,11 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
     for (const b of m.message.content) {
       if (b.type === "text") out.push({ type: "assistant_text", text: b.text, ...p });
       else if (b.type === "thinking" && b.thinking) out.push({ type: "thinking", text: b.thinking, ...p });
-      else if (b.type === "tool_use") out.push({ type: "tool_call", id: b.id, name: b.name, input: b.input, ...p });
+      else if (b.type === "tool_use") {
+        out.push({ type: "tool_call", id: b.id, name: b.name, input: b.input, ...p });
+        const c = (b.input as { command?: unknown } | null)?.command;
+        if (b.name === "Bash" && typeof c === "string") (cost.cmds ??= new Map()).set(b.id, c);
+      }
     }
   } else if (m.type === "user" && Array.isArray(m.message.content)) {
     // tool_use_result names no call: it is the patch only of a message holding a single result.
@@ -67,12 +72,13 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
     const patch = results.length === 1 ? patchOf(m.tool_use_result) : undefined;
     for (const b of results) {
       out.push({ type: "tool_result", id: b.tool_use_id, output: stringify(b.content), isError: b.is_error ?? false, ...p, ...patch });
-      cost.nested?.delete(b.tool_use_id), cost.progress?.delete(b.tool_use_id); // a call's end (a background one's placeholder: they come back)
+      cost.nested?.delete(b.tool_use_id), cost.progress?.delete(b.tool_use_id), cost.cmds?.delete(b.tool_use_id); // a call's end (a background one's placeholder: they come back)
     }
-    // A background Bash's placeholder result names its output file; a background Agent's tool_use_result does.
+    // A background Bash's placeholder result names its output file ("…written to: <path>. You will be notified…": a path
+    // with whitespace is missed); a background Agent's tool_use_result does.
     const r = results.length === 1 ? (m.tool_use_result as { backgroundTaskId?: unknown; status?: unknown; outputFile?: unknown } | undefined) : undefined;
     const file = r?.status === "async_launched" && typeof r.outputFile === "string" ? r.outputFile
-      : r?.backgroundTaskId ? stringify(results[0]!.content).match(/Output is being written to: (.+)/)?.[1]?.trim() : undefined;
+      : r?.backgroundTaskId ? stringify(results[0]!.content).match(/Output is being written to: (\S+?)\.?(?:\s|$)/)?.[1] : undefined;
     if (file) {
       const tool = results[0]!.tool_use_id;
       (cost.outs ??= new Map()).set(tool, file);
@@ -88,6 +94,8 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
         bg: !!m.is_backgrounded };
       const file = m.tool_use_id && cost.outs?.get(m.tool_use_id);
       if (file) run.out = file;
+      const cmd = m.tool_use_id && cost.cmds?.get(m.tool_use_id);
+      if (cmd) run.task.command = cmd; // whole: hostd cuts it after redacting
       runs.set(m.task_id, run);
       emit(run);
     }

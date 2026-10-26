@@ -12,7 +12,7 @@ const calls: string[] = [];
 const client = { call: async (_h: string, m: string) => (calls.push(m), m === "session.taskOutput" ? { text: "listening on :3000" } : {}) } as never;
 const es = ([{ type: "tool_call", id: "ag1", name: "Agent", input: { description: "Check handlers" } }, { type: "progress", text: "Grep fetch", tools: 2, parent: "ag1" }] as AgentEvent[])
   .map((e, i) => ({ ...e, session: "s", seq: i + 1, ts: Date.now() }) as SessionEvent);
-const session = { id: "s", status: "working", tasks: [{ id: "b1", kind: "bash", description: "bun run dev", status: "running", startedAt: Date.now() - 60_000 }] } as Session;
+const session = { id: "s", status: "working", tasks: [{ id: "b1", kind: "bash", description: "dev server", command: "bun run dev", status: "running", startedAt: Date.now() - 60_000 }] } as Session;
 
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out));
@@ -30,7 +30,7 @@ test("the running strip lists what runs above the composer; a line opens the tas
   const frame = () => act(async () => { await Bun.sleep(0); await s.renderOnce(); });
   await frame();
   const html = () => renderToStaticMarkup(el as ReactElement);
-  expect(html()).toContain("⧗ bun run dev · 1m 0s");
+  expect(html()).toContain("⧗ dev server · 1m 0s");
   expect(html()).toContain("◐ Check handlers · 2 tool uses · Grep fetch");
   expect(html()).toContain("▶ dev");
   expect(html()).toContain("click to view");
@@ -41,6 +41,7 @@ test("the running strip lists what runs above the composer; a line opens the tas
   expect(html()).toContain('role="dialog"');
   expect(html()).toContain("Background tasks");
   expect(calls).toContain("session.taskOutput");
+  expect(html()).toContain("$ bun run dev"); // the command, as the row keeps the description
   // its running script: the dock's Run tab
   await act(async () => all(el).find((e) => e.key === "script dev")!.props.onClick());
   await frame();

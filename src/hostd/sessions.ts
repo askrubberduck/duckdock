@@ -6,6 +6,7 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 import {
   AGENTS,
   fitAsk,
+  TASK_CMD,
   TEXT_CAP,
   type Adapter,
   type AdapterEvent,
@@ -300,7 +301,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     }
     if (e.type === "task") {
       const ts = (l.tasks ??= new Map());
-      ts.set(e.task.id, { task: redact(e.task, l.secrets), out: e.outputFile ?? ts.get(e.task.id)?.out });
+      const task = redact(e.task, l.secrets);
+      if (task.command) task.command = capRedacted(task.command, (x) => x, TASK_CMD, "head");
+      ts.set(e.task.id, { task, out: e.outputFile ?? ts.get(e.task.id)?.out });
       const ended = [...ts.values()].filter((x) => x.task.status !== "running");
       for (const x of ended.slice(0, Math.max(0, ended.length - KEEP_TASKS))) ts.delete(x.task.id);
       return broadcast("session", must(id));

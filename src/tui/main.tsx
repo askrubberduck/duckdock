@@ -1781,7 +1781,7 @@ function App({ client }: { client: Client }) {
       </Popup>
     );
   } else if (pop?.k === "tasks" && cur) {
-    const n = details.length, from = windowStart(pop.idx, n, 8), now = Date.now(), width = Math.max(1, Math.min(cols - 4, 100)), h = Math.min(lines - 2, Math.max(1, Math.min(8, n)) + (task ? 21 : 0) + 3);
+    const n = details.length, from = windowStart(pop.idx, n, 8), now = Date.now(), width = Math.max(1, Math.min(cols - 4, 100)), h = Math.min(lines - 2, Math.max(1, Math.min(8, n)) + (task ? 21 + +!!task.command : 0) + 3);
     const fg = { running: C.accent, completed: C.ok, failed: C.err, stopped: C.dim } as const;
     const text = task && taskOut?.for === taskKey ? lastLines(taskOut.text) : "";
     keysHint = t("tui.tasksKeys");
@@ -1808,6 +1808,7 @@ function App({ client }: { client: Client }) {
           );
         })}
         {task && <text height={1} flexShrink={0} wrapMode="none" fg={C.selBg}>{"─".repeat(Math.max(0, width - 2))}</text>}
+        {task?.command && <text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{cut(`$ ${task.command.replace(/\s+/g, " ")}`, width - 2)}</text>}
         {task && <text fg={text ? C.text : C.dim} wrapMode="none">{text || t("panel.noOutput")}</text>}
       </Popup>
     );

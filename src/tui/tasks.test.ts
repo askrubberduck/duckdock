@@ -74,6 +74,15 @@ test.skipIf(!ok)("a claude background task marks its chat's tab once the turn en
   expect(out).toContain("⧗ 1 bg");
 }, 20_000);
 
+// claude's task names only its description ("dev server"): the popup shows the Bash call's command too.
+test.skipIf(!ok)("the tasks popup shows a bash task's command", async () => {
+  tmux("send-keys", "-t", "tui", "Down");
+  const out = await until("the task's command", (x) => x.includes("Background tasks") && x.includes("$ bun run dev"));
+  expect(out).toContain("dev server");
+  tmux("send-keys", "-t", "tui", "Escape");
+  await until("the popup closed", (x) => !x.includes("Background tasks"));
+}, 20_000);
+
 // One subagent's own tool calls come, the other's only as claude's task_progress: both rows say what they do now.
 test.skipIf(!ok)("a running foreground subagent's row shows its latest step", async () => {
   await host!.call("session.send", { session: s.id, text: "audit" });
