@@ -41,6 +41,8 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
     // "!wide": a tool call of 80 strings of 5000 characters, too large for a reply even with each string cut (a test's small cap)
     if (text === "!wide") emit({ type: "tool_call", id: `${id}w`, name: "Bash", input: { parts: Array.from({ length: 80 }, () => "w".repeat(5000)) } });
     if (text === "!usage") emit({ type: "usage", windows: [{ label: "5h", usedPercent: 90, resetsAt: 1, status: "warning" }] });
+    // "!usage?": as claude while allowed: a window with no percentage
+    if (text === "!usage?") emit({ type: "usage", windows: [{ label: "5h", usedPercent: null, resetsAt: 1, status: "ok" }] });
     emit({ type: "assistant_text", text: `echo: ${text}` });
     const input = { file: "fake.txt", text };
     emit({ type: "tool_call", id, name: "write", input });

@@ -293,6 +293,21 @@ test("agent.usage: a running chat's rate-limit event updates the cache and notif
   h.close();
 });
 
+test("agent.usage: a live update with no percentage right after start keeps the full reading's", async () => {
+  let asked = 0;
+  const h = await hostd(fakeModels, undefined, fake, async (o) => (asked++, fakeUsage(o)));
+  const s = await chat(h);
+  await turn(h, s, "!usage?"); // nothing read yet: hostd just started
+  const got = () => h.notes.findLast((n) => n.method === "usage" && n.params.usage.windows.find((w: { label: string }) => w.label === "5h")?.usedPercent !== null);
+  for (let i = 0; i < 100 && !got(); i++) await Bun.sleep(20);
+  const u = got()!;
+  expect(u.params.usage.windows).toEqual(expect.arrayContaining([expect.objectContaining({ label: "5h", usedPercent: 10 }), expect.objectContaining({ label: "week", usedPercent: 20 })]));
+  expect(asked).toBe(1);
+  await turn(h, s, "!usage?"); // the known percentage stays
+  expect((await h.call<AgentUsage>("agent.usage", { agent: "claude" })).windows.find((w) => w.label === "5h")).toMatchObject({ usedPercent: 10, status: "ok" });
+  h.close();
+});
+
 test("fast mode: session.create and session.configure carry it to the adapter; refused where the listing has none", async () => {
   const h = await hostd();
   const s = await chat(h, { fast: true });

@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { adapters, commanders, listers, usages } from "../adapters/index.ts";
 import { opencodeAuthOf } from "../adapters/opencode.ts";
-import { isV1, NEEDS_V2, AGENT_HOME, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListCommands, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, VERSION, type Workspace } from "../protocol.ts";
+import { isV1, NEEDS_V2, AGENT_HOME, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListCommands, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, type UsageWindow, VERSION, type Workspace } from "../protocol.ts";
 import { createBlobs } from "./blob.ts";
 import { ensureHome, openDb } from "./db.ts";
 import { gh, listPrs, viewPr } from "./gh.ts";
@@ -338,9 +338,13 @@ export async function startServer(
     return run;
   }
   // A running chat's update: windows replace theirs by label, credits replace; everyone is told.
+  // A live update often has no percentage (claude's rate_limit_event while allowed): the last known one stays, and
+  // with none read yet (hostd just started) the full reading is fetched, else its fresh cache would hide it.
   function liveUsage(agent: AgentKind, e: Extract<AdapterEvent, { type: "usage" }>) {
-    const old = usageCache.get(agent) ?? { windows: [], fetchedAt: 0 };
-    const windows = [...old.windows.filter((w) => !e.windows.some((x) => x.label === w.label)), ...e.windows];
+    const cached = usageCache.get(agent), old = cached ?? { windows: [], fetchedAt: 0 };
+    if (!cached && !usageRuns.has(agent)) void Promise.resolve(agentUsage({ agent, refresh: true })).then((usage) => broadcast("usage", { agent, usage }));
+    const known = (x: UsageWindow) => x.usedPercent ?? old.windows.find((w) => w.label === x.label)?.usedPercent ?? null;
+    const windows = [...old.windows.filter((w) => !e.windows.some((x) => x.label === w.label)), ...e.windows.map((x) => ({ ...x, usedPercent: known(x) }))];
     const { error: _, ...rest } = old;
     const usage: AgentUsage = { ...rest, windows, ...(e.credits && { credits: e.credits }), fetchedAt: Date.now(), live: true };
     usageCache.set(agent, usage);
