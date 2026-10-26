@@ -25,6 +25,8 @@ export interface DiffStat {
 }
 // What a branch diff was taken against: the base commit and the workspace's HEAD and branch then.
 export interface DiffAt { base: string; head: string | null; branch: string | null }
+// A commit workspace.diff lists and takes (commit); at: its commit time, ms.
+export interface DiffCommit { sha: string; subject: string; at: number }
 
 // A unified-diff hunk: lines keep their " ", "-" or "+" prefix.
 export interface Hunk { oldStart: number; newStart: number; lines: string[] }
@@ -518,11 +520,14 @@ export interface Methods {
   // (else the project's HEAD); workspace.remove deletes neither branch afterwards. existing: the target is
   // checked out in this other workspace; nothing changed.
   "workspace.switch": [{ id: string; branch?: string; pr?: number; force?: boolean }, Workspace & { existing?: true }];
-  // Whole workspace vs baseSha (incl. uncommitted + untracked), or one chat turn. sessionId without
-  // turn: vs that chat's own base instead, if it has one (folder chats merged by a migration). base: a branch
-  // instead (a PR stack's lower PR, the default branch): vs where HEAD left it, origin's copy first.
-  // A branch view (no turn) also says what it was taken against (at) and which files workspace.revert takes.
-  "workspace.diff": [{ id: string; sessionId?: string; turn?: number; base?: string }, { patch: string; stat: DiffStat[]; at?: DiffAt }];
+  // The whole branch (incl. uncommitted + untracked) vs its own base: a worktree's baseSha; a folder on a branch
+  // other than the repo's default (origin/HEAD, else main or master), where it left that; a folder on the default
+  // branch (or detached), HEAD: what is not committed. Or instead one of: base, a branch (a PR stack's lower PR,
+  // the default branch): vs where HEAD left it, origin's copy first; uncommitted: vs HEAD; commit: one commit of
+  // HEAD's history vs its parent; turn (with sessionId): one chat turn. A branch view (default or base) also says
+  // what it was taken against (at) and which files workspace.revert takes. commits: the branch's own since its base,
+  // newest first, at most 50 (a folder on the default branch: its last 20).
+  "workspace.diff": [{ id: string; sessionId?: string; turn?: number; base?: string; commit?: string; uncommitted?: true }, { patch: string; stat: DiffStat[]; at?: DiffAt; commits: DiffCommit[] }];
   // One path of a branch diff back to how it is at the same base, through git restore: written, or removed when
   // the base lacks it; a rename's from goes back with it, in the same restore. Only a path git tracks, or one only
   // the base has with nothing on disk there; never untracked or ignored files, directories or submodules. at: the

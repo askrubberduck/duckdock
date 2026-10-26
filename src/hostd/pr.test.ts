@@ -541,6 +541,38 @@ test("workspace.diff base: vs where HEAD left a stack's lower branch or the defa
   await expect(call("workspace.diff", { id: w.id, base: "--all" })).rejects.toThrow("invalid branch name");
 });
 
+test("workspace.diff: the whole branch, uncommitted, or one commit; the branch's commits newest first; a folder on a branch is its branch", async () => {
+  const src = await repo();
+  const { call } = await hostd();
+  const p = await call<Project>("project.add", { path: src });
+  const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "dd-c" });
+  for (const f of ["one", "two"]) writeFileSync(join(w.dir, `${f}.txt`), `${f}\n`), await git(w.dir, ["add", "."]), await git(w.dir, [...ident, "commit", "-qm", `add ${f}`]);
+  writeFileSync(join(w.dir, "README.md"), "edited\n");
+  const paths = async (o: object) => (await call<Result<"workspace.diff">>("workspace.diff", { id: w.id, ...o })).stat.map((d) => d.path);
+  expect(await paths({})).toEqual(["README.md", "one.txt", "two.txt"]);
+  expect(await paths({ uncommitted: true })).toEqual(["README.md"]);
+  const { commits, at } = await call<Result<"workspace.diff">>("workspace.diff", { id: w.id, uncommitted: true });
+  expect(at).toBeUndefined(); // no revert there
+  expect(commits.map((c) => c.subject)).toEqual(["add two", "add one"]);
+  expect(await paths({ commit: commits[0]!.sha })).toEqual(["two.txt"]);
+  expect(await paths({ commit: commits[1]!.sha.slice(0, 8) })).toEqual(["one.txt"]);
+  const other = (await git(src, ["commit-tree", "-m", "x", (await git(src, ["rev-parse", "HEAD^{tree}"])).trim()])).trim(); // in the repo, not on the branch
+  for (const bad of [other, "--all", "HEAD", "0".repeat(40), 7]) await expect(call("workspace.diff", { id: w.id, commit: bad })).rejects.toThrow(/^no commit .* on this branch/);
+  await expect(call("workspace.diff", { id: w.id, commit: commits[0]!.sha, uncommitted: true })).rejects.toThrow("one of base, commit, uncommitted and turn at most");
+
+  // A folder on the default branch: what is not committed, its last commits; on another branch: that branch's own.
+  const f = await call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
+  writeFileSync(join(src, "x.txt"), "x\n");
+  const fd = async (o: object = {}) => call<Result<"workspace.diff">>("workspace.diff", { id: f.id, ...o });
+  expect((await fd()).stat.map((d) => d.path)).toEqual(["x.txt"]);
+  expect((await fd()).commits.map((c) => c.subject)).toEqual(["init"]);
+  await git(src, ["checkout", "-qb", "topic"]), await git(src, ["add", "."]), await git(src, [...ident, "commit", "-qm", "add x"]);
+  writeFileSync(join(src, "y.txt"), "y\n");
+  expect((await fd()).stat.map((d) => d.path)).toEqual(["x.txt", "y.txt"]);
+  expect((await fd()).commits.map((c) => c.subject)).toEqual(["add x"]);
+  expect((await fd({ uncommitted: true })).stat.map((d) => d.path)).toEqual(["y.txt"]);
+});
+
 test("workspace.revert: tracked paths only, through git restore (written, or removed when the base lacks them), checkpointed first; the rest refused", async () => {
   const { src } = await withOrigin();
   await fakeGh(PR_VIEWS);

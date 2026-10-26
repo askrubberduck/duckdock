@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
-import type { DiffStat } from "../protocol.ts";
+import type { DiffCommit, DiffStat } from "../protocol.ts";
 export { originKey } from "../protocol.ts";
 import { limits } from "./limits.ts";
 import { runFile } from "./proc.ts";
@@ -117,6 +117,21 @@ export async function diffWorking(dir: string, base: string | null, tmpRoot: str
   if (!base) return empty;
   const snap = await snapshot(dir, tmpRoot);
   return snap ? diffRange(dir, base, snap.tree) : empty;
+}
+
+// One commit against its parent (a root commit: against the empty tree).
+// ponytail: the empty tree's sha1; a sha256 repo's root commit fails, git hash-object -t tree if one shows up.
+export async function diffCommit(dir: string, sha: string) {
+  return diffRange(dir, (await tryGit(dir, ["rev-parse", "-q", "--verify", `${sha}^`])) ?? "4b825dc642cb6eb9a060e54bf8d69288fbee4904", sha);
+}
+
+// Commits of HEAD, newest first: since base (exclusive), else the last n.
+export async function commitsOf(dir: string, base: string | null, n: number): Promise<DiffCommit[]> {
+  const out = await tryGit(dir, ["log", "-z", "--format=%H%x1f%ct%x1f%s", "-n", String(n), base ? `${base}..HEAD` : "HEAD"]);
+  return (out?.split("\0").filter(Boolean) ?? []).map((l) => {
+    const [sha, at, ...subject] = l.split("\x1f");
+    return { sha: sha!, at: Number(at) * 1000, subject: subject.join(" ") };
+  });
 }
 
 export async function diffRefs(dir: string, from: string, to: string) {

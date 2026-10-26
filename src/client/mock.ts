@@ -612,9 +612,10 @@ export function createMockClient(): Client {
         e.type === "tool_call" && e.id.startsWith("mw") && log.get(s.id)!.some((r) => r.type === "tool_result" && r.id === e.id) ? [(e.input as { file_path: string }).file_path] : []));
       // first: a refresh lists them before the file picked
       const patch = written.map((f) => `diff --git a/${f} b/${f}\nnew file mode 100644\n--- /dev/null\n+++ b/${f}\n@@ -0,0 +1 @@\n+written\n`).join("")
-        + (p.turn === undefined && (!p.base || p.base === "main") ? PATCH_BRANCH : PATCH_TURN);
-      if (p.turn !== undefined) return { patch, stat: stat(patch) };
-      return { patch, stat: stat(patch).map((x) => ({ ...x, revertable: true })), at: { base: "0000000", head: "1111111", branch: ws(host, p.id).branch } };
+        + (p.turn === undefined && p.commit === undefined && !p.uncommitted && (!p.base || p.base === "main") ? PATCH_BRANCH : PATCH_TURN);
+      const commits = [{ sha: "c2".padEnd(40, "0"), subject: "wire the panel", at: Date.now() - 60_000 }, { sha: "c1".padEnd(40, "0"), subject: "start", at: Date.now() - 3_600_000 }];
+      if (p.turn !== undefined || p.commit !== undefined || p.uncommitted) return { patch, stat: stat(patch), commits };
+      return { patch, stat: stat(patch).map((x) => ({ ...x, revertable: true })), at: { base: "0000000", head: "1111111", branch: ws(host, p.id).branch }, commits };
     },
     "workspace.revert": (host, p) => (ws(host, p.id), {}),
     "workspace.files": (host, p) => (ws(host, p.id), { files: FILES, truncated: false }),

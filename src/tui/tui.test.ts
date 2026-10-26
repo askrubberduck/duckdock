@@ -117,6 +117,19 @@ test.skipIf(!Bun.which("tmux"))("b in changes switches the diff's base among the
   await until("the workspace's own base again", (s) => s.includes("2 files changed +8 -1 · diff · branch · ↑1"));
 }, 20_000);
 
+test.skipIf(!Bun.which("tmux"))("] in changes steps to what is not committed, then each of the branch's commits, newest first", async () => {
+  await onPr42("Tab");
+  await until("the branch diff", (s) => s.includes("· diff · branch · ↑1"));
+  await keys("]");
+  await until("the uncommitted diff", (s) => s.includes("· diff · uncommitted"));
+  await keys("]");
+  await until("the newest commit", (s) => s.includes("· diff · commit c200000 wire the panel"));
+  await keys("]");
+  await until("the one before", (s) => s.includes("· diff · commit c100000 start"));
+  await keys("[", "[", "[");
+  await until("the whole branch again", (s) => s.includes("· diff · branch · ↑1"));
+}, 20_000);
+
 // The changes are a tab beside the chat's: the file list on the left (status, name, dir, +/-), every file's diff on
 // the right under its header. An edit mid-turn shows without leaving it.
 test.skipIf(!Bun.which("tmux"))("changes: a main-view tab with the file list and the stacked diff; t tree, enter folds; a mid-turn edit refreshes it", async () => {

@@ -4,7 +4,7 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 import { renderToStaticMarkup } from "react-dom/server";
 import { state } from "../client/store.ts";
 import type { ClientUpdate } from "../client/types.ts";
-import type { DiffStat } from "../protocol.ts";
+import type { DiffCommit, DiffStat } from "../protocol.ts";
 import DiffView, { useDiff } from "./diff.tsx";
 
 // A branch switch alone asks again: the shown diff's at names the old branch, so revert stays hidden until then.
@@ -15,7 +15,7 @@ test("useDiff: a branch change fetches the diff again", async () => {
   function Page() {
     const [branch, set] = useState("a");
     setBranch = set;
-    useDiff(client, "box", "w1", branch, undefined, undefined, undefined, "0", () => {});
+    useDiff(client, "box", "w1", branch, undefined, "", "0", () => {});
     return <text>page</text>;
   }
   const s = await testRender(<Page />, { width: 20, height: 2 });
@@ -35,7 +35,7 @@ test("useDiff: a host that is down gives no toast, and the diff is asked again o
   function Page() {
     const [, set] = useState(0);
     rerender = () => set((x) => x + 1);
-    got = useDiff(client, "local", "w1", "a", undefined, undefined, undefined, "0", () => {})[0];
+    got = useDiff(client, "local", "w1", "a", undefined, "", "0", () => {})[0];
     return <text>page</text>;
   }
   const s = await testRender(<Page />, { width: 20, height: 2 });
@@ -73,23 +73,24 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
 }
 
 // DiffView's hooks run in OpenTUI's test renderer (as dock.test's); its tree is read, and pressed, without a DOM.
-async function mount(patch: () => string, stat: DiffStat[] = []) {
+async function mount(patch: () => string, stat: DiffStat[] = [], more: object = {}, commits: DiffCommit[] = []) {
   const fns = new Set<(u: ClientUpdate) => void>();
   let calls = 0;
+  const asked: unknown[] = [];
   const client = {
-    call: async (_h: string, m: string) => (m === "workspace.diff" && calls++, { patch: patch(), stat }),
+    call: async (_h: string, m: string, p: unknown) => (m === "workspace.diff" && (calls++, asked.push(p)), { patch: patch(), stat, commits }),
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => fns.delete(fn)),
   } as never;
   let el: ReactNode;
   function Host() {
-    el = DiffView({ client, host: "box", ws: "w1", branch: "b", tick: 0, bases: [], confirm: () => {}, onCount: () => {}, canRevert: true });
+    el = DiffView({ client, host: "box", ws: "w1", branch: "b", tick: 0, bases: [], confirm: () => {}, onCount: () => {}, canRevert: true, ...more });
     return <text>diff</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
   const frame = () => act(async () => { await Bun.sleep(0); await s.renderOnce(); });
   await frame();
   return {
-    frame, calls: () => calls, html: () => renderToStaticMarkup(el as ReactElement), els: () => all(el),
+    frame, calls: () => calls, asked, html: () => renderToStaticMarkup(el as ReactElement), els: () => all(el),
     emit: (u: ClientUpdate) => fns.forEach((fn) => fn(u)), done: () => s.renderer.destroy(),
   };
 }
@@ -169,4 +170,22 @@ test("DiffView: an edit in one of the workspace's chats asks for the diff again,
   expect(sel(v.html())).toBe("README.md");
   v.done();
   state.hosts = [];
+});
+
+// The chip: the whole branch, what is not committed, each commit hostd lists (newest first, as sent), each turn.
+test("DiffView: the chip offers uncommitted, the branch's commits and the chat's turns; a commit picked is asked for", async () => {
+  state.events.set("box/s1", [{ type: "turn_end", turn: 2, session: "s1", seq: 1, ts: 0 } as never]);
+  const commits = [{ sha: "b".repeat(40), subject: "two", at: 2 }, { sha: "a".repeat(40), subject: "one", at: 1 }];
+  const v = await mount(() => PATCH(), [], { chat: { id: "s1", k: "box/s1" } }, commits);
+  const chip = () => v.els().find((e) => Array.isArray(e.props.options))!;
+  expect(chip().props.options.map((o: { value: string; label: string }) => [o.value, o.label])).toEqual([
+    ["", "whole branch"], ["u", "uncommitted"], [`c:${"b".repeat(40)}`, "bbbbbbb two"], [`c:${"a".repeat(40)}`, "aaaaaaa one"], ["t:1", "s1 · turn 1"], ["t:2", "s1 · turn 2"],
+  ]);
+  await act(async () => chip().props.onChange(`c:${"a".repeat(40)}`));
+  await v.frame();
+  await act(async () => chip().props.onChange("u"));
+  await v.frame();
+  expect(v.asked).toEqual([{ id: "w1" }, { id: "w1", commit: "a".repeat(40) }, { id: "w1", uncommitted: true }]);
+  v.done();
+  state.events.delete("box/s1");
 });

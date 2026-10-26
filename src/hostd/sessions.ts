@@ -30,7 +30,7 @@ import type { Blobs } from "./blob.ts";
 import { type Db, defaultNamed, DUCKS, newId as newRowId, type ProjectRow, titleOf } from "./db.ts";
 import { type Broadcast, checkSessionOpts, copyIgnored, inside, type Settings, usesSecret } from "./settings.ts";
 import type { Scripts } from "./scripts.ts";
-import { checkBranch, checkpoint, cleanOrigin, diffRefs, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, snapshot, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
+import { checkBranch, checkpoint, cleanOrigin, commitsOf, diffCommit, diffRefs, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, snapshot, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
 import { resolveTarget } from "./gh.ts";
 import { exitOf, runFile } from "./proc.ts";
 import { eventBytes } from "./limits.ts";
@@ -1098,9 +1098,20 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     }));
   }
 
-  // workspace.diff's base: a branch is where HEAD left it (origin's copy first: what its PR shows), else baseSha.
+  // A branch's own base (protocol.ts workspace.diff): a worktree's baseSha; a folder on a branch other than the
+  // repo's default, where it left that; else null (a folder on the default branch, or detached).
+  async function ownBase(w: Workspace) {
+    if (w.mode !== "folder") return w.baseSha;
+    const b = await checkedOut(w.dir);
+    const def = (await tryGit(w.dir, ["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"]))
+      ?? ((await hasRef(w.dir, "refs/heads/main")) ? "main" : (await hasRef(w.dir, "refs/heads/master")) ? "master" : null);
+    if (!b || !def || b === def.replace(/^origin\//, "")) return null;
+    return tryGit(w.dir, ["merge-base", "HEAD", def]);
+  }
+
+  // workspace.diff's base: a branch is where HEAD left it (origin's copy first: what its PR shows), else the own base.
   async function diffBase(w: Workspace, base: unknown) {
-    if (base === undefined) return w.mode === "folder" ? head(w.dir) : w.baseSha;
+    if (base === undefined) return (await ownBase(w)) ?? head(w.dir);
     const b = await checkBranch(w.repoPath, base);
     for (const r of [`refs/remotes/origin/${b}`, `refs/heads/${b}`]) {
       if (await hasRef(w.dir, r)) {
@@ -1172,19 +1183,26 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     return { ...d, at, stat: d.stat.map((x) => ({ ...x, revertable: !why.get(x.path) && (!x.from || !why.get(x.from)) })) };
   }
 
-  async function workspaceDiff(p: Params<"workspace.diff">) {
+  async function workspaceDiff(p: Params<"workspace.diff">): Promise<Result<"workspace.diff">> {
     const w = mustWs(p.id);
     holdsHome(w);
-    if (p.base !== undefined) {
-      if (p.sessionId !== undefined || p.turn !== undefined) throw new Error("base goes without sessionId and turn");
-      return branchDiff(dirOf(w), await diffBase(w, p.base));
-    }
+    if ([p.base, p.commit, p.uncommitted, p.turn].filter((x) => x !== undefined).length > 1) throw new Error("one of base, commit, uncommitted and turn at most");
     if (p.sessionId !== undefined && must(p.sessionId).workspace.id !== w.id) throw new Error(`session ${p.sessionId} is not in workspace ${w.id}`);
-    // A folder is the user's own checkout: what is not committed yet, not every commit since duckdock first saw it.
-    if (p.turn === undefined) return branchDiff(w.dir, await diffBase(w, undefined));
+    const dir = dirOf(w), own = await ownBase(w);
+    const commits = await commitsOf(dir, own, own ? 50 : 20);
+    if (p.uncommitted !== undefined) {
+      if (p.uncommitted !== true) throw new Error("uncommitted must be true");
+      return { ...(await diffWorking(dir, await head(dir), join(home, "tmp"))), commits };
+    }
+    if (p.commit !== undefined) {
+      const c = typeof p.commit === "string" && /^[0-9a-f]{4,64}$/.test(p.commit) ? await tryGit(dir, ["rev-parse", "-q", "--verify", `${p.commit}^{commit}`]) : null;
+      if (!c || (await tryGit(dir, ["merge-base", "--is-ancestor", c, "HEAD"])) === null) throw new Error(`no commit ${JSON.stringify(p.commit)} on this branch`);
+      return { ...(await diffCommit(dir, c)), commits };
+    }
+    if (p.turn === undefined) return { ...(await branchDiff(dir, await diffBase(w, p.base))), commits };
     if (!Number.isInteger(p.turn)) throw new Error("turn must be an integer");
     if (!p.sessionId) throw new Error(`a turn diff needs a session of workspace ${w.id}`);
-    return diffRefs(w.dir, ref(p.sessionId, p.turn, "start"), ref(p.sessionId, p.turn, "end"));
+    return { ...(await diffRefs(dir, ref(p.sessionId, p.turn, "start"), ref(p.sessionId, p.turn, "end"))), commits };
   }
 
   // hostd restarted: nothing is running any more.

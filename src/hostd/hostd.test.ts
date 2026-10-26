@@ -203,7 +203,7 @@ test("folder outside git: works, checkpoints skipped", async () => {
   expect(types(es)).toEqual(["user", "turn_start", "assistant_text", "tool_call", "tool_result", "turn_end"]);
   expect(es.at(-1)).not.toHaveProperty("diffstat");
   expect(readFileSync(join(dir, "fake.txt"), "utf8")).toBe("plain\n");
-  expect(await c.call("workspace.diff", { id: s.workspace.id, sessionId: s.id })).toEqual({ patch: "", stat: [] });
+  expect(await c.call("workspace.diff", { id: s.workspace.id, sessionId: s.id })).toEqual({ patch: "", stat: [], commits: [] });
   c.close();
 });
 

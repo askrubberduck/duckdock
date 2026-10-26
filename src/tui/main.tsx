@@ -7,7 +7,7 @@ import { moveWorkspace } from "../client/move.ts";
 import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from "../client/hostlogin.ts";
 import { installCmd, installDone, type Installable } from "../client/install.ts";
 import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { isV1, AGENTS, MAX_IMAGES, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type HostSystem, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
+import { isV1, AGENTS, MAX_IMAGES, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type HostSystem, type DiffCommit, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
@@ -16,7 +16,7 @@ import { procStats } from "../hostd/proc.ts";
 import { useCleared } from "../client/cleared.ts";
 import { C, chatNear, Click, Entry, FileLine, Omitted, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { diffBases, duration, prOf } from "../client/prs.ts";
-import { changedFiles, changeTree, fileOrder, watchEdits, type ChangedFile } from "../client/changes.ts";
+import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type ChangedFile } from "../client/changes.ts";
 import { toolLabel } from "../client/tools.ts";
 import { pagerCmd } from "../client/steps.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
@@ -168,7 +168,8 @@ function App({ client }: { client: Client }) {
   const [wsPick, setWsPickState] = useState<string | null>(null);
   const wsPickRef = useRef(wsPick);
   const setWsPick = (id: string | null) => setWsPickState((wsPickRef.current = id));
-  const [turn, setTurn] = useState<number | undefined>();
+  const [diffPick, setDiffPick] = useState(""); // the changes' pick, client/changes.ts diffParams (a base: b, below)
+  const [commits, setCommits] = useState<DiffCommit[]>([]); // the last diff's, for [ ]
   // The changes' picked file, by path (a refresh may list new files before it); none: the first shown. A ref too: keys
   // in one burst see the file the one before picked.
   const [filePath, setFilePathState] = useState<string>();
@@ -470,25 +471,26 @@ function App({ client }: { client: Client }) {
   }, [statusKey, diff]);
   const st = wsStatus?.for === statusKey ? wsStatus.st : null;
   // Changes: the workspace's branch diff against a base (b steps through the app's diffBases; one no longer offered
-  // falls back to the workspace's own), or the selected chat's turn N.
+  // falls back to the workspace's own), or what is not committed, one commit, or the selected chat's turn N ([ ]).
   const bases = w ? (({ pr, stack }) => diffBases(pr, stack))(wsStack(at.h, w, st)) : [];
   const [base, setBase] = useState<string>();
   useEffect(() => setBase(undefined), [statusKey]);
   const diffBase = bases.some((b) => b.value === base) ? base : undefined;
-  const vs = turn === undefined && diffBase !== undefined ? ` · ${t("diff.vs")}${bases.find((b) => b.value === diffBase)!.label}` : "";
-  const diffKey = w && visible("changes") ? `${at.h.name}/${w.id}/${turn === undefined || !cur ? "" : `${cur.session.id}#${turn}`}/${diffBase ?? ""}` : "";
+  const vs = diffPick === "" && diffBase !== undefined ? ` · ${t("diff.vs")}${bases.find((b) => b.value === diffBase)!.label}` : "";
+  const diffKey = w && visible("changes") ? `${at.h.name}/${w.id}/${diffPick.startsWith("t:") ? (cur ? `${cur.session.id}#${diffPick}` : "") : diffPick}/${diffBase ?? ""}` : "";
   useEffect(() => setFilePath(undefined), [diffKey]);
   useEffect(() => {
     if (!diffKey || !at || !w) return;
     let live = true;
     // Debounced: arrowing through rows loads only the one it stops on.
-    const timer = setTimeout(() => run(call(at.h.name, "workspace.diff", { id: w.id, ...(turn !== undefined && cur ? { sessionId: cur.session.id, turn } : diffBase !== undefined && { base: diffBase }) }).then(({ patch, stat }) => {
-      if (live) setDiff({ for: diffKey, files: changedFiles(patch, stat) });
+    const timer = setTimeout(() => run(call(at.h.name, "workspace.diff", { id: w.id, ...(diffPick ? diffParams(diffPick, cur?.session.id) : diffBase !== undefined && { base: diffBase }) }).then(({ patch, stat, commits }) => {
+      if (live) setDiff({ for: diffKey, files: changedFiles(patch, stat) }), setCommits(commits);
     })), LOAD_DELAY);
     return () => { live = false; clearTimeout(timer); };
   }, [diffKey, diffTick]);
   useEffect(() => (diffKey && at && w ? watchEdits(client, at.h.name, w.id, () => setDiffTick((n) => n + 1)) : undefined), [diffKey]);
-  useEffect(() => void (setTurn(undefined), (mode.current.escAt = 0)), [cur?.key]);
+  useEffect(() => void (setDiffPick((p) => (p.startsWith("t:") ? "" : p)), (mode.current.escAt = 0)), [cur?.key]);
+  useEffect(() => void (setDiffPick(""), setCommits([])), [statusKey]);
   const files = diff?.for === diffKey ? diff.files : null;
   const order = files ? fileOrder(files, asTree) : [];
   const picked = files?.findIndex((f) => f.path === filePath) ?? -1;
@@ -1019,15 +1021,15 @@ function App({ client }: { client: Client }) {
     })));
   }
   function turnStep(d: number) {
-    if (!cur) return false;
-    // Cycle: branch, turn 1..N (N = last finished turn).
-    const last = state.events.get(cur.key)?.findLast((e) => e.type === "turn_end");
-    const opts = [undefined, ...Array.from({ length: last?.type === "turn_end" ? last.turn : 0 }, (_, i) => i + 1)];
-    setTurn(opts[(opts.indexOf(turn) + d + opts.length) % opts.length]);
+    if (!w) return false;
+    // Cycle: branch, uncommitted, the branch's commits (newest first), turn 1..N of the chat (N = last finished turn).
+    const last = cur && state.events.get(cur.key)?.findLast((e) => e.type === "turn_end");
+    const opts = ["", "u", ...commits.map((c) => `c:${c.sha}`), ...Array.from({ length: last?.type === "turn_end" ? last.turn : 0 }, (_, i) => `t:${i + 1}`)];
+    setDiffPick(opts[(opts.indexOf(diffPick) + d + opts.length) % opts.length]!);
   }
   function baseStep() {
     if (!bases.length) return void notify(t("tui.noBases"));
-    setTurn(undefined);
+    setDiffPick("");
     setBase(bases[(bases.findIndex((b) => b.value === diffBase) + 1) % bases.length]!.value);
   }
   // c: the PR's checks (pr.view), in a menu.
@@ -1624,7 +1626,8 @@ function App({ client }: { client: Client }) {
   // The changes' totals: N files +A -D · what against (branch and base, or the turn) · ↑ahead ↓behind · dirty.
   const sum = (k: "added" | "removed") => files?.reduce((n, f) => n + f[k], 0) ?? 0;
   const changesNote = (files?.length ? `${tn("diff.files", files.length)} +${sum("added")} -${sum("removed")} · ` : "")
-    + (turn === undefined ? t("tui.diffBranch") + vs : t("tui.diffTurn", { n: turn }))
+    + (diffPick === "" ? t("tui.diffBranch") + vs : diffPick === "u" ? t("tui.diffUncommitted") : diffPick.startsWith("t:") ? t("tui.diffTurn", { n: diffPick.slice(2) })
+      : t("tui.diffCommit", { sha: diffPick.slice(2, 9), subject: commits.find((c) => `c:${c.sha}` === diffPick)?.subject ?? "" }))
     + (st?.ahead == null ? "" : ` · ↑${st.ahead}${st.behind ? ` ↓${st.behind}` : ""}`) + (st?.dirty ? ` · ${t("tui.dirty", { n: st.dirty })}` : "");
   const filterNote = filter ? ` · /${filter.q}` : "";
   const port = w?.port === undefined ? "" : ` · ${t("tui.port", { port: w.port })}`;
