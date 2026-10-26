@@ -123,14 +123,15 @@ function Status({ client, host, ws, tick }: { client: Client; host: string; ws: 
   );
 }
 
-// #N coloured by state (draft and closed grey, open green, merged purple), its checks as a dot.
+// Glyph + #N; the state is its colour and glyph (open green, draft grey dashed, merged purple, closed red), in words
+// only in the title and label.
 const prState = (p: PullRequest) => (p.state === "open" && p.draft ? "draft" : p.state);
-const CHECK = { pass: "ok", fail: "err", pending: "warn" } as const;
+const PR_ICON = { open: "pullRequest", draft: "pullRequest", merged: "gitMerge", closed: "prClosed" } as const;
 export function PrBadge({ pr }: { pr: PullRequest }) {
-  const st = prState(pr);
+  const st = prState(pr), label = t("pr.chip", { n: pr.number, state: t(`pr.state.${st}`) });
   return (
-    <span className={`badge pr-badge pr-${st}`} title={[`#${pr.number} ${pr.title}`, t(`pr.state.${st}`), pr.checks && t(`pr.checks.${pr.checks}`)].filter(Boolean).join(" · ")}>
-      {pr.checks && pr.state === "open" && <span className={`dot ${CHECK[pr.checks]}`} />}#{pr.number}
+    <span className={`badge pr-badge pr-${st}`} role="img" aria-label={label} title={[label, pr.title, pr.checks && t(`pr.checks.${pr.checks}`)].filter(Boolean).join(" · ")}>
+      <Icon name={PR_ICON[st]} size={11} />#{pr.number}
     </span>
   );
 }

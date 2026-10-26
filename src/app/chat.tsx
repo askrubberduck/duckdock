@@ -475,7 +475,7 @@ function TurnFooter({ turn, live, changes }: { turn: Turn; live: boolean; change
 // One line of a list, by turn: the working line's verb and tip change per turn, not per render.
 const pick = (k: "work.verbs" | "work.tipsApp", turn = 0) => {
   const xs = t(k).split("\n");
-  return xs[turn % xs.length];
+  return xs[turn % xs.length]!;
 };
 
 const AgentMark = ({ agent }: { agent: AgentKind }) => <i className={`agent-mark a-${agent}`} />;
@@ -583,7 +583,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
           {busy && (
             <div className="working">
               {status === "working" ? <span className="spin" /> : <span className="dot warn" />}
-              {status === "working" ? `${pick("work.verbs", start?.turn)}…` : t("chat.waiting")} <Elapsed from={lastStart} />
+              {status === "working" ? <span className="cursor">{t("work.duck", { verb: pick("work.verbs", start?.turn).toLowerCase() })}</span> : t("chat.waiting")} <Elapsed from={lastStart} />
               {status === "working" && <div className="working-tip">⎿ {t("work.tip")}: {pick("work.tipsApp", start?.turn)}</div>}
             </div>
           )}

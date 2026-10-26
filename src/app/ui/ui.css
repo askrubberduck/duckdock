@@ -132,6 +132,9 @@ html:has(.settings-screen) :not(.settings-screen, .settings-screen *) { animatio
 .mi.off { opacity: .45; }
 .mi-label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .mi-check { width: 14px; display: inline-flex; color: var(--accent); }
+/* a second line under the label (the host switcher's state words); such a row's label is a host, in mono */
+.mi-note { display: block; overflow: hidden; text-overflow: ellipsis; font: var(--text-xs)/var(--lh-xs) var(--font-sans); color: var(--fg-muted); }
+.mi-label:has(.mi-note) { padding-block: var(--sp-1); font-family: var(--font-mono); }
 .mi kbd { margin: 0; border: none; padding: 0; }
 .mi-sep { height: 1px; background: var(--border); margin: var(--sp-1) var(--sp-0-5); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); align-items: center; }

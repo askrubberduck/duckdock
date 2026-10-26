@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createMockClient } from "../client/mock.ts";
 import type { HostState } from "../client/types.ts";
 import type { Project, Session, Workspace } from "../protocol.ts";
-import { addToHost, groups, groupWss, hostCounts, needsYou } from "./sidebar.ts";
+import { addToHost, groups, groupWss, liveKey, membersOn, needsYou, place, placeOf, prune, rekey, type Shelf, waitingOf } from "./sidebar.ts";
 
 const proj = (id: string, path: string, o: Partial<Project> = {}): Project =>
   ({ id, path, name: path.split("/").pop()!, git: true, createdAt: 0, trustMode: "ask", trustColor: "grey", origin: null, ...o });
@@ -38,14 +38,11 @@ test("grouping: by origin, not name; repos without an origin and folders stay pe
   expect(view([a, b])).toEqual([["web", ["local", "box"]], ["api", ["local"]], ["notes", ["local"]], ["scratch", ["local"]], ["api", ["box"]], ["notes", ["box"]], ["scratch", ["box"]]]);
 });
 
-test("footer: active (working or waiting) of the non-archived workspaces; the filter keeps one host's projects", () => {
+test("one host: only its projects", () => {
   const p = proj("1", "/a/web", { origin: "git@github.com:me/web.git" });
-  const [w1, w2, w3, w4, w5] = ["w1", "w2", "w3", "w4"].map((id) => ws(id, p)).concat(ws("w5", p, 1));
-  const a = host("local", [p], [w1!, w2!, w3!, w4!, w5!], [chat(w1!, "working"), chat(w2!, "needs-approval"), chat(w3!, "idle"), chat(w3!, "error"), chat(w5!, "working")]);
+  const a = host("local", [p], [ws("w1", p)]);
   const q = proj("2", "/b/web", { origin: "https://github.com/me/web" });
   const b = host("box", [q, proj("3", "/b/api", { origin: "x:api" })], [ws("b1", q)]);
-  expect(hostCounts(a)).toEqual({ active: 2, total: 4 });
-  expect(hostCounts(b)).toEqual({ active: 0, total: 1 });
   expect(view([a, b], "box")).toEqual([["web", ["box"]], ["api", ["box"]]]);
   expect(groupWss(groups([a, b], "box")[0]!).map((x) => x.w.id)).toEqual(["b1"]);
   expect(view([a, b], "local")).toEqual([["web", ["local"]]]);
@@ -62,6 +59,15 @@ test("needs you: asking, then failed, then unread chats, across hosts; the filte
   expect(view("local")).toEqual(["error local/web/w1", "unread local/web/w1"]);
   const boxLater = (h: string) => (h === "box" ? 2 : 1);
   expect(needsYou([a, b], null, unread, boxLater).filter((x) => x.m === "unread").map((x) => x.h.name)).toEqual(["box", "local"]);
+});
+
+test("waiting on a host: its asking, then failed chats, never unread or archived ones; the first is the one to open", () => {
+  const p = proj("1", "/a/web");
+  const [w1, w2] = [ws("w1", p), ws("w2", p, 1)];
+  const m = (_: string, s: Session) => (s.status === "idle" ? "unread" : s.status === "needs-approval" ? "input" : s.status === "error" ? "error" : undefined);
+  const a = host("box", [p], [w1, w2], [chat(w1, "error"), chat(w1, "idle"), chat(w1, "needs-approval"), chat(w2, "needs-approval")]);
+  expect(waitingOf(a, m).map((x) => `${x.m} ${x.w.id}`)).toEqual(["input w1", "error w1"]);
+  expect(waitingOf(host("box", [p], [w1], [chat(w1, "idle"), chat(w1, "working")]), m)).toEqual([]);
 });
 
 test("Add to host clones the project's origin on that host; a folder has nothing to clone", async () => {
@@ -82,4 +88,26 @@ test("a group's workspaces keep host and creation order, whatever chat was activ
   const q = proj("2", "/b/web", { origin: "https://github.com/me/web" });
   const b = host("box", [q], [ws("b1", q)], [{ ...chat(ws("b1", q), "idle"), createdAt: Date.now() + 1 }]);
   expect(groupWss(groups([host("local", [p], [w1!, w2!], [chat(w1!, "idle"), late]), b])[0]!).map((x) => x.w.id)).toEqual(["w1", "w2", "b1"]);
+});
+
+test("groups and pins: one place per workspace; a drop moves it, a move to another host keeps it; counts per host", () => {
+  const g = (id: string, members: string[]) => ({ id, name: id, color: 1, members });
+  let s: Shelf = { groups: [g("a", ["local/w1"]), g("b", [])], pins: [] };
+  expect(placeOf(s, "local/w1")).toBe("a");
+  s = place(s, "local/w1", "pin");
+  expect([placeOf(s, "local/w1"), s.groups[0]!.members]).toEqual(["pin", []]);
+  s = place(s, "local/w1", "b");
+  expect([s.pins, s.groups[1]!.members]).toEqual([[], ["local/w1"]]);
+  s = rekey(s, "local/w1", "box/w9");
+  expect(placeOf(s, "box/w9")).toBe("b");
+  expect(placeOf(place(s, "box/w9", null), "box/w9")).toBeNull();
+  const p = proj("1", "/a/web");
+  const hosts = [host("local", [p], [ws("w1", p), ws("w2", p, 1)]), host("box", [p], [ws("w9", p)]), { ...host("off", [p]), connected: false }];
+  const live = liveKey(hosts);
+  expect(["local/w1", "local/w2", "local/gone", "box/w9", "off/x", "nohost/w1"].filter(live)).toEqual(["local/w1", "box/w9", "off/x"]);
+  expect(membersOn(g("c", ["local/w1", "local/w2", "box/w9", "off/x"]), "local", live)).toEqual({ here: ["local/w1"], elsewhere: 2 });
+  // removed from a connected host: dropped; archived, offline or unknown host: kept
+  const shelf = { groups: [g("c", ["local/w1", "local/gone", "off/x"])], pins: ["local/w2", "box/gone", "nohost/w1"] };
+  expect(prune(shelf, hosts)).toEqual({ groups: [g("c", ["local/w1", "off/x"])], pins: ["local/w2", "nohost/w1"] });
+  expect(prune({ groups: [g("c", ["local/w1"])], pins: ["off/x"] }, hosts)).toBeNull();
 });

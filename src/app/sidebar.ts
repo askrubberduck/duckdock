@@ -1,4 +1,4 @@
-// The sidebar's model: projects across hosts (one repo on several hosts is one project), the footer's host counts.
+// The sidebar's model: projects across hosts (one repo on several hosts is one project), what waits on each host.
 import type { Client, HostState } from "../client/types.ts";
 import { chatMark, lastActive, MARKS } from "../client/store.ts";
 import { originKey, type Project } from "../protocol.ts";
@@ -39,12 +39,8 @@ export function needsYou(hosts: HostState[], only?: string | null, mark = chatMa
   });
 }
 
-// Workspaces with an agent working or waiting for the user, of the host's non-archived ones.
-export function hostCounts(h: HostState) {
-  const busy = new Set(h.sessions.filter((s) => s.status === "working" || s.status === "needs-approval").map((s) => s.workspace.id));
-  const wss = h.workspaces.filter((w) => !w.archivedAt);
-  return { active: wss.filter((w) => busy.has(w.id)).length, total: wss.length };
-}
+// The host's asking or failed chats, asking first (needsYou's order): the switcher's counts; the first is the one to open.
+export const waitingOf = (h: HostState, mark = chatMark, at = lastActive) => needsYou([h], null, mark, at).filter((x) => x.m !== "unread");
 
 // Where "Add to host…" clones, as the move dialog does.
 export const cloneDir = (name: string) => `~/code/${name}`;
@@ -54,4 +50,41 @@ export const cloneDir = (name: string) => `~/code/${name}`;
 export function addToHost(call: Client["call"], g: Group, host: string): Promise<Project> | null {
   const src = g.on.find((x) => x.p.git && x.p.origin)?.p;
   return src ? call(host, "project.clone", { url: src.origin!, path: cloneDir(src.name) }) : null;
+}
+
+// The user's groups and pins (app prefs, global across hosts): members are "host/workspaceId" keys. A workspace sits
+// in one place: pinned, one group, or (in neither) its project.
+export interface UserGroup { id: string; name: string; color: number; members: string[]; collapsed?: boolean } // color: --tag-1…6
+export interface Shelf { groups: UserGroup[]; pins: string[] }
+export type Place = "pin" | string | null; // a group's id; null: its project
+export const placeOf = (s: Shelf, k: string): Place => (s.pins.includes(k) ? "pin" : s.groups.find((g) => g.members.includes(k))?.id ?? null);
+// k moved to one place, out of every other (a drop, Pin, Add to group, back to its project).
+export const place = (s: Shelf, k: string, to: Place): Shelf => ({
+  groups: s.groups.map((g) => ({ ...g, members: [...g.members.filter((m) => m !== k), ...(g.id === to ? [k] : [])] })),
+  pins: [...s.pins.filter((m) => m !== k), ...(to === "pin" ? [k] : [])],
+});
+// A move to another host keeps the workspace's place under its new key.
+export const rekey = (s: Shelf, from: string, to: string): Shelf => ({
+  groups: s.groups.map((g) => ({ ...g, members: g.members.map((m) => (m === from ? to : m)) })),
+  pins: s.pins.map((m) => (m === from ? to : m)),
+});
+// A key that still names a live workspace; one on a host that is offline (its list unknown) counts as live.
+export const liveKey = (hosts: HostState[]) => (k: string) => {
+  const i = k.lastIndexOf("/"), h = hosts.find((x) => x.name === k.slice(0, i));
+  return !!h && (!h.connected || h.workspaces.some((w) => w.id === k.slice(i + 1) && !w.archivedAt));
+};
+// The shelf without workspaces a connected host no longer has (archived ones it still has); an offline or unknown
+// host's keys stay, its list is not known. null: nothing to drop.
+export function prune(s: Shelf, hosts: HostState[]): Shelf | null {
+  const keep = (k: string) => {
+    const i = k.lastIndexOf("/"), h = hosts.find((x) => x.name === k.slice(0, i));
+    return !h?.connected || h.workspaces.some((w) => w.id === k.slice(i + 1));
+  };
+  const n = { groups: s.groups.map((g) => ({ ...g, members: g.members.filter(keep) })), pins: s.pins.filter(keep) };
+  return n.pins.length < s.pins.length || n.groups.some((g, i) => g.members.length < s.groups[i]!.members.length) ? n : null;
+}
+// A group's live members on host, and how many live ones are on other hosts.
+export function membersOn(g: UserGroup, host: string, live: (k: string) => boolean) {
+  const all = g.members.filter(live), here = all.filter((m) => m.startsWith(`${host}/`));
+  return { here, elsewhere: all.length - here.length };
 }

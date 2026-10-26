@@ -7,8 +7,9 @@ import { t } from "../../i18n/index.ts";
 import { imeKey } from "../keys.ts";
 import { Icon } from "./icons.tsx";
 
-// checked set: a radio item. null in a list: separator. sub: a submenu (→ / hover opens it).
-export interface MenuItem { label: string; hint?: string; title?: string; kbd?: string; danger?: boolean; disabled?: boolean; checked?: boolean; sub?: MenuItems; act?: () => void }
+// checked set: a radio item. null in a list: separator. sub: a submenu (→ / hover opens it). glyph: before the label;
+// note: a second line under it; end: a control at the row's end (its clicks stay its own).
+export interface MenuItem { label: string; hint?: string; title?: string; kbd?: string; danger?: boolean; disabled?: boolean; checked?: boolean; sub?: MenuItems; act?: () => void; glyph?: ReactNode; note?: ReactNode; end?: ReactNode }
 export type MenuItems = (MenuItem | null)[];
 export type Anchor = { x: number; y: number } | DOMRect;
 
@@ -83,8 +84,10 @@ export function Menu({ anchor, items, close, back }: { anchor: Anchor; items: Me
             aria-disabled={it.disabled} title={it.title} className={`mi${i === idx ? " on" : ""}${it.danger ? " danger" : ""}${it.disabled ? " off" : ""}`}
             onMouseEnter={() => (setIdx(i), it.sub && !it.disabled ? openSub(i) : setOpen(null))} onClick={() => pick(i)}>
             {radio && <span className="mi-check">{it.checked && <Icon name="check" />}</span>}
-            <span className="mi-label">{it.label}{it.hint && <span className="dim"> {it.hint}</span>}</span>
+            {it.glyph}
+            <span className="mi-label">{it.label}{it.hint && <span className="dim"> {it.hint}</span>}{it.note && <span className="mi-note">{it.note}</span>}</span>
             {it.kbd && <kbd>{it.kbd}</kbd>}
+            {it.end && <span onClick={(e) => e.stopPropagation()}>{it.end}</span>}
             {it.sub && <span className="dim"><Icon name="chevronRight" /></span>}
           </div>
         ) : <div key={i} className="mi-sep" role="separator" />,
