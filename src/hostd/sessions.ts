@@ -35,7 +35,7 @@ import { resolveTarget } from "./gh.ts";
 import { exitOf, runFile } from "./proc.ts";
 import { eventBytes } from "./limits.ts";
 import { capHead, capRedacted, redactStream, safeAt } from "./redact.ts";
-import { handoffText, handoffTitle, MAX_HANDOFF_PROMPT } from "./handoff.ts";
+import { handoffText, handoffTitle, liveEvents, MAX_HANDOFF_PROMPT } from "./handoff.ts";
 import { checkImages, createImages } from "./images.ts";
 
 const MAX_FILES = 20000;
@@ -657,15 +657,18 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     }
   }
 
-  async function createWorkspace(p: Params<"workspace.create">) {
+  // fork (session.fork's newWorkspace): the new branch goes to the checkpoint at's parent, its tree put back unstaged
+  // (as restore does), and base is its baseSha.
+  type Fork = { at: string; base: string | null };
+  async function createWorkspace(p: Params<"workspace.create">, fork?: Fork) {
     const held: string[] = [];
     try {
-      return await makeWorkspace(p, held);
+      return await makeWorkspace(p, held, fork);
     } finally {
       for (const k of held) picking.delete(k);
     }
   }
-  async function makeWorkspace(p: Params<"workspace.create">, held: string[]) {
+  async function makeWorkspace(p: Params<"workspace.create">, held: string[], fork?: Fork) {
     for (const [k, v] of [["name", p.name], ["branch", p.branch]] as const) {
       if (v !== undefined && (typeof v !== "string" || v.length > 100)) throw new Error(`${k} must be a string of at most 100 characters`);
     }
@@ -692,9 +695,19 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         throw new Error(`branch ${branch} is checked out in ${t.occupied}`);
       }
       const dir = wtDir(proj.path, duck ?? id);
-      const baseSha = await baseOf(proj.path, t.prBase, t.startRef ?? branch);
+      const baseSha = fork ? fork.base : await baseOf(proj.path, t.prBase, t.startRef ?? branch);
       // Only a branch made here from HEAD is ours to delete.
       ownsBranch = (await worktreeAdd(proj.path, dir, branch, t.startRef)) && !t.startRef;
+      if (fork) {
+        try {
+          await git(dir, ["reset", "-q", "--hard", `${fork.at}^`]); // a fresh branch: nothing of its own to lose
+          await git(dir, ["read-tree", "-u", "-m", `${fork.at}^{tree}`]); // tracked deletions too
+          await git(dir, ["reset", "-q"]);
+        } catch (e) {
+          await dropWorktree(proj.path, dir, branch, ownsBranch);
+          throw e;
+        }
+      }
       if (eff.files?.length) {
         // Best effort: the worktree is usable without them.
         await copyIgnored(proj.path, dir, eff.files, ownFile).catch((e: Error) => void (unfiled = e.message));
@@ -715,6 +728,19 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     scripts.setup(w);
     queueDiff(id);
     return db.workspace(id)!;
+  }
+
+  // session.fork's newWorkspace: src's tree as it is now (tracked and untracked) in a new worktree of its project.
+  async function forkWorkspace(src: Workspace) {
+    holdsHome(src); // its snapshot would take duckdock's own files into the repo
+    const name = `fork-${src.id}-${Date.now()}`;
+    const at = await checkpoint(dirOf(src), name, join(home, "tmp"));
+    if (!at) throw new Error(`cannot save the tree of ${src.dir}: not in git, or a merge or rebase is under way`);
+    try {
+      return await createWorkspace({ project: src.projectId, mode: "worktree" }, { at, base: (await ownBase(src)) ?? (await head(src.dir)) });
+    } finally {
+      await git(src.repoPath, ["update-ref", "-d", `refs/duckdock-checkpoints/${name}`]).catch(() => {});
+    }
   }
 
   const chatsIn = (ws: string) => db.list().filter((s) => s.workspace.id === ws);
@@ -1331,6 +1357,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   }, idleLimits.sweepMs);
   sweep.unref();
   const stopShells = (id: string) => lives.get(id)?.shells?.forEach((stop) => stop());
+  // session.rewind's and session.fork's seq: one of the chat's events, at most max, not rewound away.
+  const eventAt = (s: Session, seq: unknown, max: number) => {
+    const n = seq as number;
+    if (!Number.isSafeInteger(n) || n < 1 || n > max) throw new Error(`seq must be an event of session ${s.id}${max < s.lastSeq ? " before its last" : ""}`);
+    if (!liveEvents(db.events(s.id, 0)).some((e) => e.seq === n)) throw new Error(`event ${n} of session ${s.id} was rewound away`);
+  };
 
   const api = {
     list: () => db.list().map(withTasks),
@@ -1374,6 +1406,46 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       // A failed agent start is recorded in the new chat (error event and status); the caller still gets its id.
       await api.send({ session: s.id, text }).catch(() => {});
       return must(s.id);
+    },
+
+    // session.rewind, see protocol.ts.
+    async rewind(p: Params<"session.rewind">) {
+      await lives.get(p.session)?.ending;
+      const s = liveSession(p.session);
+      if (s.status === "released") throw new Error(`session ${s.id} is released; reclaim it first`);
+      if (s.status === "working" || s.status === "needs-approval") throw new Error(`session ${s.id} is working; finish or interrupt the turn first`);
+      eventAt(s, p.seq, s.lastSeq - 1);
+      const stopped = stopAdapter(s.id, "rewound"); // drops the adapter before its first await: a send from here on starts afresh
+      db.resetAgent(s.id);
+      append(s.id, { type: "rewound", to: p.seq });
+      await stopped;
+      return api.changed(s.id);
+    },
+
+    // session.fork, see protocol.ts. check: as create's.
+    async fork(p: Params<"session.fork">, check?: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) => void) {
+      if (p.newWorkspace !== undefined && typeof p.newWorkspace !== "boolean") throw new Error("newWorkspace must be a boolean");
+      const src = liveSession(p.session);
+      if (src.status === "working" || src.status === "needs-approval") throw new Error(`session ${src.id} is working; finish or interrupt the turn first`);
+      eventAt(src, p.seq, src.lastSeq);
+      const { handoffFrom: _, ...opts } = db.sessionOpts(src.id);
+      const make = (workspace: string) => api.create({ workspace, agent: src.agent, permission: src.permission, ...opts }, check,
+        { handoffFrom: src.id, title: src.title.endsWith(" · fork") ? src.title : `${src.title} · fork` });
+      let s: Session;
+      if (!p.newWorkspace) s = await make(src.workspace.id);
+      else {
+        const w = await forkWorkspace(liveWs(src.workspace.id));
+        try {
+          s = await make(w.id);
+        } catch (e) {
+          await removeWorkspace(w.id, true, true); // undoImport: a rollback, nothing of the user's to checkpoint
+          throw e;
+        }
+      }
+      for (const e of db.events(src.id, 0, undefined, p.seq + 1)) db.insertEvent(s.id, redact(e));
+      append(s.id, { type: "forked", from: src.id, at: p.seq });
+      append(src.id, { type: "handoff", to: s.id, agent: s.agent });
+      return api.changed(s.id);
     },
 
     async import(p: Params<"session.import">) {
@@ -1432,14 +1504,14 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const sw = db.lastEvent(s.id, "branch_switch");
       const lastTurn = l.ctxSince ?? db.lastEvent(s.id, "turn_start")?.seq ?? 0;
       const note = sw && sw.seq > lastTurn ? `[duckdock: the workspace was switched from branch ${sw.from ?? "(detached HEAD)"} to ${sw.to}; files changed]` : "";
-      // The first send after a move: the agent starts without the chat's context, so it gets the transcript.
-      const mv = db.lastEvent(s.id, "moved");
-      const moved = mv && mv.seq > lastTurn;
+      // The first send after a move, rewind or fork: the agent starts without the chat's context, so it gets the transcript.
+      const fresh = (["moved", "rewound", "forked"] as const).map((k) => db.lastEvent(s.id, k)).filter((e) => e && e.seq > lastTurn);
+      const moved = fresh.length > 0;
       // Shell runs ended since the last send; ones ending while this awaits wait for the next.
       const ran = (l.ran ??= []), took = ran.length, bash = bashText(ran);
       const ctx = moved
         ? handoffText({ agent: s.agent, model: s.model, events: settings.redactStored(db.events(s.id, 0), l.secrets), status: await git(dirOf(s.workspace), ["status", "--short"]).catch(() => null), diff: null,
-          prompt: [bash, cmd ? "(context for the command above)" : p.text].filter(Boolean).join("\n\n") })
+          prompt: [bash, cmd ? "(context for the command above)" : p.text].filter(Boolean).join("\n\n"), earlier: fresh.some((e) => e!.type !== "moved") })
         : [note, bash].filter(Boolean).join("\n\n");
       // A running agent's secrets are those in its env; else the ones it will start with, resolved before the message
       // is stored (one that can't be fails the send here, as adapterFor would).
@@ -1720,7 +1792,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const under = (pre: string) => refs.flatMap((r) => (r.startsWith(pre) && r !== "refs/remotes/origin/HEAD" ? [r.slice(pre.length)] : []));
       return { local: under("refs/heads/"), remote: under("refs/remotes/origin/"), ...(error && { error }) };
     },
-    workspaceCreate: createWorkspace,
+    workspaceCreate: (p: Params<"workspace.create">) => createWorkspace(p),
     workspaceList: (p: Params<"workspace.list">) =>
       Promise.all(db.workspaces(p.project).map(async (w) => scripts.withRuns(w.mode === "folder" ? syncFolder(w, await checkedOut(w.dir)) : w))),
     workspaceRename(p: Params<"workspace.rename">) {

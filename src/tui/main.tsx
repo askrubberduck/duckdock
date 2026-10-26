@@ -14,6 +14,7 @@ import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, layout, parentDir, pathParts, neighbour, newBelow, restoreTop, route, scrollPct, SLASH, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type Side, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { useCleared } from "../client/cleared.ts";
+import { liveEvents } from "../hostd/handoff.ts";
 import { C, chatNear, Click, Duck, Entry, FileLine, Omitted, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { diffBases, duration, prOf } from "../client/prs.ts";
 import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type ChangedFile } from "../client/changes.ts";
@@ -42,7 +43,7 @@ type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, strin
 // opens one), host (H: the machine and its hostd, logins, installs), usage (/usage: context and plan limits), trust
 // (p: the project's trust mode).
 type Pop =
-  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "trust"; q: string; idx: number; back?: FormPop; host?: string; project?: string }
+  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "trust" | "turns"; q: string; idx: number; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
   | { k: "confirm"; text: string; act: () => Promise<unknown>; at: number; by?: string } // by: the letter that opened it
   | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string } // one letter picks; see letter
   | FormPop
@@ -577,7 +578,7 @@ function App({ client }: { client: Client }) {
   // The project went away (removed, host disconnected): close its popup.
   useEffect(() => {
     const m = pop?.k === "menu" ? pop : undefined;
-    if ((m?.kind === "trust" && !findProject(m.host!, m.project!)) || ((m?.kind === "usage" || pop?.k === "tasks") && !cur)) setPop(null);
+    if ((m?.kind === "trust" && !findProject(m.host!, m.project!)) || ((m?.kind === "usage" || m?.kind === "turns" || pop?.k === "tasks") && !cur)) setPop(null);
   });
 
   async function suspended(fn: () => Promise<unknown>) {
@@ -1117,6 +1118,26 @@ function App({ client }: { client: Client }) {
     ];
   }
 
+  // Fork or reset: a picker of the open chat's finished turns (what is not rewound away), newest first.
+  const turnsPick = (how: "tab" | "workspace" | "reset") =>
+    !cur ? false : midTurn(cur.session.status) ? notify(`✕ ${t("handoff.busy")}`) : setPop({ k: "menu", kind: "turns", q: "", idx: 0, how });
+  // A row per turn_end: its number and its user message's first line; acting at its seq as the app's ⋯ does. Reset
+  // skips the latest: nothing after it to rewind.
+  function turnItems(how: "tab" | "workspace" | "reset"): Item[] {
+    if (!cur) return [];
+    const host = cur.host.name, session = cur.session.id, rows: Item[] = [];
+    let ask = "";
+    for (const e of liveEvents(evs ?? [])) {
+      if (e.type === "user") ask = e.text.trim().split("\n", 1)[0] ?? "";
+      if (e.type !== "turn_end") continue;
+      const seq = e.seq;
+      rows.unshift({ left: t("tui.turnRow", { n: e.turn, text: ask }), right: "", run: () => how === "reset"
+        ? setPop({ k: "confirm", at: Date.now(), text: t("fork.resetConfirm"), act: () => call(host, "session.rewind", { session, seq }) })
+        : run(call(host, "session.fork", { session, seq, ...(how === "workspace" && { newWorkspace: true }) }).then((n) => pickChat(key(host, n.id)))) });
+    }
+    return how === "reset" ? rows.slice(1) : rows;
+  }
+
   // Actions by binding id, given the key; returning false passes the key on (to the next binding, or the input).
   const ACT: Record<string, (id?: string) => unknown> = {
     open: () => (w ? focusOn("composer") : at ? setFocus("main") : false),
@@ -1144,6 +1165,9 @@ function App({ client }: { client: Client }) {
       run(suspended(() => client.interactive(host, ["sh", "-lc", 'cd "$1" && exec ${VISUAL:-${EDITOR:-vi}} "$2"', "sh", dir, f])).then(() => setDiffTick((n) => n + 1)));
     },
     model: () => (cur ? setPop({ k: "menu", kind: "models", q: "", idx: 0 }) : false),
+    forkTab: () => turnsPick("tab"),
+    forkWs: () => turnsPick("workspace"),
+    rewind: () => turnsPick("reset"),
     usage: () => (cur ? setPop({ k: "menu", kind: "usage", q: "", idx: 0 }) : false),
     hostInfo: () => {
       const host = cur?.host.name ?? at?.h.name ?? connectedHosts()[0];
@@ -1258,7 +1282,7 @@ function App({ client }: { client: Client }) {
   // Keys that do something here: no chat open, no chat verbs but new chat and import; a row's own by the row.
   const stack = w ? wsStack(at.h, w, st) : undefined;
   const live = (b: Binding) => (cur || (ctx !== "chats" && ctx !== "main") || !b.ctx.includes("chats") || b.id === "newChat")
-    && (b.id === "interrupt" ? !!cur && midTurn(cur.session.status) : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? details.length > 0
+    && (b.id === "interrupt" ? !!cur && midTurn(cur.session.status) : b.id === "forkTab" || b.id === "forkWs" || b.id === "rewind" ? !!cur && !midTurn(cur.session.status) : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? details.length > 0
       : b.id === "moveWs" ? w?.mode === "worktree" && !w.archivedAt : b.id === "checks" ? !!stack?.pr : b.id === "stackDown" || b.id === "stackUp" ? !!stack?.stack : true);
   // A cheat sheet: the focused context's keys (those that act now, enter runs one), the other contexts', then
   // anywhere's (global and the main view's, runnable too); each binding once, under the first section that shows it.
@@ -1275,7 +1299,7 @@ function App({ client }: { client: Client }) {
   };
   const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m) : m.kind === "palette" ? paletteItems(m.q)
     : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : m.kind === "checks" ? checkItems() : m.kind === "host" ? hostItems(m.host!)
-      : m.kind === "usage" ? usageItems() : m.kind === "trust" ? trustItems(m.host!, m.project!) : activity.map((a) => ({ left: a, right: "" })))
+      : m.kind === "usage" ? usageItems() : m.kind === "turns" ? turnItems(m.how!) : m.kind === "trust" ? trustItems(m.host!, m.project!) : activity.map((a) => ({ left: a, right: "" })))
       .filter((x) => fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()));
 
   // A choice's letter picks it (CONFIRM_DELAY after it opened, like y; earlier it is ignored); anything else cancels.
@@ -1788,7 +1812,8 @@ function App({ client }: { client: Client }) {
       : pop.kind === "models" ? `${t("models.model")} · ${tg ? `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ""}`
       : pop.kind === "add" ? t("modal.addProject") : pop.kind === "palette" ? t("tui.paletteTitle") : pop.kind === "checks" ? `${t("pr.checks")} · #${prView?.n}`
       : pop.kind === "host" ? t("tui.hostTitle", { host: pop.host! }) : pop.kind === "usage" && cur ? t("tui.usageTitle", { agent: cur.session.agent, host: cur.host.name })
-      : pop.kind === "trust" ? t("tui.trust", { name: findProject(pop.host!, pop.project!)?.name ?? "" }) : t("tui.k.log");
+      : pop.kind === "trust" ? t("tui.trust", { name: findProject(pop.host!, pop.project!)?.name ?? "" })
+      : pop.kind === "turns" ? t(pop.how === "reset" ? "fork.reset" : pop.how === "workspace" ? "fork.workspace" : "fork.tab") : t("tui.k.log");
     keysHint = pop.kind === "add" ? t("tui.addKeys") : pop.kind === "help" ? t("tui.helpKeys") : t("tui.menuKeys");
     popup = (
       <Popup title={title} cols={cols} rows={lines} height={h} width={pop.kind === "log" ? 100 : 72} hint={keysHint}>

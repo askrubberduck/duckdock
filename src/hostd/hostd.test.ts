@@ -13,7 +13,7 @@ import { createClient } from "../client/conn.ts";
 import { type Call, moveLimits, moveWorkspace } from "../client/move.ts";
 import { VERSION } from "../protocol.ts";
 import { checkpoint, cleanOrigin, git, originKey } from "./git.ts";
-import { handoffText, transcript } from "./handoff.ts";
+import { handoffText, liveEvents, transcript } from "./handoff.ts";
 import { DUCKS } from "./db.ts";
 import { createBlobs } from "./blob.ts";
 import { limits, startServer } from "./server.ts";
@@ -1743,6 +1743,104 @@ test("/clear: a cleared marker, the agent's new session id kept, the handoff tra
   expect(text).not.toContain("before the clear");
   expect(text).not.toContain("/clear");
   c.close();
+});
+
+test("session.rewind: later events rewound away, the agent session dropped; the next send carries the transcript up to seq; refused mid-turn", async () => {
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const s = await chat(c, await repo(), "worktree", { permission: "ask" });
+  await c.call("session.events", { session: s.id, since: 0 });
+  const allow = async () => {
+    await waitStatus(c, s.id, "needs-approval");
+    await c.call("session.approve", { session: s.id, id: (c.events(s.id).findLast((e) => e.type === "approval_request") as any).id, decision: "allow" });
+    await waitStatus(c, s.id, "idle");
+  };
+  await c.call("session.send", { session: s.id, text: "keep me" });
+  await waitStatus(c, s.id, "needs-approval");
+  await expect(c.call("session.rewind", { session: s.id, seq: 1 })).rejects.toThrow("finish or interrupt the turn first");
+  await c.call("session.approve", { session: s.id, id: (c.events(s.id).findLast((e) => e.type === "approval_request") as any).id, decision: "allow" });
+  await waitStatus(c, s.id, "idle");
+  const at = (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).findLast((e) => e.type === "turn_end")!.seq;
+  await c.call("session.send", { session: s.id, text: "drop me" });
+  await allow();
+  const before = (await c.call<Session[]>("session.list")).find((x) => x.id === s.id)!;
+  await expect(c.call("session.rewind", { session: s.id, seq: before.lastSeq })).rejects.toThrow("before its last");
+  await expect(c.call("session.rewind", { session: s.id, seq: 0 })).rejects.toThrow("seq must be an event");
+  const r = await c.call<Session>("session.rewind", { session: s.id, seq: at });
+  expect(r).toMatchObject({ agentSessionId: null, status: "idle", lastSeq: before.lastSeq + 1 });
+  expect((await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).at(-1)).toMatchObject({ type: "rewound", to: at });
+  await expect(c.call("session.fork", { session: s.id, seq: at + 1 })).rejects.toThrow("was rewound away");
+  const n = fakeSends.length;
+  await c.call("session.send", { session: s.id, text: "again" });
+  await allow();
+  const sent = fakeSends[n]!.text;
+  expect(sent).toContain("USER: keep me");
+  expect(sent).not.toContain("drop me");
+  expect(sent).toContain("files were NOT reverted");
+  expect(sent).toEndWith("again");
+  expect((await c.call<Session[]>("session.list")).find((x) => x.id === s.id)!.agentSessionId).not.toBe(before.agentSessionId);
+  await c.call("session.send", { session: s.id, text: "plain" });
+  await allow();
+  expect(fakeSends.at(-1)!.text).toBe("plain"); // once
+  c.close();
+});
+
+test("session.fork: a new chat with the events up to seq, linked both ways; to a new workspace, the source's tree as it is", async () => {
+  const src = await repo();
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const s = await chat(c, src, "worktree", { prompt: "one" });
+  await waitStatus(c, s.id, "idle");
+  await c.call("session.send", { session: s.id, text: "two" });
+  await waitStatus(c, s.id, "idle");
+  const evs = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
+  const at = evs.find((e) => e.type === "turn_end")!.seq;
+  const bare = (es: SessionEvent[]) => es.map(({ session: _, ...e }) => e);
+
+  const f = await c.call<Session>("session.fork", { session: s.id, seq: at });
+  expect(f).toMatchObject({ agent: "claude", permission: "bypass", handoffFrom: s.id, title: "one · fork", agentSessionId: null, workspace: { id: s.workspace.id } });
+  const fe = await c.call<SessionEvent[]>("session.events", { session: f.id, since: 0 });
+  expect(bare(fe.slice(0, -1))).toEqual(bare(evs.filter((e) => e.seq <= at)));
+  expect(fe.at(-1)).toMatchObject({ type: "forked", from: s.id, at, seq: at + 1 });
+  expect((await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).at(-1)).toMatchObject({ type: "handoff", to: f.id, agent: "claude" });
+  const n = fakeSends.length;
+  await c.call("session.send", { session: f.id, text: "three" });
+  await waitStatus(c, f.id, "idle");
+  expect(fakeSends[n]!.text).toContain("USER: one");
+  expect(fakeSends[n]!.text).not.toContain("USER: two");
+  expect(fakeSends[n]!.text).toContain("files were NOT reverted");
+
+  const dir = s.workspace.dir;
+  writeFileSync(join(dir, "README.md"), "changed\n");
+  writeFileSync(join(dir, "new.txt"), "untracked\n");
+  await git(dir, ["add", "README.md"]); // staged: comes back unstaged
+  const g = await c.call<Session>("session.fork", { session: s.id, seq: at, newWorkspace: true });
+  const w = g.workspace;
+  expect(w).toMatchObject({ mode: "worktree", projectId: s.workspace.projectId, baseSha: s.workspace.baseSha });
+  expect(w.id).not.toBe(s.workspace.id);
+  expect(w.branch).not.toBe(s.workspace.branch);
+  expect(g).toMatchObject({ handoffFrom: s.id, title: "one · fork" });
+  expect(readFileSync(join(w.dir, "README.md"), "utf8")).toBe("changed\n");
+  expect(readFileSync(join(w.dir, "new.txt"), "utf8")).toBe("untracked\n");
+  expect((await git(w.dir, ["status", "--porcelain"])).split("\n").filter(Boolean).sort()).toEqual([" M README.md", "?? fake.txt", "?? new.txt"]);
+  expect((await git(w.dir, ["rev-parse", "HEAD"])).trim()).toBe((await git(dir, ["rev-parse", "HEAD"])).trim());
+  expect(await git(src, ["for-each-ref", "refs/duckdock-checkpoints/fork-*"])).toBe("");
+  expect(bare((await c.call<SessionEvent[]>("session.events", { session: g.id, since: 0 })).slice(0, -1))).toEqual(bare(evs.filter((e) => e.seq <= at)));
+  c.close();
+});
+
+test("liveEvents: rewinds compose; one to before a clear brings what preceded it back into the transcript", () => {
+  const at = (seq: number, e: AgentEvent) => ({ ...e, seq });
+  const two = [at(1, { type: "user", text: "a" }), at(2, { type: "assistant_text", text: "A" }), at(3, { type: "user", text: "b" }), at(4, { type: "assistant_text", text: "B" }),
+    at(5, { type: "rewound", to: 2 }), at(6, { type: "user", text: "c" }), at(7, { type: "assistant_text", text: "C" }), at(8, { type: "rewound", to: 6 }), at(9, { type: "user", text: "d" })];
+  expect(liveEvents(two).map((e) => e.seq)).toEqual([1, 2, 5, 6, 8, 9]);
+  const clear = [at(1, { type: "user", text: "old" }), at(2, { type: "cleared" }), at(3, { type: "user", text: "new" }), at(4, { type: "rewound", to: 1 })];
+  expect(liveEvents(clear).map((e) => e.seq)).toEqual([1, 4]);
+  const t = handoffText({ agent: "claude", events: clear, status: "", diff: null, earlier: true });
+  expect(t).toContain("USER: old");
+  expect(t).not.toContain("USER: new");
+  expect(t).toContain("files were NOT reverted");
+  expect(handoffText({ agent: "claude", events: clear, status: "", diff: null })).toContain("the working tree already contains its changes");
 });
 
 test("session.commands: a failed quiet start records nothing; codex spawns nothing", async () => {

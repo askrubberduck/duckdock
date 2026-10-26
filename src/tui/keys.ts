@@ -64,6 +64,10 @@ export const KEYS: Binding[] = [
   { id: "native", ctx: ["chats"], keys: [], label: "tui.k.native", desc: "tui.d.native" },
   { id: "shell", ctx: ["chats"], keys: [], label: "tui.k.shell", desc: "tui.d.shell" },
   { id: "remote", ctx: ["chats"], keys: [], label: "tui.k.remote", desc: "tui.d.remote" },
+  // A picker of the chat's finished turns, then session.fork / session.rewind at the one picked.
+  { id: "forkTab", ctx: ["chats"], keys: [], label: "fork.tab", desc: "tui.d.forkTab" },
+  { id: "forkWs", ctx: ["chats"], keys: [], label: "fork.workspace", desc: "tui.d.forkWs" },
+  { id: "rewind", ctx: ["chats"], keys: [], label: "fork.resetBtn", desc: "tui.d.rewind" },
   { id: "fold", ctx: ["changes"], keys: ["return", "space"], label: "tui.k.fold", footer: true },
   { id: "tree", ctx: ["changes"], keys: ["t"], label: "tui.k.tree", footer: true },
   { id: "turnPrev", ctx: ["changes"], keys: ["["], label: "tui.k.turnPrev", footer: true },
@@ -97,7 +101,7 @@ export const KEYS: Binding[] = [
 export const SLASH: Record<string, string> = {
   model: "model", usage: "usage", tasks: "tasks", new: "newChat", rename: "rename", remove: "removeChat", native: "native", shell: "shell",
   import: "import", remote: "remote", host: "hostInfo", trust: "trust", editor: "editor", expand: "expand", log: "log", keys: "help", quit: "quit",
-  checks: "checks", "stack-below": "stackDown", "stack-above": "stackUp", move: "moveWs",
+  checks: "checks", "stack-below": "stackDown", "stack-above": "stackUp", move: "moveWs", fork: "forkTab", "fork-ws": "forkWs", reset: "rewind",
   top: "top", latest: "bottom", // the transcript's (or the main view's) oldest loaded and newest
 };
 

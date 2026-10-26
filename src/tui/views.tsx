@@ -493,6 +493,10 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       return <text fg={C.dim} marginTop={1} wrapMode="none">⇄ {t("move.line", { host: e.fromHost })}</text>;
     case "cleared":
       return <text fg={C.dim} marginTop={1}>○ {t("chat.cleared")}</text>;
+    case "rewound":
+      return <text fg={C.dim} marginTop={1}>○ {t("fork.line")}</text>;
+    case "forked":
+      return <text fg={C.dim} marginTop={1}>↪ {t("fork.from", { title: chatNear(e.session, e.from)?.title || e.from })}</text>;
     case "agent_stopped":
       return <text fg={C.warn} marginTop={1}>■ {tn("stop.line", e.tasks, { why: t(`stop.${e.reason}`) })}</text>;
   }
