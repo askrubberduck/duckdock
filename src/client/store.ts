@@ -432,8 +432,15 @@ export function connect(client: Client, seen?: SeenStore) {
   // ws.ts (over serve): one standing notice while serve is down, once it has been up.
   const up = (client as { connected?: () => boolean }).connected;
   let wasUp = false;
+  const down = new Map<string, number>(); // host -> when it dropped; 0 while up
   const sync = () => {
     state.hosts = client.hosts();
+    for (const h of state.hosts) {
+      if (h.connected) down.set(h.name, 0);
+      else if (down.get(h.name) === 0) down.set(h.name, Date.now());
+      if (down.get(h.name)) h.downSince = down.get(h.name);
+      else delete h.downSince;
+    }
     if (up?.()) {
       wasUp = true;
       if (offline) (dismiss(offline), (offline = 0));

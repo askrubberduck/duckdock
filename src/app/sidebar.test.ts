@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createMockClient } from "../client/mock.ts";
 import type { HostState } from "../client/types.ts";
 import type { Project, Session, Workspace } from "../protocol.ts";
-import { addToHost, currentHost, everywhere, groups, groupWss, landing, liveKey, membersOn, needsYou, place, placeOf, prune, rekey, type Shelf, waitingOf } from "./sidebar.ts";
+import { addToHost, capUnread, currentHost, everywhere, groups, groupWss, landing, liveKey, membersOn, needsYou, place, placeOf, prune, rekey, type Shelf, urgentChat, waitingOf } from "./sidebar.ts";
 
 const proj = (id: string, path: string, o: Partial<Project> = {}): Project =>
   ({ id, path, name: path.split("/").pop()!, git: true, createdAt: 0, trustMode: "ask", trustColor: "grey", origin: null, ...o });
@@ -59,6 +59,23 @@ test("needs you: asking, then failed, then unread chats, across hosts; the filte
   expect(view("local")).toEqual(["error local/web/w1", "unread local/web/w1"]);
   const boxLater = (h: string) => (h === "box" ? 2 : 1);
   expect(needsYou([a, b], null, unread, boxLater).filter((x) => x.m === "unread").map((x) => x.h.name)).toEqual(["box", "local"]);
+});
+
+test("needs you as listed: asking and failed always, the newest 5 unread, the rest counted", () => {
+  const needs: { m: string; i?: number }[] = [..."iiee"].map((m) => ({ m: m === "i" ? "input" : "error" })).concat(Array.from({ length: 7 }, (_, i) => ({ m: "unread", i })));
+  const { shown, more } = capUnread(needs);
+  expect([shown.length, shown.filter((x) => x.m === "unread").length, more]).toEqual([9, 5, 2]);
+  expect(shown.at(-1)).toEqual({ m: "unread", i: 4 });
+  expect(capUnread(needs.slice(0, 6))).toEqual({ shown: needs.slice(0, 6), more: 0 });
+});
+
+test("hover card's chat: the most urgent, else the latest", () => {
+  const p = proj("1", "/a/web"), w = ws("w1", p);
+  const m = (_: string, s: Session) => (s.status === "needs-approval" ? "input" : s.status === "error" ? "error" : undefined);
+  const [idle, err, ask] = [chat(w, "idle"), chat(w, "error"), chat(w, "needs-approval")];
+  expect(urgentChat("h", [idle, err, ask], m)).toBe(ask);
+  expect(urgentChat("h", [idle, { ...idle, id: "later" }], m, (_, s) => (s.id === "later" ? 2 : 1))!.id).toBe("later");
+  expect(urgentChat("h", [], m)).toBeUndefined();
 });
 
 test("waiting on a host: its asking, then failed chats, never unread or archived ones; the first is the one to open", () => {

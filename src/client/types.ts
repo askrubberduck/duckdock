@@ -10,6 +10,7 @@ export interface HostState {
   // { force }) replaces it. "client": hostd is the newer build; left alone.
   outdated?: "hostd" | "client";
   error?: string; // why the last connect failed before hostd answered; cleared on connect
+  downSince?: number; // when this client saw it drop (store.ts sync), while down; never set if it was never up
   projects: Project[];
   workspaces: Workspace[];
   sessions: Session[]; // last known rows; kept (read-only) while disconnected

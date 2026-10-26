@@ -16,7 +16,7 @@ import { AGENT_HOME, AGENTS, type AgentKind, type ApprovalDecision, type HostSet
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip, RunningStrip } from "./agents.tsx";
 import { AttachButton, Pending, useAttachments } from "./attach.tsx";
-import { ApprovalStrip, Chat, OpenEvent } from "./chat.tsx";
+import { ApprovalStrip, Chat, fmtTime, OpenEvent } from "./chat.tsx";
 import { pagerCmd } from "../client/steps.ts";
 import { canSeed, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, SLOT_KEY, type Slot, slotLabel, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { LinkHost, links } from "./markdown.tsx";
@@ -29,7 +29,7 @@ import { reopen, useLastOpen } from "../client/last.ts";
 import { approvalKey, imeKey, isMod, keyOf, letter } from "./keys.ts";
 import { notices, shown as shownNotices } from "./notices.ts";
 import { Term } from "./term.tsx";
-import { addToHost, cloneDir, currentHost, everywhere, groups, groupWss, landing, liveKey, membersOn, needsYou, prune, place, placeOf, rekey, waitingOf, type Group, type Place, type UserGroup } from "./sidebar.ts";
+import { addToHost, capUnread, cloneDir, currentHost, everywhere, groups, groupWss, landing, liveKey, membersOn, needsYou, prune, place, placeOf, rekey, urgentChat, waitingOf, type Group, type Place, type UserGroup } from "./sidebar.ts";
 import { putDraft, useDrafts } from "./drafts.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Confirm, Dialog, IconButton, Resizer } from "./ui/ui.tsx";
@@ -84,6 +84,24 @@ const Marks = ({ on }: { on: { h: HostState; ss: Session[] }[] }) => {
   const m = MARKS.find((x) => ms.some((y) => y.mark === x)), unread = ms.reduce((n, y) => n + y.unread, 0);
   return m ? <><MarkGlyph m={m} n={unread} />{unread ? <UnreadBadge n={unread} /> : null}</> : null;
 };
+// A workspace row's hover card, right of the row: branch and diff (or its PR), its most urgent chat in words, agent, age,
+// and that chat's last reply line when its events are already loaded (never read for this).
+function WsPeek({ h, w, pr, at }: { h: HostState; w: Workspace; pr?: PullRequest; at: DOMRect }) {
+  const s = urgentChat(h.name, h.sessions.filter((x) => x.workspace.id === w.id));
+  const m = s && chatMark(h.name, s), d = w.diff, active = wsActive(h, w);
+  const said = s && state.events.get(key(h.name, s.id))?.findLast((e) => e.type === "assistant_text");
+  const line = said?.type === "assistant_text" ? said.text.trim().split("\n").at(-1) : undefined;
+  return (
+    <div id="ws-peek" role="tooltip" className="ws-peek" style={{ left: at.right + 8, top: Math.min(at.top, innerHeight - 120) }}>
+      <div className="peek-head">
+        <span className="branch">{w.branch ?? w.dir}</span>
+        {pr ? <PrBadge pr={pr} /> : d && (d.added || d.removed) ? <span className="ws-diff"><span className="a">+{d.added}</span> <span className="d">−{d.removed}</span></span> : null}
+      </div>
+      {s && <div>{m ? t(`mark.${m}`) : t(`status.${s.status}`)} · {s.agent}{active ? ` · ${ago(Date.now() - active)}` : ""}</div>}
+      {line && <div className="peek-line">{line}</div>}
+    </div>
+  );
+}
 // Inline rename (double-click, or Rename… in the row's menu): Enter or leaving saves a changed value, Esc keeps it.
 function Rename({ value, label, save, done }: { value: string; label: string; save: (v: string) => Promise<unknown>; done: () => void }) {
   return (
@@ -574,6 +592,9 @@ function App({ client }: { client: Client }) {
   const [noted, setNoted] = useState<Key | null>(null); // a chat whose model changed: "from the next turn" until then
   const [handoffReq, setHandoffReq] = useState<{ k: Key; n: number } | null>(null); // "Continue with…": that chat's model menu opens
   const [, bump] = useState(0);
+  const [allUnread, setAllUnread] = useState(false); // Needs you: "+N more unread" clicked
+  const [card, setCard] = useState<{ k: string; at: DOMRect } | null>(null); // a workspace row's hover card
+  const peekTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const nextTab = useRef(1);
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -665,16 +686,17 @@ function App({ client }: { client: Client }) {
     setProjSel(null);
     resetComposer();
   }
-  // Opening a workspace anywhere (a pick, the palette, a restore) makes its host the current one and its last there.
-  const openAt = wsRow && [wsRow.host.name, wsRow.ws.id] as const;
-  useEffect(() => {
-    const [h, w] = openAt ?? [];
-    if (h && w && (prefs().host !== h || prefs().lastWs[h] !== w)) setPrefs({ host: h, lastWs: { ...prefs().lastWs, [h]: w } });
-  }, [openAt?.[0], openAt?.[1]]);
-  useLastOpen(lastPref, wsRow ? { host: wsRow.host.name, ws: wsRow.ws.id, ...(cur && { chat: cur.session.id }) } : null, (host, ws, chat) => {
+  const settled = useLastOpen(lastPref, wsRow ? { host: wsRow.host.name, ws: wsRow.ws.id, ...(cur && { chat: cur.session.id }) } : null, (host, ws, chat) => {
     setWsSel(key(host, ws));
     if (chat) select(chat);
   });
+  // Opening a workspace anywhere (a pick, the palette, a restore) makes its host the current one and its last there; not
+  // the store's first selection before the restore (settled), which would overwrite that host's last.
+  const openAt = wsRow && [wsRow.host.name, wsRow.ws.id] as const;
+  useEffect(() => {
+    const [h, w] = openAt ?? [];
+    if (settled && h && w && (prefs().host !== h || prefs().lastWs[h] !== w)) setPrefs({ host: h, lastWs: { ...prefs().lastWs, [h]: w } });
+  }, [openAt?.[0], openAt?.[1], settled]);
 
   // First run: the loadout is seeded once from the connected hosts' model settings (local's, when it has a row).
   const seeding = useRef(false);
@@ -1059,7 +1081,7 @@ function App({ client }: { client: Client }) {
     { id: "effort", key: "?", label: t("cmd.cycleEffort"), run: cycleEffort, off: !wsRow || (!composing && !cur) },
   ];
   const cmd = (id: string) => cmds.find((c) => c.id === id)!;
-  const side = groups(state.hosts, curHost), needs = needsYou(state.hosts, curHost);
+  const side = groups(state.hosts, curHost), needs = needsYou(state.hosts, curHost), listed = allUnread ? { shown: needs, more: 0 } : capUnread(needs);
   // Other hosts' asking or failed chats: the switcher's pill, a line per host in Needs you and the status bar.
   const others = state.hosts.filter((h) => h.name !== curHost).map((h) => ({ h, w: waitingOf(h) })).filter((x) => x.w.length);
   const otherN = others.reduce((n, x) => n + x.w.length, 0);
@@ -1166,7 +1188,7 @@ function App({ client }: { client: Client }) {
       const { dot, word } = hostSt(h), n = waitingOf(h).length, working = h.sessions.filter((s) => s.status === "working").length;
       return {
         label: h.name, checked: h.name === curHost, title: h.error, act: () => h.name !== curHost && switchHost(h), glyph: <span className={`dot ${dot}`} />,
-        note: !h.connected ? [word, ...(h.error ? [sshReason(h.error)] : [])].join(" · ")
+        note: !h.connected ? [h.downSince ? t("side.quietAt", { at: fmtTime(h.downSince) }) : word, ...(h.error ? [sshReason(h.error)] : [])].join(" · ")
           : <>{[word, ...(working ? [tn("side.working", working)] : [])].join(" · ")}{n > 0 && <> · <span className="badge solid">{n}</span> {tn("side.needYou", n)}</>}</>,
         end: !h.connected && <button className="sm" onClick={() => run(client.reconnectHost(h.name))}>{t("menu.reconnect")}</button>,
       };
@@ -1321,6 +1343,11 @@ function App({ client }: { client: Client }) {
   };
   // A workspace named as its project (the folder workspace) goes by its branch, in mono: no "app / app".
   const byBranch = (p: Project, w: Workspace) => wsLabel(w) === p.name && !!w.branch;
+  // A workspace row's hover card (WsPeek): after 400 ms of a mouse over it or keyboard focus on it (not touch); gone on
+  // leaving, a press or Esc.
+  const peekSoon = (k: string, el: HTMLElement) => (clearTimeout(peekTimer.current), (peekTimer.current = setTimeout(() => setCard({ k, at: el.getBoundingClientRect() }), 400)));
+  const unpeek = () => (clearTimeout(peekTimer.current), setCard(null));
+  const peekAt = card && state.hosts.flatMap((h) => h.workspaces.map((w) => ({ h, w }))).find((x) => key(x.h.name, x.w.id) === card.k);
   // A workspace's row (a project's or a group's), draggable. Its end: the PR (opens the PR tab; stays on hover), else the
   // diff vs base, which hover covers with the age; on hover the actions.
   const wsLine = ({ h, p, w }: { h: HostState; p: Project; w: Workspace }) => {
@@ -1331,7 +1358,10 @@ function App({ client }: { client: Client }) {
     const label = wsLabel(w), at = wsActive(h, w), rk = `w${k}`;
     return (
       <div key={k} className={`row ws${h.connected ? "" : " off"}${m ? ` mk-${m}` : allReleased ? " st-released" : ""}${k === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)}
-        {...menuOn(() => wsMenu(h, w))} {...(renaming !== rk && dragWs(k))} title={`${h.name}${w.branch ? ` · ${w.branch}` : ""} · ${w.dir} · ${tn("count.chats", ss.length)}\n${t("rename.tip")}`}>
+        {...menuOn(() => wsMenu(h, w))} {...(renaming !== rk && dragWs(k))} tabIndex={0} aria-describedby={card?.k === k ? "ws-peek" : undefined}
+        onPointerEnter={(e) => e.pointerType === "mouse" && peekSoon(k, e.currentTarget)} onPointerLeave={unpeek} onPointerDown={unpeek}
+        onFocus={(e) => e.target === e.currentTarget && e.currentTarget.matches(":focus-visible") && peekSoon(k, e.currentTarget)} onBlur={unpeek}
+        onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Escape" ? unpeek() : e.key === "Enter" && pickWs(h.name, w.id))}>
         <MarkGlyph m={m} n={unread} released={allReleased} />
         {renaming === rk ? <Rename value={label} label={t("rename.ws")} done={() => setRenaming(null)} save={(v) => call(h.name, "workspace.rename", { id: w.id, label: v })} />
           : <span className="name" onDoubleClick={() => h.connected && setRenaming(rk)}>{byBranch(p, w) ? <span className="branch">{w.branch}</span> : <b>{label}</b>}</span>}
@@ -1460,7 +1490,7 @@ function App({ client }: { client: Client }) {
           {needs.length + others.length > 0 && (
             <div className="needs">
               <div className="needs-head">{t("side.needsYou")}{needs.length > 0 && <span className="dim">{needs.length}</span>}</div>
-              {needs.map(({ h, p, w, s, m }) => {
+              {listed.shown.map(({ h, p, w, s, m }) => {
                 const ask = m === "input" && pendingApproval(key(h.name, s.id));
                 return (
                   <div key={key(h.name, s.id)} className={`row need mk-${m}`} onClick={() => pickChat(h.name, s)} title={`${h.name} · ${s.title || s.id}`}>
@@ -1470,6 +1500,7 @@ function App({ client }: { client: Client }) {
                   </div>
                 );
               })}
+              {listed.more > 0 && <button className="ghost need-other" onClick={() => setAllUnread(true)}><span className="lnk">{tn("side.moreUnread", listed.more)}</span></button>}
               {others.map((x) => waitingLine(x, "need-other"))}
             </div>
           )}
@@ -1551,14 +1582,14 @@ function App({ client }: { client: Client }) {
         <div className="bar">
           {wsRow && !(activeTab && !activeTab.k) && ( // a host's tab (login, install) is no workspace's
             <MenuButton className="crumb" title={`${wsRow.host.name} · ${wsRow.ws.dir}`} items={() => [
-              { label: wsRow.host.name, hint: cur && !composing ? `${cur.session.agent} · ${cur.session.permission}` : undefined },
+              { label: wsRow.host.name, hint: cur && !composing ? `${cur.session.agent} · ${cur.session.permission}` : undefined, title: t("menu.hostSettings"), act: () => settings("agents", { host: wsRow.host.name }) },
               { label: tilde(wsRow.host.name, wsRow.ws.dir), title: t("bar.copyPathTip", { path: wsRow.ws.dir }), act: () => copy(wsRow.ws.dir) },
-              ...(wsRow.ws.port !== undefined ? [{ label: `:${wsRow.ws.port}`, title: t("bar.portTip", { port: wsRow.ws.port }) }] : []),
+              ...(wsRow.ws.port !== undefined ? [{ label: `:${wsRow.ws.port}`, title: t("bar.portTip", { port: wsRow.ws.port }), act: () => links.open(`http://localhost:${wsRow.ws.port}`, wsRow.host.name) }] : []),
               ...(scripts.length ? [null, { label: t("bar.scripts"), sub: [...scripts.map((s) => ({ label: `${s.running ? "● " : ""}${s.name}`, hint: s.command, title: t("bar.runTip", { name: s.name, command: s.command }),
                 kbd: s === defScript ? kbd("r") : undefined, act: () => dock.run(s.name) })),
               null, { label: t("bar.stopAll"), disabled: !scripts.some((s) => s.running), act: stopAll }] }] : []),
               null,
-              ...(cur && !composing ? [{ label: t("remote.title"), checked: !!cur.session.remote, disabled: remoteBusy.has(cur.key), title: t(cur.session.remote ? "remote.offTip" : "remote.onTip"), act: cmd("remote").run },
+              ...(cur && !composing ? [{ label: t(remoteBusy.has(cur.key) ? "remote.switching" : "remote.title"), checked: !!cur.session.remote, disabled: remoteBusy.has(cur.key), title: t(cur.session.remote ? "remote.offTip" : "remote.onTip"), act: cmd("remote").run },
                 ...(cur.session.remote ? [{ label: cur.session.remote.replace(/^https:\/\//, ""), title: t("remote.linkTip"), act: () => links.open(cur.session.remote!, cur.host.name) }] : [])] : []),
               { label: cmd("width").label, title: t("bar.widthTip", { width: t(`bar.width.${prefs().chatWidth}`) }), act: cmd("width").run },
               null,
@@ -1761,6 +1792,7 @@ function App({ client }: { client: Client }) {
         </span>
       </footer>
       {ctx && <Menu anchor={ctx.at} items={ctx.items} close={() => setCtx(null)} />}
+      {card && peekAt && <WsPeek h={peekAt.h} w={peekAt.w} pr={prOf(prsOf(peekAt.h.name, peekAt.w.projectId), peekAt.w.branch)} at={card.at} />}
       {overlay?.k === "palette" && (
         <Dialog className="palette" onClose={() => setOverlay(null)}>
           <PickList items={paletteItems(overlay.q)} q={overlay.q} setQ={(q) => setOverlay({ k: "palette", q })} placeholder={t("pal.placeholder")} empty={t("pal.empty")}

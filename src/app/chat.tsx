@@ -26,7 +26,7 @@ export type Item =
   | { k: "error"; seq: number; e: Ev<"error"> }
   | { k: "handoff"; seq: number; e: Ev<"handoff"> }
   | { k: "switch"; seq: number; e: Ev<"branch_switch"> | Ev<"moved"> | Ev<"agent_stopped"> | Ev<"cleared"> }
-  | { k: "done"; seq: number; e: Ev<"tool_result">; call: Ev<"tool_call"> } // a background agent's end
+  | { k: "done"; seq: number; e: Ev<"tool_result">; call: Ev<"tool_call"> } // a background agent's or command's end
   | { k: "shell"; seq: number; e: Ev<"shell">; end?: Ev<"shell_end"> } // session.shell, with its end once it came
   | Tool;
 export interface Group { k: "group"; seq: number; items: Item[]; tools: number; msgs: number; failed: number; names: string[]; add: number; del: number }
@@ -41,7 +41,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   const turns: Turn[] = [];
   const tools = new Map<string, Tool>();
   const inner = new Set<string>();
-  const agents = new Map<string, Ev<"tool_call">>(); // every turn's Agent calls: a background one ends later, maybe turns later
+  const calls = new Map<string, Ev<"tool_call">>(); // every turn's calls: a background Agent or Bash ends later, maybe turns later
   const shells = new Map<string, Extract<Item, { k: "shell" }>>(); // by id: an end may come turns later
   // A subagent outlives the turn that started it (a background one, a codex child): its steps go under its call by
   // these, kept across turns, and never open a turn. rows: Agent calls; subs: the calls made inside them.
@@ -114,9 +114,10 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       else if (e.type === "tool_call") {
         const x = tool(list, e.id, e.seq);
         x.call = e;
-        if (isAgentTool(e.name)) agents.set(e.id, e), rows.set(e.id, x);
+        calls.set(e.id, e);
+        if (isAgentTool(e.name)) rows.set(e.id, x);
       } else if (e.type === "tool_result") {
-        const a = agents.get(e.id), x = tools.get(e.id);
+        const a = calls.get(e.id), x = tools.get(e.id);
         if (a && (!x || x.result)) c.items.push({ k: "done", seq: e.seq, e, call: a }); // after its placeholder result
         else tool(list, e.id, e.seq).result = e;
       }

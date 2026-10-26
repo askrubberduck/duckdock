@@ -16,6 +16,7 @@ import type { LoginKind } from "../client/native.ts";
 import type { LastStore } from "../client/last.ts";
 import { systemRows } from "../client/system.ts";
 import { AgentsPage, InstallButton, toInstall } from "./agents.tsx";
+import { fmtTime } from "./chat.tsx";
 import { hostBrowsing, Loadout, setLinks, type Slot } from "./models.tsx";
 import type { UserGroup } from "./sidebar.ts";
 import { Icon, type IconName } from "./ui/icons.tsx";
@@ -578,7 +579,7 @@ function SystemSec({ client, h }: { client: Client; h: HostState }) {
       <Err e={err} />
       {sys && (
         <table className="table tools">
-          <tbody>{rows.map(([k, v]) => <tr key={k}><td>{k}</td><td className="mono">{v}</td></tr>)}</tbody>
+          <tbody>{rows.map(([k, v], i) => <tr key={i}><td>{k}</td><td className="mono">{v}</td></tr>)}</tbody>
         </table>
       )}
     </Sec>
@@ -776,7 +777,7 @@ export function Settings({ client, init, close, login, install, addHost, reconne
         </div>
         <Ctx.Provider value={{ target: "", jump: 0, foot, setDirty, leaving: !!leaving, stay: () => setLeaving(null), leave }}>
           <div className="settings-body">
-            {hostPage && h && !h.connected && <div className="banner warn"><span className="grow">{t("settings.offline", { host })}{h.error ? `\n${h.error}` : ""}</span><button onClick={() => reconnect(host)}>{t("menu.reconnect")}</button></div>}
+            {hostPage && h && !h.connected && <div className="banner warn"><span className="grow">{h.downSince ? t("settings.quiet", { host, at: fmtTime(h.downSince) }) : t("settings.offline", { host })}{h.error ? `\n${h.error}` : ""}</span><button onClick={() => reconnect(host)}>{t("menu.reconnect")}</button></div>}
             {page.k === "general" && <GeneralPage />}
             {page.k === "notifications" && <NotificationsPage />}
             {page.k === "appearance" && <AppearancePage />}

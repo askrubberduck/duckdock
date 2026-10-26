@@ -312,3 +312,16 @@ test("loadPrs: a listing answering after a newer request is dropped, so a refres
   await old;
   expect((state.prs.get("h/p")!.prs[0] as { draft: boolean }).draft).toBe(false);
 });
+
+test("a host's drop time: set when it goes down after being up, kept while down, cleared on reconnect; none if never up", async () => {
+  const fns = new Set<(u: ClientUpdate) => void>();
+  const hs = [{ name: "up", connected: true }, { name: "never", connected: false }].map((h) => ({ ...h, projects: [], workspaces: [], sessions: [] })) as HostState[];
+  connect({ hosts: () => hs, on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)), call: async () => [] } as unknown as Client);
+  const hosts = (set?: boolean) => (set !== undefined && (hs[0]!.connected = set), fns.forEach((fn) => fn({ type: "hosts" })), state.hosts.map((h) => h.downSince));
+  jest.setSystemTime(new Date(1000));
+  expect(hosts(false)).toEqual([1000, undefined]);
+  jest.setSystemTime(new Date(5000));
+  expect(hosts()).toEqual([1000, undefined]);
+  expect(hosts(true)).toEqual([undefined, undefined]);
+  jest.setSystemTime();
+});

@@ -17,9 +17,11 @@ export function reopenLast(l: LastOpen | null | undefined): { ws: string; chat?:
 // Decided once, when the remembered host has settled (connected, failed, or not among the hosts; with nothing
 // remembered, once the host list is in): the stored one reopened, else the usual start. Until then nothing is saved;
 // a host that never settles (stuck connecting) means nothing saved that run. Then now (what is open) is saved on every
-// change. Call every render.
+// change. Call every render. Returns whether it has decided: from the render after, what is open is the user's or
+// the restore's, not the store's automatic first selection.
 export function useLastOpen(store: LastStore, now: LastOpen | null, open: (host: string, ws: string, chat?: Key) => void) {
   const [l] = useState(() => store.load());
+  const [settled, setSettled] = useState(false);
   const saved = useRef<string>(undefined); // undefined: not decided yet
   useEffect(() => {
     if (saved.current === undefined) {
@@ -27,11 +29,13 @@ export function useLastOpen(store: LastStore, now: LastOpen | null, open: (host:
       if (!state.hosts.length || (h && !h.connected && !h.error)) return;
       const r = reopenLast(l);
       saved.current = JSON.stringify(l ?? null);
+      setSettled(true);
       if (r) return open(l!.host, r.ws, r.chat);
     }
     const s = JSON.stringify(now);
     if (s !== saved.current) store.save(now), (saved.current = s);
   });
+  return settled;
 }
 
 // The chat to open on coming back to a workspace: the one open there last, else one waiting for input, else an

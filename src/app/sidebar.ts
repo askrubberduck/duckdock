@@ -1,7 +1,7 @@
 // The sidebar's model: projects across hosts (one repo on several hosts is one project), what waits on each host.
 import type { Client, HostState } from "../client/types.ts";
 import { chatMark, lastActive, MARKS } from "../client/store.ts";
-import { originKey, type Project } from "../protocol.ts";
+import { originKey, type Project, type Session } from "../protocol.ts";
 
 export interface Group { key: string; name: string; on: { h: HostState; p: Project }[] }
 
@@ -37,6 +37,19 @@ export function needsYou(hosts: HostState[], only?: string | null, mark = chatMa
     const w = h.workspaces.find((x) => x.id === s.workspace.id) ?? s.workspace, p = h.projects.find((x) => x.id === w.projectId);
     return p && !w.archivedAt ? [{ h, p, w, s, m: m! }] : [];
   });
+}
+
+// Needs-you as listed: asking and failed always, unread capped at the newest n (needsYou puts them last, newest first);
+// more: the unread left out.
+export function capUnread<T extends { m: string }>(needs: T[], n = 5) {
+  const more = Math.max(0, needs.filter((x) => x.m === "unread").length - n);
+  return { shown: needs.slice(0, needs.length - more), more };
+}
+
+// A workspace's hover card's chat: its most urgent (MARKS' order), else its latest.
+export function urgentChat(host: string, ss: Session[], mark = chatMark, at = lastActive) {
+  const rank = (s: Session) => { const m = mark(host, s); return m ? MARKS.indexOf(m) : MARKS.length; };
+  return [...ss].sort((a, b) => rank(a) - rank(b) || at(host, b) - at(host, a))[0];
 }
 
 // The host's asking or failed chats, asking first (needsYou's order): the switcher's counts; the first is the one to open.

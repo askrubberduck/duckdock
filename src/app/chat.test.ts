@@ -183,6 +183,20 @@ test("a background agent's end, after its placeholder result, is an entry of its
   expect(done.k === "done" && [done.e.output, done.call.id]).toEqual(["all green", "ag"]);
 });
 
+test("a background command's end, turns later, is an entry of its own named by its call, not a \"?\" row", () => {
+  const ts = groupTurns(evs(
+    { type: "turn_start", turn: 1 },
+    call("b", "Bash"),
+    res("b"), // "Command running in background"
+    { type: "turn_end", turn: 1 },
+    { type: "tool_result", id: "b", output: "Background command finished", isError: false },
+  ));
+  expect(ts.map((x) => kinds(collapse(x)))).toEqual([["tool"], ["done"]]);
+  expect((ts[0]!.items[0] as Tool).result?.output).toBe("ok");
+  const b = ts[1]!.items[0]!;
+  expect(b.k === "done" && [b.call.name, b.e.output]).toEqual(["Bash", "Background command finished"]);
+});
+
 test("shells: a run between turns is a turn of its own; its end joins it; the next message opens the agent's turn", () => {
   const ts = groupTurns(evs(
     { type: "shell", id: "a", command: "ls" },
