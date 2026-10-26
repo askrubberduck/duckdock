@@ -12,6 +12,7 @@ import { type LoadImage, Thumbs } from "./attach.tsx";
 import { copy, Markdown } from "./markdown.tsx";
 import { prefs } from "./settings.tsx";
 import { Icon, type IconName } from "./ui/icons.tsx";
+import { MenuButton } from "./ui/menu.tsx";
 import { IconButton } from "./ui/ui.tsx";
 
 type Ev<T extends SessionEvent["type"]> = Extract<SessionEvent, { type: T }>;
@@ -24,8 +25,8 @@ export type Item =
   | { k: "text"; seq: number; e: Ev<"assistant_text"> }
   | { k: "think"; seq: number; e: Ev<"thinking"> }
   | { k: "error"; seq: number; e: Ev<"error"> }
-  | { k: "handoff"; seq: number; e: Ev<"handoff"> }
-  | { k: "switch"; seq: number; e: Ev<"branch_switch"> | Ev<"moved"> | Ev<"agent_stopped"> | Ev<"cleared"> }
+  | { k: "handoff"; seq: number; e: Ev<"handoff"> | Ev<"forked"> }
+  | { k: "switch"; seq: number; e: Ev<"branch_switch"> | Ev<"moved"> | Ev<"agent_stopped"> | Ev<"cleared"> | Ev<"rewound"> }
   | { k: "done"; seq: number; e: Ev<"tool_result">; call: Ev<"tool_call"> } // a background agent's or command's end
   | { k: "shell"; seq: number; e: Ev<"shell">; end?: Ev<"shell_end"> } // session.shell, with its end once it came
   | Tool;
@@ -104,8 +105,8 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       else if (e.type === "assistant_text") list.push({ k: "text", seq: e.seq, e });
       else if (e.type === "thinking") list.push({ k: "think", seq: e.seq, e });
       else if (e.type === "error") c.items.push({ k: "error", seq: e.seq, e });
-      else if (e.type === "handoff") c.items.push({ k: "handoff", seq: e.seq, e });
-      else if (e.type === "branch_switch" || e.type === "moved" || e.type === "agent_stopped" || e.type === "cleared") c.items.push({ k: "switch", seq: e.seq, e });
+      else if (e.type === "handoff" || e.type === "forked") c.items.push({ k: "handoff", seq: e.seq, e });
+      else if (e.type === "branch_switch" || e.type === "moved" || e.type === "agent_stopped" || e.type === "cleared" || e.type === "rewound") c.items.push({ k: "switch", seq: e.seq, e });
       else if (e.type === "shell") {
         const x = { k: "shell" as const, seq: e.seq, e };
         shells.set(e.id, x);
@@ -410,11 +411,11 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
     case "error":
       return <div className="banner err"><pre>{i.e.message}</pre><CopyBtn text={i.e.message} /></div>;
     case "handoff": {
-      const l = link(i.e.to);
-      return <LinkRow text={t("handoff.to", { title: l.title, agent: i.e.agent })} open={l.open} />;
+      const l = link(i.e.type === "forked" ? i.e.from : i.e.to);
+      return <LinkRow text={i.e.type === "forked" ? t("fork.from", { title: l.title }) : t("handoff.to", { title: l.title, agent: i.e.agent })} open={l.open} />;
     }
     case "switch":
-      return <div className="handoff-row dim small"><Icon name="refresh" size={12} />{i.e.type === "cleared" ? t("chat.cleared") : i.e.type === "agent_stopped" ? tn("stop.line", i.e.tasks, { why: t(`stop.${i.e.reason}`) }) : i.e.type === "moved" ? t("move.line", { host: i.e.fromHost }) : i.e.from ? t("pr.switchLine", { from: i.e.from, to: i.e.to }) : t("pr.switchLineDetached", { to: i.e.to })}</div>;
+      return <div className="handoff-row dim small"><Icon name="refresh" size={12} />{i.e.type === "cleared" ? t("chat.cleared") : i.e.type === "rewound" ? t("fork.line") : i.e.type === "agent_stopped" ? tn("stop.line", i.e.tasks, { why: t(`stop.${i.e.reason}`) }) : i.e.type === "moved" ? t("move.line", { host: i.e.fromHost }) : i.e.from ? t("pr.switchLine", { from: i.e.from, to: i.e.to }) : t("pr.switchLineDetached", { to: i.e.to })}</div>;
     case "done": {
       const out = report(i.e.output).trim();
       return (
@@ -451,7 +452,9 @@ function GroupRow({ g, open, toggle, running }: { g: Group; open: boolean; toggl
   );
 }
 
-function TurnFooter({ turn, live, changes }: { turn: Turn; live: boolean; changes: () => void }) {
+// How a turn's ⋯ acts (session.fork, session.rewind) at its end's seq.
+export type ForkAt = (how: "tab" | "workspace" | "reset", seq: number) => void;
+function TurnFooter({ turn, live, changes, fork, busy, last }: { turn: Turn; live: boolean; changes: () => void; fork?: ForkAt; busy: boolean; last: number }) {
   const end = turn.end, open = useContext(OpenEvent);
   if (!end) {
     const failed = turn.items.some((i) => i.k === "error"); // an error ended it (the agent did not start): not a cut
@@ -468,6 +471,13 @@ function TurnFooter({ turn, live, changes }: { turn: Turn; live: boolean; change
       {prefs().showCost && end.costUsd !== undefined && ` · ${usd(end.costUsd)}`}
       {stat.length > 0 && <> · <button className="link" title={stat.map((d) => d.path).join("\n")} onClick={changes}>{tn("count.files", stat.length)} <span className="add">+{stat.reduce((n, d) => n + d.added, 0)}</span> <span className="del">−{stat.reduce((n, d) => n + d.removed, 0)}</span></button></>}
       {final?.k === "text" && <CopyBtn text={final.e.text} />}
+      {fork && (
+        <MenuButton className="x copy reveal" title={t("menu.more")} items={() => {
+          const off = { disabled: busy, hint: busy ? t("handoff.busy") : undefined };
+          return [{ label: t("fork.tab"), ...off, act: () => fork("tab", end.seq) }, { label: t("fork.workspace"), ...off, act: () => fork("workspace", end.seq) },
+            { label: t("fork.reset"), ...off, ...(end.seq >= last && { disabled: true }), act: () => fork("reset", end.seq) }]; // the last turn: nothing to reset
+        }}><Icon name="more" /></MenuButton>
+      )}
       <Omitted evs={omittedOf(end)} open={open} />
     </div>
   );
@@ -481,7 +491,7 @@ const pick = (k: "work.verbs" | "work.tipsApp", turn = 0) => {
 
 const AgentMark = ({ agent }: { agent: AgentKind }) => <i className={`agent-mark a-${agent}`} />;
 
-export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden, changes, from, link, image }: {
+export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden, changes, from, link, image, fork }: {
   k: Key;
   events: SessionEvent[];
   agent: AgentKind;
@@ -495,12 +505,14 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
   from?: string; // the chat this one continues (Session.handoffFrom)
   link: Link;
   image: LoadImage; // a user message's image by id (session.image)
+  fork?: ForkAt;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(true);
   const seen = useRef(0); // events when the user scrolled away
   const [open, setOpen] = useState<Set<number>>(new Set());
-  const cleared = useCleared(events);
+  const [all, setAll] = useState(false); // rewound-away events shown too
+  const cleared = useCleared(events, all);
   // length: the store may append in place
   const turns = useMemo(() => groupTurns(cleared.events).map((turn) => ({ turn, shown: collapse(turn) })), [cleared.events, cleared.events.length]);
   const busy = status === "working" || status === "needs-approval";
@@ -552,6 +564,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
         <div className="chat-col">
           {hasOlder && !cleared.hidden && <button className="link small older" onClick={loadOlder}>{t("chat.loadOlder")}</button>}
           {cleared.hidden > 0 && <button className="link small older" onClick={cleared.show}>{tn("chat.earlier", cleared.hidden)}</button>}
+          {cleared.rewound > 0 && <button className="link small older" onClick={() => setAll(true)}>{tn("fork.rewound", cleared.rewound)}</button>}
           {src && <LinkRow text={t("handoff.from", { title: src.title, agent: src.agent ?? "?" })} open={src.open} />}
           {!events.length && (
             <div className="chat-start">
@@ -577,7 +590,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
                       : <ItemView i={i} running={live} pending={live && !turn.end} strip={strip} approve={approve} link={link} k={k} image={image} />}
                   </Fragment>
                 ))}
-                <TurnFooter turn={turn} live={live} changes={changes} />
+                <TurnFooter turn={turn} live={live} changes={changes} fork={fork} busy={busy} last={events.at(-1)?.seq ?? 0} />
               </section>
             );
           })}

@@ -484,6 +484,8 @@ export async function startServer(
     "session.configure": (p) => sessions.configure(p, checkModel),
     "session.rename": sessions.rename,
     "session.handoff": (p) => sessions.handoff(p, checkModel),
+    "session.rewind": sessions.rewind,
+    "session.fork": (p) => sessions.fork(p, checkModel),
     "session.import": sessions.import,
     "session.list": sessions.list,
     "session.send": sessions.send,

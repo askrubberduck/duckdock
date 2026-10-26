@@ -300,6 +300,14 @@ test.skipIf(!Bun.which("tmux"))("3: duckdock's own commands in the / menu run fr
   expect(await until("the composer empty again", (s) => s.includes("› message (enter to send)"))).not.toContain("❯ /usage"); // not sent
 }, 30_000);
 
+test.skipIf(!Bun.which("tmux"))("/fork, /fork-ws, /reset are in the / menu; on a working chat they refuse with the busy hint", async () => {
+  await fresh();
+  tmux("send-keys", "-t", "tui", "-l", "/fork");
+  await until("the fork commands", (s) => /\/fork\s+fork the chat at a turn into a new tab/.test(s) && s.includes("/fork-ws"));
+  await keys("Enter");
+  expect(await until("the busy hint", (s) => s.includes("✕ finish or interrupt the turn first"))).not.toContain("Fork to new tab"); // no picker
+}, 30_000);
+
 test.skipIf(!Bun.which("tmux"))("4: ? on an empty draft opens the keys: a 2-line header, no key that does nothing on the row", async () => {
   await fresh();
   await keys("?");

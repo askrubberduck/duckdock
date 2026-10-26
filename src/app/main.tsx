@@ -16,7 +16,7 @@ import { AGENT_HOME, AGENTS, type AgentKind, type ApprovalDecision, type HostSet
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip, RunningStrip } from "./agents.tsx";
 import { AttachButton, Pending, useAttachments } from "./attach.tsx";
-import { ApprovalStrip, Chat, fmtTime, OpenEvent } from "./chat.tsx";
+import { ApprovalStrip, Chat, fmtTime, type ForkAt, OpenEvent } from "./chat.tsx";
 import { pagerCmd } from "../client/steps.ts";
 import { canSeed, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, SLOT_KEY, type Slot, slotLabel, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { LinkHost, links } from "./markdown.tsx";
@@ -896,6 +896,10 @@ function App({ client }: { client: Client }) {
     setOverlay({ k: "confirm", text: t("confirm.removeChat", { id: s.id, title: s.title }), act: () => call(host.name, "session.remove", { session: s.id }) });
   }
   const interrupt = (r = cur) => r && run(call(r.host.name, "session.interrupt", { session: r.session.id }));
+  // A turn's ⋯: a fork opens in its chat (in its new workspace), a reset asks first.
+  const forkAt = (r: Row): ForkAt => (how, seq) => how === "reset"
+    ? setOverlay({ k: "confirm", text: t("fork.resetConfirm"), label: t("fork.resetBtn"), act: () => call(r.host.name, "session.rewind", { session: r.session.id, seq }) })
+    : void run(call(r.host.name, "session.fork", { session: r.session.id, seq, ...(how === "workspace" && { newWorkspace: true }) }).then((s) => pickChat(r.host.name, s)));
 
   // ↑/↓ on the first/last line recall this chat's sent messages, back to the draft; an edit makes the recalled
   // text the draft.
@@ -1684,7 +1688,7 @@ function App({ client }: { client: Client }) {
         ) : cur ? (
           <>
             <LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => setPanel("changes")}
-              link={chatLink} from={cur.session.handoffFrom} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} /></OpenEvent.Provider></LinkHost.Provider>
+              link={chatLink} from={cur.session.handoffFrom} fork={forkAt(cur)} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} /></OpenEvent.Provider></LinkHost.Provider>
             {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}
             <div className="composer">
               {sendWarn}

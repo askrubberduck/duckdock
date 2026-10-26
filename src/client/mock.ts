@@ -664,6 +664,31 @@ export function createMockClient(): Client {
       play(host, s.id, turn(host, s.id, text));
       return s;
     },
+    // Files are not modeled: a new workspace is workspace.create's.
+    "session.rewind": (host, p) => {
+      const { s } = find(host, p.session);
+      if (s.status === "released") throw new Error(`session ${s.id} is released; reclaim it first`);
+      if (s.status === "working" || s.status === "needs-approval") throw new Error(`session ${s.id} is working; finish or interrupt the turn first`);
+      if (p.seq >= s.lastSeq || !log.get(s.id)?.some((e) => e.seq === p.seq)) throw new Error(`seq must be an event of session ${s.id} before its last`);
+      s.agentSessionId = null;
+      delete s.context;
+      push(host, s.id, { type: "rewound", to: p.seq });
+      return s;
+    },
+    "session.fork": (host, p) => {
+      const { s: src } = find(host, p.session);
+      if (src.status === "working" || src.status === "needs-approval") throw new Error(`session ${src.id} is working; finish or interrupt the turn first`);
+      if (!log.get(src.id)?.some((e) => e.seq === p.seq)) throw new Error(`seq must be an event of session ${src.id}`);
+      const w = p.newWorkspace ? handlers["workspace.create"](host, { project: src.workspace.projectId, mode: "worktree" }) : src.workspace;
+      const s = handlers["session.create"](host, { workspace: w.id, agent: src.agent, permission: src.permission, model: src.model, effort: src.effort, fast: src.fast });
+      s.title = src.title.endsWith(" · fork") ? src.title : `${src.title} · fork`;
+      s.handoffFrom = src.id;
+      log.set(s.id, log.get(src.id)!.filter((e) => e.seq <= p.seq).map((e) => ({ ...e, session: s.id })));
+      s.lastSeq = p.seq;
+      push(host, s.id, { type: "forked", from: src.id, at: p.seq });
+      push(host, src.id, { type: "handoff", to: s.id, agent: s.agent });
+      return s;
+    },
     "session.import": (host, p) => {
       const s = session(rid(), p.agent, "idle", `imported ${p.agentSessionId.slice(0, 8)}`, wb);
       s.agentSessionId = p.agentSessionId;

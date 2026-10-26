@@ -134,12 +134,17 @@ export type AgentEvent =
   | { type: "agent_stopped"; reason: StopReason; tasks: number }
   // The agent dropped its context (claude's /clear): clients fold what came before, handoffs start after it.
   | { type: "cleared" }
+  // session.rewind: the events after seq `to` and before this one are rewound away (kept; clients fold them, transcripts
+  // leave them out; several compose, see handoff.ts liveEvents). Files stay as they are.
+  | { type: "rewound"; to: number }
+  // session.fork: this chat began as chat `from`'s events up to seq `at` (their seq and ts kept).
+  | { type: "forked"; from: string; at: number }
   // session.shell: start, then end. output: stdout+stderr interleaved, the last 64 KB (cut: more came), secrets
   // redacted; exitCode null: killed (session.interrupt, the 10 min cap, a hostd restart) or failed to start.
   | { type: "shell"; id: string; command: string }
   | { type: "shell_end"; id: string; output: string; exitCode: number | null; cut?: boolean };
 
-export type StopReason = "idle" | "exited" | "trust" | "archived" | "switched" | "moving" | "released" | "hostd";
+export type StopReason = "idle" | "exited" | "trust" | "archived" | "switched" | "moving" | "released" | "hostd" | "rewound";
 
 // omitted: what hostd left out of an event too large to send (its heavy payload: "diffstat (4.3 MB)").
 export type SessionEvent = AgentEvent & { session: string; seq: number; ts: number; omitted?: string };
@@ -587,6 +592,18 @@ export interface Methods {
     { session: string; agent: AgentKind; permission?: PermissionMode; prompt?: string; model?: string; effort?: string; fast?: boolean },
     Session,
   ];
+  // Resets the chat to its event seq (below lastSeq, not rewound away): the agent stops and its session and context
+  // are dropped, and a rewound event marks what came after seq as rewound away; the next send carries the condensed
+  // transcript up to seq (as a moved chat's). Files are never reverted. Refused while working, awaiting approval or released.
+  "session.rewind": [{ session: string; seq: number }, Session];
+  // A new chat with the source's agent, permission and model/effort/fast (created as session.create would, with its
+  // checks) holding the source's events up to seq (one not rewound away; seq and ts kept), then a forked event; no
+  // agent session: its first send carries the condensed transcript. The source gets a handoff event; the fork's
+  // handoffFrom is the source.
+  // newWorkspace: in a new worktree workspace of the source's project (named, set up and given `files` as
+  // workspace.create does) at the source's HEAD with its uncommitted and untracked work put back unstaged, based
+  // where the source's branch is; anything failing removes it. Refused while the source is working or awaiting approval.
+  "session.fork": [{ session: string; seq: number; newWorkspace?: boolean }, Session];
   // Lands in the folder workspace of the session's cwd, adding project/workspace as needed.
   "session.import": [{ agent: AgentKind; agentSessionId: string; permission?: PermissionMode }, Session];
   "session.list": [{}, Session[]];
