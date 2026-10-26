@@ -1,7 +1,8 @@
-// Linear and Jira Cloud tickets for the client (serve, TUI); hosts never see a tracker token. Config is the client's
-// trackers.json (client/prefs.ts). No UI imports: hostd may use the types and keyOf.
+// Linear and Jira Cloud tickets for the client (serve, TUI), and for hostd serving agents with trackers a client synced
+// to it (agents "sync"; otherwise hosts never see a tracker token). Config is the client's trackers.json
+// (client/prefs.ts). No UI imports: hostd uses it too.
 import { redact } from "./hostd/redact.ts";
-import { originKey } from "./protocol.ts";
+import { originKey, type TrackerArgs, type TrackerOp } from "./protocol.ts";
 
 export type Tracker = "linear" | "jira";
 export type Category = "todo" | "started" | "done" | "canceled";
@@ -22,7 +23,8 @@ export interface TicketView { ticket: Ticket; body: string /* markdown */; comme
 // unset: no tracker configured.
 export interface TicketList { tickets: Ticket[]; error?: string; unset?: true; fetchedAt: number }
 
-// repos: optional filters keyed by originKey(Project.origin). agents: how the hosts' agents reach the tracker (Unit B).
+// repos: optional filters keyed by originKey(Project.origin). agents: how the hosts' agents reach the
+// trackers (conn.ts): not at all, relayed through this client, or with the tokens synced to each host.
 export type RepoMap = { tracker: Tracker; team?: string; project?: string; jql?: string };
 export type AgentsMode = "off" | "relay" | "sync";
 export const AGENTS_MODES: AgentsMode[] = ["off", "relay", "sync"];
@@ -46,7 +48,7 @@ export const trackersView = (c: Trackers): TrackersView => ({
   ...(c.linear && { linear: { set: true } }),
   ...(c.jira && { jira: { site: c.jira.site, email: c.jira.email, set: true } }),
   repos: c.repos ?? {},
-  agents: c.agents ?? "off",
+  agents: c.agents ?? "relay",
 });
 
 const str = (v: unknown, what: string) => {
@@ -187,7 +189,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
   }
   const gql = (c: Trackers, query: string, variables: object) =>
     req(c, "linear", LINEAR, { method: "POST", body: JSON.stringify({ query, variables }) }).then((j) => j.data);
-  const jira = (c: Trackers, path: string) => req(c, "jira", `${c.jira!.site}${path}`);
+  const jira = (c: Trackers, path: string, init?: RequestInit) => req(c, "jira", `${c.jira!.site}${path}`, init);
 
   async function linearList(c: Trackers, m?: RepoMap) {
     const filter = { state: { type: { nin: ["completed", "canceled"] } }, ...(m?.team && { team: { key: { eq: m.team } } }) };
@@ -198,6 +200,38 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     const jql = m?.jql ?? `assignee = currentUser() AND statusCategory != Done${m?.project ? ` AND project = "${m.project.replace(/"/g, "")}"` : ""} ORDER BY updated DESC`;
     const j = await jira(c, `/rest/api/3/search/jql?${new URLSearchParams({ jql, fields: "summary,status,assignee,updated", maxResults: "100" })}`);
     return (j.issues as any[]).map((i) => jiraTicket(i, c.jira!.site));
+  }
+
+  // Writes. Linear: the issue's own id and its team's states first; move picks the team's first state of that type.
+  // Jira: comment bodies are ADF (a paragraph per blank-line block); move takes a transition whose target status is
+  // in that category.
+  async function comment(c: Trackers, tracker: Tracker, key: string, text: string) {
+    if (tracker === "linear") {
+      const d = await gql(c, `query($id: String!) { issue(id: $id) { id } }`, { id: key });
+      if (!d.issue) throw new Error(`linear: no issue ${key}`);
+      const r = await gql(c, `mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }`, { input: { issueId: d.issue.id, body: text } });
+      if (!r.commentCreate?.success) throw new Error(`linear: comment on ${key} failed`);
+      return;
+    }
+    await jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}/comment`, { method: "POST", body: JSON.stringify({ body: adfOf(text) }) });
+  }
+  async function move(c: Trackers, tracker: Tracker, key: string, to: "started" | "done"): Promise<{ state: string }> {
+    if (tracker === "linear") {
+      const d = await gql(c, `query($id: String!) { issue(id: $id) { id team { states { nodes { id name type position } } } } }`, { id: key });
+      if (!d.issue) throw new Error(`linear: no issue ${key}`);
+      const type = to === "done" ? "completed" : "started";
+      const st = (d.issue.team.states.nodes as any[]).filter((x) => x.type === type).sort((a, b) => a.position - b.position)[0];
+      if (!st) throw new Error(`linear: ${key}'s team has no ${type} state`);
+      const r = await gql(c, `mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }`, { id: d.issue.id, input: { stateId: st.id } });
+      if (!r.issueUpdate?.success) throw new Error(`linear: moving ${key} failed`);
+      return { state: st.name };
+    }
+    const path = `/rest/api/3/issue/${encodeURIComponent(key)}/transitions`;
+    const cat = to === "done" ? "done" : "indeterminate";
+    const t = ((await jira(c, path)).transitions as any[] ?? []).find((x) => x.to?.statusCategory?.key === cat);
+    if (!t) throw new Error(`jira: ${key} has no transition to a ${to} status`);
+    await jira(c, path, { method: "POST", body: JSON.stringify({ transition: { id: t.id } }) });
+    return { state: t.to?.name ?? t.name };
   }
 
   async function view(c: Trackers, tracker: Tracker, key: string): Promise<TicketView> {
@@ -215,6 +249,22 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
 
   const set = (c: Trackers) => (["linear", "jira"] as const).filter((x) => c[x]);
   const repo = (c: Trackers, origin?: string) => (origin && c.repos?.[originKey(origin) ?? ""]) || undefined;
+
+  async function each<T>(c: Trackers, key: string, origin: string | undefined, run: (x: Tracker) => Promise<T>): Promise<T> {
+    const listed: (TicketList | null)[] = await Promise.all([...cache].filter(([k]) => k.startsWith("l:")).map(([, v]) => v.p.catch(() => null)));
+    const owner = repo(c, origin)?.tracker ?? listed.flatMap((l) => l?.tickets ?? []).find((x) => x.key === key)?.tracker;
+    const order = owner ? [owner] : set(c);
+    if (!order.length) throw new Error("no tracker is set up");
+    let err: unknown;
+    for (const x of order) {
+      try {
+        return await run(x);
+      } catch (e) {
+        err = e;
+      }
+    }
+    throw err;
+  }
 
   return {
     // origin: Project.origin; its repos entry picks the tracker and filter, else every configured tracker's open
@@ -234,22 +284,20 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     },
     // A key both trackers could own goes to the repo's tracker, else the one that listed it, else Linear then Jira.
     view(key: string, origin?: string, refresh?: boolean): Promise<TicketView> {
-      const c = read(), m = repo(c, origin);
-      return once(`v:${key}`, refresh, async () => {
-        const listed: (TicketList | null)[] = await Promise.all([...cache].filter(([k]) => k.startsWith("l:")).map(([, v]) => v.p.catch(() => null)));
-        const owner = m?.tracker ?? listed.flatMap((l) => l?.tickets ?? []).find((x) => x.key === key)?.tracker;
-        const order = owner ? [owner] : set(c);
-        if (!order.length) throw new Error("no tracker is set up");
-        let err: unknown;
-        for (const x of order) {
-          try {
-            return await view(c, x, key);
-          } catch (e) {
-            err = e;
-          }
-        }
-        throw err;
-      });
+      const c = read();
+      return once(`v:${key}`, refresh, () => each(c, key, origin, (x) => view(c, x, key)));
+    },
+    async comment(key: string, text: string, origin?: string): Promise<{}> {
+      const c = read();
+      await each(c, key, origin, (x) => comment(c, x, key, text));
+      cache.delete(`v:${key}`);
+      return {};
+    },
+    async move(key: string, to: "started" | "done", origin?: string): Promise<{ state: string }> {
+      const c = read();
+      const r = await each(c, key, origin, (x) => move(c, x, key, to));
+      cache.clear(); // its listings changed too
+      return r;
     },
     // Settings' Test: who the saved credentials are.
     async test(tracker: Tracker): Promise<{ user: string }> {
@@ -262,3 +310,34 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
   };
 }
 export type Tickets = ReturnType<typeof createTickets>;
+
+// Plain text as an ADF document: a paragraph per blank-line block, its lines joined by hard breaks.
+export const adfOf = (text: string) => ({
+  type: "doc",
+  version: 1,
+  content: text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => ({
+    type: "paragraph",
+    content: p.split("\n").flatMap((l, i) => [...(i ? [{ type: "hardBreak" }] : []), ...(l ? [{ type: "text", text: l }] : [])]),
+  })),
+});
+
+// One tracker op for an agent (hostd's synced trackers, or a client answering tracker.ask). args come from hostd,
+// which filled key and origin; checked again here.
+export async function runOp(t: Tickets, op: TrackerOp, a: TrackerArgs): Promise<unknown> {
+  const key = () => {
+    if (typeof a.key !== "string" || !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(a.key)) throw new Error("key must be a ticket key like ENG-123");
+    return a.key.toUpperCase();
+  };
+  const origin = typeof a.origin === "string" ? a.origin : undefined;
+  switch (op) {
+    case "get": return t.view(key(), origin, true);
+    case "search": return t.list(origin, typeof a.query === "string" ? a.query : "", true);
+    case "comment":
+      if (typeof a.text !== "string" || !a.text.trim() || a.text.length > 30_000) throw new Error("text must be 1 to 30000 characters");
+      return t.comment(key(), a.text, origin);
+    case "move":
+      if (a.state !== "started" && a.state !== "done") throw new Error("state must be started or done");
+      return t.move(key(), a.state, origin);
+  }
+  throw new Error(`unknown tracker op ${op}`);
+}

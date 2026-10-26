@@ -1978,7 +1978,7 @@ if (process.env.DUCKDOCK_MOCK) {
   const mock = await import("../client/mock.ts");
   [client, tickets] = [mock.createMockClient(), mock.mockTickets()];
 } else {
-  client = (await import("../client/conn.ts")).createClient(["local", ...(await import("../client/hosts.ts")).readHosts()]);
+  client = (await import("../client/conn.ts")).createClient(["local", ...(await import("../client/hosts.ts")).readHosts()], { read: () => readTrackers() });
   tickets = createTickets(() => readTrackers());
 }
 const rpc = client.call.bind(client);

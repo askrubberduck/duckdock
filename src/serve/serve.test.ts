@@ -312,9 +312,9 @@ test("trackers: set lands in trackers.json (0600), get and set answer without se
   try {
     const file = join(home, "duckdock-mock", "trackers.json");
     const key = "lin_api_serveSECRET789", token = "ATATTserveJIRA000";
-    expect(await c.tickets.config()).toEqual({ repos: {}, agents: "off" });
+    expect(await c.tickets.config()).toEqual({ repos: {}, agents: "relay" });
     const set = await c.tickets.configure({ linear: { apiKey: key }, jira: { site: "https://acme.atlassian.net", email: "me@acme.com", token } });
-    expect(set).toEqual({ linear: { set: true }, jira: { site: "https://acme.atlassian.net", email: "me@acme.com", set: true }, repos: {}, agents: "off" });
+    expect(set).toEqual({ linear: { set: true }, jira: { site: "https://acme.atlassian.net", email: "me@acme.com", set: true }, repos: {}, agents: "relay" });
     expect(JSON.stringify(await c.tickets.config())).not.toMatch(/SECRET|JIRA000/);
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(JSON.parse(readFileSync(file, "utf8")).linear.apiKey).toBe(key);

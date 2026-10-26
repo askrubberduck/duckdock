@@ -1,0 +1,88 @@
+// Agent ticket access: the duckdock MCP server each agent gets (src/mcp.ts) calls tracker.call with its chat's token.
+// hostd serves it with the trackers a client synced here, else relays it as tracker.ask to the last client that
+// offered (it holds the tokens). Tokens of trackers never pass through here in relay mode, and never leave in sync mode.
+import { randomBytes, randomUUID } from "node:crypto";
+import { TRACKER_OPS, TRACKER_WRITES, type AdapterStart, type Params, type Session, type TrackerArgs } from "../protocol.ts";
+import { createTickets, keyOf, runOp } from "../tickets.ts";
+import { self } from "./bridge.ts";
+import type { Settings } from "./settings.ts";
+
+export const trackerLimits = { askMs: 30_000 }; // mutable for tests
+export const NO_CLIENT = "no duckdock client with trackers connected";
+
+type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+export function createTrackers<S>(o: {
+  home: string;
+  settings: Pick<Settings, "trackers" | "trusted">;
+  session: (id: string) => Session | null | undefined;
+  origin: (projectId: string) => string | null | undefined;
+  ask: (s: S, p: { id: string; op: (typeof TRACKER_OPS)[number]; args: TrackerArgs; trusted: boolean }) => void;
+  fetch?: Fetch;
+}) {
+  const tokens = new Map<string, string>(); // token -> session
+  const offering = new Set<S>(); // in offer order: the last one is asked
+  const asks = new Map<string, { s: S; res: (v: unknown) => void; rej: (e: Error) => void; timer: Timer }>();
+  const synced = () => {
+    const c = o.settings.trackers();
+    return c.linear || c.jira ? c : null;
+  };
+  const drop = (session: string) => {
+    for (const [t, s] of tokens) if (s === session) tokens.delete(t);
+  };
+
+  return {
+    // At an agent's start: its MCP server, with a fresh token for this chat; none when no call could be served now
+    // (no synced trackers, no client offering). write: the project is trusted, so the write tools are listed.
+    spec(session: string, write: boolean): AdapterStart["mcp"] {
+      drop(session);
+      if (!synced() && !offering.size) return undefined;
+      const token = randomBytes(24).toString("hex");
+      tokens.set(token, session);
+      const [command, ...args] = self();
+      const build = process.env.DUCKDOCK_BUILD; // from source: main.ts skips its git stamp
+      return { command: command!, args: [...args, "mcp"], env: { DUCKDOCK_HOME: o.home, DUCKDOCK_MCP_TOKEN: token, ...(write && { DUCKDOCK_MCP_WRITE: "1" }), ...(build && { DUCKDOCK_BUILD: build }) } };
+    },
+    drop, // the chat's agent stopped: its token is void
+    offer(p: Params<"tracker.offer">, s: S) {
+      if (p.on) offering.add(s);
+      else offering.delete(s);
+      return {};
+    },
+    answer(p: Params<"tracker.answer">, s: S) {
+      const a = asks.get(p.id);
+      if (!a || a.s !== s) throw new Error(`no tracker ask ${p.id}`);
+      asks.delete(p.id);
+      clearTimeout(a.timer);
+      if (typeof p.error === "string") a.rej(new Error(p.error));
+      else a.res(p.result ?? null);
+      return {};
+    },
+    closed(s: S) {
+      offering.delete(s);
+      for (const [id, a] of asks) if (a.s === s) (asks.delete(id), clearTimeout(a.timer), a.rej(new Error("the duckdock client disconnected")));
+    },
+    async call(p: Params<"tracker.call">): Promise<unknown> {
+      const id = typeof p.token === "string" ? tokens.get(p.token) : undefined;
+      const s = id && o.session(id);
+      if (!s) throw new Error("tracker.call: invalid token");
+      if (!TRACKER_OPS.includes(p.op)) throw new Error(`unknown tracker op ${p.op}`);
+      const trusted = o.settings.trusted(s.workspace.projectId);
+      if (TRACKER_WRITES.includes(p.op) && !trusted) throw new Error(`ticket ${p.op} is off: this project's settings file is not trusted`);
+      const a = p.args && typeof p.args === "object" ? p.args : {};
+      const key = a.key ?? keyOf(s.workspace.branch);
+      if (p.op !== "search" && !key) throw new Error("no ticket key given, and the workspace branch names none");
+      const origin = o.origin(s.workspace.projectId);
+      const args: TrackerArgs = { ...(key && { key }), ...(origin && { origin }), ...(a.query !== undefined && { query: a.query }), ...(a.text !== undefined && { text: a.text }), ...(a.state !== undefined && { state: a.state }) };
+      const c = synced();
+      if (c) return runOp(createTickets(() => c, o.fetch), p.op, args); // its errors are redacted by tickets.ts and hostd's fail
+      const to = [...offering].at(-1);
+      if (to === undefined) throw new Error(NO_CLIENT);
+      const ask = randomUUID();
+      return new Promise((res, rej) => {
+        const timer = setTimeout(() => (asks.delete(ask), rej(new Error(`no answer from the duckdock client in ${trackerLimits.askMs / 1000} s`))), trackerLimits.askMs);
+        asks.set(ask, { s: to, res, rej, timer });
+        o.ask(to, { id: ask, op: p.op, args, trusted });
+      });
+    },
+  };
+}

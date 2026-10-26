@@ -142,6 +142,8 @@ export const mockTickets = (): Tickets => ({
     return { ticket: x, body, comments: [{ author: "Dana", body: "Seen on Safari too.", createdAt: ago(30) }, { author: "Me", body: "Looks like the `next` param is dropped.", createdAt: ago(3) }], fetchedAt: Date.now() };
   },
   test: async () => ({ user: "Me (mock)" }),
+  comment: async () => ({}),
+  move: async (_key: string, to: "started" | "done") => ({ state: to === "done" ? "Done" : "In Progress" }),
   clear() {},
 });
 
@@ -977,6 +979,12 @@ export function createMockClient(): Client {
     },
     "secret.delete": (host, p) => (secretsOf(host).delete(p.name), {}),
     "secret.list": (host) => [...secretsOf(host)].map(([name, updatedAt]) => ({ name, updatedAt })),
+    // No agents run here to call trackers.
+    "tracker.offer": () => ({}),
+    "tracker.answer": () => ({}),
+    "tracker.call": () => {
+      throw new Error("no trackers in mock mode");
+    },
     "script.run": (host, p) => {
       const w = ws(host, p.workspace);
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`);

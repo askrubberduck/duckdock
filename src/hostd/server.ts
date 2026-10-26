@@ -17,6 +17,7 @@ import { createScripts } from "./scripts.ts";
 import { eventBytes, fit, HEAVY, limits } from "./limits.ts";
 import { createSessions, listDirs } from "./sessions.ts";
 import { type Broadcast, createSettings, usesSecret } from "./settings.ts";
+import { createTrackers } from "./trackers.ts";
 
 interface Conn {
   dec: TextDecoder;
@@ -230,7 +231,17 @@ export async function startServer(
     remote?.event(e);
   };
   const blobs = createBlobs(tmp);
-  const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts, blobs, (agent, e) => liveUsage(agent, e));
+  const trackers = createTrackers<Sock>({
+    home,
+    settings,
+    session: (id) => db.get(id),
+    origin: (pid) => {
+      const p = db.project(pid);
+      return p && settings.view(p).origin;
+    },
+    ask: (s, p) => send(s, { method: "tracker.ask", params: p }),
+  });
+  const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts, blobs, (agent, e) => liveUsage(agent, e), trackers);
   remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) });
   remote.resume();
 
@@ -538,6 +549,9 @@ export async function startServer(
     "secret.set": settings.secretSet,
     "secret.delete": settings.secretDelete,
     "secret.list": settings.secretList,
+    "tracker.offer": trackers.offer,
+    "tracker.answer": trackers.answer,
+    "tracker.call": trackers.call,
     "script.run": sessions.runScript,
     "script.stop": scripts.stop,
     "script.list": scripts.list,
@@ -592,6 +606,7 @@ export async function startServer(
       drain: flush,
       close(s) {
         conns.delete(s);
+        trackers.closed(s);
       },
     },
   });

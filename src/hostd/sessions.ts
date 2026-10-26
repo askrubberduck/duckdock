@@ -9,6 +9,7 @@ import {
   TASK_CMD,
   TEXT_CAP,
   type Adapter,
+  type AdapterStart,
   type AdapterEvent,
   type AdapterFactory,
   type AgentEvent,
@@ -134,7 +135,8 @@ const slugOf = (t: string) => t.normalize("NFKD").replace(/[\u0300-\u036f]/g, ""
 
 // usage: a running agent's rate-limit update; not logged, the server merges it into agent.usage.
 export function createSessions(db: Db, home: string, factory: (a: AgentKind) => AdapterFactory, event: (e: SessionEvent) => void, notify: Broadcast, settings: Settings, scripts: Scripts, blobs: Blobs,
-  usage: (agent: AgentKind, e: Extract<AdapterEvent, { type: "usage" }>) => void = () => {}) {
+  usage: (agent: AgentKind, e: Extract<AdapterEvent, { type: "usage" }>) => void = () => {},
+  mcp?: { spec(session: string, write: boolean): AdapterStart["mcp"]; drop(session: string): void }) {
   const lives = new Map<string, Live>();
   const images = createImages(home);
   const withTasks = (s: Session): Session => {
@@ -385,7 +387,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const { secrets, ...start } = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id));
       l.secrets = secrets; // before the factory runs: its errors are redacted too
       l.trusted = start.trusted;
+      const server = mcp?.spec(s.id, start.trusted);
       return factory(s.agent)({
+        ...(server && { mcp: server }),
         cwd: s.workspace.dir,
         permission: s.permission,
         resume: resumed ?? undefined,
@@ -414,6 +418,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       },
       (e) => {
         l.adapter = l.gen = undefined;
+        mcp?.drop(s.id);
         const message = redact((e as Error).message, l.secrets);
         if (resumed && (e as { resume?: unknown }).resume === true) void resumeFailed(s.id, s.agent, resumed, `agent start failed: ${message}`);
         else if (!quiet || must(s.id).status !== "idle") {
@@ -454,6 +459,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const n = bgCount(l);
     l.adapter = l.instance = l.gen = l.bgLive = undefined;
     l.approvals.clear();
+    mcp?.drop(id);
     // Its background tasks die with the agent process.
     const running = [...(l.tasks?.values() ?? [])].filter((x) => x.task.status === "running");
     for (const x of running) x.task = { ...x.task, status: "stopped", endedAt: Date.now() };

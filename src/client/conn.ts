@@ -2,7 +2,8 @@
 // Owns reconnects; what a chat missed meanwhile its store reads again (store.ts).
 import { connectHostd } from "../hostd/bridge.ts";
 import { exitOf, runFile } from "../hostd/proc.ts";
-import { type HostInfo, type Method, type Params, type Project, type Result, type RpcMessage, type Session, type SessionEvent, type Workspace, VERSION } from "../protocol.ts";
+import { type HostInfo, type Method, type Notifications, type Params, type Project, type Result, type RpcMessage, type Session, type SessionEvent, type Workspace, TRACKER_OPS, TRACKER_SECRETS, TRACKER_WRITES, VERSION } from "../protocol.ts";
+import { createTickets, runOp, type Trackers } from "../tickets.ts";
 import { deploy, REMOTE_BIN, ssh } from "./deploy.ts";
 import { interactiveLogin, loginLog } from "./hostlogin.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
@@ -69,9 +70,12 @@ export function verdict(version: string, self = VERSION): "ok" | "restart" | "ne
 
 export const connLimits = { initMs: 30_000 }; // silence allowed in host.info and the lists after a connect
 
-export function createClient(names: string[]): Client {
+// trackers: the client's trackers.json (prefs.ts readTrackers), read at each use, for the hosts' agents (tickets.ts
+// AgentsMode); without it, hosts are left as they are. fetch: tests'.
+export function createClient(names: string[], trackers?: { read: () => Trackers; fetch?: typeof fetch }): Client {
   const listeners = new Set<(u: ClientUpdate) => void>();
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u));
+  const tickets = trackers && createTickets(trackers.read, trackers.fetch);
 
   const host = (name: string) => {
     let removed = false;
@@ -154,12 +158,47 @@ export function createClient(names: string[]): Client {
           emit({ type: "hosts" });
         } else if (m.method === "script" || m.method === "scriptExit" || m.method === "usage" || m.method === "notice") {
           emit({ type: m.method, host: name, ...(m.params as any) });
+        } else if (m.method === "tracker.ask") {
+          void answer(m.params as Notifications["tracker.ask"]);
         } else if (m.method === "workspaceRemoved") {
           const { workspace } = m.params as { workspace: string };
           state.workspaces = state.workspaces.filter((x) => x.id !== workspace);
           emit({ type: "hosts" });
         }
       }
+    };
+
+    // The host's agents and the trackers, as the agents setting says. relay: this client answers their tracker.ask
+    // (it offers when a tracker is set); sync: the tokens go to the host as secrets, and which trackers are set to its
+    // settings (hostd then calls the trackers itself); off: neither. What another mode left there is removed. An
+    // older hostd refuses these: its agents get no ticket tools.
+    const syncTrackers = async () => {
+      const c = trackers!.read(), mode = c.agents ?? "relay", sync = mode === "sync";
+      try {
+        const [had, s] = await Promise.all([rpc("secret.list", {}) as Promise<Result<"secret.list">>, rpc("settings.get", {}) as Promise<Result<"settings.get">>]);
+        const want = { linear: sync ? c.linear?.apiKey : undefined, jira: sync ? c.jira?.token : undefined };
+        for (const x of ["linear", "jira"] as const) {
+          const name = TRACKER_SECRETS[x], value = want[x];
+          if (value) await rpc("secret.set", { name, value });
+          else if (had.some((h) => h.name === name)) await rpc("secret.delete", { name });
+        }
+        const next = sync && (c.linear || c.jira) ? { ...(c.linear && { linear: {} }), ...(c.jira && { jira: { site: c.jira.site, email: c.jira.email } }) } : null;
+        if (JSON.stringify(s.host.trackers ?? null) !== JSON.stringify(next)) await rpc("settings.setHost", { patch: { trackers: next && { linear: next.linear ?? null, jira: next.jira ?? null } } });
+      } catch {}
+      await rpc("tracker.offer", { on: mode === "relay" && !!(c.linear || c.jira) }).catch(() => {});
+    };
+    // Only the four ops; writes only for a trusted project (hostd refuses them too); only while relaying.
+    const answer = async (a: Notifications["tracker.ask"]) => {
+      let r: { result?: unknown; error?: string };
+      try {
+        if (!tickets || (trackers!.read().agents ?? "relay") !== "relay") throw new Error("this duckdock client does not relay tickets");
+        if (!TRACKER_OPS.includes(a.op)) throw new Error(`tracker op ${a.op} refused`);
+        if (TRACKER_WRITES.includes(a.op) && a.trusted !== true) throw new Error(`ticket ${a.op} refused: the project is not trusted`);
+        r = { result: (await runOp(tickets, a.op, a.args ?? {})) ?? null };
+      } catch (e) {
+        r = { error: String((e as Error)?.message ?? e) };
+      }
+      await rpc("tracker.answer", { id: a.id, ...r }).catch(() => {});
     };
 
     const onClose = () => {
@@ -261,6 +300,7 @@ export function createClient(names: string[]): Client {
         upAt = Date.now();
         emit({ type: "hosts" });
         reconnected?.();
+        if (trackers) void syncTrackers();
         // After connecting: the host stays usable while a remote upload runs. A failed replace (busy meanwhile,
         // deploy error) leaves it flagged; tried again on the next connect. Remotes only from a compiled client: one
         // from source would push whatever dist holds, every launch.
@@ -295,6 +335,9 @@ export function createClient(names: string[]): Client {
         }
         return rpc(method, params);
       },
+      trackersChanged() {
+        if (trackers && state.connected) void syncTrackers();
+      },
       // Asked for (Reconnect now): the pending retry runs at once, its backoff starts over, and a failure is noticed again.
       retryNow() {
         if (!waiting || removed) return;
@@ -328,6 +371,11 @@ export function createClient(names: string[]): Client {
     async interactive(host, argv, relay) {
       if (relay) return interactiveLogin(host, argv, undefined, undefined, loginLog, relay);
       return (await exitOf(Bun.spawn(terminalArgv(host, argv), { stdin: "inherit", stdout: "inherit", stderr: "inherit" }))) ?? -1; // -1: exit event lost
+    },
+    // trackers.json changed (serve's trackers.set): connected hosts follow at once, the others on connect.
+    trackersChanged() {
+      tickets?.clear();
+      hosts.forEach((h) => h.trackersChanged());
     },
     async addHost(name) {
       const had = hosts.find((x) => x.state.name === name);

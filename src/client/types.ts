@@ -43,4 +43,6 @@ export interface Client {
   // down retries now instead of after its backoff.
   addHost(name: string): Promise<void>;
   removeHost(name: string): Promise<void>;
+  // The trackers config changed: the hosts' agents follow it (conn.ts; others have none).
+  trackersChanged?(): void;
 }

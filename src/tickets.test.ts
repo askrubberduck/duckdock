@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readTrackers, writeTrackers } from "./client/prefs.ts";
-import { adfToMd, createTickets, draftOf, keyOf, patchTrackers, slugOf, trackersView, type Trackers } from "./tickets.ts";
+import { adfOf, adfToMd, createTickets, draftOf, keyOf, patchTrackers, runOp, slugOf, trackersView, type Trackers } from "./tickets.ts";
 
 const dir = await mkdtemp(join(tmpdir(), "dd-tickets-"));
 afterAll(() => rm(dir, { recursive: true, force: true }));
@@ -111,7 +111,7 @@ test("trackers.json: patched, validated, shown without secrets, written 0600", (
   expect(() => patchTrackers({}, { jira: { site: "https://x.atlassian.net", email: "a@b.c" } })).toThrow(/token/);
   expect(() => patchTrackers({}, { agents: "on" as never })).toThrow();
   const v = trackersView(c);
-  expect(v).toEqual({ linear: { set: true }, jira: { site: "https://acme.atlassian.net", email: "new@acme.com", set: true }, repos: { "github.com/acme/web": { tracker: "jira", project: "API" } }, agents: "off" });
+  expect(v).toEqual({ linear: { set: true }, jira: { site: "https://acme.atlassian.net", email: "new@acme.com", set: true }, repos: { "github.com/acme/web": { tracker: "jira", project: "API" } }, agents: "relay" });
   expect(JSON.stringify(v)).not.toContain(LIN);
   expect(trackersView(patchTrackers(c, { linear: null, agents: "relay" }))).toMatchObject({ agents: "relay" });
   const f = join(dir, "sub", "trackers.json");
@@ -119,4 +119,49 @@ test("trackers.json: patched, validated, shown without secrets, written 0600", (
   writeTrackers(c, f);
   expect(statSync(f).mode & 0o777).toBe(0o600);
   expect(readTrackers(f)).toEqual(c);
+});
+
+test("Linear comment and move: the issue's id, then commentCreate / issueUpdate to the team's first state of that type", async () => {
+  const states = [
+    { id: "s-review", name: "In Review", type: "started", position: 3 },
+    { id: "s-prog", name: "In Progress", type: "started", position: 2 },
+    { id: "s-done", name: "Done", type: "completed", position: 5 },
+  ];
+  const { f, calls } = fake((_u, b) =>
+    b.query.includes("commentCreate") ? { data: { commentCreate: { success: true } } }
+    : b.query.includes("issueUpdate") ? { data: { issueUpdate: { success: true } } }
+    : { data: { issue: { id: "uuid-1", team: { states: { nodes: states } } } } });
+  const t = createTickets(() => ({ linear: cfg.linear }), f);
+  expect(await t.comment("ENG-1", "Done in #12")).toEqual({});
+  expect(calls[1]!.body).toMatchObject({ variables: { input: { issueId: "uuid-1", body: "Done in #12" } } });
+  expect(await t.move("ENG-1", "started")).toEqual({ state: "In Progress" });
+  expect(calls[3]!.body).toMatchObject({ variables: { id: "uuid-1", input: { stateId: "s-prog" } } });
+  expect(await t.move("ENG-1", "done")).toEqual({ state: "Done" });
+  expect(calls.every((c) => c.auth === LIN && c.url === "https://api.linear.app/graphql")).toBe(true);
+});
+
+test("Jira comment (ADF body) and move (a transition into the status category); failures name no token", async () => {
+  const { f, calls } = fake((u) =>
+    u.endsWith("/transitions") ? { transitions: [{ id: "11", name: "Start", to: { name: "In Progress", statusCategory: { key: "indeterminate" } } }, { id: "31", name: "Finish", to: { name: "Done", statusCategory: { key: "done" } } }] } : {});
+  const t = createTickets(() => ({ jira: cfg.jira }), f);
+  await t.comment("API-7", "line one\nline two\n\nnext");
+  expect(calls[0]).toMatchObject({ url: "https://acme.atlassian.net/rest/api/3/issue/API-7/comment", body: { body: adfOf("line one\nline two\n\nnext") } });
+  expect(adfToMd(adfOf("line one\nline two\n\nnext"))).toBe("line one\nline two\n\nnext");
+  expect(await t.move("API-7", "done")).toEqual({ state: "Done" });
+  expect(calls.at(-1)).toMatchObject({ url: "https://acme.atlassian.net/rest/api/3/issue/API-7/transitions", body: { transition: { id: "31" } } });
+  const none = createTickets(() => ({ jira: cfg.jira }), fake(() => ({ transitions: [] })).f);
+  await expect(none.move("API-7", "started")).rejects.toThrow("jira: API-7 has no transition to a started status");
+  const leak = createTickets(() => ({ jira: cfg.jira }), fake(() => new Error(`refused ${JT}`)).f);
+  const e = await leak.comment("API-7", "x").catch((x: Error) => x.message);
+  expect(e).toContain("jira: refused");
+  expect(e).not.toContain(JT);
+});
+
+test("runOp checks what an agent asked: key shape, text, state, op", async () => {
+  const t = createTickets(() => ({}), fake(() => ({})).f);
+  await expect(runOp(t, "get", { key: "../x" })).rejects.toThrow("key must be a ticket key");
+  await expect(runOp(t, "comment", { key: "ENG-1", text: " " })).rejects.toThrow("text must be");
+  await expect(runOp(t, "move", { key: "ENG-1", state: "canceled" as never })).rejects.toThrow("state must be started or done");
+  await expect(runOp(t, "delete" as never, {})).rejects.toThrow("unknown tracker op delete");
+  expect(await runOp(t, "search", {})).toMatchObject({ tickets: [], unset: true });
 });

@@ -39,10 +39,13 @@ switch (cmd) {
   case "serve":
     await (await import("./serve/main.ts")).main();
     break;
+  case "mcp": // an agent's duckdock MCP server, started by hostd (src/mcp.ts)
+    await (await import("./mcp.ts")).main();
+    break;
   case undefined:
     await import("./tui/main.tsx");
     break;
   default:
-    console.error("usage: duckdock [hostd [--bridge] | host add|rm <ssh-alias> | serve | --version]");
+    console.error("usage: duckdock [hostd [--bridge] | host add|rm <ssh-alias> | serve | mcp | --version]");
     process.exit(2);
 }

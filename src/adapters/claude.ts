@@ -1,6 +1,6 @@
 import { getSessionInfo, query, renameSession, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type Options, type PermissionResult, type PermissionUpdate, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
 import { which } from "../hostd/proc.ts";
-import type { AdapterEvent, AdapterFactory, AdapterImage, AdapterStart, BgTask, Hunk, AgentUsage, ApprovalDecision, ListCommands, ListModels, ListUsage, ModelInfo, SlashCommand, UsageWindow } from "../protocol.ts";
+import { MCP_READ_TOOLS, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type BgTask, type Hunk, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type SlashCommand, type UsageWindow } from "../protocol.ts";
 
 // Whole: hostd cuts it to TEXT_CAP after redacting.
 const stringify = (content: unknown): string =>
@@ -302,6 +302,8 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
     // An untrusted repo's own settings carry hooks and allow rules: only the user's (as agent.models' listing).
     settingSources: opts.trusted ? ["user", "project", "local"] : ["user"],
     disallowedTools: ["AskUserQuestion"], // no client answers it: it would read as answered with nothing
+    // duckdock's MCP server beside the user's own (theirs still load); its writes go through canUseTool.
+    ...(opts.mcp && { mcpServers: { duckdock: { type: "stdio", command: opts.mcp.command, args: opts.mcp.args, env: opts.mcp.env } } }),
     perTaskStopAffordance: true, // session.stopTask: an interrupt ends the turn, background tasks keep running
     systemPrompt: { type: "preset", preset: "claude_code", append: opts.instructions },
     ...(opts.permission === "bypass"
@@ -311,6 +313,8 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
           // suppressAlwaysAllowRule: the rule "always" would write grants more than this ask, so none is offered
           // and an "always" answer counts as allow.
           canUseTool: async (tool, toolInput, { suggestions, suppressAlwaysAllowRule, toolUseID, signal }): Promise<PermissionResult> => {
+            // duckdock's ticket reads, unasked (not allowedTools: the SDK warns that it shadows this callback)
+            if (opts.mcp && MCP_READ_TOOLS.some((t) => tool === `mcp__duckdock__${t}`)) return { behavior: "allow", updatedInput: toolInput };
             const id = toolUseID ?? crypto.randomUUID();
             const grant = suppressAlwaysAllowRule ? undefined : suggestions?.length ? suggestions : undefined;
             const always = grant && alwaysOf(grant);

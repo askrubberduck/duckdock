@@ -41,7 +41,7 @@ export function urlArgv(url: unknown, platform = process.platform): string[] {
 const ORIGIN = /^(https?:\/\/localhost|http:\/\/127\.0\.0\.1)(:\d+)?$|^tauri:\/\/localhost$|^http:\/\/tauri\.localhost$/;
 
 export async function main() {
-  const client = process.env.DUCKDOCK_MOCK ? createMockClient() : createClient(["local", ...readHosts()]);
+  const client = process.env.DUCKDOCK_MOCK ? createMockClient() : createClient(["local", ...readHosts()], { read: () => readTrackers() });
   const tickets = process.env.DUCKDOCK_MOCK ? mockTickets() : createTickets(() => readTrackers());
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex");
   const ptys = new Map<number, Subprocess>();
@@ -197,6 +197,7 @@ export async function main() {
         const c = patchTrackers(readTrackers(), m.patch ?? {});
         writeTrackers(c);
         tickets.clear();
+        client.trackersChanged?.();
         return trackersView(c);
       }
       case "trackers.test":

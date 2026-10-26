@@ -1,0 +1,132 @@
+// `duckdock mcp`: the stdio MCP server hostd gives each agent it starts (AdapterStart.mcp). Ticket tools, forwarded
+// as tracker.call over $DUCKDOCK_HOME/hostd.sock with the chat's DUCKDOCK_MCP_TOKEN; hostd knows the chat, its
+// workspace branch (the default key) and where the call goes. MCP's legacy stdio framing (initialize handshake,
+// newline-delimited JSON-RPC 2.0): a dual-era client probing with server/discover gets "method not found" and falls
+// back to it. Never starts hostd.
+import { connect, type Socket } from "node:net";
+import { join } from "node:path";
+import { MCP_READ_TOOLS, VERSION, type TrackerArgs, type TrackerOp } from "./protocol.ts";
+import { draftOf, type TicketList, type TicketView } from "./tickets.ts";
+
+const VERSIONS = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
+const KEY = { type: "string", description: "Ticket key like ENG-123; default: the ticket this workspace's branch names" };
+const TOOLS = [
+  { name: "ticket_get", op: "get", description: "Read a Linear or Jira ticket: title, status, description, latest comments.", inputSchema: { type: "object", properties: { key: KEY } } },
+  { name: "ticket_search", op: "search", description: "List my open tickets, optionally only those whose key or title contains query.", inputSchema: { type: "object", properties: { query: { type: "string" } } } },
+  { name: "ticket_comment", op: "comment", description: "Post a comment on a ticket (plain text). Asks the user first.", inputSchema: { type: "object", properties: { key: KEY, text: { type: "string" } }, required: ["text"] } },
+  { name: "ticket_move", op: "move", description: "Move a ticket to the tracker's first status of a kind: started (in progress) or done. Asks the user first.", inputSchema: { type: "object", properties: { key: KEY, state: { type: "string", enum: ["started", "done"] } }, required: ["state"] } },
+] as const;
+const listed = (write: boolean) =>
+  TOOLS.filter((t) => write || (MCP_READ_TOOLS as readonly string[]).includes(t.name)).map(({ op: _, ...t }) => ({
+    ...t,
+    annotations: (MCP_READ_TOOLS as readonly string[]).includes(t.name) ? { readOnlyHint: true, openWorldHint: true } : { readOnlyHint: false, openWorldHint: true },
+  }));
+
+export function textOf(op: TrackerOp, r: any): string {
+  if (op === "get") {
+    const v = r as TicketView, t = v.ticket;
+    return `${draftOf(v)}\n\nStatus: ${t.state} (${t.category})${t.assignee ? `, assignee ${t.assignee}` : ""}`;
+  }
+  if (op === "search") {
+    const l = r as TicketList;
+    if (l.unset) return "No tracker is set up in duckdock.";
+    const lines = l.tickets.map((t) => `${t.key} [${t.state}] ${t.title} ${t.url}`);
+    return [...(lines.length ? lines : ["No open tickets."]), ...(l.error ? [`Error: ${l.error}`] : [])].join("\n");
+  }
+  if (op === "move") return `Moved to ${r?.state ?? "the new status"}.`;
+  return "Comment posted.";
+}
+
+// One connection to hostd, made on the first call and again after it drops.
+function hostd(path: string) {
+  let s: Socket | null = null, id = 0, buf = "";
+  const pending = new Map<number, { res: (v: unknown) => void; rej: (e: Error) => void }>();
+  const open = () =>
+    new Promise<Socket>((res, rej) => {
+      const x = connect(path);
+      x.setEncoding("utf8");
+      x.once("connect", () => res(x));
+      x.on("error", (e) => rej(new Error(`duckdock hostd is not reachable (${(e as NodeJS.ErrnoException).code ?? e.message})`)));
+      x.on("close", () => {
+        if (s === x) s = null;
+        for (const p of pending.values()) p.rej(new Error("duckdock hostd closed the connection"));
+        pending.clear();
+      });
+      x.on("data", (chunk: string) => {
+        const lines = (buf + chunk).split("\n");
+        buf = lines.pop()!;
+        for (const l of lines) {
+          if (!l.trim()) continue;
+          const m = JSON.parse(l);
+          const p = pending.get(m.id);
+          pending.delete(m.id);
+          if (m.error) p?.rej(new Error(m.error.message));
+          else p?.res(m.result);
+        }
+      });
+    });
+  return async (method: string, params: unknown) => {
+    s ??= await open();
+    const n = ++id;
+    return new Promise<any>((res, rej) => {
+      pending.set(n, { res, rej });
+      s!.write(JSON.stringify({ id: n, method, params }) + "\n");
+    });
+  };
+}
+
+export async function main() {
+  const token = process.env.DUCKDOCK_MCP_TOKEN ?? "";
+  const write = process.env.DUCKDOCK_MCP_WRITE === "1";
+  const home = process.env.DUCKDOCK_HOME ?? (await import("./hostd/db.ts")).duckdockHome();
+  const rpc = hostd(join(home, "hostd.sock"));
+  const out = (m: object) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
+
+  async function handle(m: any) {
+    if (m?.id === undefined || m.id === null || typeof m.method !== "string") return; // a notification (initialized, cancelled) or a reply
+    const ok = (result: unknown) => out({ id: m.id, result });
+    switch (m.method) {
+      case "initialize": {
+        const asked = m.params?.protocolVersion;
+        return ok({ protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS.at(-1), capabilities: { tools: {} }, serverInfo: { name: "duckdock", version: VERSION } });
+      }
+      case "ping":
+        return ok({});
+      case "tools/list":
+        return ok({ tools: listed(write) });
+      case "tools/call": {
+        const t = listed(write).find((x) => x.name === m.params?.name);
+        if (!t) return out({ id: m.id, error: { code: -32602, message: `unknown tool ${m.params?.name}` } });
+        const op = TOOLS.find((x) => x.name === t.name)!.op;
+        try {
+          const r = await rpc("tracker.call", { token, op, args: (m.params?.arguments ?? {}) as TrackerArgs });
+          return ok({ content: [{ type: "text", text: textOf(op, r) }] });
+        } catch (e) {
+          return ok({ content: [{ type: "text", text: (e as Error).message }], isError: true });
+        }
+      }
+    }
+    out({ id: m.id, error: { code: -32601, message: `method not found: ${m.method}` } });
+  }
+
+  let buf = "";
+  const inflight = new Set<Promise<unknown>>();
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (chunk: string) => {
+    const lines = (buf + chunk).split("\n");
+    buf = lines.pop()!;
+    for (const l of lines) {
+      if (!l.trim()) continue;
+      let m: unknown;
+      try {
+        m = JSON.parse(l);
+      } catch {
+        out({ id: null, error: { code: -32700, message: "parse error" } });
+        continue;
+      }
+      const h = handle(m).finally(() => inflight.delete(h));
+      inflight.add(h);
+    }
+  });
+  process.stdin.on("end", () => void Promise.allSettled(inflight).then(() => process.exit(0))); // answers still due go out first
+}

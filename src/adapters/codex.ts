@@ -1,5 +1,5 @@
 import { exitOf } from "../hostd/proc.ts";
-import { type AdapterEvent, type AdapterFactory, type AdapterImage, type AgentUsage, type ApprovalDecision, type BgTask, type ListModels, type ListUsage, type ModelInfo, type UsageWindow } from "../protocol.ts";
+import { type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentUsage, type ApprovalDecision, type BgTask, type ListModels, type ListUsage, type ModelInfo, type UsageWindow } from "../protocol.ts";
 import type { GetAccountRateLimitsResponse } from "./codex-protocol/v2/GetAccountRateLimitsResponse.ts";
 import type { GetAccountResponse } from "./codex-protocol/v2/GetAccountResponse.ts";
 import type { RateLimitSnapshot } from "./codex-protocol/v2/RateLimitSnapshot.ts";
@@ -84,13 +84,27 @@ export function mapCodexNotification(method: string, params: any, started = new 
   return started.delete(it.id) ? [result!] : [call, result!];
 }
 
+// thread/start and thread/resume's config: config.toml keys, a dotted one setting that path alone (the user's other
+// MCP servers stay).
+export const codexConfig = (opts: Pick<AdapterStart, "effort" | "mcp">) =>
+  opts.effort || opts.mcp
+    ? { ...(opts.effort && { model_reasoning_effort: opts.effort }), ...(opts.mcp && { "mcp_servers.duckdock": { command: opts.mcp.command, args: opts.mcp.args, env: opts.mcp.env } }) }
+    : null;
+
 // Server request -> approval_request shape, or null if not an approval we handle. items: the turn's started items by
 // id (a fileChange approval names only its item, whose changes carry the diffs). id: unique across app-server
 // processes (JSON-RPC ids restart at 0), the item's so the approval joins its tool row. always: what
 // acceptForSession grants.
-export function approvalOf(method: string, params: any, items: Map<string, ThreadItem> = new Map()): { id: string; tool: string; input: unknown; always: string; legacy: boolean } | null {
+export function approvalOf(method: string, params: any, items: Map<string, ThreadItem> = new Map()): { id: string; tool: string; input: unknown; always: string; legacy: boolean; mcp?: true } | null {
   const id = (item: string, sub?: string | null) => (sub ? `${item}:${sub}` : item);
   switch (method) {
+    // An MCP tool call codex asks about (one not marked read-only, in an "ask" chat), as a form elicitation; other
+    // elicitations are not approvals.
+    case "mcpServer/elicitation/request": {
+      if (params._meta?.codex_approval_kind !== "mcp_tool_call") return null;
+      const tool = /tool "([^"]+)"/.exec(params.message ?? "")?.[1] ?? "tool";
+      return { id: crypto.randomUUID(), tool: `${params.serverName}.${tool}`, input: params._meta.tool_params ?? {}, always: `${params.serverName}'s ${tool} for the rest of this chat's agent session`, legacy: false, mcp: true };
+    }
     case "item/commandExecution/requestApproval": {
       const net = params.networkApprovalContext;
       return {
@@ -128,7 +142,8 @@ export function approvalOf(method: string, params: any, items: Map<string, Threa
   return null;
 }
 
-export function decisionReply(d: ApprovalDecision, legacy: boolean): unknown {
+export function decisionReply(d: ApprovalDecision, legacy: boolean, mcp?: boolean): unknown {
+  if (mcp) return { action: d === "deny" ? "decline" : "accept", content: null, _meta: d === "always" ? { persist: "session" } : null };
   if (legacy) return { decision: d === "allow" ? "approved" : d === "always" ? "approved_for_session" : { denied: { rejection: "Denied by user" } } };
   return { decision: d === "allow" ? "accept" : d === "always" ? "acceptForSession" : "decline" };
 }
@@ -302,7 +317,7 @@ export const codex: AdapterFactory = async (opts) => {
       opts.emit({ type: "approval_request", id: a.id, tool: a.tool, input: a.input, always: a.always });
       d = await decision;
     }
-    write({ id, result: decisionReply(d, a.legacy) });
+    write({ id, result: decisionReply(d, a.legacy, a.mcp) });
   }
 
   let model: string | undefined; // what the thread runs; turn/start overrides stick for later turns
@@ -391,7 +406,7 @@ export const codex: AdapterFactory = async (opts) => {
       model: opts.model ?? null,
       ...(tier && { serviceTier: tier }),
       developerInstructions: opts.instructions ?? null,
-      config: opts.effort ? { model_reasoning_effort: opts.effort } : null,
+      config: codexConfig(opts),
       approvalPolicy: opts.permission === "bypass" ? "never" : "untrusted",
       sandbox: opts.permission === "bypass" ? "danger-full-access" : "workspace-write",
     } as const;

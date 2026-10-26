@@ -15,7 +15,7 @@ import type { Installable } from "../client/install.ts";
 import type { LoginKind } from "../client/native.ts";
 import type { LastStore } from "../client/last.ts";
 import type { createWsClient } from "../client/ws.ts";
-import type { Tracker, TrackersPatch } from "../tickets.ts";
+import { AGENTS_MODES, type Tracker, type TrackersPatch } from "../tickets.ts";
 import { systemRows } from "../client/system.ts";
 import { AgentsPage, InstallButton, toInstall } from "./agents.tsx";
 import { fmtTime } from "./chat.tsx";
@@ -529,7 +529,7 @@ type TicketsApi = ReturnType<typeof createWsClient>["tickets"];
 function TrackersPage({ api }: { api: TicketsApi }) {
   const [v, err, reload] = useLoad(() => api.config(), []);
   const [user, setUser] = useState<Partial<Record<Tracker, string>>>({});
-  const sl = useSave(), sj = useSave();
+  const sl = useSave(), sj = useSave(), sa = useSave();
   const save = (s: Save, patch: TrackersPatch) => s.go(() => api.configure(patch).then(reload));
   const test = (s: Save, x: Tracker) => s.go(() => api.test(x).then((r) => setUser((u) => ({ ...u, [x]: r.user }))));
   const saved = (s: Save, x: Tracker) => (
@@ -567,6 +567,17 @@ function TrackersPage({ api }: { api: TicketsApi }) {
         </form>
         {v?.jira && saved(sj, "jira")}
         <Err e={sj.err} />
+      </Sec>
+      <Sec id="trackerAgents" title={t("trackers.agents")} note={t("trackers.agentsNote")} head={<><span className="grow" /><Mark s={sa} /></>}>
+        <div className="modes">
+          {AGENTS_MODES.map((m) => (
+            <label key={m} className={`mode${v?.agents === m ? " on" : ""}`}>
+              <input type="radio" name="agents" value={m} checked={v?.agents === m} disabled={!v || sa.busy} onChange={() => save(sa, { agents: m })} />
+              <b>{t(`trackers.mode.${m}`)}</b> <span className="dim">{t(`trackers.modeNote.${m}`)}</span>
+            </label>
+          ))}
+        </div>
+        <Err e={sa.err} />
       </Sec>
     </>
   );
@@ -689,7 +700,7 @@ const TERMS: Record<PageK, () => string[]> = {
   appearance: () => [t("settings.app.theme"), t("settings.app.themeLight"), t("settings.app.themeDark"), "theme dark light", t("settings.app.terminal"), t("settings.app.fontSize"), t("settings.app.fontFamily"), t("settings.app.scrollback"), "font"],
   models: () => [t("loadout.title"), "model loadout slot effort fast", t("models.effort"), t("models.fast")],
   editor: () => [t("settings.app.openWith"), t("settings.app.customCommand"), "vs code zed"],
-  trackers: () => ["linear jira atlassian ticket issue token api key", t("trackers.test")],
+  trackers: () => ["linear jira atlassian ticket issue token api key agents mcp relay sync", t("trackers.test"), t("trackers.agents")],
   agents: () => [AGENTS.join(" "), "github gh git", t("agents.signin"), t("agents.cli"), t("agents.api"), "api key login usage limit plan balance credits", t("usage.title"), t("agents.executable"), t("agents.advTitle"), "proxy base url home CLAUDE_CONFIG_DIR CODEX_HOME", t("settings.agents.defaultPermission"), t("agents.defaultModel"), "settings.json config.toml"],
   env: () => ["environment variables PATH secret token key password", t("settings.tab.secrets"), t("settings.secrets.value")],
   git: () => [t("settings.project.branchPrefix"), "branch prefix"],

@@ -1,6 +1,6 @@
 // One `opencode serve` (v2) per session, bound to loopback with a random Basic-auth password; JSON under /api + SSE.
 import { exitOf, runFile } from "../hostd/proc.ts";
-import { isV1, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type SlashCommand } from "../protocol.ts";
+import { isV1, MCP_READ_TOOLS, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type SlashCommand } from "../protocol.ts";
 
 
 
@@ -10,7 +10,21 @@ export interface OpencodeRule { action: string; resource: string; effect: "allow
 export function opencodeRules(p: PermissionMode): OpencodeRule[] {
   const r = (action: string, effect: OpencodeRule["effect"]): OpencodeRule => ({ action, resource: "*", effect });
   if (p === "bypass") return [r("*", "allow"), r("question", "deny")];
-  return [r("*", "ask"), ...["read", "glob", "grep", "skill"].map((x) => r(x, "allow")), r("subagent", "deny"), r("question", "deny")];
+  // duckdock_<tool>: how opencode names the duckdock MCP server's tools as permission actions (every MCP call asks).
+  return [r("*", "ask"), ...["read", "glob", "grep", "skill", ...MCP_READ_TOOLS.map((t) => `duckdock_${t}`)].map((x) => r(x, "allow")), r("subagent", "deny"), r("question", "deny")];
+}
+// duckdock's MCP server as a config layer (OPENCODE_CONFIG_CONTENT, merged over the user's config files), added to
+// one the env already has; one that is not JSON is left alone, without it.
+export function opencodeEnv(env: Record<string, string> | undefined, mcp: AdapterStart["mcp"]) {
+  if (!mcp) return env;
+  let cfg: any;
+  try {
+    cfg = JSON.parse(env?.OPENCODE_CONFIG_CONTENT ?? process.env.OPENCODE_CONFIG_CONTENT ?? "{}");
+  } catch {
+    return env;
+  }
+  const duckdock = { type: "local", command: [mcp.command, ...mcp.args], environment: mcp.env };
+  return { ...env, OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...cfg, mcp: { ...cfg?.mcp, duckdock } }) };
 }
 // A prompt's images: data URIs (opencode v2's prompt takes files by URI).
 export const opencodeFiles = (images?: AdapterImage[]) =>
@@ -304,7 +318,7 @@ export const listModels: ListModels = (o) =>
 async function start(opts: AdapterStart): Promise<Adapter> {
   let model = splitModel(opts.model);
   let effort = opts.effort;
-  const srv = await serve({ ...opts, untrusted: !opts.trusted });
+  const srv = await serve({ ...opts, env: opencodeEnv(opts.env, opts.mcp), untrusted: !opts.trusted });
   const { p, auth, api } = srv;
   let stopped = false;
   const st = newState();

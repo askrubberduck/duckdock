@@ -6,8 +6,8 @@ import { chmodSync } from "node:fs";
 import { getEventListeners } from "node:events";
 import { type AdapterEvent, type AdapterStart, type ApprovalDecision, ASK_CAP, askNote, fitAsk, isV1, NEEDS_V2 } from "../protocol.ts";
 import { claude, claudeCommands, claudeContent, claudeModels, claudeOptions, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
-import { approvalOf, codex, codexInput, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
-import { commandLimits, COMPACTION_LOOP, listCommands as listOpencodeCommands, STILL_LOADING, granted, wildcard, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeFiles, opencodeLimits, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
+import { approvalOf, codex, codexConfig, codexInput, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
+import { commandLimits, COMPACTION_LOOP, listCommands as listOpencodeCommands, STILL_LOADING, granted, wildcard, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeFiles, opencodeLimits, opencodeEnv, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
 import { agentChat } from "./import.ts";
 
 const homes: string[] = [];
@@ -339,7 +339,7 @@ test("opencode rules and replies", () => {
     { action: "*", resource: "*", effect: "allow" },
     { action: "question", resource: "*", effect: "deny" },
   ]);
-  expect(opencodeRules("ask").map((r) => `${r.action}:${r.effect}`)).toEqual(["*:ask", "read:allow", "glob:allow", "grep:allow", "skill:allow", "subagent:deny", "question:deny"]);
+  expect(opencodeRules("ask").map((r) => `${r.action}:${r.effect}`)).toEqual(["*:ask", "read:allow", "glob:allow", "grep:allow", "skill:allow", "duckdock_ticket_get:allow", "duckdock_ticket_search:allow", "subagent:deny", "question:deny"]);
   // "always" is never sent: opencode would keep it for the project; duckdock grants it to the session itself
   expect((["allow", "always", "deny"] as const).map(replyOf)).toEqual(["once", "once", "reject"]);
 });
@@ -891,6 +891,40 @@ test("claude options: an untrusted project loads only the user's settings; AskUs
   expect(claudeOptions(o, "claude", new Map()).settingSources).toEqual(["user"]);
   expect(claudeOptions({ ...o, trusted: true }, "claude", new Map()).settingSources).toEqual(["user", "project", "local"]);
   expect(claudeOptions(o, "claude", new Map()).disallowedTools).toEqual(["AskUserQuestion"]);
+});
+
+test("duckdock's MCP server: beside the user's own in each agent's start; its writes are asked, its reads not", async () => {
+  const mcp = { command: "/bin/duckdock", args: ["mcp"], env: { DUCKDOCK_MCP_TOKEN: "t" } };
+  const events: AdapterEvent[] = [];
+  const o: AdapterStart = { cwd: "/x", permission: "ask", emit: (e) => void events.push(e), beforeTool: async () => {}, mcp };
+  // claude: an option that adds to the user's (and project's) MCP config, which still loads
+  const c = claudeOptions(o, "claude", new Map());
+  expect(c.mcpServers).toEqual({ duckdock: { type: "stdio", ...mcp } });
+  expect(c.allowedTools).toBeUndefined();
+  expect(claudeOptions({ ...o, mcp: undefined }, "claude", new Map()).mcpServers).toBeUndefined();
+  const signal = new AbortController().signal;
+  expect(await c.canUseTool!("mcp__duckdock__ticket_get", { key: "ENG-1" }, { signal, suggestions: [], toolUseID: "u1" } as any)).toEqual({ behavior: "allow", updatedInput: { key: "ENG-1" } });
+  void c.canUseTool!("mcp__duckdock__ticket_comment", { text: "x" }, { signal, toolUseID: "u2" } as any);
+  expect(events).toEqual([{ type: "approval_request", id: "u2", tool: "mcp__duckdock__ticket_comment", input: { text: "x" } }]);
+  // codex: one dotted config key, so the user's other mcp_servers stay; the effort beside it
+  expect(codexConfig({ effort: "low", mcp })).toEqual({ model_reasoning_effort: "low", "mcp_servers.duckdock": mcp });
+  expect(codexConfig({ effort: "low" })).toEqual({ model_reasoning_effort: "low" });
+  expect(codexConfig({})).toBeNull();
+  // codex asks about an MCP tool call as a form elicitation; answered accept (for the session) or decline
+  const el = { threadId: "th", turnId: "tu", serverName: "duckdock", mode: "form", message: 'Allow the duckdock MCP server to run tool "ticket_comment"?', requestedSchema: { type: "object", properties: {} }, _meta: { codex_approval_kind: "mcp_tool_call", persist: ["session", "always"], tool_params: { text: "x" } } };
+  expect(approvalOf("mcpServer/elicitation/request", el)).toMatchObject({ tool: "duckdock.ticket_comment", input: { text: "x" }, mcp: true });
+  expect(approvalOf("mcpServer/elicitation/request", { ...el, _meta: null })).toBeNull(); // another server's own form: not an approval
+  expect((["allow", "always", "deny"] as const).map((d) => decisionReply(d, false, true))).toEqual([
+    { action: "accept", content: null, _meta: null },
+    { action: "accept", content: null, _meta: { persist: "session" } },
+    { action: "decline", content: null, _meta: null },
+  ]);
+  // opencode: a config layer, merged into one the env already has
+  const env = opencodeEnv({ A: "1", OPENCODE_CONFIG_CONTENT: JSON.stringify({ model: "x/y", mcp: { mine: { type: "remote", url: "https://m" } } }) }, mcp)!;
+  expect(env.A).toBe("1");
+  expect(JSON.parse(env.OPENCODE_CONFIG_CONTENT!)).toEqual({ model: "x/y", mcp: { mine: { type: "remote", url: "https://m" }, duckdock: { type: "local", command: ["/bin/duckdock", "mcp"], environment: mcp.env } } });
+  expect(opencodeEnv({ A: "1" }, undefined)).toEqual({ A: "1" });
+  expect(opencodeEnv({ OPENCODE_CONFIG_CONTENT: "{bad" }, mcp)).toEqual({ OPENCODE_CONFIG_CONTENT: "{bad" }); // not theirs to lose
 });
 
 test("claude approvals: always says what it grants; suppressed, it is a plain allow; an abort drops the ask", async () => {

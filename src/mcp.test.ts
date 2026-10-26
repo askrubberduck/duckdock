@@ -1,0 +1,105 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const MAIN = join(import.meta.dir, "main.ts");
+const home = await mkdtemp(join(tmpdir(), "dd-mcp-"));
+// A fake hostd: tracker.call answered by `answer`, every call recorded.
+const calls: any[] = [];
+let answer: (p: any) => { result?: unknown; error?: { code: number; message: string } } = () => ({ result: {} });
+const server = Bun.listen<{ buf: string }>({
+  unix: join(home, "hostd.sock"),
+  socket: {
+    open: (s) => void (s.data = { buf: "" }),
+    data(s, chunk) {
+      const lines = (s.data.buf + chunk.toString()).split("\n");
+      s.data.buf = lines.pop()!;
+      for (const l of lines) {
+        const m = JSON.parse(l);
+        calls.push(m);
+        s.write(JSON.stringify({ id: m.id, ...answer(m.params) }) + "\n");
+      }
+    },
+  },
+});
+afterAll(async () => {
+  server.stop(true);
+  await rm(home, { recursive: true, force: true });
+});
+
+// The shim as an agent runs it, with the env hostd gives it.
+function shim(write: boolean) {
+  const p = Bun.spawn(["bun", MAIN, "mcp"], { env: { ...process.env, DUCKDOCK_HOME: home, DUCKDOCK_MCP_TOKEN: "tok", ...(write && { DUCKDOCK_MCP_WRITE: "1" }) }, stdin: "pipe", stdout: "pipe" });
+  const reader = p.stdout.getReader(), dec = new TextDecoder();
+  let buf = "", id = 0;
+  const next = async (): Promise<any> => {
+    while (!buf.includes("\n")) buf += dec.decode((await reader.read()).value, { stream: true });
+    const i = buf.indexOf("\n"), l = buf.slice(0, i);
+    buf = buf.slice(i + 1);
+    return JSON.parse(l);
+  };
+  const send = (m: object) => (p.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n"), p.stdin.flush());
+  return {
+    async req(method: string, params?: object) {
+      send({ id: ++id, method, params });
+      return next();
+    },
+    send,
+    async close() {
+      p.stdin.end();
+      return p.exited;
+    },
+  };
+}
+
+test("initialize, tools/list (read-only unless the project is trusted), ping, unknown methods", async () => {
+  const s = shim(false);
+  const init = await s.req("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
+  expect(init).toMatchObject({ jsonrpc: "2.0", id: 1, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "duckdock" } } });
+  s.send({ method: "notifications/initialized" }); // no answer
+  expect((await s.req("tools/list")).result.tools.map((t: any) => t.name)).toEqual(["ticket_get", "ticket_search"]);
+  expect(await s.req("ping")).toMatchObject({ id: 3, result: {} });
+  expect(await s.req("server/discover")).toMatchObject({ id: 4, error: { code: -32601 } }); // a dual-era client falls back to initialize
+  expect(await s.req("tools/call", { name: "ticket_comment", arguments: { text: "x" } })).toMatchObject({ id: 5, error: { code: -32602 } }); // not listed: not callable
+  expect((await s.req("initialize", { protocolVersion: "1999-01-01" })).result.protocolVersion).toBe("2025-11-25");
+  expect(calls).toEqual([]);
+  expect(await s.close()).toBe(0);
+
+  const w = shim(true);
+  const tools = (await w.req("tools/list")).result.tools;
+  expect(tools.map((t: any) => t.name)).toEqual(["ticket_get", "ticket_search", "ticket_comment", "ticket_move"]);
+  expect(tools.find((t: any) => t.name === "ticket_get").annotations).toEqual({ readOnlyHint: true, openWorldHint: true });
+  expect(tools.find((t: any) => t.name === "ticket_move").annotations).toEqual({ readOnlyHint: false, openWorldHint: true }); // codex asks for these
+  await w.close();
+});
+
+test("tools/call goes to hostd as tracker.call with the chat's token; errors come back as tool errors", async () => {
+  const s = shim(true);
+  answer = (p) =>
+    p.op === "get" ? { result: { ticket: { key: "ENG-1", title: "Fix login", url: "https://l/ENG-1", state: "In Progress", category: "started", assignee: "Me" }, body: "Body.", comments: [], fetchedAt: 1 } }
+    : p.op === "search" ? { result: { tickets: [{ key: "ENG-1", title: "Fix login", url: "https://l/ENG-1", state: "Todo" }], fetchedAt: 1 } }
+    : p.op === "move" ? { result: { state: "Done" } }
+    : { error: { code: -32000, message: "no duckdock client with trackers connected" } };
+  const get = await s.req("tools/call", { name: "ticket_get", arguments: {} });
+  expect(calls.at(-1)).toMatchObject({ method: "tracker.call", params: { token: "tok", op: "get", args: {} } });
+  expect(get.result.content[0].text).toBe("ENG-1: Fix login\n\nhttps://l/ENG-1\n\nBody.\n\nStatus: In Progress (started), assignee Me");
+  expect((await s.req("tools/call", { name: "ticket_search", arguments: { query: "login" } })).result.content[0].text).toBe("ENG-1 [Todo] Fix login https://l/ENG-1");
+  expect(calls.at(-1).params).toMatchObject({ op: "search", args: { query: "login" } });
+  expect((await s.req("tools/call", { name: "ticket_move", arguments: { state: "done" } })).result.content[0].text).toBe("Moved to Done.");
+  expect((await s.req("tools/call", { name: "ticket_comment", arguments: { key: "ENG-1", text: "hi" } })).result).toEqual({ content: [{ type: "text", text: "no duckdock client with trackers connected" }], isError: true });
+  expect(calls.at(-1).params).toEqual({ token: "tok", op: "comment", args: { key: "ENG-1", text: "hi" } });
+  await s.close();
+});
+
+test("no hostd listening: a tool error, and none is started", async () => {
+  const empty = await mkdtemp(join(tmpdir(), "dd-mcp-none-"));
+  const p = Bun.spawn(["bun", MAIN, "mcp"], { env: { ...process.env, DUCKDOCK_HOME: empty, DUCKDOCK_MCP_TOKEN: "t" }, stdin: "pipe", stdout: "pipe" });
+  p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "ticket_get", arguments: {} } }) + "\n");
+  p.stdin.end();
+  const out = JSON.parse((await new Response(p.stdout).text()).split("\n")[0]!);
+  expect(out.result.isError).toBe(true);
+  expect(out.result.content[0].text).toMatch(/duckdock hostd is not reachable/);
+  expect(await Bun.file(join(empty, "hostd.sock")).exists()).toBe(false);
+  await rm(empty, { recursive: true, force: true });
+});

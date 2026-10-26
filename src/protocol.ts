@@ -375,7 +375,20 @@ export interface HostSettings {
   env?: Record<string, string>;
   branchPrefix?: string; // default "duckdock/"
   shell?: string; // runs project scripts (`<shell> -lc <command>`); default $SHELL, else /bin/sh
+  // Trackers a client synced here (its agents setting "sync"): which are set, never a token; the tokens are the
+  // secrets TRACKER_SECRETS names. With both, hostd serves tracker.call itself.
+  trackers?: { linear?: Record<string, never>; jira?: { site: string; email: string } };
 }
+// Linear's API key and Jira's API token on a host, as secrets (sync mode).
+export const TRACKER_SECRETS = { linear: "DUCKDOCK_LINEAR_KEY", jira: "DUCKDOCK_JIRA_TOKEN" } as const;
+// What an agent's duckdock MCP server (`duckdock mcp`) asks of a tracker: read a ticket, search mine, comment, move to
+// started or done. key: absent, the ticket the workspace branch names. origin: the project's (set by hostd).
+export const TRACKER_OPS = ["get", "search", "comment", "move"] as const;
+export type TrackerOp = (typeof TRACKER_OPS)[number];
+export const TRACKER_WRITES: readonly TrackerOp[] = ["comment", "move"];
+export interface TrackerArgs { key?: string; query?: string; text?: string; state?: "started" | "done"; origin?: string }
+// The MCP server's tools that only read; the others write (comment, move) and need the chat's approval.
+export const MCP_READ_TOOLS = ["ticket_get", "ticket_search"] as const;
 export interface RunScript {
   command: string;
   cwd?: string;
@@ -691,6 +704,15 @@ export interface Methods {
   "secret.set": [{ name: string; value: string }, {}];
   "secret.delete": [{ name: string }, {}];
   "secret.list": [{}, { name: string; updatedAt: number }[]];
+  // Agent ticket access, relayed (tracker.ask) to a client that holds the tracker tokens. on: this connection answers
+  // tracker.ask from now on (off, or its close: no longer).
+  "tracker.offer": [{ on: boolean }, {}];
+  // A tracker.ask's answer, from the connection it went to: result, or error (a message, no token in it).
+  "tracker.answer": [{ id: string; result?: unknown; error?: string }, {}];
+  // The MCP server's call. token: its chat's (DUCKDOCK_MCP_TOKEN, valid while that chat's agent runs). Served with
+  // the host's synced trackers when set, else asked of the last connection that offered (an error when none did,
+  // or no answer in 30 s). comment and move are refused in a project whose file is not trusted.
+  "tracker.call": [{ token: string; op: TrackerOp; args?: TrackerArgs }, unknown];
   // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or
   // unsafe project file runs nothing). Each runs as `<shell setting or $SHELL> -lc <command>` in its own
   // process group with env: hostd's + host/project/local env (secrets resolved, redacted from output) +
@@ -735,6 +757,9 @@ export interface Notifications {
   scriptExit: { workspace: string; name: string; code: number | null };
   usage: { agent: AgentKind; usage: AgentUsage }; // the cached agent.usage after a live update
   notice: { workspace: string; text: string }; // what hostd did not do on its own, and why (autoArchiveOnMerge)
+  // To one connection that called tracker.offer: run op with the client's trackers, answer with tracker.answer.
+  // trusted: the chat's project file is trusted (writes are refused otherwise).
+  "tracker.ask": { id: string; op: TrackerOp; args: TrackerArgs; trusted: boolean };
 }
 
 export type RpcRequest = { id: number; method: string; params: unknown };
@@ -778,6 +803,9 @@ export interface AdapterStart {
   instructions?: string; // project prompt
   trusted?: boolean; // the project file is trusted: the agent may load the project's own settings and hooks
   costUsd?: number; // the chat's stored cost, for an agent whose cost total resumes from its transcript
+  // duckdock's own MCP server (`duckdock mcp`, stdio), named "duckdock", added beside the user's: present when hostd
+  // can serve its calls. env: on top of what the agent gives a stdio server.
+  mcp?: { command: string; args: string[]; env: Record<string, string> };
   // A long-lived child the adapter spawned in its own process group; hostd kills the group on its next start if it
   // outlives a crash. Returns what to call once the child is gone.
   spawned?: (pid: number) => () => void;
