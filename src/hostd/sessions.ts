@@ -30,7 +30,7 @@ import type { Blobs } from "./blob.ts";
 import { type Db, defaultNamed, DUCKS, newId as newRowId, type ProjectRow, titleOf } from "./db.ts";
 import { type Broadcast, checkSessionOpts, copyIgnored, inside, type Settings, usesSecret } from "./settings.ts";
 import type { Scripts } from "./scripts.ts";
-import { checkBranch, checkpoint, cleanOrigin, commitsOf, diffCommit, diffRefs, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, snapshot, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
+import { checkBranch, checkpoint, cleanOrigin, commitsOf, diffCommit, diffRefs, diffSize, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, snapshot, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
 import { resolveTarget } from "./gh.ts";
 import { exitOf, runFile } from "./proc.ts";
 import { eventBytes } from "./limits.ts";
@@ -123,6 +123,9 @@ export const shellLimits = { timeoutMs: 10 * 60_000, keep: 64 << 10, prompt: 16 
 // An agent with no turn, approval, background task or shell run this long is stopped; the next send resumes it.
 // Mutable for tests; read at start.
 export const idleLimits = { idleMs: 10 * 60_000, sweepMs: 60_000 };
+// Workspace.diff is taken this long after an ask for it; asks meanwhile ride along (a burst of turn ends: one look).
+// Mutable for tests.
+export const diffLimits = { delayMs: 2_000 };
 const KEEP_TASKS = 20;
 const TASK_TAIL = 16 << 10, AGENT_TAIL = 1 << 20;
 const autoTitled = (a: AgentKind) => a === "codex";
@@ -358,6 +361,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if (!db.has(id)) return;
     append(id, { type: "turn_end", turn: l.turn, costUsd, diffstat, model });
     setStatus(id, "idle");
+    queueDiff(must(id).workspace.id);
   }
 
   function startTurn(id: string) {
@@ -709,6 +713,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     broadcast("workspace", w);
     if (unfiled) broadcast("notice", { workspace: id, text: `✕ ${w.name}: files not copied: ${unfiled}` });
     scripts.setup(w);
+    queueDiff(id);
     return db.workspace(id)!;
   }
 
@@ -819,6 +824,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       db.setArchived(w.id, null);
       db.setMovedTo(w.id, null);
       scripts.setup(wsChanged(w.id));
+      queueDiff(w.id);
       return db.workspace(w.id)!;
     });
   }
@@ -871,6 +877,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       await stopChats(w.id, "branch switched", "switched");
       db.setBranch(w.id, t.branch, await baseOf(w.repoPath, t.prBase, t.branch));
       for (const s of chatsIn(w.id)) append(s.id, { type: "branch_switch", from, to: t.branch });
+      queueDiff(w.id);
       return wsChanged(w.id);
     });
   }
@@ -1122,6 +1129,30 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     throw new Error(`no branch ${b} here or on origin`);
   }
 
+  // Workspace.diff: workspace.diff's default view in lines, one workspace at a time (one git snapshot + numstat each).
+  const diffAsked = new Set<string>();
+  let diffs = Promise.resolve();
+  function queueDiff(id: string) {
+    if (diffAsked.has(id)) return;
+    diffAsked.add(id);
+    setTimeout(() => {
+      diffAsked.delete(id);
+      diffs = diffs.then(() => lookDiff(id)).catch(() => {});
+    }, diffLimits.delayMs).unref();
+  }
+  async function lookDiff(id: string) {
+    const w = db.workspace(id);
+    if (!w || w.archivedAt) return;
+    holdsHome(w); // its snapshot would take duckdock's own files into the repo
+    const base = (await ownBase(w)) ?? (await head(w.dir));
+    const d = base ? await diffSize(w.dir, base, join(home, "tmp")) : undefined;
+    if (d === null) return; // mid merge/rebase: the last one stays
+    const now = db.workspace(id);
+    if (!now || now.archivedAt || JSON.stringify(now.diff) === JSON.stringify(d)) return;
+    db.setDiff(id, d ?? null);
+    wsChanged(id);
+  }
+
   // A path workspace.revert may take: relative, no empty, . or .. segment, none that is .git in any case or with
   // characters a filesystem ignores (HFS+; NTFS's trailing dots and spaces).
   const dotGit = (x: string) => x.normalize("NFC").replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, "").replace(/[. ]+$/, "").toLowerCase() === ".git";
@@ -1214,6 +1245,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     // Shells left without an end died with the old hostd (its stop kills them; scripts' reap kills a crashed one's).
     for (const e of db.openShells(s.id)) append(s.id, { type: "shell_end", id: e.id, output: "hostd restarted", exitCode: null });
   }
+  for (const w of db.workspaces()) if (!w.archivedAt) queueDiff(w.id);
   // A renameBranch cut between its git rename and the db's: the stored branch is gone, the worktree has the new one.
   for (const w of db.workspaces()) {
     if (w.mode !== "worktree" || !w.branch || w.archivedAt || !defaultNamed(w) || !db.ownsBranch(w.id)) continue;

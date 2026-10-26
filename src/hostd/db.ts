@@ -146,6 +146,7 @@ export function openDb(home: string) {
     ports: () => (db.query("SELECT port FROM workspaces WHERE port IS NOT NULL").all() as Row[]).map((r) => r.port as number),
     setPort: (id: string, port: number | null) => db.query("UPDATE workspaces SET port = ? WHERE id = ?").run(port, id),
     setSetup: (id: string, s: SetupState) => db.query("UPDATE workspaces SET setup = ? WHERE id = ?").run(JSON.stringify(s), id),
+    setDiff: (id: string, d: Workspace["diff"] | null) => db.query("UPDATE workspaces SET diff = ? WHERE id = ?").run(d ? JSON.stringify(d) : null, id),
     // The branch was created by workspace.create (not adopted), so workspace.remove may delete it.
     ownsBranch: (id: string) => !!(db.query("SELECT owns_branch FROM workspaces WHERE id = ?").get(id) as Row | null)?.owns_branch,
     // workspace.switch: the branch it adopted is not its own to delete, nor the one it left.
@@ -219,6 +220,7 @@ const toWorkspace = (r: Row): Workspace => ({
   ...(r.archived_at != null && { archivedAt: r.archived_at }),
   ...(r.moved_from && { movedFrom: JSON.parse(r.moved_from) }),
   ...(r.moved_to && { movedTo: JSON.parse(r.moved_to) }),
+  ...(r.diff && r.archived_at == null && { diff: JSON.parse(r.diff) }),
 });
 
 // Pre-project databases: workspaces had no project (one workspace per session). Give each distinct
@@ -239,6 +241,7 @@ function migrate(db: Database) {
   if (!cols.includes("moved_from")) db.run("ALTER TABLE workspaces ADD COLUMN moved_from TEXT");
   if (!cols.includes("moved_to")) db.run("ALTER TABLE workspaces ADD COLUMN moved_to TEXT");
   if (!cols.includes("label")) db.run("ALTER TABLE workspaces ADD COLUMN label TEXT");
+  if (!cols.includes("diff")) db.run("ALTER TABLE workspaces ADD COLUMN diff TEXT");
   db.run("CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)");
   // A setup still running when hostd stopped was killed with it.
   db.run(`UPDATE workspaces SET setup = '{"state":"failed","code":null}' WHERE json_extract(setup, '$.state') = 'running'`);

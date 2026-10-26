@@ -119,6 +119,19 @@ export async function diffWorking(dir: string, base: string | null, tmpRoot: str
   return snap ? diffRange(dir, base, snap.tree) : empty;
 }
 
+// diffWorking's line totals, without the patch; null where it has none to take (mid merge/rebase).
+export async function diffSize(dir: string, base: string, tmpRoot: string) {
+  const snap = await snapshot(dir, tmpRoot);
+  if (!snap) return null;
+  let added = 0, removed = 0;
+  for (const l of (await git(dir, ["diff", "-M", "--no-ext-diff", "--numstat", base, snap.tree])).split("\n")) {
+    const [a, r] = l.split("\t");
+    added += Number(a) || 0; // binary: "-"
+    removed += Number(r) || 0;
+  }
+  return { added, removed };
+}
+
 // One commit against its parent (a root commit: against the empty tree).
 // ponytail: the empty tree's sha1; a sha256 repo's root commit fails, git hash-object -t tree if one shows up.
 export async function diffCommit(dir: string, sha: string) {

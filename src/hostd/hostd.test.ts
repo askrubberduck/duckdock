@@ -17,7 +17,7 @@ import { handoffText, transcript } from "./handoff.ts";
 import { DUCKS } from "./db.ts";
 import { createBlobs } from "./blob.ts";
 import { limits, startServer } from "./server.ts";
-import { idleLimits, shellLimits, titling } from "./sessions.ts";
+import { diffLimits, idleLimits, shellLimits, titling } from "./sessions.ts";
 import { remoteDeps } from "./remote.ts";
 import { stopHostd, testHome } from "../test-hostd.ts";
 
@@ -890,6 +890,35 @@ test("open: chats still titled with their workspace's name take their first mess
   c = await client(server.path);
   expect((await c.call<Session[]>("session.list"))[0]!.title).toBe(s.workspace.name);
   c.close();
+});
+
+test("Workspace.diff: committed + uncommitted lines vs the base, fresh after a turn end; none once archived", async () => {
+  const saved = { ...diffLimits };
+  diffLimits.delayMs = 0;
+  try {
+    const src = await repo();
+    const c = await client((await start(await temp())).path);
+    const proj = await c.call<Project>("project.add", { path: src });
+    const w = await c.call<Workspace>("workspace.create", { project: proj.id, mode: "worktree" });
+    const diffOf = async () => (await c.call<Workspace[]>("workspace.list", { project: proj.id })).find((x) => x.id === w.id)!.diff;
+    await until(() => c.notes.some((n) => n.method === "workspace" && n.params.id === w.id && n.params.diff));
+    expect(await diffOf()).toEqual({ added: 0, removed: 0 });
+    writeFileSync(join(w.dir, "a.txt"), "1\n2\n3\n");
+    await git(w.dir, ["add", "a.txt"]);
+    await git(w.dir, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a"]);
+    writeFileSync(join(w.dir, "README.md"), "hello\n"); // uncommitted: +1 -1
+    const s = await c.call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "bypass" });
+    await c.call("session.send", { session: s.id, text: "one" }); // fake.txt, untracked: +1
+    await waitStatus(c, s.id, "idle");
+    let d: Workspace["diff"];
+    for (let i = 0; i < 100 && (d = await diffOf())?.added !== 5; i++) await Bun.sleep(50);
+    expect(d).toEqual({ added: 5, removed: 1 });
+    expect(c.notes.findLast((n) => n.method === "workspace" && n.params.id === w.id)!.params.diff).toEqual({ added: 5, removed: 1 });
+    expect((await c.call<Workspace>("workspace.archive", { id: w.id, force: true })).diff).toBeUndefined();
+    expect(await diffOf()).toBeUndefined();
+  } finally {
+    Object.assign(diffLimits, saved);
+  }
 });
 
 test("two chats share a workspace; workspace.remove cleans worktree, branch and refs", async () => {

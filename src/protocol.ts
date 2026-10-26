@@ -240,6 +240,9 @@ export interface Workspace {
   movedFrom?: { host: string; workspace: string }; // created by workspace.import; host: the client's name for it
   movedTo?: { host: string; workspace: string }; // archived by a move to there; workspace.restore drops it
   running?: number; // run scripts going now (hostd's memory, not setup or teardown); absent: none
+  // Lines of workspace.diff's default view (the whole branch, uncommitted and untracked too), as of hostd's last look:
+  // its start, a create, restore or switch, and a chat's turn end (a few seconds after). Absent outside git, archived, older hostds.
+  diff?: { added: number; removed: number };
 }
 // code: exit code; null when killed, failed to start, or interrupted by a hostd restart.
 export interface SetupState {
