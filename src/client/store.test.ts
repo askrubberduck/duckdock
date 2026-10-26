@@ -107,6 +107,8 @@ test("finder: exact, then prefix (also of a word), substring, fuzzy; ties by las
   state.events.delete("local/a0bf");
   expect(find("25436", [h]).map((x) => x.key)).toEqual(["local/25436d0c", "local/b1", "local/d3"]); // a workspace by its id
   expect(hitPath(find("a0bf", [h])[0]!)).toBe("duckdock › Login redirect › Fix the login loop");
+  const hit = find("a0bf", [h])[0]!;
+  expect(hitPath({ ...hit, session: { ...hit.session!, title: "Login redirect" } })).toBe("duckdock › Login redirect"); // titled as its workspace
 });
 
 test("activity: a chat's last send or turn end, not events mid-turn; else its creation", async () => {

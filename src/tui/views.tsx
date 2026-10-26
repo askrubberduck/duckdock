@@ -9,10 +9,11 @@ import { changeOf, readLines, toolArg, toolLabel, type Change } from "../client/
 import type { HostState } from "../client/types.ts";
 import type { ChangedFile } from "../client/changes.ts";
 import { t, tn, usd } from "../i18n/index.ts";
-import { cut, cutStart, SPIN, tabBorder, width as cols, windowStart } from "./keys.ts";
+import { choiceLine, cut, cutStart, SPIN, tabBorder, width as cols, windowStart } from "./keys.ts";
 import { endsCustom, mdNode } from "./md.ts";
 
-export const C = { dim: "#6c7086", text: "#cdd6f4", accent: "#89b4fa", warn: "#f9e2af", err: "#f38ba8", ok: "#a6e3a1", merged: "#cba6f7", shell: "#f5c2e7", selBg: "#313244", userBg: "#3e3e3e", bright: "#ffffff", bg: "#1e1e2e", diffAdd: "#2a3a2f", diffDel: "#3f2a33", synKeyword: "#cba6f7", synNumber: "#fab387", synOperator: "#89dceb" };
+// The app's dark theme (app/ui/tokens.css): graphite and duck orange.
+export const C = { dim: "#8a8a93", text: "#e8e8ec", accent: "#ee6b2b", warn: "#f2c35b", err: "#f47c8a", ok: "#5fd38d", merged: "#b392f0", shell: "#f08bb0", selBg: "#2c2c30", userBg: "#3a3a40", bright: "#ffffff", bg: "#1c1c1e", diffAdd: "#1f3326", diffDel: "#3a2228", synKeyword: "#c3a6ff", synNumber: "#f5a97f", synOperator: "#7fdccb" };
 
 export const TRUST: Record<Project["trustColor"], string> = { green: C.ok, yellow: C.warn, red: C.err, grey: C.dim };
 
@@ -577,8 +578,10 @@ export interface Field {
   rows?: number;
 }
 
-export function Form({ fields, values, focus, onInput, onSubmit, pick }: {
+// width: the popup's inside; a choices row too wide for it shows a window around the pick (keys.ts choiceLine).
+export function Form({ fields, values, focus, width, onInput, onSubmit, pick }: {
   fields: Field[];
+  width: number;
   values: Record<string, string>;
   focus: number;
   onInput: (k: string, v: string) => void;
@@ -593,10 +596,23 @@ export function Form({ fields, values, focus, onInput, onSubmit, pick }: {
           <text fg={i === focus ? C.accent : C.dim} width={lw} flexShrink={0} wrapMode="none">{i === focus ? "›" : " "} {f.label}</text>
           {f.node ? f.node(i === focus) : f.shown !== undefined ? <text fg={C.text} wrapMode="none">{f.shown}{i === focus ? <span fg={C.dim}>  enter ›</span> : null}</text>
             : f.choices
-            ? <text fg={C.text} wrapMode="none">{f.choices.map((c) => (c === values[f.key] ? `[${c}]` : ` ${c} `)).join(" ")}</text>
+            ? <text fg={C.text} wrapMode="none">{choiceLine(f.choices, values[f.key], width - lw)}</text>
             : <input focused={i === focus} value={values[f.key] ?? ""} flexGrow={1} onInput={(v) => onInput(f.key, v)} onSubmit={(v: unknown) => onSubmit(f.key, v as string)} />}
         </Click>
       ))}
+    </box>
+  );
+}
+
+// An empty chat view's one duck (as the app's empty chat), its beak in the accent, and a line under it.
+const DUCK = ["    __", "___( o)", "\\ <_. )", " `---'"];
+export function Duck({ line }: { line: string }) {
+  const pad = " ".repeat(Math.max(0, Math.floor((cols(line) - 8) / 2))); // the duck over the line's middle
+  return (
+    <box flexGrow={1} justifyContent="center" alignItems="center">
+      <box flexDirection="column" flexShrink={0}>
+        {[...DUCK, "", line].map((l, i) => <text key={i} height={1} fg={C.dim} flexShrink={0} wrapMode="none">{i < DUCK.length ? pad : ""}{l}{i === 1 && <span fg={C.accent}>{">"}</span>}</text>)}
+      </box>
     </box>
   );
 }

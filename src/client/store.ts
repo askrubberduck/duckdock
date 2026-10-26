@@ -222,7 +222,8 @@ export function find(q: string, hosts = state.hosts): Hit[] {
   return hits.filter((x) => x.r).sort((a, b) => b.r - a.r || prio(b) - prio(a) || b.at - a.at).map(({ r: _, ...x }) => x);
 }
 // "project › workspace › chat"
-export const hitPath = (x: Hit) => [x.project.name, wsLabel(x.ws), x.session?.title].filter(Boolean).join(" › ");
+// A chat titled as its workspace (its first one, often) shows the name once.
+export const hitPath = (x: Hit) => [x.project.name, wsLabel(x.ws), x.session?.title !== wsLabel(x.ws) && x.session?.title].filter(Boolean).join(" › ");
 
 // Where seen seqs outlive the client (TUI: a file in its config dir; app: localStorage). load: undefined when
 // never saved, and then the chats a host has when it first connects count as seen, so a first run does not flag

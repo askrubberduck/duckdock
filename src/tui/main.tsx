@@ -11,10 +11,10 @@ import { isV1, AGENTS, MAX_IMAGES, type AgentKind, type SessionEvent, type Agent
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, layout, parentDir, pathParts, neighbour, newBelow, restoreTop, route, scrollPct, SLASH, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Mode, type Placed, type Seg, type Side, type View, width } from "./keys.ts";
+import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, layout, parentDir, pathParts, neighbour, newBelow, restoreTop, route, scrollPct, SLASH, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type Side, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { useCleared } from "../client/cleared.ts";
-import { C, chatNear, Click, Entry, FileLine, Omitted, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
+import { C, chatNear, Click, Duck, Entry, FileLine, Omitted, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { diffBases, duration, prOf } from "../client/prs.ts";
 import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type ChangedFile } from "../client/changes.ts";
 import { toolLabel } from "../client/tools.ts";
@@ -128,6 +128,8 @@ function App({ client }: { client: Client }) {
   const setFocus = (f: Focus) => setFocusState((focusRef.current = f));
   // What the main view follows: the focused panel or the chat view, or the last one before the main view or the composer.
   const [side, setSide] = useState<View>("chats");
+  // The main view showing a list's row: that list's verbs act there too (keys.ts matches).
+  const alsoOf = (f: Focus) => (f === "main" && side !== "chats" ? side : undefined);
   const [pop, setPopState] = useState<Pop | null>(null);
   const popRef = useRef(pop);
   const setPop = (p: Pop | null | ((m: Pop | null) => Pop | null)) => setPopState((popRef.current = typeof p === "function" ? p(popRef.current) : p));
@@ -824,7 +826,8 @@ function App({ client }: { client: Client }) {
   useEffect(() => setSlashIdx(0), [slashQ]);
   // Into or out of the form's message: the query is that field's, or the composer's again.
   useEffect(() => (setSlashShut(null), reslash()), [!!formSlash]);
-  const own = () => Object.entries(SLASH).map(([name, id]) => ({ name, description: t(KEYS.find((b) => b.id === id)!.label) }));
+  const desc = (id: string) => ((b) => t(b.desc ?? b.label))(KEYS.find((b) => b.id === id)!);
+  const own = () => Object.entries(SLASH).map(([name, id]) => ({ name, description: desc(id) }));
   const slashList = (slashing && (formSlash || (!pop && focus === "composer" && !asking)) && slashShut !== slashQ
     && slashMatches([...(slashMid || formSlash ? [] : [...builtins(), ...own()]), ...cmds], `/${slashQ}`)) || [];
   // The command menu's rows (the composer's and the new-chat form's): a window of max around the pick.
@@ -1164,7 +1167,7 @@ function App({ client }: { client: Client }) {
     newChat: () => openForm("new"),
     import: () => openForm("import"),
     rename: () => {
-      if (focusRef.current === "ws") {
+      if (focusRef.current === "ws" || alsoOf(focusRef.current) === "ws") {
         if (!w) return false;
         const host = at.h.name, id = w.id;
         setPop({ k: "rename", text: t("tui.renameWs", { name: w.mode === "worktree" ? w.branch ?? w.name : w.name }), q: wsLabel(w), save: (label) => call(host, "workspace.rename", { id, label }) });
@@ -1207,7 +1210,7 @@ function App({ client }: { client: Client }) {
     back: () => (filter ? setFilter(null) : focusRef.current === "main" ? setFocus(side === "chats" ? "composer" : side)
       : focusRef.current !== "composer" && cur ? focusOn("composer") : dismissShown()),
     log: () => setPop({ k: "menu", kind: "log", q: "", idx: Math.max(0, activity.length - 1) }),
-    help: () => setPop({ k: "menu", kind: "help", q: "", idx: 0 }),
+    help: () => setPop({ k: "menu", kind: "help", q: "", idx: Math.max(0, helpItems().findIndex((x) => x.run)) }),
     // /quit: asks first while a chat has an unsent draft or images (^c ^c does not).
     quit: () => {
       const n = new Set([...[...drafts.current].filter(([, v]) => unbang(v).trim()).map(([k]) => k), ...[...atts].filter(([, v]) => v.length).map(([k]) => k)]).size;
@@ -1233,12 +1236,12 @@ function App({ client }: { client: Client }) {
       right: x.session ? `${x.session.agent} ${ago(Date.now() - lastActive(x.host.name, x.session))}` : t("common.workspace"), fg: x.mark === "input" ? C.warn : undefined,
       run: () => (setFilter(null), x.session ? tabTo(x.key) : (pickWs(wsId(x.host.name, x.ws.id)), focusOn("ws"))),
     }));
-    const keyed = KEYS.filter((b) => b.footer && b.ctx.includes(ctx) && live(b) && ACT[b.id]); // not the composer's own (send, newline)
+    const keyed = KEYS.filter((b) => b.footer && (b.ctx.includes(ctx) || (!!also && b.ctx.includes(also))) && live(b) && ACT[b.id]); // not the composer's own (send, newline)
     const omitted = evs?.findLast((e) => e.omitted);
     const acts: Item[] = [
       ...(omitted ? [{ left: t("tui.openOmitted"), right: omitted.omitted!, run: () => dump(omitted.seq) }] : []),
-      ...keyed.map((b) => ({ left: t(b.label), right: keyText(b), run: () => ACT[b.id]?.(b.keys[0]) })),
-      ...Object.entries(SLASH).filter(([, id]) => !keyed.some((b) => b.id === id)).map(([name, id]) => ({ left: t(KEYS.find((b) => b.id === id)!.label), right: `/${name}`, run: () => slashRun(name) })),
+      ...keyed.map((b) => ({ left: t(b.desc ?? b.label), right: keyText(b), run: () => ACT[b.id]?.(b.keys[0]) })),
+      ...Object.entries(SLASH).filter(([, id]) => !keyed.some((b) => b.id === id)).map(([name, id]) => ({ left: desc(id), right: `/${name}`, run: () => slashRun(name) })),
     ];
     const ql = q.toLowerCase(), has = (x: Item) => `${x.left} ${x.right}`.toLowerCase().includes(ql);
     return ql ? [...acts.filter(has), ...hits, ...acts.filter((x) => !has(x) && fuzzy(ql, `${x.left} ${x.right}`.toLowerCase()))] : [...hits, ...acts];
@@ -1250,18 +1253,26 @@ function App({ client }: { client: Client }) {
     const f = focusRef.current, at = f === "main" ? (side === "chats" ? "composer" : side) : f;
     focusOn(order[(order.indexOf(at) + d + order.length) % order.length]!);
   };
-  const ctx = ctxOf(focus);
+  const ctx = ctxOf(focus), also = alsoOf(focus);
 
   // Keys that do something here: no chat open, no chat verbs but new chat and import; a row's own by the row.
   const stack = w ? wsStack(at.h, w, st) : undefined;
   const live = (b: Binding) => (cur || (ctx !== "chats" && ctx !== "main") || !b.ctx.includes("chats") || b.id === "newChat")
     && (b.id === "interrupt" ? !!cur && midTurn(cur.session.status) : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? details.length > 0
       : b.id === "moveWs" ? w?.mode === "worktree" && !w.archivedAt : b.id === "checks" ? !!stack?.pr : b.id === "stackDown" || b.id === "stackUp" ? !!stack?.stack : true);
-  // Two lines of the key model (route in keys.ts), then the context's keys.
-  const helpItems = (): Item[] => [
-    ...t("tui.keyModel").split("\n").map((left) => ({ left, right: "", fg: C.dim })),
-    ...helpKeys(KEYS, ctx).filter(({ b }) => live(b)).map(({ b, keys }) => ({ left: `${keys.padEnd(7)} ${t(b.label)}`, right: "", run: () => ACT[b.id]?.(b.keys[0]) })),
-  ];
+  // A cheat sheet: the focused context's keys (those that act now, enter runs one), the other contexts', then
+  // anywhere's (global and the main view's, runnable too); each binding once, under the first section that shows it.
+  const helpItems = (): Item[] => {
+    const first: Ctx = ctx === "main" ? also ?? "chats" : ctx, seen = new Set<Binding>();
+    const name = (c: Ctx) => (c === "chats" ? t("tui.h.message") : c === "global" ? t("tui.h.anywhere") : t(`tui.p.${c}`));
+    return ([first, ...(["chats", "ws", "changes", "scripts"] as const).filter((c) => c !== first), "global"] as Ctx[]).flatMap((c) => {
+      const here = c === first || c === "global";
+      const rows = (c === "global" ? [...helpKeys(KEYS, "global"), ...helpKeys(KEYS, "main")] : helpKeys(KEYS, c))
+        .filter(({ b }) => (c === "global" || b.ctx.includes(c)) && !seen.has(b) && (c !== first || live(b)) && !!seen.add(b));
+      return rows.length ? [{ left: `── ${name(c)} ──`, right: "", fg: C.accent },
+        ...rows.map(({ b, keys }) => ({ left: `${keys.padEnd(7)} ${t(b.desc ?? b.label)}`, right: "", ...(here && { run: () => ACT[b.id]?.(b.keys[0]) }) }))] : [];
+    });
+  };
   const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m) : m.kind === "palette" ? paletteItems(m.q)
     : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : m.kind === "checks" ? checkItems() : m.kind === "host" ? hostItems(m.host!)
       : m.kind === "usage" ? usageItems() : m.kind === "trust" ? trustItems(m.host!, m.project!) : activity.map((a) => ({ left: a, right: "" })))
@@ -1378,7 +1389,7 @@ function App({ client }: { client: Client }) {
     if ((id === "escape" || id === "tab") && focus === "composer" && !popRef.current && slashList.length) return slashKey(id);
     const pics = !!cur && !!atts.get(cur.key)?.length;
     const r = id === "ctrl+c" || id === "ctrl+q" || (!popRef.current && !filter?.typing)
-      ? route(mode.current, { focus: focus === "composer" ? "composer" : ctxOf(focus), id, ch: c, text: !popRef.current && !!inputRef.current && (!!inputRef.current.plainText || pics), working: !!cur && midTurn(cur.session.status), now: Date.now() })
+      ? route(mode.current, { focus: focus === "composer" ? "composer" : ctxOf(focus), id, ch: c, text: !popRef.current && !!inputRef.current && (!!inputRef.current.plainText || pics), working: !!cur && midTurn(cur.session.status), now: Date.now(), also: alsoOf(focus) })
       : null;
     if (r === "quit") return exit(), true;
     if (r === "quitArm") return notify(t("tui.quitAgain")), true;
@@ -1414,7 +1425,7 @@ function App({ client }: { client: Client }) {
       return (id === "up" || id === "down") && histKey(id === "up");
     }
     const ctx = ctxOf(focusRef.current), before = popRef.current;
-    const done = dispatch(KEYS, ctx, id, (b) => ACT[b.id]?.(id) as boolean);
+    const done = dispatch(KEYS, ctx, id, (b) => ACT[b.id]?.(id) as boolean, alsoOf(focusRef.current));
     // A confirm a letter opened remembers it: cancelled by a letter, the two were typing (see popKey).
     const p = popRef.current as Pop | null; // ACT may have opened one
     if (c && p !== before && (p?.k === "confirm" || p?.k === "choose")) setPop({ ...p, by: c });
@@ -1507,7 +1518,8 @@ function App({ client }: { client: Client }) {
   function onFilter(v: string) {
     if (!filter?.typing) return;
     setFilter({ ...filter, q: v });
-    pickWs(wsRows(v.toLowerCase()).find((x) => x.id)?.id);
+    const ids = wsRows(v.toLowerCase()).flatMap((x) => (x.id ? [x.id] : []));
+    pickWs(ids.find((id) => id.startsWith("w:")) ?? ids[0]); // a workspace, not its project's row
   }
   // true: the key was the popup's (so neither the textarea nor a panel sees it).
   function slashKey(id: string) {
@@ -1652,7 +1664,7 @@ function App({ client }: { client: Client }) {
     const effort = [cur?.session.effort, cur?.session.fast && t("models.fast")].filter(Boolean).join(" · ");
     // no chat title: the open tab shows it; model, limits, cost and age are on the status line
     title = cur ? `${cur.session.id} · ${cur.host.name} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
-    body = (
+    body = !cur || (!nodes.length && !cleared.hidden && cur.session.status !== "working" && !from && !cur.session.remote) ? <Duck line={t(cur ? "chat.listening" : "tui.noChatHere")} /> : (
       <scrollbox ref={transcriptRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1} verticalScrollbarOptions={{ visible: false }} onMouseScroll={scrolled}
         {...links}>
         {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
@@ -1777,9 +1789,9 @@ function App({ client }: { client: Client }) {
       : pop.kind === "add" ? t("modal.addProject") : pop.kind === "palette" ? t("tui.paletteTitle") : pop.kind === "checks" ? `${t("pr.checks")} · #${prView?.n}`
       : pop.kind === "host" ? t("tui.hostTitle", { host: pop.host! }) : pop.kind === "usage" && cur ? t("tui.usageTitle", { agent: cur.session.agent, host: cur.host.name })
       : pop.kind === "trust" ? t("tui.trust", { name: findProject(pop.host!, pop.project!)?.name ?? "" }) : t("tui.k.log");
-    keysHint = pop.kind === "add" ? t("tui.addKeys") : t("tui.menuKeys");
+    keysHint = pop.kind === "add" ? t("tui.addKeys") : pop.kind === "help" ? t("tui.helpKeys") : t("tui.menuKeys");
     popup = (
-      <Popup title={title} cols={cols} rows={lines} height={h} width={pop.kind === "help" ? 64 : pop.kind === "log" ? 100 : 72} hint={keysHint}>
+      <Popup title={title} cols={cols} rows={lines} height={h} width={pop.kind === "log" ? 100 : 72} hint={keysHint}>
         <MenuList q={pop.q} items={items} idx={pop.idx} height={h - 4} prompt={pop.kind === "add" ? `${pop.host}:` : "/"} pick={(idx) => (setPop({ ...pop, idx }), press("return"))} />
       </Popup>
     );
@@ -1835,7 +1847,7 @@ function App({ client }: { client: Client }) {
     keysHint = formPrompt(pop) ? t(pop.ws ? "tui.formPromptKeysNew" : "tui.formPromptKeys") : pop.ws ? t("tui.formKeysNew") : t("tui.formKeys");
     popup = (
       <Popup title={pop.kind === "new" ? t("tui.newSession") : t("tui.importSession")} cols={cols} rows={lines} height={fields.reduce((n, f) => n + (f.rows ?? 1), 0) + menu + 3} hint={keysHint}>
-        <Form fields={fields} values={pop.values} focus={pop.focus}
+        <Form fields={fields} values={pop.values} focus={pop.focus} width={Math.min(cols - 4, 100) - 2}
           onInput={(k, v) => setPop((m) => (m?.k === "form" ? { ...m, values: { ...m.values, [k]: v } } : m))}
           onSubmit={(k, v) => run(submitForm(pop, { ...pop.values, [k]: v }))} pick={(focus) => {
             setPop({ ...pop, focus });
@@ -1858,7 +1870,8 @@ function App({ client }: { client: Client }) {
   const left = note.n ? `${label(note.n)}${note.more ? ` +${note.more}` : ""}` : "";
   const shown = (b: Binding) => b.footer && live(b);
   const keys = keysHint ?? (filter?.typing ? t("tui.filterKeys") : asking ? t("tui.promptKeys") : focus === "composer" && slashList.length ? t("tui.slashKeys")
-    : fit(KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)).map((b) => `${keyText(b)} ${t(b.label)}`), cols - width(left) - 3, `? ${t("tui.k.help")}`));
+    : fit([...KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)), ...KEYS.filter((b) => !!also && !b.ctx.includes(ctx) && b.ctx.includes(also) && shown(b))]
+      .map((b) => `${keyText(b)} ${t(b.label)}`), cols - width(left) - 3, `? ${t("tui.k.help")}`));
 
   // A panel filter is typed on the status line.
   const filterLine = filter?.typing && !pop ? (
