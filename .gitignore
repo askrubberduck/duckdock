@@ -38,3 +38,4 @@ spike/
 desktop/src-tauri/target/
 desktop/src-tauri/binaries/
 desktop/src-tauri/gen/
+tmp/

@@ -1,0 +1,17 @@
+# Dev copies run against their own DUCKDOCK_HOME (tmp/ is ignored), never the hostd that runs these scripts.
+[scripts]
+setup = "bun install"
+
+[scripts.run.test]
+command = "bun run test"
+
+[scripts.run.build]
+command = "bun run typecheck && bun run build && bun run app:build"
+
+[scripts.run.app]
+command = 'DUCKDOCK_HOME="$PWD/tmp/home" bun run app:dev'
+default = true
+
+# Scripts have no terminal, so the TUI opens in a Terminal.app window.
+[scripts.run.tui]
+command = '''osascript -e 'on run a' -e 'tell application "Terminal" to do script "cd " & quoted form of item 1 of a & " && DUCKDOCK_HOME=\"$PWD/tmp/home\" bun src/main.ts"' -e 'activate application "Terminal"' -e 'end run' "$PWD"'''
