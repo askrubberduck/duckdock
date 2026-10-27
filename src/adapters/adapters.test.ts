@@ -1150,7 +1150,9 @@ test("antigravity: a send while the interrupt waits for agy to exit starts a fre
   withAgy(async (log) => {
     const got: AdapterEvent[] = [], done = Promise.withResolvers<void>();
     let completes = 0;
-    const a = await antigravity({ cwd: tmpdir(), permission: "ask", model: "m1", emit: (e) => (got.push(e), e.type === "turn_complete" && ++completes === 2 && done.resolve()), beforeTool: async () => {} });
+    const seq: string[] = [];
+    const a = await antigravity({ cwd: tmpdir(), permission: "ask", model: "m1", emit: (e) => (got.push(e), e.type === "turn_complete" && seq.push("complete"), e.type === "turn_complete" && ++completes === 2 && done.resolve()),
+      beforeTool: async () => void seq.push("before") });
     a.send("hang");
     await Bun.sleep(300);
     const int = a.interrupt();
@@ -1158,6 +1160,8 @@ test("antigravity: a send while the interrupt waits for agy to exit starts a fre
     await int;
     await done.promise;
     await a.stop();
+    // the interrupted turn completes before the next one's checkpoint: hostd opens that turn after the idle
+    expect(seq).toEqual(["before", "complete", "before", "complete"]);
     expect(got.filter((e) => e.type === "exit" || (e.type === "error" && !e.message.includes("denied")))).toEqual([]); // the fixture turn's own denial aside
     expect(got.some((e) => e.type === "assistant_text")).toBe(true);
     expect((await Bun.file(log).text()).trim().split("\n").map((l) => JSON.parse(l).slice(-3))).toEqual([["--model", "m1", "-p="], ["--conversation", "c-1", "-p="]]);

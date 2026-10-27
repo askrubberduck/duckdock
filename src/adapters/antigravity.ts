@@ -168,14 +168,19 @@ export const antigravity: AdapterFactory = async (opts) => {
       const me = proc;
       if (!running) return;
       running = 0;
-      endTurn();
+      // A send in the wait queues behind this turn's turn_complete, so hostd opens its turn after the idle; then it
+      // starts a fresh agy (proc cleared), not this dying one.
+      const end = endTurn, held = Promise.withResolvers<void>();
+      turn = held.promise;
+      endTurn = () => {};
+      end();
       if (me) {
-        // Cleared before the wait: a send in that window starts a fresh agy, not this dying one.
         kill(me);
         if (proc === me) proc = null;
         await exitOf(me.p);
       }
       opts.emit({ type: "turn_complete", ...(model && { model }) });
+      held.resolve();
     },
     approve() {}, // never asks
     async configure(c) {
