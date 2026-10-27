@@ -2580,6 +2580,7 @@ test("images: checked before anything is stored; kept 0600 under the session; se
 test("images with session.create go with the first message; a bad one makes no chat", async () => {
   const c = await client((await start(await temp())).path);
   await expect(chat(c, await temp(), "folder", { images: [{ mime: "image/png", data: "not base64!" }] } as never)).rejects.toThrow(/base64/);
+  await expect(chat(c, await temp(), "folder", { prompt: "/fake", images: [{ mime: "image/png", data: PNG }] } as never)).rejects.toThrow(/slash command/);
   expect(await c.call<Session[]>("session.list", {})).toEqual([]);
   fakeSends.length = 0;
   const s = await chat(c, await temp(), "folder", { prompt: "look", images: [{ mime: "image/png", data: PNG }] } as never);

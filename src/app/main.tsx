@@ -970,6 +970,7 @@ function App({ client }: { client: Client }) {
       const host = wsRow.host.name;
       const m = pickSel;
       const images = att.atts.map(({ mime, data }) => ({ mime, data })), clear = att.clear;
+      if (images.length && wsRow.host.outdated === "hostd") return notify(t("attach.oldHost", { host })); // it ignores session.create's images
       // A slot's fast is dropped where this host's listing says the model has none (hostd would refuse it).
       const fast = m.fast && peek(host, m.agent, project?.id)?.models.find((x) => (m.model ? x.id === m.model : x.isDefault))?.fast;
       sent(call(host, "session.create", { workspace: wsRow.ws.id, agent: m.agent, ...(perm && { permission: perm }), ...(m.model && { model: m.model }), ...(m.effort && { effort: m.effort }), ...(fast && { fast: true }), prompt: text, ...(images.length && { images }) }).then((s) => (clear(), setPrefs({ bypassNoted: true }), pickChat(host, s))));

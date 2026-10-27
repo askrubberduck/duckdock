@@ -1386,7 +1386,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const opts = checkSessionOpts(p);
       const { model, effort, fast } = settings.spawn(p.agent, w.projectId, opts); // fail now, naming a missing secret, rather than on first send
       check(p.agent, w.projectId, model, effort, fast);
-      checkImages(p.images);
+      if (checkImages(p.images).length && p.prompt?.startsWith("/")) throw new Error("a slash command takes no images"); // as send would, after the chat was made
       const id = newId();
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? "bypass";
       insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, link ? { ...opts, handoffFrom: link.handoffFrom } : opts); // send titles it

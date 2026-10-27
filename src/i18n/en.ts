@@ -1090,6 +1090,7 @@ export const en = {
   "attach.big": "{name} is over {mb} MB",
   "attach.many": "at most {n} images per message",
   "attach.shell": "no images in shell mode",
+  "attach.oldHost": "{host}'s hostd is older and would drop images on a new chat: update it, or start the chat and send them there",
   "attach.chip": "{tag} {ext} · {size}",
   "attach.sent": "[image · {ext} · {size}]",
   "attach.tuiHint": "⌫ after a placeholder drops its image",

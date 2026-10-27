@@ -1090,6 +1090,7 @@ export const ru: Record<keyof typeof en, string> = {
   "attach.big": "{name} больше {mb} МБ",
   "attach.many": "не больше {n} изображений в сообщении",
   "attach.shell": "в режиме шелла без изображений",
+  "attach.oldHost": "hostd на {host} старее и потеряет изображения нового чата: обновите его или начните чат и отправьте их там",
   "attach.chip": "{tag} {ext} · {size}",
   "attach.sent": "[изображение · {ext} · {size}]",
   "attach.tuiHint": "⌫ после метки убирает её изображение",
