@@ -11,7 +11,7 @@ import { isV1, VERSION, AGENTS, MAX_IMAGES, type Project, type AgentKind, type S
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { anchorOf, answer, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, ESC_AGAIN, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, parentDir, pathParts, neighbour, newBelow, question, restoreTop, route, scrollPct, SLASH, SEP, shortModel, sideCols, VER, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type View, width } from "./keys.ts";
+import { anchorOf, answer, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, ESC_AGAIN, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, parentDir, pathParts, neighbour, newBelow, question, restoreTop, route, scrollPct, SLASH, SEP, shortModel, sideCols, shortVer, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { useCleared } from "../client/cleared.ts";
 import { liveEvents } from "../hostd/handoff.ts";
@@ -2019,7 +2019,7 @@ function App({ client }: { client: Client }) {
     <box flexDirection="column" width="100%" height="100%">
       <box flexDirection="row" flexGrow={1}>
         <box flexDirection="column" width={sideW} flexShrink={0}>
-          <Panel title={t("tui.p.ws") + filterNote} focused={focus === "ws"} height={Math.max(3, lines - lift - 1)} width={sideW} rows={wsList} sel={wsCur} pick={pickRow} note={VER} />
+          <Panel title={t("tui.p.ws") + filterNote} focused={focus === "ws"} height={Math.max(3, lines - lift - 1)} width={sideW} rows={wsList} sel={wsCur} pick={pickRow} note={shortVer(VERSION)} />
         </box>
         {/* keyed apart: a box reused across the two keeps the other's paddingX */}
         {tabbed && at ? (

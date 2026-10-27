@@ -14,7 +14,7 @@ import { endsCustom, mdNode } from "./md.ts";
 
 // The app's dark theme (app/ui/tokens.css): graphite and duck orange. Idle reads grey: accent only for focus, the
 // selection, the active tab and the duck; warn only for what needs the user; err only for errors.
-export const C = { dim: "#8a8a93", text: "#e8e8ec", accent: "#ee6b2b", link: "#8fb3d9", warn: "#f2c35b", err: "#f47c8a", ok: "#5fd38d", merged: "#b392f0", shell: "#f08bb0", selBg: "#2c2c30", userBg: "#3a3a40", bright: "#ffffff", bg: "#1c1c1e", diffAdd: "#1f3326", diffDel: "#3a2228", synKeyword: "#c3a6ff", synNumber: "#f5a97f", synOperator: "#7fdccb" };
+export const C = { dim: "#8a8a93", faint: "#5a5a62", text: "#e8e8ec", accent: "#ee6b2b", link: "#8fb3d9", warn: "#f2c35b", err: "#f47c8a", ok: "#5fd38d", merged: "#b392f0", shell: "#f08bb0", selBg: "#2c2c30", userBg: "#3a3a40", bright: "#ffffff", bg: "#1c1c1e", diffAdd: "#1f3326", diffDel: "#3a2228", synKeyword: "#c3a6ff", synNumber: "#f5a97f", synOperator: "#7fdccb" };
 
 export const TRUST: Record<Project["trustColor"], string> = { green: C.ok, yellow: C.warn, red: C.err, grey: C.dim };
 
@@ -211,8 +211,8 @@ export const textRow = (id: string, left: string, right: string, fg = C.text): R
   ),
 });
 
-// A side panel: a bordered list with an "N of M" footer at the bottom border's right, a dim note at its left (this
-// client's version; its last word alone when narrow) while both fit.
+// A side panel: a bordered list with an "N of M" footer at the bottom border's right, a faint note at its left (this
+// client's version) while both fit.
 export function Panel({ title, focused, height, width, rows, sel, pick, note = "" }: {
   title: string; focused: boolean; height: number; width: number; rows: Row[]; sel: string | undefined; pick: (id: string) => void; note?: string;
 }) {
@@ -225,14 +225,14 @@ export function Panel({ title, focused, height, width, rows, sel, pick, note = "
   // The bottom border is drawn here: a box's bottomTitle takes its title's colour, and the counter is dim.
   const line = focused ? C.accent : C.dim, n = ids.length ? cut(` ${at + 1}/${ids.length} `, width - 4) : "";
   const fits = (s: string) => !!s && cols(s) + 7 + cols(n) <= width; // its spaces and a ─ each side
-  const short = note.split(" ").at(-1)!, v = fits(note) ? ` ${note} ` : fits(short) ? ` ${short} ` : ""; // "duckdock 0.2.45", else "0.2.45"
+  const v = fits(note) ? ` ${note} ` : "";
   return (
     <box height={height} flexShrink={0} flexDirection="column">
       <box border={["top", "left", "right"]} borderColor={line} title={cut(head, width - 4)} titleColor={focused ? C.accent : C.text} flexGrow={1} flexDirection="column">
         {rows.slice(start, start + inner).map((r) => r.id === undefined ? r.node(false, focused)
           : <Click key={r.id} flexDirection="column" click={() => pick(r.id!)}>{r.node(r.id === sel, focused)}</Click>)}
       </box>
-      <text fg={line} height={1} flexShrink={0} wrapMode="none">└{v && <>─<span fg={C.dim}>{v}</span></>}{"─".repeat(Math.max(0, width - 3 - cols(n) - (v ? cols(v) + 1 : 0)))}<span fg={C.dim}>{n}</span>─┘</text>
+      <text fg={line} height={1} flexShrink={0} wrapMode="none">└{v && <>─<span fg={C.faint}>{v}</span></>}{"─".repeat(Math.max(0, width - 3 - cols(n) - (v ? cols(v) + 1 : 0)))}<span fg={C.dim}>{n}</span>─┘</text>
     </box>
   );
 }
