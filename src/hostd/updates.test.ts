@@ -21,6 +21,10 @@ test("via: from where the path really lives, the package named by its dir", () =
   expect(viaOf(tool("codex", "opt/homebrew/Caskroom/codex/0.164.0/bin/codex"))).toEqual({ by: "brew", pkg: "codex", cask: true });
   expect(viaOf(tool("gh", "opt/homebrew/Cellar/gh/2.103.2/bin/gh"))).toEqual({ by: "brew", pkg: "gh", cask: false });
   expect(viaOf(tool("codex-npm", "usr/lib/node_modules/@openai/codex/bin/codex.js"))).toEqual({ by: "npm", pkg: "@openai/codex" });
+  expect(viaOf(tool("codex-keg", "opt/homebrew/Cellar/node/24.0.0/lib/node_modules/@openai/codex/bin/codex.js"))).toEqual({ by: "npm", pkg: "@openai/codex" });
+  expect(viaOf(tool("pi-keg", "opt/homebrew/Cellar/node@22/22.1.0/lib/node_modules/pi/bin/pi.js"))).toEqual({ by: "npm", pkg: "pi" });
+  expect(viaOf(tool("node-bin", "opt/homebrew/Cellar/node/24.0.0/bin/node"))).toEqual({ by: "brew", pkg: "node", cask: false });
+  expect(viaOf(tool("gemini", "opt/homebrew/Cellar/gemini-cli/1.0/libexec/lib/node_modules/@google/gemini-cli/bin/gemini.js"))).toEqual({ by: "brew", pkg: "gemini-cli", cask: false });
   expect(viaOf(tool("claude-vendor", "home/.local/share/claude/versions/2.1.310"))).toBeUndefined();
   expect(viaOf(join(dir, "nowhere"))).toBeUndefined();
 });

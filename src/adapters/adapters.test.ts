@@ -1146,6 +1146,39 @@ test("antigravity: a turn per send, the conversation id from init; an interrupt 
     expect(got.filter((e) => e.type === "exit")).toEqual([]);
   }));
 
+test("antigravity: a send while the interrupt waits for agy to exit starts a fresh agy and its turn completes", () =>
+  withAgy(async (log) => {
+    const got: AdapterEvent[] = [], done = Promise.withResolvers<void>();
+    let completes = 0;
+    const a = await antigravity({ cwd: tmpdir(), permission: "ask", model: "m1", emit: (e) => (got.push(e), e.type === "turn_complete" && ++completes === 2 && done.resolve()), beforeTool: async () => {} });
+    a.send("hang");
+    await Bun.sleep(300);
+    const int = a.interrupt();
+    a.send("again");
+    await int;
+    await done.promise;
+    await a.stop();
+    expect(got.filter((e) => e.type === "exit" || (e.type === "error" && !e.message.includes("denied")))).toEqual([]); // the fixture turn's own denial aside
+    expect(got.some((e) => e.type === "assistant_text")).toBe(true);
+    expect((await Bun.file(log).text()).trim().split("\n").map((l) => JSON.parse(l).slice(-3))).toEqual([["--model", "m1", "-p="], ["--conversation", "c-1", "-p="]]);
+  }));
+
+test("antigravity: a queued send's checkpoint waits for the previous turn's result", () =>
+  withAgy(async () => {
+    const seq: string[] = [], done = Promise.withResolvers<void>();
+    let completes = 0;
+    const a = await antigravity({
+      cwd: tmpdir(), permission: "ask",
+      emit: (e) => (e.type === "turn_complete" && seq.push("complete"), e.type === "turn_complete" && ++completes === 2 && done.resolve()),
+      beforeTool: async () => void seq.push("before"),
+    });
+    a.send("a");
+    a.send("b");
+    await done.promise;
+    await a.stop();
+    expect(seq).toEqual(["before", "complete", "before", "complete"]);
+  }));
+
 // A send still waiting on its checkpoint when the turn is interrupted or agy stopped is dropped, not written to a new agy.
 for (const how of ["interrupt", "stop"] as const)
   test(`antigravity: a ${how} while a send waits on beforeTool drops it`, () =>

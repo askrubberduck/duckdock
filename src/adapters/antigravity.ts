@@ -72,6 +72,8 @@ export const antigravity: AdapterFactory = async (opts) => {
   let queue = Promise.resolve();
   let stopped = false;
   let epoch = 0; // sends queued before an interrupt or stop are dropped
+  // The written line's turn: a queued send waits for its result (or an interrupt, exit, stop) before its checkpoint.
+  let turn = Promise.resolve(), endTurn = () => {};
 
   function start() {
     const p = Bun.spawn(agyArgs({ ...opts, model, effort, resume: conversation ?? undefined }), {
@@ -107,7 +109,7 @@ export const antigravity: AdapterFactory = async (opts) => {
             continue; // not an event: agy's own chatter
           }
           if (m.event === "init") (inited = true), (conversation = m.conversation_id ?? conversation);
-          if (m.event === "result") running = Math.max(0, running - 1);
+          if (m.event === "result") (running = Math.max(0, running - 1)), endTurn();
           for (const e of mapAgyEvent(m, st)) opts.emit(e.type === "turn_complete" && model ? { ...e, model } : e);
         }
       }
@@ -117,6 +119,7 @@ export const antigravity: AdapterFactory = async (opts) => {
       if (proc === me) proc = null;
       if (me.killed || stopped) return;
       running = 0;
+      endTurn();
       const why = errTail.trim().split("\n").at(-1);
       opts.emit({ type: "exit", message: `agy exited${code === null ? "" : ` with ${code}`}${why ? `: ${why}` : ""}`, ...(opts.resume && !inited && { resume: true as const }) });
     });
@@ -142,12 +145,21 @@ export const antigravity: AdapterFactory = async (opts) => {
       running++;
       const e = epoch;
       // No pre-tool hook: the start checkpoint precedes the whole turn.
-      queue = queue.then(opts.beforeTool).then(() => {
-        if (e !== epoch || stopped) return;
+      const live = () => e === epoch && !stopped;
+      queue = queue.then(() => turn).then(() => (live() ? opts.beforeTool() : undefined)).then(() => {
+        if (!live()) return;
         proc ??= start();
+        turn = new Promise((r) => (endTurn = r));
         proc.p.stdin.write(JSON.stringify({ event: "user", message: { role: "user", content: text } }) + "\n");
         proc.p.stdin.flush();
-      }).catch((e) => opts.emit({ type: "error", message: `antigravity: ${e.message}` }));
+      }).catch((err) => {
+        // No result will follow a line that was not written.
+        endTurn();
+        if (!live()) return;
+        running = Math.max(0, running - 1);
+        opts.emit({ type: "error", message: `antigravity: ${err.message}` });
+        opts.emit({ type: "turn_complete", ...(model && { model }) });
+      });
     },
     // ponytail: agy has no interrupt over stream-json; the process is killed and the next send resumes the
     // conversation (--conversation) in a new one. Queued lines go with it, and sends still waiting on their checkpoint.
@@ -156,10 +168,12 @@ export const antigravity: AdapterFactory = async (opts) => {
       const me = proc;
       if (!running) return;
       running = 0;
+      endTurn();
       if (me) {
+        // Cleared before the wait: a send in that window starts a fresh agy, not this dying one.
         kill(me);
-        await exitOf(me.p);
         if (proc === me) proc = null;
+        await exitOf(me.p);
       }
       opts.emit({ type: "turn_complete", ...(model && { model }) });
     },
@@ -170,6 +184,7 @@ export const antigravity: AdapterFactory = async (opts) => {
     },
     async stop() {
       stopped = true;
+      endTurn();
       if (!proc) return;
       kill(proc);
       await exitOf(proc.p);

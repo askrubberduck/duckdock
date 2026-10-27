@@ -16,8 +16,9 @@ export function viaOf(path: string): ToolStatus["via"] {
     return undefined;
   }
   const b = BREW.exec(real);
-  if (b) return { by: "brew", pkg: b[3]!, cask: b[2] === "Caskroom" };
   const n = /\/node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(real);
+  // An npm global inside Homebrew's node keg is npm's: `brew upgrade node` would not update it.
+  if (b && !(n && /^node(@\d+)?$/.test(b[3]!))) return { by: "brew", pkg: b[3]!, cask: b[2] === "Caskroom" };
   return n ? { by: "npm", pkg: n[1]! } : undefined;
 }
 
