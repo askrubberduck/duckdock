@@ -6,14 +6,14 @@
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { ago, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, loadTickets, MARKS, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, setupText, shownDir, state, subscribe, summary, ticketOf, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
+import { ago, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, loadTickets, loadUpdates, MARKS, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, setupText, shownDir, state, subscribe, summary, ticketOf, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { draftOf, keyOf as ticketKey, slugOf, type Ticket } from "../tickets.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
-import { installable, installCmd, installDone, type Installable } from "../client/install.ts";
+import { installable, installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
 import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { AGENT_HOME, AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type PullRequest, type Result, secretNames, type Session, type SessionEvent, type SessionStatus, type TrustMode, type Workspace, type WorkspaceMode } from "../protocol.ts";
+import { AGENT_HOME, AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type PermissionMode, type Project, type PullRequest, type Result, secretNames, type Session, type SessionEvent, type SessionStatus, type ToolStatus, type TrustMode, type Workspace, type WorkspaceMode } from "../protocol.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip, RunningStrip } from "./agents.tsx";
 import { AttachButton, Pending, useAttachments } from "./attach.tsx";
@@ -1053,17 +1053,21 @@ function App({ client }: { client: Client }) {
       })()),
     });
   }
-  // A missing tool, installed on the host in a terminal tab (sudo and installer prompts work there). Then hostd
-  // re-reads its login PATH and says whether the tool is there; a failed install keeps its tab, which says why.
-  function install(host: string, tool: Installable) {
+  // A missing tool installed, or one updated (up: the way it was installed), on the host in a terminal tab (sudo and
+  // installer prompts work there). Then hostd re-reads its login PATH and says whether the tool is there; a failed
+  // run keeps its tab, which says why. After an update, hostd checks for updates again.
+  function install(host: string, tool: Installable, up?: { via?: ToolStatus["via"] }) {
+    const argv = up ? updateCmd(tool, up.via) : installCmd(tool), k = up ? "update" : "install";
+    if (!argv) return;
     setOverlay(null);
     const id = openTab({
-      k: null, host, title: ["tab.install", { tool, host }], argv: installCmd(tool),
+      k: null, host, title: [`tab.${k}`, { tool, host }], argv,
       onExit: (code) => run((async () => {
         if (!tabsRef.current.some((x) => x.id === id)) return;
         const r = await installDone(client, host, tool, code);
-        if (r !== "ok") return (patchTab(id, { retry: () => (closeTab(id), install(host, tool)) }), notify(`✕ ${t(`install.${r}`, { tool, host, code })}`));
-        ok(t("install.ok", { tool, host }));
+        if (r !== "ok") return (patchTab(id, { retry: () => (closeTab(id), install(host, tool, up)) }), notify(`✕ ${t(`${k}.${r}`, { tool, host, code })}`));
+        ok(t(`${k}.ok`, { tool, host }));
+        if (up) void loadUpdates(client, host, true); // before the page below asks: hostd hands it this check
         closeTab(id);
         settings(tool === "claude" || tool === "codex" ? "agents" : "advanced", { host, ...((tool === "claude" || tool === "codex") && { agent: tool }) });
       })()),

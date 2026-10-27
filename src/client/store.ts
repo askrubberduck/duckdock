@@ -15,6 +15,7 @@ export const state = {
   notices: [] as Notice[], // oldest first, the last 50; a new array on every change
   prs: new Map<Key, Result<"pr.list">>(), // "host/projectId"; see loadPrs
   tickets: new Map<string, TicketList>(), // by Project.origin; see loadTickets
+  updates: new Map<string, Result<"tool.updates">>(), // by host; see loadUpdates
 };
 
 let version = 0;
@@ -369,6 +370,13 @@ export async function loadPrs(client: Client, host: string, project: string, ref
   state.prs.set(k, r);
   changed();
   return r;
+}
+
+// The host's tool updates (hostd caches them 6 h), asked when a page that offers them opens; refresh after an update.
+export async function loadUpdates(client: Pick<Client, "call">, host: string, refresh = false) {
+  const r = await client.call(host, "tool.updates", refresh ? { refresh } : {}).catch((e: Error) => ({ latest: {}, error: e.message, fetchedAt: Date.now() }));
+  state.updates.set(host, r);
+  changed();
 }
 
 // A project's tickets (tickets.ts), asked as its PRs are; list: serve's (the app) or tickets.ts's own (the TUI).

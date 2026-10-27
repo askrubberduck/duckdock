@@ -2,7 +2,7 @@
 // prompts work). It finds the platform and package manager itself. Agents and gh go into the user's home without sudo;
 // git and tmux need the package manager, and without sudo the user is told what to ask an admin for. Each script is
 // one line with no "!": a csh login shell rejects newlines and expands "!".
-import type { Tool } from "../protocol.ts";
+import type { Tool, ToolStatus } from "../protocol.ts";
 import type { Client } from "./types.ts";
 
 // $1 the installer's URL, $2 its vendor, $3 the shell it needs, then env assignments: downloads it (curl, else wget)
@@ -45,6 +45,15 @@ const GH = [
   'mkdir -p "$HOME/.local/bin"; cp "$n/bin/gh" "$HOME/.local/bin/gh"; "$HOME/.local/bin/gh" --version',
 ].join("; ");
 
+// Brew's dirs per OS, as in PKG: an ssh terminal has no login PATH.
+const BREW_PATH = 'case $(uname -s) in Darwin) PATH=$PATH:/opt/homebrew/bin:/usr/local/bin ;; *) PATH=$PATH:/home/linuxbrew/.linuxbrew/bin ;; esac';
+// With Homebrew on the host, the tab offers it first ([Y/n]); "n", or no answer (stdin closed), goes on to the vendor's
+// way. Casks are macOS-only.
+const viaBrew = (pkg: string, cask = false) => [
+  BREW_PATH,
+  `if ${cask ? '[ "$(uname -s)" = Darwin ] && ' : ""}command -v brew >/dev/null; then printf 'duckdock: Homebrew is here. Install with brew install ${pkg}? [Y/n] '; read a || a=n; case $a in n*|N*) ;; *) exec brew install ${pkg} ;; esac; fi`,
+].join("; ");
+
 // opencode's v2 installer puts it in ~/.opencode/bin, where its v1 installer did. Over a v1 it warns first: v2
 // migrates opencode's data on its first start, and v1 can't open it after that.
 const OPENCODE_V1 = `for o in opencode "$HOME/.opencode/bin/opencode"; do v=$("$o" --version 2>/dev/null) && break; done; case $v in 1.*|v1.*|"opencode 1."*|"opencode v1."*) echo "duckdock: this replaces opencode $v with v2. Once v2 has run, v1 can't open its sessions any more (v2 migrates them). If opencode --version still says 1.x afterwards, remove the old one (npm uninstall -g opencode-ai, or brew uninstall opencode)." ;; esac`;
@@ -55,11 +64,23 @@ export const installable = (t: string): t is Installable => (INSTALLABLE as stri
 
 // The argv the terminal tab runs on the host.
 export function installCmd(t: Installable): string[] {
-  if (t === "claude") return ["sh", "-c", RUN_URL, "sh", "https://claude.ai/install.sh", "Anthropic", "bash"];
-  if (t === "codex") return ["sh", "-c", RUN_URL, "sh", "https://chatgpt.com/codex/install.sh", "OpenAI", "sh", "CODEX_NON_INTERACTIVE=1"];
+  if (t === "claude") return ["sh", "-c", `${viaBrew("--cask claude-code", true)}; ${RUN_URL}`, "sh", "https://claude.ai/install.sh", "Anthropic", "bash"];
+  if (t === "codex") return ["sh", "-c", `${viaBrew("--cask codex", true)}; ${RUN_URL}`, "sh", "https://chatgpt.com/codex/install.sh", "OpenAI", "sh", "CODEX_NON_INTERACTIVE=1"];
+  // ponytail: no brew for opencode, Homebrew has no v2 yet (beta); add viaBrew when a v2 formula ships.
   if (t === "opencode") return ["sh", "-c", `${OPENCODE_V1}; ${RUN_URL}`, "sh", "https://opencode.ai/v2/install", "opencode", "bash"];
-  if (t === "gh") return ["sh", "-c", GH];
+  if (t === "gh") return ["sh", "-c", `${viaBrew("gh")}; ${GH}`];
   return ["sh", "-c", PKG, "sh", t];
+}
+
+// The argv of an update the way the tool was installed (ToolStatus.via), or null where there is none. The package goes
+// as an argument, so each script is the same text for every package. No Homebrew offer: the tool stays where it is.
+export function updateCmd(t: Installable, via?: ToolStatus["via"]): string[] | null {
+  if (via?.by === "brew") return ["sh", "-c", `${BREW_PATH}; exec brew upgrade "$@"`, "sh", ...(via.cask ? ["--cask"] : []), via.pkg];
+  if (via?.by === "npm") return ["sh", "-c", `${BREW_PATH}; exec npm i -g "$1@latest"`, "sh", via.pkg]; // npm may be brew's node
+  if (t === "claude") return ["sh", "-c", 'PATH=$HOME/.local/bin:$PATH; exec claude update'];
+  if (t === "codex") return ["sh", "-c", RUN_URL, "sh", "https://chatgpt.com/codex/install.sh", "OpenAI", "sh", "CODEX_NON_INTERACTIVE=1"];
+  if (t === "gh") return ["sh", "-c", GH];
+  return null;
 }
 
 // After the install tab: hostd re-reads its login-shell PATH (refresh), then says whether the tool is there now.

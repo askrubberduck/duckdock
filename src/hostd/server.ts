@@ -18,6 +18,7 @@ import { eventBytes, fit, HEAVY, limits } from "./limits.ts";
 import { createSessions, listDirs } from "./sessions.ts";
 import { type Broadcast, createSettings, usesSecret } from "./settings.ts";
 import { createTrackers } from "./trackers.ts";
+import { toolUpdates, viaOf } from "./updates.ts";
 
 interface Conn {
   dec: TextDecoder;
@@ -103,6 +104,7 @@ async function ghAuth(path: string | null, env: Record<string, string>): Promise
 // One gh answer per 60 s: the login poll and every settings load would each wait on GitHub otherwise.
 let ghLast: { at: number; v: Promise<AgentAuth> } | null = null;
 const GH_TTL_MS = 60_000;
+const UPDATES_TTL_MS = 6 * 3600_000;
 
 const TOOLS: Tool[] = ["git", "tmux", "gh", ...AGENTS];
 
@@ -115,14 +117,20 @@ export function configFiles(env: Record<string, string | undefined>): Record<Age
   return { claude: undefined, codex: ok(join(env.CODEX_HOME || join(home, ".codex"), "config.toml")), opencode: ok(existsSync(`${oc}.jsonc`) ? `${oc}.jsonc` : `${oc}.json`) };
 }
 
-async function hostStatus(s: HostSettings, env: () => Record<string, string>, refresh = false): Promise<HostStatus> {
+async function findTools(s: HostSettings): Promise<HostStatus["tools"]> {
   const found = await Promise.all(
     TOOLS.map(async (name) => {
       const path = (name === "git" || name === "tmux" || name === "gh" ? undefined : s.agents?.[name]?.binary) ?? which(name);
-      return path ? { path, version: await toolVersion(name, path) } : null;
+      if (!path) return null;
+      const via = viaOf(path);
+      return { path, version: await toolVersion(name, path), ...(via && { via }) };
     }),
   );
-  const tools = Object.fromEntries(TOOLS.map((t, i) => [t, found[i]!])) as HostStatus["tools"];
+  return Object.fromEntries(TOOLS.map((t, i) => [t, found[i]!])) as HostStatus["tools"];
+}
+
+async function hostStatus(s: HostSettings, env: () => Record<string, string>, refresh = false): Promise<HostStatus> {
+  const tools = await findTools(s);
   const keySet = "ANTHROPIC_API_KEY" in { ...process.env, ...s.env, ...s.agents?.claude?.env };
   let ghEnv: Record<string, string> = {};
   try {
@@ -460,6 +468,21 @@ export async function startServer(
   }, limits.prPollMs);
   prPoll.unref();
 
+  // tool.updates: one check at a time; an ask while one runs (the app's, as an update's refresh is under way) gets it.
+  type Updates = Result<"tool.updates">;
+  let updCache: Updates | undefined, updRun: Promise<Updates> | undefined;
+  function updates(p: Params<"tool.updates">): Updates | Promise<Updates> {
+    if (updRun) return updRun;
+    if (updCache && !p.refresh && Date.now() - updCache.fetchedAt < UPDATES_TTL_MS) return updCache;
+    return (updRun = findTools(settings.get({}).host).then((tools) => toolUpdates(tools))
+      .then((r) => {
+        const x = { ...r, fetchedAt: Date.now() };
+        if (!r.error) updCache = x; // a failure is asked again next time
+        return x;
+      })
+      .finally(() => (updRun = undefined)));
+  }
+
   const busy = () => ({ sessions: sessions.busy(), scripts: scripts.running() });
   const handlers: { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> } = {
     "host.info": () => hostInfo(busy()),
@@ -534,6 +557,7 @@ export async function startServer(
       if (p?.refresh) await reloadPath();
       return hostStatus(settings.get({}).host, () => settings.hostEnv().env, !!p?.refresh);
     },
+    "tool.updates": updates,
     "host.system": hostSystem,
     "agent.models": agentModels,
     "agent.commands": agentCommands,

@@ -7,7 +7,7 @@ import { posix } from "node:path";
 import { createClient, terminalArgv } from "../client/conn.ts";
 import { deploy } from "../client/deploy.ts";
 import { endLogins, findBrowsers, hostBrowse, hostLogin, loginLog, type Relay } from "../client/hostlogin.ts";
-import { INSTALLABLE, installCmd } from "../client/install.ts";
+import { INSTALLABLE, installCmd, updateCmd } from "../client/install.ts";
 import { addAlias, readHosts, removeAlias, validAlias } from "../client/hosts.ts";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
@@ -140,7 +140,7 @@ export async function main() {
         known(m.host);
         const id = ++ptyId;
         const eof = Promise.withResolvers<void>();
-        // mock: never ssh or tmux (mock hosts and paths aren't real). Agent logins and installs print and exit (codex
+        // mock: never ssh or tmux (mock hosts and paths aren't real). Agent logins, installs and updates print and exit (codex
         // fails; a login asks to open a page first, as its CLI would through the shims), `tmux new` is a plain shell in
         // a temp dir, other tmux commands report "no session".
         const mock = !!process.env.DUCKDOCK_MOCK;
@@ -149,7 +149,7 @@ export async function main() {
         const relay = m.relay ? hostLogin(m.host, m.argv, out, undefined, mock ? undefined : loginLog, (url) => send({ type: "openAsk", host: m.host, pty: id, url })) : null;
         if (relay) relays.set(id, relay);
         const argv = !mock ? (relay ? relay.argv : terminalArgv(m.host, m.argv))
-          : m.argv.includes("login") || INSTALLABLE.some((x) => installCmd(x).join("\0") === m.argv.join("\0"))
+          : m.argv.includes("login") || INSTALLABLE.some((x) => [installCmd(x), updateCmd(x), updateCmd(x, { by: "brew", pkg: "", cask: false }), updateCmd(x, { by: "npm", pkg: "" })].some((a) => m.argv[0] === "sh" && a?.[2] === m.argv[2])) // the script; a package is an argument
             ? ["sh", "-c", `echo "[mock] $0 $*"; ${relay ? "sleep 1; printf '\\033]1337;DuckdockOpen=https://example.com/login/mock\\007'; " : ""}sleep 3; exit ${m.argv[0] === "codex" ? 1 : 0}`, ...m.argv]
             : m.argv[0] === "tmux"
               ? m.argv[1] === "new" ? ["sh", "-c", 'echo "[mock] $0 $*"; exec sh', ...m.argv] : ["sh", "-c", "exit 1"]

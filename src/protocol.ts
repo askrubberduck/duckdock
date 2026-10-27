@@ -439,6 +439,9 @@ export interface SettingsView {
 export interface ToolStatus {
   path: string;
   version: string | null;
+  // How it was installed, from where its path really lives (a Homebrew Cellar or Caskroom, a global node_modules);
+  // absent: the vendor's installer, or unknown. tool.updates asks, and an update runs, the same way.
+  via?: { by: "brew"; pkg: string; cask: boolean } | { by: "npm"; pkg: string };
 }
 export interface AgentAuth {
   auth: "ok" | "missing" | "unknown";
@@ -683,6 +686,10 @@ export interface Methods {
   // gh's auth (a GitHub API call) is cached 60 s; refresh skips the cache (after a gh login) and re-reads the login
   // shell's PATH (after an install), so a tool just installed is found without restarting hostd.
   "host.status": [{ refresh?: boolean }, HostStatus];
+  // The newer versions of the host's tools, asked the way each was installed (ToolStatus.via): `brew outdated`, the
+  // npm registry, GitHub's latest release; latest holds only tools with a newer version than installed. Cached 6 h;
+  // refresh skips the cache (after an update). A failure returns error (short, no secrets) beside what was found.
+  "tool.updates": [{ refresh?: boolean }, { latest: Partial<Record<Tool, string>>; fetchedAt: number; error?: string }];
   "host.system": [{}, HostSystem];
   // What the agent CLI offers, asked with the env an agent of that project would start with (no model
   // call). A project whose file is not trusted is listed from the host user's home with user-level agent

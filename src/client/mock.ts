@@ -916,9 +916,9 @@ export function createMockClient(): Client {
       const tools: HostStatus["tools"] = {
         git: { path: "/usr/bin/git", version: "git version 2.47.0" },
         tmux: { path: "/usr/bin/tmux", version: "tmux 3.5a" },
-        gh: host === "local" ? { path: "/opt/homebrew/bin/gh", version: "gh version 2.102.0 (2026-09-30)" } : null,
+        gh: host === "local" ? { path: "/opt/homebrew/bin/gh", version: "gh version 2.102.0 (2026-09-30)", via: { by: "brew", pkg: "gh", cask: false } } : null,
         claude: { path: "/usr/local/bin/claude", version: "2.1.0 (Claude Code)" },
-        codex: host === "local" ? { path: "/opt/homebrew/bin/codex", version: "codex-cli 0.50.0" } : null,
+        codex: host === "local" ? { path: "/opt/homebrew/bin/codex", version: "codex-cli 0.50.0", via: { by: "brew", pkg: "codex", cask: true } } : null,
         opencode: host === "local" ? { path: "/opt/homebrew/bin/opencode", version: "opencode v2.0.32" } : null,
       };
       const home = HOME(host);
@@ -937,6 +937,7 @@ export function createMockClient(): Client {
             codex: { auth: "unknown", detail: "codex not found" }, opencode: { auth: "unknown", detail: "opencode not found" },
           }, gh: { auth: "unknown", detail: "gh not found" } };
     },
+    "tool.updates": (host) => ({ latest: host === "local" ? { claude: "2.1.5", codex: "0.52.0" } : { claude: "2.1.5" }, fetchedAt: Date.now() }),
     "settings.get": (host, p) => {
       const h = hostSettings.get(host) ?? {};
       if (!p.project) return { host: h, effective: effective(h), source: null };
