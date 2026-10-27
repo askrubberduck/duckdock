@@ -7,7 +7,7 @@ import pkg from "../package.json";
 declare const DUCKDOCK_BUILD: string;
 export const VERSION = `${pkg.version}+${typeof DUCKDOCK_BUILD === "string" ? DUCKDOCK_BUILD : (globalThis.process?.env.DUCKDOCK_BUILD || "dev")}`;
 
-export const AGENTS = ["claude", "codex", "opencode"] as const;
+export const AGENTS = ["claude", "codex", "opencode", "antigravity"] as const;
 export type AgentKind = (typeof AGENTS)[number];
 export type Tool = "git" | "tmux" | "gh" | AgentKind;
 export type WorkspaceMode = "worktree" | "folder";
@@ -367,13 +367,16 @@ export interface HostInfo {
 export interface AgentSettings {
   binary?: string; // executable path; default: PATH lookup
   model?: string;
-  effort?: string; // claude: low|medium|high|xhigh|max; codex: model_reasoning_effort; opencode: variant
+  effort?: string; // claude, antigravity: low|medium|high|xhigh|max; codex: model_reasoning_effort; opencode: variant
   defaultPermission?: PermissionMode; // when session.create omits permission
   env?: Record<string, string>;
 }
 // The env var naming an agent's own home dir (its login and config). hostd's sign-in check and the app's login
 // use the agent env's value too, so they see the login its chats use.
-export const AGENT_HOME: Record<AgentKind, string> = { claude: "CLAUDE_CONFIG_DIR", codex: "CODEX_HOME", opencode: "OPENCODE_CONFIG_DIR" };
+// ponytail: antigravity's is read off the agy binary's strings, not documented.
+export const AGENT_HOME: Record<AgentKind, string> = { claude: "CLAUDE_CONFIG_DIR", codex: "CODEX_HOME", opencode: "OPENCODE_CONFIG_DIR", antigravity: "ANTIGRAVITY_APP_DATA_DIR" };
+// The executable a PATH lookup finds an agent by.
+export const AGENT_EXE: Record<AgentKind, string> = { claude: "claude", codex: "codex", opencode: "opencode", antigravity: "agy" };
 export interface HostSettings {
   agents?: Partial<Record<AgentKind, AgentSettings>>;
   env?: Record<string, string>;

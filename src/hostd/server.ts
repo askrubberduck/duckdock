@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { adapters, commanders, listers, usages } from "../adapters/index.ts";
 import { opencodeAuthOf } from "../adapters/opencode.ts";
-import { isV1, NEEDS_V2, AGENT_HOME, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListCommands, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, type UsageWindow, VERSION, type Workspace } from "../protocol.ts";
+import { isV1, NEEDS_V2, AGENT_EXE, AGENT_HOME, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListCommands, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, type UsageWindow, VERSION, type Workspace } from "../protocol.ts";
 import { createBlobs } from "./blob.ts";
 import { ensureHome, openDb } from "./db.ts";
 import { gh, listPrs, viewPr } from "./gh.ts";
@@ -41,7 +41,7 @@ async function run(argv: string[], env?: Record<string, string | undefined>, tim
 }
 const firstLine = (s: string) => s.split("\n")[0] ?? "";
 
-async function toolVersion(tool: string, path = tool): Promise<string | null> {
+async function toolVersion(tool: string, path = AGENT_EXE[tool as AgentKind] ?? tool): Promise<string | null> {
   const r = await run([path, tool === "tmux" ? "-V" : "--version"]);
   return r?.code === 0 ? firstLine(r.out) || null : null;
 }
@@ -89,6 +89,14 @@ async function opencodeAuth(path: string | null, version: string | null | undefi
   return r ? opencodeAuthOf(r.out) : { auth: "unknown", detail: "opencode auth list failed" };
 }
 
+// agy has no status command: listing the models (no model call) needs its login.
+async function antigravityAuth(path: string | null, home: Record<string, string>): Promise<AgentAuth> {
+  if (!path) return { auth: "unknown", detail: "agy not found" };
+  const r = await run([path, "models"], home);
+  if (!r) return { auth: "unknown", detail: "agy models failed" };
+  return r.code === 0 ? { auth: "ok", detail: "signed in" } : { auth: "unknown", detail: r.out.split("\n").findLast(Boolean) ?? "agy models failed" };
+}
+
 // github.com only, as the app's login. --json never carries the token (only --show-token would); the jq keeps
 // state, account and where the token lives.
 async function ghAuth(path: string | null, env: Record<string, string>): Promise<AgentAuth> {
@@ -114,13 +122,13 @@ export function configFiles(env: Record<string, string | undefined>): Record<Age
   const home = env.HOME || homedir();
   const oc = env.OPENCODE_CONFIG_DIR ? join(env.OPENCODE_CONFIG_DIR, "opencode") : join(env.XDG_CONFIG_HOME || join(home, ".config"), "opencode", "opencode");
   const ok = (p: string) => (usesSecret(p) ? undefined : p);
-  return { claude: undefined, codex: ok(join(env.CODEX_HOME || join(home, ".codex"), "config.toml")), opencode: ok(existsSync(`${oc}.jsonc`) ? `${oc}.jsonc` : `${oc}.json`) };
+  return { claude: undefined, codex: ok(join(env.CODEX_HOME || join(home, ".codex"), "config.toml")), opencode: ok(existsSync(`${oc}.jsonc`) ? `${oc}.jsonc` : `${oc}.json`), antigravity: undefined };
 }
 
 async function findTools(s: HostSettings): Promise<HostStatus["tools"]> {
   const found = await Promise.all(
     TOOLS.map(async (name) => {
-      const path = (name === "git" || name === "tmux" || name === "gh" ? undefined : s.agents?.[name]?.binary) ?? which(name);
+      const path = (name === "git" || name === "tmux" || name === "gh" ? undefined : s.agents?.[name]?.binary) ?? which(AGENT_EXE[name as AgentKind] ?? name);
       if (!path) return null;
       const via = viaOf(path);
       return { path, version: await toolVersion(name, path), ...(via && { via }) };
@@ -147,6 +155,7 @@ async function hostStatus(s: HostSettings, env: () => Record<string, string>, re
     claudeAuth(tools.claude?.path ?? null, keySet, homeEnv("claude")),
     codexAuth(tools.codex?.path ?? null, homeEnv("codex")),
     opencodeAuth(tools.opencode?.path ?? null, tools.opencode?.version, homeEnv("opencode")),
+    antigravityAuth(tools.antigravity?.path ?? null, homeEnv("antigravity")),
   ]);
   const gh = await ghP;
   const agents = Object.fromEntries(AGENTS.map((a, i) => {

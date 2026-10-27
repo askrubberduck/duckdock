@@ -67,6 +67,7 @@ const AGENT_MARK = {
   claude: <><path d="M12 4v16" /><path d="m5.1 8 13.8 8" /><path d="m5.1 16 13.8-8" /></>,
   codex: <><rect x="3.5" y="4.5" width="17" height="15" rx="4" /><path d="m8 10 2.5 2L8 14" /><path d="M13 14.5h3" /></>,
   opencode: <><path d="M9 4.5H6.5v15H9" /><path d="M15 4.5h2.5v15H15" /></>,
+  antigravity: <><path d="M5 19.5 12 4.5l7 15" /><path d="M8.5 13.5h7" /></>,
 };
 export const AgentGlyph = ({ agent, size }: { agent: keyof typeof AGENT_MARK; size?: number }) => (
   <svg className={`icon agent-glyph a-${agent}`} viewBox="0 0 24 24" aria-hidden="true" style={size ? { width: size, height: size } : undefined}>{AGENT_MARK[agent]}</svg>

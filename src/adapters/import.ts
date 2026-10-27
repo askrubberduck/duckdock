@@ -130,6 +130,7 @@ function opencodeSteps(d: any): Step[] {
 // events, laid out as a send's: each user message, then a turn that ends before the next one. null: the agent has no
 // such session; an unreadable history is an Error in events. o: the agent's binary and env from the host layers.
 export async function agentSession(agent: AgentKind, id: string, o: { binary?: string; env?: Record<string, string> }, history = true) {
+  if (agent === "antigravity") throw new Error("antigravity conversations cannot be read"); // agy has no API for them
   const found = await (agent === "claude" ? claudeSession(id) : agent === "codex" ? codexSession(id, o) : opencodeSession(id, o));
   if (!found) return null;
   try {
@@ -145,6 +146,7 @@ export async function agentSession(agent: AgentKind, id: string, o: { binary?: s
 // writes), codex's thread/name/set and opencode's session update through a short-lived server.
 export async function renameAgentSession(agent: AgentKind, id: string, title: string, o: { binary?: string; env?: Record<string, string> }) {
   if (agent === "claude") return renameSession(id, title);
+  if (agent === "antigravity") return; // no way to name an agy conversation
   if (agent === "codex") {
     const { p, call } = await appServer({ ...o, cwd: os.homedir() });
     try {

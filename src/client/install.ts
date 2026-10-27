@@ -59,7 +59,7 @@ const viaBrew = (pkg: string, cask = false) => [
 const OPENCODE_V1 = `for o in opencode "$HOME/.opencode/bin/opencode"; do v=$("$o" --version 2>/dev/null) && break; done; case $v in 1.*|v1.*|"opencode 1."*|"opencode v1."*) echo "duckdock: this replaces opencode $v with v2. Once v2 has run, v1 can't open its sessions any more (v2 migrates them). If opencode --version still says 1.x afterwards, remove the old one (npm uninstall -g opencode-ai, or brew uninstall opencode)." ;; esac`;
 
 export type Installable = Tool;
-export const INSTALLABLE: Installable[] = ["claude", "codex", "opencode", "gh", "git", "tmux"];
+export const INSTALLABLE: Installable[] = ["claude", "codex", "opencode", "antigravity", "gh", "git", "tmux"];
 export const installable = (t: string): t is Installable => (INSTALLABLE as string[]).includes(t);
 
 // The argv the terminal tab runs on the host.
@@ -69,6 +69,8 @@ export function installCmd(t: Installable): string[] {
   // ponytail: no brew for opencode, Homebrew has no v2 yet (beta); add viaBrew when a v2 formula ships.
   if (t === "opencode") return ["sh", "-c", `${OPENCODE_V1}; ${RUN_URL}`, "sh", "https://opencode.ai/v2/install", "opencode", "bash"];
   if (t === "gh") return ["sh", "-c", `${viaBrew("gh")}; ${GH}`];
+  // ponytail: no vendor script for agy, only the cask; elsewhere it points to its page.
+  if (t === "antigravity") return ["sh", "-c", `${viaBrew("--cask antigravity-cli", true)}; echo "duckdock: install the Antigravity CLI (agy) from https://antigravity.google/product/antigravity-cli, then check again"; exit 1`];
   return ["sh", "-c", PKG, "sh", t];
 }
 

@@ -5,19 +5,23 @@ export const adapters: Record<AgentKind, AdapterFactory> = {
   claude: async (o) => (await import("./claude.ts")).claude(o),
   codex: async (o) => (await import("./codex.ts")).codex(o),
   opencode: async (o) => (await import("./opencode.ts")).opencode(o),
+  antigravity: async (o) => (await import("./antigravity.ts")).antigravity(o),
 };
 export const listers: Record<AgentKind, ListModels> = {
   claude: async (o) => (await import("./claude.ts")).listModels(o),
   codex: async (o) => (await import("./codex.ts")).listModels(o),
   opencode: async (o) => (await import("./opencode.ts")).listModels(o),
+  antigravity: async (o) => (await import("./antigravity.ts")).listModels(o),
 };
 export const commanders: Record<AgentKind, ListCommands> = {
   claude: async (o) => (await import("./claude.ts")).listCommands(o),
   codex: async () => [],
   opencode: async (o) => (await import("./opencode.ts")).listCommands(o),
+  antigravity: async () => [],
 };
 export const usages: Record<AgentKind, ListUsage> = {
   claude: async (o) => (await import("./claude.ts")).listUsage(o),
   codex: async (o) => (await import("./codex.ts")).listUsage(o),
   opencode: async (o) => (await import("./opencode.ts")).listUsage(o),
+  antigravity: async () => ({ windows: [] }), // agy reports no plan limits
 };

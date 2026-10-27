@@ -1557,11 +1557,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return {};
     },
 
-    // Asks a running agent; starts one only for an idle chat, and quietly. codex has no commands: nothing spawned.
+    // Asks a running agent; starts one only for an idle chat, and quietly. codex and antigravity have no commands: nothing spawned.
     async commands(p: Params<"session.commands">) {
       const s = liveSession(p.session);
       const running = lives.get(s.id)?.adapter;
-      if (s.agent === "codex" || (!running && (s.status !== "idle" || lives.get(s.id)?.quietFailed))) return { commands: [] };
+      if (s.agent === "codex" || s.agent === "antigravity" || (!running && (s.status !== "idle" || lives.get(s.id)?.quietFailed))) return { commands: [] };
       const a = await (running ?? adapterFor(s, true)).catch(() => ((live(s.id).quietFailed = true), null));
       return { commands: (await a?.commands?.()) ?? [] };
     },
