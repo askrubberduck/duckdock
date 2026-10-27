@@ -412,6 +412,7 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .script-cmd { display: flex; gap: var(--sp-1); align-items: center; margin-bottom: var(--sp-1); }
 .script-cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--fg-muted); }
 .scripts .log { max-height: 260px; margin: 0; }
+.scripts .group { margin: var(--sp-2) var(--sp-2) var(--sp-1); font-size: var(--text-2xs); text-transform: uppercase; letter-spacing: .05em; color: var(--fg-muted); }
 
 .terms { flex: 1; min-height: 0; flex-direction: column; }
 .term-tab { flex: 1; min-height: 0; flex-direction: column; }

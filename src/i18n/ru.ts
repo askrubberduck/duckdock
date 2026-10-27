@@ -916,6 +916,7 @@ export const ru: Record<keyof typeof en, string> = {
   "panel.resize": "Ширина панели",
   "dock.setup": "setup",
   "dock.run": "запуск",
+  "dock.scripts": "скрипты",
   "dock.newTerm": "Новый терминал",
   "dock.hide": "Скрыть док (⌘J)",
   "dock.resize": "Высота дока",

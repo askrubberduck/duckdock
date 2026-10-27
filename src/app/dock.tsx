@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-// The dock at the bottom of the right column, for the selected workspace: Setup (the setup and teardown scripts), Run
-// (the run scripts) and terminal tabs, each a tmux session in the workspace dir. Its height and shown state are prefs
+// The dock at the bottom of the right column, for the selected workspace: Run (setup and teardown, then the run
+// scripts) and terminal tabs, each a tmux session in the workspace dir. Its height and shown state are prefs
 // (⌘J toggles).
 import { memo, type ReactNode, useEffect, useRef, useState } from "react";
 import { ago, ANSI, fmtDuration, key, notify, setupText, tail } from "../client/store.ts";
@@ -14,7 +14,7 @@ import { Term } from "./term.tsx";
 import { IconButton, Resizer } from "./ui/ui.tsx";
 
 type WsClient = ReturnType<typeof createWsClient>;
-export type DockTab = "setup" | "run" | number; // number: a terminal's id
+export type DockTab = "run" | number; // number: a terminal's id
 export interface DockWs { host: string; id: string; dir: string }
 export interface DockTerm extends DockWs { tid: number; n: number } // n: its number in the workspace, the tmux name's
 
@@ -23,14 +23,14 @@ const tmuxName = (x: DockTerm) => `dd-${x.id}-${x.n}`;
 // The dock's state. Terminals of every workspace stay open (and mounted) while another is shown; run and stop show the
 // Run tab, refresh once hostd took them.
 export function useDock(client: WsClient, ws: DockWs | null, refresh: () => void) {
-  const [tab, setTab] = useState<DockTab>("setup");
+  const [tab, setTab] = useState<DockTab>("run");
   const [terms, setTerms] = useState<DockTerm[]>([]);
   const next = useRef(1);
   const show = (x: DockTab) => (setPrefs({ dockOpen: true }), setTab(x));
   const act = (p: Promise<unknown>) => p.then(refresh, (e) => notify(`✕ ${e?.message ?? e}`));
   const mine = terms.filter((x) => ws && key(x.host, x.id) === key(ws.host, ws.id));
   return {
-    tab: typeof tab === "number" && !mine.some((x) => x.tid === tab) ? "setup" : tab, // another workspace's terminal
+    tab: typeof tab === "number" && !mine.some((x) => x.tid === tab) ? "run" : tab, // another workspace's terminal
     mine, terms, show,
     toggle: () => setPrefs({ dockOpen: !prefs().dockOpen }),
     add(at = ws) {
@@ -94,7 +94,7 @@ export function Dock({ client, d, host, ws, tick }: DockProps) {
       <Resizer edge="top" set={(h) => setPrefs({ dockHeight: h })} min={120} max={() => innerHeight - 200} label={t("dock.resize")} />
       <div className="bar">
         <div className="tabs">
-          {(["setup", "run"] as const).map((x) => <button key={x} className={d.tab === x ? "on" : ""} onClick={() => d.show(x)}>{t(`dock.${x}`)}</button>)}
+          <button className={d.tab === "run" ? "on" : ""} onClick={() => d.show("run")}>{t("dock.run")}</button>
           {d.mine.map((x) => (
             <span key={x.tid} className={`tab${d.tab === x.tid ? " on" : ""}`}>
               <button onClick={() => d.show(x.tid)}>{t("tab.shell", { id: x.n })}</button>
@@ -105,7 +105,7 @@ export function Dock({ client, d, host, ws, tick }: DockProps) {
         </div>
         <div className="acts"><IconButton icon="x" label={t("dock.hide")} onClick={d.toggle} /></div>
       </div>
-      {host && ws && (d.tab === "setup" || d.tab === "run") && <Scripts client={client} host={host} ws={ws} tick={tick} part={d.tab} run={d.run} stop={d.stop} />}
+      {host && ws && d.tab === "run" && <Scripts client={client} host={host} ws={ws} tick={tick} run={d.run} stop={d.stop} />}
       {d.terms.map((x) => (
         <Term key={x.tid} client={client} host={x.host} argv={["tmux", "new", "-A", "-s", tmuxName(x), "-c", x.dir]} active={open && d.tab === x.tid && d.mine.includes(x)}
           onExit={(code) => code === 0 && d.close(x, true)} />
@@ -191,10 +191,10 @@ export const runRow = (s: ScriptState, now: number) => ({
     : t("script.ago", { ago: ago(now - s.endedAt), took: fmtDuration(s.endedAt - s.startedAt) }),
 });
 
-// part: setup shows the setup and teardown scripts, run the run scripts. The log fetched via script.log replaces what
+// Two groups: setup and teardown, then the run scripts. The log fetched via script.log replaces what
 // streamed in before it: one socket keeps order, so later chunks arrive after the reply and append.
-function Scripts({ client, host, ws, tick, part, run, stop }: {
-  client: Client; host: string; ws: Workspace; tick: number; part: "setup" | "run"; run: (name: string) => void; stop: (names: string[]) => void;
+function Scripts({ client, host, ws, tick, run, stop }: {
+  client: Client; host: string; ws: Workspace; tick: number; run: (name: string) => void; stop: (names: string[]) => void;
 }) {
   const [list, setList] = useState<Result<"script.list"> | null>(null);
   const [err, setErr] = useState("");
@@ -231,16 +231,16 @@ function Scripts({ client, host, ws, tick, part, run, stop }: {
 
   if (err) return <div className="pad err">{err}</div>;
   if (!list) return <div className="dim pad">{t("common.loading")}</div>;
-  if (part === "setup") {
-    return (
-      <div className="scripts">
-        <ScriptRow {...row("setup")} name="setup" dot={SETUP[setup?.state ?? ""] ?? ""} state={setupText(setup)} />
-        <ScriptRow {...row("teardown")} name="teardown" dot="" state={t("script.notRun")} note={<span className="dim small">{t("panel.teardownNote")}</span>} />
-      </div>
-    );
-  }
   return (
     <div className="scripts">
+      <h4 className="group">{t("dock.setup")}</h4>
+      <ScriptRow {...row("setup")} name="setup" dot={SETUP[setup?.state ?? ""] ?? ""} state={setupText(setup)}
+        actions={<>
+          <IconButton icon={setup?.state === "running" ? "refresh" : "play"} label={setup?.state === "running" ? t("panel.restart") : t("panel.run")} onClick={() => run("setup")} />
+          {setup?.state === "running" && <IconButton icon="stop" label={t("panel.stop")} onClick={() => stop(["setup"])} />}
+        </>} />
+      <ScriptRow {...row("teardown")} name="teardown" dot="" state={t("script.notRun")} note={<span className="dim small">{t("panel.teardownNote")}</span>} />
+      <h4 className="group">{t("dock.scripts")}</h4>
       {!list.run.length && <div className="dim pad">{t("panel.noRun")}</div>}
       {list.run.map((s) => (
         <ScriptRow key={s.name} {...row(s.name)} {...runRow(s, now)}

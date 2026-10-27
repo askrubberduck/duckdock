@@ -248,6 +248,13 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     if (w) broadcast("workspace", withRuns(w));
   };
 
+  function startSetup(w: Workspace, cmd: string) {
+    setSetup(w.id, { state: "running" });
+    const p = tryLaunch(w, "setup", cmd);
+    if (!p) return setSetup(w.id, { state: "failed", code: null });
+    void p.exited.then((code) => setSetup(w.id, { state: code === 0 ? "ok" : "failed", code }));
+  }
+
   const mustWs = (id: string) => {
     const w = db.workspace(id);
     if (!w) throw new Error(`no workspace ${id}`);
@@ -269,11 +276,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       } catch {
         return; // invalid trusted file: workspace.create already refused it
       }
-      if (!cmd) return;
-      setSetup(w.id, { state: "running" });
-      const p = tryLaunch(w, "setup", cmd);
-      if (!p) return setSetup(w.id, { state: "failed", code: null });
-      void p.exited.then((code) => setSetup(w.id, { state: code === 0 ? "ok" : "failed", code }));
+      if (cmd) startSetup(w, cmd);
     },
 
     // Before workspace.remove's cleanup: stops everything running in it, then teardown (worktrees),
@@ -310,6 +313,14 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     async run(p: Params<"script.run">): Promise<ScriptState> {
       const w = mustWs(p.workspace);
       const sc = settings.effective(w.projectId).scripts;
+      // Asked for, in a folder workspace too; still without secrets, like the run after workspace.create.
+      if (p.name === "setup") {
+        if (!sc?.setup) throw new Error("project has no setup script");
+        const x = procs.get(key(w.id, "setup"));
+        if (x) await stop(x);
+        startSetup(mustWs(w.id), sc.setup);
+        return { name: "setup", command: sc.setup, default: false, running: procs.has(key(w.id, "setup")), ...times.get(key(w.id, "setup")) };
+      }
       const runs = sc?.run ?? {};
       const names = Object.keys(runs);
       const name = p.name ?? names.find((n) => runs[n]!.default) ?? (names.length === 1 ? names[0] : undefined);

@@ -916,6 +916,7 @@ export const en = {
   "panel.resize": "Resize panel",
   "dock.setup": "setup",
   "dock.run": "run",
+  "dock.scripts": "scripts",
   "dock.newTerm": "New terminal",
   "dock.hide": "Hide the dock (⌘J)",
   "dock.resize": "Resize the dock",

@@ -154,6 +154,24 @@ setup = "sleep 0.2; pwd -P; env | grep '^DUCKDOCK_' | grep -v '^DUCKDOCK_BUILD='
   expect((await h.call<Workspace[]>("workspace.list")).find((x) => x.id === folder.id)!.setup).toBeUndefined();
 });
 
+test("script.run setup: reruns it on demand, folder workspaces too, restarting a running one, without secrets", async () => {
+  const src = await repo(`[scripts]\nsetup = "echo run token=$TOKEN; sleep 0.3"\n`);
+  const h = await hostd();
+  await h.call("secret.set", { name: "TOK", value: "supersecretvalue123" });
+  await h.call("settings.setHost", { patch: { env: { TOKEN: "${secret:TOK}" } } });
+  const p = await h.project(src, "trusted");
+  const folder = await h.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
+  const r = await h.call("script.run", { workspace: folder.id, name: "setup" });
+  expect(r).toMatchObject({ name: "setup", command: "echo run token=$TOKEN; sleep 0.3", running: true });
+  expect((await h.list(folder)).run).toEqual([]); // setup stays out of the run scripts
+  await h.call("script.run", { workspace: folder.id, name: "setup" }); // restarts the running one
+  expect((await h.setupDone(folder)).setup).toEqual({ state: "ok", code: 0 });
+  expect((await h.log(folder)).text).toBe("run token=\n");
+
+  setToml(src, `[scripts.run.dev]\ncommand = "true"\n`);
+  await expect(h.call("script.run", { workspace: folder.id, name: "setup" })).rejects.toThrow("project has no setup script");
+});
+
 test("untrusted, unsafe and edited-since-approval project files run no scripts", async () => {
   const marker = join(await temp(), "ran");
   const toml = `[scripts]\nsetup = "touch ${marker}-setup"\n[scripts.run.dev]\ncommand = "touch ${marker}-run"\n`;

@@ -1427,7 +1427,7 @@ function App({ client }: { client: Client }) {
         {h.name !== "local" && <span className="remote" title={t("side.onHost", { host: h.name })} aria-label={t("side.onHost", { host: h.name })}><Icon name="server" /></span>}
         {w.setup?.state === "failed" && (
           <span className="setup-bad" title={t("side.setupFailedTip", { state: setupText(w.setup) })}
-            onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), dock.show("setup"))}>{t("side.setupFailed")}</span>
+            onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), dock.show("run"))}>{t("side.setupFailed")}</span>
         )}
         {w.setup?.state === "running" && <span className="dim small" title={t("side.setupRunningTip")}>{t("side.setupRunning")}</span>}
         {w.running ? <span className="runs small" title={tn("side.scriptsRunning", w.running)} aria-label={tn("side.scriptsRunning", w.running)}
@@ -1844,7 +1844,7 @@ function App({ client }: { client: Client }) {
                   {defScript.running && <span className="run-dot">●</span>}{defScript.title ?? defScript.name}{defScript.running ? (wsRow.ws.port !== undefined ? ` · :${wsRow.ws.port}` : "") : ` · ${t("sbar.idle")}`}
                 </button>
               )}
-              {su && <button className={`ghost sbtn ${su.state === "failed" ? "err" : "dim"}`} onClick={() => dock.show("setup")}>{t("dock.setup")} · {setupText(su)}</button>}
+              {su && <button className={`ghost sbtn ${su.state === "failed" ? "err" : "dim"}`} onClick={() => dock.show("run")}>{t("dock.setup")} · {setupText(su)}</button>}
             </>
           );
         })()}
@@ -1957,7 +1957,7 @@ function App({ client }: { client: Client }) {
       <div className="toasts" role="status" aria-live="polite">
         {shownNotices(notices()).map((x) => (
           <div key={x.id} className={`toast ${x.level}`} role={x.level === "error" ? "alert" : undefined}>
-            <Icon name={x.level === "error" ? "x" : x.level === "ok" ? "check" : "info"} />
+            <Icon name={x.level === "error" ? "alert" : x.level === "ok" ? "check" : "info"} />
             <span className="grow">{x.text}{x.count > 1 && <span className="badge">×{x.count}</span>}</span>
             <IconButton icon="x" className="rm" label={t("toast.dismiss")} onClick={() => dismiss(x.id)} />
           </div>

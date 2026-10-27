@@ -749,7 +749,8 @@ export interface Methods {
   // Groups still running when hostd dies are killed on its next start; a process that leaves its group
   // (setsid, a daemon) escapes that and script.stop alike.
   // script.run: name defaults to the default (or only) run script; restarts it if running. runMode
-  // "nonconcurrent" first stops the same-named script in the project's other workspaces.
+  // "nonconcurrent" first stops the same-named script in the project's other workspaces. name "setup"
+  // (re)runs the setup script, in a folder workspace too, still without secrets.
   "script.run": [{ workspace: string; name?: string }, ScriptState];
   "script.stop": [{ workspace: string; name: string }, {}]; // SIGTERM to the group, SIGKILL after 5s
   "script.list": [{ workspace: string }, { run: ScriptState[] }];

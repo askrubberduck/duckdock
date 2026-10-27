@@ -1106,7 +1106,7 @@ function App({ client }: { client: Client }) {
     return v.checks.map((c) => ({ left: `${CHECK[c.state][0]} ${c.name}`, right: c.state === "skipped" ? t("pr.skipped") : duration(c), fg: CHECK[c.state][1], run: c.url ? () => openLink(c.url!) : undefined }));
   };
   function script(restart: boolean) {
-    const s = scriptIdx ? list?.[scriptIdx - 1] : undefined;
+    const s = scriptIdx ? list?.[scriptIdx - 1] : w && { name: "setup", running: w.setup?.state === "running" };
     if (!s || !at || !w) return false;
     const host = at.h.name, ws = w.id;
     const m = s.running && !restart ? "script.stop" : "script.run";

@@ -48,21 +48,17 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
 const labels = (n: ReactNode) => all(n).filter((e) => e.type === "button").map((e) => String(e.props.children));
 const plus = (n: ReactNode) => all(n).find((e) => e.props.label === t("dock.newTerm"))!;
 
-test("the dock shows a workspace's Setup and Run tabs; + opens a terminal tab in its dir, + again a second", async () => {
+test("the dock shows a workspace's Run tab (setup and run scripts in one); + opens a terminal tab in its dir, + again a second", async () => {
   const m = await mount(w1);
-  expect(labels(m.tree())).toEqual(["setup", "run"]);
-  // the scripts' part each tab shows: Setup's, then Run's once pressed
-  const parts = () => all(m.tree()).flatMap((e) => (e.props.part ? [[e.props.part, e.props.host, e.props.ws.id]] : []));
-  expect(parts()).toEqual([["setup", "local", "w1"]]);
-  await act(async () => all(m.tree()).find((e) => e.props.children === "run")!.props.onClick());
-  await m.frame();
-  expect(parts()).toEqual([["run", "local", "w1"]]);
+  expect(labels(m.tree())).toEqual(["run"]);
+  const parts = () => all(m.tree()).flatMap((e) => (e.props.stop && e.props.ws ? [[e.props.host, e.props.ws.id]] : []));
+  expect(parts()).toEqual([["local", "w1"]]);
   await act(async () => plus(m.tree()).props.onClick());
   await m.frame();
   expect(parts()).toEqual([]); // a terminal shows instead
   await act(async () => plus(m.tree()).props.onClick());
   await m.frame();
-  expect(labels(m.tree())).toEqual(["setup", "run", "shell 1", "shell 2"]);
+  expect(labels(m.tree())).toEqual(["run", "shell 1", "shell 2"]);
   expect(m.d.tab).toBe(m.d.mine[1]!.tid); // the new one shows
   const html = renderToStaticMarkup(m.tree());
   expect(html).toContain('class="dock"');
@@ -88,7 +84,7 @@ test("closing a terminal tab ends its tmux session; one whose shell exited just 
   expect(m.d.tab).toBe("run");
   await act(async () => m.d.add());
   await m.frame();
-  expect(labels(m.tree())).toEqual(["setup", "run", "shell 1"]);
+  expect(labels(m.tree())).toEqual(["run", "shell 1"]);
   m.done();
 });
 
@@ -98,11 +94,11 @@ test("another workspace shows its own tabs; the first one's terminals stay mount
   await m.frame();
   const w2 = { host: "local", id: "w2", dir: "/src/w2" };
   await m.move(w2);
-  expect(m.d.tab).toBe("setup");
-  expect(labels(m.tree(w2))).toEqual(["setup", "run"]);
+  expect(m.d.tab).toBe("run");
+  expect(labels(m.tree(w2))).toEqual(["run"]);
   expect(all(m.tree(w2)).filter((e) => e.props.argv).map((e) => e.props.active)).toEqual([false]);
   await m.move(w1);
-  expect(labels(m.tree())).toEqual(["setup", "run", "shell 1"]);
+  expect(labels(m.tree())).toEqual(["run", "shell 1"]);
   m.done();
 });
 
@@ -116,7 +112,7 @@ test("⌘R's run and stop show the Run tab in an opened dock, then refresh", asy
   expect([m.d.tab, prefs().dockOpen]).toEqual(["run", true]);
   expect(calls).toEqual([["script.run", { workspace: "w1", name: "dev" }]]);
   expect(m.refreshed).toBe(1);
-  await act(async () => (m.d.show("setup"), setPrefs({ dockOpen: false })));
+  await act(async () => (m.d.add(), setPrefs({ dockOpen: false })));
   await act(async () => void m.d.stop(["dev"]));
   await m.frame();
   expect([m.d.tab, prefs().dockOpen]).toEqual(["run", true]);
