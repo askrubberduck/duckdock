@@ -2,16 +2,29 @@
 [scripts]
 setup = "bun install"
 
-[scripts.run.test]
-command = "bun run test"
-
-[scripts.run.build]
-command = "bun run typecheck && bun run build && bun run app:build"
-
 [scripts.run.app]
+title = "App (dev)"
 command = 'DUCKDOCK_HOME="$PWD/tmp/home" bun run app:dev'
 default = true
 
 # Scripts have no terminal, so the TUI opens in a Terminal.app window.
 [scripts.run.tui]
+title = "TUI in Terminal"
 command = '''osascript -e 'on run a' -e 'tell application "Terminal" to do script "cd " & quoted form of item 1 of a & " && DUCKDOCK_HOME=\"$PWD/tmp/home\" bun src/main.ts"' -e 'activate application "Terminal"' -e 'end run' "$PWD"'''
+
+[scripts.run.test]
+title = "Tests"
+command = "bun run test"
+
+[scripts.run.build]
+title = "Typecheck and build"
+command = "bun run typecheck && bun run build && bun run app:build"
+
+# Cross-compiling needs every platform's OpenTUI native package, which plain `bun install` skips.
+[scripts.run.dist]
+title = "Binaries, all platforms"
+command = "bun install --os='*' --cpu='*' && bun run dist"
+
+[scripts.run.desktop]
+title = "Desktop app"
+command = "bun install --os='*' --cpu='*' && bun run desktop:build"

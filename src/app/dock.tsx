@@ -2,12 +2,13 @@
 // The dock at the bottom of the right column, for the selected workspace: Setup (the setup and teardown scripts), Run
 // (the run scripts) and terminal tabs, each a tmux session in the workspace dir. Its height and shown state are prefs
 // (⌘J toggles).
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ANSI, key, notify, setupText, tail } from "../client/store.ts";
+import { memo, type ReactNode, useEffect, useRef, useState } from "react";
+import { ago, ANSI, fmtDuration, key, notify, setupText, tail } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import type { createWsClient } from "../client/ws.ts";
 import { t } from "../i18n/index.ts";
 import type { Result, ScriptState, Workspace } from "../protocol.ts";
+import { copy, links } from "./markdown.tsx";
 import { prefs, setPrefs } from "./settings.tsx";
 import { Term } from "./term.tsx";
 import { IconButton, Resizer } from "./ui/ui.tsx";
@@ -113,11 +114,82 @@ export function Dock({ client, d, host, ws, tick }: DockProps) {
   );
 }
 
-const SETUP: Record<string, string> = { running: "accent", ok: "ok", failed: "err" };
-
-function Log({ text }: { text?: string }) {
-  return text ? <pre className="log" ref={(el) => void (el && (el.scrollTop = el.scrollHeight))}>{text}</pre> : <div className="dim small">{t("panel.noOutput")}</div>;
+const SETUP: Record<string, string> = { running: "accent pulse", ok: "ok", failed: "err" };
+const LINK = /https?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]}]/g;
+// The log's http(s) URLs as links, opened as a chat's are (markdown.tsx); host: a remote dev server's goes through it.
+function linked(text: string, host: string) {
+  const out: ReactNode[] = [];
+  let at = 0;
+  for (const m of text.matchAll(LINK)) {
+    const url = m[0];
+    out.push(text.slice(at, m.index), <a key={m.index} href={url} rel="noreferrer" onClick={(e) => (e.preventDefault(), links.open(url, host))}>{url}</a>);
+    at = m.index + url.length;
+  }
+  return [...out, text.slice(at)];
 }
+
+// memo: the row's ticking clock neither re-links the log nor scrolls it back down.
+const Log = memo(function Log({ text, host }: { text?: string; host: string }) {
+  return text ? <pre className="log" ref={(el) => void (el && (el.scrollTop = el.scrollHeight))}>{linked(text, host)}</pre> : <div className="dim small">{t("panel.noOutput")}</div>;
+});
+
+// The last non-empty line of a log (already ANSI-stripped).
+const lastLine = (s = "") => (s = s.trimEnd(), s.slice(s.lastIndexOf("\n") + 1).trim());
+
+// Rows expanded this session, by host/workspace/script; collapsed by default.
+const opened = new Set<string>();
+type RowProps = {
+  id: string; name: string; dot: string; state: string; host: string; changed: () => void;
+  note?: ReactNode; time?: string; log?: string; command?: string; actions?: ReactNode;
+};
+// One script: status dot, name, time and last output line; a click shows its command and log.
+export function ScriptRow({ id, name, dot, state, host, changed, note, time, log, command, actions }: RowProps) {
+  const open = opened.has(id);
+  const toggle = () => (open ? opened.delete(id) : opened.add(id), changed());
+  const last = lastLine(log);
+  return (
+    <section className={open ? "open" : ""}>
+      <div className="script-head" onClick={toggle}>
+        <IconButton icon={open ? "chevronDown" : "chevronRight"} label={t("script.details")} aria-expanded={open} />
+        <span className={`dot ${dot}`} role="img" title={state} aria-label={state} />
+        <b className="title">{name}</b>
+        {note}
+        {time && <span className="dim time">{time}</span>}
+        <span className="mono dim last" title={last}>{last}</span>
+        {actions && <span className="acts" onClick={(e) => e.stopPropagation()}>{actions}</span>}
+      </div>
+      {open && (
+        <>
+          {command && (
+            <div className="script-cmd">
+              <code className="mono">{command}</code>
+              <IconButton icon="copy" label={t("script.copyCmd")} onClick={() => copy(command)} />
+            </div>
+          )}
+          <Log text={log} host={host} />
+        </>
+      )}
+    </section>
+  );
+}
+
+// The notification for a run script that ended after 10 s or more, as enabled in app prefs; none for setup, teardown
+// or a stopped one (code null).
+export function scriptDone(u: { name: string; code: number | null; startedAt?: number; endedAt?: number }, title: string) {
+  if (!prefs().notify.script || u.code === null || u.name === "setup" || u.name === "teardown" || u.startedAt === undefined || u.endedAt === undefined || u.endedAt - u.startedAt < 10_000) return null;
+  return u.code === 0 ? t("script.done", { title }) : t("script.doneFailed", { title, code: u.code });
+}
+
+// A run script's row: its title, status, and time (running: for how long; ended: how long ago, and how long it ran).
+export const runRow = (s: ScriptState, now: number) => ({
+  name: s.title ?? s.name,
+  command: s.command,
+  dot: s.running ? "accent pulse" : s.code == null ? "" : s.code === 0 ? "ok" : "err",
+  state: s.running ? t("script.running") : s.code === undefined ? t("script.idle") : s.code === null ? t("script.stopped") : t("script.exit", { code: s.code }),
+  time: !s.startedAt ? undefined
+    : s.running || !s.endedAt ? fmtDuration(now - s.startedAt)
+    : t("script.ago", { ago: ago(now - s.endedAt), took: fmtDuration(s.endedAt - s.startedAt) }),
+});
 
 // part: setup shows the setup and teardown scripts, run the run scripts. The log fetched via script.log replaces what
 // streamed in before it: one socket keeps order, so later chunks arrive after the reply and append.
@@ -127,6 +199,8 @@ function Scripts({ client, host, ws, tick, part, run, stop }: {
   const [list, setList] = useState<Result<"script.list"> | null>(null);
   const [err, setErr] = useState("");
   const [logs, setLogs] = useState<Record<string, string>>({});
+  const [now, setNow] = useState(Date.now);
+  const [, bump] = useState(0);
   useEffect(() => {
     setList(null);
     setLogs({});
@@ -147,24 +221,21 @@ function Scripts({ client, host, ws, tick, part, run, stop }: {
     }
     return () => void (live = false);
   }, [host, ws.id, tick, names.join("\0")]);
+  const ticking = !!list?.run.some((s) => s.running);
+  useEffect(() => {
+    const i = setInterval(() => setNow(Date.now()), ticking ? 1000 : 30_000);
+    return () => clearInterval(i);
+  }, [ticking]);
   const setup = ws.setup;
+  const row = (name: string) => ({ id: `${host}/${ws.id}/${name}`, host, changed: () => bump((n) => n + 1), log: logs[name] });
 
   if (err) return <div className="pad err">{err}</div>;
   if (!list) return <div className="dim pad">{t("common.loading")}</div>;
   if (part === "setup") {
     return (
       <div className="scripts">
-        <section>
-          <div className="script-head">
-            <span className={`badge ${SETUP[setup?.state ?? "none"] ?? ""}`}>{setupText(setup)}</span>
-            <b>setup</b>
-          </div>
-          <Log text={logs.setup} />
-        </section>
-        <section>
-          <div className="script-head"><b>teardown</b> <span className="dim small">{t("panel.teardownNote")}</span></div>
-          <Log text={logs.teardown} />
-        </section>
+        <ScriptRow {...row("setup")} name="setup" dot={SETUP[setup?.state ?? ""] ?? ""} state={setupText(setup)} />
+        <ScriptRow {...row("teardown")} name="teardown" dot="" state={t("script.notRun")} note={<span className="dim small">{t("panel.teardownNote")}</span>} />
       </div>
     );
   }
@@ -172,18 +243,12 @@ function Scripts({ client, host, ws, tick, part, run, stop }: {
     <div className="scripts">
       {!list.run.length && <div className="dim pad">{t("panel.noRun")}</div>}
       {list.run.map((s) => (
-        <section key={s.name}>
-          <div className="script-head">
-            <span className={`badge ${s.running ? "accent" : s.code == null ? "" : s.code === 0 ? "ok" : "err"}`}>
-              {s.running ? t("script.running") : s.code === undefined ? t("script.idle") : s.code === null ? t("script.stopped") : t("script.exit", { code: s.code })}
-            </span>
-            <b>{s.name}</b>{s.default && <span className="dim small">{t("common.default")}</span>}
-            <span className="mono dim name" title={s.command}>{s.command}</span>
-            <button onClick={() => run(s.name)}>{s.running ? t("panel.restart") : t("panel.run")}</button>
-            {s.running && <button onClick={() => stop([s.name])}>{t("panel.stop")}</button>}
-          </div>
-          <Log text={logs[s.name]} />
-        </section>
+        <ScriptRow key={s.name} {...row(s.name)} {...runRow(s, now)}
+          note={s.default && <span className="dim small">{t("common.default")}</span>}
+          actions={<>
+            <IconButton icon={s.running ? "refresh" : "play"} label={s.running ? t("panel.restart") : t("panel.run")} onClick={() => run(s.name)} />
+            {s.running && <IconButton icon="stop" label={t("panel.stop")} onClick={() => stop([s.name])} />}
+          </>} />
       ))}
     </div>
   );

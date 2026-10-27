@@ -401,10 +401,16 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .status h4 { margin: var(--sp-2) 0 var(--sp-1); font-size: var(--text-2xs); text-transform: uppercase; letter-spacing: .05em; color: var(--fg-muted); }
 .status .row { padding: 0; gap: var(--sp-2); min-height: var(--h-sm); cursor: default; }
 .scripts { flex: 1; min-height: 0; overflow: auto; font-size: var(--text-xs); line-height: var(--lh-xs); }
-.scripts section { border-bottom: 1px solid var(--border); padding: var(--sp-2); }
-.script-head { display: flex; gap: var(--sp-1-5); align-items: center; white-space: nowrap; margin-bottom: var(--sp-1); }
-.script-head .name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
-.script-head button { min-height: var(--h-sm); padding: 0 var(--sp-2); font-size: var(--text-xs); }
+/* one row per script (dock.tsx ScriptRow); expanded, its command and log follow */
+.scripts section { border-bottom: 1px solid var(--border); padding: 0 var(--sp-2); }
+.scripts section.open { padding-bottom: var(--sp-2); }
+.script-head { display: flex; gap: var(--sp-1-5); align-items: center; white-space: nowrap; min-height: var(--h-sm); cursor: pointer; }
+.script-head .title { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+.script-head .time { flex: none; font-variant-numeric: tabular-nums; }
+.script-head .last { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.script-head .acts { display: flex; flex: none; margin-left: auto; }
+.script-cmd { display: flex; gap: var(--sp-1); align-items: center; margin-bottom: var(--sp-1); }
+.script-cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--fg-muted); }
 .scripts .log { max-height: 260px; margin: 0; }
 
 .terms { flex: 1; min-height: 0; flex-direction: column; }

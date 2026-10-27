@@ -23,7 +23,7 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
 test("the running strip lists what runs above the composer; a line opens the tasks popover at it", async () => {
   let el: ReactNode, shown = 0;
   function Host() {
-    el = RunningStrip({ client, host: "local", session, events: es, scripts: ["dev"], showRun: () => shown++ });
+    el = RunningStrip({ client, host: "local", session, events: es, scripts: [{ name: "dev" }], showRun: () => shown++ });
     return <text>strip</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
@@ -90,7 +90,7 @@ test("a subagent of the turn is in the popover; its line and +N more open at the
     .map((e, i) => ({ ...e, session: "s", seq: i + 1, ts: Date.now() + i }) as SessionEvent);
   let el: ReactNode;
   function Host() {
-    el = RunningStrip({ client, host: "local", session: { ...session, tasks: [] }, events: turn, scripts: ["dev"], showRun: () => {} });
+    el = RunningStrip({ client, host: "local", session: { ...session, tasks: [] }, events: turn, scripts: [{ name: "dev" }], showRun: () => {} });
     return <text>strip</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });

@@ -254,12 +254,16 @@ export interface SetupState {
   state: "running" | "ok" | "failed";
   code?: number | null;
 }
+// startedAt/endedAt: hostd's clock (ms), of the last run since hostd started.
 export interface ScriptState {
   name: string;
+  title?: string; // display name; name stays the key
   command: string;
   default: boolean;
   running: boolean;
   code?: number | null; // last exit, once one ran
+  startedAt?: number;
+  endedAt?: number;
 }
 
 export interface WorkspaceStatus {
@@ -397,6 +401,7 @@ export interface TrackerArgs { key?: string; query?: string; text?: string; stat
 export const MCP_READ_TOOLS = ["ticket_get", "ticket_search"] as const;
 export interface RunScript {
   command: string;
+  title?: string; // shown instead of the id; blank: none
   cwd?: string;
   default?: boolean;
 }
@@ -762,7 +767,7 @@ export interface Notifications {
   workspaceRemoved: { workspace: string };
   // Workspace setup state changes arrive as workspace notifications.
   script: { workspace: string; name: string; chunk: string }; // output, redacted, whole lines where possible, batched ~50ms
-  scriptExit: { workspace: string; name: string; code: number | null };
+  scriptExit: { workspace: string; name: string; code: number | null; startedAt?: number; endedAt?: number }; // hostd's clock
   usage: { agent: AgentKind; usage: AgentUsage }; // the cached agent.usage after a live update
   notice: { workspace: string; text: string }; // what hostd did not do on its own, and why (autoArchiveOnMerge)
   // To one connection that called tracker.offer: run op with the client's trackers, answer with tracker.answer.

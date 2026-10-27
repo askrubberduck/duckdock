@@ -34,19 +34,19 @@ test("a chat's running work: shell tasks, subagents with their latest step, scri
     task("a4", "agent", "Ended in background", 13_000, { tool: "ag4", status: "completed", endedAt: 14_000 }),
     task("lone", "agent", "Its call not loaded", 100, { tool: "gone" }),
   ]);
-  expect(runningOf(s, es, ["dev"], now)).toEqual([
+  expect(runningOf(s, es, [{ name: "dev", title: "Dev server" }], now)).toEqual([
     { kind: "bash", task: "b1", text: "⧗ bun run dev · 12m 0s" },
     { kind: "agent", task: "th", call: "sp1", text: "◐ Audit the API · 1 tool use · Bash rg fetch" },
     { kind: "agent", task: "a2", call: "ag2", text: "◐ Run the slow suite · 4 tool uses · Bash bun test e2e" },
     { kind: "agent", task: undefined, call: "ag1", text: "◐ Check handlers · 2 tool uses · Read src/server.ts" },
     { kind: "agent", task: "lone", text: "◐ Its call not loaded · 16m 40s" },
-    { kind: "script", script: "dev", text: "▶ dev" },
+    { kind: "script", script: "dev", text: "▶ Dev server" }, // the title shown, the id kept
   ]);
   // The turn ended (interrupted): its unanswered subagent stops counting; background ones go on.
   expect(runningOf({ ...s, status: "idle" }, es, [], now).map((x) => x.text)).not.toContain("◐ Check handlers · 2 tool uses · Read src/server.ts");
   expect(runningOf(chat("idle", []), [], [], now)).toEqual([]);
   // The strip: three lines, then how many more.
-  expect(strip(runningOf(s, es, ["dev"], now))).toMatchObject({ lines: [{ task: "b1" }, { task: "th" }, { task: "a2" }], more: 3 });
+  expect(strip(runningOf(s, es, [{ name: "dev" }], now))).toMatchObject({ lines: [{ task: "b1" }, { task: "th" }, { task: "a2" }], more: 3 });
   expect(strip([]).more).toBe(0);
 });
 

@@ -198,6 +198,32 @@ test("untrusted invalid branchPrefix is ignored with a warning; a valid one appl
   expect((await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "b" })).branch).toBe("ok/b");
 });
 
+// A newer duckdock's keys must not break an older hostd: in the project file an unknown key is dropped and reported;
+// RPC writes stay strict.
+test("unknown keys in the project file are dropped with a warning; a trusted file still applies; writes stay strict", async () => {
+  const src = await repo();
+  mkdirSync(join(src, ".duckdock"));
+  writeFileSync(join(src, ".duckdock/settings.toml"), 'future = 1\n[env]\nFOO = "repo"\n[scripts.run.app]\ncommand = "x"\nicon = "y"\n');
+  const f = readProjectFile(src);
+  expect(f.error).toBeUndefined();
+  expect(f.settings).toEqual({ env: { FOO: "repo" }, scripts: { run: { app: { command: "x" } } } });
+  expect(f.warning).toBe("ignored unknown setting project.future, project.scripts.run.app.icon");
+  const h = await hostd();
+  const project = await h.call<Project>("project.add", { path: src });
+  expect(await h.call<SettingsView>("settings.get", { project: project.id })).toMatchObject({ warning: f.warning });
+  await h.trust(project.id);
+  const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
+  await h.call("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
+  expect(h.starts.at(-1)!.env).toEqual({ FOO: "repo" });
+  // Only unknown keys, trusted: nothing applies, nothing throws.
+  writeFileSync(join(src, ".duckdock/settings.toml"), "future = 1\n");
+  await h.trust(project.id);
+  await h.call("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
+  expect(h.starts.at(-1)!.env).toEqual({});
+  await expect(h.call("settings.setLocal", { project: project.id, patch: { futrue: 1 } })).rejects.toThrow("unknown setting local.futrue");
+  await expect(h.call("settings.setHost", { patch: { brnachPrefix: "x/" } })).rejects.toThrow("unknown setting host.brnachPrefix");
+});
+
 test("project file read is bounded: no symlinks, FIFOs, devices, huge files or dirs resolving outside", async () => {
   const outside = await temp();
   writeFileSync(join(outside, "secrets.json"), '{"K": {"value": "outside-secret"}}');

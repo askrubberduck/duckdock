@@ -37,7 +37,9 @@ export function merge(a: unknown, b: unknown): any {
   return out;
 }
 
-// Validation: unknown keys are errors, so typos surface instead of silently doing nothing.
+// Validation: unknown keys are errors, so typos surface instead of silently doing nothing; except in the project file,
+// whose unknown keys (say, a newer duckdock's) are dropped into `dropping` and reported as a warning.
+let dropping: string[] | undefined;
 type Check = (v: unknown, at: string) => void;
 const bad = (at: string, what: string): never => {
   throw new Error(`${at} must be ${what}`);
@@ -55,7 +57,12 @@ const shape = (fields: Record<string, Check>): Check => (v, at) => {
   if (!isObj(v)) bad(at, "a table");
   for (const [k, x] of Object.entries(v as Obj)) {
     const f = Object.hasOwn(fields, k) ? fields[k] : undefined;
-    if (!f) throw new Error(`unknown setting ${at}.${k}`);
+    if (!f) {
+      if (!dropping) throw new Error(`unknown setting ${at}.${k}`);
+      dropping.push(`${at}.${k}`);
+      delete (v as Obj)[k];
+      continue;
+    }
     f(x, `${at}.${k}`);
   }
 };
@@ -66,7 +73,7 @@ const agent = shape({
   defaultPermission: (v, at) => void (v !== "bypass" && v !== "ask" && bad(at, `"bypass" or "ask"`)),
   env,
 });
-const runScript = shape({ command: str, cwd: str, default: bool });
+const runScript = shape({ command: str, title: str, cwd: str, default: bool });
 const branchPrefix: Check = (v, at) => void ((typeof v !== "string" || !BRANCH_PREFIX.test(v)) && bad(at, BRANCH_PREFIX_RULE));
 const repoMap = shape({ tracker: (v, at) => void (v !== "linear" && v !== "jira" && bad(at, `"linear" or "jira"`)), team: str, project: str, jql: str });
 const repos: Check = (v, at) => {
@@ -114,8 +121,14 @@ export const checkHost = (v: unknown): HostSettings => {
   return s;
 };
 // at: "project" (repo file, untrusted content) or "local" (written by the user over RPC).
-export const checkProject = (v: unknown, at: "project" | "local" = "project"): ProjectSettings => {
-  checkProjectShape(v, at);
+// dropped: collects the project file's unknown keys, removed from v, instead of throwing.
+export const checkProject = (v: unknown, at: "project" | "local" = "project", dropped?: string[]): ProjectSettings => {
+  dropping = dropped;
+  try {
+    checkProjectShape(v, at);
+  } finally {
+    dropping = undefined;
+  }
   const p = v as ProjectSettings;
   for (const k of Object.keys(p.env ?? {})) {
     if (EXEC_ENV.test(k) || (at === "project" && PROVIDER_ENV.test(k))) throw new Error(`${at}.env.${k} may only be set in host settings or per session`);
@@ -168,7 +181,7 @@ const PROJECT_FILES = [
 ] as const;
 
 // parsed: the file as parsed, before validation (settings is null when that fails, error says why).
-type ProjectFile = { settings: ProjectSettings | null; parsed?: Obj; source: SettingsSource; error?: string; text?: string; hash?: string };
+type ProjectFile = { settings: ProjectSettings | null; parsed?: Obj; source: SettingsSource; error?: string; warning?: string; text?: string; hash?: string };
 
 // Repo content, so a link, FIFO, device or huge file must neither hang hostd nor read anything
 // outside the project. null: absent.
@@ -219,7 +232,9 @@ export function readProjectFile(dir: string): ProjectFile {
       return { settings: null, source, error: `${rel}: ${(e as Error).message}`, text, hash };
     }
     try {
-      return { settings: checkProject(parsed), parsed, source, text, hash };
+      const dropped: string[] = [];
+      const settings = checkProject(structuredClone(parsed), "project", dropped); // a copy: parsed stays as read
+      return { settings, parsed, source, text, hash, ...(dropped.length && { warning: `ignored unknown setting ${dropped.join(", ")}` }) };
     } catch (e) {
       return { settings: null, parsed, source, error: `${rel}: ${(e as Error).message}`, text, hash };
     }
@@ -363,13 +378,13 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     const mode = view(p, file).trustMode;
     const trust = trustOf(projectId, file);
     let gated: ProjectSettings | null = null;
-    let warning: string | undefined;
+    let warning = file.warning;
     if (mode === "unsafe") {} // ignored entirely
     else if (trust.state === "trusted") gated = file.settings;
     else if (file.parsed?.branchPrefix !== undefined) {
       const bp = file.parsed.branchPrefix;
       if (typeof bp === "string" && BRANCH_PREFIX.test(bp)) gated = { branchPrefix: bp };
-      else warning = `branchPrefix ignored: must be ${BRANCH_PREFIX_RULE}`;
+      else warning = [warning, `branchPrefix ignored: must be ${BRANCH_PREFIX_RULE}`].filter(Boolean).join("; ");
     }
     return { host: host(), local: db.settings(`local:${projectId}`) as ProjectSettings, file, trust, gated, warning, mode };
   };

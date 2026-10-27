@@ -356,6 +356,7 @@ export const ru: Record<keyof typeof en, string> = {
   "settings.app.notifyApproval": "Запросы подтверждения",
   "settings.app.notifyTurn": "Ход завершён",
   "settings.app.notifyError": "Ошибки агента",
+  "settings.app.notifyScript": "Скрипт запуска завершён",
   "settings.app.language": "Язык",
   "settings.app.langAuto": "авто (системный)",
 
@@ -392,6 +393,11 @@ export const ru: Record<keyof typeof en, string> = {
   "script.exit": "код {code}",
   "script.idle": "ожидает",
   "script.stopped": "остановлен",
+  "script.ago": "{ago} назад · шёл {took}",
+  "script.details": "показать команду и вывод",
+  "script.copyCmd": "скопировать команду",
+  "script.done": "{title} завершён",
+  "script.doneFailed": "{title}: ошибка (код {code})",
 
   "diff.wholeBranch": "вся ветка",
   "diff.turn": "{id} · ход {n}",

@@ -1,6 +1,6 @@
 // What runs in a chat now, one line each, for the strip above its composer (TUI and app): background shell tasks,
 // subagents (Agent calls running in the turn, claude's background ones, codex's sub-agents) and its workspace's
-// running run scripts. Newest first; scripts last, as hostd gives no start time for them.
+// running run scripts (by title, else id; script: the id). Newest first; scripts last, as hostd gives no start time for them.
 import { tn } from "../i18n/index.ts";
 import type { BgTask, Session, SessionEvent } from "../protocol.ts";
 import { midTurn } from "./models.ts";
@@ -14,7 +14,7 @@ export const strip = (xs: RunLine[]) => ({ lines: xs.slice(0, 3), more: Math.max
 
 type Call = Extract<SessionEvent, { type: "tool_call" }>;
 type Progress = Extract<SessionEvent, { type: "progress" }>;
-export function runningOf(s: Session, es: SessionEvent[], scripts: string[], now: number): RunLine[] {
+export function runningOf(s: Session, es: SessionEvent[], scripts: { name: string; title?: string }[], now: number): RunLine[] {
   const tasks = (s.tasks ?? []).filter((x) => x.status === "running");
   const byCall = new Map(tasks.flatMap((x) => (x.tool ? [[x.tool, x] as const] : [])));
   const answered = new Set<string>(), kids = new Map<string, Call[]>(), steps = new Map<string, Progress>();
@@ -38,7 +38,7 @@ export function runningOf(s: Session, es: SessionEvent[], scripts: string[], now
   }
   for (const x of tasks) if (!shown.has(x.id)) out.push({ kind: x.kind, task: x.id, at: x.startedAt, text: `${x.kind === "bash" ? "⧗" : "◐"} ${withWho(x.name ?? x.agentType, x.description)} · ${taskAge(x, now)}` });
   out.sort((a, b) => b.at - a.at);
-  return [...out.map(({ at: _, ...x }) => x), ...scripts.map((n): RunLine => ({ kind: "script", script: n, text: `▶ ${n}` }))];
+  return [...out.map(({ at: _, ...x }) => x), ...scripts.map((x): RunLine => ({ kind: "script", script: x.name, text: `▶ ${x.title ?? x.name}` }))];
 }
 
 // The details (TUI /tasks, the app's popover): the chat's background tasks, ended ones too, then the rest of what runs

@@ -589,12 +589,12 @@ test.skipIf(!Bun.which("tmux"))("the running strip above the composer opens the 
   await until("the strip", (s) => /│ ◐ Run the slow suite · .*↓ to view\s+│\n.*│ ⧗ bun run dev --watch · \d+m \d+s\s+│\n.*│ › /.test(s), 300);
   await until("the background agent's latest step", (s) => s.includes("◐ Run the slow suite · 4 tool uses · Bash bun test e2e"), 300);
   await keys("Tab", "Tab", "Tab", "Down", "Space", "Tab"); // the scripts panel: run dev; on to the composer
-  await until("the running script in the strip", (s) => /│ ▶ dev\s+│\n.*│ › /.test(s));
+  await until("the running script in the strip", (s) => /│ ▶ Dev server\s+│\n.*│ › /.test(s));
   await keys("Down");
-  const s = await until("the tasks popup", (s) => s.includes("Background tasks") && /▶ script\s+dev\s+running/.test(s));
+  const s = await until("the tasks popup", (s) => s.includes("Background tasks") && /▶ script\s+Dev server\s+running/.test(s));
   expect(s).toMatch(/⧗ agent\s+Run the slow suite/);
   await keys("Down", "Down", "Down", "Enter");
-  await until("the script's log", (s) => s.includes("scripts · a3f9") && s.includes("· dev") && s.includes("listening on http://localhost"));
+  await until("the script's log", (s) => s.includes("scripts · a3f9") && s.includes("· Dev server") && s.includes("listening on http://localhost"));
 }, 60_000);
 
 async function stalled(how: "queue" | "loop" | "away") {

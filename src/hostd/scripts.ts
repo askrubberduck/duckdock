@@ -80,6 +80,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
   // "ws/name" -> output; chunks with their total length, trimmed from the front past limits.logChars.
   const logs = new Map<string, { chunks: string[]; len: number; truncated: boolean }>();
   const codes = new Map<string, number | null>(); // "ws/name" -> last exit
+  const times = new Map<string, { startedAt: number; endedAt?: number }>(); // "ws/name" -> last run's
   const closing = new Set<string>(); // workspaces being removed: nothing new starts
   let shutting = false; // stopAll began: nothing new starts
   const key = (ws: string, name: string) => `${ws}/${name}`;
@@ -161,6 +162,8 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     const shell = settings.effective(w.projectId).shell || process.env.SHELL || "/bin/sh";
     logs.delete(k);
     codes.delete(k);
+    const time: { startedAt: number; endedAt?: number } = { startedAt: Date.now() };
+    times.set(k, time);
     const child = spawn(shell, ["-lc", command], {
       cwd: dir,
       detached: true, // own process group: stop kills everything it started
@@ -198,10 +201,11 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       if (failed) append(w.id, name, settings.redact(`${failed}\n`, secrets));
       const c = failed ? null : (code ?? child.exitCode);
       codes.set(k, c);
+      time.endedAt = Date.now();
       if (procs.get(k) === p) procs.delete(k);
       release();
       sendNotes();
-      broadcast("scriptExit", { workspace: w.id, name, code: c });
+      broadcast("scriptExit", { workspace: w.id, name, code: c, ...time });
       runsChanged(w.id);
       return c;
     });
@@ -299,7 +303,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
 
     // The workspace row is gone (its port with it).
     forget(ws: string) {
-      for (const m of [logs, codes]) for (const k of m.keys()) if (k.startsWith(`${ws}/`)) m.delete(k);
+      for (const m of [logs, codes, times]) for (const k of m.keys()) if (k.startsWith(`${ws}/`)) m.delete(k);
       closing.delete(ws);
     },
 
@@ -318,7 +322,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       for (let x; (x = conflict()); ) await stop(x);
       mustWs(w.id);
       launch(w, name, s.command, true, s.cwd);
-      return { name, command: s.command, default: !!s.default, running: true };
+      return { name, ...(s.title?.trim() && { title: s.title.trim() }), command: s.command, default: !!s.default, running: true, ...times.get(key(w.id, name)) };
     },
 
     async stop(p: Params<"script.stop">) {
@@ -335,12 +339,15 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       return {
         run: [...names].map((name) => {
           const k = key(w.id, name);
+          const title = runs[name]?.title?.trim();
           return {
             name,
+            ...(title && { title }),
             command: runs[name]?.command ?? "",
             default: !!runs[name]?.default,
             running: procs.has(k),
             ...(codes.has(k) && { code: codes.get(k) }),
+            ...times.get(k),
           };
         }),
       };

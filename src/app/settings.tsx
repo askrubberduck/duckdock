@@ -32,7 +32,7 @@ export interface Prefs {
   scrollback: number;
   editor: "code" | "zed" | "custom";
   editorTemplate: string; // custom: argv words, {dir} {file} {host} substituted by serve
-  notify: { approval: boolean; turn: boolean; error: boolean };
+  notify: { approval: boolean; turn: boolean; error: boolean; script: boolean };
   lang: "auto" | "en" | "ru"; // auto: the browser's language
   theme: "system" | "light" | "dark"; // system: the OS scheme
   chatWidth: "narrow" | "medium" | "full"; // the chat column, cycled from its bar
@@ -59,7 +59,7 @@ export const lastPref: LastStore = {
 const PREFS_KEY = "duckdock.prefs"; // index.html reads its theme before the first paint
 const DEFAULTS: Prefs = {
   fontSize: 12, fontFamily: "Menlo, Monaco, monospace", scrollback: 5000, editor: "code", editorTemplate: "subl {file}",
-  notify: { approval: true, turn: true, error: true }, lang: "auto", theme: "system", chatWidth: "full", showCost: false, recent: [], lastWs: {}, recentDirs: {}, dockOpen: true, groups: [], pins: [],
+  notify: { approval: true, turn: true, error: true, script: true }, lang: "auto", theme: "system", chatWidth: "full", showCost: false, recent: [], lastWs: {}, recentDirs: {}, dockOpen: true, groups: [], pins: [],
 };
 let cached: Prefs | null = null;
 export function prefs(): Prefs {
@@ -482,7 +482,7 @@ function NotificationsPage() {
   return (
     <>
       <p className="dim">{t("settings.app.notificationsNote")}</p>
-      {([["approval", t("settings.app.notifyApproval")], ["turn", t("settings.app.notifyTurn")], ["error", t("settings.app.notifyError")]] as const).map(([k, label]) => (
+      {([["approval", t("settings.app.notifyApproval")], ["turn", t("settings.app.notifyTurn")], ["error", t("settings.app.notifyError")], ["script", t("settings.app.notifyScript")]] as const).map(([k, label]) => (
         <Sec key={k} id={`notify-${k}`} title={label} className="row">
           <input type="checkbox" name={`notify-${k}`} aria-label={label} checked={p.notify[k]} onChange={(e) => setPrefs({ notify: { ...p.notify, [k]: e.target.checked } })} />
         </Sec>
@@ -696,7 +696,7 @@ const pageTitle = (k: PageK) => t(`settings.page.${k}`);
 // Search terms per page beyond its title: its field labels, in the current language.
 const TERMS: Record<PageK, () => string[]> = {
   general: () => [t("settings.app.language"), "English Русский language язык", t("settings.app.showCost"), "cost price usd $", t("settings.app.openLinks"), "link browser url", t("settings.app.hostBrowser"), "chrome chromium edge brave", t("settings.app.browserProfile"), "profile cookies профиль"],
-  notifications: () => [t("settings.app.notifyApproval"), t("settings.app.notifyTurn"), t("settings.app.notifyError"), "notify"],
+  notifications: () => [t("settings.app.notifyApproval"), t("settings.app.notifyTurn"), t("settings.app.notifyError"), t("settings.app.notifyScript"), "notify"],
   appearance: () => [t("settings.app.theme"), t("settings.app.themeLight"), t("settings.app.themeDark"), "theme dark light", t("settings.app.terminal"), t("settings.app.fontSize"), t("settings.app.fontFamily"), t("settings.app.scrollback"), "font"],
   models: () => [t("loadout.title"), "model loadout slot effort fast", t("models.effort"), t("models.fast")],
   editor: () => [t("settings.app.openWith"), t("settings.app.customCommand"), "vs code zed"],

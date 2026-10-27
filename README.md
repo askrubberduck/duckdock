@@ -98,6 +98,7 @@ On a Russian keyboard layout the keys still work: the duck reads the key, not th
 
 - A project's own `.duckdock/settings.toml` (scripts, env, prompt) applies only after you approved that
   exact content, or marked the project trusted. An edited file waits for approval again.
+- A run script is `[scripts.run.<id>]` with `command` and optional `cwd`, `default` and `title` (the name shown instead of the id).
 - `${secret:NAME}` in env is resolved by hostd alone, when it starts the agent. Values never reach a
   client; agent output is redacted before it is stored.
 - Setup and teardown scripts run unasked, so they run without secrets.

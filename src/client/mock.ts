@@ -412,14 +412,14 @@ export function createMockClient(): Client {
   }, 60000);
 
   // Project files (no parsing): demo asks for approval, app is approved, legacy is unsafe, notes has none.
-  const files = new Map<string, { source: SettingsSource; text: string; settings: ProjectSettings | null; error?: string }>([
+  const files = new Map<string, { source: SettingsSource; text: string; settings: ProjectSettings | null; error?: string; warning?: string }>([
     ["p1", {
       source: "duckdock",
       text: '[scripts]\nsetup = "bun install"\nrun.dev = { command = "bun run dev", default = true }\nrun.test = { command = "bun test" }\n\n[env]\nLOG_LEVEL = "debug"\n',
       settings: { scripts: { setup: "bun install", run: { dev: { command: "bun run dev", default: true }, test: { command: "bun test" } } }, env: { LOG_LEVEL: "debug" } },
     }],
     ["p2", { source: "conductor.json", text: '{ "scripts": { "setup": "make deps" } }\n', settings: { scripts: { setup: "make deps" } } }],
-    ["p4", { source: "duckdock", text: '[scripts]\nbogus = "rm -rf /"\n', settings: null, error: "unknown setting project.scripts.bogus" }],
+    ["p4", { source: "duckdock", text: '[scripts]\nbogus = "rm -rf /"\n', settings: { scripts: {} }, warning: "ignored unknown setting project.scripts.bogus" }],
   ]);
   const approved = new Map<string, string>(); // project -> approved hash
   const hashOf = (id: string) => {
@@ -457,7 +457,8 @@ export function createMockClient(): Client {
   const scriptLogs = new Map<string, string>(); // "host/workspace/name"
   const running = new Map<string, Timer>();
   const exits = new Map<string, number | null>();
-  const RUN = [{ name: "dev", command: "bun run dev", default: true }, { name: "test", command: "bun test", default: false }];
+  const times = new Map<string, { startedAt: number; endedAt?: number }>();
+  const RUN = [{ name: "dev", title: "Dev server", command: "bun run dev", default: true }, { name: "test", command: "bun test", default: false }];
   const scriptOut = (host: string, workspace: string, name: string, chunk: string, delay = 0) =>
     setTimeout(() => {
       const k = `${host}/${workspace}/${name}`;
@@ -477,8 +478,9 @@ export function createMockClient(): Client {
     clearInterval(running.get(k));
     running.delete(k);
     exits.set(k, null);
+    times.get(k)!.endedAt = Date.now();
     counted(host, workspace);
-    emit({ type: "scriptExit", host, workspace, name, code: null });
+    emit({ type: "scriptExit", host, workspace, name, code: null, ...times.get(k) });
   };
 
   const handlers: { [M in Method]: (host: string, p: Params<M>) => Result<M> } = {
@@ -947,6 +949,7 @@ export function createMockClient(): Client {
         host: h, local, effective: effective(h, gated, local), source: f?.source ?? null, trust,
         ...(f && { fileText: f.text }),
         ...(f?.error && { error: f.error }),
+        ...(f?.warning && { warning: f.warning }),
         ...(x.id === "p1" && trust.state !== "trusted" && { warning: "branchPrefix ignored: must be a valid git ref prefix" }),
       };
     },
@@ -995,6 +998,7 @@ export function createMockClient(): Client {
       stopScript(host, w.id, name);
       const k = `${host}/${w.id}/${name}`;
       scriptLogs.set(k, "");
+      times.set(k, { startedAt: Date.now() });
       let n = 0;
       scriptOut(host, w.id, name, `$ ${s.command}\n`);
       running.set(k, setInterval(() => {
@@ -1003,18 +1007,19 @@ export function createMockClient(): Client {
         clearInterval(running.get(k));
         running.delete(k);
         exits.set(k, 0);
+        times.get(k)!.endedAt = Date.now();
         counted(host, w.id);
-        emit({ type: "scriptExit", host, workspace: w.id, name, code: 0 });
+        emit({ type: "scriptExit", host, workspace: w.id, name, code: 0, ...times.get(k) });
       }, 1000));
       counted(host, w.id);
-      return { ...s, running: true };
+      return { ...s, running: true, ...times.get(k) };
     },
     "script.stop": (host, p) => (ws(host, p.workspace), stopScript(host, p.workspace, p.name), {}),
     "script.list": (host, p) => {
       const w = ws(host, p.workspace);
       return { run: RUN.map((s) => {
         const k = `${host}/${w.id}/${s.name}`;
-        return { ...s, running: running.has(k), ...(exits.has(k) && { code: exits.get(k) }) };
+        return { ...s, running: running.has(k), ...(exits.has(k) && { code: exits.get(k) }), ...times.get(k) };
       }) };
     },
     "script.log": (host, p) => {

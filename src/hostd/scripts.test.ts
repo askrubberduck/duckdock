@@ -137,7 +137,7 @@ setup = "sleep 0.2; pwd -P; env | grep '^DUCKDOCK_' | grep -v '^DUCKDOCK_BUILD='
   const chunks = h.notes.filter((n) => n.method === "script" && n.params.workspace === w.id).map((n) => n.params.chunk).join("");
   expect(chunks).toBe(text);
   expect(JSON.stringify(h.notes)).not.toContain("supersecretvalue123");
-  expect(h.notes.find((n) => n.method === "scriptExit" && n.params.workspace === w.id)?.params).toEqual({ workspace: w.id, name: "setup", code: 3 });
+  expect(h.notes.find((n) => n.method === "scriptExit" && n.params.workspace === w.id)?.params).toEqual({ workspace: w.id, name: "setup", code: 3, startedAt: expect.any(Number), endedAt: expect.any(Number) });
   // A failed setup doesn't block chats.
   await h.call("session.create", { workspace: w.id, agent: "claude" });
 
@@ -232,8 +232,10 @@ runMode = "nonconcurrent"
 command = "echo started in $(pwd -P); sleep 300 & echo $! > child.pid; wait"
 cwd = "sub"
 default = true
+title = "Dev server"
 [scripts.run.other]
 command = "sleep 300"
+title = "  "
 [scripts.run.escape]
 command = "true"
 cwd = "../"
@@ -255,11 +257,14 @@ cwd = "out"
   const child = await h.until(async () => existsSync(pidFile) && Number(readFileSync(pidFile, "utf8")), "child pid");
   expect(alive(child)).toBe(true);
   expect((await h.log(w1, "dev")).text).toBe(`started in ${realpathSync(w1.dir)}/sub\n`);
-  expect((await h.list(w1)).run.find((r) => r.name === "dev")).toEqual({ name: "dev", command: expect.any(String), default: true, running: true });
+  expect((await h.list(w1)).run.find((r) => r.name === "dev")).toEqual({ name: "dev", title: "Dev server", command: expect.any(String), default: true, running: true, startedAt: expect.any(Number) });
+  expect((await h.list(w1)).run.find((r) => r.name === "other")).toEqual({ name: "other", command: "sleep 300", default: false, running: false }); // blank title: none
 
   await h.call("script.stop", { workspace: w1.id, name: "dev" });
   expect(alive(child)).toBe(false); // the whole group, not just the shell
-  expect((await h.list(w1)).run.find((r) => r.name === "dev")).toMatchObject({ running: false, code: null });
+  const stopped = (await h.list(w1)).run.find((r) => r.name === "dev")!;
+  expect(stopped).toMatchObject({ running: false, code: null });
+  expect(stopped.endedAt).toBeGreaterThanOrEqual(stopped.startedAt!);
 
   // nonconcurrent: starting dev in w2 stops it in w1; other names are unaffected.
   await h.call("script.run", { workspace: w1.id, name: "dev" });

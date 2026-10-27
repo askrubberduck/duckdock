@@ -144,7 +144,7 @@ function useOutside(open: boolean, setOpen: (o: boolean) => void) {
 // What runs in the open chat, above its composer while anything does (client/running.ts). A line opens the tasks
 // popover at it: the chat's background tasks, the picked one's output tail (polled every 2 s while open) and Stop
 // for a running one, then the agents running in the turn and the workspace's running scripts (logs in the dock's Run tab).
-export function RunningStrip({ client, host, session, events, scripts, showRun }: { client: Client; host: string; session: Session; events: SessionEvent[]; scripts: string[]; showRun: () => void }) {
+export function RunningStrip({ client, host, session, events, scripts, showRun }: { client: Client; host: string; session: Session; events: SessionEvent[]; scripts: { name: string; title?: string }[]; showRun: () => void }) {
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState<string>();
   const [out, setOut] = useState<{ for: string; text: string }>();

@@ -422,14 +422,14 @@ function App({ client }: { client: Client }) {
   }, [sysHost]);
   useEffect(() => client.on((u) => void (u.type === "usage" && setUsage((m) => ({ ...m, [`${u.host}/${u.agent}`]: u.usage })))), []);
   const w = at?.w;
-  // The open chat's workspace's running run scripts, by name: re-listed as hostd's count of them changes.
-  const [runScripts, setRunScripts] = useState<{ for: string; names: string[] }>();
+  // The open chat's workspace's running run scripts: re-listed as hostd's count of them changes.
+  const [runScripts, setRunScripts] = useState<{ for: string; list: ScriptState[] }>();
   const runKey = cur && at && w?.running && cur.session.workspace.id === w.id ? `${at.h.name}/${w.id}/${w.running}` : "";
   useEffect(() => {
     if (!runKey) return;
-    void call(at!.h.name, "script.list", { workspace: w!.id }).then((x) => setRunScripts({ for: runKey, names: x.run.filter((s) => s.running).map((s) => s.name) }), () => {});
+    void call(at!.h.name, "script.list", { workspace: w!.id }).then((x) => setRunScripts({ for: runKey, list: x.run.filter((s) => s.running) }), () => {});
   }, [runKey]);
-  const runNames = runScripts?.for === runKey && runKey ? runScripts.names : [];
+  const runNames = runScripts?.for === runKey && runKey ? runScripts.list : [];
   // What runs in the open chat: the strip above its composer; ↓ (an empty composer) or a click opens /tasks, at that line.
   const runLines = cur ? runningOf(cur.session, evs ?? [], runNames, Date.now()) : [];
   const details = cur ? detailsOf(cur.session, runLines) : [];
@@ -1680,7 +1680,7 @@ function App({ client }: { client: Client }) {
     ...(list === null ? [{ node: () => <text key="…" fg={C.dim}>…</text> }] : []),
     ...(scripts?.for === scriptsKey && scripts.err ? [{ node: () => <text key="err" fg={C.err}>{scripts.err}</text> }]
       : list && !list.length ? [{ node: () => <text key="none" fg={C.dim}>{t("tui.noRun")}</text> }] : []),
-    ...(list ?? []).map((s, i) => textRow(String(i + 1), `${s.name}${s.default ? ` (${t("common.default")})` : ""}  ${s.command}`, scriptState(s), s.running ? C.ok : C.text)),
+    ...(list ?? []).map((s, i) => textRow(String(i + 1), `${s.title ?? s.name}${s.default ? ` (${t("common.default")})` : ""}  ${s.command}`, scriptState(s), s.running ? C.ok : C.text)),
   ];
   // The changes' totals: N files +A -D · what against (branch and base, or the turn) · ↑ahead ↓behind · dirty.
   const sum = (k: "added" | "removed") => files?.reduce((n, f) => n + f[k], 0) ?? 0;
@@ -1809,7 +1809,7 @@ function App({ client }: { client: Client }) {
     );
   } else {
     const log = scriptName && logs[scriptName];
-    title = `${t("tui.scripts", { name: w?.name ?? at.p.name })}${port}${scriptName ? ` · ${scriptName}` : ""}`;
+    title = `${t("tui.scripts", { name: w?.name ?? at.p.name })}${port}${scriptName ? ` · ${(scriptIdx && list?.[scriptIdx - 1]?.title) || scriptName}` : ""}`;
     body = (
       <scrollbox ref={mainRef} key={`${scriptsKey}-${scriptIdx}`} stickyScroll stickyStart="bottom" flexGrow={1}>
         <text fg={log ? C.text : C.dim}>{log || t("panel.noOutput")}</text>

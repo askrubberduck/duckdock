@@ -22,7 +22,7 @@ import { pagerCmd } from "../client/steps.ts";
 import { canSeed, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, SLOT_KEY, type Slot, slotLabel, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { LinkHost, links } from "./markdown.tsx";
 import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
-import { Side, useDock, useScripts } from "./dock.tsx";
+import { scriptDone, Side, useDock, useScripts } from "./dock.tsx";
 import { Panel, PrBadge, TicketBadge, type PanelTab } from "./panel.tsx";
 import { useSlash } from "./slash.tsx";
 import { lastPref, prefs, setPrefs, Settings, trustTip, type Prefs, type SettingsTab } from "./settings.tsx";
@@ -51,13 +51,22 @@ type Client = ReturnType<typeof createWsClient>;
 // Desktop notification for live approval requests / turn ends / errors the user isn't looking at, as
 // enabled in app prefs (no-op in a browser).
 type Attention = "approval_request" | "turn_end" | "error";
-const NOTIFY: Record<Attention, keyof Prefs["notify"]> = { approval_request: "approval", turn_end: "turn", error: "error" };
+const NOTIFY: Record<Attention, Exclude<keyof Prefs["notify"], "script">> = { approval_request: "approval", turn_end: "turn", error: "error" };
 function onAttention(row: Row, kind: Attention) {
   const pref = NOTIFY[kind];
   if (!prefs().notify[pref]) return;
   const body = t(`notify.${pref}`);
   const title = `${row.session.id} · ${row.host.name}`;
   (window as any).__TAURI_INTERNALS__?.invoke("notify", { title, body }).catch(() => {});
+}
+
+// A run script ending (dock.tsx scriptDone) while the window is in the background: its title where known (the selected
+// workspace's scripts), else its name.
+function onScriptExit(u: Parameters<typeof scriptDone>[0] & { host: string; workspace: string }, title: string) {
+  const body = scriptDone(u, title);
+  if (!body || document.hasFocus()) return;
+  const w = state.hosts.find((h) => h.name === u.host)?.workspaces.find((x) => x.id === u.workspace);
+  (window as any).__TAURI_INTERNALS__?.invoke("notify", { title: `${w ? wsLabel(w) : u.workspace} · ${u.host}`, body }).catch(() => {});
 }
 
 const DOT: Record<SessionStatus, string> = { working: "ok pulse", "needs-approval": "warn", idle: "", error: "err", released: "hollow" };
@@ -743,7 +752,11 @@ function App({ client }: { client: Client }) {
   useEffect(() => void document.querySelector(".tabs .on")?.scrollIntoView({ block: "nearest", inline: "nearest" }), [view, state.selected, composing]);
   useEffect(() => {
     const off = client.on((u) => {
-      if (u.type === "scriptExit" && key(u.host, u.workspace) === wsRef.current) return setTick((n) => n + 1);
+      if (u.type === "scriptExit") {
+        const mine = key(u.host, u.workspace) === wsRef.current, s = mine ? scriptsRef.current.find((x) => x.name === u.name) : undefined;
+        onScriptExit(u, s?.title ?? u.name);
+        return void (mine && setTick((n) => n + 1));
+      }
       if (u.type !== "event") return;
       const k = key(u.host, u.event.session);
       if (u.event.type === "turn_start") return setNoted((x) => (x === k ? null : x)); // the turn that runs the new model
@@ -758,6 +771,8 @@ function App({ client }: { client: Client }) {
   useEffect(() => setTick((n) => n + 1), [project?.trustColor, project?.trustMode]);
   const wsHost = wsRow?.host.connected ? wsRow.host.name : null;
   const scripts = useScripts(client, wsHost && wsRow ? { host: wsHost, id: wsRow.ws.id, running: wsRow.ws.running } : null, tick);
+  const scriptsRef = useRef(scripts);
+  scriptsRef.current = scripts;
   useEffect(() => {
     if (wsHost && !homes.has(wsHost)) call(wsHost, "fs.list", {}).then((r) => (homes.set(wsHost, r.home), bump((n) => n + 1)), () => {});
   }, [wsHost]);
@@ -1096,7 +1111,7 @@ function App({ client }: { client: Client }) {
     { id: "editor", key: "e", label: t("cmd.editor", { editor: EDITORS[prefs().editor]() }), run: () => wsRow && openEditor(wsRow.host.name, wsRow.ws.dir), off: !wsRow },
     { id: "native", key: "o", label: t("cmd.native"), run: () => run(native()), off: !cur },
     { id: "shell", key: "t", label: t("cmd.shell"), run: () => dock.add(), off: !wsRow },
-    { id: "run", key: "r", label: t("cmd.run", { name: defScript?.name ?? "" }), off: !defScript,
+    { id: "run", key: "r", label: t("cmd.run", { name: defScript ? defScript.title ?? defScript.name : "" }), off: !defScript,
       run: () => defScript && (defScript.running ? dock.stop([defScript.name]) : dock.run(defScript.name)) },
     { id: "panel", key: "d", label: t("cmd.panel"), run: () => setPanel((p) => (p ? null : "changes")), off: !wsRow },
     { id: "dock", key: "j", label: t("cmd.dock"), run: dock.toggle, off: !wsRow, keywords: "terminal setup run scripts" },
@@ -1361,7 +1376,7 @@ function App({ client }: { client: Client }) {
       { label: t("cmd.newChat"), kbd: kbd("n"), disabled: !h.connected, act: () => (pickWs(h.name, w.id), setCompose(true)) },
       { label: t("cmd.shell"), kbd: kbd("t"), disabled: !h.connected, act: () => (pickWs(h.name, w.id), dock.add({ host: h.name, id: w.id, dir: w.dir })) },
       { label: t("menu.openEditor"), kbd: kbd("e"), act: () => openEditor(h.name, w.dir) },
-      ...(here && scripts.length ? [{ label: t("menu.run"), sub: scripts.map((s) => ({ label: `${s.running ? "● " : ""}${s.name}`, hint: s.command, act: () => dock.run(s.name) })) }] : []),
+      ...(here && scripts.length ? [{ label: t("menu.run"), sub: scripts.map((s) => ({ label: `${s.running ? "● " : ""}${s.title ?? s.name}`, hint: s.command, act: () => dock.run(s.name) })) }] : []),
       { label: t("menu.rename"), disabled: !h.connected, act: () => setRenaming(`w${key(h.name, w.id)}`) },
       ...(w.archivedAt ? [] : shelfItems(key(h.name, w.id))),
       { label: t("menu.copyPath"), act: () => copy(w.dir) },
@@ -1624,7 +1639,7 @@ function App({ client }: { client: Client }) {
               { label: wsRow.host.name, hint: cur && !composing ? `${cur.session.agent} · ${cur.session.permission}` : undefined, title: t("menu.hostSettings"), act: () => settings("agents", { host: wsRow.host.name }) },
               { label: tilde(wsRow.host.name, wsRow.ws.dir), title: t("bar.copyPathTip", { path: wsRow.ws.dir }), act: () => copy(wsRow.ws.dir) },
               ...(wsRow.ws.port !== undefined ? [{ label: `:${wsRow.ws.port}`, title: t("bar.portTip", { port: wsRow.ws.port }), act: () => links.open(`http://localhost:${wsRow.ws.port}`, wsRow.host.name) }] : []),
-              ...(scripts.length ? [null, { label: t("bar.scripts"), sub: [...scripts.map((s) => ({ label: `${s.running ? "● " : ""}${s.name}`, hint: s.command, title: t("bar.runTip", { name: s.name, command: s.command }),
+              ...(scripts.length ? [null, { label: t("bar.scripts"), sub: [...scripts.map((s) => ({ label: `${s.running ? "● " : ""}${s.title ?? s.name}`, hint: s.command, title: t("bar.runTip", { name: s.title ?? s.name, command: s.command }),
                 kbd: s === defScript ? kbd("r") : undefined, act: () => dock.run(s.name) })),
               null, { label: t("bar.stopAll"), disabled: !scripts.some((s) => s.running), act: stopAll }] }] : []),
               null,
@@ -1670,7 +1685,7 @@ function App({ client }: { client: Client }) {
               </button>
             )}
             {defScript && wsRow && (
-              <button title={`${t("bar.runTip", { name: defScript.name, command: defScript.command })} (${kbd("r")})`} aria-label={cmd("run").label} onClick={cmd("run").run}>
+              <button title={`${t("bar.runTip", { name: defScript.title ?? defScript.name, command: defScript.command })} (${kbd("r")})`} aria-label={cmd("run").label} onClick={cmd("run").run}>
                 {defScript.running ? <span className="run-dot">●</span> : "▶"}
               </button>
             )}
@@ -1726,7 +1741,7 @@ function App({ client }: { client: Client }) {
             {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}
             <div className="composer">
               {sendWarn}
-              <RunningStrip client={client} host={cur.host.name} session={cur.session} events={events} scripts={scripts.filter((x) => x.running).map((x) => x.name)} showRun={() => dock.show("run")} />
+              <RunningStrip client={client} host={cur.host.name} session={cur.session} events={events} scripts={scripts.filter((x) => x.running)} showRun={() => dock.show("run")} />
               <div className="box">
                 {slash.popup}
                 <Pending atts={att.atts} remove={att.remove} />
@@ -1818,7 +1833,7 @@ function App({ client }: { client: Client }) {
             <>
               {defScript && (
                 <button className={`ghost sbtn${defScript.running ? "" : " dim"}`} onClick={() => dock.show("run")}>
-                  {defScript.running && <span className="run-dot">●</span>}{defScript.name}{defScript.running ? (wsRow.ws.port !== undefined ? ` · :${wsRow.ws.port}` : "") : ` · ${t("sbar.idle")}`}
+                  {defScript.running && <span className="run-dot">●</span>}{defScript.title ?? defScript.name}{defScript.running ? (wsRow.ws.port !== undefined ? ` · :${wsRow.ws.port}` : "") : ` · ${t("sbar.idle")}`}
                 </button>
               )}
               {su && <button className={`ghost sbtn ${su.state === "failed" ? "err" : "dim"}`} onClick={() => dock.show("setup")}>{t("dock.setup")} · {setupText(su)}</button>}

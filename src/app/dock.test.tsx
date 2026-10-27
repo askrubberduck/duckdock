@@ -4,7 +4,7 @@ import { act, isValidElement, type ReactElement, type ReactNode, useState } from
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Workspace } from "../protocol.ts";
 import { t } from "../i18n/index.ts";
-import { Dock, type DockWs, type Docked, Side, useDock, useScripts } from "./dock.tsx";
+import { Dock, type DockWs, type Docked, runRow, ScriptRow, scriptDone, Side, useDock, useScripts } from "./dock.tsx";
 import { Panel } from "./panel.tsx";
 import { prefs, setPrefs } from "./settings.tsx";
 
@@ -183,4 +183,42 @@ test("the workspace's run scripts are re-listed when its count of running ones c
   await frame();
   expect([calls.length, list]).toEqual([2, [{ name: "dev", running: true }]]);
   s.renderer.destroy();
+});
+
+// A run script is one row: its title (else its id), status, time and last output line; its command and log show once
+// the row is clicked, the log's URLs as links.
+test("a run script's row shows its title and last line, collapsed; a click expands it to the command and the linked log", () => {
+  const dev = { name: "dev", title: "Dev server", command: "bun run dev", default: true, running: false, code: 0, startedAt: 1_000, endedAt: 42_000 };
+  const p = runRow(dev, 182_000);
+  expect(p).toMatchObject({ name: "Dev server", dot: "ok", state: "exit 0", time: "2m ago · took 41s" });
+  expect(runRow({ ...dev, title: undefined, running: true, endedAt: undefined }, 84_000)).toMatchObject({ name: "dev", dot: "accent pulse", time: "1m 23s" });
+  let changed = 0;
+  const props = { id: "local/w1/dev", host: "local", changed: () => changed++, ...p, log: "booting\nready on http://localhost:3000/a.\n\n" };
+  const row = () => <ScriptRow {...props} />;
+  const click = () => all(ScriptRow(props)).find((e) => e.props.className === "script-head")!.props.onClick();
+  let html = renderToStaticMarkup(row());
+  expect(html).toContain("Dev server");
+  expect(html).toContain('title="ready on http://localhost:3000/a."'); // the last non-empty line
+  expect(html).not.toContain("bun run dev");
+  expect(html).not.toContain("<pre");
+  click();
+  expect(changed).toBe(1);
+  html = renderToStaticMarkup(row());
+  expect(html).toContain("<code class=\"mono\">bun run dev</code>");
+  expect(html).toContain('<a href="http://localhost:3000/a" rel="noreferrer">http://localhost:3000/a</a>.');
+  click(); // collapses again
+  expect(renderToStaticMarkup(row())).not.toContain("<pre");
+});
+
+test("a run script that ran 10 s or more notifies as it ends, unless stopped, setup or teardown, or turned off", () => {
+  const u = { name: "dev", code: 0, startedAt: 0, endedAt: 10_000 };
+  expect(prefs().notify.script).toBe(true); // on by default
+  expect(scriptDone(u, "Dev server")).toBe("Dev server finished");
+  expect(scriptDone({ ...u, code: 2 }, "Dev server")).toBe("Dev server failed (exit 2)");
+  expect(scriptDone({ ...u, endedAt: 9_999 }, "dev")).toBeNull();
+  expect(scriptDone({ ...u, code: null }, "dev")).toBeNull();
+  expect(scriptDone({ ...u, name: "setup" }, "setup")).toBeNull();
+  setPrefs({ notify: { ...prefs().notify, script: false } });
+  expect(scriptDone(u, "dev")).toBeNull();
+  setPrefs({ notify: { ...prefs().notify, script: true } });
 });

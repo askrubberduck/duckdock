@@ -356,6 +356,7 @@ export const en = {
   "settings.app.notifyApproval": "Approval requests",
   "settings.app.notifyTurn": "Turn finished",
   "settings.app.notifyError": "Agent errors",
+  "settings.app.notifyScript": "Run script finished",
   "settings.app.language": "Language",
   "settings.app.langAuto": "auto (system)",
 
@@ -392,6 +393,11 @@ export const en = {
   "script.exit": "exit {code}",
   "script.idle": "idle",
   "script.stopped": "stopped",
+  "script.ago": "{ago} ago · took {took}",
+  "script.details": "show command and output",
+  "script.copyCmd": "copy command",
+  "script.done": "{title} finished",
+  "script.doneFailed": "{title} failed (exit {code})",
 
   "diff.wholeBranch": "whole branch",
   "diff.turn": "{id} · turn {n}",
