@@ -17,7 +17,7 @@
 .statusbar .hints { display: flex; gap: var(--sp-3); white-space: nowrap; }
 /* long host or script names clip; Dock and the hints keep their place, the hints leave narrow windows */
 .statusbar > .sbtn { min-width: 0; overflow: hidden; }
-.statusbar > .dock-btn, .statusbar .hints { flex-shrink: 0; }
+.statusbar .hints { flex-shrink: 0; }
 @media (max-width: 900px) { .statusbar .hints { display: none; } }
 .statusbar .hints kbd { margin: 0 var(--sp-1) 0 0; }
 .banner.flat { border-radius: 0; border-width: 0 0 1px; }
@@ -35,6 +35,10 @@
 /* sidebar */
 .side { position: relative; width: clamp(200px, 22vw, 260px); min-width: 180px; max-width: 480px; flex-shrink: 1; display: flex; flex-direction: column; background: var(--surface-1); border-right: 1px solid var(--border); }
 .side-head { display: flex; gap: var(--sp-1); align-items: center; padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3); }
+/* desktop app: these heads are the title bar; room for the window buttons (tauri.conf.json trafficLightPosition), one row height */
+[data-tauri] .side-head { padding-left: 80px; min-height: 44px; }
+[data-tauri] .main > .bar { padding-top: var(--sp-2); }
+[data-tauri] .main > .bar > :not(.tabrow) { min-height: var(--h-md); }
 .side-list { flex: 1; overflow: auto; padding: 0 var(--sp-2); }
 /* the host switcher: status, alias, other hosts' waiting chats */
 .host-sw { min-width: 0; gap: var(--sp-1-5); padding: 0 var(--sp-2); font: 500 var(--text-sm)/1 var(--font-mono); }
@@ -55,7 +59,6 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 .st-needs-approval .name, .mk-input .name, .mk-input .tt { color: var(--warn); }
 /* needs you: an orange disc with "!", in the glyph slot */
 .mk-bang { display: inline-grid; place-items: center; flex: none; width: 11px; height: 11px; border-radius: var(--r-full); background: var(--accent); color: var(--accent-fg); font: 800 8px/1 var(--font-sans); }
-.bg-mark { color: var(--ok); line-height: 1; }
 .mk-unread .name, .mk-unread .tt { font-weight: 600; color: var(--fg); }
 .glyph .spin { width: 10px; height: 10px; color: var(--ok); }
 .proj-name .badge { margin-left: var(--sp-1); }
@@ -146,18 +149,39 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 .tabs { overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, transparent, #000 var(--sp-2), #000 calc(100% - var(--sp-2)), transparent); }
 .tabs::-webkit-scrollbar { display: none; }
 .bar button:not(.x) { min-height: var(--h-sm); padding: 0 var(--sp-2); }
-.tabs button:not(.x):not(.on) { background-color: transparent; border-color: transparent; color: var(--fg-muted); }
-.tabs button:not(.x):not(.on):hover:not(:disabled) { color: var(--fg); }
+.tabs button:not(.x, .on, .chat-tab) { background-color: transparent; border-color: transparent; color: var(--fg-muted); }
+.tabs button:not(.x, .on, .chat-tab):hover:not(:disabled) { color: var(--fg); }
 .tab { display: flex; align-items: center; border-radius: var(--r-md); }
 .tab.on { background: var(--surface-3); }
 .tab.on > button:first-child { background-color: transparent; color: var(--fg); }
-.chat-tab { display: flex; gap: var(--sp-1); align-items: center; justify-content: flex-start; overflow: hidden; white-space: nowrap; }
+/* the main bar in two rows: the crumb and actions, then the tabs, underlined (the current one fully) on the bar's border */
+.main > .bar { flex-wrap: wrap; row-gap: var(--sp-1); min-height: 0; padding-bottom: 0; }
+.main > .bar > .crumb { max-width: none; flex-shrink: 1; } /* its row is its own and the actions': it takes what they leave */
+.main > .bar > .tabrow { order: 1; display: flex; align-items: center; min-width: 0; flex-basis: calc(100% + var(--sp-4)); margin: 0 calc(-1 * var(--sp-2)); padding: 0 var(--sp-2); }
+.tabrow > .tabs { gap: 0; }
+/* the main bar's, the panel's and the dock's tabs: underlined, the current one in full, on the bar's border */
+:is(.tabrow > .tabs, :is(.dock, .panel) > .bar > .tabs) button:not(.x), .tabrow > button.new-chat { min-height: 36px; padding: 0 var(--sp-3); border: 0; border-radius: 0; background-color: transparent; font-size: var(--text-md); font-weight: 400; }
+:is(.tabrow > .tabs, :is(.dock, .panel) > .bar > .tabs) button.on:not(.chat-tab), .tabrow > button.new-chat.on, :is(.main, .dock) .tab.on { background: none; box-shadow: inset 0 -2px var(--fg); color: var(--fg); }
+:is(.main, .dock) .tab { border-radius: 0; }
+/* new chat: right of the tabs, out of their scroll */
+.tabrow > button.new-chat { flex-shrink: 0; padding: 0 var(--sp-2); color: var(--fg-muted); }
+.tabrow > button.new-chat:hover:not(:disabled) { color: var(--fg); }
+.chat-tab { position: relative; display: flex; gap: var(--sp-1-5); align-items: center; justify-content: flex-start; overflow: hidden; white-space: nowrap; color: var(--fg-muted); }
+.chat-tab:hover:not(:disabled) { color: var(--fg); }
+.chat-tab.on { color: var(--fg); box-shadow: inset 0 -2px var(--fg); }
+.chat-tab.st-released { color: var(--fg-faint); }
+/* working: a bar sweeping the tab's bottom edge (reduced motion: a still one) */
+.chat-tab.mk-working::after { content: ""; position: absolute; left: 0; bottom: 0; width: 40%; height: 2px; background: var(--ok); animation: tab-sweep 1.4s ease-in-out infinite; }
+@keyframes tab-sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.chat-tab:is(.drop-l, .drop-r)::before { content: ""; position: absolute; top: 20%; bottom: 20%; width: 2px; background: var(--accent); }
+.chat-tab.drop-l::before { left: 0; } .chat-tab.drop-r::before { right: 0; }
 /* the title ellipsizes at its end (button centering clipped its start) */
-.chat-tab > .tt { min-width: 0; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; }
-/* shown on the hovered or current tab only: fewer stray clicks */
-.chat-tab > .x { display: flex; flex-shrink: 0; border-radius: var(--r-sm); opacity: 0; color: var(--fg-muted); }
-.chat-tab:hover > .x, .chat-tab.on > .x { opacity: 1; }
-.chat-tab > .x:hover { background: var(--surface-3); color: var(--fg); }
+.chat-tab > .tt { min-width: 0; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; }
+/* close: over the title's end on hover or keyboard focus only, so it takes no room and catches no stray clicks */
+.chat-tab > .x { position: absolute; right: 2px; display: none; place-items: center; height: calc(100% - 4px); aspect-ratio: 1; border-radius: var(--r-sm);
+  background: var(--surface-3); color: var(--fg-muted); }
+.chat-tab:hover > .x, .chat-tab:focus-visible > .x { display: grid; }
+.chat-tab > .x:hover { color: var(--fg); background: var(--border-strong); }
 /* the workspace crumb: its popup holds the workspace's rarer controls */
 .bar > .crumb { display: flex; gap: var(--sp-1-5); align-items: center; min-width: 0; max-width: 35%; flex-shrink: 0; border-color: transparent; background-color: transparent; font-weight: 400; }
 .bar > .crumb:hover, .bar > .crumb[aria-expanded="true"] { background-color: var(--surface-3); }
@@ -165,17 +189,18 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 .crumb > .tt.dim { max-width: 20ch; }
 .crumb > .icon { flex-shrink: 0; color: var(--fg-muted); }
 .acts { margin-left: auto; }
+.acts > button.x.on { color: var(--fg); }
 .runbar { display: flex; gap: var(--sp-1); align-items: center; }
 .run-dot { color: var(--ok); }
-/* narrow windows: buttons keep one line; chat tabs and the crumb give way first */
+/* narrow windows: buttons keep one line and size; the tab rows scroll (a mouse wheel too: main.tsx, dock.tsx), the crumb gives way */
 .bar button, .side-head button { white-space: nowrap; }
-.tabs > button:not(.chat-tab), .tab, .acts { flex-shrink: 0; }
-.chat-tab { min-width: 8ch; flex-shrink: 1; }
+.tabs > button, .tab, .acts { flex-shrink: 0; }
 .main > .bar, .composer { flex-shrink: 0; } /* only the transcript gives way */
 
 /* chat (chat.tsx): a centered column; hierarchy from type and color, not borders */
 .chat-wrap { flex: 1; min-height: 96px; position: relative; display: flex; flex-direction: column; }
-.chat { flex: 1; overflow: auto; padding: var(--sp-6) var(--sp-4); font-size: var(--text-md); line-height: var(--lh-md); }
+.chat { flex: 1; overflow: auto; padding: var(--sp-6) var(--sp-4); font-size: var(--text-md); line-height: var(--lh-md);
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--sp-6)); } /* text scrolled up fades under the bar; at the top only padding is faded */
 .chat-col { max-width: var(--chat-col); margin: 0 auto; display: flex; flex-direction: column; gap: var(--sp-8); }
 .chat-start { margin-top: 18vh; text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); }
 .chat-start h2 { margin: 0; font-size: var(--text-xl); line-height: var(--lh-xl); font-weight: 600; letter-spacing: -.01em; }
@@ -360,7 +385,6 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .panel-tools { display: flex; gap: var(--sp-1-5); align-items: center; padding: var(--sp-1-5) var(--sp-2); border-bottom: 1px solid var(--border); }
 .panel-tools .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); }
 .panel-tools button:not(.x) { min-height: var(--h-sm); padding: 0 var(--sp-2); }
-.panel .tabs button:not(.x) { padding: 0 var(--sp-1-5); }
 .panel .tabs .count { color: var(--fg-muted); font-variant-numeric: tabular-nums; }
 .panel-head { display: flex; gap: var(--sp-1-5); align-items: center; min-height: 40px; padding: var(--sp-1-5) var(--sp-2); border-bottom: 1px solid var(--border); white-space: nowrap; }
 .panel-head .badge { gap: 3px; }
@@ -427,12 +451,18 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .panel + .dock { flex: none; height: 240px; min-height: 96px; max-height: calc(100% - 200px); border-top: 1px solid var(--border); }
 .dock > .resizer { display: none; }
 .panel + .dock > .resizer { display: block; }
-.dock .tabs button:not(.x) { padding: 0 var(--sp-1-5); }
+:is(.dock, .panel) > .bar { min-height: 0; padding-block: 0; justify-content: flex-start; gap: var(--sp-1); }
+/* folded (dock.tsx dockMin): its tab row alone, at the bottom; the terminals stay mounted */
+.panel + .dock.min { height: auto; min-height: 0; }
+.dock.min > :not(.bar) { display: none; }
+.dock > .bar > .fold svg { transition: transform var(--dur) var(--ease); }
+.dock.min > .bar > .fold svg { transform: rotate(180deg); }
 
 /* settings screen (settings.tsx): left navigation, a page of section cards, a footer for drafts */
 .settings-screen { position: fixed; inset: 0; z-index: 20; display: flex; background: var(--bg); }
 .settings-nav { width: 240px; flex-shrink: 0; border-right: 1px solid var(--border); background: var(--surface-1); overflow: auto; padding: var(--sp-3) var(--sp-2); display: flex; flex-direction: column; gap: 1px; }
 .settings-search { width: 100%; margin-bottom: var(--sp-2); }
+[data-tauri] .settings-nav { padding-top: 44px; } /* under the window buttons (main.tsx data-tauri) */
 .settings-nav button:not(.x) { gap: 0; border-color: transparent; background-color: transparent; justify-content: flex-start; font-weight: 400; text-align: left; padding: 0 var(--sp-2); width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
 .settings-nav .nav-item.on { color: var(--fg); font-weight: 500; }
 .settings-nav button.nav-item { gap: var(--sp-2); }

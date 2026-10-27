@@ -134,7 +134,7 @@ test("⌘J hides and shows the dock; hidden, it renders nothing visible", async 
 // main.tsx renders Side with the Panel, or null while it is closed (⌘D).
 test("the dock sits in the right column under the panel; either shows alone; with neither the column hides", async () => {
   const m = await mount(w1);
-  const panel = <Panel client={client} host="local" ws={ws(w1)} tick={0} tab="status" setTab={() => {}} refresh={() => {}} editor={() => {}} close={() => {}}
+  const panel = <Panel client={client} host="local" ws={ws(w1)} tick={0} tab="status" setTab={() => {}} refresh={() => {}} editor={() => {}}
     pr={{ others: [], switchTo: () => {}, jump: () => {}, archive: () => {} }} confirm={() => {}} />;
   const shown = (html: string) => [html.match(/^<aside class="right" style="([^"]*)"/)?.[1]?.includes("display:flex"),
     html.includes('class="panel"'), /class="dock" style="[^"]*display:flex/.test(html)];
@@ -152,7 +152,7 @@ test("the dock sits in the right column under the panel; either shows alone; wit
 
 test("the right panel has no Scripts tab: the scripts moved to the dock", () => {
   const html = renderToStaticMarkup(
-    <Panel client={client} host="local" ws={ws(w1)} tick={0} tab="status" setTab={() => {}} refresh={() => {}} editor={() => {}} close={() => {}}
+    <Panel client={client} host="local" ws={ws(w1)} tick={0} tab="status" setTab={() => {}} refresh={() => {}} editor={() => {}}
       pr={{ others: [], switchTo: () => {}, jump: () => {}, archive: () => {} }} confirm={() => {}} />,
   );
   const tabs = [...html.matchAll(/<button class="(?:on)?">([^<]+)<\/button>/g)].map((x) => x[1]);

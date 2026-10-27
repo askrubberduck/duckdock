@@ -35,6 +35,14 @@ import { putDraft, useDrafts } from "./drafts.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Confirm, Dialog, IconButton, Resizer } from "./ui/ui.tsx";
 
+// The desktop app draws in its title bar (tauri.conf.json titleBarStyle Overlay): style.css makes room for the window buttons
+if ((window as any).__TAURI_INTERNALS__) {
+  // full screen hides the window buttons, and their room goes: the window covers the whole screen only then
+  const room = () => document.documentElement.toggleAttribute("data-tauri", !(innerWidth >= screen.width && innerHeight >= screen.height));
+  room();
+  addEventListener("resize", room);
+}
+
 async function endpoint(): Promise<{ port: number; token: string }> {
   const tauri = (window as any).__TAURI_INTERNALS__;
   if (tauri) {
@@ -83,7 +91,7 @@ function MarkGlyph({ m, n = 0, released }: { m?: Mark; n?: number; released?: bo
   const tip = m === "unread" && n > 1 ? tn("mark.unreadN", n) : t(`mark.${m}`);
   return (
     <span className="glyph" role="img" title={tip} aria-label={tip}>
-      {m === "working" ? <span className="spin" /> : m === "input" ? <b className="mk-bang">!</b> : m === "bg" ? <span className="bg-mark">⧗</span> : <span className={`dot ${m === "error" ? "err" : "accent"}`} />}
+      {m === "working" ? <span className="spin" /> : m === "input" ? <b className="mk-bang">!</b> : m === "bg" ? <span className="dot ok hollow" /> : <span className={`dot ${m === "error" ? "err" : "accent"}`} />}
     </span>
   );
 }
@@ -608,6 +616,7 @@ function App({ client }: { client: Client }) {
   const [projSel, setProjSel] = useState<string | null>(null); // "host/projectId": a project picked without a workspace
   const [remoteBusy, setRemoteBusy] = useState(new Set<Key>()); // chats whose Remote Control switch is in flight
   const [panel, setPanel] = useState<PanelTab | null>("changes");
+  const rightOpen = !!panel || prefs().dockOpen; // the right column shows (dock.tsx Side)
   const [tick, setTick] = useState(0);
   // The Dock icon's badge: chats that wait for an answer or have an unread reply (no-op in a browser).
   const attention = state.hosts.reduce((n, h) => n + marksOf(h.name, h.sessions).waiting, 0);
@@ -630,7 +639,17 @@ function App({ client }: { client: Client }) {
   const bare = state.hosts.flatMap((h) => h.projects.map((p) => ({ h, p }))).find((x) => key(x.h.name, x.p.id) === projSel);
   const wsRow = state.hosts.flatMap((host) => host.workspaces.map((ws) => ({ host, ws }))).find((r) => key(r.host.name, r.ws.id) === wsKey);
   const project = wsRow?.host.projects.find((p) => p.id === wsRow.ws.projectId);
-  const chats = rows().filter((r) => wsRow && r.host.name === wsRow.host.name && r.session.workspace.id === wsRow.ws.id);
+  const order = (wsKey && prefs().chatOrder?.[wsKey]) || [];
+  const orderAt = (k: string) => (order.indexOf(k) + 1 || order.length + 1); // stable sort: unordered chats keep theirs, last
+  const chats = rows().filter((r) => wsRow && r.host.name === wsRow.host.name && r.session.workspace.id === wsRow.ws.id).sort((a, b) => orderAt(a.key) - orderAt(b.key));
+  // A chat tab dragged onto another: dropped before it, or after it past its middle.
+  const [dragChat, setDragChat] = useState<{ k: string; to?: string; after?: boolean } | null>(null);
+  const dropChat = () => {
+    if (!dragChat?.to || !wsKey || dragChat.to === dragChat.k) return;
+    const ks = chats.map((c) => c.key).filter((k) => k !== dragChat.k);
+    ks.splice(ks.indexOf(dragChat.to) + (dragChat.after ? 1 : 0), 0, dragChat.k);
+    setPrefs({ chatOrder: { ...prefs().chatOrder, [wsKey]: ks } });
+  };
   const cur = chats.find((r) => r.key === state.selected);
   // The chat open last in each workspace, reopened on coming back to it (this run only, as the TUI's).
   const lastChat = useRef(new Map<string, string>());
@@ -1525,7 +1544,7 @@ function App({ client }: { client: Client }) {
     <div className="app">
       <aside className="side" inert={behind} style={{ width: prefs().sideWidth }}>
         <Resizer edge="right" set={(w) => setPrefs({ sideWidth: w })} min={180} max={() => 480} label={t("side.resize")} />
-        <div className="side-head">
+        <div className="side-head" data-tauri-drag-region>
           <MenuButton className="ghost host-sw" title={[curH ? `${curHost} · ${hostSt(curH).word}` : curHost, ...(otherN ? [tn("side.otherWaiting", otherN)] : [])].join("\n")} items={hostItems}>
             {curH && <span className={`dot ${hostSt(curH).dot}`} />}<span className="name">{curHost}</span>
             {otherN > 0 && <span className="badge solid">{otherN}</span>}<Icon name="chevronDown" size={12} />
@@ -1639,7 +1658,7 @@ function App({ client }: { client: Client }) {
       </aside>
 
       <main className="main" inert={behind}>
-        <div className="bar">
+        <div className="bar" data-tauri-drag-region>
           {wsRow && !(activeTab && !activeTab.k) && ( // a host's tab (login, install) is no workspace's
             <MenuButton className="crumb" title={`${wsRow.host.name} · ${wsRow.ws.dir}`} items={() => [
               { label: wsRow.host.name, hint: cur && !composing ? `${cur.session.agent} · ${cur.session.permission}` : undefined, title: t("menu.hostSettings"), act: () => settings("agents", { host: wsRow.host.name }) },
@@ -1662,21 +1681,32 @@ function App({ client }: { client: Client }) {
               <Icon name="chevronDown" size={12} />
             </MenuButton>
           )}
-          <div className="tabs">
+          <div className="tabrow">
+          <div className="tabs" onWheel={(e) => !e.deltaX && (e.currentTarget.scrollLeft += e.deltaY)}>
             {chats.map((c) => {
               const m = chatMark(c.host.name, c.session);
               const title = c.session.title.replace(/\s+/g, " ").trim() || c.session.id; // one line, also for titles made before hostd kept only the first
               if (renaming === `c${c.key}`) return <Rename key={c.key} value={c.session.title} label={t("rename.chat")} done={() => setRenaming(null)} save={(v) => call(c.host.name, "session.rename", { session: c.session.id, title: v })} />;
               return (
-                <button key={c.key} onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)} className={`chat-tab st-${c.session.status}${m ? ` mk-${m}` : ""}${view === "chat" && !composing && c === cur ? " on" : ""}`} title={`${title}\n${c.session.agent} · ${t(`status.${c.session.status}`)} · ${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t("rename.tip")}`}
+                // a mark's glyph only when there is one (an idle tab keeps no slot); working is the underline's sweep instead
+                <button key={c.key} onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
+                  className={`chat-tab st-${c.session.status}${m ? ` mk-${m}` : ""}${view === "chat" && !composing && c === cur ? " on" : ""}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? " drop-r" : " drop-l") : ""}`}
+                  title={`${title}\n${c.session.agent} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t("rename.tip")}`}
+                  draggable onDragStart={(e) => ((e.dataTransfer.effectAllowed = "move"), e.dataTransfer.setData("text/x-dd-chat", c.key), setDragChat({ k: c.key }))}
+                  onDragOver={(e) => {
+                    if (!dragChat) return;
+                    e.preventDefault();
+                    const r = e.currentTarget.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2;
+                    if (dragChat.to !== c.key || dragChat.after !== after) setDragChat({ ...dragChat, to: c.key, after });
+                  }}
+                  onDrop={(e) => (e.preventDefault(), dropChat())} onDragEnd={() => setDragChat(null)}
                   onClick={() => pickChat(c.host.name, c.session)} {...menuOn(() => chatMenu(c))}>
-                  <MarkGlyph m={m} released={c.session.status === "released"} /><span className="tt">{title}</span>
+                  {m && m !== "working" && <MarkGlyph m={m} />}<span className="tt">{title}</span>
                   {/* a span: a button can't hold a button; remove() still asks first */}
                   {c.host.connected && <span className="x" role="button" aria-label={t("cmd.removeChat")} title={t("cmd.removeChat")} onClick={(e) => (e.stopPropagation(), remove(c))}><Icon name="x" /></span>}
                 </button>
               );
             })}
-            <button className={composing && view === "chat" ? "on" : ""} disabled={!wsRow} title={`${t("cmd.newChat")} (${kbd("n")})`} onClick={newChat}>{t("bar.newChat")}</button>
             {wsTabs.map((x) => (
               <span key={x.id} className={`tab${view === `t${x.id}` ? " on" : ""}`}>
                 <button onClick={() => setView(`t${x.id}`)}>{t(...x.title)}</button>
@@ -1684,18 +1714,17 @@ function App({ client }: { client: Client }) {
               </span>
             ))}
           </div>
+          <button className={`new-chat${composing && view === "chat" ? " on" : ""}`} disabled={!wsRow} aria-label={t("cmd.newChat")} title={`${t("cmd.newChat")} (${kbd("n")})`} onClick={newChat}><Icon name="plus" /></button>
+          </div>
           <div className="acts">
             {waiting.length > 0 && (
               <button className="waiting" title={`${t("keys.nextApproval")} (${MOD}${ALT}↓)`} onClick={nextWaiting}>
                 <b className="mk-bang">!</b>{tn("ap.waitingShort", waiting.length)}
               </button>
             )}
-            {defScript && wsRow && (
-              <button title={`${t("bar.runTip", { name: defScript.title ?? defScript.name, command: defScript.command })} (${kbd("r")})`} aria-label={cmd("run").label} onClick={cmd("run").run}>
-                {defScript.running ? <span className="run-dot">●</span> : "▶"}
-              </button>
-            )}
-            <button className={panel ? "on" : ""} disabled={!wsRow} title={`${t("cmd.panel")} (${kbd("d")})`} onClick={cmd("panel").run}>{t("bar.panel")}</button>
+            {/* the right column (panel over dock) as one: shown if either is; ⌘D and ⌘J still toggle each */}
+            <IconButton icon="panelRight" className={rightOpen ? "on" : ""} aria-pressed={rightOpen} disabled={!wsRow} label={t("bar.side")}
+              onClick={() => (setPanel(rightOpen ? null : "changes"), setPrefs({ dockOpen: !rightOpen }))} />
             <MenuButton title={t("menu.more")} items={() => [
               ...(["shell", "native", "interrupt", "handoff", "import", "notices"] as const).map((id) => ({ label: cmd(id).label, kbd: kbd(cmd(id).key), disabled: cmd(id).off, act: cmd(id).run,
                 ...(id === "handoff" && cur && busy(cur) && { hint: t("handoff.busy") }) })),
@@ -1820,9 +1849,13 @@ function App({ client }: { client: Client }) {
         </div>
       </main>
 
-      <Side client={client} d={dock} host={wsRow?.host.name} ws={wsRow?.ws} tick={tick} inert={behind} panel={panel && wsRow && (
+      <Side client={client} d={dock} host={wsRow?.host.name} ws={wsRow?.ws} tick={tick} inert={behind} acts={defScript && (
+        <button className="x" title={`${t("bar.runTip", { name: defScript.title ?? defScript.name, command: defScript.command })} (${kbd("r")})`} aria-label={cmd("run").label} onClick={cmd("run").run}>
+          {defScript.running ? <span className="run-dot">●</span> : "▶"}
+        </button>
+      )} panel={panel && wsRow && (
         <Panel client={client} host={wsRow.host.name} ws={wsRow.ws} chat={cur && { id: cur.session.id, k: cur.key }} tick={tick}
-          tab={panel} setTab={setPanel} editor={(file) => openEditor(wsRow.host.name, wsRow.ws.dir, file)} close={() => setPanel(null)}
+          tab={panel} setTab={setPanel} editor={(file) => openEditor(wsRow.host.name, wsRow.ws.dir, file)}
           confirm={(text, label, act) => setOverlay({ k: "confirm", text, label, act })}
           refresh={() => (setTick((n) => n + 1), project?.git && loadPrs(client, wsRow.host.name, project.id, true))}
           pr={{
@@ -1849,7 +1882,6 @@ function App({ client }: { client: Client }) {
           );
         })()}
         <span className="grow" />
-        <button className={`ghost sbtn dock-btn${prefs().dockOpen ? " on" : ""}`} disabled={!wsRow} title={`${t("cmd.dock")} (${kbd("j")})`} onClick={cmd("dock").run}>{t("bar.dock")}</button>
         <span className="hints dim" aria-label={t("cmd.keys")}>
           <span><kbd>{kbd("k")}</kbd>{t("sbar.commands")}</span><span><kbd>{kbd("j")}</kbd>{t("bar.dock")}</span><span><kbd>{kbd("d")}</kbd>{t("bar.panel")}</span>
         </span>

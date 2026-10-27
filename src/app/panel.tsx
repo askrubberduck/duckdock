@@ -268,7 +268,7 @@ function PrHead({ pr, stack, ready }: { pr: PullRequest; stack: PullRequest[] | 
   );
 }
 
-export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, editor, close, pr, ticket, confirm }: {
+export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, editor, pr, ticket, confirm }: {
   client: Client;
   host: string;
   ws: Workspace;
@@ -278,7 +278,6 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
   setTab: (t: PanelTab) => void;
   refresh: () => void;
   editor: (file?: string) => void;
-  close: () => void;
   pr: { list?: Result<"pr.list"> } & Pick<Parameters<typeof PrView>[0], "others" | "switchTo" | "jump" | "archive">;
   ticket?: Parameters<typeof TicketView>[0]["ticket"]; // the branch names a ticket and a tracker is set up
   confirm: Confirm;
@@ -308,7 +307,6 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
         </div>
         <div className="acts">
           <IconButton icon="refresh" label={t("panel.refresh")} onClick={refresh} />
-          <IconButton icon="x" label={t("panel.hide")} onClick={close} />
         </div>
       </div>
       {tab === "changes" && (

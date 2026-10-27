@@ -71,7 +71,7 @@ export function useScripts(client: Pick<Client, "call">, ws: { host: string; id:
   return scripts;
 }
 
-type DockProps = { client: WsClient; d: Docked; host?: string; ws?: Workspace; tick: number };
+type DockProps = { client: WsClient; d: Docked; host?: string; ws?: Workspace; tick: number; acts?: ReactNode }; // acts: the bar's end (main.tsx: run)
 
 // The right column: the panel (panel.tsx) over the dock, sharing one width. Alone, either takes the full height
 // (style.css); with neither it hides, yet stays mounted for the terminals.
@@ -81,33 +81,36 @@ export function Side({ panel, inert, ...dock }: DockProps & { panel: ReactNode; 
     <aside className="right" inert={inert} style={{ width: prefs().panelWidth, display: shown ? "flex" : "none" }}>
       <Resizer edge="left" set={(w) => setPrefs({ panelWidth: w })} min={280} max={() => innerWidth * 0.6} label={t("panel.resize")} />
       {panel}
-      <Dock {...dock} />
+      <Dock {...dock} alone={!panel} />
     </aside>
   );
 }
 
 // Always rendered, hidden without a workspace or while closed: the terminals in it stay mounted.
-export function Dock({ client, d, host, ws, tick }: DockProps) {
-  const open = prefs().dockOpen && !!ws;
+// Under the panel it folds down to its tab row (an accordion; a tab unfolds it); alone, folding hides it.
+export function Dock({ client, d, host, ws, tick, acts, alone }: DockProps & { alone?: boolean }) {
+  const open = prefs().dockOpen && !!ws, min = !alone && !!prefs().dockMin;
+  const show = (x: DockTab) => (setPrefs({ dockMin: false }), d.show(x));
   return (
-    <div className="dock" style={{ height: prefs().dockHeight, display: open ? "flex" : "none" }}>
+    <div className={`dock${min ? " min" : ""}`} style={{ height: min ? undefined : prefs().dockHeight, display: open ? "flex" : "none" }}>
       <Resizer edge="top" set={(h) => setPrefs({ dockHeight: h })} min={120} max={() => innerHeight - 200} label={t("dock.resize")} />
       <div className="bar">
-        <div className="tabs">
-          <button className={d.tab === "run" ? "on" : ""} onClick={() => d.show("run")}>{t("dock.run")}</button>
+        <IconButton icon="chevronDown" className="fold" label={t(min ? "dock.unfold" : "dock.fold")} onClick={() => alone ? d.toggle() : setPrefs({ dockMin: !min })} />
+        <div className="tabs" onWheel={(e) => !e.deltaX && (e.currentTarget.scrollLeft += e.deltaY)}>
+          <button className={d.tab === "run" ? "on" : ""} onClick={() => show("run")}>{t("dock.run")}</button>
           {d.mine.map((x) => (
             <span key={x.tid} className={`tab${d.tab === x.tid ? " on" : ""}`}>
-              <button onClick={() => d.show(x.tid)}>{t("tab.shell", { id: x.n })}</button>
+              <button onClick={() => show(x.tid)}>{t("tab.shell", { id: x.n })}</button>
               <IconButton icon="x" className="rm" label={t("tab.close")} onClick={() => d.close(x)} />
             </span>
           ))}
-          <IconButton icon="plus" label={t("dock.newTerm")} onClick={() => d.add()} />
+          <IconButton icon="plus" label={t("dock.newTerm")} onClick={() => (setPrefs({ dockMin: false }), d.add())} />
         </div>
-        <div className="acts"><IconButton icon="x" label={t("dock.hide")} onClick={d.toggle} /></div>
+        {acts && <div className="acts">{acts}</div>}
       </div>
       {host && ws && d.tab === "run" && <Scripts client={client} host={host} ws={ws} tick={tick} run={d.run} stop={d.stop} />}
       {d.terms.map((x) => (
-        <Term key={x.tid} client={client} host={x.host} argv={["tmux", "new", "-A", "-s", tmuxName(x), "-c", x.dir]} active={open && d.tab === x.tid && d.mine.includes(x)}
+        <Term key={x.tid} client={client} host={x.host} argv={["tmux", "new", "-A", "-s", tmuxName(x), "-c", x.dir]} active={open && !min && d.tab === x.tid && d.mine.includes(x)}
           onExit={(code) => code === 0 && d.close(x, true)} />
       ))}
     </div>

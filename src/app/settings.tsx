@@ -47,8 +47,10 @@ export interface Prefs {
   dockOpen: boolean; // the dock under the right panel (dock.tsx)
   bypassNoted?: boolean; // the first chat's "runs in bypass" line was shown (main.tsx)
   dockHeight?: number; // px, dragged
+  dockMin?: boolean; // the dock under the panel folded down to its tab row (dock.tsx)
   groups: UserGroup[]; // the sidebar's groups and pins (sidebar.ts Shelf)
   pins: string[];
+  chatOrder?: Record<string, string[]>; // "host/workspaceId" -> its chat keys as dragged in the tab bar; new chats go last
 }
 // last.ts's store for the app: a key of its own, so another window's prefs write never puts back an old one.
 const LAST_KEY = "duckdock.last";
@@ -807,7 +809,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
 
   return (
     <div className="settings settings-screen" role="dialog" aria-label={t("settings.title")}>
-      <nav className="settings-nav">
+      <nav className="settings-nav" data-tauri-drag-region>
         <input ref={search} className="settings-search" type="search" placeholder={t("settings.search")} value={q} spellCheck={false}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && found[0] && pick(found[0])} />
@@ -836,7 +838,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
         )}
       </nav>
       <main className="settings-main">
-        <div className="settings-head">
+        <div className="settings-head" data-tauri-drag-region>
           <h2>{title}</h2>
           <IconButton icon="x" label={t("settings.close")} onClick={() => guard(close)} />
         </div>
