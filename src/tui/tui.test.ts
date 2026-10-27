@@ -107,7 +107,7 @@ test.skipIf(!Bun.which("tmux"))("a link (a check's) asks how to open it; with th
 }, 30_000);
 
 test.skipIf(!Bun.which("tmux"))("b in changes switches the diff's base among the app's, asking hostd for that diff", async () => {
-  await onPr42("Tab"); // the changes tab
+  await onPr42("C-d"); // the changes tab
   await until("the branch diff", (s) => s.includes("2 files changed +8 -1 · diff · branch · ↑1"));
   await keys("b");
   await until("the diff against the trunk", (s) => s.includes("2 files changed +8 -1 · diff · branch · vs main"));
@@ -118,12 +118,12 @@ test.skipIf(!Bun.which("tmux"))("b in changes switches the diff's base among the
 }, 20_000);
 
 test.skipIf(!Bun.which("tmux"))("] in changes steps to what is not committed, then each of the branch's commits, newest first", async () => {
-  await onPr42("Tab");
+  await onPr42("C-d");
   await until("the branch diff", (s) => s.includes("· diff · branch · ↑1"));
   await keys("]");
   await until("the uncommitted diff", (s) => s.includes("· diff · uncommitted"));
   await keys("]");
-  await until("the newest commit", (s) => s.includes("· diff · commit c200000 wire the panel"));
+  await until("the newest commit", (s) => s.includes("· diff · commit c200000 wire the p")); // the info cut beside the tabs
   await keys("]");
   await until("the one before", (s) => s.includes("· diff · commit c100000 start"));
   await keys("[", "[", "[");
@@ -135,10 +135,10 @@ test.skipIf(!Bun.which("tmux"))("] in changes steps to what is not committed, th
 test.skipIf(!Bun.which("tmux"))("changes: a main-view tab with the file list and the stacked diff; t tree, enter folds; a mid-turn edit refreshes it", async () => {
   await fresh();
   const left = (s: string) => s.split("\n").map((l) => l.slice(0, 44)).join("\n");
-  expect(left(screen())).not.toContain("changes"); // the left column: workspaces and scripts only
+  expect(left(screen())).not.toMatch(/changes|scripts/); // the left column: the workspaces only
   tmux("send-keys", "-t", "tui", "-l", "write notes.md");
-  await keys("Enter", "Tab", "Tab"); // the workspaces, then changes
-  let s = await until("the changes tab", (s) => /│ \+ │ changes ─/.test(s) && /│ M app\.ts src\s+\+5 -1 │ ▾ M app\.ts src\s+\+5 -1 │/.test(s) && /│ A log\.ts src\s+\+3 -0 │/.test(s));
+  await keys("Enter", "C-d"); // sent: ^d (nothing to delete) is the changes tab
+  let s = await until("the changes tab", (s) => /│ \+ │ changes \d+ │ scripts/.test(s) && /│ M app\.ts src\s+\+5 -1 │ ▾ M app\.ts src\s+\+5 -1 │/.test(s) && /│ A log\.ts src\s+\+3 -0 │/.test(s));
   expect(s).toMatch(/▾ A log\.ts src\s+\+3 -0 │\n.*1 \+ export function log/);
   expect(s).toContain("enter fold/unfold  t tree/flat");
   await keys("j"); // log.ts, before the turn writes
@@ -153,7 +153,7 @@ test.skipIf(!Bun.which("tmux"))("changes: a main-view tab with the file list and
   await until("app.ts folded", (s) => /│ ▸ M app\.ts src\s+\+5 -1 │/.test(s) && /│ ▸ A log\.ts/.test(s));
   await keys("j", "j", "Space"); // notes.md, after the src folder
   await until("all folded", (s) => /│ ▸ M app\.ts/.test(s) && /│ ▸ A log\.ts/.test(s) && /│ ▸ A notes\.md/.test(s));
-  await keys("Tab", "Tab"); // the scripts, then the composer (esc would interrupt the turn)
+  await keys("Left"); // the chat's tab again (esc would interrupt the turn)
   await until("the chat again", (s) => s.includes("› message (enter to send)") && !/│ ▸ M app\.ts/.test(s));
 }, 40_000);
 
@@ -189,7 +189,7 @@ test.skipIf(!Bun.which("tmux"))("the pointer over a button or a link highlights 
   const s = await until("the whole demo chat", (s) => s.includes("docs/api/http") && s.includes("e2e suite: 48 passed"), 300); // the demo plays ~20s
   const lines = s.split("\n"), row = (y: number) => tmux("capture-pane", "-p", "-e", "-t", "tui").stdout.toString().split("\n")[y]!;
   const point = (x: number, y: number) => tmux("send-keys", "-t", "tui", "-l", `\x1b[<35;${x + 1};${y + 1}M`);
-  const SEL = "48;2;44;44;48", LIT = "38;2;247;181;149"; // C.selBg; C.accent halfway to white
+  const SEL = "48;2;44;44;48", LIT = "38;2;199;217;236"; // C.selBg; C.link halfway to white
 
   point(lines[0]!.indexOf("│ + ") + 2, 0); // the tabs' +
   await until("the + highlighted", () => row(0).includes(SEL));
@@ -261,7 +261,7 @@ test.skipIf(!Bun.which("tmux"))("a click behind the new-chat form leaves the for
 async function fresh() {
   tmux("kill-session", "-t", "tui");
   tmux("-f", "/dev/null", "new-session", "-d", "-s", "tui", "-x", "160", "-y", "40", `DUCKDOCK_MOCK=1 DUCKDOCK_HOME=${home} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`);
-  return until("the other chat's approval", (s) => s.includes("clean build dir: Claude wants to run: rm -rf build — ^k enter opens it"));
+  return until("the other chat's approval", (s) => s.includes("clean build dir: Claude wants to run: rm -rf build — M-! answers it"));
 }
 // The waiting chat, opened as its ask line says; its prompt then takes the keys.
 async function toApproval() {
@@ -319,8 +319,10 @@ test.skipIf(!Bun.which("tmux"))("4: ? on an empty draft opens the keys: a 2-line
   expect(s).not.toMatch(/│[› ] r {7}restore/);
   expect(s).not.toMatch(/│[› ] R {7}restart hostd/);
   const ls = s.split("\n"), title = ls.findIndex((l) => l.includes("keys · workspaces"));
-  const first = ls.findIndex((l, i) => i > title + 1 && /│[› ] \S+ {2,}\S/.test(l)); // the first key; above it the filter and the header
-  expect(first - title - 2).toBeLessThanOrEqual(2);
+  const first = ls.findIndex((l, i) => i > title + 1 && /│[› ] \S+ {2,}\S/.test(l)); // the first key; above it the filter, the versions and the header
+  expect(s).toMatch(/duckdock \S+\+\S+/); // full build ids
+  expect(s).toMatch(/hostd \S+\+\S+\s+local/);
+  expect(first - title - 2).toBeLessThanOrEqual(4);
   await keys("Escape", "Enter"); // the composer (enter opens the row); a draft: ? types
   tmux("send-keys", "-t", "tui", "-l", "why?");
   await until("the ? typed", (s) => s.includes("› why?"));
@@ -376,7 +378,7 @@ test.skipIf(!Bun.which("tmux"))("7: another chat opened from the finder in the s
   burst("Enter", "y");
   await until("the other chat open", (s) => / 1 \S? ?add request logging │/.test(s));
   await Bun.sleep(1000);
-  expect(screen()).toContain("clean build dir: Claude wants to run: rm -rf build — ^k enter opens it"); // still waiting
+  expect(screen()).toContain("clean build dir: Claude wants to run: rm -rf build — M-! answers it"); // still waiting
 }, 30_000);
 
 test.skipIf(!Bun.which("tmux"))("7: slow typing from the moment the prompt shows answers nothing (its a included)", async () => {
@@ -448,19 +450,39 @@ test.skipIf(!Bun.which("tmux"))("8: ^k is one palette, from the composer too: a 
   await until("the usage action first", (s) => /│› context window and plan limits\s+\/usage│/.test(s));
   await keys("Enter");
   await until("the usage popup", (s) => s.includes("usage · claude · local"));
-  await keys("Escape", "C-k");
+  await keys("Escape", "Escape", "C-k"); // back to the palette, then closed
   tmux("send-keys", "-t", "tui", "-l", "long refactor");
   await until("the workspace row", (s) => /│› +app › Long refactor\s+workspace/.test(s));
   await keys("Escape", "C-k");
   tmux("send-keys", "-t", "tui", "-l", "activity");
   await keys("Enter");
-  await until("the activity log", (s) => /─activity─/.test(s) && s.includes("local agent.usage"));
+  await until("the activity log", (s) => /─palette › activity─/.test(s) && s.includes("local agent.usage"));
+}, 30_000);
+
+test.skipIf(!Bun.which("tmux"))("popups stack: palette → host shows its path, esc goes back with the query kept, esc on the first closes, esc esc all; the keys show once", async () => {
+  await fresh();
+  const toHost = async () => {
+    await keys("C-k");
+    tmux("send-keys", "-t", "tui", "-l", "/host");
+    await keys("Enter");
+    return until("the host popup from the palette", (s) => s.includes("palette › host · local") && /│› log in claude\s/.test(s));
+  };
+  const s = await toHost();
+  expect(count(s, "enter run")).toBe(1); // the frame's, not the status line's too
+  await keys("Escape");
+  await until("the palette again, its query kept", (s) => s.includes("chats · workspaces · actions") && s.includes("│/ /host") && !s.includes("host · local"));
+  await Bun.sleep(1100); // not an esc esc
+  await keys("Escape");
+  await until("closed", (s) => !s.includes("chats · workspaces · actions") && s.includes("› message (enter to send)"));
+  await toHost();
+  await keys("Escape", "Escape");
+  await until("all closed", (s) => !s.includes("chats · workspaces · actions") && !s.includes("host · local") && s.includes("› message (enter to send)"));
 }, 30_000);
 
 test.skipIf(!Bun.which("tmux"))("10: panel digits, + _ q and the ctrl aliases are gone (^s freezes nothing); keys from the workspaces panel type", async () => {
   await fresh();
   await keys("Tab"); // the workspaces panel
-  await keys("C-s", "C-q", "C-d", "C-p", "C-x", "?"); // ^p was trust, ^x remove, ^d changes
+  await keys("C-q", "C-p", "C-x", "?"); // ^p was trust, ^x remove
   await until("the workspaces' keys, nothing else opened", (s) => s.includes("keys · workspaces") && !s.includes("confirm"));
   await keys("Escape", "q"); // was quit
   await until("q typed", (s) => s.includes("› q"));
@@ -577,7 +599,7 @@ test.skipIf(!Bun.which("tmux"))("review: the same burst with remove asks to remo
 test.skipIf(!Bun.which("tmux"))("review: during a turn the lists' hint says esc interrupts", async () => {
   await fresh(); // mid-turn
   await keys("Tab");
-  await until("the hint", (s) => s.trimEnd().split("\n").at(-1)!.startsWith("esc interrupt  enter open"));
+  await until("the hint", (s) => s.trimEnd().split("\n").at(-1)!.startsWith("esc interrupt  ! approve  enter open"));
 }, 30_000);
 
 // A stalled TUI (DUCKDOCK_TEST_STALL, F12) still quits on ^c ^c; the shell after it shows the exit code and the tty.
@@ -588,7 +610,7 @@ test.skipIf(!Bun.which("tmux"))("the running strip above the composer opens the 
   tmux("-f", "/dev/null", "new-session", "-d", "-s", "tui", "-x", "160", "-y", "40", `DUCKDOCK_MOCK=1 DUCKDOCK_HOME=${home} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`);
   await until("the strip", (s) => /│ ◐ Run the slow suite · .*↓ to view\s+│\n.*│ ⧗ bun run dev --watch · \d+m \d+s\s+│\n.*│ › /.test(s), 300);
   await until("the background agent's latest step", (s) => s.includes("◐ Run the slow suite · 4 tool uses · Bash bun test e2e"), 300);
-  await keys("Tab", "Tab", "Tab", "Down", "Space", "Tab"); // the scripts panel: run dev; on to the composer
+  await keys("C-s", "Down", "Space", "Tab", "Enter"); // the scripts tab: run dev; the workspaces, enter: the composer
   await until("the running script in the strip", (s) => /│ ▶ Dev server\s+│\n.*│ › /.test(s));
   await keys("Down");
   const s = await until("the tasks popup", (s) => s.includes("Background tasks") && /▶ script\s+Dev server\s+running/.test(s));
@@ -626,4 +648,59 @@ test.skipIf(!Bun.which("tmux"))("the watchdog leaves the terminal to a child: a 
   await keys("C-c", "C-c"); // the TUI reads them once it resumes: a normal quit, not the watchdog's kill
   const s = await until("the TUI quit", (s) => s.includes("EXIT="), 100);
   expect(s).toContain("EXIT=0");
+}, 30_000);
+
+// N1: the oldest approval waiting anywhere, answered on the notice line; its chat never opens.
+test.skipIf(!Bun.which("tmux"))("! answers the approval on the notice line without opening its chat, then gives the focus back", async () => {
+  await fresh();
+  await keys("Tab", "!"); // from the workspaces list
+  const s = await until("the approval on the notice line", (s) => s.includes(" ! clean build dir · Claude wants to run: rm -rf build")
+    && s.includes("y allow  a always: Bash commands starting with rm -rf  n deny  enter open chat  esc back"));
+  expect(s).toMatch(/ 1 \S? ?add request logging │/); // the chat on screen stays
+  await Bun.sleep(400); // CONFIRM_DELAY
+  await keys("y");
+  await until("answered, the list focused again", (s) => !s.includes("clean build dir · Claude") && !s.includes("answers it") && s.includes("» workspaces")
+    && / 1 \S? ?add request logging │/.test(s));
+  await keys("C-k");
+  tmux("send-keys", "-t", "tui", "-l", "clean build dir");
+  await keys("Enter");
+  await until("allowed in its chat", (s) => s.includes("⎿  allowed") && !s.includes("1 yes"));
+}, 30_000);
+
+test.skipIf(!Bun.which("tmux"))("M-! from the composer: esc leaves it waiting; enter opens the chat at its prompt", async () => {
+  await fresh();
+  await keys("M-!");
+  await until("the approval on the notice line", (s) => s.includes(" ! clean build dir · "));
+  await keys("Escape");
+  await until("still waiting", (s) => s.includes("rm -rf build — M-! answers it") && s.includes("› message (enter to send)"));
+  await keys("M-!", "Enter");
+  await until("the chat's prompt", (s) => / 1 ! clean build dir │/.test(s) && s.includes("1 yes"));
+}, 30_000);
+
+// N2: two zones, tab between them; the main view keeps its tab.
+test.skipIf(!Bun.which("tmux"))("tab cycles the workspaces list and the main view's tab; ^d ^s open changes and scripts", async () => {
+  await fresh();
+  await keys("Tab");
+  await until("the workspaces focused", (s) => s.includes("» workspaces"));
+  await keys("Tab");
+  await until("the composer", (s) => !s.includes("» workspaces") && s.includes("› message (enter to send)"));
+  await keys("C-d");
+  await until("the changes' list", (s) => s.includes("enter fold/unfold"));
+  await keys("Tab");
+  await until("the workspaces, the changes still shown", (s) => s.includes("» workspaces") && s.includes("enter open") && /▾ M app\.ts/.test(s));
+  await keys("Tab");
+  await until("the changes' list again", (s) => !s.includes("» workspaces") && s.includes("enter fold/unfold"));
+  await keys("C-s");
+  await until("the scripts' list and log", (s) => s.includes("space run/stop") && /│ › setup\s+ok │/.test(s) && s.includes("no output"));
+}, 30_000);
+
+test.skipIf(!Bun.which("tmux"))("the scripts tab shows ✕ when a script failed (the setup), without opening it", async () => {
+  await fresh();
+  expect(screen()).toMatch(/│ scripts ─/); // nothing failed nor running here
+  await keys("C-k");
+  tmux("send-keys", "-t", "tui", "-l", "clean build dir");
+  await keys("Enter");
+  await until("its workspace's tabs", (s) => / 1 ! clean build dir │ \+ │ changes( \d+)? │ scripts ✕ /.test(s));
+  await keys("C-s");
+  await until("the failed setup in the list", (s) => /│ › setup\s+failed/.test(s));
 }, 30_000);

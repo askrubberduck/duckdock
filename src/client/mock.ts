@@ -1,5 +1,5 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
-import { originKey, secretNames } from "../protocol.ts";
+import { originKey, secretNames, VERSION } from "../protocol.ts";
 import type { AgentEvent, AgentKind, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
@@ -200,7 +200,7 @@ export function createMockClient(): Client {
   const wd = workspace("d201", demo2, "dd/d201");
   wd.label = "Benchmark on the big box";
   const hosts: HostState[] = [
-    { name: "local", connected: true, projects: [demo, notes, legacy], workspaces: [wa, wb, we, wf, wn, wl], sessions: [
+    { name: "local", connected: true, version: VERSION, projects: [demo, notes, legacy], workspaces: [wa, wb, we, wf, wn, wl], sessions: [
       { ...session("a3f9", "claude", "working", "add request logging", wa), createdAt: Date.now() - 37 * 60_000,
         context: { used: 693_000, window: 1_000_000, compactAt: 963_000 }, tasks: [
           { id: "bt1", kind: "bash", description: "bun run dev --watch", status: "running", startedAt: Date.now() - 12 * 60_000 },
@@ -214,7 +214,7 @@ export function createMockClient(): Client {
       session("n001", "claude", "idle", "summarise meeting notes", wn), // stays working
       session("l001", "codex", "idle", "port to node 22", wl), // its turn fails
     ] },
-    { name: "server-1", connected: true, projects: [app, demo2], workspaces: [wc, wh, wd], sessions: [
+    { name: "server-1", connected: true, version: VERSION, projects: [app, demo2], workspaces: [wc, wh, wd], sessions: [
       { ...session("d201", "codex", "idle", "Benchmark on the big box", wd), createdAt: Date.now() - 40 * 60_000 },
       { ...session("7c21", "claude", "working", "clean build dir", wc), context: { used: 192_000, window: 200_000, compactAt: 167_000 } }, // err
       { ...session("h1st", "claude", "idle", "Long refactor, many turns", wh), createdAt: Date.now() - 3 * 24 * HOUR },

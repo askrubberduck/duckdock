@@ -308,6 +308,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
           rpc("session.list", {}, (r) => (state.sessions = r)),
         ]);
         const v = verdict(info!.version);
+        state.version = info!.version;
         state.outdated = v === "ok" ? undefined : v === "newer" ? "client" : "hostd";
         if (v === "ok") replaced = deployed = false;
         undeadline();

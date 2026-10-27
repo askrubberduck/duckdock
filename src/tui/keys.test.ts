@@ -4,7 +4,8 @@ import { ru } from "../i18n/ru.ts";
 import { usd } from "../i18n/index.ts";
 import { recall } from "../client/store.ts";
 import { reopen } from "../client/last.ts";
-import { anchorOf, answer, asks, attention, barW, choiceLine, edgeTop, footBorder, scrollPct, tabBorder, thumb, ESC_AGAIN, parentDir, QUIT_AGAIN, route, SLASH, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, layout, matches, neighbour, newBelow, restoreTop, SEP, shortModel, shownKeys, SIDES, caret, slashAt, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, type Ctx } from "./keys.ts";
+import { anchorOf, answer, askDetail, asks, attention, barW, choiceLine, edgeTop, footBorder, scrollPct, tabBorder, thumb, ESC_AGAIN, parentDir, QUIT_AGAIN, route, SLASH, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, LISTS, matches, neighbour, newBelow, restoreTop, SEP, shortModel, shortVer, shownKeys, sideCols, caret, slashAt, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, VER, type Ctx } from "./keys.ts";
+import { VERSION } from "../protocol.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });
@@ -17,6 +18,8 @@ test("keyId names printable keys by what they type", () => {
   expect(keyId(k("tab", { shift: true, sequence: "\x1b[Z" }))).toBe("shift+tab");
   expect(keyId(k("space", { sequence: " " }))).toBe("space");
   expect(keyId(k("return", { sequence: "\r" }))).toBe("return");
+  expect(keyId(k("", { sequence: "\x1b!" }))).toBe("meta+!"); // alt+! comes unnamed
+  expect(keyId(k("", { sequence: "\x1b[" }))).toBe("meta+[");
 });
 
 test("a Russian layout's letter is the Latin key it sits on: bindings and y answer there too", () => {
@@ -30,7 +33,7 @@ test("a Russian layout's letter is the Latin key it sits on: bindings and y answ
 
 test("every binding has a label in en and ru, and no key means two things in one context", () => {
   for (const b of KEYS) expect([b.id, en[b.label] && ru[b.label] ? "ok" : "missing"]).toEqual([b.id, "ok"]);
-  const ctxs: Ctx[] = [...SIDES, "changes", "chats", "main"];
+  const ctxs: Ctx[] = [...LISTS, "chats", "main"];
   for (const c of ctxs) {
     const seen = new Map<string, string>();
     for (const b of KEYS.filter((b) => b.ctx.includes(c))) for (const key of b.keys) {
@@ -51,13 +54,17 @@ test("dispatch: the context first, then global; a passing action falls through",
   expect(matches(KEYS, "scripts", "d")).toEqual([]);
   expect(matches(KEYS, "ws", "r").map((b) => b.id)).toEqual(["restoreWs"]); // its confirm wants a y
   expect(matches(KEYS, "scripts", "r").map((b) => b.id)).toEqual(["restart"]);
-  for (const x of ["1", "2", "3", "0", "+", "_", "q", "ctrl+p", "ctrl+r", "ctrl+x", "ctrl+d", "ctrl+s", "ctrl+g", "ctrl+o", "ctrl+t", "ctrl+n", "ctrl+q"]) expect([x, matches(KEYS, "ws", x)]).toEqual([x, []]); // gone (step 10)
+  for (const x of ["1", "2", "3", "0", "+", "_", "q", "ctrl+p", "ctrl+r", "ctrl+x", "ctrl+g", "ctrl+o", "ctrl+t", "ctrl+n", "ctrl+q"]) expect([x, matches(KEYS, "ws", x)]).toEqual([x, []]); // gone (step 10)
+  // ^d ^s: straight to the changes and scripts tabs, from anywhere; ! the approvals, from a list (the composer: M-!)
+  for (const c of [...LISTS, "chats", "main"] as Ctx[]) expect([c, matches(KEYS, c, "ctrl+d")[0]?.id, matches(KEYS, c, "ctrl+s")[0]?.id, matches(KEYS, c, "meta+!")[0]?.id]).toEqual([c, "changesTab", "scriptsTab", "approvals"]);
+  for (const c of [...LISTS, "main"] as Ctx[]) expect([c, matches(KEYS, c, "!").map((b) => b.id)]).toEqual([c, ["approvals"]]);
+  expect(matches(KEYS, "chats", "!").map((b) => b.id)).toEqual(["shellMode"]);
   expect(matches(KEYS, "ws", "return").map((b) => b.id)).toEqual(["open"]);
   expect(dispatch(KEYS, "main", "y", () => false)).toBe(false);
 });
 
 test("every footer key is in the ? list of its context", () => {
-  for (const c of [...SIDES, "changes", "chats", "main"] as Ctx[]) {
+  for (const c of [...LISTS, "chats", "main"] as Ctx[]) {
     const help = forCtx(KEYS, c);
     for (const b of KEYS.filter((b) => b.footer && b.ctx.includes(c))) expect(help).toContain(b);
   }
@@ -88,17 +95,8 @@ test("cut and fit count terminal columns and never split a grapheme", () => {
   expect(cut("x", -3)).toBe("");
 });
 
-test("layout: accordion below 100 columns, side width, short terminals", () => {
-  const wide = layout(120, 40, "scripts");
-  expect(wide).toMatchObject({ side: 40, accordion: false });
-  expect(wide.heights.reduce((a, b) => a + b, 0)).toBe(40 - 1);
-  expect(Math.min(...wide.heights)).toBeGreaterThanOrEqual(3);
-  const narrow = layout(80, 24, "ws");
-  expect(narrow).toMatchObject({ side: 28, accordion: true });
-  expect(narrow.heights).toEqual([22, 1]);
-  expect(layout(80, 24, "scripts").heights).toEqual([1, 22]);
-  expect(layout(200, 50, "ws").side).toBe(44);
-  expect(layout(120, 9, "ws")).toMatchObject({ accordion: true, heights: [7, 1] });
+test("the workspaces column: a third of the width, 28 to 44", () => {
+  expect([sideCols(80), sideCols(120), sideCols(140), sideCols(200)]).toEqual([28, 40, 44, 44]);
 });
 
 test("windowStart keeps the selection in view", () => {
@@ -156,7 +154,8 @@ test("router: esc interrupts a running turn from anywhere; else a list goes back
 });
 
 test("router: the composer keeps every ctrl key but ^c ^v and the palette's ^k; ^q is no quit", () => {
-  for (const id of ["ctrl+o", "ctrl+t", "ctrl+x", "ctrl+n", "ctrl+d", "ctrl+a", "ctrl+w", "ctrl+u", "ctrl+q", "ctrl+s"]) expect([id, key("composer", id, { text: true, working: true })]).toEqual([id, "input"]);
+  for (const id of ["ctrl+o", "ctrl+t", "ctrl+x", "ctrl+n", "ctrl+d", "ctrl+a", "ctrl+w", "ctrl+u", "ctrl+q"]) expect([id, key("composer", id, { text: true, working: true })]).toEqual([id, "input"]);
+  expect([key("composer", "ctrl+s", { text: true }), key("composer", "ctrl+d")]).toEqual(["verb", "verb"]); // the tabs (^d: nothing to delete)
   expect(key("composer", "ctrl+v", { text: true })).toBe("paste");
   expect(key("ws", "ctrl+q")).toBe("verb"); // which no binding takes
 });
@@ -203,8 +202,18 @@ test("caret: the textarea's cursor as a plainText index, past Cyrillic, CJK and 
 test("approval line: what runs (the prompt's question); another chat's names it and how to get there", () => {
   expect(asks({ agent: "claude", tool: "Bash", input: { command: "npm test\nrm -rf x" } })).toBe("◐ Claude wants to run: npm test");
   expect(asks({ agent: "codex", tool: "Edit", input: { file_path: "a.ts" } })).toBe("◐ Codex wants to use Edit: a.ts");
-  expect(asks({ agent: "claude", tool: "Bash", input: { command: "ls" }, chat: "fix tests", more: 2 })).toBe("◐ fix tests: Claude wants to run: ls — ^k enter opens it (+2)");
+  expect(asks({ agent: "claude", tool: "Bash", input: { command: "ls" }, chat: "fix tests", more: 2 })).toBe("◐ fix tests: Claude wants to run: ls — ! answers it (+2)");
+  expect(asks({ agent: "claude", tool: "Bash", input: { command: "ls" }, chat: "fix tests", key: "M-!" })).toBe("◐ fix tests: Claude wants to run: ls — M-! answers it");
   expect(asks({ agent: "claude", tool: "Bash", input: { command: "ls" }, chat: "fix tests", here: true })).toBe("◐ fix tests: Claude wants to run: ls — enter to answer");
+});
+
+test("askDetail: what the question leaves out, a command's other lines or an edit's size", () => {
+  expect(askDetail("Bash", { command: "rm -rf build" })).toBe("");
+  expect(askDetail("Bash", { command: "npm test\n  rm -rf x" })).toBe("$ npm test ⏎ rm -rf x");
+  expect(askDetail("Bash", { command: "x".repeat(70) })).toBe(`$ ${"x".repeat(70)}`); // past the question's 60
+  expect(askDetail("Edit", { file_path: "a.ts", old_string: "a\nb", new_string: "c" })).toBe("Updated a.ts with 1 addition and 2 removals");
+  expect(askDetail("Write", { file_path: "b.ts", content: "x\ny" })).toBe("Wrote 2 lines to b.ts");
+  expect(askDetail("WebFetch", { url: "https://x" })).toBe("");
 });
 
 test("duckdock's own / commands each run a binding (its label is the description)", () => {
@@ -317,9 +326,11 @@ test("composer history: up from the first line goes back, down from the last com
 
 test("attention: title counts waiting and unread chats; the bell rings on an off-screen chat's new wait or turn end", () => {
   const m = (o: Record<string, "input" | "working" | "unread" | "error" | undefined>) => new Map(Object.entries(o));
-  expect(attention(undefined, m({ a: "input", b: "unread", c: "unread", d: "working" }))).toEqual({ title: "⠋ 1 · duckdock · ! 1 · ● 2", ring: false, working: 1 });
-  expect(attention(undefined, m({ a: "working", b: "working", c: "input" }), undefined, 12).title).toBe("⠹ 2 · duckdock · ! 1"); // frame 12: the third step
-  expect(attention(undefined, m({ a: undefined }))).toEqual({ title: "duckdock", ring: false, working: 0 });
+  expect(attention(undefined, m({ a: "input", b: "unread", c: "unread", d: "working" }))).toEqual({ title: `⠋ 1 · ${VER} · ! 1 · ● 2`, ring: false, working: 1 });
+  expect(attention(undefined, m({ a: "working", b: "working", c: "input" }), undefined, 12).title).toBe(`⠹ 2 · ${VER} · ! 1`); // frame 12: the third step
+  expect(attention(undefined, m({ a: undefined }))).toEqual({ title: VER, ring: false, working: 0 });
+  expect(VER).toBe(`duckdock ${shortVer(VERSION)}`);
+  expect(shortVer("0.2.45+abc")).toBe("0.2.45");
   expect(attention(m({ a: "working" }), m({ a: "input" })).ring).toBe(true); // approval
   expect(attention(m({ a: "working" }), m({ a: "unread" })).ring).toBe(true); // turn ended
   expect(attention(m({ a: "working" }), m({ a: "error" })).ring).toBe(true);
