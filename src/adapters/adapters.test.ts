@@ -9,6 +9,7 @@ import { claude, claudeCommands, claudeContent, claudeModels, claudeOptions, cla
 import { approvalOf, codex, codexConfig, codexInput, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
 import { commandLimits, COMPACTION_LOOP, listCommands as listOpencodeCommands, STILL_LOADING, granted, wildcard, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeFiles, opencodeLimits, opencodeEnv, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
 import { agentChat } from "./import.ts";
+import { agyArgs, antigravity, listModels as listAgyModels, mapAgyEvent, newAgyState } from "./antigravity.ts";
 
 const homes: string[] = [];
 afterEach(async () => {
@@ -1077,4 +1078,77 @@ test("codex approvals carry what they approve: a file change's diff, a write roo
     id: "p1",
     input: { changes: [{ path: "/x/a", kind: { type: "update" }, diff: "-a\n+b\n" }] },
   });
+});
+
+test("antigravity stream-json -> events: streamed text whole, a tool's call then result, denials as an error", async () => {
+  const st = newAgyState();
+  expect((await lines("antigravity-turn.jsonl")).flatMap((m) => mapAgyEvent(m, st))).toEqual([
+    { type: "turn_started" },
+    { type: "assistant_text", text: "Reading a.txt." },
+    { type: "tool_call", id: "c-1:2", name: "read_file", input: { Path: "/tmp/agy-probe/a.txt" } },
+    { type: "tool_result", id: "c-1:2", output: "1 lines, 6 bytes", isError: false },
+    { type: "tool_call", id: "c-1:3", name: "write_file", input: { Path: "/tmp/agy-probe/b.txt" } }, // DONE without ACTIVE: both
+    { type: "tool_result", id: "c-1:3", output: "", isError: false },
+    { type: "error", message: "antigravity denied WriteFile: agy cannot ask for approval; allow it under permissions.allow in agy's settings.json, or use a bypass chat" },
+    { type: "turn_complete" },
+  ]);
+  // No streamed text: the result's response is the answer; a failed turn says why.
+  expect(mapAgyEvent({ event: "result", result: { status: "ERROR", response: "partial", error: "quota" } }, st)).toEqual([
+    { type: "assistant_text", text: "partial" },
+    { type: "error", message: "antigravity: quota" },
+    { type: "turn_complete" },
+  ]);
+});
+
+test("antigravity argv: bypass skips permissions, ask does not; resume is --conversation; -p= last", () => {
+  expect(agyArgs({ permission: "ask" })).toEqual(["agy", "--input-format", "stream-json", "--output-format", "stream-json", "-p="]);
+  expect(agyArgs({ binary: "/b/agy", permission: "bypass", model: "gemini-4-argon-high", effort: "max", resume: "c-9" })).toEqual([
+    "/b/agy", "--input-format", "stream-json", "--output-format", "stream-json", "--dangerously-skip-permissions", "--model", "gemini-4-argon-high", "--effort", "max", "--conversation", "c-9", "-p=",
+  ]);
+});
+
+// fake-agy.ts in agy's place, its argv kept (withFake drops it).
+async function withAgy<T>(f: (log: string) => Promise<T>) {
+  const dir = await mkdtemp(join(tmpdir(), "dd-agy-"));
+  homes.push(dir);
+  const log = join(dir, "argv"), spawn = Bun.spawn;
+  const fake = spyOn(Bun, "spawn").mockImplementation(((argv: string[], o: any) =>
+    spawn([process.execPath, join(import.meta.dir, "fixtures/fake-agy.ts"), ...argv.slice(1)], { ...o, env: { ...o.env, FAKE_AGY_LOG: log } })) as any);
+  try {
+    return await f(log);
+  } finally {
+    fake.mockRestore();
+  }
+}
+
+test("antigravity: a turn per send, the conversation id from init; an interrupt kills agy and the next send resumes it", () =>
+  withAgy(async (log) => {
+    const got: AdapterEvent[] = [];
+    let ended = Promise.withResolvers<void>();
+    const a = await antigravity({ cwd: tmpdir(), permission: "ask", model: "m1", emit: (e) => (got.push(e), e.type === "turn_complete" && ended.resolve()), beforeTool: async () => {} });
+    a.send("hi");
+    await ended.promise;
+    expect(a.agentSessionId).toBe("c-1");
+    expect(got.at(-1)).toEqual({ type: "turn_complete", model: "m1" });
+    ended = Promise.withResolvers();
+    a.send("hang");
+    await Bun.sleep(200);
+    await a.interrupt();
+    await ended.promise;
+    ended = Promise.withResolvers();
+    a.send("again");
+    await ended.promise;
+    await a.stop();
+    expect((await Bun.file(log).text()).trim().split("\n").map((l) => JSON.parse(l).slice(-3))).toEqual([
+      ["--model", "m1", "-p="],
+      ["--conversation", "c-1", "-p="],
+    ]);
+    expect(got.filter((e) => e.type === "exit")).toEqual([]);
+  }));
+
+test("antigravity models: agy models' id\\tname lines", async () => {
+  expect(await withAgy(() => listAgyModels({ cwd: tmpdir() }))).toEqual([
+    { id: "gemini-4-argon-high", name: "Gemini 4 Argon (High)", efforts: [] },
+    { id: "gemini-3.8-flash-low", name: "Gemini 3.8 Flash (Low)", efforts: [] },
+  ]);
 });

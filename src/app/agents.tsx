@@ -213,7 +213,7 @@ const consoleOf = (a: AgentKind) => {
 // off: why none is fetched (host offline, agent not installed), shown in place of "loading".
 type UsageOf = ReturnType<typeof useUsage>;
 function Usage({ usage: [u, get], a, connected, off, api }: { usage: UsageOf; a: AgentKind; connected: boolean; off?: string; api: boolean }) {
-  if (a === "opencode" && (!u || (u.error && !u.credits))) return null; // no usage API without an OpenRouter key
+  if (a === "antigravity" || (a === "opencode" && (!u || (u.error && !u.credits)))) return null; // agy has no usage API; opencode none without an OpenRouter key
   const head = u && <><span className="grow" /><span className="dim small">{t("usage.updated", { time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })}{u.live ? ` · ${t("usage.live")}` : ""}</span>
     <IconButton icon="refresh" label={t("usage.refresh")} disabled={!connected} onClick={() => get(true)} /></>;
   return (
@@ -290,6 +290,7 @@ const ADV: Record<AgentKind, { base?: string; keys: string[] }> = {
   claude: { base: "ANTHROPIC_BASE_URL", keys: ["ANTHROPIC_AUTH_TOKEN"] },
   codex: { base: "OPENAI_BASE_URL", keys: ["OPENAI_API_KEY"] },
   opencode: { keys: [] },
+  antigravity: { keys: [] },
 };
 
 // A new chat's model: the loadout's slot wins, then the host override, then the CLI's own default.
@@ -395,7 +396,7 @@ function AgentBody({ client, h, a, hs, st, setHost, recheck, reloadSettings, log
   return (
     <>
       <Sec id="signin" title={t("agents.signin")} head={<><span className="grow" />{file}<Mark s={sign} /></>}>
-        {a !== "opencode" && (
+        {a !== "opencode" && a !== "antigravity" && (
           <div className="auth-cards" role="radiogroup" aria-label={t("agents.signin")}>
             <button type="button" role="radio" aria-checked={mode === "cli"} className={`auth-card${mode === "cli" ? " on" : ""}`} onClick={toCli} disabled={sign.busy}>
               <Icon name="terminal" size={18} /><b>{t("agents.cli")}</b>{mode === "cli" && <span className="tick"><Icon name="check" /></span>}

@@ -328,7 +328,7 @@ test("fast mode: session.create and session.configure carry it to the adapter; r
 });
 
 test("configFiles: no path built from a ${secret:…} value", () => {
-  expect(configFiles({ HOME: "/h", CODEX_HOME: "/c", XDG_CONFIG_HOME: "/x" })).toEqual({ claude: undefined, codex: "/c/config.toml", opencode: "/x/opencode/opencode.json" });
+  expect(configFiles({ HOME: "/h", CODEX_HOME: "/c", XDG_CONFIG_HOME: "/x" })).toEqual({ claude: undefined, codex: "/c/config.toml", opencode: "/x/opencode/opencode.json", antigravity: undefined });
   const s = configFiles({ HOME: "/h", CODEX_HOME: "${secret:dir}", XDG_CONFIG_HOME: "/${secret:x}" });
   expect([s.codex, s.opencode]).toEqual([undefined, undefined]);
   expect(configFiles({ HOME: "${secret:home}" }).codex).toBeUndefined();

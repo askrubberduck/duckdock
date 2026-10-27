@@ -188,7 +188,7 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 .msg-user:hover .who, .msg-user:focus-within .who, .msg-user.steer .who { visibility: visible; }
 .agent { display: flex; gap: var(--sp-1-5); align-items: center; font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 500; color: var(--fg-muted); }
 .agent-mark { flex: none; width: 8px; height: 8px; border-radius: 2px; transform: rotate(45deg); background: var(--fg-muted); }
-.agent-mark.a-claude { background: var(--agent-claude); } .agent-mark.a-codex { background: var(--agent-codex); } .agent-mark.a-opencode { background: var(--agent-opencode); }
+.agent-mark.a-claude { background: var(--agent-claude); } .agent-mark.a-codex { background: var(--agent-codex); } .agent-mark.a-opencode { background: var(--agent-opencode); } .agent-mark.a-antigravity { background: var(--agent-antigravity); }
 .turn + .working, .chat-col > .working { margin-top: calc(-1 * var(--sp-6)); }
 .tool { font: var(--text-xs)/var(--lh-xs) var(--font-mono); color: var(--fg-muted); }
 .tool, .tool > summary { display: flex; gap: var(--sp-2); align-items: center; min-width: 0; }
@@ -599,7 +599,7 @@ button.model-row > .icon:last-child { color: var(--fg-faint); }
 button.model-row.on > .icon:nth-last-child(2) { color: var(--accent); }
 button.setup { border-style: dashed; font-weight: 400; }
 .agent-glyph { stroke-width: 2; }
-.agent-glyph.a-claude { color: var(--agent-claude); } .agent-glyph.a-codex { color: var(--agent-codex); } .agent-glyph.a-opencode { color: var(--agent-opencode); }
+.agent-glyph.a-claude { color: var(--agent-claude); } .agent-glyph.a-codex { color: var(--agent-codex); } .agent-glyph.a-opencode { color: var(--agent-opencode); } .agent-glyph.a-antigravity { color: var(--agent-antigravity); }
 /* the model menu (models.tsx ModelMenu) */
 button.model-chip { gap: var(--sp-1); }
 .model-menu { width: 360px; max-width: 92vw; padding: var(--sp-1); display: flex; flex-direction: column; }

@@ -1,4 +1,4 @@
-// Live smoke: one turn per agent in a temp git dir. Costs a few cents. `bun src/adapters/smoke.ts [claude|codex|opencode] [ask]`
+// Live smoke: one turn per agent in a temp git dir. Costs a few cents. `bun src/adapters/smoke.ts [claude|codex|opencode|antigravity] [ask]`
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,9 +6,10 @@ import type { AdapterEvent, AdapterFactory, PermissionMode } from "../protocol.t
 import { claude } from "./claude.ts";
 import { codex } from "./codex.ts";
 import { opencode } from "./opencode.ts";
+import { antigravity } from "./antigravity.ts";
 
 const permission = (process.argv[3] ?? "bypass") as PermissionMode;
-const agents: Record<string, AdapterFactory> = { claude, codex, opencode };
+const agents: Record<string, AdapterFactory> = { claude, codex, opencode, antigravity };
 process.env.ANTHROPIC_MODEL ??= "haiku"; // claude adapter has no model option; the CLI reads this
 
 for (const name of process.argv[2] ? [process.argv[2]] : ["claude", "codex"]) {
