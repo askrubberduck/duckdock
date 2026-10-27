@@ -663,7 +663,7 @@ function App({ client }: { client: Client }) {
     if (!argv) return;
     let code = -1;
     await suspended(async () => void (code = await client.interactive(host, argv)));
-    const r = await installDone(client, host, tool, code);
+    const r = await installDone(client, host, tool, code, !!up);
     notify(r === "ok" ? t(`${k}.ok`, { tool, host }) : `✕ ${t(`${k}.${r}`, { tool, host, code })}`);
     if (up) await loadUpdates(client, host, true);
   }

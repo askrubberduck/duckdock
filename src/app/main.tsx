@@ -1064,7 +1064,7 @@ function App({ client }: { client: Client }) {
       k: null, host, title: [`tab.${k}`, { tool, host }], argv,
       onExit: (code) => run((async () => {
         if (!tabsRef.current.some((x) => x.id === id)) return;
-        const r = await installDone(client, host, tool, code);
+        const r = await installDone(client, host, tool, code, !!up);
         if (r !== "ok") return (patchTab(id, { retry: () => (closeTab(id), install(host, tool, up)) }), notify(`✕ ${t(`${k}.${r}`, { tool, host, code })}`));
         ok(t(`${k}.ok`, { tool, host }));
         if (up) void loadUpdates(client, host, true); // before the page below asks: hostd hands it this check

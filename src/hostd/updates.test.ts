@@ -52,6 +52,11 @@ test("tool.updates: one brew run per prefix, npm and GitHub fetched, only newer 
   expect(readFileSync(join(b, "calls"), "utf8").trim().split("\n")).toEqual(["update --quiet", "outdated --json=v2 --greedy-auto-updates"]);
   expect(asked).toEqual(["https://registry.npmjs.org/-/package/@openai/codex/dist-tags"]); // opencode, git: not checked
 
+  // Not by how they were installed either: opencode v2 on npm would be offered v1's latest, a downgrade.
+  asked.length = 0;
+  const bx = await toolUpdates({ opencode: s("/x/opencode", "0.0.0-beta-7", { by: "npm", pkg: "opencode-ai" }), git: s(gh, "git version 1.0.0", { by: "brew", pkg: "git", cask: false }), tmux: s("/x/tmux", "tmux 1.0", { by: "npm", pkg: "tmux" }) }, get);
+  expect([bx, asked, readFileSync(join(b, "calls"), "utf8").trim().split("\n").length]).toEqual([{ latest: {} }, [], 2]);
+
   // The vendors' installs: claude and codex on npm, gh's latest release; the same version is no update.
   asked.length = 0;
   const v = await toolUpdates({ claude: s("/x/claude", "2.1.0 (Claude Code)"), codex: s("/x/codex", "codex-cli 0.165.0"), gh: s("/x/gh", "gh version 2.103.2") }, get);

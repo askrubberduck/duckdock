@@ -71,6 +71,7 @@ export const antigravity: AdapterFactory = async (opts) => {
   let restart = false; // configure changed a flag: the next idle send starts a new process
   let queue = Promise.resolve();
   let stopped = false;
+  let epoch = 0; // sends queued before an interrupt or stop are dropped
 
   function start() {
     const p = Bun.spawn(agyArgs({ ...opts, model, effort, resume: conversation ?? undefined }), {
@@ -139,22 +140,27 @@ export const antigravity: AdapterFactory = async (opts) => {
       if (images?.length) opts.emit({ type: "error", message: "antigravity: images are not sent; agy takes text only here" });
       if (restart && !running && proc) kill(proc), (proc = null), (restart = false);
       running++;
+      const e = epoch;
       // No pre-tool hook: the start checkpoint precedes the whole turn.
       queue = queue.then(opts.beforeTool).then(() => {
+        if (e !== epoch || stopped) return;
         proc ??= start();
         proc.p.stdin.write(JSON.stringify({ event: "user", message: { role: "user", content: text } }) + "\n");
         proc.p.stdin.flush();
       }).catch((e) => opts.emit({ type: "error", message: `antigravity: ${e.message}` }));
     },
     // ponytail: agy has no interrupt over stream-json; the process is killed and the next send resumes the
-    // conversation (--conversation) in a new one. Queued lines go with it.
+    // conversation (--conversation) in a new one. Queued lines go with it, and sends still waiting on their checkpoint.
     async interrupt() {
+      epoch++;
       const me = proc;
-      if (!running || !me) return;
+      if (!running) return;
       running = 0;
-      kill(me);
-      await exitOf(me.p);
-      if (proc === me) proc = null;
+      if (me) {
+        kill(me);
+        await exitOf(me.p);
+        if (proc === me) proc = null;
+      }
       opts.emit({ type: "turn_complete", ...(model && { model }) });
     },
     approve() {}, // never asks

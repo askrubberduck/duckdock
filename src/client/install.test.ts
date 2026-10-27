@@ -120,6 +120,8 @@ test("after the install tab: hostd re-reads its PATH (refresh), then whether the
   expect(await installDone(client(false), "box", "git", 0)).toBe("missing");
   expect(await installDone(client(false), "box", "git", 100)).toBe("fail");
   expect(await installDone(client(true), "box", "git", -1)).toBe("lost");
+  expect(await installDone(client(true), "box", "git", 1, true)).toBe("fail");
+  expect(await installDone(client(true), "box", "git", 0, true)).toBe("ok");
 });
 
 test("through a csh login shell, as ssh hands the quoted line to it, the command runs the same", () => {

@@ -1146,6 +1146,23 @@ test("antigravity: a turn per send, the conversation id from init; an interrupt 
     expect(got.filter((e) => e.type === "exit")).toEqual([]);
   }));
 
+// A send still waiting on its checkpoint when the turn is interrupted or agy stopped is dropped, not written to a new agy.
+for (const how of ["interrupt", "stop"] as const)
+  test(`antigravity: a ${how} while a send waits on beforeTool drops it`, () =>
+    withAgy(async (log) => {
+      const got: AdapterEvent[] = [], gate = Promise.withResolvers<void>();
+      const a = await antigravity({ cwd: tmpdir(), permission: "ask", model: "m1", emit: (e) => got.push(e), beforeTool: () => gate.promise });
+      await Bun.sleep(300); // the first agy logs its start
+      a.send("x");
+      await a[how]();
+      gate.resolve();
+      await Bun.sleep(300);
+      await a.stop();
+      expect(got.filter((e) => e.type === "turn_complete").length).toBe(how === "interrupt" ? 1 : 0);
+      expect(got.filter((e) => e.type !== "turn_complete")).toEqual([]);
+      expect((await Bun.file(log).text()).trim().split("\n").length).toBe(1);
+    }));
+
 test("antigravity models: agy models' id\\tname lines", async () => {
   expect(await withAgy(() => listAgyModels({ cwd: tmpdir() }))).toEqual([
     { id: "gemini-4-argon-high", name: "Gemini 4 Argon (High)", efforts: [] },

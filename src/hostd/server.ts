@@ -486,7 +486,7 @@ export async function startServer(
     return (updRun = findTools(settings.get({}).host).then((tools) => toolUpdates(tools))
       .then((r) => {
         const x = { ...r, fetchedAt: Date.now() };
-        if (!r.error) updCache = x; // a failure is asked again next time
+        updCache = r.error ? undefined : x; // a failure is asked again next time, and drops an older cache
         return x;
       })
       .finally(() => (updRun = undefined)));

@@ -48,7 +48,9 @@ export async function toolUpdates(tools: Partial<Record<Tool, ToolStatus | null>
   const brews = new Map<string, [Tool, { pkg: string; cask: boolean }][]>(); // brew binary → its tools
   const asks: Promise<void>[] = [];
   for (const [t, s] of Object.entries(tools) as [Tool, ToolStatus | null][]) {
-    if (!s) continue;
+    // ponytail: opencode (v2's npm versions, 0.0.0-beta-N, don't compare), git and tmux (the distro's) are not checked;
+    // add a source per tool when one compares.
+    if (!s || t === "opencode" || t === "git" || t === "tmux") continue;
     if (s.via?.by === "brew") {
       let real = "";
       try {
@@ -64,8 +66,6 @@ export async function toolUpdates(tools: Partial<Record<Tool, ToolStatus | null>
     else if (t === "claude") asks.push(ask(t, dist("@anthropic-ai/claude-code")));
     else if (t === "codex") asks.push(ask(t, dist("@openai/codex")));
     else if (t === "gh") asks.push(ask(t, ghRelease()));
-    // ponytail: opencode (v2's npm versions, 0.0.0-beta-N, don't compare), git and tmux (the distro's) are not checked;
-    // add a source per tool when one compares.
   }
   for (const [brew, ts] of brews) {
     asks.push((async () => {

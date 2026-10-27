@@ -85,10 +85,10 @@ export function updateCmd(t: Installable, via?: ToolStatus["via"]): string[] | n
   return null;
 }
 
-// After the install tab: hostd re-reads its login-shell PATH (refresh), then says whether the tool is there now.
-export async function installDone(client: Pick<Client, "call">, host: string, tool: Installable, code: number): Promise<"ok" | "missing" | "fail" | "lost"> {
+// After the install tab: hostd re-reads its login-shell PATH (refresh), then says whether the tool is there now (an update that failed is still a fail).
+export async function installDone(client: Pick<Client, "call">, host: string, tool: Installable, code: number, update = false): Promise<"ok" | "missing" | "fail" | "lost"> {
   if (code === -1) return "lost";
   const st = await client.call(host, "host.status", { refresh: true }).catch(() => null);
-  if (st?.tools[tool]) return "ok";
+  if (st?.tools[tool] && (!update || code === 0)) return "ok";
   return code === 0 ? "missing" : "fail";
 }
