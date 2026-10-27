@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { MouseButton, SyntaxStyle } from "@opentui/core";
+import { MouseButton, SyntaxStyle, type RGBA } from "@opentui/core";
 import { testRender } from "@opentui/react/test-utils";
 import { useRenderer } from "@opentui/react";
 import { act, useMemo, useState } from "react";
-import type { AgentEvent, Project, SessionEvent, Workspace } from "../protocol.ts";
+import { VERSION, type AgentEvent, type Project, type Session, type SessionEvent, type Workspace } from "../protocol.ts";
 import { report, state } from "../client/store.ts";
 import { C, Click, Entry, Omitted, RemoteLine, tree, useLinkClick, wsRows } from "./views.tsx";
 import { useCleared } from "../client/cleared.ts";
@@ -318,6 +318,32 @@ test("workspace rows show only the label: no branch (a folder workspace's, a wor
   state.hosts = was;
   expect(f.some((l) => /repo-ws$/.test(l)) && f.some((l) => /notes-ws$/.test(l)) && f.some((l) => / c$/.test(l))).toBe(true);
   for (const x of ["trunk", "feat/x", "folder"]) expect(f.join("\n")).not.toContain(x);
+});
+
+test("host rows: hostd's version dim, a warn badge when it differs (* if only the build does); ! a warn badge; no trust dot", async () => {
+  const p: Project = { id: "p", path: "/x/p", name: "proj", git: true, createdAt: 0, trustMode: "ask", trustColor: "green", origin: null };
+  const w: Workspace = { id: "w", projectId: "p", name: "wsx", repoPath: "/x/p", dir: "/x/p", mode: "folder", branch: null, baseSha: null };
+  const short = VERSION.split("+")[0]!;
+  const was = state.hosts;
+  state.hosts = [
+    { name: "same", connected: true, version: VERSION, projects: [p], workspaces: [w], sessions: [{ id: "s", status: "needs-approval", workspace: { id: "w", projectId: "p" } } as Session] },
+    { name: "old", connected: true, version: "0.0.1+x", outdated: "hostd", projects: [], workspaces: [], sessions: [] },
+    { name: "built", connected: false, version: `${short}+other`, outdated: "client", projects: [], workspaces: [], sessions: [] },
+  ];
+  const rows = wsRows("");
+  const s = await testRender(<box flexDirection="column">{rows.map((r, i) => <box key={i}>{r.node(false, false)}</box>)}</box>, { width: 60, height: 6 });
+  await act(async () => { await s.renderOnce(); });
+  const f = s.captureCharFrame().split("\n").map((l) => l.trimEnd());
+  const spans = s.captureSpans().lines.map((l) => l.spans);
+  s.renderer.destroy();
+  state.hosts = was;
+  const hex = (c: RGBA) => `#${c.toInts().slice(0, 3).map((x) => x.toString(16).padStart(2, "0")).join("")}`;
+  const warnBg = (y: number) => spans[y]!.filter((x) => hex(x.bg) === C.warn).map((x) => x.text).join("");
+  expect(f[0]).toBe(`same ${short} !`); // the badge takes the space before it
+  expect(warnBg(0)).toBe(" ! ");
+  expect(f[1]).toBe("  proj !"); // no trust ●
+  expect(warnBg(3)).toBe(" hostd 0.0.1 outdated R ");
+  expect(warnBg(4)).toBe(` hostd ${short}* newer `); // disconnected: no R
 });
 
 test("a step with a part not shown has a line under it; a click on the line opens that event", async () => {

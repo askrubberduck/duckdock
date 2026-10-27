@@ -7,11 +7,11 @@ import { moveWorkspace } from "../client/move.ts";
 import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from "../client/hostlogin.ts";
 import { installCmd, installDone, type Installable } from "../client/install.ts";
 import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { isV1, AGENTS, MAX_IMAGES, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type HostSystem, type DiffCommit, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
+import { isV1, VERSION, AGENTS, MAX_IMAGES, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type HostSystem, type DiffCommit, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { anchorOf, answer, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, layout, parentDir, pathParts, neighbour, newBelow, restoreTop, route, scrollPct, SLASH, SEP, shortModel, SIDES, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type Side, type View, width } from "./keys.ts";
+import { anchorOf, answer, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, ESC_AGAIN, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, parentDir, pathParts, neighbour, newBelow, question, restoreTop, route, scrollPct, SLASH, SEP, shortModel, sideCols, VER, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { useCleared } from "../client/cleared.ts";
 import { liveEvents } from "../hostd/handoff.ts";
@@ -35,21 +35,27 @@ procStats.onLost = () => {}; // stderr would garble the screen; procStats.polled
 const STALL = process.env.DUCKDOCK_TEST_STALL;
 const NEW = () => t("tui.new");
 
-// The composer (the chat view's), a side list, the changes' file list, or the main view showing a list's row (enter).
-type Focus = Side | "changes" | "main" | "composer";
+// The workspaces list; the main view's: the composer (a chat tab), the changes' file list, the scripts' list, or the
+// main view showing a list's row (enter: a workspace's info, a script's log).
+type Focus = "ws" | "changes" | "scripts" | "main" | "composer";
+type Tab = "chats" | "changes" | "scripts"; // the main view's tab
 // ws: the workspace n just made ("host/id"): esc, or its "no chat" row, leaves it without one.
 type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, string>; focus: number; ws?: string };
 // Menus: the palette (^k: chats, workspaces, actions) and its views help (?) and activity (/log), models (/model;
 // back: the new-chat form it fills), add (add project; q is the path), checks (c: the workspace PR's CI checks; enter
 // opens one), host (H: the machine and its hostd, logins, installs), usage (/usage: context and plan limits), trust
 // (p: the project's trust mode), tickets (T: a new workspace from one).
-type Pop =
+// up: the popup this one was opened from (a menu's row, a tasks' x): esc goes back to it, its query and row kept.
+type Pop = ({ up?: Pop } & (
   | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "trust" | "turns" | "tickets"; q: string; idx: number; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
   | { k: "confirm"; text: string; act: () => Promise<unknown>; at: number; by?: string } // by: the letter that opened it
   | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string } // one letter picks; see letter
   | FormPop
   | { k: "tasks"; idx: number } // /tasks: the chat's background tasks
-  | { k: "rename"; text: string; q: string; save: (v: string) => Promise<unknown> }; // l: a workspace label or chat title
+  | { k: "rename"; text: string; q: string; save: (v: string) => Promise<unknown> } // l: a workspace label or chat title
+  | { k: "approve"; key: Key; id: string; at: number })); // !: a chat's approval on the notice line (no popup)
+// The popup esc goes back to: up, or the new-chat form a model menu fills.
+const parentOf = (p: Pop) => p.up ?? (p.k === "menu" ? p.back : undefined);
 // A menu row; keep: running it leaves the menu open (effort, fast).
 type Item = { left: string; right: string; run?: () => unknown; keep?: boolean; fg?: string; add?: () => unknown };
 
@@ -102,7 +108,7 @@ const FADE = (({ r, g, b }) => new Float32Array([0.5, 0, 0, r / 2, 0, 0.5, 0, g 
 const isShell = (d: string | undefined) => !!d?.startsWith("!");
 const unbang = (d: string) => d.replace(/^!/, "");
 const slashCache = new Map<Key, SlashCommand[]>(); // shown while a fresh list loads
-const CHECK = { pass: ["✓", C.ok], fail: ["✕", C.err], pending: ["…", C.warn], skipped: ["–", C.dim] } as const; // a PR check's glyph
+const CHECK = { pass: ["✓", C.ok], fail: ["✕", C.err], pending: ["…", C.dim], skipped: ["–", C.dim] } as const; // a PR check's glyph
 
 function App({ client }: { client: Client }) {
   useSyncExternalStore(subscribe, getVersion);
@@ -130,11 +136,18 @@ function App({ client }: { client: Client }) {
   const setFocus = (f: Focus) => setFocusState((focusRef.current = f));
   // What the main view follows: the focused panel or the chat view, or the last one before the main view or the composer.
   const [side, setSide] = useState<View>("chats");
+  // The main view's tab, kept while the workspaces list has focus.
+  const [mainTab, setMainTab] = useState<Tab>("chats");
   // The main view showing a list's row: that list's verbs act there too (keys.ts matches).
   const alsoOf = (f: Focus) => (f === "main" && side !== "chats" ? side : undefined);
   const [pop, setPopState] = useState<Pop | null>(null);
   const popRef = useRef(pop);
-  const setPop = (p: Pop | null | ((m: Pop | null) => Pop | null)) => setPopState((popRef.current = typeof p === "function" ? p(popRef.current) : p));
+  // A popup opened while a menu's row runs (none open then) remembers that menu as its up.
+  const opener = useRef<Pop | null>(null);
+  const setPop = (p: Pop | null | ((m: Pop | null) => Pop | null)) => {
+    const x = typeof p === "function" ? p(popRef.current) : p;
+    setPopState((popRef.current = x && !popRef.current && opener.current && !x.up ? { ...x, up: opener.current } : x));
+  };
   const [filter, setFilter] = useState<{ side: "ws"; q: string; typing: boolean } | null>(null);
   // Composer drafts, per chat, live outside React state: typing must not re-render the transcript.
   const drafts = useRef(savedDrafts);
@@ -193,16 +206,14 @@ function App({ client }: { client: Client }) {
     default: { fg: C.text }, keyword: { fg: C.synKeyword }, string: { fg: C.ok }, comment: { fg: C.dim, italic: true }, number: { fg: C.synNumber },
     boolean: { fg: C.synNumber }, constant: { fg: C.synNumber }, function: { fg: C.accent }, type: { fg: C.warn }, operator: { fg: C.synOperator },
     // Markdown: a scope falls back only to its first segment ("markup"), so the dotted ones are spelled out.
-    ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`markup.heading.${n}`, { fg: C.accent, bold: true }])),
+    ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`markup.heading.${n}`, { fg: C.bright, bold: true }])),
     "markup.heading": { bold: true }, // a table's header row
     "markup.strong": { bold: true }, "markup.italic": { italic: true }, "markup.raw": { fg: C.ok }, "markup.raw.block": { fg: C.ok },
-    "markup.link": { fg: C.accent }, "markup.link.url": { fg: C.accent, underline: true }, "markup.list": { fg: C.warn }, "markup.quote": { fg: C.dim, italic: true },
+    "markup.link": { fg: C.link, underline: true }, "markup.link.url": { fg: C.link, underline: true }, "markup.list": { fg: C.dim }, "markup.quote": { fg: C.dim, italic: true },
   }, r.nativeScene), [r]);
 
   const run = (p: Promise<unknown>) => p.catch((e) => notify(`✕ ${e?.message ?? e}`));
   const call: Client["call"] = (host, m, p) => client.call(host, m, p);
-  // Changes load while the main view shows them, scripts while their panel or the main view does.
-  const visible = (s: View) => s === view || (s === "scripts" && L.side > 0 && L.heights[SIDES.indexOf(s)]! > 1);
 
   // Selection: the workspaces row (picked, else the selected chat's workspace, else the first row) scopes the
   // chat tabs, in creation order (stable: a tab never moves).
@@ -225,8 +236,10 @@ function App({ client }: { client: Client }) {
   const at = place(wsCur);
   const chats = chatKeys(wsCur);
   const cur = sel && chats.includes(sel.key) ? sel : undefined;
-  // The workspaces panel shows a workspace's chat (its details on w), a project row its trust page.
-  const view: View = focus === "composer" || (focus === "ws" && at?.w && chats.length) ? "chats" : focus === "main" ? side : focus;
+  // The workspaces panel shows the workspace's tab (a chat, or its details on w when it has none), a project row its
+  // trust page.
+  const view: View = focus === "composer" ? "chats" : focus === "main" ? side
+    : focus !== "ws" ? focus : at?.w && mainTab !== "chats" ? mainTab : at?.w && chats.length ? "chats" : "ws";
   // The chat open last in each workspaces row, reopened on coming back to it (this run only).
   const lastChat = useRef(new Map<string, Key>());
   useEffect(() => void (wsCur && cur && lastChat.current.set(wsCur, cur.key)), [wsCur, cur?.key]);
@@ -450,8 +463,11 @@ function App({ client }: { client: Client }) {
   const asking = !!pending && ((view === "chats" && focus !== "ws") || !at);
   // Chats waiting for approval, less the one whose prompt is on screen: the approval line over the status line.
   const waiting = rows().filter((x) => x.session.status === "needs-approval" && !(asking && x.key === cur?.key));
-  const lift = waiting.length ? 1 : 0; // the approval line's row
-  const L = layout(cols, lines - lift, side === "scripts" ? "scripts" : "ws"); // the chat view: the tree stays open
+  // !: the approval on the notice line, in full: its line, and one with what the question leaves out.
+  const apRow = pop?.k === "approve" ? rows().find((x) => x.key === pop.key) : undefined;
+  const apReq = apRow && pendingApproval(apRow.key);
+  const apMore = apReq ? askDetail(apReq.tool, apReq.input) : "";
+  const lift = apReq ? (apMore ? 2 : 1) : waiting.length ? 1 : 0; // the approval line's rows
   // The approval prompt, in the composer's place while the chat asks: its request and chat, the last key or paste it
   // took (an answer needs CONFIRM_DELAY of quiet before it: typing meant for the composer is not one), whether ↑↓
   // moved in it (enter answers only then: a stray enter does not), answered yet, and the highlighted answer (a ref
@@ -481,7 +497,8 @@ function App({ client }: { client: Client }) {
   useEffect(() => setBase(undefined), [statusKey]);
   const diffBase = bases.some((b) => b.value === base) ? base : undefined;
   const vs = diffPick === "" && diffBase !== undefined ? ` · ${t("diff.vs")}${bases.find((b) => b.value === diffBase)!.label}` : "";
-  const diffKey = w && visible("changes") ? `${at.h.name}/${w.id}/${diffPick.startsWith("t:") ? (cur ? `${cur.session.id}#${diffPick}` : "") : diffPick}/${diffBase ?? ""}` : "";
+  // Loaded for every workspace picked: its tab shows the file count.
+  const diffKey = w ? `${at.h.name}/${w.id}/${diffPick.startsWith("t:") ? (cur ? `${cur.session.id}#${diffPick}` : "") : diffPick}/${diffBase ?? ""}` : "";
   useEffect(() => setFilePath(undefined), [diffKey]);
   useEffect(() => {
     if (!diffKey || !at || !w) return;
@@ -526,8 +543,9 @@ function App({ client }: { client: Client }) {
   }, [gitProjects.join(), away]);
   useEffect(() => void (w && at.p.git && at.h.connected && loadPrs(client, at.h.name, at.p.id)), [statusKey]);
 
-  // Scripts of the selected workspace. An untrusted project file etc. lists nothing; the error shows instead.
-  const scriptsKey = w && visible("scripts") ? `${at.h.name}/${w.id}` : "";
+  // Scripts of the selected workspace (its tab shows whether one failed). An untrusted project file etc. lists nothing;
+  // the error shows instead.
+  const scriptsKey = w ? `${at.h.name}/${w.id}` : "";
   const loadScripts = (host: string, ws: string) => call(host, "script.list", { workspace: ws }).then(
     (x) => setScripts({ for: `${host}/${ws}`, list: x.run, err: "" }),
     (e) => setScripts({ for: `${host}/${ws}`, list: [], err: String(e?.message ?? e) }));
@@ -580,6 +598,8 @@ function App({ client }: { client: Client }) {
   useEffect(() => {
     const m = pop?.k === "menu" ? pop : undefined;
     if ((m?.kind === "trust" && !findProject(m.host!, m.project!)) || ((m?.kind === "usage" || m?.kind === "turns" || pop?.k === "tasks") && !cur)) setPop(null);
+    // Answered elsewhere (the app, another TUI, the chat's prompt): the next one waiting.
+    if (pop?.k === "approve" && pendingApproval(pop.key)?.id !== pop.id) approveAt(pendList()[0]);
   });
 
   async function suspended(fn: () => Promise<unknown>) {
@@ -875,6 +895,7 @@ function App({ client }: { client: Client }) {
     setFocus(f);
     if (f !== "main" && f !== "composer") setSide(f);
     if (f === "composer") setSide("chats");
+    if (f === "composer" || f === "changes" || f === "scripts") setMainTab(f === "composer" ? "chats" : f);
   }
   // Chats in the scope of a workspaces row; picking a row reopens its chat (keys.ts reopen).
   function pickWs(id: string | undefined) {
@@ -900,11 +921,12 @@ function App({ client }: { client: Client }) {
   function tabTo(k: Key | undefined) {
     if (!k) return;
     pickChat(k);
+    setMainTab("chats");
     if (focusRef.current !== "composer" && focusRef.current !== "ws") focusOn("composer");
   }
   const tabStep = (d: number) => {
     if (focusRef.current === "ws" && !at?.w) return false; // a project row's chats are its workspaces'
-    const i = chats.indexOf(selectedRow()?.key ?? ""), n = chats.length;
+    const i = focusRef.current === "changes" || focusRef.current === "scripts" ? -1 : chats.indexOf(selectedRow()?.key ?? ""), n = chats.length;
     tabTo(chats[i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n]);
   };
   const step = <T,>(arr: T[], cur: T | undefined, d: number) => arr[Math.max(0, Math.min(arr.length - 1, (cur === undefined ? -1 : arr.indexOf(cur)) + d))];
@@ -940,6 +962,28 @@ function App({ client }: { client: Client }) {
     p.done = true; // the prompt stays until hostd resolves it: a second key does nothing
     run(call(r.host.name, "session.approve", { session: r.session.id, id: p.id, decision: ANSWERS[i]! }));
     return true;
+  }
+  // !: the approvals waiting anywhere, oldest first, less those answered here (hostd's resolve is on its way).
+  const answered = useRef(new Set<string>());
+  const pendList = () => rows().flatMap((x) => {
+    const p = pendingApproval(x.key);
+    return p && !answered.current.has(p.id) ? [{ key: x.key, p }] : [];
+  }).sort((a, b) => a.p.ts - b.p.ts);
+  const approveAt = (y?: { key: Key; p: { id: string } }) => setPop(y ? { k: "approve", key: y.key, id: y.p.id, at: Date.now() } : null);
+  // The notice line's keys, as the prompt's (y a n, 1 2 3: a deliberate one, CONFIRM_DELAY after it showed); then the
+  // next one waiting, or back where the focus was. enter opens the chat, ! the next one, esc leaves.
+  function approveKey(pop: Extract<Pop, { k: "approve" }>, id: string, k: KeyEvent, c: string) {
+    const l = pendList(), i = l.findIndex((y) => y.p.id === pop.id);
+    if (id === "escape") return setPop(null);
+    if (id === "!" || id === "meta+!") return l.length > 1 && approveAt(l[(i + 1) % l.length]);
+    if (id === "return") return setPop(null), pickChat(pop.key), focusOn("composer");
+    const n = c && !k.repeated && k.eventType !== "repeat" ? Math.max("yan".indexOf(latin(c)), "123".indexOf(c)) : -1;
+    const r = rows().find((x) => x.key === pop.key);
+    if (n < 0 || Date.now() - pop.at < CONFIRM_DELAY || !r || pendingApproval(r.key)?.id !== pop.id) return;
+    const ap = pop.id;
+    answered.current.add(ap);
+    run(call(r.host.name, "session.approve", { session: r.session.id, id: ap, decision: ANSWERS[n]! }).catch((e) => (answered.current.delete(ap), Promise.reject(e))));
+    approveAt(l.filter((y) => y.p.id !== ap)[0]);
   }
   // The workspaces panel, or the main view showing its row; or a / command, which acts on the open chat's workspace.
   const viaSlash = useRef(false);
@@ -1084,12 +1128,18 @@ function App({ client }: { client: Client }) {
       { left: t("tui.k.approve"), right: tr ? `${t(`settings.project.state.${tr.state}`)}${tr.hash ? ` · ${tr.hash.slice(0, 12)}` : ""}` : "", run: approve },
     ];
   }
+  // The help and host popups' first rows: this client's and the host's hostd's full versions.
+  const verItems = (host?: string): Item[] => {
+    const v = host && state.hosts.find((h) => h.name === host)?.version;
+    return [{ left: `duckdock ${VERSION}`, right: "", fg: C.dim, keep: true }, ...(host ? [{ left: `hostd ${v || "?"}`, right: host, fg: C.dim, keep: true }] : [])];
+  };
   // The host popup's rows: log in each agent and GitHub (codex by device code too, remote), install what is missing,
   // then the machine's facts.
   function hostItems(host: string): Item[] {
     const facts: [string, string][] = sys?.host !== host ? [[t("common.loading"), ""]] : sys.err ? [[sys.err, ""]] : systemRows(sys.s!);
     const pad = Math.max(...facts.map(([k]) => width(k)));
     return [
+      ...verItems(host),
       ...LOGINS.map((kind) => ({ left: t("tui.loginRow", { agent: loginName(kind) }), right: "", run: () => run(login(host, kind)) })),
       ...(host !== "local" ? [{ left: t("tui.deviceRow"), right: "", run: () => run(login(host, "codex", true)) }] : []),
       ...(missing?.host === host ? missing.tools as Installable[] : []).map((tool) => ({ left: t("tui.installRow", { tool }), right: "", run: () => run(install(host, tool)) })),
@@ -1172,7 +1222,7 @@ function App({ client }: { client: Client }) {
     usage: () => (cur ? setPop({ k: "menu", kind: "usage", q: "", idx: 0 }) : false),
     hostInfo: () => {
       const host = cur?.host.name ?? at?.h.name ?? connectedHosts()[0];
-      return host ? setPop({ k: "menu", kind: "host", q: "", idx: 0, host }) : false;
+      return host ? setPop({ k: "menu", kind: "host", q: "", idx: Math.max(0, hostItems(host).findIndex((x) => x.run)), host }) : false;
     },
     tasks: () => (cur ? openRun() : false),
     expand: () => (cur ? setOpen((o) => !o) : false),
@@ -1218,6 +1268,14 @@ function App({ client }: { client: Client }) {
     native: () => void run(native()),
     shell: () => cur && void run(suspended(() => client.interactive(cur.host.name, ["tmux", "new", "-A", "-s", `dd-${cur.session.id}`, "-c", cur.session.workspace.dir]))),
     showMain: () => setFocus("main"),
+    changesTab: () => (w ? focusOn("changes") : false),
+    scriptsTab: () => (w ? focusOn("scripts") : false),
+    // None waiting: a list's ! is the composer's shell mode, as any letter no verb takes.
+    approvals: (id) => {
+      const l = pendList();
+      if (l.length) return approveAt(l[0]);
+      return id === "!" ? compose("!") : notify(t("tui.ap.none"));
+    },
     fold: () => ((f) => (f ? toggleFold(f.path) : false))(files?.find((x) => x.path === filePathRef.current) ?? files?.[order[0]!]),
     tree: () => setAsTree((x) => !x),
     turnPrev: () => turnStep(-1),
@@ -1226,8 +1284,8 @@ function App({ client }: { client: Client }) {
     checks: () => openChecks(),
     toggle: () => script(false),
     restart: () => script(true),
-    next: () => cycle(1),
-    prev: () => cycle(-1),
+    next: () => cycle(),
+    prev: () => cycle(),
     down: () => move(1),
     up: () => move(-1),
     scrollDown: () => scrollMain(Math.max(1, lines >> 1)),
@@ -1276,32 +1334,34 @@ function App({ client }: { client: Client }) {
     const ql = q.toLowerCase(), has = (x: Item) => `${x.left} ${x.right}`.toLowerCase().includes(ql);
     return ql ? [...acts.filter(has), ...hits, ...acts.filter((x) => !has(x) && fuzzy(ql, `${x.left} ${x.right}`.toLowerCase()))] : [...hits, ...acts];
   }
-  // Tab: the composer, then the lists; from the main view (a list's row, by enter) it goes on from that list. No chat
-  // open: no composer.
-  const cycle = (d: number) => {
-    const order: Focus[] = [...(cur ? ["composer" as const] : []), "ws", "changes", "scripts"];
-    const f = focusRef.current, at = f === "main" ? (side === "chats" ? "composer" : side) : f;
-    focusOn(order[(order.indexOf(at) + d + order.length) % order.length]!);
+  // Tab: between the two zones, the workspaces list and the main view's tab (a chat's composer, the changes' or
+  // scripts' list). No chat open: the changes.
+  const cycle = () => {
+    const f = focusRef.current;
+    if (f !== "ws" && !(f === "main" && side === "ws")) return focusOn("ws");
+    const to: Focus | undefined = at?.w && mainTab !== "chats" ? mainTab : cur ? "composer" : at?.w ? "changes" : undefined;
+    return to ? focusOn(to) : false;
   };
   const ctx = ctxOf(focus), also = alsoOf(focus);
 
   // Keys that do something here: no chat open, no chat verbs but new chat and import; a row's own by the row.
   const stack = w ? wsStack(at.h, w, st) : undefined;
-  const live = (b: Binding) => (cur || (ctx !== "chats" && ctx !== "main") || !b.ctx.includes("chats") || b.id === "newChat")
-    && (b.id === "interrupt" ? !!cur && midTurn(cur.session.status) : b.id === "forkTab" || b.id === "forkWs" || b.id === "rewind" ? !!cur && !midTurn(cur.session.status) : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? details.length > 0
+  const live = (b: Binding) => (cur || (ctx !== "chats" && ctx !== "main") || !b.ctx.includes("chats") || b.id === "newChat" || b.id === "approvals")
+    && (b.id === "approvals" ? pendList().length > 0 : b.id === "changesTab" || b.id === "scriptsTab" ? !!w : b.id === "interrupt" ? !!cur && midTurn(cur.session.status) : b.id === "forkTab" || b.id === "forkWs" || b.id === "rewind" ? !!cur && !midTurn(cur.session.status) : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? details.length > 0
       : b.id === "moveWs" ? w?.mode === "worktree" && !w.archivedAt : b.id === "checks" ? !!stack?.pr : b.id === "stackDown" || b.id === "stackUp" ? !!stack?.stack : true);
   // A cheat sheet: the focused context's keys (those that act now, enter runs one), the other contexts', then
   // anywhere's (global and the main view's, runnable too); each binding once, under the first section that shows it.
   const helpItems = (): Item[] => {
     const first: Ctx = ctx === "main" ? also ?? "chats" : ctx, seen = new Set<Binding>();
     const name = (c: Ctx) => (c === "chats" ? t("tui.h.message") : c === "global" ? t("tui.h.anywhere") : t(`tui.p.${c}`));
-    return ([first, ...(["chats", "ws", "changes", "scripts"] as const).filter((c) => c !== first), "global"] as Ctx[]).flatMap((c) => {
+    return [...verItems(cur?.host.name ?? at?.h.name), ...([first, ...(["chats", "ws", "changes", "scripts"] as const).filter((c) => c !== first), "global"] as Ctx[]).flatMap((c) => {
       const here = c === first || c === "global";
       const rows = (c === "global" ? [...helpKeys(KEYS, "global"), ...helpKeys(KEYS, "main")] : helpKeys(KEYS, c))
         .filter(({ b }) => (c === "global" || b.ctx.includes(c)) && !seen.has(b) && (c !== first || live(b)) && !!seen.add(b));
-      return rows.length ? [{ left: `── ${name(c)} ──`, right: "", fg: C.accent },
+      return rows.length ? [{ left: `── ${name(c)} ──`, right: "", fg: C.text },
         ...rows.map(({ b, keys }) => ({ left: `${keys.padEnd(7)} ${t(b.desc ?? b.label)}`, right: "", ...(here && { run: () => ACT[b.id]?.(b.keys[0]) }) }))] : [];
-    });
+    }), { left: `── ${t("tui.h.popups")} ──`, right: "", fg: C.text }, // every popup's grammar
+    ...([["abc", "tui.h.pop0"], ["↑↓", "tui.h.pop1"], ["enter", "tui.h.pop2"], ["esc", "tui.h.pop3"], ["esc esc", "tui.h.pop4"]] as const).map(([k, d]) => ({ left: `${k.padEnd(7)} ${t(d)}`, right: "" }))];
   };
   // T: the project's tickets; one some workspace's branch names opens that workspace.
   const ticketItems = (host: string, id: string): Item[] => {
@@ -1333,24 +1393,31 @@ function App({ client }: { client: Client }) {
     if (pop.k === "choose") {
       const pick = pop.opts[latin(c)];
       if (pick && now - pop.at < CONFIRM_DELAY) return;
-      setPop(null);
+      setPop(pick ? null : pop.up ?? null); // a pick closes them all; anything else is no: back
       if (!pick && pop.by && /^[\p{L}\p{N}]/u.test(c)) compose(pop.by + c);
       return void pick?.();
     }
     const r = answer(c, now, pop.at);
     if (r === "wait") return;
     if (r === "yes") run(pop.act());
-    setPop(null);
+    setPop(r === "yes" ? null : pop.up ?? null);
     if (r === "no" && pop.by && latin(c) !== "n" && /^[\p{L}\p{N}]/u.test(c)) compose(pop.by + c);
+  }
+  // esc: back to the popup this one came from; esc esc (ESC_AGAIN), or esc on the first, closes them all.
+  function popBack(p: Pop) {
+    const now = Date.now(), to = now - mode.current.escAt < ESC_AGAIN ? undefined : parentOf(p);
+    mode.current.escAt = to ? now : 0; // a closing esc arms nothing (the composer's esc esc clears)
+    setPop(to ?? null);
   }
   function popKey(id: string, k: KeyEvent, c: string): boolean {
     const pop = popRef.current;
     if (!pop) return false;
+    if (pop.k === "approve") return approveKey(pop, id, k, c), true;
     if (pop.k === "menu") {
       const items = menuItems(pop);
       const it = items[pop.idx];
       const r = pop.kind === "add" ? listed(pop) : undefined, up = r && parentDir(r.path, r.home);
-      if (id === "escape") setPop(pop.back ?? null);
+      if (id === "escape") popBack(pop);
       else if (id === "down" || id === "up") setPop({ ...pop, idx: Math.max(0, Math.min(items.length - 1, pop.idx + (id === "up" ? -1 : 1))) });
       else if (pop.kind === "add" && id === "return") it ? it.run?.() : listed(pop) && addProject(pop); // a typed path nothing matched
       else if (pop.kind === "add" && id === "tab") it?.add?.();
@@ -1361,31 +1428,32 @@ function App({ client }: { client: Client }) {
         if (host) setPop({ ...pop, host, idx: 0 });
       } else if (id === "return") {
         if (!it?.keep) setPop(pop.back ?? null);
-        it?.run?.();
+        opener.current = pop;
+        try { it?.run?.(); } finally { opener.current = null; }
       } else if (id === "backspace") setPop((m) => m?.k === "menu" ? { ...m, q: m.q.slice(0, -1), idx: 0 } : m);
       // Functional: keys typed in one burst arrive before the next render.
       else if (k.sequence.length === 1 && k.sequence >= " " && !k.ctrl && !k.meta) setPop((m) => m?.k === "menu" ? { ...m, q: m.q + k.sequence, idx: 0 } : m);
       return true;
     }
     if (pop.k === "rename") {
-      if (id === "escape") setPop(null);
+      if (id === "escape") popBack(pop);
       else if (id === "return") run(pop.save(pop.q).then(() => setPop(null)));
       else return false; // the input's
       return true;
     }
     if (pop.k === "tasks") {
-      if (id === "escape") setPop(null);
-      else if (id === "down" || id === "up") setPop({ ...pop, idx: Math.max(0, Math.min(details.length - 1, pop.idx + (id === "up" ? -1 : 1))) });
-      else if (id === "return" && runScript) setPop(null), setWantScript(runScript), setSide("scripts"), focusOn("main");
+      if (id === "escape") popBack(pop);
+      else if (id === "down" || id === "up" || id === "j" || id === "k") setPop({ ...pop, idx: Math.max(0, Math.min(details.length - 1, pop.idx + (id === "up" || id === "k" ? -1 : 1))) });
+      else if (id === "return" && runScript) setPop(null), setWantScript(runScript), focusOn("scripts");
       else if (id === "x" && cur && task?.status === "running") {
         const host = cur.host.name, session = cur.session.id, x = task.id;
-        setPop({ k: "confirm", text: t("tasks.stopAsk", { name: task.description }), act: () => call(host, "session.stopTask", { session, task: x }), at: Date.now() });
+        setPop({ k: "confirm", text: t("tasks.stopAsk", { name: task.description }), act: () => call(host, "session.stopTask", { session, task: x }), at: Date.now(), up: pop });
       }
       return true;
     }
     // Confirm and choose: one letter each; enter never confirms.
     if (pop.k === "confirm" || pop.k === "choose") {
-      if (id === "escape") setPop(null);
+      if (id === "escape") popBack(pop);
       else if (c) letter(pop, c);
       return true;
     }
@@ -1393,7 +1461,7 @@ function App({ client }: { client: Client }) {
     const f = fields[Math.min(pop.focus, fields.length - 1)]!;
     if (formPrompt(pop) && slashList.length && slashKey(id)) return true; // the menu's keys first, esc too
     // In the message, ↑/↓ move between its lines (the textarea's); tab and shift-tab still change fields.
-    if (id === "escape" || (f.key === "skip" && id === "return")) (setPop(null), pop.ws && (pickWs(pop.ws), focusOn("ws")));
+    if (id === "escape" || (f.key === "skip" && id === "return")) (id === "escape" ? popBack(pop) : setPop(null), pop.ws && (pickWs(pop.ws), focusOn("ws")));
     else if (id === "tab" || id === "shift+tab" || ((id === "up" || id === "down") && !formPrompt(pop))) {
       const d = id === "up" || id === "shift+tab" ? -1 : 1;
       setPop({ ...pop, focus: (pop.focus + d + fields.length) % fields.length });
@@ -1519,13 +1587,13 @@ function App({ client }: { client: Client }) {
     if (clicked) (setClicked(null), handle(clicked.id, { sequence: "" } as KeyEvent));
   }, [clicked]);
   const press = (id: string) => setClicked({ id });
-  const pickRow = (s: Side) => (id: string) => {
+  const pickRow = (id: string) => {
     if (popRef.current) return; // behind a popup: the popup owns the keys
-    focusOn(s);
-    if (s === "ws") pickWs(id);
-    else setScriptIdx(Number(id));
+    focusOn("ws");
+    pickWs(id);
     press("return");
   };
+  const pickScript = (id: string) => void (popRef.current || (focusOn("scripts"), setScriptIdx(Number(id))));
   // ctrl+v: the clipboard's image, else its text (a terminal's own paste is a bracketed one, below).
   function pasteClip() {
     const k = cur?.key;
@@ -1673,8 +1741,8 @@ function App({ client }: { client: Client }) {
     }));
   }
 
-  // Side panels.
-  const sideW = L.side;
+  // The workspaces column.
+  const sideW = sideCols(cols);
   const scriptRows: Row[] = !w ? [] : [
     textRow("0", "setup", setupText(w.setup)),
     ...(list === null ? [{ node: () => <text key="…" fg={C.dim}>…</text> }] : []),
@@ -1690,10 +1758,12 @@ function App({ client }: { client: Client }) {
     + (st?.ahead == null ? "" : ` · ↑${st.ahead}${st.behind ? ` ↓${st.behind}` : ""}`) + (st?.dirty ? ` · ${t("tui.dirty", { n: st.dirty })}` : "");
   const filterNote = filter ? ` · /${filter.q}` : "";
   const port = w?.port === undefined ? "" : ` · ${t("tui.port", { port: w.port })}`;
-  const panels: Record<Side, { title: string; rows: Row[]; sel: string | undefined }> = {
-    ws: { title: t("tui.p.ws") + filterNote, rows: wsList, sel: wsCur },
-    scripts: { title: t("tui.p.scripts") + port, rows: scriptRows, sel: String(scriptIdx) },
-  };
+  // The tabs after the chats': changes with its file count, scripts with ✕ when one failed (setup too), ● while one runs.
+  const failed = w?.setup?.state === "failed" || !!list?.some((s) => s.code != null && s.code !== 0);
+  const extra = [
+    { on: view === "changes", label: t("tui.p.changes"), note: files?.length ? String(files.length) : undefined, click: () => popRef.current || ACT.changesTab!() },
+    { on: view === "scripts", label: t("tui.p.scripts"), note: failed ? "✕" : w?.running || list?.some((s) => s.running) ? "●" : undefined, noteFg: failed ? C.err : C.dim, click: () => popRef.current || ACT.scriptsTab!() },
+  ];
 
   // Main view: follows the side panel.
   const mainW = cols - sideW;
@@ -1716,7 +1786,7 @@ function App({ client }: { client: Client }) {
         {...links}>
         {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
         {cur?.session.remote && <RemoteLine url={cur.session.remote} />}
-        {cleared.hidden > 0 && <Click flexShrink={0} click={cleared.show}><text fg={C.accent} wrapMode="none">▸ {tn("chat.earlier", cleared.hidden)}</text></Click>}
+        {cleared.hidden > 0 && <Click flexShrink={0} click={cleared.show}><text fg={C.dim} wrapMode="none">▸ {tn("chat.earlier", cleared.hidden)}</text></Click>}
         {nodes.map((n) => <box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}><Entry n={n} pending={n.e === pending} open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))} syntax={syntax} width={mainW - 5} toggle={toggleStep} /><Omitted n={n} dump={dump} /></box>)}
         {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} />}
       </scrollbox>
@@ -1744,13 +1814,13 @@ function App({ client }: { client: Client }) {
       </> : <>
         {run.lines.map((x, i) => (
           <Click key={i} click={() => openRun(x)}><text height={1} flexShrink={0} wrapMode="none">
-            <span fg={x.kind === "script" ? C.ok : C.accent}>{x.text.slice(0, 2)}</span>
+            <span fg={x.kind === "script" ? C.ok : C.dim}>{x.text.slice(0, 2)}</span>
             <span fg={C.text}>{cut(x.text.slice(2), aw - 2 - (i ? 0 : hint.length))}</span>
             {!i && <span fg={C.dim}>{hint}</span>}
           </text></Click>
         ))}
         {run.more > 0 && <Click click={() => openRun(runLines[3])}><text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>  {t("run.more", { n: run.more })}</text></Click>}
-        {pics.length > 0 && <text height={1} flexShrink={0} wrapMode="none" fg={C.accent}>
+        {pics.length > 0 && <text height={1} flexShrink={0} wrapMode="none" fg={C.text}>
           {pics.map((x) => t("attach.chip", { tag: tag(x.n), ext: imgExt(x.mime), size: kb(x.bytes) })).join("  ")}<span fg={C.dim}>  {t("attach.tuiHint")}</span>
         </text>}
         <box flexDirection="row" height={inRows} flexShrink={0}>
@@ -1798,7 +1868,7 @@ function App({ client }: { client: Client }) {
                 </Click>
                 {open && (f.hunks
                   ? <diff diff={f.patch} view="unified" showLineNumbers filetype={pathToFiletype(f.path)} syntaxStyle={syntax} fg={C.text}
-                    lineNumberFg={C.dim} addedSignColor={C.ok} removedSignColor={C.err} addedBg={C.diffAdd} removedBg={C.diffDel} />
+                    lineNumberFg={C.dim} addedSignColor={C.ok} removedSignColor={C.dim} addedBg={C.diffAdd} removedBg={C.diffDel} />
                   : <text fg={C.dim} wrapMode="none">  {f.prev ? `${t("diff.renamedFrom", { name: f.prev })}: ` : ""}{f.cut ? t("diff.tooLarge") : f.status === "R" ? t("diff.noContent") : t("diff.binary")}</text>)}
                 <text height={1} flexShrink={0}> </text>
               </box>
@@ -1808,15 +1878,22 @@ function App({ client }: { client: Client }) {
       </box>
     );
   } else {
+    // The scripts' list (a third of the rows at most), then the picked one's log.
     const log = scriptName && logs[scriptName];
     title = `${t("tui.scripts", { name: w?.name ?? at.p.name })}${port}${scriptName ? ` · ${(scriptIdx && list?.[scriptIdx - 1]?.title) || scriptName}` : ""}`;
-    body = (
+    tabbed = true;
+    const sel = String(scriptIdx), max = Math.max(1, Math.floor((lines - lift - 4) / 3));
+    const from = windowStart(Math.max(0, scriptRows.findIndex((r) => r.id === sel)), scriptRows.length, max);
+    body = <>
+      {scriptRows.slice(from, from + max).map((r) => r.id === undefined ? r.node(false, focus === "scripts")
+        : <Click key={r.id} flexDirection="column" click={() => pickScript(r.id!)}>{r.node(r.id === sel, focus === "scripts")}</Click>)}
+      <text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{"─".repeat(Math.max(0, mainW - 4))}</text>
       <scrollbox ref={mainRef} key={`${scriptsKey}-${scriptIdx}`} stickyScroll stickyStart="bottom" flexGrow={1}>
         <text fg={log ? C.text : C.dim}>{log || t("panel.noOutput")}</text>
       </scrollbox>
-    );
+    </>;
   }
-  const mainOn = focus === "main" || focus === "composer" || focus === "changes";
+  const mainOn = focus !== "ws";
   const line = (lineRef.current = mainOn ? C.accent : C.dim);
   const glow = bang ? C.shell : C.accent; // the composer's frame while typing
   const foot = footBorder(pct === undefined || view !== "chats" ? "" : pct ? `${pct}%` : t("tui.scrollTop"), below && view === "chats" ? t("tui.newBelow", { n: below }) : "", mainW);
@@ -1827,16 +1904,23 @@ function App({ client }: { client: Client }) {
   const popRows = (text: string) => 3 + Math.ceil(width(text) / Math.max(1, Math.min(cols - 4, 72) - 2)); // a 72-wide confirm's
   let popup: ReactNode = null;
   let keysHint: string | null = null;
+  const popName = (p: Pop): string => {
+    if (p.k !== "menu") return p.k === "rename" ? p.text : p.k === "tasks" ? t("tasks.title") : p.k === "form" ? t(p.kind === "new" ? "tui.newSession" : "tui.importSession") : t("tui.confirm");
+    const tg = p.kind === "models" ? modelTarget(p.back) : undefined;
+    return p.kind === "help" ? t("tui.helpTitle", { panel: ctx === "chats" ? t("tui.chatView") : t(`tui.p.${ctx}`) })
+      : p.kind === "models" ? `${t("models.model")} · ${tg ? `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ""}`
+      : p.kind === "add" ? t("modal.addProject") : p.kind === "palette" ? t("tui.paletteTitle") : p.kind === "checks" ? `${t("pr.checks")} · #${prView?.n}`
+      : p.kind === "host" ? t("tui.hostTitle", { host: p.host! }) : p.kind === "usage" && cur ? t("tui.usageTitle", { agent: cur.session.agent, host: cur.host.name })
+      : p.kind === "trust" ? t("tui.trust", { name: findProject(p.host!, p.project!)?.name ?? "" }) : p.kind === "tickets" ? t("tui.ticketsTitle")
+      : p.kind === "turns" ? t(p.how === "reset" ? "fork.reset" : p.how === "workspace" ? "fork.workspace" : "fork.tab") : t("tui.k.log");
+  };
+  // A nested popup's title: its path, "palette › host · local" (Popup cuts it from the left).
+  const trail = (p: Pop | undefined): string => (p ? `${trail(parentOf(p))}${p.k === "menu" && p.kind === "palette" ? t("tui.palette") : popName(p)} › ` : "");
+  const popTitle = (p: Pop) => trail(parentOf(p)) + popName(p);
   if (pop?.k === "menu") {
     const items = menuItems(pop);
     const h = Math.min(lines - 2, Math.max(items.length, 1) + 4);
-    const tg = pop.kind === "models" ? modelTarget(pop.back) : undefined;
-    const title = pop.kind === "help" ? t("tui.helpTitle", { panel: ctx === "chats" ? t("tui.chatView") : t(`tui.p.${ctx}`) })
-      : pop.kind === "models" ? `${t("models.model")} · ${tg ? `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ""}`
-      : pop.kind === "add" ? t("modal.addProject") : pop.kind === "palette" ? t("tui.paletteTitle") : pop.kind === "checks" ? `${t("pr.checks")} · #${prView?.n}`
-      : pop.kind === "host" ? t("tui.hostTitle", { host: pop.host! }) : pop.kind === "usage" && cur ? t("tui.usageTitle", { agent: cur.session.agent, host: cur.host.name })
-      : pop.kind === "trust" ? t("tui.trust", { name: findProject(pop.host!, pop.project!)?.name ?? "" }) : pop.kind === "tickets" ? t("tui.ticketsTitle")
-      : pop.kind === "turns" ? t(pop.how === "reset" ? "fork.reset" : pop.how === "workspace" ? "fork.workspace" : "fork.tab") : t("tui.k.log");
+    const title = popTitle(pop);
     keysHint = pop.kind === "add" ? t("tui.addKeys") : pop.kind === "help" ? t("tui.helpKeys") : t("tui.menuKeys");
     popup = (
       <Popup title={title} cols={cols} rows={lines} height={h} width={pop.kind === "log" ? 100 : 72} hint={keysHint}>
@@ -1845,11 +1929,11 @@ function App({ client }: { client: Client }) {
     );
   } else if (pop?.k === "tasks" && cur) {
     const n = details.length, from = windowStart(pop.idx, n, 8), now = Date.now(), width = Math.max(1, Math.min(cols - 4, 100)), h = Math.min(lines - 2, Math.max(1, Math.min(8, n)) + (task ? 21 + +!!task.command : 0) + 3);
-    const fg = { running: C.accent, completed: C.ok, failed: C.err, stopped: C.dim } as const;
+    const fg = { running: C.dim, completed: C.ok, failed: C.err, stopped: C.dim } as const;
     const text = task && taskOut?.for === taskKey ? lastLines(taskOut.text) : "";
     keysHint = t("tui.tasksKeys");
     popup = (
-      <Popup title={t("tasks.title")} cols={cols} rows={lines} height={h} width={width} hint={keysHint}>
+      <Popup title={popTitle(pop)} cols={cols} rows={lines} height={h} width={width} hint={keysHint}>
         {!n && <text fg={C.dim}>{t("tasks.none")}</text>}
         {details.slice(from).slice(0, 8).map(({ id, task: x, line }, i) => {
           const idx = from + i, on = idx === pop.idx, who = x?.name ?? x?.agentType, lead = who ? cut(`${who} · `, Math.floor((width - 35) / 2)) : "";
@@ -1858,12 +1942,12 @@ function App({ client }: { client: Client }) {
               {x ? <>
                 <span fg={fg[x.status]}>{x.status === "running" ? "⧗" : x.status === "completed" ? "✓" : "✕"} </span>
                 <span fg={C.dim}>{t(`tasks.${x.kind}`).padEnd(7)}</span>
-                {lead && <span fg={C.accent}>{lead}</span>}
+                {lead && <span fg={C.text}>{lead}</span>}
                 <span fg={C.text}>{cut(x.description, width - 35 - lead.length).padEnd(width - 34 - lead.length)}</span>
                 <span fg={C.dim}>{taskAge(x, now).padStart(8)}  {t(`tasks.${x.status}`)}</span>
               </> : line && <>
                 {/* an agent in the turn (its step, no output to show) or a script (enter: its log) */}
-                <span fg={line.kind === "script" ? C.ok : C.accent}>{line.text.slice(0, 2)}</span>
+                <span fg={line.kind === "script" ? C.ok : C.dim}>{line.text.slice(0, 2)}</span>
                 <span fg={C.dim}>{t(line.kind === "script" ? "tasks.script" : "tasks.agent").padEnd(7)}</span>
                 <span fg={C.text}>{cut(line.text.slice(2), width - 35).padEnd(width - 34)}</span>
                 <span fg={C.dim}>{"".padStart(8)}  {t("tasks.running")}</span>
@@ -1878,23 +1962,24 @@ function App({ client }: { client: Client }) {
     );
   } else if (pop?.k === "rename") {
     popup = (
-      <Popup title={pop.text} cols={cols} rows={lines} height={4} width={72} hint={t("tui.renameKeys")}>
+      <Popup title={popTitle(pop)} cols={cols} rows={lines} height={4} width={72} hint={t("tui.renameKeys")}>
         <input focused value={pop.q} onInput={(v: string) => setPop((m) => (m?.k === "rename" ? { ...m, q: v } : m))} />
       </Popup>
     );
-    keysHint = t("tui.renameKeys");
   } else if (pop?.k === "confirm") {
-    popup = <Popup title={t("tui.confirm")} cols={cols} rows={lines} height={popRows(pop.text)} width={72} hint={t("tui.confirmKeys")}><text fg={C.err}>{pop.text}</text></Popup>;
-    keysHint = t("tui.confirmKeys");
+    popup = <Popup title={popTitle(pop)} cols={cols} rows={lines} height={popRows(pop.text)} width={72} hint={t("tui.confirmKeys")}><text fg={C.err}>{pop.text}</text></Popup>;
   } else if (pop?.k === "choose") {
-    popup = <Popup title={t("tui.confirm")} cols={cols} rows={lines} height={popRows(pop.text)} width={72} hint={pop.hint ?? t("tui.archiveKeys")}><text fg={C.warn}>{pop.text}</text></Popup>;
-    keysHint = pop.hint ?? t("tui.archiveKeys");
+    popup = <Popup title={popTitle(pop)} cols={cols} rows={lines} height={popRows(pop.text)} width={72} hint={pop.hint ?? t("tui.archiveKeys")}><text fg={C.warn}>{pop.text}</text></Popup>;
+  } else if (pop?.k === "approve" && apReq) {
+    const more = pendList().length - 1;
+    keysHint = fit([`y ${t("tui.ap.allow")}`, `a ${t("tui.ap.always", { scope: cut(scopeOf(apReq), Math.max(6, cols - 66)) /* the other keys take ~66 */ })}`, `n ${t("tui.ap.deny")}`,
+      ...(more > 0 ? [`! ${t("tui.ap.next", { n: more })}`] : []), `enter ${t("tui.ap.open")}`], cols - 2, `esc ${t("tui.ap.back")}`);
   } else if (pop?.k === "form") {
     const fields = formFields(pop);
     const menu = formPrompt(pop) && slashList.length ? Math.min(SLASH_MAX, slashList.length) + (slashErr ? 1 : 0) : 0;
     keysHint = formPrompt(pop) ? t(pop.ws ? "tui.formPromptKeysNew" : "tui.formPromptKeys") : pop.ws ? t("tui.formKeysNew") : t("tui.formKeys");
     popup = (
-      <Popup title={pop.kind === "new" ? t("tui.newSession") : t("tui.importSession")} cols={cols} rows={lines} height={fields.reduce((n, f) => n + (f.rows ?? 1), 0) + menu + 3} hint={keysHint}>
+      <Popup title={popTitle(pop)} cols={cols} rows={lines} height={fields.reduce((n, f) => n + (f.rows ?? 1), 0) + menu + 3} hint={keysHint}>
         <Form fields={fields} values={pop.values} focus={pop.focus} width={Math.min(cols - 4, 100) - 2}
           onInput={(k, v) => setPop((m) => (m?.k === "form" ? { ...m, values: { ...m.values, [k]: v } } : m))}
           onSubmit={(k, v) => run(submitForm(pop, { ...pop.values, [k]: v }))} pick={(focus) => {
@@ -1912,12 +1997,13 @@ function App({ client }: { client: Client }) {
   const here = !asking && view === "chats" && !!pending && !!cur;
   const other = here ? cur : waiting[0];
   const otherAsk = other && pendingApproval(other.key);
-  const askLine = other ? asks({ agent: other.session.agent, tool: otherAsk?.tool ?? "", input: otherAsk?.input, chat: other.session.title || other.session.id, more: waiting.length - 1, here }) : "";
+  const askLine = other ? asks({ agent: other.session.agent, tool: otherAsk?.tool ?? "", input: otherAsk?.input, chat: other.session.title || other.session.id, more: waiting.length - 1, here, key: focus === "composer" ? "M-!" : "!" }) : "";
   // Status line: the notice, then the focused context's keys (in command mode, its verbs), cut to fit.
   const note = noticeShown(state.notices);
   const left = note.n ? `${label(note.n)}${note.more ? ` +${note.more}` : ""}` : "";
   const shown = (b: Binding) => b.footer && live(b);
-  const keys = keysHint ?? (filter?.typing ? t("tui.filterKeys") : asking ? t("tui.promptKeys") : focus === "composer" && slashList.length ? t("tui.slashKeys")
+  // An open popup's keys are in its frame; the approval's (no popup) here.
+  const keys = pop && pop.k !== "approve" ? "" : keysHint ?? (filter?.typing ? t("tui.filterKeys") : asking ? t("tui.promptKeys") : focus === "composer" && slashList.length ? t("tui.slashKeys")
     : fit([...KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)), ...KEYS.filter((b) => !!also && !b.ctx.includes(ctx) && b.ctx.includes(also) && shown(b))]
       .map((b) => `${keyText(b)} ${t(b.label)}`), cols - width(left) - 3, `? ${t("tui.k.help")}`));
 
@@ -1932,25 +2018,20 @@ function App({ client }: { client: Client }) {
   return (
     <box flexDirection="column" width="100%" height="100%">
       <box flexDirection="row" flexGrow={1}>
-        {sideW ? (
-          <box flexDirection="column" width={sideW} flexShrink={0}>
-            {SIDES.map((s, i) => (
-              <Panel key={s} title={panels[s].title} focused={focus === s} height={L.heights[i]!} width={sideW} rows={panels[s].rows} sel={panels[s].sel} pick={pickRow(s)} />
-            ))}
-          </box>
-        ) : null}
+        <box flexDirection="column" width={sideW} flexShrink={0}>
+          <Panel title={t("tui.p.ws") + filterNote} focused={focus === "ws"} height={Math.max(3, lines - lift - 1)} width={sideW} rows={wsList} sel={wsCur} pick={pickRow} note={VER} />
+        </box>
         {/* keyed apart: a box reused across the two keeps the other's paddingX */}
         {tabbed && at ? (
           <box key="tabbed" flexGrow={1} flexDirection="column">
-            <Tabs h={at.h} keys={chats} open={view === "changes" ? undefined : cur?.key} width={mainW} head={head} info={info} focused={mainOn} pick={(k) => popRef.current || tabTo(k)} add={() => popRef.current || openForm("new")}
-              changes={{ on: view === "changes", label: t("tui.p.changes"), click: () => popRef.current || focusOn("changes") }} />
+            <Tabs h={at.h} keys={chats} open={view === "chats" ? cur?.key : undefined} width={mainW} head={head} info={info} focused={mainOn} pick={(k) => popRef.current || tabTo(k)} add={() => popRef.current || openForm("new")} extra={extra} />
             <box ref={frameRef} border={["left", "right"]} borderColor={line} flexGrow={1} flexDirection="column" paddingX={1} onMouseDown={onEdge} onMouseDrag={onEdge}>
               <text height={1} flexShrink={0}> </text>
               {body}
             </box>
             <box flexDirection="row" height={1} flexShrink={0}>
               <text fg={line} flexShrink={0} wrapMode="none">{composer ? "├" : "└"}<span fg={typed ? glow : line}>{"─".repeat(foot.fill)}</span>{foot.pos && <span fg={C.dim}> {foot.pos}{foot.marker ? " ·" : " "}</span>}</text>
-              {foot.marker && <Click click={toBottom}><text fg={C.accent} wrapMode="none"> {foot.marker} </text></Click>}
+              {foot.marker && <Click click={toBottom}><text fg={C.text} wrapMode="none"> {foot.marker} </text></Click>}
               <text fg={line} flexShrink={0} wrapMode="none">─{composer ? "┤" : "┘"}</text>
             </box>
             {composer && <box border={["left", "right"]} borderColor={line} flexShrink={0} flexDirection="column" paddingX={1}>{composer}</box>}
@@ -1963,8 +2044,11 @@ function App({ client }: { client: Client }) {
           </box>
         )}
       </box>
-      {askLine ? <text fg={C.warn} bg={C.selBg} height={1} flexShrink={0} wrapMode="none">{cut(askLine, cols)}</text> : null}
-      {filterLine ?? <text height={1} flexShrink={0} wrapMode="none"><span fg={note.n?.level === "error" ? C.err : note.n?.level === "ok" ? C.ok : C.text}>{cut(left, cols)}</span><span fg={C.dim}>{left ? cut(` │ ${keys}`, cols - width(left)) : cut(keys, cols)}</span></text>}
+      {apRow && apReq ? <>
+        <text height={1} flexShrink={0} wrapMode="none"><span fg={C.bg} bg={C.warn}>{cut(` ! ${apRow.session.title || apRow.session.id} · ${question({ agent: apRow.session.agent, tool: apReq.tool, input: apReq.input })} `, cols)}</span></text>
+        {apMore && <text height={1} flexShrink={0} wrapMode="none" fg={C.text}>{cut(`   ${apMore}`, cols)}</text>}
+      </> : askLine ? <text fg={C.warn} bg={C.selBg} height={1} flexShrink={0} wrapMode="none">{cut(askLine, cols)}</text> : null}
+      {filterLine ?? <text height={1} flexShrink={0} wrapMode="none"><span fg={note.n?.level === "error" ? C.err : note.n?.level === "ok" ? C.ok : C.text}>{cut(left, cols)}</span><span fg={C.dim}>{left ? cut(keys && ` │ ${keys}`, cols - width(left)) : cut(keys, cols)}</span></text>}
       {popup}
     </box>
   );

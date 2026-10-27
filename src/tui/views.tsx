@@ -1,7 +1,7 @@
 import { getLinkId, MouseButton, TargetChannel, type MouseEvent, type OptimizedBuffer, type SyntaxStyle } from "@opentui/core";
 import { useRenderer, type BoxProps } from "@opentui/react";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
-import { type Project, type PullRequest, type ScriptState, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
+import { VERSION, type Project, type PullRequest, type ScriptState, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { agentNow, agentUses, agentWho, omittedOf, stepOf, thinkStep, withWho, type StepKind } from "../client/steps.ts";
@@ -9,25 +9,27 @@ import { changeOf, readLines, toolArg, toolLabel, type Change } from "../client/
 import type { HostState } from "../client/types.ts";
 import type { ChangedFile } from "../client/changes.ts";
 import { t, tn, usd } from "../i18n/index.ts";
-import { choiceLine, cut, cutStart, SPIN, tabBorder, width as cols, windowStart } from "./keys.ts";
+import { choiceLine, cut, cutStart, shortVer, SPIN, tabBorder, width as cols, windowStart } from "./keys.ts";
 import { endsCustom, mdNode } from "./md.ts";
 
-// The app's dark theme (app/ui/tokens.css): graphite and duck orange.
-export const C = { dim: "#8a8a93", text: "#e8e8ec", accent: "#ee6b2b", warn: "#f2c35b", err: "#f47c8a", ok: "#5fd38d", merged: "#b392f0", shell: "#f08bb0", selBg: "#2c2c30", userBg: "#3a3a40", bright: "#ffffff", bg: "#1c1c1e", diffAdd: "#1f3326", diffDel: "#3a2228", synKeyword: "#c3a6ff", synNumber: "#f5a97f", synOperator: "#7fdccb" };
+// The app's dark theme (app/ui/tokens.css): graphite and duck orange. Idle reads grey: accent only for focus, the
+// selection, the active tab and the duck; warn only for what needs the user; err only for errors.
+export const C = { dim: "#8a8a93", text: "#e8e8ec", accent: "#ee6b2b", link: "#8fb3d9", warn: "#f2c35b", err: "#f47c8a", ok: "#5fd38d", merged: "#b392f0", shell: "#f08bb0", selBg: "#2c2c30", userBg: "#3a3a40", bright: "#ffffff", bg: "#1c1c1e", diffAdd: "#1f3326", diffDel: "#3a2228", synKeyword: "#c3a6ff", synNumber: "#f5a97f", synOperator: "#7fdccb" };
 
 export const TRUST: Record<Project["trustColor"], string> = { green: C.ok, yellow: C.warn, red: C.err, grey: C.dim };
 
 const GLYPH: Record<SessionStatus, [string, string]> = {
-  working: ["●", C.ok],
+  working: ["●", C.dim],
   "needs-approval": ["◐", C.warn],
   idle: ["○", C.text],
   error: ["✕", C.err],
   released: ["◌", C.dim],
 };
 
-// #N in the colour of its state: draft and closed dim, merged purple, open by its checks (failing red, running amber).
+// #N in the colour of its state: draft and closed dim, merged purple, open by its checks (failing red, running
+// plain with a dim … after it in the tree).
 const prColor = (p: PullRequest) =>
-  p.state === "merged" ? C.merged : p.state !== "open" || p.draft ? C.dim : p.checks === "fail" ? C.err : p.checks === "pending" ? C.warn : C.ok;
+  p.state === "merged" ? C.merged : p.state !== "open" || p.draft ? C.dim : p.checks === "fail" ? C.err : p.checks === "pending" ? C.text : C.ok;
 export const prsOf = (host: string, project: string) => state.prs.get(key(host, project));
 
 // One 120 ms tick for every spinner (marks, the ripple, the terminal title), running only while one is drawn.
@@ -47,17 +49,30 @@ const useTick = (on: boolean) => {
 };
 
 // A chat's mark (store.ts markOf), or for a workspace the most urgent of its chats'. working spins while drawn.
-const MARK: Record<Mark, [string, string]> = { input: ["!", C.warn], working: ["", C.ok], error: ["✕", C.err], unread: ["●", C.accent], bg: ["⧗", C.ok] };
+// input is a warn badge " ! ", taking a space on each side from pre and post where they have one.
+const MARK: Record<Mark, [string, string]> = { input: ["!", C.warn], working: ["", C.dim], error: ["✕", C.err], unread: ["●", C.text], bg: ["⧗", C.dim] };
 function MarkText({ m, on, none = " ", pre = "", post = "", fg: over }: { m?: Mark; on: boolean; none?: string; pre?: string; post?: string; fg?: string }) {
   useTick(m === "working");
   const [g, fg] = m ? MARK[m] : [none, C.dim];
+  if (m === "input" && on && !over) {
+    const l = pre.endsWith(" ") ? 1 : 0, r = post.startsWith(" ") ? 1 : 0;
+    return <text fg={C.dim} flexShrink={0}>{pre.slice(0, pre.length - l)}<span fg={C.bg} bg={C.warn}> ! </span>{post.slice(r)}</text>;
+  }
   return <text fg={over ?? (on ? fg : C.dim)} flexShrink={0}>{pre}{m === "working" ? SPIN[Math.floor(Date.now() / 120) % SPIN.length] : g}{post}</text>;
 }
 // Project and host rows: their chats' most urgent mark after the name, and how many are unread.
-const marksTail = (h: HostState, ss: HostState["sessions"]) => {
+const marksTail = (h: HostState, ss: HostState["sessions"], sel = false) => {
   const { mark: m, unread } = marksOf(h.name, ss);
-  return <>{m && m !== "unread" && <MarkText m={m} on={h.connected} pre=" " />}{unread ? <text fg={h.connected ? C.accent : C.dim} flexShrink={0}> ●{unread}</text> : null}</>;
+  return <>{m && m !== "unread" && <MarkText m={m} on={h.connected} pre=" " />}{unread ? <text fg={sel && h.connected ? C.text : C.dim} flexShrink={0}> ●{unread}</text> : null}</>;
 };
+// A host row's hostd version: dim; a warn badge (R restarts it) when it and this client differ, * when only the
+// build ids do.
+function HostVer({ h }: { h: HostState }) {
+  if (!h.version) return null;
+  const v = shortVer(h.version), star = h.outdated && v === shortVer(VERSION) ? "*" : "";
+  if (!h.outdated) return <span fg={C.dim}> {v}</span>;
+  return <> <span fg={C.bg} bg={C.warn}> {t(h.outdated === "hostd" ? "side.hostdOld" : "side.hostdNewer", { v: v + star })}{h.connected && " R"} </span></>;
+}
 
 // A list row; only rows with an id can be selected. The selection shows as › so it reads without colour.
 export interface Row { id?: string; node: (sel: boolean, focused: boolean) => ReactNode }
@@ -76,7 +91,7 @@ export function wsRows(q: string): Row[] {
     if (q && !projects.length) return [];
     const host: Row = {
       node: () => (
-        <box key={h.name} flexDirection="row" height={1} flexShrink={0}><text fg={on ? C.accent : C.dim} wrapMode="none" flexShrink={0}>{h.name}{on ? "" : ` (${t("common.disconnected")})`}{h.outdated === "hostd" && <span fg={C.warn}> · {t("side.outdated")}{on && " (R)"}</span>}{h.outdated === "client" && <span fg={C.dim}> · {t("side.clientOlder")}{on && " (R)"}</span>}{!on && h.error && <span fg={C.err}> · {h.error}</span>}</text>{marksTail(h, h.sessions)}</box>
+        <box key={h.name} flexDirection="row" height={1} flexShrink={0}><text fg={on ? C.text : C.dim} wrapMode="none" flexShrink={0}><b>{h.name}</b><HostVer h={h} />{on ? "" : ` (${t("common.disconnected")})`}{!on && h.error && <span fg={C.err}> · {h.error}</span>}</text>{marksTail(h, h.sessions)}</box>
       ),
     };
     return [host, ...projects.flatMap(({ p, wss }): Row[] => [
@@ -84,8 +99,8 @@ export function wsRows(q: string): Row[] {
         id: `p:${h.name}/${p.id}`,
         node: (sel, f) => (
           <box key={p.id} backgroundColor={bg(sel, f)} flexDirection="row" height={1} flexShrink={0}>
-            <text fg={on ? C.text : C.dim} wrapMode="none" flexShrink={0}>{mark(sel)}<span fg={on ? TRUST[p.trustColor] : C.dim}>●</span> {p.name}</text>
-            {marksTail(h, h.sessions.filter((s) => s.workspace.projectId === p.id))}
+            <text fg={on ? C.text : C.dim} wrapMode="none" flexShrink={0}>{mark(sel)} {p.name}</text>
+            {marksTail(h, h.sessions.filter((s) => s.workspace.projectId === p.id), sel)}
           </box>
         ),
       },
@@ -100,10 +115,10 @@ export function wsRows(q: string): Row[] {
             <box key={w.id} backgroundColor={bg(sel, f)} flexDirection="row" height={1} flexShrink={0}>
               <MarkText m={m} on={on} none={ss.length ? " " : "·"} pre={`${mark(sel)} `} post=" " />
               <text fg={on && !w.archivedAt ? C.text : C.dim} flexGrow={1} wrapMode="none"><b>{label}</b></text>
-              {w.archivedAt ? <text fg={C.dim} flexShrink={0}> {w.movedTo ? t("move.movedTo", { host: w.movedTo.host }) : t("tui.archived")}</text> : pr ? <text fg={on ? prColor(pr) : C.dim} flexShrink={0}> #{pr.number}</text> : null}
+              {w.archivedAt ? <text fg={C.dim} flexShrink={0}> {w.movedTo ? t("move.movedTo", { host: w.movedTo.host }) : t("tui.archived")}</text> : pr ? <text fg={on ? prColor(pr) : C.dim} flexShrink={0}> #{pr.number}{pr.state === "open" && pr.checks === "pending" && <span fg={C.dim}>…</span>}</text> : null}
               {w.setup?.state === "failed" ? <text fg={C.err} flexShrink={0}> {t("tui.setupFailed")}</text> : null}
               {w.running ? <text fg={on ? C.ok : C.dim} flexShrink={0}> ▶{w.running}</text> : null}
-              {unread ? <text fg={C.accent} flexShrink={0}> {unread}</text> : null}
+              {unread ? <text fg={sel && on ? C.text : C.dim} flexShrink={0}> {unread}</text> : null}
               {at ? <text fg={C.dim} flexShrink={0}> {ago(Date.now() - at)}</text> : null}
             </box>
           );
@@ -126,16 +141,19 @@ export function Click({ click, backgroundColor, children, ...p }: BoxProps & { c
 // The open workspace's chats as tabs in the chat view's top border (keys.ts tabBorder), the chat's info dim at its
 // right: ` n m title │`, n the digit alt opens it with. The open one is dark on the accent, which reads on dark and light
 // terminals alike (selBg barely shows); the hidden ones are counted, then +. A click picks a tab (a count: the
-// nearest hidden one); + starts a new chat.
-export function Tabs({ h, keys, open, width, head, info, focused, pick, add, changes }: {
+// nearest hidden one); + starts a new chat. Then the workspace's other tabs (changes, scripts), each with a note in
+// its colour (a count, a state).
+export interface Extra { on: boolean; label: string; note?: string; noteFg?: string; click: () => void }
+export const extraText = (x: Extra) => ` ${x.label}${x.note ? ` ${x.note}` : ""} `;
+export function Tabs({ h, keys, open, width, head, info, focused, pick, add, extra }: {
   h: HostState; keys: Key[]; open: Key | undefined; width: number; head: string; info: string; focused: boolean; pick: (k: Key) => void; add: () => void;
-  changes: { on: boolean; label: string; click: () => void }; // the changes tab, after the chats' (on: shown instead of the chat)
+  extra: Extra[]; // after the chats' (on: shown instead of the chat)
 }) {
   const ss = keys.map((k) => h.sessions.find((s) => key(h.name, s.id) === k)!);
   const ms = ss.map((s) => chatMark(h.name, s));
   const at = keys.indexOf(open ?? "");
-  const ch = ` ${changes.label} `;
-  const { b, info: shown, fill } = tabBorder(ss.map((s, i) => ({ title: s.title || s.id, mark: ms[i] })), at, head, info, width - cols(ch) - 1);
+  const xw = extra.reduce((n, x) => n + cols(extraText(x)) + 1, 0); // each after a │
+  const { b, info: shown, fill } = tabBorder(ss.map((s, i) => ({ title: s.title || s.id, mark: ms[i] })), at, head, info, width - xw);
   const on = h.connected, line = focused ? C.accent : C.dim;
   return (
     <box flexDirection="row" height={1} flexShrink={0}>
@@ -155,18 +173,22 @@ export function Tabs({ h, keys, open, width, head, info, focused, pick, add, cha
         );
       })}
       {b.right ? <Click click={() => pick(keys[keys.length - b.right]!)}><text fg={C.dim} wrapMode="none"> {b.rightMark && <span fg={MARK[b.rightMark][1]}>{MARK[b.rightMark][0] || "◐"} </span>}{b.right} › </text></Click> : null}
-      <Click click={add}><text fg={C.accent} wrapMode="none"> + </text></Click>
-      <text fg={C.dim} flexShrink={0} wrapMode="none">│</text>
-      <Click click={changes.click} backgroundColor={changes.on ? (on ? C.accent : C.dim) : undefined}>
-        <text fg={changes.on ? C.bg : C.text} flexShrink={0} wrapMode="none">{changes.on ? <b>{ch}</b> : ch}</text>
-      </Click>
+      <Click click={add}><text fg={C.dim} wrapMode="none"> + </text></Click>
+      {extra.map((x) => (
+        <box key={x.label} flexDirection="row" flexShrink={0}>
+          <text fg={C.dim} flexShrink={0} wrapMode="none">│</text>
+          <Click click={x.click} backgroundColor={x.on ? (on ? C.accent : C.dim) : undefined}>
+            <text fg={x.on ? C.bg : C.text} flexShrink={0} wrapMode="none"> {x.on ? <b>{x.label}</b> : x.label}{x.note && <span fg={x.on ? C.bg : x.noteFg ?? C.dim}> {x.note}</span>} </text>
+          </Click>
+        </box>
+      ))}
       <text fg={line} flexShrink={0} wrapMode="none">{"─".repeat(fill)}{shown && <span fg={C.dim}> {shown} </span>}─┐</text>
     </box>
   );
 }
 
 // A changed file's line, width columns: its status (coloured), name, dir (dim, its start cut), +N -M at the right.
-const STATUS_FG = { A: C.ok, M: C.warn, D: C.err, R: C.accent };
+const STATUS_FG = { A: C.ok, M: C.warn, D: C.err, R: C.text };
 export function FileLine({ f, width: w, indent = "", dir, sel }: { f: ChangedFile; width: number; indent?: string; dir: boolean; sel: boolean }) {
   const stat = `+${f.added} -${f.removed}`, room = Math.max(1, w - cols(indent) - 2 - cols(stat) - 1);
   const name = cut(f.name, room), left = room - cols(name) - 1;
@@ -189,23 +211,28 @@ export const textRow = (id: string, left: string, right: string, fg = C.text): R
   ),
 });
 
-// A side panel: a bordered list with an "N of M" footer, or (collapsed, accordion) its title line.
-export function Panel({ title, focused, height, width, rows, sel, pick }: {
-  title: string; focused: boolean; height: number; width: number; rows: Row[]; sel: string | undefined; pick: (id: string) => void;
+// A side panel: a bordered list with an "N of M" footer at the bottom border's right, a dim note at its left (this
+// client's version; its last word alone when narrow) while both fit.
+export function Panel({ title, focused, height, width, rows, sel, pick, note = "" }: {
+  title: string; focused: boolean; height: number; width: number; rows: Row[]; sel: string | undefined; pick: (id: string) => void; note?: string;
 }) {
   const head = `${focused ? "» " : ""}${title}`;
-  if (height <= 1) return <text height={1} flexShrink={0} fg={focused ? C.accent : C.dim} wrapMode="none">{cut(` ${head}`, width)}</text>;
-  const inner = height - 2;
+  const inner = Math.max(1, height - 2);
   const i = rows.findIndex((r) => r.id !== undefined && r.id === sel);
   const ids = rows.filter((r) => r.id !== undefined);
   const start = windowStart(Math.max(i, 0), rows.length, inner);
   const at = ids.findIndex((r) => r.id === sel);
+  // The bottom border is drawn here: a box's bottomTitle takes its title's colour, and the counter is dim.
+  const line = focused ? C.accent : C.dim, n = ids.length ? cut(` ${at + 1}/${ids.length} `, width - 4) : "";
+  const fits = (s: string) => !!s && cols(s) + 7 + cols(n) <= width; // its spaces and a ─ each side
+  const short = note.split(" ").at(-1)!, v = fits(note) ? ` ${note} ` : fits(short) ? ` ${short} ` : ""; // "duckdock 0.2.45", else "0.2.45"
   return (
-    <box border borderColor={focused ? C.accent : C.dim} title={cut(head, width - 4)} titleColor={focused ? C.accent : C.text}
-      bottomTitle={ids.length ? cut(` ${at + 1}/${ids.length} `, width - 4) : undefined} bottomTitleAlignment="right"
-      height={height} flexShrink={0} flexDirection="column">
-      {rows.slice(start, start + inner).map((r) => r.id === undefined ? r.node(false, focused)
-        : <Click key={r.id} flexDirection="column" click={() => pick(r.id!)}>{r.node(r.id === sel, focused)}</Click>)}
+    <box height={height} flexShrink={0} flexDirection="column">
+      <box border={["top", "left", "right"]} borderColor={line} title={cut(head, width - 4)} titleColor={focused ? C.accent : C.text} flexGrow={1} flexDirection="column">
+        {rows.slice(start, start + inner).map((r) => r.id === undefined ? r.node(false, focused)
+          : <Click key={r.id} flexDirection="column" click={() => pick(r.id!)}>{r.node(r.id === sel, focused)}</Click>)}
+      </box>
+      <text fg={line} height={1} flexShrink={0} wrapMode="none">└{v && <>─<span fg={C.dim}>{v}</span></>}{"─".repeat(Math.max(0, width - 3 - cols(n) - (v ? cols(v) + 1 : 0)))}<span fg={C.dim}>{n}</span>─┘</text>
     </box>
   );
 }
@@ -304,7 +331,7 @@ function Diff({ ch, open }: { ch: Change; open: boolean }) {
       <text fg={C.dim}>{ch.write ? tn("tool.wrote", ch.lines.length, { path: ch.path }) : t("tool.updated", { path: ch.path, adds: tn("tool.adds", ch.add), dels: tn("tool.dels", ch.del) })}</text>
       {ls.map((l, i) => (
         <text key={i} fg={C.text} bg={l.k === "+" ? C.diffAdd : l.k === "-" ? C.diffDel : undefined} wrapMode="none" flexShrink={0}>
-          <span fg={C.dim}>{l.n ? String(l.n).padStart(w) : " ".repeat(w)}</span> {l.k === " " ? " " : <span fg={l.k === "+" ? C.ok : C.err}>{l.k}</span>} {l.s}
+          <span fg={C.dim}>{l.n ? String(l.n).padStart(w) : " ".repeat(w)}</span> {l.k === " " ? " " : <span fg={l.k === "+" ? C.ok : C.dim}>{l.k}</span>} {l.s}
         </text>
       ))}
       {ls.length < ch.lines.length ? <text fg={C.dim}>… {tn("count.lines", ch.lines.length - ls.length)}</text>
@@ -408,7 +435,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
           <Click marginTop={1} click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
             <text fg={s.isError ? C.err : C.text} wrapMode="none" flexShrink={0}><span fg={!r ? C.dim : s.isError ? C.err : C.ok}>{KIND[s.kind]}</span> <b>{title}</b></text>
             <text fg={C.dim} wrapMode="none" flexGrow={1} flexShrink={1}>{cut(`  ${s.preview}`, Math.max(0, width - 2 - title.length - rw))}</text>
-            {right && <text fg={s.isError ? C.err : C.dim} wrapMode="none" flexShrink={0}>{ch ? <> <span fg={C.ok}>+{ch.add}</span> <span fg={C.err}>-{ch.del}</span></> : cut(right, rw)}</text>}
+            {right && <text fg={s.isError ? C.err : C.dim} wrapMode="none" flexShrink={0}>{ch ? <> <span fg={C.ok}>+{ch.add}</span> <span fg={C.dim}>-{ch.del}</span></> : cut(right, rw)}</text>}
           </Click>
         );
       }
@@ -418,7 +445,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       const name = ch && !ch.write ? "Update" : toolLabel(e.name), what = ch?.path || arg, who = agent ? agentWho(e.input) : undefined, room = width - 2 - name.length;
       return (
         <box flexDirection="column" marginTop={1} flexShrink={0}>
-          <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}><text fg={C.text} wrapMode="none" flexGrow={1}><span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{cut(name, width - 2)}</b>{who ? <>{cut("(", room)}<span fg={C.accent}>{cut(who, room - 1)}</span>{cut(` · ${what})`, room - 1 - who.length)}</> : cut(what ? `(${what})` : "", room)}</text></Click>
+          <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}><text fg={C.text} wrapMode="none" flexGrow={1}><span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{cut(name, width - 2)}</b>{who ? <>{cut("(", room)}<span fg={C.text}>{cut(who, room - 1)}</span>{cut(` · ${what})`, room - 1 - who.length)}</> : cut(what ? `(${what})` : "", room)}</text></Click>
           {agent && (open
             ? <box flexDirection="column" paddingLeft={2} flexShrink={0}>{n.kids.map((k) => <Entry key={k.e.seq} n={k} pending={false} open syntax={syntax} width={width - 2} />)}</box>
             : <text fg={C.dim} wrapMode="none">{cut(`  ⎿  ${tn("count.toolUses", uses)} · ${t(!r ? "ev.running" : r.isError ? "ev.failed" : "ev.done")}${!r && now ? ` · ${now}` : ""}`, width)}</text>)}
@@ -437,7 +464,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       const out = report(e.output).trim(), done = t(e.isError ? "ev.failed" : "ev.finished"), lead = withWho(agentWho(call.input), "");
       return (
         <box flexDirection="column" marginTop={1} flexShrink={0}>
-          <text fg={C.text} wrapMode="none"><span fg={e.isError ? C.err : C.ok}>●</span> {call.name} <b fg={C.accent}>{lead}"{cut(summary(call.input), width - 6 - call.name.length - done.length - lead.length)}"</b> {done}</text>
+          <text fg={C.text} wrapMode="none"><span fg={e.isError ? C.err : C.ok}>●</span> {call.name} <b fg={C.text}>{lead}"{cut(summary(call.input), width - 6 - call.name.length - done.length - lead.length)}"</b> {done}</text>
           <Gutter g="  ⎿  " fg={C.dim}>
             {open ? <Md text={out} syntax={syntax} />
               : <FirstLine out={out} fg={C.dim} />}
@@ -505,14 +532,14 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
 // Under an entry, a line for each of its events with a part not shown; a click opens it (dump).
 export const Omitted = ({ n, dump }: { n: Node; dump: (seq: number) => void }) =>
   omittedOf(n.e, n.res, n.end).map((e) => (
-    <Click key={e.seq} click={(m) => m.button === MouseButton.LEFT && dump(e.seq)}><text fg={C.accent} wrapMode="none">  ⎿  {t("ev.omitted", { what: e.omitted! })}</text></Click>
+    <Click key={e.seq} click={(m) => m.button === MouseButton.LEFT && dump(e.seq)}><text fg={C.dim} wrapMode="none">  ⎿  {t("ev.omitted", { what: e.omitted! })}</text></Click>
   ));
 
 // Under a running turn: a rippling glyph, the turn's verb and age, and a tip; mounted only while it runs, so it
 // leaves the tick with it. No token count: the events carry none mid-turn.
 const RIPPLE = ["·", "∘", "○", "◯", "○", "∘"];
 // The chat's Remote Control link (session.remote), opened by a click as the transcript's links are (useLinkClick).
-export const RemoteLine = ({ url }: { url: string }) => <text fg={C.dim} flexShrink={0}>⇄ {t("remote.title")}: <a href={url}><span fg={C.accent}>{url}</span></a></text>;
+export const RemoteLine = ({ url }: { url: string }) => <text fg={C.dim} flexShrink={0}>⇄ {t("remote.title")}: <a href={url}><span fg={C.link}><u>{url}</u></span></a></text>;
 
 export function Working({ from, turn }: { from: number; turn: number }) {
   useTick(true);
@@ -520,7 +547,7 @@ export function Working({ from, turn }: { from: number; turn: number }) {
   const verbs = t("work.verbs").split("\n"), tips = t("work.tipsTui").split("\n");
   return (
     <box flexDirection="column" marginTop={1} flexShrink={0}>
-      <text fg={C.warn}>{RIPPLE[Math.floor(now / 120) % RIPPLE.length]} {verbs[turn % verbs.length]}… <span fg={C.dim}>({fmtDuration(now - from)})</span></text>
+      <text fg={C.text}><span fg={C.dim}>{RIPPLE[Math.floor(now / 120) % RIPPLE.length]}</span> {verbs[turn % verbs.length]}… <span fg={C.dim}>({fmtDuration(now - from)})</span></text>
       <text fg={C.dim}>  ⎿  {t("work.tip")}: {tips[turn % tips.length]}</text>
     </box>
   );
@@ -655,7 +682,7 @@ export function Popup({ title, cols, rows, height, width = 100, hint, children }
   const h = Math.max(3, Math.min(rows - 2, height));
   return (
     <box position="absolute" left={Math.max(0, Math.floor((cols - w) / 2))} top={Math.max(0, Math.floor((rows - h) / 2))} width={w} height={h} zIndex={10}
-      border borderColor={C.accent} backgroundColor={C.bg} title={cut(title, w - 4)} flexDirection="column">
+      border borderColor={C.accent} backgroundColor={C.bg} title={title.includes(" › ") ? cutStart(title, w - 4) : cut(title, w - 4)} flexDirection="column">
       <box flexDirection="column" flexGrow={1}>{children}</box>
       <text fg={C.dim} flexShrink={0} wrapMode="none">{cut(hint, w - 2)}</text>
     </box>

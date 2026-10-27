@@ -4,7 +4,7 @@ import { Lexer, type Tokens } from "marked";
 // MarkdownRenderable's own table rules every row and has no cell padding; ```diff has no grammar. Both are drawn
 // here as one text block: a table Claude Code style (padded cells, a rule under the bold header only), a diff
 // fence with +/- lines coloured.
-export interface MdColors { text: string; dim: string; ok: string; err: string; accent: string; diffAdd: string; diffDel: string }
+export interface MdColors { text: string; dim: string; ok: string; err: string; diffAdd: string; diffDel: string }
 
 const chunk = (text: string, fg: string, bg?: string): TextChunk => ({ __isChunk: true, text, fg: RGBA.fromHex(fg), ...(bg && { bg: RGBA.fromHex(bg) }) });
 const width = (cs: TextChunk[]) => Bun.stringWidth(cs.map((c) => c.text).join(""));
@@ -25,7 +25,7 @@ export function diffText(code: string, c: MdColors): TextChunk[] {
   return lines(code.split("\n").map((l) => [
     l.startsWith("+") && !l.startsWith("+++") ? chunk(l, c.ok, c.diffAdd)
     : l.startsWith("-") && !l.startsWith("---") ? chunk(l, c.err, c.diffDel)
-    : l.startsWith("@@") ? chunk(l, c.accent) : chunk(l, c.text),
+    : l.startsWith("@@") ? chunk(l, c.dim) : chunk(l, c.text),
   ]), c);
 }
 

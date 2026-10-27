@@ -1,15 +1,15 @@
 // Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
 import { ctxLevel, ctxPct, MARKS, span, summary, windowLevel, type Mark } from "../client/store.ts";
-import { toolLabel } from "../client/tools.ts";
+import { changeOf, toolLabel } from "../client/tools.ts";
 import { t, tn, usd, type MsgKey } from "../i18n/index.ts";
-import type { ContextUsage, UsageWindow } from "../protocol.ts";
+import { VERSION, type ContextUsage, type UsageWindow } from "../protocol.ts";
 
-// The left column's lists. changes is the main view's tab beside the chat: its file list and the diff.
-export type Side = "ws" | "scripts";
-// What the main view shows: a panel's row, the changes, or (chats) the open chat under its workspace's tabs.
-export type View = Side | "changes" | "chats";
+// Two zones: the workspaces list on the left; the main view's tabs for the selected workspace on the right: its chats
+// (the composer), changes (file list and diff) and scripts (list and log). ws: also the main view on a workspaces
+// row (its info, a project's trust).
+export type View = "ws" | "changes" | "scripts" | "chats";
 export type Ctx = View | "main" | "global";
-export const SIDES: Side[] = ["ws", "scripts"];
+export const LISTS: Ctx[] = ["ws", "changes", "scripts"];
 
 // keys[0] is the one shown (show: instead). A list's printable keys are verbs while it has focus; the composer's
 // ("chats") are the router's and the textarea's (see route), listed here for the hint and ?. A meta (alt) key works
@@ -21,7 +21,11 @@ const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 const G: Ctx[] = ["global"];
 export const KEYS: Binding[] = [
   // While a turn runs, from anywhere (route): first in every hint then.
-  { id: "interrupt", ctx: ["chats", ...SIDES, "changes", "main"], keys: ["escape"], label: "tui.k.interrupt", footer: true },
+  { id: "interrupt", ctx: ["chats", ...LISTS, "main"], keys: ["escape"], label: "tui.k.interrupt", footer: true },
+  // The oldest approval waiting anywhere, answered on the notice line (live only while one waits). The composer's !
+  // is shell mode: there it is M-!.
+  { id: "approvals", ctx: [...LISTS, "main"], keys: ["!", "meta+!"], label: "tui.k.approvals", footer: true, desc: "tui.d.approvals" },
+  { id: "approvals", ctx: ["chats"], keys: ["meta+!"], label: "tui.k.approvals", footer: true, desc: "tui.d.approvals" },
   // First in its group: on an archived row it is the one footer key that matters.
   { id: "restoreWs", ctx: ["ws"], keys: ["r"], label: "tui.k.restoreWs", footer: true },
   { id: "restartHostd", ctx: ["ws"], keys: ["R"], label: "tui.k.restartHostd", footer: true },
@@ -43,8 +47,9 @@ export const KEYS: Binding[] = [
   { id: "moveWs", ctx: ["ws"], keys: ["m"], label: "tui.k.moveWs", desc: "tui.d.moveWs" },
   { id: "ticketWs", ctx: ["ws"], keys: ["T"], label: "tui.k.ticket", desc: "tui.d.ticket" },
   // The selected workspace's chats, shown in the main view while the panel has focus.
-  { id: "tabPrev", ctx: ["ws"], keys: ["left"], label: "tui.k.tabPrev" },
-  { id: "tabNext", ctx: ["ws"], keys: ["right"], label: "tui.k.tabNext" },
+  // From the changes and scripts tabs: back to the chats' (← the last, → the first).
+  { id: "tabPrev", ctx: LISTS, keys: ["left"], label: "tui.k.tabPrev" },
+  { id: "tabNext", ctx: LISTS, keys: ["right"], label: "tui.k.tabNext" },
   // The composer: it always types; these keys are its own (the textarea's, or route's), in its hint.
   { id: "send", ctx: ["chats"], keys: ["return"], label: "tui.k.send", footer: true },
   { id: "newline", ctx: ["chats"], keys: ["ctrl+j"], label: "tui.k.newline" }, // in ? only: the 80-column footer keeps ^k and tab mid-turn
@@ -81,11 +86,14 @@ export const KEYS: Binding[] = [
   { id: "filter", ctx: ["ws"], keys: ["/"], label: "tui.k.filter" },
   // One palette: chats, workspaces and actions; ? and the activity log are views of it.
   { id: "palette", ctx: ["chats", "global"], keys: ["ctrl+k"], label: "tui.k.palette", footer: true },
-  // tab: between the composer and the lists.
+  // tab: between the workspaces list and the main view (the composer, or the changes' or scripts' list).
   { id: "next", ctx: ["chats", "global"], keys: ["tab"], label: "tui.k.next", footer: true },
   { id: "prev", ctx: G, keys: ["shift+tab"], label: "tui.k.prev" },
-  { id: "down", ctx: [...SIDES, "changes", "main"], keys: ["down", "j"], label: "tui.k.down" },
-  { id: "up", ctx: [...SIDES, "changes", "main"], keys: ["up", "k"], label: "tui.k.up" },
+  // Straight to a tab (^d in the composer only with nothing typed: else it deletes).
+  { id: "changesTab", ctx: G, keys: ["ctrl+d"], label: "tui.p.changes", desc: "tui.d.changesTab" },
+  { id: "scriptsTab", ctx: G, keys: ["ctrl+s"], label: "tui.p.scripts", desc: "tui.d.scriptsTab" },
+  { id: "down", ctx: [...LISTS, "main"], keys: ["down", "j"], label: "tui.k.down" },
+  { id: "up", ctx: [...LISTS, "main"], keys: ["up", "k"], label: "tui.k.up" },
   { id: "scrollDown", ctx: ["main", "global"], keys: ["J", "pagedown"], label: "tui.k.scrollDown", footer: true },
   { id: "scrollUp", ctx: ["main", "global"], keys: ["K", "pageup"], label: "tui.k.scrollUp", footer: true },
   // As in less: g the oldest loaded (the top loads the page before), G the newest and following again.
@@ -122,6 +130,8 @@ export function latin(c: string) {
 export function keyId(k: KeyLike): string {
   if (k.ctrl) return `ctrl+${k.name}`;
   if (k.meta) return `meta+${k.name}`;
+  // esc then a punctuation key (alt+! M-[ in most terminals) comes unnamed
+  if (!k.name && k.sequence.length === 2 && k.sequence[0] === "\x1b" && k.sequence[1]! > " ") return `meta+${latin(k.sequence[1]!)}`;
   if (k.name === "tab" && k.shift) return "shift+tab";
   return k.sequence.length === 1 && k.sequence > " " && k.sequence !== "\x7f" ? latin(k.sequence) : k.name;
 }
@@ -161,15 +171,15 @@ export function dispatch(table: Binding[], ctx: Ctx, id: string, run: (b: Bindin
 export const forCtx = (table: Binding[], ctx: Ctx) => [...new Set([...table.filter((b) => b.ctx.includes(ctx)), ...table.filter((b) => b.ctx.includes("global"))])];
 
 // The key router. Two zones, tab between them. The composer always types: a printable key is its, and of the rest
-// only tab, ^k, page up/down, a bound meta key (alt+1: a chat tab) and, with nothing typed, ← → are verbs; its line
-// editing (^a ^e ^u ^w) keeps the other ctrl keys. A list (or the main view) runs the verb its focused context binds
+// only tab, ^k, ^s, page up/down, a bound meta key (alt+1: a chat tab) and, with nothing typed, ← → ^d are verbs; its
+// line editing (^a ^e ^u ^w) keeps the other ctrl keys. A list (or the main view) runs the verb its focused context binds
 // to a key; a printable key no verb takes opens the composer with it. Esc: interrupt a running turn, else from a list
 // back to the composer, else (a draft) esc again within ESC_AGAIN clears it (a popup's esc is the popup's). ^c clears
 // a draft on screen from any focus, else asks for a second ^c within QUIT_AGAIN to quit.
 export const ESC_AGAIN = 1000, QUIT_AGAIN = 2000;
 export interface Mode { escAt: number; quitAt: number }
 export type Route = "quit" | "quitArm" | "clear" | "clearArm" | "paste" | "input" | "interrupt" | "compose" | "verb";
-const COMPOSER_VERBS = ["tab", "shift+tab", "ctrl+k", "pageup", "pagedown"];
+const COMPOSER_VERBS = ["tab", "shift+tab", "ctrl+k", "ctrl+s", "pageup", "pagedown"];
 export const keyOf = (c: string) => (c === " " ? "space" : latin(c));
 // ch: what the key types ("" for none); text: the composer on screen holds some; working: the chat is mid-turn.
 // also: the list the main view shows (matches).
@@ -188,7 +198,7 @@ export function route(m: Mode, o: { focus: Ctx | "composer"; id: string; ch: str
   if (o.focus === "composer") {
     if (o.id === "ctrl+v") return "paste";
     if (COMPOSER_VERBS.includes(o.id) || (o.id.startsWith("meta+") && matches(KEYS, "chats", o.id).length)) return "verb";
-    return !o.text && (o.id === "left" || o.id === "right") ? "verb" : "input";
+    return !o.text && (o.id === "left" || o.id === "right" || o.id === "ctrl+d") ? "verb" : "input";
   }
   if (!o.ch) return "verb";
   return matches(KEYS, o.focus, keyOf(o.ch), o.also).length ? "verb" : "compose";
@@ -199,13 +209,29 @@ export const CONFIRM_DELAY = 400;
 export const answer = (c: string, at: number, opened: number) =>
   latin(c) !== "y" ? "no" : at - opened >= CONFIRM_DELAY ? "yes" : "wait";
 
-// Who asks for what: the approval prompt's question. chat: another chat's request, with the jump key (here: the one
-// on screen under the workspaces panel, with enter); more: how many others wait besides it.
-export function asks(o: { agent: string; tool: string; input: unknown; chat?: string; more?: number; here?: boolean }): string {
+// Who asks for what: the approval prompt's question. chat: another chat's request, with the key that answers it (key:
+// ! from a list, M-! from the composer; here: the one on screen under the workspaces panel, with enter); more: how
+// many others wait besides it.
+export function question(o: { agent: string; tool: string; input: unknown }): string {
   const agent = o.agent.charAt(0).toUpperCase() + o.agent.slice(1), what = summary(o.input);
-  const q = o.tool === "Bash" ? t("tui.ask.run", { agent, what }) : t("tui.ask.use", { agent, tool: toolLabel(o.tool), what });
-  if (o.chat) return `◐ ${o.chat}: ${q} — ${t(o.here ? "tui.ask.enter" : "tui.ask.jump")}${o.more ? ` (+${o.more})` : ""}`;
+  return o.tool === "Bash" ? t("tui.ask.run", { agent, what }) : t("tui.ask.use", { agent, tool: toolLabel(o.tool), what });
+}
+export function asks(o: { agent: string; tool: string; input: unknown; chat?: string; more?: number; here?: boolean; key?: string }): string {
+  const q = question(o);
+  if (o.chat) return `◐ ${o.chat}: ${q} — ${o.here ? t("tui.ask.enter") : t("tui.ask.jump", { key: o.key ?? "!" })}${o.more ? ` (+${o.more})` : ""}`;
   return `◐ ${q}`;
+}
+// What the question leaves out, for deciding without the chat: a command in full (its lines joined), an edit's or
+// write's size; "" when the question already says it all.
+export function askDetail(tool: string, input: unknown): string {
+  const o = (input ?? {}) as Record<string, unknown>;
+  if (typeof o.command === "string") {
+    const full = o.command.trim().replace(/\s*\n\s*/g, " ⏎ ");
+    return full === summary(input) ? "" : `$ ${full}`;
+  }
+  const ch = changeOf(tool, input);
+  if (!ch?.lines.length) return "";
+  return ch.write ? tn("tool.wrote", ch.lines.length, { path: ch.path }) : t("tool.updated", { path: ch.path, adds: tn("tool.adds", ch.add), dels: tn("tool.dels", ch.del) });
 }
 
 // The composer's command popup (app/slash.tsx's rules): the word at the cursor, at the start or after a space, is "/"
@@ -268,27 +294,9 @@ export function cutStart(s: string, n: number): string {
   return `…${out}`;
 }
 
-export interface Layout { side: number; accordion: boolean; heights: number[] }
-
-// Side column: a third of the width (28-44). Below 100 columns the
-// side panels (or too few rows for all) become an accordion: the open one takes the height, the others
-// shrink to their title. The composer lives in the chat view; only the status line spans the bottom.
-export function layout(cols: number, rows: number, open: Side): Layout {
-  const side = Math.min(44, Math.max(28, Math.round(cols / 3)));
-  const h = Math.max(rows - 1, SIDES.length);
-  const accordion = cols < 100 || h < SIDES.length * 3 + 4;
-  const i = SIDES.indexOf(open);
-  let heights: number[];
-  if (accordion) heights = SIDES.map((_, j) => (j === i ? h - (SIDES.length - 1) : 1));
-  else {
-    // Weights 2:1, the open panel one more; at least 3 rows (border and one row) each.
-    const w = SIDES.map((_, j) => (j === 0 ? 2 : 1) + (j === i ? 1 : 0));
-    const sum = w.reduce((a, b) => a + b, 0);
-    heights = w.map((x) => Math.max(3, Math.floor((h * x) / sum)));
-    heights[i]! += h - heights.reduce((a, b) => a + b, 0);
-  }
-  return { side, accordion, heights };
-}
+// The workspaces column: a third of the width (28-44), full height. The composer lives in the chat view; only the
+// status line spans the bottom.
+export const sideCols = (cols: number) => Math.min(44, Math.max(28, Math.round(cols / 3)));
 
 // First visible row of a list `height` rows tall that keeps `sel` in view, centred where possible.
 export const windowStart = (sel: number, count: number, height: number) =>
@@ -323,10 +331,12 @@ export function statusSegs(o: { model?: string; effort?: string; windows: UsageW
 // change. A chat off screen rings when it starts waiting for input or its turn ends. No before: the first look.
 // Chats working lead the title, after the spinner's frame-th step.
 export const SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
+export const shortVer = (v: string) => v.split("+")[0]!; // VERSION less its build id
+export const VER = `duckdock ${shortVer(VERSION)}`;
 export function attention(before: Map<string, Mark | undefined> | undefined, after: Map<string, Mark | undefined>, shown?: string, frame = 0) {
   const n = (m: Mark) => [...after.values()].filter((x) => x === m).length;
   const working = n("working");
-  const title = [working && `${SPIN[frame % SPIN.length]} ${working}`, "duckdock", n("input") && `! ${n("input")}`, n("unread") && `● ${n("unread")}`].filter(Boolean).join(" · ");
+  const title = [working && `${SPIN[frame % SPIN.length]} ${working}`, VER, n("input") && `! ${n("input")}`, n("unread") && `● ${n("unread")}`].filter(Boolean).join(" · ");
   const ring = !!before && [...after].some(([k, m]) => k !== shown && ((m === "input" && before.get(k) !== "input") || (before.get(k) === "working" && m !== "working")));
   return { title, ring, working };
 }
