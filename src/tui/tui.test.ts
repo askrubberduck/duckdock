@@ -667,6 +667,18 @@ test.skipIf(!Bun.which("tmux"))("! answers the approval on the notice line witho
   await until("allowed in its chat", (s) => s.includes("⎿  allowed") && !s.includes("1 yes"));
 }, 30_000);
 
+// A held y (a terminal without repeat flags sends plain keys) keeps restarting the wait, so it never answers.
+test.skipIf(!Bun.which("tmux"))("! ignores a held y on the notice line; a lone y after the pause answers", async () => {
+  await fresh();
+  await keys("Tab", "!");
+  await until("the approval on the notice line", (s) => s.includes(" ! clean build dir · Claude wants to run: rm -rf build"));
+  for (const end = Date.now() + 1000; Date.now() < end;) await keys("y"); // ~1 s of y, back to back
+  expect(screen()).toContain(" ! clean build dir · Claude wants to run: rm -rf build");
+  await Bun.sleep(400);
+  await keys("y");
+  await until("answered", (s) => !s.includes("clean build dir · Claude") && !s.includes("answers it"));
+}, 30_000);
+
 test.skipIf(!Bun.which("tmux"))("M-! from the composer: esc leaves it waiting; enter opens the chat at its prompt", async () => {
   await fresh();
   await keys("M-!");

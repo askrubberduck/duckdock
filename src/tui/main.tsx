@@ -977,9 +977,11 @@ function App({ client }: { client: Client }) {
     if (id === "escape") return setPop(null);
     if (id === "!" || id === "meta+!") return l.length > 1 && approveAt(l[(i + 1) % l.length]);
     if (id === "return") return setPop(null), pickChat(pop.key), focusOn("composer");
+    const now = Date.now(), quiet = now - pop.at >= CONFIRM_DELAY;
+    if (c) pop.at = now; // every key restarts the wait, as the prompt's: a held y (no repeat flag) never reaches the next one
     const n = c && !k.repeated && k.eventType !== "repeat" ? Math.max("yan".indexOf(latin(c)), "123".indexOf(c)) : -1;
     const r = rows().find((x) => x.key === pop.key);
-    if (n < 0 || Date.now() - pop.at < CONFIRM_DELAY || !r || pendingApproval(r.key)?.id !== pop.id) return;
+    if (n < 0 || !quiet || !r || pendingApproval(r.key)?.id !== pop.id) return;
     const ap = pop.id;
     answered.current.add(ap);
     run(call(r.host.name, "session.approve", { session: r.session.id, id: ap, decision: ANSWERS[n]! }).catch((e) => (answered.current.delete(ap), Promise.reject(e))));
