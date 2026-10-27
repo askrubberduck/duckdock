@@ -3,10 +3,10 @@
 // as a hostd secret behind a ${secret:NAME} env reference), details from the CLI, plan usage, defaults, proxy and
 // paths, and the agent's own env. Everything here is the switched host's; the loadout is app-wide (models.tsx).
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ctxLevel, ctxPct, getVersion, lastLines, notify, span, subscribe, taskAge, tokens, windowLevel as level } from "../client/store.ts";
+import { ctxLevel, ctxPct, getVersion, lastLines, loadUpdates, notify, span, state, subscribe, taskAge, tokens, windowLevel as level } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
 import { locale, t, tn, type MsgKey } from "../i18n/index.ts";
-import { isV1, AGENT_HOME, AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session, type SessionEvent, type UsageWindow } from "../protocol.ts";
+import { isV1, AGENT_HOME, AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session, type SessionEvent, type ToolStatus, type UsageWindow } from "../protocol.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
 import { load, loadout, peek, setLoadout, slotsFor } from "./models.tsx";
 import { creditsText, resetText, windowLabel, type Slot } from "../client/models.ts";
@@ -269,6 +269,17 @@ export function InstallButton({ tool, host, install, upgrade }: { tool: Installa
     </button>
   );
 }
+// A newer version of an installed tool (tool.updates, asked when the page opens): its update in a terminal tab, the way
+// the tool was installed (client/install.ts updateCmd).
+export function UpdateButton({ tool, host, x, install }: { tool: Installable; host: string; x: ToolStatus | null | undefined; install: (t: Installable, up?: { via?: ToolStatus["via"] }) => void }) {
+  useSyncExternalStore(subscribe, getVersion);
+  const version = state.updates.get(host)?.latest[tool];
+  return version && x ? (
+    <button className="ghost" title={t("install.updateTip", { tool, host, version })} onClick={() => install(tool, { via: x.via })}>
+      <Icon name="arrowUp" size={12} /> {t("install.update", { version })}
+    </button>
+  ) : null;
+}
 // A tool to (re)install: missing, or opencode still on v1.
 export const toInstall = (tool: string, x: { version?: string | null } | null | undefined) => !x || (tool === "opencode" && isV1(x.version));
 
@@ -327,7 +338,7 @@ function MiniUsage({ u }: { u: AgentUsage | null }) {
 
 function AgentBody({ client, h, a, hs, st, setHost, recheck, reloadSettings, login, install, editModels, file, usage }: {
   client: Client; h: HostState; a: AgentKind; hs: HostSettings; st: HostStatus | null; setHost: (p: unknown) => Promise<unknown>; recheck: () => void; reloadSettings: () => void;
-  login: (device?: boolean) => void; install: (t: Installable) => void; editModels: () => void; file?: ReactNode; usage: UsageOf;
+  login: (device?: boolean) => void; install: (t: Installable, up?: { via?: ToolStatus["via"] }) => void; editModels: () => void; file?: ReactNode; usage: UsageOf;
 }) {
   const host = h.name;
   const cur: AgentSettings = hs.agents?.[a] ?? {};
@@ -403,7 +414,7 @@ function AgentBody({ client, h, a, hs, st, setHost, recheck, reloadSettings, log
             <div className="status-line">
               <span className={`dot ${dot}`} /><span>{status}</span>
               <span className="dim small grow">{auth?.auth !== "ok" && tool ? auth?.detail : ""}</span>
-              {st && toInstall(a, tool) && <InstallButton tool={a} host={host} install={install} upgrade={!!tool} />}
+              {st && (toInstall(a, tool) ? <InstallButton tool={a} host={host} install={install} upgrade={!!tool} /> : <UpdateButton tool={a} host={host} x={tool} install={install} />)}
               <CheckButton recheck={recheck} />
             </div>
             {auth?.info && auth.info.length > 0 && <Info info={auth.info} />}
@@ -493,7 +504,7 @@ const Info = ({ info }: { info: [string, string][] }) => (
 
 // Settings › Agents: Installed (one row per agent, and gh) and Available (not installed: Install). open: the expanded row.
 export function AgentsPage({ client, h, agent, setAgent, login, install, openFile, fileItems, editModels }: {
-  client: Client; h: HostState; agent: Row | null; setAgent: (a: Row | null) => void; login: (a: LoginKind, device?: boolean) => void; install: (t: Installable) => void;
+  client: Client; h: HostState; agent: Row | null; setAgent: (a: Row | null) => void; login: (a: LoginKind, device?: boolean) => void; install: (t: Installable, up?: { via?: ToolStatus["via"] }) => void;
   openFile: (path: string) => void; fileItems: (path: string) => MenuItems; editModels: () => void;
 }) {
   useSyncExternalStore(subscribe, getVersion);
@@ -503,6 +514,7 @@ export function AgentsPage({ client, h, agent, setAgent, login, install, openFil
   const setHost = (p: unknown) => client.call(host, "settings.setHost", { patch: p }).then(reload);
   const hs = v?.host ?? {};
   useEffect(() => void (h.connected && AGENTS.forEach((a) => st?.tools[a] && load((...x) => client.call(...x), host, a))), [host, h.connected, st]);
+  useEffect(() => void (h.connected && loadUpdates(client, host)), [host, h.connected]);
   const rows: Row[] = [...AGENTS, "gh"];
   const installed = rows.filter((x) => !st || st.tools[x]), avail = rows.filter((x) => st && !st.tools[x]);
   const toggle = (x: Row) => () => setAgent(agent === x ? null : x);
@@ -561,7 +573,7 @@ function AgentRow({ a, open, toggle, loading, ...p }: Omit<Parameters<typeof Age
   );
 }
 // gh on the host: git over HTTPS and PRs. Its login goes like the agents' (through the host when remote).
-function GitHub({ h, st, recheck, login, install }: { h: HostState; st: HostStatus | null; recheck: () => void; login: () => void; install: (t: Installable) => void }) {
+function GitHub({ h, st, recheck, login, install }: { h: HostState; st: HostStatus | null; recheck: () => void; login: () => void; install: (t: Installable, up?: { via?: ToolStatus["via"] }) => void }) {
   const tool = st?.tools.gh, auth = st?.gh;
   const dot = !st ? "" : auth?.auth === "ok" ? "ok" : auth?.auth === "missing" || !tool ? "err" : "";
   const command = loginCmd("gh", tool?.path).join(" ");
@@ -571,7 +583,7 @@ function GitHub({ h, st, recheck, login, install }: { h: HostState; st: HostStat
         <span className={`dot ${dot}`} />
         <span>{!st ? (h.connected ? t("common.loading") : t("agents.offline", { host: h.name })) : !tool ? t("agents.notInstalled", { agent: "gh" }) : t(`agents.status.${auth?.auth ?? "unknown"}` as MsgKey)}</span>
         <span className="dim small grow">{tool ? auth?.detail : ""}</span>
-        {st && !tool && <InstallButton tool="gh" host={h.name} install={install} />}
+        {st && (!tool ? <InstallButton tool="gh" host={h.name} install={install} /> : <UpdateButton tool="gh" host={h.name} x={tool} install={install} />)}
         <CheckButton recheck={recheck} />
       </div>
       {auth?.info && auth.info.length > 0 && <Info info={auth.info} />}

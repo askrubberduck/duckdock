@@ -5,10 +5,10 @@ import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncEx
 import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from "../client/hostlogin.ts";
-import { installCmd, installDone, type Installable } from "../client/install.ts";
+import { installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
 import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { isV1, VERSION, AGENTS, MAX_IMAGES, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type HostSystem, type DiffCommit, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
-import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
+import { isV1, VERSION, AGENTS, MAX_IMAGES, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type HostSystem, type DiffCommit, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
+import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { anchorOf, answer, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, ESC_AGAIN, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, parentDir, pathParts, neighbour, newBelow, question, restoreTop, route, scrollPct, SLASH, SEP, shortModel, sideCols, shortVer, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type View, width } from "./keys.ts";
@@ -422,7 +422,7 @@ function App({ client }: { client: Client }) {
   }, [uKey]);
   // H's popup: host.system, again every 5 s while open.
   const [sys, setSys] = useState<{ host: string; s?: HostSystem; err?: string } | null>(null);
-  const [missing, setMissing] = useState<{ host: string; tools: string[] } | null>(null); // the host popup's install rows
+  const [missing, setMissing] = useState<{ host: string; tools: string[]; st: Result<"host.status"> } | null>(null); // the host popup's install and update rows
   const sysHost = pop?.k === "menu" && pop.kind === "host" ? pop.host : undefined;
   useEffect(() => {
     if (!sysHost) return void setSys(null);
@@ -430,7 +430,8 @@ function App({ client }: { client: Client }) {
     const load = () => call(sysHost, "host.system", {}).then((s) => on && setSys({ host: sysHost, s }), (e) => on && setSys({ host: sysHost, err: String(e?.message ?? e) }));
     void load();
     const id = setInterval(load, 5000);
-    void call(sysHost, "host.status", {}).then((st) => on && setMissing({ host: sysHost, tools: Object.keys(st.tools).filter((x) => !st.tools[x as keyof typeof st.tools] || (x === "opencode" && isV1(st.tools.opencode?.version))) }), () => {});
+    void call(sysHost, "host.status", {}).then((st) => on && setMissing({ host: sysHost, st, tools: Object.keys(st.tools).filter((x) => !st.tools[x as keyof typeof st.tools] || (x === "opencode" && isV1(st.tools.opencode?.version))) }), () => {});
+    void loadUpdates(client, sysHost);
     return () => ((on = false), clearInterval(id));
   }, [sysHost]);
   useEffect(() => client.on((u) => void (u.type === "usage" && setUsage((m) => ({ ...m, [`${u.host}/${u.agent}`]: u.usage })))), []);
@@ -655,13 +656,16 @@ function App({ client }: { client: Client }) {
     notify(`✕ ${t(code === 0 ? "login.notYet" : "login.fail", { agent, host, code })}`);
   }
 
-  // A row in the host popup per missing tool: its install in this terminal (sudo prompts work); then hostd re-reads
-  // its login PATH and says whether the tool is there.
-  async function install(host: string, tool: Installable) {
+  // A row in the host popup per missing tool, and per newer version (up: the way it was installed): its install or
+  // update in this terminal (sudo prompts work); then hostd re-reads its login PATH and says whether the tool is there.
+  async function install(host: string, tool: Installable, up?: { via?: ToolStatus["via"] }) {
+    const argv = up ? updateCmd(tool, up.via) : installCmd(tool), k = up ? "update" : "install";
+    if (!argv) return;
     let code = -1;
-    await suspended(async () => void (code = await client.interactive(host, installCmd(tool))));
+    await suspended(async () => void (code = await client.interactive(host, argv)));
     const r = await installDone(client, host, tool, code);
-    notify(r === "ok" ? t("install.ok", { tool, host }) : `✕ ${t(`install.${r}`, { tool, host, code })}`);
+    notify(r === "ok" ? t(`${k}.ok`, { tool, host }) : `✕ ${t(`${k}.${r}`, { tool, host, code })}`);
+    if (up) await loadUpdates(client, host, true);
   }
 
   const connectedHosts = () => state.hosts.filter((h) => h.connected).map((h) => h.name);
@@ -1135,7 +1139,7 @@ function App({ client }: { client: Client }) {
     const v = host && state.hosts.find((h) => h.name === host)?.version;
     return [{ left: `duckdock ${VERSION}`, right: "", fg: C.dim, keep: true }, ...(host ? [{ left: `hostd ${v || "?"}`, right: host, fg: C.dim, keep: true }] : [])];
   };
-  // The host popup's rows: log in each agent and GitHub (codex by device code too, remote), install what is missing,
+  // The host popup's rows: log in each agent and GitHub (codex by device code too, remote), install what is missing, update what is old,
   // then the machine's facts.
   function hostItems(host: string): Item[] {
     const facts: [string, string][] = sys?.host !== host ? [[t("common.loading"), ""]] : sys.err ? [[sys.err, ""]] : systemRows(sys.s!);
@@ -1145,6 +1149,8 @@ function App({ client }: { client: Client }) {
       ...LOGINS.map((kind) => ({ left: t("tui.loginRow", { agent: loginName(kind) }), right: "", run: () => run(login(host, kind)) })),
       ...(host !== "local" ? [{ left: t("tui.deviceRow"), right: "", run: () => run(login(host, "codex", true)) }] : []),
       ...(missing?.host === host ? missing.tools as Installable[] : []).map((tool) => ({ left: t("tui.installRow", { tool }), right: "", run: () => run(install(host, tool)) })),
+      ...(missing?.host === host ? Object.entries(state.updates.get(host)?.latest ?? {}) as [Installable, string][] : []).filter(([tool]) => missing!.st.tools[tool])
+        .map(([tool, version]) => ({ left: t("tui.updateRow", { tool, version }), right: "", run: () => run(install(host, tool, { via: missing!.st.tools[tool]!.via })) })),
       ...facts.map(([k, v]) => ({ left: `${k.padEnd(pad)}  ${v}`, right: "", fg: sys?.err ? C.err : C.dim, keep: true })),
     ];
   }
