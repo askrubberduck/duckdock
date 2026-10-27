@@ -681,7 +681,7 @@ export function createMockClient(): Client {
       s.permission = p.permission ?? (proj(host, w.projectId).trustMode === "unsafe" ? "ask" : hostSettings.get(host)?.agents?.[p.agent]?.defaultPermission ?? "bypass");
       H(host).sessions.push(s);
       emit({ type: "hosts" });
-      if (p.prompt) handlers["session.send"](host, { session: id, text: p.prompt });
+      if (p.prompt || p.images?.length) handlers["session.send"](host, { session: id, text: p.prompt ?? "", ...(p.images?.length && { images: p.images }) });
       return s;
     },
     "session.handoff": (host, p) => {

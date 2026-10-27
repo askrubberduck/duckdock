@@ -2577,6 +2577,18 @@ test("images: checked before anything is stored; kept 0600 under the session; se
   c.close();
 });
 
+test("images with session.create go with the first message; a bad one makes no chat", async () => {
+  const c = await client((await start(await temp())).path);
+  await expect(chat(c, await temp(), "folder", { images: [{ mime: "image/png", data: "not base64!" }] } as never)).rejects.toThrow(/base64/);
+  expect(await c.call<Session[]>("session.list", {})).toEqual([]);
+  fakeSends.length = 0;
+  const s = await chat(c, await temp(), "folder", { prompt: "look", images: [{ mime: "image/png", data: PNG }] } as never);
+  await waitStatus(c, s.id, "idle");
+  expect((await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 }))[0]).toMatchObject({ type: "user", text: "look", images: [{ mime: "image/png" }] });
+  expect(fakeSends).toMatchObject([{ text: "look", images: [{ mime: "image/png", data: PNG }] }]);
+  c.close();
+});
+
 test("session.shell: workspace dir, project env without secrets, output redacted, exit code, tail cap, interrupt; the next send gets it once", async () => {
   const c = await client((await start(await temp())).path);
   await c.call("secret.set", { name: "TOK", value: "tok-value-123" });

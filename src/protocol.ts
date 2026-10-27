@@ -599,9 +599,10 @@ export interface Methods {
     Workspace & { revived?: true },
   ];
   // permission defaults to "ask" in an unsafe project, else the agent's defaultPermission setting, else "bypass". env/model/effort
-  // are the last settings layer and stay with the chat. Fails naming any missing secret.
+  // are the last settings layer and stay with the chat. Fails naming any missing secret. prompt and images: the first
+  // session.send (images checked as there, before the chat is made).
   "session.create": [
-    { workspace: string; agent: AgentKind; permission?: PermissionMode; prompt?: string; env?: Record<string, string>; model?: string; effort?: string; fast?: boolean },
+    { workspace: string; agent: AgentKind; permission?: PermissionMode; prompt?: string; images?: ImageInput[]; env?: Record<string, string>; model?: string; effort?: string; fast?: boolean },
     Session,
   ];
   // Changes the chat's model/effort/fast layer (null: back to the settings default). Persisted; a running agent

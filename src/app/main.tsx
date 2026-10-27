@@ -656,7 +656,7 @@ function App({ client }: { client: Client }) {
     };
   }, [events, events.length]);
   const call: Client["call"] = (h, m, p) => client.call(h, m, p);
-  const att = useAttachments(view === "chat" && cur && !composing ? cur.key : undefined);
+  const att = useAttachments(view === "chat" ? draftFor : undefined);
   const bang = /^!\S/.test(text); // runs as session.shell
   const toChat = () => setView("chat");
   const wsRef = useRef(wsKey);
@@ -965,13 +965,14 @@ function App({ client }: { client: Client }) {
     setText((h.shown = i < 0 ? h.draft : sent[i]!));
   }
   function send() {
-    if (sending.current || !wsRow || (missing && !bang) || offline || hostDown || (!text.trim() && (composing || !att.atts.length))) return;
+    if (sending.current || !wsRow || (missing && !bang) || offline || hostDown || (!text.trim() && !att.atts.length)) return;
     if (composing) {
       const host = wsRow.host.name;
       const m = pickSel;
+      const images = att.atts.map(({ mime, data }) => ({ mime, data })), clear = att.clear;
       // A slot's fast is dropped where this host's listing says the model has none (hostd would refuse it).
       const fast = m.fast && peek(host, m.agent, project?.id)?.models.find((x) => (m.model ? x.id === m.model : x.isDefault))?.fast;
-      sent(call(host, "session.create", { workspace: wsRow.ws.id, agent: m.agent, ...(perm && { permission: perm }), ...(m.model && { model: m.model }), ...(m.effort && { effort: m.effort }), ...(fast && { fast: true }), prompt: text }).then((s) => (setPrefs({ bypassNoted: true }), pickChat(host, s))));
+      sent(call(host, "session.create", { workspace: wsRow.ws.id, agent: m.agent, ...(perm && { permission: perm }), ...(m.model && { model: m.model }), ...(m.effort && { effort: m.effort }), ...(fast && { fast: true }), prompt: text, ...(images.length && { images }) }).then((s) => (clear(), setPrefs({ bypassNoted: true }), pickChat(host, s))));
     } else if (cur && text.trim() === "/compact") sent(call(cur.host.name, "session.compact", { session: cur.session.id }));
     else if (cur && bang) sent(call(cur.host.name, "session.shell", { session: cur.session.id, command: text.slice(1) }));
     else if (cur) {
@@ -1717,8 +1718,9 @@ function App({ client }: { client: Client }) {
               {sendWarn}
               <div className="box">
                 {slash.popup}
+                <Pending atts={att.atts} remove={att.remove} />
                 <textarea ref={input} rows={Math.max(4, Math.min(12, text.split("\n").length))} value={text} placeholder={t("chat.whatToDo", { name: wsLabel(wsRow!.ws) })}
-                  onChange={(e) => setText(e.target.value)}
+                  onChange={(e) => setText(e.target.value)} onPaste={att.onPaste}
                   onKeyDown={(e) => {
                     if (slash.onKey(e)) return;
                     if (e.key === "Enter" && !e.shiftKey && !imeKey(e.nativeEvent)) (e.preventDefault(), send());
@@ -1726,6 +1728,7 @@ function App({ client }: { client: Client }) {
                 {/* the first chat ever: say once what the default means and where it changes */}
                 {!prefs().bypassNoted && (perm || defPerm) === "bypass" && <div className="small bypass-note">{t("chat.bypassFirst")}</div>}
                 <div className="box-row chips">
+                  <AttachButton add={att.add} />
                   <PermChip value={perm} set={setPerm} def={defPerm} prefix={t("common.permission")} />
                   <span className="dim small hint">{t(cur ? "chat.composeHintBack" : "chat.composeHint")}</span>
                   <span className="grow" />
@@ -1733,7 +1736,7 @@ function App({ client }: { client: Client }) {
                   <ContextChip client={client} host={wsRow!.host.name} agent={pickSel.agent} open={overlay?.k === "usage"} setOpen={(o) => setOverlay(o ? { k: "usage" } : null)} keyHint={kbd("u")!}
                     details={() => settings("agents", { host: wsRow!.host.name, agent: pickSel.agent })} />
                   <button className="x" title={t("bar.hint")} aria-label={t("cmd.keys")} onClick={() => setOverlay({ k: "keys" })}>?</button>
-                  <button className="primary sm" disabled={!text.trim() || noSend} title={sendTip} onClick={send}>{t("chat.send")}<Icon name="arrowUp" size={12} /></button>
+                  <button className="primary sm" disabled={(!text.trim() && !att.atts.length) || noSend} title={sendTip} onClick={send}>{t("chat.send")}<Icon name="arrowUp" size={12} /></button>
                 </div>
               </div>
             </div>

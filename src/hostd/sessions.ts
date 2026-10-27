@@ -1386,10 +1386,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const opts = checkSessionOpts(p);
       const { model, effort, fast } = settings.spawn(p.agent, w.projectId, opts); // fail now, naming a missing secret, rather than on first send
       check(p.agent, w.projectId, model, effort, fast);
+      checkImages(p.images);
       const id = newId();
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? "bypass";
       insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, link ? { ...opts, handoffFrom: link.handoffFrom } : opts); // send titles it
-      if (p.prompt) await api.send({ session: id, text: p.prompt });
+      if (p.prompt || p.images?.length) await api.send({ session: id, text: p.prompt ?? "", ...(p.images?.length && { images: p.images }) });
       return must(id);
     },
 
