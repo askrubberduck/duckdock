@@ -3,11 +3,12 @@ import { t } from "../i18n/index.ts";
 import type { PrCheck, PullRequest } from "../protocol.ts";
 
 // The PR of a branch: pass the live one (workspace.status) once loaded, else Workspace.branch. An open PR wins,
-// else the latest merged one. A fork PR matches only its local pr/<n> branch, never a same-named head.
-export function prOf(prs: PullRequest[], branch: string | null | undefined): PullRequest | undefined {
+// else the latest merged one, unless merged before since (Workspace.createdAt: a reused name's earlier PR). A fork PR
+// matches only its local pr/<n> branch, never a same-named head.
+export function prOf(prs: PullRequest[], branch: string | null | undefined, since?: number): PullRequest | undefined {
   if (!branch) return undefined;
   const mine = prs.filter((p) => (p.crossRepo ? branch === `pr/${p.number}` : p.head === branch));
-  return mine.find((p) => p.state === "open") ?? mine.filter((p) => p.state === "merged").sort((a, b) => (b.mergedAt ?? "").localeCompare(a.mergedAt ?? ""))[0];
+  return mine.find((p) => p.state === "open") ?? mine.filter((p) => p.state === "merged" && !(since && p.mergedAt && Date.parse(p.mergedAt) < since)).sort((a, b) => (b.mergedAt ?? "").localeCompare(a.mergedAt ?? ""))[0];
 }
 
 // The open stack around pr, bottom (based on trunk) to top: down through the PRs whose head is the base below,

@@ -375,7 +375,7 @@ function NewWorkspace({ client, host, p, close, create, jump, filled }: {
   const branches = br ? [...br.local.map((b) => ({ b, hint: t("modal.local") })), ...br.remote.filter((b) => !br.local.includes(b)).map((b) => ({ b, hint: "origin" }))]
     .map(({ b, hint }) => ({ id: `${hint}/${b}`, label: b, hint, b, badge: inWs(held(b)) })) : [];
   const prs = (list?.prs ?? []).filter((x) => x.state === "open")
-    .map((x) => ({ id: String(x.number), label: `#${x.number} ${x.title}`, hint: `${x.head} · ${x.author}`, x, badge: inWs(wss.find((w) => prOf([x], w.branch))) ?? (x.draft ? t("pr.state.draft") : undefined) }));
+    .map((x) => ({ id: String(x.number), label: `#${x.number} ${x.title}`, hint: `${x.head} · ${x.author}`, x, badge: inWs(wss.find((w) => prOf([x], w.branch, w.createdAt))) ?? (x.draft ? t("pr.state.draft") : undefined) }));
   const tl = state.tickets.get(p.origin ?? "");
   const ticketWs = (x: Ticket) => wss.find((w) => ticketKey(w.branch) === x.key);
   const tickets = (tl?.tickets ?? []).map((x) => ({ id: x.key, label: `${x.key} ${x.title}`, hint: `${x.state} · ${x.tracker}`, x, badge: inWs(ticketWs(x)) }));
@@ -405,7 +405,7 @@ function NewWorkspace({ client, host, p, close, create, jump, filled }: {
         <>
           <PickList items={prs} q={q} setQ={setQ} placeholder={t("modal.filterPrs")} empty={list?.error ? <span className="err">{list.error}</span> : list ? t("modal.noPrs") : t("common.loading")}
             onPick={({ x }) => {
-              const w = wss.find((w) => prOf([x], w.branch));
+              const w = wss.find((w) => prOf([x], w.branch, w.createdAt));
               w ? open(w) : go({ pr: x.number });
             }} />
           <div className="dim small">{t("modal.srcKeys")}</div>
@@ -799,7 +799,7 @@ function App({ client }: { client: Client }) {
   const prsOf = (host: string, projectId: string) => state.prs.get(key(host, projectId))?.prs ?? [];
   // In place: a dirty tree asks first, then saves it to a checkpoint (force). A PR another workspace has opens that one.
   async function switchPr(h: HostState, w: Workspace, pr: PullRequest) {
-    const other = h.workspaces.find((x) => x.id !== w.id && x.projectId === w.projectId && !x.archivedAt && prOf([pr], x.branch));
+    const other = h.workspaces.find((x) => x.id !== w.id && x.projectId === w.projectId && !x.archivedAt && prOf([pr], x.branch, x.createdAt));
     if (other) return pickWs(h.name, other.id);
     if (pr.state !== "open") return notify(`✕ ${t("pr.mergedRow", { n: pr.number })}`);
     const branch = pr.crossRepo ? `pr/${pr.number}` : pr.head;
@@ -834,7 +834,7 @@ function App({ client }: { client: Client }) {
   });
   const restoreWs = (h: HostState, w: Workspace) =>
     run(call(h.name, "workspace.restore", { id: w.id }).then(() => (ok(t("toast.restored", { name: wsLabel(w) })), pickWs(h.name, w.id))));
-  const curPr = wsRow?.ws.branch && project ? prOf(prsOf(wsRow.host.name, project.id), wsRow.ws.branch) : undefined;
+  const curPr = wsRow?.ws.branch && project ? prOf(prsOf(wsRow.host.name, project.id), wsRow.ws.branch, wsRow.ws.createdAt) : undefined;
   const curStack = curPr ? stackOf(prsOf(wsRow!.host.name, project!.id), curPr) : null;
 
   // A running chat's model as a slot; configure changes it from the next turn.
@@ -1411,7 +1411,7 @@ function App({ client }: { client: Client }) {
     const k = key(h.name, w.id), ss = h.sessions.filter((s) => s.workspace.id === w.id);
     const { mark: m, unread } = marksOf(h.name, ss);
     const allReleased = !!ss.length && ss.every((s) => s.status === "released");
-    const pr = prOf(prsOf(h.name, p.id), w.branch), d = w.diff, tk = ticketOf(p.origin, w.branch);
+    const pr = prOf(prsOf(h.name, p.id), w.branch, w.createdAt), d = w.diff, tk = ticketOf(p.origin, w.branch);
     const label = wsLabel(w), at = wsActive(h, w), rk = `w${k}`;
     return (
       <div key={k} className={`row ws${h.connected ? "" : " off"}${m ? ` mk-${m}` : allReleased ? " st-released" : ""}${k === wsKey ? " sel" : ""}`} onClick={() => pickWs(h.name, w.id)}
@@ -1479,7 +1479,7 @@ function App({ client }: { client: Client }) {
       })),
       // Open PRs: one in this workspace's stack switches here, one some workspace has opens it, else a new one.
       ...state.hosts.flatMap((h) => (h.connected ? h.projects : []).flatMap((p) => prsOf(h.name, p.id).filter((x) => x.state === "open").map((x) => {
-        const w = h.workspaces.find((w) => w.projectId === p.id && !w.archivedAt && prOf([x], w.branch));
+        const w = h.workspaces.find((w) => w.projectId === p.id && !w.archivedAt && prOf([x], w.branch, w.createdAt));
         const sw = !w && wsRow?.host.name === h.name && curStack?.includes(x);
         return {
           id: `pr${h.name}/${p.id}#${x.number}`, group: t("pal.prs"), label: `#${x.number} ${x.title}`,
@@ -1851,7 +1851,7 @@ function App({ client }: { client: Client }) {
         </span>
       </footer>
       {ctx && <Menu anchor={ctx.at} items={ctx.items} close={() => setCtx(null)} />}
-      {card && peekAt && <WsPeek h={peekAt.h} w={peekAt.w} pr={prOf(prsOf(peekAt.h.name, peekAt.w.projectId), peekAt.w.branch)} at={card.at} />}
+      {card && peekAt && <WsPeek h={peekAt.h} w={peekAt.w} pr={prOf(prsOf(peekAt.h.name, peekAt.w.projectId), peekAt.w.branch, peekAt.w.createdAt)} at={card.at} />}
       {overlay?.k === "palette" && (
         <Dialog className="palette" onClose={() => setOverlay(null)}>
           <PickList items={paletteItems(overlay.q)} q={overlay.q} setQ={(q) => setOverlay({ k: "palette", q })} placeholder={t("pal.placeholder")} empty={t("pal.empty")}

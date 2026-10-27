@@ -187,7 +187,7 @@ function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, arc
 }) {
   const [fresh, setFresh] = useState(0);
   const [v, err] = useLoad<Result<"pr.view">>(() => client.call(host, "pr.view", { project: ws.projectId, number: pr.number, ...(fresh && { refresh: true }) }), [host, ws.projectId, pr.number, tick, fresh]);
-  const holder = (p: PullRequest) => others.find((w) => w.id !== ws.id && !w.archivedAt && prOf([p], w.branch));
+  const holder = (p: PullRequest) => others.find((w) => w.id !== ws.id && !w.archivedAt && prOf([p], w.branch, w.createdAt));
   const ps = prState(pr);
   const checks = v?.checks ?? [];
   return (
@@ -287,7 +287,7 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
   const [st] = useLoad<WorkspaceStatus>(() => client.call(host, "workspace.status", { id: ws.id }), [host, ws.id, ws.branch, tick]);
   const branch = st?.branch ?? ws.branch;
   const { list, ...prActs } = pr;
-  const thePr = list && !list.error ? prOf(list.prs, branch) : undefined;
+  const thePr = list && !list.error ? prOf(list.prs, branch, ws.createdAt) : undefined;
   const stack = thePr ? stackOf(list!.prs, thePr) : null;
   const [count, setCount] = useState<number | null>(null);
   useEffect(() => setCount(null), [ws.id]);

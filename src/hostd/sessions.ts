@@ -28,7 +28,7 @@ import {
   type DiffAt,
 } from "../protocol.ts";
 import type { Blobs } from "./blob.ts";
-import { type Db, defaultNamed, DUCKS, newId as newRowId, type ProjectRow, titleOf } from "./db.ts";
+import { type Db, defaultNamed, DUCK_NAMES, newId as newRowId, type ProjectRow, titleOf } from "./db.ts";
 import { type Broadcast, checkSessionOpts, copyIgnored, inside, type Settings, usesSecret } from "./settings.ts";
 import type { Scripts } from "./scripts.ts";
 import { checkBranch, checkpoint, cleanOrigin, commitsOf, diffCommit, diffRefs, diffSize, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, snapshot, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
@@ -643,17 +643,19 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   const baseOf = async (repo: string, prBase: string | undefined, ref: string) =>
     (await tryGit(repo, ["merge-base", prBase ? `origin/${prBase}` : "HEAD", ref])) ?? (await head(repo));
 
-  // A new worktree's default name (also its branch's and dir's): the first duck free in the project, as a workspace
-  // name (archived ones too), a branch here or on origin, or a dir; then mallard-2, teal-2… Picks in flight count.
+  // A new worktree's default name (also its branch's and dir's): from a random point in DUCK_NAMES, the first free in the
+  // project, as a workspace name (archived ones too), a branch here or on origin, or a dir; then with -2, -3… Picks in
+  // flight count. Random, so a name freed by a merged PR's deleted branch rarely comes back.
   const picking = new Set<string>();
   // ~/.duckdock/wt/<repo>-<n>; a dot-named repo (.github) gets a visible dir.
   const wtDir = (repo: string, n: string) => join(home, "wt", `${basename(repo).replace(/^\.+/, "")}-${n}`);
   async function duckName(proj: ProjectRow, prefix: string, held: string[]) {
     const used = new Set(db.workspaces(proj.id).map((w) => w.name));
     const refs = new Set((await tryGit(proj.path, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin"]))?.split("\n") ?? []);
+    const start = Math.floor(Math.random() * DUCK_NAMES.length);
     for (let n = 1; ; n++) {
-      for (const d of DUCKS) {
-        const name = n === 1 ? d : `${d}-${n}`, b = `${prefix}${name}`;
+      for (let i = 0; i < DUCK_NAMES.length; i++) {
+        const d = DUCK_NAMES[(start + i) % DUCK_NAMES.length]!, name = n === 1 ? d : `${d}-${n}`, b = `${prefix}${name}`;
         if (used.has(name) || picking.has(`${proj.id}/${name}`) || refs.has(`refs/heads/${b}`) || refs.has(`refs/remotes/origin/${b}`)
           || existsSync(wtDir(proj.path, name))) continue;
         picking.add(`${proj.id}/${name}`);
@@ -728,6 +730,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     } else throw new Error(`unknown mode ${p.mode}`);
     liveProject(proj.id);
     w.port = scripts.allocPort(); // same tick as the insert, see allocPort
+    w.createdAt = Date.now();
     db.insertWorkspace(w, ownsBranch);
     broadcast("workspace", w);
     if (unfiled) broadcast("notice", { workspace: id, text: `✕ ${w.name}: files not copied: ${unfiled}` });
@@ -862,7 +865,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   }
 
   const noticed = new Set<string>(); // "<workspace>#<pr>": each skip is told once per hostd run
-  // After a pr.list fetch. Branch names are compared, so a merged PR's head reused for new work would count too.
+  // After a pr.list fetch. Branch names are compared; a workspace created after the merge reuses the name, not the PR.
   async function autoArchive(project: string, prs: PullRequest[]) {
     try {
       if (!settings.effective(project).autoArchiveOnMerge) return;
@@ -874,6 +877,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (pr.state !== "merged" || pr.crossRepo || open.has(pr.head)) continue;
       for (const w of db.workspaces(project)) {
         if (w.mode !== "worktree" || w.archivedAt || removingWorkspaces.has(w.id) || !existsSync(w.dir)) continue;
+        if (w.createdAt && pr.mergedAt && Date.parse(pr.mergedAt) < w.createdAt) continue;
         if ((await tryGit(w.dir, ["symbolic-ref", "-q", "HEAD"])) !== `refs/heads/${pr.head}`) continue;
         const why = busyWhy(w.id) ?? ((await dirty(w.dir).catch(() => true)) ? "uncommitted changes" : null);
         const skip = why ?? (await archiveWorkspace({ id: w.id }, pr.head).then(() => null, (e: Error) => e.message));

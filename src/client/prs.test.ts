@@ -39,4 +39,8 @@ test("prOf: open before the latest merged; fork PRs only by pr/<n>; no branch, n
   expect(prOf(prs, "pr/3")?.number).toBe(3);
   expect(prOf(prs, null)).toBeUndefined();
   expect(prOf(prs, "other")).toBeUndefined();
+  // since (the workspace's creation): merged PRs before it are a reused name's; open ones always count.
+  expect(prOf(prs, "feat", Date.parse("2026-02-01T00:00:00Z"))?.number).toBe(2);
+  expect(prOf(prs, "feat", Date.parse("2026-04-01T00:00:00Z"))).toBeUndefined();
+  expect(prOf([...prs, pr(5, "feat", "main")], "feat", Date.parse("2026-04-01T00:00:00Z"))?.number).toBe(5);
 });
