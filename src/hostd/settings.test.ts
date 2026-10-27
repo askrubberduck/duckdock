@@ -189,7 +189,7 @@ test("untrusted invalid branchPrefix is ignored with a warning; a valid one appl
   const project = await h.call<Project>("project.add", { path: src });
   let view = await h.call<SettingsView>("settings.get", { project: project.id });
   expect(view.effective.branchPrefix).toBe("duckdock/");
-  expect(view.warning).toStartWith("branchPrefix ignored: ");
+  expect(view.warning).toBe("ignored project.branchPrefix must be letters, digits, . _ / - (not leading -)");
   expect((await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "a" })).branch).toBe("duckdock/a");
   writeFileSync(join(src, ".duckdock/settings.toml"), 'branchPrefix = "ok/"\n[env]\nNODE_OPTIONS = "x"\n');
   view = await h.call<SettingsView>("settings.get", { project: project.id });
@@ -207,7 +207,7 @@ test("unknown keys in the project file are dropped with a warning; a trusted fil
   const f = readProjectFile(src);
   expect(f.error).toBeUndefined();
   expect(f.settings).toEqual({ env: { FOO: "repo" }, scripts: { run: { app: { command: "x" } } } });
-  expect(f.warning).toBe("ignored unknown setting project.future, project.scripts.run.app.icon");
+  expect(f.warning).toBe("ignored unknown setting project.future; unknown setting project.scripts.run.app.icon");
   const h = await hostd();
   const project = await h.call<Project>("project.add", { path: src });
   expect(await h.call<SettingsView>("settings.get", { project: project.id })).toMatchObject({ warning: f.warning });
@@ -303,8 +303,14 @@ general = "use bun"
   mkdirSync(join(d, ".duckdock"));
   writeFileSync(join(d, ".duckdock/settings.toml"), 'branchPrefix = "dd/"\n[scripts]\nrunMode = "one"\n[scripts.run.web]\ncommand = "x"\n');
   expect(readProjectFile(d)).toMatchObject({ source: "duckdock", settings: { branchPrefix: "dd/", scripts: { runMode: "one", run: { web: { command: "x" } } } } });
-  writeFileSync(join(d, ".duckdock/settings.toml"), "[scripts.run.web]\ncwd = \"x\"\n");
-  expect(readProjectFile(d).error).toContain("scripts.run.web.command must be a string");
+  // a wrong value (say, a newer duckdock's format) drops just that script, with a warning
+  writeFileSync(join(d, ".duckdock/settings.toml"), "[scripts.run.web]\ncwd = \"x\"\n[scripts.run.api]\ncommand = \"y\"\n");
+  expect(readProjectFile(d)).toMatchObject({ settings: { scripts: { run: { api: { command: "y" } } } }, warning: "ignored project.scripts.run.web.command must be a string" });
+  // setup and teardown as tables, like run scripts; anything but a command in one is dropped
+  writeFileSync(join(d, ".duckdock/settings.toml"), '[scripts.setup]\ncommand = "bun i"\n[scripts.teardown]\ncommand = "rm -rf x"\n');
+  expect(readProjectFile(d)).toMatchObject({ source: "duckdock", settings: { scripts: { setup: "bun i", teardown: "rm -rf x" } } });
+  writeFileSync(join(d, ".duckdock/settings.toml"), '[scripts.setup]\ncommand = "bun i"\ncwd = "x"\n');
+  expect(readProjectFile(d)).toMatchObject({ settings: {}, warning: "ignored project.scripts.setup must be a string" });
 });
 
 test("branch prefix: host, then project file, then local; files copied into the worktree", async () => {

@@ -2115,7 +2115,7 @@ test("workspace.export: thin bundle of the checkpoint, secret names, refusals; p
 
   // A trusted project file that fails validation: no secret names, the export goes on.
   mkdirSync(join(src, ".duckdock"));
-  writeFileSync(join(src, ".duckdock", "settings.toml"), "env = 5\n");
+  writeFileSync(join(src, ".duckdock", "settings.toml"), '[env]\nNODE_OPTIONS = "x"\n');
   await c.call("project.setTrust", { project: p.id, mode: "trusted" });
   expect((await c.call("workspace.export", { id: w2.id })).meta.secretNames).toEqual([]);
 

@@ -1,6 +1,7 @@
 # Dev copies run against their own DUCKDOCK_HOME (tmp/ is ignored), never the hostd that runs these scripts.
-[scripts]
-setup = "bun install"
+# Cross-compiling (dist, desktop) needs every platform's OpenTUI native package, which plain `bun install` skips.
+[scripts.setup]
+command = "bun install --os='*' --cpu='*'"
 
 [scripts.run.app]
 title = "App (dev)"
@@ -20,11 +21,10 @@ command = "bun run test"
 title = "Typecheck and build"
 command = "bun run typecheck && bun run build && bun run app:build"
 
-# Cross-compiling needs every platform's OpenTUI native package, which plain `bun install` skips.
 [scripts.run.dist]
 title = "Binaries, all platforms"
-command = "bun install --os='*' --cpu='*' && bun run dist"
+command = "bun run dist"
 
 [scripts.run.desktop]
 title = "Desktop app"
-command = "bun install --os='*' --cpu='*' && bun run desktop:build"
+command = "bun run desktop:build"

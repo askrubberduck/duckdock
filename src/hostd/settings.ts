@@ -37,9 +37,18 @@ export function merge(a: unknown, b: unknown): any {
   return out;
 }
 
-// Validation: unknown keys are errors, so typos surface instead of silently doing nothing; except in the project file,
-// whose unknown keys (say, a newer duckdock's) are dropped into `dropping` and reported as a warning.
+// Validation: unknown keys and wrong values are errors, so typos surface instead of silently doing nothing; except in
+// the project file, where they (say, a newer duckdock's format) are dropped into `dropping` and reported as a warning.
 let dropping: string[] | undefined;
+const keep = (v: Obj, k: string, f: () => void) => {
+  if (!dropping) return f();
+  try {
+    f();
+  } catch (e) {
+    dropping.push((e as Error).message);
+    delete v[k];
+  }
+};
 type Check = (v: unknown, at: string) => void;
 const bad = (at: string, what: string): never => {
   throw new Error(`${at} must be ${what}`);
@@ -59,11 +68,11 @@ const shape = (fields: Record<string, Check>): Check => (v, at) => {
     const f = Object.hasOwn(fields, k) ? fields[k] : undefined;
     if (!f) {
       if (!dropping) throw new Error(`unknown setting ${at}.${k}`);
-      dropping.push(`${at}.${k}`);
+      dropping.push(`unknown setting ${at}.${k}`);
       delete (v as Obj)[k];
       continue;
     }
-    f(x, `${at}.${k}`);
+    keep(v as Obj, k, () => f(x, `${at}.${k}`));
   }
 };
 const agent = shape({
@@ -93,9 +102,11 @@ const checkProjectShape = shape({
     run: (v, at) => {
       if (!isObj(v)) bad(at, "a table");
       for (const [k, x] of Object.entries(v as Obj)) {
-        if (k === "setup" || k === "teardown") throw new Error(`${at}.${k}: "setup" and "teardown" are reserved names`);
-        runScript(x, `${at}.${k}`);
-        str((x as Obj).command, `${at}.${k}.command`);
+        keep(v as Obj, k, () => {
+          if (k === "setup" || k === "teardown") throw new Error(`${at}.${k}: "setup" and "teardown" are reserved names`);
+          runScript(x, `${at}.${k}`);
+          str((x as Obj).command, `${at}.${k}.command`);
+        });
       }
     },
   }),
@@ -147,7 +158,13 @@ export const checkSessionOpts = (p: Obj) => {
 // Drops undefined values and empty tables.
 const prune = (o: Obj): Obj => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && !(isObj(v) && !Object.keys(v).length)));
 
-const duckdockFile = (text: string): Obj => Bun.TOML.parse(text);
+// [scripts.setup] / [scripts.teardown] with a command, like a run script; the older `setup = "..."` too.
+function duckdockFile(text: string): Obj {
+  const t: Obj = Bun.TOML.parse(text);
+  const s = t.scripts;
+  if (isObj(s)) for (const k of ["setup", "teardown"]) if (isObj(s[k]) && Object.keys(s[k]).every((x) => x === "command")) s[k] = s[k].command;
+  return t;
+}
 
 // Conductor: only scripts, env, file globs, branch prefix and the general prompt carry over.
 const runs = (r: unknown) =>
@@ -234,7 +251,7 @@ export function readProjectFile(dir: string): ProjectFile {
     try {
       const dropped: string[] = [];
       const settings = checkProject(structuredClone(parsed), "project", dropped); // a copy: parsed stays as read
-      return { settings, parsed, source, text, hash, ...(dropped.length && { warning: `ignored unknown setting ${dropped.join(", ")}` }) };
+      return { settings, parsed, source, text, hash, ...(dropped.length && { warning: `ignored ${dropped.join("; ")}` }) };
     } catch (e) {
       return { settings: null, parsed, source, error: `${rel}: ${(e as Error).message}`, text, hash };
     }
@@ -384,7 +401,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     else if (file.parsed?.branchPrefix !== undefined) {
       const bp = file.parsed.branchPrefix;
       if (typeof bp === "string" && BRANCH_PREFIX.test(bp)) gated = { branchPrefix: bp };
-      else warning = [warning, `branchPrefix ignored: must be ${BRANCH_PREFIX_RULE}`].filter(Boolean).join("; ");
+      // A file that parsed already warned of it.
+      else if (!file.settings) warning = [warning, `branchPrefix ignored: must be ${BRANCH_PREFIX_RULE}`].filter(Boolean).join("; ");
     }
     return { host: host(), local: db.settings(`local:${projectId}`) as ProjectSettings, file, trust, gated, warning, mode };
   };
