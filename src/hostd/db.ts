@@ -44,7 +44,7 @@ export function openDb(home: string) {
   migrate(db);
 
   const sessionSql = `SELECT s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_sha AS ws_base_sha, w.project_id, w.name AS workspace_name, w.label, w.archived_at,
-    w.moved_from AS ws_moved_from, w.moved_to,
+    w.moved_from AS ws_moved_from, w.moved_to, w.created_at AS ws_created_at,
     (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id) AS last_seq
     FROM sessions s JOIN workspaces w ON w.id = s.workspace_id`;
   const toSession = (r: Row): Session => {
@@ -58,7 +58,7 @@ export function openDb(home: string) {
       title: r.title,
       lastSeq: r.last_seq,
       createdAt: r.created_at,
-      workspace: toWorkspace({ ...r, id: r.workspace_id, name: r.workspace_name, base_sha: r.ws_base_sha, moved_from: r.ws_moved_from }),
+      workspace: toWorkspace({ ...r, id: r.workspace_id, name: r.workspace_name, base_sha: r.ws_base_sha, moved_from: r.ws_moved_from, created_at: r.ws_created_at }),
       ...(o.model !== undefined && { model: o.model }),
       ...(o.effort !== undefined && { effort: o.effort }),
       ...(o.fast && { fast: true }),
@@ -141,8 +141,8 @@ export function openDb(home: string) {
       ).map(toWorkspace),
     workspace: (id: string) => one(db.query("SELECT * FROM workspaces WHERE id = ?").get(id), toWorkspace),
     insertWorkspace: (w: Workspace, ownsBranch: boolean) =>
-      db.query("INSERT INTO workspaces (id, repo_path, dir, mode, branch, base_sha, project_id, name, owns_branch, port, moved_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(w.id, w.repoPath, w.dir, w.mode, w.branch, w.baseSha, w.projectId, w.name, ownsBranch ? 1 : 0, w.port ?? null, w.movedFrom ? JSON.stringify(w.movedFrom) : null),
+      db.query("INSERT INTO workspaces (id, repo_path, dir, mode, branch, base_sha, project_id, name, owns_branch, port, moved_from, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(w.id, w.repoPath, w.dir, w.mode, w.branch, w.baseSha, w.projectId, w.name, ownsBranch ? 1 : 0, w.port ?? null, w.movedFrom ? JSON.stringify(w.movedFrom) : null, w.createdAt ?? Date.now()),
     ports: () => (db.query("SELECT port FROM workspaces WHERE port IS NOT NULL").all() as Row[]).map((r) => r.port as number),
     setPort: (id: string, port: number | null) => db.query("UPDATE workspaces SET port = ? WHERE id = ?").run(port, id),
     setSetup: (id: string, s: SetupState) => db.query("UPDATE workspaces SET setup = ? WHERE id = ?").run(JSON.stringify(s), id),
@@ -202,12 +202,16 @@ export const newId = () => randomBytes(4).toString("hex");
 const one = <T>(r: unknown, f: (r: Row) => T) => (r ? f(r as Row) : null);
 // Project without the trust fields, which settings computes from the project file.
 export type ProjectRow = Omit<Project, "trustMode" | "trustColor" | "origin">;
-// Default worktree names (sessions.ts duckName).
+// Default worktree names (sessions.ts duckName): an epithet and a duck, brave-mallard.
+export const EPITHETS = ["brave", "calm", "bold", "swift", "quiet", "merry", "lucky", "sunny", "plucky", "nimble", "jolly", "keen", "proud",
+  "witty", "cozy", "dapper", "fuzzy", "gentle", "happy", "humble", "jaunty", "kind", "lively", "mellow", "noble", "peppy", "perky", "quick",
+  "sleek", "snappy", "spry", "steady", "sturdy", "tidy", "zesty", "breezy", "chipper", "daring", "eager", "sly"];
 export const DUCKS = ["mallard", "teal", "eider", "pintail", "wigeon", "gadwall", "scaup", "merganser", "bufflehead", "canvasback",
   "shoveler", "garganey", "smew", "goldeneye", "harlequin", "redhead", "ruddy", "muscovy", "pekin", "mandarin", "wood-duck", "black-duck",
   "mottled", "baikal", "falcated", "steamer", "scoter", "longtail", "ringneck", "whistler", "shelduck", "torrent", "comb", "musk",
   "spotbill", "hottentot", "marbled", "pochard", "blue-wing", "cinnamon"];
-const DUCKY = new RegExp(`^(${DUCKS.join("|")})(-\\d+)?$`);
+export const DUCK_NAMES = EPITHETS.flatMap((e) => DUCKS.map((d) => `${e}-${d}`));
+const DUCKY = new RegExp(`^((${EPITHETS.join("|")})-)?(${DUCKS.join("|")})(-\\d+)?$`); // a bare duck: older workspaces
 // Named by hostd (a duck, or the id before ducks), not by the user: its first titled chat labels it.
 export const defaultNamed = (w: Workspace) => w.name === w.id || DUCKY.test(w.name);
 // A chat title from message text: its first line, whitespace collapsed, 60 characters.
@@ -217,6 +221,7 @@ const toWorkspace = (r: Row): Workspace => ({
   id: r.id, projectId: r.project_id, name: r.name, ...(r.label && { label: r.label }), repoPath: r.repo_path, dir: r.dir, mode: r.mode, branch: r.branch, baseSha: r.base_sha,
   ...(r.port != null && { port: r.port }),
   ...(r.setup && { setup: JSON.parse(r.setup) }),
+  ...(r.created_at != null && { createdAt: r.created_at }),
   ...(r.archived_at != null && { archivedAt: r.archived_at }),
   ...(r.moved_from && { movedFrom: JSON.parse(r.moved_from) }),
   ...(r.moved_to && { movedTo: JSON.parse(r.moved_to) }),
@@ -242,6 +247,11 @@ function migrate(db: Database) {
   if (!cols.includes("moved_to")) db.run("ALTER TABLE workspaces ADD COLUMN moved_to TEXT");
   if (!cols.includes("label")) db.run("ALTER TABLE workspaces ADD COLUMN label TEXT");
   if (!cols.includes("diff")) db.run("ALTER TABLE workspaces ADD COLUMN diff TEXT");
+  if (!cols.includes("created_at")) {
+    // Older rows: their first chat's time, else none (any merged PR on the branch still counts).
+    db.run("ALTER TABLE workspaces ADD COLUMN created_at INTEGER");
+    db.run("UPDATE workspaces SET created_at = (SELECT min(created_at) FROM sessions WHERE workspace_id = workspaces.id)");
+  }
   db.run("CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)");
   // Where an unreleased 0.2.45 build kept synced trackers (a rolled-back hostd refuses it): the client syncs again.
   db.run("UPDATE settings SET json = json_remove(json, '$.trackers') WHERE scope = 'host'");

@@ -109,7 +109,7 @@ export function wsRows(q: string): Row[] {
         node: (sel, f) => {
           const ss = h.sessions.filter((s) => s.workspace.id === w.id);
           const { mark: m, unread } = marksOf(h.name, ss);
-          const pr = prOf(prsOf(h.name, p.id)?.prs ?? [], w.branch);
+          const pr = prOf(prsOf(h.name, p.id)?.prs ?? [], w.branch, w.createdAt);
           const label = wsLabel(w), at = wsActive(h, w);
           return (
             <box key={w.id} backgroundColor={bg(sel, f)} flexDirection="row" height={1} flexShrink={0}>
@@ -556,7 +556,7 @@ export function Working({ from, turn }: { from: number; turn: number }) {
 // The workspace's PR (by its live branch) and the open stack around it, bottom to top; [ and ] step through it.
 export function wsStack(h: HostState, w: Workspace, st: WorkspaceStatus | null) {
   const list = prsOf(h.name, w.projectId);
-  const pr = prOf(list?.prs ?? [], st?.branch ?? w.branch);
+  const pr = prOf(list?.prs ?? [], st?.branch ?? w.branch, w.createdAt);
   return { list, pr, stack: pr ? stackOf(list!.prs, pr) : null };
 }
 
@@ -565,7 +565,7 @@ export function WsInfo({ h, w, st }: { h: HostState; w: Workspace; st: Workspace
   const ss = h.sessions.filter((s) => s.workspace.id === w.id);
   const line = (k: string, v: string) => <text key={k} fg={C.text} flexShrink={0}><span fg={C.dim}>{k}: </span>{v}</text>;
   const { list, pr, stack } = wsStack(h, w, st);
-  const holder = (p: PullRequest) => h.workspaces.find((x) => x.id !== w.id && x.projectId === w.projectId && !x.archivedAt && prOf([p], x.branch));
+  const holder = (p: PullRequest) => h.workspaces.find((x) => x.id !== w.id && x.projectId === w.projectId && !x.archivedAt && prOf([p], x.branch, x.createdAt));
   const prState = (p: PullRequest) => t(`pr.state.${p.state === "open" && p.draft ? "draft" : p.state}`);
   return (
     <box flexDirection="column">

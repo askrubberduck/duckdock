@@ -424,15 +424,16 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
   expect((await git(src, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/"])).split("\n").filter(Boolean).every((r) => /\/removed-/.test(r))).toBe(true);
 });
 
-test("autoArchiveOnMerge: a clean, idle workspace on a merged PR's branch is archived; dirty ones get a notice; off: nothing", async () => {
+test("autoArchiveOnMerge: a clean, idle workspace on a merged PR's branch is archived; dirty ones get a notice; merged before it was created: kept; off: nothing", async () => {
   const { src } = await withOrigin();
-  const merged = (number: number, head: string) => ({ number, title: "t", url: "u", author: { login: "x" }, headRefName: head, baseRefName: "main", isCrossRepository: false, updatedAt: "t", mergedAt: "t" });
-  await fakeGh({ open: [], merged: [merged(7, "feat-b"), merged(9, "feat-r")] });
+  const merged = (number: number, head: string, mergedAt = "t") => ({ number, title: "t", url: "u", author: { login: "x" }, headRefName: head, baseRefName: "main", isCrossRepository: false, updatedAt: "t", mergedAt });
+  await fakeGh({ open: [], merged: [merged(7, "feat-b"), merged(9, "feat-r"), merged(3, "feat-old", "2020-01-01T00:00:00Z")] });
   const { call, notes } = await hostd();
   const p = await call<Project>("project.add", { path: src });
   const clean = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "feat-b" });
   const messy = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "feat-r" });
   writeFileSync(join(messy.dir, "wip.txt"), "wip\n");
+  await call("workspace.create", { project: p.id, mode: "worktree", branch: "feat-old" }); // a reused name
   const archived = async () => (await call<Workspace[]>("workspace.list")).filter((w) => w.archivedAt).map((w) => w.id);
 
   await call("pr.list", { project: p.id });

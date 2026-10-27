@@ -241,6 +241,7 @@ export interface Workspace {
   baseSha: string | null; // null outside git
   port?: number; // first of 10 consecutive ports (DUCKDOCK_PORT..+9) reserved for its scripts
   setup?: SetupState; // absent: no setup script ran (folder workspace, none set, or project file not trusted)
+  createdAt?: number; // hostd's clock (ms); a merged PR on its branch before this is an earlier workspace's. Absent: older rows and hostds.
   archivedAt?: number; // workspace.archive: worktree deleted, branch and chats kept, no port; workspace.restore undoes it
   movedFrom?: { host: string; workspace: string }; // created by workspace.import; host: the client's name for it
   movedTo?: { host: string; workspace: string }; // archived by a move to there; workspace.restore drops it

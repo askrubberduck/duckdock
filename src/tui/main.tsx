@@ -1065,7 +1065,7 @@ function App({ client }: { client: Client }) {
     const to = stack[stack.indexOf(pr) + d];
     if (!to) return void notify(t("tui.stackEnd"));
     const host = at.h.name, ws = w;
-    const other = at.h.workspaces.find((x) => x.id !== ws.id && x.projectId === ws.projectId && !x.archivedAt && prOf([to], x.branch));
+    const other = at.h.workspaces.find((x) => x.id !== ws.id && x.projectId === ws.projectId && !x.archivedAt && prOf([to], x.branch, x.createdAt));
     if (other) return pickWs(wsId(host, other.id));
     run(call(host, "workspace.status", { id: ws.id }).then((s) => setPop({
       k: "confirm", at: Date.now(), text: t("tui.switchPr", { n: to.number, branch: to.crossRepo ? `pr/${to.number}` : to.head, name: wsLabel(ws) }) + (s.dirty ? t("tui.switchDirty") : ""),

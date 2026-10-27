@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, expect, mock, test } from "bun:test";
+import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,7 +14,7 @@ import { type Call, moveLimits, moveWorkspace } from "../client/move.ts";
 import { VERSION } from "../protocol.ts";
 import { checkpoint, cleanOrigin, git, originKey } from "./git.ts";
 import { handoffText, liveEvents, transcript } from "./handoff.ts";
-import { DUCKS } from "./db.ts";
+import { DUCK_NAMES } from "./db.ts";
 import { createBlobs } from "./blob.ts";
 import { limits, startServer } from "./server.ts";
 import { diffLimits, idleLimits, shellLimits, titling } from "./sessions.ts";
@@ -837,26 +837,37 @@ test("a restart adopts the branch a rename cut short left checked out", async ()
   c.close();
 });
 
-test("new worktrees take a free duck for name, branch and dir; then -2; the first chat still labels them", async () => {
+test("new worktrees take a free epithet-duck for name, branch and dir from a random point; then -2; the first chat still labels them", async () => {
   const src = await repo();
   const home = await temp();
   const server = await start(home);
   const c = await client(server.path);
   const project = await c.call<Project>("project.add", { path: src });
   const ws = (o: object = {}) => c.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", ...o });
-  await git(src, ["branch", "duckdock/mallard"]); // a branch has it
-  const w1 = await ws();
-  expect([w1.name, w1.branch, w1.dir]).toEqual(["teal", "duckdock/teal", join(home, "wt", `${project.name}-teal`)]);
-  expect(w1.id).toMatch(/^[0-9a-f]{8}$/);
-  expect((await ws({ name: "eider" })).branch).toBe("duckdock/eider"); // a workspace has it
-  mkdirSync(join(home, "wt", `${project.name}-pintail`), { recursive: true }); // a dir has it
-  await c.call("workspace.archive", { id: (await ws({ name: "wigeon" })).id }); // an archived workspace has it
-  const w2 = await ws();
-  expect(w2.name).toBe("gadwall");
-  const pair = await Promise.all([ws(), ws()]); // picks in flight don't collide
-  expect(pair.map((w) => w.name).sort()).toEqual(["merganser", "scaup"]);
-  for (const d of DUCKS) await git(src, ["branch", "-f", `duckdock/${d}`]).catch(() => {}); // checked-out ones refuse; they are taken anyway
-  expect((await ws()).branch).toBe("duckdock/mallard-2");
+  const rnd = spyOn(Math, "random").mockReturnValue(0); // the scan from DUCK_NAMES[0]
+  let w2: Workspace;
+  try {
+    await git(src, ["branch", "duckdock/brave-mallard"]); // a branch has it
+    const w1 = await ws();
+    expect([w1.name, w1.branch, w1.dir]).toEqual(["brave-teal", "duckdock/brave-teal", join(home, "wt", `${project.name}-brave-teal`)]);
+    expect(w1.id).toMatch(/^[0-9a-f]{8}$/);
+    expect((await ws({ name: "brave-eider" })).branch).toBe("duckdock/brave-eider"); // a workspace has it
+    mkdirSync(join(home, "wt", `${project.name}-brave-pintail`), { recursive: true }); // a dir has it
+    await c.call("workspace.archive", { id: (await ws({ name: "brave-wigeon" })).id }); // an archived workspace has it
+    w2 = await ws();
+    expect(w2.name).toBe("brave-gadwall");
+    const pair = await Promise.all([ws(), ws()]); // picks in flight don't collide
+    expect(pair.map((w) => w.name).sort()).toEqual(["brave-merganser", "brave-scaup"]);
+    rnd.mockReturnValue(0.5); // another point: the scan starts there
+    expect((await ws()).name).toBe(DUCK_NAMES[DUCK_NAMES.length / 2]!);
+    rnd.mockReturnValue(0);
+    const head = (await git(src, ["rev-parse", "HEAD"])).trim(); // every name a branch: -2
+    const refs = Bun.spawnSync(["git", "update-ref", "--stdin"], { cwd: src, stdin: Buffer.from(DUCK_NAMES.map((d) => `update refs/heads/duckdock/${d} ${head}\n`).join("")) });
+    expect(refs.exitCode).toBe(0);
+    expect((await ws()).branch).toBe("duckdock/brave-mallard-2");
+  } finally {
+    rnd.mockRestore();
+  }
 
   const s = await c.call<Session>("session.create", { workspace: w2.id, agent: "claude", permission: "bypass", prompt: "tidy the readme" });
   await waitStatus(c, s.id, "idle");
