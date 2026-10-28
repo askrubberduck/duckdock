@@ -89,7 +89,7 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 .pr-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .ws-end { position: relative; flex: none; align-self: stretch; display: flex; align-items: center; justify-content: flex-end; }
 .ws-diff { font: var(--text-2xs)/1 var(--font-mono); font-variant-numeric: tabular-nums; }
-/* a workspace row's hover card (main.tsx WsPeek); the reduced-motion rule (ui.css) drops its fade */
+/* a workspace row's hover card (side.tsx WsPeek); the reduced-motion rule (ui.css) drops its fade */
 .ws-peek { z-index: var(--z-pop); margin-left: var(--sp-2); width: 260px; display: grid; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); font-size: var(--text-xs); color: var(--fg-muted); pointer-events: none; animation: peek-in var(--dur) var(--ease); }
 .ws-peek .peek-head { display: flex; gap: var(--sp-2); align-items: center; justify-content: space-between; }
 .ws-peek .branch { font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
