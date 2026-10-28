@@ -40,9 +40,10 @@ export type ToServe =
   | { id: number; op: "trackers.test"; tracker: Tracker }
   | { id: number; op: "tickets.list"; origin?: string; q?: string; refresh?: boolean } // TicketList
   | { id: number; op: "ticket.view"; key: string; origin?: string; refresh?: boolean } // TicketView
-  // state.db (client/state.ts; serve sends StateMsg): the app's ops (by: the page), answered after COMMIT with {revs}
-  // (each draft's rev) or {busy: true} (try again shortly); a lost text by id, {text} (null: dismissed).
-  | { id: number; op: "state.apply"; by: string; ops: Op[] }
+  // state.db (client/state.ts; serve sends StateMsg): a page's journal batch (journal.ts; by: its id), answered after
+  // COMMIT with {hi, revs} (the page's high-water, each draft's rev) or {busy: true} (try again shortly); a lost text by
+  // id, {text} (null: dismissed).
+  | { id: number; op: "state.apply"; by: string; from: number; ops: Op[] }
   | { id: number; op: "state.lost"; lost: number }
   | { op: "pty.input"; pty: number; data: string }
   | { op: "pty.resize"; pty: number; cols: number; rows: number }

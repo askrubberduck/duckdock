@@ -231,12 +231,13 @@ export async function main() {
       case "tickets.list":
         return tickets.list(m.origin, m.q, m.refresh);
       case "state.apply": {
-        if (!validOps(m.by, m.ops)) throw new Error("invalid state ops");
-        let revs: Record<string, number>;
-        try { revs = store.applyOps(m.by, m.ops); } catch (e) { if (busy(e)) return { busy: true }; throw e; }
+        if (!validOps(m.by, m.ops) || !Number.isSafeInteger(m.from) || m.from < 1) throw new Error("invalid state ops");
+        const revs: Record<string, number> = {};
+        let hi: number;
+        try { hi = store.apply({ client: m.by, from: m.from, ops: m.ops }, revs); } catch (e) { if (busy(e)) return { busy: true }; throw e; }
         // The commit's changes before its reply, BUSY tried again for 2 s; past that the watch sends them.
         for (const end = Date.now() + 2000; ; await Bun.sleep(20)) {
-          try { stateTo(store.snapshot()); return { revs }; } catch (e) { if (!busy(e) || Date.now() > end) return { revs }; }
+          try { stateTo(store.snapshot()); return { hi, revs }; } catch (e) { if (!busy(e) || Date.now() > end) return { hi, revs }; }
         }
       }
       case "state.lost":

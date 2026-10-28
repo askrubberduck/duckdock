@@ -1,8 +1,8 @@
 // The app's seen marks, drafts and shelf (groups and pins) in serve's state.db (client/state.ts), shared with the
-// TUIs. Shown: serve's snapshot with this page's ops not yet answered over it. They wait in memory, in order, one
-// request in flight while connected; each is idempotent at the store, so one whose reply was lost is sent again. A
-// reload drops them (serve is local: the last keystrokes at most).
-import { applyDelta, applyShelf, fits, MAX_TEXT, newId, type Op, type StateMsg } from "../client/journal.ts";
+// TUIs. Shown: serve's snapshot with this page's ops not yet answered over it. They wait in a journal of the page's own
+// (journal.ts, as a TUI's: fresh id, seqs the store's high-water drops when resent after a lost reply), in memory, one
+// batch in flight while connected. A reload drops them (serve is local: the last keystrokes at most).
+import { applyDelta, applyShelf, journal, MAX_TEXT, newId, type Batch, type Op } from "../client/journal.ts";
 import type { Snapshot } from "../client/state.ts";
 import type { Shelf } from "../client/sidebar.ts";
 import { changed, notify, state, type SeenStore } from "../client/store.ts";
@@ -12,12 +12,12 @@ import { t } from "../i18n/index.ts";
 export interface Serve {
   on(fn: (u: ClientUpdate) => void): unknown;
   connected(): boolean;
-  stateApply(by: string, ops: Op[]): Promise<{ revs?: Record<string, number>; busy?: true }>;
+  stateApply(b: Batch): Promise<{ hi: number; revs: Record<string, number> } | { busy: true }>;
 }
-const DRAFTS = "duckdock.draft", by = newId(); // by: this page, as the writer of its drafts (state.ts's conflict rule)
+const DRAFTS = "duckdock.draft";
 
 let db: string | undefined; // the state.db's id; per page, as serve with another db reloads it
-let snap: Snapshot | undefined, queue: Op[] = [], flying: Op[] = [];
+let snap: Snapshot | undefined, jr = journal(); // jr's id: the writer of this page's drafts (state.ts's conflict rule)
 // Drafts shown from this page's edits until the store has them: the text and the rev it is typed over (the rev of the
 // text shown before, then of this page's last write of it), never a snapshot's rev whose text was not shown.
 const mine = new Map<string, { text: string; rev: number }>();
@@ -29,46 +29,45 @@ export const drafts = () => shown.drafts;
 export const shelf = (): Shelf => shown.shelf;
 export const lostOf = (k: string | undefined) => shown.lost.filter((x) => x.key === k);
 
-// A draft merges into its key's last queued one (not into one in flight). Before the first snapshot ops wait for it.
+// A draft merges into its key's op not sent yet (journal.ts). Before the first snapshot ops wait for it.
 function push(...ops: Op[]) {
   if (!ops.length) return;
-  for (const op of ops) {
-    const same = op.t === "draft" && queue.findLast((o): o is typeof op => o.t === "draft" && o.key === op.key);
-    same ? (same.text = op.text) : queue.push(op);
-  }
+  for (const op of ops) jr.push(op);
   show();
   void flush();
 }
 function show() {
   const at = snap ?? { drafts: {}, shelf: { groups: [], pins: [] }, lost: [] };
-  const d = new Map(Object.entries(at.drafts).map(([k, x]) => [k, x.text]));
+  const d = new Map(Object.entries(at.drafts).filter(([, x]) => x.text).map(([k, x]) => [k, x.text]));
   for (const [k, m] of mine) m.text ? d.set(k, m.text) : d.delete(k);
-  const ops = [...flying, ...queue];
+  const ops = jr.j.ops;
   shown = { drafts: d, shelf: ops.reduce(applyShelf, at.shelf), lost: at.lost.filter((x) => !ops.some((op) => op.t === "lost.dismiss" && op.id === x.id)) };
   changed();
 }
 let client: Serve;
 async function flush() {
-  if (!snap || flying.length || !queue.length || !client.connected()) return; // the next connection's snapshot sends it
-  flying = queue.splice(0, fits(queue));
-  const ops = flying.map((op) => (op.t === "draft" ? { ...op, base: mine.get(op.key)!.rev } : op));
-  const back = () => void (queue.unshift(...flying), (flying = []));
+  if (!snap || !client.connected()) return; // the next connection's snapshot sends it
+  const b = jr.take();
+  if (!b) return; // none, or one in flight
   let r: Awaited<ReturnType<Serve["stateApply"]>>;
-  try { r = await client.stateApply(by, ops); } catch (e: any) {
-    back();
-    if (!e?.offline) return void notify(String(e?.message ?? e), "error"); // tried again on the next connection
-    return void flush(); // dropped and back already: its snapshot found this request in flight
+  try { r = await client.stateApply(b); } catch (e: any) {
+    if (e?.offline) return void (jr.fail(), flush()); // its snapshot found this batch in flight: sent again, same seqs
+    // Refused, so not committed: its ops go, told; the rest under a new id, as the store applies no seq past a gap.
+    notify(String(e?.message ?? e), "error");
+    const rest = jr.j.ops.slice(b.ops.length);
+    jr = journal({ id: newId(), next: rest.length + 1, ops: rest });
+    return void (show(), flush());
   }
-  if (!r.revs) return void (back(), setTimeout(flush, 250)); // BUSY
-  for (const op of ops) {
-    if (op.t !== "draft") continue;
-    const m = mine.get(op.key)!, rev = r.revs[op.key]!;
-    m.rev = rev;
-    if (m.text !== op.text || queue.some((o) => o.t === "draft" && o.key === op.key)) continue;
-    mine.delete(op.key);
-    if (rev > (snap.drafts[op.key]?.rev ?? 0)) snap = applyDelta(snap, { drafts: { [op.key]: op.text ? { text: op.text, rev } : null } });
+  if ("busy" in r) return void (jr.fail(), setTimeout(flush, 250));
+  jr.ack(r.hi);
+  for (const k of new Set(b.ops.flatMap((o) => (o.t === "draft" ? [o.key] : [])))) {
+    const m = mine.get(k), rev = r.revs[k], text = b.ops.findLast((o): o is Extract<Op, { t: "draft" }> => o.t === "draft" && o.key === k)?.text;
+    if (!m) continue;
+    if (rev !== undefined) m.rev = rev; // none: another writer's text since, which the snapshot shows
+    if (m.text !== text || jr.pending(k)) continue; // typed on since
+    mine.delete(k);
+    if (rev !== undefined && rev > (snap.drafts[k]?.rev ?? 0)) snap = applyDelta(snap, { drafts: { [k]: { text: m.text, rev } } });
   }
-  flying = [];
   show();
   void flush();
 }
@@ -81,7 +80,7 @@ export function setDrafts(fn: (m: Map<string, string>) => Map<string, string>) {
     if ((was.get(k) ?? "") === text) continue;
     mine.set(k, { text, rev: mine.get(k)?.rev ?? snap?.drafts[k]?.rev ?? 0 });
     if (text.length > MAX_TEXT) notify(t("shared.tooLong"), "error");
-    else ops.push({ t: "draft", key: k, text, base: 0 }); // base: mine's rev when sent
+    else ops.push({ t: "draft", key: k, text, base: mine.get(k)!.rev });
   }
   ops.length ? push(...ops) : show();
 }

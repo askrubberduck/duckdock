@@ -6,7 +6,7 @@ import { mkdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
-import { journal, MAX_TEXT, type Op } from "../client/journal.ts";
+import { journal, MAX_TEXT, type Batch, type Op } from "../client/journal.ts";
 import { openState } from "../client/state.ts";
 import { dismiss, state } from "../client/store.ts";
 import { createWsClient } from "../client/ws.ts";
@@ -57,13 +57,13 @@ async function until(cond: () => unknown, ms = 5000) {
 // A page load on url: a fresh shared.ts and ws client. apply: stands in for the client's stateApply (to lose a reply).
 let pages = 0;
 type Apply = Serve["stateApply"];
-async function page(url: string, apply?: (by: string, ops: Op[], real: Apply) => ReturnType<Apply>) {
+async function page(url: string, apply?: (b: Batch, real: Apply) => ReturnType<Apply>) {
   const c = createWsClient(url);
   clients.push(c);
   const sh: typeof import("./shared.ts") = await import(`./shared.ts?p${++pages}`);
   const sent: Op[][] = [];
   let flying = 0;
-  const s: Serve = { on: c.on, connected: c.connected, stateApply: (by, ops) => (sent.push(ops), flying++, (apply ? apply(by, ops, c.stateApply) : c.stateApply(by, ops)).finally(() => flying--)) };
+  const s: Serve = { on: c.on, connected: c.connected, stateApply: (b) => (sent.push(b.ops), flying++, (apply ? apply(b, c.stateApply) : c.stateApply(b)).finally(() => flying--)) };
   const seen = await sh.startShared(s, () => { throw new Error("reload"); });
   return { ...sh, c, seen, sent, idle: () => until(() => sent.length && !flying) };
 }
@@ -83,8 +83,8 @@ const real = await serve(REAL);
 
 test("a commit whose reply is lost is sent again on the next connection: the store's draft unchanged", async () => {
   let lose = true;
-  const p = await page(real.url, async (by, ops, send) => {
-    const r = await send(by, ops);
+  const p = await page(real.url, async (b, send) => {
+    const r = await send(b);
     if (!lose) return r;
     lose = false;
     p.c.disconnect();
@@ -107,9 +107,9 @@ test("F10: app commit, reply lost, a TUI write (rev 3), reconnect, typing before
   tui({ t: "draft", key: "local/f10", text: "orig", base: 0 });
   let n = 0;
   const held = Promise.withResolvers<void>();
-  const p = await page(real.url, async (by, ops, send) => {
+  const p = await page(real.url, async (b, send) => {
     if (++n === 2) await held.promise; // the resend, answered after the typing
-    const r = await send(by, ops);
+    const r = await send(b);
     if (n > 1) return r;
     tui({ t: "draft", key: "local/f10", text: "tui", base: 2 });
     p.c.disconnect();
@@ -127,7 +127,7 @@ test("F10: app commit, reply lost, a TUI write (rev 3), reconnect, typing before
   held.resolve();
   await until(() => db().drafts["local/f10"]?.text === "mine!");
   await p.idle();
-  expect(drafts(p.sent)).toEqual([["mine", 1], ["mine", 1], ["mine!", 4]]);
+  expect(drafts(p.sent)).toEqual([["mine", 1], ["mine", 1], ["mine!", 1]]); // the resend's draft is the TUI's now: no rev back
   const lost = db().lost.filter((x) => x.key === "local/f10");
   expect(lost.map((x) => lostText(x.id))).toEqual(["tui"]);
   expect(p.lostOf("local/f10")).toEqual(lost);
@@ -289,19 +289,20 @@ test("r3 budget over serve: 2k drafts of 50 KB: the snapshot once, typing sends 
   await srv.stop();
 });
 
-// A page on a serve of the test's own: emit(u) is serve's message.
-async function fakePage(apply: Apply, connected = () => true) {
+// A page on a serve of the test's own: emit(u) is serve's message. A reply with no hi has the whole batch.
+type Reply = { hi?: number; revs: Record<string, number> } | { busy: true };
+async function fakePage(apply: (b: Batch) => Promise<Reply>, connected = () => true) {
   const fns: ((u: any) => void)[] = [], out = { reloads: 0 };
   const sh: typeof import("./shared.ts") = await import(`./shared.ts?p${++pages}`);
-  void sh.startShared({ on: (fn) => fns.push(fn), connected, stateApply: apply }, () => out.reloads++);
+  void sh.startShared({ on: (fn) => fns.push(fn), connected, stateApply: async (b) => { const r = await apply(b); return "busy" in r ? r : { hi: b.from + b.ops.length - 1, ...r }; } }, () => out.reloads++);
   const emit = async (u: object) => (fns.forEach((fn) => fn(u)), await Bun.sleep(10));
   return Object.assign(out, { sh, emit });
 }
 const snapshot = (dbId: string, drafts: Record<string, { text: string; rev: number }> = {}) => ({ dbId, seen: {}, drafts, lost: [], shelf: { groups: [], pins: [] } });
 
-test("F10: a queued edit's base is the rev of the text shown (its own write's once answered), never a newer snapshot's not shown", async () => {
+test("F10: a queued edit's base is the rev of the text shown when typed (one of its own writes' after), never a newer snapshot's not shown", async () => {
   const sent: Op[][] = [], replies: ((r: { revs: Record<string, number> }) => void)[] = [];
-  const f = await fakePage((_, ops) => (sent.push(ops), new Promise((r) => replies.push(r))));
+  const f = await fakePage((b) => (sent.push(b.ops), new Promise((r) => replies.push(r))));
   await f.emit({ type: "state", state: 1, dbId: "f10" });
   await f.emit({ type: "state", state: 1, dbId: "f10", snapshot: snapshot("f10", { "h/a": { text: "old", rev: 1 }, "h/b": { text: "b", rev: 1 } }) });
   f.sh.setDrafts((m) => new Map(m).set("h/a", "new"));
@@ -310,7 +311,7 @@ test("F10: a queued edit's base is the rev of the text shown (its own write's on
   f.sh.setDrafts((m) => new Map(m).set("h/a", "new!").set("h/b", "b2!"));
   replies.shift()!({ revs: { "h/a": 5 } });
   await Bun.sleep(10);
-  expect(sent).toEqual([[{ t: "draft", key: "h/a", text: "new", base: 1 }], [{ t: "draft", key: "h/a", text: "new!", base: 5 }, { t: "draft", key: "h/b", text: "b2!", base: 6 }]]);
+  expect(sent).toEqual([[{ t: "draft", key: "h/a", text: "new", base: 1 }], [{ t: "draft", key: "h/a", text: "new!", base: 1 }, { t: "draft", key: "h/b", text: "b2!", base: 6 }]]); // over its own "new": no loss
   replies.shift()!({ revs: { "h/a": 6, "h/b": 7 } });
   await Bun.sleep(10);
   expect([f.sh.drafts().get("h/a"), f.sh.drafts().get("h/b")]).toEqual(["new!", "b2!"]); // the answered texts, before their delta
@@ -318,9 +319,35 @@ test("F10: a queued edit's base is the rev of the text shown (its own write's on
   expect(f.reloads).toBe(1);
 });
 
+test("F16: an answer after a TUI's delete (its delta first) never brings the draft back", async () => {
+  const replies: ((r: Reply) => void)[] = [];
+  const f = await fakePage(() => new Promise((r) => replies.push(r)));
+  await f.emit({ type: "state", state: 1, dbId: "f16", snapshot: snapshot("f16", { "h/x": { text: "a", rev: 4 } }) });
+  f.sh.setDrafts((m) => new Map(m).set("h/x", "ab"));
+  await f.emit({ type: "state", state: 1, dbId: "f16", delta: { drafts: { "h/x": { text: "", rev: 6 } } } });
+  replies.shift()!({ revs: { "h/x": 5 } });
+  await Bun.sleep(10);
+  expect(f.sh.drafts().has("h/x")).toBe(false);
+});
+
+test("F14: a BUSY answer resends from the same seq, typing meanwhile after it in the batch; nothing wedges", async () => {
+  const sent: Batch[] = [], replies: ((r: Reply) => void)[] = [];
+  const f = await fakePage((b) => (sent.push(b), new Promise((r) => replies.push(r))));
+  await f.emit({ type: "state", state: 1, dbId: "f14", snapshot: snapshot("f14") });
+  f.sh.setDrafts((m) => new Map(m).set("h/y", "a"));
+  f.sh.setDrafts((m) => new Map(m).set("h/y", "ab"));
+  replies.shift()!({ busy: true });
+  await Bun.sleep(300);
+  replies.shift()!({ revs: { "h/y": 2 } });
+  await Bun.sleep(10);
+  expect(sent.map((b) => [b.from, b.ops.map((o) => o.t === "draft" && o.text)])).toEqual([[1, ["a"]], [1, ["a", "ab"]]]);
+  expect(replies).toEqual([]);
+  expect(f.sh.drafts().get("h/y")).toBe("ab");
+});
+
 test("before the first snapshot: an edit and a pin are shown and wait for it, then go out", async () => {
   const sent: Op[][] = [];
-  const f = await fakePage(async (_, ops) => (sent.push(ops), { revs: { "h/e": 3 } }));
+  const f = await fakePage(async (b) => (sent.push(b.ops), { revs: { "h/e": 3 } }));
   await f.emit({ type: "state", state: 1, dbId: "early" });
   f.sh.setDrafts((m) => new Map(m).set("h/e", "early"));
   f.sh.shelfOp({ t: "place", key: "h/w", where: "pin" });

@@ -1,6 +1,6 @@
 // Client state shared by the TUI and serve (for the app) on this machine: seen marks, drafts, pins and groups, in
-// CONFIG/state.db (mock: a temp dir of the run's own). TUIs send their journal's batches (journal.ts), serve the app's
-// ops (applyOps); readers poll data_version and read a full snapshot. Rollback journal + synchronous=FULL: a committed
+// CONFIG/state.db (mock: a temp dir of the run's own). TUIs and the app's pages send their journal's batches
+// (journal.ts; the app's through serve); readers poll data_version and read a full snapshot. Rollback journal + synchronous=FULL: a committed
 // write survives a process crash (power loss may cost the last one). A batch is one BEGIN IMMEDIATE transaction;
 // SQLITE_BUSY throws and the caller retries the whole batch later (Bun's wrapper rolls back, also after a BUSY COMMIT).
 import { Database } from "bun:sqlite";
@@ -15,7 +15,7 @@ export const SCHEMA = 1;
 export interface Snapshot {
   dbId: string;
   seen: Record<string, number>;
-  drafts: Record<string, { text: string; rev: number }>; // no tombstones: absent is empty, rev 0
+  drafts: Record<string, { text: string; rev: number }>; // "" for one deleted (its rev: an older write is not it)
   lost: { id: number; key: string }[]; // texts: lostText
   shelf: Shelf;
 }
@@ -117,8 +117,9 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
   let dirty = true; // a snapshot is due: data_version does not move for this connection's own commits
   const writable = () => { if (readonly) throw new Error("state.db is from a newer duckdock: read-only"); };
   // The batch's ops past the client's hi, if it starts at most at hi + 1 (a gap is refused, nothing touched); returns
-  // the hi reached, committed with the ops.
-  function apply(b: Batch): number {
+  // the hi reached, committed with the ops. revs: filled with the rev of each of the batch's draft keys whose text is
+  // still the client's (a resend's draft another writer replaced since: none, its writer's rev is not the client's base).
+  function apply(b: Batch, revs?: Record<string, number>): number {
     writable();
     const hi = db.transaction(() => {
       const hi = db.query<{ hi: number }, [string]>("SELECT hi FROM clients WHERE id = ?").get(b.client)?.hi ?? 0;
@@ -127,22 +128,11 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
       b.ops.forEach((op, i) => b.from + i > hi && one(b.client, op, now));
       const top = Math.max(hi, b.from + b.ops.length - 1);
       db.run("INSERT OR REPLACE INTO clients VALUES (?, ?, ?)", [b.client, top, now]);
+      if (revs) for (const op of b.ops) if (op.t === "draft") { const r = draftRow.get(op.key); if (r?.by === b.client) revs[op.key] = r.rev; }
       return top;
     }).immediate();
     dirty = true;
     return hi;
-  }
-  // The app's ops, with no seq: each is idempotent (a resend after a lost reply changes nothing). Returns each draft's
-  // rev after them.
-  function applyOps(by: string, ops: Op[]): Record<string, number> {
-    writable();
-    const revs = db.transaction(() => {
-      const now = Date.now(), revs: Record<string, number> = {};
-      for (const op of ops) (one(by, op, now), op.t === "draft" && (revs[op.key] = draftRow.get(op.key)!.rev));
-      return revs;
-    }).immediate();
-    dirty = true;
-    return revs;
   }
   const snapshot = (): Snapshot => db.transaction(() => {
     if (Number(meta("schema")) > SCHEMA) readonly = true; // upgraded by a newer duckdock meanwhile
@@ -154,7 +144,7 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
     return {
       dbId,
       seen: Object.fromEntries(db.query<[string, number], []>("SELECT key, seq FROM seen").values()),
-      drafts: Object.fromEntries(db.query<{ key: string; text: string; rev: number }, []>("SELECT key, text, rev FROM drafts WHERE text != ''").all()
+      drafts: Object.fromEntries(db.query<{ key: string; text: string; rev: number }, []>("SELECT key, text, rev FROM drafts").all()
         .map((r) => [r.key, { text: r.text, rev: r.rev }])),
       lost: db.query<{ id: number; key: string }, []>("SELECT id, key FROM lost ORDER BY id").all(),
       shelf: { groups, pins },
@@ -194,7 +184,7 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
   }
 
   return {
-    dir, dbId, db, apply, applyOps, snapshot, watch, keep,
+    dir, dbId, db, apply, snapshot, watch, keep,
     get readonly() { return readonly; },
     lostText: (id: number) => db.query<{ text: string }, [number]>("SELECT text FROM lost WHERE id = ?").get(id)?.text,
     close: () => db.close(),

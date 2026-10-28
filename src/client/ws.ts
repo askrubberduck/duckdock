@@ -7,7 +7,7 @@ import { t } from "../i18n/index.ts";
 import type { Slot } from "./models.ts";
 import type { MoveOpts, MoveResult } from "./move.ts";
 import type { Links } from "./prefs.ts";
-import type { Op } from "./journal.ts";
+import type { Batch } from "./journal.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 import type { TicketList, TicketView, Tracker, TrackersPatch, TrackersView } from "../tickets.ts";
 
@@ -164,7 +164,7 @@ export function createWsClient(url: string) {
     setLoadout(loadout: Slot[], ifAbsent?: boolean): Promise<{ written: boolean }> {
       return rpc({ op: "loadout.set", loadout, ifAbsent });
     },
-    stateApply: (by: string, ops: Op[]): Promise<{ revs?: Record<string, number>; busy?: true }> => rpc({ op: "state.apply", by, ops }),
+    stateApply: (b: Batch): Promise<{ hi: number; revs: Record<string, number> } | { busy: true }> => rpc({ op: "state.apply", by: b.client, from: b.from, ops: b.ops }),
     lostText: (lost: number): Promise<{ text: string | null }> => rpc({ op: "state.lost", lost }),
     // serve's trackers.json and the tickets it reaches (tickets.ts).
     tickets: {

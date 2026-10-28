@@ -180,19 +180,30 @@ test("check 6: draft revs only grow; a stale write over newer text keeps that in
   expect(s.lostText(2)).toBe("y");
 });
 
-test("app ops (no seq): each sent twice changes nothing the second time; draft revs back; a stale base over another writer's text keeps it in lost", () => {
+test("a batch resent after a lost reply changes nothing (F15); revs only for the batch's drafts still the client's", () => {
   const s = openState(fresh()), app = "a".repeat(32), ops: Op[] = [
     draft("k", "mine"), seen("k", 3), { t: "group.create", id: "g", name: "G", color: 1 }, { t: "place", key: "h/w", where: "g" }, { t: "rekey", from: "h/w", to: "x/w" },
   ];
-  expect(s.applyOps(app, ops)).toEqual({ k: 1 });
-  const once = s.snapshot();
-  expect(s.applyOps(app, ops)).toEqual({ k: 1 }); // the resend after a lost reply
+  const revs = {};
+  expect(s.apply(b(app, 1, ...ops), revs)).toBe(5);
+  expect(revs).toEqual({ k: 1 });
+  s.apply(b("tui", 1, { t: "group.delete", id: "g" }, draft("k", "tui", 1)));
+  const once = s.snapshot(), again = {};
+  expect(s.apply(b(app, 1, ...ops), again)).toBe(5); // the group stays deleted, the TUI's text stays
   expect(s.snapshot()).toEqual(once);
-  expect(once.shelf).toEqual({ pins: [], groups: [{ id: "g", name: "G", color: 1, members: ["x/w"] }] });
-  s.apply(b("tui", 1, draft("k", "tui", 1)));
-  expect(s.applyOps(app, [draft("k", "mine!", 1)])).toEqual({ k: 3 });
+  expect(again).toEqual({}); // k is the TUI's now: its rev is no base of the app's
+  expect(once.shelf).toEqual({ pins: [], groups: [] });
+  const more = {};
+  s.apply(b(app, 6, draft("k", "mine!", 1)), more);
+  expect(more).toEqual({ k: 3 });
   expect(s.snapshot().lost).toEqual([{ id: 1, key: "k" }]);
   expect(s.lostText(1)).toBe("tui");
+});
+
+test("F16: a deleted draft stays in the snapshot as \"\" with its rev", () => {
+  const s = openState(fresh());
+  s.apply(b("tui", 1, draft("k", "x"), draft("k", "", 1)));
+  expect(s.snapshot().drafts).toEqual({ k: { text: "", rev: 2 } });
 });
 
 test("check 5 / r3: rekey and an app place; a deleted group unplaces; group edit patches", () => {
@@ -338,5 +349,5 @@ test("r3 budget: 2k drafts of 50 KB, 2k tombstones, 100 lost: typing transaction
   console.log(`typing tx median ${ms[10]!.toFixed(2)} ms, max ${ms[19]!.toFixed(2)} ms; snapshot read ${read.toFixed(0)} ms, ` +
     `${(bytes / 1e6).toFixed(1)} MB serialised in ${(performance.now() - t).toFixed(0)} ms; ${snap.lost.length} lost`);
   expect(snap.lost.length).toBe(100);
-  expect(Object.keys(snap.drafts).length).toBe(2001);
+  expect(Object.keys(snap.drafts).length).toBe(4001); // the tombstones too
 });

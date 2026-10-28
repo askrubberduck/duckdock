@@ -55,7 +55,7 @@ const quit = async () => {
 };
 const file = join(cfg, "duckdock", "state.db");
 let chat = ""; // its key
-const drafts = () => { const s = openState(join(cfg, "duckdock")), d = s.snapshot().drafts; s.close(); return d; };
+const drafts = () => { const s = openState(join(cfg, "duckdock")), d = Object.fromEntries(Object.entries(s.snapshot().drafts).filter(([, x]) => x.text)); s.close(); return d; };
 const it = test.skipIf(!Bun.which("tmux")); // in order: each starts from the one before
 
 beforeAll(async () => {

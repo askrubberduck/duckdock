@@ -404,6 +404,8 @@ function App({ client }: { client: Client }) {
     if (hist.current.k === k && hist.current.i >= 0) return void (hist.current.draft = text); // back from recall to it
     ta.setText(unbang(text));
     ta.gotoBufferEnd();
+    setBang(isShell(text)); // only a "!" changed: setText of the same text fires no change
+    setSlash(isShell(text) ? null : slashAt(text, text.length));
   };
   // Another chat: the composer takes that chat's draft and its height.
   useEffect(() => {
