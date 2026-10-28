@@ -2,7 +2,7 @@
 // Models: the loadout (app-wide slots, Settings › Default models), the one model menu of the composer and
 // the chat header, and the full picker. Listings (agent.models) and host.status are fetched on first need
 // per host (and agent) and kept (host.status until a refresh); a slot a host cannot run is shown greyed with the reason.
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { changed, getVersion, notify, subscribe } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { t } from "../i18n/index.ts";
@@ -12,8 +12,8 @@ import type { BrowserProfile, Links, OpenLinks } from "../client/prefs.ts";
 import { ALT, kbd, MAC } from "./keys.ts";
 import { msg, prefs, setPrefs } from "./settings.tsx";
 import { AgentGlyph, Icon } from "./ui/icons.tsx";
-import { Menu, PickList, type MenuItems, type PickItem } from "./ui/menu.tsx";
-import { Dialog } from "./ui/ui.tsx";
+import { Menu, PickList, Popover, type MenuItems, type PickItem } from "./ui/menu.tsx";
+import { Dialog, Switch } from "./ui/ui.tsx";
 
 type Listing = Result<"agent.models">;
 type Call = Client["call"];
@@ -162,7 +162,7 @@ function ModelPicker({ host, project, agents, agent, value, pick, close }: {
         extra: <>
           {value && same(value, slot) && <Icon name="check" size={12} />}
           {!inLoadout && slots.length < MAX_SLOTS && (
-            <button type="button" className="add-slot" title={t("loadout.add")} aria-label={t("loadout.add")} onClick={(e) => (e.stopPropagation(), add(slot))}><Icon name="plus" size={12} /></button>
+            <button type="button" className="ghost add-slot" title={t("loadout.add")} aria-label={t("loadout.add")} onClick={(e) => (e.stopPropagation(), add(slot))}><Icon name="plus" size={12} /></button>
           )}
         </>,
       };
@@ -216,23 +216,11 @@ function MenuPanel({ anchor, close, call, host, project, value, set, fixed, busy
   anchor: DOMRect; close: () => void; call: Call; host: string; project?: string; value: Slot; set: (s: Slot) => void; fixed?: AgentKind; busy?: string; other: boolean;
   editLoadout: () => void; openAgent: (a: AgentKind) => void; why: (s: Slot) => string | null; installed: AgentKind[]; m: ModelInfo | undefined; more: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
   const [q, setQ] = useState("");
   const [sub, setSub] = useState<DOMRect | null>(null);
-  const [pos, setPos] = useState<React.CSSProperties>({ left: -9999, top: 0 });
   const [usage, setUsage] = useState("");
   // hostd answers from its 60 s cache; nothing polls.
   useEffect(() => void call(host, "agent.usage", { agent: value.agent }).then((u) => setUsage(usageLine(u)), () => {}), [host, value.agent]);
-  useLayoutEffect(() => {
-    const r = ref.current!.getBoundingClientRect();
-    const top = anchor.bottom + r.height > innerHeight - 4 ? Math.max(4, anchor.top - r.height) : anchor.bottom;
-    setPos({ left: Math.min(anchor.left, innerWidth - 4 - r.width), top });
-  }, []);
-  useEffect(() => {
-    const down = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.('[aria-expanded="true"], .menu') && close();
-    document.addEventListener("mousedown", down, true);
-    return () => document.removeEventListener("mousedown", down, true);
-  }, []);
   const others = installed.filter((a) => a !== fixed);
   useEffect(() => void ((q || other) && installed.forEach((a) => load(call, host, a, project))), [!!q]);
   const pick = (s: Slot) => (close(), set(s));
@@ -256,14 +244,13 @@ function MenuPanel({ anchor, close, call, host, project, value, set, fixed, busy
   ];
   const efforts = m?.efforts ?? [];
   return (
-    <div ref={ref} className="menu model-menu" role="dialog" aria-label={t("models.model")} style={pos}
-      onKeyDown={(e) => e.key === "Escape" && !sub && (e.stopPropagation(), e.preventDefault(), close())}>
+    <Popover anchor={anchor} close={close} className="menu model-menu" role="dialog" aria-label={t("models.model")}>
       <PickList items={items} q={q} setQ={setQ} placeholder={t("models.searchAll")} onPick={(x) => !x.disabled && pick(x.slot)}
         empty={slots.length ? t("pick.empty") : t("loadout.emptyMenu")} />
-      <button type="button" className="mi" onClick={more}><Icon name="plus" size={12} /><span className="mi-label">{t("loadout.addModels")}</span></button>
+      <button type="button" className="mi ghost" onClick={more}><Icon name="plus" size={12} /><span className="mi-label">{t("loadout.addModels")}</span></button>
       <div className="mi-sep" />
       {(efforts.length > 0 || value.effort) && (
-        <button type="button" className="mi" aria-haspopup="menu" onClick={(e) => setSub(e.currentTarget.getBoundingClientRect())}
+        <button type="button" className="mi ghost" aria-haspopup="menu" onClick={(e) => setSub(e.currentTarget.getBoundingClientRect())}
           onKeyDown={(e) => e.key === "ArrowRight" && setSub(e.currentTarget.getBoundingClientRect())}>
           <span className="mi-label">{t("models.effort")}</span><span className="dim">{value.effort || t("common.default")}</span><Icon name="chevronRight" />
         </button>
@@ -271,7 +258,7 @@ function MenuPanel({ anchor, close, call, host, project, value, set, fixed, busy
       {m?.fast && (
         <label className="mi">
           <span className="mi-label">{t("models.fast")}</span>
-          <input type="checkbox" role="switch" className="switch" checked={!!value.fast} onChange={(e) => set({ ...value, fast: e.target.checked || undefined })} />
+          <Switch checked={!!value.fast} onChange={(e) => set({ ...value, fast: e.target.checked || undefined })} />
         </label>
       )}
       <div className="mi-sep" />
@@ -280,9 +267,9 @@ function MenuPanel({ anchor, close, call, host, project, value, set, fixed, busy
         <span className="grow" />
         <kbd>{kbd("?")}</kbd><span className="dim small">{t("models.cycleEffort")}</span>
       </div>
-      {usage && <button type="button" className="usage-line dim small" onClick={() => (close(), openAgent(value.agent))}>{value.agent} · {usage}</button>}
+      {usage && <button type="button" className="ghost usage-line small" onClick={() => (close(), openAgent(value.agent))}>{value.agent} · {usage}</button>}
       {sub && <Menu anchor={sub} items={effortItems(m, value.effort ?? "", (e) => set({ ...value, effort: e || undefined }))} close={() => setSub(null)} back={() => setSub(null)} />}
-    </div>
+    </Popover>
   );
 }
 
@@ -377,7 +364,7 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
                   } else if (e.key === "Backspace" || e.key === "Delete") (e.preventDefault(), remove(i));
                   else if (e.key === "Enter" || e.key === " ") (e.preventDefault(), setMenu({ at: e.currentTarget.getBoundingClientRect(), items: slotMenu(i) }));
                 }}>
-                {i === 0 && <span className="slot-default">{t("loadout.default")}</span>}
+                {i === 0 && <span className="badge">{t("loadout.default")}</span>}
                 <AgentGlyph agent={s.agent} size={20} />
                 <span className="slot-name">{nameOf(host, s)}</span>
                 <span className="slot-effort mono">{[s.effort, s.fast && t("models.fast")].filter(Boolean).join(" · ") || " "}</span>

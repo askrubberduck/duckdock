@@ -7,6 +7,7 @@ import { t } from "../i18n/index.ts";
 import { Dock, type DockWs, type Docked, runRow, ScriptRow, scriptDone, Side, useDock, useScripts } from "./dock.tsx";
 import { Panel } from "./panel.tsx";
 import { prefs, setPrefs } from "./settings.tsx";
+import { Tab } from "./ui/ui.tsx";
 
 // The dock's state runs in OpenTUI's test renderer (its hook is renderer-agnostic); Dock itself is a plain function of
 // that state, so its tree is read, and its buttons pressed, without a DOM.
@@ -45,7 +46,7 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   else if (isValidElement(n)) (out.push(n as ReactElement<any>), all((n as ReactElement<any>).props.children, out));
   return out;
 }
-const labels = (n: ReactNode) => all(n).filter((e) => e.type === "button").map((e) => String(e.props.children));
+const labels = (n: ReactNode) => all(n).filter((e) => e.type === Tab).map((e) => String(e.props.children));
 const plus = (n: ReactNode) => all(n).find((e) => e.props.label === t("dock.newTerm"))!;
 
 test("the dock shows a workspace's Run tab (setup and run scripts in one); + opens a terminal tab in its dir, + again a second", async () => {
@@ -155,7 +156,7 @@ test("the right panel has no Scripts tab: the scripts moved to the dock", () => 
     <Panel client={client} host="local" ws={ws(w1)} tick={0} tab="status" setTab={() => {}} refresh={() => {}} editor={() => {}}
       pr={{ others: [], switchTo: () => {}, jump: () => {}, archive: () => {} }} confirm={() => {}} />,
   );
-  const tabs = [...html.matchAll(/<button role="tab" aria-selected="\w+" class="(?:on)?">([^<]+)<\/button>/g)].map((x) => x[1]);
+  const tabs = [...html.matchAll(/<button type="button" role="tab" aria-selected="\w+" class="tab(?: on)?">([^<]+)<\/button>/g)].map((x) => x[1]);
   expect(tabs).toEqual(["Changes", "PR", "Files", "Status"]);
 });
 

@@ -12,7 +12,7 @@ import type { Category, Ticket, TicketView as TicketData } from "../tickets.ts";
 import { links, Markdown } from "./markdown.tsx";
 import { msg, prefs, useLoad } from "./settings.tsx";
 import { Icon, type IconName } from "./ui/icons.tsx";
-import { IconButton } from "./ui/ui.tsx";
+import { Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
 
 const DiffView = lazy(() => import("./diff.tsx"));
 const bytes = (n: number) => new Intl.NumberFormat(locale(), { style: "unit", unit: "byte", unitDisplay: "long" }).format(n);
@@ -76,12 +76,12 @@ function Files({ client, host, ws, tick, editor }: { client: Client; host: strin
     return (
       <div className="fileview">
         <div className="panel-tools">
-          <button onClick={() => setPath(null)}><Icon name="arrowLeft" size={12} /> {t("panel.tab.files")}</button>
+          <button className="sm" onClick={() => setPath(null)}><Icon name="arrowLeft" size={12} /> {t("panel.tab.files")}</button>
           <span className="name mono" title={path}>{path}</span>
-          <button title={t("panel.openTip")} onClick={() => editor(path)}>{t("panel.open")}</button>
+          <button className="sm" title={t("panel.openTip")} onClick={() => editor(path)}>{t("panel.open")}</button>
         </div>
-        {!file ? <div className="dim pad">{t("common.loading")}</div>
-          : file.binary ? <div className="dim pad">{t("panel.binary", { size: bytes(file.size) })}</div>
+        {!file ? <Empty>{t("common.loading")}</Empty>
+          : file.binary ? <Empty>{t("panel.binary", { size: bytes(file.size) })}</Empty>
           : <>
               {file.truncated && <div className="banner warn flat">{t("panel.truncated", { size: bytes(file.size) })}</div>}
               <pre className="code">{file.text}</pre>
@@ -91,8 +91,8 @@ function Files({ client, host, ws, tick, editor }: { client: Client; host: strin
   }
   return (
     <div className="files">
-      {!list ? <div className="dim pad">{t("common.loading")}</div> : !list.files.length ? <div className="dim pad">{t("panel.noFiles")}</div> : <TreeView t={tree(list.files)} prefix="" open={setPath} />}
-      {list?.truncated && <div className="dim pad">{t("panel.listTruncated")}</div>}
+      {!list ? <Empty>{t("common.loading")}</Empty> : !list.files.length ? <Empty>{t("panel.noFiles")}</Empty> : <TreeView t={tree(list.files)} prefix="" open={setPath} />}
+      {list?.truncated && <Empty>{t("panel.listTruncated")}</Empty>}
     </div>
   );
 }
@@ -100,7 +100,7 @@ function Files({ client, host, ws, tick, editor }: { client: Client; host: strin
 // st, err: the Panel's workspace.status.
 function Status({ ws, st, err }: { ws: Workspace; st: WorkspaceStatus | null; err: string }) {
   useEffect(() => void (err && notify(err, "error")), [err]);
-  if (!st) return <div className="dim pad">{t("common.loading")}</div>;
+  if (!st) return <Empty>{t("common.loading")}</Empty>;
   const n = (x: number | null) => (x === null ? "—" : String(x));
   return (
     <div className="status pad">
@@ -152,7 +152,7 @@ export function TicketBadge({ x }: { x: Ticket }) {
 function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promise<TicketData> }; tick: number }) {
   const [v, err] = useLoad(ticket.view, [ticket.key, tick]);
   if (err) return <div className="pad"><div className="banner err">{err}</div></div>;
-  if (!v) return <div className="dim pad">{t("common.loading")}</div>;
+  if (!v) return <Empty>{t("common.loading")}</Empty>;
   const x = v.ticket;
   return (
     <div className="pr-view pad">
@@ -160,7 +160,7 @@ function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promi
       <div className="pr-line">
         <TicketBadge x={x} />
         <span className="grow dim small">{x.state} · {x.assignee ?? t("ticket.unassigned")}</span>
-        <button onClick={() => links.open(x.url)}>{t("ticket.open")} <Icon name="arrowUpRight" size={12} /></button>
+        <button className="sm" onClick={() => links.open(x.url)}>{t("ticket.open")} <Icon name="arrowUpRight" size={12} /></button>
       </div>
       {v.body ? <div className="pr-body"><Markdown text={v.body} /></div> : <div className="dim small">{t("ticket.noBody")}</div>}
       <section>
@@ -201,7 +201,7 @@ function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, arc
         <div className="pr-line">
           <Icon name={ps === "merged" ? "pullRequest" : ps === "draft" ? "circle" : "check"} size={14} />
           <span className="grow">{t(`pr.line.${ps}`)}</span>
-          {ps === "draft" && !pr.crossRepo && <button onClick={ready}>{t("pr.ready")}</button>}
+          {ps === "draft" && !pr.crossRepo && <button className="sm" onClick={ready}>{t("pr.ready")}</button>}
         </div>
         <div className="chips small">
           {pr.review && <span className={`badge ${pr.review === "approved" ? "ok" : pr.review === "changes" ? "err" : ""}`}>{t(`pr.review.${pr.review}`)}</span>}
@@ -261,9 +261,9 @@ function PrHead({ pr, stack, ready }: { pr: PullRequest; stack: PullRequest[] | 
   return (
     <div className="panel-head">
       {stack && <span className="badge" title={t("pr.stackPos")}><Icon name="layers" size={12} />{stack.findIndex((p) => p.number === pr.number) + 1}/{stack.length}</span>}
-      <button className={`pr-link pr-${ps}`} title={t("pr.openOnGh")} onClick={() => links.open(pr.url)}>#{pr.number}<Icon name="arrowUpRight" size={12} /></button>
+      <button className={`sm pr-link pr-${ps}`} title={t("pr.openOnGh")} onClick={() => links.open(pr.url)}>#{pr.number}<Icon name="arrowUpRight" size={12} /></button>
       <b className="name">{t(`pr.head.${ps}`)}</b>
-      {ps === "draft" && !pr.crossRepo && <button className="ready" onClick={ready}><Icon name="pullRequest" size={14} />{t("pr.ready")}</button>}
+      {ps === "draft" && !pr.crossRepo && <button className="sm ready" onClick={ready}><Icon name="pullRequest" size={14} />{t("pr.ready")}</button>}
     </div>
   );
 }
@@ -300,28 +300,28 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
     <div className="panel">
       {thePr && <PrHead pr={thePr} stack={stack} ready={ready} />}
       <div className="bar">
-        <div className="tabs" role="tablist">
+        <Tabs>
           {(["changes", "pr", ...(ticket ? ["ticket" as const] : []), "files", "status"] as const).map((x) => (
-            <button key={x} role="tab" aria-selected={tab === x} className={tab === x ? "on" : ""} onClick={() => setTab(x)}>{label(x)}</button>
+            <Tab key={x} on={tab === x} onClick={() => setTab(x)}>{label(x)}</Tab>
           ))}
-        </div>
+        </Tabs>
         <div className="acts">
           <IconButton icon="refresh" label={t("common.refresh")} onClick={refresh} />
         </div>
       </div>
       {tab === "changes" && (
-        <Suspense fallback={<div className="dim pad">{t("panel.loadingDiff")}</div>}>
+        <Suspense fallback={<Empty>{t("panel.loadingDiff")}</Empty>}>
           <DiffView client={client} host={host} ws={ws.id} branch={branch} chat={chat} tick={tick} bases={diffBases(thePr, stack)} confirm={confirm} onCount={setCount} canRevert={ws.mode === "worktree"} />
         </Suspense>
       )}
       {tab === "files" && <Files client={client} host={host} ws={ws} tick={tick} editor={editor} />}
       {tab === "status" && <Status ws={ws} st={st} err={stErr} />}
-      {tab === "pr" && (!branch ? <div className="dim pad">{t("pr.noBranch")}</div>
-        : !list ? <div className="dim pad">{t("common.loading")}</div>
+      {tab === "pr" && (!branch ? <Empty>{t("pr.noBranch")}</Empty>
+        : !list ? <Empty>{t("common.loading")}</Empty>
         : list.error ? <div className="pad"><div className="banner err"><span className="grow">{list.error}</span><button onClick={refresh}>{t("tab.retry")}</button></div></div>
-        : !thePr ? <div className="dim pad">{t("pr.none", { branch })}</div>
+        : !thePr ? <Empty>{t("pr.none", { branch })}</Empty>
         : <PrView client={client} host={host} ws={ws} tick={tick} pr={thePr} stack={stack} ready={ready} {...prActs} />)}
-      {tab === "ticket" && (ticket ? <TicketView ticket={ticket} tick={tick} /> : <div className="dim pad">{t("ticket.none")}</div>)}
+      {tab === "ticket" && (ticket ? <TicketView ticket={ticket} tick={tick} /> : <Empty>{t("ticket.none")}</Empty>)}
     </div>
   );
 }

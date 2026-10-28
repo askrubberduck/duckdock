@@ -65,6 +65,9 @@ export const Icon = ({ name, size }: { name: IconName; size?: number }) => (
   <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" style={size ? { width: size, height: size } : undefined}>{P[name]}</svg>
 );
 
+// The disclosure mark: points right, down while its button (aria-expanded) or details is open (ui.css).
+export const Chev = () => <span className="chev"><Icon name="chevronRight" size={12} /></span>;
+
 // One small mark per agent, our own drawing, in the agent's color.
 const AGENT_MARK = {
   claude: <><path d="M12 4v16" /><path d="m5.1 8 13.8 8" /><path d="m5.1 16 13.8-8" /></>,

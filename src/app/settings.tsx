@@ -21,9 +21,9 @@ import { AgentsPage, InstallButton, toInstall, UpdateButton } from "./agents.tsx
 import { fmtTime } from "./chat.tsx";
 import { hostBrowsing, Loadout, setLinks, type Slot } from "./models.tsx";
 import type { UserGroup } from "./sidebar.ts";
-import { Icon, type IconName } from "./ui/icons.tsx";
+import { Chev, Icon, type IconName } from "./ui/icons.tsx";
 import { Seg, type MenuItems } from "./ui/menu.tsx";
-import { Confirm, IconButton } from "./ui/ui.tsx";
+import { Confirm, ConfirmDialog, Empty, IconButton, Switch } from "./ui/ui.tsx";
 import { kbd, keyChar } from "./keys.ts";
 
 export interface Prefs {
@@ -95,6 +95,7 @@ function apply(p: Prefs) {
 prefs(); // the language and theme are set before the first render
 
 export const trustTip = (c: Project["trustColor"]) => t(`trust.${c}`);
+export const trustDot = (c: Project["trustColor"]) => `dot ${{ green: "ok", yellow: "warn", red: "err", grey: "" }[c]}`;
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 // Merge patch turning a into b: keys gone from b become null; arrays and scalars replace.
@@ -208,7 +209,7 @@ export function KV({ rows, set, err = "", at = "" }: { rows: Rows; set: (r: Rows
           <IconButton icon="x" className="rm" label={t("common.remove")} onClick={() => set(rows.filter((_, n) => n !== i))} />
         </div>
       ))}
-      <button className="add-row" onClick={() => ((added.current = true), set([...rows, ["", ""]]))}><Icon name="plus" size={12} /> {t("settings.addVar")}</button>
+      <button className="sm" onClick={() => ((added.current = true), set([...rows, ["", ""]]))}><Icon name="plus" size={12} /> {t("settings.addVar")}</button>
     </div>
   );
 }
@@ -272,6 +273,7 @@ function Secrets({ client, host }: { client: Client; host: string }) {
   const [name, setName] = useState("");
   const [value, setValue] = useState("");
   const [repl, setRepl] = useState<{ name: string; value: string } | null>(null);
+  const [del, setDel] = useState<string | null>(null);
   const s = useSave();
   const set = (n: string, v: string) => s.go(() => client.call(host, "secret.set", { name: n, value: v }).then(reload));
   return (
@@ -298,9 +300,10 @@ function Secrets({ client, host }: { client: Client; host: string }) {
               <button type="button" onClick={() => setRepl(null)}>{t("common.cancel")}</button>
             </form>
           ) : <button onClick={() => setRepl({ name: x.name, value: "" })}>{t("settings.secrets.replace")}</button>}
-          <Confirm label={t("common.remove")} act={() => s.go(() => client.call(host, "secret.delete", { name: x.name }).then(reload))} />
+          <button onClick={() => setDel(x.name)}>{t("common.remove")}</button>
         </div>
       ))}
+      {del && <ConfirmDialog text={t("confirm.removeSecret", { name: del })} close={() => setDel(null)} act={() => s.go(() => client.call(host, "secret.delete", { name: del }).then(reload))} />}
     </Sec>
   );
 }
@@ -355,17 +358,17 @@ function LocalForm({ cur, save, discard, s: sv, host, toEnv }: { cur: ProjectSet
               <IconButton icon="x" className="rm" label={t("common.remove")} onClick={() => setRun(run.filter((_, n) => n !== i))} />
             </div>
           ))}
-          <button className="add-row" onClick={() => ((addedRun.current = true), setRun([...run, { name: "", command: "", cwd: "", default: !run.length }]))}><Icon name="plus" size={12} /> {t("settings.project.addScript")}</button>
+          <button className="sm" onClick={() => ((addedRun.current = true), setRun([...run, { name: "", command: "", cwd: "", default: !run.length }]))}><Icon name="plus" size={12} /> {t("settings.project.addScript")}</button>
         </div>
       </div>
       <Field label={t("settings.project.files")} area value={f.files} set={s("files")} placeholder={".env\nconfig/*.local.json"} hint={t("settings.project.filesHint")} />
       <Field label={t("settings.project.branchPrefix")} value={f.branchPrefix} set={s("branchPrefix")} placeholder="duckdock/" className="mono" />
       <Field label={t("common.prompt")} area value={f.prompt} set={s("prompt")} placeholder={t("settings.project.promptPlaceholder")} />
-      <div className="field">
-        <span>{t("cmd.archive")}</span>
-        <label className="check"><input type="checkbox" name="autoArchiveOnMerge" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> {t("settings.project.autoArchive")}</label>
+      <label className="field">
+        <span>{t("settings.project.autoArchive")}</span>
+        <Switch name="autoArchiveOnMerge" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
         <small className="dim">{t("settings.project.autoArchiveHint")}</small>
-      </div>
+      </label>
       <Dirty on={!empty(p)} s={sv} discard={discard} save={() => save(p)} />
     </>
   );
@@ -376,28 +379,23 @@ function ProjectPage({ client, host, p, workspaces, removed, toEnv }: { client: 
   const mode = useSave();
   const file = useSave();
   const local = useSave();
-  const [ask, setAsk] = useState(false); // confirming "trusted"
+  const [ask, setAsk] = useState<"trusted" | "remove" | null>(null);
   const [gen, setGen] = useState(0); // bumped by Discard: the local form starts over
-  const setMode = (m: TrustMode) => (setAsk(false), mode.go(() => client.call(host, "project.setTrust", { project: p.id, mode: m })));
+  const setMode = (m: TrustMode) => (setAsk(null), mode.go(() => client.call(host, "project.setTrust", { project: p.id, mode: m })));
   const tr = v?.trust;
+  const removeText = workspaces ? tn("confirm.removeProjectWs", workspaces, { name: p.name }) : t("confirm.removeProject", { name: p.name });
   return (
     <>
-      <Sec id="trust" title={t("settings.sec.trust")} head={<><span className={`trust t-${p.trustColor}`} title={trustTip(p.trustColor)} /><span className="dim mono">{host}:{p.path}</span><span className="grow" /><Mark s={mode} /></>}>
+      <Sec id="trust" title={t("settings.sec.trust")} head={<><span className={trustDot(p.trustColor)} title={trustTip(p.trustColor)} /><span className="dim mono">{host}:{p.path}</span><span className="grow" /><Mark s={mode} /></>}>
         <div className="modes">
           {MODES.map((m) => (
             <label key={m} className={`mode${p.trustMode === m ? " on" : ""}`}>
-              <input type="radio" name="mode" value={m} checked={p.trustMode === m} disabled={mode.busy} onChange={() => (m === "trusted" ? setAsk(true) : setMode(m))} />
+              <input type="radio" name="mode" value={m} checked={p.trustMode === m} disabled={mode.busy} onChange={() => (m === "trusted" ? setAsk("trusted") : setMode(m))} />
               <b>{t(`trust.mode.${m}`)}</b> <span className="dim">{t(`settings.project.${m}`)}</span>
             </label>
           ))}
         </div>
-        {ask && (
-          <div className="banner warn" onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setAsk(false))}>
-            <span className="grow">{t("confirm.trusted", { name: p.name })}</span>
-            <button className="danger" onClick={() => setMode("trusted")}>{t("trust.mode.trusted")}</button>
-            <button autoFocus onClick={() => setAsk(false)}>{t("common.cancel")}</button>
-          </div>
-        )}
+        {ask === "trusted" && <ConfirmDialog text={t("confirm.trusted", { name: p.name })} label={t("trust.mode.trusted")} act={() => setMode("trusted")} close={() => setAsk(null)} />}
         <Err e={mode.err} />
       </Sec>
       <Err e={err} />
@@ -423,22 +421,23 @@ function ProjectPage({ client, host, p, workspaces, removed, toEnv }: { client: 
             {v.error && <div className="banner err">{v.error}</div>}
             {v.warning && <div className="banner warn">{v.warning}</div>}
             {p.trustMode === "unsafe" && v.fileText !== undefined && <div className="banner err">{t("settings.project.unsafeIgnored")}</div>}
-            {v.fileText !== undefined ? <pre className="code filetext">{v.fileText}</pre> : <div className="dim">{t("settings.project.noFile")}</div>}
+            {v.fileText !== undefined ? <pre className="log">{v.fileText}</pre> : <div className="dim">{t("settings.project.noFile")}</div>}
           </Sec>
           <Sec id="local" title={t("settings.project.local")} note={t("settings.project.localNote")} head={<><span className="grow" /><Mark s={local} /></>}>
             <LocalForm key={gen} cur={v.local ?? {}} s={local} host={host} toEnv={toEnv} discard={() => setGen(gen + 1)}
               save={(patch) => local.go(() => client.call(host, "settings.setLocal", { project: p.id, patch }).then(reload))} />
           </Sec>
           <Sec id="effective" title={t("settings.project.effective")} note={t("settings.project.effectiveNote")}>
-            <pre className="code">{JSON.stringify(v.effective, null, 2)}</pre>
+            <pre className="log">{JSON.stringify(v.effective, null, 2)}</pre>
           </Sec>
         </>
       )}
       <Sec id="danger" title={t("settings.danger")} className="danger-zone">
         <div className="danger-row">
-          <span className="grow">{workspaces ? tn("confirm.removeProjectWs", workspaces, { name: p.name }) : t("confirm.removeProject", { name: p.name })}</span>
-          <Confirm danger label={t("side.removeProject")} act={() => mode.go(() => client.call(host, "project.remove", { id: p.id, force: true })).then((ok) => ok && removed())} />
+          <span className="grow">{removeText}</span>
+          <button className="danger" onClick={() => setAsk("remove")}>{t("side.removeProject")}</button>
         </div>
+        {ask === "remove" && <ConfirmDialog text={removeText} close={() => setAsk(null)} act={() => mode.go(() => client.call(host, "project.remove", { id: p.id, force: true })).then((ok) => ok && removed())} />}
       </Sec>
     </>
   );
@@ -469,7 +468,7 @@ function GeneralPage() {
           options={[{ value: "once", label: t("settings.app.profileOnce") }, { value: "host", label: t("settings.app.profileHost") }, { value: "shared", label: t("settings.app.profileShared") }]} />
       </Sec>
       <Sec id="chat" title={t("settings.app.showCost")} note={t("settings.app.showCostHint")} className="row">
-        <input type="checkbox" name="showCost" aria-label={t("settings.app.showCost")} checked={p.showCost} onChange={(e) => setPrefs({ showCost: e.target.checked })} />
+        <Switch name="showCost" aria-label={t("settings.app.showCost")} checked={p.showCost} onChange={(e) => setPrefs({ showCost: e.target.checked })} />
       </Sec>
     </>
   );
@@ -482,7 +481,7 @@ function NotificationsPage() {
       <p className="dim">{t("settings.app.notificationsNote")}</p>
       {([["approval", t("settings.app.notifyApproval")], ["turn", t("settings.app.notifyTurn")], ["error", t("settings.app.notifyError")], ["script", t("settings.app.notifyScript")]] as const).map(([k, label]) => (
         <Sec key={k} id={`notify-${k}`} title={label} className="row">
-          <input type="checkbox" name={`notify-${k}`} aria-label={label} checked={p.notify[k]} onChange={(e) => setPrefs({ notify: { ...p.notify, [k]: e.target.checked } })} />
+          <Switch name={`notify-${k}`} aria-label={label} checked={p.notify[k]} onChange={(e) => setPrefs({ notify: { ...p.notify, [k]: e.target.checked } })} />
         </Sec>
       ))}
     </>
@@ -567,14 +566,11 @@ function TrackersPage({ api }: { api: TicketsApi }) {
         <Err e={sj.err} />
       </Sec>
       <Sec id="trackerAgents" title={t("trackers.agents")} note={t("trackers.agentsNote")} head={<><span className="grow" /><Mark s={sa} /></>}>
-        <div className="modes">
-          {AGENTS_MODES.map((m) => (
-            <label key={m} className={`mode${v?.agents === m ? " on" : ""}`}>
-              <input type="radio" name="agents" value={m} checked={v?.agents === m} disabled={!v || sa.busy} onChange={() => save(sa, { agents: m })} />
-              <b>{t(`trackers.mode.${m}`)}</b> <span className="dim">{t(`trackers.modeNote.${m}`)}</span>
-            </label>
-          ))}
-        </div>
+        {v && <>
+          <Seg name="agents" value={v.agents} onChange={(m) => save(sa, { agents: m })}
+            options={AGENTS_MODES.map((m) => ({ value: m, label: t(`trackers.mode.${m}`), disabled: sa.busy }))} />
+          <small className="dim">{t(`trackers.modeNote.${v.agents}`)}</small>
+        </>}
         <Err e={sa.err} />
       </Sec>
     </>
@@ -650,6 +646,7 @@ function AdvancedPage({ client, h, install, remove }: { client: Client; h: HostS
   const host = h.name;
   const { hs, err, setHost } = useHostSettings(client, h);
   const [st, stErr, recheck] = useStatus(client, host, h.connected);
+  const [ask, setAsk] = useState(false);
   useEffect(() => void (h.connected && loadUpdates(client, host)), [host, h.connected]);
   const s = useSave();
   return (
@@ -678,7 +675,8 @@ function AdvancedPage({ client, h, install, remove }: { client: Client; h: HostS
       </Sec>
       {host !== "local" && (
         <Sec id="danger" title={t("settings.danger")} className="danger-zone">
-          <div className="danger-row"><span className="grow">{t("settings.removeHostNote")}</span><Confirm danger label={t("settings.hosts.remove")} act={remove} /></div>
+          <div className="danger-row"><span className="grow">{t("settings.removeHostNote")}</span><button className="danger" onClick={() => setAsk(true)}>{t("settings.hosts.remove")}</button></div>
+          {ask && <ConfirmDialog text={t("confirm.removeHost", { name: host })} act={remove} close={() => setAsk(false)} />}
         </Sec>
       )}
     </>
@@ -795,7 +793,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
   const found = ql ? all.filter((x) => `${x.path} ${x.terms}`.toLowerCase().includes(ql)) : [];
   const pick = (x: (typeof all)[number]) => (go(x.page, x.host, x.agent), setQ(""));
   const navBtn = (key: string, on: boolean, to: Page, toHost: string, icon: IconName, label: string, cls = "") => (
-    <button key={key} className={`nav-item${cls}${on ? " on" : ""}`} aria-current={on ? "page" : undefined} onClick={() => go(to, toHost)}>
+    <button key={key} className={`ghost nav-item${cls}${on ? " on" : ""}`} aria-current={on ? "page" : undefined} onClick={() => go(to, toHost)}>
       <Icon name={icon} size={14} />{label}
     </button>
   );
@@ -812,8 +810,8 @@ export function Settings({ client, tickets, init, close, login, install, addHost
           onKeyDown={(e) => e.key === "Enter" && found[0] && pick(found[0])} />
         {ql ? (
           <div className="found">
-            {found.map((x) => <button key={`${x.host}${x.path}`} className="nav-item" onClick={() => pick(x)}>{x.path}</button>)}
-            {!found.length && <div className="dim pad">{t("settings.searchEmpty")}</div>}
+            {found.map((x) => <button key={`${x.host}${x.path}`} className="ghost nav-item" onClick={() => pick(x)}>{x.path}</button>)}
+            {!found.length && <Empty>{t("settings.searchEmpty")}</Empty>}
           </div>
         ) : (
           <>
@@ -821,8 +819,8 @@ export function Settings({ client, tickets, init, close, login, install, addHost
             {APP_PAGES.map(item)}
             <div className="nav-group">{t("settings.group.hosts")}</div>
             {state.hosts.map((x) => [
-              <button key={x.name} className="nav-item nav-host" aria-expanded={open.has(x.name)} onClick={() => toggle(x.name)}>
-                <span className={`dot ${x.connected ? "ok" : "hollow"}`} /><span className="mono">{x.name}</span><Icon name={open.has(x.name) ? "chevronDown" : "chevronRight"} size={12} />
+              <button key={x.name} className="ghost nav-item nav-host" aria-expanded={open.has(x.name)} onClick={() => toggle(x.name)}>
+                <span className={`dot ${x.connected ? "ok" : "hollow"}`} /><span className="mono">{x.name}</span><Chev />
                 <span className="grow" /><span className="faint">{x.name === cur ? t("settings.nav.current") : x.connected ? "" : t("settings.nav.offline")}</span>
               </button>,
               ...(open.has(x.name) ? [
@@ -830,7 +828,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
                 ...x.projects.map((p) => navBtn(`${x.name}/p/${p.id}`, page.k === "project" && page.id === p.id && host === x.name, { k: "project", id: p.id }, x.name, "folder", p.name, " sub mono")),
               ] : []),
             ])}
-            <button className="nav-item" onClick={() => guard(addHost)}><Icon name="plus" size={14} />{t("cmd.addHost")}</button>
+            <button className="ghost nav-item" onClick={() => guard(addHost)}><Icon name="plus" size={14} />{t("cmd.addHost")}</button>
           </>
         )}
       </nav>

@@ -4,6 +4,7 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import type { Client } from "../client/types.ts";
 import { t } from "../i18n/index.ts";
 import { imeKey } from "./keys.ts";
+import { Popover } from "./ui/menu.tsx";
 import type { AgentKind, SlashCommand } from "../protocol.ts";
 
 // duckdock's own, run by main.tsx's send instead of being sent as text; they shadow an agent's same name.
@@ -60,7 +61,7 @@ export function useSlash(call: Client["call"], host: string | undefined, src: Sl
     return true;
   };
   const popup = list.length > 0 && (
-    <div className="menu slash" role="listbox">
+    <Popover side="up" stretch focus={false} anchor={(el) => el.parentElement!.getBoundingClientRect()} close={() => setShut(text)} className="menu slash" role="listbox">
       {list.map((c, i) => (
         <div key={c.name} role="option" aria-selected={i === idx} className={`mi${i === idx ? " on" : ""}`}
           ref={(el) => void (i === idx && el?.scrollIntoView({ block: "nearest" }))}
@@ -70,7 +71,7 @@ export function useSlash(call: Client["call"], host: string | undefined, src: Sl
         </div>
       ))}
       {err && <div className="dim small slash-note">{t("chat.slashUnavailable", { error: err })}</div>}
-    </div>
+    </Popover>
   );
   return { popup, onKey };
 }

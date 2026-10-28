@@ -248,7 +248,7 @@ function AskPreview({ ask }: { ask: Ask }) {
   const what = str(o.command) ?? (typeof ask.input === "string" ? ask.input : files.length ? files.join("\n") : JSON.stringify(ask.input, null, 2));
   return (
     <>
-      {chs.length ? chs.map((ch, i) => <Fragment key={i}>{ch.path && <div className="ask-path mono small">{ch.path}</div>}{ch.lines.length ? <DiffLines ch={ch} /> : <div className="ask-grant small">{t("ap.noDiff")}</div>}</Fragment>) : <pre className="ask-what">{what}</pre>}
+      {chs.length ? chs.map((ch, i) => <Fragment key={i}>{ch.path && <div className="ask-path mono small">{ch.path}</div>}{ch.lines.length ? <DiffLines ch={ch} /> : <div className="ask-grant small">{t("ap.noDiff")}</div>}</Fragment>) : <pre className="log ask-what">{what}</pre>}
       {str(o.cwd) && !chs.length && <div className="dim small mono">{t("ap.cwd", { dir: str(o.cwd)! })}</div>}
       {str(o.reason) && <div className="dim small">{str(o.reason)}</div>}
       {str(o.grantRoot) && <div className="ask-grant small">{t("ap.grantRoot", { dir: str(o.grantRoot)! })}</div>}
@@ -399,7 +399,7 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
         <div className={`msg-user${i.steer ? " steer" : ""}`}>
           {k && image && <Thumbs k={k} images={i.e.images} f={image} />}
           {(i.e.text || !i.e.images?.length) && <div className="bubble">{i.e.text}</div>}
-          <div className="who">
+          <div className="who reveal">
             {i.steer && <span>{t("chat.steer")} ·</span>}
             <span title={fullTime(i.e.ts)}>{fmtTime(i.e.ts)}</span>
             <CopyBtn text={i.e.text} />
@@ -442,7 +442,7 @@ function GroupRow({ g, open, toggle, running }: { g: Group; open: boolean; toggl
   const names = g.names.length > 4 ? `${g.names.slice(0, 4).join(", ")} +${g.names.length - 4}` : g.names.join(", ");
   return (
     <div className="group">
-      <button className="group-head" aria-expanded={open} onClick={toggle}>
+      <button className="group-head ghost" aria-expanded={open} onClick={toggle}>
         <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
         {tn("chat.tools", g.tools)} · {names}
         {g.failed ? <span className="err" title={t("chat.failed", { n: g.failed })}><Icon name="x" size={12} />{g.failed}</span> : null}

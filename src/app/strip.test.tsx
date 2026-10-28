@@ -36,7 +36,7 @@ test("the running strip lists what runs above the composer; a line opens the tas
   expect(html()).toContain("click to view");
   expect(html()).not.toContain('role="dialog"');
 
-  await act(async () => all(el).find((e) => e.props.className === "run-line bash")!.props.onClick());
+  await act(async () => all(el).find((e) => e.props.className === "ghost run-line bash")!.props.onClick());
   await frame();
   expect(html()).toContain('role="dialog"');
   expect(html()).toContain("Background tasks");
@@ -66,7 +66,7 @@ test("the strip and the popover name each agent", async () => {
   const html = () => renderToStaticMarkup(el as ReactElement);
   expect(html()).toContain("◐ freeze · Fix app freeze");
   expect(html()).toContain("◐ critic · Review the diff · 1s");
-  await act(async () => all(el).find((e) => e.props.className === "run-line agent")!.props.onClick());
+  await act(async () => all(el).find((e) => e.props.className === "ghost run-line agent")!.props.onClick());
   await frame();
   expect(html()).toContain('<span class="agent-name">critic · </span>Review the diff');
   s.renderer.destroy();
@@ -99,11 +99,11 @@ test("a subagent of the turn is in the popover; its line and +N more open at the
   const html = () => renderToStaticMarkup(el as ReactElement);
   const pressed = () => all(el).filter((e) => e.props["aria-pressed"] === true).map((e) => renderToStaticMarkup(e));
   expect(html()).toContain("+1 more"); // three agents, then the script
-  await act(async () => all(el).find((e) => e.props.className === "run-line agent" && renderToStaticMarkup(e).includes("Agent two"))!.props.onClick());
+  await act(async () => all(el).find((e) => e.props.className === "ghost run-line agent" && renderToStaticMarkup(e).includes("Agent two"))!.props.onClick());
   await frame();
   expect(html()).not.toContain("No background tasks");
   expect(pressed()).toEqual([expect.stringContaining("Agent two · 0 tool uses")]);
-  await act(async () => all(el).find((e) => e.props.className === "run-line dim")!.props.onClick()); // +1 more: the script
+  await act(async () => all(el).find((e) => e.props.className === "ghost run-line dim")!.props.onClick()); // +1 more: the script
   await frame();
   expect(pressed()).toEqual([expect.stringContaining("dev")]);
   s.renderer.destroy();

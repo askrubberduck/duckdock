@@ -14,7 +14,7 @@ import type { Confirm } from "./panel.tsx";
 import { prefs } from "./settings.tsx";
 import { Icon } from "./ui/icons.tsx";
 import { Chip } from "./ui/menu.tsx";
-import { IconButton } from "./ui/ui.tsx";
+import { Empty, IconButton } from "./ui/ui.tsx";
 
 const CT: Record<ChangedFile["status"], string> = { A: "ok", D: "err", M: "warn", R: "accent" };
 // ponytail: a file this big starts folded, so one generated file does not stall the panel; unfold renders it (one
@@ -103,7 +103,7 @@ export default function DiffView({ client, host, ws, branch, chat, tick, bases, 
         role="button" tabIndex={0} onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), e.stopPropagation(), show(f))}
         ref={f === picked ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}>
         <FileName f={f} dir={dir} />
-        {revertable(f) && <IconButton icon="undo" className="revert" label={t("diff.revertTip")} onClick={(e) => (e.stopPropagation(), revert(f))} />}
+        {revertable(f) && <IconButton icon="undo" className="revert reveal" label={t("diff.revertTip")} onClick={(e) => (e.stopPropagation(), revert(f))} />}
       </div>
     );
   };
@@ -121,10 +121,10 @@ export default function DiffView({ client, host, ws, branch, chat, tick, bases, 
         </div>
       )}
       <div className="diff-files">
-        {res === null ? <div className="dim pad">{t("common.loading")}</div> : !files.length ? <div className="dim pad">{t("diff.noChanges")}</div> : null}
+        {res === null ? <Empty>{t("common.loading")}</Empty> : !files.length ? <Empty>{t("diff.noChanges")}</Empty> : null}
         {asTree
           ? changeTree(files).map((r) => (r.kind === "dir"
-            ? <div key={`d${r.path}`} className="row dir dim" style={r.depth ? { paddingLeft: `${r.depth}em` } : undefined}><Icon name="folder" />{r.name}</div>
+            ? <div key={`d${r.path}`} className="row dir dim" style={r.depth ? { paddingLeft: `${r.depth}em` } : undefined}><Icon name="folder" size={12} />{r.name}</div>
             : row(r.i, r.depth, false)))
           : order.map((i) => row(i, 0, true))}
       </div>
@@ -135,12 +135,12 @@ export default function DiffView({ client, host, ws, branch, chat, tick, bases, 
             return (
               <div key={f.path} className="diff-file">
                 <div className={`row diff-head${f === picked ? " sel" : ""}`} ref={(el) => void (el ? heads.current.set(f.path, el) : heads.current.delete(f.path))} onClick={() => (setSel(f.path), fold(f))}>
-                  <Icon name={open ? "chevronDown" : "chevronRight"} />
+                  <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
                   <FileName f={f} dir />
                 </div>
                 {open && (f.hunks
                   ? <Patch key={`${pick}-${f.patch}`} patch={f.patch} theme={prefs().theme} />
-                  : <div className="dim pad">{f.prev ? `${t("diff.renamedFrom", { name: f.prev })}: ` : ""}{f.cut ? t("diff.tooLarge") : f.status === "R" ? t("diff.noContent") : t("diff.binary")}</div>)}
+                  : <Empty>{f.prev ? `${t("diff.renamedFrom", { name: f.prev })}: ` : ""}{f.cut ? t("diff.tooLarge") : f.status === "R" ? t("diff.noContent") : t("diff.binary")}</Empty>)}
               </div>
             );
           })}

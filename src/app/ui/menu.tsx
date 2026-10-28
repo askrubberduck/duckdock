@@ -1,11 +1,12 @@
 /** @jsxImportSource react */
-// Popup menu (dropdowns, right-click, chips), segmented buttons, and a filterable pick list (palette,
-// folder picker). Menus are position:fixed at their anchor and flip to stay on screen.
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+// Popover and the popup menu on it (dropdowns, right-click, chips), segmented buttons, and a filterable pick list
+// (palette, folder picker).
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
 import { fuzzy } from "../../client/store.ts";
 import { t } from "../../i18n/index.ts";
 import { imeKey } from "../keys.ts";
 import { Icon } from "./icons.tsx";
+import { Empty } from "./ui.tsx";
 
 // checked set: a radio item. null in a list: separator. sub: a submenu (→ / hover opens it). glyph: before the label;
 // note: a second line under it; end: a control at the row's end (its clicks stay its own). bare: the glyph alone shows,
@@ -14,47 +15,65 @@ interface MenuItem { label: string; bare?: boolean; hint?: string; title?: strin
 export type MenuItems = (MenuItem | null)[];
 export type Anchor = { x: number; y: number } | DOMRect;
 
-export function Menu({ anchor, items, close, back }: { anchor: Anchor; items: MenuItems; close: () => void; back?: () => void }) {
+// A floating surface (position: fixed) at its anchor, flipped to stay on screen: below it (a dropdown), beside it (side
+// "right": a submenu) or above it (side "up"). anchor as a function: read from the popover's element once mounted (its
+// parent's box). It closes on Esc and, unless nested (a submenu, which its root covers), on a press outside it (an
+// opener's press toggles it instead) or the window losing focus. focus: it takes the focus (unless a child took it) and
+// gives it back on close; without, the focused field keeps it, and a press in that field leaves it open.
+// stretch: as wide as the anchor.
+export function Popover({ anchor, close, side = "down", nested, focus = true, stretch, className = "", onKeyDown, children, ...rest }: {
+  anchor: Anchor | ((el: HTMLElement) => Anchor); close: () => void; side?: "down" | "right" | "up"; nested?: boolean; focus?: boolean; stretch?: boolean; children: ReactNode;
+} & HTMLAttributes<HTMLDivElement>) {
   const ref = useRef<HTMLDivElement>(null);
-  const rows = useRef<(HTMLDivElement | null)[]>([]);
-  const [pos, setPos] = useState<React.CSSProperties>({ left: -9999, top: 0 }); // measured offscreen; hidden would not take focus
-  const [idx, setIdx] = useState(-1);
-  const [open, setOpen] = useState<{ i: number; at: DOMRect } | null>(null);
-  const radio = items.some((x) => x?.checked !== undefined);
-
-  // On close, focus goes back to where it was (the composer, the opener) unless the action moved it.
+  const [prev] = useState(() => globalThis.document?.activeElement as HTMLElement | null); // no document: a server render (tests)
+  const shut = useRef(close);
+  shut.current = close;
+  // placed on every render (its content may change its size), measured offscreen: hidden would not take focus
   useLayoutEffect(() => {
-    if (back) return;
-    const prev = document.activeElement as HTMLElement | null;
+    const el = ref.current!, at = typeof anchor === "function" ? anchor(el) : anchor;
+    const a = at instanceof DOMRect ? at : { left: at.x, right: at.x, top: at.y, bottom: at.y, width: 0 };
+    el.style.left = "-9999px";
+    if (stretch) el.style.width = `${a.width}px`;
+    const r = el.getBoundingClientRect(), beside = side === "right", up = side === "up";
+    let left = beside ? a.right : a.left;
+    let top = beside ? a.top : up ? a.top - r.height : a.bottom;
+    if (left + r.width > innerWidth - 4) left = Math.max(4, beside ? a.left - r.width : innerWidth - 4 - r.width);
+    if (up ? top < 4 : top + r.height > innerHeight - 4) top = up ? a.bottom : Math.max(4, (beside ? innerHeight - 4 : a.top) - r.height);
+    Object.assign(el.style, { left: `${left}px`, top: `${top}px` });
+  });
+  useLayoutEffect(() => {
     const el = ref.current!;
+    if (focus && !el.contains(document.activeElement)) el.focus();
+    if (nested || !focus) return;
     return () => {
       const a = document.activeElement;
       if (!a || a === document.body || el.contains(a)) prev?.focus?.();
     };
   }, []);
-  useLayoutEffect(() => {
-    const r = ref.current!.getBoundingClientRect();
-    const a = anchor instanceof DOMRect ? anchor : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y };
-    // dropdown below the anchor, submenu beside it
-    let left = back ? a.right : a.left;
-    let top = back ? a.top : a.bottom;
-    if (left + r.width > innerWidth - 4) left = Math.max(4, back ? a.left - r.width : innerWidth - 4 - r.width);
-    if (top + r.height > innerHeight - 4) top = Math.max(4, (back ? innerHeight - 4 : a.top) - r.height);
-    setPos({ left, top });
-    ref.current!.focus();
-  }, []);
   useEffect(() => {
-    if (back) return; // the root menu's listener covers its submenus (DOM children)
+    if (nested) return;
     const down = (e: MouseEvent) => {
       const el = e.target as Element;
-      // a click on the button that opened the menu toggles it instead
-      if (!ref.current?.contains(el) && !el.closest?.('[aria-expanded="true"]')) close();
+      if (!ref.current?.contains(el) && !el.closest?.('[aria-haspopup][aria-expanded="true"]') && !(!focus && prev?.contains(el))) shut.current();
     };
-    const blur = () => close();
+    const blur = () => shut.current();
     document.addEventListener("mousedown", down, true);
     window.addEventListener("blur", blur);
     return () => (document.removeEventListener("mousedown", down, true), window.removeEventListener("blur", blur));
   }, []);
+  return (
+    <div ref={ref} tabIndex={-1} className={`pop ${className}`} {...rest} onKeyDown={(e) => {
+      onKeyDown?.(e);
+      if (e.key === "Escape" && !e.defaultPrevented) (e.preventDefault(), e.stopPropagation(), shut.current());
+    }}>{children}</div>
+  );
+}
+
+export function Menu({ anchor, items, close, back }: { anchor: Anchor; items: MenuItems; close: () => void; back?: () => void }) {
+  const rows = useRef<(HTMLDivElement | null)[]>([]);
+  const [idx, setIdx] = useState(-1);
+  const [open, setOpen] = useState<{ i: number; at: DOMRect } | null>(null);
+  const radio = items.some((x) => x?.checked !== undefined);
 
   const live = items.flatMap((x, i) => (x && !x.disabled ? [i] : []));
   const openSub = (i: number) => setOpen({ i, at: rows.current[i]!.getBoundingClientRect() });
@@ -66,7 +85,7 @@ export function Menu({ anchor, items, close, back }: { anchor: Anchor; items: Me
     it.act?.();
   };
   return (
-    <div ref={ref} role="menu" className="menu" tabIndex={-1} style={pos} onContextMenu={(e) => e.preventDefault()}
+    <Popover anchor={anchor} close={back ?? close} side={back ? "right" : "down"} nested={!!back} role="menu" className="menu" onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => {
         e.stopPropagation();
         const k = e.key;
@@ -75,7 +94,8 @@ export function Menu({ anchor, items, close, back }: { anchor: Anchor; items: Me
           setIdx(live[k === "ArrowDown" ? (n + 1) % live.length : n <= 0 ? live.length - 1 : n - 1] ?? -1);
         } else if (k === "Enter" || k === " ") idx >= 0 && pick(idx);
         else if (k === "ArrowRight" && items[idx]?.sub) openSub(idx);
-        else if (k === "Escape" || (k === "ArrowLeft" && back)) back ? back() : close();
+        else if (k === "ArrowLeft" && back) back();
+        else if (k === "Escape") return; // the Popover's
         else if (k !== "Tab") return;
         e.preventDefault();
       }}>
@@ -93,8 +113,8 @@ export function Menu({ anchor, items, close, back }: { anchor: Anchor; items: Me
           </div>
         ) : <div key={i} className="mi-sep" role="separator" />,
       )}
-      {open && <Menu anchor={open.at} items={items[open.i]!.sub!} close={close} back={() => (setOpen(null), ref.current?.focus())} />}
-    </div>
+      {open && <Menu anchor={open.at} items={items[open.i]!.sub!} close={close} back={() => (rows.current[open.i]?.parentElement?.focus(), setOpen(null))} />}
+    </Popover>
   );
 }
 
@@ -196,7 +216,7 @@ export function PickList<T extends PickItem>({ items, q, setQ, filter = q, onPic
             </div>
           </Fragment>
         ))}
-        {!shown.length && <div className="pick-empty dim">{empty ?? t("pick.empty")}</div>}
+        {!shown.length && <Empty>{empty ?? t("pick.empty")}</Empty>}
       </div>
     </div>
   );

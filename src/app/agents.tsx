@@ -2,10 +2,10 @@
 // Settings › Agents (host): one row per agent (and gh), opened in place: its sign-in (CLI login or an API key kept
 // as a hostd secret behind a ${secret:NAME} env reference), details from the CLI, plan usage, defaults, proxy and
 // paths, and the agent's own env. Everything here is the switched host's; the loadout is app-wide (models.tsx).
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { ctxLevel, ctxPct, getVersion, lastLines, loadUpdates, notify, span, state, subscribe, taskAge, tokens, windowLevel as level } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
-import { locale, t, tn, type MsgKey } from "../i18n/index.ts";
+import { locale, t, type MsgKey } from "../i18n/index.ts";
 import { isV1, AGENT_HOME, AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session, type SessionEvent, type ToolStatus, type UsageWindow } from "../protocol.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
 import { load, loadout, peek, setLoadout, slotsFor } from "./models.tsx";
@@ -13,9 +13,9 @@ import { creditsText, resetText, windowLabel, type Slot } from "../client/models
 import type { Installable } from "../client/install.ts";
 import { loginCmd, type LoginKind } from "../client/native.ts";
 import { AutoField, Dirty, Err, KV, Mark, msg, objOf, patch, remember, rowsOf, Sec, useHostSettings, useLoad, useSave, useStatus, empty, type Rows } from "./settings.tsx";
-import { AgentGlyph, Icon } from "./ui/icons.tsx";
-import { Chip, MenuButton, Seg, type MenuItems } from "./ui/menu.tsx";
-import { Confirm, IconButton } from "./ui/ui.tsx";
+import { AgentGlyph, Chev, Icon } from "./ui/icons.tsx";
+import { Chip, MenuButton, Popover, Seg, type MenuItems } from "./ui/menu.tsx";
+import { Confirm, ConfirmDialog, IconButton } from "./ui/ui.tsx";
 
 // API-key sign-in: the env name the agent reads and the hostd secret that holds the key. codex: app-server
 // reads neither CODEX_API_KEY nor OPENAI_API_KEY (account/read stays empty with either), and logging in with a
@@ -56,7 +56,7 @@ const Updated = ({ u }: { u: AgentUsage }) => (
 function Meters({ u }: { u: AgentUsage }) {
   return <>
     {u.windows.map((w) => (
-      <div key={w.label} className={`meter-row ${level(w)}`}>
+      <div key={w.label} className={`meter-row level ${level(w)}`}>
         <span className="meter-label">{windowLabel(w.label)}</span>
         <span className="meter" role="meter" aria-label={windowLabel(w.label)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.usedPercent ?? undefined}>
           <span style={{ width: `${Math.min(100, w.usedPercent ?? 0)}%` }} />
@@ -77,14 +77,13 @@ export function ContextChip({ client, host, agent, session, open, setOpen, keyHi
   compact?: () => unknown; details: () => void;
 }) {
   const [u] = useUsage(client, host, agent, true);
-  const ref = useOutside(open, setOpen);
   const c = session?.context;
   const pct = c ? ctxPct(c) : null;
   const tip = pct === null ? t("ctx.tipNone", { agent, host }) : t("ctx.tip", { pct });
   const R = 6, L = 2 * Math.PI * R;
   return (
-    <span ref={ref} className="usage-chip-wrap">
-      <button type="button" className={`ctx-ring ${pct === null ? "" : ctxLevel(pct)}`} aria-expanded={open} aria-haspopup="dialog" aria-label={tip}
+    <span className="usage-chip-wrap">
+      <button type="button" className={`ghost ctx-ring level ${pct === null ? "" : ctxLevel(pct)}`} aria-expanded={open} aria-haspopup="dialog" aria-label={tip}
         title={`${tip} (${keyHint})`} onClick={() => setOpen(!open)}>
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
           <circle cx="8" cy="8" r={R} className="ctx-track" />
@@ -92,14 +91,16 @@ export function ContextChip({ client, host, agent, session, open, setOpen, keyHi
         </svg>
       </button>
       {open && (
-        <div className="usage-pop ctx-pop" role="dialog" aria-label={t("ctx.title")}>
+        // right-aligned over the ring
+        <Popover side="up" close={() => setOpen(false)} className="usage-pop ctx-pop" role="dialog" aria-label={t("ctx.title")}
+          anchor={(el) => { const r = el.parentElement!.getBoundingClientRect(); return new DOMRect(r.right - el.offsetWidth, r.y, el.offsetWidth, r.height); }}>
           {session && <>
             <div className="usage-pop-head">
               <b>{t("ctx.title")}</b>
               <span className="grow" />
               <span className="mono">{c ? `${tokens(c.used)} / ${tokens(c.window)} (${pct}%)` : "—"}</span>
             </div>
-            {c && <span className={`ctx-meter ${ctxLevel(pct!)}`}><span className="meter" role="meter" aria-label={t("ctx.title")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct!}>
+            {c && <span className={`ctx-meter level ${ctxLevel(pct!)}`}><span className="meter" role="meter" aria-label={t("ctx.title")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct!}>
               <span style={{ width: `${pct}%` }} />
               {c.compactAt && c.compactAt < c.window && <i className="ctx-mark" style={{ left: `${(c.compactAt / c.window) * 100}%` }} title={t("ctx.compactAt", { n: tokens(c.compactAt) })} />}
             </span></span>}
@@ -124,23 +125,13 @@ export function ContextChip({ client, host, agent, session, open, setOpen, keyHi
               {!good(u) && <p className="dim">{!u.error || u.error === "plan limits unavailable" ? t("usage.afterReply") : u.error}</p>}
             </>}
           <div><button type="button" className="link dim" onClick={() => (setOpen(false), details())}><Icon name="settings" size={12} /> {t("ctx.details")}</button></div>
-        </div>
+        </Popover>
       )}
     </span>
   );
 }
 
-// A popover's anchor: a press outside it closes it.
-function useOutside(open: boolean, setOpen: (o: boolean) => void) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("mousedown", down, true);
-    return () => document.removeEventListener("mousedown", down, true);
-  }, [open]);
-  return ref;
-}
+const TASK_TONE = { running: "accent", completed: "ok", failed: "err", stopped: "dim" } as const;
 
 // What runs in the open chat, above its composer while anything does (client/running.ts). A line opens the tasks
 // popover at it: the chat's background tasks, the picked one's output tail (polled every 2 s while open) and Stop
@@ -150,7 +141,6 @@ export function RunningStrip({ client, host, session, events, scripts, showRun }
   const [sel, setSel] = useState<string>();
   const [out, setOut] = useState<{ for: string; text: string }>();
   const [now, setNow] = useState(Date.now);
-  const ref = useOutside(open, setOpen);
   const all = runningOf(session, events, scripts, now), { lines, more } = strip(all), items = detailsOf(session, all);
   const picked = items.find((x) => x.id === sel) ?? items[0], task = picked?.task;
   useEffect(() => {
@@ -170,37 +160,37 @@ export function RunningStrip({ client, host, session, events, scripts, showRun }
   const stop = (id: string) => client.call(host, "session.stopTask", { session: session.id, task: id }).catch((e: Error) => notify(msg(e), "error"));
   const pick = (x: RunLine) => (setSel(detailId(x)), setOpen(true));
   return (
-    <span ref={ref} className="run-strip usage-chip-wrap" role="region" aria-label={t("tasks.title")}>
+    <span className="run-strip" role="region" aria-label={t("tasks.title")}>
       {lines.map((x, i) => (
-        <button type="button" key={i} className={`run-line ${x.kind}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => pick(x)}>
+        <button type="button" key={i} className={`ghost run-line ${x.kind}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => pick(x)}>
           <span className="run-text">{x.text}</span>{!i && <span className="dim small">{t("run.openClick")}</span>}
         </button>
       ))}
-      {more > 0 && <button type="button" className="run-line dim" onClick={() => pick(all[3]!)}>{t("run.more", { n: more })}</button>}
+      {more > 0 && <button type="button" className="ghost run-line dim" onClick={() => pick(all[3]!)}>{t("run.more", { n: more })}</button>}
       {open && (
-        <div className="usage-pop tasks-pop" role="dialog" aria-label={t("tasks.title")}>
+        <Popover side="up" anchor={(el) => el.parentElement!.getBoundingClientRect()} close={() => setOpen(false)} className="usage-pop tasks-pop" role="dialog" aria-label={t("tasks.title")}>
           <div className="usage-pop-head"><b>{t("tasks.title")}</b></div>
           {!items.length && <div className="dim">{t("tasks.none")}</div>}
           {items.map(({ id, task: x, line }) => x ? (
-            <button type="button" key={id} className="task-row" aria-pressed={x === task} onClick={() => setSel(id)}>
-              <span className={`task-st ${x.status}`}>{t(`tasks.${x.status}`)}</span>
+            <button type="button" key={id} className="ghost task-row" aria-pressed={x === task} onClick={() => setSel(id)}>
+              <span className={TASK_TONE[x.status]}>{t(`tasks.${x.status}`)}</span>
               <span className="dim">{t(`tasks.${x.kind}`)}</span>
               <span className="task-desc">{(x.name ?? x.agentType) && <span className="agent-name">{x.name ?? x.agentType} · </span>}{x.description}</span>
               <span className="dim mono">{taskAge(x, now)}</span>
             </button>
           ) : line && (
             // an agent in the turn: its step, no output to show; a script: its log in the dock
-            <button type="button" key={id} className="task-row" aria-pressed={line === picked?.line} onClick={() => (line.script ? (setOpen(false), showRun()) : setSel(id))}>
-              <span className="task-st running">{t("tasks.running")}</span>
+            <button type="button" key={id} className="ghost task-row" aria-pressed={line === picked?.line} onClick={() => (line.script ? (setOpen(false), showRun()) : setSel(id))}>
+              <span className="accent">{t("tasks.running")}</span>
               <span className="dim">{t(line.script ? "tasks.script" : "tasks.agent")}</span>
               <span className="task-desc">{line.text.slice(2)}</span>
               <span />
             </button>
           ))}
           {task?.command && <div className="task-cmd mono dim" title={task.command}>$ {task.command}</div>}
-          {task && <pre className="task-out mono">{out?.for === task.id ? lastLines(out.text) || t("panel.noOutput") : t("common.loading")}</pre>}
+          {task && <pre className="log task-out">{out?.for === task.id ? lastLines(out.text) || t("panel.noOutput") : t("common.loading")}</pre>}
           {task?.status === "running" && <div className="usage-pop-head"><span className="grow" /><Confirm danger label={t("tasks.stop")} act={() => stop(task.id)} /></div>}
-        </div>
+        </Popover>
       )}
     </span>
   );
@@ -236,14 +226,19 @@ function KeyField({ name, envVar, secrets, used, save }: {
 }) {
   const [v, setV] = useState("");
   const [edit, setEdit] = useState(false);
+  const [ask, setAsk] = useState(false);
   const set = secrets?.find((x) => x.name === name);
+  const del = <>
+    <button type="button" onClick={() => setAsk(true)}>{t("common.remove")}</button>
+    {ask && <ConfirmDialog text={t("confirm.removeSecret", { name })} act={() => save(null, false)} close={() => setAsk(false)} />}
+  </>;
   if (set && used && !edit) {
     return (
       <div className="key-row">
         <span className="mono">{envVar}</span>
         <span className="dim small grow">{t("agents.keySet", { date: new Date(set.updatedAt).toLocaleDateString(locale()) })}</span>
         <button onClick={() => setEdit(true)}>{t("settings.secrets.replace")}</button>
-        <Confirm label={t("common.remove")} act={() => save(null, false)} />
+        {del}
       </div>
     );
   }
@@ -253,7 +248,7 @@ function KeyField({ name, envVar, secrets, used, save }: {
       <input type="password" className="grow" autoComplete="new-password" name={`key-${envVar}`} placeholder={t("agents.keyPlaceholder")} value={v} onChange={(e) => setV(e.target.value)} required={!set || used} />
       {set && !used && !v ? <>
         <button type="button" className="primary" onClick={() => save(undefined, true)}>{t("agents.useSaved")}</button>
-        <Confirm label={t("common.remove")} act={() => save(null, false)} />
+        {del}
       </> : <button className="primary">{t("common.save")}</button>}
       {edit && <button type="button" onClick={() => setEdit(false)}>{t("common.cancel")}</button>}
     </form>
@@ -321,7 +316,7 @@ function RowHead({ id, chip, version, model, usage, open, toggle, action }: {
     {usage}
   </>;
   return toggle ? (
-    <button type="button" className="agent-sum" aria-expanded={open} onClick={toggle}>{inner}<Icon name={open ? "chevronDown" : "chevronRight"} size={14} /></button>
+    <button type="button" className="agent-sum ghost" aria-expanded={open} onClick={toggle}>{inner}<Chev /></button>
   ) : <div className="agent-sum">{inner}{action}</div>;
 }
 
@@ -330,7 +325,7 @@ function MiniUsage({ u }: { u: AgentUsage | null }) {
   const w = u?.windows.reduce<UsageWindow | null>((x, y) => ((y.usedPercent ?? -1) > (x?.usedPercent ?? -1) ? y : x), null);
   if (w?.usedPercent == null) return null;
   return (
-    <span className={`mini-meter ${level(w)}`} title={`${windowLabel(w.label)} ${w.usedPercent}%`}>
+    <span className={`mini-meter level ${level(w)}`} title={`${windowLabel(w.label)} ${w.usedPercent}%`}>
       <span className="meter"><span style={{ width: `${Math.min(100, w.usedPercent)}%` }} /></span>
       <span className="meter-pct mono">{w.usedPercent}%</span>
     </span>
@@ -459,7 +454,7 @@ function AgentBody({ client, h, a, hs, st, setHost, recheck, reloadSettings, log
         <Err e={s.err} />
       </Sec>
       <details className="card adv agent-adv">
-        <summary><b>{t("agents.advTitle")}</b><Mark s={adv} /></summary>
+        <summary><Chev /><b>{t("agents.advTitle")}</b><Mark s={adv} /></summary>
         <small className="dim">{t("agents.advNote")}</small>
         <AutoField label={t("agents.home", { v: AGENT_HOME[a] })} value={cur.env?.[AGENT_HOME[a]] ?? ""} save={envSet(AGENT_HOME[a], homeS)} hint={homeS.err || undefined} placeholder={t("agents.homePlaceholder")} className="mono" name={`${a}-home`} />
         <div className="exe">
@@ -475,7 +470,7 @@ function AgentBody({ client, h, a, hs, st, setHost, recheck, reloadSettings, log
         <Err e={adv.err} />
       </details>
       <details className="card adv" open={!!draft}>
-        <summary><b>{t("agents.envFor", { agent: a })}</b><span className="dim small">{t("agents.envNote")}</span><Mark s={envSave} /></summary>
+        <summary><Chev /><b>{t("agents.envFor", { agent: a })}</b><span className="dim small">{t("agents.envNote")}</span><Mark s={envSave} /></summary>
         <KV rows={envRows} set={setDraft} err={envSave.err} at={`host.agents.${a}.env`} />
         <Dirty on={!empty(envPatch)} s={envSave} discard={() => setDraft(null)}
           save={() => envSave.go(() => setHost({ agents: { [a]: { env: envPatch } } })).then((ok) => ok && (setDraft(null), reloadSettings()))} />
@@ -550,7 +545,7 @@ export function AgentsPage({ client, h, agent, setAgent, login, install, openFil
       <div className="agent-list">{installed.map(row)}</div>
       {avail.length > 0 && (
         <details className="agents-avail" open={!AGENTS.some((a) => st?.tools[a])}>
-          <summary>{t("agents.available", { n: avail.length })}</summary>
+          <summary><Chev />{t("agents.available", { n: avail.length })}</summary>
           <div className="agent-list">
             {avail.map((x) => <div key={x} className="agent-row" data-agent={x}>
               <RowHead id={x} chip="notInstalled" action={<InstallButton tool={x} host={host} install={install} />} />

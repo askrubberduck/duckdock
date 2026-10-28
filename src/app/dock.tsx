@@ -12,7 +12,7 @@ import { links } from "./markdown.tsx";
 import { msg, prefs, setPrefs } from "./settings.tsx";
 import { copy } from "./tauri.ts";
 import { Term } from "./term.tsx";
-import { IconButton, Resizer } from "./ui/ui.tsx";
+import { Empty, IconButton, Resizer, Tab, Tabs } from "./ui/ui.tsx";
 
 type WsClient = ReturnType<typeof createWsClient>;
 type DockTab = "run" | number; // number: a terminal's id
@@ -97,16 +97,11 @@ export function Dock({ client, d, host, ws, tick, acts, alone }: DockProps & { a
       <Resizer edge="top" set={(h) => setPrefs({ dockHeight: h })} min={120} max={() => innerHeight - 200} label={t("dock.resize")} />
       <div className="bar">
         <IconButton icon="chevronDown" className="fold" label={t(min ? "dock.unfold" : "dock.fold")} onClick={() => alone ? d.toggle() : setPrefs({ dockMin: !min })} />
-        <div className="tabs" role="tablist" onWheel={(e) => !e.deltaX && (e.currentTarget.scrollLeft += e.deltaY)}>
-          <button role="tab" aria-selected={d.tab === "run"} className={d.tab === "run" ? "on" : ""} onClick={() => show("run")}>{t("dock.run")}</button>
-          {d.mine.map((x) => (
-            <span key={x.tid} className={`tab${d.tab === x.tid ? " on" : ""}`}>
-              <button role="tab" aria-selected={d.tab === x.tid} onClick={() => show(x.tid)}>{t("tab.shell", { id: x.n })}</button>
-              <IconButton icon="x" className="rm" label={t("tab.close")} onClick={() => d.close(x)} />
-            </span>
-          ))}
+        <Tabs>
+          <Tab on={d.tab === "run"} onClick={() => show("run")}>{t("dock.run")}</Tab>
+          {d.mine.map((x) => <Tab key={x.tid} on={d.tab === x.tid} onClick={() => show(x.tid)} close={() => d.close(x)}>{t("tab.shell", { id: x.n })}</Tab>)}
           <IconButton icon="plus" label={t("dock.newTerm")} onClick={() => (setPrefs({ dockMin: false }), d.add())} />
-        </div>
+        </Tabs>
         {acts && <div className="acts">{acts}</div>}
       </div>
       {host && ws && d.tab === "run" && <Scripts client={client} host={host} ws={ws} tick={tick} run={d.run} stop={d.stop} />}
@@ -234,7 +229,7 @@ function Scripts({ client, host, ws, tick, run, stop }: {
   const row = (name: string) => ({ id: `${host}/${ws.id}/${name}`, host, changed: () => bump((n) => n + 1), log: logs[name] });
 
   if (err) return <div className="pad err">{err}</div>;
-  if (!list) return <div className="dim pad">{t("common.loading")}</div>;
+  if (!list) return <Empty>{t("common.loading")}</Empty>;
   return (
     <div className="scripts">
       <h4 className="group">{t("dock.setup")}</h4>
@@ -245,7 +240,7 @@ function Scripts({ client, host, ws, tick, run, stop }: {
         </>} />
       <ScriptRow {...row("teardown")} name="teardown" dot="" state={t("script.notRun")} note={<span className="dim small">{t("panel.teardownNote")}</span>} />
       <h4 className="group">{t("dock.scripts")}</h4>
-      {!list.run.length && <div className="dim pad">{t("panel.noRun")}</div>}
+      {!list.run.length && <Empty>{t("panel.noRun")}</Empty>}
       {list.run.map((s) => (
         <ScriptRow key={s.name} {...row(s.name)} {...runRow(s, now)}
           note={s.default && <span className="dim small">{t("common.default")}</span>}

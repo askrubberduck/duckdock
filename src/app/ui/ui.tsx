@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
-// Small components whose markup or behavior repeats: IconButton, Dialog, Confirm, Stat. Everything else is a
-// class in ui.css (banner, badge, dot, card, table, spin).
-import { useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
+// Small components whose markup or behavior repeats: IconButton, Dialog, ConfirmDialog, Confirm, Tabs, Switch, Empty,
+// Stat. Everything else is a class in ui.css (banner, badge, dot, card, table, spin).
+import { useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 import { t } from "../../i18n/index.ts";
+import { letter } from "../keys.ts";
 import { Icon, type IconName } from "./icons.tsx";
 
 // Borderless square button; label is its tooltip and accessible name.
@@ -105,6 +106,28 @@ export function Resizer({ edge, set, min, max, label }: {
   );
 }
 
+// Asks before an irreversible or destructive act (a reversible one asks in place: Confirm). y, Enter (on the
+// focused act button) or ⌘Enter does it; n, Esc or the backdrop cancels. preventDefault: the key must not land
+// in the field that takes the focus next.
+export function ConfirmDialog({ text, label = t("common.remove"), act, close }: { text: ReactNode; label?: string; act: () => unknown; close: () => void }) {
+  const ok = () => (close(), act());
+  return (
+    <Dialog onClose={close} onKeyDown={(e) => {
+      if (e.key === "Escape") return (e.preventDefault(), e.stopPropagation(), close());
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) return (e.preventDefault(), ok());
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (letter(e) === "y") (e.preventDefault(), ok());
+      else if (letter(e) === "n") (e.preventDefault(), close());
+    }}>
+      <p>{text}</p>
+      <div className="actions">
+        <button type="button" onClick={close}>{t("common.cancel")} <kbd>n</kbd></button>
+        <button type="button" autoFocus className="danger" onClick={ok}>{label} <kbd>y</kbd></button>
+      </div>
+    </Dialog>
+  );
+}
+
 // A button that asks once more in place: label → "label?" + cancel (Esc cancels).
 export function Confirm({ label, act, danger }: { label: string; act: () => unknown; danger?: boolean }) {
   const [armed, setArmed] = useState(false);
@@ -115,6 +138,23 @@ export function Confirm({ label, act, danger }: { label: string; act: () => unkn
     </span>
   ) : <button className={danger ? "danger" : undefined} onClick={() => setArmed(true)}>{label}</button>;
 }
+
+// A row of underlined tabs that scrolls sideways (a mouse wheel too).
+export const Tabs = ({ children }: { children: ReactNode }) => (
+  <div className="tabs" role="tablist" onWheel={(e) => !e.deltaX && (e.currentTarget.scrollLeft += e.deltaY)}>{children}</div>
+);
+// One tab; close: a close button after it (its own focus stop), the tab and it underlined as one.
+export function Tab({ on, close, closeLabel = t("tab.close"), className = "", children, ...rest }: { on: boolean; close?: () => void; closeLabel?: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  const cls = `tab${on ? " on" : ""}${className && ` ${className}`}`;
+  const b = <button type="button" role="tab" aria-selected={on} className={close ? undefined : cls} {...rest}>{children}</button>;
+  return close ? <span className={cls}>{b}<IconButton icon="x" className="rm" label={closeLabel} onClick={close} /></span> : b;
+}
+
+// The one on/off control.
+export const Switch = (p: InputHTMLAttributes<HTMLInputElement>) => <input type="checkbox" role="switch" className="switch" {...p} />;
+
+// Nothing to show yet, or at all: a quiet line in place of the content.
+export const Empty = ({ children }: { children: ReactNode }) => <div className="empty-note">{children}</div>;
 
 // A diffstat: +added −removed (U+2212), coloured by ui.css's .add / .del.
 export const Stat = ({ add, del, className, title }: { add: number; del: number; className?: string; title?: string }) => (

@@ -21,11 +21,11 @@ import { ApprovalStrip, Chat, fmtTime, type ForkAt, OpenEvent } from "./chat.tsx
 import { pagerCmd } from "../client/steps.ts";
 import { canSeed, fastOf, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, SLOT_KEY, type Slot, slotLabel, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { LinkHost, links } from "./markdown.tsx";
-import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Seg } from "./ui/menu.tsx";
+import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem, Popover, Seg } from "./ui/menu.tsx";
 import { scriptDone, Side, useDock, useScripts } from "./dock.tsx";
 import { Panel, PrBadge, TicketBadge, type PanelTab } from "./panel.tsx";
 import { useSlash } from "./slash.tsx";
-import { lastPref, msg, prefs, setPrefs, Settings, trustTip, useLoad, type Prefs, type SettingsTab } from "./settings.tsx";
+import { lastPref, msg, prefs, setPrefs, Settings, trustDot, trustTip, useLoad, type Prefs, type SettingsTab } from "./settings.tsx";
 import { reopen, useLastOpen } from "../client/last.ts";
 import { ALT, approvalKey, imeKey, isMod, kbd, keyOf, letter, MAC, MOD } from "./keys.ts";
 import { copy, endpoint, invoke, tauri } from "./tauri.ts";
@@ -33,8 +33,8 @@ import { notices, shown as shownNotices } from "./notices.ts";
 import { Term } from "./term.tsx";
 import { addToHost, capUnread, cloneDir, currentHost, everywhere, groups, groupWss, landing, liveKey, membersOn, needsYou, prune, place, placeOf, rekey, urgentChat, waitingOf, type Group, type Place, type UserGroup } from "./sidebar.ts";
 import { putDraft, useDrafts } from "./drafts.ts";
-import { Icon } from "./ui/icons.tsx";
-import { Confirm, Dialog, IconButton, Resizer, Stat } from "./ui/ui.tsx";
+import { Chev, Icon } from "./ui/icons.tsx";
+import { Confirm, ConfirmDialog, Dialog, IconButton, Resizer, Stat, Tab, Tabs } from "./ui/ui.tsx";
 
 // The desktop app draws in its title bar (tauri.conf.json titleBarStyle Overlay): style.css makes room for the window buttons
 if (tauri) {
@@ -93,20 +93,20 @@ const Marks = ({ on }: { on: { h: HostState; ss: Session[] }[] }) => {
 };
 // A workspace row's hover card, right of the row: branch and diff (or its PR), its most urgent chat in words, agent, age,
 // and that chat's last reply line when its events are already loaded (never read for this).
-function WsPeek({ h, w, pr, at }: { h: HostState; w: Workspace; pr?: PullRequest; at: DOMRect }) {
+function WsPeek({ h, w, pr, at, close }: { h: HostState; w: Workspace; pr?: PullRequest; at: DOMRect; close: () => void }) {
   const s = urgentChat(h.name, h.sessions.filter((x) => x.workspace.id === w.id));
   const m = s && chatMark(h.name, s), d = w.diff, active = wsActive(h, w);
   const said = s && state.events.get(key(h.name, s.id))?.findLast((e) => e.type === "assistant_text");
   const line = said?.type === "assistant_text" ? said.text.trim().split("\n").at(-1) : undefined;
   return (
-    <div id="ws-peek" role="tooltip" className="ws-peek" style={{ left: at.right + 8, top: Math.min(at.top, innerHeight - 120) }}>
+    <Popover id="ws-peek" role="tooltip" className="ws-peek" anchor={at} side="right" focus={false} close={close}>
       <div className="peek-head">
         <span className="branch">{w.branch ?? w.dir}</span>
         {pr ? <PrBadge pr={pr} /> : d && (d.added || d.removed) ? <Stat className="ws-diff" add={d.added} del={d.removed} /> : null}
       </div>
       {s && <div>{m ? t(`mark.${m}`) : t(`status.${s.status}`)} · {s.agent}{active ? ` · ${ago(Date.now() - active)}` : ""}</div>}
       {line && <div className="peek-line">{line}</div>}
-    </div>
+    </Popover>
   );
 }
 // Keyboard for a role=button element: Enter and Space press it.
@@ -624,7 +624,7 @@ function OpenAsk({ url, host, pty, go, close }: { url: string; host?: string; pt
 
 function TrustDot({ p, open }: { p: Project; open: () => void }) {
   if (p.trustColor === "grey") return null; // nothing to trust
-  return <span className={`trust t-${p.trustColor}`} title={t("trust.dot", { tip: trustTip(p.trustColor), mode: t(`trust.mode.${p.trustMode}`) })}
+  return <span className={trustDot(p.trustColor)} title={t("trust.dot", { tip: trustTip(p.trustColor), mode: t(`trust.mode.${p.trustMode}`) })}
     onClick={(e) => (e.stopPropagation(), open())} />;
 }
 
@@ -1268,7 +1268,7 @@ function App({ client }: { client: Client }) {
     onContextMenu: (e: React.MouseEvent) => (e.preventDefault(), e.stopPropagation(), setCtx({ at: { x: e.clientX, y: e.clientY }, items: items() })),
   });
   const dots = (items: () => MenuItems) => (
-    <IconButton icon="more" className="dots" label={t("menu.more")} onClick={(e) => (e.stopPropagation(), setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items() }))} />
+    <IconButton icon="more" className="dots reveal" label={t("menu.more")} onClick={(e) => (e.stopPropagation(), setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items() }))} />
   );
   // A host's logins: each LOGINS kind, and on a remote host codex's device code.
   const loginsOf = (h: HostState) => [...LOGINS.map((a) => ({ a, device: false })), ...(h.name === "local" ? [] : [{ a: "codex" as const, device: true }])];
@@ -1462,9 +1462,9 @@ function App({ client }: { client: Client }) {
         <MarkGlyph m={m} n={unread} released={allReleased} />
         {renaming === rk ? <Rename value={label} label={t("rename.ws")} done={() => setRenaming(null)} save={(v) => call(h.name, "workspace.rename", { id: w.id, label: v })} />
           : <span className="name" onDoubleClick={() => h.connected && setRenaming(rk)}>{byBranch(p, w) ? <span className="branch">{w.branch}</span> : <b>{label}</b>}</span>}
-        {h.name !== "local" && <span className="remote" title={t("side.onHost", { host: h.name })} aria-label={t("side.onHost", { host: h.name })}><Icon name="server" /></span>}
+        {h.name !== "local" && <span className="remote" title={t("side.onHost", { host: h.name })} aria-label={t("side.onHost", { host: h.name })}><Icon name="server" size={12} /></span>}
         {w.setup?.state === "failed" && (
-          <span className="setup-bad" title={t("side.setupFailedTip", { state: setupText(w.setup) })} {...pressKeys(showRun)}
+          <span className="badge err" title={t("side.setupFailedTip", { state: setupText(w.setup) })} {...pressKeys(showRun)}
             onClick={(e) => (e.stopPropagation(), showRun())}><Icon name="x" size={10} />{t("side.setupFailed")}</span>
         )}
         {w.setup?.state === "running" && <span className="dim small" title={t("side.setupRunningTip")}>{t("side.setupRunning")}</span>}
@@ -1544,7 +1544,6 @@ function App({ client }: { client: Client }) {
   const chatKeys = new Set(chats.map((c) => c.key));
   const wsTabs = tabs.filter((t) => !t.k || chatKeys.has(t.k));
   const activeTab = wsTabs.find((t) => view === `t${t.id}`);
-  const close = (next?: Overlay | null) => setOverlay(next ?? null);
   const noProjects = state.hosts.every((h) => !h.projects.length);
   const localSt = noProjects ? peekStatus("local") : null; // first launch: say when no agent is installed
   const behind = overlay?.k === "settings"; // full screen: what it covers takes no focus, keys or clicks
@@ -1610,9 +1609,9 @@ function App({ client }: { client: Client }) {
                 {pinned.map(({ h, p, w }) => {
                   const k = key(h.name, w.id), m = marksOf(h.name, h.sessions.filter((s) => s.workspace.id === w.id)).mark;
                   return (
-                    <button key={k} type="button" className={`pin-chip${k === wsKey ? " sel" : ""}`} title={`${wsLabel(w)}${w.branch ? ` · ${w.branch}` : ""}`}
+                    <button key={k} type="button" className={`chip${k === wsKey ? " on" : ""}`} title={`${wsLabel(w)}${w.branch ? ` · ${w.branch}` : ""}`}
                       onClick={() => pickWs(h.name, w.id)} {...menuOn(() => wsMenu(h, w))} {...dragWs(k)}>
-                      <Icon name="pin" />{(m === "input" || m === "error") && <MarkGlyph m={m} />}<span className={`name${byBranch(p, w) ? " mono" : ""}`}>{byBranch(p, w) ? w.branch : wsLabel(w)}</span>
+                      <Icon name="pin" size={12} />{(m === "input" || m === "error") && <MarkGlyph m={m} />}<span className={`name${byBranch(p, w) ? " mono" : ""}`}>{byBranch(p, w) ? w.branch : wsLabel(w)}</span>
                     </button>
                   );
                 })}
@@ -1631,7 +1630,7 @@ function App({ client }: { client: Client }) {
                   <span className={`tag t-${g.color}`} />
                   {renaming === gid ? <Rename value={g.name} label={t("rename.group")} done={() => setRenaming(null)} save={async (v) => editGroup(g.id, { name: v })} />
                     : <span className="name" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => (e.stopPropagation(), setRenaming(gid))}>{g.name}</span>}
-                  <span className="chev"><Icon name="chevronDown" /></span>
+                  <Chev />
                   <span className="count">{mine.length}</span>
                   {dots(() => userGroupMenu(g))}
                 </div>
@@ -1640,7 +1639,7 @@ function App({ client }: { client: Client }) {
               </div>
             );
           })}
-          <button type="button" className="ghost new-group" onClick={() => newGroup()}><Icon name="plus" size={12} /> {t("side.groupName")}</button>
+          <button type="button" className="ghost sm new-group" onClick={() => newGroup()}><Icon name="plus" size={12} /> {t("side.groupName")}</button>
           <div className="sec-h">{t("side.projects")}<IconButton icon="plus" className="reveal" label={`${t("side.addProjectTip")} (${kbd("O")})`} onClick={() => addProject()} /></div>
           {side.map((g) => {
             const all = groupWss(g), live = projWss(g), archived = all.filter((x) => x.w.archivedAt), pid = `p${g.key}`;
@@ -1653,7 +1652,7 @@ function App({ client }: { client: Client }) {
                   <span className="name">{g.name}</span>
                   {!all.some((x) => !x.w.archivedAt) && <Marks on={g.on.map(({ h, p }) => ({ h, ss: h.sessions.filter((s) => s.workspace.projectId === p.id) }))} />}
                   {addable(g).length > 0 && (
-                    <IconButton icon="plus" className="add-ws" label={t("side.newWsTip")} onClick={(e) => (e.stopPropagation(), newWs(g, e.altKey, e.currentTarget.getBoundingClientRect()))} />
+                    <IconButton icon="plus" className="add-ws reveal" label={t("side.newWsTip")} onClick={(e) => (e.stopPropagation(), newWs(g, e.altKey, e.currentTarget.getBoundingClientRect()))} />
                   )}
                   {dots(() => groupMenu(g))}
                 </div>
@@ -1685,7 +1684,7 @@ function App({ client }: { client: Client }) {
       <main className="main" inert={behind}>
         <div className="bar" data-tauri-drag-region>
           {wsRow && !(activeTab && !activeTab.k) && ( // a host's tab (login, install) is no workspace's
-            <MenuButton className="crumb" title={`${wsRow.host.name} · ${wsRow.ws.dir}`} items={() => [
+            <MenuButton className="crumb ghost sm" title={`${wsRow.host.name} · ${wsRow.ws.dir}`} items={() => [
               { label: wsRow.host.name, hint: cur && !composing ? `${cur.session.agent} · ${cur.session.permission}` : undefined, title: t("menu.hostSettings"), act: () => settings("agents", { host: wsRow.host.name }) },
               { label: tilde(wsRow.host.name, wsRow.ws.dir), title: t("bar.copyPathTip", { path: wsRow.ws.dir }), act: () => copy(wsRow.ws.dir) },
               ...(wsRow.ws.port !== undefined ? [{ label: `:${wsRow.ws.port}`, title: t("bar.portTip", { port: wsRow.ws.port }), act: () => links.open(`http://localhost:${wsRow.ws.port}`, wsRow.host.name) }] : []),
@@ -1705,16 +1704,17 @@ function App({ client }: { client: Client }) {
             </MenuButton>
           )}
           <div className="tabrow">
-          <div className="tabs" role="tablist" onWheel={(e) => !e.deltaX && (e.currentTarget.scrollLeft += e.deltaY)}>
+          <Tabs>
             {chats.map((c) => {
               const m = chatMark(c.host.name, c.session);
               const title = c.session.title.replace(/\s+/g, " ").trim() || c.session.id; // one line, also for titles made before hostd kept only the first
               if (renaming === `c${c.key}`) return <Rename key={c.key} value={c.session.title} label={t("rename.chat")} done={() => setRenaming(null)} save={(v) => call(c.host.name, "session.rename", { session: c.session.id, title: v })} />;
               const on = view === "chat" && !composing && c === cur;
               return (
-                // a mark's glyph only when there is one (an idle tab keeps no slot); working is the underline's sweep instead
-                <button key={c.key} role="tab" aria-selected={on} onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
-                  className={`chat-tab st-${c.session.status}${m ? ` mk-${m}` : ""}${on ? " on" : ""}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? " drop-r" : " drop-l") : ""}`}
+                // a mark's glyph only when there is one (an idle tab keeps no slot); working is the underline's sweep instead.
+                // close: remove() asks first; Delete on the tab does the same
+                <Tab key={c.key} on={on} close={c.host.connected ? () => remove(c) : undefined} closeLabel={t("cmd.removeChat")} onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
+                  className={`chat-tab st-${c.session.status}${m ? ` mk-${m}` : ""}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? " drop-r" : " drop-l") : ""}`}
                   title={`${title}\n${c.session.agent} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t("rename.tip")}`}
                   draggable onDragStart={(e) => ((e.dataTransfer.effectAllowed = "move"), e.dataTransfer.setData("text/x-dd-chat", c.key), setDragChat({ k: c.key }))}
                   onDragOver={(e) => {
@@ -1727,30 +1727,23 @@ function App({ client }: { client: Client }) {
                   onClick={() => pickChat(c.host.name, c.session)} {...menuOn(() => chatMenu(c))}
                   onKeyDown={(e) => c.host.connected && (e.key === "Delete" || e.key === "Backspace") && (e.preventDefault(), remove(c))}>
                   {m && m !== "working" && <MarkGlyph m={m} />}<span className="tt">{title}</span>
-                  {/* a span: a button can't hold a button; from the keyboard Delete on the tab does the same, and remove() asks first */}
-                  {c.host.connected && <span className="x" aria-hidden="true" title={t("cmd.removeChat")} onClick={(e) => (e.stopPropagation(), remove(c))}><Icon name="x" /></span>}
-                </button>
+                </Tab>
               );
             })}
-            {wsTabs.map((x) => (
-              <span key={x.id} className={`tab${view === `t${x.id}` ? " on" : ""}`}>
-                <button role="tab" aria-selected={view === `t${x.id}`} onClick={() => setView(`t${x.id}`)}>{t(...x.title)}</button>
-                <IconButton icon="x" className="rm" label={t("tab.close")} onClick={() => closeTab(x.id)} />
-              </span>
-            ))}
-          </div>
+            {wsTabs.map((x) => <Tab key={x.id} on={view === `t${x.id}`} onClick={() => setView(`t${x.id}`)} close={() => closeTab(x.id)}>{t(...x.title)}</Tab>)}
+          </Tabs>
           <button className={`new-chat${composing && view === "chat" ? " on" : ""}`} disabled={!wsRow} aria-label={t("cmd.newChat")} title={`${t("cmd.newChat")} (${kbd("n")})`} onClick={newChat}><Icon name="plus" /></button>
           </div>
           <div className="acts">
             {waiting.length > 0 && (
-              <button className="waiting" title={`${t("keys.nextApproval")} (${MOD}${ALT}↓)`} onClick={nextWaiting}>
+              <button className="waiting sm" title={`${t("keys.nextApproval")} (${MOD}${ALT}↓)`} onClick={nextWaiting}>
                 <MarkGlyph m="input" />{tn("ap.waitingShort", waiting.length)}
               </button>
             )}
             {/* the right column (panel over dock) as one: shown if either is; ⌘D and ⌘J still toggle each */}
             <IconButton icon="panelRight" className={rightOpen ? "on" : ""} aria-pressed={rightOpen} disabled={!wsRow} label={t("bar.side")}
               onClick={() => (setPanel(rightOpen ? null : "changes"), setPrefs({ dockOpen: !rightOpen }))} />
-            <MenuButton label={t("menu.more")} items={() => [
+            <MenuButton className="sm" label={t("menu.more")} items={() => [
               ...(["shell", "native", "interrupt", "handoff", "import", "notices"] as const).map((id) => ({ label: cmd(id).label, kbd: kbd(cmd(id).key), disabled: cmd(id).off, act: cmd(id).run,
                 ...(id === "handoff" && cur && busy(cur) && { hint: t("handoff.busy") }) })),
               null,
@@ -1846,7 +1839,7 @@ function App({ client }: { client: Client }) {
 
       <Side client={client} d={dock} host={wsRow?.host.name} ws={wsRow?.ws} tick={tick} inert={behind} acts={defScript && (
         <button className="x" title={`${t("bar.runTip", { name: scriptTitle(defScript), command: defScript.command })} (${kbd("r")})`} aria-label={cmd("run").label} onClick={cmd("run").run}>
-          {defScript.running ? <span className="run-dot"><Icon name="stop" size={12} /></span> : <Icon name="play" size={12} />}
+          {defScript.running ? <span className="ok"><Icon name="stop" size={12} /></span> : <Icon name="play" size={12} />}
         </button>
       )} panel={panel && wsRow && (
         <Panel client={client} host={wsRow.host.name} ws={wsRow.ws} chat={cur && { id: cur.session.id, k: cur.key }} tick={tick}
@@ -1882,7 +1875,7 @@ function App({ client }: { client: Client }) {
         </span>
       </footer>
       {ctx && <Menu anchor={ctx.at} items={ctx.items} close={() => setCtx(null)} />}
-      {card && peekAt && <WsPeek h={peekAt.h} w={peekAt.w} pr={prFor(peekAt.h.name, peekAt.w)} at={card.at} />}
+      {card && peekAt && <WsPeek h={peekAt.h} w={peekAt.w} pr={prFor(peekAt.h.name, peekAt.w)} at={card.at} close={unpeek} />}
       {overlay?.k === "palette" && (
         <Dialog className="palette" onClose={() => setOverlay(null)}>
           <PickList items={paletteItems(overlay.q)} q={overlay.q} setQ={(q) => setOverlay({ k: "palette", q })} placeholder={t("pal.placeholder")} empty={t("pal.empty")}
@@ -1919,21 +1912,7 @@ function App({ client }: { client: Client }) {
         <Settings client={client} tickets={client.tickets} init={overlay} close={() => setOverlay(null)} login={login} install={install} addHost={addHost} reconnect={(h) => run(client.reconnectHost(h))}
           openFile={(host, path) => openEditor(host, ...split(path))} fileItems={(host, path) => editorItems(host, ...split(path))} />
       )}
-      {overlay?.k === "confirm" && (
-        <Dialog onKeyDown={(e) => {
-            // preventDefault: the key must not land in the composer that takes focus next. Enter presses the
-            // focused button, Cancel at first.
-            if (e.metaKey || e.ctrlKey || e.altKey) return;
-            if (letter(e) === "y") (e.preventDefault(), run(overlay.act()), setOverlay(null));
-            else if (letter(e) === "n") (e.preventDefault(), setOverlay(null));
-          }}>
-            <p>{overlay.text}</p>
-            <div className="actions">
-              <button autoFocus onClick={() => setOverlay(null)}>{t("common.cancel")} <kbd>n</kbd></button>
-              <button className="danger" onClick={() => (run(overlay.act()), setOverlay(null))}>{overlay.label ?? t("common.remove")} <kbd>y</kbd></button>
-            </div>
-        </Dialog>
-      )}
+      {overlay?.k === "confirm" && <ConfirmDialog text={overlay.text} label={overlay.label} act={() => run(overlay.act())} close={() => setOverlay(null)} />}
       {overlay?.k === "project" && (
         <AddProject call={call} host={overlay.host} q={overlay.q} set={(host, q) => setOverlay({ k: "project", host, q })} add={addProjectAt} close={() => setOverlay(null)} />
       )}
@@ -1967,7 +1946,7 @@ function App({ client }: { client: Client }) {
             <label>{t("modal.sshAlias")} <input autoFocus value={overlay.alias} disabled={overlay.busy} onChange={(e) => setOverlay({ ...overlay, alias: e.target.value })} /></label>
             {overlay.err && <div className="banner warn host-err">{t("modal.addHostFailed", { host: overlay.alias.trim(), why: sshReason(overlay.err) })}<br />{t("modal.addHostHint")}</div>}
             {(overlay.log || overlay.err) && (
-              <details open={overlay.busy}><summary className="dim small">{t("modal.details")}</summary><pre className="log">{overlay.log}{overlay.err && <span className="err">{overlay.err}</span>}</pre></details>
+              <details open={overlay.busy}><summary className="dim small"><Chev />{t("modal.details")}</summary><pre className="log">{overlay.log}{overlay.err && <span className="err">{overlay.err}</span>}</pre></details>
             )}
             <div className="actions">
               <button type="button" disabled={overlay.busy} onClick={() => setOverlay(null)}>{t("common.cancel")}</button>
