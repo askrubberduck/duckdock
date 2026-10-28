@@ -3,7 +3,7 @@ import { readdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readBell, readLoadout, seenFile, watchLoadout, writeLoadout } from "./prefs.ts";
+import { readBell, readLoadout, watchLoadout, writeLoadout } from "./prefs.ts";
 
 const dir = await mkdtemp(join(tmpdir(), "dd-prefs-"));
 afterAll(() => rm(dir, { recursive: true, force: true }));
@@ -35,15 +35,6 @@ test("watchLoadout sees a write from elsewhere", async () => {
   for (const end = Date.now() + 3000; !n && Date.now() < end; ) await Bun.sleep(20);
   stop();
   expect(n).toBeGreaterThan(0);
-});
-
-test("seen file: never saved, round trip, corrupt counts as never saved", () => {
-  const f = join(dir, "s", "seen.json");
-  expect(seenFile(f).load()).toBeUndefined();
-  seenFile(f).save({ "local/a3f9": 12 });
-  expect(seenFile(f).load()).toEqual({ "local/a3f9": 12 });
-  writeFileSync(f, "{oops");
-  expect(seenFile(f).load()).toBeUndefined();
 });
 
 test("bell: on unless false; a loadout write keeps it", () => {

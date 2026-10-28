@@ -612,6 +612,7 @@ export const en = {
   "tui.ap.none": "no approval waits",
   "tui.alwaysTool": "{tool}, as the agent scopes it",
   "tui.quitDrafts": "quit with an unsent draft in {n} chat?|quit with unsent drafts in {n} chats?",
+  "tui.stateNewer": "state.db is from a newer duckdock: drafts and seen marks are kept aside until this one is updated",
   "tui.noChatToType": "no chat to type in here",
   "tui.quitAgain": "press ^c again to quit",
   "tui.openOmitted": "Open the latest part not shown",

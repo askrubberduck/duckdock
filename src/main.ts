@@ -39,6 +39,9 @@ switch (cmd) {
   case "serve":
     await (await import("./serve/main.ts")).main();
     break;
+  case "state": // hidden: `state selftest` for the release matrix
+    await (await import("./client/state.ts")).main(rest);
+    break;
   case "mcp": // an agent's duckdock MCP server, started by hostd (src/mcp.ts)
     await (await import("./mcp.ts")).main();
     break;

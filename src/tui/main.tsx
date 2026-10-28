@@ -21,7 +21,9 @@ import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type Chang
 import { toolLabel } from "../client/tools.ts";
 import { pagerCmd } from "../client/steps.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
-import { draftsFile, lastFile, PREFS, readBell, readLoadout, readOpenLinks, readTrackers, seenFile, TRACKERS, watchLoadout, writeLoadout } from "../client/prefs.ts";
+import { lastFile, PREFS, readBell, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLoadout } from "../client/prefs.ts";
+import { openState } from "../client/state.ts";
+import { synced } from "./synced.ts";
 import { MARK_LOOK, scriptState } from "../client/look.ts";
 import { createTickets, draftOf, keyOf as ticketKey, slugOf, type Ticket, type Tickets } from "../tickets.ts";
 import { reopen, useLastOpen } from "../client/last.ts";
@@ -394,6 +396,14 @@ function App({ client }: { client: Client }) {
   const toBottom = () => {
     const b = mainRef.current;
     if (b) (b.scrollTo(b.scrollHeight), setUp(false), scrolled());
+  };
+  // A clean draft changed elsewhere, open in the composer: shown (onText then finds the draft unchanged, no op).
+  shared.onDraft = (k, text) => {
+    const ta = inputRef.current;
+    if (!ta || selectedRow()?.key !== k) return;
+    if (hist.current.k === k && hist.current.i >= 0) return void (hist.current.draft = text); // back from recall to it
+    ta.setText(unbang(text));
+    ta.gotoBufferEnd();
   };
   // Another chat: the composer takes that chat's draft and its height.
   useEffect(() => {
@@ -1055,6 +1065,7 @@ function App({ client }: { client: Client }) {
       const ps = origin ? await call(to, "project.match", { origin }) : [];
       if (ps.length !== 1) return notify(`✕ ${t("tui.moveNoProject", { origin: origin ?? "?", host: to })}`);
       const r = await moveWorkspace(call, host, to, { workspace: ws.id, project: ps[0]!.id }, (l) => notify(l));
+      if (!("diverged" in r)) shared.rekey(key(host, ws.id), key(to, r.workspace.id)); // its pin or group in the app
       notify("diverged" in r ? `✕ ${t("move.diverged", { branch: r.diverged, host: to })}`
         : [t("move.done", { name: wsLabel(ws), host: to }), ...(r.envDropped.length ? [t("move.envDropped", { names: r.envDropped.join(", ") })] : [])].join(" · "));
     })());
@@ -2086,24 +2097,18 @@ client.call = ((host, m, p) => {
   return x;
 }) as Client["call"];
 client.on((u) => u.type === "scriptExit" && logActivity(`${u.host} ${u.workspace} ${u.name} ${t("script.exit", { code: String(u.code) })}`));
-connect(client, process.env.DUCKDOCK_MOCK ? { load: () => undefined, save() {} } : seenFile()); // mock seqs restart each run
+// Seen marks and composer drafts: shared with other TUIs and the app through state.db (mock: a fresh one per run),
+// committed shortly after a change and on any exit (the destroy listener below).
+const stateDb = openState(), shared = synced(stateDb, logActivity);
+const savedDrafts = shared.drafts;
+connect(client, shared.seen);
+stateDb.watch(shared.remote);
+if (stateDb.readonly) notify(`✕ ${t("tui.stateNewer")}`);
 const lastStore = process.env.DUCKDOCK_MOCK ? { load: () => undefined, save() {} } : lastFile();
-// The composer's drafts outlive the TUI: in drafts.json, saved shortly after a change and on any exit (the destroy
-// listener below). Last writer wins between TUIs.
-const draftStore = process.env.DUCKDOCK_MOCK ? { load: () => ({}), save() {} } : draftsFile();
-let draftTimer: ReturnType<typeof setTimeout> | undefined;
-function flushDrafts() {
-  if (!draftTimer) return;
-  clearTimeout(draftTimer);
-  draftTimer = undefined;
-  try { draftStore.save(Object.fromEntries([...savedDrafts].filter(([, v]) => v))); } catch (e: any) { logActivity(`drafts ✕ ${e?.message ?? e}`); }
+function flushState() {
+  flushSeen();
+  shared.exit();
 }
-const later = () => void (draftTimer ??= setTimeout(flushDrafts, 500));
-class Drafts extends Map<Key, string> {
-  override set(k: Key, v: string) { later(); return super.set(k, v); }
-  override delete(k: Key) { later(); return super.delete(k); }
-}
-const savedDrafts = new Drafts(Object.entries(draftStore.load()).filter((e): e is [Key, string] => typeof e[1] === "string"));
 // Mouse on: the wheel scrolls the scrollbox under the pointer; a drag selects (OpenTUI's own selection, since
 // the terminal's is taken) and is copied via OSC 52, which also reaches the local clipboard over ssh. Clicks do
 // not move focus: the app owns it. Hold the terminal's bypass modifier (shift, ⌥ in iTerm) for native selection.
@@ -2129,7 +2134,7 @@ function die(e: unknown) {
   fatal = e ?? new Error("crash");
   // Written on exit: until then the screen is OpenTUI's (its teardown leaves the alternate screen late).
   process.on("exit", () => process.stderr.write(`${fatal instanceof Error ? fatal.stack ?? fatal.message : String(fatal)}\n`));
-  try { flushSeen(); renderer.destroy(); } catch {}
+  try { flushState(); renderer.destroy(); } catch {}
   void endLogins().finally(() => process.exit(1));
 }
 process.on("uncaughtException", die);
@@ -2137,7 +2142,7 @@ process.on("unhandledRejection", die);
 // OpenTUI only destroys itself on SIGHUP/SIGTERM; host connections would keep an orphan TUI alive.
 // After its teardown (closed), which clears the title, so the exit listener can pop the one from before. A login
 // in progress is ended first: its browser and profile would outlive the TUI.
-renderer.on("destroy", () => void (flushDrafts(), fatal || renderer.closed.finally(() => endLogins()).finally(() => process.exit(0)))); // die prints and exits itself
+renderer.on("destroy", () => void (flushState(), fatal || renderer.closed.finally(() => endLogins()).finally(() => process.exit(0)))); // die prints and exits itself
 class Guard extends Component<{ children: ReactNode }> {
   override componentDidCatch(e: unknown) { die(e); }
   static getDerivedStateFromError() { return {}; }

@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { CONFIG } from "./hosts.ts";
 import { normalize, validLoadout, type Slot } from "./models.ts";
-import type { SeenStore } from "./store.ts";
 import type { LastStore } from "./last.ts";
 import type { Trackers } from "../tickets.ts";
 
@@ -61,22 +60,11 @@ export type Links = { openLinks?: OpenLinks; hostBrowser?: string; browserProfil
 export const writeLinks = (v: Links, file = PREFS) =>
   write(file, JSON.stringify({ ...prefs(file), ...Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)) }, null, 2) + "\n");
 
-// The TUI's seen reply seqs (store.ts SeenStore), beside the prefs. Unreadable counts as never saved.
-export const seenFile = (file = join(dirname(PREFS), "seen.json")): SeenStore => ({
-  load: () => { try { return JSON.parse(readFileSync(file, "utf8")); } catch {} },
-  save: (seen) => write(file, JSON.stringify(seen)),
-});
-// The TUI's last open chat (last.ts), beside them too.
+// The TUI's last open chat (last.ts), beside the prefs.
 export const lastFile = (file = join(dirname(PREFS), "last.json")): LastStore => ({
   load: () => { try { return JSON.parse(readFileSync(file, "utf8")); } catch {} },
   save: (l) => write(file, JSON.stringify(l)),
 });
-// The TUI's unsent composer drafts by chat key, beside them too: the user's text, so only theirs to read.
-export const draftsFile = (file = join(dirname(PREFS), "drafts.json")) => ({
-  load: (): Record<string, string> => { try { return JSON.parse(readFileSync(file, "utf8")) ?? {}; } catch { return {}; } },
-  save: (d: Record<string, string>) => write(file, JSON.stringify(d), 0o600),
-});
-
 // Linear and Jira credentials (tickets.ts), beside the prefs: tokens, so only the user's to read. Unreadable counts as
 // none set.
 export const TRACKERS = join(dirname(PREFS), "trackers.json");

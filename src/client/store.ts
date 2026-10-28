@@ -229,7 +229,7 @@ export function find(q: string, hosts = state.hosts): Hit[] {
 // A chat titled as its workspace (its first one, often) shows the name once.
 export const hitPath = (x: Hit) => [x.project.name, wsLabel(x.ws), x.session?.title !== wsLabel(x.ws) && x.session?.title].filter(Boolean).join(" › ");
 
-// Where seen seqs outlive the client (TUI: a file in its config dir; app: localStorage). load: undefined when
+// Where seen seqs outlive the client (TUI: state.db, client/state.ts; app: localStorage). load: undefined when
 // never saved, and then the chats a host has when it first connects count as seen, so a first run does not flag
 // every old chat. ponytail: never pruned, one entry per chat ever seen; prune against the hosts' lists if it grows.
 export interface SeenStore { load(): Record<Key, number> | undefined; save(seen: Record<Key, number>): void }
