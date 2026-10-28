@@ -7,7 +7,7 @@ import { changed, getVersion, notify, subscribe } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { t } from "../i18n/index.ts";
 import { AGENTS, type AgentKind, type HostStatus, type ModelInfo, type Result } from "../protocol.ts";
-import { MAX_SLOTS, same, validLoadout, windowLabel, type Slot } from "../client/models.ts";
+import { MAX_SLOTS, modelLabel, same, validLoadout, windowLabel, type Slot } from "../client/models.ts";
 import type { BrowserProfile, Links, OpenLinks } from "../client/prefs.ts";
 import { ALT, kbd, MAC } from "./keys.ts";
 import { msg, prefs, setPrefs } from "./settings.tsx";
@@ -119,8 +119,7 @@ export function useAvailability(call: Call, host: string | undefined, on = true,
 
 const modelOf = (host: string, s: Pick<Slot, "agent" | "model">, project?: string) => peek(host, s.agent, project)?.models.find((m) => m.id === s.model);
 const nameOf = (host: string, s: Pick<Slot, "agent" | "model">, project?: string) => modelOf(host, s, project)?.name ?? s.model;
-// "Opus 5.5 · high · Fast"
-export const slotLabel = (host: string, s: Slot, project?: string) => [nameOf(host, s, project), s.effort, s.fast && t("models.fast")].filter(Boolean).join(" · ");
+export const slotLabel = (host: string, s: Slot, project?: string) => modelLabel(s, peek(host, s.agent, project)?.models);
 // A slot's fast as sent: dropped where the host's listing says its model (no model: the default one) has none, or is
 // not loaded yet; hostd would refuse it.
 export const fastOf = (host: string, s: Slot, project?: string) =>

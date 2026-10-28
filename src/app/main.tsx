@@ -6,7 +6,7 @@
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { ago, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, loadTickets, loadUpdates, MARKS, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, setupText, shownDir, state, subscribe, summary, ticketOf, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
+import { ago, canInterrupt, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, loadTickets, loadUpdates, MARKS, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, setupText, shownDir, state, subscribe, summary, ticketOf, wsActive, wsLabel, waitingAfter, type Key, type Mark } from "../client/store.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { draftOf, keyOf as ticketKey, slugOf, type Ticket } from "../tickets.ts";
 import type { HostState } from "../client/types.ts";
@@ -17,7 +17,8 @@ import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type 
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip, RunningStrip } from "./agents.tsx";
 import { AttachButton, Pending, useAttachments } from "./attach.tsx";
-import { ApprovalStrip, Chat, fmtTime, type ForkAt, HostDown, OpenEvent } from "./chat.tsx";
+import { ApprovalStrip, Chat, type ForkAt, HostDown, OpenEvent } from "./chat.tsx";
+import { hostLook, MARK_LOOK } from "../client/look.ts";
 import { pagerCmd } from "../client/steps.ts";
 import { canSeed, fastOf, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, SLOT_KEY, type Slot, slotLabel, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { LinkHost, links } from "./markdown.tsx";
@@ -25,14 +26,15 @@ import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type Pic
 import { scriptDone, Side, useDock, useScripts } from "./dock.tsx";
 import { Panel, PrBadge, TicketBadge, type PanelTab } from "./panel.tsx";
 import { useSlash } from "./slash.tsx";
-import { lastPref, msg, prefs, setPrefs, Settings, trustDot, trustTip, useLoad, type Prefs, type SettingsTab } from "./settings.tsx";
+import { msg, prefs, setPrefs, Settings, trustDot, trustTip, useLoad, type Prefs, type SettingsTab } from "./settings.tsx";
 import { reopen, useLastOpen } from "../client/last.ts";
 import { ALT, approvalKey, imeKey, isMod, kbd, keyOf, letter, MAC, MOD } from "./keys.ts";
 import { copy, endpoint, invoke, tauri } from "./tauri.ts";
 import { notices, shown as shownNotices } from "./notices.ts";
 import { Term } from "./term.tsx";
-import { addToHost, capUnread, cloneDir, currentHost, everywhere, groups, groupWss, landing, liveKey, membersOn, needsYou, prune, place, placeOf, rekey, urgentChat, waitingOf, type Group, type Place, type UserGroup } from "./sidebar.ts";
+import { addToHost, capUnread, cloneDir, currentHost, everywhere, groups, groupWss, landing, liveKey, membersOn, needsYou, prune, place, placeOf, rekey, urgentChat, waitingOf, type Group, type Place, type UserGroup } from "../client/sidebar.ts";
 import { putDraft, useDrafts } from "./drafts.ts";
+import { flushDrafts, lastPref, seenStore, syncShared } from "./shared.ts";
 import { Chev, Icon } from "./ui/icons.tsx";
 import { Confirm, ConfirmDialog, Dialog, IconButton, Resizer, Stat, Tab, Tabs } from "./ui/ui.tsx";
 
@@ -68,10 +70,10 @@ function onScriptExit(u: Parameters<typeof scriptDone>[0] & { host: string; work
 }
 
 // A host's dot class and status word: the host switcher and the status bar.
-const hostSt = (h: HostState) => ({
-  dot: h.connected ? (h.outdated === "hostd" ? "warn" : "ok") : h.error ? "err" : "warn pulse",
-  word: h.connected ? t(h.outdated ? (h.outdated === "hostd" ? "side.outdated" : "side.clientOlder") : "side.connected") : t(h.error ? "common.disconnected" : "side.connecting"),
-});
+const hostSt = (h: HostState) => {
+  const l = hostLook(h);
+  return { ...l, dot: `${l.role}${l.pulse ? " pulse" : ""}` };
+};
 const StatusDot = ({ released }: { released?: boolean }) => <span className="glyph"><span className={`dot ${released ? "hollow" : "none"}`} /></span>;
 // A chat's mark (store.ts markOf), or the most urgent of a workspace's, project's or host's chats with n of them
 // unread; none: a faded dot (a released chat's hollow one).
@@ -80,7 +82,7 @@ function MarkGlyph({ m, n = 0, released }: { m?: Mark; n?: number; released?: bo
   const tip = m === "unread" && n > 1 ? tn("mark.unreadN", n) : t(`mark.${m}`);
   return (
     <span className="glyph" role="img" title={tip} aria-label={tip}>
-      {m === "working" ? <span className="spin" /> : m === "input" ? <b className="mk-bang">!</b> : m === "bg" ? <span className="dot ok hollow" /> : <span className={`dot ${m === "error" ? "err" : "accent"}`} />}
+      {m === "working" ? <span className="spin" /> : m === "input" ? <b className="mk-bang">!</b> : <span className={`dot ${MARK_LOOK[m].role}${m === "bg" ? " hollow" : ""}`} />}
     </span>
   );
 }
@@ -704,15 +706,9 @@ function App({ client }: { client: Client }) {
   const setText = (v: string | ((was: string) => string)) => setDraft(draftFor, v);
   const pending = cur && pendingApproval(cur.key);
   const events = cur ? state.events.get(cur.key) ?? [] : [];
-  // The chat's cost so far: its turns' (hostd's Status panel sums the same); undefined until one reports it. shellOn: a
-  // session.shell still runs. Per new event, not per render (length: the store may append in place).
-  const { cost, shellOn } = useMemo(() => {
-    const ended = new Set(events.flatMap((e) => (e.type === "shell_end" ? [e.id] : [])));
-    return {
-      cost: events.reduce<number | undefined>((n, e) => (e.type === "turn_end" && e.costUsd !== undefined ? (n ?? 0) + e.costUsd : n), undefined),
-      shellOn: events.some((e) => e.type === "shell" && !ended.has(e.id)),
-    };
-  }, [events, events.length]);
+  // The chat's cost so far: its turns' (hostd's Status panel sums the same); undefined until one reports it. Per new
+  // event, not per render (length: the store may append in place).
+  const cost = useMemo(() => events.reduce<number | undefined>((n, e) => (e.type === "turn_end" && e.costUsd !== undefined ? (n ?? 0) + e.costUsd : n), undefined), [events, events.length]);
   const call: Client["call"] = (h, m, p) => client.call(h, m, p);
   const att = useAttachments(view === "chat" ? draftFor : undefined);
   const bang = /^!\S/.test(text); // runs as session.shell
@@ -930,9 +926,7 @@ function App({ client }: { client: Client }) {
   // Other chats waiting for an approval; nextWaiting opens the next one after this chat.
   const waiting = rows().filter((r) => r.key !== cur?.key && r.session.status === "needs-approval");
   function nextWaiting() {
-    const all = rows();
-    const i = all.findIndex((x) => x.key === state.selected);
-    const r = [...all.slice(i + 1), ...all.slice(0, i + 1)].find((x) => x.key !== state.selected && x.session.status === "needs-approval");
+    const r = waitingAfter(state.selected).find((x) => x.key !== state.selected);
     if (r) pickChat(r.host.name, r.session);
   }
   const approve = (d: ApprovalDecision, id = pending?.id) => cur && id && cur.host.connected && run(call(cur.host.name, "session.approve", { session: cur.session.id, id, decision: d }));
@@ -1180,7 +1174,7 @@ function App({ client }: { client: Client }) {
       run: () => defScript && (defScript.running ? dock.stop([defScript.name]) : dock.run(defScript.name)) },
     { id: "panel", key: "d", label: t("cmd.panel"), run: () => (folded ? (setUnfold(true), setPanel((p) => p ?? "changes")) : setPanel((p) => (p ? null : "changes"))), off: !wsRow },
     { id: "dock", key: "j", label: t("cmd.dock"), run: () => (folded ? (setUnfold(true), prefs().dockOpen || dock.toggle()) : dock.toggle()), off: !wsRow, keywords: "terminal setup run scripts" },
-    { id: "interrupt", key: ".", label: t("cmd.interrupt"), run: () => interrupt(), off: !cur },
+    { id: "interrupt", key: ".", label: t("cmd.interrupt"), run: () => interrupt(), off: !cur || !canInterrupt(cur.key, cur.session.status) },
     { id: "remove", key: "Backspace", label: t("cmd.removeChat"), run: () => remove(), off: !cur || composing }, // the composer hides the chat
     { id: "remote", label: t("cmd.remote"), run: () => {
       if (!cur || remoteBusy.has(cur.key)) return; // one switch at a time: hostd refuses a second while the first runs
@@ -1305,10 +1299,10 @@ function App({ client }: { client: Client }) {
   // The switcher: a row per host (picking one switches), the current host's menu, Add host.
   const hostItems = (): MenuItems => [
     ...state.hosts.map((h) => {
-      const { dot, word } = hostSt(h), n = waitingOf(h).length, working = h.sessions.filter((s) => s.status === "working").length;
+      const { dot, word, down } = hostSt(h), n = waitingOf(h).length, working = h.sessions.filter((s) => s.status === "working").length;
       return {
         label: h.name, checked: h.name === curHost, title: h.error, act: () => h.name !== curHost && switchHost(h), glyph: <span className={`dot ${dot}`} />,
-        note: !h.connected ? [h.downSince ? t("side.quietAt", { at: fmtTime(h.downSince) }) : word, ...(h.error ? [sshReason(h.error)] : [])].join(" · ")
+        note: !h.connected ? [down, ...(h.error ? [sshReason(h.error)] : [])].join(" · ")
           : <>{[word, ...(working ? [tn("side.working", working)] : [])].join(" · ")}{n > 0 && <> · <span className="badge solid">{n}</span> {tn("side.needYou", n)}</>}</>,
         end: !h.connected && <button className="sm" onClick={() => run(client.reconnectHost(h.name))}>{t("menu.reconnect")}</button>,
       };
@@ -1521,7 +1515,7 @@ function App({ client }: { client: Client }) {
   const chatMenu = (r: Row): MenuItems => [
     { label: t("cmd.native"), kbd: kbd("o"), act: () => (pickChat(r.host.name, r.session), run(native(r))) },
     { label: t("cmd.shell"), kbd: kbd("t"), act: () => (pickChat(r.host.name, r.session), dock.add({ host: r.host.name, id: r.session.workspace.id, dir: r.session.workspace.dir })) },
-    { label: t("cmd.interrupt"), kbd: kbd("."), disabled: r.session.status !== "working", act: () => interrupt(r) },
+    { label: t("cmd.interrupt"), kbd: kbd("."), disabled: !canInterrupt(r.key, r.session.status), act: () => interrupt(r) },
     { label: t("cmd.handoff"), disabled: busy(r), hint: busy(r) ? t("handoff.busy") : undefined, act: () => continueWith(r) },
     { label: t("menu.rename"), disabled: !r.host.connected, act: () => setRenaming(`c${r.key}`) },
     { label: t("menu.copyId"), act: () => copy(r.session.id) },
@@ -1844,7 +1838,7 @@ function App({ client }: { client: Client }) {
                   compact={busy(cur) ? undefined : () => run(call(cur.host.name, "session.compact", { session: cur.session.id }))}
                   details={() => settings("agents", { host: cur.host.name, agent: cur.session.agent })} />
               </>}
-              stop={(cur.session.status === "working" || shellOn) && !text.trim() && !att.atts.length
+              stop={canInterrupt(cur.key, cur.session.status) && !text.trim() && !att.atts.length
                 && <button className="danger sm" title={`${t("cmd.interrupt")} (${kbd(".")})`} onClick={() => interrupt()}>{t("chat.stop")}<Icon name="stop" size={10} /></button>} />
           </>
         ) : (
@@ -2026,17 +2020,13 @@ const onResize = (f: () => void) => (addEventListener("resize", f), () => remove
 // deploy's errors lead with the ssh argv ("ssh -o … box uname -sm: ssh: Could not resolve …"): the reason only.
 const sshReason = (e: string) => (/^ssh /.test(e) && e.includes(": ") ? e.slice(e.indexOf(": ") + 2) : e).replace(/^ssh: /, "");
 
-const SEEN_KEY = "duckdock.seen"; // store.ts SeenStore
 const root = createRoot(document.getElementById("root")!);
 endpoint().then(
   ({ port, token }) => {
     const client = createWsClient(`ws://127.0.0.1:${port}/?token=${token}`);
     client.ready.catch(() => client.reconnect()); // serve not up yet: keep retrying
-    connect(client, {
-      load: () => { try { return JSON.parse(localStorage.getItem(SEEN_KEY)!) ?? undefined; } catch {} },
-      save: (seen) => { try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch {} },
-    });
-    addEventListener("pagehide", flushSeen); // also fires on close and reload
+    syncShared(client, () => connect(client, seenStore)); // the seen seqs first
+    addEventListener("pagehide", () => (flushSeen(), flushDrafts())); // also fires on close and reload
     // Hidden, the window keeps its events (approval notifications; tauri.conf.json throttles, never suspends) but no
     // spinner or pulse runs.
     const hidden = () => document.documentElement.toggleAttribute("data-hidden", document.hidden);

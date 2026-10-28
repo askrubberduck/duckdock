@@ -276,7 +276,7 @@ const count = (s: string, x: string) => s.split(x).length - 1;
 test.skipIf(!Bun.which("tmux"))("1: ^k enter (as the ask line says) opens the chat waiting for approval, not shell mode; its keys show once", async () => {
   const s = await toApproval();
   expect(s).not.toContain("! shell");
-  expect(s).toContain("◐ allow Bash?"); // the transcript's line, without keys
+  expect(s).toContain("! allow Bash?"); // the transcript's line, without keys
   expect(count(s, "always")).toBe(1); // the prompt alone: no ask line, no footer keys
 }, 30_000);
 

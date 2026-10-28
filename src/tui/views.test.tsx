@@ -7,6 +7,7 @@ import { VERSION, type AgentEvent, type Project, type Session, type SessionEvent
 import { report, state } from "../client/store.ts";
 import { C, Click, Entry, Omitted, RemoteLine, tree, useLinkClick, wsRows } from "./views.tsx";
 import { useCleared } from "../client/cleared.ts";
+import { fmtTime } from "../client/look.ts";
 import { tn } from "../i18n/index.ts";
 
 test("transcript tree: results under their own call, subagent steps under their Agent call, a background end apart", () => {
@@ -129,7 +130,7 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
     "✻ Thinking  I should check the rules.",
     "$ Check gh-stack  gh stack --help                        Exit code 128",
     "✎ Update  a.ts                                                   +2 −1",
-    "── turn 1 done · 6s",
+    `── turn 1 done · 6s · ${fmtTime(7000)}`, // look.ts turnFoot: the app's footer fields
   ]);
   const open = await frame(es, true);
   open.s.renderer.destroy();
@@ -320,7 +321,7 @@ test("workspace rows show only the label: no branch (a folder workspace's, a wor
   for (const x of ["trunk", "feat/x", "folder"]) expect(f.join("\n")).not.toContain(x);
 });
 
-test("host rows: hostd's version dim, a warn badge when it differs (* if only the build does); ! a warn badge; no trust dot", async () => {
+test("host rows: hostd's version dim, a warn badge when it differs (* if only the build does); ! an accent badge; no trust dot", async () => {
   const p: Project = { id: "p", path: "/x/p", name: "proj", git: true, createdAt: 0, trustMode: "ask", trustColor: "green", origin: null };
   const w: Workspace = { id: "w", projectId: "p", name: "wsx", repoPath: "/x/p", dir: "/x/p", mode: "folder", branch: null, baseSha: null };
   const short = VERSION.split("+")[0]!;
@@ -338,9 +339,10 @@ test("host rows: hostd's version dim, a warn badge when it differs (* if only th
   s.renderer.destroy();
   state.hosts = was;
   const hex = (c: RGBA) => `#${c.toInts().slice(0, 3).map((x) => x.toString(16).padStart(2, "0")).join("")}`;
-  const warnBg = (y: number) => spans[y]!.filter((x) => hex(x.bg) === C.warn).map((x) => x.text).join("");
+  const bgOf = (c: string) => (y: number) => spans[y]!.filter((x) => hex(x.bg) === c).map((x) => x.text).join("");
+  const warnBg = bgOf(C.warn);
   expect(f[0]).toBe(`same ${short} !`); // the badge takes the space before it
-  expect(warnBg(0)).toBe(" ! ");
+  expect(bgOf(C.accent)(0)).toBe(" ! "); // needs-approval: accent (look.ts MARK_LOOK)
   expect(f[1]).toBe("  proj !"); // no trust ●
   expect(warnBg(3)).toBe(" hostd 0.0.1 outdated R ");
   expect(warnBg(4)).toBe(` hostd ${short}* newer `); // disconnected: no R

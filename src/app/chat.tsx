@@ -5,8 +5,9 @@ import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMem
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { useCleared } from "../client/cleared.ts";
 import { agentNow, agentUses, agentWho, omittedOf, type StepKind, stepOf, thinkStep, withWho } from "../client/steps.ts";
-import { type Change, changeOf, readLines, toolLabel } from "../client/tools.ts";
-import { locale, t, tn, usd } from "../i18n/index.ts";
+import { askChanges, askNetwork, askWhat, type Change, readLines, toolLabel } from "../client/tools.ts";
+import { fmtTime, fullTime, turnFoot } from "../client/look.ts";
+import { t, tn, usd } from "../i18n/index.ts";
 import { type AgentKind, type ApprovalDecision, type SessionEvent, type SessionStatus } from "../protocol.ts";
 import { type LoadImage, Thumbs } from "./attach.tsx";
 import { Markdown } from "./markdown.tsx";
@@ -164,20 +165,6 @@ export function collapse(turn: Turn): (Item | Group)[] {
 const toolName = (x: Tool) => x.call?.name ?? x.ask?.tool ?? "?";
 export const duration = (turn: Turn) => (turn.end?.ts ?? turn.last) - turn.start;
 
-const fmt = (o: Intl.DateTimeFormatOptions, ts: number) => new Intl.DateTimeFormat(locale(), o).format(ts);
-const DAY = 86_400_000;
-// Today: 14:32; within a week: Wed 14:32; else Oct 14, 14:32 (+ year when it differs).
-export function fmtTime(ts: number, now = Date.now()) {
-  const time = fmt({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }, ts);
-  const day = (x: number) => new Date(x).setHours(0, 0, 0, 0);
-  const days = Math.round((day(now) - day(ts)) / DAY);
-  if (days === 0) return time;
-  if (days > 0 && days < 7) return `${fmt({ weekday: "short" }, ts)} ${time}`;
-  const year = new Date(ts).getFullYear() !== new Date(now).getFullYear();
-  return `${fmt({ day: "numeric", month: "short", ...(year && { year: "numeric" }) }, ts)}, ${time}`;
-}
-const fullTime = (ts: number) => fmt({ dateStyle: "full", timeStyle: "medium" }, ts);
-
 // 0:07, 12:03, 1:02:03
 export function clock(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -210,42 +197,12 @@ const DiffLines = ({ ch }: { ch: Change }) => {
 };
 
 const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
-// A codex rename: the path it leaves, then the one it takes.
-const renamed = (c: Record<string, unknown>, path: string) => {
-  const to = str((c.kind as { move_path?: unknown } | undefined)?.move_path);
-  return to ? `${path} → ${to}` : path;
-};
-// A codex command approval's network ask: input.network { host, protocol }, as a URL.
-export function askNetwork(input: unknown): string | undefined {
-  const n = (input as { network?: { host?: unknown; protocol?: unknown } } | null)?.network;
-  return str(n?.host) && `${str(n?.protocol) ?? "https"}://${str(n?.host)}`;
-}
-// The file changes an approval would make, each as a diff: codex's changes [{ path, kind, diff }] (a unified diff; an
-// added or deleted file's diff is its content), one input.diff for them all, or claude's Edit/Write/MultiEdit input.
-export function askChanges(tool: string, input: unknown): Change[] {
-  const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  // A change with no diff (cut whole for transport) still shows its path, unless one input.diff covers them all.
-  const cs = Array.isArray(o.changes) ? (o.changes as Record<string, unknown>[]).filter((c) => c && (str(c.diff) || (!str(o.diff) && str(c.path)))) : [];
-  if (cs.length) return cs.map((c) => {
-    const diff = str(c.diff) ?? "", path = renamed(c, str(c.path) ?? "");
-    if (!diff) return { path, write: false, capped: false, add: 0, del: 0, lines: [] };
-    const ch = changeOf("Edit", { changes: [{ path }] }, diff);
-    if (ch?.lines.length) return { ...ch, path };
-    const kind = str(c.kind) ?? str((c.kind as { type?: unknown } | undefined)?.type);
-    const k = kind === "delete" ? "-" : "+", lines = diff.replace(/\n$/, "").split("\n").map((s, i) => ({ k, n: i + 1, s }) as const);
-    return { path, write: false, capped: false, add: k === "+" ? lines.length : 0, del: k === "-" ? lines.length : 0, lines };
-  });
-  const ch = str(o.diff) ? changeOf("Edit", { ...o, changes: Array.isArray(o.changes) ? o.changes : [] }, str(o.diff)) : changeOf(tool, input);
-  return ch?.lines.length ? [ch] : [];
-}
 
 // What an approval would do, in full: its file changes as diffs, a command wrapped, anything else as its input; then
 // the agent's reason and a wider grant.
 function AskPreview({ ask }: { ask: Ask }) {
   const o = (ask.input && typeof ask.input === "object" ? ask.input : {}) as Record<string, unknown>;
-  const chs = askChanges(ask.tool, ask.input);
-  const files = Array.isArray(o.files) ? o.files.filter((f): f is string => typeof f === "string") : [];
-  const what = str(o.command) ?? (typeof ask.input === "string" ? ask.input : files.length ? files.join("\n") : JSON.stringify(ask.input, null, 2));
+  const chs = askChanges(ask.tool, ask.input), what = askWhat(ask.input);
   return (
     <>
       {chs.length ? chs.map((ch, i) => <Fragment key={i}>{ch.path && <div className="ask-path mono small">{ch.path}</div>}{ch.lines.length ? <DiffLines ch={ch} /> : <div className="ask-grant small">{t("ap.noDiff")}</div>}</Fragment>) : <pre className="log ask-what">{what}</pre>}
@@ -469,14 +426,14 @@ function TurnFooter({ turn, live, changes, fork, busy, last }: { turn: Turn; liv
       ? <div className="foot err">{t(failed ? "chat.turnFailed" : "chat.interrupted")} · {fmtDuration(duration(turn))}</div>
       : null;
   }
-  const stat = end.diffstat ?? [];
+  const f = turnFoot(end, duration(turn));
   const final = turn.items.findLast((i) => i.k === "text");
   return (
     <div className="foot" title={t("chat.turnTip", { n: end.turn, start: fullTime(turn.start), end: fullTime(end.ts) })}>
-      {fmtDuration(duration(turn))} · {fmtTime(end.ts)}
-      {end.model && ` · ${end.model}`}
-      {prefs().showCost && end.costUsd !== undefined && ` · ${usd(end.costUsd)}`}
-      {stat.length > 0 && <> · <button className="link" title={stat.map((d) => d.path).join("\n")} onClick={changes}>{tn("count.files", stat.length)} <Stat add={stat.reduce((n, d) => n + d.added, 0)} del={stat.reduce((n, d) => n + d.removed, 0)} /></button></>}
+      {f.took} · {f.at}
+      {f.model && ` · ${f.model}`}
+      {prefs().showCost && f.cost !== undefined && ` · ${usd(f.cost)}`}
+      {f.files > 0 && <> · <button className="link" title={f.paths.join("\n")} onClick={changes}>{tn("count.files", f.files)} <Stat add={f.add} del={f.del} /></button></>}
       {final?.k === "text" && <CopyBtn text={final.e.text} />}
       {fork && (
         <MenuButton className="x copy reveal" label={t("menu.more")} items={() => {

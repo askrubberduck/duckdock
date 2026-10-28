@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Slot } from "../client/models.ts";
-import { readHostBrowser, readLoadout, readOpenLinks, writeLoadout } from "../client/prefs.ts";
+import { draftsFile, lastFile, readHostBrowser, readLoadout, readOpenLinks, readShelf, seenFile, writeLoadout, writeShelf } from "../client/prefs.ts";
 import { findBrowsers } from "../client/hostlogin.ts";
 import type { ClientUpdate } from "../client/types.ts";
 import { loginCmd } from "../client/native.ts";
@@ -393,4 +393,39 @@ test("loadout: the app's edit lands in the TUI's file; a TUI edit reaches the ap
   await until(() => got.length === 4);
   expect(await c.setLoadout([{ agent: "codex", model: "gpt", effort: "", fast: false, extra: 1 } as Slot], true)).toEqual({ written: true });
   expect(readFileSync(file, "utf8")).toBe('{\n  "loadout": [\n    {\n      "agent": "codex",\n      "model": "gpt"\n    }\n  ]\n}\n'); // normalized
+  c.disconnect();
+});
+
+test("shared state: the app's seen, drafts, last chat and groups land in the TUI's files; a TUI change reaches the app, key by key", async () => {
+  const dir = join(home, "duckdock-mock");
+  const got: Extract<ClientUpdate, { type: "state" }>[] = [];
+  const c = createWsClient(s.url);
+  clients.push(c);
+  let order = "";
+  c.on((u) => void ((u.type === "state" || u.type === "hosts") && (order += u.type[0]), u.type === "state" && got.push(u)));
+  await c.ready;
+  await until(() => got.length > 0);
+  expect(order[0]).toBe("s"); // before hosts: the store starts with the seen seqs
+  expect(got[0]).toEqual({ type: "state" }); // no files yet: the app seeds
+  await c.setState({ seen: { "local/a": 3 }, last: { host: "local", ws: "w1" }, shelf: { groups: [], pins: ["local/w1"] } }, true);
+  await c.setState({ drafts: { "local/a": "half", "local/b": "other" } });
+  await c.setState({ drafts: { "local/b": "" }, seen: { "local/a": 2 } }); // a patch; seen never goes back
+  expect(seenFile(join(dir, "seen.json")).load()).toEqual({ "local/a": 3 });
+  expect(draftsFile(join(dir, "drafts.json")).load()).toEqual({ "local/a": "half" });
+  expect(statSync(join(dir, "drafts.json")).mode & 0o777).toBe(0o600);
+  expect(lastFile(join(dir, "last.json")).load()).toEqual({ host: "local", ws: "w1" });
+  expect(readShelf(join(dir, "prefs.json"))).toEqual({ groups: [], pins: ["local/w1"] });
+  await c.setState({ last: { host: "local", ws: "w9" } }, true); // seeded already: the file's is sent back
+  await until(() => got.length === 3); // the higher seq kept, then the refused seed
+  expect(got.at(-1)!.last).toEqual({ host: "local", ws: "w1" });
+  await expect(c.setState({ drafts: { x: 1 as never } })).rejects.toThrow("invalid drafts");
+  await Bun.sleep(400);
+  expect(got.length).toBe(3); // its own writes are not echoed back
+  draftsFile(join(dir, "drafts.json")).patch({ "local/c": "from the TUI" }); // the TUI's
+  await until(() => got.length === 4);
+  expect(got.at(-1)!.drafts).toEqual({ "local/a": "half", "local/c": "from the TUI" });
+  writeShelf({ groups: [], pins: ["server-1/w7"] }, join(dir, "prefs.json")); // the TUI's move
+  await until(() => got.length === 5);
+  expect(got.at(-1)!.shelf).toEqual({ groups: [], pins: ["server-1/w7"] });
+  c.disconnect();
 });

@@ -37,6 +37,10 @@ export const midTurn = (status: SessionStatus) => status === "working" || status
 export const switchBy = (agent: AgentKind, status: SessionStatus, s: Slot): "configure" | "handoff" | "busy" =>
   s.agent === agent ? "configure" : midTurn(status) ? "busy" : "handoff";
 
+// "Opus 5.5 · high · Fast": the model's listed name (else its id; no model: the agent's default), effort, fast.
+export const modelLabel = (s: Slot, models?: { id: string; name: string }[]) =>
+  [s.model ? models?.find((m) => m.id === s.model)?.name ?? s.model : t("common.default"), s.effort, s.fast && t("models.fast")].filter(Boolean).join(" · ");
+
 // Next effort of the model: its levels in order, then back to the default ("").
 export function nextEffort(efforts: string[], cur: string) {
   const all = ["", ...efforts];
@@ -44,7 +48,11 @@ export function nextEffort(efforts: string[], cur: string) {
 }
 
 // Usage display.
-export const windowLabel = (l: string) => (l === "5h" ? t("usage.5h") : l === "week" ? t("usage.week") : l.startsWith("week:") ? `${t("usage.week")} · ${l.slice(5)}` : l);
+// A usage window's name ("5-hour", "Week · opus"); short: the TUI status line's ("5h", "wk").
+export function windowLabel(l: string, short = false) {
+  const week = t(short ? "tui.week" : "usage.week");
+  return l === "5h" ? t(short ? "tui.5h" : "usage.5h") : l === "week" ? week : l.startsWith("week:") ? `${week} · ${l.slice(5)}` : l;
+}
 // The line for usage without windows: its error, but "after a reply" for none or the plan limits not read yet
 // (adapters/claude.ts says "plan limits unavailable" until a turn brings them).
 export const usageNote = (u: AgentUsage) => (!u.error || u.error === "plan limits unavailable" ? t("usage.afterReply") : u.error);

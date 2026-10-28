@@ -4,7 +4,8 @@
 // switches the app's current host). Atomic values (segments, radios, one-line fields on blur/Enter) save at once with a
 // small saved/failed mark; composite edits (env tables, scripts, local overrides) collect in a draft
 // with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from the loaded copy to the edited
-// one; hostd validates and its error shows inline. App prefs live in this browser only, except the loadout (models.tsx).
+// one; hostd validates and its error shows inline. App prefs live in this browser only, except the loadout (models.tsx)
+// and the groups and pins (shared.ts).
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { changed, getVersion, loadUpdates, notify, state, subscribe } from "../client/store.ts";
@@ -13,19 +14,19 @@ import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { AGENTS, type AgentKind, type HostSystem, type Project, type ProjectSettings, type ToolStatus, type TrustMode } from "../protocol.ts";
 import type { Installable } from "../client/install.ts";
 import type { LoginKind } from "../client/native.ts";
-import type { LastStore } from "../client/last.ts";
 import type { createWsClient } from "../client/ws.ts";
 import { AGENTS_MODES, type Tracker, type TrackersPatch } from "../tickets.ts";
 import { systemRows } from "../client/system.ts";
 import { AgentsPage, InstallButton, toInstall, UpdateButton } from "./agents.tsx";
-import { fmtTime } from "./chat.tsx";
+import { fmtTime } from "../client/look.ts";
 import { links } from "./markdown.tsx";
 import { hostBrowsing, Loadout, setLinks, type Slot } from "./models.tsx";
-import type { UserGroup } from "./sidebar.ts";
+import type { UserGroup } from "../client/sidebar.ts";
 import { Chev, Icon, type IconName } from "./ui/icons.tsx";
 import { Seg, type MenuItems } from "./ui/menu.tsx";
 import { Confirm, ConfirmDialog, Empty, IconButton, Switch } from "./ui/ui.tsx";
 import { kbd, keyChar } from "./keys.ts";
+import { shareShelf } from "./shared.ts";
 
 export interface Prefs {
   fontSize: number;
@@ -49,16 +50,10 @@ export interface Prefs {
   bypassNoted?: boolean; // the first chat's "runs in bypass" line was shown (main.tsx)
   dockHeight?: number; // px, dragged
   dockMin?: boolean; // the dock under the panel folded down to its tab row (dock.tsx)
-  groups: UserGroup[]; // the sidebar's groups and pins (sidebar.ts Shelf)
+  groups: UserGroup[]; // the sidebar's groups and pins (sidebar.ts Shelf): serve's prefs file's, shared with the TUI (shared.ts)
   pins: string[];
   chatOrder?: Record<string, string[]>; // "host/workspaceId" -> its chat keys as dragged in the tab bar; new chats go last
 }
-// last.ts's store for the app: a key of its own, so another window's prefs write never puts back an old one.
-const LAST_KEY = "duckdock.last";
-export const lastPref: LastStore = {
-  load: () => { try { return JSON.parse(localStorage.getItem(LAST_KEY)!); } catch {} },
-  save: (l) => { try { localStorage.setItem(LAST_KEY, JSON.stringify(l)); } catch {} },
-};
 const PREFS_KEY = "duckdock.prefs"; // index.html reads its theme before the first paint
 const DEFAULTS: Prefs = {
   fontSize: 12, fontFamily: "Menlo, Monaco, monospace", scrollback: 5000, editor: "code", editorTemplate: "subl {file}",
@@ -80,6 +75,7 @@ export function setPrefs(p: Partial<Prefs>) {
   } catch {}
   apply(cached);
   changed();
+  if (p.groups || p.pins) shareShelf();
 }
 function apply(p: Prefs) {
   const l = p.lang === "auto" ? langOf(globalThis.navigator?.language) : p.lang;

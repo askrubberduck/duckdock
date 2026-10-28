@@ -1,4 +1,4 @@
-// Claude Code's tool rows: an MCP tool's display name, and a file change's lines.
+// Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
 import type { Hunk } from "../protocol.ts";
 import { summary } from "./store.ts";
 
@@ -127,3 +127,41 @@ export const readLines = (out: string) => {
   const ls = out.replace(/\n$/, "").split("\n");
   return ls.filter((l) => /^\s*\d+[\t→]/.test(l)).length || ls.length;
 };
+
+// Approvals (the app's card, the TUI's prompt): what the request would do.
+const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+// A codex rename: the path it leaves, then the one it takes.
+const renamed = (c: Record<string, unknown>, path: string) => {
+  const to = str((c.kind as { move_path?: unknown } | undefined)?.move_path);
+  return to ? `${path} → ${to}` : path;
+};
+// A codex command approval's network ask: input.network { host, protocol }, as a URL.
+export function askNetwork(input: unknown): string | undefined {
+  const n = (input as { network?: { host?: unknown; protocol?: unknown } } | null)?.network;
+  return str(n?.host) && `${str(n?.protocol) ?? "https"}://${str(n?.host)}`;
+}
+// The file changes an approval would make, each as a diff: codex's changes [{ path, kind, diff }] (a unified diff; an
+// added or deleted file's diff is its content), one input.diff for them all, or claude's Edit/Write/MultiEdit input.
+export function askChanges(tool: string, input: unknown): Change[] {
+  const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  // A change with no diff (cut whole for transport) still shows its path, unless one input.diff covers them all.
+  const cs = Array.isArray(o.changes) ? (o.changes as Record<string, unknown>[]).filter((c) => c && (str(c.diff) || (!str(o.diff) && str(c.path)))) : [];
+  if (cs.length) return cs.map((c) => {
+    const diff = str(c.diff) ?? "", path = renamed(c, str(c.path) ?? "");
+    if (!diff) return { path, write: false, capped: false, add: 0, del: 0, lines: [] };
+    const ch = changeOf("Edit", { changes: [{ path }] }, diff);
+    if (ch?.lines.length) return { ...ch, path };
+    const kind = str(c.kind) ?? str((c.kind as { type?: unknown } | undefined)?.type);
+    const k = kind === "delete" ? "-" : "+", lines = diff.replace(/\n$/, "").split("\n").map((s, i) => ({ k, n: i + 1, s }) as const);
+    return { path, write: false, capped: false, add: k === "+" ? lines.length : 0, del: k === "-" ? lines.length : 0, lines };
+  });
+  const ch = str(o.diff) ? changeOf("Edit", { ...o, changes: Array.isArray(o.changes) ? o.changes : [] }, str(o.diff)) : changeOf(tool, input);
+  if (ch && !ch.path) ch.path = /^\+\+\+ b\/(.+)$/m.exec(str(o.diff) ?? "")?.[1] ?? ""; // a bare diff names its file in its header
+  return ch?.lines.length ? [ch] : [];
+}
+// The request as text when it changes no file: its command, a bare string, its files, else its input as JSON.
+export function askWhat(input: unknown) {
+  const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const files = Array.isArray(o.files) ? o.files.filter((f): f is string => typeof f === "string") : [];
+  return str(o.command) ?? (typeof input === "string" ? input : files.length ? files.join("\n") : JSON.stringify(input, null, 2));
+}

@@ -1,29 +1,28 @@
 import { getLinkId, MouseButton, TargetChannel, type MouseEvent, type OptimizedBuffer, type SyntaxStyle } from "@opentui/core";
 import { useRenderer, type BoxProps } from "@opentui/react";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
-import { VERSION, type Project, type PullRequest, type ScriptState, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
+import { VERSION, type Project, type PullRequest, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
+import { hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { agentNow, agentUses, agentWho, omittedOf, stepOf, thinkStep, withWho, type StepKind } from "../client/steps.ts";
-import { changeOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
+import { askChanges, askNetwork, askWhat, changeOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import type { ChangedFile } from "../client/changes.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { choiceLine, cut, cutStart, shortVer, SPIN, tabBorder, width as cols, windowStart } from "./keys.ts";
 import { endsCustom, mdNode } from "./md.ts";
 
-// The app's dark theme (app/ui/tokens.css): graphite and duck orange. Idle reads grey: accent only for focus, the
-// selection, the active tab and the duck; warn only for what needs the user; err only for errors.
+// The app's dark theme (app/ui/tokens.css): graphite and duck orange. Idle reads grey: accent for focus, the selection,
+// the active tab, the duck and a chat that needs the user (look.ts MARK_LOOK); err only for errors.
 export const C = { dim: "#8a8a93", faint: "#5a5a62", text: "#e8e8ec", accent: "#ee6b2b", link: "#8fb3d9", warn: "#f2c35b", err: "#f47c8a", ok: "#5fd38d", merged: "#b392f0", shell: "#f08bb0", selBg: "#2c2c30", userBg: "#3a3a40", bright: "#ffffff", bg: "#1c1c1e", diffAdd: "#1f3326", diffDel: "#3a2228", synKeyword: "#c3a6ff", synNumber: "#f5a97f", synOperator: "#7fdccb" };
 
 export const TRUST: Record<Project["trustColor"], string> = { green: C.ok, yellow: C.warn, red: C.err, grey: C.dim };
 
-const GLYPH: Record<SessionStatus, string> = { working: "●", "needs-approval": "◐", idle: "○", error: "✕", released: "◌" };
+const GLYPH: Record<SessionStatus, string> = { working: "●", "needs-approval": MARK_LOOK.input.glyph, idle: "○", error: "✕", released: "◌" };
 
-// #N in the colour of its state: draft and closed dim, merged purple, open by its checks (failing red, running
-// plain with a dim … after it in the tree).
-const prColor = (p: PullRequest) =>
-  p.state === "merged" ? C.merged : p.state !== "open" || p.draft ? C.dim : p.checks === "fail" ? C.err : p.checks === "pending" ? C.text : C.ok;
+// #N in the colour of its state (look.ts prRole; checks running: a dim … after it in the tree).
+const prColor = (p: PullRequest) => C[prRole(p)];
 export const prsOf = (host: string, project: string) => state.prs.get(key(host, project));
 
 // One 120 ms tick for every spinner (marks, the ripple, the terminal title), running only while one is drawn.
@@ -42,15 +41,15 @@ const useTick = (on: boolean) => {
   useEffect(() => (on ? onTick(() => tick((n) => n + 1)) : undefined), [on]);
 };
 
-// A chat's mark (store.ts markOf), or for a workspace the most urgent of its chats'. working spins while drawn.
-// input is a warn badge " ! ", taking a space on each side from pre and post where they have one.
-const MARK: Record<Mark, [string, string]> = { input: ["!", C.warn], working: ["", C.dim], error: ["✕", C.err], unread: ["●", C.text], bg: ["⧗", C.dim] };
+// A chat's mark (store.ts markOf, look.ts MARK_LOOK), or for a workspace the most urgent of its chats'. working spins
+// while drawn. input is a badge " ! ", taking a space on each side from pre and post where they have one.
+const MARK = (m: Mark): [string, string] => [MARK_LOOK[m].glyph, C[MARK_LOOK[m].role]];
 function MarkText({ m, on, none = " ", pre = "", post = "", fg: over }: { m?: Mark; on: boolean; none?: string; pre?: string; post?: string; fg?: string }) {
   useTick(m === "working");
-  const [g, fg] = m ? MARK[m] : [none, C.dim];
+  const [g, fg] = m ? MARK(m) : [none, C.dim];
   if (m === "input" && on && !over) {
     const l = pre.endsWith(" ") ? 1 : 0, r = post.startsWith(" ") ? 1 : 0;
-    return <text fg={C.dim} flexShrink={0}>{pre.slice(0, pre.length - l)}<span fg={C.bg} bg={C.warn}> ! </span>{post.slice(r)}</text>;
+    return <text fg={C.dim} flexShrink={0}>{pre.slice(0, pre.length - l)}<span fg={C.bg} bg={fg}> {g} </span>{post.slice(r)}</text>;
   }
   return <text fg={over ?? (on ? fg : C.dim)} flexShrink={0}>{pre}{m === "working" ? SPIN[Math.floor(Date.now() / 120) % SPIN.length] : g}{post}</text>;
 }
@@ -85,7 +84,7 @@ export function wsRows(q: string): Row[] {
     if (q && !projects.length) return [];
     const host: Row = {
       node: () => (
-        <box key={h.name} flexDirection="row" height={1} flexShrink={0}><text fg={on ? C.text : C.dim} wrapMode="none" flexShrink={0}><b>{h.name}</b><HostVer h={h} />{on ? "" : ` (${t("common.disconnected")})`}{!on && h.error && <span fg={C.err}> · {h.error}</span>}</text>{marksTail(h, h.sessions)}</box>
+        <box key={h.name} flexDirection="row" height={1} flexShrink={0}><text fg={on ? C.text : C.dim} wrapMode="none" flexShrink={0}><b>{h.name}</b><HostVer h={h} />{on ? "" : ` (${hostLook(h).down})`}{!on && h.error && <span fg={C.err}> · {h.error}</span>}</text>{marksTail(h, h.sessions)}</box>
       ),
     };
     return [host, ...projects.flatMap(({ p, wss }): Row[] => [
@@ -152,7 +151,7 @@ export function Tabs({ h, keys, open, width, head, info, focused, pick, add, ext
   return (
     <box flexDirection="row" height={1} flexShrink={0}>
       <text fg={line} flexShrink={0} wrapMode="none">┌─<span fg={focused ? C.accent : C.text}>{head}</span></text>
-      {b.left ? <Click click={() => pick(keys[b.left - 1]!)}><text fg={C.dim} wrapMode="none"> ‹ {b.left}{b.leftMark && <span fg={MARK[b.leftMark][1]}> {MARK[b.leftMark][0] || "◐"}</span>} </text></Click> : null}
+      {b.left ? <Click click={() => pick(keys[b.left - 1]!)}><text fg={C.dim} wrapMode="none"> ‹ {b.left}{b.leftMark && <span fg={MARK(b.leftMark)[1]}> {MARK(b.leftMark)[0]}</span>} </text></Click> : null}
       {b.shown.map(({ i, title }) => {
         const sel = i === at, fg = sel ? C.bg : undefined;
         return (
@@ -166,7 +165,7 @@ export function Tabs({ h, keys, open, width, head, info, focused, pick, add, ext
           </box>
         );
       })}
-      {b.right ? <Click click={() => pick(keys[keys.length - b.right]!)}><text fg={C.dim} wrapMode="none"> {b.rightMark && <span fg={MARK[b.rightMark][1]}>{MARK[b.rightMark][0] || "◐"} </span>}{b.right} › </text></Click> : null}
+      {b.right ? <Click click={() => pick(keys[keys.length - b.right]!)}><text fg={C.dim} wrapMode="none"> {b.rightMark && <span fg={MARK(b.rightMark)[1]}>{MARK(b.rightMark)[0]} </span>}{b.right} › </text></Click> : null}
       <Click click={add}><text fg={C.dim} wrapMode="none"> + </text></Click>
       {extra.map((x) => (
         <box key={x.label} flexDirection="row" flexShrink={0}>
@@ -334,47 +333,22 @@ function Diff({ ch, open }: { ch: Change; open: boolean }) {
   );
 }
 
-// One codex change: an update's unified diff; an add or delete (kind "add" or { type: "add" }) sends the file's
-// content instead, all + or all - lines.
-function codexChange(c: Record<string, unknown>): Change | null {
-  const to = (c.kind as { move_path?: unknown } | undefined)?.move_path; // a rename
-  const path = `${typeof c.path === "string" ? c.path : ""}${typeof to === "string" && to ? ` → ${to}` : ""}`, diff = c.diff as string;
-  const kind = typeof c.kind === "string" ? c.kind : (c.kind as { type?: unknown } | undefined)?.type;
-  if (!diff) return { path, write: false, capped: false, add: 0, del: 0, lines: [] };
-  if ((kind !== "add" && kind !== "delete") || /^@@ /m.test(diff)) {
-    const ch = changeOf("Edit", { changes: [{ path }] }, diff);
-    return ch && { ...ch, path };
-  }
-  const k = kind === "add" ? "+" : "-";
-  const lines = diff.replace(/\n$/, "").split("\n").map((s, i) => ({ k, n: i + 1, s } as const));
-  return { path, write: false, capped: false, add: k === "+" ? lines.length : 0, del: k === "-" ? lines.length : 0, lines };
-}
-
-// What a pending approval would do, in full: a command with all its lines (and cwd, reason), an edit or write as
-// its diff (codex's fileChange: its unified diff, and the root it would open for writes), else the input as JSON.
-// hidden: characters the adapter cut for transport, which allowing grants too.
+// What a pending approval would do, in full (tools.ts askChanges, askWhat): its file changes as diffs, a command with
+// all its lines, else the input; then cwd, the agent's reason and a wider grant. hidden: characters the adapter cut for
+// transport, which allowing grants too.
 function Asked({ tool, input, hidden }: { tool: string; input: unknown; hidden?: number }) {
   const o = (input ?? {}) as Record<string, unknown>;
-  const str = (v: unknown) => (typeof v === "string" ? v : undefined);
-  // codex: changes [{ path, kind, diff }], or one diff for the lot
-  const one = str(o.diff), changes = Array.isArray(o.changes) ? (o.changes as Record<string, unknown>[]) : [];
-  // a change with no diff (cut whole for transport) still shows its path, unless one diff covers them all
-  const shown = (c: Record<string, unknown>) => str(c.diff) || (!one && str(c.path));
-  const chs = changes.some(shown) ? changes.flatMap((c) => (shown(c) ? [codexChange({ ...c, diff: str(c.diff) ?? "" })] : []))
-    : one ? [changeOf("Edit", { changes: [{ path: str(o.path) ?? one.match(/^\+\+\+ b\/(.+)$/m)?.[1] ?? "" }] }, one)]
-    : [changeOf(tool, input)];
-  const ch = chs.filter((x) => x !== null);
-  const note = (s: string | undefined) => s ? <text fg={C.dim}>{s}</text> : null;
-  const net = o.network as Record<string, unknown> | undefined; // codex: a command's network ask
+  const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+  const ch = askChanges(tool, input), net = askNetwork(input);
+  const note = (s: string | false | undefined) => s ? <text fg={C.dim}>{s}</text> : null;
   return (
     <box flexDirection="column" flexShrink={0}>
       {ch.length ? ch.map((x, i) => <box key={i} flexDirection="column" flexShrink={0}><Diff ch={x} open />{!x.lines.length && <text fg={C.warn}>{t("ap.noDiff")}</text>}</box>)
-        : str(o.command) !== undefined ? <text fg={C.text} wrapMode="char">{str(o.command)}</text>
-        : <text fg={C.text} wrapMode="char">{typeof input === "string" ? input : JSON.stringify(input, null, 2)}</text>}
-      {note(str(o.cwd))}
-      {note(str(o.grantRoot) && t("ap.grantRoot", { dir: str(o.grantRoot)! }))}
-      {note(net && str(net.host) && t("ap.network", { url: `${str(net.protocol) ?? "https"}://${str(net.host)}` }))}
+        : <text fg={C.text} wrapMode="char">{askWhat(input)}</text>}
+      {note(!ch.length && str(o.cwd) && t("ap.cwd", { dir: str(o.cwd)! }))}
       {note(str(o.reason))}
+      {note(str(o.grantRoot) && t("ap.grantRoot", { dir: str(o.grantRoot)! }))}
+      {note(net && t("ap.network", { url: net }))}
       {!!hidden && <text fg={C.warn}>{tn("ap.hidden", hidden)}</text>}
     </box>
   );
@@ -485,22 +459,18 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
     case "approval_request":
       return pending
         ? <box flexDirection="column" marginTop={1} flexShrink={0}>
-          <text fg={C.warn} bg={C.selBg}>◐ {t("ev.allow")} {toolLabel(e.tool)}?</text>
-          <Gutter g="  ⎿  " fg={C.warn}><Asked tool={e.tool} input={e.input} hidden={e.hidden} /></Gutter>
+          <text fg={C.accent} bg={C.selBg}>{MARK_LOOK.input.glyph} {t("ev.allow")} {toolLabel(e.tool)}?</text>
+          <Gutter g="  ⎿  " fg={C.accent}><Asked tool={e.tool} input={e.input} hidden={e.hidden} /></Gutter>
         </box>
-        : <text fg={C.dim} marginTop={1}>◐ {t("ev.approval")}: {toolLabel(e.tool)} {summary(e.input)}</text>;
+        : <text fg={C.dim} marginTop={1}>{MARK_LOOK.input.glyph} {t("ev.approval")}: {toolLabel(e.tool)} {summary(e.input)}</text>;
     case "approval_resolved":
       return <text fg={C.dim}>  ⎿  {t(`decision.${e.decision}`)}</text>;
     case "turn_start":
       return null;
     case "turn_end": {
-      const stat = e.diffstat ?? [];
-      const add = stat.reduce((n, d) => n + d.added, 0);
-      const del = stat.reduce((n, d) => n + d.removed, 0);
-      const parts = [t("ev.turnDone", { n: e.turn }), ...(n.ms !== undefined ? [fmtDuration(n.ms)] : [])];
-      if (e.costUsd !== undefined) parts.push(usd(e.costUsd));
-      if (stat.length) parts.push(`${tn("count.files", stat.length)} +${add} −${del}`);
-      return <text fg={C.dim} marginTop={1}>── {parts.join(" · ")}</text>;
+      const f = turnFoot(e, n.ms);
+      const parts = [t("ev.turnDone", { n: e.turn }), f.took, f.at, f.model, f.cost !== undefined && usd(f.cost), f.files && `${tn("count.files", f.files)} +${f.add} −${f.del}`];
+      return <text fg={C.dim} marginTop={1}>── {parts.filter(Boolean).join(" · ")}</text>;
     }
     case "status":
       return null;
@@ -642,8 +612,6 @@ export function Duck({ line }: { line: string }) {
   );
 }
 
-export const scriptState = (s: ScriptState) =>
-  s.running ? t("script.running") : s.code === undefined ? t("script.idle") : s.code === null ? t("script.stopped") : t("script.exit", { code: s.code });
 
 export function Trust({ p, v }: { p: Project; v: SettingsView | null }) {
   const tr = v?.trust;

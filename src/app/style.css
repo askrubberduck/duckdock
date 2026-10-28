@@ -323,7 +323,7 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 
 /* pull requests: sidebar badge, PR tab, archived workspaces */
 .pr-badge { gap: 3px; height: 18px; border-radius: var(--r-sm); font: 500 var(--text-2xs)/1 var(--font-mono); }
-.badge.pr-open { --c: var(--ok); } .badge.pr-merged { --c: var(--merged); } .badge.pr-closed { --c: var(--err); }
+.badge.merged { --c: var(--merged); }
 .badge.pr-draft { background: none; border: 1px dashed var(--border-strong); }
 .pr-view { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-2); } /* scrolls inside the panel, never over the dock */
 .pr-view > * { flex-shrink: 0; } /* the view scrolls; its sections (the body has its own max-height) keep their size */

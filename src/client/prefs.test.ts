@@ -1,9 +1,9 @@
 import { afterAll, expect, test } from "bun:test";
-import { readdirSync, writeFileSync } from "node:fs";
+import { readdirSync, statSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readBell, readLoadout, seenFile, watchLoadout, writeLoadout } from "./prefs.ts";
+import { draftsFile, readBell, readLoadout, readShelf, seenFile, watchLoadout, writeLoadout, writeShelf } from "./prefs.ts";
 
 const dir = await mkdtemp(join(tmpdir(), "dd-prefs-"));
 afterAll(() => rm(dir, { recursive: true, force: true }));
@@ -52,4 +52,22 @@ test("bell: on unless false; a loadout write keeps it", () => {
   writeFileSync(f, '{"bell":false}');
   writeLoadout([{ agent: "claude", model: "opus" }], f);
   expect([readBell(f), readLoadout(f)]).toEqual([false, [{ agent: "claude", model: "opus" }]]);
+});
+
+test("shared files: seen keeps the higher seq, drafts are patched (0600), the shelf sits beside the loadout", () => {
+  const seen = seenFile(join(dir, "m", "seen.json"));
+  seen.save({ "local/a": 5, "local/b": 1 });
+  seen.save({ "local/a": 2, "local/c": 4 }); // another client's older view
+  expect(seen.load()).toEqual({ "local/a": 5, "local/b": 1, "local/c": 4 });
+  const f = join(dir, "m", "drafts.json"), drafts = draftsFile(f);
+  expect(drafts.load()).toBeUndefined(); // never saved: the app seeds it
+  drafts.patch({ "local/a": "mine", "local/b": "theirs" });
+  drafts.patch({ "local/a": "" });
+  expect(drafts.load()).toEqual({ "local/b": "theirs" });
+  expect(statSync(f).mode & 0o777).toBe(0o600);
+  const p = join(dir, "m", "prefs.json");
+  expect(readShelf(p)).toBeUndefined();
+  writeLoadout([{ agent: "claude", model: "opus" }], p);
+  writeShelf({ groups: [{ id: "g1", name: "work", color: 1, members: ["local/w1"] }], pins: [] }, p);
+  expect([readShelf(p)?.groups[0]?.members, readLoadout(p)]).toEqual([["local/w1"], [{ agent: "claude", model: "opus" }]]);
 });

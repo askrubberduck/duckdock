@@ -8,20 +8,22 @@ import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } fr
 import { installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
 import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
 import { isV1, VERSION, AGENTS, MAX_IMAGES, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type HostSystem, type DiffCommit, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
-import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
-import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, usageNote, windowLabel, type Slot } from "../client/models.ts";
+import { ago, ANSI, canInterrupt, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, waitingAfter, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
+import { canSeed, creditsText, midTurn, modelLabel, nextEffort, resetText, same, seedLoadout, switchBy, usageNote, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { anchorOf, answer, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, ESC_AGAIN, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, parentDir, pathParts, neighbour, newBelow, question, restoreTop, route, scrollPct, SLASH, SEP, shortModel, sideCols, shortVer, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { useCleared } from "../client/cleared.ts";
 import { liveEvents } from "../hostd/handoff.ts";
-import { C, chatNear, Click, Duck, Entry, FileLine, Omitted, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, scriptState, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
+import { C, chatNear, Click, Duck, Entry, FileLine, Omitted, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { diffBases, duration, prOf } from "../client/prs.ts";
 import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type ChangedFile } from "../client/changes.ts";
 import { toolLabel } from "../client/tools.ts";
 import { pagerCmd } from "../client/steps.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
-import { draftsFile, lastFile, PREFS, readBell, readLoadout, readOpenLinks, readTrackers, seenFile, TRACKERS, watchLoadout, writeLoadout } from "../client/prefs.ts";
+import { draftsFile, lastFile, PREFS, readBell, readLoadout, readOpenLinks, readShelf, readTrackers, seenFile, TRACKERS, watchLoadout, writeLoadout, writeShelf } from "../client/prefs.ts";
+import { rekey } from "../client/sidebar.ts";
+import { MARK_LOOK, scriptState } from "../client/look.ts";
 import { createTickets, draftOf, keyOf as ticketKey, slugOf, type Ticket, type Tickets } from "../tickets.ts";
 import { reopen, useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
@@ -703,9 +705,7 @@ function App({ client }: { client: Client }) {
     const s = cur.session;
     return { host: cur.host.name, project: s.workspace.projectId, slot: { agent: s.agent, model: s.model ?? "", ...(s.effort && { effort: s.effort }), ...(s.fast && { fast: true }) } };
   }
-  // "Opus 5.5 · high · Fast"; no model: the agent's default.
-  const slotLabel = (host: string, s: Slot, project?: string) =>
-    [(s.model ? listing(call, host, s.agent, project).find((m) => m.id === s.model)?.name ?? s.model : t("common.default")), s.effort, s.fast && t("models.fast")].filter(Boolean).join(" · ");
+  const slotLabel = (host: string, s: Slot, project?: string) => modelLabel(s, listing(call, host, s.agent, project));
   // A pick: into the form; for a chat, its own agent's in place (session.configure), another agent's in a new
   // chat (session.handoff) after a y.
   function setModel(s: Slot, back: FormPop | undefined, keep: boolean) {
@@ -970,12 +970,13 @@ function App({ client }: { client: Client }) {
     else run(go()); // the prompt stays until hostd resolves it (done): a second key does nothing
     return true;
   }
-  // !: the approvals waiting anywhere, oldest first, less those answered here (hostd's resolve is on its way).
+  // !: the approvals waiting anywhere, round from the selected chat (store.ts waitingAfter), less those answered here
+  // (hostd's resolve is on its way).
   const answered = useRef(new Set<string>());
-  const pendList = () => rows().flatMap((x) => {
+  const pendList = () => waitingAfter(state.selected).flatMap((x) => {
     const p = pendingApproval(x.key);
     return p && !answered.current.has(p.id) ? [{ key: x.key, p }] : [];
-  }).sort((a, b) => a.p.ts - b.p.ts);
+  });
   const approveAt = (y?: { key: Key; p: { id: string } }) => setPop(y ? { k: "approve", key: y.key, id: y.p.id, at: Date.now() } : null);
   // The notice line's keys, as the prompt's (y a n, 1 2 3: a deliberate one, CONFIRM_DELAY after it showed); then the
   // next one waiting, or back where the focus was. enter opens the chat, ! the next one, esc leaves.
@@ -1055,6 +1056,8 @@ function App({ client }: { client: Client }) {
       const ps = origin ? await call(to, "project.match", { origin }) : [];
       if (ps.length !== 1) return notify(`✕ ${t("tui.moveNoProject", { origin: origin ?? "?", host: to })}`);
       const r = await moveWorkspace(call, host, to, { workspace: ws.id, project: ps[0]!.id }, (l) => notify(l));
+      const shelf = "workspace" in r && readShelf(); // the app's pin or group follows it
+      if (shelf) writeShelf(rekey(shelf, key(host, ws.id), key(to, r.workspace.id)));
       notify("diverged" in r ? `✕ ${t("move.diverged", { branch: r.diverged, host: to })}`
         : [t("move.done", { name: wsLabel(ws), host: to }), ...(r.envDropped.length ? [t("move.envDropped", { names: r.envDropped.join(", ") })] : [])].join(" · "));
     })());
@@ -1277,7 +1280,7 @@ function App({ client }: { client: Client }) {
       // The neighbour tab opens at once; a refused remove leaves the chat's tab where it was.
       setPop({ k: "confirm", text: t("confirm.removeChat", { id: s.id, title: s.title }), act: () => (next && pickChat(next), call(host.name, "session.remove", { session: s.id })), at: Date.now() });
     },
-    interrupt: () => (cur && midTurn(cur.session.status) ? void run(call(cur.host.name, "session.interrupt", { session: cur.session.id })) : false),
+    interrupt: () => (cur && canInterrupt(cur.key, cur.session.status) ? void run(call(cur.host.name, "session.interrupt", { session: cur.session.id })) : false),
     native: () => void run(native()),
     shell: () => cur && void run(suspended(() => client.interactive(cur.host.name, ["tmux", "new", "-A", "-s", `dd-${cur.session.id}`, "-c", cur.session.workspace.dir]))),
     showMain: () => setFocus("main"),
@@ -1333,8 +1336,8 @@ function App({ client }: { client: Client }) {
   function paletteItems(q: string): Item[] {
     const found = find(q.toLowerCase());
     const hits = (q ? found : [...found.filter((x) => x.session), ...found.filter((x) => !x.session)]).map((x): Item => ({
-      left: `${x.mark === "input" ? "!" : x.mark === "unread" ? "●" : x.mark === "error" ? "✕" : x.mark === "working" ? "◐" : x.mark === "bg" ? "⧗" : " "} ${hitPath(x)}`,
-      right: x.session ? `${x.session.agent} ${ago(Date.now() - lastActive(x.host.name, x.session))}` : t("common.workspace"), fg: x.mark === "input" ? C.warn : undefined,
+      left: `${x.mark ? MARK_LOOK[x.mark].glyph : " "} ${hitPath(x)}`,
+      right: x.session ? `${x.session.agent} ${ago(Date.now() - lastActive(x.host.name, x.session))}` : t("common.workspace"), fg: x.mark === "input" ? C[MARK_LOOK.input.role] : undefined,
       run: () => (setFilter(null), x.session ? tabTo(x.key) : (pickWs(wsId(x.host.name, x.ws.id)), focusOn("ws"))),
     }));
     const keyed = KEYS.filter((b) => b.footer && (b.ctx.includes(ctx) || (!!also && b.ctx.includes(also))) && live(b) && ACT[b.id]); // not the composer's own (send, newline)
@@ -1360,7 +1363,7 @@ function App({ client }: { client: Client }) {
   // Keys that do something here: no chat open, no chat verbs but new chat and import; a row's own by the row.
   const stack = w ? wsStack(at.h, w, st) : undefined;
   const live = (b: Binding) => (cur || (ctx !== "chats" && ctx !== "main") || !b.ctx.includes("chats") || b.id === "newChat" || b.id === "approvals")
-    && (b.id === "approvals" ? pendList().length > 0 : b.id === "changesTab" || b.id === "scriptsTab" ? !!w : b.id === "interrupt" ? !!cur && midTurn(cur.session.status) : b.id === "forkTab" || b.id === "forkWs" || b.id === "rewind" ? !!cur && !midTurn(cur.session.status) : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? details.length > 0
+    && (b.id === "approvals" ? pendList().length > 0 : b.id === "changesTab" || b.id === "scriptsTab" ? !!w : b.id === "interrupt" ? !!cur && canInterrupt(cur.key, cur.session.status) : b.id === "forkTab" || b.id === "forkWs" || b.id === "rewind" ? !!cur && !midTurn(cur.session.status) : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? details.length > 0
       : b.id === "moveWs" ? w?.mode === "worktree" && !w.archivedAt : b.id === "checks" ? !!stack?.pr : b.id === "stackDown" || b.id === "stackUp" ? !!stack?.stack : true);
   // A cheat sheet: the focused context's keys (those that act now, enter runs one), the other contexts', then
   // anywhere's (global and the main view's, runnable too); each binding once, under the first section that shows it.
@@ -1517,7 +1520,7 @@ function App({ client }: { client: Client }) {
     if ((id === "escape" || id === "tab") && focus === "composer" && !popRef.current && slashList.length) return slashKey(id);
     const pics = !!cur && !!atts.get(cur.key)?.length;
     const r = id === "ctrl+c" || id === "ctrl+q" || (!popRef.current && !filter?.typing)
-      ? route(mode.current, { focus: focus === "composer" ? "composer" : ctxOf(focus), id, ch: c, text: !popRef.current && !!inputRef.current && (!!inputRef.current.plainText || pics), working: !!cur && midTurn(cur.session.status), now: Date.now(), also: alsoOf(focus) })
+      ? route(mode.current, { focus: focus === "composer" ? "composer" : ctxOf(focus), id, ch: c, text: !popRef.current && !!inputRef.current && (!!inputRef.current.plainText || pics), working: !!cur && canInterrupt(cur.key, cur.session.status), now: Date.now(), also: alsoOf(focus) })
       : null;
     if (r === "quit") return exit(), true;
     if (r === "quitArm") return notify(t("tui.quitAgain")), true;
@@ -1820,7 +1823,7 @@ function App({ client }: { client: Client }) {
       typed = typing;
       // The approval prompt in its place: the question, then the answers (the draft waits).
       composer = asking ? <>
-        <text height={1} flexShrink={0} wrapMode="none" fg={C.warn}>{cut(asks({ agent: cur.session.agent, tool: pending.tool, input: pending.input }), mainW - 4)}</text>
+        <text height={1} flexShrink={0} wrapMode="none" fg={C.accent}>{cut(asks({ agent: cur.session.agent, tool: pending.tool, input: pending.input }), mainW - 4)}</text>
         <text height={1} flexShrink={0} wrapMode="none"><span fg={C.accent}>› </span>
           {[t("tui.ask.yes"), t("tui.ask.always", { scope: scopeOf(pending) }), t("tui.ask.no")].map((x, i) => <span key={i} fg={i === pick ? C.text : C.dim} bg={i === pick ? C.selBg : undefined}>{` ${i + 1} ${x} `}</span>)}
         </text>
@@ -2058,9 +2061,9 @@ function App({ client }: { client: Client }) {
         )}
       </box>
       {apRow && apReq ? <>
-        <text height={1} flexShrink={0} wrapMode="none"><span fg={C.bg} bg={C.warn}>{cut(` ! ${apRow.session.title || apRow.session.id} · ${question({ agent: apRow.session.agent, tool: apReq.tool, input: apReq.input })} `, cols)}</span></text>
+        <text height={1} flexShrink={0} wrapMode="none"><span fg={C.bg} bg={C.accent}>{cut(` ${MARK_LOOK.input.glyph} ${apRow.session.title || apRow.session.id} · ${question({ agent: apRow.session.agent, tool: apReq.tool, input: apReq.input })} `, cols)}</span></text>
         {apMore && <text height={1} flexShrink={0} wrapMode="none" fg={C.text}>{cut(`   ${apMore}`, cols)}</text>}
-      </> : askLine ? <text fg={C.warn} bg={C.selBg} height={1} flexShrink={0} wrapMode="none">{cut(askLine, cols)}</text> : null}
+      </> : askLine ? <text fg={C.accent} bg={C.selBg} height={1} flexShrink={0} wrapMode="none">{cut(askLine, cols)}</text> : null}
       {filterLine ?? <text height={1} flexShrink={0} wrapMode="none"><span fg={note.n?.level === "error" ? C.err : note.n?.level === "ok" ? C.ok : C.text}>{cut(left, cols)}</span><span fg={C.dim}>{left ? cut(keys && ` │ ${keys}`, cols - width(left)) : cut(keys, cols)}</span></text>}
       {popup}
     </box>
@@ -2089,21 +2092,23 @@ client.on((u) => u.type === "scriptExit" && logActivity(`${u.host} ${u.workspace
 connect(client, process.env.DUCKDOCK_MOCK ? { load: () => undefined, save() {} } : seenFile()); // mock seqs restart each run
 const lastStore = process.env.DUCKDOCK_MOCK ? { load: () => undefined, save() {} } : lastFile();
 // The composer's drafts outlive the TUI: in drafts.json, saved shortly after a change and on any exit (the destroy
-// listener below). Last writer wins between TUIs.
-const draftStore = process.env.DUCKDOCK_MOCK ? { load: () => ({}), save() {} } : draftsFile();
+// listener below). Only the drafts changed here are written: the app's (through serve) and other TUIs' stay.
+const draftStore = process.env.DUCKDOCK_MOCK ? { load: () => undefined, patch() {} } : draftsFile();
 let draftTimer: ReturnType<typeof setTimeout> | undefined;
+const dirty = new Set<Key>();
 function flushDrafts() {
   if (!draftTimer) return;
   clearTimeout(draftTimer);
   draftTimer = undefined;
-  try { draftStore.save(Object.fromEntries([...savedDrafts].filter(([, v]) => v))); } catch (e: any) { logActivity(`drafts ✕ ${e?.message ?? e}`); }
+  try { draftStore.patch(Object.fromEntries([...dirty].map((k) => [k, savedDrafts.get(k) ?? ""]))); } catch (e: any) { logActivity(`drafts ✕ ${e?.message ?? e}`); }
+  dirty.clear();
 }
-const later = () => void (draftTimer ??= setTimeout(flushDrafts, 500));
+const later = (k: Key) => void (dirty.add(k), (draftTimer ??= setTimeout(flushDrafts, 500)));
 class Drafts extends Map<Key, string> {
-  override set(k: Key, v: string) { later(); return super.set(k, v); }
-  override delete(k: Key) { later(); return super.delete(k); }
+  override set(k: Key, v: string) { later(k); return super.set(k, v); }
+  override delete(k: Key) { later(k); return super.delete(k); }
 }
-const savedDrafts = new Drafts(Object.entries(draftStore.load()).filter((e): e is [Key, string] => typeof e[1] === "string"));
+const savedDrafts = new Drafts(Object.entries(draftStore.load() ?? {}).filter((e): e is [Key, string] => typeof e[1] === "string"));
 // Mouse on: the wheel scrolls the scrollbox under the pointer; a drag selects (OpenTUI's own selection, since
 // the terminal's is taken) and is copied via OSC 52, which also reaches the local clipboard over ssh. Clicks do
 // not move focus: the app owns it. Hold the terminal's bypass modifier (shift, ⌥ in iTerm) for native selection.

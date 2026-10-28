@@ -1,5 +1,7 @@
 // Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
 import { ctxLevel, ctxPct, MARKS, span, summary, windowLevel, type Mark } from "../client/store.ts";
+import { MARK_LOOK } from "../client/look.ts";
+import { windowLabel } from "../client/models.ts";
 import { changeOf, toolLabel } from "../client/tools.ts";
 import { t, tn, usd, type MsgKey } from "../i18n/index.ts";
 import { VERSION, type ContextUsage, type UsageWindow } from "../protocol.ts";
@@ -218,8 +220,8 @@ export function question(o: { agent: string; tool: string; input: unknown }): st
 }
 export function asks(o: { agent: string; tool: string; input: unknown; chat?: string; more?: number; here?: boolean; key?: string }): string {
   const q = question(o);
-  if (o.chat) return `◐ ${o.chat}: ${q} — ${o.here ? t("tui.ask.enter") : t("tui.ask.jump", { key: o.key ?? "!" })}${o.more ? ` (+${o.more})` : ""}`;
-  return `◐ ${q}`;
+  if (o.chat) return `${MARK_LOOK.input.glyph} ${o.chat}: ${q} — ${o.here ? t("tui.ask.enter") : t("tui.ask.jump", { key: o.key ?? "!" })}${o.more ? ` (+${o.more})` : ""}`;
+  return `${MARK_LOOK.input.glyph} ${q}`;
 }
 // What the question leaves out, for deciding without the chat: a command in full (its lines joined), an edit's or
 // write's size; "" when the question already says it all.
@@ -313,13 +315,12 @@ export const shortModel = (id: string) =>
     .replace(/^gpt-(?:(\d+(?:\.\d+)*)-)?([a-z]+)$/, (_, v: string | undefined, name: string) => (v ? `${name} ${v}` : name));
 export const bar = (pct: number, n = 5) => `▕${"█".repeat(Math.round((Math.max(0, Math.min(100, pct)) / 100) * n)).padEnd(n, "░")}▏`;
 export function statusSegs(o: { model?: string; effort?: string; windows: UsageWindow[]; createdAt: number; context?: ContextUsage; cost?: number; now: number; bg?: number }, w: number): Seg[] {
-  const LABEL: Record<string, MsgKey> = { "5h": "tui.5h", week: "tui.week" };
   const segs: Seg[] = [
     ...(o.model ? [{ text: o.effort ? `${o.model} ${o.effort}` : o.model, level: "" }] : []),
     ...(o.bg ? [{ text: `⧗ ${tn("tasks.count", o.bg)}`, level: "" }] : []),
     ...(o.context ? [{ text: `${t("tui.ctx")} ${bar(ctxPct(o.context))}${ctxPct(o.context)}%`, level: ctxLevel(ctxPct(o.context)) }] : []),
-    ...o.windows.flatMap((w): Seg[] => (LABEL[w.label] && w.usedPercent !== null
-      ? [{ text: `${t(LABEL[w.label]!)} ${bar(w.usedPercent)}${w.usedPercent}%${w.resetsAt ? ` ${span(w.resetsAt - o.now)}` : ""}`, level: windowLevel(w) }] : [])),
+    ...o.windows.flatMap((w): Seg[] => ((w.label === "5h" || w.label === "week") && w.usedPercent !== null
+      ? [{ text: `${windowLabel(w.label, true)} ${bar(w.usedPercent)}${w.usedPercent}%${w.resetsAt ? ` ${span(w.resetsAt - o.now)}` : ""}`, level: windowLevel(w) }] : [])),
     ...(o.cost ? [{ text: usd(o.cost), level: "" }] : []),
     { text: span(o.now - o.createdAt), level: "" },
   ];

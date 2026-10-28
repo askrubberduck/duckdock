@@ -3,7 +3,7 @@
 import type { ClientUpdate, HostState } from "../client/types.ts";
 import type { MoveOpts } from "../client/move.ts";
 import type { Slot } from "../client/models.ts";
-import type { BrowserProfile, Links, OpenLinks } from "../client/prefs.ts";
+import type { BrowserProfile, Links, OpenLinks, SharedState } from "../client/prefs.ts";
 import type { SessionEvent } from "../protocol.ts";
 import type { Tracker, TrackersPatch } from "../tickets.ts";
 
@@ -32,6 +32,9 @@ export type ToServe =
   // Writes client/prefs.ts's file, which the TUI shares. ifAbsent (seeding): only if it has no loadout yet;
   // otherwise the file's loadout is sent back. Result {written}.
   | { id: number; op: "loadout.set"; loadout: Slot[]; ifAbsent?: boolean }
+  // The shared state's keys given, into their files (client/prefs.ts): seen keeps each chat's higher seq, drafts is a
+  // patch ("" removes one). ifAbsent (seeding): only the keys whose file is absent. Result {}.
+  | ({ id: number; op: "state.set"; ifAbsent?: boolean } & SharedState)
   // trackers.json (tickets.ts), on serve's machine. get and set answer a TrackersView: no secret leaves serve.
   // test: {user} the saved credentials sign in as.
   | { id: number; op: "trackers.get" }
@@ -52,6 +55,9 @@ export type FromServe =
   // On connect and on every change of the file; absent: never set. browsers: those installed on serve's machine. version:
   // serve's VERSION; prefsFile: that file (Settings › About).
   | { type: "loadout"; loadout?: Slot[]; openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile; browsers?: { id: string; name: string }[]; version?: string; prefsFile?: string }
+  // The state shared with the TUI (client/prefs.ts SEEN, DRAFTS, LAST, readShelf): on connect, before hosts, and on every
+  // change of a file; a key absent: its file is.
+  | ({ type: "state" } & SharedState)
   | { type: "openAsk"; host: string; pty: number; url: string }
   | { type: "log"; text: string }
   | { type: "pty.data"; pty: number; data: string } // base64

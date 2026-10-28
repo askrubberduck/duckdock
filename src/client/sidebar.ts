@@ -1,6 +1,6 @@
 // The sidebar's model: projects across hosts (one repo on several hosts is one project), what waits on each host.
-import type { Client, HostState } from "../client/types.ts";
-import { chatMark, lastActive, MARKS } from "../client/store.ts";
+import type { Client, HostState } from "./types.ts";
+import { chatMark, lastActive, MARKS } from "./store.ts";
 import { originKey, type Project, type Session } from "../protocol.ts";
 
 export interface Group { key: string; name: string; on: { h: HostState; p: Project }[] }
@@ -80,8 +80,8 @@ export function addToHost(call: Client["call"], g: Group, host: string): Promise
   return src ? call(host, "project.clone", { url: src.origin!, path: cloneDir(src.name) }) : null;
 }
 
-// The user's groups and pins (app prefs, global across hosts): members are "host/workspaceId" keys. A workspace sits
-// in one place: pinned, one group, or (in neither) its project.
+// The user's groups and pins (the prefs file, client/prefs.ts readShelf; global across hosts): members are
+// "host/workspaceId" keys. A workspace sits in one place: pinned, one group, or (in neither) its project.
 export interface UserGroup { id: string; name: string; color: number; members: string[]; collapsed?: boolean } // color: --tag-1…6
 export interface Shelf { groups: UserGroup[]; pins: string[] }
 export type Place = "pin" | string | null; // a group's id; null: its project

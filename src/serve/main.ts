@@ -12,7 +12,7 @@ import { addAlias, readHosts, readSshAliases, removeAlias, validAlias } from "..
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { normalize, validLoadout } from "../client/models.ts";
-import { BROWSER_IDS, BROWSER_PROFILES, OPEN_LINKS, PREFS, readHostBrowser, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout, writeTrackers } from "../client/prefs.ts";
+import { BROWSER_IDS, BROWSER_PROFILES, draftsFile, DRAFTS, LAST, lastFile, OPEN_LINKS, PREFS, readHostBrowser, readLoadout, readOpenLinks, readShelf, readTrackers, SEEN, seenFile, type SharedState, TRACKERS, watchLoadout, writeLinks, writeLoadout, writeShelf, writeTrackers } from "../client/prefs.ts";
 import { exitOf } from "../hostd/proc.ts";
 import { type Method, VERSION } from "../protocol.ts";
 import { createTickets, patchTrackers, trackersView } from "../tickets.ts";
@@ -63,7 +63,18 @@ export async function main() {
     if (force || s !== sent) send({ type: "loadout", loadout, openLinks, hostBrowser, browserProfile, browsers: findBrowsers().map(({ id, name }) => ({ id, name })), version: VERSION, prefsFile: PREFS });
     sent = s;
   };
-  watchLoadout(() => sendLoadout());
+  // The state shared with the TUI (seen, drafts, last open, groups and pins), likewise; compared key by key, so a UI
+  // write leaves another client's change to a different key still sent.
+  const seen = seenFile(), drafts = draftsFile(), last = lastFile();
+  const readState = (): SharedState => ({ seen: seen.load(), drafts: drafts.load(), last: last.load(), shelf: readShelf() });
+  const stateSent: Partial<Record<keyof SharedState, string>> = {};
+  const sendState = (force = false) => {
+    const s = readState(), ks = Object.keys(s) as (keyof SharedState)[];
+    if (force || ks.some((k) => JSON.stringify(s[k] ?? null) !== stateSent[k])) send({ type: "state", ...s });
+    for (const k of ks) stateSent[k] = JSON.stringify(s[k] ?? null);
+  };
+  watchLoadout(() => (sendLoadout(), sendState()));
+  for (const f of [SEEN, DRAFTS, LAST]) watchLoadout(() => sendState(), f);
   // trackers.json edited by anyone (another client, by hand): the hosts follow, the tickets are fetched again.
   watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS);
 
@@ -188,6 +199,19 @@ export async function main() {
         writeLoadout(m.loadout);
         sent = linksSent(normalize(m.loadout), readOpenLinks(), readHostBrowser().browser, readHostBrowser().profile);
         return { written: true };
+      case "state.set": {
+        const cur = readState(), mine = (k: keyof SharedState) => m[k] !== undefined && !(m.ifAbsent && cur[k] !== undefined);
+        if (m.seen !== undefined && !Object.values(m.seen).every((n) => typeof n === "number")) throw new Error("invalid seen");
+        if (m.drafts !== undefined && !Object.values(m.drafts).every((v) => typeof v === "string")) throw new Error("invalid drafts");
+        if (m.shelf !== undefined && !(Array.isArray(m.shelf.groups) && Array.isArray(m.shelf.pins))) throw new Error("invalid shelf");
+        // What the UI has now is not sent back; a file that ends up otherwise (a higher seq from the TUI) is.
+        if (mine("seen")) (seen.save(m.seen!), (stateSent.seen = JSON.stringify(m.seen)));
+        if (mine("drafts")) (drafts.patch(m.drafts!), (stateSent.drafts = JSON.stringify(drafts.load())));
+        if (mine("last")) (last.save(m.last!), (stateSent.last = JSON.stringify(m.last)));
+        if (mine("shelf")) (writeShelf(m.shelf!), (stateSent.shelf = JSON.stringify(m.shelf)));
+        sendState(m.ifAbsent && (Object.keys(cur) as (keyof SharedState)[]).some((k) => m[k] !== undefined && !mine(k))); // someone seeded first: the UI takes theirs
+        return {};
+      }
       case "links.set":
         if (m.openLinks !== undefined && !OPEN_LINKS.includes(m.openLinks)) throw new Error("invalid openLinks");
         if (m.browserProfile !== undefined && !BROWSER_PROFILES.includes(m.browserProfile)) throw new Error("invalid browserProfile");
@@ -247,6 +271,7 @@ export async function main() {
         if (ui?.readyState === 1) return ws.close(BUSY.code, BUSY.reason);
         closePtys();
         ui = ws;
+        sendState(true); // before hosts: the app's store starts with the seen seqs (app/shared.ts)
         send({ type: "hosts", hosts: client.hosts() });
         sendLoadout(true);
         // The client's projects date from its connect; a reload re-lists them so hostd re-reads each

@@ -8,6 +8,7 @@ import type { Client } from "../client/types.ts";
 import { locale, t, usd } from "../i18n/index.ts";
 import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { diffBases, duration, prOf, stackOf } from "../client/prs.ts";
+import { prRole, prState } from "../client/look.ts";
 import type { Category, Ticket, TicketView as TicketData } from "../tickets.ts";
 import { links, Markdown } from "./markdown.tsx";
 import { Err, msg, prefs, useLoad } from "./settings.tsx";
@@ -124,14 +125,13 @@ function Status({ ws, st, err }: { ws: Workspace; st: WorkspaceStatus | null; er
   );
 }
 
-// Glyph + #N; the state is its colour and glyph (open green, draft grey dashed, merged purple, closed red), in words
+// Glyph + #N; the state is its glyph and colour (look.ts prRole; a draft dashed), in words
 // only in the title and label.
-const prState = (p: PullRequest) => (p.state === "open" && p.draft ? "draft" : p.state);
 const PR_ICON = { open: "pullRequest", draft: "pullRequest", merged: "gitMerge", closed: "prClosed" } as const;
 export function PrBadge({ pr }: { pr: PullRequest }) {
   const st = prState(pr), label = t("pr.chip", { n: pr.number, state: t(`pr.state.${st}`) });
   return (
-    <span className={`badge pr-badge pr-${st}`} role="img" aria-label={label} title={[label, pr.title, pr.checks && t(`pr.checks.${pr.checks}`)].filter(Boolean).join(" · ")}>
+    <span className={`badge pr-badge pr-${st} ${prRole(pr)}`} role="img" aria-label={label} title={[label, pr.title, pr.checks && t(`pr.checks.${pr.checks}`)].filter(Boolean).join(" · ")}>
       <Icon name={PR_ICON[st]} size={11} />#{pr.number}
     </span>
   );

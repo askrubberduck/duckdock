@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { createMockClient } from "../client/mock.ts";
-import type { HostState } from "../client/types.ts";
+import { createMockClient } from "./mock.ts";
+import type { HostState } from "./types.ts";
 import type { Project, Session, Workspace } from "../protocol.ts";
 import { addToHost, capUnread, currentHost, everywhere, groups, groupWss, landing, liveKey, membersOn, needsYou, place, placeOf, prune, rekey, type Shelf, urgentChat, waitingOf } from "./sidebar.ts";
 

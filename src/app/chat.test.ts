@@ -4,7 +4,9 @@ import type { AgentEvent, SessionEvent } from "../protocol.ts";
 import { fmtDuration } from "../client/store.ts";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { ApprovalStrip, askChanges, Chat, askNetwork, clock, collapse, duration, fmtTime, groupTurns, Omitted, type Tool } from "./chat.tsx";
+import { ApprovalStrip, Chat, clock, collapse, duration, groupTurns, Omitted, type Tool } from "./chat.tsx";
+import { askChanges, askNetwork } from "../client/tools.ts";
+import { fmtTime } from "../client/look.ts";
 
 afterEach(() => setLang("en"));
 

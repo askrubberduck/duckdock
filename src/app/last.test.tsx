@@ -2,16 +2,16 @@ import { expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { act, useEffect, useState, useSyncExternalStore } from "react";
 import { changed, getVersion, key, select, selectedRow, state, subscribe } from "../client/store.ts";
-import { useLastOpen } from "../client/last.ts";
+import { useLastOpen, type LastOpen, type LastStore } from "../client/last.ts";
 import type { HostState } from "../client/types.ts";
 
 // The app's storage in a localStorage of the test's own.
 const stored = new Map<string, string>();
 globalThis.localStorage = { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void stored.set(k, v) } as Storage;
-// settings.tsx run again, as another window (or the next start) would: its own prefs cache.
-const fresh = (as: string): Promise<typeof import("./settings.tsx")> => import(`./settings.tsx?${as}`);
-const other = await fresh("other-window"); // a second window, open from the start
-const { lastPref, prefs, setPrefs } = await import("./settings.tsx");
+const { prefs, setPrefs } = await import("./settings.tsx");
+// shared.ts's store stands for serve's last.json.
+let file: LastOpen | null | undefined;
+const lastPref: LastStore = { load: () => file, save: (l) => void (file = l) };
 const remember = (l: object) => lastPref.save(l as never);
 
 const host = {
@@ -76,13 +76,6 @@ test("mounted before the first host list: decided once it is in, nothing written
   remember({ host: "local", ws: "w2", chat: "s2" });
   const before = JSON.stringify(lastPref.load());
   expect(await load([], () => expect(JSON.stringify(lastPref.load())).toBe(before))).toBe("local/w2 local/s2");
-});
-
-test("another window's prefs write does not put back an older last chat", async () => {
-  remember({ host: "local", ws: "w2", chat: "s2" });
-  other.setPrefs({ fontSize: 13 }); // that window's whole cached prefs, from before
-  const next = await fresh("next-start");
-  expect(next.lastPref.load()).toEqual({ host: "local", ws: "w2", chat: "s2" });
 });
 
 test("a remembered chat on a host that connects after local: opened once it is up, nothing overwritten meanwhile", async () => {

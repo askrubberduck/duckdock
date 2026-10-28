@@ -13,6 +13,7 @@ import { msg, prefs, setPrefs } from "./settings.tsx";
 import { copy } from "./tauri.ts";
 import { Term } from "./term.tsx";
 import { Empty, IconButton, Resizer, Tab, Tabs } from "./ui/ui.tsx";
+import { scriptState } from "../client/look.ts";
 
 type WsClient = ReturnType<typeof createWsClient>;
 type DockTab = "run" | number; // number: a terminal's id
@@ -185,7 +186,7 @@ export const runRow = (s: ScriptState, now: number) => ({
   name: s.title ?? s.name,
   command: s.command,
   dot: s.running ? "accent pulse" : s.code == null ? "" : s.code === 0 ? "ok" : "err",
-  state: s.running ? t("script.running") : s.code === undefined ? t("script.idle") : s.code === null ? t("script.stopped") : t("script.exit", { code: s.code }),
+  state: scriptState(s),
   time: !s.startedAt ? undefined
     : s.running || !s.endedAt ? fmtDuration(now - s.startedAt)
     : t("script.ago", { ago: ago(now - s.endedAt), took: fmtDuration(s.endedAt - s.startedAt) }),

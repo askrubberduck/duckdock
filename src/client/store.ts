@@ -228,7 +228,7 @@ export function find(q: string, hosts = state.hosts): Hit[] {
 // A chat titled as its workspace (its first one, often) shows the name once.
 export const hitPath = (x: Hit) => [x.project.name, wsLabel(x.ws), x.session?.title !== wsLabel(x.ws) && x.session?.title].filter(Boolean).join(" › ");
 
-// Where seen seqs outlive the client (TUI: a file in its config dir; app: localStorage). load: undefined when
+// Where seen seqs outlive the client (client/prefs.ts seenFile: the TUI's own, the app's through serve). load: undefined when
 // never saved, and then the chats a host has when it first connects count as seen, so a first run does not flag
 // every old chat. ponytail: never pruned, one entry per chat ever seen; prune against the hosts' lists if it grows.
 export interface SeenStore { load(): Record<Key, number> | undefined; save(seen: Record<Key, number>): void }
@@ -241,6 +241,12 @@ function markSeen(k: Key) {
   clearTimeout(saving);
   if (seenStore) saving = setTimeout(flushSeen, 300);
   return true;
+}
+// Seqs another client saw (the app: the TUI's, through serve): a chat read there is read here.
+export function seenElsewhere(seen: Record<Key, number>) {
+  let any = false;
+  for (const [k, n] of Object.entries(seen)) if (typeof n === "number" && n > (state.seen.get(k) ?? 0)) (state.seen.set(k, n), (any = true));
+  if (any) changed();
 }
 // Saves now what markSeen() would save shortly; on quit and window close.
 export function flushSeen() {
@@ -346,6 +352,18 @@ function evict() {
     cut = true;
   }
   if (cut) changed();
+}
+
+// What interrupt stops (app Stop and ., TUI esc): a turn under way, one asking too, or a shell the chat runs (session.shell).
+export function canInterrupt(k: Key, status: SessionStatus) {
+  if (status === "working" || status === "needs-approval") return true;
+  const evs = state.events.get(k) ?? [], ended = new Set(evs.flatMap((e) => (e.type === "shell_end" ? [e.id] : [])));
+  return evs.some((e) => e.type === "shell" && !ended.has(e.id));
+}
+// The chats waiting for an approval, in row order round from the one after from, from itself last (app ⌥⌘↓, TUI !).
+export function waitingAfter(from: Key | null | undefined) {
+  const all = rows(), i = all.findIndex((x) => x.key === from);
+  return [...all.slice(i + 1), ...all.slice(0, i + 1)].filter((x) => x.session.status === "needs-approval");
 }
 
 export function pendingApproval(k: Key) {
