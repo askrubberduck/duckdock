@@ -900,7 +900,9 @@ function App({ client }: { client: Client }) {
     putWs(k, null);
     undoable(t("toast.ungrouped", { name: g.name }), () => {
       const s = place(prefs(), k, null);
-      setPrefs({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, members: x.members.toSpliced(i, 0, k) } : x)) });
+      // The group deleted since: it comes back holding this one; undoing that delete adds the rest.
+      const groups = s.groups.some((x) => x.id === g.id) ? s.groups : [...s.groups, { ...g, members: [] }];
+      setPrefs({ ...s, groups: groups.map((x) => (x.id === g.id ? { ...x, members: x.members.toSpliced(i, 0, k) } : x)) });
     });
   };
   // At once; Undo brings it back as it was: its place in the list, name, colour and members in order.
@@ -908,8 +910,9 @@ function App({ client }: { client: Client }) {
     const i = prefs().groups.findIndex((x) => x.id === g.id);
     setPrefs({ groups: prefs().groups.filter((x) => x.id !== g.id) });
     undoable(t("toast.groupDeleted", { name: g.name }), () => {
+      const back = prefs().groups.find((x) => x.id === g.id)?.members.filter((k) => !g.members.includes(k)) ?? []; // an undone ungroup's
       const s = g.members.reduce<Shelf>((x, k) => place(x, k, null), prefs());
-      setPrefs({ pins: s.pins, groups: s.groups.filter((x) => x.id !== g.id).toSpliced(i, 0, g) });
+      setPrefs({ pins: s.pins, groups: s.groups.filter((x) => x.id !== g.id).toSpliced(i, 0, { ...g, members: [...g.members, ...back] }) });
     });
   };
   const shelfItems = (k: string): MenuItems => {
