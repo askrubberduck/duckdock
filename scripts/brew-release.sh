@@ -27,8 +27,8 @@ for f in $files; do
   [ -f "$tmp/dl/$f" ] && [ -n "$(sum "$f")" ] || { echo "$f missing from the release or SHA256SUMS" >&2; exit 1; }
 done
 
-# The tap's releases are immutable once published: upload to a draft, then publish. A published one
-# is taken as complete (a rerun after the push failed).
+# The tap's releases are immutable once published: upload to a draft, check, then publish. A
+# published one is rechecked, not reuploaded (a rerun after the push failed).
 if [ -z "$dry" ]; then
   # The source's "vX.Y.Z — phrase" becomes "duckdock X.Y.Z — phrase".
   name=$(gh release view "$tag" -R "$src" --json name -q .name)
@@ -36,10 +36,26 @@ if [ -z "$dry" ]; then
   gh release view "$rel" -R "$tap" >/dev/null 2>&1 ||
     gh release create "$rel" -R "$tap" --draft --target main --title "duckdock $ver$phrase" \
       --notes "Binaries for the duckdock formula and duckdock-app cask ($tag)."
+  # Every downloaded file must be on the tap release, fully uploaded, with its size and sha256: a
+  # concurrent run's --clobber can delete an asset after this run uploaded it (0.2.51).
+  complete() {
+    gh release view "$rel" -R "$tap" --json assets \
+      -q '.assets[] | select(.state == "uploaded") | "\(.name) \(.size) \(.digest)"' >"$tmp/assets" || return 1
+    bad=0
+    for p in "$tmp"/dl/*; do
+      f=${p##*/}
+      want="$f $(wc -c <"$p" | tr -d ' ') sha256:$(shasum -a 256 "$p" | cut -d ' ' -f 1)"
+      grep -qxF "$want" "$tmp/assets" || { echo "$rel on $tap: $f missing or differs" >&2; bad=1; }
+    done
+    return $bad
+  }
   if [ "$(gh release view "$rel" -R "$tap" --json isDraft -q .isDraft)" = true ]; then
-    gh release upload "$rel" -R "$tap" --clobber "$tmp"/dl/*
+    gh release upload "$rel" -R "$tap" --clobber "$tmp"/dl/* || { echo "upload to $rel failed" >&2; exit 1; }
+    complete || { echo "not publishing the incomplete draft $rel" >&2; exit 1; }
     gh release edit "$rel" -R "$tap" --draft=false >/dev/null
   fi
+  # Also catches a published-but-incomplete release (immutable: delete it by hand and rerun).
+  complete || { echo "$rel on $tap is published but incomplete" >&2; exit 1; }
 fi
 
 gh repo clone "$tap" "$tmp/tap" -- --depth 1 -q
