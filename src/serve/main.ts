@@ -12,7 +12,7 @@ import { addAlias, readHosts, readSshAliases, removeAlias, validAlias } from "..
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { normalize, validLoadout } from "../client/models.ts";
-import { BROWSER_IDS, BROWSER_PROFILES, draftsFile, DRAFTS, LAST, lastFile, OPEN_LINKS, PREFS, readHostBrowser, readLoadout, readOpenLinks, readShelf, readTrackers, SEEN, seenFile, type SharedState, TRACKERS, watchLoadout, writeLinks, writeLoadout, writeShelf, writeTrackers } from "../client/prefs.ts";
+import { BROWSER_IDS, BROWSER_PROFILES, draftsFile, DRAFTS, LAST, lastFile, OPEN_LINKS, PREFS, readHostBrowser, readLoadout, readOpenLinks, readShelf, readTrackers, SEEN, seenFile, type SharedState, TRACKERS, updateShelf, watchLoadout, writeLinks, writeLoadout, writeTrackers } from "../client/prefs.ts";
 import { exitOf } from "../hostd/proc.ts";
 import { type Method, VERSION } from "../protocol.ts";
 import { createTickets, patchTrackers, trackersView } from "../tickets.ts";
@@ -63,15 +63,15 @@ export async function main() {
     if (force || s !== sent) send({ type: "loadout", loadout, openLinks, hostBrowser, browserProfile, browsers: findBrowsers().map(({ id, name }) => ({ id, name })), version: VERSION, prefsFile: PREFS });
     sent = s;
   };
-  // The state shared with the TUI (seen, drafts, last open, groups and pins), likewise; compared key by key, so a UI
-  // write leaves another client's change to a different key still sent.
+  // The state shared with the TUI (seen, drafts, last open, groups and pins), likewise; sent whole after each UI write
+  // (state.set), so what another client wrote meanwhile reaches the UI too.
   const seen = seenFile(), drafts = draftsFile(), last = lastFile();
   const readState = (): SharedState => ({ seen: seen.load(), drafts: drafts.load(), last: last.load(), shelf: readShelf() });
-  const stateSent: Partial<Record<keyof SharedState, string>> = {};
+  let stateSent = "";
   const sendState = (force = false) => {
-    const s = readState(), ks = Object.keys(s) as (keyof SharedState)[];
-    if (force || ks.some((k) => JSON.stringify(s[k] ?? null) !== stateSent[k])) send({ type: "state", ...s });
-    for (const k of ks) stateSent[k] = JSON.stringify(s[k] ?? null);
+    const s = readState(), was = stateSent;
+    stateSent = JSON.stringify(s);
+    if (force || stateSent !== was) send({ type: "state", ...s });
   };
   watchLoadout(() => (sendLoadout(), sendState()));
   for (const f of [SEEN, DRAFTS, LAST]) watchLoadout(() => sendState(), f);
@@ -200,16 +200,15 @@ export async function main() {
         sent = linksSent(normalize(m.loadout), readOpenLinks(), readHostBrowser().browser, readHostBrowser().profile);
         return { written: true };
       case "state.set": {
-        const cur = readState(), mine = (k: keyof SharedState) => m[k] !== undefined && !(m.ifAbsent && cur[k] !== undefined);
         if (m.seen !== undefined && !Object.values(m.seen).every((n) => typeof n === "number")) throw new Error("invalid seen");
         if (m.drafts !== undefined && !Object.values(m.drafts).every((v) => typeof v === "string")) throw new Error("invalid drafts");
-        if (m.shelf !== undefined && !(Array.isArray(m.shelf.groups) && Array.isArray(m.shelf.pins))) throw new Error("invalid shelf");
-        // What the UI has now is not sent back; a file that ends up otherwise (a higher seq from the TUI) is.
-        if (mine("seen")) (seen.save(m.seen!), (stateSent.seen = JSON.stringify(m.seen)));
-        if (mine("drafts")) (drafts.patch(m.drafts!), (stateSent.drafts = JSON.stringify(drafts.load())));
-        if (mine("last")) (last.save(m.last!), (stateSent.last = JSON.stringify(m.last)));
-        if (mine("shelf")) (writeShelf(m.shelf!), (stateSent.shelf = JSON.stringify(m.shelf)));
-        sendState(m.ifAbsent && (Object.keys(cur) as (keyof SharedState)[]).some((k) => m[k] !== undefined && !mine(k))); // someone seeded first: the UI takes theirs
+        if (m.shelf !== undefined && !(m.ifAbsent && Array.isArray(m.shelf.groups) && Array.isArray(m.shelf.pins))) throw new Error("invalid shelf");
+        if (m.ops !== undefined && !(Array.isArray(m.ops) && m.ops.every((o) => ["place", "rekey", "drop", "group", "ungroup"].includes(o?.op)))) throw new Error("invalid ops");
+        if (m.seen) seen.save(m.seen);
+        if (m.drafts) drafts.patch(m.drafts);
+        if (m.last !== undefined && !(m.ifAbsent && last.load() !== undefined)) last.save(m.last);
+        if (m.shelf || m.ops) updateShelf(m.ops ?? [], m.shelf);
+        sendState(true);
         return {};
       }
       case "links.set":

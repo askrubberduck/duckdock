@@ -966,6 +966,7 @@ export const en = {
   "pr.squash": "Squash and merge",
   "pr.squashConfirm": "Squash and merge #{n} \"{title}\" into {base} on GitHub? The branch stays.",
   "pr.squashDone": "#{n} is merged",
+  "pr.squashOld": "duckdock on {host} is too old to merge: update the host, or merge on GitHub",
   "pr.checks": "Checks",
   "pr.noChecks": "No checks.",
   "pr.openCheck": "Open the check's page",

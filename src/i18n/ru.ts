@@ -966,6 +966,7 @@ export const ru: Record<keyof typeof en, string> = {
   "pr.squash": "Слить одним коммитом",
   "pr.squashConfirm": "Слить #{n} «{title}» в {base} на GitHub одним коммитом? Ветка останется.",
   "pr.squashDone": "#{n} слит",
+  "pr.squashOld": "duckdock на {host} слишком старый, чтобы слить: обновите хост или слейте на GitHub",
   "pr.checks": "Проверки",
   "pr.noChecks": "Проверок нет.",
   "pr.openCheck": "Открыть страницу проверки",

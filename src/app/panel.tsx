@@ -7,7 +7,7 @@ import { notify, wsLabel, type Key } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { locale, t, usd } from "../i18n/index.ts";
 import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
-import { diffBases, duration, prOf, stackOf } from "../client/prs.ts";
+import { canSquash, diffBases, duration, prOf, stackOf } from "../client/prs.ts";
 import { prRole, prState } from "../client/look.ts";
 import type { Category, Ticket, TicketView as TicketData } from "../tickets.ts";
 import { links, Markdown } from "./markdown.tsx";
@@ -205,7 +205,7 @@ function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, arc
           <Icon name={ps === "merged" ? "pullRequest" : ps === "draft" ? "circle" : "check"} size={14} />
           <span className="grow">{t(`pr.line.${ps}`)}</span>
           {ps === "draft" && !pr.crossRepo && <button className="sm" onClick={ready}>{t("pr.ready")}</button>}
-          {ps === "open" && <button className="sm" disabled={pr.mergeable === "conflict"} title={pr.mergeable === "conflict" ? t("pr.merge.conflict") : undefined} onClick={merge}><Icon name="gitMerge" size={12} />{t("pr.squash")}</button>}
+          {ps === "open" && canSquash(client.hosts().find((h) => h.name === host)?.version) && <button className="sm" disabled={pr.mergeable === "conflict"} title={pr.mergeable === "conflict" ? t("pr.merge.conflict") : undefined} onClick={merge}><Icon name="gitMerge" size={12} />{t("pr.squash")}</button>}
         </div>
         <div className="chips small">
           {pr.review && <span className={`badge ${pr.review === "approved" ? "ok" : pr.review === "changes" ? "err" : ""}`}>{t(`pr.review.${pr.review}`)}</span>}
@@ -302,7 +302,9 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
     refresh();
   });
   const merge = () => thePr && confirm(t("pr.squashConfirm", { n: thePr.number, title: thePr.title, base: thePr.base }), t("pr.squash"), async () => {
-    await client.call(host, "pr.merge", { project: ws.projectId, number: thePr.number });
+    await client.call(host, "pr.merge", { project: ws.projectId, number: thePr.number }).catch((e) => {
+      throw /unknown method/.test(msg(e)) ? new Error(t("pr.squashOld", { host })) : e;
+    });
     notify(t("pr.squashDone", { n: thePr.number }), "ok");
     refresh();
   });

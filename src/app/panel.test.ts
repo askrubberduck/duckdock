@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { PullRequest } from "../protocol.ts";
-import { diffBases as withHints, duration } from "../client/prs.ts";
+import { canSquash, diffBases as withHints, duration } from "../client/prs.ts";
 
 const diffBases = (...a: Parameters<typeof withHints>) => withHints(...a).map(({ hint: _, ...b }) => b);
 
@@ -25,4 +25,8 @@ test("check durations: seconds, minutes, hours; a running one counts to now; nev
   expect(duration({ name: "t", state: "fail", startedAt: at(0), completedAt: at(3900) })).toBe("1h 5m");
   expect(duration({ name: "t", state: "pending", startedAt: at(0) }, Date.parse(at(30)))).toBe("30s");
   expect(duration({ name: "t", state: "skipped" })).toBe("");
+});
+
+test("squash and merge only on a hostd that has pr.merge (0.2.51 on)", () => {
+  expect([canSquash("0.2.51+abc"), canSquash("0.3.0+x"), canSquash("0.2.50+abc"), canSquash("0.2.9+x"), canSquash(undefined)]).toEqual([true, true, false, false, false]);
 });

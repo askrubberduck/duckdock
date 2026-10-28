@@ -6,7 +6,7 @@ import { BUSY, type FromServe, type ToServe } from "../serve/wire.ts";
 import { t } from "../i18n/index.ts";
 import type { Slot } from "./models.ts";
 import type { MoveOpts, MoveResult } from "./move.ts";
-import type { Links, SharedState } from "./prefs.ts";
+import type { Links, StateSet } from "./prefs.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 import type { TicketList, TicketView, Tracker, TrackersPatch, TrackersView } from "../tickets.ts";
 
@@ -163,7 +163,7 @@ export function createWsClient(url: string) {
     setLoadout(loadout: Slot[], ifAbsent?: boolean): Promise<{ written: boolean }> {
       return rpc({ op: "loadout.set", loadout, ifAbsent });
     },
-    setState(s: SharedState, ifAbsent?: boolean): Promise<unknown> {
+    setState(s: StateSet, ifAbsent?: boolean): Promise<unknown> {
       return rpc({ op: "state.set", ...s, ifAbsent });
     },
     // serve's trackers.json and the tickets it reaches (tickets.ts).

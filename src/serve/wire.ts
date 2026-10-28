@@ -3,7 +3,7 @@
 import type { ClientUpdate, HostState } from "../client/types.ts";
 import type { MoveOpts } from "../client/move.ts";
 import type { Slot } from "../client/models.ts";
-import type { BrowserProfile, Links, OpenLinks, SharedState } from "../client/prefs.ts";
+import type { BrowserProfile, Links, OpenLinks, SharedState, StateSet } from "../client/prefs.ts";
 import type { SessionEvent } from "../protocol.ts";
 import type { Tracker, TrackersPatch } from "../tickets.ts";
 
@@ -33,8 +33,9 @@ export type ToServe =
   // otherwise the file's loadout is sent back. Result {written}.
   | { id: number; op: "loadout.set"; loadout: Slot[]; ifAbsent?: boolean }
   // The shared state's keys given, into their files (client/prefs.ts): seen keeps each chat's higher seq, drafts is a
-  // patch ("" removes one). ifAbsent (seeding): only the keys whose file is absent. Result {}.
-  | ({ id: number; op: "state.set"; ifAbsent?: boolean } & SharedState)
+  // patch ("" removes one), ops change the shelf as it is in the file. ifAbsent (seeding): last and shelf only if their
+  // file has none; shelf is only a seed. The whole state is sent back after it. Result {}.
+  | ({ id: number; op: "state.set"; ifAbsent?: boolean } & StateSet)
   // trackers.json (tickets.ts), on serve's machine. get and set answer a TrackersView: no secret leaves serve.
   // test: {user} the saved credentials sign in as.
   | { id: number; op: "trackers.get" }

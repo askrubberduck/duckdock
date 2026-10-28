@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createMockClient } from "./mock.ts";
 import type { HostState } from "./types.ts";
 import type { Project, Session, Workspace } from "../protocol.ts";
-import { addToHost, capUnread, currentHost, everywhere, groups, groupWss, landing, liveKey, membersOn, needsYou, place, placeOf, prune, rekey, type Shelf, urgentChat, waitingOf } from "./sidebar.ts";
+import { addToHost, applyShelf, capUnread, currentHost, everywhere, groups, groupWss, landing, liveKey, membersOn, needsYou, place, placeOf, prune, rekey, type Shelf, urgentChat, waitingOf } from "./sidebar.ts";
 
 const proj = (id: string, path: string, o: Partial<Project> = {}): Project =>
   ({ id, path, name: path.split("/").pop()!, git: true, createdAt: 0, trustMode: "ask", trustColor: "grey", origin: null, ...o });
@@ -125,8 +125,9 @@ test("groups and pins: one place per workspace; a drop moves it, a move to anoth
   expect(membersOn(g("c", ["local/w1", "local/w2", "box/w9", "off/x"]), "local", live)).toEqual({ here: ["local/w1"], elsewhere: 2 });
   // removed from a connected host: dropped; archived, offline or unknown host: kept
   const shelf = { groups: [g("c", ["local/w1", "local/gone", "off/x"])], pins: ["local/w2", "box/gone", "nohost/w1"] };
-  expect(prune(shelf, hosts)).toEqual({ groups: [g("c", ["local/w1", "off/x"])], pins: ["local/w2", "nohost/w1"] });
-  expect(prune({ groups: [g("c", ["local/w1"])], pins: ["off/x"] }, hosts)).toBeNull();
+  expect(prune(shelf, hosts)).toEqual(["box/gone", "local/gone"]);
+  expect(applyShelf(shelf, { op: "drop", keys: prune(shelf, hosts) })).toEqual({ groups: [g("c", ["local/w1", "off/x"])], pins: ["local/w2", "nohost/w1"] });
+  expect(prune({ groups: [g("c", ["local/w1"])], pins: ["off/x"] }, hosts)).toEqual([]);
 });
 
 test("current host: the open workspace's (a restored remote chat after an upgrade without the pref), else the pref's, else local", () => {
@@ -155,4 +156,14 @@ test("Add to host offers only hosts the project is not on, whichever host the si
   const demo = groups(hosts, "local").find((g) => g.name === "demo")!;
   expect(demo.on.map((x) => x.h.name)).toEqual(["local"]);
   expect(everywhere(hosts, demo).on.map((x) => x.h.name)).toEqual(["local", "server-1"]);
+});
+
+test("shelf ops: a new group, an edit, a delete; an op lands on another client's rekey instead of undoing it", () => {
+  let s: Shelf = { groups: [], pins: ["from/w1"] };
+  s = applyShelf(s, { op: "group", id: "g1", name: "work", color: 2 });
+  s = applyShelf(s, { op: "group", id: "g1", collapsed: true });
+  expect(s.groups).toEqual([{ id: "g1", name: "work", color: 2, members: [], collapsed: true }]);
+  const tui = applyShelf(s, { op: "rekey", from: "from/w1", to: "to/w9" }); // the file, after the TUI's move
+  expect(applyShelf(tui, { op: "place", k: "local/w2", to: "pin" }).pins).toEqual(["to/w9", "local/w2"]);
+  expect(applyShelf(s, { op: "ungroup", id: "g1" }).groups).toEqual([]);
 });

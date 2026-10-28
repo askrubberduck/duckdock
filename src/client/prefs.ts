@@ -1,13 +1,13 @@
 // Client prefs shared by the TUI and serve (for the web app): the loadout (and the TUI's bell), the sidebar's groups and
 // pins, in CONFIG/prefs.json on the machine running the client, and the files beside it. Mock mode keeps it under the temp dir, never in the user's config.
-import { renameSync, mkdirSync, readFileSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { CONFIG } from "./hosts.ts";
 import { normalize, validLoadout, type Slot } from "./models.ts";
 import type { SeenStore } from "./store.ts";
 import type { LastOpen, LastStore } from "./last.ts";
-import type { Shelf } from "./sidebar.ts";
+import { applyShelf, type Shelf, type ShelfOp } from "./sidebar.ts";
 import type { Trackers } from "../tickets.ts";
 
 export const PREFS = join(process.env.DUCKDOCK_MOCK ? join(tmpdir(), "duckdock-mock") : CONFIG, "prefs.json");
@@ -32,6 +32,28 @@ function write(file: string, text: string, mode?: number) {
   writeFileSync(tmp, text, { mode });
   renameSync(tmp, file); // atomic: a reader sees the old file or the new one
 }
+// fn, as the only one changing file: every read-merge-write of these files runs in it, in the TUI and serve alike, so
+// two processes' changes to different keys both land. An O_EXCL lockfile beside the file.
+// ponytail: a lock older than 2 s counts as a crashed holder's and is broken; two breaking it at once could both hold it.
+export function locked<T>(file: string, fn: () => T): T {
+  const lock = `${file}.lock`;
+  mkdirSync(dirname(file), { recursive: true });
+  for (;;) {
+    try {
+      closeSync(openSync(lock, "wx"));
+      break;
+    } catch (e: any) {
+      if (e?.code !== "EEXIST") throw e;
+    }
+    try { if (Date.now() - statSync(lock).mtimeMs > 2000) unlinkSync(lock); } catch {}
+    Bun.sleepSync(2);
+  }
+  try {
+    return fn();
+  } finally {
+    rmSync(lock, { force: true });
+  }
+}
 const prefs = (file: string) => {
   try {
     const p = JSON.parse(readFileSync(file, "utf8"));
@@ -40,7 +62,7 @@ const prefs = (file: string) => {
     return {};
   }
 };
-export const writeLoadout = (loadout: Slot[], file = PREFS) => write(file, JSON.stringify({ ...prefs(file), loadout: normalize(loadout) }, null, 2) + "\n");
+export const writeLoadout = (loadout: Slot[], file = PREFS) => locked(file, () => write(file, JSON.stringify({ ...prefs(file), loadout: normalize(loadout) }, null, 2) + "\n"));
 // The TUI rings the terminal bell unless "bell": false.
 export const readBell = (file = PREFS) => prefs(file).bell !== false;
 // How a link opens (a chat's, a login's page), in the app and the TUI: asked each time, the system browser, or through
@@ -60,7 +82,7 @@ export function readHostBrowser(file = PREFS): { browser?: string; profile: Brow
 export type Links = { openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile };
 // Only the keys given (undefined ones would drop the file's).
 export const writeLinks = (v: Links, file = PREFS) =>
-  write(file, JSON.stringify({ ...prefs(file), ...Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)) }, null, 2) + "\n");
+  locked(file, () => write(file, JSON.stringify({ ...prefs(file), ...Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)) }, null, 2) + "\n"));
 
 // The sidebar's groups and pins (sidebar.ts Shelf; the app's, rekeyed by the TUI's move), in the prefs file.
 // undefined: never set.
@@ -68,20 +90,29 @@ export const readShelf = (file = PREFS): Shelf | undefined => {
   const p = prefs(file);
   return Array.isArray(p.groups) && Array.isArray(p.pins) ? { groups: p.groups, pins: p.pins } : undefined;
 };
-export const writeShelf = (s: Shelf, file = PREFS) => write(file, JSON.stringify({ ...prefs(file), groups: s.groups, pins: s.pins }, null, 2) + "\n");
+// ops applied to the file's shelf as it is now (none yet: an empty one, or seed when given), so another client's change
+// meanwhile stays. Written only when it changes.
+export const updateShelf = (ops: ShelfOp[], seed?: Shelf, file = PREFS) =>
+  locked(file, () => {
+    const was = readShelf(file), s = ops.reduce(applyShelf, was ?? seed ?? { groups: [], pins: [] });
+    if (JSON.stringify(s) !== JSON.stringify(was ?? { groups: [], pins: [] })) write(file, JSON.stringify({ ...prefs(file), groups: s.groups, pins: s.pins }, null, 2) + "\n");
+  });
 
 // Beside the prefs, shared by the TUI and the app (through serve, which watches them): last writer wins per key.
 export const SEEN = join(dirname(PREFS), "seen.json"), LAST = join(dirname(PREFS), "last.json"), DRAFTS = join(dirname(PREFS), "drafts.json");
 export type SharedState = { seen?: Record<string, number>; drafts?: Record<string, string>; last?: LastOpen | null; shelf?: Shelf };
+// What a client sends (wire.ts state.set): the shelf only as a seed (ifAbsent), changed by ops.
+export type StateSet = SharedState & { ops?: ShelfOp[] };
 // Seen reply seqs (store.ts SeenStore). Unreadable counts as never saved. A save keeps the higher seq of each chat.
 export const seenFile = (file = SEEN): SeenStore => {
   const load = (): Record<string, number> | undefined => { try { return JSON.parse(readFileSync(file, "utf8")); } catch {} };
   return {
     load,
-    save: (seen) => {
-      const old = load() ?? {};
-      write(file, JSON.stringify(Object.fromEntries(Object.entries({ ...old, ...seen }).map(([k, n]) => [k, Math.max(n, old[k] ?? 0)]))));
-    },
+    save: (seen) =>
+      locked(file, () => {
+        const old = load() ?? {};
+        write(file, JSON.stringify(Object.fromEntries(Object.entries({ ...old, ...seen }).map(([k, n]) => [k, Math.max(n, old[k] ?? 0)]))));
+      }),
   };
 };
 // The last open chat (last.ts).
@@ -95,7 +126,7 @@ export const draftsFile = (file = DRAFTS) => {
   const load = (): Record<string, string> | undefined => { try { return JSON.parse(readFileSync(file, "utf8")) ?? {}; } catch {} };
   return {
     load,
-    patch: (p: Record<string, string>) => write(file, JSON.stringify(Object.fromEntries(Object.entries({ ...load(), ...p }).filter(([, v]) => v))), 0o600),
+    patch: (p: Record<string, string>) => locked(file, () => write(file, JSON.stringify(Object.fromEntries(Object.entries({ ...load(), ...p }).filter(([, v]) => v))), 0o600)),
   };
 };
 

@@ -26,7 +26,6 @@ import { Chev, Icon, type IconName } from "./ui/icons.tsx";
 import { Seg, type MenuItems } from "./ui/menu.tsx";
 import { Confirm, ConfirmDialog, Empty, IconButton, Switch } from "./ui/ui.tsx";
 import { kbd, keyChar } from "./keys.ts";
-import { shareShelf } from "./shared.ts";
 
 export interface Prefs {
   fontSize: number;
@@ -75,7 +74,6 @@ export function setPrefs(p: Partial<Prefs>) {
   } catch {}
   apply(cached);
   changed();
-  if (p.groups || p.pins) shareShelf();
 }
 function apply(p: Prefs) {
   const l = p.lang === "auto" ? langOf(globalThis.navigator?.language) : p.lang;

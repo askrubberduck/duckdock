@@ -52,3 +52,6 @@ export function diffBases(pr: PullRequest | undefined, stack: PullRequest[] | nu
     below.length ? { value: trunk, label: trunk, hint: t("diff.hintBelow") } : { label: trunk, hint: t("diff.hintPr") },
   ];
 }
+
+// Whether a hostd of this VERSION squash-merges (pr.merge, since 0.2.51); an older one answers "unknown method".
+export const canSquash = (hostd: string | undefined) => !!hostd && hostd.split("+")[0]!.localeCompare("0.2.51", undefined, { numeric: true }) >= 0;
