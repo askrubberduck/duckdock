@@ -341,6 +341,37 @@ test("F19: an edit typed over the rendered text takes its rev, not a newer snaps
   expect(sent).toEqual([[{ t: "draft", key: "h/a", text: "old!", base: 1 }]]);
 });
 
+test("F21: an overlay shown carries its own rev: typing after its answer (no rev back) keeps the hidden TUI text's conflict", async () => {
+  const sent: Op[][] = [], replies: ((r: Reply) => void)[] = [];
+  const f = await fakePage((b) => (sent.push(b.ops), new Promise((r) => replies.push(r))));
+  await f.emit({ type: "state", state: 1, dbId: "f21", snapshot: snapshot("f21", { "h/a": { text: "orig", rev: 1 } }) });
+  f.sh.setDrafts((m) => new Map(m).set("h/a", "mine"));
+  await f.emit({ type: "state", state: 1, dbId: "f21", delta: { drafts: { "h/a": { text: "foreign", rev: 3 } } } });
+  const rendered = f.sh.drafts();
+  expect(rendered.get("h/a")).toBe("mine");
+  replies.shift()!({ revs: {} }); // a resend's answer: the row is the TUI's now
+  await Bun.sleep(10);
+  f.sh.setDrafts((m) => new Map(m).set("h/a", "mine!"), rendered);
+  await Bun.sleep(10);
+  expect(sent[1]).toEqual([{ t: "draft", key: "h/a", text: "mine!", base: 1 }]);
+});
+
+test("F22: a remote draft taken while the TUI composer shows a recalled message keeps the shown text's rev", () => {
+  const store = openState(dir), t = synced(store, () => {});
+  tui({ t: "draft", key: "local/f22", text: "draft", base: 0 });
+  t.remote(store.snapshot());
+  const r1 = store.snapshot().drafts["local/f22"]!.rev;
+  t.hides = (k) => k === "local/f22";
+  tui({ t: "draft", key: "local/f22", text: "valuable remote", base: r1 });
+  t.remote(store.snapshot());
+  t.drafts.set("local/f22", "previous sent message!");
+  t.flush();
+  const s = store.snapshot();
+  expect(s.drafts["local/f22"]!.text).toBe("previous sent message!");
+  expect(s.lost.filter((x) => x.key === "local/f22").map((x) => store.lostText(x.id))).toEqual(["valuable remote"]);
+  store.close();
+});
+
 test("F14: a BUSY answer resends from the same seq, typing meanwhile after it in the batch; nothing wedges", async () => {
   const sent: Batch[] = [], replies: ((r: Reply) => void)[] = [];
   const f = await fakePage((b) => (sent.push(b), new Promise((r) => replies.push(r))));

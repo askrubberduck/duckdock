@@ -46,6 +46,8 @@ export function synced(store: State, log: (s: string) => void) {
     lostText: (id: number) => store.lostText(id),
     // A clean draft that changed: the composer showing it takes it (main.tsx sets this).
     onDraft: (_k: Key, _text: string) => {},
+    // The composer shows something else for k (a recalled message): a remote draft is taken, not seen (main.tsx sets this).
+    hides: (_k: Key) => false,
     remote(s: Snapshot) {
       let more = JSON.stringify(s.lost) !== JSON.stringify(lost);
       lost = s.lost;
@@ -56,7 +58,7 @@ export function synced(store: State, log: (s: string) => void) {
       for (const k of new Set([...drafts.keys(), ...Object.keys(s.drafts)])) {
         if (jr.pending(k)) continue;
         const d = s.drafts[k];
-        rev.set(k, d?.rev ?? 0);
+        if (!out.hides(k)) rev.set(k, d?.rev ?? 0); // hidden (main.tsx): an edit then keeps the rev of the text shown
         if ((drafts.get(k) ?? "") === (d?.text ?? "")) continue;
         drafts.take(k, d?.text ?? "");
         out.onDraft(k, d?.text ?? "");

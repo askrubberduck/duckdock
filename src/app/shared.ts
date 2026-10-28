@@ -44,7 +44,9 @@ function show() {
   const d = new Map(Object.entries(at.drafts).filter(([, x]) => x.text).map(([k, x]) => [k, x.text]));
   for (const [k, m] of mine) m.text ? d.set(k, m.text) : d.delete(k);
   const ops = jr.j.ops;
-  revsOf.set(d, new Map(Object.entries(at.drafts).map(([k, x]) => [k, x.rev])));
+  const revs = new Map(Object.entries(at.drafts).map(([k, x]) => [k, x.rev]));
+  for (const [k, m] of mine) revs.set(k, m.rev); // an overlay shown: its own rev, not the hidden snapshot's
+  revsOf.set(d, revs);
   shown = { drafts: d, shelf: ops.reduce(applyShelf, at.shelf), lost: at.lost.filter((x) => !ops.some((op) => op.t === "lost.dismiss" && op.id === x.id)) };
   changed();
 }

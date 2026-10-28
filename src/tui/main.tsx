@@ -399,6 +399,7 @@ function App({ client }: { client: Client }) {
   };
   // A clean draft changed elsewhere, open in the composer: shown (onText then finds the draft unchanged, no op). cur, not
   // the selection: until the next render the mounted textarea is still this render's chat's.
+  shared.hides = (k) => hist.current.k === k && hist.current.i >= 0;
   shared.onDraft = (k, text) => {
     const ta = inputRef.current;
     if (!ta || cur?.key !== k) return;
