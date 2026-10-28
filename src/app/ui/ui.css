@@ -1,6 +1,7 @@
 /* Base layer and component classes; values come from tokens.css only. */
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; }
+html, body { overscroll-behavior: none; } /* no rubber-band; the page still scrolls when a small window cuts off the composer */
 body { background: var(--bg); color: var(--fg); font: var(--text-sm)/var(--lh-sm) var(--font-sans); -webkit-font-smoothing: antialiased; }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 :focus:not(:focus-visible) { outline: none; }
