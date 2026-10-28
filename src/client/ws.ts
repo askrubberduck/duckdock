@@ -6,7 +6,7 @@ import { BUSY, type FromServe, type ToServe } from "../serve/wire.ts";
 import { t } from "../i18n/index.ts";
 import type { Slot } from "./models.ts";
 import type { MoveOpts, MoveResult } from "./move.ts";
-import type { Links, StateSet } from "./prefs.ts";
+import type { Links } from "./prefs.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 import type { TicketList, TicketView, Tracker, TrackersPatch, TrackersView } from "../tickets.ts";
 
@@ -63,7 +63,7 @@ export function createWsClient(url: string) {
       refused = 0; // serve took this socket
       hosts = m.hosts;
       emit({ type: "hosts" });
-    } else if (m.type === "event" || m.type === "script" || m.type === "scriptExit" || m.type === "usage" || m.type === "notice" || m.type === "loadout" || m.type === "state" || m.type === "openAsk") emit(m);
+    } else if (m.type === "event" || m.type === "script" || m.type === "scriptExit" || m.type === "usage" || m.type === "notice" || m.type === "loadout" || m.type === "openAsk") emit(m);
     else if (m.type === "log") log(m.text);
     else if (m.type === "pty.data") ptys.get(m.pty)?.onData(fromBase64(m.data));
     else if (m.type === "pty.exit") {
@@ -162,9 +162,6 @@ export function createWsClient(url: string) {
     },
     setLoadout(loadout: Slot[], ifAbsent?: boolean): Promise<{ written: boolean }> {
       return rpc({ op: "loadout.set", loadout, ifAbsent });
-    },
-    setState(s: StateSet, ifAbsent?: boolean): Promise<unknown> {
-      return rpc({ op: "state.set", ...s, ifAbsent });
     },
     // serve's trackers.json and the tickets it reaches (tickets.ts).
     tickets: {

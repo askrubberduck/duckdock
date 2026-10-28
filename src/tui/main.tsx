@@ -8,7 +8,7 @@ import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } fr
 import { installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
 import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
 import { isV1, VERSION, AGENTS, MAX_IMAGES, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type HostSystem, type DiffCommit, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
-import { ago, ANSI, canInterrupt, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, seenElsewhere, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, waitingAfter, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
+import { ago, ANSI, canInterrupt, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, waitingAfter, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, modelLabel, nextEffort, resetText, same, seedLoadout, switchBy, usageNote, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { anchorOf, answer, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, ESC_AGAIN, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, parentDir, pathParts, neighbour, newBelow, question, restoreTop, route, scrollPct, SLASH, SEP, shortModel, sideCols, shortVer, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type View, width } from "./keys.ts";
@@ -21,7 +21,7 @@ import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type Chang
 import { toolLabel } from "../client/tools.ts";
 import { pagerCmd } from "../client/steps.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
-import { DRAFTS, draftsFile, lastFile, PREFS, readBell, readLoadout, readOpenLinks, readTrackers, SEEN, seenFile, TRACKERS, updateShelf, watchLoadout, writeLoadout } from "../client/prefs.ts";
+import { draftsFile, lastFile, PREFS, readBell, readLoadout, readOpenLinks, readTrackers, seenFile, TRACKERS, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { MARK_LOOK, scriptState } from "../client/look.ts";
 import { createTickets, draftOf, keyOf as ticketKey, slugOf, type Ticket, type Tickets } from "../tickets.ts";
 import { reopen, useLastOpen } from "../client/last.ts";
@@ -29,7 +29,6 @@ import { builtins, slashMatches } from "../app/slash.tsx";
 import { clipImage, clipText, copyText, openUrl, fileImage, freeN, imagePaths, kept, tag, tagBefore, type Pic, type TuiImage } from "./clip.ts";
 import { listing, listings } from "./listing.ts";
 import { dismissShown, label, shown as noticeShown, take } from "./notices.ts";
-import { draftMap } from "./saved.ts";
 import { watchdog, watchdogAway } from "./watchdog.ts";
 
 procStats.onLost = () => {}; // stderr would garble the screen; procStats.polled still counts
@@ -679,7 +678,6 @@ function App({ client }: { client: Client }) {
   // Loadout: the prefs file shared with the app (client/prefs.ts); seeded once from the hosts' model settings.
   const [slots, setSlots] = useState(() => readLoadout(PREFS, (e) => queueMicrotask(() => logActivity(e)))); // not mid-render
   useEffect(() => watchLoadout(() => (setSlots(readLoadout(PREFS, logActivity)), (bell.current = readBell()))), []);
-  useEffect(() => watchLoadout(() => drafts.current.take(draftStore.load(), selectedRow()?.key), DRAFTS), []);
   const online = connectedHosts().join();
   useEffect(() => {
     if (slots || !canSeed(state.hosts)) return;
@@ -1057,7 +1055,6 @@ function App({ client }: { client: Client }) {
       const ps = origin ? await call(to, "project.match", { origin }) : [];
       if (ps.length !== 1) return notify(`✕ ${t("tui.moveNoProject", { origin: origin ?? "?", host: to })}`);
       const r = await moveWorkspace(call, host, to, { workspace: ws.id, project: ps[0]!.id }, (l) => notify(l));
-      if ("workspace" in r) updateShelf([{ op: "rekey", from: key(host, ws.id), to: key(to, r.workspace.id) }]); // the app's pin or group follows it
       notify("diverged" in r ? `✕ ${t("move.diverged", { branch: r.diverged, host: to })}`
         : [t("move.done", { name: wsLabel(ws), host: to }), ...(r.envDropped.length ? [t("move.envDropped", { names: r.envDropped.join(", ") })] : [])].join(" · "));
     })());
@@ -2089,12 +2086,24 @@ client.call = ((host, m, p) => {
   return x;
 }) as Client["call"];
 client.on((u) => u.type === "scriptExit" && logActivity(`${u.host} ${u.workspace} ${u.name} ${t("script.exit", { code: String(u.code) })}`));
-const seenStore = process.env.DUCKDOCK_MOCK ? { load: () => undefined, save() {} } : seenFile(); // mock seqs restart each run
-connect(client, seenStore);
-watchLoadout(() => seenElsewhere(seenStore.load() ?? {}), SEEN); // a chat read in the app or another TUI
+connect(client, process.env.DUCKDOCK_MOCK ? { load: () => undefined, save() {} } : seenFile()); // mock seqs restart each run
 const lastStore = process.env.DUCKDOCK_MOCK ? { load: () => undefined, save() {} } : lastFile();
-const draftStore = process.env.DUCKDOCK_MOCK ? { load: () => undefined, patch() {} } : draftsFile();
-const { drafts: savedDrafts, flush: flushDrafts } = draftMap(draftStore, (e) => logActivity(`drafts ✕ ${e}`));
+// The composer's drafts outlive the TUI: in drafts.json, saved shortly after a change and on any exit (the destroy
+// listener below). Last writer wins between TUIs.
+const draftStore = process.env.DUCKDOCK_MOCK ? { load: () => ({}), save() {} } : draftsFile();
+let draftTimer: ReturnType<typeof setTimeout> | undefined;
+function flushDrafts() {
+  if (!draftTimer) return;
+  clearTimeout(draftTimer);
+  draftTimer = undefined;
+  try { draftStore.save(Object.fromEntries([...savedDrafts].filter(([, v]) => v))); } catch (e: any) { logActivity(`drafts ✕ ${e?.message ?? e}`); }
+}
+const later = () => void (draftTimer ??= setTimeout(flushDrafts, 500));
+class Drafts extends Map<Key, string> {
+  override set(k: Key, v: string) { later(); return super.set(k, v); }
+  override delete(k: Key) { later(); return super.delete(k); }
+}
+const savedDrafts = new Drafts(Object.entries(draftStore.load()).filter((e): e is [Key, string] => typeof e[1] === "string"));
 // Mouse on: the wheel scrolls the scrollbox under the pointer; a drag selects (OpenTUI's own selection, since
 // the terminal's is taken) and is copied via OSC 52, which also reaches the local clipboard over ssh. Clicks do
 // not move focus: the app owns it. Hold the terminal's bypass modifier (shift, ⌥ in iTerm) for native selection.

@@ -26,15 +26,14 @@ import { Chip, type Anchor, Menu, MenuButton, type MenuItems, PickList, type Pic
 import { scriptDone, Side, useDock, useScripts } from "./dock.tsx";
 import { Panel, PrBadge, TicketBadge, type PanelTab } from "./panel.tsx";
 import { useSlash } from "./slash.tsx";
-import { msg, prefs, setPrefs, Settings, trustDot, trustTip, useLoad, type Prefs, type SettingsTab } from "./settings.tsx";
+import { lastPref, msg, prefs, setPrefs, Settings, trustDot, trustTip, useLoad, type Prefs, type SettingsTab } from "./settings.tsx";
 import { reopen, useLastOpen } from "../client/last.ts";
 import { ALT, approvalKey, imeKey, isMod, kbd, keyOf, letter, MAC, MOD } from "./keys.ts";
 import { copy, endpoint, invoke, tauri } from "./tauri.ts";
 import { notices, shown as shownNotices } from "./notices.ts";
 import { Term } from "./term.tsx";
-import { addToHost, capUnread, cloneDir, currentHost, everywhere, groups, groupWss, landing, liveKey, membersOn, needsYou, prune, placeOf, urgentChat, waitingOf, type Group, type Place, type UserGroup } from "../client/sidebar.ts";
+import { addToHost, capUnread, cloneDir, currentHost, everywhere, groups, groupWss, landing, liveKey, membersOn, needsYou, prune, place, placeOf, rekey, urgentChat, waitingOf, type Group, type Place, type UserGroup } from "../client/sidebar.ts";
 import { putDraft, useDrafts } from "./drafts.ts";
-import { flushDrafts, lastPref, seenStore, shelfOp, syncShared } from "./shared.ts";
 import { Chev, Icon } from "./ui/icons.tsx";
 import { Confirm, ConfirmDialog, Dialog, IconButton, Resizer, Stat, Tab, Tabs } from "./ui/ui.tsx";
 
@@ -1208,8 +1207,8 @@ function App({ client }: { client: Client }) {
   // Workspaces in sidebar order, for ⌘1…9.
   const wsOrder = [...pinned, ...ugs.flatMap((g) => (g.collapsed ? [] : g.members.flatMap(wsAt))), ...side.flatMap(projWss)];
   useEffect(() => {
-    const gone = prune(prefs(), state.hosts); // removed workspaces leave pins and groups
-    if (gone.length) shelfOp({ op: "drop", keys: gone });
+    const n = prune(prefs(), state.hosts); // removed workspaces leave pins and groups
+    if (n) setPrefs(n);
   });
 
   useEffect(() => {
@@ -1389,11 +1388,11 @@ function App({ client }: { client: Client }) {
   const removeWs = (h: HostState, w: Workspace) => unlessBusy((force) => call(h.name, "workspace.remove", { id: w.id, ...(force && { force }) }),
     t("confirm.removeWsBusy", { name: wsLabel(w) }), t("confirm.removeWsForce"));
   // Groups and pins (sidebar.ts): read at act time, a menu may outlive a change.
-  const putWs = (k: string, to: Place) => (shelfOp({ op: "place", k, to }), flashWs(k));
-  const editGroup = (id: string, p: Partial<Omit<UserGroup, "id" | "members">>) => shelfOp({ op: "group", id, ...p });
+  const putWs = (k: string, to: Place) => (setPrefs(place(prefs(), k, to)), flashWs(k));
+  const editGroup = (id: string, p: Partial<UserGroup>) => setPrefs({ groups: prefs().groups.map((g) => (g.id === id ? { ...g, ...p } : g)) });
   const newGroup = (k?: string) => {
     const gs = prefs().groups, id = `g${Date.now().toString(36)}`;
-    shelfOp({ op: "group", id, name: t("side.groupName"), color: (gs.length % 6) + 1 });
+    setPrefs({ groups: [...gs, { id, name: t("side.groupName"), color: (gs.length % 6) + 1, members: [] }] });
     if (k) putWs(k, id);
     setRenaming(`g${id}`);
   };
@@ -1411,7 +1410,7 @@ function App({ client }: { client: Client }) {
     { label: t("menu.color"), sub: [1, 2, 3, 4, 5, 6].map((c) => ({ label: `${t("menu.color")} ${c}`, bare: true, checked: g.color === c, glyph: <span className={`tag t-${c}`} />, act: () => editGroup(g.id, { color: c }) })) },
     null,
     { label: t("menu.deleteGroup"), danger: true, act: () => setOverlay({ k: "confirm", text: t("confirm.deleteGroup", { name: g.name }), label: t("menu.deleteGroup"),
-      act: async () => shelfOp({ op: "ungroup", id: g.id }) }) },
+      act: async () => setPrefs({ groups: prefs().groups.filter((x) => x.id !== g.id) }) }) },
   ];
   // HTML5 drag and drop: a workspace row or pin onto pinned, a group or a project (back to its own).
   const DND = "application/x-duckdock-ws";
@@ -1966,7 +1965,7 @@ function App({ client }: { client: Client }) {
       )}
       {overlay?.k === "move" && (
         <MoveModal client={client} host={overlay.host} w={overlay.ws} to={overlay.to} close={() => setOverlay(null)}
-          done={(to, w, warn) => (shelfOp({ op: "rekey", from: key(overlay.host, overlay.ws.id), to: key(to, w.id) }), setOverlay(null), ok([t("move.done", { name: wsLabel(overlay.ws), host: to }), ...warn].join(" · ")), pickWs(to, w.id))} />
+          done={(to, w, warn) => (setPrefs(rekey(prefs(), key(overlay.host, overlay.ws.id), key(to, w.id))), setOverlay(null), ok([t("move.done", { name: wsLabel(overlay.ws), host: to }), ...warn].join(" · ")), pickWs(to, w.id))} />
       )}
       {overlay?.k === "import" && (
         <ImportModal call={call} hosts={hostNames} host={curHost} close={() => setOverlay(null)} done={(h, s) => pickChat(h, s)} />
@@ -2020,13 +2019,17 @@ const onResize = (f: () => void) => (addEventListener("resize", f), () => remove
 // deploy's errors lead with the ssh argv ("ssh -o … box uname -sm: ssh: Could not resolve …"): the reason only.
 const sshReason = (e: string) => (/^ssh /.test(e) && e.includes(": ") ? e.slice(e.indexOf(": ") + 2) : e).replace(/^ssh: /, "");
 
+const SEEN_KEY = "duckdock.seen"; // store.ts SeenStore
 const root = createRoot(document.getElementById("root")!);
 endpoint().then(
   ({ port, token }) => {
     const client = createWsClient(`ws://127.0.0.1:${port}/?token=${token}`);
     client.ready.catch(() => client.reconnect()); // serve not up yet: keep retrying
-    syncShared(client, () => connect(client, seenStore)); // the seen seqs first
-    addEventListener("pagehide", () => (flushSeen(), flushDrafts())); // also fires on close and reload
+    connect(client, {
+      load: () => { try { return JSON.parse(localStorage.getItem(SEEN_KEY)!) ?? undefined; } catch {} },
+      save: (seen) => { try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch {} },
+    });
+    addEventListener("pagehide", flushSeen); // also fires on close and reload
     // Hidden, the window keeps its events (approval notifications; tauri.conf.json throttles, never suspends) but no
     // spinner or pulse runs.
     const hidden = () => document.documentElement.toggleAttribute("data-hidden", document.hidden);

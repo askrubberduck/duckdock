@@ -12,7 +12,7 @@ import { addAlias, readHosts, readSshAliases, removeAlias, validAlias } from "..
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { normalize, validLoadout } from "../client/models.ts";
-import { BROWSER_IDS, BROWSER_PROFILES, draftsFile, DRAFTS, LAST, lastFile, OPEN_LINKS, PREFS, readHostBrowser, readLoadout, readOpenLinks, readShelf, readTrackers, SEEN, seenFile, type SharedState, TRACKERS, updateShelf, watchLoadout, writeLinks, writeLoadout, writeTrackers } from "../client/prefs.ts";
+import { BROWSER_IDS, BROWSER_PROFILES, OPEN_LINKS, PREFS, readHostBrowser, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout, writeTrackers } from "../client/prefs.ts";
 import { exitOf } from "../hostd/proc.ts";
 import { type Method, VERSION } from "../protocol.ts";
 import { createTickets, patchTrackers, trackersView } from "../tickets.ts";
@@ -63,18 +63,7 @@ export async function main() {
     if (force || s !== sent) send({ type: "loadout", loadout, openLinks, hostBrowser, browserProfile, browsers: findBrowsers().map(({ id, name }) => ({ id, name })), version: VERSION, prefsFile: PREFS });
     sent = s;
   };
-  // The state shared with the TUI (seen, drafts, last open, groups and pins), likewise; sent whole after each UI write
-  // (state.set), so what another client wrote meanwhile reaches the UI too.
-  const seen = seenFile(), drafts = draftsFile(), last = lastFile();
-  const readState = (): SharedState => ({ seen: seen.load(), drafts: drafts.load(), last: last.load(), shelf: readShelf() });
-  let stateSent = "";
-  const sendState = (force = false) => {
-    const s = readState(), was = stateSent;
-    stateSent = JSON.stringify(s);
-    if (force || stateSent !== was) send({ type: "state", ...s });
-  };
-  watchLoadout(() => (sendLoadout(), sendState()));
-  for (const f of [SEEN, DRAFTS, LAST]) watchLoadout(() => sendState(), f);
+  watchLoadout(() => sendLoadout());
   // trackers.json edited by anyone (another client, by hand): the hosts follow, the tickets are fetched again.
   watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS);
 
@@ -199,18 +188,6 @@ export async function main() {
         writeLoadout(m.loadout);
         sent = linksSent(normalize(m.loadout), readOpenLinks(), readHostBrowser().browser, readHostBrowser().profile);
         return { written: true };
-      case "state.set": {
-        if (m.seen !== undefined && !Object.values(m.seen).every((n) => typeof n === "number")) throw new Error("invalid seen");
-        if (m.drafts !== undefined && !Object.values(m.drafts).every((v) => typeof v === "string")) throw new Error("invalid drafts");
-        if (m.shelf !== undefined && !(m.ifAbsent && Array.isArray(m.shelf.groups) && Array.isArray(m.shelf.pins))) throw new Error("invalid shelf");
-        if (m.ops !== undefined && !(Array.isArray(m.ops) && m.ops.every((o) => ["place", "rekey", "drop", "group", "ungroup"].includes(o?.op)))) throw new Error("invalid ops");
-        if (m.seen) seen.save(m.seen);
-        if (m.drafts) drafts.patch(m.drafts);
-        if (m.last !== undefined && !(m.ifAbsent && last.load() !== undefined)) last.save(m.last);
-        if (m.shelf || m.ops) updateShelf(m.ops ?? [], m.shelf);
-        sendState(true);
-        return {};
-      }
       case "links.set":
         if (m.openLinks !== undefined && !OPEN_LINKS.includes(m.openLinks)) throw new Error("invalid openLinks");
         if (m.browserProfile !== undefined && !BROWSER_PROFILES.includes(m.browserProfile)) throw new Error("invalid browserProfile");
@@ -270,7 +247,6 @@ export async function main() {
         if (ui?.readyState === 1) return ws.close(BUSY.code, BUSY.reason);
         closePtys();
         ui = ws;
-        sendState(true); // before hosts: the app's store starts with the seen seqs (app/shared.ts)
         send({ type: "hosts", hosts: client.hosts() });
         sendLoadout(true);
         // The client's projects date from its connect; a reload re-lists them so hostd re-reads each

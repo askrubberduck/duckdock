@@ -80,8 +80,8 @@ export function addToHost(call: Client["call"], g: Group, host: string): Promise
   return src ? call(host, "project.clone", { url: src.origin!, path: cloneDir(src.name) }) : null;
 }
 
-// The user's groups and pins (the prefs file, client/prefs.ts readShelf; global across hosts): members are
-// "host/workspaceId" keys. A workspace sits in one place: pinned, one group, or (in neither) its project.
+// The user's groups and pins (app prefs, global across hosts): members are "host/workspaceId" keys. A workspace sits
+// in one place: pinned, one group, or (in neither) its project.
 export interface UserGroup { id: string; name: string; color: number; members: string[]; collapsed?: boolean } // color: --tag-1…6
 export interface Shelf { groups: UserGroup[]; pins: string[] }
 export type Place = "pin" | string | null; // a group's id; null: its project
@@ -96,39 +96,20 @@ export const rekey = (s: Shelf, from: string, to: string): Shelf => ({
   groups: s.groups.map((g) => ({ ...g, members: g.members.map((m) => (m === from ? to : m)) })),
   pins: s.pins.map((m) => (m === from ? to : m)),
 });
-// A change to the shelf, as the app and the TUI send it: applied to the file's current shelf (prefs.ts updateShelf), not
-// to the sender's copy, so a change another client made meanwhile stays. group: an edit, or a new group when id is new.
-export type ShelfOp =
-  | { op: "place"; k: string; to: Place }
-  | { op: "rekey"; from: string; to: string }
-  | { op: "drop"; keys: string[] }
-  | ({ op: "group"; id: string } & Partial<Omit<UserGroup, "id" | "members">>)
-  | { op: "ungroup"; id: string };
-export function applyShelf(s: Shelf, o: ShelfOp): Shelf {
-  switch (o.op) {
-    case "place": return place(s, o.k, o.to);
-    case "rekey": return rekey(s, o.from, o.to);
-    case "drop": return { groups: s.groups.map((g) => ({ ...g, members: g.members.filter((m) => !o.keys.includes(m)) })), pins: s.pins.filter((m) => !o.keys.includes(m)) };
-    case "ungroup": return { ...s, groups: s.groups.filter((g) => g.id !== o.id) };
-    case "group": {
-      const { op: _, ...p } = o;
-      return { ...s, groups: s.groups.some((g) => g.id === o.id) ? s.groups.map((g) => (g.id === o.id ? { ...g, ...p } : g)) : [...s.groups, { name: "", color: 1, members: [], ...p }] };
-    }
-  }
-}
 // A key that still names a live workspace; one on a host that is offline (its list unknown) counts as live.
 export const liveKey = (hosts: HostState[]) => (k: string) => {
   const i = k.lastIndexOf("/"), h = hosts.find((x) => x.name === k.slice(0, i));
   return !!h && (!h.connected || h.workspaces.some((w) => w.id === k.slice(i + 1) && !w.archivedAt));
 };
-// The shelf's keys of workspaces a connected host no longer has (archived ones it still has); an offline or unknown
-// host's keys stay, its list is not known.
-export function prune(s: Shelf, hosts: HostState[]): string[] {
-  const gone = (k: string) => {
+// The shelf without workspaces a connected host no longer has (archived ones it still has); an offline or unknown
+// host's keys stay, its list is not known. null: nothing to drop.
+export function prune(s: Shelf, hosts: HostState[]): Shelf | null {
+  const keep = (k: string) => {
     const i = k.lastIndexOf("/"), h = hosts.find((x) => x.name === k.slice(0, i));
-    return !!h?.connected && !h.workspaces.some((w) => w.id === k.slice(i + 1));
+    return !h?.connected || h.workspaces.some((w) => w.id === k.slice(i + 1));
   };
-  return [...s.pins, ...s.groups.flatMap((g) => g.members)].filter(gone);
+  const n = { groups: s.groups.map((g) => ({ ...g, members: g.members.filter(keep) })), pins: s.pins.filter(keep) };
+  return n.pins.length < s.pins.length || n.groups.some((g, i) => g.members.length < s.groups[i]!.members.length) ? n : null;
 }
 // A group's live members on host, and how many live ones are on other hosts.
 export function membersOn(g: UserGroup, host: string, live: (k: string) => boolean) {
