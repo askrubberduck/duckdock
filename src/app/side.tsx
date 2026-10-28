@@ -106,7 +106,7 @@ export interface SideActions {
   wsMenu: (h: HostState, w: Workspace) => MenuItems;
   groupMenu: (g: Group) => MenuItems;
   userGroupMenu: (g: UserGroup) => MenuItems;
-  editGroup: (id: string, p: Partial<UserGroup>) => void;
+  editGroup: (id: string, p: Partial<Pick<UserGroup, "name" | "color" | "collapsed">>) => void;
   newGroup: (k?: string) => void;
   putWs: (k: string, to: Place) => void;
   wsAt: (k: string) => Placed[];

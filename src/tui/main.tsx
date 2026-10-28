@@ -1214,7 +1214,10 @@ function App({ client }: { client: Client }) {
   }
 
   // Actions by binding id, given the key; returning false passes the key on (to the next binding, or the input).
+  const lostHere = cur ? shared.lost.filter((x) => x.key === cur.key) : [];
   const ACT: Record<string, (id?: string) => unknown> = {
+    lostCopy: () => { const s = lostHere[0] && shared.lostText(lostHere[0].id); return s ? copyOut(s) : false; },
+    lostDismiss: () => (lostHere[0] ? shared.dismiss(lostHere[0].id) : false),
     open: () => (w ? focusOn("composer") : at ? setFocus("main") : false),
     info: () => (w ? setFocus("main") : false),
     // A new workspace opens the new-chat form on it, filled in as the form fills itself; esc or its "no chat" row
@@ -1372,6 +1375,7 @@ function App({ client }: { client: Client }) {
   const stack = w ? wsStack(at.h, w, st) : undefined;
   const live = (b: Binding) => (cur || (ctx !== "chats" && ctx !== "main") || !b.ctx.includes("chats") || b.id === "newChat" || b.id === "approvals")
     && (b.id === "approvals" ? pendList().length > 0 : b.id === "changesTab" || b.id === "scriptsTab" ? !!w : b.id === "interrupt" ? !!cur && canInterrupt(cur.key, cur.session.status) : b.id === "forkTab" || b.id === "forkWs" || b.id === "rewind" ? !!cur && !midTurn(cur.session.status) : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? details.length > 0
+      : b.id === "lostCopy" || b.id === "lostDismiss" ? lostHere.length > 0
       : b.id === "moveWs" ? w?.mode === "worktree" && !w.archivedAt : b.id === "checks" ? !!stack?.pr : b.id === "stackDown" || b.id === "stackUp" ? !!stack?.stack : true);
   // A cheat sheet: the focused context's keys (those that act now, enter runs one), the other contexts', then
   // anywhere's (global and the main view's, runnable too); each binding once, under the first section that shows it.
@@ -1822,7 +1826,7 @@ function App({ client }: { client: Client }) {
       const typing = !pop && focus === "composer";
       const cost = (state.events.get(cur.key) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? e.costUsd ?? 0 : 0), 0);
       const run = strip(asking ? [] : runLines), hint = `  ${t("run.openKey")}`, aw = mainW - 4;
-      const pics = atts.get(cur.key) ?? [], picRows = (pics.length ? 1 : 0) + run.lines.length + (run.more ? 1 : 0); // and the running strip's
+      const pics = atts.get(cur.key) ?? [], picRows = (pics.length ? 1 : 0) + (lostHere.length ? 1 : 0) + run.lines.length + (run.more ? 1 : 0); // and the running strip's and the lost line
       // rows left above the composer (its bottom border) less the notes under the list
       const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 4 - (inRows + 1 + picRows) - (slashErr ? 1 : 0)));
       segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session) }, mainW - 6);
@@ -1844,6 +1848,9 @@ function App({ client }: { client: Client }) {
           </text></Click>
         ))}
         {run.more > 0 && <Click click={() => openRun(runLines[3])}><text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>  {t("run.more", { n: run.more })}</text></Click>}
+        {lostHere.length > 0 && <text height={1} flexShrink={0} wrapMode="none" fg={C.warn}>
+          {cut(`⚠ ${t("lost.notice")}`, aw - 30)}<span fg={C.dim}>{`  M-c ${t("lost.copy")} · M-x ${t("lost.dismiss")}`}</span>
+        </text>}
         {pics.length > 0 && <text height={1} flexShrink={0} wrapMode="none" fg={C.text}>
           {pics.map((x) => t("attach.chip", { tag: tag(x.n), ext: imgExt(x.mime), size: kb(x.bytes) })).join("  ")}<span fg={C.dim}>  {t("attach.tuiHint")}</span>
         </text>}
@@ -2120,13 +2127,12 @@ const renderer = await createCliRenderer({ exitOnCtrlC: false, useMouse: true, a
 watchdog();
 // Locally the system clipboard first (OSC 52 "succeeds" in terminals that drop it, Terminal.app); over ssh only
 // OSC 52 reaches the user's machine.
-renderer.on("selection", (sel: { getSelectedText(): string }) => {
-  const s = sel.getSelectedText();
-  if (!s) return;
+function copyOut(s: string) {
   const osc = () => renderer.copyToClipboardOSC52(s) || Promise.reject(new Error("OSC 52"));
   (process.env.SSH_CONNECTION || process.env.SSH_TTY ? Promise.resolve().then(osc) : copyText(s).catch(osc))
     .then(() => notify(tn("tui.copiedN", [...s].length)), (e) => notify(`✕ ${t("tui.copyFailed", { error: e?.message ?? String(e) })}`));
-});
+}
+renderer.on("selection", (sel: { getSelectedText(): string }) => void (sel.getSelectedText() && copyOut(sel.getSelectedText())));
 // A crash takes the renderer down first, so the terminal is usable and the error readable; then exit 1.
 let fatal: unknown;
 function die(e: unknown) {

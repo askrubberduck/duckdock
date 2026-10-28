@@ -31,8 +31,10 @@ import { ALT, approvalKey, imeKey, isMod, kbd, keyOf, MAC, MOD } from "./keys.ts
 import { copy, endpoint, invoke, tauri } from "./tauri.ts";
 import { notices, shown as shownNotices } from "./notices.ts";
 import { Term } from "./term.tsx";
-import { addToHost, currentHost, everywhere, groups, groupWss, landing, liveKey, needsYou, prune, place, placeOf, rekey, waitingOf, type Group, type Place, type Shelf, type UserGroup } from "../client/sidebar.ts";
+import { addToHost, currentHost, everywhere, groups, groupWss, landing, liveKey, needsYou, prune, placeOf, waitingOf, type Group, type Place, type UserGroup } from "../client/sidebar.ts";
+import type { Op } from "../client/journal.ts";
 import { putDraft, useDrafts } from "./drafts.ts";
+import { dismissLost, lostOf, shelf, shelfOp, startShared } from "./shared.ts";
 import { Icon } from "./ui/icons.tsx";
 import { ConfirmDialog, Dialog, IconButton, Tab, Tabs } from "./ui/ui.tsx";
 import { AddHost, AddProject, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, type Row, run, sshReason, tilde, useHostSettings, type WsParams } from "./modals.tsx";
@@ -660,7 +662,7 @@ function App({ client }: { client: Client }) {
     { id: "newWs", label: t("cmd.newWs"), run: () => here && quickWs(here.h.name, here.p), off: !here || !canAddWs(here.h, here.p) },
     { id: "createFrom", key: "N", label: t("cmd.createFrom"), run: () => here && createFrom(here.h.name, here.p), off: !here || !canAddWs(here.h, here.p), keywords: "branch pull request pr" },
     { id: "archive", key: "A", label: t("cmd.archive"), run: () => wsRow && archiveWs(wsRow.host, wsRow.ws), off: !wsRow || wsRow.ws.mode !== "worktree" || !!wsRow.ws.archivedAt },
-    { id: "pin", key: "P", label: t(wsKey && placeOf(prefs(), wsKey) === "pin" ? "cmd.unpin" : "cmd.pin"), run: () => wsKey && putWs(wsKey, placeOf(prefs(), wsKey) === "pin" ? null : "pin"), off: !wsRow || !!wsRow.ws.archivedAt },
+    { id: "pin", key: "P", label: t(wsKey && placeOf(shelf(), wsKey) === "pin" ? "cmd.unpin" : "cmd.pin"), run: () => wsKey && putWs(wsKey, placeOf(shelf(), wsKey) === "pin" ? null : "pin"), off: !wsRow || !!wsRow.ws.archivedAt },
     // F2 (the key handler): not a ⌘ key
     { id: "rename", label: t("cmd.renameWs"), run: () => wsKey && setRenaming(`w${wsKey}`), off: !wsRow?.host.connected || !!wsRow.ws.archivedAt },
     { id: "hosts", key: "H", label: t("cmd.hosts"), run: () => {
@@ -693,7 +695,7 @@ function App({ client }: { client: Client }) {
   const others = state.hosts.filter((h) => h.name !== curHost).map((h) => ({ h, w: waitingOf(h) })).filter((x) => x.w.length);
   const otherN = others.reduce((n, x) => n + x.w.length, 0);
   // Pinned and grouped workspaces show there, not in their project; only the current host's.
-  const { groups: ugs, pins } = prefs(), isLive = liveKey(state.hosts), placed = new Set([...pins, ...ugs.flatMap((g) => g.members)]);
+  const { groups: ugs, pins } = shelf(), isLive = liveKey(state.hosts), placed = new Set([...pins, ...ugs.flatMap((g) => g.members)]);
   const wsAt = (k: string) => {
     const w = curH?.workspaces.find((x) => key(curHost, x.id) === k && !x.archivedAt), p = w && curH!.projects.find((x) => x.id === w.projectId);
     return p ? [{ h: curH!, p, w: w! }] : [];
@@ -703,8 +705,10 @@ function App({ client }: { client: Client }) {
   // Workspaces in sidebar order, for ⌘1…9.
   const wsOrder = [...pinned, ...ugs.flatMap((g) => (g.collapsed ? [] : g.members.flatMap(wsAt))), ...side.flatMap(projWss)];
   useEffect(() => {
-    const n = prune(prefs(), state.hosts); // removed workspaces leave pins and groups
-    if (n) setPrefs(n);
+    const n = prune(shelf(), state.hosts); // removed workspaces leave pins and groups
+    if (!n) return;
+    const keep = new Set([...n.pins, ...n.groups.flatMap((g) => g.members)]);
+    shelfOp(...[...pins, ...ugs.flatMap((g) => g.members)].filter((k) => !keep.has(k)).map((key): Op => ({ t: "place", key, where: null })));
   });
 
   useEffect(() => {
@@ -886,11 +890,11 @@ function App({ client }: { client: Client }) {
   const removeWs = (h: HostState, w: Workspace) => unlessBusy((force) => call(h.name, "workspace.remove", { id: w.id, ...(force && { force }) }),
     t("confirm.removeWsBusy", { name: wsLabel(w) }), t("confirm.removeWsForce"));
   // Groups and pins (sidebar.ts): read at act time, a menu may outlive a change.
-  const putWs = (k: string, to: Place) => (setPrefs(place(prefs(), k, to)), flashWs(k));
-  const editGroup = (id: string, p: Partial<UserGroup>) => setPrefs({ groups: prefs().groups.map((g) => (g.id === id ? { ...g, ...p } : g)) });
+  const putWs = (k: string, to: Place) => (shelfOp({ t: "place", key: k, where: to }), flashWs(k));
+  const editGroup = (id: string, p: Partial<Pick<UserGroup, "name" | "color" | "collapsed">>) => shelfOp({ t: "group.edit", id, ...p });
   const newGroup = (k?: string) => {
-    const gs = prefs().groups, id = `g${Date.now().toString(36)}`;
-    setPrefs({ groups: [...gs, { id, name: t("side.groupName"), color: (gs.length % 6) + 1, members: [] }] });
+    const gs = shelf().groups, id = `g${Date.now().toString(36)}`;
+    shelfOp({ t: "group.create", id, name: t("side.groupName"), color: (gs.length % 6) + 1 });
     if (k) putWs(k, id);
     setRenaming(`g${id}`);
   };
@@ -898,28 +902,22 @@ function App({ client }: { client: Client }) {
   const ungroup = (k: string, g: UserGroup) => {
     const i = g.members.indexOf(k);
     putWs(k, null);
-    undoable(t("toast.ungrouped", { name: g.name }), () => {
-      const s = place(prefs(), k, null);
-      // The group deleted since: it comes back holding this one; undoing that delete adds the rest.
-      const groups = s.groups.some((x) => x.id === g.id) ? s.groups : [...s.groups, { ...g, members: [] }];
-      setPrefs({ ...s, groups: groups.map((x) => (x.id === g.id ? { ...x, members: x.members.toSpliced(i, 0, k) } : x)) });
-    });
+    // The group deleted since: it comes back holding this one; undoing that delete adds the rest.
+    undoable(t("toast.ungrouped", { name: g.name }), () => shelfOp({ t: "group.create", id: g.id, name: g.name, color: g.color, collapsed: g.collapsed },
+      { t: "place", key: k, where: g.id, at: i }));
   };
   // At once; Undo brings it back as it was: its place in the list, name, colour and members in order.
   const deleteGroup = (g: UserGroup) => {
-    const i = prefs().groups.findIndex((x) => x.id === g.id);
-    setPrefs({ groups: prefs().groups.filter((x) => x.id !== g.id) });
-    undoable(t("toast.groupDeleted", { name: g.name }), () => {
-      const back = prefs().groups.find((x) => x.id === g.id)?.members.filter((k) => !g.members.includes(k)) ?? []; // an undone ungroup's
-      const s = g.members.reduce<Shelf>((x, k) => place(x, k, null), prefs());
-      setPrefs({ pins: s.pins, groups: s.groups.filter((x) => x.id !== g.id).toSpliced(i, 0, { ...g, members: [...g.members, ...back] }) });
-    });
+    const at = shelf().groups.findIndex((x) => x.id === g.id);
+    shelfOp({ t: "group.delete", id: g.id });
+    undoable(t("toast.groupDeleted", { name: g.name }), () => shelfOp({ t: "group.create", id: g.id, name: g.name, color: g.color, collapsed: g.collapsed, at },
+      ...g.members.map((key, j): Op => ({ t: "place", key, where: g.id, at: j }))));
   };
   const shelfItems = (k: string): MenuItems => {
-    const at = placeOf(prefs(), k), g = prefs().groups.find((x) => x.id === at);
+    const at = placeOf(shelf(), k), g = shelf().groups.find((x) => x.id === at);
     return [
       { label: t(at === "pin" ? "menu.unpin" : "menu.pin"), kbd: kbd("P"), act: () => putWs(k, at === "pin" ? null : "pin") },
-      { label: t("menu.addToGroup"), sub: [...prefs().groups.map((g) => ({ label: g.name, checked: g.id === at, glyph: <span className={`tag t-${g.color}`} />, act: () => putWs(k, g.id) })),
+      { label: t("menu.addToGroup"), sub: [...shelf().groups.map((g) => ({ label: g.name, checked: g.id === at, glyph: <span className={`tag t-${g.color}`} />, act: () => putWs(k, g.id) })),
         null, { label: t("menu.newGroup"), act: () => newGroup(k) }] },
       ...(g ? [{ label: t("menu.removeFromGroup"), act: () => ungroup(k, g) }] : []),
     ];
@@ -1117,6 +1115,11 @@ function App({ client }: { client: Client }) {
         {wsRow?.ws.archivedAt && (
           <div className="banner warn flat">{wsRow.ws.movedTo ? t("move.archivedNote", { host: wsRow.ws.movedTo.host }) : t("side.archivedNote")} <button className="link" disabled={!wsRow.host.connected} onClick={() => restoreWs(wsRow.host, wsRow.ws)}>{t("side.restore")}</button></div>
         )}
+        {view === "chat" && lostOf(draftFor).slice(0, 1).map((x) => (
+          <div key={x.id} className="banner warn flat" role="status"><span className="grow">{t("lost.notice")}</span>
+            <button className="sm" onClick={() => run(client.lostText(x.id).then((r) => r.text !== null && copy(r.text)))}>{t("lost.copy")}</button>
+            <button className="sm" onClick={() => dismissLost(x.id)}>{t("lost.dismiss")}</button></div>
+        ))}
         {view === "chat" && (composing ? (
           <div className="compose">
             <div className="empty-chat">
@@ -1271,7 +1274,7 @@ function App({ client }: { client: Client }) {
       )}
       {overlay?.k === "move" && (
         <MoveModal client={client} host={overlay.host} w={overlay.ws} to={overlay.to} close={() => setOverlay(null)}
-          done={(to, w, warn) => (setPrefs(rekey(prefs(), key(overlay.host, overlay.ws.id), key(to, w.id))), setOverlay(null), ok([t("move.done", { name: wsLabel(overlay.ws), host: to }), ...warn].join(" · ")), pickWs(to, w.id))} />
+          done={(to, w, warn) => (shelfOp({ t: "rekey", from: key(overlay.host, overlay.ws.id), to: key(to, w.id) }), setOverlay(null), ok([t("move.done", { name: wsLabel(overlay.ws), host: to }), ...warn].join(" · ")), pickWs(to, w.id))} />
       )}
       {overlay?.k === "import" && (
         <ImportModal call={call} hosts={hostNames} host={curHost} close={() => setOverlay(null)} done={(h, s) => pickChat(h, s)} />
@@ -1300,16 +1303,12 @@ const NARROW = 1024;
 const onResize = (f: () => void) => (addEventListener("resize", f), () => removeEventListener("resize", f));
 
 
-const SEEN_KEY = "duckdock.seen"; // store.ts SeenStore
 const root = createRoot(document.getElementById("root")!);
 endpoint().then(
   ({ port, token }) => {
     const client = createWsClient(`ws://127.0.0.1:${port}/?token=${token}`);
     client.ready.catch(() => client.reconnect()); // serve not up yet: keep retrying
-    connect(client, {
-      load: () => { try { return JSON.parse(localStorage.getItem(SEEN_KEY)!) ?? undefined; } catch {} },
-      save: (seen) => { try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch {} },
-    });
+    void startShared(client).then((seen) => connect(client, seen)); // the seen seqs from serve's state.db or this browser
     addEventListener("pagehide", flushSeen); // also fires on close and reload
     // Hidden, the window keeps its events (approval notifications; tauri.conf.json throttles, never suspends) but no
     // spinner or pulse runs.

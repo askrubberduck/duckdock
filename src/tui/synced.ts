@@ -32,6 +32,7 @@ export function synced(store: State, log: (s: string) => void) {
   const s0 = store.snapshot();
   for (const [k, d] of Object.entries(s0.drafts)) (drafts.take(k, d.text), rev.set(k, d.rev));
   for (const [k, n] of Object.entries(s0.seen)) known.set(k, n);
+  let lost = s0.lost;
   const seen: SeenStore = {
     load: () => (known.size ? s0.seen : undefined),
     save(all) {
@@ -41,10 +42,15 @@ export function synced(store: State, log: (s: string) => void) {
   const out = {
     drafts, seen, journal: jr, flush,
     rekey: (from: Key, to: Key) => push({ t: "rekey", from, to }),
+    // Texts a draft write replaced unseen (state.ts lost), less those dismissed here.
+    get lost() { return lost.filter((x) => !jr.j.ops.some((op) => op.t === "lost.dismiss" && op.id === x.id)); },
+    dismiss: (id: number) => (push({ t: "lost.dismiss", id }), (lost = lost.filter((x) => x.id !== id)), changed()),
+    lostText: (id: number) => store.lostText(id),
     // A clean draft that changed: the composer showing it takes it (main.tsx sets this).
     onDraft: (_k: Key, _text: string) => {},
     remote(s: Snapshot) {
-      let more = false;
+      let more = JSON.stringify(s.lost) !== JSON.stringify(lost);
+      lost = s.lost;
       for (const [k, n] of Object.entries(s.seen)) {
         if (n > (known.get(k) ?? 0)) known.set(k, n);
         if (n > (state.seen.get(k) ?? 0)) (state.seen.set(k, n), (more = true));

@@ -16,6 +16,8 @@ import { BROWSER_IDS, BROWSER_PROFILES, OPEN_LINKS, PREFS, readHostBrowser, read
 import { exitOf } from "../hostd/proc.ts";
 import { type Method, VERSION } from "../protocol.ts";
 import { createTickets, patchTrackers, trackersView } from "../tickets.ts";
+import { busy, openState, type Snapshot, type State } from "../client/state.ts";
+import { delta, validBatch } from "../client/journal.ts";
 import { BUSY, type FromServe, type ToServe } from "./wire.ts";
 
 // Editor command template -> argv: whitespace-split words, placeholders replaced inside each word, so a
@@ -66,6 +68,22 @@ export async function main() {
   watchLoadout(() => sendLoadout());
   // trackers.json edited by anyone (another client, by hand): the hosts follow, the tickets are fetched again.
   watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS);
+  // Seen marks, drafts and the shelf in state.db (client/state.ts; mock: a fresh one per run), shared with the TUIs:
+  // a socket gets the snapshot once, then what changed since what it was sent (a full one is up to ~100 MB). None (it
+  // did not open): the app keeps its localStorage.
+  let store: State | undefined, stateSent: Snapshot | undefined;
+  try { store = openState(); } catch (e: any) { console.error(`state.db: ${e?.message ?? e}`); }
+  const stateTo = (s: Snapshot) => {
+    const d = stateSent && delta(stateSent, s);
+    stateSent = s;
+    if (d) send({ type: "state", state: 1, dbId: s.dbId, delta: d });
+  };
+  const fullState = (ws: ServerWebSocket) => {
+    if (ui !== ws || !store) return;
+    try { stateSent = store.snapshot(); } catch { return void setTimeout(fullState, 250, ws); } // BUSY
+    send({ type: "state", state: 1, dbId: store.dbId, snapshot: stateSent });
+  };
+  store?.watch((s) => void (ui && stateSent && stateTo(s)));
 
   const kill = (p: Subprocess) => {
     p.terminal?.close(); // SIGHUP to the pty's foreground group
@@ -212,6 +230,17 @@ export async function main() {
         return tickets.test(m.tracker);
       case "tickets.list":
         return tickets.list(m.origin, m.q, m.refresh);
+      case "state.ops": {
+        if (!store) throw new Error("no state.db");
+        if (!validBatch(m.batch)) throw new Error("invalid state batch");
+        let hi: number;
+        try { hi = store.apply(m.batch); } catch (e) { if (busy(e)) return { busy: true }; throw e; }
+        try { stateTo(store.snapshot()); } catch {} // the commit's changes before its reply: the app drops the ops it acks
+        return { hi };
+      }
+      case "state.lost":
+        if (!Number.isSafeInteger(m.lost)) throw new Error("invalid lost id");
+        return { text: store?.lostText(m.lost) ?? null };
       case "ticket.view":
         if (typeof m.key !== "string") throw new Error("key must be a string");
         return tickets.view(m.key, m.origin, m.refresh);
@@ -250,6 +279,10 @@ export async function main() {
         if (ui?.readyState === 1) return ws.close(BUSY.code, BUSY.reason);
         closePtys();
         ui = ws;
+        stateSent = undefined;
+        // First, before the hosts: the app tells this serve from an older one by it (app/shared.ts).
+        if (store) send({ type: "state", state: 1, dbId: store.dbId, ...(!!process.env.DUCKDOCK_MOCK && { mock: true }) });
+        fullState(ws);
         send({ type: "hosts", hosts: client.hosts() });
         sendLoadout(true);
         // The client's projects date from its connect; a reload re-lists them so hostd re-reads each

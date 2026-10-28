@@ -624,6 +624,11 @@ export const en = {
   "tui.openFailed": "could not open {url}",
 
   "toast.dismiss": "Dismiss",
+  "lost.notice": "This draft was replaced elsewhere; the text it had is kept",
+  "lost.copy": "Copy",
+  "lost.dismiss": "Dismiss",
+  "tui.k.lostCopy": "copy the replaced draft text",
+  "tui.k.lostDismiss": "dismiss the replaced draft text",
   "toast.undo": "Undo",
   "toast.ungrouped": "Removed from {name}",
   "toast.groupDeleted": "Deleted group {name}",

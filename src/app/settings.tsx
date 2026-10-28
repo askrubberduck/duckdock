@@ -4,7 +4,8 @@
 // switches the app's current host). Atomic values (segments, radios, one-line fields on blur/Enter) save at once with a
 // small saved/failed mark; composite edits (env tables, scripts, local overrides) collect in a draft
 // with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from the loaded copy to the edited
-// one; hostd validates and its error shows inline. App prefs live in this browser only, except the loadout (models.tsx).
+// one; hostd validates and its error shows inline. App prefs live in this browser only, except the loadout (models.tsx)
+// and, with serve's state.db, groups and pins (shared.ts).
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { changed, getVersion, loadUpdates, notify, state, subscribe } from "../client/store.ts";
@@ -73,10 +74,15 @@ export function prefs(): Prefs {
   } catch {}
   return apply(cached = { ...DEFAULTS, ...saved, notify: { ...DEFAULTS.notify, ...saved.notify } });
 }
+// Once serve has state.db (shared.ts), groups and pins are its: a write keeps the stored ones as they are, there to be
+// imported (or kept for later when this db is a mock one).
+let shelfShared = false;
+export const shareShelf = (on: boolean) => void (shelfShared = on);
 export function setPrefs(p: Partial<Prefs>) {
   cached = { ...prefs(), ...p };
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(cached));
+    const { groups, pins, ...rest } = cached, was = shelfShared ? JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}") ?? {} : { groups, pins };
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ ...rest, groups: was.groups, pins: was.pins }));
   } catch {}
   apply(cached);
   changed();

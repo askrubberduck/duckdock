@@ -1,6 +1,7 @@
 import type { Slot } from "./models.ts";
 import type { Ask } from "./hostlogin.ts";
 import type { BrowserProfile, OpenLinks } from "./prefs.ts";
+import type { StateMsg } from "./journal.ts";
 import type { Method, Notifications, Params, Result, Project, Session, SessionEvent, Workspace } from "../protocol.ts";
 
 export interface HostState {
@@ -28,6 +29,7 @@ export type ClientUpdate =
   | { type: "loadout"; loadout?: Slot[]; openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile; browsers?: { id: string; name: string }[]; version?: string; prefsFile?: string }
   // ws.ts only: a login in serve's PTY pty wants url opened (hostlogin.ts); answered with openUrl(url, {pty}) for the host.
   | { type: "openAsk"; host: string; pty: number; url: string }
+  | StateMsg // ws.ts only: serve's state.db (app/shared.ts)
   | { type: "ptyExit"; pty: number }; // ws.ts only: serve's PTY pty ended (its login's asks are moot)
 
 // What the TUI and web app consume. Implemented by conn.ts, mock.ts and ws.ts (over `duckdock serve`).

@@ -86,10 +86,12 @@ export interface UserGroup { id: string; name: string; color: number; members: s
 export interface Shelf { groups: UserGroup[]; pins: string[] }
 export type Place = "pin" | string | null; // a group's id; null: its project
 export const placeOf = (s: Shelf, k: string): Place => (s.pins.includes(k) ? "pin" : s.groups.find((g) => g.members.includes(k))?.id ?? null);
-// k moved to one place, out of every other (a drop, Pin, Add to group, back to its project).
-export const place = (s: Shelf, k: string, to: Place): Shelf => ({
-  groups: s.groups.map((g) => ({ ...g, members: [...g.members.filter((m) => m !== k), ...(g.id === to ? [k] : [])] })),
-  pins: [...s.pins.filter((m) => m !== k), ...(to === "pin" ? [k] : [])],
+// k moved to one place, out of every other (a drop, Pin, Add to group, back to its project); at: its index there,
+// else the end.
+const put = (ms: string[], k: string, here: boolean, at?: number) => (ms = ms.filter((m) => m !== k), here ? ms.toSpliced(at ?? ms.length, 0, k) : ms);
+export const place = (s: Shelf, k: string, to: Place, at?: number): Shelf => ({
+  groups: s.groups.map((g) => ({ ...g, members: put(g.members, k, g.id === to, at) })),
+  pins: put(s.pins, k, to === "pin", at),
 });
 // A move to another host keeps the workspace's place under its new key.
 export const rekey = (s: Shelf, from: string, to: string): Shelf => ({

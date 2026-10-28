@@ -624,6 +624,11 @@ export const ru: Record<keyof typeof en, string> = {
   "tui.openFailed": "не удалось открыть {url}",
 
   "toast.dismiss": "Закрыть",
+  "lost.notice": "Черновик заменён в другом месте; прежний текст сохранён",
+  "lost.copy": "Скопировать",
+  "lost.dismiss": "Закрыть",
+  "tui.k.lostCopy": "скопировать заменённый текст черновика",
+  "tui.k.lostDismiss": "закрыть заменённый текст черновика",
   "toast.undo": "Отменить",
   "toast.ungrouped": "Убран из группы {name}",
   "toast.groupDeleted": "Группа {name} удалена",

@@ -21,7 +21,7 @@ export interface Snapshot {
   shelf: Shelf;
 }
 export type State = ReturnType<typeof openState>;
-const busy = (e: any) => String(e?.code).startsWith("SQLITE_BUSY");
+export const busy = (e: any) => String(e?.code).startsWith("SQLITE_BUSY");
 // For start-up work only: the TUI's input is not running yet.
 function retry<T>(fn: () => T): T {
   for (const end = Date.now() + 2000; ; Bun.sleepSync(20)) {
@@ -69,17 +69,25 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
   const seen = (key: string, seq: number) => db.run("INSERT INTO seen VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET seq = max(seq, excluded.seq)", [key, seq]);
   const placeOf = db.query<{ kind: string; group_id: string | null }, [string]>("SELECT kind, group_id FROM placement WHERE key = ?");
   const hasGroup = (id: string) => !!db.query("SELECT 1 FROM groups WHERE id = ?").get(id);
-  const nextOrd = (group: string | null) =>
-    db.query<{ n: number }, [string | null]>("SELECT coalesce(max(ord), 0) + 1 AS n FROM placement WHERE group_id IS ?").get(group)!.n;
-  function place(key: string, where: string | null) {
+  // The ord for the at-th place among rows (in order; the end when at is absent or past them), the ones from there
+  // moved down one.
+  function slot(table: "placement" | "groups", where: string, args: (string | null)[], at = Infinity) {
+    const ords = db.query<{ ord: number }, (string | null)[]>(`SELECT ord FROM ${table} WHERE ${where} ORDER BY ord`).all(...args).map((r) => r.ord);
+    if (at >= ords.length) return (ords.at(-1) ?? 0) + 1;
+    db.run(`UPDATE ${table} SET ord = ord + 1 WHERE ${where} AND ord >= ?`, [...args, ords[at]!]);
+    return ords[at]!;
+  }
+  function place(key: string, where: string | null, at?: number) {
     const now = placeOf.get(key);
     if (where === "pin" ? now?.kind === "pin" : where !== null && now?.group_id === where) return;
     if (where === null || (where !== "pin" && !hasGroup(where))) return void db.run("DELETE FROM placement WHERE key = ?", [key]); // a deleted group: unplaced
     const group = where === "pin" ? null : where;
-    db.run("INSERT OR REPLACE INTO placement VALUES (?, ?, ?, ?)", [key, group ? "group" : "pin", group, nextOrd(group)]);
+    db.run("DELETE FROM placement WHERE key = ?", [key]);
+    db.run("INSERT INTO placement VALUES (?, ?, ?, ?)", [key, group ? "group" : "pin", group, slot("placement", "group_id IS ?", [group], at)]);
   }
-  const createGroup = (id: string, name: string, color: number, collapsed = false) =>
-    db.run("INSERT OR IGNORE INTO groups SELECT ?, ?, ?, coalesce(max(ord), 0) + 1, ? FROM groups", [id, name, color, collapsed ? 1 : 0]);
+  function createGroup(id: string, name: string, color: number, collapsed = false, at?: number) {
+    if (!hasGroup(id)) db.run("INSERT INTO groups VALUES (?, ?, ?, ?, ?)", [id, name, color, slot("groups", "1", [], at), collapsed ? 1 : 0]);
+  }
   // Legacy stores and the app's own: seen max; a draft only where none is, a different text kept in lost; groups
   // appended under new ids, then workspaces placed where not placed yet.
   function imp(x: Extract<Op, { t: "import" }>, by: string, now: number) {
@@ -106,12 +114,12 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
         if (r && op.base !== r.rev && r.by !== by && r.text && r.text !== op.text) toLost(op.key, r.text, now);
         return putDraft(op.key, op.text, (r?.rev ?? 0) + 1, by, now);
       }
-      case "place": return place(op.key, op.where);
+      case "place": return place(op.key, op.where, op.at);
       case "rekey": {
         if (op.from === op.to || !placeOf.get(op.from)) return;
         return placeOf.get(op.to) ? db.run("DELETE FROM placement WHERE key = ?", [op.from]) : db.run("UPDATE placement SET key = ? WHERE key = ?", [op.to, op.from]);
       }
-      case "group.create": return createGroup(op.id, op.name, op.color);
+      case "group.create": return createGroup(op.id, op.name, op.color, op.collapsed, op.at);
       case "group.edit": {
         const r = db.query<{ name: string; color: number; collapsed: number }, [string]>("SELECT name, color, collapsed FROM groups WHERE id = ?").get(op.id);
         if (r) db.run("UPDATE groups SET name = ?, color = ?, collapsed = ? WHERE id = ?",
