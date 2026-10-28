@@ -135,15 +135,15 @@ const TASK_TONE = { running: "accent", completed: "ok", failed: "err", stopped: 
 
 // What runs in the open chat, above its composer while anything does (client/running.ts). A line opens the tasks
 // popover at it: the chat's background tasks, the picked one's output tail (polled every 2 s while open) and Stop
-// for a running one, then the agents running in the turn and the workspace's running scripts (logs in the dock's Run tab).
+// for a running one, then the agents running in the turn. Run scripts are not chat: the dock and the status bar show them.
 // A line's kind as the app draws it, in place of running.ts's text glyph (the TUI's).
 const RUN_GLYPH: Record<RunLine["kind"], ReactNode> = { agent: <span className="spin" />, bash: <Icon name="terminal" size={12} />, script: <Icon name="play" size={10} /> };
-export function RunningStrip({ client, host, session, events, scripts, showRun }: { client: Client; host: string; session: Session; events: SessionEvent[]; scripts: { name: string; title?: string }[]; showRun: () => void }) {
+export function RunningStrip({ client, host, session, events }: { client: Client; host: string; session: Session; events: SessionEvent[] }) {
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState<string>();
   const [out, setOut] = useState<{ for: string; text: string }>();
   const [now, setNow] = useState(Date.now);
-  const all = runningOf(session, events, scripts, now), { lines, more } = strip(all), items = detailsOf(session, all);
+  const all = runningOf(session, events, [], now), { lines, more } = strip(all), items = detailsOf(session, all);
   const picked = items.find((x) => x.id === sel) ?? items[0], task = picked?.task;
   useEffect(() => {
     if (!all.length) return;
@@ -181,10 +181,10 @@ export function RunningStrip({ client, host, session, events, scripts, showRun }
               <span className="dim mono">{taskAge(x, now)}</span>
             </button>
           ) : line && (
-            // an agent in the turn: its step, no output to show; a script: its log in the dock
-            <button type="button" key={id} className="ghost task-row" aria-pressed={line === picked?.line} onClick={() => (line.script ? (setOpen(false), showRun()) : setSel(id))}>
+            // an agent in the turn: its step, no output to show
+            <button type="button" key={id} className="ghost task-row" aria-pressed={line === picked?.line} onClick={() => setSel(id)}>
               <span className="accent">{t("tasks.running")}</span>
-              <span className="dim">{t(line.script ? "tasks.script" : "tasks.agent")}</span>
+              <span className="dim">{t("tasks.agent")}</span>
               <span className="task-desc">{line.text.slice(2)}</span>
               <span />
             </button>

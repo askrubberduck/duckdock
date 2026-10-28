@@ -20,10 +20,10 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   return out;
 }
 
-test("the running strip lists what runs above the composer; a line opens the tasks popover at it", async () => {
-  let el: ReactNode, shown = 0;
+test("the running strip lists what runs in the chat above the composer, no run scripts; a line opens the tasks popover at it", async () => {
+  let el: ReactNode;
   function Host() {
-    el = RunningStrip({ client, host: "local", session, events: es, scripts: [{ name: "dev" }], showRun: () => shown++ });
+    el = RunningStrip({ client, host: "local", session, events: es });
     return <text>strip</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
@@ -33,7 +33,7 @@ test("the running strip lists what runs above the composer; a line opens the tas
   expect(html()).toContain("dev server · 1m 0s");
   expect(html()).not.toMatch(/[◐⧗▶]/); // the kind is an icon or a spinner
   expect(html()).toContain('<span class="spin"></span></span><span class="run-text">Check handlers · 2 tool uses · Grep fetch');
-  expect(html()).toContain('<span class="run-text">dev</span>');
+  expect(html()).not.toContain("dev</span>"); // run scripts are the dock's and the status bar's, never the chat's
   expect(html()).toContain("click to view");
   expect(html()).not.toContain('role="dialog"');
 
@@ -43,11 +43,6 @@ test("the running strip lists what runs above the composer; a line opens the tas
   expect(html()).toContain("Background tasks");
   expect(calls).toContain("session.taskOutput");
   expect(html()).toContain("$ bun run dev"); // the command, as the row keeps the description
-  // its running script: the dock's Run tab
-  await act(async () => all(el).find((e) => e.key === "script dev")!.props.onClick());
-  await frame();
-  expect(shown).toBe(1);
-  expect(html()).not.toContain('role="dialog"');
   s.renderer.destroy();
 });
 
@@ -58,7 +53,7 @@ test("the strip and the popover name each agent", async () => {
     .map((e, i) => ({ ...e, session: "s", seq: i + 1, ts: Date.now() }) as SessionEvent);
   const tasks = [{ id: "t1", kind: "agent", description: "Review the diff", name: "critic", status: "running", startedAt: Date.now() - 1000 }] as Session["tasks"];
   function Host() {
-    el = RunningStrip({ client, host: "local", session: { ...session, tasks }, events: named, scripts: [], showRun: () => {} });
+    el = RunningStrip({ client, host: "local", session: { ...session, tasks }, events: named });
     return <text>strip</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
@@ -76,7 +71,7 @@ test("the strip and the popover name each agent", async () => {
 test("nothing runs: no strip", async () => {
   let el: ReactNode = "unset";
   function Host() {
-    el = RunningStrip({ client, host: "local", session: { ...session, status: "idle", tasks: [] }, events: [], scripts: [], showRun: () => {} });
+    el = RunningStrip({ client, host: "local", session: { ...session, status: "idle", tasks: [] }, events: [] });
     return <text>strip</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
@@ -87,11 +82,11 @@ test("nothing runs: no strip", async () => {
 
 // Agents running in the turn have no background task: the popover lists them too, and a click lands on the one clicked.
 test("a subagent of the turn is in the popover; its line and +N more open at the clicked one", async () => {
-  const turn = ([{ type: "turn_start", turn: 1 }, ...["one", "two", "three"].map((d) => ({ type: "tool_call", id: d, name: "Agent", input: { description: `Agent ${d}` } }))] as AgentEvent[])
+  const turn = ([{ type: "turn_start", turn: 1 }, ...["one", "two", "three", "four"].map((d) => ({ type: "tool_call", id: d, name: "Agent", input: { description: `Agent ${d}` } }))] as AgentEvent[])
     .map((e, i) => ({ ...e, session: "s", seq: i + 1, ts: Date.now() + i }) as SessionEvent);
   let el: ReactNode;
   function Host() {
-    el = RunningStrip({ client, host: "local", session: { ...session, tasks: [] }, events: turn, scripts: [{ name: "dev" }], showRun: () => {} });
+    el = RunningStrip({ client, host: "local", session: { ...session, tasks: [] }, events: turn });
     return <text>strip</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
@@ -99,13 +94,13 @@ test("a subagent of the turn is in the popover; its line and +N more open at the
   await frame();
   const html = () => renderToStaticMarkup(el as ReactElement);
   const pressed = () => all(el).filter((e) => e.props["aria-pressed"] === true).map((e) => renderToStaticMarkup(e));
-  expect(html()).toContain("+1 more"); // three agents, then the script
+  expect(html()).toContain("+1 more"); // newest three agents, then the first
   await act(async () => all(el).find((e) => e.props.className === "ghost run-line agent" && renderToStaticMarkup(e).includes("Agent two"))!.props.onClick());
   await frame();
   expect(html()).not.toContain("No background tasks");
   expect(pressed()).toEqual([expect.stringContaining("Agent two · 0 tool uses")]);
-  await act(async () => all(el).find((e) => e.props.className === "ghost run-line dim")!.props.onClick()); // +1 more: the script
+  await act(async () => all(el).find((e) => e.props.className === "ghost run-line dim")!.props.onClick()); // +1 more: the first agent
   await frame();
-  expect(pressed()).toEqual([expect.stringContaining("dev")]);
+  expect(pressed()).toEqual([expect.stringContaining("Agent one")]);
   s.renderer.destroy();
 });

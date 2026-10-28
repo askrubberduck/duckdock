@@ -92,10 +92,9 @@ export interface SideActions {
   palette: (q: string) => void;
   addProject: () => void;
   quickWs: (host: string, p: Project) => void;
-  createFrom: (host: string, p: Project) => void;
   canAddWs: (h: HostState, p: Project) => boolean;
   addable: (g: Group) => { h: HostState; p: Project }[];
-  newWs: (g: Group, details: boolean, at: Anchor) => void;
+  newWs: (g: Group, at: Anchor) => void;
   pickChat: (host: string, s: Session) => void;
   pickWs: (host: string, wsId: string) => void;
   pickProject: (host: string, id: string) => void;
@@ -127,16 +126,18 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
   connecting: boolean; pinned: Placed[]; ugs: UserGroup[]; isLive: ReturnType<typeof liveKey>; side: Group[]; wsKey: string | null; projSel: string | null;
   flash: string | null; renaming: string | null; card: { k: string } | null; a: SideActions;
 }) {
-  const { call, hostItems, settings, palette, addProject, quickWs, createFrom, canAddWs, addable, newWs, pickChat, pickWs, pickProject, projectSettings, setRenaming,
+  const { call, hostItems, settings, palette, addProject, quickWs, canAddWs, addable, newWs, pickChat, pickWs, pickProject, projectSettings, setRenaming,
     waitingLine, menuOn, dots, wsMenu, groupMenu, userGroupMenu, editGroup, newGroup, putWs, wsAt, projWss, archiveWs, restoreWs, prFor, showRun, setPanel, peekSoon, unpeek } = a;
   const [over, setOver] = useState<string | null>(null); // a workspace is dragged; the drop target under it ("" none)
   const [allUnread, setAllUnread] = useState(false); // Needs you: "+N more unread" clicked
   const listed = allUnread ? { shown: needs, more: 0 } : capUnread(needs);
-  // HTML5 drag and drop: a workspace row or pin onto pinned, a group or a project (back to its own).
+  // HTML5 drag and drop: a workspace row or pin onto pinned, a group, + new group or a project (back to its own).
   const DND = "application/x-duckdock-ws";
   const dragWs = (k: string) => ({
     draggable: true,
-    onDragStart: (e: React.DragEvent) => (e.dataTransfer.setData(DND, k), (e.dataTransfer.effectAllowed = "move"), setOver("")),
+    // setOver after dragstart: rendering the drop zones in it moves the row under the pointer, and Chrome and WebKit
+    // then end the drag at once (dragend right after dragstart)
+    onDragStart: (e: React.DragEvent) => (e.dataTransfer.setData(DND, k), (e.dataTransfer.effectAllowed = "move"), setTimeout(() => setOver(""))),
     onDragEnd: () => setOver(null),
   });
   const dropOn = (id: string, to: Place) => ({
@@ -215,7 +216,7 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
         </label>
         {here && here.h.name === curHost
           ? <IconButton icon="plus" label={t("side.newWsTip")} disabled={!here.h.connected || !canAddWs(here.h, here.p)}
-              onClick={(e) => (e.altKey ? createFrom : quickWs)(here.h.name, here.p)} />
+              onClick={() => quickWs(here.h.name, here.p)} />
           : <IconButton icon="plus" label={`${t("side.addProjectTip")} (${kbd("O")})`} onClick={() => addProject()} />}
       </div>
       <div className={`side-list${over !== null ? " dragging" : ""}`} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && over && setOver("")}>
@@ -280,7 +281,11 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
             </div>
           );
         })}
-        <button type="button" className="ghost sm new-group" onClick={() => newGroup()}><Icon name="plus" size={12} /> {t("side.groupName")}</button>
+        {(ugs.length > 0 || over !== null) && (
+          <button type="button" className={`ghost sm new-group${over === "new" ? " over" : ""}`} onClick={() => newGroup()}
+            onDragOver={(e) => over !== null && (e.preventDefault(), over !== "new" && setOver("new"))}
+            onDrop={(e) => (e.preventDefault(), newGroup(e.dataTransfer.getData(DND) || undefined), setOver(null))}><Icon name="plus" size={12} /> {t("side.groupName")}</button>
+        )}
         <div className="sec-h">{t("side.projects")}<IconButton icon="plus" className="reveal" label={`${t("side.addProjectTip")} (${kbd("O")})`} onClick={() => addProject()} /></div>
         {side.map((g) => {
           const all = groupWss(g), live = projWss(g), archived = all.filter((x) => x.w.archivedAt), pid = `p${g.key}`;
@@ -293,7 +298,7 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
                 <span className="name">{g.name}</span>
                 {!all.some((x) => !x.w.archivedAt) && <Marks on={g.on.map(({ h, p }) => ({ h, ss: h.sessions.filter((s) => s.workspace.projectId === p.id) }))} />}
                 {addable(g).length > 0 && (
-                  <IconButton icon="plus" className="add-ws reveal" label={t("side.newWsTip")} onClick={(e) => (e.stopPropagation(), newWs(g, e.altKey, e.currentTarget.getBoundingClientRect()))} />
+                  <IconButton icon="plus" className="add-ws reveal" label={t("side.newWsTip")} onClick={(e) => (e.stopPropagation(), newWs(g, e.currentTarget.getBoundingClientRect()))} />
                 )}
                 {dots(() => groupMenu(g))}
               </div>

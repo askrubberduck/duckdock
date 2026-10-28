@@ -36,7 +36,7 @@ export interface Prefs {
   notify: { approval: boolean; turn: boolean; error: boolean; script: boolean };
   lang: "auto" | "en" | "ru"; // auto: the browser's language
   theme: "system" | "light" | "dark"; // system: the OS scheme
-  chatWidth: "narrow" | "medium" | "full"; // the chat column, cycled from its bar
+  chatWidth: "narrow" | "medium" | "full"; // the chat column (Settings › Appearance)
   showCost: boolean; // turn cost in chat and the Status panel (an API-equivalent estimate)
   recent: string[]; // "host/workspaceId", last picked first (palette)
   host?: string; // the host the sidebar shows (main.tsx); absent or no longer configured: local
@@ -276,10 +276,12 @@ function Secrets({ client, host }: { client: Client; host: string }) {
   const [list, err, reload] = useLoad(() => remember(`${host}/secrets`, client.call(host, "secret.list", {})), [host]);
   const [name, setName] = useState("");
   const [value, setValue] = useState("");
-  const [repl, setRepl] = useState<{ name: string; value: string } | null>(null);
   const [del, setDel] = useState<string | null>(null);
+  const valueField = useRef<HTMLInputElement>(null);
   const s = useSave();
   const set = (n: string, v: string) => s.go(() => client.call(host, "secret.set", { name: n, value: v }).then(reload));
+  // One form adds and replaces (secret.set upserts): a known name turns Save into Replace; a row's Replace fills it in.
+  const known = !!list?.some((x) => x.name === name.trim());
   return (
     <Sec id="secrets" title={t("settings.tab.secrets")} head={<><span className="grow" /><Mark s={s} /></>}>
       <p className="dim">{withRef(t("settings.secrets.intro", { host, ref: "\0" }))}</p>
@@ -288,8 +290,8 @@ function Secrets({ client, host }: { client: Client; host: string }) {
         set(name.trim(), value).then((ok) => ok && (setName(""), setValue("")));
       }}>
         <input className="mono" name="secret-name" placeholder={t("settings.kvName")} value={name} onChange={(e) => setName(e.target.value)} required spellCheck={false} />
-        <input type="password" name="secret-value" autoComplete="new-password" placeholder={t("settings.secrets.value")} value={value} onChange={(e) => setValue(e.target.value)} required />
-        <button className="primary" disabled={s.busy}>{t("settings.secrets.save")}</button>
+        <input ref={valueField} type="password" name="secret-value" autoComplete="new-password" placeholder={t(known ? "settings.secrets.newValue" : "settings.secrets.value")} value={value} onChange={(e) => setValue(e.target.value)} required />
+        <button className="primary" disabled={s.busy}>{t(known ? "settings.secrets.replace" : "settings.secrets.save")}</button>
       </form>
       <Err e={s.err || err} retry={!s.err && err ? reload : undefined} />
       {list && !list.length && <div className="dim">{t("settings.secrets.none")}</div>}
@@ -297,13 +299,7 @@ function Secrets({ client, host }: { client: Client; host: string }) {
         <div key={x.name} className="secret-row">
           <span className="mono">{x.name}</span>
           <span className="dim small grow">{t("settings.secrets.updated", { date: new Date(x.updatedAt).toLocaleString(locale()) })}</span>
-          {repl?.name === x.name ? (
-            <form className="confirm" onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setRepl(null))} onSubmit={(e) => (e.preventDefault(), set(x.name, repl.value).then((ok) => ok && setRepl(null)))}>
-              <input type="password" autoFocus autoComplete="new-password" placeholder={t("settings.secrets.newValue")} value={repl.value} onChange={(e) => setRepl({ ...repl, value: e.target.value })} required />
-              <button className="primary" disabled={s.busy}>{t("common.save")}</button>
-              <button type="button" onClick={() => setRepl(null)}>{t("common.cancel")}</button>
-            </form>
-          ) : <button onClick={() => setRepl({ name: x.name, value: "" })}>{t("settings.secrets.replace")}</button>}
+          <button onClick={() => (setName(x.name), setValue(""), valueField.current?.focus())}>{t("settings.secrets.replace")}</button>
           <button onClick={() => setDel(x.name)}>{t("common.remove")}</button>
         </div>
       ))}
@@ -315,7 +311,8 @@ function Secrets({ client, host }: { client: Client; host: string }) {
 const MODES: TrustMode[] = ["ask", "trusted", "unsafe"];
 const TRUST = { none: "", trusted: "ok", changed: "err", untrusted: "warn" } as const;
 
-function LocalForm({ cur, save, discard, s: sv, host, toEnv }: { cur: ProjectSettings; save: (patch: unknown) => void; discard: () => void; s: Save; host: string; toEnv: () => void }) {
+// The local overrides as three of the page's sections (one draft): scripts, variables, advanced (with the effective result).
+function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective }: { cur: ProjectSettings; save: (patch: unknown) => void; discard: () => void; s: Save; host: string; toEnv: () => void; effective: unknown }) {
   const [env, setEnv] = useState(rowsOf(cur.env));
   const [f, setF] = useState({
     setup: cur.scripts?.setup ?? "", teardown: cur.scripts?.teardown ?? "", runMode: cur.scripts?.runMode ?? "",
@@ -338,8 +335,7 @@ function LocalForm({ cur, save, discard, s: sv, host, toEnv }: { cur: ProjectSet
   const p = patch(cur, next);
   return (
     <>
-      <div className="field"><span>{t("settings.tab.env")}</span><KV rows={env} set={setEnv} err={sv.err} at="local.env" />
-        <small className="dim">{t("settings.project.envOverrides")} <button type="button" className="link" onClick={toEnv}>{t("settings.project.envLink", { host })}</button></small></div>
+      <Sec id="scripts" title={t("settings.sec.scripts")} note={t("settings.project.localNote")} head={<><span className="grow" /><Mark s={sv} /></>}>
       <Field label={t("settings.project.setup")} value={f.setup} set={s("setup")} className="mono" placeholder={t("settings.project.setupPlaceholder")} />
       <Field label={t("settings.project.teardown")} value={f.teardown} set={s("teardown")} className="mono" placeholder={t("settings.project.teardownPlaceholder")} />
       <div className="field">
@@ -365,6 +361,12 @@ function LocalForm({ cur, save, discard, s: sv, host, toEnv }: { cur: ProjectSet
           <button className="sm" onClick={() => ((addedRun.current = true), setRun([...run, { name: "", command: "", cwd: "", default: !run.length }]))}><Icon name="plus" size={12} /> {t("settings.project.addScript")}</button>
         </div>
       </div>
+      </Sec>
+      <Sec id="variables" title={t("settings.sec.variables")}>
+        <KV rows={env} set={setEnv} err={sv.err} at="local.env" />
+        <small className="dim">{t("settings.project.envOverrides")} <button type="button" className="link" onClick={toEnv}>{t("settings.project.envLink", { host })}</button></small>
+      </Sec>
+      <Sec id="advanced" title={t("settings.page.advanced")}>
       <Field label={t("settings.project.files")} area value={f.files} set={s("files")} placeholder={".env\nconfig/*.local.json"} hint={t("settings.project.filesHint")} />
       <Field label={t("settings.project.branchPrefix")} value={f.branchPrefix} set={s("branchPrefix")} placeholder="duckdock/" className="mono" />
       <Field label={t("common.prompt")} area value={f.prompt} set={s("prompt")} placeholder={t("settings.project.promptPlaceholder")} />
@@ -373,6 +375,11 @@ function LocalForm({ cur, save, discard, s: sv, host, toEnv }: { cur: ProjectSet
         <Switch name="autoArchiveOnMerge" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
         <small className="dim">{t("settings.project.autoArchiveHint")}</small>
       </label>
+      <details>
+        <summary><Chev /> {t("settings.project.effective")} <span className="dim">{t("settings.project.effectiveNote")}</span></summary>
+        <pre className="log">{JSON.stringify(effective, null, 2)}</pre>
+      </details>
+      </Sec>
       <Dirty on={!empty(p)} s={sv} discard={discard} save={() => save(p)} />
     </>
   );
@@ -401,12 +408,10 @@ function ProjectPage({ client, host, p, workspaces, removed, toEnv }: { client: 
         </div>
         {ask === "trusted" && <ConfirmDialog text={t("confirm.trusted", { name: p.name })} label={t("trust.mode.trusted")} act={() => setMode("trusted")} close={() => setAsk(null)} />}
         <Err e={mode.err} />
-      </Sec>
-      <Err e={err} retry={reload} />
-      {v && (
-        <>
-          <Sec id="file" title={t("settings.project.file")} head={
-            <>
+        {v && (
+          <>
+            <div className="row-actions trust-file">
+              <b>{t("settings.project.file")}</b>
               <span className="dim">{v.source ?? t("settings.project.none")}</span>
               {tr && <span className={`badge ${TRUST[tr.state]}`}>{t(`settings.project.state.${tr.state}`)}</span>}
               <span className="grow" />
@@ -418,23 +423,20 @@ function ProjectPage({ client, host, p, workspaces, removed, toEnv }: { client: 
               {p.trustMode === "ask" && tr?.state === "trusted" && (
                 <Confirm label={t("settings.project.revoke")} act={() => file.go(() => client.call(host, "settings.untrust", { project: p.id }).then(reload))} />
               )}
-            </>
-          }>
+            </div>
             {tr?.hash && <div className="dim small mono hash">{t("settings.hash")} {tr.hash}</div>}
             <Err e={file.err} />
             {v.error && <div className="banner err">{v.error}</div>}
             {v.warning && <div className="banner warn">{v.warning}</div>}
             {p.trustMode === "unsafe" && v.fileText !== undefined && <div className="banner err">{t("settings.project.unsafeIgnored")}</div>}
             {v.fileText !== undefined ? <pre className="log">{v.fileText}</pre> : <div className="dim">{t("settings.project.noFile")}</div>}
-          </Sec>
-          <Sec id="local" title={t("settings.project.local")} note={t("settings.project.localNote")} head={<><span className="grow" /><Mark s={local} /></>}>
-            <LocalForm key={gen} cur={v.local ?? {}} s={local} host={host} toEnv={toEnv} discard={() => setGen(gen + 1)}
-              save={(patch) => local.go(() => client.call(host, "settings.setLocal", { project: p.id, patch }).then(reload))} />
-          </Sec>
-          <Sec id="effective" title={t("settings.project.effective")} note={t("settings.project.effectiveNote")}>
-            <pre className="log">{JSON.stringify(v.effective, null, 2)}</pre>
-          </Sec>
-        </>
+          </>
+        )}
+      </Sec>
+      <Err e={err} retry={reload} />
+      {v && (
+        <LocalForm key={gen} cur={v.local ?? {}} s={local} host={host} toEnv={toEnv} discard={() => setGen(gen + 1)} effective={v.effective}
+          save={(patch) => local.go(() => client.call(host, "settings.setLocal", { project: p.id, patch }).then(reload))} />
       )}
       <Sec id="danger" title={t("settings.danger")} className="danger-zone">
         <div className="danger-row">
@@ -517,6 +519,10 @@ function AppearancePage() {
       <Sec id="theme" title={t("settings.app.theme")} className="row">
         <Seg name="theme" value={p.theme} onChange={(theme) => setPrefs({ theme })}
           options={[{ value: "system", label: t("settings.app.themeSystem") }, { value: "light", label: t("settings.app.themeLight") }, { value: "dark", label: t("settings.app.themeDark") }]} />
+      </Sec>
+      <Sec id="chatWidth" title={t("settings.app.chatWidth")} className="row">
+        <Seg name="chatWidth" value={p.chatWidth} onChange={(chatWidth) => setPrefs({ chatWidth })}
+          options={(["narrow", "medium", "full"] as const).map((w) => ({ value: w, label: t(`bar.width.${w}`) }))} />
       </Sec>
       <Sec id="terminal" title={t("settings.app.terminal")}>
         <label className="field"><span>{t("settings.app.fontSize")}</span><input name="fontSize" type="number" min={8} max={32} value={p.fontSize} onChange={n("fontSize")} /></label>
@@ -720,7 +726,7 @@ const pageTitle = (k: PageK) => t(`settings.page.${k}`);
 const TERMS: Record<PageK, () => string[]> = {
   general: () => [t("settings.about"), t("settings.openFile"), "about version build github prefs.json", t("settings.app.language"), "English Русский language язык", t("settings.app.showCost"), "cost price usd $", t("settings.app.openLinks"), "link browser url", t("settings.app.hostBrowser"), "chrome chromium edge brave", t("settings.app.browserProfile"), "profile cookies профиль"],
   notifications: () => [t("settings.app.notifyApproval"), t("settings.app.notifyTurn"), t("settings.app.notifyError"), t("settings.app.notifyScript"), "notify"],
-  appearance: () => [t("settings.app.theme"), t("settings.app.themeLight"), t("settings.app.themeDark"), "theme dark light", t("settings.app.terminal"), t("settings.app.fontSize"), t("settings.app.fontFamily"), t("settings.app.scrollback"), "font"],
+  appearance: () => [t("settings.app.theme"), t("settings.app.themeLight"), t("settings.app.themeDark"), "theme dark light", t("settings.app.chatWidth"), "width narrow medium full", t("settings.app.terminal"), t("settings.app.fontSize"), t("settings.app.fontFamily"), t("settings.app.scrollback"), "font"],
   models: () => [t("loadout.title"), "model loadout slot effort fast", t("models.effort"), t("models.fast")],
   editor: () => [t("settings.app.openWith"), t("settings.app.customCommand"), "vs code zed"],
   trackers: () => ["linear jira atlassian ticket issue token api key agents mcp relay sync", t("trackers.test"), t("trackers.agents")],
@@ -812,7 +818,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
     ...state.hosts.flatMap((x) => [
       ...AGENTS.map((a) => ({ page: { k: "agents" } as Page, host: x.name, agent: a, path: `${x.name} › ${pageTitle("agents")} › ${a}`, terms: TERMS.agents().join(" ") })),
       ...HOST_PAGES.slice(1).map((k) => ({ page: { k } as Page, host: x.name, path: `${x.name} › ${pageTitle(k)}`, terms: TERMS[k]().join(" ") })),
-      ...x.projects.map((p) => ({ page: { k: "project", id: p.id } as Page, host: x.name, path: `${x.name} › ${p.name}`, terms: [t("settings.sec.trust"), t("settings.project.file"), t("settings.project.local"), "settings.toml conductor setup teardown"].join(" ") })),
+      ...x.projects.map((p) => ({ page: { k: "project", id: p.id } as Page, host: x.name, path: `${x.name} › ${p.name}`, terms: [t("settings.sec.trust"), t("settings.project.file"), t("settings.sec.scripts"), t("settings.sec.variables"), t("settings.page.advanced"), "settings.toml conductor setup teardown env"].join(" ") })),
     ]),
   ];
   const ql = q.trim().toLowerCase();

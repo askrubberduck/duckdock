@@ -4,7 +4,7 @@ import { AGENTS, type AgentKind, type AgentUsage, type HostSettings, type Sessio
 
 // One loadout slot: a model of one agent with its effort and fast mode, picked together.
 export interface Slot { agent: AgentKind; model: string; effort?: string; fast?: boolean }
-export const MAX_SLOTS = 5;
+export const MAX_SLOTS = 8;
 export const same = (a: Slot, b: Slot) => a.agent === b.agent && a.model === b.model;
 const isSlot = (s: any): s is Slot =>
   !!s && AGENTS.includes(s.agent) && typeof s.model === "string" && !!s.model &&

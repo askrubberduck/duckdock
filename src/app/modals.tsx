@@ -493,7 +493,7 @@ export function Keymap({ cmds, close }: { cmds: { id: string; key?: string; labe
         <h3>{t("keys.title")}<IconButton icon="x" label={`${t("settings.close")} (esc)`} onClick={close} /></h3>
         <dl>
           {cmds.filter((c) => c.key).map((c) => <Fragment key={c.id}><dt><kbd>{kbd(c.key)}</kbd></dt><dd>{c.label}</dd></Fragment>)}
-          {([[`${MOD}1…9`, "keys.ws"], ["F2", "cmd.renameWs"], [`${SLOT_KEY}1…5`, "keys.slot"], [`${ALT}↑ ${ALT}↓`, "keys.switch"], [`${MOD}${ALT}↓`, "keys.nextApproval"], ["y n a", "keys.approve"], ["esc", "keys.back"], [`${MOD}F`, "keys.settingsSearch"], [`${MOD}S`, "keys.settingsSave"]] as const).map(([k, m]) => (
+          {([[`${MOD}1…9`, "keys.ws"], ["F2", "cmd.renameWs"], [`${SLOT_KEY}1…8`, "keys.slot"], [`${ALT}↑ ${ALT}↓`, "keys.switch"], [`${MOD}${ALT}↓`, "keys.nextApproval"], ["y n a", "keys.approve"], ["esc", "keys.back"], [`${MOD}F`, "keys.settingsSearch"], [`${MOD}S`, "keys.settingsSave"]] as const).map(([k, m]) => (
             <Fragment key={k}><dt><kbd>{k}</kbd></dt><dd>{t(m)}</dd></Fragment>
           ))}
         </dl>

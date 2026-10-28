@@ -130,6 +130,7 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 .over > .dropzone, .over .pins .dropzone, .over > .grp-h, .over > .proj-name { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); }
 .pinned.over .pins { background: var(--accent-soft); border-radius: var(--r-md); }
 .new-group { color: var(--fg-faint); }
+.new-group.over { background: var(--accent-soft); color: var(--fg); outline: 1px dashed var(--accent); }
 
 /* main: tab bar, workspace line */
 .main { flex: 1; min-width: min(360px, 100vw - 460px); display: flex; flex-direction: column; }
@@ -138,7 +139,7 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 /* the main bar in two rows: the crumb and actions, then the tabs, underlined (the current one fully) on the bar's border */
 .main > .bar { flex-wrap: wrap; row-gap: var(--sp-1); min-height: 0; padding-bottom: 0; }
 /* its row is its own and the actions': basis 0, so it shrinks in that row instead of wrapping the actions under it */
-.main > .bar > .crumb { flex: 1 1 0; max-width: max-content; justify-content: flex-start; }
+.main > .bar > .crumb { flex: 0 1 auto; max-width: max-content; }
 .main > .bar > .tabrow { order: 1; display: flex; align-items: center; min-width: 0; flex-basis: calc(100% + var(--sp-4)); margin: 0 calc(-1 * var(--sp-2)); padding: 0 var(--sp-2); }
 /* new chat: right of the tabs, out of their scroll, a tab's size and underline */
 .tabrow > button.new-chat { flex-shrink: 0; min-height: 36px; padding: 0 var(--sp-2); border: 0; border-radius: 0; background-color: transparent; color: var(--fg-muted); }
@@ -156,8 +157,9 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 /* close: over the title's end on hover or keyboard focus only, so it takes no room and catches no stray clicks */
 .chat-tab > .rm { position: absolute; right: 2px; background-color: var(--bg); }
 .chat-tab:not(:hover, :focus-within) > .rm { visibility: hidden; }
-/* the workspace crumb: its popup holds the workspace's rarer controls */
-.bar > .crumb { gap: var(--sp-1-5); min-width: 0; max-width: 35%; flex-shrink: 0; color: var(--fg); }
+/* the workspace crumb, a label; the workspace menu's ⋯ right after it */
+.bar > .crumb { display: inline-flex; align-items: center; gap: var(--sp-1-5); min-width: 0; max-width: 35%; flex-shrink: 0; padding: 0 var(--sp-1) 0 var(--sp-2); font-size: var(--text-xs); color: var(--fg); white-space: nowrap; }
+.bar > .ws-menu { flex-shrink: 0; margin-right: auto; }
 .crumb > .tt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .crumb > .tt.dim { max-width: 20ch; }
 .crumb > .icon { flex-shrink: 0; color: var(--fg-muted); }
@@ -225,7 +227,6 @@ details.tool > .group-body { font: var(--text-md)/var(--lh-md) var(--font-sans);
 .ask-foot { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); align-items: center; }
 .ask .actions button { white-space: nowrap; }
 .ask-grant { color: var(--accent); font-weight: 600; }
-.acts .waiting { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .turn > .banner.err { align-items: flex-start; }
 .foot { display: flex; flex-wrap: wrap; gap: 0 var(--sp-1); align-items: center; font-size: var(--text-2xs); line-height: var(--lh-2xs); color: var(--fg-faint); font-variant-numeric: tabular-nums; }
 .foot.err { color: var(--err); }
@@ -391,13 +392,15 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .status dd { margin: 0; word-break: break-all; }
 .status h4 { margin: var(--sp-2) 0 var(--sp-1); font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono); text-transform: lowercase; color: var(--fg-muted); }
 .status .row { padding: 0; gap: var(--sp-2); min-height: var(--h-sm); cursor: default; }
-.scripts { flex: 1; min-height: 0; overflow: auto; font-size: var(--text-xs); line-height: var(--lh-xs); }
+.scripts { flex: 1; min-height: 0; overflow: auto; font: var(--text-xs)/var(--lh-xs) var(--font-mono); }
 /* one row per script (dock.tsx ScriptRow); expanded, its command and log follow */
 .scripts section { border-bottom: 1px solid var(--border); padding: 0 var(--sp-2); }
 .scripts section.open { padding-bottom: var(--sp-2); }
 .script-head { display: flex; gap: var(--sp-1-5); align-items: center; white-space: nowrap; min-height: var(--h-sm); cursor: pointer; }
 .script-head .title { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
 .script-head .time { flex: none; font-variant-numeric: tabular-nums; }
+.script-head .title { color: var(--fg); font-weight: 500; }
+.script-head .exit { flex: none; }
 .script-head .last { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .script-head .note { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .script-head .acts { display: flex; flex: none; margin-left: auto; }

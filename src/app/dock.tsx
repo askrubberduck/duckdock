@@ -141,10 +141,11 @@ const lastLine = (s = "") => (s = s.trimEnd(), s.slice(s.lastIndexOf("\n") + 1).
 const opened = new Set<string>();
 type RowProps = {
   id: string; name: string; dot: string; state: string; host: string; changed: () => void;
-  note?: ReactNode; time?: string; log?: string; command?: string; actions?: ReactNode;
+  note?: ReactNode; time?: string; code?: number | null; log?: string; command?: string; actions?: ReactNode;
 };
-// One script: status dot, name, time and last output line; a click shows its command and log.
-export function ScriptRow({ id, name, dot, state, host, changed, note, time, log, command, actions }: RowProps) {
+// One script, terminal-like (all mono, never chat's look): status dot, name, exit code, time and last output line; a click
+// shows its command and log.
+export function ScriptRow({ id, name, dot, state, host, changed, note, time, code, log, command, actions }: RowProps) {
   const open = opened.has(id);
   const toggle = () => (open ? opened.delete(id) : opened.add(id), changed());
   const last = lastLine(log);
@@ -153,8 +154,9 @@ export function ScriptRow({ id, name, dot, state, host, changed, note, time, log
       <div className="script-head" onClick={toggle}>
         <IconButton icon={open ? "chevronDown" : "chevronRight"} label={t("script.details")} aria-expanded={open} />
         <span className={`dot ${dot}`} role="img" title={state} aria-label={state} />
-        <b className="title">{name}</b>
+        <span className="title">{name}</span>
         {note}
+        {code != null && <span className={`exit${code ? " err" : " dim"}`}>{t("script.exit", { code })}</span>}
         {time && <span className="dim time">{time}</span>}
         <span className="mono dim last" title={last}>{last}</span>
         {actions && <span className="acts" onClick={(e) => e.stopPropagation()}>{actions}</span>}
@@ -186,6 +188,7 @@ export const runRow = (s: ScriptState, now: number) => ({
   name: s.title ?? s.name,
   command: s.command,
   dot: s.running ? "accent pulse" : s.code == null ? "" : s.code === 0 ? "ok" : "err",
+  code: s.running ? undefined : s.code,
   state: scriptState(s),
   time: !s.startedAt ? undefined
     : s.running || !s.endedAt ? fmtDuration(now - s.startedAt)

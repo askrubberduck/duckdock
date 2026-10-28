@@ -4,7 +4,7 @@ import type { ClientUpdate } from "../client/types.ts";
 import { canSeed, loadout, needsSeed, nextEffort, outside, seedLoadout, setLoadout, switchBy, syncLoadout, unavailable, type Slot } from "./models.tsx";
 import { prefs, setPrefs } from "./settings.tsx";
 
-test("seedLoadout: each host's model per agent, local first, deduplicated, at most 5, with the host's effort", () => {
+test("seedLoadout: each host's model per agent, local first, deduplicated, at most 8, with the host's effort", () => {
   expect(seedLoadout([{ name: "local", settings: { agents: { claude: { model: "opus" } } } }])).toEqual([{ agent: "claude", model: "opus" }]);
   const h = (claude: string, codex: string, opencode: string) => ({ agents: { claude: { model: claude }, codex: { model: codex }, opencode: { model: opencode } } });
   const r = seedLoadout([
@@ -15,7 +15,8 @@ test("seedLoadout: each host's model per agent, local first, deduplicated, at mo
   expect(r).toEqual([
     { agent: "claude", model: "opus" }, { agent: "codex", model: "gpt-6.1-sol", effort: "high" }, { agent: "opencode", model: "a/b" },
     { agent: "codex", model: "gpt-6-astra" }, { agent: "opencode", model: "e/f" },
-  ]); // server-1's opus is a duplicate; server-2's are past five: cut
+    { agent: "claude", model: "haiku" }, { agent: "codex", model: "x" }, { agent: "opencode", model: "y/z" },
+  ]); // server-1's opus is a duplicate; eight fit
   expect(seedLoadout([{ name: "local", settings: {} }])).toEqual([]);
 });
 

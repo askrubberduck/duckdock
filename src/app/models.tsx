@@ -376,7 +376,7 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
         <small className="dim">{t("loadout.keys", { slot: SLOT_KEY })}</small>
       </section>
       <section className="card">
-        <header><b>{t("loadout.models", { host })}</b><span className="grow" />
+        <header><b>{t("loadout.models")}</b><span className="grow" />
           <input type="search" className="loadout-search" placeholder={t("models.search")} value={q} onChange={(e) => setQ(e.target.value)} spellCheck={false} />
         </header>
         <div className="model-cols">
