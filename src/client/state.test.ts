@@ -200,6 +200,15 @@ test("a batch resent after a lost reply changes nothing (F15); revs only for the
   expect(s.lostText(1)).toBe("tui");
 });
 
+test("F20: Undo of an ungroup, then of the group's delete: the group back in its place, both members in order", () => {
+  const s = openState(fresh()), g = (id: string, at?: number): Op => ({ t: "group.create", id, name: id.toUpperCase(), color: 1, at });
+  s.apply(b("app", 1, g("g0"), g("g1"), g("g2"), { t: "place", key: "h/a", where: "g1" }, { t: "place", key: "h/b", where: "g1" }));
+  s.apply(b("app", 6, { t: "place", key: "h/a", where: null }, { t: "group.delete", id: "g1" }));
+  s.apply(b("app", 8, g("g1"), { t: "place", key: "h/a", where: "g1", at: 0 })); // the ungroup's Undo: g1 again, at the end
+  s.apply(b("app", 10, g("g1", 1), { t: "place", key: "h/a", where: "g1", at: 0 }, { t: "place", key: "h/b", where: "g1", at: 1 }));
+  expect(s.snapshot().shelf.groups.map((x) => [x.id, x.members])).toEqual([["g0", []], ["g1", ["h/a", "h/b"]], ["g2", []]]);
+});
+
 test("F16: a deleted draft stays in the snapshot as \"\" with its rev", () => {
   const s = openState(fresh());
   s.apply(b("tui", 1, draft("k", "x"), draft("k", "", 1)));

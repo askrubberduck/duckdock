@@ -397,10 +397,11 @@ function App({ client }: { client: Client }) {
     const b = mainRef.current;
     if (b) (b.scrollTo(b.scrollHeight), setUp(false), scrolled());
   };
-  // A clean draft changed elsewhere, open in the composer: shown (onText then finds the draft unchanged, no op).
+  // A clean draft changed elsewhere, open in the composer: shown (onText then finds the draft unchanged, no op). cur, not
+  // the selection: until the next render the mounted textarea is still this render's chat's.
   shared.onDraft = (k, text) => {
     const ta = inputRef.current;
-    if (!ta || selectedRow()?.key !== k) return;
+    if (!ta || cur?.key !== k) return;
     if (hist.current.k === k && hist.current.i >= 0) return void (hist.current.draft = text); // back from recall to it
     ta.setText(unbang(text));
     ta.gotoBufferEnd();

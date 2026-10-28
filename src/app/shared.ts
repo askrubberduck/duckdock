@@ -22,6 +22,9 @@ let snap: Snapshot | undefined, jr = journal(); // jr's id: the writer of this p
 // text shown before, then of this page's last write of it), never a snapshot's rev whose text was not shown.
 const mine = new Map<string, { text: string; rev: number }>();
 let shown = { drafts: new Map<string, string>(), shelf: { groups: [], pins: [] } as Shelf, lost: [] as Snapshot["lost"] };
+// Each shown drafts map's snapshot revs: an edit's base is the rev of the text the composer rendered, not of a newer
+// snapshot it has not shown yet (renders lag show() by a frame).
+const revsOf = new WeakMap<Map<string, string>, Map<string, number>>();
 const known = new Map<string, number>(); // seen seqs the store has or was sent
 
 export const on = () => !!snap; // the store's, from its first snapshot on
@@ -41,6 +44,7 @@ function show() {
   const d = new Map(Object.entries(at.drafts).filter(([, x]) => x.text).map(([k, x]) => [k, x.text]));
   for (const [k, m] of mine) m.text ? d.set(k, m.text) : d.delete(k);
   const ops = jr.j.ops;
+  revsOf.set(d, new Map(Object.entries(at.drafts).map(([k, x]) => [k, x.rev])));
   shown = { drafts: d, shelf: ops.reduce(applyShelf, at.shelf), lost: at.lost.filter((x) => !ops.some((op) => op.t === "lost.dismiss" && op.id === x.id)) };
   changed();
 }
@@ -72,13 +76,13 @@ async function flush() {
   void flush();
 }
 
-// A text over serve's limit is shown, not sent, and told.
-export function setDrafts(fn: (m: Map<string, string>) => Map<string, string>) {
+// A text over serve's limit is shown, not sent, and told. rendered: the map the edited composer showed.
+export function setDrafts(fn: (m: Map<string, string>) => Map<string, string>, rendered = shown.drafts) {
   const was = shown.drafts, now = fn(was), ops: Op[] = [];
   for (const k of new Set([...was.keys(), ...now.keys()])) {
     const text = now.get(k) ?? "";
     if ((was.get(k) ?? "") === text) continue;
-    mine.set(k, { text, rev: mine.get(k)?.rev ?? snap?.drafts[k]?.rev ?? 0 });
+    mine.set(k, { text, rev: mine.get(k)?.rev ?? revsOf.get(rendered)?.get(k) ?? 0 });
     if (text.length > MAX_TEXT) notify(t("shared.tooLong"), "error");
     else ops.push({ t: "draft", key: k, text, base: mine.get(k)!.rev });
   }

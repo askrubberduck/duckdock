@@ -95,9 +95,12 @@ export function applyShelf(s: Shelf, op: Op): Shelf {
     case "rekey":
       if (op.from === op.to || placeOf(s, op.from) === null) return s;
       return placeOf(s, op.to) !== null ? place(s, op.from, null) : rekey(s, op.from, op.to);
-    case "group.create":
-      if (s.groups.some((g) => g.id === op.id)) return s;
-      return { ...s, groups: s.groups.toSpliced(op.at ?? s.groups.length, 0, { id: op.id, name: op.name, color: op.color, members: [], ...(op.collapsed && { collapsed: true }) }) };
+    case "group.create": {
+      const was = s.groups.find((g) => g.id === op.id);
+      if (was && op.at === undefined) return s;
+      const rest = s.groups.filter((g) => g.id !== op.id);
+      return { ...s, groups: rest.toSpliced(op.at ?? rest.length, 0, { id: op.id, name: op.name, color: op.color, members: was?.members ?? [], ...(op.collapsed && { collapsed: true }) }) };
+    }
     case "group.edit": {
       const { t: _, id, ...p } = op;
       return { ...s, groups: s.groups.map((g) => (g.id === id ? { ...g, ...p } : g)) };

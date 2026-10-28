@@ -84,8 +84,10 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
     db.run("DELETE FROM placement WHERE key = ?", [key]);
     db.run("INSERT INTO placement VALUES (?, ?, ?, ?)", [key, group ? "group" : "pin", group, slot("placement", "group_id IS ?", [group], at)]);
   }
+  // One there already, with at (an Undo restoring it): moved to at, as given.
   function createGroup(id: string, name: string, color: number, collapsed = false, at?: number) {
-    if (!hasGroup(id)) db.run("INSERT INTO groups VALUES (?, ?, ?, ?, ?)", [id, name, color, slot("groups", "1", [], at), collapsed ? 1 : 0]);
+    if (!hasGroup(id)) return void db.run("INSERT INTO groups VALUES (?, ?, ?, ?, ?)", [id, name, color, slot("groups", "1", [], at), collapsed ? 1 : 0]);
+    if (at !== undefined) db.run("UPDATE groups SET name = ?, color = ?, collapsed = ?, ord = ? WHERE id = ?", [name, color, collapsed ? 1 : 0, slot("groups", "id != ?", [id], at), id]);
   }
   function one(by: string, op: Op, now: number) {
     switch (op.t) {

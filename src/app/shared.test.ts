@@ -330,6 +330,17 @@ test("F16: an answer after a TUI's delete (its delta first) never brings the dra
   expect(f.sh.drafts().has("h/x")).toBe(false);
 });
 
+test("F19: an edit typed over the rendered text takes its rev, not a newer snapshot's not rendered yet", async () => {
+  const sent: Op[][] = [];
+  const f = await fakePage(async (b) => (sent.push(b.ops), { revs: {} }));
+  await f.emit({ type: "state", state: 1, dbId: "f19", snapshot: snapshot("f19", { "h/a": { text: "old", rev: 1 } }) });
+  const rendered = f.sh.drafts();
+  await f.emit({ type: "state", state: 1, dbId: "f19", delta: { drafts: { "h/a": { text: "foreign", rev: 2 } } } });
+  f.sh.setDrafts((m) => new Map(m).set("h/a", "old!"), rendered);
+  await Bun.sleep(10);
+  expect(sent).toEqual([[{ t: "draft", key: "h/a", text: "old!", base: 1 }]]);
+});
+
 test("F14: a BUSY answer resends from the same seq, typing meanwhile after it in the batch; nothing wedges", async () => {
   const sent: Batch[] = [], replies: ((r: Reply) => void)[] = [];
   const f = await fakePage((b) => (sent.push(b), new Promise((r) => replies.push(r))));

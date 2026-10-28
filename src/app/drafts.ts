@@ -15,6 +15,6 @@ export function useDrafts(open: string | undefined) {
   const [, typedNow] = useState(0); // a store edit renders at once: a controlled textarea would put back the old text
   const m = shared.drafts();
   useEffect(() => void (shared.on() && shared.keepCopy(m, open)), [m, open]);
-  const set = (f: (m: Map<string, string>) => Map<string, string>) => (shared.setDrafts(f), typedNow((n) => n + 1));
+  const set = (f: (m: Map<string, string>) => Map<string, string>) => (shared.setDrafts(f, m), typedNow((n) => n + 1));
   return [m, set] as const;
 }
