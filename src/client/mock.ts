@@ -767,6 +767,13 @@ export function createMockClient(): Client {
       x.draft = false;
       return {};
     },
+    "pr.merge": (host, p) => {
+      proj(host, p.project);
+      const x = DEMO_PRS.find((x) => x.number === p.number);
+      if (x?.state !== "open" || x.draft) throw new Error(`PR #${p.number} is not open and ready`);
+      Object.assign(x, { state: "merged", mergedAt: new Date().toISOString() });
+      return {};
+    },
     "agent.models": (host, p) => modelsOf(host, p.agent),
     "agent.usage": (host, p) => (p.refresh && usage.delete(`${host}/${p.agent}`), usage.get(`${host}/${p.agent}`) ?? usageOf(host, p.agent)),
     "session.list": (host) => hosts.find((h) => h.name === host)!.sessions,

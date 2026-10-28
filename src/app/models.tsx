@@ -58,7 +58,7 @@ export function setLoadout(l: Slot[], ifAbsent = false) {
 }
 // Settings › Open links and the browser through the host, in the same file (serve sends them with the loadout, and
 // the browsers installed on its machine).
-type LinksState = { openLinks: OpenLinks; hostBrowser?: string; browserProfile: BrowserProfile; browsers: { id: string; name: string }[] };
+type LinksState = { openLinks: OpenLinks; hostBrowser?: string; browserProfile: BrowserProfile; browsers: { id: string; name: string }[]; version?: string; prefsFile?: string };
 let links: LinksState = { openLinks: "ask", browserProfile: "host", browsers: [] };
 let saveLinks = (_: Links) => {};
 export const openLinks = () => links.openLinks;
@@ -80,7 +80,7 @@ export function syncLoadout(client: Pick<Client, "on"> & { setLoadout(l: Slot[],
   saveLinks = (v) => void client.setLinks?.(v).catch((e) => notify(msg(e), "error"));
   return client.on((u) => {
     if (u.type !== "loadout") return;
-    links = { openLinks: u.openLinks ?? "ask", hostBrowser: u.hostBrowser, browserProfile: u.browserProfile ?? "host", browsers: u.browsers ?? [] };
+    links = { openLinks: u.openLinks ?? "ask", hostBrowser: u.hostBrowser, browserProfile: u.browserProfile ?? "host", browsers: u.browsers ?? [], version: u.version, prefsFile: u.prefsFile };
     const first = !flag();
     const old = first ? prefs().loadout : undefined;
     if (first) {

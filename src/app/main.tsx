@@ -17,7 +17,7 @@ import { AGENTS, type AgentKind, type ApprovalDecision, type HostSettings, type 
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip, RunningStrip } from "./agents.tsx";
 import { AttachButton, Pending, useAttachments } from "./attach.tsx";
-import { ApprovalStrip, Chat, fmtTime, type ForkAt, OpenEvent } from "./chat.tsx";
+import { ApprovalStrip, Chat, fmtTime, type ForkAt, HostDown, OpenEvent } from "./chat.tsx";
 import { pagerCmd } from "../client/steps.ts";
 import { canSeed, fastOf, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, SLOT_KEY, type Slot, slotLabel, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { LinkHost, links } from "./markdown.tsx";
@@ -147,7 +147,7 @@ type Overlay =
   | { k: "import" }
   | { k: "usage" } // the chat's usage popover
   | { k: "handoff"; r: Row; slot: Slot } // continue the chat with another agent
-  | { k: "move"; host: string; ws: Workspace }
+  | { k: "move"; host: string; ws: Workspace; to?: string }
   | { k: "settings"; tab: SettingsTab; host?: string; project?: string; agent?: AgentKind };
 
 // A keyboard command: key is e.key with ⌘ (an upper-case letter means ⌘⇧). off: not applicable now.
@@ -489,9 +489,9 @@ function FolderPick({ call, host, q, set }: { call: Client["call"]; host: string
 // Move a worktree workspace to another connected host (serve runs move.ts). The project there: one with the same
 // origin, a clone, or a folder added as a project; a branch that diverged there can be overwritten or renamed.
 // done's warnings: what the copy lacks there (secrets, chat env left behind), for the toast.
-function MoveModal({ client, host, w, close, done }: { client: Client; host: string; w: Workspace; close: () => void; done: (host: string, w: Workspace, warnings: string[]) => void }) {
+function MoveModal({ client, host, w, to: init, close, done }: { client: Client; host: string; w: Workspace; to?: string; close: () => void; done: (host: string, w: Workspace, warnings: string[]) => void }) {
   const others = state.hosts.filter((x) => x.connected && x.name !== host).map((x) => x.name);
-  const [to, setTo] = useState(others[0] ?? "");
+  const [to, setTo] = useState(init ?? others[0] ?? "");
   const [info, setInfo] = useState<{ to: string; origin: string | null; matches: Project[]; missing: string[] } | null>(null);
   const [how, setHow] = useState<"match" | "clone" | "add">("match");
   const [pick, setPick] = useState("");
@@ -623,7 +623,7 @@ function OpenAsk({ url, host, pty, go, close }: { url: string; host?: string; pt
 }
 
 function TrustDot({ p, open }: { p: Project; open: () => void }) {
-  if (p.trustColor === "grey") return null; // nothing to trust
+  if (p.trustColor === "grey") return <span className="dot none" />; // nothing to trust; the slot keeps names aligned
   return <span className={trustDot(p.trustColor)} title={t("trust.dot", { tip: trustTip(p.trustColor), mode: t(`trust.mode.${p.trustMode}`) })}
     onClick={(e) => (e.stopPropagation(), open())} />;
 }
@@ -644,7 +644,13 @@ function App({ client }: { client: Client }) {
   const [projSel, setProjSel] = useState<string | null>(null); // "host/projectId": a project picked without a workspace
   const [remoteBusy, setRemoteBusy] = useState(new Set<Key>()); // chats whose Remote Control switch is in flight
   const [panel, setPanel] = useState<PanelTab | null>("changes");
-  const rightOpen = !!panel || prefs().dockOpen; // the right column shows (dock.tsx Side)
+  // At or below NARROW px the right column folds by itself (prefs untouched), so the chat keeps its room; the toggle, ⌘D,
+  // ⌘J, a panel tab or a dock tab opened shows it again until the width crosses back.
+  const narrow = useSyncExternalStore(onResize, () => innerWidth <= NARROW);
+  const [unfold, setUnfold] = useState(false);
+  useEffect(() => setUnfold(false), [narrow]);
+  const folded = narrow && !unfold;
+  const rightOpen = !folded && (!!panel || prefs().dockOpen); // the right column shows (dock.tsx Side)
   const [tick, setTick] = useState(0);
   // The Dock icon's badge: chats that wait for an answer or have an unread reply (no-op in a browser).
   const attention = state.hosts.reduce((n, h) => n + marksOf(h.name, h.sessions).waiting, 0);
@@ -929,7 +935,7 @@ function App({ client }: { client: Client }) {
     const r = [...all.slice(i + 1), ...all.slice(0, i + 1)].find((x) => x.key !== state.selected && x.session.status === "needs-approval");
     if (r) pickChat(r.host.name, r.session);
   }
-  const approve = (d: ApprovalDecision, id = pending?.id) => cur && id && run(call(cur.host.name, "session.approve", { session: cur.session.id, id, decision: d }));
+  const approve = (d: ApprovalDecision, id = pending?.id) => cur && id && cur.host.connected && run(call(cur.host.name, "session.approve", { session: cur.session.id, id, decision: d }));
   // "Always" grants more than this one call: the key and the buttons ask first, naming what it grants.
   const askAlways = (a: { id: string; always?: string }) =>
     setOverlay({ k: "confirm", text: t("ap.alwaysConfirm", { scope: a.always ?? "" }), label: t("ap.alwaysScope", { scope: a.always ?? "" }), act: async () => approve("always", a.id) });
@@ -1116,6 +1122,9 @@ function App({ client }: { client: Client }) {
     });
   }
   const dock = useDock(client, wsRow ? { host: wsRow.host.name, id: wsRow.ws.id, dir: wsRow.ws.dir } : null, () => setTick((n) => n + 1));
+  const shown = useRef(false);
+  useEffect(() => void (shown.current ? setUnfold(true) : (shown.current = true)), [panel, dock.tab]);
+  const showRun = () => (setUnfold(true), dock.show("run"));
   const stopAll = () => dock.stop(scripts.filter((s) => s.running).map((s) => s.name));
   const defScript = scripts.find((s) => s.default) ?? scripts[0];
   // The workspace's run scripts as menu items, a running one marked; picking one runs it.
@@ -1169,8 +1178,8 @@ function App({ client }: { client: Client }) {
     { id: "shell", key: "t", label: t("cmd.shell"), run: () => dock.add(), off: !wsRow },
     { id: "run", key: "r", label: t("cmd.run", { name: defScript ? scriptTitle(defScript) : "" }), off: !defScript,
       run: () => defScript && (defScript.running ? dock.stop([defScript.name]) : dock.run(defScript.name)) },
-    { id: "panel", key: "d", label: t("cmd.panel"), run: () => setPanel((p) => (p ? null : "changes")), off: !wsRow },
-    { id: "dock", key: "j", label: t("cmd.dock"), run: dock.toggle, off: !wsRow, keywords: "terminal setup run scripts" },
+    { id: "panel", key: "d", label: t("cmd.panel"), run: () => (folded ? (setUnfold(true), setPanel((p) => p ?? "changes")) : setPanel((p) => (p ? null : "changes"))), off: !wsRow },
+    { id: "dock", key: "j", label: t("cmd.dock"), run: () => (folded ? (setUnfold(true), prefs().dockOpen || dock.toggle()) : dock.toggle()), off: !wsRow, keywords: "terminal setup run scripts" },
     { id: "interrupt", key: ".", label: t("cmd.interrupt"), run: () => interrupt(), off: !cur },
     { id: "remove", key: "Backspace", label: t("cmd.removeChat"), run: () => remove(), off: !cur || composing }, // the composer hides the chat
     { id: "remote", label: t("cmd.remote"), run: () => {
@@ -1261,7 +1270,7 @@ function App({ client }: { client: Client }) {
         if (r) pickChat(r.host.name, r.session);
         return e.preventDefault();
       }
-      const answer = view === "chat" && !composing && pending ? approvalKey(e, editable, !!pending.always) : null;
+      const answer = view === "chat" && !composing && pending && !hostDown ? approvalKey(e, editable, !!pending.always) : null;
       if (answer) {
         e.preventDefault();
         if (answer === "askAlways") return askAlways(pending!);
@@ -1309,11 +1318,14 @@ function App({ client }: { client: Client }) {
     { label: t("cmd.addHost"), glyph: <Icon name="plus" />, act: addHost },
   ];
   // One line per other host with chats waiting: a click switches there and opens the first (an asking one first).
-  const waitingLine = ({ h, w }: (typeof others)[number], cls: string) => (
-    <button key={h.name} className={`ghost ${cls}`} title={t("side.waitingOnTip", { host: h.name })} onClick={() => pickChat(h.name, w[0]!.s)}>
-      <span className="badge solid">{w.length}</span><span className="lnk">{tn("side.waitingOn", w.length, { host: h.name })}</span><span className="go"><Icon name="chevronRight" size={12} /></span>
-    </button>
-  );
+  const waitingLine = ({ h, w }: (typeof others)[number], cls: string) => {
+    const failed = w.every((x) => x.m === "error");
+    return (
+      <button key={h.name} className={`ghost ${cls}`} title={t(failed ? "side.failedOnTip" : "side.waitingOnTip", { host: h.name })} onClick={() => pickChat(h.name, w[0]!.s)}>
+        <span className="badge solid">{w.length}</span><span className="lnk">{tn(failed ? "side.failedOn" : "side.waitingOn", w.length, { host: h.name })}</span><span className="go"><Icon name="chevronRight" size={12} /></span>
+      </button>
+    );
+  };
   const setTrust = (h: string, p: Project, mode: TrustMode) => call(h, "project.setTrust", { project: p.id, mode });
   const projectMenu = (h: HostState, p: Project): MenuItems => {
     const add = canAddWs(h, p) && h.connected;
@@ -1394,7 +1406,7 @@ function App({ client }: { client: Client }) {
   const shelfItems = (k: string): MenuItems => {
     const at = placeOf(prefs(), k);
     return [
-      { label: t(at === "pin" ? "menu.unpin" : "menu.pin"), act: () => putWs(k, at === "pin" ? null : "pin") },
+      { label: t(at === "pin" ? "menu.unpin" : "menu.pin"), kbd: kbd("P"), act: () => putWs(k, at === "pin" ? null : "pin") },
       { label: t("menu.addToGroup"), sub: [...prefs().groups.map((g) => ({ label: g.name, checked: g.id === at, glyph: <span className={`tag t-${g.color}`} />, act: () => putWs(k, g.id) })),
         null, { label: t("menu.newGroup"), act: () => newGroup(k) }] },
       ...(at && at !== "pin" ? [{ label: t("menu.removeFromGroup"), act: () => putWs(k, null) }] : []),
@@ -1423,6 +1435,17 @@ function App({ client }: { client: Client }) {
       setOver(null);
     },
   });
+  // Pin and group, archive or restore, move: the row's menu and the crumb's.
+  const placeItems = (h: HostState, w: Workspace): MenuItems => {
+    const to = state.hosts.filter((x) => x.connected && x.name !== h.name);
+    return [
+      ...(w.archivedAt ? [] : shelfItems(key(h.name, w.id))),
+      ...(w.mode !== "worktree" ? [] : w.archivedAt ? [{ label: t("side.restore"), disabled: !h.connected, act: () => restoreWs(h, w) }]
+        : [{ label: t("cmd.archive"), kbd: kbd("A"), disabled: !h.connected, act: () => archiveWs(h, w) }]),
+      ...(w.mode === "worktree" && !w.archivedAt && to.length
+        ? [{ label: t("move.menu"), disabled: !h.connected, sub: to.map((x) => ({ label: x.name, act: () => setOverlay({ k: "move", host: h.name, ws: w, to: x.name }) })) }] : []),
+    ];
+  };
   const wsMenu = (h: HostState, w: HostState["workspaces"][number]): MenuItems => {
     const ss = rows().filter((r) => r.host.name === h.name && r.session.workspace.id === w.id);
     const here = key(h.name, w.id) === wsKey;
@@ -1432,14 +1455,11 @@ function App({ client }: { client: Client }) {
       { label: t("menu.openEditor"), kbd: kbd("e"), act: () => openEditor(h.name, w.dir) },
       ...(here && scripts.length ? [{ label: t("menu.run"), sub: scriptItems() }] : []),
       { label: t("menu.rename"), disabled: !h.connected, act: () => setRenaming(`w${key(h.name, w.id)}`) },
-      ...(w.archivedAt ? [] : shelfItems(key(h.name, w.id))),
       { label: t("menu.copyPath"), act: () => copy(w.dir) },
       ...(w.branch ? [{ label: t("menu.copyBranch"), act: () => copy(w.branch!) }] : []),
       { label: t("menu.showChanges"), kbd: kbd("d"), act: () => (pickWs(h.name, w.id), setPanel("changes")) },
-      ...(w.mode !== "worktree" ? [] : w.archivedAt ? [{ label: t("side.restore"), disabled: !h.connected, act: () => restoreWs(h, w) }]
-        : [{ label: t("cmd.archive"), kbd: kbd("A"), disabled: !h.connected, act: () => archiveWs(h, w) }]),
-      ...(w.mode === "worktree" && !w.archivedAt && state.hosts.some((x) => x.connected && x.name !== h.name)
-        ? [{ label: t("move.menu"), disabled: !h.connected, act: () => setOverlay({ k: "move", host: h.name, ws: w }) }] : []),
+      null,
+      ...placeItems(h, w),
       null,
       { label: t("side.removeWs"), danger: true, act: () => setOverlay({
         k: "confirm",
@@ -1463,7 +1483,7 @@ function App({ client }: { client: Client }) {
     const allReleased = !!ss.length && ss.every((s) => s.status === "released");
     const pr = prFor(h.name, w), d = w.diff, tk = ticketOf(p.origin, w.branch);
     const label = wsLabel(w), at = wsActive(h, w), rk = `w${k}`;
-    const showRun = () => (pickWs(h.name, w.id), dock.show("run"));
+    const showWsRun = () => (pickWs(h.name, w.id), showRun());
     return (
       <div key={k} className={`row ws${h.connected ? "" : " off"}${m ? ` mk-${m}` : allReleased ? " st-released" : ""}${k === wsKey ? " sel" : ""}${k === flash ? " flash" : ""}`} onClick={() => pickWs(h.name, w.id)}
         {...menuOn(() => wsMenu(h, w))} {...(renaming !== rk && dragWs(k))} tabIndex={0} aria-describedby={card?.k === k ? "ws-peek" : undefined}
@@ -1473,14 +1493,14 @@ function App({ client }: { client: Client }) {
         <MarkGlyph m={m} n={unread} released={allReleased} />
         {renaming === rk ? <Rename value={label} label={t("rename.ws")} done={() => setRenaming(null)} save={(v) => call(h.name, "workspace.rename", { id: w.id, label: v })} />
           : <span className="name" onDoubleClick={() => h.connected && setRenaming(rk)}>{byBranch(p, w) ? <span className="branch">{w.branch}</span> : <b>{label}</b>}</span>}
-        {h.name !== "local" && <span className="remote" title={t("side.onHost", { host: h.name })} aria-label={t("side.onHost", { host: h.name })}><Icon name="server" size={12} /></span>}
+        {h.name !== curHost && <span className="remote" title={t("side.onHost", { host: h.name })} aria-label={t("side.onHost", { host: h.name })}><Icon name="server" size={12} /></span>}
         {w.setup?.state === "failed" && (
-          <span className="badge err" title={t("side.setupFailedTip", { state: setupText(w.setup) })} {...pressKeys(showRun)}
-            onClick={(e) => (e.stopPropagation(), showRun())}><Icon name="x" size={10} />{t("side.setupFailed")}</span>
+          <span className="badge err" title={t("side.setupFailedTip", { state: setupText(w.setup) })} {...pressKeys(showWsRun)}
+            onClick={(e) => (e.stopPropagation(), showWsRun())}><Icon name="x" size={10} />{t("side.setupFailed")}</span>
         )}
         {w.setup?.state === "running" && <span className="dim small" title={t("side.setupRunningTip")}>{t("side.setupRunning")}</span>}
-        {w.running ? <span className="runs small" title={tn("side.scriptsRunning", w.running)} aria-label={tn("side.scriptsRunning", w.running)} {...pressKeys(showRun)}
-          onClick={(e) => (e.stopPropagation(), showRun())}><Icon name="play" size={10} /> {w.running}</span> : null}
+        {w.running ? <span className="runs small" title={tn("side.scriptsRunning", w.running)} aria-label={tn("side.scriptsRunning", w.running)} {...pressKeys(showWsRun)}
+          onClick={(e) => (e.stopPropagation(), showWsRun())}><Icon name="play" size={10} /> {w.running}</span> : null}
         {unread ? <UnreadBadge n={unread} /> : null}
         {tk && <button type="button" className="pr-btn" onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("ticket"))}><TicketBadge x={tk} /></button>}
         {pr && <button type="button" className="pr-btn" onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("pr"))}><PrBadge pr={pr} /></button>}
@@ -1489,6 +1509,8 @@ function App({ client }: { client: Client }) {
           {!pr && d && (d.added || d.removed) ? <Stat className="ws-diff" add={d.added} del={d.removed} /> : null}
           <span className="ws-acts">
             {at && !pr ? <span className="small age">{ago(Date.now() - at)}</span> : null}
+            <IconButton icon="pin" className={placeOf(prefs(), k) === "pin" ? "on" : ""} aria-pressed={placeOf(prefs(), k) === "pin"} label={`${t(placeOf(prefs(), k) === "pin" ? "menu.unpin" : "menu.pin")} (${kbd("P")})`}
+              onClick={(e) => (e.stopPropagation(), putWs(k, placeOf(prefs(), k) === "pin" ? null : "pin"))} />
             {w.mode === "worktree" && h.connected && <IconButton icon="archive" label={`${t("cmd.archive")} (${kbd("A")})`} onClick={(e) => (e.stopPropagation(), archiveWs(h, w))} />}
             {dots(() => wsMenu(h, w))}
           </span>
@@ -1512,7 +1534,7 @@ function App({ client }: { client: Client }) {
     const wss = state.hosts.flatMap((h) => h.workspaces.map((w) => ({ h, w, p: h.projects.find((p) => p.id === w.projectId) })));
     const wsItem = (group: string) => ({ h, w, p }: (typeof wss)[number]) => ({
       id: `${group}${key(h.name, w.id)}`, group, label: `${p?.name ?? "?"} › ${wsLabel(w)}`, hint: `${h.name}${w.branch ? ` · ${w.branch}` : ""}`,
-      keywords: `${h.name} ${w.name}`, run: () => pickWs(h.name, w.id),
+      keywords: `${h.name} ${w.name}`, run: () => pickWs(h.name, w.id), glyph: <MarkGlyph m={marksOf(h.name, h.sessions.filter((s) => s.workspace.id === w.id)).mark} />,
     });
     const found = find(q), now = Date.now();
     return [
@@ -1569,7 +1591,7 @@ function App({ client }: { client: Client }) {
     </div>
   );
   // What both composers share; why: a refused Send's reason under it (a missing agent has the banner above).
-  const composer = { warn: sendWarn, slash, att, input, text, setText, send, keys: () => setOverlay({ k: "keys" }), sendOff: noSend, sendTip, why: offline || hostDown ? sendTip : undefined };
+  const composer = { warn: sendWarn, slash, att, input, text, setText, send, keys: () => setOverlay({ k: "keys" }), sendOff: noSend, sendTip, why: offline ? sendTip : undefined }; // a down host: the banner over the chat
 
   return (
     <div className="app">
@@ -1715,6 +1737,8 @@ function App({ client }: { client: Client }) {
               null,
               { label: t("bar.openIn", { editor: EDITORS[prefs().editor]() }), title: t("bar.openEditorTip"), kbd: kbd("e"), act: cmd("editor").run },
               { label: t("bar.editorTip"), sub: editorItems(wsRow.host.name, wsRow.ws.dir) },
+              null,
+              ...placeItems(wsRow.host, wsRow.ws),
             ]}>
               {project && <TrustDot p={project} open={() => projectSettings(wsRow.host.name, project)} />}
               <span className="tt">{wsLabel(wsRow.ws) === project?.name ? project.name : `${project?.name ?? "?"} / ${wsLabel(wsRow.ws)}`}</span>
@@ -1761,7 +1785,8 @@ function App({ client }: { client: Client }) {
             )}
             {/* the right column (panel over dock) as one: shown if either is; ⌘D and ⌘J still toggle each */}
             <IconButton icon="panelRight" className={rightOpen ? "on" : ""} aria-pressed={rightOpen} disabled={!wsRow} label={t("bar.side")}
-              onClick={() => (setPanel(rightOpen ? null : "changes"), setPrefs({ dockOpen: !rightOpen }))} />
+              onClick={() => narrow ? (setUnfold(!rightOpen), !rightOpen && !panel && !prefs().dockOpen && setPanel("changes"))
+                : (setPanel(rightOpen ? null : "changes"), setPrefs({ dockOpen: !rightOpen }))} />
             <MenuButton className="sm" label={t("menu.more")} items={() => [
               ...(["shell", "native", "interrupt", "handoff", "import", "notices"] as const).map((id) => ({ label: cmd(id).label, kbd: kbd(cmd(id).key), disabled: cmd(id).off, act: cmd(id).run,
                 ...(id === "handoff" && cur && busy(cur) && { hint: t("handoff.busy") }) })),
@@ -1771,6 +1796,9 @@ function App({ client }: { client: Client }) {
           </div>
         </div>
         {!client.connected() && <div className="banner warn flat">{t("bar.disconnected")}</div>}
+        {client.connected() && hostDown && (
+          <div className="banner warn flat" role="status"><span className="grow">{t("chat.hostDown", { host: wsRow!.host.name })}</span><button className="sm" onClick={() => run(client.reconnectHost(wsRow!.host.name))}>{t("menu.reconnect")}</button></div>
+        )}
         {wsRow?.ws.archivedAt && (
           <div className="banner warn flat">{wsRow.ws.movedTo ? t("move.archivedNote", { host: wsRow.ws.movedTo.host }) : t("side.archivedNote")} <button className="link" disabled={!wsRow.host.connected} onClick={() => restoreWs(wsRow.host, wsRow.ws)}>{t("side.restore")}</button></div>
         )}
@@ -1778,7 +1806,6 @@ function App({ client }: { client: Client }) {
           <div className="compose">
             <div className="empty-chat">
               <span className="logo" role="img" aria-label="duckdock" />
-              <div className="pl"><span className="prompt">›</span> <span className="cursor" /></div>
               <p>{t("chat.listening")}</p>
             </div>
             <Composer {...composer} rows={4} placeholder={t("chat.whatToDo", { name: wsLabel(wsRow!.ws) })}
@@ -1796,11 +1823,11 @@ function App({ client }: { client: Client }) {
           </div>
         ) : cur ? (
           <>
-            <LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => setPanel("changes")}
+            <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => setPanel("changes")}
               link={chatLink} from={cur.session.handoffFrom} fork={forkAt(cur)} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} /></OpenEvent.Provider></LinkHost.Provider>
-            {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}
+            {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}</HostDown.Provider>
             <Composer {...composer} rows={3} placeholder={pending ? t("chat.approvalPlaceholder") : t("chat.placeholder")}
-              strip={<RunningStrip client={client} host={cur.host.name} session={cur.session} events={events} scripts={scripts.filter((x) => x.running)} showRun={() => dock.show("run")} />}
+              strip={<RunningStrip client={client} host={cur.host.name} session={cur.session} events={events} scripts={scripts.filter((x) => x.running)} showRun={showRun} />}
               onKey={(e) => {
                 if (e.key === "Escape" && pending) return (e.currentTarget.blur(), true); // y / n / a answer from outside the text
                 histKey(e);
@@ -1856,7 +1883,7 @@ function App({ client }: { client: Client }) {
         </div>
       </main>
 
-      <Side client={client} d={dock} host={wsRow?.host.name} ws={wsRow?.ws} tick={tick} inert={behind} acts={defScript && (
+      <Side client={client} d={dock} host={wsRow?.host.name} ws={wsRow?.ws} tick={tick} inert={behind} folded={folded} acts={defScript && (
         <button className="x" title={`${t("bar.runTip", { name: scriptTitle(defScript), command: defScript.command })} (${kbd("r")})`} aria-label={cmd("run").label} onClick={cmd("run").run}>
           {defScript.running ? <span className="ok"><Icon name="stop" size={12} /></span> : <Icon name="play" size={12} />}
         </button>
@@ -1880,11 +1907,11 @@ function App({ client }: { client: Client }) {
           return (
             <>
               {defScript && (
-                <button className={`ghost sbtn${defScript.running ? "" : " dim"}`} onClick={() => dock.show("run")}>
+                <button className={`ghost sbtn${defScript.running ? "" : " dim"}`} onClick={showRun}>
                   {defScript.running && <span className="dot ok" />}{scriptTitle(defScript)}{defScript.running ? (wsRow.ws.port !== undefined ? ` · :${wsRow.ws.port}` : "") : ` · ${t("sbar.idle")}`}
                 </button>
               )}
-              {su && <button className={`ghost sbtn ${su.state === "failed" ? "err" : "dim"}`} onClick={() => dock.show("run")}>{t("dock.setup")} · {setupText(su)}</button>}
+              {su && <button className={`ghost sbtn ${su.state === "failed" ? "err" : "dim"}`} onClick={showRun}>{t("dock.setup")} · {setupText(su)}</button>}
             </>
           );
         })()}
@@ -1903,7 +1930,7 @@ function App({ client }: { client: Client }) {
       )}
       {overlay?.k === "keys" && (
         <Dialog className="keymap" onClose={() => setOverlay(null)}>
-            <h3>{t("keys.title")}</h3>
+            <h3>{t("keys.title")}<IconButton icon="x" label={`${t("settings.close")} (esc)`} onClick={() => setOverlay(null)} /></h3>
             <dl>
               {cmds.filter((c) => c.key).map((c) => <Fragment key={c.id}><dt><kbd>{kbd(c.key)}</kbd></dt><dd>{c.label}</dd></Fragment>)}
               {([[`${MOD}1…9`, "keys.ws"], ["F2", "cmd.renameWs"], [`${SLOT_KEY}1…5`, "keys.slot"], [`${ALT}↑ ${ALT}↓`, "keys.switch"], [`${MOD}${ALT}↓`, "keys.nextApproval"], ["y n a", "keys.approve"], ["esc", "keys.back"], [`${MOD}F`, "keys.settingsSearch"], [`${MOD}S`, "keys.settingsSave"]] as const).map(([k, m]) => (
@@ -1944,7 +1971,7 @@ function App({ client }: { client: Client }) {
           def={defaultPerm(hostSettings, overlay.slot.agent, project?.trustMode === "unsafe")} />
       )}
       {overlay?.k === "move" && (
-        <MoveModal client={client} host={overlay.host} w={overlay.ws} close={() => setOverlay(null)}
+        <MoveModal client={client} host={overlay.host} w={overlay.ws} to={overlay.to} close={() => setOverlay(null)}
           done={(to, w, warn) => (setPrefs(rekey(prefs(), key(overlay.host, overlay.ws.id), key(to, w.id))), setOverlay(null), ok([t("move.done", { name: wsLabel(overlay.ws), host: to }), ...warn].join(" · ")), pickWs(to, w.id))} />
       )}
       {overlay?.k === "import" && (
@@ -1992,6 +2019,9 @@ function App({ client }: { client: Client }) {
     </div>
   );
 }
+
+const NARROW = 1024;
+const onResize = (f: () => void) => (addEventListener("resize", f), () => removeEventListener("resize", f));
 
 // deploy's errors lead with the ssh argv ("ssh -o … box uname -sm: ssh: Could not resolve …"): the reason only.
 const sshReason = (e: string) => (/^ssh /.test(e) && e.includes(": ") ? e.slice(e.indexOf(": ") + 2) : e).replace(/^ssh: /, "");

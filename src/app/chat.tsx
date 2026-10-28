@@ -258,13 +258,18 @@ function AskPreview({ ask }: { ask: Ask }) {
   );
 }
 
-const AskButtons = ({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?: boolean }) => (
-  <div className="actions">
-    <button className="primary sm" onClick={() => approve("allow", ask.id)}>{t("ev.allowBtn")}{keys && <kbd>y</kbd>}</button>
-    <button className="sm" onClick={() => approve("deny", ask.id)}>{t("ev.denyBtn")}{keys && <kbd>n</kbd>}</button>
-    {ask.always && <button className="ghost sm" title={t("ap.alwaysTip")} onClick={() => approve("always", ask.id, ask.always)}>{t("ap.alwaysScope", { scope: ask.always })}{keys && <kbd>a</kbd>}</button>}
-  </div>
-);
+// The chat's host is disconnected: an answer could not reach it (main.tsx says so above the chat).
+export const HostDown = createContext(false);
+function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?: boolean }) {
+  const off = useContext(HostDown);
+  return (
+    <div className="actions">
+      <button className="primary sm" disabled={off} onClick={() => approve("allow", ask.id)}>{t("ev.allowBtn")}{keys && <kbd>y</kbd>}</button>
+      <button className="sm" disabled={off} onClick={() => approve("deny", ask.id)}>{t("ev.denyBtn")}{keys && <kbd>n</kbd>}</button>
+      {ask.always && <button className="ghost sm" disabled={off} title={t("ap.alwaysTip")} onClick={() => approve("always", ask.id, ask.always)}>{t("ap.alwaysScope", { scope: ask.always })}{keys && <kbd>a</kbd>}</button>}
+    </div>
+  );
+}
 
 // One of several pending approvals in the transcript; the latest one is the strip above the composer.
 function Approval({ x, approve }: { x: Tool; approve: Approve }) {
@@ -444,7 +449,7 @@ function GroupRow({ g, open, toggle, running }: { g: Group; open: boolean; toggl
     <div className="group">
       <button className="group-head ghost" aria-expanded={open} onClick={toggle}>
         <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
-        {tn("chat.tools", g.tools)} · {names}
+        <span className="sum" title={names}>{tn("chat.tools", g.tools)} · {names}</span>
         {g.failed ? <span className="err" title={t("chat.failed", { n: g.failed })}><Icon name="x" size={12} />{g.failed}</span> : null}
         {g.msgs ? <span>· {tn("chat.msgs", g.msgs)}</span> : null}
         {g.add || g.del ? <Stat className="stat" add={g.add} del={g.del} /> : null}
@@ -569,8 +574,8 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
           {cleared.rewound > 0 && <button className="link small older" onClick={() => setAll(true)}>{tn("fork.rewound", cleared.rewound)}</button>}
           {src && <LinkRow text={t("handoff.from", { title: src.title, agent: src.agent ?? "?" })} open={src.open} />}
           {!events.length && (
-            <div className="chat-start">
-              <AgentMark agent={agent} />
+            <div className="empty-chat">
+              <span className="logo" role="img" aria-label="duckdock" />
               <h2>{agent} · {ws}</h2>
               <p className="dim">{t("chat.start", { agent, dir })}</p>
             </div>

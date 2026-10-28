@@ -383,7 +383,7 @@ export async function startServer(
   type Prs = Result<"pr.list">;
   const prCache = new Map<string, Prs>();
   const prRuns = new Map<string, Promise<Prs>>();
-  // Bumped by pr.ready: a listing or view begun before it is not cached (it may predate the change).
+  // Bumped by pr.ready and pr.merge: a listing or view begun before it is not cached (it may predate the change).
   const prGen = new Map<string, number>();
   const gen = (id: string) => prGen.get(id) ?? 0;
   function prList(p: Params<"pr.list">): Prs | Promise<Prs> {
@@ -438,19 +438,20 @@ export async function startServer(
     }
     return run;
   }
-  async function prReady(p: Params<"pr.ready">) {
+  // pr.ready, pr.merge: gh pr <sub> <n> ...extra, then the project's PRs are fetched fresh.
+  const prAct = (sub: string, ...extra: string[]) => async (p: Params<"pr.ready">) => {
     const proj = db.project(p.project);
     if (!proj) throw new Error(`no project ${p.project}`);
     const n = prNumber(p.number);
     const h = settings.hostEnv();
-    await gh(proj.path, ["pr", "ready", String(n)], h.env).catch((e) => Promise.reject(new Error(failure(e, h.secrets))));
+    await gh(proj.path, ["pr", sub, String(n), ...extra], h.env).catch((e) => Promise.reject(new Error(failure(e, h.secrets))));
     prGen.set(proj.id, gen(proj.id) + 1);
     prCache.delete(proj.id);
     prRuns.delete(proj.id);
     viewCache.delete(`${proj.id}#${n}`);
     viewRuns.delete(`${proj.id}#${n}`);
     return {};
-  }
+  };
 
   // autoArchiveOnMerge with no client listing PRs: the same cached listing every prPollMs. gh missing or
   // logged out ends the tick; an error is logged when it changes, not on every tick.
@@ -573,7 +574,8 @@ export async function startServer(
     "agent.usage": agentUsage,
     "pr.list": prList,
     "pr.view": prView,
-    "pr.ready": prReady,
+    "pr.ready": prAct("ready"),
+    "pr.merge": prAct("merge", "--squash"),
     "settings.get": settings.get,
     "settings.setHost": settings.setHost,
     "settings.setLocal": settings.setLocal,

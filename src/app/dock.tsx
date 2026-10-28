@@ -76,8 +76,9 @@ type DockProps = { client: WsClient; d: Docked; host?: string; ws?: Workspace; t
 
 // The right column: the panel (panel.tsx) over the dock, sharing one width. Alone, either takes the full height
 // (style.css); with neither it hides, yet stays mounted for the terminals.
-export function Side({ panel, inert, ...dock }: DockProps & { panel: ReactNode; inert?: boolean }) {
-  const shown = !!panel || (prefs().dockOpen && !!dock.ws);
+// folded: hidden whatever is open (a narrow window, main.tsx).
+export function Side({ panel, inert, folded, ...dock }: DockProps & { panel: ReactNode; inert?: boolean; folded?: boolean }) {
+  const shown = !folded && (!!panel || (prefs().dockOpen && !!dock.ws));
   return (
     <aside className="right" inert={inert} style={{ width: prefs().panelWidth, display: shown ? "flex" : "none" }}>
       <Resizer edge="left" set={(w) => setPrefs({ panelWidth: w })} min={280} max={() => innerWidth * 0.6} label={t("panel.resize")} />
@@ -238,7 +239,7 @@ function Scripts({ client, host, ws, tick, run, stop }: {
           <IconButton icon={setup?.state === "running" ? "refresh" : "play"} label={setup?.state === "running" ? t("panel.restart") : t("panel.run")} onClick={() => run("setup")} />
           {setup?.state === "running" && <IconButton icon="stop" label={t("panel.stop")} onClick={() => stop(["setup"])} />}
         </>} />
-      <ScriptRow {...row("teardown")} name="teardown" dot="" state={t("script.notRun")} note={<span className="dim small">{t("panel.teardownNote")}</span>} />
+      <ScriptRow {...row("teardown")} name="teardown" dot="" state={t("script.notRun")} note={<span className="dim small note">{t("panel.teardownNote")}</span>} />
       <h4 className="group">{t("dock.scripts")}</h4>
       {!list.run.length && <Empty>{t("panel.noRun")}</Empty>}
       {list.run.map((s) => (

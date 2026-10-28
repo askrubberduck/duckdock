@@ -60,6 +60,7 @@
   --shadow-dialog: 0 0 0 1px var(--border), 0 24px 64px rgb(10 10 20 / .22);
   --dur: 140ms; --ease: cubic-bezier(.2, 0, 0, 1);
   --chat-col: none;
+  --composer-max: 780px; /* the composer box, centred, whatever the chat width (--chat-col) */
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {

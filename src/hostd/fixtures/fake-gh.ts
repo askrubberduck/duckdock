@@ -14,6 +14,7 @@ const [cmd, sub, n] = argv;
 if (cmd === "pr" && sub === "list") console.log(JSON.stringify(data[argv[argv.indexOf("--state") + 1]!] ?? []));
 else if (cmd === "pr" && sub === "view" && data.view?.[n!]) console.log(JSON.stringify(data.view[n!]));
 else if (cmd === "pr" && sub === "ready" && data.view?.[n!]) console.log(`✓ Pull request #${n} is marked as "ready for review"`);
+else if (cmd === "pr" && sub === "merge" && data.view?.[n!]) console.log(`✓ Squashed and merged pull request #${n}`);
 else {
   console.error(`no pull requests found for ${n}`);
   process.exit(1);

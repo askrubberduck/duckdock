@@ -30,9 +30,10 @@ test("the running strip lists what runs above the composer; a line opens the tas
   const frame = () => act(async () => { await Bun.sleep(0); await s.renderOnce(); });
   await frame();
   const html = () => renderToStaticMarkup(el as ReactElement);
-  expect(html()).toContain("⧗ dev server · 1m 0s");
-  expect(html()).toContain("◐ Check handlers · 2 tool uses · Grep fetch");
-  expect(html()).toContain("▶ dev");
+  expect(html()).toContain("dev server · 1m 0s");
+  expect(html()).not.toMatch(/[◐⧗▶]/); // the kind is an icon or a spinner
+  expect(html()).toContain('<span class="spin"></span></span><span class="run-text">Check handlers · 2 tool uses · Grep fetch');
+  expect(html()).toContain('<span class="run-text">dev</span>');
   expect(html()).toContain("click to view");
   expect(html()).not.toContain('role="dialog"');
 
@@ -64,8 +65,8 @@ test("the strip and the popover name each agent", async () => {
   const frame = () => act(async () => { await Bun.sleep(0); await s.renderOnce(); });
   await frame();
   const html = () => renderToStaticMarkup(el as ReactElement);
-  expect(html()).toContain("◐ freeze · Fix app freeze");
-  expect(html()).toContain("◐ critic · Review the diff · 1s");
+  expect(html()).toContain("freeze · Fix app freeze");
+  expect(html()).toContain("critic · Review the diff · 1s");
   await act(async () => all(el).find((e) => e.props.className === "ghost run-line agent")!.props.onClick());
   await frame();
   expect(html()).toContain('<span class="agent-name">critic · </span>Review the diff');

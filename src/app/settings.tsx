@@ -19,6 +19,7 @@ import { AGENTS_MODES, type Tracker, type TrackersPatch } from "../tickets.ts";
 import { systemRows } from "../client/system.ts";
 import { AgentsPage, InstallButton, toInstall, UpdateButton } from "./agents.tsx";
 import { fmtTime } from "./chat.tsx";
+import { links } from "./markdown.tsx";
 import { hostBrowsing, Loadout, setLinks, type Slot } from "./models.tsx";
 import type { UserGroup } from "./sidebar.ts";
 import { Chev, Icon, type IconName } from "./ui/icons.tsx";
@@ -448,7 +449,9 @@ function ProjectPage({ client, host, p, workspaces, removed, toEnv }: { client: 
 
 
 // APP pages (this browser's prefs, every host).
-function GeneralPage() {
+const REPO = "https://github.com/askrubberduck/duckdock";
+// openFile: a file on serve's machine, in the user's editor.
+function GeneralPage({ openFile }: { openFile: (path: string) => void }) {
   const p = prefs(), l = hostBrowsing();
   return (
     <>
@@ -472,6 +475,21 @@ function GeneralPage() {
       </Sec>
       <Sec id="chat" title={t("settings.app.showCost")} note={t("settings.app.showCostHint")} className="row">
         <Switch name="showCost" aria-label={t("settings.app.showCost")} checked={p.showCost} onChange={(e) => setPrefs({ showCost: e.target.checked })} />
+      </Sec>
+      <Sec id="about" title={t("settings.about")}>
+        <div className="about">
+          <span className="logo" role="img" aria-label="duckdock" />
+          <div className="field-block">
+            <span><b>duckdock</b> <span className="mono dim">{l.version ?? "…"}</span></span>
+            <button className="link" onClick={() => links.open(REPO, "local")}>{REPO.replace("https://", "")}</button>
+          </div>
+        </div>
+        {l.prefsFile && (
+          <div className="row-actions">
+            <button className="sm" onClick={() => openFile(l.prefsFile!)}><Icon name="file" size={12} />{t("settings.openFile")}</button>
+            <span className="dim small mono" title={t("settings.openFileTip")}>{l.prefsFile}</span>
+          </div>
+        )}
       </Sec>
     </>
   );
@@ -700,7 +718,7 @@ const ICON = { general: "settings", appearance: "sparkles", notifications: "bell
 const pageTitle = (k: PageK) => t(`settings.page.${k}`);
 // Search terms per page beyond its title: its field labels, in the current language.
 const TERMS: Record<PageK, () => string[]> = {
-  general: () => [t("settings.app.language"), "English Русский language язык", t("settings.app.showCost"), "cost price usd $", t("settings.app.openLinks"), "link browser url", t("settings.app.hostBrowser"), "chrome chromium edge brave", t("settings.app.browserProfile"), "profile cookies профиль"],
+  general: () => [t("settings.about"), t("settings.openFile"), "about version build github prefs.json", t("settings.app.language"), "English Русский language язык", t("settings.app.showCost"), "cost price usd $", t("settings.app.openLinks"), "link browser url", t("settings.app.hostBrowser"), "chrome chromium edge brave", t("settings.app.browserProfile"), "profile cookies профиль"],
   notifications: () => [t("settings.app.notifyApproval"), t("settings.app.notifyTurn"), t("settings.app.notifyError"), t("settings.app.notifyScript"), "notify"],
   appearance: () => [t("settings.app.theme"), t("settings.app.themeLight"), t("settings.app.themeDark"), "theme dark light", t("settings.app.terminal"), t("settings.app.fontSize"), t("settings.app.fontFamily"), t("settings.app.scrollback"), "font"],
   models: () => [t("loadout.title"), "model loadout slot effort fast", t("models.effort"), t("models.fast")],
@@ -722,7 +740,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
   install: (host: string, tool: Installable, up?: { via?: ToolStatus["via"] }) => void;
   addHost: () => void;
   reconnect: (host: string) => void;
-  openFile: (host: string, path: string) => void; // an agent's settings file, in the user's editor
+  openFile: (host: string, path: string) => void; // an agent's settings file or the app's (About), in the user's editor
   fileItems: (host: string, path: string) => MenuItems;
 }) {
   useSyncExternalStore(subscribe, getVersion);
@@ -848,7 +866,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
         <Ctx.Provider value={{ foot, setDirty, save, leaving: !!leaving, stay: () => setLeaving(null), leave }}>
           <div className="settings-body">
             {hostPage && h && !h.connected && <div className="banner warn"><span className="grow">{h.downSince ? t("settings.quiet", { host, at: fmtTime(h.downSince) }) : t("settings.offline", { host })}{h.error ? `\n${h.error}` : ""}</span><button onClick={() => reconnect(host)}>{t("menu.reconnect")}</button></div>}
-            {page.k === "general" && <GeneralPage />}
+            {page.k === "general" && <GeneralPage openFile={(path) => openFile("local", path)} />}
             {page.k === "notifications" && <NotificationsPage />}
             {page.k === "appearance" && <AppearancePage />}
             {page.k === "editor" && <EditorPage />}

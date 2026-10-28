@@ -12,9 +12,9 @@ import { addAlias, readHosts, readSshAliases, removeAlias, validAlias } from "..
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { normalize, validLoadout } from "../client/models.ts";
-import { BROWSER_IDS, BROWSER_PROFILES, OPEN_LINKS, readHostBrowser, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout, writeTrackers } from "../client/prefs.ts";
+import { BROWSER_IDS, BROWSER_PROFILES, OPEN_LINKS, PREFS, readHostBrowser, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout, writeTrackers } from "../client/prefs.ts";
 import { exitOf } from "../hostd/proc.ts";
-import type { Method } from "../protocol.ts";
+import { type Method, VERSION } from "../protocol.ts";
 import { createTickets, patchTrackers, trackersView } from "../tickets.ts";
 import { BUSY, type FromServe, type ToServe } from "./wire.ts";
 
@@ -60,7 +60,7 @@ export async function main() {
     const loadout = readLoadout(), openLinks = readOpenLinks(), { browser: hostBrowser, profile: browserProfile } = readHostBrowser();
     const s = linksSent(loadout, openLinks, hostBrowser, browserProfile);
     // The browsers installed here, for Settings › General to pick from: looked for again on each send.
-    if (force || s !== sent) send({ type: "loadout", loadout, openLinks, hostBrowser, browserProfile, browsers: findBrowsers().map(({ id, name }) => ({ id, name })) });
+    if (force || s !== sent) send({ type: "loadout", loadout, openLinks, hostBrowser, browserProfile, browsers: findBrowsers().map(({ id, name }) => ({ id, name })), version: VERSION, prefsFile: PREFS });
     sent = s;
   };
   watchLoadout(() => sendLoadout());

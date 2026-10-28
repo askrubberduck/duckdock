@@ -479,7 +479,7 @@ test("autoArchiveOnMerge with no client listing PRs: hostd polls; a gh failure i
   }
 });
 
-test("pr.view: body and checks (runs and statuses: state, times, link), cached as pr.list; pr.ready runs gh pr ready and drops the caches", async () => {
+test("pr.view: body and checks (runs and statuses: state, times, link), cached as pr.list; pr.ready and pr.merge run gh and drop the caches", async () => {
   const src = await repo();
   const log = await fakeGh({
     open: [ghPr(8, "feat-b", "main", { isDraft: true })],
@@ -522,8 +522,14 @@ test("pr.view: body and checks (runs and statuses: state, times, link), cached a
   await call("pr.list", { project: p.id });
   expect(log().length).toBe(n + 1 + 3); // ready, then a fresh view and listing (open + merged)
 
+  expect(await call("pr.merge", { project: p.id, number: 8 })).toEqual({});
+  expect(log().at(-1)).toEqual(["pr", "merge", "8", "--squash"]);
+  await call("pr.list", { project: p.id });
+  expect(log().length).toBe(n + 4 + 1 + 2); // merge, then a fresh listing
+
   expect(await call("pr.view", { project: p.id, number: 99 })).toMatchObject({ body: "", checks: [], error: "no pull requests found for 99" });
   await expect(call("pr.ready", { project: p.id, number: 99 })).rejects.toThrow("no pull requests found for 99");
+  await expect(call("pr.merge", { project: p.id, number: 99 })).rejects.toThrow("no pull requests found for 99");
   await expect(call("pr.view", { project: p.id, number: -1 })).rejects.toThrow("number must be a positive integer");
 });
 

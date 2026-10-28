@@ -181,9 +181,9 @@ const STATE_ICON: Record<PrCheck["state"], [IconName | "spin", string]> = { pass
 
 // The workspace's PR: title and body, its git state, CI checks, and the stack around it. A stack row switches this
 // workspace to that PR, or opens the workspace that has it.
-function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, archive, ready }: {
+function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, archive, ready, merge }: {
   client: Client; host: string; ws: Workspace; tick: number; pr: PullRequest; stack: PullRequest[] | null; others: Workspace[];
-  switchTo: (pr: PullRequest) => void; jump: (w: Workspace) => void; archive: () => void; ready: () => void;
+  switchTo: (pr: PullRequest) => void; jump: (w: Workspace) => void; archive: () => void; ready: () => void; merge: () => void;
 }) {
   const [fresh, setFresh] = useState(0);
   const [v, err] = useLoad<Result<"pr.view">>(() => client.call(host, "pr.view", { project: ws.projectId, number: pr.number, ...(fresh && { refresh: true }) }), [host, ws.projectId, pr.number, tick, fresh]);
@@ -193,7 +193,10 @@ function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, arc
   return (
     <div className="pr-view pad">
       <div className="pr-title"><b>{pr.title}</b></div>
-      <div className="dim small">{t("pr.by", { author: pr.author, head: pr.head, base: pr.base })}</div>
+      <div className="pr-line">
+        <span className="grow dim small">{t("pr.by", { author: pr.author, head: pr.head, base: pr.base })}</span>
+        <button className="sm" onClick={() => links.open(pr.url)}>{t("pr.openOnGh")} <Icon name="arrowUpRight" size={12} /></button>
+      </div>
       <Err e={err || v?.error || ""} retry={() => setFresh((n) => n + 1)} />
       {v?.body ? <div className="pr-body"><Markdown text={v.body} /></div> : v && !v.error && <div className="dim small">{t("pr.noBody")}</div>}
       <section>
@@ -202,6 +205,7 @@ function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, arc
           <Icon name={ps === "merged" ? "pullRequest" : ps === "draft" ? "circle" : "check"} size={14} />
           <span className="grow">{t(`pr.line.${ps}`)}</span>
           {ps === "draft" && !pr.crossRepo && <button className="sm" onClick={ready}>{t("pr.ready")}</button>}
+          {ps === "open" && <button className="sm" disabled={pr.mergeable === "conflict"} title={pr.mergeable === "conflict" ? t("pr.merge.conflict") : undefined} onClick={merge}><Icon name="gitMerge" size={12} />{t("pr.squash")}</button>}
         </div>
         <div className="chips small">
           {pr.review && <span className={`badge ${pr.review === "approved" ? "ok" : pr.review === "changes" ? "err" : ""}`}>{t(`pr.review.${pr.review}`)}</span>}
@@ -255,8 +259,10 @@ function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, arc
   );
 }
 
-// Stack position, the PR's number (opens it on GitHub), its state, and Ready for review for a draft.
-function PrHead({ pr, stack, ready }: { pr: PullRequest; stack: PullRequest[] | null; ready: () => void }) {
+// Stack position, the PR's number (opens it on GitHub), its state, and Ready for review for a draft. No PR: the branch,
+// so the tabs under it never move.
+function PrHead({ pr, stack, ready, branch }: { pr?: PullRequest; stack: PullRequest[] | null; ready: () => void; branch?: string | null }) {
+  if (!pr) return <div className="panel-head"><span className="name dim mono">{branch}</span></div>;
   const ps = prState(pr);
   return (
     <div className="panel-head">
@@ -295,10 +301,15 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
     notify(t("pr.readyDone", { n: thePr.number }));
     refresh();
   });
+  const merge = () => thePr && confirm(t("pr.squashConfirm", { n: thePr.number, title: thePr.title, base: thePr.base }), t("pr.squash"), async () => {
+    await client.call(host, "pr.merge", { project: ws.projectId, number: thePr.number });
+    notify(t("pr.squashDone", { n: thePr.number }), "ok");
+    refresh();
+  });
   const label = (x: PanelTab) => (x === "changes" && count !== null ? <>{t("panel.tab.changes")} <span className="count">{count}</span></> : t(`panel.tab.${x}`));
   return (
     <div className="panel">
-      {thePr && <PrHead pr={thePr} stack={stack} ready={ready} />}
+      <PrHead pr={thePr} stack={stack} ready={ready} branch={branch} />
       <div className="bar">
         <Tabs>
           {(["changes", "pr", ...(ticket ? ["ticket" as const] : []), "files", "status"] as const).map((x) => (
@@ -320,7 +331,7 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
         : !list ? <Empty>{t("common.loading")}</Empty>
         : list.error ? <div className="pad"><Err e={list.error} retry={refresh} /></div>
         : !thePr ? <Empty>{t("pr.none", { branch })}</Empty>
-        : <PrView client={client} host={host} ws={ws} tick={tick} pr={thePr} stack={stack} ready={ready} {...prActs} />)}
+        : <PrView client={client} host={host} ws={ws} tick={tick} pr={thePr} stack={stack} ready={ready} merge={merge} {...prActs} />)}
       {tab === "ticket" && (ticket ? <TicketView ticket={ticket} tick={tick} /> : <Empty>{t("ticket.none")}</Empty>)}
     </div>
   );

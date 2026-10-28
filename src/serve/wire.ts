@@ -49,8 +49,9 @@ export type FromServe =
   | { type: "hosts"; hosts: HostState[] } // on connect and on every change
   | { type: "event"; host: string; event: SessionEvent }
   | Extract<ClientUpdate, { type: "script" | "scriptExit" | "usage" | "notice" }>
-  // On connect and on every change of the file; absent: never set. browsers: those installed on serve's machine.
-  | { type: "loadout"; loadout?: Slot[]; openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile; browsers?: { id: string; name: string }[] }
+  // On connect and on every change of the file; absent: never set. browsers: those installed on serve's machine. version:
+  // serve's VERSION; prefsFile: that file (Settings › About).
+  | { type: "loadout"; loadout?: Slot[]; openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile; browsers?: { id: string; name: string }[]; version?: string; prefsFile?: string }
   | { type: "openAsk"; host: string; pty: number; url: string }
   | { type: "log"; text: string }
   | { type: "pty.data"; pty: number; data: string } // base64

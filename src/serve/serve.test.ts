@@ -10,7 +10,7 @@ import type { ClientUpdate } from "../client/types.ts";
 import { loginCmd } from "../client/native.ts";
 import { createWsClient } from "../client/ws.ts";
 import { BUSY } from "./wire.ts";
-import type { SessionEvent } from "../protocol.ts";
+import { type SessionEvent, VERSION } from "../protocol.ts";
 
 const MAIN = join(import.meta.dir, "../main.ts");
 const home = await mkdtemp(join(tmpdir(), "dd-serve-"));
@@ -290,6 +290,7 @@ test("links.set: Settings › Open links and the browser through the host land i
     expect(readOpenLinks(file)).toBe("system");
     expect(got.at(-1)!.browserProfile).toBe("host"); // the default
     expect(got.at(-1)!.browsers).toEqual(findBrowsers().map(({ id, name }) => ({ id, name }))); // this machine's, to pick from
+    expect(got.at(-1)).toMatchObject({ version: VERSION, prefsFile: file }); // Settings › About
     await c.setLinks({ hostBrowser: "brave", browserProfile: "shared" });
     await until(() => got.at(-1)?.browserProfile === "shared");
     expect(got.at(-1)).toMatchObject({ openLinks: "system", hostBrowser: "brave", browserProfile: "shared" });

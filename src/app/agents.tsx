@@ -136,6 +136,8 @@ const TASK_TONE = { running: "accent", completed: "ok", failed: "err", stopped: 
 // What runs in the open chat, above its composer while anything does (client/running.ts). A line opens the tasks
 // popover at it: the chat's background tasks, the picked one's output tail (polled every 2 s while open) and Stop
 // for a running one, then the agents running in the turn and the workspace's running scripts (logs in the dock's Run tab).
+// A line's kind as the app draws it, in place of running.ts's text glyph (the TUI's).
+const RUN_GLYPH: Record<RunLine["kind"], ReactNode> = { agent: <span className="spin" />, bash: <Icon name="terminal" size={12} />, script: <Icon name="play" size={10} /> };
 export function RunningStrip({ client, host, session, events, scripts, showRun }: { client: Client; host: string; session: Session; events: SessionEvent[]; scripts: { name: string; title?: string }[]; showRun: () => void }) {
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState<string>();
@@ -163,7 +165,7 @@ export function RunningStrip({ client, host, session, events, scripts, showRun }
     <span className="run-strip" role="region" aria-label={t("tasks.title")}>
       {lines.map((x, i) => (
         <button type="button" key={i} className={`ghost run-line ${x.kind}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => pick(x)}>
-          <span className="run-text">{x.text}</span>{!i && <span className="dim small">{t("run.openClick")}</span>}
+          <span className="run-glyph">{RUN_GLYPH[x.kind]}</span><span className="run-text">{x.text.slice(2)}</span>{!i && <span className="dim small">{t("run.openClick")}</span>}
         </button>
       ))}
       {more > 0 && <button type="button" className="ghost run-line dim" onClick={() => pick(all[3]!)}>{t("run.more", { n: more })}</button>}

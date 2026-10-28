@@ -85,6 +85,7 @@ code { font-family: var(--font-mono); }
 
 /* Banner: soft tint of --c; .warn .err (default: accent). */
 .banner { --c: var(--accent); display: flex; gap: var(--sp-2); align-items: center; padding: var(--sp-1-5) var(--sp-3); border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--c); white-space: pre-wrap; overflow-wrap: anywhere; }
+.banner > button { flex: none; white-space: nowrap; }
 .banner.warn { --c: var(--warn); }
 .banner.err { --c: var(--err); }
 .banner > pre { margin: 0; flex: 1; font: var(--text-code)/var(--lh-code) var(--font-mono); white-space: pre-wrap; }

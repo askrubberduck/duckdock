@@ -716,6 +716,8 @@ export interface Methods {
   "pr.view": [{ project: string; number: number; refresh?: boolean }, { body: string; checks: PrCheck[]; error?: string; fetchedAt: number }];
   // `gh pr ready`: a draft PR marked ready for review. Drops the project's cached listing and view.
   "pr.ready": [{ project: string; number: number }, Record<string, never>];
+  // `gh pr merge --squash`: an open PR squash-merged (its branch kept). Drops the caches as pr.ready.
+  "pr.merge": [{ project: string; number: number }, Record<string, never>];
   "settings.get": [{ project?: string }, SettingsView];
   // JSON merge patch: null deletes a key. Returns the new host settings.
   "settings.setHost": [{ patch: unknown }, HostSettings];

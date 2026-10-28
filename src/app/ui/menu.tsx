@@ -168,6 +168,20 @@ function hl(s: string, q: string): ReactNode {
   return [...s].map((ch, i) => (j < q.length && ch.toLowerCase() === q[j] ? (j++, <b key={i}>{ch}</b>) : ch));
 }
 
+// A label starting with q first, then one with a word starting with it, then containing it, then the fuzzy rest. Groups
+// move as a whole, by their best item, so each heading shows once; the order holds within a rank.
+const rank = (label: string, q: string) => {
+  const l = label.toLowerCase();
+  return l.startsWith(q) ? 0 : l.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(q)) ? 1 : l.includes(q) ? 2 : 3;
+};
+export function ranked<T extends PickItem>(xs: T[], q: string): T[] {
+  if (!q) return xs;
+  const r = new Map(xs.map((x) => [x, rank(x.label, q)])), best = new Map<string | undefined, number>(), first = new Map<string | undefined, number>();
+  xs.forEach((x, i) => (best.set(x.group, Math.min(best.get(x.group) ?? 3, r.get(x)!)), first.has(x.group) || first.set(x.group, i)));
+  const key = (x: T) => [best.get(x.group)!, first.get(x.group)!, r.get(x)!];
+  return xs.toSorted((a, b) => key(a).reduce((d, v, i) => d || v - key(b)[i]!, 0));
+}
+
 // Input + list filtered with fuzzy() on filter (default: the input), in item order with group headings.
 // onKey runs first and may preventDefault to take the key.
 export function PickList<T extends PickItem>({ items, q, setQ, filter = q, onPick, onKey, placeholder, empty }: {
@@ -183,7 +197,7 @@ export function PickList<T extends PickItem>({ items, q, setQ, filter = q, onPic
   const [idx, setIdx] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const f = filter.toLowerCase();
-  const shown = items.filter((x) => fuzzy(f, `${x.label} ${x.keywords ?? ""}`));
+  const shown = ranked(items.filter((x) => fuzzy(f, `${x.label} ${x.keywords ?? ""}`)), f);
   const i = Math.max(0, Math.min(idx, shown.length - 1));
   const sel = shown[i];
   useEffect(() => setIdx(0), [f, items.length]);
