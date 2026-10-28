@@ -164,7 +164,7 @@ export function createWsClient(url: string) {
     setLoadout(loadout: Slot[], ifAbsent?: boolean): Promise<{ written: boolean }> {
       return rpc({ op: "loadout.set", loadout, ifAbsent });
     },
-    stateOps: (batch: Batch): Promise<{ hi?: number; busy?: true }> => rpc({ op: "state.ops", batch }),
+    stateOps: (batch: Batch): Promise<{ hi?: number; busy?: true; late?: true }> => rpc({ op: "state.ops", batch }),
     lostText: (lost: number): Promise<{ text: string | null }> => rpc({ op: "state.lost", lost }),
     // serve's trackers.json and the tickets it reaches (tickets.ts).
     tickets: {

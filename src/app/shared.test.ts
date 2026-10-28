@@ -1,15 +1,16 @@
 // The app's shared state (shared.ts) against real `duckdock serve` processes: a real one on a temp config (state.db
-// there, opened here too as a TUI would), a mock one (a db of its own per run) and one without state.db (an older
-// serve's behaviour). Each "page" is a fresh copy of shared.ts over this test's localStorage.
+// there, opened here too as a TUI would) and a mock one (a db of its own per run), or a fake serve. Each "page" is a
+// fresh copy of shared.ts over this test's localStorage.
 import { afterAll, afterEach, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
 import { journal, type Batch, type Op } from "../client/journal.ts";
 import { openState } from "../client/state.ts";
-import { state } from "../client/store.ts";
+import { dismiss, state } from "../client/store.ts";
 import { createWsClient } from "../client/ws.ts";
+import { t } from "../i18n/index.ts";
 import { startServer } from "../hostd/server.ts";
 import { stopHostd, testHome } from "../test-hostd.ts";
 import { synced } from "../tui/synced.ts";
@@ -21,7 +22,6 @@ const storage = () => {
 };
 let ls = storage();
 globalThis.localStorage = ls as unknown as Storage;
-const { saveDrafts } = await import("./drafts.ts");
 
 const MAIN = join(import.meta.dir, "../main.ts");
 const home = await testHome("dd-shared-");
@@ -40,8 +40,6 @@ afterEach(() => (clients.forEach((c) => c.disconnect()), state.seen.clear())); /
 const { DUCKDOCK_MOCK: _, ...base } = process.env;
 const REAL = { ...base, HOME: home, XDG_CONFIG_HOME: cfg, DUCKDOCK_HOME: home };
 const MOCK = { ...REAL, DUCKDOCK_MOCK: "1", TMPDIR: home };
-writeFileSync(join(home, "not-a-dir"), "");
-const OLD = { ...MOCK, TMPDIR: join(home, "not-a-dir") }; // the mock's state.db cannot open: no state: 1
 
 async function serve(env: Record<string, string | undefined>) {
   const p = Bun.spawn(["bun", MAIN, "serve"], { env, stdin: "pipe", stdout: "pipe", stderr: "ignore" });
@@ -114,7 +112,7 @@ test("check 3: offline edits in order, shown over a stale snapshot; a reload wit
   p.shelfOp({ t: "group.create", id: "g3", name: "G", color: 1 }, { t: "place", key: "local/w3", where: "g3" }, { t: "place", key: "local/w4", where: "pin" });
   p.shelfOp({ t: "place", key: "local/w4", where: "g3", at: 0 });
   tui({ t: "seen", key: "local/c3b", seq: 7 }); // the db moves on meanwhile
-  expect(p.pending()).toBe(6); // "ab" not merged into "a": that one went out (its reply lost or not)
+  expect(p.pending()).toBe(5); // "ab" merged into "a": nothing goes out while disconnected
   // The reload: a new page, the journal from localStorage.
   const q = await page(real.url);
   expect(q.drafts().get("local/c3b")).toBe("ab");
@@ -168,63 +166,8 @@ test("lost rows: a foreign write over the app's draft shows in the app and a TUI
   stop(), t.exit(), store.close();
 });
 
-test("check 7: two browsers' stores: seen max, the same key in seen and drafts, a conflicting draft kept in lost, empty groups, other prefs kept", async () => {
-  const groups = (id: string, name: string, m: string[]) => [{ id, name, color: 2, members: m }, { id: "empty", name: `${name}-empty`, color: 3, members: [] }];
-  const one = storage(), two = storage();
-  one.setItem("duckdock.seen", JSON.stringify({ "local/s7": 5, "local/x7": 1 }));
-  one.setItem("duckdock.draft", saveDrafts(new Map([["local/s7", "first"], ["local/d7", "only one"]]), "local/s7"));
-  one.setItem("duckdock.prefs", JSON.stringify({ theme: "dark", fontSize: 14, groups: groups("g1", "One", ["local/w71"]), pins: ["local/w70"] }));
-  two.setItem("duckdock.seen", JSON.stringify({ "local/s7": 9, bad: "x" }));
-  two.setItem("duckdock.draft", saveDrafts(new Map([["local/s7", "second"]]), "local/s7"));
-  two.setItem("duckdock.prefs", JSON.stringify({ theme: "light", groups: groups("g1", "Two", ["local/w71", "local/w72"]), pins: ["local/w72"] }));
-  for (const st of [one, two]) {
-    globalThis.localStorage = (ls = st) as unknown as Storage;
-    const p = await page(real.url);
-    await p.idle();
-    await until(() => !st.getItem("duckdock.seen"));
-    expect(JSON.parse(st.getItem("duckdock.draft")!).copy).toBe(true);
-    const prefs = JSON.parse(st.getItem("duckdock.prefs")!);
-    expect(prefs.groups).toBeUndefined();
-    expect(prefs.theme).toBe(st === one ? "dark" : "light");
-    p.c.disconnect();
-  }
-  const s = db();
-  expect(s.seen["local/s7"]).toBe(9);
-  expect(s.seen["local/x7"]).toBe(1);
-  expect(s.drafts["local/s7"]?.text).toBe("first");
-  expect(s.drafts["local/d7"]?.text).toBe("only one");
-  const lost = openState(dir);
-  expect(s.lost.filter((x) => x.key === "local/s7").map((x) => lost.lostText(x.id))).toEqual(["second"]);
-  lost.close();
-  const mine = s.shelf.groups.filter((g) => /^(One|Two)/.test(g.name));
-  expect(mine.map((g) => g.name)).toEqual(["One", "One-empty", "Two", "Two-empty"]);
-  expect(mine.map((g) => g.members)).toEqual([["local/w71"], [], [], []]); // w72 was pinned by the second
-  expect(new Set(mine.map((g) => g.id)).size).toBe(4); // fresh ids
-  expect(s.shelf.pins).toEqual(expect.arrayContaining(["local/w70", "local/w72"]));
+test("check 9: real → mock → real on one origin: no journal replays across dbs", async () => {
   globalThis.localStorage = (ls = storage()) as unknown as Storage;
-});
-
-test("check 7: an import whose ack is lost before a reload is sent again, not imported twice; then the old keys go", async () => {
-  globalThis.localStorage = (ls = storage()) as unknown as Storage;
-  ls.setItem("duckdock.prefs", JSON.stringify({ theme: "dark", groups: [{ id: "a", name: "Twice?", color: 1, members: [] }], pins: [] }));
-  const p = await page(real.url, async (b, send) => (await send(b), p.c.disconnect(), new Promise(() => {}))); // committed, the page gone
-  await until(() => !p.c.connected());
-  expect(ls.getItem("duckdock.prefs")).toContain("Twice?");
-  const q = await page(real.url);
-  await q.idle();
-  expect(db().shelf.groups.filter((g) => g.name === "Twice?")).toHaveLength(1);
-  expect(q.sent).toHaveLength(1);
-  expect(q.sent[0]!.ops.filter((o) => o.t === "import")).toHaveLength(1);
-  expect(JSON.parse(ls.getItem("duckdock.prefs")!)).toEqual({ theme: "dark" });
-  q.c.disconnect();
-});
-
-test("check 9: real → mock → real on one origin: no journal replays across dbs; real legacy stores survive a first launch in mock and migrate after", async () => {
-  globalThis.localStorage = (ls = storage()) as unknown as Storage;
-  const legacy = { seen: JSON.stringify({ "local/s9": 4 }), draft: saveDrafts(new Map([["local/d9", "legacy"]]), "local/d9"), prefs: JSON.stringify({ theme: "dark", groups: [], pins: ["local/w9"] }) };
-  ls.setItem("duckdock.seen", legacy.seen);
-  ls.setItem("duckdock.draft", legacy.draft);
-  ls.setItem("duckdock.prefs", legacy.prefs);
   // A real page whose ops never get through: its journal stays.
   const r1 = await page(real.url, () => new Promise(() => {}));
   r1.setDrafts((m) => new Map(m).set("local/r9", "real only"));
@@ -236,10 +179,10 @@ test("check 9: real → mock → real on one origin: no journal replays across d
   expect(m.drafts().get("local/r9")).toBeUndefined();
   m.setDrafts((x) => new Map(x).set("local/m9", "mock only"));
   m.shelfOp({ t: "place", key: "local/w9m", where: "pin" });
-  m.keepCopy(m.drafts(), "local/m9"); // useDrafts' effect: not over the legacy drafts
+  m.keepCopy(m.drafts(), "local/m9"); // useDrafts' effect: main.rs's error page reads the text
+  expect(JSON.parse(ls.getItem("duckdock.draft")!).text).toBe("mock only");
   await m.idle();
-  expect(m.sent.flatMap((b) => b.ops).some((o) => o.t === "import" || (o.t === "draft" && o.key === "local/r9"))).toBe(false);
-  expect([ls.getItem("duckdock.seen"), ls.getItem("duckdock.draft"), ls.getItem("duckdock.prefs")]).toEqual([legacy.seen, legacy.draft, legacy.prefs]);
+  expect(m.sent.flatMap((b) => b.ops).some((o) => o.t === "draft" && o.key === "local/r9")).toBe(false);
   m.c.disconnect();
   await mock.stop();
   const r2 = await page(real.url);
@@ -247,11 +190,7 @@ test("check 9: real → mock → real on one origin: no journal replays across d
   const s = db();
   expect(s.drafts["local/r9"]?.text).toBe("real only");
   expect(s.drafts["local/m9"]).toBeUndefined();
-  expect(s.shelf.pins).toContain("local/w9");
   expect(s.shelf.pins).not.toContain("local/w9m");
-  expect(s.seen["local/s9"]).toBe(4);
-  expect(s.drafts["local/d9"]?.text).toBe("legacy");
-  expect(ls.getItem("duckdock.seen")).toBeNull();
   r2.c.disconnect();
 });
 
@@ -263,43 +202,6 @@ test("check 10: an older app against this serve: state messages carry no id (old
   expect(got[0]).toEqual({ type: "state", state: 1, dbId: expect.any(String) });
   expect(got[1].snapshot.dbId).toBe(got[0].dbId);
   expect(got.filter((m) => m.type === "state").every((m) => !("id" in m))).toBe(true);
-});
-
-test("check 10: against an older serve, localStorage as before; new → old → new imports what changed meanwhile; a page on one kind reloads on the other", async () => {
-  globalThis.localStorage = (ls = storage()) as unknown as Storage;
-  const old = await serve(OLD);
-  const c = createWsClient(old.url);
-  clients.push(c);
-  const sh: typeof import("./shared.ts") = await import(`./shared.ts?p${++pages}`);
-  const seen = await sh.startShared({ on: c.on, connected: c.connected, stateOps: c.stateOps }, () => { throw new Error("reload"); });
-  expect(sh.legacy()).toBe(true);
-  sh.shelfOp({ t: "place", key: "local/w10", where: "pin" });
-  seen.save({ "local/s10": 3 });
-  expect(JSON.parse(ls.getItem("duckdock.prefs")!).pins).toEqual(["local/w10"]);
-  expect(ls.getItem("duckdock.seen")).toBe(JSON.stringify({ "local/s10": 3 }));
-  expect(sh.shelf().pins).toEqual(["local/w10"]);
-  c.disconnect();
-  await old.stop();
-  const p = await page(real.url);
-  await p.idle();
-  expect(db().shelf.pins).toContain("local/w10");
-  expect(db().seen["local/s10"]).toBe(3);
-  expect(ls.getItem("duckdock.seen")).toBeNull();
-  p.c.disconnect();
-  // The serve behind a page changes kind: the page reloads.
-  const fake: ((u: any) => void)[] = [];
-  let up = true, reloads = 0;
-  const f = await import(`./shared.ts?p${++pages}`);
-  void f.startShared({ on: (fn: any) => fake.push(fn), connected: () => up, stateOps: () => new Promise(() => {}) }, () => reloads++);
-  const emit = async (u: object) => (fake.forEach((fn) => fn(u)), await Bun.sleep(10));
-  await emit({ type: "state", state: 1, dbId: "x" });
-  await emit({ type: "state", state: 1, dbId: "x", snapshot: { dbId: "x", seen: {}, drafts: {}, lost: [], shelf: { groups: [], pins: [] } } });
-  await emit({ type: "hosts" });
-  up = false;
-  await emit({ type: "hosts" });
-  up = true;
-  await emit({ type: "hosts" }); // a serve without state.db
-  expect(reloads).toBe(1);
 });
 
 test("r3 budget over serve: 2k drafts of 50 KB: the snapshot once, typing sends deltas of the typed draft only", async () => {
@@ -323,4 +225,104 @@ test("r3 budget over serve: 2k drafts of 50 KB: the snapshot once, typing sends 
   expect(Math.max(...sizes)).toBeLessThan(51_000); // the one draft
   c.disconnect();
   await srv.stop();
+});
+
+test("F2: 3k keystrokes offline: one op kept, none sent; back online it goes; storage full is told, the text kept and sent", async () => {
+  globalThis.localStorage = (ls = storage()) as unknown as Storage;
+  const p = await page(real.url);
+  p.c.disconnect();
+  await until(() => !p.c.connected());
+  for (let i = 0; i < 3000; i++) p.setDrafts((m) => new Map(m).set("local/f2", `${m.get("local/f2") ?? ""}x`));
+  expect(p.pending()).toBe(1);
+  expect([...ls.m.values()].join("").length).toBeLessThan(4000);
+  expect(p.sent).toEqual([]);
+  await p.c.reconnect();
+  await p.idle();
+  expect(db().drafts["local/f2"]?.text).toBe("x".repeat(3000));
+  const set = ls.setItem;
+  ls.setItem = () => { throw new Error("QuotaExceededError"); };
+  p.setDrafts((m) => new Map(m).set("local/f2", "kept"));
+  expect(state.notices.at(-1)?.text).toBe(t("shared.unsaved"));
+  dismiss(state.notices.at(-1)!.id); // the store is shared with the other test files
+  expect(p.drafts().get("local/f2")).toBe("kept");
+  await until(() => db().drafts["local/f2"]?.text === "kept");
+  ls.setItem = set;
+  p.c.disconnect();
+});
+
+// A page on a serve of the test's own: emit(u) is serve's message.
+async function fakePage(ops: (b: Batch) => Promise<{ hi?: number; late?: true }>, connected = () => true) {
+  const fns: ((u: any) => void)[] = [], out = { reloads: 0 };
+  const sh: typeof import("./shared.ts") = await import(`./shared.ts?p${++pages}`);
+  void sh.startShared({ on: (fn) => fns.push(fn), connected, stateOps: ops }, () => out.reloads++);
+  const emit = async (u: object) => (fns.forEach((fn) => fn(u)), await Bun.sleep(10));
+  return Object.assign(out, { sh, emit });
+}
+const snapshot = (dbId: string, drafts: Record<string, { text: string; rev: number }> = {}) => ({ dbId, seen: {}, drafts, lost: [], shelf: { groups: [], pins: [] } });
+
+test("F3: an ack whose state comes later (serve's snapshot BUSY): the acked text stays shown and is typed on; the state then wins", async () => {
+  const sent: Batch[] = [];
+  const f = await fakePage(async (b) => (sent.push(b), { hi: b.from + b.ops.length - 1, late: true }));
+  await f.emit({ type: "state", state: 1, dbId: "f3" });
+  await f.emit({ type: "state", state: 1, dbId: "f3", snapshot: snapshot("f3", { "h/f3": { text: "old", rev: 1 } }) });
+  f.sh.setDrafts((m) => new Map(m).set("h/f3", "new committed text"));
+  await Bun.sleep(10);
+  expect(sent).toHaveLength(1);
+  expect(f.sh.drafts().get("h/f3")).toBe("new committed text");
+  f.sh.setDrafts((m) => new Map(m).set("h/f3", `${m.get("h/f3")}!`));
+  await Bun.sleep(10);
+  expect(sent[1]!.ops).toEqual([{ t: "draft", key: "h/f3", text: "new committed text!", base: 1 }]);
+  await f.emit({ type: "state", state: 1, dbId: "f3", delta: { drafts: { "h/f3": { text: "from a TUI", rev: 4 } } } });
+  expect(f.sh.drafts().get("h/f3")).toBe("from a TUI");
+  await f.emit({ type: "state", state: 1, dbId: "another db" });
+  expect(f.reloads).toBe(1);
+});
+
+test("F4: a second window without the journal's lock is read-only with a notice, its edits refused, until the lock is its", async () => {
+  globalThis.localStorage = (ls = storage()) as unknown as Storage;
+  const waiting: (() => unknown)[] = [];
+  let held = false;
+  const nav = globalThis.navigator as { locks?: unknown };
+  nav.locks = { request: (_: string, f: () => unknown) => void (held ? waiting.push(f) : ((held = true), setTimeout(f))) };
+  const one = await fakePage(() => new Promise(() => {}), () => false), two = await fakePage(() => new Promise(() => {}), () => false);
+  delete nav.locks;
+  const elsewhere = () => state.notices.some((n) => n.text === t("shared.elsewhere"));
+  await Promise.all([one, two].map((f) => f.emit({ type: "state", state: 1, dbId: "f4" })));
+  await Bun.sleep(1100); // the wait for the lock
+  await Promise.all([one, two].map((f) => f.emit({ type: "state", state: 1, dbId: "f4", snapshot: snapshot("f4") })));
+  expect([one.sh.ownsJournal(), two.sh.ownsJournal(), elsewhere()]).toEqual([true, false, true]);
+  one.sh.setDrafts((m) => new Map(m).set("h/f4", "first window"));
+  two.sh.setDrafts((m) => new Map(m).set("h/f4", "second window"));
+  expect(two.sh.drafts().get("h/f4")).toBeUndefined();
+  expect(JSON.parse(ls.getItem("duckdock.journal.f4")!).ops).toEqual([{ t: "draft", key: "h/f4", text: "first window", base: 0 }]);
+  waiting.shift()!(); // the first window closed
+  await Bun.sleep(10);
+  expect([two.sh.ownsJournal(), elsewhere(), two.sh.drafts().get("h/f4")]).toEqual([true, false, "first window"]);
+  two.sh.setDrafts((m) => new Map(m).set("h/f4", "second window"));
+  expect(JSON.parse(ls.getItem("duckdock.journal.f4")!).ops.at(-1).text).toBe("second window");
+});
+
+test("F8: the sidebar's pin button reads and toggles the shared shelf, not the prefs", async () => {
+  const { createElement, isValidElement } = await import("react");
+  const { testRender } = await import("@opentui/react/test-utils");
+  const { Sidebar } = await import("./side.tsx");
+  const sh = await import("./shared.ts");
+  const fns: ((u: any) => void)[] = [];
+  void sh.startShared({ on: (fn) => fns.push(fn), connected: () => false, stateOps: () => new Promise(() => {}) }, () => {});
+  const shelf = { groups: [{ id: "g", name: "G", color: 1, members: ["local/w8"] }], pins: ["local/w8"] };
+  for (const u of [{ type: "state", state: 1, dbId: "f8" }, { type: "state", state: 1, dbId: "f8", snapshot: { ...snapshot("f8"), shelf } }]) fns.forEach((fn) => fn(u));
+  await until(() => sh.on());
+  // The sidebar's tree (as strip.test reads the strip's): the group's workspace row and its pin button.
+  const h = { name: "local", connected: true, sessions: [], workspaces: [{ id: "w8", label: "w8", branch: "b", mode: "worktree" }] } as any, put: unknown[] = [];
+  const a = new Proxy({ wsAt: () => [{ h, p: { id: "p", name: "p" }, w: h.workspaces[0] }], putWs: (...x: unknown[]) => put.push(x) } as any, { get: (o, k) => o[k] ?? (() => undefined) });
+  let el: any;
+  const Host = () => ((el = Sidebar({ behind: false, curHost: "local", otherN: 0, needs: [], others: [], connecting: false, pinned: [], ugs: shelf.groups, isLive: () => true,
+    side: [], wsKey: null, projSel: null, flash: null, renaming: null, card: null, a } as any)), createElement("text", null, "side"));
+  const s = await testRender(createElement(Host), { width: 10, height: 1 });
+  const all = (n: any, out: any[] = []): any[] => (Array.isArray(n) ? n.forEach((x) => all(x, out)) : isValidElement(n) && (out.push(n), all((n.props as any).children, out)), out);
+  const pin = all(el).find((x) => x.props.icon === "pin")!.props;
+  s.renderer.destroy();
+  expect([pin["aria-pressed"], pin.label.startsWith(t("menu.unpin"))]).toEqual([true, true]);
+  pin.onClick({ stopPropagation() {} });
+  expect(put).toEqual([["local/w8", null]]);
 });

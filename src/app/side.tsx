@@ -10,6 +10,7 @@ import { hostLook, MARK_LOOK } from "../client/look.ts";
 import { type Anchor, MenuButton, type MenuItems, Popover } from "./ui/menu.tsx";
 import { PrBadge, TicketBadge, type PanelTab } from "./panel.tsx";
 import { prefs, setPrefs, trustDot, trustTip } from "./settings.tsx";
+import { shelf } from "./shared.ts";
 import { kbd } from "./keys.ts";
 import { capUnread, groupWss, membersOn, type Group, type liveKey, type needsYou, type Place, placeOf, urgentChat, type UserGroup, type waitingOf } from "../client/sidebar.ts";
 import { Chev, Icon } from "./ui/icons.tsx";
@@ -158,7 +159,7 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
     const { mark: m, unread } = marksOf(h.name, ss);
     const allReleased = !!ss.length && ss.every((s) => s.status === "released");
     const pr = prFor(h.name, w), d = w.diff, tk = ticketOf(p.origin, w.branch);
-    const label = wsLabel(w), at = wsActive(h, w), rk = `w${k}`;
+    const label = wsLabel(w), at = wsActive(h, w), rk = `w${k}`, pin = placeOf(shelf(), k) === "pin";
     const showWsRun = () => (pickWs(h.name, w.id), showRun());
     return (
       <div key={k} className={`row ws${h.connected ? "" : " off"}${m ? ` mk-${m}` : allReleased ? " st-released" : ""}${k === wsKey ? " sel" : ""}${k === flash ? " flash" : ""}`} onClick={() => pickWs(h.name, w.id)}
@@ -185,8 +186,8 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
           {!pr && d && (d.added || d.removed) ? <Stat className="ws-diff" add={d.added} del={d.removed} /> : null}
           <span className="ws-acts">
             {at && !pr ? <span className="small age">{ago(Date.now() - at)}</span> : null}
-            <IconButton icon="pin" className={placeOf(prefs(), k) === "pin" ? "on" : ""} aria-pressed={placeOf(prefs(), k) === "pin"} label={`${t(placeOf(prefs(), k) === "pin" ? "menu.unpin" : "menu.pin")} (${kbd("P")})`}
-              onClick={(e) => (e.stopPropagation(), putWs(k, placeOf(prefs(), k) === "pin" ? null : "pin"))} />
+            <IconButton icon="pin" className={pin ? "on" : ""} aria-pressed={pin} label={`${t(pin ? "menu.unpin" : "menu.pin")} (${kbd("P")})`}
+              onClick={(e) => (e.stopPropagation(), putWs(k, pin ? null : "pin"))} />
             {w.mode === "worktree" && h.connected && <IconButton icon="archive" label={`${t("cmd.archive")} (${kbd("A")})`} onClick={(e) => (e.stopPropagation(), archiveWs(h, w))} />}
             {dots(() => wsMenu(h, w))}
           </span>

@@ -11,8 +11,7 @@ export type Op =
   | { t: "group.create"; id: string; name: string; color: number; collapsed?: boolean; at?: number }
   | { t: "group.edit"; id: string; name?: string; color?: number; collapsed?: boolean }
   | { t: "group.delete"; id: string }
-  | { t: "lost.dismiss"; id: number }
-  | { t: "import"; seen?: Record<string, number>; drafts?: Record<string, string>; shelf?: Shelf };
+  | { t: "lost.dismiss"; id: number };
 // ops[i] has seq from + i.
 export interface Batch { client: string; from: number; ops: Op[] }
 // The pending ops have seqs next - ops.length … next - 1. One journal is one writer: never shared, never restarted.
@@ -20,25 +19,35 @@ export interface Journal { id: string; next: number; ops: Op[] }
 
 export const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
-// Ordered pending ops, one batch in flight; ack(hi) drops what the store has (seq <= hi). An op once sent is never
-// changed (the store may have it under that seq), so only a draft typed after the last send merges into the one before.
+// serve's limits on one batch: its op count (validBatch) and, at 3 bytes per UTF-16 unit at most, well under its
+// websocket's 32 MB payload (a first op over it still goes alone: a text is at most 1 MB, ~6 MB escaped).
+const MAX_OPS = 10_000, MAX_BYTES = 16 << 20;
+
+// Ordered pending ops, one batch in flight, at most MAX_OPS and MAX_BYTES; ack(hi) drops what the store has (seq <= hi)
+// and returns it. An op once sent is never changed (the store may have it under that seq), so a draft merges into its
+// key's one not sent yet: unsent typing is one op per key.
 export function journal(j: Journal = { id: newId(), next: 1, ops: [] }) {
   let flying = false, sent = j.next - 1; // a restored journal's ops may have been sent
+  const first = () => j.next - j.ops.length;
   return {
     j,
     push(op: Op) {
-      const last = j.ops.at(-1);
-      if (op.t === "draft" && last?.t === "draft" && last.key === op.key && j.next - 1 > sent) last.text = op.text;
-      else j.ops.push(op), j.next++;
+      if (op.t === "draft") {
+        const same = j.ops.find((o, i): o is typeof op => o.t === "draft" && o.key === op.key && first() + i > sent);
+        if (same) return void (same.text = op.text);
+      }
+      j.ops.push(op), j.next++;
     },
     take(): Batch | undefined {
       if (flying || !j.ops.length) return;
-      flying = true, sent = j.next - 1;
-      return { client: j.id, from: j.next - j.ops.length, ops: j.ops.slice() };
+      let n = 0;
+      for (let bytes = 0; n < j.ops.length && n < MAX_OPS; n++) if ((bytes += 3 * JSON.stringify(j.ops[n]).length) > MAX_BYTES && n) break;
+      flying = true, sent = Math.max(sent, first() + n - 1);
+      return { client: j.id, from: first(), ops: j.ops.slice(0, n) };
     },
     ack(hi: number) {
       flying = false;
-      j.ops.splice(0, Math.max(0, hi - (j.next - j.ops.length) + 1));
+      return j.ops.splice(0, Math.max(0, hi - first() + 1));
     },
     fail() { flying = false; },
     pending: (key: string) => j.ops.some((op) => op.t === "draft" && op.key === key),
@@ -52,10 +61,8 @@ const text = (v: unknown) => typeof v === "string" && v.length <= 1 << 20;
 const opt = (v: unknown, ok: (v: unknown) => boolean) => v === undefined || ok(v);
 const bool = (v: unknown) => typeof v === "boolean";
 const name = (v: unknown) => typeof v === "string" && v.length <= 200;
-const rec = (v: unknown, ok: (v: unknown) => boolean) =>
-  !!v && typeof v === "object" && !Array.isArray(v) && Object.entries(v).every(([k, x]) => str(k) && ok(x));
 const keys = (v: unknown) => Array.isArray(v) && v.every((k) => str(k));
-export const validGroup = (g: any): g is UserGroup => !!g && str(g.id, 64) && name(g.name) && int(g.color) && keys(g.members) && opt(g.collapsed, bool);
+const validGroup = (g: any): g is UserGroup => !!g && str(g.id, 64) && name(g.name) && int(g.color) && keys(g.members) && opt(g.collapsed, bool);
 export function validOp(o: any): o is Op {
   switch (o?.t) {
     case "seen": return str(o.key) && int(o.seq);
@@ -66,16 +73,13 @@ export function validOp(o: any): o is Op {
     case "group.edit": return str(o.id, 64) && opt(o.name, name) && opt(o.color, int) && opt(o.collapsed, bool);
     case "group.delete": return str(o.id, 64);
     case "lost.dismiss": return int(o.id);
-    case "import": return opt(o.seen, (v) => rec(v, int)) && opt(o.drafts, (v) => rec(v, text))
-      && opt(o.shelf, (s: any) => !!s && Array.isArray(s.groups) && s.groups.every(validGroup) && keys(s.pins));
   }
   return false;
 }
 export const validBatch = (b: any): b is Batch =>
-  !!b && /^[0-9a-f]{32}$/.test(b.client) && Number.isSafeInteger(b.from) && b.from > 0 && Array.isArray(b.ops) && b.ops.length <= 10_000 && b.ops.every(validOp);
+  !!b && /^[0-9a-f]{32}$/.test(b.client) && Number.isSafeInteger(b.from) && b.from > 0 && Array.isArray(b.ops) && b.ops.length <= MAX_OPS && b.ops.every(validOp);
 
-// The shelf as the store leaves it after op (state.ts's rules), for what a client shows before the store has it. An
-// import's groups keep their ids here; the store gives them new ones.
+// The shelf as the store leaves it after op (state.ts's rules), for what a client shows before the store has it.
 export function applyShelf(s: Shelf, op: Op): Shelf {
   switch (op.t) {
     case "place": {
@@ -93,13 +97,6 @@ export function applyShelf(s: Shelf, op: Op): Shelf {
       return { ...s, groups: s.groups.map((g) => (g.id === id ? { ...g, ...p } : g)) };
     }
     case "group.delete": return { ...s, groups: s.groups.filter((g) => g.id !== op.id) };
-    case "import": {
-      if (!op.shelf) return s;
-      let r: Shelf = { ...s, groups: [...s.groups, ...op.shelf.groups.filter((g) => !s.groups.some((x) => x.id === g.id)).map((g) => ({ ...g, members: [] }))] };
-      for (const k of op.shelf.pins) if (placeOf(r, k) === null) r = place(r, k, "pin");
-      for (const g of op.shelf.groups) for (const k of g.members) if (placeOf(r, k) === null) r = place(r, k, g.id);
-      return r;
-    }
   }
   return s;
 }

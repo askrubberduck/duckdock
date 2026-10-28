@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { journal, type Batch, type Op } from "./journal.ts";
@@ -123,7 +123,7 @@ test("r3: contiguous batches: 12 before 11 refused, BUSY on 11, overlapping rese
   expect(s.apply(b("other", 1, seen("k0", 5)))).toBe(1); // per client
 });
 
-test("journal: one batch in flight, ack by hi, a draft merges only into one not sent yet", () => {
+test("journal: one batch in flight, ack by hi, a draft merges only into its key's one not sent yet", () => {
   const j = journal({ id: "j", next: 1, ops: [] });
   j.push(draft("k", "a"));
   j.push(draft("k", "ab"));
@@ -131,13 +131,33 @@ test("journal: one batch in flight, ack by hi, a draft merges only into one not 
   expect(b1).toEqual(b("j", 1, draft("k", "ab")));
   expect(j.take()).toBeUndefined();
   j.push(draft("k", "abc")); // after the send: its own seq
+  j.push(seen("s", 1));
+  j.push(draft("k", "abcd")); // into "abc", past the seen
   j.fail();
-  expect(j.take()).toEqual(b("j", 1, draft("k", "ab"), draft("k", "abc")));
-  j.ack(1);
-  expect(j.j).toEqual({ id: "j", next: 3, ops: [draft("k", "abc")] });
+  expect(j.take()).toEqual(b("j", 1, draft("k", "ab"), draft("k", "abcd"), seen("s", 1)));
+  expect(j.ack(1)).toEqual([draft("k", "ab")]);
+  expect(j.j).toEqual({ id: "j", next: 4, ops: [draft("k", "abcd"), seen("s", 1)] });
   expect(j.pending("k")).toBe(true);
-  j.ack(2);
+  j.ack(3);
   expect(j.pending("k")).toBe(false);
+});
+
+test("journal: batches under serve's limits, 10k ops and 16 MB; a text over that alone; restored, nothing merges into a sent op", () => {
+  const j = journal({ id: "j", next: 1, ops: [] });
+  for (let i = 0; i < 25_000; i++) j.push(seen(`k${i}`, 1));
+  const sizes: number[] = [];
+  for (let x; (x = j.take()); ) sizes.push(x.ops.length), j.ack(x.from + x.ops.length - 1);
+  expect(sizes).toEqual([10_000, 10_000, 5000]);
+  const mb = "x".repeat(1 << 20);
+  for (let i = 0; i < 12; i++) j.push(draft(`d${i}`, mb));
+  const x = j.take()!;
+  expect(x.ops.length).toBe(5); // 3 bytes a unit: 5 of 3 MB
+  expect(x.from).toBe(25_001);
+  j.ack(25_005);
+  expect(j.take()!.ops.length).toBe(5);
+  const r = journal({ id: "r", next: 3, ops: [draft("k", "a"), draft("k", "ab")] });
+  r.push(draft("k", "abc"));
+  expect(r.j.ops).toHaveLength(3);
 });
 
 test("check 6: draft revs only grow; a stale write over newer text keeps that in lost, both after reopening; own queued edits make none", () => {
@@ -160,7 +180,7 @@ test("check 6: draft revs only grow; a stale write over newer text keeps that in
   expect(s.lostText(2)).toBe("y");
 });
 
-test("check 5 / r3: rekey and an app place; a deleted group unplaces; group edit patches; imported shelves get new group ids", () => {
+test("check 5 / r3: rekey and an app place; a deleted group unplaces; group edit patches", () => {
   const s = openState(fresh());
   const shelf = () => s.snapshot().shelf;
   s.apply(b("app", 1, { t: "group.create", id: "g", name: "G", color: 2 }, { t: "place", key: "h/w1", where: "pin" }, { t: "place", key: "h/w2", where: "g" }));
@@ -174,36 +194,6 @@ test("check 5 / r3: rekey and an app place; a deleted group unplaces; group edit
   s.apply(b("app", 7, { t: "group.delete", id: "g" }));
   s.apply(b("offline", 1, { t: "place", key: "h/w5", where: "g" }, { t: "place", key: "x/w9", where: "g" }));
   expect(shelf()).toEqual({ pins: ["h/w3"], groups: [] });
-  const two = { groups: [{ id: "1", name: "A", color: 1, members: ["h/w3", "h/a"] }, { id: "2", name: "Empty", color: 3, members: [] }], pins: ["h/p"] };
-  s.apply(b("browser1", 1, { t: "import", shelf: two }));
-  s.apply(b("browser2", 1, { t: "import", shelf: { groups: [{ id: "1", name: "B", color: 4, members: ["h/a", "h/b"] }], pins: [] } }));
-  const g = shelf().groups;
-  expect(g.map((x) => [x.name, x.members])).toEqual([["A", ["h/a"]], ["Empty", []], ["B", ["h/b"]]]);
-  expect(new Set(g.map((x) => x.id)).size).toBe(3);
-  expect(g.some((x) => x.id === "1")).toBe(false);
-  expect(shelf().pins).toEqual(["h/w3", "h/p"]);
-});
-
-test("check 7: legacy files: union, seen max, a conflicting draft in lost, once; again without a marker adds nothing", () => {
-  const dir = fresh();
-  let s = openState(dir);
-  s.apply(b("tui", 1, seen("b", 9), draft("c", "typed since")));
-  s.close();
-  writeFileSync(join(dir, "seen.json"), JSON.stringify({ a: 3, b: 5 }));
-  writeFileSync(join(dir, "drafts.json"), JSON.stringify({ a: "draft a", c: "old c", d: "" }));
-  s = openState(dir);
-  const want = { seen: { a: 3, b: 9 }, drafts: { a: { text: "draft a", rev: 1 }, c: { text: "typed since", rev: 1 } }, lost: [{ id: 1, key: "c" }] };
-  expect(s.snapshot()).toMatchObject(want);
-  expect(s.lostText(1)).toBe("old c");
-  s.apply(b("tui", 3, draft("a", "", 1)));
-  s.close();
-  s = openState(dir); // the marker: a deleted migrated draft stays deleted
-  expect(s.snapshot().drafts.a).toBeUndefined();
-  s.db.run("DELETE FROM meta WHERE k LIKE 'import:%'"); // as if a crash had taken the markers but not the rows
-  s.close();
-  s = openState(dir);
-  expect(s.snapshot()).toMatchObject({ ...want, drafts: { a: { text: "draft a", rev: 3 }, c: want.drafts.c } }); // no second lost row
-  expect(readFileSync(join(dir, "seen.json"), "utf8")).toBe(JSON.stringify({ a: 3, b: 5 })); // kept
 });
 
 test("check 9: 0600 file, 0700 dir under umask 022; a wider existing dir and file narrowed; the journal file too", () => {
@@ -222,11 +212,9 @@ test("check 9: 0600 file, 0700 dir under umask 022; a wider existing dir and fil
   } finally { process.umask(was); }
 });
 
-test("check 9 / r3: mock runs get a fresh db each, never read or touch the legacy files; a real start then migrates them", () => {
+test("check 9 / r3: mock runs get a fresh db each, never the real one", () => {
   const cfg = fresh(), conf = join(cfg, "duckdock");
   mkdirSync(conf);
-  writeFileSync(join(conf, "seen.json"), JSON.stringify({ a: 3 }));
-  writeFileSync(join(conf, "drafts.json"), JSON.stringify({ a: "real draft" }));
   const run = (mock: boolean) => {
     const code = `import(${JSON.stringify(join(import.meta.dir, "state.ts"))}).then(({ openState }) => { const s = openState();
       console.log(JSON.stringify({ dir: s.dir, id: s.dbId, snap: s.snapshot() })); })`;
@@ -240,39 +228,22 @@ test("check 9 / r3: mock runs get a fresh db each, never read or touch the legac
   expect(m1.id).not.toBe(m2.id);
   expect([m1.snap.seen, m1.snap.drafts]).toEqual([{}, {}]);
   expect([existsSync(m1.dir), existsSync(join(conf, "state.db"))]).toEqual([false, false]); // its temp dir gone with it
-  expect(readdirSync(conf).sort()).toEqual(["drafts.json", "seen.json"]);
-  const real = run(false);
-  expect(real.dir).toBe(conf);
-  expect([real.snap.seen, real.snap.drafts]).toEqual([{ a: 3 }, { a: { text: "real draft", rev: 1 } }]);
+  expect(readdirSync(conf)).toEqual([]);
+  expect(run(false).dir).toBe(conf);
 });
 
-test("r3: a newer schema is read-only: no writes, no markers, pending files kept", () => {
+test("r3: a newer schema is read-only: no writes, pending files kept", () => {
   const dir = fresh();
   let s = openState(dir);
   s.apply(b("c", 1, seen("a", 1)));
   s.db.run("UPDATE meta SET v = '99' WHERE k = 'schema'");
   s.close();
-  writeFileSync(join(dir, "seen.json"), JSON.stringify({ z: 1 }));
   s.keep({ id: "ab", next: 2, ops: [seen("b", 1)] });
   s = openState(dir);
   expect(s.readonly).toBe(true);
   expect(() => s.apply(b("c", 2, seen("c", 1)))).toThrow("read-only");
   expect(s.snapshot().seen).toEqual({ a: 1 });
-  expect(s.db.query("SELECT count(*) AS n FROM meta WHERE k LIKE 'import:%'").get()).toEqual({ n: 0 });
   expect(existsSync(join(dir, "pending-ab.json"))).toBe(true);
-});
-
-test("prune: clients idle over 90 days, tombstones over 30", () => {
-  const dir = fresh();
-  let s = openState(dir);
-  s.apply(b("old", 1, draft("gone", "x"), draft("gone", ""), draft("kept", "old text")));
-  s.apply(b("new", 1, seen("a", 1)));
-  s.db.run(`UPDATE clients SET at = ${Date.now() - 91 * 86_400_000} WHERE id = 'old'`);
-  s.db.run(`UPDATE drafts SET at = ${Date.now() - 31 * 86_400_000}`);
-  s.close();
-  s = openState(dir);
-  expect(s.db.query("SELECT id FROM clients").values()).toEqual([["new"]]);
-  expect(s.db.query("SELECT key FROM drafts").values()).toEqual([["kept"]]);
 });
 
 // The TUI's side (tui/synced.ts) against the store and another writer ("app").
@@ -334,8 +305,8 @@ test("r3: exit under BUSY writes pending-<id>.json after 2 s; the next start tak
 test("r3 budget: 2k drafts of 50 KB, 2k tombstones, 100 lost: typing transaction and snapshot", () => {
   const s = openState(fresh()), big = "x".repeat(50_000);
   const drafts = Object.fromEntries(Array.from({ length: 2000 }, (_, i) => [`h/${i}`, big + i]));
-  s.apply(b("seed", 1, { t: "import", drafts, seen: Object.fromEntries(Array.from({ length: 5000 }, (_, i) => [`h/s${i}`, i])) }));
-  s.apply(b("seed", 2, ...Array.from({ length: 2000 }, (_, i) => draft(`h/t${i}`, "x")), ...Array.from({ length: 2000 }, (_, i) => draft(`h/t${i}`, ""))));
+  s.apply(b("seed", 1, ...Object.entries(drafts).map(([k, x]) => draft(k, x)), ...Array.from({ length: 5000 }, (_, i) => seen(`h/s${i}`, i))));
+  s.apply(b("seed", 7001, ...Array.from({ length: 2000 }, (_, i) => draft(`h/t${i}`, "x")), ...Array.from({ length: 2000 }, (_, i) => draft(`h/t${i}`, ""))));
   s.apply(b("app", 1, ...Array.from({ length: 100 }, (_, i) => draft(`h/${i}`, "over", 0))));
   const ms: number[] = [];
   for (let i = 0; i < 20; i++) {

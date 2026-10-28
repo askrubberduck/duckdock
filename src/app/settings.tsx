@@ -4,8 +4,8 @@
 // switches the app's current host). Atomic values (segments, radios, one-line fields on blur/Enter) save at once with a
 // small saved/failed mark; composite edits (env tables, scripts, local overrides) collect in a draft
 // with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from the loaded copy to the edited
-// one; hostd validates and its error shows inline. App prefs live in this browser only, except the loadout (models.tsx)
-// and, with serve's state.db, groups and pins (shared.ts).
+// one; hostd validates and its error shows inline. App prefs live in this browser only, except the loadout (models.tsx);
+// groups and pins are serve's state.db's (shared.ts).
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { changed, getVersion, loadUpdates, notify, state, subscribe } from "../client/store.ts";
@@ -22,7 +22,6 @@ import { AgentsPage, InstallButton, toInstall, UpdateButton } from "./agents.tsx
 import { fmtTime } from "../client/look.ts";
 import { links } from "./markdown.tsx";
 import { hostBrowsing, Loadout, setLinks, type Slot } from "./models.tsx";
-import type { UserGroup } from "../client/sidebar.ts";
 import { Chev, Icon, type IconName } from "./ui/icons.tsx";
 import { Seg, type MenuItems } from "./ui/menu.tsx";
 import { Confirm, ConfirmDialog, Empty, IconButton, Switch } from "./ui/ui.tsx";
@@ -50,8 +49,6 @@ export interface Prefs {
   bypassNoted?: boolean; // the first chat's "runs in bypass" line was shown (main.tsx)
   dockHeight?: number; // px, dragged
   dockMin?: boolean; // the dock under the panel folded down to its tab row (dock.tsx)
-  groups: UserGroup[]; // the sidebar's groups and pins (sidebar.ts Shelf)
-  pins: string[];
   chatOrder?: Record<string, string[]>; // "host/workspaceId" -> its chat keys as dragged in the tab bar; new chats go last
 }
 // last.ts's store for the app: a key of its own, so another window's prefs write never puts back an old one.
@@ -63,7 +60,7 @@ export const lastPref: LastStore = {
 const PREFS_KEY = "duckdock.prefs"; // index.html reads its theme before the first paint
 const DEFAULTS: Prefs = {
   fontSize: 12, fontFamily: "Menlo, Monaco, monospace", scrollback: 5000, editor: "code", editorTemplate: "subl {file}",
-  notify: { approval: true, turn: true, error: true, script: true }, lang: "auto", theme: "system", chatWidth: "full", showCost: false, recent: [], lastWs: {}, recentDirs: {}, dockOpen: true, groups: [], pins: [],
+  notify: { approval: true, turn: true, error: true, script: true }, lang: "auto", theme: "system", chatWidth: "full", showCost: false, recent: [], lastWs: {}, recentDirs: {}, dockOpen: true,
 };
 let cached: Prefs | null = null;
 export function prefs(): Prefs {
@@ -74,15 +71,10 @@ export function prefs(): Prefs {
   } catch {}
   return apply(cached = { ...DEFAULTS, ...saved, notify: { ...DEFAULTS.notify, ...saved.notify } });
 }
-// Once serve has state.db (shared.ts), groups and pins are its: a write keeps the stored ones as they are, there to be
-// imported (or kept for later when this db is a mock one).
-let shelfShared = false;
-export const shareShelf = (on: boolean) => void (shelfShared = on);
 export function setPrefs(p: Partial<Prefs>) {
   cached = { ...prefs(), ...p };
   try {
-    const { groups, pins, ...rest } = cached, was = shelfShared ? JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}") ?? {} : { groups, pins };
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ ...rest, groups: was.groups, pins: was.pins }));
+    localStorage.setItem(PREFS_KEY, JSON.stringify(cached));
   } catch {}
   apply(cached);
   changed();

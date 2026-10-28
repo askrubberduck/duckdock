@@ -12,7 +12,6 @@ import { newId, journal, type Batch, type Journal, type Op } from "./journal.ts"
 import type { Shelf, UserGroup } from "./sidebar.ts";
 
 export const SCHEMA = 1;
-const DAY = 86_400_000;
 export interface Snapshot {
   dbId: string;
   seen: Record<string, number>;
@@ -42,14 +41,14 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
   db.run("PRAGMA synchronous = FULL");
   const meta = (k: string) => db.query<{ v: string }, [string]>("SELECT v FROM meta WHERE k = ?").get(k)?.v;
   const setMeta = (k: string, v: string) => db.run("INSERT OR REPLACE INTO meta VALUES (?, ?)", [k, v]);
-  // Newer than this duckdock knows: read what it can, write nothing (no hi, no markers); journals stay pending.
+  // Newer than this duckdock knows: read what it can, write nothing; journals stay pending.
   let readonly = retry(() => db.transaction(() => {
     db.run("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
     const v = Number(meta("schema") ?? 0);
     if (v > SCHEMA) return true;
     db.run("CREATE TABLE IF NOT EXISTS clients (id TEXT PRIMARY KEY, hi INTEGER NOT NULL, at INTEGER NOT NULL)");
     db.run("CREATE TABLE IF NOT EXISTS seen (key TEXT PRIMARY KEY, seq INTEGER NOT NULL)");
-    // Never deleted but by prune: "" is a tombstone keeping rev. by: the client that wrote it.
+    // Never deleted: "" is a tombstone keeping rev. by: the client that wrote it.
     db.run("CREATE TABLE IF NOT EXISTS drafts (key TEXT PRIMARY KEY, text TEXT NOT NULL, rev INTEGER NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL)");
     // Texts a draft write replaced unseen by its writer, until dismissed. Ids never reused.
     db.run("CREATE TABLE IF NOT EXISTS lost (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)");
@@ -88,23 +87,6 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
   function createGroup(id: string, name: string, color: number, collapsed = false, at?: number) {
     if (!hasGroup(id)) db.run("INSERT INTO groups VALUES (?, ?, ?, ?, ?)", [id, name, color, slot("groups", "1", [], at), collapsed ? 1 : 0]);
   }
-  // Legacy stores and the app's own: seen max; a draft only where none is, a different text kept in lost; groups
-  // appended under new ids, then workspaces placed where not placed yet.
-  function imp(x: Extract<Op, { t: "import" }>, by: string, now: number) {
-    for (const [k, n] of Object.entries(x.seen ?? {})) if (typeof n === "number") seen(k, n);
-    for (const [k, text] of Object.entries(x.drafts ?? {})) {
-      if (typeof text !== "string" || !text) continue;
-      const r = draftRow.get(k);
-      if (!r?.text) putDraft(k, text, (r?.rev ?? 0) + 1, by, now);
-      else if (r.text !== text && !db.query("SELECT 1 FROM lost WHERE key = ? AND text = ?").get(k, text)) toLost(k, text, now); // twice: once
-    }
-    if (!x.shelf) return;
-    const ids = new Map(x.shelf.groups.map((g) => [g.id, newId()]));
-    for (const g of x.shelf.groups) createGroup(ids.get(g.id)!, g.name, g.color, g.collapsed);
-    const unplaced = (k: string) => !placeOf.get(k);
-    for (const k of x.shelf.pins) if (unplaced(k)) place(k, "pin");
-    for (const g of x.shelf.groups) for (const k of g.members) if (unplaced(k)) place(k, ids.get(g.id)!);
-  }
   function one(by: string, op: Op, now: number) {
     switch (op.t) {
       case "seen": return seen(op.key, op.seq);
@@ -128,7 +110,6 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
       }
       case "group.delete": return void (db.run("DELETE FROM placement WHERE group_id = ?", [op.id]), db.run("DELETE FROM groups WHERE id = ?", [op.id]));
       case "lost.dismiss": return db.run("DELETE FROM lost WHERE id = ?", [op.id]);
-      case "import": return imp(op, by, now);
     }
   }
 
@@ -190,28 +171,13 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
     renameSync(`${f}.tmp`, f);
   }
 
-  if (!readonly) {
-    const now = Date.now();
-    // Legacy TUI files, once each (marker in the same transaction); never in mock mode.
-    if (!process.env.DUCKDOCK_MOCK) for (const [src, name] of [["seen", "seen.json"], ["drafts", "drafts.json"]] as const) {
-      if (meta(`import:file:${src}`)) continue;
-      let x: any;
-      try { x = JSON.parse(readFileSync(join(dir, name), "utf8")); } catch { continue; }
-      if (x?.constructor !== Object) continue;
-      retry(() => db.transaction(() => meta(`import:file:${src}`) || (imp({ t: "import", [src]: x }, `file:${src}`, now), setMeta(`import:file:${src}`, String(now)))).immediate());
-    }
-    for (const f of readdirSync(dir).filter((f) => /^pending-[0-9a-f]+\.json$/.test(f))) {
-      try {
-        const b = journal(JSON.parse(readFileSync(join(dir, f), "utf8"))).take();
-        if (b) retry(() => apply(b));
-        unlinkSync(join(dir, f));
-      } catch {} // next start
-    }
-    // ponytail: pruned at start only; a TUI left running for months prunes on its next start.
-    retry(() => db.transaction(() => {
-      db.run("DELETE FROM clients WHERE at < ?", [now - 90 * DAY]);
-      db.run("DELETE FROM drafts WHERE text = '' AND at < ?", [now - 30 * DAY]);
-    }).immediate());
+  // Gone once the store has all of it (a refused gap keeps it).
+  if (!readonly) for (const f of readdirSync(dir).filter((f) => /^pending-[0-9a-f]+\.json$/.test(f))) {
+    try {
+      const jr = journal(JSON.parse(readFileSync(join(dir, f), "utf8")));
+      for (let b; (b = jr.take()); ) if (!jr.ack(retry(() => apply(b))).length) break;
+      if (!jr.j.ops.length) unlinkSync(join(dir, f));
+    } catch {} // next start
   }
 
   return {

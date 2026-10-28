@@ -41,7 +41,8 @@ export type ToServe =
   | { id: number; op: "tickets.list"; origin?: string; q?: string; refresh?: boolean } // TicketList
   | { id: number; op: "ticket.view"; key: string; origin?: string; refresh?: boolean } // TicketView
   // state.db (client/state.ts; serve sends StateMsg): a journal batch, answered after COMMIT with {hi} (the client's
-  // seq reached) or {busy: true} (try again shortly); a lost text by id, {text} (null: dismissed).
+  // seq reached; late: its state not sent before this reply) or {busy: true} (try again shortly); a lost text by id,
+  // {text} (null: dismissed).
   | { id: number; op: "state.ops"; batch: Batch }
   | { id: number; op: "state.lost"; lost: number }
   | { op: "pty.input"; pty: number; data: string }

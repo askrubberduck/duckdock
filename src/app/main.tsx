@@ -34,7 +34,7 @@ import { Term } from "./term.tsx";
 import { addToHost, currentHost, everywhere, groups, groupWss, landing, liveKey, needsYou, prune, placeOf, waitingOf, type Group, type Place, type UserGroup } from "../client/sidebar.ts";
 import type { Op } from "../client/journal.ts";
 import { putDraft, useDrafts } from "./drafts.ts";
-import { dismissLost, lostOf, shelf, shelfOp, startShared } from "./shared.ts";
+import { dismissLost, lostOf, ownsJournal, shelf, shelfOp, startShared } from "./shared.ts";
 import { Icon } from "./ui/icons.tsx";
 import { ConfirmDialog, Dialog, IconButton, Tab, Tabs } from "./ui/ui.tsx";
 import { AddHost, AddProject, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, type Row, run, sshReason, tilde, useHostSettings, type WsParams } from "./modals.tsx";
@@ -103,7 +103,7 @@ function Composer({ warn, strip, slash, att, input, text, setText, send, keys, s
       <div className="box">
         {slash.popup}
         <Pending atts={att.atts} remove={att.remove} />
-        <textarea ref={input} rows={Math.max(rows, Math.min(12, text.split("\n").length))} value={text} placeholder={placeholder}
+        <textarea ref={input} rows={Math.max(rows, Math.min(12, text.split("\n").length))} value={text} readOnly={!ownsJournal()} placeholder={ownsJournal() ? placeholder : t("shared.elsewhere")}
           onChange={(e) => setText(e.target.value)} onPaste={att.onPaste}
           onKeyDown={(e) => {
             if (slash.onKey(e) || onKey?.(e)) return;
@@ -1308,7 +1308,7 @@ endpoint().then(
   ({ port, token }) => {
     const client = createWsClient(`ws://127.0.0.1:${port}/?token=${token}`);
     client.ready.catch(() => client.reconnect()); // serve not up yet: keep retrying
-    void startShared(client).then((seen) => connect(client, seen)); // the seen seqs from serve's state.db or this browser
+    void startShared(client).then((seen) => connect(client, seen)); // the seen seqs from serve's state.db
     addEventListener("pagehide", flushSeen); // also fires on close and reload
     // Hidden, the window keeps its events (approval notifications; tauri.conf.json throttles, never suspends) but no
     // spinner or pulse runs.

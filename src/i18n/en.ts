@@ -627,6 +627,8 @@ export const en = {
   "lost.notice": "This draft was replaced elsewhere; the text it had is kept",
   "lost.copy": "Copy",
   "lost.dismiss": "Dismiss",
+  "shared.elsewhere": "Drafts are open in another window",
+  "shared.unsaved": "Drafts could not be saved in this browser; unsent ones are only in this window",
   "tui.k.lostCopy": "copy the replaced draft text",
   "tui.k.lostDismiss": "dismiss the replaced draft text",
   "toast.undo": "Undo",
