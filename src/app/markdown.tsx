@@ -5,11 +5,10 @@
 // @pierre/diffs already ships.
 import { Lexer, type MarkedToken, type Token, type Tokens } from "marked";
 import { Component, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { notify } from "../client/store.ts";
 import { t } from "../i18n/index.ts";
+import { copy } from "./tauri.ts";
 import { IconButton } from "./ui/ui.tsx";
 
-export const copy = (s: string) => navigator.clipboard.writeText(s).then(() => notify(t("chat.copied")), (e) => notify(`✕ ${e?.message ?? e}`));
 
 // How a clicked http(s) link opens; main.tsx swaps in its ask (Settings › Open links). host: the chat's (LinkHost),
 // which the link can go through.

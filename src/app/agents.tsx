@@ -12,9 +12,9 @@ import { load, loadout, peek, setLoadout, slotsFor } from "./models.tsx";
 import { creditsText, resetText, windowLabel, type Slot } from "../client/models.ts";
 import type { Installable } from "../client/install.ts";
 import { loginCmd, type LoginKind } from "../client/native.ts";
-import { AutoField, Dirty, Err, KV, Mark, msg, objOf, patch, remember, rowsOf, Sec, useLoad, useSave, useStatus, empty, type Rows } from "./settings.tsx";
+import { AutoField, Dirty, Err, KV, Mark, msg, objOf, patch, remember, rowsOf, Sec, useHostSettings, useLoad, useSave, useStatus, empty, type Rows } from "./settings.tsx";
 import { AgentGlyph, Icon } from "./ui/icons.tsx";
-import { MenuButton, Seg, type MenuItems } from "./ui/menu.tsx";
+import { Chip, MenuButton, Seg, type MenuItems } from "./ui/menu.tsx";
 import { Confirm, IconButton } from "./ui/ui.tsx";
 
 // API-key sign-in: the env name the agent reads and the hostd secret that holds the key. codex: app-server
@@ -26,11 +26,7 @@ export const API_KEY: Partial<Record<AgentKind, { env: string; secret: string }>
 // OpenCode reads provider keys from env; each is a secret named OPENCODE_<VAR>.
 const PROVIDER_KEYS = ["OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"];
 const ref = (name: string) => `\${secret:${name}}`;
-export const apiMode = (a: AgentKind, hs: HostSettings | null | undefined) => !!API_KEY[a] && hs?.agents?.[a]?.env?.[API_KEY[a]!.env] === ref(API_KEY[a]!.secret);
-
-// ok: signed in; err: missing or not installed; "": unknown.
-export const authDot = (st: HostStatus | null | undefined, a: AgentKind) =>
-  !st ? "" : !st.tools[a] || st.agents[a].auth === "missing" ? "err" : st.agents[a].auth === "ok" ? "ok" : "";
+const apiMode = (a: AgentKind, hs: HostSettings | null | undefined) => !!API_KEY[a] && hs?.agents?.[a]?.env?.[API_KEY[a]!.env] === ref(API_KEY[a]!.secret);
 
 // Usage display.
 // The agent's usage, fetched on open (hostd caches 60 s) and kept live by usage notifications. The last
@@ -38,7 +34,7 @@ export const authDot = (st: HostStatus | null | undefined, a: AgentKind) =>
 // and stays when a later fetch fails or comes back empty.
 const seen = new Map<string, AgentUsage>();
 const good = (u: AgentUsage) => u.windows.length > 0 || !!u.credits;
-export function useUsage(client: Client, host: string, agent: AgentKind, on: boolean): [AgentUsage | null, (refresh?: boolean) => void] {
+function useUsage(client: Client, host: string, agent: AgentKind, on: boolean): [AgentUsage | null, (refresh?: boolean) => void] {
   const [u, set] = useState<{ k: string; u: AgentUsage } | null>(null);
   const setU = (x: { k: string; u: AgentUsage }) => {
     if (good(x.u)) seen.set(x.k, x.u);
@@ -51,6 +47,11 @@ export function useUsage(client: Client, host: string, agent: AgentKind, on: boo
   useEffect(() => client.on((x) => void (x.type === "usage" && x.host === host && x.agent === agent && setU({ k, u: x.usage }))), [k]);
   return [u?.k === k ? u.u : seen.get(k) ?? null, get];
 }
+
+// When the usage was read; live: usage notifications keep it current.
+const Updated = ({ u }: { u: AgentUsage }) => (
+  <span className="dim small">{t("usage.updated", { time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })}{u.live ? ` · ${t("usage.live")}` : ""}</span>
+);
 
 function Meters({ u }: { u: AgentUsage }) {
   return <>
@@ -113,7 +114,7 @@ export function ContextChip({ client, host, agent, session, open, setOpen, keyHi
           <div className="usage-pop-head">
             <b>{t("ctx.limits")}</b>{u?.account?.plan && <span className="dim">· {u.account.plan}</span>}
             <span className="grow" />
-            {u && <span className="dim small">{t("usage.updated", { time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })}{u.live ? ` · ${t("usage.live")}` : ""}</span>}
+            {u && <Updated u={u} />}
           </div>
           {!u ? <div className="dim">{t("common.loading")}</div>
             : u.account?.kind === "apiKey" ? <p className="dim">{t("usage.perToken")} {consoleOf(agent)}</p>
@@ -166,7 +167,7 @@ export function RunningStrip({ client, host, session, events, scripts, showRun }
     return () => clearInterval(timer);
   }, [open, host, session.id, task?.id]);
   if (!all.length && !open) return null;
-  const stop = (id: string) => client.call(host, "session.stopTask", { session: session.id, task: id }).catch((e: Error) => notify(`✕ ${e.message}`));
+  const stop = (id: string) => client.call(host, "session.stopTask", { session: session.id, task: id }).catch((e: Error) => notify(msg(e), "error"));
   const pick = (x: RunLine) => (setSel(detailId(x)), setOpen(true));
   return (
     <span ref={ref} className="run-strip usage-chip-wrap" role="region" aria-label={t("tasks.title")}>
@@ -214,8 +215,7 @@ const consoleOf = (a: AgentKind) => {
 type UsageOf = ReturnType<typeof useUsage>;
 function Usage({ usage: [u, get], a, connected, off, api }: { usage: UsageOf; a: AgentKind; connected: boolean; off?: string; api: boolean }) {
   if (a === "antigravity" || (a === "opencode" && (!u || (u.error && !u.credits)))) return null; // agy has no usage API; opencode none without an OpenRouter key
-  const head = u && <><span className="grow" /><span className="dim small">{t("usage.updated", { time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })}{u.live ? ` · ${t("usage.live")}` : ""}</span>
-    <IconButton icon="refresh" label={t("usage.refresh")} disabled={!connected} onClick={() => get(true)} /></>;
+  const head = u && <><span className="grow" /><Updated u={u} /><IconButton icon="refresh" label={t("common.refresh")} disabled={!connected} onClick={() => get(true)} /></>;
   return (
     <Sec id="usage" title={t("usage.title")} head={head}>
       {!u ? <div className="dim">{off ?? t("common.loading")}</div>
@@ -255,7 +255,7 @@ function KeyField({ name, envVar, secrets, used, save }: {
         <button type="button" className="primary" onClick={() => save(undefined, true)}>{t("agents.useSaved")}</button>
         <Confirm label={t("common.remove")} act={() => save(null, false)} />
       </> : <button className="primary">{t("common.save")}</button>}
-      {edit && <button type="button" onClick={() => setEdit(false)}>{t("settings.cancel")}</button>}
+      {edit && <button type="button" onClick={() => setEdit(false)}>{t("common.cancel")}</button>}
     </form>
   );
 }
@@ -389,9 +389,6 @@ function AgentBody({ client, h, a, hs, st, setHost, recheck, reloadSettings, log
   const run = ( // the bare command; its path in the tooltip
     <button disabled={!h.connected || !tool} title={t("settings.hosts.loginTip", { host, command: cmd })} onClick={() => login()}><Icon name="play" size={10} /> {t("agents.run", { command: loginCmd(a).join(" ") })}</button>
   );
-  const dot = !st ? "" : auth?.auth === "ok" ? "ok" : auth?.auth === "missing" || !tool ? "err" : "";
-  // No status (offline and never seen, or still loading): unknown, not "not installed".
-  const status = !st ? (h.connected ? t("common.loading") : t("agents.offline", { host })) : !tool ? t("agents.notInstalled", { agent: a }) : t(`agents.status.${auth?.auth ?? "unknown"}` as MsgKey);
   const a2 = ADV[a];
   return (
     <>
@@ -412,12 +409,7 @@ function AgentBody({ client, h, a, hs, st, setHost, recheck, reloadSettings, log
           <KeyField name={API_KEY[a]!.secret} envVar={API_KEY[a]!.env} secrets={secrets} used={api} save={key(API_KEY[a]!.env, API_KEY[a]!.secret)} />
         ) : (
           <>
-            <div className="status-line">
-              <span className={`dot ${dot}`} /><span>{status}</span>
-              <span className="dim small grow">{auth?.auth !== "ok" && tool ? auth?.detail : ""}</span>
-              {st && (toInstall(a, tool) ? <InstallButton tool={a} host={host} install={install} upgrade={!!tool} /> : <UpdateButton tool={a} host={host} x={tool} install={install} />)}
-              <CheckButton recheck={recheck} />
-            </div>
+            <StatusLine id={a} h={h} st={st} auth={auth} detail={auth?.auth !== "ok" && tool ? auth?.detail : ""} install={install} recheck={recheck} />
             {auth?.info && auth.info.length > 0 && <Info info={auth.info} />}
             {a === "opencode" && (
               <div className="field-block">
@@ -432,7 +424,7 @@ function AgentBody({ client, h, a, hs, st, setHost, recheck, reloadSettings, log
               {a === "codex" && host !== "local" ? ( // a remote codex can log in with a device code too
                 <span className="split">
                   {run}
-                  <MenuButton title={t("agents.loginMenu")} items={() => [{ label: t("menu.loginDevice"), hint: loginCmd(a, undefined, true).join(" "), disabled: !h.connected || !tool, act: () => login(true) }]}>▾</MenuButton>
+                  <MenuButton label={t("agents.loginMenu")} items={() => [{ label: t("menu.loginDevice"), hint: loginCmd(a, undefined, true).join(" "), disabled: !h.connected || !tool, act: () => login(true) }]}><Icon name="chevronDown" size={12} /></MenuButton>
                 </span>
               ) : run}
               {a === "opencode" && <span className="dim small">{t("agents.opencodeLogin")}</span>}
@@ -451,10 +443,8 @@ function AgentBody({ client, h, a, hs, st, setHost, recheck, reloadSettings, log
             <span>{m.name ?? t("settings.agents.agentDefault")}</span>
             <span className={`badge model-src${m.src === "host" ? " accent" : ""}`} title={t(`agents.srcTip.${m.src}`)}>{t(`agents.src.${m.src}`)}</span>
             {m.efforts.length > 0 && (
-              <select name={`${a}-effort`} aria-label={t("models.effort")} value={m.effort ?? ""} onChange={(e) => setEffort(e.target.value)}>
-                <option value="">{t("agents.effortDefault")}</option>
-                {m.efforts.map((x) => <option key={x} value={x}>{x}</option>)}
-              </select>
+              <Chip name={`${a}-effort`} prefix={t("models.effort")} value={m.effort ?? ""} onChange={setEffort}
+                options={[{ value: "", label: t("common.default") }, ...m.efforts.map((x) => ({ value: x, label: x }))]} />
             )}
             <button className="link" onClick={editModels}>{t("agents.editLoadout")}</button>
             {(cur.model || cur.effort) && <button className="link" onClick={() => s.go(() => setHost({ agents: { [a]: { model: null, effort: null } } }))}>{t("agents.clearOverride")}</button>}
@@ -462,8 +452,9 @@ function AgentBody({ client, h, a, hs, st, setHost, recheck, reloadSettings, log
         </div>
         <div className="field">
           <span>{t("settings.agents.defaultPermission")}</span>
-          <Seg name={`${a}-permission`} value={cur.defaultPermission ?? ""} onChange={set("defaultPermission")}
-            options={[{ value: "", label: t("settings.agents.defaultBypass") }, { value: "bypass", label: "bypass" }, { value: "ask", label: "ask" }]} />
+          {/* unset is bypass: one option for both, a saved "bypass" stays until ask is picked */}
+          <Seg name={`${a}-permission`} value={cur.defaultPermission === "bypass" ? "" : cur.defaultPermission ?? ""} onChange={set("defaultPermission")}
+            options={[{ value: "", label: t("chat.permDefault", { mode: t("perm.bypass") }) }, { value: "ask", label: t("perm.ask") }]} />
         </div>
         <Err e={s.err} />
       </Sec>
@@ -493,10 +484,24 @@ function AgentBody({ client, h, a, hs, st, setHost, recheck, reloadSettings, log
   );
 }
 
-// Asks hostd again: versions and sign-in from each CLI's status command; no model call, no tokens.
-const CheckButton = ({ recheck }: { recheck: () => void }) => (
-  <button className="ghost" title={t("agents.checkTip")} onClick={recheck}><Icon name="refresh" size={12} /> {t("agents.check")}</button>
-);
+// A tool's sign-in: its state, the CLI's detail, Install or Update, and Refresh (hostd asks each CLI's status command
+// again: versions and sign-in, no model call, no tokens).
+function StatusLine({ id, h, st, auth, detail, install, recheck }: {
+  id: Installable; h: HostState; st: HostStatus | null; auth?: AgentAuth; detail?: string; install: (t: Installable, up?: { via?: ToolStatus["via"] }) => void; recheck: () => void;
+}) {
+  const tool = st?.tools[id];
+  const dot = !st ? "" : auth?.auth === "ok" ? "ok" : auth?.auth === "missing" || !tool ? "err" : "";
+  // No status (offline and never seen, or still loading): unknown, not "not installed".
+  const status = !st ? (h.connected ? t("common.loading") : t("agents.offline", { host: h.name })) : !tool ? t("agents.notInstalled", { agent: id }) : t(`agents.status.${auth?.auth ?? "unknown"}` as MsgKey);
+  return (
+    <div className="status-line">
+      <span className={`dot ${dot}`} /><span>{status}</span>
+      <span className="dim small grow">{detail}</span>
+      {st && (toInstall(id, tool) ? <InstallButton tool={id} host={h.name} install={install} upgrade={!!tool} /> : <UpdateButton tool={id} host={h.name} x={tool} install={install} />)}
+      <IconButton icon="refresh" label={t("common.refresh")} onClick={recheck} />
+    </div>
+  );
+}
 const Info = ({ info }: { info: [string, string][] }) => (
   <table className="table details">
     <tbody>{info.map(([k, v]) => <tr key={k}><th scope="row">{t(`agents.info.${k}` as MsgKey)}</th><td className={k === "version" ? "mono" : ""}>{v}</td></tr>)}</tbody>
@@ -510,10 +515,9 @@ export function AgentsPage({ client, h, agent, setAgent, login, install, openFil
 }) {
   useSyncExternalStore(subscribe, getVersion);
   const host = h.name;
-  const [v, err, reload] = useLoad(() => remember(`${host}/settings`, client.call(host, "settings.get", {})), [host, h.connected], [host]);
+  const { hs: got, err, setHost, reload, loading } = useHostSettings(client, h);
   const [st, stErr, recheck] = useStatus(client, host, h.connected);
-  const setHost = (p: unknown) => client.call(host, "settings.setHost", { patch: p }).then(reload);
-  const hs = v?.host ?? {};
+  const hs = got ?? {};
   useEffect(() => void (h.connected && AGENTS.forEach((a) => st?.tools[a] && load((...x) => client.call(...x), host, a))), [host, h.connected, st]);
   useEffect(() => void (h.connected && loadUpdates(client, host)), [host, h.connected]);
   const rows: Row[] = [...AGENTS, "gh"];
@@ -523,7 +527,7 @@ export function AgentsPage({ client, h, agent, setAgent, login, install, openFil
     const file = st?.agents[a].configFile;
     return file && <span className="split">
       <button onClick={() => openFile(file)}><Icon name="file" size={12} /> {t("agents.open", { file: file.split("/").pop()! })}</button>
-      <MenuButton title={t("bar.editorTip")} items={() => fileItems(file)}>▾</MenuButton>
+      <MenuButton label={t("bar.editorTip")} items={() => fileItems(file)}><Icon name="chevronDown" size={12} /></MenuButton>
     </span>;
   };
   const row = (x: Row) => x === "gh" ? (
@@ -532,7 +536,7 @@ export function AgentsPage({ client, h, agent, setAgent, login, install, openFil
       {agent === x && <div className="agent-body"><GitHub h={h} st={st} recheck={recheck} login={() => login("gh")} install={install} /></div>}
     </div>
   ) : (
-    <AgentRow key={x} a={x} open={agent === x} toggle={toggle(x)} client={client} h={h} hs={hs} st={st} loading={!v && !err} setHost={setHost} recheck={recheck}
+    <AgentRow key={x} a={x} open={agent === x} toggle={toggle(x)} client={client} h={h} hs={hs} st={st} loading={loading} setHost={setHost} recheck={recheck}
       reloadSettings={reload} login={(device) => login(x, device)} install={install} editModels={editModels} file={fileOf(x)} />
   );
   return (
@@ -540,7 +544,7 @@ export function AgentsPage({ client, h, agent, setAgent, login, install, openFil
       <div className="agents-head">
         <b>{st ? t("agents.installed", { n: installed.length }) : t("settings.page.agents")}</b>
         <span className="grow" />
-        <button className="ghost" title={t("agents.rescanTip")} onClick={recheck}><Icon name="refresh" size={12} /> {t("agents.rescan")}</button>
+        <IconButton icon="refresh" label={t("common.refresh")} onClick={recheck} />
       </div>
       <Err e={h.connected ? err || stErr : ""} /> {/* offline: "is disconnected", which the screen's banner says with why */}
       <div className="agent-list">{installed.map(row)}</div>
@@ -576,17 +580,10 @@ function AgentRow({ a, open, toggle, loading, ...p }: Omit<Parameters<typeof Age
 // gh on the host: git over HTTPS and PRs. Its login goes like the agents' (through the host when remote).
 function GitHub({ h, st, recheck, login, install }: { h: HostState; st: HostStatus | null; recheck: () => void; login: () => void; install: (t: Installable, up?: { via?: ToolStatus["via"] }) => void }) {
   const tool = st?.tools.gh, auth = st?.gh;
-  const dot = !st ? "" : auth?.auth === "ok" ? "ok" : auth?.auth === "missing" || !tool ? "err" : "";
   const command = loginCmd("gh", tool?.path).join(" ");
   return (
     <Sec id="github" title={t("agents.signin")}>
-      <div className="status-line">
-        <span className={`dot ${dot}`} />
-        <span>{!st ? (h.connected ? t("common.loading") : t("agents.offline", { host: h.name })) : !tool ? t("agents.notInstalled", { agent: "gh" }) : t(`agents.status.${auth?.auth ?? "unknown"}` as MsgKey)}</span>
-        <span className="dim small grow">{tool ? auth?.detail : ""}</span>
-        {st && (!tool ? <InstallButton tool="gh" host={h.name} install={install} /> : <UpdateButton tool="gh" host={h.name} x={tool} install={install} />)}
-        <CheckButton recheck={recheck} />
-      </div>
+      <StatusLine id="gh" h={h} st={st} auth={auth} detail={tool ? auth?.detail : ""} install={install} recheck={recheck} />
       {auth?.info && auth.info.length > 0 && <Info info={auth.info} />}
       <div className="row-actions">
         <button disabled={!h.connected || !tool} title={t("settings.hosts.loginTip", { host: h.name, command })} onClick={login}>

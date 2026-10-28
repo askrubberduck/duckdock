@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Models: the loadout (app-wide slots, Settings › Default models), the one model menu of the composer and
 // the chat header, and the full picker. Listings (agent.models) and host.status are fetched on first need
-// per host (and agent) and kept until a refresh; a slot a host cannot run is shown greyed with the reason.
+// per host (and agent) and kept (host.status until a refresh); a slot a host cannot run is shown greyed with the reason.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { changed, getVersion, notify, subscribe } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
@@ -9,7 +9,8 @@ import { t } from "../i18n/index.ts";
 import { AGENTS, type AgentKind, type HostStatus, type ModelInfo, type Result } from "../protocol.ts";
 import { MAX_SLOTS, same, validLoadout, windowLabel, type Slot } from "../client/models.ts";
 import type { BrowserProfile, Links, OpenLinks } from "../client/prefs.ts";
-import { prefs, setPrefs } from "./settings.tsx";
+import { ALT, kbd, MAC } from "./keys.ts";
+import { msg, prefs, setPrefs } from "./settings.tsx";
 import { AgentGlyph, Icon } from "./ui/icons.tsx";
 import { Menu, PickList, type MenuItems, type PickItem } from "./ui/menu.tsx";
 import { Dialog } from "./ui/ui.tsx";
@@ -21,14 +22,13 @@ export { canSeed, MAX_SLOTS, midTurn, nextEffort, seedLoadout, switchBy, windowL
 const listings = new Map<string, Listing | null>(); // null: in flight
 const keyOf = (host: string, agent: AgentKind, project?: string) => `${host}\0${agent}\0${project ?? ""}`;
 export const peek = (host: string, agent: AgentKind, project?: string) => listings.get(keyOf(host, agent, project));
-// Starts the listing unless it is cached or in flight; refresh drops every cached project of that agent.
-export function load(call: Call, host: string, agent: AgentKind, project?: string, refresh = false) {
+// Starts the listing unless it is cached or in flight.
+export function load(call: Call, host: string, agent: AgentKind, project?: string) {
   const k = keyOf(host, agent, project);
-  if (refresh) for (const x of listings.keys()) if (x.startsWith(keyOf(host, agent, ""))) listings.delete(x);
   if (listings.has(k)) return;
   listings.set(k, null);
   queueMicrotask(changed); // may run from a render (a menu building its items)
-  call(host, "agent.models", { agent, ...(project && { project }), ...(refresh && { refresh }) })
+  call(host, "agent.models", { agent, ...(project && { project }) })
     .catch((e): Listing => ({ models: [], error: String(e?.message ?? e), fetchedAt: Date.now() }))
     .then((r) => (listings.set(k, r), changed()));
 }
@@ -77,7 +77,7 @@ const flag = (set?: true) => {
 // Once: a valid loadout this browser kept before the file existed seeds it; either way it leaves localStorage.
 export function syncLoadout(client: Pick<Client, "on"> & { setLoadout(l: Slot[], ifAbsent?: boolean): Promise<unknown>; setLinks?(v: Links): Promise<unknown> }) {
   save = (l, ifAbsent) => void client.setLoadout(l, ifAbsent).catch((e) => notify(t("loadout.notSaved", { err: String(e?.message ?? e) })));
-  saveLinks = (v) => void client.setLinks?.(v).catch((e) => notify(`✕ ${e?.message ?? e}`));
+  saveLinks = (v) => void client.setLinks?.(v).catch((e) => notify(msg(e), "error"));
   return client.on((u) => {
     if (u.type !== "loadout") return;
     links = { openLinks: u.openLinks ?? "ask", hostBrowser: u.hostBrowser, browserProfile: u.browserProfile ?? "host", browsers: u.browsers ?? [] };
@@ -121,9 +121,13 @@ const modelOf = (host: string, s: Pick<Slot, "agent" | "model">, project?: strin
 const nameOf = (host: string, s: Pick<Slot, "agent" | "model">, project?: string) => modelOf(host, s, project)?.name ?? s.model;
 // "Opus 5.5 · high · Fast"
 export const slotLabel = (host: string, s: Slot, project?: string) => [nameOf(host, s, project), s.effort, s.fast && t("models.fast")].filter(Boolean).join(" · ");
+// A slot's fast as sent: dropped where the host's listing says its model (no model: the default one) has none, or is
+// not loaded yet; hostd would refuse it.
+export const fastOf = (host: string, s: Slot, project?: string) =>
+  !!s.fast && !!peek(host, s.agent, project)?.models.find((x) => (s.model ? x.id === s.model : x.isDefault))?.fast;
 
 // One line for the model menu: "5-hour 42% · Week 61%".
-export const usageLine = (u: Result<"agent.usage">) => u.windows.slice(0, 2).map((w) => `${windowLabel(w.label)} ${w.usedPercent ?? "?"}%`).join(" · ");
+const usageLine = (u: Result<"agent.usage">) => u.windows.slice(0, 2).map((w) => `${windowLabel(w.label)} ${w.usedPercent ?? "?"}%`).join(" · ");
 
 // Effort submenu items for a model: default (what it resolves to), then its levels.
 function effortItems(m: ModelInfo | undefined, effort: string, set: (e: string) => void): MenuItems {
@@ -135,7 +139,7 @@ function effortItems(m: ModelInfo | undefined, effort: string, set: (e: string) 
 // The full picker: every listed model of every agent on the host, grouped by agent then provider. Picking
 // uses a model once; "+" adds it to the loadout. A typed id that is not listed can be used as is (agent:
 // the current selection's).
-export function ModelPicker({ host, project, agents, agent, value, pick, close }: {
+function ModelPicker({ host, project, agents, agent, value, pick, close }: {
   host: string; project?: string; agents: AgentKind[]; agent: AgentKind; value?: Slot; pick: (s: Slot) => void; close: () => void;
 }) {
   useSyncExternalStore(subscribe, getVersion);
@@ -152,12 +156,15 @@ export function ModelPicker({ host, project, agents, agent, value, pick, close }
       const inLoadout = slots.some((x) => same(x, slot));
       return {
         id: `${a}\0${m.id}`, label: m.name, group: m.provider ? `${a} · ${m.provider}` : a, keywords: `${m.id} ${a}`, slot,
-        hint: [m.name !== m.id && m.id, value && same(value, slot) && "✓"].filter(Boolean).join(" ") || undefined,
+        hint: m.name !== m.id ? m.id : undefined,
         glyph: <AgentGlyph agent={a} />,
         badge: inLoadout ? t("loadout.inLoadout") : undefined,
-        extra: !inLoadout && slots.length < MAX_SLOTS && (
-          <button type="button" className="add-slot" title={t("loadout.add")} aria-label={t("loadout.add")} onClick={(e) => (e.stopPropagation(), add(slot))}><Icon name="plus" size={12} /></button>
-        ),
+        extra: <>
+          {value && same(value, slot) && <Icon name="check" size={12} />}
+          {!inLoadout && slots.length < MAX_SLOTS && (
+            <button type="button" className="add-slot" title={t("loadout.add")} aria-label={t("loadout.add")} onClick={(e) => (e.stopPropagation(), add(slot))}><Icon name="plus" size={12} /></button>
+          )}
+        </>,
       };
     });
   });
@@ -235,7 +242,8 @@ function MenuPanel({ anchor, close, call, host, project, value, set, fixed, busy
     const reason = off(s);
     return {
       id: i === undefined ? `${s.agent}\0${s.model}` : `slot${i}`, slot: s, label: nameOf(host, s, project), keywords: `${s.model} ${s.agent}`,
-      glyph: <AgentGlyph agent={s.agent} />, hint: [s.effort, s.fast && t("models.fast"), same(s, value) && "✓"].filter(Boolean).join(" ") || undefined,
+      glyph: <AgentGlyph agent={s.agent} />, hint: [s.effort, s.fast && t("models.fast")].filter(Boolean).join(" ") || undefined,
+      extra: same(s, value) && <Icon name="check" size={12} />,
       badge: reason ?? undefined, disabled: !!reason, cls: reason ? "off" : "",
       kbd: i === undefined ? undefined : `${SLOT_KEY}${i + 1}`,
       group: i === undefined ? (modelOf(host, s, project)?.provider ? `${s.agent} · ${modelOf(host, s, project)!.provider}` : s.agent) : undefined,
@@ -270,7 +278,7 @@ function MenuPanel({ anchor, close, call, host, project, value, set, fixed, busy
       <div className="model-menu-foot">
         <button type="button" className="link" onClick={() => (close(), editLoadout())}><Icon name="settings" size={12} /> {t("loadout.edit")}</button>
         <span className="grow" />
-        <kbd>{EFFORT_KEY}</kbd><span className="dim small">{t("models.cycleEffort")}</span>
+        <kbd>{kbd("?")}</kbd><span className="dim small">{t("models.cycleEffort")}</span>
       </div>
       {usage && <button type="button" className="usage-line dim small" onClick={() => (close(), openAgent(value.agent))}>{value.agent} · {usage}</button>}
       {sub && <Menu anchor={sub} items={effortItems(m, value.effort ?? "", (e) => set({ ...value, effort: e || undefined }))} close={() => setSub(null)} back={() => setSub(null)} />}
@@ -278,9 +286,7 @@ function MenuPanel({ anchor, close, call, host, project, value, set, fixed, busy
   );
 }
 
-export const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 export const SLOT_KEY = MAC ? "^⌘" : "Ctrl+Alt+";
-export const EFFORT_KEY = MAC ? "⌘⇧/" : "Ctrl+Shift+/";
 
 // Settings › Default models: the slots row and one column per agent on the switched host. Native drag and
 // drop; every drop has a keyboard and menu equivalent.
@@ -313,8 +319,8 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
     return [
       ...((mi?.efforts.length ?? 0) > 0 || s.effort ? [{ label: t("models.effort"), hint: s.effort || t("common.default"), sub: effortItems(mi, s.effort ?? "", (e) => edit(i, { effort: e || undefined })) }] : []),
       ...(mi?.fast ? [{ label: t("models.fast"), checked: !!s.fast, act: () => edit(i, { fast: !s.fast || undefined }) }] : []),
-      { label: t("loadout.moveLeft"), kbd: "⌥←", disabled: i === 0, act: () => move(i, i - 1) },
-      { label: t("loadout.moveRight"), kbd: "⌥→", disabled: i === slots.length - 1, act: () => move(i, i + 1) },
+      { label: t("loadout.moveLeft"), kbd: `${ALT}←`, disabled: i === 0, act: () => move(i, i - 1) },
+      { label: t("loadout.moveRight"), kbd: `${ALT}→`, disabled: i === slots.length - 1, act: () => move(i, i + 1) },
       { label: t("loadout.makeDefault"), disabled: i === 0, act: () => setLoadout([s, ...slots.filter((_, n) => n !== i)]) },
       null,
       { label: t("common.remove"), kbd: "⌫", danger: true, act: () => remove(i) },

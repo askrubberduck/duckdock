@@ -8,15 +8,16 @@ import type { Client } from "../client/types.ts";
 import type { createWsClient } from "../client/ws.ts";
 import { t } from "../i18n/index.ts";
 import type { Result, ScriptState, Workspace } from "../protocol.ts";
-import { copy, links } from "./markdown.tsx";
-import { prefs, setPrefs } from "./settings.tsx";
+import { links } from "./markdown.tsx";
+import { msg, prefs, setPrefs } from "./settings.tsx";
+import { copy } from "./tauri.ts";
 import { Term } from "./term.tsx";
 import { IconButton, Resizer } from "./ui/ui.tsx";
 
 type WsClient = ReturnType<typeof createWsClient>;
-export type DockTab = "run" | number; // number: a terminal's id
+type DockTab = "run" | number; // number: a terminal's id
 export interface DockWs { host: string; id: string; dir: string }
-export interface DockTerm extends DockWs { tid: number; n: number } // n: its number in the workspace, the tmux name's
+interface DockTerm extends DockWs { tid: number; n: number } // n: its number in the workspace, the tmux name's
 
 const tmuxName = (x: DockTerm) => `dd-${x.id}-${x.n}`;
 
@@ -27,7 +28,7 @@ export function useDock(client: WsClient, ws: DockWs | null, refresh: () => void
   const [terms, setTerms] = useState<DockTerm[]>([]);
   const next = useRef(1);
   const show = (x: DockTab) => (setPrefs({ dockOpen: true }), setTab(x));
-  const act = (p: Promise<unknown>) => p.then(refresh, (e) => notify(`✕ ${e?.message ?? e}`));
+  const act = (p: Promise<unknown>) => p.then(refresh, (e) => notify(msg(e), "error"));
   const mine = terms.filter((x) => ws && key(x.host, x.id) === key(ws.host, ws.id));
   return {
     tab: typeof tab === "number" && !mine.some((x) => x.tid === tab) ? "run" : tab, // another workspace's terminal
@@ -96,11 +97,11 @@ export function Dock({ client, d, host, ws, tick, acts, alone }: DockProps & { a
       <Resizer edge="top" set={(h) => setPrefs({ dockHeight: h })} min={120} max={() => innerHeight - 200} label={t("dock.resize")} />
       <div className="bar">
         <IconButton icon="chevronDown" className="fold" label={t(min ? "dock.unfold" : "dock.fold")} onClick={() => alone ? d.toggle() : setPrefs({ dockMin: !min })} />
-        <div className="tabs" onWheel={(e) => !e.deltaX && (e.currentTarget.scrollLeft += e.deltaY)}>
-          <button className={d.tab === "run" ? "on" : ""} onClick={() => show("run")}>{t("dock.run")}</button>
+        <div className="tabs" role="tablist" onWheel={(e) => !e.deltaX && (e.currentTarget.scrollLeft += e.deltaY)}>
+          <button role="tab" aria-selected={d.tab === "run"} className={d.tab === "run" ? "on" : ""} onClick={() => show("run")}>{t("dock.run")}</button>
           {d.mine.map((x) => (
             <span key={x.tid} className={`tab${d.tab === x.tid ? " on" : ""}`}>
-              <button onClick={() => show(x.tid)}>{t("tab.shell", { id: x.n })}</button>
+              <button role="tab" aria-selected={d.tab === x.tid} onClick={() => show(x.tid)}>{t("tab.shell", { id: x.n })}</button>
               <IconButton icon="x" className="rm" label={t("tab.close")} onClick={() => d.close(x)} />
             </span>
           ))}

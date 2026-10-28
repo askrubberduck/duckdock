@@ -50,7 +50,7 @@ const plus = (n: ReactNode) => all(n).find((e) => e.props.label === t("dock.newT
 
 test("the dock shows a workspace's Run tab (setup and run scripts in one); + opens a terminal tab in its dir, + again a second", async () => {
   const m = await mount(w1);
-  expect(labels(m.tree())).toEqual(["run"]);
+  expect(labels(m.tree())).toEqual(["Run"]);
   const parts = () => all(m.tree()).flatMap((e) => (e.props.stop && e.props.ws ? [[e.props.host, e.props.ws.id]] : []));
   expect(parts()).toEqual([["local", "w1"]]);
   await act(async () => plus(m.tree()).props.onClick());
@@ -58,7 +58,7 @@ test("the dock shows a workspace's Run tab (setup and run scripts in one); + ope
   expect(parts()).toEqual([]); // a terminal shows instead
   await act(async () => plus(m.tree()).props.onClick());
   await m.frame();
-  expect(labels(m.tree())).toEqual(["run", "shell 1", "shell 2"]);
+  expect(labels(m.tree())).toEqual(["Run", "shell 1", "shell 2"]);
   expect(m.d.tab).toBe(m.d.mine[1]!.tid); // the new one shows
   const html = renderToStaticMarkup(m.tree());
   expect(html).toContain('class="dock"');
@@ -84,7 +84,7 @@ test("closing a terminal tab ends its tmux session; one whose shell exited just 
   expect(m.d.tab).toBe("run");
   await act(async () => m.d.add());
   await m.frame();
-  expect(labels(m.tree())).toEqual(["run", "shell 1"]);
+  expect(labels(m.tree())).toEqual(["Run", "shell 1"]);
   m.done();
 });
 
@@ -95,10 +95,10 @@ test("another workspace shows its own tabs; the first one's terminals stay mount
   const w2 = { host: "local", id: "w2", dir: "/src/w2" };
   await m.move(w2);
   expect(m.d.tab).toBe("run");
-  expect(labels(m.tree(w2))).toEqual(["run"]);
+  expect(labels(m.tree(w2))).toEqual(["Run"]);
   expect(all(m.tree(w2)).filter((e) => e.props.argv).map((e) => e.props.active)).toEqual([false]);
   await m.move(w1);
-  expect(labels(m.tree())).toEqual(["run", "shell 1"]);
+  expect(labels(m.tree())).toEqual(["Run", "shell 1"]);
   m.done();
 });
 
@@ -155,8 +155,8 @@ test("the right panel has no Scripts tab: the scripts moved to the dock", () => 
     <Panel client={client} host="local" ws={ws(w1)} tick={0} tab="status" setTab={() => {}} refresh={() => {}} editor={() => {}}
       pr={{ others: [], switchTo: () => {}, jump: () => {}, archive: () => {} }} confirm={() => {}} />,
   );
-  const tabs = [...html.matchAll(/<button class="(?:on)?">([^<]+)<\/button>/g)].map((x) => x[1]);
-  expect(tabs).toEqual(["all files", "changes", "PR", "status"]);
+  const tabs = [...html.matchAll(/<button role="tab" aria-selected="\w+" class="(?:on)?">([^<]+)<\/button>/g)].map((x) => x[1]);
+  expect(tabs).toEqual(["Changes", "PR", "Files", "Status"]);
 });
 
 // Another client started a script: only hostd's count on the workspace changes, and the list (the header's Run, the

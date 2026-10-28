@@ -8,8 +8,9 @@ import { imeKey } from "../keys.ts";
 import { Icon } from "./icons.tsx";
 
 // checked set: a radio item. null in a list: separator. sub: a submenu (→ / hover opens it). glyph: before the label;
-// note: a second line under it; end: a control at the row's end (its clicks stay its own).
-export interface MenuItem { label: string; hint?: string; title?: string; kbd?: string; danger?: boolean; disabled?: boolean; checked?: boolean; sub?: MenuItems; act?: () => void; glyph?: ReactNode; note?: ReactNode; end?: ReactNode }
+// note: a second line under it; end: a control at the row's end (its clicks stay its own). bare: the glyph alone shows,
+// the label is its name (a colour swatch).
+interface MenuItem { label: string; bare?: boolean; hint?: string; title?: string; kbd?: string; danger?: boolean; disabled?: boolean; checked?: boolean; sub?: MenuItems; act?: () => void; glyph?: ReactNode; note?: ReactNode; end?: ReactNode }
 export type MenuItems = (MenuItem | null)[];
 export type Anchor = { x: number; y: number } | DOMRect;
 
@@ -81,11 +82,11 @@ export function Menu({ anchor, items, close, back }: { anchor: Anchor; items: Me
       {items.map((it, i) =>
         it ? (
           <div key={i} ref={(el) => void (rows.current[i] = el)} role={it.checked === undefined ? "menuitem" : "menuitemradio"} aria-checked={it.checked}
-            aria-disabled={it.disabled} title={it.title} className={`mi${i === idx ? " on" : ""}${it.danger ? " danger" : ""}${it.disabled ? " off" : ""}`}
+            aria-disabled={it.disabled} aria-label={it.bare ? it.label : undefined} title={it.title ?? (it.bare ? it.label : undefined)} className={`mi${i === idx ? " on" : ""}${it.danger ? " danger" : ""}${it.disabled ? " off" : ""}`}
             onMouseEnter={() => (setIdx(i), it.sub && !it.disabled ? openSub(i) : setOpen(null))} onClick={() => pick(i)}>
             {radio && <span className="mi-check">{it.checked && <Icon name="check" />}</span>}
             {it.glyph}
-            <span className="mi-label">{it.label}{it.hint && <span className="dim"> {it.hint}</span>}{it.note && <span className="mi-note">{it.note}</span>}</span>
+            {!it.bare && <span className="mi-label">{it.label}{it.hint && <span className="dim"> {it.hint}</span>}{it.note && <span className="mi-note">{it.note}</span>}</span>}
             {it.kbd && <kbd>{it.kbd}</kbd>}
             {it.end && <span onClick={(e) => e.stopPropagation()}>{it.end}</span>}
             {it.sub && <span className="dim"><Icon name="chevronRight" /></span>}
@@ -97,12 +98,12 @@ export function Menu({ anchor, items, close, back }: { anchor: Anchor; items: Me
   );
 }
 
-// A button that opens a dropdown menu; items are built when it opens.
-export function MenuButton({ items, children, className, title, disabled }: { items: () => MenuItems; children: ReactNode; className?: string; title?: string; disabled?: boolean }) {
+// A button that opens a dropdown menu; items are built when it opens. label: the name of an icon-only button (its tooltip too).
+export function MenuButton({ items, children, className, title, label, disabled }: { items: () => MenuItems; children: ReactNode; className?: string; title?: string; label?: string; disabled?: boolean }) {
   const [at, setAt] = useState<DOMRect | null>(null);
   return (
     <>
-      <button type="button" className={className} title={title} disabled={disabled} aria-haspopup="menu" aria-expanded={!!at}
+      <button type="button" className={className} title={title ?? label} aria-label={label} disabled={disabled} aria-haspopup="menu" aria-expanded={!!at}
         onMouseDown={(e) => e.preventDefault()} // focus stays put; the menu returns it there
         onClick={(e) => setAt(at ? null : e.currentTarget.getBoundingClientRect())}>{children}</button>
       {at && <Menu anchor={at} items={items()} close={() => setAt(null)} />}
@@ -110,7 +111,7 @@ export function MenuButton({ items, children, className, title, disabled }: { it
   );
 }
 
-export interface Choice<V extends string> { value: V; label: string; hint?: string; disabled?: boolean; title?: string }
+interface Choice<V extends string> { value: V; label: string; hint?: string; disabled?: boolean; title?: string }
 
 // Current value + ▾, picks from a radio menu. name: also a hidden form field.
 export function Chip<V extends string>({ value, options, onChange, prefix, name, title }: { value: V; options: Choice<V>[]; onChange: (v: V) => void; prefix?: string; name?: string; title?: string }) {

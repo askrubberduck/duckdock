@@ -9,11 +9,12 @@ import { type Change, changeOf, readLines, toolLabel } from "../client/tools.ts"
 import { locale, t, tn, usd } from "../i18n/index.ts";
 import { type AgentKind, type ApprovalDecision, type SessionEvent, type SessionStatus } from "../protocol.ts";
 import { type LoadImage, Thumbs } from "./attach.tsx";
-import { copy, Markdown } from "./markdown.tsx";
+import { Markdown } from "./markdown.tsx";
 import { prefs } from "./settings.tsx";
+import { copy } from "./tauri.ts";
 import { Icon, type IconName } from "./ui/icons.tsx";
 import { MenuButton } from "./ui/menu.tsx";
-import { IconButton } from "./ui/ui.tsx";
+import { IconButton, Stat } from "./ui/ui.tsx";
 
 type Ev<T extends SessionEvent["type"]> = Extract<SessionEvent, { type: T }>;
 // A tool_call, its tool_result and its approval share an id (claude: approval id = toolUseID); codex
@@ -184,7 +185,7 @@ export function clock(ms: number) {
   return s < 3600 ? `${mm}:${ss}` : `${Math.floor(s / 3600)}:${String(mm).padStart(2, "0")}:${ss}`;
 }
 
-export function Elapsed({ from }: { from: number }) {
+function Elapsed({ from }: { from: number }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const i = setInterval(() => setNow(Date.now()), 1000);
@@ -308,7 +309,7 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
         <span className="hint">{tn("count.toolUses", uses)} · {t(!r ? "ev.running" : r.isError ? "ev.failed" : "ev.done")}{!r && now && ` · ${now}`}{out && ` · ${out.split("\n")[0]!.replace(/^#+\s*/, "")}`}</span>
       </summary>
       <div className="group-body">
-        {sub.map((i) => <ItemView key={i.seq} i={i} running={running} pending={false} approve={() => {}} link={() => ({ title: "" })} />)}
+        {sub.map((i) => <ItemView key={i.seq} i={i} running={running} />)}
         {out && (r!.isError ? <pre className="log">{out}</pre> : <Markdown text={out} />)}
       </div>
     </details>
@@ -334,12 +335,12 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   return (
     <details className={`tool${bad ? " bad" : ""}`} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary title={s.ms === undefined ? undefined : fmtDuration(s.ms)}>
-        {spin ? <span className="spin" title={t("chat.running")} /> : asking ? <span className="dot warn" /> : <Icon name={bad ? "circleX" : ICON[s.kind]} />}
+        {spin ? <span className="spin" title={t("chat.running")} /> : asking ? <span className="dot accent" /> : <Icon name={bad ? "circleX" : ICON[s.kind]} />}
         <b>{s.title}</b>
         <span className="sum">{s.preview}</span>
         {x.decision && <span className={x.decision === "deny" ? "err" : "faint"}>{t(`decision.${x.decision}`)}</span>}
         {!ch && <span className="hint">{s.error ? <span className="err">{s.error}</span> : read ? tn("tool.read", readLines(out)) : <>{first}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</>}</span>}
-        {ch && <span className="stat" title={ch.path}><span className="add">+{ch.add}</span> <span className="del">−{ch.del}</span></span>}
+        {ch && <Stat className="stat" title={ch.path} add={ch.add} del={ch.del} />}
       </summary>
       {open && !ch && input !== undefined && <pre className="log input">{cmd ?? (typeof input === "string" ? input : JSON.stringify(input, null, 2))}</pre>}
       {open && (ch ? <DiffLines ch={ch} /> : out && <pre className="log">{out}</pre>)}
@@ -384,13 +385,14 @@ const LinkRow = ({ text, open }: { text: string; open?: () => void }) => (
 export const OpenEvent = createContext<((seq: number) => void) | undefined>(undefined);
 export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: number) => void }) =>
   evs.map((e) => <button key={e.seq} className="link small omitted" onClick={() => open?.(e.seq)}>{t("ev.omitted", { what: e.omitted! })}</button>);
-// An item, then a line for each of its events with a part not shown.
+// An item, then a line for each of its events with a part not shown. pending, approve, link: a turn's own items only
+// (a group's or an agent's steps are never asked about, nor a handoff).
 function ItemView(p: Parameters<typeof ItemBody>[0]) {
   const i = p.i, open = useContext(OpenEvent);
   const evs = omittedOf(...(i.k === "tool" ? [i.call, i.result] : [i.e, i.k === "shell" ? i.end : undefined]));
   return evs.length ? <><ItemBody {...p} /><Omitted evs={evs} open={open} /></> : <ItemBody {...p} />;
 }
-function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: Item; running: boolean; pending: boolean; strip?: string; approve: Approve; link: Link; k?: Key; image?: LoadImage }) {
+function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: Item; running: boolean; pending?: boolean; strip?: string; approve?: Approve; link?: Link; k?: Key; image?: LoadImage }) {
   switch (i.k) {
     case "user":
       return (
@@ -411,7 +413,7 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
     case "error":
       return <div className="banner err"><pre>{i.e.message}</pre><CopyBtn text={i.e.message} /></div>;
     case "handoff": {
-      const l = link(i.e.type === "forked" ? i.e.from : i.e.to);
+      const l = link?.(i.e.type === "forked" ? i.e.from : i.e.to) ?? { title: "" };
       return <LinkRow text={i.e.type === "forked" ? t("fork.from", { title: l.title }) : t("handoff.to", { title: l.title, agent: i.e.agent })} open={l.open} />;
     }
     case "switch":
@@ -432,7 +434,7 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
     case "shell":
       return <ShellRow i={i} />;
     case "tool":
-      return pending && i.ask && !i.decision && i.ask.id !== strip ? <Approval x={i} approve={approve} /> : <ToolRow x={i} running={running} />;
+      return pending && approve && i.ask && !i.decision && i.ask.id !== strip ? <Approval x={i} approve={approve} /> : <ToolRow x={i} running={running} />;
   }
 }
 
@@ -443,11 +445,11 @@ function GroupRow({ g, open, toggle, running }: { g: Group; open: boolean; toggl
       <button className="group-head" aria-expanded={open} onClick={toggle}>
         <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
         {tn("chat.tools", g.tools)} · {names}
-        {g.failed ? <span className="err" title={t("chat.failed", { n: g.failed })}>✕{g.failed}</span> : null}
+        {g.failed ? <span className="err" title={t("chat.failed", { n: g.failed })}><Icon name="x" size={12} />{g.failed}</span> : null}
         {g.msgs ? <span>· {tn("chat.msgs", g.msgs)}</span> : null}
-        {g.add || g.del ? <span className="stat"><span className="add">+{g.add}</span> <span className="del">−{g.del}</span></span> : null}
+        {g.add || g.del ? <Stat className="stat" add={g.add} del={g.del} /> : null}
       </button>
-      {open && <div className="group-body">{g.items.map((i) => <ItemView key={i.seq} i={i} running={running} pending={false} approve={() => {}} link={() => ({ title: "" })} />)}</div>}
+      {open && <div className="group-body">{g.items.map((i) => <ItemView key={i.seq} i={i} running={running} />)}</div>}
     </div>
   );
 }
@@ -469,10 +471,10 @@ function TurnFooter({ turn, live, changes, fork, busy, last }: { turn: Turn; liv
       {fmtDuration(duration(turn))} · {fmtTime(end.ts)}
       {end.model && ` · ${end.model}`}
       {prefs().showCost && end.costUsd !== undefined && ` · ${usd(end.costUsd)}`}
-      {stat.length > 0 && <> · <button className="link" title={stat.map((d) => d.path).join("\n")} onClick={changes}>{tn("count.files", stat.length)} <span className="add">+{stat.reduce((n, d) => n + d.added, 0)}</span> <span className="del">−{stat.reduce((n, d) => n + d.removed, 0)}</span></button></>}
+      {stat.length > 0 && <> · <button className="link" title={stat.map((d) => d.path).join("\n")} onClick={changes}>{tn("count.files", stat.length)} <Stat add={stat.reduce((n, d) => n + d.added, 0)} del={stat.reduce((n, d) => n + d.removed, 0)} /></button></>}
       {final?.k === "text" && <CopyBtn text={final.e.text} />}
       {fork && (
-        <MenuButton className="x copy reveal" title={t("menu.more")} items={() => {
+        <MenuButton className="x copy reveal" label={t("menu.more")} items={() => {
           const off = { disabled: busy, hint: busy ? t("handoff.busy") : undefined };
           return [{ label: t("fork.tab"), ...off, act: () => fork("tab", end.seq) }, { label: t("fork.workspace"), ...off, act: () => fork("workspace", end.seq) },
             { label: t("fork.reset"), ...off, ...(end.seq >= last && { disabled: true }), act: () => fork("reset", end.seq) }]; // the last turn: nothing to reset
@@ -596,7 +598,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
           })}
           {busy && (
             <div className="working">
-              {status === "working" ? <span className="spin" /> : <span className="dot warn" />}
+              {status === "working" ? <span className="spin" /> : <span className="dot accent" />}
               {status === "working" ? <span className="cursor">{t("work.duck", { verb: pick("work.verbs", start?.turn).toLowerCase() })}</span> : t("chat.waiting")} <Elapsed from={lastStart} />
               {status === "working" && <div className="working-tip">⎿ {t("work.tip")}: {pick("work.tipsApp", start?.turn)}</div>}
             </div>

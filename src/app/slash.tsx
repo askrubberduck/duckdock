@@ -22,7 +22,7 @@ const cache = new Map<string, SlashCommand[]>(); // by host/session or host/agen
 
 // src: a chat's own commands (session.commands), or a new chat's (agent.commands: the new-chat composer, before
 // there is a session). duckdock's own act on a chat, so only a chat lists them.
-export type SlashSrc = { session: string } | { agent: AgentKind; project?: string };
+type SlashSrc = { session: string } | { agent: AgentKind; project?: string };
 export function useSlash(call: Client["call"], host: string | undefined, src: SlashSrc | undefined, text: string, setText: (s: string) => void) {
   const key = host && src ? `${host}/${"session" in src ? src.session : `${src.agent}/${src.project ?? ""}`}` : "";
   const typing = !!key && /^\/\S*$/.test(text);

@@ -6,7 +6,7 @@ import { originKey, type Project, type Session } from "../protocol.ts";
 export interface Group { key: string; name: string; on: { h: HostState; p: Project }[] }
 
 // A git project is its origin; a repo without one and a plain folder are never merged across hosts.
-export function groupKey(host: string, p: Project) {
+function groupKey(host: string, p: Project) {
   const o = p.git && p.origin && originKey(p.origin);
   return o ? `o:${o}` : `f:${host}:${p.path}`;
 }

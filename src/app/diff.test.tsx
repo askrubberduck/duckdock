@@ -98,7 +98,7 @@ async function mount(patch: () => string, stat: DiffStat[] = [], more: object = 
 test("DiffView: the file list (status, name, dir, +/-) and every file's diff under a header; the folder tree; a header folds", async () => {
   const v = await mount(() => PATCH());
   const list = () => v.html().split('class="diff-body"')[0]!, body = () => v.html().split('class="diff-body"')[1] ?? "";
-  expect(list()).toContain('<span class="ct warn">M</span><span class="fname">main.ts</span><span class="dir"><bdi>src/app</bdi></span><span class="small"><span class="add">+1</span> <span class="del">-1</span>');
+  expect(list()).toContain('<span class="ct warn">M</span><span class="fname">main.ts</span><span class="dir"><bdi>src/app</bdi></span><span class="small"><span class="add">+1</span> <span class="del">−1</span>');
   expect(list()).toContain('<span class="ct ok">A</span><span class="fname">README.md</span>');
   expect(v.html()).toContain("2 files changed");
   expect(body().match(/class="row diff-head/g)?.length).toBe(2);

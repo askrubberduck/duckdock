@@ -130,8 +130,8 @@ export function recall(n: number, i: number, up: boolean, row: number, rows: num
 }
 
 // Notices: errors stay until dismiss(id); info and ok go after 6 s. The same text and level as the newest notice
-// counts up instead of stacking. level omitted: a "✕ " text is an error, anything else info (what callers meant
-// before levels). The "✕ " is not part of a notice's text. notify("") does nothing.
+// counts up instead of stacking. level omitted: a "✕ " text is an error, anything else info (the TUI's callers and
+// conn.ts's notices still mark errors so). The "✕ " is not part of a notice's text. notify("") does nothing.
 export type NoticeLevel = "error" | "info" | "ok";
 export interface Notice { id: number; text: string; level: NoticeLevel; ts: number; count: number }
 let noticeId = 0, offline = 0; // offline: the serve-down notice's id (the disconnected one, or serve's refusal)
@@ -316,7 +316,7 @@ export function loadOlder(k: Key): Promise<void> {
       if (state.events.get(k)?.[0]?.seq !== first.seq) return; // trimmed meanwhile: the page would leave a gap
       append(k, evs, false);
       changed();
-    }, (err: Error) => void notify(`✕ ${err.message ?? err}`))
+    }, (err: Error) => void notify(err.message ?? String(err), "error"))
     .finally(() => loading.delete(k));
   loading.set(k, p);
   return p;

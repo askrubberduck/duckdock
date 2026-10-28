@@ -6,19 +6,23 @@ import { useEffect, useRef, useState } from "react";
 import { notify } from "../client/store.ts";
 import type { createWsClient, Pty } from "../client/ws.ts";
 import { t } from "../i18n/index.ts";
-import { termLine } from "./keys.ts";
+import { MAC, termLine } from "./keys.ts";
 import { prefs } from "./settings.tsx";
 
 // serve has no pause op, so output is never dropped; pending bytes are only watched.
 // ponytail: no backpressure; a flood past 16 MB in xterm's queue just logs. Add pty.pause in wire.ts if it bites.
 const CEILING = 16 << 20;
 
-// xterm wants color values: the tokens are plain hex per scheme, so read the current ones.
+// xterm wants color values: the tokens are plain hex per scheme, so read the current ones. An opaque selection
+// color is made translucent by xterm itself.
+const ANSI = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
 function theme() {
   const v = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-  return { background: v("--bg"), foreground: v("--fg"), cursor: v("--fg"), cursorAccent: v("--bg"), selectionBackground: `${v("--accent")}55` };
+  return {
+    background: v("--bg"), foreground: v("--fg"), cursor: v("--fg"), cursorAccent: v("--bg"), selectionBackground: v("--accent"),
+    ...Object.fromEntries(ANSI.flatMap((c, i) => [[c, v(`--ansi-${i}`)], [`bright${c[0]!.toUpperCase()}${c.slice(1)}`, v(`--ansi-${i + 8}`)]])),
+  };
 }
-const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 const DARK = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
 
 // focusLine: the line field under the terminal takes focus when the tab shows (a login tab, where a code is pasted).
@@ -69,7 +73,7 @@ export function Term({ client, host, argv, relay, active, focusLine, onExit }: {
       if (!(e.code === "KeyC" || e.key.toLowerCase() === "c") || e.altKey || !(MAC ? e.metaKey && !e.ctrlKey && !e.shiftKey : e.ctrlKey && e.shiftKey && !e.metaKey)) return true;
       if (e.type === "keydown" && term.hasSelection()) {
         if (!navigator.clipboard) document.execCommand("copy"); // xterm's copy listener fills it
-        else navigator.clipboard.writeText(term.getSelection()).catch((err) => notify(`✕ ${err?.message ?? err}`));
+        else navigator.clipboard.writeText(term.getSelection()).catch((err) => notify(String(err?.message ?? err), "error"));
       }
       e.preventDefault();
       return false;

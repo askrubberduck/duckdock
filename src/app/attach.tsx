@@ -15,7 +15,7 @@ const dataUrl = (f: File) => new Promise<string>((res, rej) => {
 });
 
 // Pending attachments by chat key: an image only ever goes with the chat it was added in.
-export type AttsByChat = ReadonlyMap<string, Att[]>;
+type AttsByChat = ReadonlyMap<string, Att[]>;
 export const attsPut = (m: AttsByChat, k: string, xs: Att[]): AttsByChat => new Map(m).set(k, [...(m.get(k) ?? []), ...xs].slice(0, MAX_IMAGES));
 export const attsDrop = (m: AttsByChat, k: string, i?: number): AttsByChat => {
   const n = new Map(m);

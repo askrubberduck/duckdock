@@ -76,7 +76,6 @@ code { font-family: var(--font-mono); }
 .banner { --c: var(--accent); display: flex; gap: var(--sp-2); align-items: center; padding: var(--sp-1-5) var(--sp-3); border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--c); white-space: pre-wrap; overflow-wrap: anywhere; }
 .banner.warn { --c: var(--warn); }
 .banner.err { --c: var(--err); }
-.banner.quiet { --c: var(--fg-muted); background: none; border-color: transparent; }
 .banner > pre { margin: 0; flex: 1; font: var(--text-code)/var(--lh-code) var(--font-mono); white-space: pre-wrap; }
 
 /* Badge: soft pill in --c; .solid for counts. Dot: 8px status mark. */
@@ -90,7 +89,7 @@ code { font-family: var(--font-mono); }
 .dot.pulse { animation: pulse 1.2s ease-in-out infinite; }
 
 .table { border-collapse: separate; border-spacing: 0; border: 1px solid var(--border); border-radius: var(--r-md); font-variant-numeric: tabular-nums; }
-.table th { text-align: left; font: 600 var(--text-2xs)/var(--lh-2xs) var(--font-sans); text-transform: uppercase; letter-spacing: .05em; color: var(--fg-muted); background: var(--surface-1); }
+.table th { text-align: left; font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono); text-transform: lowercase; color: var(--fg-muted); background: var(--surface-1); }
 .table th, .table td { padding: var(--sp-1) var(--sp-3); border-bottom: 1px solid var(--border); }
 .table tr:last-child td { border-bottom: none; }
 .table tbody tr:hover { background: var(--hover); }
@@ -108,7 +107,7 @@ html:has(.settings-screen) :not(.settings-screen, .settings-screen *) { animatio
 
 /* Dialog (ui.tsx) */
 .modal-bg { position: fixed; inset: 0; z-index: 40; background: var(--overlay); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; }
-.modal { width: min(480px, 92vw); max-height: 70vh; overflow: auto; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-dialog); padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); outline: none; }
+.modal { width: min(480px, 92vw); max-height: 70vh; overflow: auto; background: var(--surface-2); border-radius: var(--r-lg); box-shadow: var(--shadow-dialog); padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); outline: none; }
 .modal h3 { margin: 0 0 var(--sp-1); font-size: var(--text-lg); line-height: var(--lh-lg); font-weight: 600; letter-spacing: -.01em; }
 .modal p { margin: 0; }
 .actions { display: flex; gap: var(--sp-2); align-items: center; margin-top: var(--sp-2); }
@@ -116,16 +115,16 @@ html:has(.settings-screen) :not(.settings-screen, .settings-screen *) { animatio
 
 /* top right, under the bar: at the bottom they covered the dock's terminal input (errors stay until dismissed) */
 .toasts { position: fixed; z-index: 60; right: var(--sp-4); top: 48px; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-2); pointer-events: none; }
-.toast { pointer-events: auto; max-width: 420px; display: flex; gap: var(--sp-2); align-items: flex-start; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3); white-space: pre-wrap; overflow-wrap: anywhere; }
+.toast { pointer-events: auto; max-width: 420px; display: flex; gap: var(--sp-2); align-items: flex-start; background: var(--surface-2); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3); white-space: pre-wrap; overflow-wrap: anywhere; }
 .toast > .icon { margin-top: 2px; flex: none; color: var(--fg-muted); }
 .toast.ok > .icon { color: var(--ok); }
-.toast.error { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, transparent); }
+.toast.error { color: var(--err); box-shadow: 0 0 0 1px color-mix(in srgb, var(--err) 45%, transparent), var(--shadow-pop); }
 .toast.error > .icon { color: var(--err); }
 .toast .badge { margin-left: var(--sp-1); }
 .toast .rm { flex: none; margin: -2px 0; }
 
 /* menus, chips, segments, pick lists (menu.tsx) */
-.menu { position: fixed; z-index: 50; min-width: 180px; max-width: 360px; max-height: calc(100vh - 8px); overflow-y: auto; padding: var(--sp-1); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-pop); outline: none; }
+.menu { position: fixed; z-index: 50; min-width: 180px; max-width: 360px; max-height: calc(100vh - 8px); overflow-y: auto; padding: var(--sp-1); background: var(--surface-2); border-radius: var(--r-md); box-shadow: var(--shadow-pop); outline: none; }
 .mi { display: flex; gap: var(--sp-2); align-items: center; min-height: var(--h-md); padding: 0 var(--sp-2); border-radius: var(--r-sm); cursor: default; white-space: nowrap; }
 .mi.on { background: var(--selected); }
 .mi.danger { color: var(--err); }
@@ -155,5 +154,5 @@ button.chip.on, button.chip[aria-expanded="true"] { background-color: var(--acce
 .pick-list .row.sel { background: var(--selected); }
 .pick-list .row b { color: var(--accent); font-weight: 600; }
 .pick-list .row kbd { margin-left: auto; }
-.pick-group { padding: var(--sp-2) var(--sp-2) var(--sp-1); font-size: var(--text-2xs); line-height: var(--lh-2xs); color: var(--fg-muted); text-transform: uppercase; letter-spacing: .05em; }
+.pick-group { padding: var(--sp-2) var(--sp-2) var(--sp-1); font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono); color: var(--fg-muted); text-transform: lowercase; }
 .pick-empty { padding: var(--sp-2); }

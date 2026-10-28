@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Small components whose markup or behavior repeats: IconButton, Dialog, Confirm. Everything else is a
+// Small components whose markup or behavior repeats: IconButton, Dialog, Confirm, Stat. Everything else is a
 // class in ui.css (banner, badge, dot, card, table, spin).
 import { useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
 import { t } from "../../i18n/index.ts";
@@ -110,8 +110,13 @@ export function Confirm({ label, act, danger }: { label: string; act: () => unkn
   const [armed, setArmed] = useState(false);
   return armed ? (
     <span className="confirm" onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setArmed(false))}>
-      <button className="danger" onClick={() => (setArmed(false), act())}>{t("settings.confirm", { label })}</button>
-      <button autoFocus onClick={() => setArmed(false)}>{t("settings.cancel")}</button>
+      <button className="danger" onClick={() => (setArmed(false), act())}>{label}?</button>
+      <button autoFocus onClick={() => setArmed(false)}>{t("common.cancel")}</button>
     </span>
   ) : <button className={danger ? "danger" : undefined} onClick={() => setArmed(true)}>{label}</button>;
 }
+
+// A diffstat: +added −removed (U+2212), coloured by ui.css's .add / .del.
+export const Stat = ({ add, del, className, title }: { add: number; del: number; className?: string; title?: string }) => (
+  <span className={className} title={title}><span className="add">+{add}</span> <span className="del">−{del}</span></span>
+);

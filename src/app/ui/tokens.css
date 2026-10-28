@@ -24,6 +24,9 @@
   --agent-antigravity: #2f6fd6;
   --merged: #8250df; /* a merged pull request */
   --tag-1: #2f6fd6; --tag-2: #0f8a7c; --tag-3: #2e8b4a; --tag-4: #a66f00; --tag-5: #c4417a; --tag-6: #7a4fd0; /* sidebar group tags */
+  /* terminal ANSI colors 0-7, then bright 8-15 (term.tsx); xterm's default palette is unreadable on light */
+  --ansi-0: #24292f; --ansi-1: #cf222e; --ansi-2: #116329; --ansi-3: #4d2d00; --ansi-4: #0969da; --ansi-5: #8250df; --ansi-6: #1b7c83; --ansi-7: #6e7781;
+  --ansi-8: #57606a; --ansi-9: #a40e26; --ansi-10: #1a7f37; --ansi-11: #633c01; --ansi-12: #218bff; --ansi-13: #a475f9; --ansi-14: #3192aa; --ansi-15: #8c959f;
 
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
   --ok-soft: color-mix(in srgb, var(--ok) 12%, transparent);
@@ -33,6 +36,7 @@
   --hover: color-mix(in srgb, var(--fg) 5%, transparent);
   --selected: color-mix(in srgb, var(--fg) 8%, transparent);
   --overlay: rgb(10 10 14 / .32);
+  --scrim: rgb(0 0 0 / .7); /* the image lightbox, either scheme */
 
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
@@ -76,6 +80,8 @@
     --agent-antigravity: #6ea8fe;
     --merged: #b392f0;
     --tag-1: #6ea8fe; --tag-2: #5fd1c1; --tag-3: #7ccf8a; --tag-4: #e8b85a; --tag-5: #f08bb0; --tag-6: #b39cf0;
+    --ansi-0: #484f58; --ansi-1: #ff7b72; --ansi-2: #3fb950; --ansi-3: #d29922; --ansi-4: #58a6ff; --ansi-5: #bc8cff; --ansi-6: #39c5cf; --ansi-7: #b1bac4;
+    --ansi-8: #6e7681; --ansi-9: #ffa198; --ansi-10: #56d364; --ansi-11: #e3b341; --ansi-12: #79c0ff; --ansi-13: #d2a8ff; --ansi-14: #56d4dd; --ansi-15: #ffffff;
     --overlay: rgb(0 0 0 / .5);
     --shadow-sm: 0 1px 2px rgb(0 0 0 / .4);
     --shadow-pop: 0 0 0 1px var(--border-strong), 0 12px 32px rgb(0 0 0 / .5);
@@ -104,6 +110,8 @@
   --agent-antigravity: #6ea8fe;
   --merged: #b392f0;
   --tag-1: #6ea8fe; --tag-2: #5fd1c1; --tag-3: #7ccf8a; --tag-4: #e8b85a; --tag-5: #f08bb0; --tag-6: #b39cf0;
+  --ansi-0: #484f58; --ansi-1: #ff7b72; --ansi-2: #3fb950; --ansi-3: #d29922; --ansi-4: #58a6ff; --ansi-5: #bc8cff; --ansi-6: #39c5cf; --ansi-7: #b1bac4;
+  --ansi-8: #6e7681; --ansi-9: #ffa198; --ansi-10: #56d364; --ansi-11: #e3b341; --ansi-12: #79c0ff; --ansi-13: #d2a8ff; --ansi-14: #56d4dd; --ansi-15: #ffffff;
   --overlay: rgb(0 0 0 / .5);
   --shadow-sm: 0 1px 2px rgb(0 0 0 / .4);
   --shadow-pop: 0 0 0 1px var(--border-strong), 0 12px 32px rgb(0 0 0 / .5);

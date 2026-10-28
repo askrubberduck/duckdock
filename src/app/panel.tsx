@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Right panel for the selected workspace: a PR header (stack position, number, state, Ready for review), then
-// All files, Changes (diff.tsx), Checks (the PR), Ticket (the branch's, tickets.ts), Status; the scripts are in the dock (dock.tsx). Refetches when `tick`
+// Changes (diff.tsx), PR (details, checks), Ticket (the branch's, tickets.ts), Files, Status; the scripts are in the dock (dock.tsx). Refetches when `tick`
 // moves (manual refresh, a turn_end or a script exit in this workspace, or a script run).
 import { lazy, Suspense, useEffect, useState } from "react";
 import { notify, wsLabel, type Key } from "../client/store.ts";
@@ -10,7 +10,7 @@ import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceSta
 import { diffBases, duration, prOf, stackOf } from "../client/prs.ts";
 import type { Category, Ticket, TicketView as TicketData } from "../tickets.ts";
 import { links, Markdown } from "./markdown.tsx";
-import { prefs, useLoad } from "./settings.tsx";
+import { msg, prefs, useLoad } from "./settings.tsx";
 import { Icon, type IconName } from "./ui/icons.tsx";
 import { IconButton } from "./ui/ui.tsx";
 
@@ -57,7 +57,7 @@ function TreeView({ t: node, prefix, open }: { t: Tree; prefix: string; open: (p
 
 function Files({ client, host, ws, tick, editor }: { client: Client; host: string; ws: Workspace; tick: number; editor: (file?: string) => void }) {
   const [list, err] = useLoad(() => client.call(host, "workspace.files", { id: ws.id }), [host, ws.id, tick]);
-  useEffect(() => void (err && notify(`✕ ${err}`)), [err]);
+  useEffect(() => void (err && notify(err, "error")), [err]);
   const [path, setPath] = useState<string | null>(null);
   const [file, setFile] = useState<FileContent | null>(null);
   useEffect(() => setPath(null), [ws.id]);
@@ -67,7 +67,7 @@ function Files({ client, host, ws, tick, editor }: { client: Client; host: strin
     setFile(null);
     client.call(host, "workspace.read", { id: ws.id, path }).then(
       (r) => live && setFile(r),
-      (e) => live && (setPath(null), notify(`✕ ${e?.message ?? e}`)),
+      (e) => live && (setPath(null), notify(msg(e), "error")),
     );
     return () => void (live = false);
   }, [host, ws.id, path, tick]);
@@ -76,7 +76,7 @@ function Files({ client, host, ws, tick, editor }: { client: Client; host: strin
     return (
       <div className="fileview">
         <div className="panel-tools">
-          <button onClick={() => setPath(null)}>{t("panel.back")}</button>
+          <button onClick={() => setPath(null)}><Icon name="arrowLeft" size={12} /> {t("panel.tab.files")}</button>
           <span className="name mono" title={path}>{path}</span>
           <button title={t("panel.openTip")} onClick={() => editor(path)}>{t("panel.open")}</button>
         </div>
@@ -97,9 +97,9 @@ function Files({ client, host, ws, tick, editor }: { client: Client; host: strin
   );
 }
 
-function Status({ client, host, ws, tick }: { client: Client; host: string; ws: Workspace; tick: number }) {
-  const [st, err] = useLoad<WorkspaceStatus>(() => client.call(host, "workspace.status", { id: ws.id }), [host, ws.id, tick]);
-  useEffect(() => void (err && notify(`✕ ${err}`)), [err]);
+// st, err: the Panel's workspace.status.
+function Status({ ws, st, err }: { ws: Workspace; st: WorkspaceStatus | null; err: string }) {
+  useEffect(() => void (err && notify(err, "error")), [err]);
   if (!st) return <div className="dim pad">{t("common.loading")}</div>;
   const n = (x: number | null) => (x === null ? "—" : String(x));
   return (
@@ -212,7 +212,7 @@ function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, arc
         )}
       </section>
       <section>
-        <h4 className="pr-h">{t("pr.checks")}<span className="grow" /><IconButton icon="refresh" label={t("pr.refreshChecks")} onClick={() => setFresh((n) => n + 1)} /></h4>
+        <h4 className="pr-h">{t("pr.checks")}<span className="grow" /><IconButton icon="refresh" label={t("common.refresh")} onClick={() => setFresh((n) => n + 1)} /></h4>
         {!v ? !err && <div className="dim small">{t("common.loading")}</div> : !checks.length ? <div className="dim small">{t("pr.noChecks")}</div> : (
           <div className="checks">
             {checks.map((c, i) => {
@@ -283,7 +283,7 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
   confirm: Confirm;
 }) {
   // The PR by the live branch (workspace.status) once loaded, else Workspace.branch.
-  const [st] = useLoad<WorkspaceStatus>(() => client.call(host, "workspace.status", { id: ws.id }), [host, ws.id, ws.branch, tick]);
+  const [st, stErr] = useLoad<WorkspaceStatus>(() => client.call(host, "workspace.status", { id: ws.id }), [host, ws.id, ws.branch, tick]);
   const branch = st?.branch ?? ws.branch;
   const { list, ...prActs } = pr;
   const thePr = list && !list.error ? prOf(list.prs, branch, ws.createdAt) : undefined;
@@ -300,13 +300,13 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
     <div className="panel">
       {thePr && <PrHead pr={thePr} stack={stack} ready={ready} />}
       <div className="bar">
-        <div className="tabs">
-          {(["files", "changes", "pr", ...(ticket ? ["ticket" as const] : []), "status"] as const).map((x) => (
-            <button key={x} className={tab === x ? "on" : ""} onClick={() => setTab(x)}>{label(x)}</button>
+        <div className="tabs" role="tablist">
+          {(["changes", "pr", ...(ticket ? ["ticket" as const] : []), "files", "status"] as const).map((x) => (
+            <button key={x} role="tab" aria-selected={tab === x} className={tab === x ? "on" : ""} onClick={() => setTab(x)}>{label(x)}</button>
           ))}
         </div>
         <div className="acts">
-          <IconButton icon="refresh" label={t("panel.refresh")} onClick={refresh} />
+          <IconButton icon="refresh" label={t("common.refresh")} onClick={refresh} />
         </div>
       </div>
       {tab === "changes" && (
@@ -315,10 +315,10 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
         </Suspense>
       )}
       {tab === "files" && <Files client={client} host={host} ws={ws} tick={tick} editor={editor} />}
-      {tab === "status" && <Status client={client} host={host} ws={ws} tick={tick} />}
+      {tab === "status" && <Status ws={ws} st={st} err={stErr} />}
       {tab === "pr" && (!branch ? <div className="dim pad">{t("pr.noBranch")}</div>
         : !list ? <div className="dim pad">{t("common.loading")}</div>
-        : list.error ? <div className="pad"><div className="banner err">{list.error}</div></div>
+        : list.error ? <div className="pad"><div className="banner err"><span className="grow">{list.error}</span><button onClick={refresh}>{t("tab.retry")}</button></div></div>
         : !thePr ? <div className="dim pad">{t("pr.none", { branch })}</div>
         : <PrView client={client} host={host} ws={ws} tick={tick} pr={thePr} stack={stack} ready={ready} {...prActs} />)}
       {tab === "ticket" && (ticket ? <TicketView ticket={ticket} tick={tick} /> : <div className="dim pad">{t("ticket.none")}</div>)}

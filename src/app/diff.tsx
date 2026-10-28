@@ -100,6 +100,7 @@ export default function DiffView({ client, host, ws, branch, chat, tick, bases, 
     const f = files[i]!;
     return (
       <div key={`f${i}`} className={`row${f === picked ? " sel" : ""}`} style={depth ? { paddingLeft: `${depth}em` } : undefined} onClick={() => show(f)} title={f.prev ? `${f.prev} → ${f.path}` : f.path}
+        role="button" tabIndex={0} onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), e.stopPropagation(), show(f))}
         ref={f === picked ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}>
         <FileName f={f} dir={dir} />
         {revertable(f) && <IconButton icon="undo" className="revert" label={t("diff.revertTip")} onClick={(e) => (e.stopPropagation(), revert(f))} />}
@@ -115,7 +116,7 @@ export default function DiffView({ client, host, ws, branch, chat, tick, bases, 
       {res && files.length > 0 && (
         <div className="diff-sum small">
           <b className="grow">{tn("diff.files", files.length)}</b>
-          <span className="add">+{sum("added")}</span> <span className="del">-{sum("removed")}</span>
+          <span className="add">+{sum("added")}</span> <span className="del">−{sum("removed")}</span>
           <IconButton icon="folder" className={asTree ? "on" : ""} aria-pressed={asTree} label={t("diff.tree")} onClick={() => setAsTree((x) => !x)} />
         </div>
       )}
@@ -138,7 +139,7 @@ export default function DiffView({ client, host, ws, branch, chat, tick, bases, 
                   <FileName f={f} dir />
                 </div>
                 {open && (f.hunks
-                  ? <Patch key={`${pick}-${f.patch}`} patch={f.patch} />
+                  ? <Patch key={`${pick}-${f.patch}`} patch={f.patch} theme={prefs().theme} />
                   : <div className="dim pad">{f.prev ? `${t("diff.renamedFrom", { name: f.prev })}: ` : ""}{f.cut ? t("diff.tooLarge") : f.status === "R" ? t("diff.noContent") : t("diff.binary")}</div>)}
               </div>
             );
@@ -149,19 +150,20 @@ export default function DiffView({ client, host, ws, branch, chat, tick, bases, 
   );
 }
 
-// A file's line: its status, name, dir (dim), +N -M.
+// A file's line: its status, name, dir (dim), +N −M.
 const FileName = ({ f, dir }: { f: ChangedFile; dir: boolean }) => (
   <>
     <span className={`ct ${CT[f.status]}`}>{f.status}</span>
     <span className="fname">{f.name}</span>
     <span className="dir">{dir && f.dir && <bdi>{f.dir}</bdi>}</span>
-    <span className="small"><span className="add">+{f.added}</span> <span className="del">-{f.removed}</span></span>
+    <span className="small"><span className="add">+{f.added}</span> <span className="del">−{f.removed}</span></span>
   </>
 );
 
 // One file's patch, parsed and highlighted once it nears the screen: of hundreds of files only the few seen cost
 // anything (all at once: seconds of long tasks). Until then a block of about its height. Its header is the row above.
-const Patch = memo(({ patch }: { patch: string }) => {
+// theme: a prop, so a theme switch gets past memo (FileDiff takes a new themeType, otherwise kept at the first one).
+const Patch = memo(({ patch, theme }: { patch: string; theme: "system" | "light" | "dark" }) => {
   const el = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState(typeof IntersectionObserver === "undefined");
   useEffect(() => {
@@ -172,7 +174,7 @@ const Patch = memo(({ patch }: { patch: string }) => {
   }, [seen]);
   const fd = useMemo(() => (seen ? parsePatchFiles(patch)[0]?.files[0] : undefined), [patch, seen]);
   if (!seen) return <div ref={el} style={{ height: `${patch.split("\n").length * 20}px` }} />;
-  return fd ?<FileDiff fileDiff={fd} options={{ theme: { dark: "pierre-dark", light: "pierre-light" }, themeType: prefs().theme, diffStyle: "unified", disableFileHeader: true }} /> : null;
+  return fd ?<FileDiff fileDiff={fd} options={{ theme: { dark: "pierre-dark", light: "pierre-light" }, themeType: theme, diffStyle: "unified", disableFileHeader: true }} /> : null;
 });
 
 // The diff picked, fetched again whenever anything in asked changes (a refresh tick or a branch switch counts). for:
@@ -190,7 +192,7 @@ export function useDiff(client: Client, host: string, ws: string, branch: string
     client.call(host, "workspace.diff", { id: ws, ...t }).then(
       (r) => live && (setRes({ ...r, ...at }), pick === "" && onCount(r.stat.length)),
       // the commits listed stay: the chip still offers them
-      (e: Error) => live && !/ is disconnected$/.test(e?.message) && (setRes((x) => ({ patch: "", stat: [], commits: x?.commits, ...at })), notify(`✕ diff: ${e?.message ?? e}`)),
+      (e: Error) => live && !/ is disconnected$/.test(e?.message) && (setRes((x) => ({ patch: "", stat: [], commits: x?.commits, ...at })), notify(`diff: ${e?.message ?? e}`, "error")),
     );
     return () => void (live = false);
   }, [asked, up]);
