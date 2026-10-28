@@ -17,6 +17,12 @@ const save = (hosts: string[]) => {
 
 // Aliases end up in ssh argv: no option-looking, blank or control-char names.
 export const validAlias = (a: string) => a !== "local" && /^[^-\s\p{Cc}][^\s\p{Cc}]*$/u.test(a);
+// ~/.ssh/config's Host names the Add host dialog offers: no patterns (* ? !), Match blocks and Include not followed.
+export const sshAliases = (config: string) => [...new Set(config.split("\n").flatMap((l) => /^\s*host(?:\s*=\s*|\s+)(.+)$/i.exec(l)?.[1]!.trim().split(/\s+/) ?? []))]
+  .filter((a) => !/[*?!]/.test(a) && validAlias(a));
+export const readSshAliases = () => {
+  try { return sshAliases(readFileSync(join(homedir(), ".ssh", "config"), "utf8")); } catch { return []; }
+};
 export const addAlias = (alias: string) => {
   const hosts = readHosts();
   if (!hosts.includes(alias)) save([...hosts, alias]);

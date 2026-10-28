@@ -8,7 +8,7 @@ import { createClient, terminalArgv } from "../client/conn.ts";
 import { deploy } from "../client/deploy.ts";
 import { endLogins, findBrowsers, hostBrowse, hostLogin, loginLog, type Relay } from "../client/hostlogin.ts";
 import { INSTALLABLE, installCmd, updateCmd } from "../client/install.ts";
-import { addAlias, readHosts, removeAlias, validAlias } from "../client/hosts.ts";
+import { addAlias, readHosts, readSshAliases, removeAlias, validAlias } from "../client/hosts.ts";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { normalize, validLoadout } from "../client/models.ts";
@@ -127,6 +127,8 @@ export async function main() {
         known(m.to);
         return moveWorkspace((h, method, p) => client.call(h, method, p), m.from, m.to,
           { workspace: m.workspace, project: m.project, chats: m.chats, onDiverged: m.onDiverged }, (text) => send({ type: "log", text }));
+      case "ssh.aliases":
+        return (process.env.DUCKDOCK_MOCK ? ["devbox", "gpu-box", "staging.example.com"] : readSshAliases()).filter((a) => !client.hosts().some((h) => h.name === a));
       case "host.reconnect":
         known(m.alias);
         await client.addHost(m.alias);

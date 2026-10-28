@@ -7,7 +7,7 @@ export type Logged = Notice & { gone?: boolean };
 const SHOWN = 3;
 const KEEP = 50;
 // serve going away: every call in flight fails and the store keeps a standing notice; the bar's banner says it once
-const quiet = (text: string) => text === "serve is disconnected" || text === t("bar.disconnected");
+const quiet = (text: string) => text === t("bar.offline") || text === t("bar.disconnected");
 
 export function sync(list: Logged[], from: Notice[]): Logged[] {
   const live = new Map(from.map((x) => [x.id, x]));

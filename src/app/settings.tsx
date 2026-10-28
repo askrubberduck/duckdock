@@ -217,7 +217,10 @@ export function KV({ rows, set, err = "", at = "" }: { rows: Rows; set: (r: Rows
 // Text with a "\0" where ${secret:NAME} goes, shown as code.
 const withRef = (s: string) => s.split("\0").flatMap((x, i) => (i ? [<code key={i}>${"{secret:NAME}"}</code>, x] : [x]));
 
-export const Err = ({ e }: { e: string }) => (e ? <div className="banner err">{e}</div> : null);
+// retry: a failed load's, next to its message
+export const Err = ({ e, retry }: { e: string; retry?: () => unknown }) =>
+  e ? <div className="banner err"><span className="grow">{e}</span>{retry && <button onClick={() => void retry()}>{t("tab.retry")}</button>}</div> : null;
+const Loading = ({ on }: { on: boolean }) => (on ? <Empty>{t("common.loading")}</Empty> : null);
 
 // Last values a host answered with: a disconnected host's pages show them, read-only.
 const known = new Map<string, unknown>();
@@ -287,7 +290,7 @@ function Secrets({ client, host }: { client: Client; host: string }) {
         <input type="password" name="secret-value" autoComplete="new-password" placeholder={t("settings.secrets.value")} value={value} onChange={(e) => setValue(e.target.value)} required />
         <button className="primary" disabled={s.busy}>{t("settings.secrets.save")}</button>
       </form>
-      <Err e={s.err || err} />
+      <Err e={s.err || err} retry={!s.err && err ? reload : undefined} />
       {list && !list.length && <div className="dim">{t("settings.secrets.none")}</div>}
       {list?.map((x) => (
         <div key={x.name} className="secret-row">
@@ -398,7 +401,7 @@ function ProjectPage({ client, host, p, workspaces, removed, toEnv }: { client: 
         {ask === "trusted" && <ConfirmDialog text={t("confirm.trusted", { name: p.name })} label={t("trust.mode.trusted")} act={() => setMode("trusted")} close={() => setAsk(null)} />}
         <Err e={mode.err} />
       </Sec>
-      <Err e={err} />
+      <Err e={err} retry={reload} />
       {v && (
         <>
           <Sec id="file" title={t("settings.project.file")} head={
@@ -538,7 +541,7 @@ function TrackersPage({ api }: { api: TicketsApi }) {
   );
   return (
     <>
-      <Err e={err} />
+      <Err e={err} retry={reload} />
       <Sec id="linear" title="Linear" note={t("trackers.linearNote")} head={<><span className="grow" /><Mark s={sl} /></>}>
         <form className="secret-add" onSubmit={(e) => {
           e.preventDefault();
@@ -586,7 +589,7 @@ export function useHostSettings(client: Pick<Client, "call">, h: HostState) {
 
 function EnvPage({ client, h }: { client: Client; h: HostState }) {
   const host = h.name;
-  const { hs, err, setHost } = useHostSettings(client, h);
+  const { hs, err, setHost, reload, loading } = useHostSettings(client, h);
   const [draft, setDraft] = useState<Rows | null>(null);
   const save = useSave();
   const rows = draft ?? rowsOf(hs?.env);
@@ -595,7 +598,8 @@ function EnvPage({ client, h }: { client: Client; h: HostState }) {
     <>
       <Sec id="env" title={t("settings.env.title")} head={<><span className="grow" /><Mark s={save} /></>}>
         <p className="dim">{withRef(t("settings.env.intro", { host, ref: "\0" }))}</p>
-        <Err e={err} />
+        <Err e={err} retry={reload} />
+        <Loading on={loading} />
         {hs && <KV rows={rows} set={setDraft} err={save.err} at="host.env" />}
         <small className="dim">{t("settings.env.agentsNote")}</small>
       </Sec>
@@ -606,11 +610,12 @@ function EnvPage({ client, h }: { client: Client; h: HostState }) {
 }
 
 function GitPage({ client, h }: { client: Client; h: HostState }) {
-  const { hs, err, setHost } = useHostSettings(client, h);
+  const { hs, err, setHost, reload, loading } = useHostSettings(client, h);
   const s = useSave();
   return (
     <Sec id="git" title={t("settings.git.title")} head={<><span className="grow" /><Mark s={s} /></>}>
-      <Err e={err || s.err} />
+      <Err e={err || s.err} retry={err ? reload : undefined} />
+      <Loading on={loading} />
       {hs && <AutoField label={t("settings.project.branchPrefix")} value={hs.branchPrefix ?? ""} placeholder="duckdock/" className="mono" name="branchPrefix"
         hint={t("settings.git.hint")} save={(v) => s.go(() => setHost({ branchPrefix: v || null }))} />}
     </Sec>
@@ -633,6 +638,7 @@ function SystemSec({ client, h }: { client: Client; h: HostState }) {
   return (
     <Sec id="system" title={t("settings.sys.title")}>
       <Err e={err} />
+      <Loading on={!sys && !err && h.connected} />
       {sys && (
         <table className="table tools">
           <tbody>{rows.map(([k, v], i) => <tr key={i}><td>{k}</td><td className="mono">{v}</td></tr>)}</tbody>
@@ -644,7 +650,7 @@ function SystemSec({ client, h }: { client: Client; h: HostState }) {
 
 function AdvancedPage({ client, h, install, remove }: { client: Client; h: HostState; install: (t: Installable, up?: { via?: ToolStatus["via"] }) => void; remove: () => void }) {
   const host = h.name;
-  const { hs, err, setHost } = useHostSettings(client, h);
+  const { hs, err, setHost, reload, loading } = useHostSettings(client, h);
   const [st, stErr, recheck] = useStatus(client, host, h.connected);
   const [ask, setAsk] = useState(false);
   useEffect(() => void (h.connected && loadUpdates(client, host)), [host, h.connected]);
@@ -653,12 +659,14 @@ function AdvancedPage({ client, h, install, remove }: { client: Client; h: HostS
     <>
       <SystemSec client={client} h={h} />
       <Sec id="shell" title={t("settings.adv.shell")} head={<><span className="grow" /><Mark s={s} /></>}>
-        <Err e={err || s.err} />
+        <Err e={err || s.err} retry={err ? reload : undefined} />
+        <Loading on={loading} />
         {hs && <AutoField label={t("settings.adv.shellLabel")} value={hs.shell ?? ""} placeholder="$SHELL" className="mono" name="shell"
           hint={t("settings.adv.shellHint")} save={(v) => s.go(() => setHost({ shell: v || null }))} />}
       </Sec>
       <Sec id="tools" title={t("settings.adv.tools")} head={<><span className="grow" /><IconButton icon="refresh" label={t("common.refresh")} onClick={recheck} /></>}>
-        <Err e={stErr} />
+        <Err e={stErr} retry={recheck} />
+        <Loading on={!st && !stErr && h.connected} />
         {st && (
           <table className="table tools">
             <tbody>

@@ -14,7 +14,8 @@ export const IconButton = ({ icon, label, className = "", ...rest }: { icon: Ico
 const FOCUSABLE = "button:not(:disabled), input:not(:disabled):not([type=hidden]), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex='-1'])";
 
 // Modal panel over a backdrop. Focus moves in on open (unless a child took it), Tab cycles inside, and
-// focus returns where it was on close. A backdrop click calls onClose when given; Esc is the caller's.
+// focus returns where it was on close. A backdrop click calls onClose when given; Esc is the caller's. ⌘Enter
+// presses the enabled primary action, unless the caller's onKeyDown took it.
 export function Dialog({ className = "", onClose, children, onKeyDown, ...rest }: { onClose?: () => void; children: ReactNode } & HTMLAttributes<HTMLDivElement>) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -30,7 +31,13 @@ export function Dialog({ className = "", onClose, children, onKeyDown, ...rest }
     <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
       <div ref={ref} role="dialog" aria-modal="true" tabIndex={-1} className={`modal ${className}`} {...rest} onKeyDown={(e) => {
         onKeyDown?.(e);
-        if (e.key !== "Tab" || e.defaultPrevented) return;
+        if (e.defaultPrevented) return;
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          const b = ref.current!.querySelector<HTMLButtonElement>(".actions .primary:not(:disabled)");
+          if (b) (e.preventDefault(), b.click());
+          return;
+        }
+        if (e.key !== "Tab") return;
         const all = [...ref.current!.querySelectorAll<HTMLElement>(FOCUSABLE)];
         const edge = e.shiftKey ? all[0] : all.at(-1);
         if (!all.length || document.activeElement === edge || document.activeElement === ref.current) {

@@ -192,7 +192,8 @@ export function useDiff(client: Client, host: string, ws: string, branch: string
     client.call(host, "workspace.diff", { id: ws, ...t }).then(
       (r) => live && (setRes({ ...r, ...at }), pick === "" && onCount(r.stat.length)),
       // the commits listed stay: the chip still offers them
-      (e: Error) => live && !/ is disconnected$/.test(e?.message) && (setRes((x) => ({ patch: "", stat: [], commits: x?.commits, ...at })), notify(`diff: ${e?.message ?? e}`, "error")),
+      // serve or the host down: the rerun on reconnect fetches it
+      (e: Error & { offline?: true }) => live && !e?.offline && state.hosts.find((h) => h.name === host)?.connected && (setRes((x) => ({ patch: "", stat: [], commits: x?.commits, ...at })), notify(`diff: ${e?.message ?? e}`, "error")),
     );
     return () => void (live = false);
   }, [asked, up]);

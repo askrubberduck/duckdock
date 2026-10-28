@@ -10,7 +10,7 @@ import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceSta
 import { diffBases, duration, prOf, stackOf } from "../client/prs.ts";
 import type { Category, Ticket, TicketView as TicketData } from "../tickets.ts";
 import { links, Markdown } from "./markdown.tsx";
-import { msg, prefs, useLoad } from "./settings.tsx";
+import { Err, msg, prefs, useLoad } from "./settings.tsx";
 import { Icon, type IconName } from "./ui/icons.tsx";
 import { Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
 
@@ -150,8 +150,8 @@ export function TicketBadge({ x }: { x: Ticket }) {
 
 // The branch's ticket: status, assignee, description and comments (markdown), and a link to it.
 function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promise<TicketData> }; tick: number }) {
-  const [v, err] = useLoad(ticket.view, [ticket.key, tick]);
-  if (err) return <div className="pad"><div className="banner err">{err}</div></div>;
+  const [v, err, reload] = useLoad(ticket.view, [ticket.key, tick]);
+  if (err) return <div className="pad"><Err e={err} retry={reload} /></div>;
   if (!v) return <Empty>{t("common.loading")}</Empty>;
   const x = v.ticket;
   return (
@@ -194,7 +194,7 @@ function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, arc
     <div className="pr-view pad">
       <div className="pr-title"><b>{pr.title}</b></div>
       <div className="dim small">{t("pr.by", { author: pr.author, head: pr.head, base: pr.base })}</div>
-      {(err || v?.error) && <div className="banner err">{err || v?.error}</div>}
+      <Err e={err || v?.error || ""} retry={() => setFresh((n) => n + 1)} />
       {v?.body ? <div className="pr-body"><Markdown text={v.body} /></div> : v && !v.error && <div className="dim small">{t("pr.noBody")}</div>}
       <section>
         <h4>{t("pr.gitStatus")}</h4>
@@ -318,7 +318,7 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
       {tab === "status" && <Status ws={ws} st={st} err={stErr} />}
       {tab === "pr" && (!branch ? <Empty>{t("pr.noBranch")}</Empty>
         : !list ? <Empty>{t("common.loading")}</Empty>
-        : list.error ? <div className="pad"><div className="banner err"><span className="grow">{list.error}</span><button onClick={refresh}>{t("tab.retry")}</button></div></div>
+        : list.error ? <div className="pad"><Err e={list.error} retry={refresh} /></div>
         : !thePr ? <Empty>{t("pr.none", { branch })}</Empty>
         : <PrView client={client} host={host} ws={ws} tick={tick} pr={thePr} stack={stack} ready={ready} {...prActs} />)}
       {tab === "ticket" && (ticket ? <TicketView ticket={ticket} tick={tick} /> : <Empty>{t("ticket.none")}</Empty>)}

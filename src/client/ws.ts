@@ -3,6 +3,7 @@
 // meanwhile its store reads again (store.ts).
 import type { Method, Params, Result } from "../protocol.ts";
 import { BUSY, type FromServe, type ToServe } from "../serve/wire.ts";
+import { t } from "../i18n/index.ts";
 import type { Slot } from "./models.ts";
 import type { MoveOpts, MoveResult } from "./move.ts";
 import type { Links } from "./prefs.ts";
@@ -25,6 +26,9 @@ const fromBase64 = (s: string): Uint8Array => {
   return out;
 };
 
+// offline: diff.tsx skips these quietly; the store folds the notices callers make of them into its standing one.
+export const offline = () => Object.assign(new Error(t("bar.offline")), { offline: true });
+
 export function createWsClient(url: string) {
   let sock: WebSocket | null = null;
   let hosts: HostState[] = [];
@@ -43,7 +47,7 @@ export function createWsClient(url: string) {
   const send = (m: ToServe) => sock?.send(JSON.stringify(m));
   const rpc = (m: Req) =>
     new Promise<any>((res, rej) => {
-      if (!sock) return rej(new Error("serve is disconnected"));
+      if (!sock) return rej(offline());
       pending.set(++id, { res, rej });
       send({ ...m, id } as ToServe);
     });
@@ -77,7 +81,7 @@ export function createWsClient(url: string) {
       ws.onclose = (e) => {
         if (sock !== ws) return rej(new Error(`cannot connect to ${url}`));
         sock = null;
-        for (const p of pending.values()) p.rej(new Error("serve is disconnected"));
+        for (const p of pending.values()) p.rej(offline());
         pending.clear();
         for (const [pty, p] of ptys) p.onExit(-1), emit({ type: "ptyExit", pty }); // serve kills a UI's PTYs with its socket
         ptys.clear();
@@ -131,6 +135,7 @@ export function createWsClient(url: string) {
       log = onLog;
       return rpc({ op: "workspace.move", from, to, ...o });
     },
+    sshAliases: (): Promise<string[]> => rpc({ op: "ssh.aliases" }),
     async reconnectHost(alias: string) {
       await rpc({ op: "host.reconnect", alias });
     },

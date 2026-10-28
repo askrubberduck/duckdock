@@ -142,7 +142,7 @@ export function notify(msg: string, level?: NoticeLevel): number {
   level ??= msg.startsWith("✕") ? "error" : "info";
   const ns = state.notices, last = ns.at(-1);
   // Calls failing while serve is down repeat what the offline notice says.
-  const standing = offline > 0 && text === "serve is disconnected" ? ns.find((n) => n.id === offline) : undefined;
+  const standing = offline > 0 && text === t("bar.offline") ? ns.find((n) => n.id === offline) : undefined;
   const same = standing ?? (last?.text === text && last.level === level ? last : undefined);
   const n: Notice = same ? { ...same, ts: Date.now(), count: same.count + 1 } : { id: ++noticeId, text, level, ts: Date.now(), count: 1 };
   state.notices = (same ? ns.map((x) => (x === same ? n : x)) : [...ns, n]).slice(-50);

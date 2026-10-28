@@ -9,7 +9,7 @@ import { locale, t, type MsgKey } from "../i18n/index.ts";
 import { isV1, AGENT_HOME, AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session, type SessionEvent, type ToolStatus, type UsageWindow } from "../protocol.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
 import { load, loadout, peek, setLoadout, slotsFor } from "./models.tsx";
-import { creditsText, resetText, windowLabel, type Slot } from "../client/models.ts";
+import { creditsText, resetText, usageNote, windowLabel, type Slot } from "../client/models.ts";
 import type { Installable } from "../client/install.ts";
 import { loginCmd, type LoginKind } from "../client/native.ts";
 import { AutoField, Dirty, Err, KV, Mark, msg, objOf, patch, remember, rowsOf, Sec, useHostSettings, useLoad, useSave, useStatus, empty, type Rows } from "./settings.tsx";
@@ -122,7 +122,7 @@ export function ContextChip({ client, host, agent, session, open, setOpen, keyHi
             : <>
               {/* credits are a real balance, not a cost estimate: shown whatever showCost says */}
               <Meters u={u} />
-              {!good(u) && <p className="dim">{!u.error || u.error === "plan limits unavailable" ? t("usage.afterReply") : u.error}</p>}
+              {!good(u) && <p className="dim">{usageNote(u)}</p>}
             </>}
           <div><button type="button" className="link dim" onClick={() => (setOpen(false), details())}><Icon name="settings" size={12} /> {t("ctx.details")}</button></div>
         </Popover>
@@ -213,7 +213,7 @@ function Usage({ usage: [u, get], a, connected, off, api }: { usage: UsageOf; a:
         : <>
           {u.account?.plan && <div className="dim small">{t("usage.plan", { plan: u.account.plan })}</div>}
           <Meters u={u} />
-          {u.error && !u.windows.length && <p className="dim">{u.error === "plan limits unavailable" ? t("usage.afterReply") : u.error}</p>}
+          {u.error && !u.windows.length && <p className="dim">{usageNote(u)}</p>}
         </>}
     </Sec>
   );
