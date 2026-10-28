@@ -45,6 +45,9 @@ export function nextEffort(efforts: string[], cur: string) {
 
 // Usage display.
 export const windowLabel = (l: string) => (l === "5h" ? t("usage.5h") : l === "week" ? t("usage.week") : l.startsWith("week:") ? `${t("usage.week")} · ${l.slice(5)}` : l);
+// The line for usage without windows: its error, but "after a reply" for none or the plan limits not read yet
+// (adapters/claude.ts says "plan limits unavailable" until a turn brings them).
+export const usageNote = (u: AgentUsage) => (!u.error || u.error === "plan limits unavailable" ? t("usage.afterReply") : u.error);
 // Local time; relative under a day.
 export function resetText(at: number, now = Date.now()) {
   const d = at - now;

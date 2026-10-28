@@ -2,7 +2,15 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { nativeCmd, withDir } from "./native.ts";
+import { loginArgv, nativeCmd, withDir } from "./native.ts";
+
+test("a login runs with the agent's config dir from the host's settings (the agent's own over the host's), never a secret", () => {
+  expect(loginArgv("claude", { env: { CLAUDE_CONFIG_DIR: "/h" }, agents: { claude: { env: { CLAUDE_CONFIG_DIR: "/a" } } } }))
+    .toEqual(["env", "CLAUDE_CONFIG_DIR=/a", "claude", "auth", "login"]);
+  expect(loginArgv("codex", { env: { CODEX_HOME: "/c" } }, "/bin/codex", true)).toEqual(["env", "CODEX_HOME=/c", "/bin/codex", "login", "--device-auth"]);
+  expect(loginArgv("claude", { env: { CLAUDE_CONFIG_DIR: "${secret:X}" } })).toEqual(["claude", "auth", "login"]);
+  expect(loginArgv("gh", { env: { CLAUDE_CONFIG_DIR: "/h" } })[0]).toBe("gh");
+});
 
 test("an agent given by path runs with its dir first in PATH; a bare name as is", () => {
   const dir = mkdtempSync(join(tmpdir(), "duckdock-agent-"));

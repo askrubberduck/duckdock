@@ -108,13 +108,13 @@ test.skipIf(!Bun.which("tmux"))("a link (a check's) asks how to open it; with th
 
 test.skipIf(!Bun.which("tmux"))("b in changes switches the diff's base among the app's, asking hostd for that diff", async () => {
   await onPr42("C-d"); // the changes tab
-  await until("the branch diff", (s) => s.includes("2 files changed +8 -1 · diff · branch · ↑1"));
+  await until("the branch diff", (s) => s.includes("2 files changed +8 −1 · diff · branch · ↑1"));
   await keys("b");
-  await until("the diff against the trunk", (s) => s.includes("2 files changed +8 -1 · diff · branch · vs main"));
+  await until("the diff against the trunk", (s) => s.includes("2 files changed +8 −1 · diff · branch · vs main"));
   await keys("b"); // this PR's own branch: only what is not pushed, another diff asked
-  await until("the diff against the PR's head", (s) => s.includes("1 file changed +2 -1 · diff · branch · vs #42") && /M README\.md\s+\+2 -1 │/.test(s));
+  await until("the diff against the PR's head", (s) => s.includes("1 file changed +2 −1 · diff · branch · vs #42") && /M README\.md\s+\+2 −1 │/.test(s));
   await keys("b");
-  await until("the workspace's own base again", (s) => s.includes("2 files changed +8 -1 · diff · branch · ↑1"));
+  await until("the workspace's own base again", (s) => s.includes("2 files changed +8 −1 · diff · branch · ↑1"));
 }, 20_000);
 
 test.skipIf(!Bun.which("tmux"))("] in changes steps to what is not committed, then each of the branch's commits, newest first", async () => {
@@ -138,19 +138,19 @@ test.skipIf(!Bun.which("tmux"))("changes: a main-view tab with the file list and
   expect(left(screen())).not.toMatch(/changes|scripts/); // the left column: the workspaces only
   tmux("send-keys", "-t", "tui", "-l", "write notes.md");
   await keys("Enter", "C-d"); // sent: ^d (nothing to delete) is the changes tab
-  let s = await until("the changes tab", (s) => /│ \+ │ changes \d+ │ scripts/.test(s) && /│ M app\.ts src\s+\+5 -1 │ ▾ M app\.ts src\s+\+5 -1 │/.test(s) && /│ A log\.ts src\s+\+3 -0 │/.test(s));
-  expect(s).toMatch(/▾ A log\.ts src\s+\+3 -0 │\n.*1 \+ export function log/);
+  let s = await until("the changes tab", (s) => /│ \+ │ changes \d+ │ scripts/.test(s) && /│ M app\.ts src\s+\+5 −1 │ ▾ M app\.ts src\s+\+5 −1 │/.test(s) && /│ A log\.ts src\s+\+3 −0 │/.test(s));
+  expect(s).toMatch(/▾ A log\.ts src\s+\+3 −0 │\n.*1 \+ export function log/);
   expect(s).toContain("enter fold/unfold  t tree/flat");
   await keys("j"); // log.ts, before the turn writes
-  s = await until("the file the turn wrote, while it still runs", (s) => /│ A notes\.md\s+\+1 -0 │/.test(s) && s.includes("3 files changed +9 -1"), 60);
+  s = await until("the file the turn wrote, while it still runs", (s) => /│ A notes\.md\s+\+1 −0 │/.test(s) && s.includes("3 files changed +9 −1"), 60);
   expect(s).not.toContain("echo: write notes.md"); // the turn has not ended (nor is its chat on screen)
   expect(s.indexOf("A notes.md")).toBeLessThan(s.indexOf("M app.ts")); // listed before the file picked
   await keys("Enter"); // still log.ts, by its path
   await until("log.ts folded", (s) => /│ ▸ A log\.ts/.test(s) && /│ ▾ M app\.ts/.test(s) && /│ ▾ A notes\.md/.test(s));
   await keys("t");
-  await until("the tree", (s) => /│ src\/\s+│/.test(s) && /│   M app\.ts\s+\+5 -1 │/.test(s) && /│ A notes\.md\s+\+1 -0 │/.test(s));
+  await until("the tree", (s) => /│ src\/\s+│/.test(s) && /│   M app\.ts\s+\+5 −1 │/.test(s) && /│ A notes\.md\s+\+1 −0 │/.test(s));
   await keys("k", "Enter"); // app.ts: above log.ts in the tree
-  await until("app.ts folded", (s) => /│ ▸ M app\.ts src\s+\+5 -1 │/.test(s) && /│ ▸ A log\.ts/.test(s));
+  await until("app.ts folded", (s) => /│ ▸ M app\.ts src\s+\+5 −1 │/.test(s) && /│ ▸ A log\.ts/.test(s));
   await keys("j", "j", "Space"); // notes.md, after the src folder
   await until("all folded", (s) => /│ ▸ M app\.ts/.test(s) && /│ ▸ A log\.ts/.test(s) && /│ ▸ A notes\.md/.test(s));
   await keys("Left"); // the chat's tab again (esc would interrupt the turn)
@@ -280,11 +280,14 @@ test.skipIf(!Bun.which("tmux"))("1: ^k enter (as the ask line says) opens the ch
   expect(count(s, "always")).toBe(1); // the prompt alone: no ask line, no footer keys
 }, 30_000);
 
-test.skipIf(!Bun.which("tmux"))("2: a on the approval allows always at once, no second confirm", async () => {
+test.skipIf(!Bun.which("tmux"))("2: a on the approval confirms always with its scope named, as the app; y grants it", async () => {
   await toApproval();
   await keys("a");
-  const s = await until("always allowed", (s) => s.includes("⎿  always allowed"));
-  expect(s).not.toContain("confirm");
+  await until("the confirm", (s) => s.includes("Always allow Bash commands starting with rm -rf?") && s.includes("covers run without asking."));
+  expect(screen()).not.toContain("⎿  always allowed");
+  await Bun.sleep(400); // CONFIRM_DELAY
+  await keys("y");
+  await until("always allowed", (s) => s.includes("⎿  always allowed"));
   await until("the turn on", (s) => s.includes("Build dir removed and rebuilt."));
 }, 30_000);
 
@@ -434,6 +437,9 @@ test.skipIf(!Bun.which("tmux"))("7: a held key (kitty's repeat flag) answers not
 test.skipIf(!Bun.which("tmux"))("7: ↓ then enter answers the highlighted one", async () => {
   await toApproval();
   await keys("Down", "Enter");
+  await until("always' confirm", (s) => s.includes("Always allow Bash commands starting with rm -rf?"));
+  await Bun.sleep(400);
+  await keys("y");
   await until("always allowed", (s) => s.includes("⎿  always allowed"));
 }, 30_000);
 
@@ -592,8 +598,8 @@ test.skipIf(!Bun.which("tmux"))("review: a burst opening a chat, then /remote fr
 
 test.skipIf(!Bun.which("tmux"))("review: the same burst with remove asks to remove the chat it opened", async () => {
   await burstFrom("remove chat");
-  const s = await until("the remove confirm", (s) => s.includes("confirm") && /remove \w+ \(/.test(s));
-  expect(s).toMatch(/remove \w+ \(clean build dir\)\?/);
+  const s = await until("the remove confirm", (s) => s.includes("confirm") && /Remove chat \w+ \(/.test(s));
+  expect(s).toMatch(/Remove chat \w+ \(clean build dir\)\?/);
 }, 30_000);
 
 test.skipIf(!Bun.which("tmux"))("review: during a turn the lists' hint says esc interrupts", async () => {

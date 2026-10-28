@@ -84,7 +84,7 @@ test("a pending approval shows what it would do in full: every command line, an 
   expect(addDel).toMatch(/1 \+ one/);
   expect(addDel).toMatch(/2 \+ two/);
   expect(addDel).toMatch(/1 - gone/);
-  expect(addDel).not.toContain("+0 -0");
+  expect(addDel).not.toContain("+0 −0");
 });
 
 test("codex approval extras: a rename shows both paths, a network ask its URL", async () => {
@@ -128,7 +128,7 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
   expect(f.split("\n")).toEqual([
     "✻ Thinking  I should check the rules.",
     "$ Check gh-stack  gh stack --help                        Exit code 128",
-    "✎ Update  a.ts                                                   +2 -1",
+    "✎ Update  a.ts                                                   +2 −1",
     "── turn 1 done · 6s",
   ]);
   const open = await frame(es, true);

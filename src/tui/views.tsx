@@ -18,13 +18,7 @@ export const C = { dim: "#8a8a93", faint: "#5a5a62", text: "#e8e8ec", accent: "#
 
 export const TRUST: Record<Project["trustColor"], string> = { green: C.ok, yellow: C.warn, red: C.err, grey: C.dim };
 
-const GLYPH: Record<SessionStatus, [string, string]> = {
-  working: ["●", C.dim],
-  "needs-approval": ["◐", C.warn],
-  idle: ["○", C.text],
-  error: ["✕", C.err],
-  released: ["◌", C.dim],
-};
+const GLYPH: Record<SessionStatus, string> = { working: "●", "needs-approval": "◐", idle: "○", error: "✕", released: "◌" };
 
 // #N in the colour of its state: draft and closed dim, merged purple, open by its checks (failing red, running
 // plain with a dim … after it in the tree).
@@ -116,7 +110,7 @@ export function wsRows(q: string): Row[] {
               <MarkText m={m} on={on} none={ss.length ? " " : "·"} pre={`${mark(sel)} `} post=" " />
               <text fg={on && !w.archivedAt ? C.text : C.dim} flexGrow={1} wrapMode="none"><b>{label}</b></text>
               {w.archivedAt ? <text fg={C.dim} flexShrink={0}> {w.movedTo ? t("move.movedTo", { host: w.movedTo.host }) : t("tui.archived")}</text> : pr ? <text fg={on ? prColor(pr) : C.dim} flexShrink={0}> #{pr.number}{pr.state === "open" && pr.checks === "pending" && <span fg={C.dim}>…</span>}</text> : null}
-              {w.setup?.state === "failed" ? <text fg={C.err} flexShrink={0}> {t("tui.setupFailed")}</text> : null}
+              {w.setup?.state === "failed" ? <text fg={C.err} flexShrink={0}> {t("side.setupFailed")} ✕</text> : null}
               {w.running ? <text fg={on ? C.ok : C.dim} flexShrink={0}> ▶{w.running}</text> : null}
               {unread ? <text fg={sel && on ? C.text : C.dim} flexShrink={0}> {unread}</text> : null}
               {at ? <text fg={C.dim} flexShrink={0}> {ago(Date.now() - at)}</text> : null}
@@ -190,13 +184,13 @@ export function Tabs({ h, keys, open, width, head, info, focused, pick, add, ext
 // A changed file's line, width columns: its status (coloured), name, dir (dim, its start cut), +N -M at the right.
 const STATUS_FG = { A: C.ok, M: C.warn, D: C.err, R: C.text };
 export function FileLine({ f, width: w, indent = "", dir, sel }: { f: ChangedFile; width: number; indent?: string; dir: boolean; sel: boolean }) {
-  const stat = `+${f.added} -${f.removed}`, room = Math.max(1, w - cols(indent) - 2 - cols(stat) - 1);
+  const stat = `+${f.added} −${f.removed}`, room = Math.max(1, w - cols(indent) - 2 - cols(stat) - 1);
   const name = cut(f.name, room), left = room - cols(name) - 1;
   const d = dir && f.dir && left > 2 ? cutStart(f.dir, left) : "";
   return (
     <text height={1} flexShrink={0} wrapMode="none">
       {indent}<span fg={STATUS_FG[f.status]}>{f.status}</span> <span fg={sel ? C.bright : C.text}><b>{name}</b></span>{d && <span fg={C.dim}> {d}</span>}
-      {" ".repeat(Math.max(0, room - cols(name) - (d ? cols(d) + 1 : 0)))} <span fg={C.ok}>+{f.added}</span> <span fg={C.err}>-{f.removed}</span>
+      {" ".repeat(Math.max(0, room - cols(name) - (d ? cols(d) + 1 : 0)))} <span fg={C.ok}>+{f.added}</span> <span fg={C.err}>−{f.removed}</span>
     </text>
   );
 }
@@ -378,7 +372,7 @@ function Asked({ tool, input, hidden }: { tool: string; input: unknown; hidden?:
         : str(o.command) !== undefined ? <text fg={C.text} wrapMode="char">{str(o.command)}</text>
         : <text fg={C.text} wrapMode="char">{typeof input === "string" ? input : JSON.stringify(input, null, 2)}</text>}
       {note(str(o.cwd))}
-      {note(str(o.grantRoot) && t("tui.grantRoot", { root: str(o.grantRoot)! }))}
+      {note(str(o.grantRoot) && t("ap.grantRoot", { dir: str(o.grantRoot)! }))}
       {note(net && str(net.host) && t("ap.network", { url: `${str(net.protocol) ?? "https"}://${str(net.host)}` }))}
       {note(str(o.reason))}
       {!!hidden && <text fg={C.warn}>{tn("ap.hidden", hidden)}</text>}
@@ -429,13 +423,13 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       const now = agentNow(n.step, calls.at(-1)), uses = agentUses(calls.length, n.step);
       if (!open && !agent) {
         const s = stepOf(e.name, e.input, r), ch = s.change;
-        const right = s.error ? ` ${s.error}` : ch ? ` +${ch.add} -${ch.del}` : e.name === "Read" && r ? ` ${tn("tool.read", readLines(r.output))}` : "";
+        const right = s.error ? ` ${s.error}` : ch ? ` +${ch.add} −${ch.del}` : e.name === "Read" && r ? ` ${tn("tool.read", readLines(r.output))}` : "";
         const rw = Math.min(right.length, Math.floor(width / 3)), title = cut(s.title, width - 2 - rw);
         return (
           <Click marginTop={1} click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
             <text fg={s.isError ? C.err : C.text} wrapMode="none" flexShrink={0}><span fg={!r ? C.dim : s.isError ? C.err : C.ok}>{KIND[s.kind]}</span> <b>{title}</b></text>
             <text fg={C.dim} wrapMode="none" flexGrow={1} flexShrink={1}>{cut(`  ${s.preview}`, Math.max(0, width - 2 - title.length - rw))}</text>
-            {right && <text fg={s.isError ? C.err : C.dim} wrapMode="none" flexShrink={0}>{ch ? <> <span fg={C.ok}>+{ch.add}</span> <span fg={C.dim}>-{ch.del}</span></> : cut(right, rw)}</text>}
+            {right && <text fg={s.isError ? C.err : C.dim} wrapMode="none" flexShrink={0}>{ch ? <> <span fg={C.ok}>+{ch.add}</span> <span fg={C.dim}>−{ch.del}</span></> : cut(right, rw)}</text>}
           </Click>
         );
       }
@@ -505,7 +499,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       const del = stat.reduce((n, d) => n + d.removed, 0);
       const parts = [t("ev.turnDone", { n: e.turn }), ...(n.ms !== undefined ? [fmtDuration(n.ms)] : [])];
       if (e.costUsd !== undefined) parts.push(usd(e.costUsd));
-      if (stat.length) parts.push(`${tn("count.files", stat.length)} +${add} -${del}`);
+      if (stat.length) parts.push(`${tn("count.files", stat.length)} +${add} −${del}`);
       return <text fg={C.dim} marginTop={1}>── {parts.join(" · ")}</text>;
     }
     case "status":
@@ -573,13 +567,13 @@ export function WsInfo({ h, w, st }: { h: HostState; w: Workspace; st: Workspace
       {w.branch ? line(t("common.branch"), w.branch) : null}
       {line(t("common.path"), w.dir)}
       {w.port === undefined ? null : line(t("tui.portLabel"), String(w.port))}
-      {line("setup", setupText(w.setup))}
+      {line(t("dock.setup"), setupText(w.setup))}
       {st && (st.baseBranch ?? st.baseSha) ? line(t("tui.base"), `${st.baseBranch ?? st.baseSha!.slice(0, 8)}${st.ahead === null ? "" : ` ↑${st.ahead} ↓${st.behind ?? 0}`}`) : null}
       {st?.dirty ? <text fg={C.warn} flexShrink={0}>{t("tui.dirty", { n: st.dirty })}</text> : null}
       {w.archivedAt ? <text fg={C.warn} flexShrink={0}>{t("side.archivedNote")}</text> : null}
-      {list?.error && w.branch ? <text fg={C.err} flexShrink={0}>PR: {list.error}</text> : null}
+      {list?.error && w.branch ? <text fg={C.err} flexShrink={0}>{t("panel.tab.pr")}: {list.error}</text> : null}
       {pr ? (
-        <text fg={C.text} flexShrink={0} wrapMode="none"><span fg={C.dim}>PR: </span><span fg={prColor(pr)}>#{pr.number}</span> {pr.title} <span fg={C.dim}>
+        <text fg={C.text} flexShrink={0} wrapMode="none"><span fg={C.dim}>{t("panel.tab.pr")}: </span><span fg={prColor(pr)}>#{pr.number}</span> {pr.title} <span fg={C.dim}>
           {[prState(pr), pr.checks && t(`pr.checks.${pr.checks}`), pr.review && t(`pr.review.${pr.review}`)].filter(Boolean).join(" · ")}</span></text>
       ) : null}
       {pr ? <text fg={C.dim} flexShrink={0} wrapMode="none">    {pr.url}</text> : null}
@@ -594,7 +588,7 @@ export function WsInfo({ h, w, st }: { h: HostState; w: Workspace; st: Workspace
       <text fg={C.dim} marginTop={1} flexShrink={0}>{tn("count.chats", ss.length)}</text>
       {ss.map((s) => {
         const cost = st?.sessions.find((x) => x.id === s.id)?.costUsd;
-        return <text key={s.id} fg={C.text} flexShrink={0}>  {GLYPH[s.status][0]} {s.id} {s.title} <span fg={C.dim}>{s.agent}{cost ? ` · ${usd(cost)}` : ""}</span></text>;
+        return <text key={s.id} fg={C.text} flexShrink={0}>  {GLYPH[s.status]} {s.id} {s.title} <span fg={C.dim}>{s.agent}{cost ? ` · ${usd(cost)}` : ""}</span></text>;
       })}
     </box>
   );
@@ -625,7 +619,7 @@ export function Form({ fields, values, focus, width, onInput, onSubmit, pick }: 
       {fields.map((f, i) => (
         <Click key={f.key} height={f.rows ?? 1} flexShrink={1} click={() => pick(i)}>
           <text fg={i === focus ? C.accent : C.dim} width={lw} flexShrink={0} wrapMode="none">{i === focus ? "›" : " "} {f.label}</text>
-          {f.node ? f.node(i === focus) : f.shown !== undefined ? <text fg={C.text} wrapMode="none">{f.shown}{i === focus ? <span fg={C.dim}>  enter ›</span> : null}</text>
+          {f.node ? f.node(i === focus) : f.shown !== undefined ? <text fg={C.text} wrapMode="none">{f.shown}{i === focus ? <span fg={C.dim}>  {t("tui.enterOpen")}</span> : null}</text>
             : f.choices
             ? <text fg={C.text} wrapMode="none">{choiceLine(f.choices, values[f.key], width - lw)}</text>
             : <input focused={i === focus} value={values[f.key] ?? ""} flexGrow={1} onInput={(v) => onInput(f.key, v)} onSubmit={(v: unknown) => onSubmit(f.key, v as string)} />}

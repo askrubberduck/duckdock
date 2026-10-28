@@ -6,10 +6,10 @@ import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from "../client/hostlogin.ts";
 import { installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
-import { loginAuth, loginCmd, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
+import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
 import { isV1, VERSION, AGENTS, MAX_IMAGES, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type HostSystem, type DiffCommit, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
 import { ago, ANSI, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
-import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, windowLabel, type Slot } from "../client/models.ts";
+import { canSeed, creditsText, midTurn, nextEffort, resetText, same, seedLoadout, switchBy, usageNote, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { anchorOf, answer, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, ESC_AGAIN, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, parentDir, pathParts, neighbour, newBelow, question, restoreTop, route, scrollPct, SLASH, SEP, shortModel, sideCols, shortVer, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
@@ -637,8 +637,8 @@ function App({ client }: { client: Client }) {
   // (unless the prefs say); through the host only for a remote one.
   // host.status then says whether it took (retried: the CLI may write its credentials late).
   async function login(host: string, kind: LoginKind, device = false) {
-    const exe = (await call(host, "host.status", {}).catch(() => null))?.tools[kind]?.path;
-    const cmd = loginCmd(kind, exe, device), m = readOpenLinks(), remote = host !== "local", h = remote && !!findBrowser();
+    const [st, hs] = await Promise.all([call(host, "host.status", {}).catch(() => null), kind === "gh" ? null : call(host, "settings.get", {}).catch(() => null)]);
+    const cmd = loginArgv(kind, hs?.host, st?.tools[kind]?.path, device), m = readOpenLinks(), remote = host !== "local", h = remote && !!findBrowser();
     const via = (how: "h" | "b" | "c"): LoginAsk => (u, viaHost) => void linkWays(u, () => viaHost().catch((e) => notify(`✕ ${(e as Error)?.message ?? e}`)))[how]?.();
     if (m !== "ask") return loggedIn(host, kind, cmd, via(m === "host" && remote ? "h" : "b"));
     const go = (how: "h" | "b" | "c") => () => run(loggedIn(host, kind, cmd, via(how)));
@@ -770,11 +770,11 @@ function App({ client }: { client: Client }) {
     const go = (q: string) => setPop({ ...m, q, idx: 0 });
     const r = d?.r, up = r && parentDir(r.path, r.home);
     const here: Item[] = r && !tail ? [
-      { left: t("tui.addHere", { path: dir }), right: r.git ? "git" : "", run: () => addProject({ ...m, q: dir }), add: () => addProject({ ...m, q: dir }) },
+      { left: t("tui.addHere", { path: dir }), right: r.git ? t("tui.git") : "", run: () => addProject({ ...m, q: dir }), add: () => addProject({ ...m, q: dir }) },
       ...(up ? [{ left: "../", right: "", run: () => go(up), keep: true }] : []),
     ] : [];
     return [...here, ...(r?.dirs ?? []).filter((x) => shownDir(tail, x) && fuzzy(tail.toLowerCase(), x.name.toLowerCase()))
-      .map((x) => ({ left: `${x.name}/`, right: x.git ? "git" : "", run: () => go(`${dir}${x.name}/`), keep: true, add: () => addProject({ ...m, q: `${dir}${x.name}/` }) }))];
+      .map((x) => ({ left: `${x.name}/`, right: x.git ? t("tui.git") : "", run: () => go(`${dir}${x.name}/`), keep: true, add: () => addProject({ ...m, q: `${dir}${x.name}/` }) }))];
   }
   // The loaded listing of the menu's directory, if any.
   const listed = (m: Extract<Pop, { k: "menu" }>) => (dirs?.for === `${m.host}\0${pathParts(m.q).dir}` ? dirs.r : undefined);
@@ -795,10 +795,10 @@ function App({ client }: { client: Client }) {
   function formFields(m: FormPop): Field[] {
     const host = { key: "host", label: t("common.host"), choices: connectedHosts() };
     const agent = { key: "agent", label: t("common.agent"), choices: [...AGENTS] };
-    const permission = { key: "permission", label: t("common.permission"), choices: [t("common.default"), "bypass", "ask"] }; // default: omitted, hostd decides
+    const permission = { key: "permission", label: t("common.permission"), choices: [t("common.default"), t("perm.bypass"), t("perm.ask")] }; // default: omitted, hostd decides
     if (m.kind === "import") return [host, agent, { key: "id", label: t("common.sessionId") }, permission];
     const fresh = m.values.workspace === NEW()
-      ? [{ key: "path", label: t("common.path") }, { key: "mode", label: t("common.mode"), choices: ["worktree", "folder"] }, { key: "branch", label: t("common.branch") }, { key: "pr", label: t("tui.prField") }]
+      ? [{ key: "path", label: t("common.path") }, { key: "mode", label: t("common.mode"), choices: [t("modal.worktree"), t("modal.folderMode")] }, { key: "branch", label: t("common.branch") }, { key: "pr", label: t("tui.prField") }]
       : [];
     const tg = modelTarget(m)!;
     const model = { key: "model", label: t("models.model"), shown: `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` };
@@ -824,7 +824,7 @@ function App({ client }: { client: Client }) {
     const hosts = connectedHosts();
     const host = made?.host ?? (at && hosts.includes(at.h.name) ? at.h.name : hosts[0] ?? "");
     const ws = made ? wsChoices(host).find((c) => c.id === made.id)?.label ?? defaultWs(host) : defaultWs(host);
-    const values = { host, workspace: ws, agent: cur?.session.agent ?? "claude", mode: "worktree", permission: t("common.default"), path: w?.repoPath ?? at?.p.path ?? "", ...(prompt && { prompt }) };
+    const values = { host, workspace: ws, agent: cur?.session.agent ?? "claude", mode: t("modal.worktree"), permission: t("common.default"), path: w?.repoPath ?? at?.p.path ?? "", ...(prompt && { prompt }) };
     setFormRows(1);
     const m: FormPop = { k: "form", kind, values, focus: 0, ...(made && { ws: wsId(made.host, made.id) }) };
     setPop({ ...m, focus: formFields(m).findIndex((f) => !f.choices && f.shown === undefined) });
@@ -870,7 +870,7 @@ function App({ client }: { client: Client }) {
   async function submitForm(m: FormPop, values: Record<string, string>) {
     const v = (k: string) => values[k]?.trim() ?? "";
     const agent = v("agent") as AgentKind;
-    const permission = v("permission") === "bypass" || v("permission") === "ask" ? { permission: v("permission") as "bypass" | "ask" } : {};
+    const perm = (["bypass", "ask"] as const).find((x) => t(`perm.${x}`) === v("permission")), permission = perm ? { permission: perm } : {};
     // The first message as typed (its spaces and blank lines are the user's); only an empty one is left out.
     const opts = { ...(v("prompt") && { prompt: values.prompt! }), ...(v("model") && { model: v("model") }), ...(v("effort") && { effort: v("effort") }), ...(v("fast") && { fast: true }) };
     let s;
@@ -881,7 +881,7 @@ function App({ client }: { client: Client }) {
       if (!v("path")) throw new Error(t("tui.pathRequired"));
       const pr = v("pr").replace(/^#/, "");
       if (pr && !/^[1-9]\d*$/.test(pr)) throw new Error(t("tui.prNumber"));
-      s = await newChat(client, v("host"), { agent, ...permission, path: v("path"), mode: v("mode") as "worktree" | "folder", ...(v("branch") && { branch: v("branch") }), ...(pr && { pr: Number(pr) }), ...opts });
+      s = await newChat(client, v("host"), { agent, ...permission, path: v("path"), mode: v("mode") === t("modal.folderMode") ? "folder" : "worktree", ...(v("branch") && { branch: v("branch") }), ...(pr && { pr: Number(pr) }), ...opts });
     } else {
       const ws = wsChoices(v("host")).find((c) => c.label === v("workspace"));
       if (!ws) throw new Error(t("tui.pickWs"));
@@ -948,7 +948,9 @@ function App({ client }: { client: Client }) {
   }
   // What "always" grants, in words: hostd's (approval_request.always), else the tool.
   const scopeOf = (p: { tool: string; always?: string }) => p.always ?? t("tui.alwaysTool", { tool: toolLabel(p.tool) });
-  // Only a deliberate key answers: y a n or 1 2 3 (the prompt names always' scope, so no confirm), or enter after
+  // "Always" asks first with its scope named, as the app's (ap.alwaysConfirm): y grants it, any other key goes back.
+  const askAlways = (scope: string, act: () => Promise<unknown>, up?: Pop) => setPop({ k: "confirm", text: t("ap.alwaysConfirm", { scope }), act, at: Date.now(), ...(up && { up }) });
+  // Only a deliberate key answers: y a n or 1 2 3 (always then confirms, askAlways), or enter after
   // ↑↓. Other typing, a held (repeat) key and a bare enter are dropped. false: not the prompt's key (esc, tab, ctrl
   // keys go on as anywhere). ponytail: a terminal that sends no repeat flag cannot mark a held y; the quiet wait covers it.
   const ANSWERS: ApprovalDecision[] = ["allow", "always", "deny"];
@@ -963,8 +965,9 @@ function App({ client }: { client: Client }) {
     // This render's chat and request may be stale within a burst (the finder opened another chat, esc left): live state.
     const r = selectedRow();
     if (focusRef.current !== "composer" || popRef.current || r?.key !== p.key || pendingApproval(r.key)?.id !== p.id) return true;
-    p.done = true; // the prompt stays until hostd resolves it: a second key does nothing
-    run(call(r.host.name, "session.approve", { session: r.session.id, id: p.id, decision: ANSWERS[i]! }));
+    const go = () => ((p.done = true), call(r.host.name, "session.approve", { session: r.session.id, id: p.id, decision: ANSWERS[i]! }));
+    if (ANSWERS[i] === "always") askAlways(scopeOf(pendingApproval(r.key)!), go);
+    else run(go()); // the prompt stays until hostd resolves it (done): a second key does nothing
     return true;
   }
   // !: the approvals waiting anywhere, oldest first, less those answered here (hostd's resolve is on its way).
@@ -985,10 +988,12 @@ function App({ client }: { client: Client }) {
     if (c) pop.at = now; // every key restarts the wait, as the prompt's: a held y (no repeat flag) never reaches the next one
     const n = c && !k.repeated && k.eventType !== "repeat" ? Math.max("yan".indexOf(latin(c)), "123".indexOf(c)) : -1;
     const r = rows().find((x) => x.key === pop.key);
-    if (n < 0 || !quiet || !r || pendingApproval(r.key)?.id !== pop.id) return;
+    const p = r && pendingApproval(r.key);
+    if (n < 0 || !quiet || !r || !p || p.id !== pop.id) return;
     const ap = pop.id;
-    answered.current.add(ap);
-    run(call(r.host.name, "session.approve", { session: r.session.id, id: ap, decision: ANSWERS[n]! }).catch((e) => (answered.current.delete(ap), Promise.reject(e))));
+    const go = () => (answered.current.add(ap), call(r.host.name, "session.approve", { session: r.session.id, id: ap, decision: ANSWERS[n]! }).catch((e) => (answered.current.delete(ap), Promise.reject(e))));
+    if (ANSWERS[n] === "always") return askAlways(scopeOf(p), () => go().then(() => approveAt(pendList()[0])), pop);
+    run(go());
     approveAt(l.filter((y) => y.p.id !== ap)[0]);
   }
   // The workspaces panel, or the main view showing its row; or a / command, which acts on the open chat's workspace.
@@ -1007,7 +1012,7 @@ function App({ client }: { client: Client }) {
       return setPop({ k: "confirm", text, act: () => call(host, "project.remove", { id: p.id, force: true }).then(() => setWsPick(null)), at: Date.now() });
     }
     const n = at.h.sessions.filter((s) => s.workspace.id === w.id).length;
-    const text = (n ? tn("tui.removeWsChats", n, { name: wsLabel(w) }) : t("tui.removeWs", { name: wsLabel(w) })) + (w.mode === "worktree" ? t("tui.removeWsTree", { dir: w.dir }) : "");
+    const text = (n ? tn("confirm.removeWsChats", n, { name: wsLabel(w) }) : t("confirm.removeWs", { name: wsLabel(w) })) + (w.mode === "worktree" ? t("confirm.removeWsTree", { dir: w.dir }) : "");
     const host = at.h.name;
     // A busy workspace (an agent mid-turn, a task or shell) is refused without force: a second confirm says what
     // force does, then retries with it. ponytail: matches the refusal by "busy" in its message; a code if hostd grows one.
@@ -1020,7 +1025,7 @@ function App({ client }: { client: Client }) {
     if (w.mode !== "worktree" || w.archivedAt) return remove();
     setPop({ k: "choose", text: t("tui.archiveOrRemove", { name: wsLabel(w) }), at: Date.now(), opts: {
       a: () => run(orForce((force) => call(host, "workspace.archive", { id: w.id, ...(force && { force }) }).then(() => notify(t("toast.archived", { name: wsLabel(w) }))),
-        t("tui.archiveBusy", { name: wsLabel(w) }))),
+        t("confirm.archiveBusy", { name: wsLabel(w) }))),
       r: remove,
     } });
   }
@@ -1121,7 +1126,7 @@ function App({ client }: { client: Client }) {
     // Reload after: a refusal (file changed since shown) must show the current file, not the stale hash.
     const ask = (text: string, act: () => Promise<unknown>) => setPop({ k: "confirm", text, at: Date.now(), act: () => act().finally(() => loadTrust(host, project)) });
     const go: Record<TrustMode, () => unknown> = {
-      trusted: () => p.trustMode !== "trusted" && ask(t("tui.setTrusted", { name: p.name }), setMode("trusted")),
+      trusted: () => p.trustMode !== "trusted" && ask(t("confirm.trusted", { name: p.name }), setMode("trusted")),
       ask: () => run(setMode("ask")().then(() => loadTrust(host, project))),
       unsafe: () => p.trustMode !== "unsafe" && ask(t("tui.setUnsafe", { name: p.name }), setMode("unsafe")),
     };
@@ -1168,7 +1173,7 @@ function App({ client }: { client: Client }) {
       ...(!u ? [L(t("common.loading"), C.dim)] : u.account?.kind === "apiKey" ? [L(t("usage.perToken"), C.dim)] : [
         ...u.windows.map((x, _, ws) => L(`${windowLabel(x.label).padEnd(Math.max(...ws.map((y) => windowLabel(y.label).length)))} ${bar(x.usedPercent ?? 0, 10)} ${x.usedPercent === null ? "?" : `${x.usedPercent}%`}  ${x.resetsAt ? resetText(x.resetsAt, now) : ""}`, lvl(windowLevel(x)))),
         ...(u.credits ? [L(`${t("usage.credits")}  ${creditsText(u.credits)}`)] : []),
-        ...(!u.windows.length && !u.credits ? [L(!u.error || u.error === "plan limits unavailable" ? t("usage.afterReply") : u.error, C.dim)] : []),
+        ...(!u.windows.length && !u.credits ? [L(usageNote(u), C.dim)] : []),
         L(t("usage.updated", { time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) }) + (u.live ? ` · ${t("usage.live")}` : ""), C.dim),
       ]),
       { left: t("tui.compactRow"), right: "/compact", run: () => midTurn(status) ? notify(`✕ ${t("ctx.busy")}`) : !c ? notify(`✕ ${t("ctx.none")}`)
@@ -1270,7 +1275,7 @@ function App({ client }: { client: Client }) {
       if (!cur) return false;
       const { host, session: s } = cur, next = neighbour(chats, cur.key);
       // The neighbour tab opens at once; a refused remove leaves the chat's tab where it was.
-      setPop({ k: "confirm", text: t("tui.removeChat", { id: s.id, title: s.title }), act: () => (next && pickChat(next), call(host.name, "session.remove", { session: s.id })), at: Date.now() });
+      setPop({ k: "confirm", text: t("confirm.removeChat", { id: s.id, title: s.title }), act: () => (next && pickChat(next), call(host.name, "session.remove", { session: s.id })), at: Date.now() });
     },
     interrupt: () => (cur && midTurn(cur.session.status) ? void run(call(cur.host.name, "session.interrupt", { session: cur.session.id })) : false),
     native: () => void run(native()),
@@ -1752,7 +1757,7 @@ function App({ client }: { client: Client }) {
   // The workspaces column.
   const sideW = sideCols(cols);
   const scriptRows: Row[] = !w ? [] : [
-    textRow("0", "setup", setupText(w.setup)),
+    textRow("0", t("dock.setup"), setupText(w.setup)),
     ...(list === null ? [{ node: () => <text key="…" fg={C.dim}>…</text> }] : []),
     ...(scripts?.for === scriptsKey && scripts.err ? [{ node: () => <text key="err" fg={C.err}>{scripts.err}</text> }]
       : list && !list.length ? [{ node: () => <text key="none" fg={C.dim}>{t("tui.noRun")}</text> }] : []),
@@ -1760,7 +1765,7 @@ function App({ client }: { client: Client }) {
   ];
   // The changes' totals: N files +A -D · what against (branch and base, or the turn) · ↑ahead ↓behind · dirty.
   const sum = (k: "added" | "removed") => files?.reduce((n, f) => n + f[k], 0) ?? 0;
-  const changesNote = (files?.length ? `${tn("diff.files", files.length)} +${sum("added")} -${sum("removed")} · ` : "")
+  const changesNote = (files?.length ? `${tn("diff.files", files.length)} +${sum("added")} −${sum("removed")} · ` : "")
     + (diffPick === "" ? t("tui.diffBranch") + vs : diffPick === "u" ? t("tui.diffUncommitted") : diffPick.startsWith("t:") ? t("tui.diffTurn", { n: diffPick.slice(2) })
       : t("tui.diffCommit", { sha: diffPick.slice(2, 9), subject: commits.find((c) => `c:${c.sha}` === diffPick)?.subject ?? "" }))
     + (st?.ahead == null ? "" : ` · ↑${st.ahead}${st.behind ? ` ↓${st.behind}` : ""}`) + (st?.dirty ? ` · ${t("tui.dirty", { n: st.dirty })}` : "");

@@ -255,7 +255,7 @@ const TAIL = 300, PAGE = 300, EVICT_MS = 5 * 60_000, OUT_CAP = 64_000;
 function capped(e: SessionEvent): SessionEvent {
   if (e.type !== "tool_result" || e.output.length <= OUT_CAP) return e;
   const h = OUT_CAP / 2;
-  return { ...e, output: `${e.output.slice(0, h)}\n… ${e.output.length - OUT_CAP} characters cut …\n${e.output.slice(-h)}` };
+  return { ...e, output: `${e.output.slice(0, h)}\n… ${t("common.charsCut", { n: e.output.length - OUT_CAP })} …\n${e.output.slice(-h)}` };
 }
 // Puts e in its seq place: a push when it is the newest (live), a binary search otherwise. false: already there.
 function insert(arr: SessionEvent[], e: SessionEvent) {
