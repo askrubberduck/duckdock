@@ -81,7 +81,7 @@ interface Cmd { id: string; key?: string; label: string; run: () => void; off?: 
 const ok = (text: string) => notify(text, "ok"); // a success toast (green)
 // A done-at-once action's toast with Undo, in place of a confirm: notice id -> its undo.
 const undos = new Map<number, () => void>();
-const undoable = (text: string, undo: () => void) => void undos.set(ok(text), undo);
+const undoable = (text: string, undo: () => void) => void undos.set(notify(text, "ok", true), undo);
 // Tauri ignores target=_blank: serve opens links in the system browser.
 const sysOpen = (client: Client, url: string) => (tauri ? void run(client.openUrl(url)) : void window.open(url, "_blank", "noopener"));
 

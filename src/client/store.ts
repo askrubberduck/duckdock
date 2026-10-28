@@ -130,20 +130,21 @@ export function recall(n: number, i: number, up: boolean, row: number, rows: num
 }
 
 // Notices: errors stay until dismiss(id); info and ok go after 6 s. The same text and level as the newest notice
-// counts up instead of stacking. level omitted: a "✕ " text is an error, anything else info (the TUI's callers and
-// conn.ts's notices still mark errors so). The "✕ " is not part of a notice's text. notify("") does nothing.
+// counts up instead of stacking, unless alone (one with an action of its own: Undo). level omitted: a "✕ " text is an
+// error, anything else info (the TUI's callers and conn.ts's notices still mark errors so). The "✕ " is not part of a
+// notice's text. notify("") does nothing.
 export type NoticeLevel = "error" | "info" | "ok";
 export interface Notice { id: number; text: string; level: NoticeLevel; ts: number; count: number }
 let noticeId = 0, offline = 0; // offline: the serve-down notice's id (the disconnected one, or serve's refusal)
 const expiry = new Map<number, ReturnType<typeof setTimeout>>();
-export function notify(msg: string, level?: NoticeLevel): number {
+export function notify(msg: string, level?: NoticeLevel, alone = false): number {
   if (!msg) return 0;
   const text = msg.replace(/^✕ /, "");
   level ??= msg.startsWith("✕") ? "error" : "info";
   const ns = state.notices, last = ns.at(-1);
   // Calls failing while serve is down repeat what the offline notice says.
   const standing = offline > 0 && text === t("bar.offline") ? ns.find((n) => n.id === offline) : undefined;
-  const same = standing ?? (last?.text === text && last.level === level ? last : undefined);
+  const same = standing ?? (!alone && last?.text === text && last.level === level ? last : undefined);
   const n: Notice = same ? { ...same, ts: Date.now(), count: same.count + 1 } : { id: ++noticeId, text, level, ts: Date.now(), count: 1 };
   state.notices = (same ? ns.map((x) => (x === same ? n : x)) : [...ns, n]).slice(-50);
   if (n.level !== "error") {

@@ -16,7 +16,7 @@ export const normalize = (l: Slot[]): Slot[] => l.map((s) => ({ agent: s.agent, 
 // Seeding waits for local, unless there is no local host row: then any connected host seeds.
 export const canSeed = (hosts: { name: string; connected: boolean }[]) =>
   hosts.some((h) => h.connected) && (hosts.find((h) => h.name === "local")?.connected ?? true);
-// First run: the hosts' models (local first; claude, codex, opencode), deduplicated, at most 5,
+// First run: the hosts' models (local first; claude, codex, opencode), deduplicated, at most MAX_SLOTS,
 // each with its host's effort. Seeded once.
 export function seedLoadout(hosts: { name: string; settings: HostSettings }[]): Slot[] {
   const out: Slot[] = [];
