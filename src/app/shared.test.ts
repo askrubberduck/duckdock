@@ -372,6 +372,21 @@ test("F22: a remote draft taken while the TUI composer shows a recalled message 
   store.close();
 });
 
+test("F23: an op serve would refuse is never queued; a refused batch is kept, not dropped", async () => {
+  const sent: Batch[] = [];
+  let refuse = true;
+  const f = await fakePage(async (b) => { sent.push(b); if (refuse) throw new Error("state.db is read-only"); return { revs: { "h/d": 2 } }; });
+  await f.emit({ type: "state", state: 1, dbId: "f23", snapshot: snapshot("f23", { "h/d": { text: "old", rev: 1 } }) });
+  f.sh.shelfOp({ t: "group.create", id: "g", name: "x".repeat(201), color: 1 });
+  f.sh.setDrafts((m) => new Map(m).set("h/d", "valuable"));
+  await Bun.sleep(10);
+  expect(sent.map((b) => b.ops.map((o) => o.t))).toEqual([["draft"]]);
+  refuse = false;
+  await f.emit({ type: "state", state: 1, dbId: "f23", snapshot: snapshot("f23", { "h/d": { text: "old", rev: 1 } }) }); // the next connection
+  expect(sent.map((b) => [b.from, b.ops.map((o) => o.t === "draft" && o.text)])).toEqual([[1, ["valuable"]], [1, ["valuable"]]]);
+  expect(f.sh.drafts().get("h/d")).toBe("valuable");
+});
+
 test("F14: a BUSY answer resends from the same seq, typing meanwhile after it in the batch; nothing wedges", async () => {
   const sent: Batch[] = [], replies: ((r: Reply) => void)[] = [];
   const f = await fakePage((b) => (sent.push(b), new Promise((r) => replies.push(r))));

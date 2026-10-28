@@ -2,7 +2,7 @@
 // TUIs. Shown: serve's snapshot with this page's ops not yet answered over it. They wait in a journal of the page's own
 // (journal.ts, as a TUI's: fresh id, seqs the store's high-water drops when resent after a lost reply), in memory, one
 // batch in flight while connected. A reload drops them (serve is local: the last keystrokes at most).
-import { applyDelta, applyShelf, journal, MAX_TEXT, newId, type Batch, type Op } from "../client/journal.ts";
+import { applyDelta, applyShelf, journal, MAX_TEXT, validOp, type Batch, type Op } from "../client/journal.ts";
 import type { Snapshot } from "../client/state.ts";
 import type { Shelf } from "../client/sidebar.ts";
 import { changed, notify, state, type SeenStore } from "../client/store.ts";
@@ -17,7 +17,8 @@ export interface Serve {
 const DRAFTS = "duckdock.draft";
 
 let db: string | undefined; // the state.db's id; per page, as serve with another db reloads it
-let snap: Snapshot | undefined, jr = journal(); // jr's id: the writer of this page's drafts (state.ts's conflict rule)
+const jr = journal(); // its id: the writer of this page's drafts (state.ts's conflict rule)
+let snap: Snapshot | undefined;
 // Drafts shown from this page's edits until the store has them: the text and the rev it is typed over (the rev of the
 // text shown before, then of this page's last write of it), never a snapshot's rev whose text was not shown.
 const mine = new Map<string, { text: string; rev: number }>();
@@ -32,10 +33,12 @@ export const drafts = () => shown.drafts;
 export const shelf = (): Shelf => shown.shelf;
 export const lostOf = (k: string | undefined) => shown.lost.filter((x) => x.key === k);
 
-// A draft merges into its key's op not sent yet (journal.ts). Before the first snapshot ops wait for it.
+// A draft merges into its key's op not sent yet (journal.ts). Before the first snapshot ops wait for it. One serve
+// would refuse (a group name over its limit) is told and never queued: a refused batch is only ever a store that
+// cannot write, and waits.
 function push(...ops: Op[]) {
   if (!ops.length) return;
-  for (const op of ops) jr.push(op);
+  for (const op of ops) validOp(op) ? jr.push(op) : notify(t("shared.invalid"), "error");
   show();
   void flush();
 }
@@ -57,12 +60,9 @@ async function flush() {
   if (!b) return; // none, or one in flight
   let r: Awaited<ReturnType<Serve["stateApply"]>>;
   try { r = await client.stateApply(b); } catch (e: any) {
-    if (e?.offline) return void (jr.fail(), flush()); // its snapshot found this batch in flight: sent again, same seqs
-    // Refused, so not committed: its ops go, told; the rest under a new id, as the store applies no seq past a gap.
-    notify(String(e?.message ?? e), "error");
-    const rest = jr.j.ops.slice(b.ops.length);
-    jr = journal({ id: newId(), next: rest.length + 1, ops: rest });
-    return void (show(), flush());
+    jr.fail();
+    if (e?.offline) return void flush(); // its snapshot found this batch in flight: sent again, same seqs
+    return void notify(String(e?.message ?? e), "error"); // kept, shown; sent again on the next connection
   }
   if ("busy" in r) return void (jr.fail(), setTimeout(flush, 250));
   jr.ack(r.hi);

@@ -627,6 +627,7 @@ export const en = {
   "lost.notice": "This draft was replaced elsewhere; the text it had is kept",
   "lost.copy": "Copy",
   "lost.dismiss": "Dismiss",
+  "shared.invalid": "Not saved: over serve's limits (a group name is at most 200 characters)",
   "shared.tooLong": "This draft is over 1 MB: shown here only, not saved or shared until it is shorter",
   "tui.k.lostCopy": "copy the replaced draft text",
   "tui.k.lostDismiss": "dismiss the replaced draft text",
