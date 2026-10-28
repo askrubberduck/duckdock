@@ -6,7 +6,7 @@ import type { Slot } from "../client/models.ts";
 import type { BrowserProfile, Links, OpenLinks } from "../client/prefs.ts";
 import type { SessionEvent } from "../protocol.ts";
 import type { Tracker, TrackersPatch } from "../tickets.ts";
-import type { Batch, StateMsg } from "../client/journal.ts";
+import type { Op, StateMsg } from "../client/journal.ts";
 
 // One UI at a time: serve closes a second socket with this (the connected UI keeps serve), and ws.ts stops
 // retrying on it instead of taking turns with the other window.
@@ -40,10 +40,9 @@ export type ToServe =
   | { id: number; op: "trackers.test"; tracker: Tracker }
   | { id: number; op: "tickets.list"; origin?: string; q?: string; refresh?: boolean } // TicketList
   | { id: number; op: "ticket.view"; key: string; origin?: string; refresh?: boolean } // TicketView
-  // state.db (client/state.ts; serve sends StateMsg): a journal batch, answered after COMMIT with {hi} (the client's
-  // seq reached; late: its state not sent before this reply) or {busy: true} (try again shortly); a lost text by id,
-  // {text} (null: dismissed).
-  | { id: number; op: "state.ops"; batch: Batch }
+  // state.db (client/state.ts; serve sends StateMsg): the app's ops (by: the page), answered after COMMIT with {revs}
+  // (each draft's rev) or {busy: true} (try again shortly); a lost text by id, {text} (null: dismissed).
+  | { id: number; op: "state.apply"; by: string; ops: Op[] }
   | { id: number; op: "state.lost"; lost: number }
   | { op: "pty.input"; pty: number; data: string }
   | { op: "pty.resize"; pty: number; cols: number; rows: number }

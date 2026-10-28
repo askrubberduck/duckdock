@@ -180,6 +180,21 @@ test("check 6: draft revs only grow; a stale write over newer text keeps that in
   expect(s.lostText(2)).toBe("y");
 });
 
+test("app ops (no seq): each sent twice changes nothing the second time; draft revs back; a stale base over another writer's text keeps it in lost", () => {
+  const s = openState(fresh()), app = "a".repeat(32), ops: Op[] = [
+    draft("k", "mine"), seen("k", 3), { t: "group.create", id: "g", name: "G", color: 1 }, { t: "place", key: "h/w", where: "g" }, { t: "rekey", from: "h/w", to: "x/w" },
+  ];
+  expect(s.applyOps(app, ops)).toEqual({ k: 1 });
+  const once = s.snapshot();
+  expect(s.applyOps(app, ops)).toEqual({ k: 1 }); // the resend after a lost reply
+  expect(s.snapshot()).toEqual(once);
+  expect(once.shelf).toEqual({ pins: [], groups: [{ id: "g", name: "G", color: 1, members: ["x/w"] }] });
+  s.apply(b("tui", 1, draft("k", "tui", 1)));
+  expect(s.applyOps(app, [draft("k", "mine!", 1)])).toEqual({ k: 3 });
+  expect(s.snapshot().lost).toEqual([{ id: 1, key: "k" }]);
+  expect(s.lostText(1)).toBe("tui");
+});
+
 test("check 5 / r3: rekey and an app place; a deleted group unplaces; group edit patches", () => {
   const s = openState(fresh());
   const shelf = () => s.snapshot().shelf;

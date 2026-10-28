@@ -1,5 +1,5 @@
-// Shared client state ops (state.ts applies them) and one writer's journal of them. No node or DOM here: the app
-// keeps its journal too.
+// Shared client state ops (state.ts applies them) and a TUI's journal of them. No node or DOM here: the app sends
+// them too.
 import { place, placeOf, rekey, type Place, type Shelf, type UserGroup } from "./sidebar.ts";
 import type { Snapshot } from "./state.ts";
 
@@ -19,9 +19,16 @@ export interface Journal { id: string; next: number; ops: Op[] }
 
 export const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
-// serve's limits on one batch: its op count (validBatch) and, at 3 bytes per UTF-16 unit at most, well under its
+// serve's limits on one batch: its op count (validOps) and, at 3 bytes per UTF-16 unit at most, well under its
 // websocket's 32 MB payload (a first op over it still goes alone: a text is at most 1 MB, ~6 MB escaped).
 const MAX_OPS = 10_000, MAX_BYTES = 16 << 20;
+export const MAX_TEXT = 1 << 20;
+// How many of ops, from the first, go in one request: at most MAX_OPS and MAX_BYTES (a first one over it alone).
+export function fits(ops: Op[]) {
+  let n = 0;
+  for (let bytes = 0; n < ops.length && n < MAX_OPS; n++) if ((bytes += 3 * JSON.stringify(ops[n]).length) > MAX_BYTES && n) break;
+  return n;
+}
 
 // Ordered pending ops, one batch in flight, at most MAX_OPS and MAX_BYTES; ack(hi) drops what the store has (seq <= hi)
 // and returns it. An op once sent is never changed (the store may have it under that seq), so a draft merges into its
@@ -40,8 +47,7 @@ export function journal(j: Journal = { id: newId(), next: 1, ops: [] }) {
     },
     take(): Batch | undefined {
       if (flying || !j.ops.length) return;
-      let n = 0;
-      for (let bytes = 0; n < j.ops.length && n < MAX_OPS; n++) if ((bytes += 3 * JSON.stringify(j.ops[n]).length) > MAX_BYTES && n) break;
+      const n = fits(j.ops);
       flying = true, sent = Math.max(sent, first() + n - 1);
       return { client: j.id, from: first(), ops: j.ops.slice(0, n) };
     },
@@ -57,7 +63,7 @@ export function journal(j: Journal = { id: newId(), next: 1, ops: [] }) {
 // serve's boundary: an op the store can apply as is. Keys are "host/id" (or "new:host/id"); texts at most 1 MB.
 const str = (v: unknown, max = 512): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
 const int = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
-const text = (v: unknown) => typeof v === "string" && v.length <= 1 << 20;
+const text = (v: unknown) => typeof v === "string" && v.length <= MAX_TEXT;
 const opt = (v: unknown, ok: (v: unknown) => boolean) => v === undefined || ok(v);
 const bool = (v: unknown) => typeof v === "boolean";
 const name = (v: unknown) => typeof v === "string" && v.length <= 200;
@@ -76,8 +82,8 @@ export function validOp(o: any): o is Op {
   }
   return false;
 }
-export const validBatch = (b: any): b is Batch =>
-  !!b && /^[0-9a-f]{32}$/.test(b.client) && Number.isSafeInteger(b.from) && b.from > 0 && Array.isArray(b.ops) && b.ops.length <= MAX_OPS && b.ops.every(validOp);
+export const validOps = (by: unknown, ops: unknown): ops is Op[] =>
+  typeof by === "string" && /^[0-9a-f]{32}$/.test(by) && Array.isArray(ops) && ops.length <= MAX_OPS && ops.every(validOp);
 
 // The shelf as the store leaves it after op (state.ts's rules), for what a client shows before the store has it.
 export function applyShelf(s: Shelf, op: Op): Shelf {
@@ -104,7 +110,7 @@ export function applyShelf(s: Shelf, op: Op): Shelf {
 // serve → app: state: 1 first on every connection (the advert), then the snapshot once, then deltas against what was
 // sent on that socket. drafts: null for one gone.
 export interface Delta { seen?: Record<string, number>; drafts?: Record<string, { text: string; rev: number } | null>; lost?: Snapshot["lost"]; shelf?: Shelf }
-export interface StateMsg { type: "state"; state: 1; dbId: string; mock?: boolean; snapshot?: Snapshot; delta?: Delta }
+export interface StateMsg { type: "state"; state: 1; dbId: string; snapshot?: Snapshot; delta?: Delta }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 export function delta(a: Snapshot, b: Snapshot): Delta | undefined {
   const d: Delta = {}, seen = Object.entries(b.seen).filter(([k, n]) => a.seen[k] !== n), drafts: Delta["drafts"] = {};

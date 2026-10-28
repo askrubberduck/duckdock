@@ -17,7 +17,7 @@ import { exitOf } from "../hostd/proc.ts";
 import { type Method, VERSION } from "../protocol.ts";
 import { createTickets, patchTrackers, trackersView } from "../tickets.ts";
 import { busy, openState, type Snapshot } from "../client/state.ts";
-import { delta, validBatch } from "../client/journal.ts";
+import { delta, validOps } from "../client/journal.ts";
 import { BUSY, type FromServe, type ToServe } from "./wire.ts";
 
 // Editor command template -> argv: whitespace-split words, placeholders replaced inside each word, so a
@@ -230,14 +230,13 @@ export async function main() {
         return tickets.test(m.tracker);
       case "tickets.list":
         return tickets.list(m.origin, m.q, m.refresh);
-      case "state.ops": {
-        if (!validBatch(m.batch)) throw new Error("invalid state batch");
-        let hi: number;
-        try { hi = store.apply(m.batch); } catch (e) { if (busy(e)) return { busy: true }; throw e; }
-        // The commit's changes before its reply, BUSY tried again for 2 s; past that late: the app keeps showing the acked
-        // ops until a state comes.
+      case "state.apply": {
+        if (!validOps(m.by, m.ops)) throw new Error("invalid state ops");
+        let revs: Record<string, number>;
+        try { revs = store.applyOps(m.by, m.ops); } catch (e) { if (busy(e)) return { busy: true }; throw e; }
+        // The commit's changes before its reply, BUSY tried again for 2 s; past that the watch sends them.
         for (const end = Date.now() + 2000; ; await Bun.sleep(20)) {
-          try { stateTo(store.snapshot()); return { hi }; } catch (e) { if (!busy(e) || Date.now() > end) return { hi, late: true }; }
+          try { stateTo(store.snapshot()); return { revs }; } catch (e) { if (!busy(e) || Date.now() > end) return { revs }; }
         }
       }
       case "state.lost":
@@ -282,8 +281,8 @@ export async function main() {
         closePtys();
         ui = ws;
         stateSent = undefined;
-        // First, before the hosts: the db's id, under which the app keeps its journal (app/shared.ts).
-        send({ type: "state", state: 1, dbId: store.dbId, ...(!!process.env.DUCKDOCK_MOCK && { mock: true }) });
+        // First, before the hosts: the db's id (another one reloads the app: its unsent ops were for the old one).
+        send({ type: "state", state: 1, dbId: store.dbId });
         fullState(ws);
         send({ type: "hosts", hosts: client.hosts() });
         sendLoadout(true);

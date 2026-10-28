@@ -1,12 +1,12 @@
 // The app's shared state (shared.ts) against real `duckdock serve` processes: a real one on a temp config (state.db
 // there, opened here too as a TUI would) and a mock one (a db of its own per run), or a fake serve. Each "page" is a
-// fresh copy of shared.ts over this test's localStorage.
+// fresh copy of shared.ts.
 import { afterAll, afterEach, expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
-import { journal, type Batch, type Op } from "../client/journal.ts";
+import { journal, MAX_TEXT, type Op } from "../client/journal.ts";
 import { openState } from "../client/state.ts";
 import { dismiss, state } from "../client/store.ts";
 import { createWsClient } from "../client/ws.ts";
@@ -20,7 +20,7 @@ const storage = () => {
   const m = new Map<string, string>();
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, String(v)), removeItem: (k: string) => void m.delete(k), m };
 };
-let ls = storage();
+const ls = storage();
 globalThis.localStorage = ls as unknown as Storage;
 
 const MAIN = join(import.meta.dir, "../main.ts");
@@ -54,21 +54,21 @@ async function serve(env: Record<string, string | undefined>) {
 async function until(cond: () => unknown, ms = 5000) {
   for (const end = Date.now() + ms; !cond(); await Bun.sleep(20)) if (Date.now() > end) throw new Error("timeout");
 }
-// A page load on url: a fresh shared.ts and ws client. ops: stands in for the client's stateOps (to lose a reply).
+// A page load on url: a fresh shared.ts and ws client. apply: stands in for the client's stateApply (to lose a reply).
 let pages = 0;
-async function page(url: string, ops?: (b: Batch, real: (b: Batch) => Promise<{ hi?: number; busy?: true }>) => Promise<{ hi?: number; busy?: true }>) {
+type Apply = Serve["stateApply"];
+async function page(url: string, apply?: (by: string, ops: Op[], real: Apply) => ReturnType<Apply>) {
   const c = createWsClient(url);
   clients.push(c);
   const sh: typeof import("./shared.ts") = await import(`./shared.ts?p${++pages}`);
-  const sent: Batch[] = [];
-  let dbId = "";
-  c.on((u) => void (u.type === "state" && (dbId = u.dbId)));
-  const s: Serve = { on: c.on, connected: c.connected, stateOps: (b) => (sent.push(b), ops ? ops(b, c.stateOps) : c.stateOps(b)) };
+  const sent: Op[][] = [];
+  let flying = 0;
+  const s: Serve = { on: c.on, connected: c.connected, stateApply: (by, ops) => (sent.push(ops), flying++, (apply ? apply(by, ops, c.stateApply) : c.stateApply(by, ops)).finally(() => flying--)) };
   const seen = await sh.startShared(s, () => { throw new Error("reload"); });
-  const pending = () => JSON.parse(ls.getItem(`duckdock.journal.${dbId}`) ?? '{"ops":[]}').ops.length as number;
-  return { ...sh, c, seen, sent, pending, idle: () => until(() => !pending()) };
+  return { ...sh, c, seen, sent, idle: () => until(() => sent.length && !flying) };
 }
 const db = () => { const s = openState(dir), x = s.snapshot(); s.close(); return x; };
+const lostText = (id: number) => { const s = openState(dir), x = s.lostText(id); s.close(); return x; };
 // A TUI's write: its own journal, straight into state.db.
 function tui(...ops: Op[]) {
   const s = openState(dir), j = journal();
@@ -77,52 +77,84 @@ function tui(...ops: Op[]) {
   s.close();
 }
 const offline = () => Object.assign(new Error("offline"), { offline: true });
+const drafts = (sent: Op[][]) => sent.flat().flatMap((o) => (o.t === "draft" ? [[o.text, o.base]] : []));
 
 const real = await serve(REAL);
 
-test("check 3: a commit whose reply is lost, then a TUI write, then a reconnect: the TUI's text, the op applied once", async () => {
+test("a commit whose reply is lost is sent again on the next connection: the store's draft unchanged", async () => {
   let lose = true;
-  const p = await page(real.url, async (b, send) => {
-    const r = await send(b);
+  const p = await page(real.url, async (by, ops, send) => {
+    const r = await send(by, ops);
     if (!lose) return r;
     lose = false;
-    tui({ t: "draft", key: "local/c3", text: "tui", base: db().drafts["local/c3"]!.rev });
     p.c.disconnect();
     await until(() => !p.c.connected()); // as ws.ts rejects: once the socket is gone
     throw offline();
   });
-  p.setDrafts((m) => new Map(m).set("local/c3", "app"));
+  p.setDrafts((m) => new Map(m).set("local/d1", "app"));
   await until(() => !p.c.connected());
-  expect(p.pending()).toBe(1); // kept: not acked
   await p.c.reconnect();
+  await until(() => p.sent.length === 2);
   await p.idle();
-  expect(db().drafts["local/c3"]).toEqual({ text: "tui", rev: 2 }); // app once, TUI once
-  expect(db().lost).toEqual([]);
-  expect(p.drafts().get("local/c3")).toBe("tui");
-  expect(p.sent.map((b) => b.from)).toEqual([1, 1]); // the resend, skipped by the store
+  expect(drafts(p.sent)).toEqual([["app", 0], ["app", 0]]);
+  expect(db().drafts["local/d1"]).toEqual({ text: "app", rev: 1 });
+  expect(db().lost.filter((x) => x.key === "local/d1")).toEqual([]);
+  expect(p.drafts().get("local/d1")).toBe("app");
   p.c.disconnect();
 });
 
-test("check 3: offline edits in order, shown over a stale snapshot; a reload with them unacked keeps and applies them; queued typing makes no lost rows", async () => {
+test("F10: app commit, reply lost, a TUI write (rev 3), reconnect, typing before the resend's reply: the TUI's text in lost, never gone", async () => {
+  tui({ t: "draft", key: "local/f10", text: "orig", base: 0 });
+  let n = 0;
+  const held = Promise.withResolvers<void>();
+  const p = await page(real.url, async (by, ops, send) => {
+    if (++n === 2) await held.promise; // the resend, answered after the typing
+    const r = await send(by, ops);
+    if (n > 1) return r;
+    tui({ t: "draft", key: "local/f10", text: "tui", base: 2 });
+    p.c.disconnect();
+    await until(() => !p.c.connected());
+    throw offline();
+  });
+  expect(p.drafts().get("local/f10")).toBe("orig");
+  p.setDrafts((m) => new Map(m).set("local/f10", "mine"));
+  await until(() => !p.c.connected());
+  expect(db().drafts["local/f10"]).toEqual({ text: "tui", rev: 3 });
+  await p.c.reconnect();
+  await until(() => n === 2);
+  expect(p.drafts().get("local/f10")).toBe("mine"); // over the snapshot's "tui", unanswered
+  p.setDrafts((m) => new Map(m).set("local/f10", "mine!"));
+  held.resolve();
+  await until(() => db().drafts["local/f10"]?.text === "mine!");
+  await p.idle();
+  expect(drafts(p.sent)).toEqual([["mine", 1], ["mine", 1], ["mine!", 4]]);
+  const lost = db().lost.filter((x) => x.key === "local/f10");
+  expect(lost.map((x) => lostText(x.id))).toEqual(["tui"]);
+  expect(p.lostOf("local/f10")).toEqual(lost);
+  p.c.disconnect();
+});
+
+test("offline: nothing sent, shown over a stale snapshot; back online in order, typing one op per key, no lost rows", async () => {
   const p = await page(real.url);
   p.c.disconnect();
   await until(() => !p.c.connected());
-  p.setDrafts((m) => new Map(m).set("local/c3b", "a"));
-  p.setDrafts((m) => new Map(m).set("local/c3b", "ab"));
+  for (let i = 0; i < 3000; i++) p.setDrafts((m) => new Map(m).set("local/q1", `${m.get("local/q1") ?? ""}x`));
   p.shelfOp({ t: "group.create", id: "g3", name: "G", color: 1 }, { t: "place", key: "local/w3", where: "g3" }, { t: "place", key: "local/w4", where: "pin" });
   p.shelfOp({ t: "place", key: "local/w4", where: "g3", at: 0 });
-  tui({ t: "seen", key: "local/c3b", seq: 7 }); // the db moves on meanwhile
-  expect(p.pending()).toBe(5); // "ab" merged into "a": nothing goes out while disconnected
-  // The reload: a new page, the journal from localStorage.
-  const q = await page(real.url);
-  expect(q.drafts().get("local/c3b")).toBe("ab");
-  await q.idle();
+  tui({ t: "seen", key: "local/q1", seq: 7 }); // the db moves on meanwhile
+  expect(p.sent).toEqual([]);
+  expect(p.drafts().get("local/q1")).toHaveLength(3000);
+  expect(p.shelf().groups.find((g) => g.id === "g3")?.members).toEqual(["local/w4", "local/w3"]);
+  await p.c.reconnect();
+  await p.idle();
+  expect(p.sent).toHaveLength(1);
+  expect(p.sent[0]!.map((o) => o.t)).toEqual(["draft", "group.create", "place", "place", "place"]);
   const s = db();
-  expect(s.drafts["local/c3b"]?.text).toBe("ab");
+  expect(s.drafts["local/q1"]?.text).toBe("x".repeat(3000));
   expect(s.shelf.groups.find((g) => g.id === "g3")?.members).toEqual(["local/w4", "local/w3"]);
-  expect(s.lost).toEqual([]);
-  expect(q.shelf().groups.find((g) => g.id === "g3")?.members).toEqual(["local/w4", "local/w3"]);
-  q.c.disconnect();
+  expect(s.lost.filter((x) => x.key === "local/q1")).toEqual([]);
+  expect(p.shelf().groups.find((g) => g.id === "g3")?.members).toEqual(["local/w4", "local/w3"]);
+  p.c.disconnect();
 });
 
 test("check 8 (app side): an app change reaches a TUI within 1 s and a TUI's reaches the app; deltas carry what changed, not the snapshot", async () => {
@@ -140,10 +172,10 @@ test("check 8 (app side): an app change reaches a TUI within 1 s and a TUI's rea
   await until(() => seenNine && state.seen.get("local/c8") === 9, 1000);
   expect(Date.now() - t0).toBeLessThan(2000);
   for (const ch of "typing on") p.setDrafts((m) => new Map(m).set("local/c8", `${m.get("local/c8")}${ch}`)), await Bun.sleep(5);
-  await p.idle();
   await until(() => t.drafts.get("local/c8") === "from apptyping on", 1000);
   console.log(`state deltas: ${sizes.join(", ")} bytes`);
   expect(Math.max(...sizes)).toBeLessThan(300);
+  expect(db().lost.filter((x) => x.key === "local/c8")).toEqual([]);
   stop(), t.exit(), store.close();
   p.c.disconnect();
 });
@@ -166,13 +198,42 @@ test("lost rows: a foreign write over the app's draft shows in the app and a TUI
   stop(), t.exit(), store.close();
 });
 
-test("check 9: real → mock → real on one origin: no journal replays across dbs", async () => {
-  globalThis.localStorage = (ls = storage()) as unknown as Storage;
-  // A real page whose ops never get through: its journal stays.
-  const r1 = await page(real.url, () => new Promise(() => {}));
+test("F12: an oversized paste is shown and told, not sent; the ops after it go through", async () => {
+  const p = await page(real.url), big = "x".repeat(MAX_TEXT + 1);
+  p.setDrafts((m) => new Map(m).set("local/f12", big));
+  expect(state.notices.at(-1)?.text).toBe(t("shared.tooLong"));
+  dismiss(state.notices.at(-1)!.id); // the store is shared with the other test files
+  expect(p.drafts().get("local/f12")).toBe(big);
+  expect(p.sent).toEqual([]);
+  p.shelfOp({ t: "place", key: "local/w12", where: "pin" });
+  p.setDrafts((m) => new Map(m).set("local/f12", big.slice(0, 20)));
+  await until(() => db().drafts["local/f12"]?.text === big.slice(0, 20));
+  expect(db().shelf.pins).toContain("local/w12");
+  p.c.disconnect();
+});
+
+test("a second window (another serve on the db, no lock): last writer wins, the other window's text in lost for both", async () => {
+  const other = await serve(REAL);
+  const one = await page(real.url), two = await page(other.url);
+  two.c.disconnect();
+  await until(() => !two.c.connected());
+  one.setDrafts((m) => new Map(m).set("local/w2", "first window"));
+  await one.idle();
+  two.setDrafts((m) => new Map(m).set("local/w2", "second window")); // over the "" it shows
+  await two.c.reconnect();
+  await two.idle();
+  expect(db().drafts["local/w2"]?.text).toBe("second window");
+  const lost = db().lost.filter((x) => x.key === "local/w2");
+  expect(lost.map((x) => lostText(x.id))).toEqual(["first window"]);
+  await until(() => one.drafts().get("local/w2") === "second window" && one.lostOf("local/w2").length === 1);
+  expect(two.lostOf("local/w2")).toEqual(lost);
+  one.c.disconnect(), two.c.disconnect();
+  await other.stop();
+});
+
+test("check 9: real → mock → real: a mock page's ops stay in the mock db; unsent ops die with their page", async () => {
+  const r1 = await page(real.url, () => new Promise(() => {})); // ops that never get through
   r1.setDrafts((m) => new Map(m).set("local/r9", "real only"));
-  const realJournal = [...ls.m.keys()].filter((k) => k.startsWith("duckdock.journal."));
-  expect(realJournal).toHaveLength(1);
   r1.c.disconnect();
   const mock = await serve(MOCK);
   const m = await page(mock.url);
@@ -182,13 +243,12 @@ test("check 9: real → mock → real on one origin: no journal replays across d
   m.keepCopy(m.drafts(), "local/m9"); // useDrafts' effect: main.rs's error page reads the text
   expect(JSON.parse(ls.getItem("duckdock.draft")!).text).toBe("mock only");
   await m.idle();
-  expect(m.sent.flatMap((b) => b.ops).some((o) => o.t === "draft" && o.key === "local/r9")).toBe(false);
   m.c.disconnect();
   await mock.stop();
   const r2 = await page(real.url);
-  await r2.idle();
+  expect(r2.drafts().get("local/r9")).toBeUndefined();
   const s = db();
-  expect(s.drafts["local/r9"]?.text).toBe("real only");
+  expect(s.drafts["local/r9"]).toBeUndefined();
   expect(s.drafts["local/m9"]).toBeUndefined();
   expect(s.shelf.pins).not.toContain("local/w9m");
   r2.c.disconnect();
@@ -207,19 +267,21 @@ test("check 10: an older app against this serve: state messages carry no id (old
 test("r3 budget over serve: 2k drafts of 50 KB: the snapshot once, typing sends deltas of the typed draft only", async () => {
   const big = join(home, "big"), s0 = openState(join(big, "duckdock")), j = journal();
   for (let i = 0; i < 2000; i++) j.push({ t: "draft", key: `local/b${i}`, text: String(i).padEnd(50_000, "x"), base: 0 });
-  j.ack(s0.apply(j.take()!));
+  for (let b; (b = j.take()); ) j.ack(s0.apply(b));
+  expect(Object.keys(s0.snapshot().drafts)).toHaveLength(2000);
   s0.close();
   const srv = await serve({ ...REAL, XDG_CONFIG_HOME: big });
   const sizes: number[] = [];
-  let full = 0, id = "";
+  let full = 0;
   const c = createWsClient(srv.url);
   clients.push(c);
-  c.on((u) => void (u.type === "state" && ((id = u.dbId), u.snapshot ? (full = JSON.stringify(u).length) : u.delta && sizes.push(JSON.stringify(u).length))));
+  c.on((u) => void (u.type === "state" && (u.snapshot ? (full = JSON.stringify(u).length) : u.delta && sizes.push(JSON.stringify(u).length))));
   const sh: typeof import("./shared.ts") = await import(`./shared.ts?p${++pages}`);
-  await sh.startShared({ on: c.on, connected: c.connected, stateOps: c.stateOps }, () => {});
+  await sh.startShared({ on: c.on, connected: c.connected, stateApply: c.stateApply }, () => {});
+  expect(sh.drafts().size).toBe(2000);
   const t0 = performance.now();
   for (const ch of "hello world") sh.setDrafts((m) => new Map(m).set("local/b7", `${m.get("local/b7")}${ch}`)), await Bun.sleep(10);
-  await until(() => sh.drafts().get("local/b7")?.endsWith("hello world") && !JSON.parse(ls.getItem(`duckdock.journal.${id}`)!).ops.length);
+  await until(() => sizes.length && sh.drafts().get("local/b7")?.endsWith("hello world"));
   await Bun.sleep(300); // the last delta
   console.log(`snapshot ${(full / 1e6).toFixed(1)} MB once; ${sizes.length} deltas while typing 11 chars in ${Math.round(performance.now() - t0)} ms: ${sizes.join(", ")} bytes`);
   expect(Math.max(...sizes)).toBeLessThan(51_000); // the one draft
@@ -227,79 +289,47 @@ test("r3 budget over serve: 2k drafts of 50 KB: the snapshot once, typing sends 
   await srv.stop();
 });
 
-test("F2: 3k keystrokes offline: one op kept, none sent; back online it goes; storage full is told, the text kept and sent", async () => {
-  globalThis.localStorage = (ls = storage()) as unknown as Storage;
-  const p = await page(real.url);
-  p.c.disconnect();
-  await until(() => !p.c.connected());
-  for (let i = 0; i < 3000; i++) p.setDrafts((m) => new Map(m).set("local/f2", `${m.get("local/f2") ?? ""}x`));
-  expect(p.pending()).toBe(1);
-  expect([...ls.m.values()].join("").length).toBeLessThan(4000);
-  expect(p.sent).toEqual([]);
-  await p.c.reconnect();
-  await p.idle();
-  expect(db().drafts["local/f2"]?.text).toBe("x".repeat(3000));
-  const set = ls.setItem;
-  ls.setItem = () => { throw new Error("QuotaExceededError"); };
-  p.setDrafts((m) => new Map(m).set("local/f2", "kept"));
-  expect(state.notices.at(-1)?.text).toBe(t("shared.unsaved"));
-  dismiss(state.notices.at(-1)!.id); // the store is shared with the other test files
-  expect(p.drafts().get("local/f2")).toBe("kept");
-  await until(() => db().drafts["local/f2"]?.text === "kept");
-  ls.setItem = set;
-  p.c.disconnect();
-});
-
 // A page on a serve of the test's own: emit(u) is serve's message.
-async function fakePage(ops: (b: Batch) => Promise<{ hi?: number; late?: true }>, connected = () => true) {
+async function fakePage(apply: Apply, connected = () => true) {
   const fns: ((u: any) => void)[] = [], out = { reloads: 0 };
   const sh: typeof import("./shared.ts") = await import(`./shared.ts?p${++pages}`);
-  void sh.startShared({ on: (fn) => fns.push(fn), connected, stateOps: ops }, () => out.reloads++);
+  void sh.startShared({ on: (fn) => fns.push(fn), connected, stateApply: apply }, () => out.reloads++);
   const emit = async (u: object) => (fns.forEach((fn) => fn(u)), await Bun.sleep(10));
   return Object.assign(out, { sh, emit });
 }
 const snapshot = (dbId: string, drafts: Record<string, { text: string; rev: number }> = {}) => ({ dbId, seen: {}, drafts, lost: [], shelf: { groups: [], pins: [] } });
 
-test("F3: an ack whose state comes later (serve's snapshot BUSY): the acked text stays shown and is typed on; the state then wins", async () => {
-  const sent: Batch[] = [];
-  const f = await fakePage(async (b) => (sent.push(b), { hi: b.from + b.ops.length - 1, late: true }));
-  await f.emit({ type: "state", state: 1, dbId: "f3" });
-  await f.emit({ type: "state", state: 1, dbId: "f3", snapshot: snapshot("f3", { "h/f3": { text: "old", rev: 1 } }) });
-  f.sh.setDrafts((m) => new Map(m).set("h/f3", "new committed text"));
+test("F10: a queued edit's base is the rev of the text shown (its own write's once answered), never a newer snapshot's not shown", async () => {
+  const sent: Op[][] = [], replies: ((r: { revs: Record<string, number> }) => void)[] = [];
+  const f = await fakePage((_, ops) => (sent.push(ops), new Promise((r) => replies.push(r))));
+  await f.emit({ type: "state", state: 1, dbId: "f10" });
+  await f.emit({ type: "state", state: 1, dbId: "f10", snapshot: snapshot("f10", { "h/a": { text: "old", rev: 1 }, "h/b": { text: "b", rev: 1 } }) });
+  f.sh.setDrafts((m) => new Map(m).set("h/a", "new"));
+  await f.emit({ type: "state", state: 1, dbId: "f10", delta: { drafts: { "h/a": { text: "from a TUI", rev: 4 }, "h/b": { text: "b2", rev: 6 } } } });
+  expect([f.sh.drafts().get("h/a"), f.sh.drafts().get("h/b")]).toEqual(["new", "b2"]); // in flight: its text kept
+  f.sh.setDrafts((m) => new Map(m).set("h/a", "new!").set("h/b", "b2!"));
+  replies.shift()!({ revs: { "h/a": 5 } });
   await Bun.sleep(10);
-  expect(sent).toHaveLength(1);
-  expect(f.sh.drafts().get("h/f3")).toBe("new committed text");
-  f.sh.setDrafts((m) => new Map(m).set("h/f3", `${m.get("h/f3")}!`));
+  expect(sent).toEqual([[{ t: "draft", key: "h/a", text: "new", base: 1 }], [{ t: "draft", key: "h/a", text: "new!", base: 5 }, { t: "draft", key: "h/b", text: "b2!", base: 6 }]]);
+  replies.shift()!({ revs: { "h/a": 6, "h/b": 7 } });
   await Bun.sleep(10);
-  expect(sent[1]!.ops).toEqual([{ t: "draft", key: "h/f3", text: "new committed text!", base: 1 }]);
-  await f.emit({ type: "state", state: 1, dbId: "f3", delta: { drafts: { "h/f3": { text: "from a TUI", rev: 4 } } } });
-  expect(f.sh.drafts().get("h/f3")).toBe("from a TUI");
+  expect([f.sh.drafts().get("h/a"), f.sh.drafts().get("h/b")]).toEqual(["new!", "b2!"]); // the answered texts, before their delta
   await f.emit({ type: "state", state: 1, dbId: "another db" });
   expect(f.reloads).toBe(1);
 });
 
-test("F4: a second window without the journal's lock is read-only with a notice, its edits refused, until the lock is its", async () => {
-  globalThis.localStorage = (ls = storage()) as unknown as Storage;
-  const waiting: (() => unknown)[] = [];
-  let held = false;
-  const nav = globalThis.navigator as { locks?: unknown };
-  nav.locks = { request: (_: string, f: () => unknown) => void (held ? waiting.push(f) : ((held = true), setTimeout(f))) };
-  const one = await fakePage(() => new Promise(() => {}), () => false), two = await fakePage(() => new Promise(() => {}), () => false);
-  delete nav.locks;
-  const elsewhere = () => state.notices.some((n) => n.text === t("shared.elsewhere"));
-  await Promise.all([one, two].map((f) => f.emit({ type: "state", state: 1, dbId: "f4" })));
-  await Bun.sleep(1100); // the wait for the lock
-  await Promise.all([one, two].map((f) => f.emit({ type: "state", state: 1, dbId: "f4", snapshot: snapshot("f4") })));
-  expect([one.sh.ownsJournal(), two.sh.ownsJournal(), elsewhere()]).toEqual([true, false, true]);
-  one.sh.setDrafts((m) => new Map(m).set("h/f4", "first window"));
-  two.sh.setDrafts((m) => new Map(m).set("h/f4", "second window"));
-  expect(two.sh.drafts().get("h/f4")).toBeUndefined();
-  expect(JSON.parse(ls.getItem("duckdock.journal.f4")!).ops).toEqual([{ t: "draft", key: "h/f4", text: "first window", base: 0 }]);
-  waiting.shift()!(); // the first window closed
+test("before the first snapshot: an edit and a pin are shown and wait for it, then go out", async () => {
+  const sent: Op[][] = [];
+  const f = await fakePage(async (_, ops) => (sent.push(ops), { revs: { "h/e": 3 } }));
+  await f.emit({ type: "state", state: 1, dbId: "early" });
+  f.sh.setDrafts((m) => new Map(m).set("h/e", "early"));
+  f.sh.shelfOp({ t: "place", key: "h/w", where: "pin" });
+  expect([f.sh.drafts().get("h/e"), f.sh.shelf().pins]).toEqual(["early", ["h/w"]]);
   await Bun.sleep(10);
-  expect([two.sh.ownsJournal(), elsewhere(), two.sh.drafts().get("h/f4")]).toEqual([true, false, "first window"]);
-  two.sh.setDrafts((m) => new Map(m).set("h/f4", "second window"));
-  expect(JSON.parse(ls.getItem("duckdock.journal.f4")!).ops.at(-1).text).toBe("second window");
+  expect(sent).toEqual([]);
+  await f.emit({ type: "state", state: 1, dbId: "early", snapshot: snapshot("early", { "h/e": { text: "stored", rev: 2 } }) });
+  expect(sent).toEqual([[{ t: "draft", key: "h/e", text: "early", base: 0 }, { t: "place", key: "h/w", where: "pin" }]]); // base 0: "stored" was not shown
+  expect(f.sh.drafts().get("h/e")).toBe("early");
 });
 
 test("F8: the sidebar's pin button reads and toggles the shared shelf, not the prefs", async () => {
@@ -308,7 +338,7 @@ test("F8: the sidebar's pin button reads and toggles the shared shelf, not the p
   const { Sidebar } = await import("./side.tsx");
   const sh = await import("./shared.ts");
   const fns: ((u: any) => void)[] = [];
-  void sh.startShared({ on: (fn) => fns.push(fn), connected: () => false, stateOps: () => new Promise(() => {}) }, () => {});
+  void sh.startShared({ on: (fn) => fns.push(fn), connected: () => false, stateApply: () => new Promise(() => {}) }, () => {});
   const shelf = { groups: [{ id: "g", name: "G", color: 1, members: ["local/w8"] }], pins: ["local/w8"] };
   for (const u of [{ type: "state", state: 1, dbId: "f8" }, { type: "state", state: 1, dbId: "f8", snapshot: { ...snapshot("f8"), shelf } }]) fns.forEach((fn) => fn(u));
   await until(() => sh.on());
