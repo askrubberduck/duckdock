@@ -118,8 +118,11 @@ export async function main() {
         return client.call(m.host, m.method as Method, m.params as never);
       case "host.add":
         alias(m.alias);
-        await deploy(m.alias, (text) => send({ type: "log", text }));
-        if (!process.env.DUCKDOCK_MOCK) addAlias(m.alias); // mock hosts never reach the user's hosts file
+        if (process.env.DUCKDOCK_MOCK) send({ type: "log", text: `[mock] deployed to ${m.alias}` }); // no ssh; mock hosts never reach the user's hosts file
+        else {
+          await deploy(m.alias, (text) => send({ type: "log", text }));
+          addAlias(m.alias);
+        }
         await client.addHost(m.alias);
         return {};
       case "workspace.move":

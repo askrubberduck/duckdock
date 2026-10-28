@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +14,10 @@ import { type SessionEvent, VERSION } from "../protocol.ts";
 
 const MAIN = join(import.meta.dir, "../main.ts");
 const home = await mkdtemp(join(tmpdir(), "dd-serve-"));
-const env = { ...process.env, DUCKDOCK_MOCK: "1", HOME: home, XDG_CONFIG_HOME: home, DUCKDOCK_HOME: home, TMPDIR: home };
+// Any ssh the mock runs leaves this mark (deploy, info and logins all go through DUCKDOCK_SSH).
+const sshMark = join(home, "ssh-ran");
+writeFileSync(join(home, "ssh"), `#!/bin/sh\necho "$@" >>${sshMark}\nexit 1\n`, { mode: 0o755 });
+const env = { ...process.env, DUCKDOCK_MOCK: "1", HOME: home, XDG_CONFIG_HOME: home, DUCKDOCK_HOME: home, TMPDIR: home, DUCKDOCK_SSH: join(home, "ssh") };
 const procs: Bun.Subprocess[] = [];
 const clients: ReturnType<typeof createWsClient>[] = [];
 afterAll(async () => {
@@ -224,6 +227,22 @@ test("pty (mock): tmux and ssh never spawn; tmux new is a local shell", async ()
   const has = await new Promise<number>((res) => void c.openPty("local", ["tmux", "has-session", "-t", "dd-mocktest"], 80, 24, () => {}, res));
   expect(has).toBe(1);
   c.disconnect();
+});
+
+test("host.add (mock): no ssh deploy, no hosts file; the host joins", async () => {
+  const c = await connect(s.url);
+  await until(() => c.hosts().length > 0);
+  try {
+    const logs: string[] = [];
+    await c.addHost("devbox", (l) => logs.push(l));
+    expect(existsSync(sshMark)).toBe(false);
+    expect(existsSync(join(home, "duckdock", "hosts"))).toBe(false); // XDG_CONFIG_HOME=home
+    expect(logs.join("\n")).toContain("[mock]");
+    await until(() => c.hosts().some((h) => h.name === "devbox"));
+    await c.removeHost("devbox");
+  } finally {
+    c.disconnect();
+  }
 });
 
 test("pty (mock): logins never run, the GitHub one included", async () => {
