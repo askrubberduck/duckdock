@@ -4,7 +4,7 @@ import type { AgentEvent, SessionEvent } from "../protocol.ts";
 import { fmtDuration } from "../client/store.ts";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { ApprovalStrip, Chat, clock, collapse, duration, groupTurns, Omitted, type Tool } from "./chat.tsx";
+import { ApprovalStrip, Chat, clock, collapse, duration, groupTurns, Omitted, runningTool, type Tool } from "./chat.tsx";
 import { askChanges, askNetwork } from "../client/tools.ts";
 import { fmtTime } from "../client/look.ts";
 
@@ -341,4 +341,12 @@ test("/clear: what came before the last cleared marker folds behind one line; a 
   expect(again).toContain("11 earlier events — show");
   expect(again).not.toContain("mid ask");
   expect(html(evs(...before))).toContain("old ask"); // no clear: nothing folds
+});
+
+test("one spinner: the working line spins only while no tool of the live turn runs", () => {
+  const start: AgentEvent = { type: "turn_start", turn: 1 };
+  expect(runningTool(groupTurns(evs(start, call("a")))[0])).toBe(true);
+  expect(runningTool(groupTurns(evs(start, call("a"), res("a")))[0])).toBe(false);
+  expect(runningTool(groupTurns(evs(start, call("a"), { type: "turn_end", turn: 1 }))[0])).toBe(false);
+  expect(runningTool(groupTurns(evs(start, { type: "approval_request", id: "a", tool: "Bash", input: { command: "rm" } }, call("a")))[0])).toBe(false);
 });

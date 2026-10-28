@@ -138,6 +138,9 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
 
 // Always shown: user messages, errors, a pending approval, the turn's last text and, while it runs, its
 // last tool. What lies between folds into a group once it holds ≥3 tools.
+// A tool or ! shell of an unfinished turn still running (not one waiting for approval).
+export const runningTool = (turn?: Turn) => !!turn && !turn.end && turn.items.some((i) => (i.k === "tool" && !i.result && !(i.ask && !i.decision)) || (i.k === "shell" && !i.end));
+
 export function collapse(turn: Turn): (Item | Group)[] {
   const lastText = turn.items.findLast((i) => i.k === "text");
   const lastTool = turn.end ? undefined : turn.items.findLast((i) => i.k === "tool");
@@ -480,6 +483,8 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
   // length: the store may append in place
   const turns = useMemo(() => groupTurns(cleared.events).map((turn) => ({ turn, shown: collapse(turn) })), [cleared.events, cleared.events.length]);
   const busy = status === "working" || status === "needs-approval";
+  // One spinner at a time: while a tool of the live turn runs, its row spins and the working line only counts.
+  const toolRuns = busy && runningTool(turns.at(-1)?.turn);
   const older = useRef<{ h: number; first: number } | null>(null); // scrollHeight and first seq while older events load
 
   useLayoutEffect(() => {
@@ -560,7 +565,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
           })}
           {busy && (
             <div className="working">
-              {status === "working" ? <span className="spin" /> : <span className="dot accent" />}
+              {status !== "working" ? <span className="dot accent" /> : !toolRuns && <span className="spin" />}
               {status === "working" ? <span className="cursor">{t("work.duck", { verb: pick("work.verbs", start?.turn).toLowerCase() })}</span> : t("chat.waiting")} <Elapsed from={lastStart} />
               {status === "working" && <div className="working-tip">⎿ {t("work.tip")}: {pick("work.tipsApp", start?.turn)}</div>}
             </div>
