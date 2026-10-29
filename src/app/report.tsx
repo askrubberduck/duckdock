@@ -36,7 +36,8 @@ export function series(rows: HostRow[], by: Stack, metric: Metric) {
     .map(([period, p]) => ({ period, parts: [...p].map(([key, value]) => ({ key, value })).sort((a, b) => b.value - a.value) }));
 }
 
-const DAY = 86_400_000;
+// Local midnight n calendar days from ts's day (a DST day is 23 or 25 h).
+export const days = (ts: number, n: number) => { const d = new Date(ts); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime(); };
 const midnight = (s: string) => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8)).getTime(); // local
 const ymd = (ts: number) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const usd = (x: number) => `$${x.toFixed(2)}`;
@@ -53,7 +54,7 @@ function cell(rs: HostRow[], c: Exclude<Col, "key">): number {
 export function Report({ client, close }: { client: Client; close: () => void }) {
   const today = midnight(ymd(Date.now()));
   const [range, setRange] = useState<"7" | "30" | "90" | "custom">("30");
-  const [custom, setCustom] = useState({ from: ymd(today - 29 * DAY), to: ymd(today) });
+  const [custom, setCustom] = useState({ from: ymd(days(today, -29)), to: ymd(today) });
   const [by, setBy] = useState<"day" | "week">("day");
   const [f, setF] = useState({ project: "", account: "", host: "", state: "" });
   const [stack, setStack] = useState<Stack>("project");
@@ -66,8 +67,8 @@ export function Report({ client, close }: { client: Client; close: () => void })
   const [tick, setTick] = useState(0); // a refetch: scanning, or a rename
   const [naming, setNaming] = useState<{ key: string; name: string } | null>(null);
 
-  const from = range === "custom" ? midnight(custom.from) : today - (+range - 1) * DAY;
-  const to = (range === "custom" ? midnight(custom.to) : today) + DAY; // the last day included
+  const from = range === "custom" ? midnight(custom.from) : days(today, 1 - +range);
+  const to = days(range === "custom" ? midnight(custom.to) : today, 1); // the last day included
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   useEffect(() => {
     let live = true, timer: Timer | undefined;
