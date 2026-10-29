@@ -1,7 +1,7 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { chmodSync } from "node:fs";
 import { getEventListeners } from "node:events";
 import { type AdapterEvent, type AdapterStart, type ApprovalDecision, ASK_CAP, askNote, fitAsk, isV1, NEEDS_V2 } from "../protocol.ts";
@@ -9,12 +9,18 @@ import { claude, claudeCommands, claudeContent, claudeModels, claudeOptions, cla
 import { approvalOf, codex, codexConfig, codexInput, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
 import { commandLimits, COMPACTION_LOOP, listCommands as listOpencodeCommands, STILL_LOADING, granted, wildcard, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeFiles, opencodeLimits, opencodeEnv, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
 import { agentChat } from "./import.ts";
+import { until } from "../test-hostd.ts";
 import { agyArgs, antigravity, listModels as listAgyModels, mapAgyEvent, newAgyState } from "./antigravity.ts";
 
 const homes: string[] = [];
 afterEach(async () => {
   for (const d of homes.splice(0)) await rm(d, { recursive: true, force: true });
 });
+const temp = async (prefix: string) => {
+  const d = await mkdtemp(join(tmpdir(), prefix));
+  homes.push(d);
+  return d;
+};
 
 const lines = async (name: string) =>
   (await Bun.file(join(import.meta.dir, "fixtures", name)).text()).trim().split("\n").map((l) => JSON.parse(l));
@@ -41,8 +47,7 @@ test("claude SDK messages -> events", async () => {
 // The CLI (2.1.310) on /clear: conversation_reset, then an init with a new session id, then a result of no turns.
 // context: answered later (getContextUsage), so left out of the order.
 test("claude /clear: a cleared event, and the agent session id moves to the new session", async () => {
-  const d = await mkdtemp(join(tmpdir(), "dd-clbin-"));
-  homes.push(d);
+  const d = await temp("dd-clbin-");
   await writeFile(join(d, "claude"), `#!/bin/sh\nexec ${process.execPath} ${join(import.meta.dir, "fixtures/fake-claude.ts")} "$@"\n`);
   chmodSync(join(d, "claude"), 0o755);
   const log: AdapterEvent[] = [];
@@ -347,8 +352,7 @@ test("opencode rules and replies", () => {
 
 // A stand-in binary that reports v2 (or the given version) to the adapter's version check.
 async function fakeBin(version = "opencode v2.0.32") {
-  const d = await mkdtemp(join(tmpdir(), "dd-ocbin-"));
-  homes.push(d);
+  const d = await temp("dd-ocbin-");
   await Bun.write(join(d, "opencode"), `#!/bin/sh\necho "${version}"\n`);
   chmodSync(join(d, "opencode"), 0o755);
   return join(d, "opencode");
@@ -356,8 +360,7 @@ async function fakeBin(version = "opencode v2.0.32") {
 // hold: answer approvals only once that many are waiting, all together.
 async function fakeOpencode(permission: "bypass" | "ask", text = "hi", o: { decide?: ApprovalDecision; instructions?: string; model?: string; hold?: number; resume?: string } = {}) {
   const spawn = Bun.spawn;
-  const logFile = join(await mkdtemp(join(tmpdir(), "dd-oclog-")), "log");
-  homes.push(dirname(logFile));
+  const logFile = join(await temp("dd-oclog-"), "log");
   const fake = spyOn(Bun, "spawn").mockImplementation(((argv: string[], so: any) =>
     argv[0] === "sh" ? spawn(argv, so) // runFile: the version check
     : spawn([process.execPath, join(import.meta.dir, "fixtures/fake-opencode.ts")], { ...so, env: { ...so.env, FAKE_OPENCODE_LOG: logFile } })) as any);
@@ -532,15 +535,14 @@ test("opencode: a slash command as the very first message waits for the list and
 // itself goes on (bounded by readyMs) for the next send.
 test("opencode: an interrupt during the command-list wait cancels the send", async () => {
   const binary = await fakeBin();
-  const dir = await mkdtemp(join(tmpdir(), "dd-oclog-"));
-  homes.push(dir);
+  const dir = await temp("dd-oclog-");
   const env = { FAKE_OPENCODE_LATE: "100000", FAKE_OPENCODE_LOG: join(dir, "log") };
   const reqs = async () => (await Bun.file(env.FAKE_OPENCODE_LOG).text()).trim().split("\n").map((l) => JSON.parse(l) as { method: string; path: string });
   const log: AdapterEvent[] = [];
   const a = await withFake("fake-opencode.ts", () => opencode({ cwd: tmpdir(), binary, env, permission: "bypass", emit: (e) => void log.push(e), beforeTool: async () => {} }));
   try {
     a.send("/hello duck");
-    for (let i = 0; i < 50 && !(await reqs()).some((r) => r.path === "/api/command"); i++) await Bun.sleep(20);
+    await until(async () => (await reqs()).some((r) => r.path === "/api/command"), 10_000, "the command list request");
     await a.interrupt();
     await Bun.sleep(commandLimits.stepMs * 3);
     const after = (await reqs()).slice((await reqs()).findIndex((r) => r.path.endsWith("/interrupt")) + 1);
@@ -554,18 +556,17 @@ test("opencode: an interrupt during the command-list wait cancels the send", asy
 // The listing outlives a cancelled send: the next "/name" right after the interrupt still goes to /command.
 test("opencode: a slash command sent right after an interrupt in the command-list wait goes through /command", async () => {
   const binary = await fakeBin();
-  const dir = await mkdtemp(join(tmpdir(), "dd-oclog-"));
-  homes.push(dir);
+  const dir = await temp("dd-oclog-");
   const env = { FAKE_OPENCODE_LATE: "3", FAKE_OPENCODE_LOG: join(dir, "log") };
   const reqs = async () => (await Bun.file(env.FAKE_OPENCODE_LOG).text()).trim().split("\n").map((l) => JSON.parse(l) as { method: string; path: string; body: any });
   const log: AdapterEvent[] = [];
   const a = await withFake("fake-opencode.ts", () => opencode({ cwd: tmpdir(), binary, env, permission: "bypass", emit: (e) => void log.push(e), beforeTool: async () => {} }));
   try {
     a.send("/hello duck");
-    for (let i = 0; i < 50 && !(await reqs()).some((r) => r.path === "/api/command"); i++) await Bun.sleep(20);
+    await until(async () => (await reqs()).some((r) => r.path === "/api/command"), 10_000, "the command list request");
     await a.interrupt();
     a.send("/hello duck");
-    for (let i = 0; i < 150 && !log.some((e) => e.type === "assistant_text"); i++) await Bun.sleep(20); // the command's turn
+    await until(() => log.some((e) => e.type === "assistant_text"), 10_000, "the command's turn");
     const sent = (await reqs()).filter((r) => r.method === "POST" && /\/(command|prompt)$/.test(r.path));
     expect(sent).toEqual([{ method: "POST", path: "/api/session/ses_fake/command", body: { name: "hello", text: "duck", files: [] } }]);
     expect(log.filter((e) => e.type === "error")).toEqual([]);
@@ -587,7 +588,7 @@ test("opencode: completed slash sends leave no abort listeners behind", async ()
   try {
     for (let n = 1; n <= 25; n++) {
       a.send("/hello duck");
-      for (let i = 0; i < 100 && log.filter((e) => e.type === "turn_complete").length < n; i++) await Bun.sleep(10);
+      await until(() => log.filter((e) => e.type === "turn_complete").length >= n, 10_000, `turn ${n}`);
     }
     expect(log.filter((e) => e.type === "turn_complete")).toHaveLength(25);
     expect(log.filter((e) => e.type === "error")).toEqual([]);
@@ -617,8 +618,7 @@ test("opencode: without a command list, text starting with / is sent as a prompt
 
 test("opencode: the default model is sent as the model it stands for, after another one and on resume", async () => {
   const binary = await fakeBin();
-  const dir = await mkdtemp(join(tmpdir(), "dd-oclog-"));
-  homes.push(dir);
+  const dir = await temp("dd-oclog-");
   const env = { FAKE_OPENCODE_LOG: join(dir, "log") };
   const models = async () => (await Bun.file(env.FAKE_OPENCODE_LOG).text()).trim().split("\n").map((l) => JSON.parse(l)).filter((r) => r.method === "POST" && r.path.endsWith("/model")).map((r) => r.body.model);
   const a = await withFake("fake-opencode.ts", () => opencode({ cwd: tmpdir(), binary, env, permission: "ask", emit() {}, beforeTool: async () => {} }));
@@ -985,8 +985,7 @@ async function fakeCodex(o: Partial<AdapterStart>, env: Record<string, string> =
 }
 
 test("codex: an elicitation not duckdock's own form-mode tool approval is refused, also in bypass", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "dd-codex-"));
-  homes.push(dir);
+  const dir = await temp("dd-codex-");
   const { a, log, done } = await fakeCodex({ permission: "bypass" }, { FAKE_CODEX_TURN: "codex-elicit.jsonl", FAKE_CODEX_LOG: join(dir, "log") });
   a.send("hi");
   await done;
@@ -999,8 +998,7 @@ test("codex: an elicitation not duckdock's own form-mode tool approval is refuse
 });
 
 test("codex thread/resume keeps the chat's approval policy and sandbox", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "dd-codex-"));
-  homes.push(dir);
+  const dir = await temp("dd-codex-");
   const { a } = await fakeCodex({ permission: "ask", resume: "th-1" }, { FAKE_CODEX_LOG: join(dir, "log") });
   await a.stop();
   const reqs = (await Bun.file(join(dir, "log")).text()).trim().split("\n").map((l) => JSON.parse(l));
@@ -1109,8 +1107,7 @@ test("antigravity argv: bypass skips permissions, ask does not; resume is --conv
 
 // fake-agy.ts in agy's place, its argv kept (withFake drops it).
 async function withAgy<T>(f: (log: string) => Promise<T>) {
-  const dir = await mkdtemp(join(tmpdir(), "dd-agy-"));
-  homes.push(dir);
+  const dir = await temp("dd-agy-");
   const log = join(dir, "argv"), spawn = Bun.spawn;
   const fake = spyOn(Bun, "spawn").mockImplementation(((argv: string[], o: any) =>
     spawn([process.execPath, join(import.meta.dir, "fixtures/fake-agy.ts"), ...argv.slice(1)], { ...o, env: { ...o.env, FAKE_AGY_LOG: log } })) as any);

@@ -1,14 +1,14 @@
 import { expect, test } from "bun:test";
 import { tuiHarness } from "./tui-harness.ts";
 
-const { tmux, screen, until, keys, launch, fresh, stalled } = tuiHarness();
+const { tmux, screen, until, keys, tuiCmd, launch, fresh, stalled } = tuiHarness();
 
 // What runs in the open chat shows above its composer (the demo's background shell and agent, then a run script started
 // from the scripts panel); ↓ in the empty composer opens /tasks, and enter on the script there shows its log.
 test.skipIf(!Bun.which("tmux"))("the running strip above the composer opens the tasks popup with ↓", async () => {
-  launch();
-  await until("the strip", (s) => /│ ◐ Run the slow suite · .*↓ to view\s+│\n.*│ ⧗ bun run dev --watch · \d+m \d+s\s+│\n.*│ › /.test(s), 300);
-  await until("the background agent's latest step", (s) => s.includes("◐ Run the slow suite · 4 tool uses · Bash bun test e2e"), 300);
+  launch(tuiCmd("DUCKDOCK_MOCK_SPEED=10"));
+  await until("the strip", (s) => /│ ◐ Run the slow suite · .*↓ to view\s+│\n.*│ ⧗ bun run dev --watch · \d+m \d+s\s+│\n.*│ › /.test(s));
+  await until("the background agent's latest step", (s) => s.includes("◐ Run the slow suite · 4 tool uses · Bash bun test e2e"));
   await keys("C-s", "Down", "Space", "Tab", "Enter"); // the scripts tab: run dev; the workspaces, enter: the composer
   await until("the running script in the strip", (s) => /│ ▶ Dev server\s+│\n.*│ › /.test(s));
   await keys("Down");

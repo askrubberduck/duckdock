@@ -6,7 +6,7 @@ import type { Project, Session, SessionEvent, Workspace } from "../protocol.ts";
 import { type Call, moveLimits, moveWorkspace } from "../client/move.ts";
 import { git } from "./git.ts";
 import { shellLimits } from "./sessions.ts";
-import { cleanup, servers, temp, start, client, waitStatus, types, chat, commit, moveRig, dirtyTree, readBlob, status, twoHosts, caller, PNG } from "./hostd-harness.ts";
+import { cleanup, servers, temp, start, client, waitStatus, types, chat, until, commit, moveRig, dirtyTree, readBlob, status, twoHosts, caller, PNG } from "./hostd-harness.ts";
 
 afterEach(cleanup);
 
@@ -331,7 +331,7 @@ test("a shell still running when hostd stops gets its end on the next start", as
   const s = await chat(c, await temp(), "folder");
   const { id } = await c.call("session.shell", { session: s.id, command: "sleep 30" });
   const done = await c.call("session.shell", { session: s.id, command: "true" }); // started and ended after the long one
-  for (let i = 0; i < 300 && !c.events(s.id).some((e) => e.type === "shell_end" && e.id === done.id); i++) await Bun.sleep(10);
+  await until(async () => (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).some((e) => e.type === "shell_end" && e.id === done.id));
   c.close();
   await server.stop();
   servers.splice(servers.indexOf(server), 1);
@@ -352,8 +352,7 @@ test("a shell's group outliving its hostd (no SIGKILL came) is killed by the nex
   shellLimits.killMs = 60_000; // the stop's SIGKILL never comes in time: as if hostd died
   try {
     await c.call("session.shell", { session: s.id, command: `trap '' TERM; echo $$ > pid; sleep 61` });
-    let pid = 0;
-    for (let i = 0; i < 300 && !(pid = Number(existsSync(join(dir, "pid")) && readFileSync(join(dir, "pid"), "utf8"))); i++) await Bun.sleep(10);
+    const pid = await until(() => existsSync(join(dir, "pid")) && Number(readFileSync(join(dir, "pid"), "utf8")));
     c.close();
     await server.stop();
     servers.splice(servers.indexOf(server), 1);
@@ -381,7 +380,7 @@ test("a moved chat's first send, a slash command, still carries the shell runs, 
   const wb = (r as { workspace: Workspace }).workspace;
   const sb = (await b.call<Session[]>("session.list")).find((x) => x.workspace.id === wb.id)!;
   const { id } = await b.call("session.shell", { session: sb.id, command: "echo moved-shell" });
-  for (let i = 0; i < 300 && !b.events(sb.id).some((e) => e.type === "shell_end" && e.id === id); i++) await Bun.sleep(10);
+  await until(async () => (await b.call<SessionEvent[]>("session.events", { session: sb.id, since: 0 })).some((e) => e.type === "shell_end" && e.id === id));
   fakeSends.length = 0;
   await b.call("session.send", { session: sb.id, text: "/fake" });
   await waitStatus(b, sb.id, "idle");

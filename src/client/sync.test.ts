@@ -4,6 +4,7 @@ import { createClient } from "./conn.ts";
 import { MAIN, syncCases } from "./sync-cases.ts";
 import { until } from "../test-hostd.ts";
 
+const was = process.env.DUCKDOCK_SSH;
 // Host "r": ssh stood in for by a bridge to the test's hostd, refused while the down file exists.
 await syncCases(async (home) => {
   const pidfile = `${home}/bridge.pid`, downFile = `${home}/down`, fakeSsh = `${home}/fake-ssh`;
@@ -24,7 +25,8 @@ await syncCases(async (home) => {
     cut: kill,
     stop: async () => {
       await tui.removeHost("r");
-      delete process.env.DUCKDOCK_SSH;
+      if (was === undefined) delete process.env.DUCKDOCK_SSH;
+      else process.env.DUCKDOCK_SSH = was;
     },
   };
 });

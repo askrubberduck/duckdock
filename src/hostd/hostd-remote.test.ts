@@ -229,8 +229,7 @@ test("remote: the worker token is renewed before it ends; a closed bridge attach
   // That re-attach closing at once too: off, and its error line is not sent to claude.ai.
   const n = b.out.length;
   b.opts.onClose(4094);
-  for (let i = 0; i < 100 && (await c.call<Session[]>("session.list"))[0]!.remote; i++) await Bun.sleep(10);
-  expect((await c.call<Session[]>("session.list"))[0]!.remote).toBeUndefined();
+  await until(async () => (await c.call<Session[]>("session.list"))[0]!.remote === undefined);
   const es = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
   expect(es.findLast((e) => e.type === "error")).toMatchObject({ message: "Remote Control: the claude.ai connection closed (4094)" });
   expect(b.out.slice(n).some((o) => o.write)).toBe(false);
@@ -373,7 +372,7 @@ test("remote: a start that cannot reach claude.ai keeps Remote on and says so on
   b.mint = () => null; // offline: no answer
   await restart();
   const errors = async () => (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).filter((e) => e.type === "error");
-  for (let i = 0; i < 100 && !(await errors()).length; i++) await Bun.sleep(10);
+  await until(async () => (await errors()).length);
   expect((await errors()).map((e) => (e as { message: string }).message)).toEqual([expect.stringContaining("Remote Control: not reconnected (claude.ai did not answer")]);
   expect((await c.call<Session[]>("session.list"))[0]!.remote).toBe("https://claude.ai/code/cse_fake1");
   b.mint = mint;

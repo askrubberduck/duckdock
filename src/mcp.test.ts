@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { testHome } from "./test-hostd.ts";
 
 const MAIN = join(import.meta.dir, "main.ts");
 const home = await mkdtemp(join(tmpdir(), "dd-mcp-"));
@@ -93,7 +94,7 @@ test("tools/call goes to hostd as tracker.call with the chat's token; errors com
 });
 
 test("no hostd listening: a tool error, and none is started", async () => {
-  const empty = await mkdtemp(join(tmpdir(), "dd-mcp-none-"));
+  const empty = await testHome("dd-mcp-none-"); // the preload's leak check sees a hostd started by mistake
   const p = Bun.spawn(["bun", MAIN, "mcp"], { env: { ...process.env, DUCKDOCK_HOME: empty, DUCKDOCK_MCP_TOKEN: "t" }, stdin: "pipe", stdout: "pipe" });
   p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "ticket_get", arguments: {} } }) + "\n");
   p.stdin.end();

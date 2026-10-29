@@ -1,37 +1,25 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fake } from "../adapters/fake.ts";
 import type { Project, PullRequest, Result, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { checksOf } from "./gh.ts";
 import * as gitModule from "./git.ts";
 import { git } from "./git.ts";
-import { limits, startServer } from "./server.ts";
+import { limits } from "./server.ts";
+import { cleanup, client, repo as baseRepo, start, temp as baseTemp, until } from "./hostd-harness.ts";
 
-const temps: string[] = [];
-const servers: { stop(): Promise<void> }[] = [];
 const env = { PATH: process.env.PATH, FAKE_GH_PRS: process.env.FAKE_GH_PRS, FAKE_GH_LOG: process.env.FAKE_GH_LOG, FAKE_GH_AUTH: process.env.FAKE_GH_AUTH };
 afterEach(async () => {
-  for (const s of servers.splice(0)) await s.stop();
-  for (const d of temps.splice(0)) await rm(d, { recursive: true, force: true });
+  await cleanup();
   for (const [k, v] of Object.entries(env)) v === undefined ? delete process.env[k] : (process.env[k] = v);
 });
 
-async function temp() {
-  const d = await mkdtemp(join(tmpdir(), "ddpr-"));
-  temps.push(d);
-  return realpathSync(d);
-}
+const temp = async () => realpathSync(await baseTemp());
 
 const ident = ["-c", "user.name=t", "-c", "user.email=t@t"];
 async function repo() {
-  const d = await temp();
-  await git(d, ["init", "-q", "-b", "main"]);
-  writeFileSync(join(d, "README.md"), "hi\n");
-  await git(d, ["add", "."]);
-  await git(d, [...ident, "commit", "-qm", "init"]);
+  const d = realpathSync(await baseRepo());
+  await git(d, ["branch", "-M", "main"]);
   return d;
 }
 
@@ -54,35 +42,7 @@ const ghPr = (number: number, head: string, base: string, o: object = {}) => ({
   isDraft: false, isCrossRepository: false, reviewDecision: "", statusCheckRollup: [], mergeStateStatus: "CLEAN", updatedAt: "2026-10-01T00:00:00Z", ...o,
 });
 
-async function hostd() {
-  const s = (await startServer(await temp(), () => fake))!;
-  servers.push(s);
-  let id = 0;
-  let buf = "";
-  const pending = new Map<number, (m: any) => void>();
-  const notes: { method: string; params: any }[] = [];
-  const sock = await Bun.connect({
-    unix: s.path,
-    socket: {
-      data(_, chunk) {
-        const lines = (buf + chunk.toString()).split("\n");
-        buf = lines.pop()!;
-        for (const l of lines) {
-          const m = JSON.parse(l);
-          if ("id" in m) pending.get(m.id)?.(m);
-          else notes.push(m);
-        }
-      },
-    },
-  });
-  servers.push({ stop: async () => void sock.end() });
-  function call<T = any>(method: string, params: unknown = {}): Promise<T> {
-    const n = ++id;
-    sock.write(JSON.stringify({ id: n, method, params }) + "\n");
-    return new Promise((res, rej) => pending.set(n, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))));
-  }
-  return { call, notes };
-}
+const hostd = async () => client((await start(await temp())).path);
 type Hostd = Awaited<ReturnType<typeof hostd>>;
 
 test("checks rollup folds to fail, pending or pass; none is null", () => {
@@ -243,14 +203,6 @@ test("project.branches: local and origin's; fetch picks up new ones; a failed fe
   expect(bad.remote).toContain("late");
 });
 
-async function until<T>(f: () => Promise<T | undefined | null | false> | T | undefined | null | false, what: string): Promise<T> {
-  for (let i = 0; i < 500; i++) {
-    const v = await f();
-    if (v) return v;
-    await Bun.sleep(10);
-  }
-  throw new Error(`never: ${what}`);
-}
 const statusOf = async (call: Hostd["call"], id: string) => (await call<Session[]>("session.list")).find((s) => s.id === id)?.status;
 
 // A trusted project whose setup/teardown append to marks, with a run script; scripts run in plain sh.
@@ -272,9 +224,9 @@ test("archive keeps branch, chats and uncommitted work; restore brings them back
   const { call } = await hostd();
   const { p, marks } = await scripted(call, src);
   const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
-  await until(() => marks() === "setup\n", "setup ran");
+  await until(() => marks() === "setup\n", 5000, "setup ran");
   const s = await call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "bypass", prompt: "one" });
-  await until(async () => (await statusOf(call, s.id)) === "idle", "turn done");
+  await until(async () => (await statusOf(call, s.id)) === "idle", 5000, "turn done");
   writeFileSync(join(w.dir, "keep.txt"), "edited\n");
   rmSync(join(w.dir, "gone.txt"));
   writeFileSync(join(w.dir, "new.txt"), "new\n");
@@ -302,10 +254,10 @@ test("archive keeps branch, chats and uncommitted work; restore brings them back
   expect(await status()).toEqual(before);
   expect(readFileSync(join(w.dir, "keep.txt"), "utf8")).toBe("edited\n");
   expect(await git(src, ["for-each-ref", "refs/duckdock-checkpoints/archive-*"])).toBe("");
-  await until(() => marks() === "setup\nteardown\nsetup\n", "setup ran again");
+  await until(() => marks() === "setup\nteardown\nsetup\n", 5000, "setup ran again");
   expect(await call("script.run", { workspace: w.id })).toMatchObject({ name: "hi", running: true });
   await call("session.send", { session: s.id, text: "two" });
-  await until(async () => (await statusOf(call, s.id)) === "idle" && readFileSync(join(w.dir, "fake.txt"), "utf8") === "one\ntwo\n", "chat resumed");
+  await until(async () => (await statusOf(call, s.id)) === "idle" && readFileSync(join(w.dir, "fake.txt"), "utf8") === "one\ntwo\n", 5000, "chat resumed");
 });
 
 test("restore finishes a restore that died half way: worktree added, or saved work already put back", async () => {
@@ -334,7 +286,7 @@ test("archive: busy refused unless force; restore of a deleted branch; folder re
   const p = await call<Project>("project.add", { path: src });
   const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
   const s = await call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "ask", prompt: "wait" });
-  await until(async () => (await statusOf(call, s.id)) === "needs-approval", "approval asked");
+  await until(async () => (await statusOf(call, s.id)) === "needs-approval", 5000, "approval asked");
   await expect(call("workspace.archive", { id: w.id })).rejects.toThrow("workspace busy: 1 chat(s) working; pass force to archive anyway");
   await call("workspace.archive", { id: w.id, force: true });
   expect(await statusOf(call, s.id)).toBe("idle");
@@ -362,7 +314,7 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
   const p = await call<Project>("project.add", { path: src });
   const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "dd-a" });
   const s = await call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "bypass", prompt: "one" });
-  await until(async () => (await statusOf(call, s.id)) === "idle", "turn done");
+  await until(async () => (await statusOf(call, s.id)) === "idle", 5000, "turn done");
   await git(w.dir, ["add", "-A"]);
   await git(w.dir, [...ident, "commit", "-qm", "A's work"]);
 
@@ -376,12 +328,12 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
   expect(await call("workspace.switch", { id: w.id, pr: 7 })).toMatchObject({ id: w.id, branch: "feat-b" }); // already there
 
   await call("session.send", { session: s.id, text: "two" });
-  await until(async () => (await statusOf(call, s.id)) === "idle", "second turn");
+  await until(async () => (await statusOf(call, s.id)) === "idle", 5000, "second turn");
   const told = (await call<SessionEvent[]>("session.events", { session: s.id, since: evs.length })).filter((e) => e.type === "assistant_text" || e.type === "user");
   expect(told.map((e) => (e as { text: string }).text)).toEqual(["two", "echo: [duckdock: the workspace was switched from branch dd-a to feat-b; files changed]\n\ntwo"]);
   await git(w.dir, ["checkout", "-q", "--", "."]);
   await call("session.send", { session: s.id, text: "three" });
-  await until(async () => (await statusOf(call, s.id)) === "idle", "third turn");
+  await until(async () => (await statusOf(call, s.id)) === "idle", 5000, "third turn");
   expect((await call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).findLast((e) => e.type === "assistant_text")).toMatchObject({ text: "echo: three" });
 
   // Dirty: refused untouched; force saves a checkpoint and switches.
@@ -402,7 +354,7 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
   await expect(call("workspace.switch", { id: other.id, branch: "feat-a", force: true })).rejects.toThrow(/rebase is under way/);
   rmSync(join(gitDir, "rebase-merge"), { recursive: true });
   const asking = await call<Session>("session.create", { workspace: other.id, agent: "claude", permission: "ask", prompt: "wait" });
-  await until(async () => (await statusOf(call, asking.id)) === "needs-approval", "approval asked");
+  await until(async () => (await statusOf(call, asking.id)) === "needs-approval", 5000, "approval asked");
   await expect(call("workspace.switch", { id: other.id, branch: "feat-a" })).rejects.toThrow("workspace busy: 1 chat(s) working");
   await expect(call("workspace.switch", { id: other.id })).rejects.toThrow("pass branch or pr");
 
@@ -411,9 +363,9 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
   const before = (await call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).length;
   await call("session.send", { session: s.id, text: "/review x" });
   const echoes = async () => (await call<SessionEvent[]>("session.events", { session: s.id, since: before })).flatMap((e) => (e.type === "assistant_text" ? [e.text] : []));
-  await until(async () => (await echoes()).length === 1 && (await statusOf(call, s.id)) === "idle", "command");
+  await until(async () => (await echoes()).length === 1 && (await statusOf(call, s.id)) === "idle", 5000, "command");
   await call("session.send", { session: s.id, text: "next" });
-  await until(async () => (await echoes()).length === 2 && (await statusOf(call, s.id)) === "idle", "note");
+  await until(async () => (await echoes()).length === 2 && (await statusOf(call, s.id)) === "idle", 5000, "note");
   expect(await echoes()).toEqual(["echo: /review x", "echo: [duckdock: the workspace was switched from branch feat-b to dd-a; files changed]\n\nnext"]);
 
   // Neither the branch a workspace left nor the one it took is deleted with it.
@@ -445,10 +397,10 @@ test("autoArchiveOnMerge: a clean, idle workspace on a merged PR's branch is arc
   await Bun.sleep(300);
   expect(await archived()).toEqual([]);
   await call("pr.list", { project: p.id, refresh: true });
-  await until(async () => (await archived()).length, "archived");
+  await until(async () => (await archived()).length, 5000, "archived");
   expect(await archived()).toEqual([clean.id]);
   expect(await git(src, ["rev-parse", "--verify", "-q", "refs/heads/feat-b"])).toBeTruthy();
-  await until(() => notes.some((n) => n.method === "notice"), "notice");
+  await until(() => notes.some((n) => n.method === "notice"), 5000, "notice");
   expect(notes.filter((n) => n.method === "notice").map((n) => n.params)).toEqual([{ workspace: messy.id, text: "PR #9 merged; not archived: uncommitted changes" }]);
   await expect(call("settings.setLocal", { project: p.id, patch: { autoArchiveOnMerge: "yes" } })).rejects.toThrow(/true or false/);
 });
@@ -469,10 +421,10 @@ test("autoArchiveOnMerge with no client listing PRs: hostd polls; a gh failure i
     await Bun.sleep(300);
     expect(log()).toEqual([]); // off: gh never runs
     await call("settings.setLocal", { project: p.id, patch: { autoArchiveOnMerge: true } });
-    await until(() => log().length >= 6, "three failing polls");
+    await until(() => log().length >= 6, 5000, "three failing polls");
     expect(warns.filter((s) => s.includes("PR poll"))).toEqual([`duckdock hostd: PR poll of ${p.name}: gh is not logged in; run \`gh auth login\` on this host`]);
     delete process.env.FAKE_GH_AUTH;
-    await until(async () => (await call<Workspace[]>("workspace.list")).find((x) => x.id === w.id)?.archivedAt, "archived");
+    await until(async () => (await call<Workspace[]>("workspace.list")).find((x) => x.id === w.id)?.archivedAt, 5000, "archived");
   } finally {
     console.warn = warn;
     Object.assign(limits, saved);
@@ -657,8 +609,7 @@ test("script.run waits for a revert under way, and a revert waits for a script s
     gate.resolve();
     await reverting;
     expect((await run).running).toBe(true);
-    for (let i = 0; i < 100 && readFileSync(join(w.dir, "README.md"), "utf8") !== "newer"; i++) await Bun.sleep(20);
-    expect(readFileSync(join(w.dir, "README.md"), "utf8")).toBe("newer"); // after the revert, not undone by it
+    await until(() => readFileSync(join(w.dir, "README.md"), "utf8") === "newer", 2000, "the script's write"); // after the revert, not undone by it
     await expect(revert(call, w.id, "README.md")).rejects.toThrow("workspace busy: 1 script(s) running");
   } finally {
     gate.resolve();
@@ -687,8 +638,10 @@ for (const inBase of [false, true]) {
     const outside = await temp();
     writeFileSync(join(outside, "victim"), "outside\n");
     const real = gitModule.checkpoint;
+    let swapped = false;
     const cp = spyOn(gitModule, "checkpoint").mockImplementation(async (...a) => {
       const r = await real(...a);
+      swapped = true;
       renameSync(join(w.dir, "parent"), join(w.dir, "saved"));
       symlinkSync(outside, join(w.dir, "parent"));
       return r;
@@ -698,6 +651,7 @@ for (const inBase of [false, true]) {
     } finally {
       cp.mockRestore();
     }
+    expect(swapped).toBe(true);
     expect(readFileSync(join(outside, "victim"), "utf8")).toBe("outside\n");
   });
 }

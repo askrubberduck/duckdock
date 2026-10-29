@@ -76,5 +76,5 @@ export function tuiHarness() {
     await until("the workspaces", (s) => s.includes("Request logging"));
     await keys("F12");
   }
-  return { home, tmux, screen, until, keys, launch, onPr42, fresh, toApproval, count, burst, unanswered, burstFrom, stalled };
+  return { home, tmux, screen, until, keys, tuiCmd, launch, onPr42, fresh, toApproval, count, burst, unanswered, burstFrom, stalled };
 }

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { exitOf } from "../hostd/proc.ts";
 import { hostLogin } from "./hostlogin.ts";
+import { until } from "../test-hostd.ts";
 
 // A remote login over real ssh into an Ubuntu container with sshd, as serve runs it (a PTY): the CLI's browser call
 // must come back as the OSC, and what is typed into the tab must reach the CLI. /tmp there is mounted noexec, as
@@ -32,6 +33,7 @@ const ok = !!Bun.which("docker") && docker("info").exitCode === 0;
 if (!ok) console.warn("skip the real-ssh login test: docker is not available");
 const dir = mkdtempSync(join(tmpdir(), "dd-sshlogin-"));
 let name = "";
+const was = process.env.DUCKDOCK_SSH;
 
 beforeAll(() => {
   if (!ok) return;
@@ -57,6 +59,8 @@ beforeAll(() => {
 afterAll(() => {
   if (name) docker("rm", "-f", name);
   rmSync(dir, { recursive: true, force: true });
+  if (was === undefined) delete process.env.DUCKDOCK_SSH;
+  else process.env.DUCKDOCK_SSH = was;
 });
 
 for (const mode of ["", "ro"]) test.skipIf(!ok)(`real ssh, noexec /tmp${mode && ", an opener that can't write the terminal"}: the browser call arrives as the OSC, once; typed input reaches the CLI`, async () => {
@@ -64,7 +68,7 @@ for (const mode of ["", "ro"]) test.skipIf(!ok)(`real ssh, noexec /tmp${mode && 
   const r = hostLogin("box", ["/home/dev/cli", ...(mode ? [mode] : [])], (b) => void (out += Buffer.from(b).toString()), null);
   const p = Bun.spawn(r.argv, { terminal: { cols: 200, rows: 24, data: (_, b) => ((raw += Buffer.from(b).toString()), r.data(b)) } });
   try {
-    for (const end = Date.now() + 20_000; !out.includes("Paste code here"); await Bun.sleep(50)) if (Date.now() > end) throw new Error(`no prompt: ${out}`);
+    await until(() => out.includes("Paste code here"), 20_000, "the prompt");
     for (const end = Date.now() + 2000; !raw.includes("DuckdockOpen="); await Bun.sleep(50)) if (Date.now() > end) break; // well within the 3 s fallback
     p.terminal!.write("abc-123\r");
     expect(await exitOf(p)).toBe(0);

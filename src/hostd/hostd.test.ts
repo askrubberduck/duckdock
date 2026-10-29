@@ -21,7 +21,6 @@ test("worktree session: send, events, diff, second client, restart", async () =>
   const c1 = await client(server.path);
 
   const s = await chat(c1, src, "worktree");
-  const wid = s.workspace.id;
   expect(s.workspace.dir).toBe(join(home, "wt", `${realpathSync(src).split("/").pop()}-${s.workspace.name}`));
   expect(s.workspace.branch).toBe(`duckdock/${s.workspace.name}`);
   expect(s.workspace.baseSha).toBe(srcHead);
@@ -117,8 +116,9 @@ test("folder workspace: branch is the one checked out in the project dir, refres
   expect((await c.call<Workspace[]>("workspace.list", { project: g.id }))[0]!.branch).toBe("other");
   await git(src, ["switch", "-q", "trunk"]);
   expect((await c.call<WorkspaceStatus>("workspace.status", { id: f.id })).branch).toBe("trunk");
-  await Bun.sleep(20);
-  expect(c.notes.filter((n) => n.method === "workspace" && n.params.id === f.id).map((n) => n.params.branch)).toEqual(["trunk", "other", "trunk"]); // create, list, status
+  const branches = () => c.notes.filter((n) => n.method === "workspace" && n.params.id === f.id).map((n) => n.params.branch);
+  await until(() => branches().length >= 3);
+  expect(branches()).toEqual(["trunk", "other", "trunk"]); // create, list, status
   c.close();
 });
 
@@ -409,8 +409,7 @@ test("error is logged and turn continues; exit marks error and next send resumes
   expect(readFileSync(join(dir, "fake.txt"), "utf8")).toBe("!error\nafter\n");
 
   await c.call("session.remove", { session: s.id });
-  await Bun.sleep(20);
-  expect(c.notes.some((n) => n.method === "removed" && n.params.session === s.id)).toBe(true);
+  await until(() => c.notes.some((n) => n.method === "removed" && n.params.session === s.id));
   c.close();
 });
 
@@ -447,9 +446,7 @@ test("projects: git and non-git add, idempotent add, folder workspace limit, rem
   expect(await git(src, ["branch", "--list", "duckdock/*"])).toBe("");
   expect((await c.call<Project[]>("project.list")).map((x) => x.id)).toEqual([p.id]);
   expect((await c.call<Workspace[]>("workspace.list")).map((x) => x.id)).toEqual([f.id]);
-  await Bun.sleep(20);
-  const methods = c.notes.map((n) => n.method);
-  for (const m of ["project", "workspace", "workspaceRemoved", "projectRemoved"]) expect(methods).toContain(m);
+  await until(() => ["project", "workspace", "workspaceRemoved", "projectRemoved"].every((m) => c.notes.some((n) => n.method === m)));
   c.close();
 });
 
@@ -576,7 +573,6 @@ test("a codex chat's long first message gets a short title later, the workspace 
     const src = await repo();
     const c = await client((await start(await temp())).path);
     const get = async (id: string) => (await c.call<Session[]>("session.list")).find((x) => x.id === id)!;
-    const until = async (f: () => Promise<boolean>) => { for (let i = 0; !(await f()); i++) { if (i > 200) throw new Error("timed out"); await Bun.sleep(10); } };
     const fresh = async (ws?: string) => ws
       ? c.call<Session>("session.create", { workspace: ws, agent: "codex", permission: "bypass" })
       : chat(c, src, "worktree", { agent: "codex" });
@@ -758,10 +754,7 @@ test("a restart adopts the branch a rename cut short left checked out", async ()
   server = await start(home);
   c = await client(server.path);
   const now = async () => (await c.call<Workspace[]>("workspace.list")).find((x) => x.id === s.workspace.id)!.branch;
-  for (let i = 0; (await now()) !== "duckdock/cut-short"; i++) {
-    if (i > 300) throw new Error("not adopted");
-    await Bun.sleep(10);
-  }
+  await until(async () => (await now()) === "duckdock/cut-short", 3000, "the rename adopted");
   await c.call("workspace.remove", { id: s.workspace.id });
   expect((await git(src, ["branch", "--list", "duckdock/cut-short"])).trim()).toBe("");
   c.close();
@@ -851,9 +844,8 @@ test("Workspace.diff: committed + uncommitted lines vs the base, fresh after a t
     const s = await c.call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "bypass" });
     await c.call("session.send", { session: s.id, text: "one" }); // fake.txt, untracked: +1
     await waitStatus(c, s.id, "idle");
-    let d: Workspace["diff"];
-    for (let i = 0; i < 100 && (d = await diffOf())?.added !== 5; i++) await Bun.sleep(50);
-    expect(d).toEqual({ added: 5, removed: 1 });
+    await until(async () => (await diffOf())?.added === 5, 5000);
+    expect(await diffOf()).toEqual({ added: 5, removed: 1 });
     expect(c.notes.findLast((n) => n.method === "workspace" && n.params.id === w.id)!.params.diff).toEqual({ added: 5, removed: 1 });
     expect((await c.call<Workspace>("workspace.archive", { id: w.id, force: true })).diff).toBeUndefined();
     expect(await diffOf()).toBeUndefined();

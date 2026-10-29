@@ -6,6 +6,7 @@ import { fake } from "../adapters/fake.ts";
 import { createClient } from "../client/conn.ts";
 import { startServer } from "../hostd/server.ts";
 import { stopHostd, testHome } from "../test-hostd.ts";
+import { tuiHarness } from "./tui-harness.ts";
 
 // The real TUI against a hostd of the test's own (fake agents), in a tmux server on a private socket; its client
 // config (last.json) in a temp XDG_CONFIG_HOME.
@@ -15,9 +16,7 @@ const server = (await startServer(home, () => fake))!;
 const was = process.env.DUCKDOCK_HOME;
 process.env.DUCKDOCK_HOME = home; // this client's local; put back after
 const client = createClient(["local"]);
-const sock = `dd-last-test-${process.pid}`;
-const tmux = (...a: string[]) => Bun.spawnSync(["tmux", "-L", sock, ...a], { stdout: "pipe", stderr: "pipe" });
-const screen = () => tmux("capture-pane", "-p", "-t", "tui").stdout.toString();
+const { tmux, until, keys, launch } = tuiHarness();
 afterAll(async () => {
   tmux("kill-server");
   await client.removeHost("local");
@@ -27,22 +26,7 @@ afterAll(async () => {
   await stopHostd(home);
   await rm(home, { recursive: true, force: true });
 });
-async function until(what: string, ok: (s: string) => boolean) {
-  for (let i = 0; i < 100; i++) {
-    const s = screen();
-    if (ok(s)) return s;
-    await Bun.sleep(100);
-  }
-  throw new Error(`TUI never showed ${what}:\n${screen()}`);
-}
-const keys = async (...k: string[]) => {
-  for (const x of k) tmux("send-keys", "-t", "tui", x), await Bun.sleep(300);
-};
-const start = () => {
-  tmux("kill-server");
-  const cmd = `DUCKDOCK_BUILD=${process.env.DUCKDOCK_BUILD} DUCKDOCK_HOME=${home} XDG_CONFIG_HOME=${cfg} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`;
-  tmux("-f", "/dev/null", "new-session", "-d", "-s", "tui", "-x", "160", "-y", "40", cmd);
-};
+const start = () => launch(`DUCKDOCK_BUILD=${process.env.DUCKDOCK_BUILD} DUCKDOCK_HOME=${home} XDG_CONFIG_HOME=${cfg} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`);
 // The open chat's transcript: its first message echoed.
 const open = (s: string) => s.match(/echo: (alpha|bravo)/g)?.join() ?? "";
 // ^c ^c, then the TUI's exit ends its tmux session.
@@ -70,7 +54,7 @@ it("the chat open when the TUI was killed is open on the next start", async () =
   await keys("Tab"); // the workspaces panel
   await keys("Down", "Down"); // past the other project's row to its workspace
   await until("the bravo chat", (s) => open(s) === "echo: bravo");
-  start(); // the terminal killed under it (start's kill-server), not a quit: remembered as it changed
+  start(); // the terminal killed under it (launch's kill-session: SIGHUP), not a quit: remembered as it changed
   await until("the bravo chat again", (s) => open(s) === "echo: bravo");
 }, 30_000);
 

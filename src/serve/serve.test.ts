@@ -8,8 +8,9 @@ import { readHostBrowser, readLoadout, readOpenLinks, writeLoadout } from "../cl
 import { findBrowsers } from "../client/hostlogin.ts";
 import type { ClientUpdate } from "../client/types.ts";
 import { loginCmd } from "../client/native.ts";
-import { createWsClient } from "../client/ws.ts";
+import { createWsClient, wsLimits } from "../client/ws.ts";
 import { BUSY } from "./wire.ts";
+import { until } from "../test-hostd.ts";
 import { type SessionEvent, VERSION } from "../protocol.ts";
 
 const MAIN = join(import.meta.dir, "../main.ts");
@@ -42,9 +43,6 @@ const connect = async (url: string) => {
   await c.ready;
   return c;
 };
-async function until(cond: () => boolean, ms = 5000) {
-  for (const end = Date.now() + ms; !cond(); await Bun.sleep(20)) if (Date.now() > end) throw new Error("timeout");
-}
 const alive = (pid: number) => {
   try {
     return process.kill(pid, 0);
@@ -56,14 +54,15 @@ const alive = (pid: number) => {
 const s = await serve();
 
 test("admission: token and origin", async () => {
-  expect(createWsClient(`ws://127.0.0.1:${s.port}/?token=nope`).ready).rejects.toThrow();
+  await expect(createWsClient(`ws://127.0.0.1:${s.port}/?token=nope`).ready).rejects.toThrow();
   const hostile = await fetch(`http://127.0.0.1:${s.port}/?token=${s.token}`, { headers: { Origin: "https://evil.example", Upgrade: "websocket", Connection: "Upgrade", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Version": "13" } });
   expect(hostile.status).toBe(403);
 });
 
-// Counts the sockets ws.ts opens while fn runs.
+// Counts the sockets ws.ts opens while fn runs, its backoff at a tenth.
 async function counting(fn: () => Promise<void>) {
-  const WS = globalThis.WebSocket;
+  const WS = globalThis.WebSocket, retryMs = wsLimits.retryMs;
+  wsLimits.retryMs = 25;
   let opens = 0;
   globalThis.WebSocket = class extends WS {
     constructor(...a: ConstructorParameters<typeof WS>) {
@@ -75,6 +74,7 @@ async function counting(fn: () => Promise<void>) {
     await fn();
   } finally {
     globalThis.WebSocket = WS;
+    wsLimits.retryMs = retryMs;
   }
   return opens;
 }
@@ -83,15 +83,16 @@ test("a second UI is refused with a reason and stops after a few tries; the firs
   const a = await connect(s.url);
   await until(() => a.hosts().length > 0);
   const notices: string[] = [];
-  const b = createWsClient(s.url);
-  clients.push(b);
+  let b!: ReturnType<typeof createWsClient>;
   const opens = await counting(async () => {
+    b = createWsClient(s.url);
+    clients.push(b);
     b.on((u) => void (u.type === "notice" && notices.push(u.text)));
     await b.ready;
     await until(() => notices.length > 0);
-    await Bun.sleep(1500);
+    await Bun.sleep(150);
   });
-  expect(opens).toBeLessThanOrEqual(3); // was a reconnect storm: each kicked the other at once
+  expect(opens).toBe(3); // refused three times, then stops; was a reconnect storm: each kicked the other at once
   expect(notices).toEqual([`✕ ${BUSY.reason}`]);
   expect(b.connected()).toBe(false);
   expect(a.connected()).toBe(true);
@@ -103,14 +104,14 @@ test("a second UI is refused with a reason and stops after a few tries; the firs
 
 test("ws client: a socket accepted then closed at once counts as a failed attempt (backoff)", async () => {
   const flaky = Bun.serve({ port: 0, fetch: (req, srv) => (srv.upgrade(req, { data: undefined }) ? undefined : new Response("no")), websocket: { open: (ws) => ws.close(), message() {} } });
-  const c = createWsClient(`ws://127.0.0.1:${flaky.port}/`);
   const opens = await counting(async () => {
+    const c = createWsClient(`ws://127.0.0.1:${flaky.port}/`);
     await c.ready.catch(() => {});
-    await Bun.sleep(1500);
+    await Bun.sleep(150);
     c.disconnect();
   });
   flaky.stop(true);
-  expect(opens).toBeLessThanOrEqual(5); // 250, 500, 1000 ms apart
+  expect(opens).toBeLessThanOrEqual(3); // at 0, 25 and 75 ms (25, 50 apart) in 150 ms; without the backoff ~6
 });
 
 test("serve ignores non-object frames and bad pty input", async () => {

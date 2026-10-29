@@ -441,8 +441,7 @@ test("a running background task or shell run makes a workspace busy; force stops
   await expect(c.call("workspace.archive", { id: w.id })).rejects.toThrow("workspace busy: 1 shell run(s) going; pass force");
   await c.call("workspace.archive", { id: w.id, force: true });
   expect((await c.call<Workspace[]>("workspace.list", { project: w.projectId }))[0]!.archivedAt).toBeNumber();
-  for (let i = 0; i < 300 && !(await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).some((e) => e.type === "shell_end"); i++) await Bun.sleep(10);
-  expect((await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).some((e) => e.type === "shell_end")).toBe(true); // the force stopped it
+  await until(async () => (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).some((e) => e.type === "shell_end"), 3000, "the forced stop's shell_end");
   await c.call("workspace.remove", { id: w.id }); // archived: nothing runs
   // Only a task: remove with force goes and stops it.
   const s2 = await chat(c, await repo(), "worktree");

@@ -1,37 +1,22 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fake } from "../adapters/fake.ts";
 import type { Project, Result, SettingsView, Workspace } from "../protocol.ts";
 import { git } from "./git.ts";
 import { limits } from "./scripts.ts";
-import { limits as serverLimits, startServer } from "./server.ts";
+import { limits as serverLimits } from "./server.ts";
+import { cleanup, client, repo as baseRepo, start, temp as baseTemp, until } from "./hostd-harness.ts";
 
-const temps: string[] = [];
-const servers: { stop(): Promise<void> }[] = [];
 const saved = { ...limits };
 const savedServer = { ...serverLimits };
 afterEach(async () => {
-  for (const s of servers.splice(0)) await s.stop();
-  for (const d of temps.splice(0)) await rm(d, { recursive: true, force: true });
+  await cleanup();
   Object.assign(limits, saved);
   Object.assign(serverLimits, savedServer);
 });
-async function temp() {
-  const d = await mkdtemp(join(tmpdir(), "ddx-"));
-  temps.push(d);
-  return realpathSync(d);
-}
+const temp = async () => realpathSync(await baseTemp());
 async function repo(toml?: string) {
-  const d = await temp();
-  await git(d, ["init", "-q"]);
-  writeFileSync(join(d, "README.md"), "hi\n");
-  mkdirSync(join(d, "sub"));
-  writeFileSync(join(d, "sub/x"), "x\n");
-  await git(d, ["add", "."]);
-  await git(d, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"]);
+  const d = realpathSync(await baseRepo({ "sub/x": "x\n" }));
   if (toml !== undefined) setToml(d, toml);
   return d;
 }
@@ -41,35 +26,9 @@ const setToml = (d: string, toml: string) => {
 };
 
 async function hostd(home?: string) {
-  const s = (await startServer(home ?? (await temp()), () => fake))!;
-  servers.push(s);
-  let id = 0;
-  let buf = "";
-  const pending = new Map<number, (m: any) => void>();
-  const notes: { method: string; params: any }[] = [];
-  let out = Buffer.alloc(0); // a long request (a long secret) goes out over several writes
-  const flush = () => (out = out.subarray(Math.max(sock.write(out), 0)));
-  const sock = await Bun.connect({
-    unix: s.path,
-    socket: {
-      drain: () => void flush(),
-      data(_, chunk) {
-        const lines = (buf + chunk.toString()).split("\n");
-        buf = lines.pop()!;
-        for (const l of lines) {
-          const m = JSON.parse(l);
-          if ("id" in m) pending.get(m.id)?.(m);
-          else notes.push(m);
-        }
-      },
-    },
-  });
-  function call<T = any>(method: string, params: unknown = {}): Promise<T> {
-    const n = ++id;
-    out = Buffer.concat([out, Buffer.from(JSON.stringify({ id: n, method, params }) + "\n")]);
-    flush();
-    return new Promise((res, rej) => pending.set(n, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))));
-  }
+  const s = await start(home ?? (await temp()));
+  const c = await client(s.path);
+  const { call } = c;
   // Login shells read the user's profile; tests run plain sh.
   await call("settings.setHost", { patch: { shell: "/bin/sh" } });
   const project = async (path: string, mode?: "trusted" | "unsafe") => {
@@ -78,22 +37,14 @@ async function hostd(home?: string) {
     return p;
   };
   const worktree = (p: Project, name?: string) => call<Workspace>("workspace.create", { project: p.id, mode: "worktree", ...(name && { name }) });
-  const until = async <T>(f: () => Promise<T | undefined | null | false>, what: string) => {
-    for (let i = 0; i < 500; i++) {
-      const v = await f();
-      if (v) return v;
-      await Bun.sleep(10);
-    }
-    throw new Error(`timed out waiting for ${what}`);
-  };
   const setupDone = (w: Workspace) =>
     until(async () => {
       const x = (await call<Workspace[]>("workspace.list")).find((x) => x.id === w.id);
-      return x?.setup && x.setup.state !== "running" && x;
-    }, "setup");
+      return x?.setup && x.setup.state !== "running" ? x : undefined;
+    }, 5000, "setup");
   const list = (w: Workspace) => call<Result<"script.list">>("script.list", { workspace: w.id });
   const log = (w: Workspace, name?: string) => call<Result<"script.log">>("script.log", { workspace: w.id, ...(name && { name }) });
-  return { path: s.path, call, notes, project, worktree, until, setupDone, list, log };
+  return { path: s.path, call, notes: c.notes, project, worktree, setupDone, list, log };
 }
 
 const alive = (pid: number) => {
@@ -272,7 +223,7 @@ cwd = "out"
 
   expect(await h.call("script.run", { workspace: w1.id })).toMatchObject({ name: "dev", running: true });
   const pidFile = join(w1.dir, "sub/child.pid");
-  const child = await h.until(async () => existsSync(pidFile) && Number(readFileSync(pidFile, "utf8")), "child pid");
+  const child = await until(async () => existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0, 5000, "child pid");
   expect(alive(child)).toBe(true);
   expect((await h.log(w1, "dev")).text).toBe(`started in ${realpathSync(w1.dir)}/sub\n`);
   expect((await h.list(w1)).run.find((r) => r.name === "dev")).toEqual({ name: "dev", title: "Dev server", command: expect.any(String), default: true, running: true, startedAt: expect.any(Number) });
@@ -299,7 +250,7 @@ cwd = "out"
   expect(await running(w1)).toEqual(["dev", "other"]);
   expect(await running(w2)).toEqual(["dev"]);
 
-  const pids = await Promise.all([pidFile, join(w2.dir, "sub/child.pid")].map((f) => h.until(async () => existsSync(f) && Number(readFileSync(f, "utf8")), f)));
+  const pids = await Promise.all([pidFile, join(w2.dir, "sub/child.pid")].map((f) => until(async () => existsSync(f) ? Number(readFileSync(f, "utf8")) : 0, 5000, f)));
   await expect(h.call("workspace.remove", { id: w1.id })).rejects.toThrow("workspace busy: 2 script(s) running; pass force");
   await h.call("workspace.remove", { id: w1.id, force: true });
   expect(alive(pids[0]!)).toBe(false);
@@ -314,7 +265,7 @@ test("run scripts get secrets, redacted from their output", async () => {
   const p = await h.project(await repo(`[scripts.run.dev]\ncommand = "echo token=$TOKEN; test \\"$TOKEN\\" = supersecretvalue123"\n`), "trusted");
   const w = await h.worktree(p);
   await h.call("script.run", { workspace: w.id });
-  await h.until(async () => (await h.list(w)).run[0]!.code !== undefined, "exit");
+  await until(async () => (await h.list(w)).run[0]!.code !== undefined, 5000, "exit");
   expect((await h.list(w)).run[0]!.code).toBe(0);
   expect((await h.log(w, "dev")).text).toBe("token=${secret:TOK}\n");
 });
@@ -325,7 +276,7 @@ test("a secret split across a long line's 4 KB cut is still redacted", async () 
   const p = await h.project(await repo(`[scripts.run.dev]\ncommand = "printf %04090dsupersec 0; sleep 0.3; printf retvalue123"\n`), "trusted");
   const w = await h.worktree(p);
   await h.call("script.run", { workspace: w.id });
-  await h.until(async () => (await h.list(w)).run[0]!.code !== undefined, "exit");
+  await until(async () => (await h.list(w)).run[0]!.code !== undefined, 5000, "exit");
   const { text } = await h.log(w, "dev");
   expect(text).not.toContain("supersec");
   expect(text.endsWith("0".repeat(4090) + "${secret:TOK}")).toBe(true);
@@ -337,7 +288,7 @@ test("a long secret whose redaction shrinks the line below the hold is not let o
   const p = await h.project(await repo(`[scripts.run.dev]\ncommand = "printf %09999dZ%08000d 0 0; sleep 0.3; printf %01999dZ 0"\n`), "trusted");
   const w = await h.worktree(p);
   await h.call("script.run", { workspace: w.id });
-  await h.until(async () => (await h.list(w)).run[0]!.code !== undefined, "exit");
+  await until(async () => (await h.list(w)).run[0]!.code !== undefined, 5000, "exit");
   const { text } = await h.log(w, "dev");
   expect(text).not.toContain("0".repeat(9999) + "Z");
   expect(text.split("${secret:LONG}").length).toBe(3);
@@ -350,7 +301,7 @@ test("back-to-back secrets with no newline still go out while the script runs, r
   const w = await h.worktree(p);
   await h.call("script.run", { workspace: w.id });
   // before the script ends: the output is not all held back
-  const { text } = await h.until(async () => { const l = await h.log(w, "dev"); return l.text.length > 0 && l; }, "output");
+  const { text } = await until(async () => { const l = await h.log(w, "dev"); return l.text.length > 0 ? l : undefined; }, 5000, "output");
   expect((await h.list(w)).run[0]!.code).toBeUndefined();
   expect(text).toContain("${secret:K}");
   expect(text).not.toContain("abcdefgh");
@@ -367,7 +318,7 @@ test("a shell's tail holds no part of a secret longer than the tail, written in 
   const w = await h.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
   const s = await h.call("session.create", { workspace: w.id, agent: "claude" });
   const { id } = await h.call("session.shell", { session: s.id, command: "head -c 140000 huge.txt; sleep 0.3; tail -c +140001 huge.txt; echo; echo done" });
-  const end = await h.until(async () => (await h.call<any[]>("session.events", { session: s.id, since: 0 })).find((e) => e.type === "shell_end" && e.id === id), "shell_end");
+  const end = await until(async () => (await h.call<any[]>("session.events", { session: s.id, since: 0 })).find((e) => e.type === "shell_end" && e.id === id), 5000, "shell_end");
   expect(end.output).not.toContain("qqqqqq");
   expect(end.output).not.toContain("unique-suffix");
   expect(end.output).toBe("${secret:HUGE}\ndone\n");
@@ -380,7 +331,7 @@ test("a secret one of whose lines is an event's key: a shell's events are stored
   const w = await h.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
   const s = await h.call("session.create", { workspace: w.id, agent: "claude" });
   const { id } = await h.call("session.shell", { session: s.id, command: "echo type" });
-  const end = await h.until(async () => (await h.call<any[]>("session.events", { session: s.id, since: 0 })).find((e) => e.type === "shell_end" && e.id === id), "shell_end");
+  const end = await until(async () => (await h.call<any[]>("session.events", { session: s.id, since: 0 })).find((e) => e.type === "shell_end" && e.id === id), 5000, "shell_end");
   expect(end.output).toBe("${secret:K:2}\n");
 });
 
@@ -408,7 +359,7 @@ test("a secret set while a script runs still holds back its length at the cut", 
   const w = await h.worktree(p);
   await h.call("script.run", { workspace: w.id });
   await h.call("secret.set", { name: "TOK", value: "supersecretvalue123" });
-  await h.until(async () => (await h.list(w)).run[0]!.code !== undefined, "exit");
+  await until(async () => (await h.list(w)).run[0]!.code !== undefined, 5000, "exit");
   const { text } = await h.log(w, "dev");
   expect(text).not.toContain("supersec");
   expect(text.endsWith("${secret:TOK}")).toBe(true);
@@ -430,9 +381,9 @@ test("a client that stops reading is dropped once its unsent output passes the c
   // More than the cap was sent its way by now; reading again finds it closed.
   // (Counted from notifications: script.log would send this client the whole log each poll.)
   const seen = () => h.notes.reduce((n, x) => n + (x.method === "script" && x.params.name === "flood" ? x.params.chunk.length : 0), 0);
-  await h.until(async () => seen() >= 900_000, "the output");
+  await until(async () => seen() >= 900_000, 5000, "the output");
   stalled.resume();
-  await h.until(async () => closed, "stalled client dropped");
+  await until(async () => closed, 5000, "stalled client dropped");
   expect((await h.list(w)).run[0]!.running).toBe(true); // the reading client is still served
   await h.call("script.stop", { workspace: w.id, name: "flood" });
 });
@@ -442,31 +393,10 @@ test("a restarted hostd kills script groups its predecessor left running", async
   const pidFile = join(await temp(), "child.pid");
   const proc = Bun.spawn(["bun", "-e", `const { startServer } = await import(${JSON.stringify(join(import.meta.dir, "server.ts"))}); await startServer(${JSON.stringify(home)});`], { stdout: "ignore", stderr: "inherit" });
   try {
-    // A client of the child hostd, without the in-process server.
-    let buf = "";
-    const pending = new Map<number, (m: any) => void>();
-    // Retried until it listens: the socket file appears at bind, before listen.
-    const connect = () => Bun.connect({
-      unix: join(home, "hostd.sock"),
-      socket: {
-        data(_, chunk) {
-          const lines = (buf + chunk.toString()).split("\n");
-          buf = lines.pop()!;
-          for (const l of lines) {
-            const m = JSON.parse(l);
-            if ("id" in m) pending.get(m.id)?.(m);
-          }
-        },
-      },
-    });
-    let sock: Awaited<ReturnType<typeof connect>> | undefined;
-    for (let i = 0; !sock; i++) sock = await connect().catch((e) => (i < 500 ? Bun.sleep(10).then(() => undefined) : Promise.reject(e)));
-    let id = 0;
-    const call = (method: string, params: unknown = {}): Promise<any> => {
-      const n = ++id;
-      sock.write(JSON.stringify({ id: n, method, params }) + "\n");
-      return new Promise((res, rej) => pending.set(n, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))));
-    };
+    // A client of the child hostd, without the in-process server. Retried until it listens: the socket file appears
+    // at bind, before listen.
+    const c = await until(() => client(join(home, "hostd.sock")).catch(() => undefined), 5000, "the child hostd");
+    const { call } = c;
     await call("settings.setHost", { patch: { shell: "/bin/sh" } });
     const p = await call("project.add", { path: await repo(`[scripts.run.dev]\ncommand = "sleep 300 & echo $! > ${pidFile}; wait"\n`) });
     await call("project.setTrust", { project: p.id, mode: "trusted" });
@@ -475,7 +405,7 @@ test("a restarted hostd kills script groups its predecessor left running", async
     for (let i = 0; i < 500 && !existsSync(pidFile); i++) await Bun.sleep(10);
     const child = Number(readFileSync(pidFile, "utf8"));
     expect(alive(child)).toBe(true);
-    sock.end();
+    c.close();
     proc.kill("SIGKILL"); // no stopAll
     await proc.exited;
     await Bun.sleep(100);

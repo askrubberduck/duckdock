@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readBell, readLoadout, watchLoadout, writeLoadout } from "./prefs.ts";
+import { until } from "../test-hostd.ts";
 
 const dir = await mkdtemp(join(tmpdir(), "dd-prefs-"));
 afterAll(() => rm(dir, { recursive: true, force: true }));
@@ -32,9 +33,7 @@ test("watchLoadout sees a write from elsewhere", async () => {
   const stop = watchLoadout(() => n++, f);
   await Bun.sleep(50);
   writeLoadout([{ agent: "claude", model: "opus" }], f);
-  for (const end = Date.now() + 3000; !n && Date.now() < end; ) await Bun.sleep(20);
-  stop();
-  expect(n).toBeGreaterThan(0);
+  await until(() => n, 3000, "the watcher").finally(stop);
 });
 
 test("bell: on unless false; a loadout write keeps it", () => {

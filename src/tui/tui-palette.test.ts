@@ -122,8 +122,8 @@ test.skipIf(!Bun.which("tmux"))("review: the palette's top / latest move the tra
   await fresh();
   await keys("C-k");
   tmux("send-keys", "-t", "tui", "-l", "send");
-  await until("the filtered palette", (s) => s.includes("│/ send"));
-  expect(screen()).not.toMatch(/│[› ] send\s+enter│/);
+  const s = await until("the filtered palette, its last row drawn", (s) => s.includes("│/ send") && /│[› ] reset \(rewind\).*\/reset│/.test(s));
+  expect(s).not.toMatch(/│[› ] send\s+enter│/);
   await keys("Escape", "C-k");
   tmux("send-keys", "-t", "tui", "-l", "many turns");
   await keys("Enter");

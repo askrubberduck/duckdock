@@ -180,6 +180,9 @@ function session(id: string, agent: Session["agent"], status: SessionStatus, tit
   return { id, agent, agentSessionId: `${agent}-${id}-0000`, status, permission: "ask", title, lastSeq: 0, createdAt: Date.now(), workspace };
 }
 
+// speed: the scripted steps' pace, divided into their delays (tests set it to reach the demo's late steps sooner).
+export const mockLimits = { speed: 1 };
+
 export function createMockClient(): Client {
   const demo = project("p1", "/Users/me/code/demo");
   const app = project("p2", "/srv/app");
@@ -302,7 +305,7 @@ export function createMockClient(): Client {
   const play = (host: string, id: string, steps: Step[]) => {
     let t = 0;
     const arr = timers.get(id) ?? [];
-    for (const [d, e] of steps) arr.push(setTimeout(() => push(host, id, e), (t += d)));
+    for (const [d, e] of steps) arr.push(setTimeout(() => push(host, id, e), (t += d / mockLimits.speed)));
     timers.set(id, arr);
   };
   const modelNow = (host: string, id: string) => {

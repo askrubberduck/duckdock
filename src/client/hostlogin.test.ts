@@ -7,6 +7,7 @@ import { exitOf } from "../hostd/proc.ts";
 import { browserArgv, browserProfile, endLogins, loginLog, findBrowser, findBrowsers, hostBrowse, hostLogin, interactiveLogin, loginLimits, resetLoginsForTests, type HostBrowser } from "./hostlogin.ts";
 import { readHostBrowser, writeLinks, type BrowserProfile } from "./prefs.ts";
 import { loginCmd } from "./native.ts";
+import { until } from "../test-hostd.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "dd-hostlogin-"));
 const sh = (name: string, body: string) => (writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }), join(dir, name));
@@ -41,9 +42,15 @@ Bun.spawn(process.argv[2] === "browser" ? [process.env.BROWSER, url] : ["xdg-ope
 await done.promise;
 console.log("logged in");
 process.exit(0);`);
+const was = { ssh: process.env.DUCKDOCK_SSH, fallbackMs: loginLimits.fallbackMs };
 process.env.DUCKDOCK_SSH = ssh;
 const FALLBACK_MS = (loginLimits.fallbackMs = 1000);
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+afterAll(() => {
+  rmSync(dir, { recursive: true, force: true });
+  if (was.ssh === undefined) delete process.env.DUCKDOCK_SSH;
+  else process.env.DUCKDOCK_SSH = was.ssh;
+  loginLimits.fallbackMs = was.fallbackMs;
+});
 afterEach(resetLoginsForTests); // endLogins closes admission for good: the client is exiting
 const alive = (pid: number) => {
   try {
@@ -53,6 +60,8 @@ const alive = (pid: number) => {
   }
 };
 const lines = (f: string) => readFileSync(join(dir, f), "utf8").trimEnd().split("\n");
+const has = (f: string) => existsSync(join(dir, f));
+// The URL the browser stand-in was last started with, once it is.
 
 test("remote login: the CLI's browser call reaches this side as an OSC, the browser goes through the tunnel and dies with the login", async () => {
   for (const how of ["browser", "xdg-open"]) {
@@ -358,7 +367,7 @@ test("a client exiting mid-login ends it: ssh, browser and profile", async () =>
   rmSync(join(dir, "browser.args"), { force: true });
   const t0 = Date.now();
   const login = interactiveLogin("box", ["sh", "-c", 'printf "\\033]1337;DuckdockOpen=https://auth.example/z\\007"; exec sleep 30'], () => {}, browser);
-  for (const end = Date.now() + 5000; !existsSync(join(dir, "browser.pid")) || !existsSync(join(dir, "browser.args")); await Bun.sleep(50)) if (Date.now() > end) throw new Error("no browser");
+  await until(() => has("browser.pid") && has("browser.args"), 5000, "the browser");
   await Bun.sleep(200);
   const profile = lines("browser.args")[0]!.replace("--user-data-dir=", "");
   await endLogins();
@@ -524,7 +533,7 @@ test("endLogins waits for a close already in progress", async () => {
   rmSync(join(dir, "browser.args"), { force: true });
   const q = await hostLogin("box", [], () => {}, slow);
   q.data(Buffer.from(OPEN("https://auth.example/z")));
-  for (const end = Date.now() + 5000; !existsSync(join(dir, "browser.args")); await Bun.sleep(50)) if (Date.now() > end) throw new Error("no browser");
+  await until(() => has("browser.args"), 5000, "the browser");
   await Bun.sleep(200);
   const profile = lines("browser.args")[0]!.replace("--user-data-dir=", "");
   void q.close(); // e.g. the login's Done, still awaiting the browser's death
@@ -562,7 +571,7 @@ test("an OSC start that never ends is dropped, not shown", async () => {
 test("a login starting while endLogins runs is refused: no ssh, browser or profile of it outlives the client", async () => {
   const a = hostLogin("box", [], () => {}, slow);
   a.data(Buffer.from(OPEN("https://auth.example/a")));
-  for (const end = Date.now() + 5000; !existsSync(join(dir, "browser.pid")); await Bun.sleep(50)) if (Date.now() > end) throw new Error("no browser");
+  await until(() => has("browser.pid"), 5000, "the browser");
   await Bun.sleep(200);
   for (const f of ["ssh.pid", "b.pid", "b.args"]) rmSync(join(dir, f), { force: true });
   const browserB = fake(sh("browser-b", `printf '%s\\n' "$@" > "${dir}/b.args"\necho $$ > "${dir}/b.pid"\nexec sleep 30`));
@@ -651,19 +660,19 @@ test("links through the host: one tunnel of their own (ssh -N -D) and one browse
     await hostBrowse("box", "http://127.0.0.1:1/page", browser);
     const ta = lines("tunnel.args"), port = ta[ta.indexOf("-D") + 1]!.slice(10);
     expect(ta.slice(-6)).toEqual(["-N", "-D", `127.0.0.1:${port}`, "-o", "ExitOnForwardFailure=yes", "box"]);
-    for (const end = Date.now() + 5000; !existsSync(join(dir, "browser.args")); await Bun.sleep(50)) if (Date.now() > end) throw new Error("no browser");
+    await until(() => has("browser.args"), 5000, "the browser");
     await Bun.sleep(100);
     const ba = lines("browser.args"), profile = ba[0]!.replace("--user-data-dir=", "");
     expect(ba).toContain(`--proxy-server=socks5://127.0.0.1:${port}`);
     expect(ba.at(-1)).toBe("http://127.0.0.1:1/page");
     const first = Number(lines("browser.pid")[0]);
     await hostBrowse("box", "http://127.0.0.1:1/second", browser); // the same tunnel and profile, a tab (no --new-window)
-    for (const end = Date.now() + 5000; lines("browser.args").at(-1) !== "http://127.0.0.1:1/second"; await Bun.sleep(50)) if (Date.now() > end) throw new Error("no second link");
+    await until(() => lines("browser.args").at(-1) === "http://127.0.0.1:1/second", 5000, "the second link");
     expect(lines("browser.args").slice(0, -1)).toEqual(ba.slice(0, -1).filter((a) => a !== "--new-window"));
     expect(lines("tunnels").length).toBe(1);
     const second = Number(lines("browser.pid")[0]);
     process.kill(first); // the user quits the browser
-    for (const end = Date.now() + 5000; alive(second) || alive(Number(lines("tunnel.pid")[0])) || existsSync(profile); await Bun.sleep(50)) if (Date.now() > end) throw new Error("tunnel, browser or profile left");
+    await until(() => !alive(second) && !alive(Number(lines("tunnel.pid")[0])) && !existsSync(profile), 5000, "the tunnel, browser and profile to go");
     expect(lines("tunnels").length).toBe(1);
 
     await hostBrowse("box", "http://127.0.0.1:1/again", browser); // a client exiting closes it too
@@ -706,10 +715,6 @@ test("a local login has no printed-URL fallback: a CLI that opened its page itse
   expect(existsSync(join(dir, "browser.args"))).toBe(false);
 }, 15000);
 
-const until = async (ok: () => boolean, what: string) => {
-  for (const end = Date.now() + 5000; !ok(); await Bun.sleep(50)) if (Date.now() > end) throw new Error(`no ${what}`);
-};
-
 test("the browser prefs.json picks is the one a login launches", async () => {
   const bin = join(dir, "picked"), prefs = join(dir, "picked.json"), env = { PATH: bin, DISPLAY: ":0" };
   mkdirSync(bin, { recursive: true });
@@ -717,7 +722,7 @@ test("the browser prefs.json picks is the one a login launches", async () => {
   writeLinks({ hostBrowser: "brave", browserProfile: "once" }, prefs);
   const r = hostLogin("box", [], () => {}, findBrowser("linux", dir, env, readHostBrowser(prefs)));
   r.data(Buffer.from(OPEN("https://auth.example/picked")));
-  await until(() => existsSync(join(bin, "brave-browser.args")), "brave");
+  await until(() => existsSync(join(bin, "brave-browser.args")), 5000, "brave");
   await r.close();
   expect(existsSync(join(bin, "google-chrome.args"))).toBe(false);
 }, 15000);
@@ -750,11 +755,11 @@ const tunnelOf = (host: string) => `socks5://127.0.0.1:${lines("tunnels").findLa
 test("per host (the default): a login and chat links on one host share one browser and one tunnel; the login's end leaves it", () => kept(async (home) => {
   const b = fake(browser.exe, "host"), profile = join(home, ".duckdock", "browser", "fake", "h-box");
   await hostBrowse("box", "http://127.0.0.1:1/chat", b);
-  await until(() => !!started("http://127.0.0.1:1/chat"), "browser");
+  await until(() => !!started("http://127.0.0.1:1/chat"), 5000, "browser");
   const pid = Number(started("http://127.0.0.1:1/chat")![1]);
   const r = hostLogin("box", [], () => {}, b);
   r.data(Buffer.from(OPEN("https://auth.example/login")));
-  await until(() => proxyFor("https://auth.example/login") !== undefined, "the login's page");
+  await until(() => proxyFor("https://auth.example/login") !== undefined, 5000, "the login's page");
   expect(launches().find((l) => l[2] === "https://auth.example/login")?.slice(0, 2)).toEqual(["fwd", String(pid)]); // a tab
   expect(lines("tunnels").length).toBe(1);
   await r.close();
@@ -762,10 +767,10 @@ test("per host (the default): a login and chat links on one host share one brows
   expect(alive(pid)).toBe(true); // the chat's tabs stay
   expect(lines("browser.args")[0]).toBe(`--user-data-dir=${profile}`);
   process.kill(pid); // the user quits it: kept, and the next link starts on it again
-  await until(() => !alive(Number(lines("tunnel.pid")[0])), "tunnel closed");
+  await until(() => !alive(Number(lines("tunnel.pid")[0])), 5000, "tunnel closed");
   expect(existsSync(join(profile, "Local State"))).toBe(true);
   await hostBrowse("box", "http://127.0.0.1:1/again", b);
-  await until(() => !!started("http://127.0.0.1:1/again"), "browser again");
+  await until(() => !!started("http://127.0.0.1:1/again"), 5000, "browser again");
   expect(lines("browser.args")[0]).toBe(`--user-data-dir=${profile}`);
 }), 20000);
 
@@ -773,7 +778,7 @@ test("shared: opens of one profile take turns: each host's link lands in a brows
   // A browser that saves prediction on as it exits (a pending pref write): the next start must not inherit it.
   const b = fake(chromish("saving-browser", `printf '{"net":{"network_prediction_options":0}}' > "$d/Default/Preferences"; sleep 1;`).exe, "shared");
   await hostBrowse("one", "http://127.0.0.1:1/one", b);
-  await until(() => !!started("http://127.0.0.1:1/one"), "browser");
+  await until(() => !!started("http://127.0.0.1:1/one"), 5000, "browser");
   await Promise.all([hostBrowse("two", "http://127.0.0.1:1/two", b), hostBrowse("three", "http://127.0.0.1:1/three", b)]);
   await Bun.sleep(300);
   // two's may be replaced before it shows (three's restart); whatever shows is on its own host's tunnel.
@@ -787,7 +792,7 @@ test("shared: opens of one profile take turns: each host's link lands in a brows
 test("a client exiting while a shared browser restarts: nothing starts after", () => kept(async () => {
   const b = fake(slow.exe, "shared");
   await hostBrowse("one", "http://127.0.0.1:1/one", b);
-  await until(() => !!started("http://127.0.0.1:1/one"), "browser");
+  await until(() => !!started("http://127.0.0.1:1/one"), 5000, "browser");
   const two = hostBrowse("two", "http://127.0.0.1:1/two", b).catch((e: Error) => e);
   await Bun.sleep(200); // one's browser is dying (a second)
   await endLogins();
@@ -803,7 +808,7 @@ test("a kept profile still held by a browser of a crashed client: it is stopped,
   const stale = Bun.spawn(["/bin/sh", "-c", "sleep 30 & wait", `--user-data-dir=${profile}`], { argv0: browser.exe, stdio: ["ignore", "ignore", "ignore"] });
   symlinkSync(`${hostname()}-${stale.pid}`, join(profile, "SingletonLock"));
   await hostBrowse("box", "http://127.0.0.1:1/new", b);
-  await until(() => proxyFor("http://127.0.0.1:1/new") !== undefined, "the link");
+  await until(() => proxyFor("http://127.0.0.1:1/new") !== undefined, 5000, "the link");
   expect(proxyFor("http://127.0.0.1:1/new")).toBe(tunnelOf("box"));
   expect(alive(stale.pid)).toBe(false);
   await endLogins();
@@ -837,11 +842,11 @@ test("kept profile dirs: one per browser and host, inside its browser's dir, the
 test("a browser or profile kind changed in the settings: the next link starts that browser on its own profile", () => kept(async (home) => {
   const x = fake(browser.exe, "host"), y = { ...fake(chromish("browser-y").exe, "host"), id: "other" };
   await hostBrowse("box", "http://127.0.0.1:1/x", x);
-  await until(() => !!started("http://127.0.0.1:1/x"), "browser x");
+  await until(() => !!started("http://127.0.0.1:1/x"), 5000, "browser x");
   await hostBrowse("box", "http://127.0.0.1:1/y", y);
-  await until(() => !!started("http://127.0.0.1:1/y"), "browser y");
+  await until(() => !!started("http://127.0.0.1:1/y"), 5000, "browser y");
   expect(lines("browser.args")[0]).toBe(`--user-data-dir=${join(home, ".duckdock", "browser", "other", "h-box")}`);
   await hostBrowse("box", "http://127.0.0.1:1/z", { ...x, profile: "shared" });
-  await until(() => !!started("http://127.0.0.1:1/z"), "the shared profile's browser");
+  await until(() => !!started("http://127.0.0.1:1/z"), 5000, "the shared profile's browser");
   expect(lines("browser.args")[0]).toBe(`--user-data-dir=${join(home, ".duckdock", "browser", "fake", "shared")}`);
 }), 20000);

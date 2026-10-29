@@ -120,10 +120,7 @@ test.skipIf(!Bun.which("tmux"))("7: slow typing from the moment the prompt shows
   await keys("C-k", "Enter");
   await until("the approval prompt", (s) => s.includes("1 yes"));
   for (const c of "data") tmux("send-keys", "-t", "tui", "-l", c), await Bun.sleep(250);
-  await Bun.sleep(1000);
-  const s = screen();
-  expect(s).toContain("1 yes");
-  expect(s).not.toMatch(/⎿  (always allowed|allowed|denied)/);
+  await unanswered();
 }, 30_000);
 
 test.skipIf(!Bun.which("tmux"))("3: /checks lists the open chat's workspace PR checks", async () => {

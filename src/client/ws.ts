@@ -30,12 +30,14 @@ const fromBase64 = (s: string): Uint8Array => {
 // offline: diff.tsx skips these quietly; the store folds the notices callers make of them into its standing one.
 export const offline = () => Object.assign(new Error(t("bar.offline")), { offline: true });
 
+export const wsLimits = { retryMs: 250 }; // the reconnect backoff's start
+
 export function createWsClient(url: string) {
   let sock: WebSocket | null = null;
   let hosts: HostState[] = [];
   let id = 0;
   let stopped = false;
-  let delay = 250;
+  let delay = wsLimits.retryMs;
   let upAt = 0; // when the socket opened
   let flapped = false; // the last socket closed within 1 s of opening: counts as a failed attempt
   let refused = 0; // BUSY closes in a row; a few are a reload racing its old page's close
@@ -94,7 +96,7 @@ export function createWsClient(url: string) {
           return emit({ type: "notice", host: "", workspace: "", text: `✕ ${BUSY.reason}` });
         }
         flapped = Date.now() - upAt < 1000;
-        if (!flapped) delay = 250;
+        if (!flapped) delay = wsLimits.retryMs;
         if (!stopped) void reconnect();
       };
     });

@@ -1,57 +1,26 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { fake, fakeCalls, listCommands as fakeCommands, listModels as fakeModels, listUsage as fakeUsage } from "../adapters/fake.ts";
 import type { AdapterFactory, AgentUsage, ListCommands, ListModels, ListUsage, Project, Session, SessionEvent, SettingsView, Workspace } from "../protocol.ts";
 import { openDb } from "./db.ts";
 import { configFiles, limits, startServer } from "./server.ts";
+import { cleanup, client, servers, temp, until } from "./hostd-harness.ts";
 
-const temps: string[] = [];
-const servers: { stop(): Promise<void> }[] = [];
 const saved = { ...limits };
 afterEach(async () => {
   Object.assign(limits, saved);
   fakeCalls.length = 0;
-  for (const s of servers.splice(0)) await s.stop();
-  for (const d of temps.splice(0)) await rm(d, { recursive: true, force: true });
+  await cleanup();
 });
-async function temp() {
-  const d = await mkdtemp(join(tmpdir(), "ddm-"));
-  temps.push(d);
-  return d;
-}
 
 // hostd on home with the fake adapter and lister; call() goes through the real client.
 async function hostd(lister: ListModels = fakeModels, home?: string, adapter: AdapterFactory = fake, usage: ListUsage = fakeUsage, commander: ListCommands = fakeCommands) {
   home ??= await temp();
   const s = (await startServer(home, () => adapter, () => {}, () => lister, () => usage, () => commander))!;
   servers.push(s);
-  const notes: { method: string; params: any }[] = [];
-  let id = 0;
-  let buf = "";
-  const pending = new Map<number, (m: any) => void>();
-  const sock = await Bun.connect({
-    unix: s.path,
-    socket: {
-      data(_, chunk) {
-        const lines = (buf + chunk.toString()).split("\n");
-        buf = lines.pop()!;
-        for (const l of lines) {
-          const m = JSON.parse(l);
-          if ("id" in m) pending.get(m.id)?.(m);
-          else notes.push(m);
-        }
-      },
-    },
-  });
-  const call = <T = any>(method: string, params: unknown = {}): Promise<T> => {
-    const n = ++id;
-    sock.write(JSON.stringify({ id: n, method, params }) + "\n");
-    return new Promise((res, rej) => pending.set(n, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))));
-  };
-  return { home, server: s, notes, call, close: () => sock.end() };
+  return { ...(await client(s.path)), home };
 }
 type H = Awaited<ReturnType<typeof hostd>>;
 
@@ -68,12 +37,7 @@ async function chat(h: H, extra: object = {}, files: Record<string, string> = {}
 async function turn(h: H, s: Session, text: string) {
   const since = (await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).length;
   await h.call("session.send", { session: s.id, text });
-  for (let i = 0; i < 300; i++) {
-    const end = (await h.call<SessionEvent[]>("session.events", { session: s.id, since })).find((e) => e.type === "turn_end");
-    if (end) return end;
-    await Bun.sleep(10);
-  }
-  throw new Error("no turn_end");
+  return until(async () => (await h.call<SessionEvent[]>("session.events", { session: s.id, since })).find((e) => e.type === "turn_end"), 3000, "turn_end");
 }
 
 // The new-chat window's slash menu, before a session exists to ask.
@@ -299,8 +263,7 @@ test("agent.usage: a live update with no percentage right after start keeps the 
   const s = await chat(h);
   await turn(h, s, "!usage?"); // nothing read yet: hostd just started
   const got = () => h.notes.findLast((n) => n.method === "usage" && n.params.usage.windows.find((w: { label: string }) => w.label === "5h")?.usedPercent !== null);
-  for (let i = 0; i < 100 && !got(); i++) await Bun.sleep(20);
-  const u = got()!;
+  const u = await until(got);
   expect(u.params.usage.windows).toEqual(expect.arrayContaining([expect.objectContaining({ label: "5h", usedPercent: 10 }), expect.objectContaining({ label: "week", usedPercent: 20 })]));
   expect(asked).toBe(1);
   await turn(h, s, "!usage?"); // the known percentage stays

@@ -2,21 +2,13 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { tuiHarness } from "./tui-harness.ts";
 
 // The real TUI on a real hostd (both from source) whose claude is fixtures/fake-claude.ts under the Agent SDK,
 // in a tmux server on a private socket. HOME is a temp dir too: nothing of the user's is read.
 const dir = mkdtempSync(join(tmpdir(), "dd-tv-"));
-const sock = `dd-tv-test-${process.pid}`;
-const tmux = (...a: string[]) => Bun.spawnSync(["tmux", "-L", sock, ...a], { stdout: "pipe", stderr: "pipe" });
-const screen = () => tmux("capture-pane", "-p", "-t", "tui").stdout.toString();
-async function until(what: string, ok: (s: string) => boolean) {
-  for (let i = 0; i < 150; i++) {
-    const s = screen();
-    if (ok(s)) return s;
-    await Bun.sleep(100);
-  }
-  throw new Error(`TUI never showed ${what}:\n${screen()}`);
-}
+const h = tuiHarness(), { tmux, launch } = h;
+const until = (what: string, ok: (s: string) => boolean) => h.until(what, ok, 150);
 
 // hostd's socket protocol: one JSON request per line, answered by id.
 async function rpc(path: string) {
@@ -59,7 +51,7 @@ beforeAll(async () => {
   git("add", ".");
   git("commit", "-qm", "init");
   const env = `HOME=${home} DUCKDOCK_HOME=${dd} PATH=${bin}:${process.env.PATH} FAKE_CLAUDE_TURN=claude-tasks.jsonl DUCKDOCK_LANG=en`;
-  tmux("-f", "/dev/null", "new-session", "-d", "-s", "tui", "-x", "160", "-y", "40", `env ${env} ${process.execPath} ${join(import.meta.dir, "../main.ts")}`);
+  launch(`env ${env} ${process.execPath} ${join(import.meta.dir, "../main.ts")}`);
   for (let i = 0; i < 100 && !existsSync(join(dd, "hostd.sock")); i++) await Bun.sleep(100);
   host = await rpc(join(dd, "hostd.sock"));
   const p = await host.call("project.add", { path: repo });

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { Socket } from "bun";
 import { VERSION, type SyncedTrackers } from "../protocol.ts";
 import type { Trackers } from "../tickets.ts";
-import { testHome } from "../test-hostd.ts";
+import { testHome, until } from "../test-hostd.ts";
 import { createClient } from "./conn.ts";
 
 const home = await testHome("dd-ctrk-");
@@ -58,13 +58,11 @@ const client = createClient(["local"], { read: () => cfg, fetch: fakeFetch });
 afterAll(async () => {
   await client.removeHost("local");
   server.stop(true);
-  process.env.DUCKDOCK_HOME = was;
+  if (was === undefined) delete process.env.DUCKDOCK_HOME;
+  else process.env.DUCKDOCK_HOME = was;
   await rm(home, { recursive: true, force: true });
 });
 
-async function until(cond: () => boolean, ms = 5000) {
-  for (const end = Date.now() + ms; !cond(); await Bun.sleep(10)) if (Date.now() > end) throw new Error("timeout");
-}
 const ask = (p: object) => sock!.write(JSON.stringify({ method: "tracker.ask", params: p }) + "\n");
 
 test("sync on connect: tokens as secrets, which trackers synced, no offer", async () => {

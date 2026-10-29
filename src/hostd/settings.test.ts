@@ -9,69 +9,23 @@ import { fake } from "../adapters/fake.ts";
 import type { AdapterFactory, AdapterStart, Project, Session, SessionEvent, SettingsView, Trust, Workspace } from "../protocol.ts";
 import { git } from "./git.ts";
 import { idleLimits } from "./sessions.ts";
-import { startServer } from "./server.ts";
+import { cleanup, client, repo, start, temp, until, waitStatus } from "./hostd-harness.ts";
 import { redact } from "./redact.ts";
 import { copyIgnored, createSettings, readProjectFile, secretStore } from "./settings.ts";
 
-const temps: string[] = [];
-const servers: { stop(): Promise<void> }[] = [];
-afterEach(async () => {
-  for (const s of servers.splice(0)) await s.stop();
-  for (const d of temps.splice(0)) await rm(d, { recursive: true, force: true });
-});
-async function temp() {
-  const d = await mkdtemp(join(tmpdir(), "dds-"));
-  temps.push(d);
-  return d;
-}
-async function repo(files: Record<string, string> = {}) {
-  const d = await temp();
-  await git(d, ["init", "-q"]);
-  for (const [f, text] of Object.entries({ "README.md": "hi\n", ...files })) {
-    mkdirSync(join(d, f, ".."), { recursive: true });
-    writeFileSync(join(d, f), text);
-  }
-  await git(d, ["add", "."]);
-  await git(d, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"]);
-  return d;
-}
+afterEach(cleanup);
 
 // hostd with an adapter that records what it was started with.
 async function hostd(adapter: AdapterFactory = fake, home?: string) {
   home ??= await temp();
   const starts: AdapterStart[] = [];
-  const notes: { method: string; params: any }[] = [];
-  const capture: AdapterFactory = (o) => (starts.push(o), adapter(o));
-  const s = (await startServer(home, () => capture))!;
-  servers.push(s);
-  let id = 0;
-  let buf = "";
-  const pending = new Map<number, (m: any) => void>();
-  const sock = await Bun.connect({
-    unix: s.path,
-    socket: {
-      data(_, chunk) {
-        const lines = (buf + chunk.toString()).split("\n");
-        buf = lines.pop()!;
-        for (const l of lines) {
-          const m = JSON.parse(l);
-          if ("id" in m) pending.get(m.id)?.(m);
-          else notes.push(m);
-        }
-      },
-    },
-  });
-  const call = <T = any>(method: string, params: unknown = {}): Promise<T> => {
-    const n = ++id;
-    sock.write(JSON.stringify({ id: n, method, params }) + "\n");
-    return new Promise((res, rej) => pending.set(n, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))));
-  };
+  const c = await client((await start(home, (o) => (starts.push(o), adapter(o)))).path);
   // Approves the project file exactly as settings.get shows it.
   const trust = async (project: string) => {
-    const v = await call<SettingsView>("settings.get", { project });
-    return call<Trust>("settings.trust", { project, hash: v.trust!.hash });
+    const v = await c.call<SettingsView>("settings.get", { project });
+    return c.call<Trust>("settings.trust", { project, hash: v.trust!.hash });
   };
-  return { home, starts, notes, call, trust };
+  return { ...c, home, starts, trust };
 }
 
 test("secrets: 0600, list never returns values, loose perms are fixed, names validated", async () => {
@@ -165,7 +119,7 @@ async function untrustedBreaks(setup: (src: string) => void, err: string | RegEx
   expect(ws.branch).toBe("duckdock/a");
   const sess = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
   expect(h.starts.at(-1)!.env).toEqual({ H: "host" });
-  while (!(await h.call<SessionEvent[]>("session.events", { session: sess.id, since: 0 })).some((e) => e.type === "turn_end")) await Bun.sleep(5);
+  await until(async () => (await h.call<SessionEvent[]>("session.events", { session: sess.id, since: 0 })).some((e) => e.type === "turn_end"));
   await expect(h.call("settings.trust", { project: project.id, hash: view.trust!.hash ?? "x" })).rejects.toThrow("fix the project settings file before trusting it");
   return view;
 }
@@ -392,9 +346,7 @@ test("a trust change restarts the project's idle agents with the trust as now", 
   const project = await h.call<Project>("project.add", { path: src });
   const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "a" });
   const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
-  const idle = async () => {
-    for (let i = 0; i < 100 && (await h.call<Session[]>("session.list")).find((x) => x.id === s.id)!.status !== "idle"; i++) await Bun.sleep(20);
-  };
+  const idle = () => waitStatus(h, s.id, "idle");
   const send = async () => (await idle(), await h.call("session.send", { session: s.id, text: "again" }), await idle());
   await send();
   await h.trust(project.id);
@@ -412,9 +364,7 @@ test("a trust change leaves an agent with a running background task until it end
   const project = await h.call<Project>("project.add", { path: src });
   const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "a" });
   const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
-  const idle = async () => {
-    for (let i = 0; i < 100 && (await h.call<Session[]>("session.list")).find((x) => x.id === s.id)!.status !== "idle"; i++) await Bun.sleep(20);
-  };
+  const idle = () => waitStatus(h, s.id, "idle");
   const send = async (text: string) => (await idle(), await h.call("session.send", { session: s.id, text }), await idle());
   await send(`!bg ${join(src, "dev.log")}`); // a dev server, say
   await h.trust(project.id);
@@ -440,9 +390,7 @@ test("a deferred trust restart: said again after trust went back and changed aga
     const project = await h.call<Project>("project.add", { path: src });
     const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "a" });
     const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
-    const idle = async () => {
-      for (let i = 0; i < 100 && (await h.call<Session[]>("session.list")).find((x) => x.id === s.id)!.status !== "idle"; i++) await Bun.sleep(20);
-    };
+    const idle = () => waitStatus(h, s.id, "idle");
     const send = async (text: string) => (await idle(), await h.call("session.send", { session: s.id, text }), await idle());
     const notes = async () => (await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).flatMap((e) => (e.type === "error" ? [e.message] : []));
     await send(`!bg ${join(src, "dev.log")}`);
@@ -567,7 +515,7 @@ test("secret values are redacted from stored and broadcast events and adapter er
   const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude" });
   await h.call("session.events", { session: s.id, since: 0 });
   await h.call("session.send", { session: s.id, text: "leak" });
-  await Bun.sleep(50);
+  await until(() => h.notes.some((n) => n.method === "event" && n.params.type === "error"));
   const events = await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
   const broadcast = h.notes.filter((n) => n.method === "event").map((n) => n.params);
   for (const list of [events, broadcast]) {
@@ -605,12 +553,7 @@ test("hostd home is 0700 and the DB 0600; corrupt secrets.json is not quoted", a
 
   writeFileSync(join(home, "secrets.json"), '{"A": {"value": "hunter2-leak', { mode: 0o600 });
   const s = secretStore(home);
-  expect(() => s.list()).toThrow("secrets.json is not valid JSON");
-  try {
-    s.list();
-  } catch (e) {
-    expect((e as Error).message).not.toContain("hunter2");
-  }
+  expect(() => s.list()).toThrow(/^(?![\s\S]*hunter2)[\s\S]*secrets\.json is not valid JSON/);
 });
 
 test("copyIgnored caps at 1000 files and 100 MB, counting the rest as skipped", async () => {
@@ -701,7 +644,7 @@ test("trust modes: trusted auto-accepts edits, unsafe ignores the file and defau
   expect((await h.call<Project>("project.setTrust", { project: project.id, mode: "unsafe" })).trustColor).toBe("red");
   await expect(h.call("project.setTrust", { project: project.id, mode: "yolo" })).rejects.toThrow(/mode must be/);
 
-  while ((await h.call<Session[]>("session.list")).some((x) => x.status === "working")) await Bun.sleep(5);
+  await until(async () => !(await h.call<Session[]>("session.list")).some((x) => x.status === "working"));
   await h.call("project.remove", { id: project.id, force: true });
   const { Database } = await import("bun:sqlite");
   const db = new Database(join(h.home, "state.db"), { readonly: true });
@@ -723,9 +666,7 @@ test("session.handoff: secrets redacted with today's values; permission default 
   const project = await h.call<Project>("project.add", { path: src });
   const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
   const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", permission: "bypass", prompt: "use sk-handoff-secret-1 please" });
-  const idle = async (id: string) => {
-    while ((await h.call<Session[]>("session.list")).find((x) => x.id === id)!.status !== "idle") await Bun.sleep(5);
-  };
+  const idle = (id: string) => waitStatus(h, id, "idle");
   await idle(s.id);
   // Set after the message was stored: the log still holds the value, the handoff must not.
   await h.call("secret.set", { name: "TOK", value: "sk-handoff-secret-1" });
@@ -769,9 +710,7 @@ test("every stored secret is redacted, not only the chat's own; an export redact
   const project = await h.call<Project>("project.add", { path: await repo() });
   const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree" });
   const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude" });
-  const idle = async () => {
-    for (let i = 0; i < 100 && (await h.call<Session[]>("session.list"))[0]!.status !== "idle"; i++) await Bun.sleep(10);
-  };
+  const idle = () => waitStatus(h, s.id, "idle");
   await h.call("session.send", { session: s.id, text: "remember other-key-1234567" }); // stored before it was a secret
   await idle();
   const before = (await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).length;
@@ -804,7 +743,7 @@ test("an agent of an untrusted project starts untrusted (only the user's own age
     const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
     const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude" });
     await h.call("session.send", { session: s.id, text: "hi" });
-    for (let i = 0; i < 100 && (await h.call<Session[]>("session.list")).find((x) => x.id === s.id)!.status !== "idle"; i++) await Bun.sleep(10);
+    await waitStatus(h, s.id, "idle");
     return h.starts.at(-1)!.trusted;
   };
   expect(await run(await repo(), false)).toBe(false);
@@ -845,7 +784,7 @@ test("overlapping secrets in an event are both hidden, stored and broadcast", as
   const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
   const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude" });
   await h.call("session.send", { session: s.id, text: "leak" });
-  for (let i = 0; i < 100 && (await h.call<Session[]>("session.list"))[0]!.status !== "idle"; i++) await Bun.sleep(10);
+  await waitStatus(h, s.id, "idle");
   const events = await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
   expect(events.find((e) => e.type === "assistant_text")).toMatchObject({ text: "x ${secret:A}${secret:B} y" });
   expect(JSON.stringify([h.notes, events])).not.toContain("-beta-key");
@@ -871,7 +810,7 @@ test("a secret as a key of an agent's tool input (claude's mapper) is redacted i
   const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
   const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude" });
   await h.call("session.send", { session: s.id, text: "leak" });
-  for (let i = 0; i < 100 && (await h.call<Session[]>("session.list"))[0]!.status !== "idle"; i++) await Bun.sleep(10);
+  await waitStatus(h, s.id, "idle");
   const events = await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
   expect(events.find((e) => e.type === "tool_call")).toMatchObject({ input: { records: { "${secret:TOKEN}": "x" } } });
   expect(JSON.stringify([h.notes, events])).not.toContain("DEADBEEF01234567");

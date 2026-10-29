@@ -3,7 +3,12 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { tuiHarness } from "./tui-harness.ts";
 
-const { home, tmux, screen, until, keys, launch, onPr42, fresh } = tuiHarness();
+const { home, tmux, screen, until, keys, launch, tuiCmd, onPr42, fresh } = tuiHarness();
+// The pointer, by SGR mouse reports; a row with its colours; C.selBg.
+const row = (y: number) => tmux("capture-pane", "-p", "-e", "-t", "tui").stdout.toString().split("\n")[y]!;
+const point = (x: number, y: number) => tmux("send-keys", "-t", "tui", "-l", `\x1b[<35;${x + 1};${y + 1}M`);
+const click = (x: number, y: number) => tmux("send-keys", "-t", "tui", "-l", `\x1b[<0;${x + 1};${y + 1}M\x1b[<0;${x + 1};${y + 1}m`);
+const SEL = "48;2;44;44;48";
 
 test.skipIf(!Bun.which("tmux"))("n opens the new-chat form on the new workspace: esc leaves it chatless; the message field has the slash menu and keeps lines", async () => {
   launch();
@@ -73,6 +78,7 @@ test.skipIf(!Bun.which("tmux"))("a link (a check's) asks how to open it; with th
   await keys("t", "e", "s", "t", "Enter");
   await until("the link opened", () => existsSync(opened));
   expect(readFileSync(opened, "utf8")).toBe(`${url}\n`);
+  await Bun.sleep(300);
   expect(screen()).not.toContain(`open ${url}`);
 }, 30_000);
 
@@ -96,7 +102,11 @@ test.skipIf(!Bun.which("tmux"))("] in changes steps to what is not committed, th
   await until("the newest commit", (s) => s.includes("· diff · commit c200000 wire the p")); // the info cut beside the tabs
   await keys("]");
   await until("the one before", (s) => s.includes("· diff · commit c100000 start"));
-  await keys("[", "[", "[");
+  await keys("[");
+  await until("the newest commit again", (s) => s.includes("· diff · commit c200000"));
+  await keys("[");
+  await until("the uncommitted diff again", (s) => s.includes("· diff · uncommitted"));
+  await keys("[");
   await until("the whole branch again", (s) => s.includes("· diff · branch · ↑1"));
 }, 20_000);
 
@@ -152,11 +162,9 @@ test.skipIf(!Bun.which("tmux"))("the composer and the form's message grow with a
 // Hover: the pointer (SGR motion, as a terminal with motion tracking sends it) over a button gives it the selection
 // tone, over a link brightens it; leaving takes both back.
 test.skipIf(!Bun.which("tmux"))("the pointer over a button or a link highlights it until it leaves", async () => {
-  launch();
-  const s = await until("the whole demo chat", (s) => s.includes("docs/api/http") && s.includes("e2e suite: 48 passed"), 300); // the demo plays ~20s
-  const lines = s.split("\n"), row = (y: number) => tmux("capture-pane", "-p", "-e", "-t", "tui").stdout.toString().split("\n")[y]!;
-  const point = (x: number, y: number) => tmux("send-keys", "-t", "tui", "-l", `\x1b[<35;${x + 1};${y + 1}M`);
-  const SEL = "48;2;44;44;48", LIT = "38;2;199;217;236"; // C.selBg; C.link halfway to white
+  launch(tuiCmd("DUCKDOCK_MOCK_SPEED=10"));
+  const s = await until("the whole demo chat", (s) => s.includes("docs/api/http") && s.includes("e2e suite: 48 passed"));
+  const lines = s.split("\n"), LIT = "38;2;199;217;236"; // C.link halfway to white
 
   point(lines[0]!.indexOf("│ + ") + 2, 0); // the tabs' +
   await until("the + highlighted", () => row(0).includes(SEL));
@@ -176,11 +184,7 @@ test.skipIf(!Bun.which("tmux"))("the pointer over a button or a link highlights 
 test.skipIf(!Bun.which("tmux"))("a slash command and a workspace row highlight under the pointer and act on a click", async () => {
   launch();
   await until("the workspaces", (s) => s.includes("Fix the login redirect loop"));
-  const row = (y: number) => tmux("capture-pane", "-p", "-e", "-t", "tui").stdout.toString().split("\n")[y]!;
   const at = (s: string, what: string) => { const y = s.split("\n").findIndex((l) => l.includes(what)); return [s.split("\n")[y]!.indexOf(what) + 2, y] as const; };
-  const point = (x: number, y: number) => tmux("send-keys", "-t", "tui", "-l", `\x1b[<35;${x + 1};${y + 1}M`);
-  const click = (x: number, y: number) => tmux("send-keys", "-t", "tui", "-l", `\x1b[<0;${x + 1};${y + 1}M\x1b[<0;${x + 1};${y + 1}m`);
-  const SEL = "48;2;44;44;48";
 
   tmux("send-keys", "-t", "tui", "-l", "/i"); // /import first: the agent's commands come after duckdock's own
   const [sx, sy] = at(await until("the slash menu", (s) => s.includes("/init  Write")), "/init  Write");
@@ -203,7 +207,6 @@ test.skipIf(!Bun.which("tmux"))("a slash command and a workspace row highlight u
 test.skipIf(!Bun.which("tmux"))("a click behind the new-chat form leaves the form and the selection alone", async () => {
   launch();
   await until("the workspaces", (s) => s.includes("Fix the login redirect loop"));
-  const click = (x: number, y: number) => tmux("send-keys", "-t", "tui", "-l", `\x1b[<0;${x + 1};${y + 1}M\x1b[<0;${x + 1};${y + 1}m`);
   tmux("send-keys", "-t", "tui", "-l", "/new");
   await keys("Enter");
   const f = await until("the new-chat form", (s) => s.includes("─new chat─") && /│\s+host\s/.test(s));
@@ -218,5 +221,5 @@ test.skipIf(!Bun.which("tmux"))("a click behind the new-chat form leaves the for
   await keys("Escape", "C-k");
   tmux("send-keys", "-t", "tui", "-l", "activity");
   await keys("Enter");
-  expect(await until("the activity log", (s) => /activity/.test(s) && s.includes("local "))).not.toContain("session.create");
+  expect(await until("the activity log", (s) => /─palette › activity─/.test(s) && s.includes("local "))).not.toContain("session.create");
 }, 30_000);

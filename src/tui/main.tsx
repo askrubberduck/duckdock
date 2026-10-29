@@ -2095,6 +2095,7 @@ setLang(langOf(env.DUCKDOCK_LANG || env.LC_ALL || env.LC_MESSAGES || env.LANG));
 let client: Client, tickets: Tickets;
 if (process.env.DUCKDOCK_MOCK) {
   const mock = await import("../client/mock.ts");
+  mock.mockLimits.speed = Number(process.env.DUCKDOCK_MOCK_SPEED) || 1;
   [client, tickets] = [mock.createMockClient(), mock.mockTickets()];
 } else {
   client = (await import("../client/conn.ts")).createClient(["local", ...(await import("../client/hosts.ts")).readHosts()], { read: () => readTrackers() });

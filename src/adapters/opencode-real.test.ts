@@ -5,6 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AdapterEvent, ApprovalDecision } from "../protocol.ts";
 import { opencode } from "./opencode.ts";
+import { until } from "../test-hostd.ts";
 
 // The adapter against a real opencode v2 serve and its free model (no credentials): opt in with OPENCODE_REAL=1
 // where an opencode v2 is on PATH (run in a container: it reaches opencode.ai's free inference).
@@ -72,7 +73,7 @@ test.skipIf(!real)("real opencode v2: an approved shell call, an interrupt, and 
 
     // Interrupt mid-tool: the turn ends, the tool reports it.
     const second = turn("Run the shell command `sleep 30` with your shell tool, then reply with the single word done.");
-    for (let i = 0; i < 600 && !log.some((e) => e.type === "tool_call"); i++) await Bun.sleep(100);
+    await until(() => log.some((e) => e.type === "tool_call"), 60_000, "the shell call");
     await Bun.sleep(1500);
     await a.interrupt();
     const t2 = await second;

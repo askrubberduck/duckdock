@@ -5,11 +5,13 @@ import { join } from "node:path";
 import { exitOf } from "../hostd/proc.ts";
 import { hostLogin, loginLimits } from "./hostlogin.ts";
 import { loginCmd } from "./native.ts";
+import { until } from "../test-hostd.ts";
 
 // The GitHub login as the app runs it on a remote host: loginCmd("gh") through the relay, in a PTY, over an ssh
 // stand-in that runs the remote command line with sh.
 const dir = mkdtempSync(join(tmpdir(), "dd-ghlogin-"));
 const sh = (name: string, body: string) => (writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }), join(dir, name));
+const was = process.env.DUCKDOCK_SSH;
 process.env.DUCKDOCK_SSH = sh("ssh", `export HOME="${dir}"\nfor a; do :; done\nsh -c "$a"`); // the login's shims go under ~/.duckdock
 // gh stand-in: records its calls. `auth login --web` shows a device code, waits for Enter, opens the device page
 // with $GH_BROWSER (before $BROWSER, as gh does), then polls for the user's approval (no callback: device flow).
@@ -22,7 +24,11 @@ for i in 1 2 3 4 5 6 7 8 9 10; do [ -f "${dir}/approved" ] && exit 0; sleep 0.2;
 echo "authorization timed out"; exit 1`);
 // The user's browser: records the URL and approves the device.
 const browser = { id: "fake", name: "Fake", exe: sh("browser", `for u; do :; done\necho "$u" > "${dir}/browser.url"\ntouch "${dir}/approved"\nexec sleep 30`), profile: "once" as const };
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+afterAll(() => {
+  rmSync(dir, { recursive: true, force: true });
+  if (was === undefined) delete process.env.DUCKDOCK_SSH;
+  else process.env.DUCKDOCK_SSH = was;
+});
 
 // pause: how long the user takes to press Enter at gh's prompt.
 async function login(withBrowser: boolean, pause = 0) {
@@ -31,7 +37,7 @@ async function login(withBrowser: boolean, pause = 0) {
   const r = hostLogin("box", loginCmd("gh", gh), (b) => void (out += Buffer.from(b).toString()), withBrowser ? browser : null);
   // A host where GH_BROWSER is set to something else: the login's own wins.
   const p = Bun.spawn(r.argv, { env: { ...process.env, GH_BROWSER: "/bin/false" }, terminal: { cols: 200, rows: 24, data: (_, b) => r.data(b) } });
-  for (const end = Date.now() + 5000; !out.includes("Press Enter"); await Bun.sleep(20)) if (Date.now() > end) throw new Error(out);
+  await until(() => out.includes("Press Enter"), 5000, "gh's prompt");
   await Bun.sleep(pause);
   const early = existsSync(join(dir, "browser.url"));
   p.terminal!.write("\r");

@@ -34,15 +34,7 @@ test("Agent hand-back frame is dropped, the report dedented", () => {
 });
 
 async function pendingFrame(tool: string, input: unknown, hidden?: number) {
-  const [n] = tree([{ type: "approval_request", id: "1", tool, input, hidden, session: "x", seq: 1, ts: 0 }]);
-  const E = () => {
-    const r = useRenderer();
-    const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r]);
-    return <Entry n={n!} pending open={false} syntax={st} width={60} />;
-  };
-  const s = await testRender(<E />, { width: 60, height: 20 });
-  await act(async () => { await s.renderOnce(); });
-  const f = s.captureCharFrame().split("\n").map((l) => l.trimEnd()).filter(Boolean).join("\n");
+  const { f, s } = await frame([{ type: "approval_request", id: "1", tool, input, hidden }], false, 60, undefined, true);
   s.renderer.destroy();
   return f;
 }
@@ -95,12 +87,12 @@ test("codex approval extras: a rename shows both paths, a network ask its URL", 
   expect(net).toContain("Network access to https://example.com");
 });
 
-async function frame(es: AgentEvent[], open = false, width = 70, toggle?: (seq: number) => void) {
+async function frame(es: AgentEvent[], open = false, width = 70, toggle?: (seq: number) => void, pending = false) {
   const nodes = tree(es.map((e, i): SessionEvent => ({ ...e, session: "x", seq: i + 1, ts: (i + 1) * 1000 })));
   const E = () => {
     const r = useRenderer();
     const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r]);
-    return <box flexDirection="column">{nodes.map((n) => <Entry key={n.e.seq} n={n} pending={false} open={open} syntax={st} width={width} toggle={toggle} />)}</box>;
+    return <box flexDirection="column">{nodes.map((n) => <Entry key={n.e.seq} n={n} pending={pending} open={open} syntax={st} width={width} toggle={toggle} />)}</box>;
   };
   const s = await testRender(<E />, { width, height: 30 });
   await act(async () => { await s.renderOnce(); });

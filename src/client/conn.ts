@@ -69,7 +69,8 @@ export function verdict(version: string, self = VERSION): "ok" | "restart" | "ne
   return built(version) < built(self) ? "restart" : "newer";
 }
 
-export const connLimits = { initMs: 30_000 }; // silence allowed in host.info and the lists after a connect
+// initMs: silence allowed in host.info and the lists after a connect; retryMs: the reconnect backoff's start and floor
+export const connLimits = { initMs: 30_000, retryMs: 1000 };
 
 // trackers: the client's trackers.json (prefs.ts readTrackers), read at each use, for the hosts' agents (tickets.ts
 // AgentsMode); without it, hosts are left as they are. fetch: tests'.
@@ -83,7 +84,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
     const state: HostState = { name, connected: false, projects: [], workspaces: [], sessions: [] };
     let t: Transport | null = null;
     let id = 0;
-    let delay = 1000;
+    let delay = connLimits.retryMs;
     let upAt = 0; // when it last came up; a connection that drops sooner keeps the backoff growing
     let timer: ReturnType<typeof setTimeout> | undefined; // the pending reconnect
     let waiting = false; // timer is armed: no connect under way
@@ -223,7 +224,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
       t = null;
       buf = "";
       skip = false;
-      if (delay && upAt && Date.now() - upAt > 10_000) delay = 1000; // 0: replace() wants it back at once
+      if (delay && upAt && Date.now() - upAt > 10_000) delay = connLimits.retryMs; // 0: replace() wants it back at once
       upAt = 0;
       for (const p of pending.values()) p.rej(new Error(`${name} is disconnected`));
       pending.clear();
@@ -238,7 +239,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
       clearTimeout(timer);
       waiting = true;
       timer = setTimeout(() => ((waiting = false), connect()), delay);
-      delay = Math.min(Math.max(delay * 2, 1000), 30000);
+      delay = Math.min(Math.max(delay * 2, connLimits.retryMs), 30000);
     };
 
     const busy = () => !!info?.busy && info.busy.sessions + info.busy.scripts > 0;
@@ -362,7 +363,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
         if (!waiting || removed) return;
         clearTimeout(timer);
         waiting = false;
-        delay = 1000;
+        delay = connLimits.retryMs;
         said = "";
         void connect();
       },

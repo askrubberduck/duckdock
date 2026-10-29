@@ -1,5 +1,4 @@
 // What the hostd test files share: a fresh home per call, cleaned up after each test.
-import { expect } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -8,7 +7,8 @@ import type { AdapterEvent, AdapterFactory, AdapterStart, ApprovalDecision, Proj
 import { type Call } from "../client/move.ts";
 import { git } from "./git.ts";
 import { startServer } from "./server.ts";
-import { stopHostd, testHome } from "../test-hostd.ts";
+import { ownHome, stopHostd, testHome } from "../test-hostd.ts";
+export { until } from "../test-hostd.ts";
 
 const temps: string[] = [];
 export const servers: { stop(): Promise<void> }[] = [];
@@ -27,10 +27,13 @@ export async function temp() {
   return d;
 }
 
-export async function repo() {
+export async function repo(files: Record<string, string> = {}) {
   const d = await temp();
   await git(d, ["init", "-q"]);
-  writeFileSync(join(d, "README.md"), "hi\n");
+  for (const [f, text] of Object.entries({ "README.md": "hi\n", ...files })) {
+    mkdirSync(join(d, f, ".."), { recursive: true });
+    writeFileSync(join(d, f), text);
+  }
   await git(d, ["add", "."]);
   await git(d, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"]);
   return d;
@@ -77,7 +80,7 @@ export async function client(path: string) {
     close: () => sock.end(),
   };
 }
-export type Client = Awaited<ReturnType<typeof client>>;
+type Client = Awaited<ReturnType<typeof client>>;
 
 export async function waitStatus(c: Client, id: string, status: string) {
   for (let i = 0; i < 300; i++) {
@@ -129,11 +132,6 @@ export const CL1 = "c1a0de00-0000-4000-8000-000000000001", CL2 = "c1a0de00-0000-
 export const said = (content: unknown) => ({ type: "user", message: { role: "user", content } });
 export const answered = (...content: object[]) => ({ type: "assistant", message: { role: "assistant", model: "claude-opus-5-5", content } });
 
-export async function until(cond: () => boolean) {
-  for (let i = 0; i < 300 && !cond(); i++) await Bun.sleep(50);
-  expect(cond()).toBe(true);
-}
-
 // Moves: a bare origin with main pushed, and src, a clone of it, as the source project. .env is ignored.
 export const commit = (d: string, m: string) => git(d, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", m]);
 
@@ -176,7 +174,7 @@ export async function readBlob(c: Client, token: string) {
 export const sha256 = (b: Uint8Array) => new Bun.CryptoHasher("sha256").update(b).digest("hex");
 
 // What the client does between export and import: the blobs, chunk by chunk, from one hostd to the other.
-export async function relay(from: Client, to: Client, b: { token: string; size: number; sha256: string }) {
+async function relay(from: Client, to: Client, b: { token: string; size: number; sha256: string }) {
   const data = await readBlob(from, b.token);
   let token: string | undefined;
   for (let off = 0; off < data.length || token === undefined; off += 1 << 20) {
@@ -216,4 +214,35 @@ export function manual() {
     return { agentSessionId: o.resume ?? M1, send: (t) => void seen.sends.push(t), interrupt: async () => {}, approve: (id, d) => void seen.approved.push([id, d]), stop: async () => {} };
   };
   return { factory, seen, emit: (e: AdapterEvent) => emit(e) };
+}
+
+// hostd started as a client starts it over ssh, `duckdock hostd --bridge` with a bare PATH, its home in dir. ask: one
+// request's result. stop: shuts it down and removes dir.
+export function bridge(dir: string, env: Record<string, string | undefined>) {
+  const home = ownHome(join(dir, "home"));
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../main.ts"), "hostd", "--bridge"], {
+    env: { HOME: process.env.HOME, DUCKDOCK_HOME: home, PATH: "/usr/bin:/bin", ...env },
+    stdin: "pipe", stdout: "pipe", stderr: "ignore",
+  });
+  const reader = p.stdout.getReader();
+  let buf = "", id = 0;
+  const send = (method: string, params: unknown) => (p.stdin.write(`${JSON.stringify({ id: ++id, method, params })}\n`), p.stdin.flush(), id);
+  return {
+    async ask(method: string, params: unknown = {}) {
+      const n = send(method, params);
+      for (;;) {
+        const line = buf.split("\n").find((l) => l.includes(`"id":${n}`));
+        if (line) return JSON.parse(line).result;
+        buf += new TextDecoder().decode((await reader.read()).value);
+      }
+    },
+    async stop() {
+      send("host.shutdown", { force: true });
+      p.stdin.end();
+      await p.exited;
+      await Bun.sleep(300); // without it a hostd still stopping leaves files in dir after the rm
+      await stopHostd(home); // the bridge started it; the shutdown above may not have run
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
 }

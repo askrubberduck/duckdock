@@ -1,46 +1,13 @@
-import { afterAll, expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
-import { join } from "node:path";
+import { afterEach, expect, test } from "bun:test";
 import { fake } from "../adapters/fake.ts";
 import type { AdapterStart, Project, Session, Workspace } from "../protocol.ts";
 import { openDb } from "./db.ts";
 import { git } from "./git.ts";
-import { startServer } from "./server.ts";
 import { createSettings } from "./settings.ts";
 import { createTrackers, NO_CLIENT, trackerLimits } from "./trackers.ts";
-import { stopHostd, testHome } from "../test-hostd.ts";
+import { cleanup, client, start, temp, until } from "./hostd-harness.ts";
 
-const temps: string[] = [];
-afterAll(async () => {
-  for (const d of temps) await stopHostd(d), await rm(d, { recursive: true, force: true });
-});
-const temp = async () => (temps.push(await testHome("dd-trk-")), temps.at(-1)!);
-
-// One NDJSON connection to hostd; notes: the notifications it got.
-async function conn(path: string) {
-  let id = 0, buf = "";
-  const pending = new Map<number, (m: any) => void>(), notes: any[] = [];
-  const s = await Bun.connect({
-    unix: path,
-    socket: {
-      data(_, chunk) {
-        const lines = (buf + chunk.toString()).split("\n");
-        buf = lines.pop()!;
-        for (const l of lines) {
-          const m = JSON.parse(l);
-          if ("id" in m) pending.get(m.id)?.(m);
-          else notes.push(m);
-        }
-      },
-    },
-  });
-  const call = (method: string, params: unknown = {}) =>
-    new Promise<any>((res, rej) => {
-      pending.set(++id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result)));
-      s.write(JSON.stringify({ id, method, params }) + "\n");
-    });
-  return { call, notes, close: () => s.end() };
-}
+afterEach(cleanup);
 
 const session = (branch: string | null, projectId = "p1") => ({ id: "s1", workspace: { projectId, branch } }) as Session;
 // createTrackers with fake connections (strings) and settings; asks recorded by connection.
@@ -152,72 +119,63 @@ test("hostd: a chat's agent gets the duckdock server; its calls reach the offeri
   await git(src, ["init", "-q", "-b", "main"]);
   await git(src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
   const starts: AdapterStart[] = [];
-  const server = (await startServer(home, () => async (o) => (starts.push(o), fake(o))))!;
-  try {
-    const app = await conn(server.path), other = await conn(server.path);
-    const p = await app.call("project.add", { path: src });
-    const ws: Workspace = await app.call("workspace.create", { project: p.id, mode: "worktree", branch: "eng-42-login" });
-    const s1: Session = await app.call("session.create", { workspace: ws.id, agent: "claude", permission: "bypass" });
-    await app.call("session.send", { session: s1.id, text: "hi" });
-    for (let i = 0; i < 300 && !starts.length; i++) await Bun.sleep(10);
-    expect(starts[0]!.mcp).toBeUndefined(); // nothing could serve it
+  const server = await start(home, async (o) => (starts.push(o), fake(o)));
+  const app = await client(server.path), other = await client(server.path);
+  const p = await app.call("project.add", { path: src });
+  const ws: Workspace = await app.call("workspace.create", { project: p.id, mode: "worktree", branch: "eng-42-login" });
+  const s1: Session = await app.call("session.create", { workspace: ws.id, agent: "claude", permission: "bypass" });
+  await app.call("session.send", { session: s1.id, text: "hi" });
+  for (let i = 0; i < 300 && !starts.length; i++) await Bun.sleep(10);
+  expect(starts[0]!.mcp).toBeUndefined(); // nothing could serve it
 
-    await app.call("tracker.offer", { on: true });
-    const s2: Session = await app.call("session.create", { workspace: ws.id, agent: "claude", permission: "bypass" });
-    await app.call("session.send", { session: s2.id, text: "hi" });
-    for (let i = 0; i < 300 && starts.length < 2; i++) await Bun.sleep(10);
-    const mcp = starts[1]!.mcp!;
-    expect(mcp.env.DUCKDOCK_MCP_WRITE).toBeUndefined(); // the project file is not trusted
+  await app.call("tracker.offer", { on: true });
+  const s2: Session = await app.call("session.create", { workspace: ws.id, agent: "claude", permission: "bypass" });
+  await app.call("session.send", { session: s2.id, text: "hi" });
+  for (let i = 0; i < 300 && starts.length < 2; i++) await Bun.sleep(10);
+  const mcp = starts[1]!.mcp!;
+  expect(mcp.env.DUCKDOCK_MCP_WRITE).toBeUndefined(); // the project file is not trusted
 
-    // The shim, as the agent would run it.
-    const sh = Bun.spawn([mcp.command, ...mcp.args], { env: { ...process.env, ...mcp.env }, stdin: "pipe", stdout: "pipe" });
-    sh.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "ticket_search", arguments: { query: "login" } } }) + "\n");
-    sh.stdin.flush();
-    for (let i = 0; i < 500 && !app.notes.some((n) => n.method === "tracker.ask"); i++) await Bun.sleep(10);
-    const ask = app.notes.find((n) => n.method === "tracker.ask")!.params;
-    expect(ask).toEqual({ id: expect.any(String), op: "search", args: { key: "ENG-42", query: "login" }, trusted: false });
-    expect(other.notes.some((n) => n.method === "tracker.ask")).toBe(false); // it never offered
-    await app.call("tracker.answer", { id: ask.id, result: { tickets: [{ key: "ENG-42", title: "Login", url: "https://l/ENG-42", state: "Todo" }], fetchedAt: 1 } });
-    sh.stdin.end();
-    const out = JSON.parse((await new Response(sh.stdout).text()).split("\n")[0]!);
-    expect(out).toMatchObject({ id: 1, result: { content: [{ type: "text", text: "ENG-42 [Todo] Login https://l/ENG-42" }] } });
+  // The shim, as the agent would run it.
+  const sh = Bun.spawn([mcp.command, ...mcp.args], { env: { ...process.env, ...mcp.env }, stdin: "pipe", stdout: "pipe" });
+  sh.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "ticket_search", arguments: { query: "login" } } }) + "\n");
+  sh.stdin.flush();
+  for (let i = 0; i < 500 && !app.notes.some((n) => n.method === "tracker.ask"); i++) await Bun.sleep(10);
+  const ask = app.notes.find((n) => n.method === "tracker.ask")!.params;
+  expect(ask).toEqual({ id: expect.any(String), op: "search", args: { key: "ENG-42", query: "login" }, trusted: false });
+  expect(other.notes.some((n) => n.method === "tracker.ask")).toBe(false); // it never offered
+  await app.call("tracker.answer", { id: ask.id, result: { tickets: [{ key: "ENG-42", title: "Login", url: "https://l/ENG-42", state: "Todo" }], fetchedAt: 1 } });
+  sh.stdin.end();
+  const out = JSON.parse((await new Response(sh.stdout).text()).split("\n")[0]!);
+  expect(out).toMatchObject({ id: 1, result: { content: [{ type: "text", text: "ENG-42 [Todo] Login https://l/ENG-42" }] } });
 
-    await expect(app.call("tracker.call", { token: mcp.env.DUCKDOCK_MCP_TOKEN, op: "move", args: { state: "done" } })).rejects.toThrow("not trusted");
-    await app.call("session.remove", { session: s2.id });
-    await expect(app.call("tracker.call", { token: mcp.env.DUCKDOCK_MCP_TOKEN, op: "search" })).rejects.toThrow("invalid token");
-    app.close();
-    other.close();
-  } finally {
-    await server.stop();
-  }
+  await expect(app.call("tracker.call", { token: mcp.env.DUCKDOCK_MCP_TOKEN, op: "move", args: { state: "done" } })).rejects.toThrow("not trusted");
+  await app.call("session.remove", { session: s2.id });
+  await expect(app.call("tracker.call", { token: mcp.env.DUCKDOCK_MCP_TOKEN, op: "search" })).rejects.toThrow("invalid token");
+  app.close();
+  other.close();
 });
 
 test("hostd: synced trackers (tracker.sync + their secret) give agents the server with no client; host settings hold neither", async () => {
   const home = await temp(), src = await temp();
   const starts: AdapterStart[] = [];
-  const server = (await startServer(home, () => async (o) => (starts.push(o), fake(o))))!;
-  const ws = await conn(server.path);
-  try {
-    await expect(ws.call("tracker.sync", { trackers: { jira: { site: "https://a.atlassian.net", email: "e", token: "x" } } })).rejects.toThrow("unknown setting trackers.jira.token");
-    expect(await ws.call("tracker.sync", { trackers: { linear: {} } })).toEqual({});
-    expect(await ws.call("settings.setHost", { patch: { shell: "/bin/sh" } })).toEqual({ shell: "/bin/sh" }); // what a rolled-back hostd reads
-    const p: Project = await ws.call("project.add", { path: src });
-    const w: Workspace = await ws.call("workspace.create", { project: p.id, mode: "folder" });
-    const chat = async () => {
-      const x: Session = await ws.call("session.create", { workspace: w.id, agent: "claude", permission: "bypass" });
-      const n = starts.length;
-      await ws.call("session.send", { session: x.id, text: "hi" });
-      for (let i = 0; i < 300 && starts.length === n; i++) await Bun.sleep(10);
-      return starts.at(-1)!;
-    };
-    expect((await chat()).mcp).toBeUndefined(); // the setting alone: no token stored
-    await ws.call("secret.set", { name: "DUCKDOCK_LINEAR_KEY", value: "lin_api_x" });
-    expect((await chat()).mcp?.env.DUCKDOCK_MCP_TOKEN).toMatch(/^[0-9a-f]{48}$/);
-    expect(JSON.stringify(await ws.call("settings.get", {}))).not.toContain("lin_api_x");
-  } finally {
-    ws.close();
-    await server.stop();
-  }
+  const ws = await client((await start(home, async (o) => (starts.push(o), fake(o)))).path);
+  await expect(ws.call("tracker.sync", { trackers: { jira: { site: "https://a.atlassian.net", email: "e", token: "x" } } })).rejects.toThrow("unknown setting trackers.jira.token");
+  expect(await ws.call("tracker.sync", { trackers: { linear: {} } })).toEqual({});
+  expect(await ws.call("settings.setHost", { patch: { shell: "/bin/sh" } })).toEqual({ shell: "/bin/sh" }); // what a rolled-back hostd reads
+  const p: Project = await ws.call("project.add", { path: src });
+  const w: Workspace = await ws.call("workspace.create", { project: p.id, mode: "folder" });
+  const chat = async () => {
+    const x: Session = await ws.call("session.create", { workspace: w.id, agent: "claude", permission: "bypass" });
+    const n = starts.length;
+    await ws.call("session.send", { session: x.id, text: "hi" });
+    await until(() => starts.length > n);
+    return starts.at(-1)!;
+  };
+  expect((await chat()).mcp).toBeUndefined(); // the setting alone: no token stored
+  await ws.call("secret.set", { name: "DUCKDOCK_LINEAR_KEY", value: "lin_api_x" });
+  expect((await chat()).mcp?.env.DUCKDOCK_MCP_TOKEN).toMatch(/^[0-9a-f]{48}$/);
+  expect(JSON.stringify(await ws.call("settings.get", {}))).not.toContain("lin_api_x");
+  ws.close();
 });
 
 test("a trackers key an unreleased build left in host settings is dropped at start", async () => {

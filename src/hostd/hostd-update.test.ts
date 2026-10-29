@@ -61,8 +61,7 @@ test("installed builds: a client leaves a newer hostd alone and replaces an olde
     older.kill();
     newer = serve("1900000000.c");
     await hostd.exited;
-    let pid = 0;
-    for (let i = 0; i < 100 && !(pid = existsSync(join(home, "hostd.sock")) ? Number(readFileSync(join(home, "hostd.pid"), "utf8")) : 0); i++) await Bun.sleep(50);
+    const pid = await until(() => existsSync(join(home, "hostd.sock")) && Number(readFileSync(join(home, "hostd.pid"), "utf8")), 5000, "the new hostd");
     expect(pid).not.toBe(hostd.pid);
   } finally {
     older.kill();
