@@ -729,6 +729,8 @@ export interface Methods {
   // and go out as usage notifications. A failure returns error (secrets redacted) and no windows.
   "agent.usage": [{ agent: AgentKind; refresh?: boolean }, AgentUsage];
   "usage.report": [{ from: number; to: number; by: "day" | "week"; tz: string }, UsageReport];
+  // Recorded cost (unpriced as 0) and turns per workspace branch, most costly first; rows without a branch left out.
+  "usage.byBranch": [{ from?: number; to?: number }, { branch: string; costUsd: number; turns: number }[]];
   // The project's open PRs (at most 100) and its 20 latest merged ones, from `gh` on the host (its own login, or
   // GH_TOKEN in the host env). Cached 60 s per project; refresh skips the cache. A failure (gh missing, not logged
   // in, not a GitHub repo) returns error and no prs.

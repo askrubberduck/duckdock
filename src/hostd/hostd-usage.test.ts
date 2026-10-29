@@ -66,3 +66,21 @@ test("a moved workspace's usage stays on the source host", async () => {
   a.close();
   b.close();
 });
+
+test("usage.byBranch sums cost and turns per branch, kept after a workspace is removed", async () => {
+  const m = manual();
+  const c = await client((await start(await temp(), m.factory)).path);
+  const path = await repo();
+  const s1 = await chat(c, path, "worktree", { agent: "claude" });
+  const s2 = await chat(c, path, "worktree", { agent: "claude" });
+  // manual() gives every chat the same agent session id: another model keeps s2's turn 1 its own row.
+  const u = (costUsd: number, model = "x") => ({ type: "turn_complete" as const, usage: [{ model, tokens: T(1, 1), costUsd }] });
+  await turn(m, c, s1.id, u(0.5));
+  await turn(m, c, s1.id, u(0.25));
+  await turn(m, c, s2.id, u(2, "y"));
+  const want = [{ branch: s2.workspace.branch, costUsd: 2, turns: 1 }, { branch: s1.workspace.branch, costUsd: 0.75, turns: 2 }];
+  expect(await c.call("usage.byBranch", {})).toEqual(want);
+  await c.call("workspace.remove", { id: s1.workspace.id, force: true });
+  expect(await c.call("usage.byBranch", {})).toEqual(want);
+  expect(await c.call("usage.byBranch", { from: Date.now() + 1 })).toEqual([]);
+});
