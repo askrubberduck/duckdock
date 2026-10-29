@@ -1,5 +1,6 @@
 import { getSessionInfo, query, renameSession, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type Options, type PermissionResult, type PermissionUpdate, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
 import { which } from "../hostd/proc.ts";
+import { claudeAcc } from "./turn-usage.ts";
 import { MCP_READ_TOOLS, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type BgTask, type Hunk, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type SlashCommand, type UsageWindow } from "../protocol.ts";
 
 // Whole: hostd cuts it to TEXT_CAP after redacting.
@@ -41,8 +42,9 @@ function patchOf(r: unknown): { patch: Hunk[]; patchCut?: { add: number; del: nu
 type Run = { task: BgTask; bg: boolean; out?: string };
 const STATUS = { pending: "running", running: "running", paused: "running", completed: "completed", failed: "failed", killed: "stopped" } as const;
 export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: boolean; model?: string; used?: number; window?: number; compacted?: boolean; bg?: Set<string>; tasks?: Map<string, string>;
-  runs?: Map<string, Run>; outs?: Map<string, string>; calls?: Map<string, unknown>; nested?: Set<string>; progress?: Map<string, string> }): AdapterEvent[] {
+  runs?: Map<string, Run>; outs?: Map<string, string>; calls?: Map<string, unknown>; nested?: Set<string>; progress?: Map<string, string>; acc?: ReturnType<typeof claudeAcc> }): AdapterEvent[] {
   const out: AdapterEvent[] = [];
+  if (m.type === "assistant") (cost.acc ??= claudeAcc()).add(m); // main and subagent alike
   const parent = m.type === "assistant" || m.type === "user" ? m.parent_tool_use_id ?? undefined : undefined;
   const p = parent && { parent };
   if (parent) (cost.nested ??= new Set()).add(parent);
@@ -151,7 +153,8 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
     const window = (cost.window = (ws.find(([k]) => k === cost.model) ?? ws[0])?.[1].contextWindow);
     if (cost.used !== undefined && window) out.push({ type: "context", used: cost.used, window });
     cost.compacted = false;
-    out.push({ type: "turn_complete", costUsd: d >= 0 ? d : cost.total, ...(cost.model && { model: cost.model }) }); // a drop means the total was reset (/clear)
+    const usage = cost.acc?.take() ?? [];
+    out.push({ type: "turn_complete", costUsd: d >= 0 ? d : cost.total, ...(cost.model && { model: cost.model }), ...(usage.length && { usage }) }); // a drop means the total was reset (/clear)
     cost.inTurn = false;
     // Sends queued meanwhile run next, without another prompt.
     if ((m.queued_turn_count ?? 0) > 0) (cost.inTurn = true), out.push({ type: "turn_started" });

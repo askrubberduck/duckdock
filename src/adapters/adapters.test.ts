@@ -35,7 +35,7 @@ test("claude SDK messages -> events", async () => {
     { type: "tool_result", id: "toolu_2", output: "boom", isError: true },
     { type: "thinking", text: "hm" },
     { type: "assistant_text", text: "done" },
-    { type: "turn_complete", costUsd: 0.25, model: "claude-haiku" },
+    { type: "turn_complete", costUsd: 0.25, model: "claude-haiku", usage: [{ model: "claude-haiku", tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 } }] },
     { type: "turn_started" }, // a result with no answer before it still makes a turn
     { type: "error", message: "claude: error_during_execution aborted" },
     { type: "turn_complete", costUsd: 0.125, model: "claude-haiku" }, // total_cost_usd is cumulative per query()
