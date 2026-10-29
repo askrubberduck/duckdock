@@ -1160,6 +1160,13 @@ function App({ client }: { client: Client }) {
           )}
           <div className="tabrow">
           <Tabs>
+            {/* first, before the chats; an icon and the file count, named by its tooltip */}
+            {allOpen && wsRow && (
+              <Tab on={view === "changes"} onClick={() => setView("changes")} close={() => (setAllOpen(false), setView((v) => (v === "changes" ? "chat" : v)))}
+                aria-label={t("diff.allChanges")} title={t("diff.allChanges")}>
+                <Icon name="diff" size={14} />{changes.count !== null && <span className="count">{changes.count}</span>}
+              </Tab>
+            )}
             {chats.map((c) => {
               const m = chatMark(c.host.name, c.session);
               const title = c.session.title.replace(/\s+/g, " ").trim() || c.session.id; // one line, also for titles made before hostd kept only the first
@@ -1185,11 +1192,6 @@ function App({ client }: { client: Client }) {
                 </Tab>
               );
             })}
-            {allOpen && wsRow && (
-              <Tab on={view === "changes"} onClick={() => setView("changes")} close={() => (setAllOpen(false), setView((v) => (v === "changes" ? "chat" : v)))}>
-                {t("diff.allChanges")}{changes.count !== null && <span className="count">{changes.count}</span>}
-              </Tab>
-            )}
             {wsTabs.map((x) => <Tab key={x.id} on={view === `t${x.id}`} onClick={() => setView(`t${x.id}`)} close={() => closeTab(x.id)}>{t(...x.title)}</Tab>)}
           </Tabs>
           <button className={`new-chat${composing && view === "chat" ? " on" : ""}`} disabled={!wsRow} aria-label={t("cmd.newChat")} title={`${t("cmd.newChat")} (${kbd("n")})`} onClick={newChat}><Icon name="plus" /></button>
