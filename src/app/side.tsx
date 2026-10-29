@@ -161,6 +161,10 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
     const pr = prFor(h.name, w), d = w.diff, tk = ticketOf(p.origin, w.branch);
     const label = wsLabel(w), at = wsActive(h, w), rk = `w${k}`, pin = placeOf(shelf(), k) === "pin";
     const showWsRun = () => (pickWs(h.name, w.id), showRun());
+    const chips = (copy?: boolean) => <>
+      {tk && <button type="button" className="pr-btn" {...(copy && { tabIndex: -1, "aria-hidden": true })} onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("ticket"))}><TicketBadge x={tk} /></button>}
+      {pr && <button type="button" className="pr-btn" {...(copy && { tabIndex: -1, "aria-hidden": true })} onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("pr"))}><PrBadge pr={pr} /></button>}
+    </>;
     return (
       <div key={k} className={`row ws${h.connected ? "" : " off"}${m ? ` mk-${m}` : allReleased ? " st-released" : ""}${k === wsKey ? " sel" : ""}${k === flash ? " flash" : ""}`} onClick={() => pickWs(h.name, w.id)}
         {...menuOn(() => wsMenu(h, w))} {...(renaming !== rk && dragWs(k))} tabIndex={0} aria-describedby={card?.k === k ? "ws-peek" : undefined}
@@ -179,12 +183,12 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
         {w.running ? <span className="runs small" title={tn("side.scriptsRunning", w.running)} aria-label={tn("side.scriptsRunning", w.running)} {...pressKeys(showWsRun)}
           onClick={(e) => (e.stopPropagation(), showWsRun())}><Icon name="play" size={10} /> {w.running}</span> : null}
         {unread ? <UnreadBadge n={unread} /> : null}
-        {tk && <button type="button" className="pr-btn" onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("ticket"))}><TicketBadge x={tk} /></button>}
-        {pr && <button type="button" className="pr-btn" onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("pr"))}><PrBadge pr={pr} /></button>}
-        {/* the hover actions cover this cell from its right edge: nothing left of it moves or hides */}
+        {chips()}
+        {/* the hover actions cover this cell from its right edge, the chips' mouse copies at their start */}
         <span className="ws-end">
           {!pr && d && (d.added || d.removed) ? <Stat className="ws-diff" add={d.added} del={d.removed} /> : null}
           <span className="ws-acts">
+            {chips(true)}
             {at && !pr ? <span className="small age">{ago(Date.now() - at)}</span> : null}
             <IconButton icon="pin" className={pin ? "on" : ""} aria-pressed={pin} label={`${t(pin ? "menu.unpin" : "menu.pin")} (${kbd("P")})`}
               onClick={(e) => (e.stopPropagation(), putWs(k, pin ? null : "pin"))} />

@@ -84,8 +84,8 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 .row.need .why { font-size: var(--text-xs); font-weight: 400; color: var(--fg-muted); }
 .row.need.mk-input .why { color: var(--accent); }
 .row.need.mk-error .why { color: var(--err); }
-/* a row's last column: the diff, covered on hover from the right by the age and the actions; a PR chip left of it stays above them */
-.pr-btn { all: unset; position: relative; z-index: 1; display: inline-flex; cursor: pointer; border-radius: var(--r-full); }
+/* a row's last column: the diff, covered on hover from the right by the chips' copies, the age and the actions */
+.pr-btn { all: unset; display: inline-flex; cursor: pointer; border-radius: var(--r-full); }
 .pr-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .ws-end { position: relative; flex: none; align-self: stretch; display: flex; align-items: center; justify-content: flex-end; }
 .ws-diff { font: var(--text-2xs)/1 var(--font-mono); font-variant-numeric: tabular-nums; }
@@ -101,10 +101,6 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 .ws-acts::before { content: ""; position: absolute; top: 0; bottom: 0; right: 100%; width: var(--sp-4); background: linear-gradient(to right, transparent, var(--hover)), linear-gradient(to right, transparent, var(--surface-1)); }
 .row.ws.sel .ws-acts::before { background: linear-gradient(to right, transparent, var(--selected)), linear-gradient(to right, transparent, var(--surface-1)); }
 .row.ws:hover .ws-acts, .row.ws:focus-within .ws-acts { visibility: visible; }
-/* a chip sits above the cover and would take its clicks: with one, the actions come into the row on hover instead */
-.row.ws:has(.pr-btn) .ws-acts { position: static; display: none; }
-.row.ws:has(.pr-btn) .ws-acts::before { content: none; }
-.row.ws:has(.pr-btn):is(:hover, :focus-within) .ws-acts { display: flex; }
 .ws-acts > .reveal { visibility: inherit; }
 .runs { color: var(--ok); cursor: pointer; }
 /* under the host switcher: a field that opens the palette, + for a workspace (or a project) */
