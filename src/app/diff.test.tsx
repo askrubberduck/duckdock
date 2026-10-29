@@ -5,7 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { state } from "../client/store.ts";
 import type { ClientUpdate } from "../client/types.ts";
 import type { DiffCommit, DiffStat } from "../protocol.ts";
-import DiffView, { useDiff } from "./diff.tsx";
+import { type Changes, ChangesList, commentBlock, fileItems, useChanges, useDiff } from "./changes.tsx";
+import ChangesView from "./diff.tsx";
 
 // A branch switch alone asks again: the shown diff's at names the old branch, so revert stays hidden until then.
 test("useDiff: a branch change fetches the diff again", async () => {
@@ -72,7 +73,8 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   return out;
 }
 
-// DiffView's hooks run in OpenTUI's test renderer (as dock.test's); its tree is read, and pressed, without a DOM.
+// The changes model, the panel's list and the main view run in OpenTUI's test renderer (as dock.test's); their tree is
+// read, and pressed, without a DOM.
 async function mount(patch: () => string, stat: DiffStat[] = [], more: object = {}, commits: DiffCommit[] = []) {
   const fns = new Set<(u: ClientUpdate) => void>();
   let calls = 0;
@@ -81,25 +83,27 @@ async function mount(patch: () => string, stat: DiffStat[] = [], more: object = 
     call: async (_h: string, m: string, p: unknown) => (m === "workspace.diff" && (calls++, asked.push(p)), { patch: patch(), stat, commits }),
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => fns.delete(fn)),
   } as never;
-  let el: ReactNode;
+  let el: ReactNode, c!: Changes;
   function Host() {
-    el = DiffView({ client, host: "box", ws: "w1", branch: "b", tick: 0, bases: [], confirm: () => {}, onCount: () => {}, canRevert: true, ...more });
+    c = useChanges({ client, at: { host: "box", ws: "w1" }, on: true, branch: "b", tick: 0, bases: [], confirm: () => {}, canRevert: true, ...more });
+    const menu = { on: () => ({}), dots: () => null, items: () => [] };
+    el = <>{ChangesList({ c, open: c.show, menu })}{ChangesView({ c, menu, comment: () => {} })}</>;
     return <text>diff</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
   const frame = () => act(async () => { await Bun.sleep(0); await s.renderOnce(); });
   await frame();
   return {
-    frame, calls: () => calls, asked, html: () => renderToStaticMarkup(el as ReactElement), els: () => all(el),
+    frame, calls: () => calls, c: () => c, asked, html: () => renderToStaticMarkup(el as ReactElement), els: () => all(el),
     emit: (u: ClientUpdate) => fns.forEach((fn) => fn(u)), done: () => s.renderer.destroy(),
   };
 }
 
-test("DiffView: the file list (status, name, dir, +/-) and every file's diff under a header; the folder tree; a header folds", async () => {
+test("Changes: the panel's file list (status, dir, name, +/-) and every file's diff under a header in the main view; the folder tree; a header folds", async () => {
   const v = await mount(() => PATCH());
-  const list = () => v.html().split('class="diff-body"')[0]!, body = () => v.html().split('class="diff-body"')[1] ?? "";
-  expect(list()).toContain('<span class="ct warn">M</span><span class="fname">main.ts</span><span class="dir"><bdi>src/app</bdi></span><span class="small"><span class="add">+1</span> <span class="del">−1</span>');
-  expect(list()).toContain('<span class="ct ok">A</span><span class="fname">README.md</span>');
+  const list = () => v.html().split('class="all-changes"')[0]!, body = () => v.html().split('class="diff-body"')[1] ?? "";
+  expect(list()).toContain('<span class="dot warn" role="img" aria-label="M" title="M"></span><span class="dir"><bdi>src/app/</bdi></span><span class="fname">main.ts</span><span class="stat"><span class="add">+1</span> <span class="del">−1</span>');
+  expect(list()).toContain('<span class="dot ok" role="img" aria-label="A" title="A"></span><span class="dir"></span><span class="fname">README.md</span>');
   expect(v.html()).toContain("2 files changed");
   expect(body().match(/class="row diff-head/g)?.length).toBe(2);
   expect(body().match(/<diffs-container/g)?.length).toBe(2); // both patches, stacked
@@ -118,7 +122,7 @@ test("DiffView: the file list (status, name, dir, +/-) and every file's diff und
 // Hundreds of files: a patch is parsed and highlighted only once it nears the screen, not all on open (an
 // IntersectionObserver that has seen nothing yet: no diff at all, a block in each place). A file hostd cut (too
 // large to send) says so, open.
-test("DiffView: patches wait to be on screen; a file hostd cut says it is too large", async () => {
+test("Changes: patches wait to be on screen; a file hostd cut says it is too large", async () => {
   const had = globalThis.IntersectionObserver;
   globalThis.IntersectionObserver = class { observe() {} disconnect() {} } as never;
   try {
@@ -135,11 +139,11 @@ test("DiffView: patches wait to be on screen; a file hostd cut says it is too la
   }
 });
 
-const sel = (html: string) => /class="row sel"[^>]*><span class="ct \w+">\w<\/span><span class="fname">([^<]+)/.exec(html)?.[1];
+const sel = (html: string) => /class="row sel"[^>]*>.*?<span class="fname">([^<]+)/.exec(html)?.[1];
 const key = (v: Awaited<ReturnType<typeof mount>>, k: string) =>
   act(async () => v.els().find((e) => e.props.className === "changes")!.props.onKeyDown({ key: k, target: { closest: () => null }, preventDefault() {} }));
 
-test("DiffView: ↑ with nothing picked picks the last file, ↓ the first", async () => {
+test("Changes: ↑ with nothing picked picks the last file, ↓ the first", async () => {
   const v = await mount(() => PATCH());
   await key(v, "ArrowUp");
   await v.frame();
@@ -152,7 +156,7 @@ test("DiffView: ↑ with nothing picked picks the last file, ↓ the first", asy
   w.done();
 });
 
-test("DiffView: an edit in one of the workspace's chats asks for the diff again, mid-turn; the file picked stays picked", async () => {
+test("Changes: an edit in one of the workspace's chats asks for the diff again, mid-turn; the file picked stays picked", async () => {
   let more = "";
   state.hosts = [{ name: "box", connected: true, projects: [], workspaces: [], sessions: [{ id: "s1", workspace: { id: "w1" } }] }] as never;
   const v = await mount(() => PATCH(more));
@@ -173,11 +177,11 @@ test("DiffView: an edit in one of the workspace's chats asks for the diff again,
 });
 
 // The chip: the whole branch, what is not committed, each commit hostd lists (newest first, as sent), each turn.
-test("DiffView: the chip offers uncommitted, the branch's commits and the chat's turns; a commit picked is asked for", async () => {
+test("Changes: the chip offers uncommitted, the branch's commits and the chat's turns; a commit picked is asked for", async () => {
   state.events.set("box/s1", [{ type: "turn_end", turn: 2, session: "s1", seq: 1, ts: 0 } as never]);
   const commits = [{ sha: "b".repeat(40), subject: "two", at: 2 }, { sha: "a".repeat(40), subject: "one", at: 1 }];
   const v = await mount(() => PATCH(), [], { chat: { id: "s1", k: "box/s1" } }, commits);
-  const chip = () => v.els().find((e) => Array.isArray(e.props.options))!;
+  const chip = () => ({ props: { options: v.c().options, onChange: v.c().choose } });
   expect(chip().props.options.map((o: { value: string; label: string }) => [o.value, o.label])).toEqual([
     ["", "whole branch"], ["u", "uncommitted"], [`c:${"b".repeat(40)}`, "bbbbbbb two"], [`c:${"a".repeat(40)}`, "aaaaaaa one"], ["t:1", "s1 · turn 1"], ["t:2", "s1 · turn 2"],
   ]);
@@ -188,4 +192,16 @@ test("DiffView: the chip offers uncommitted, the branch's commits and the chat's
   expect(v.asked).toEqual([{ id: "w1" }, { id: "w1", commit: "a".repeat(40) }, { id: "w1", uncommitted: true }]);
   v.done();
   state.events.delete("box/s1");
+});
+
+test("a line comment goes into the draft as the file and lines, then the text quoted; a deletion's lines are the old file's", () => {
+  expect(commentBlock("src/a.ts", { start: 12, end: 11, side: "additions" }, "why this?\nand this ")).toBe("`src/a.ts:11-12`\n> why this?\n> and this");
+  expect(commentBlock("src/a.ts", { start: 3, end: 3, side: "deletions" }, "gone")).toBe("`src/a.ts:3` (old)\n> gone");
+});
+
+test("a file's menu: Discard only for a changed file, on where revertable; a deleted file opens in no editor", () => {
+  const items = (o: Partial<Parameters<typeof fileItems>[0]>) => fileItems({ path: "a.ts", abs: "/w/a.ts", view: () => {}, editors: [], ...o }).map((x) => x && [x.label, !!x.disabled]);
+  expect(items({})).toEqual([["View", false], ["Open in", false], ["Copy path", false], ["Copy relative path", false]]);
+  expect(items({ deleted: true, discard: { on: false, run: () => {} } })).toEqual([["View", false], ["Open in", true], ["Copy path", false], ["Copy relative path", false], null, ["Discard changes", true]]);
+  expect(items({ discard: { on: true, run: () => {} } }).at(-1)).toEqual(["Discard changes", false]);
 });

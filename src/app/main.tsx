@@ -4,16 +4,17 @@
 // a workspace's chats | the panel over the dock.
 // Keys: ⌘ on a Mac (Ctrl keeps its emacs/terminal meaning), Ctrl elsewhere outside a terminal; the command
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { ago, canInterrupt, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, loadTickets, loadUpdates, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, setupText, state, subscribe, wsLabel, waitingAfter, type Key } from "../client/store.ts";
-import { prOf, stackOf } from "../client/prs.ts";
+import { diffBases, prOf, stackOf } from "../client/prs.ts";
+import type { ChangedFile } from "../client/changes.ts";
 import { draftOf, keyOf as ticketKey, type Ticket } from "../tickets.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
 import { installable, installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
 import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { AGENTS, type AgentKind, type ApprovalDecision, type PermissionMode, type Project, type PullRequest, type ScriptState, type Session, type ToolStatus, type TrustMode, type Workspace } from "../protocol.ts";
+import { AGENTS, type AgentKind, type ApprovalDecision, type PermissionMode, type Project, type PullRequest, type ScriptState, type Session, type ToolStatus, type TrustMode, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip, RunningStrip } from "./agents.tsx";
 import { AttachButton, Pending, useAttachments } from "./attach.tsx";
@@ -24,8 +25,9 @@ import { LinkHost, links } from "./markdown.tsx";
 import { type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem } from "./ui/menu.tsx";
 import { runRow, scriptDone, Side, useDock, useScripts } from "./dock.tsx";
 import { Panel, type PanelTab } from "./panel.tsx";
+import { commentBlock, fileItems, type LineRange, useChanges } from "./changes.tsx";
 import { useSlash } from "./slash.tsx";
-import { lastPref, prefs, setPrefs, Settings, type Prefs, type SettingsTab } from "./settings.tsx";
+import { lastPref, prefs, setPrefs, Settings, type Prefs, type SettingsTab, useLoad } from "./settings.tsx";
 import { reopen, useLastOpen } from "../client/last.ts";
 import { ALT, approvalKey, imeKey, isMod, kbd, keyOf, MAC, MOD } from "./keys.ts";
 import { copy, endpoint, invoke, tauri } from "./tauri.ts";
@@ -36,7 +38,7 @@ import type { Op } from "../client/journal.ts";
 import { putDraft, useDrafts } from "./drafts.ts";
 import { dismissLost, lostOf, shelf, shelfOp, startShared } from "./shared.ts";
 import { Icon } from "./ui/icons.tsx";
-import { ConfirmDialog, Dialog, IconButton, Tab, Tabs } from "./ui/ui.tsx";
+import { ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
 import { AddHost, AddProject, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, type Row, run, sshReason, tilde, useHostSettings, type WsParams } from "./modals.tsx";
 import { hostSt, MarkGlyph, Rename, type SideActions, Sidebar, TrustDot, WsPeek } from "./side.tsx";
 
@@ -68,6 +70,7 @@ function onScriptExit(u: Parameters<typeof scriptDone>[0] & { host: string; work
   invoke("notify", { title: `${w ? wsLabel(w) : u.workspace} · ${u.host}`, body });
 }
 
+const ChangesView = lazy(() => import("./diff.tsx")); // @pierre/diffs + shiki: their own chunk
 const EDITORS: Record<Prefs["editor"], () => string> = { code: () => "VS Code", zed: () => "Zed", custom: () => t("settings.app.customCommand") };
 const scriptTitle = (s: ScriptState) => s.title ?? s.name;
 
@@ -138,7 +141,8 @@ function usePoll<T>(items: readonly T[], load: (x: T) => void) {
 
 function App({ client }: { client: Client }) {
   useSyncExternalStore(subscribe, getVersion);
-  const [view, setView] = useState<string>("chat"); // chat | t<id>
+  const [view, setView] = useState<string>("chat"); // chat | changes (All changes, its tab open: allOpen) | t<id>
+  const [allOpen, setAllOpen] = useState(false);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null); // "w" or "c" + its key
   const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems } | null>(null);
@@ -214,7 +218,7 @@ function App({ client }: { client: Client }) {
   // event, not per render (length: the store may append in place).
   const cost = useMemo(() => events.reduce<number | undefined>((n, e) => (e.type === "turn_end" && e.costUsd !== undefined ? (n ?? 0) + e.costUsd : n), undefined), [events, events.length]);
   const call: Client["call"] = (h, m, p) => client.call(h, m, p);
-  const att = useAttachments(view === "chat" ? draftFor : undefined);
+  const att = useAttachments(view === "chat" || view === "changes" ? draftFor : undefined); // the composer is under All changes too
   const bang = /^!\S/.test(text); // runs as session.shell
   const toChat = () => setView("chat");
   const wsRef = useRef(wsKey);
@@ -384,6 +388,26 @@ function App({ client }: { client: Client }) {
     run(call(h.name, "workspace.restore", { id: w.id }).then(() => (ok(t("toast.restored", { name: wsLabel(w) })), pickWs(h.name, w.id))));
   const curPr = wsRow?.ws.branch && project ? prFor(wsRow.host.name, wsRow.ws) : undefined;
   const curStack = curPr ? stackOf(prsOf(wsRow!.host.name, project!.id), curPr) : null;
+  // The panel's and All changes': workspace.status while either shows; the PR by the live branch once loaded, else
+  // Workspace.branch; one diff for the panel's list and the main view (changes.tsx).
+  const shownWs = !!wsRow && (!!panel || view === "changes");
+  const [wst, wstErr] = useLoad<WorkspaceStatus | null>(() => (wsRow && shownWs ? call(wsRow.host.name, "workspace.status", { id: wsRow.ws.id }) : Promise.resolve(null)), [wsRow?.host.name, wsRow?.ws.id, wsRow?.ws.branch, tick, shownWs]);
+  const liveBranch = wst?.branch ?? wsRow?.ws.branch ?? null;
+  const prList = wsRow && project ? state.prs.get(key(wsRow.host.name, project.id)) : undefined;
+  const thePr = wsRow && prList && !prList.error ? prOf(prList.prs, liveBranch, wsRow.ws.createdAt) : undefined;
+  const thePrStack = thePr ? stackOf(prList!.prs, thePr) : null;
+  const confirm = (text: string, label: string, act: () => Promise<unknown>) => setOverlay({ k: "confirm", text, label, act });
+  const changes = useChanges({ client, at: wsRow && { host: wsRow.host.name, ws: wsRow.ws.id }, on: !!wsRow && (panel === "changes" || view === "changes"), branch: liveBranch,
+    chat: cur && { id: cur.session.id, k: cur.key }, tick, bases: diffBases(thePr, thePrStack), confirm, canRevert: wsRow?.ws.mode === "worktree" });
+  useEffect(() => void (!wsRow && view === "changes" && setView("chat")), [!!wsRow, view]);
+  // All changes in the main area (a file: scrolled to), and the panel's Changes beside it.
+  const showChanges = (path?: string) => (path && changes.show(path), setPanel("changes"), setAllOpen(true), setView("changes"));
+  // A line comment: into the chat's draft (a new chat's when composing), after what is typed there.
+  const comment = (path: string, r: LineRange, text: string) => {
+    const block = commentBlock(path, r, text);
+    setText((was) => (was.trim() ? `${was.trimEnd()}\n\n${block}` : block));
+    ok(t("diff.commentAdded"));
+  };
 
   // A running chat's model as a slot; configure changes it from the next turn.
   const chatSel = (r: Row): Slot => ({ agent: r.session.agent, model: r.session.model ?? "", ...(r.session.effort && { effort: r.session.effort }), ...(r.session.fast && { fast: true }) });
@@ -548,6 +572,11 @@ function App({ client }: { client: Client }) {
     { label: t("menu.copyPath"), act: () => copy(file ? `${dir}/${file}` : dir) },
   ];
   const split = (path: string) => [parent(path), path.slice(path.lastIndexOf("/") + 1)] as const;
+  // A workspace file's menu (changes.tsx fileItems): f, a changed file's (its Discard).
+  const fileMenu = (path: string, view: () => void, f?: ChangedFile): MenuItems => !wsRow ? [] : fileItems({
+    path, abs: `${wsRow.ws.dir}/${path}`, view, editors: editorItems(wsRow.host.name, wsRow.ws.dir, path).slice(0, 3), deleted: f?.status === "D",
+    ...(f && { discard: { on: changes.revertable(f), run: () => changes.revert(f) } }),
+  });
 
   // A link, as Settings › Open links says, else asked. host: the one it can go through (a chat's link: the open
   // workspace's); pty: a login's, through its own tunnel.
@@ -675,6 +704,7 @@ function App({ client }: { client: Client }) {
     { id: "shell", key: "t", label: t("cmd.shell"), run: () => dock.add(), off: !wsRow },
     { id: "run", key: "r", label: t("cmd.run", { name: defScript ? scriptTitle(defScript) : "" }), off: !defScript,
       run: () => defScript && (defScript.running ? dock.stop([defScript.name]) : dock.run(defScript.name)) },
+    { id: "changes", label: t("menu.showChanges"), run: () => showChanges(), off: !wsRow, keywords: "diff review all changes" },
     { id: "panel", key: "d", label: t("cmd.panel"), run: () => (folded ? (setUnfold(true), setPanel((p) => p ?? "changes")) : setPanel((p) => (p ? null : "changes"))), off: !wsRow },
     { id: "dock", key: "j", label: t("cmd.dock"), run: () => (folded ? (setUnfold(true), prefs().dockOpen || dock.toggle()) : dock.toggle()), off: !wsRow, keywords: "terminal setup run scripts" },
     { id: "interrupt", key: ".", label: t("cmd.interrupt"), run: () => interrupt(), off: !cur || !canInterrupt(cur.key, cur.session.status) },
@@ -752,7 +782,7 @@ function App({ client }: { client: Client }) {
       if (e.key === "Escape" && ov && ov.k !== "settings" && !(ov.k === "host" && ov.busy) && !document.querySelector(".modal[aria-busy=true]")) return setOverlay(null);
       if (ov || inTerm) return;
       if (e.key === "F2" && !editable && !cmd("rename").off) return (e.preventDefault(), cmd("rename").run());
-      if (e.key === "Escape" && view !== "chat") return toChat();
+      if (e.key === "Escape" && view !== "chat" && !(view === "changes" && editable)) return toChat(); // a comment box's Esc is its own
       if (e.key === "Escape" && compose && cur) return setCompose(false);
       if (mod && e.altKey && e.key === "ArrowDown") return (nextWaiting(), e.preventDefault());
       if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
@@ -948,7 +978,7 @@ function App({ client }: { client: Client }) {
       { label: t("bar.openIn", { editor: EDITORS[prefs().editor]() }), kbd: kbd("e"), act: () => openEditor(h.name, w.dir) },
       { label: t("menu.openWith"), sub: editorItems(h.name, w.dir).slice(0, 3) },
       ...(w.port !== undefined ? [{ label: t("menu.openPort", { port: w.port }), title: t("bar.portTip", { port: w.port }), act: () => links.open(`http://localhost:${w.port}`, h.name) }] : []),
-      { label: t("menu.showChanges"), kbd: kbd("d"), act: () => (pickWs(h.name, w.id), setPanel("changes")) },
+      { label: t("menu.showChanges"), act: () => (pickWs(h.name, w.id), showChanges()) },
       null,
       { label: t("menu.rename"), kbd: "F2", disabled: !h.connected, act: () => setRenaming(`w${key(h.name, w.id)}`) },
       { label: t("menu.copyPath"), hint: tilde(h.name, w.dir), act: () => copy(w.dir) },
@@ -1046,6 +1076,42 @@ function App({ client }: { client: Client }) {
   );
   // What both composers share; why: a refused Send's reason under it (a missing agent has the banner above).
   const composer = { warn: sendWarn, slash, att, input, text, setText, send, keys: () => setOverlay({ k: "keys" }), sendOff: noSend, sendTip, why: offline ? sendTip : undefined }; // a down host: the banner over the chat
+  // The composer: a new chat's or the chat's, under the chat or All changes.
+  const composerEl = composing ? (
+    <Composer {...composer} rows={4} placeholder={t("chat.whatToDo", { name: wsLabel(wsRow!.ws) })}
+      // the first chat ever: say once what the default means and where it changes
+      note={!prefs().bypassNoted && (perm || defPerm) === "bypass" && <div className="small bypass-note">{t("chat.bypassFirst")}</div>}
+      chips={<>
+        <PermChip value={perm} set={setPerm} def={defPerm} prefix={t("common.permission")} />
+        <span className="dim small hint">{t(cur ? "chat.composeHintBack" : "chat.composeHint")}</span>
+      </>}
+      model={<>
+        <ModelMenu call={call} host={wsRow!.host.name} project={project?.id} value={pickSel} set={setSel} editLoadout={() => settings("models")} openAgent={(a) => settings("agents", { host: wsRow!.host.name, agent: a })} />
+        <ContextChip client={client} host={wsRow!.host.name} agent={pickSel.agent} open={overlay?.k === "usage"} setOpen={(o) => setOverlay(o ? { k: "usage" } : null)} keyHint={kbd("u")!}
+          details={() => settings("agents", { host: wsRow!.host.name, agent: pickSel.agent })} />
+      </>} />
+  ) : cur ? (
+    <Composer {...composer} rows={3} placeholder={pending ? t("chat.approvalPlaceholder") : t("chat.placeholder")}
+      strip={<RunningStrip client={client} host={cur.host.name} session={cur.session} events={events} />}
+      onKey={(e) => {
+        if (e.key === "Escape" && pending) return (e.currentTarget.blur(), true); // y / n / a answer from outside the text
+        histKey(e);
+      }}
+      chips={<>
+        {bang && <span className="dim small hint">{t("shell.mode")}</span>}
+        {prefs().showCost && cost !== undefined && <span className="chat-cost dim small mono" title={t("chat.costTip")}>{t("chat.cost", { usd: usd(cost) })}</span>}
+      </>}
+      model={<>
+        <ModelMenu call={call} host={cur.host.name} project={project?.id} fixed={cur.session.agent} value={chatSel(cur)} set={(m) => switchModel(cur, m)}
+          busy={busy(cur) ? t("handoff.busy") : undefined} handoff={handoffReq?.k === cur.key ? handoffReq.n : undefined}
+          editLoadout={() => settings("models")} openAgent={(a) => settings("agents", { host: cur.host.name, agent: a })} note={noted === cur.key ? t("models.nextTurn") : undefined} />
+        <ContextChip client={client} host={cur.host.name} agent={cur.session.agent} session={cur.session} open={overlay?.k === "usage"} setOpen={(o) => setOverlay(o ? { k: "usage" } : null)} keyHint={kbd("u")!}
+          compact={busy(cur) ? undefined : () => run(call(cur.host.name, "session.compact", { session: cur.session.id }))}
+          details={() => settings("agents", { host: cur.host.name, agent: cur.session.agent })} />
+      </>}
+      stop={canInterrupt(cur.key, cur.session.status) && !text.trim() && !att.atts.length
+        && <button className="danger sm" title={`${t("cmd.interrupt")} (${kbd(".")})`} onClick={() => interrupt()}>{t("chat.stop")}<Icon name="stop" size={10} /></button>} />
+  ) : null;
   const sideActions: SideActions = {
     call, hostItems, settings: () => settings(), palette: (q) => setOverlay({ k: "palette", q }), addProject: () => addProject(), quickWs, canAddWs, addable, newWs,
     pickChat, pickWs, pickProject, projectSettings, setRenaming, waitingLine, menuOn, dots, wsMenu, groupMenu, userGroupMenu, editGroup, newGroup, putWs, wsAt, projWss,
@@ -1097,6 +1163,11 @@ function App({ client }: { client: Client }) {
                 </Tab>
               );
             })}
+            {allOpen && wsRow && (
+              <Tab on={view === "changes"} onClick={() => setView("changes")} close={() => (setAllOpen(false), setView((v) => (v === "changes" ? "chat" : v)))}>
+                {t("diff.allChanges")}{changes.count !== null && <span className="count">{changes.count}</span>}
+              </Tab>
+            )}
             {wsTabs.map((x) => <Tab key={x.id} on={view === `t${x.id}`} onClick={() => setView(`t${x.id}`)} close={() => closeTab(x.id)}>{t(...x.title)}</Tab>)}
           </Tabs>
           <button className={`new-chat${composing && view === "chat" ? " on" : ""}`} disabled={!wsRow} aria-label={t("cmd.newChat")} title={`${t("cmd.newChat")} (${kbd("n")})`} onClick={newChat}><Icon name="plus" /></button>
@@ -1126,44 +1197,14 @@ function App({ client }: { client: Client }) {
               <span className="logo" role="img" aria-label="duckdock" />
               <p>{t("chat.listening")}</p>
             </div>
-            <Composer {...composer} rows={4} placeholder={t("chat.whatToDo", { name: wsLabel(wsRow!.ws) })}
-              // the first chat ever: say once what the default means and where it changes
-              note={!prefs().bypassNoted && (perm || defPerm) === "bypass" && <div className="small bypass-note">{t("chat.bypassFirst")}</div>}
-              chips={<>
-                <PermChip value={perm} set={setPerm} def={defPerm} prefix={t("common.permission")} />
-                <span className="dim small hint">{t(cur ? "chat.composeHintBack" : "chat.composeHint")}</span>
-              </>}
-              model={<>
-                <ModelMenu call={call} host={wsRow!.host.name} project={project?.id} value={pickSel} set={setSel} editLoadout={() => settings("models")} openAgent={(a) => settings("agents", { host: wsRow!.host.name, agent: a })} />
-                <ContextChip client={client} host={wsRow!.host.name} agent={pickSel.agent} open={overlay?.k === "usage"} setOpen={(o) => setOverlay(o ? { k: "usage" } : null)} keyHint={kbd("u")!}
-                  details={() => settings("agents", { host: wsRow!.host.name, agent: pickSel.agent })} />
-              </>} />
+            {composerEl}
           </div>
         ) : cur ? (
           <>
-            <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => setPanel("changes")}
+            <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
               link={chatLink} from={cur.session.handoffFrom} fork={forkAt(cur)} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} /></OpenEvent.Provider></LinkHost.Provider>
             {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}</HostDown.Provider>
-            <Composer {...composer} rows={3} placeholder={pending ? t("chat.approvalPlaceholder") : t("chat.placeholder")}
-              strip={<RunningStrip client={client} host={cur.host.name} session={cur.session} events={events} />}
-              onKey={(e) => {
-                if (e.key === "Escape" && pending) return (e.currentTarget.blur(), true); // y / n / a answer from outside the text
-                histKey(e);
-              }}
-              chips={<>
-                {bang && <span className="dim small hint">{t("shell.mode")}</span>}
-                {prefs().showCost && cost !== undefined && <span className="chat-cost dim small mono" title={t("chat.costTip")}>{t("chat.cost", { usd: usd(cost) })}</span>}
-              </>}
-              model={<>
-                <ModelMenu call={call} host={cur.host.name} project={project?.id} fixed={cur.session.agent} value={chatSel(cur)} set={(m) => switchModel(cur, m)}
-                  busy={busy(cur) ? t("handoff.busy") : undefined} handoff={handoffReq?.k === cur.key ? handoffReq.n : undefined}
-                  editLoadout={() => settings("models")} openAgent={(a) => settings("agents", { host: cur.host.name, agent: a })} note={noted === cur.key ? t("models.nextTurn") : undefined} />
-                <ContextChip client={client} host={cur.host.name} agent={cur.session.agent} session={cur.session} open={overlay?.k === "usage"} setOpen={(o) => setOverlay(o ? { k: "usage" } : null)} keyHint={kbd("u")!}
-                  compact={busy(cur) ? undefined : () => run(call(cur.host.name, "session.compact", { session: cur.session.id }))}
-                  details={() => settings("agents", { host: cur.host.name, agent: cur.session.agent })} />
-              </>}
-              stop={canInterrupt(cur.key, cur.session.status) && !text.trim() && !att.atts.length
-                && <button className="danger sm" title={`${t("cmd.interrupt")} (${kbd(".")})`} onClick={() => interrupt()}>{t("chat.stop")}<Icon name="stop" size={10} /></button>} />
+            {composerEl}
           </>
         ) : (
           <div className="empty">
@@ -1187,6 +1228,14 @@ function App({ client }: { client: Client }) {
             <p className="dim">{t("empty.paletteHint")}</p>
           </div>
         ))}
+        {view === "changes" && wsRow && (
+          <>
+            <Suspense fallback={<Empty>{t("panel.loadingDiff")}</Empty>}>
+              <ChangesView c={changes} menu={{ dots, items: (f) => fileMenu(f.path, () => changes.show(f.path), f) }} comment={comment} />
+            </Suspense>
+            {composerEl}
+          </>
+        )}
         <div className="terms" style={{ display: activeTab ? "flex" : "none" }}>
           {tabs.map((x) => (
             <Term key={x.id} client={client} host={x.host} argv={x.argv} relay={x.relay} active={x === activeTab} focusLine={x.title[0] === "tab.login"}
@@ -1206,12 +1255,12 @@ function App({ client }: { client: Client }) {
           {defScript.running ? <span className="ok"><Icon name="stop" size={12} /></span> : <Icon name="play" size={12} />}
         </button>
       )} panel={panel && wsRow && (
-        <Panel client={client} host={wsRow.host.name} ws={wsRow.ws} chat={cur && { id: cur.session.id, k: cur.key }} tick={tick}
-          tab={panel} setTab={setPanel} editor={(file) => openEditor(wsRow.host.name, wsRow.ws.dir, file)}
-          confirm={(text, label, act) => setOverlay({ k: "confirm", text, label, act })}
+        <Panel client={client} host={wsRow.host.name} ws={wsRow.ws} tick={tick}
+          tab={panel} setTab={setPanel} editor={(file) => openEditor(wsRow.host.name, wsRow.ws.dir, file)} confirm={confirm}
+          st={wst} stErr={wstErr} branch={liveBranch} thePr={thePr} stack={thePrStack} changes={changes} open={showChanges} menu={{ on: menuOn, dots, file: fileMenu }}
           refresh={() => (setTick((n) => n + 1), project?.git && loadPrs(client, wsRow.host.name, project.id, true))}
           pr={{
-            list: project && state.prs.get(key(wsRow.host.name, project.id)), others: wsRow.host.workspaces.filter((w) => w.projectId === wsRow.ws.projectId),
+            list: prList, others: wsRow.host.workspaces.filter((w) => w.projectId === wsRow.ws.projectId),
             switchTo: (x) => run(switchPr(wsRow.host, wsRow.ws, x)), jump: (w) => pickWs(wsRow.host.name, w.id), archive: () => archiveWs(wsRow.host, wsRow.ws),
           }}
           ticket={curTicket && tl && !tl.unset ? { key: curTicket, view: () => client.tickets.view(curTicket, project?.origin ?? undefined) } : undefined} />

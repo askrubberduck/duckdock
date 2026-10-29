@@ -1,24 +1,28 @@
 /** @jsxImportSource react */
 // Right panel for the selected workspace: a PR header (stack position, number, state, Ready for review), then
-// Changes (diff.tsx), PR (details, checks), Ticket (the branch's, tickets.ts), Files, Status; the scripts are in the dock (dock.tsx). Refetches when `tick`
+// Changes (the list, changes.tsx; a file opens in the main view, diff.tsx), PR (details, checks), Ticket (the branch's, tickets.ts), Files, Status; the scripts are in the dock (dock.tsx). Refetches when `tick`
 // moves (manual refresh, a turn_end or a script exit in this workspace, or a script run).
-import { lazy, Suspense, useEffect, useState } from "react";
-import { notify, wsLabel, type Key } from "../client/store.ts";
+import { useEffect, useState, type ReactNode } from "react";
+import type { ChangedFile } from "../client/changes.ts";
+import { notify, wsLabel } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { locale, t, usd } from "../i18n/index.ts";
 import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
-import { canSquash, diffBases, duration, prOf, stackOf } from "../client/prs.ts";
+import { canSquash, duration, prOf } from "../client/prs.ts";
 import { prRole, prState } from "../client/look.ts";
 import type { Category, Ticket, TicketView as TicketData } from "../tickets.ts";
+import { type Changes, ChangesList, type Confirm } from "./changes.tsx";
 import { links, Markdown } from "./markdown.tsx";
 import { Err, msg, prefs, useLoad } from "./settings.tsx";
 import { Icon, type IconName } from "./ui/icons.tsx";
+import { type MenuItems, Seg } from "./ui/menu.tsx";
 import { Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
 
-const DiffView = lazy(() => import("./diff.tsx"));
 const bytes = (n: number) => new Intl.NumberFormat(locale(), { style: "unit", unit: "byte", unitDisplay: "long" }).format(n);
 export type PanelTab = "changes" | "files" | "status" | "pr" | "ticket"; // pr: the PR tab (details, checks, stack)
-export type Confirm = (text: string, label: string, act: () => Promise<unknown>) => void;
+// A row's menu (main.tsx): right-click (on) and the hover ⋯ (dots); file: a path's items, view what View does, f a
+// changed file's (Discard).
+export interface RowMenu { on: (items: () => MenuItems) => object; dots: (items: () => MenuItems) => ReactNode; file: (path: string, view: () => void, f?: ChangedFile) => MenuItems }
 
 type Tree = Map<string, Tree | null>; // null = file
 function tree(files: string[]): Tree {
@@ -36,7 +40,7 @@ function tree(files: string[]): Tree {
 }
 
 // A folder's rows are built only once it is opened: a big repo's tree costs what is shown.
-function TreeView({ t: node, prefix, open }: { t: Tree; prefix: string; open: (path: string) => void }) {
+function TreeView({ t: node, prefix, open, menu }: { t: Tree; prefix: string; open: (path: string) => void; menu: RowMenu }) {
   const [shown, setShown] = useState<Set<string>>(new Set());
   const entries = [...node].sort(([a, x], [b, y]) => Number(!x) - Number(!y) || a.localeCompare(b)); // dirs first
   const flip = (name: string) => setShown((s) => (s.has(name) ? (s.delete(name), new Set(s)) : new Set(s.add(name))));
@@ -47,20 +51,27 @@ function TreeView({ t: node, prefix, open }: { t: Tree; prefix: string; open: (p
           <button className="row" aria-expanded={shown.has(name)} onClick={() => flip(name)}>
             <Icon name={shown.has(name) ? "chevronDown" : "chevronRight"} size={12} /><Icon name="folder" size={14} /><span className="name">{name}</span>
           </button>
-          {shown.has(name) && <div className="kids"><TreeView t={sub} prefix={`${prefix}${name}/`} open={open} /></div>}
+          {shown.has(name) && <div className="kids"><TreeView t={sub} prefix={`${prefix}${name}/`} open={open} menu={menu} /></div>}
         </div>
-      ) : (
-        <button key={name} className="row file" onClick={() => open(prefix + name)}><Icon name="file" size={14} /><span className="name">{name}</span></button>
-      ))}
+      ) : (() => {
+        const path = prefix + name, items = () => menu.file(path, () => open(path));
+        return (
+          <div key={name} className="row file" role="button" tabIndex={0} onClick={() => open(path)} onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && open(path)} {...menu.on(items)}>
+            <Icon name="file" size={14} /><span className="name">{name}</span>{menu.dots(items)}
+          </div>
+        );
+      })())}
     </>
   );
 }
 
-function Files({ client, host, ws, tick, editor }: { client: Client; host: string; ws: Workspace; tick: number; editor: (file?: string) => void }) {
+// A markdown file shows rendered, or its source.
+function Files({ client, host, ws, tick, editor, menu }: { client: Client; host: string; ws: Workspace; tick: number; editor: (file?: string) => void; menu: RowMenu }) {
   const [list, err] = useLoad(() => client.call(host, "workspace.files", { id: ws.id }), [host, ws.id, tick]);
   useEffect(() => void (err && notify(err, "error")), [err]);
   const [path, setPath] = useState<string | null>(null);
   const [file, setFile] = useState<FileContent | null>(null);
+  const [source, setSource] = useState<"preview" | "source">("preview");
   useEffect(() => setPath(null), [ws.id]);
   useEffect(() => {
     if (!path) return;
@@ -79,20 +90,21 @@ function Files({ client, host, ws, tick, editor }: { client: Client; host: strin
         <div className="panel-tools">
           <button className="sm" onClick={() => setPath(null)}><Icon name="arrowLeft" size={12} /> {t("panel.tab.files")}</button>
           <span className="name mono" title={path}>{path}</span>
+          {/\.(md|markdown)$/i.test(path) && <Seg value={source} onChange={setSource} options={[{ value: "preview", label: t("panel.preview") }, { value: "source", label: t("panel.source") }]} />}
           <button className="sm" title={t("panel.openTip")} onClick={() => editor(path)}>{t("panel.open")}</button>
         </div>
         {!file ? <Empty>{t("common.loading")}</Empty>
           : file.binary ? <Empty>{t("panel.binary", { size: bytes(file.size) })}</Empty>
           : <>
               {file.truncated && <div className="banner warn flat">{t("panel.truncated", { size: bytes(file.size) })}</div>}
-              <pre className="code">{file.text}</pre>
+              {/\.(md|markdown)$/i.test(path) && source === "preview" ? <div className="md-view pad"><Markdown text={file.text ?? ""} /></div> : <pre className="code">{file.text}</pre>}
             </>}
       </div>
     );
   }
   return (
     <div className="files">
-      {!list ? <Empty>{t("common.loading")}</Empty> : !list.files.length ? <Empty>{t("panel.noFiles")}</Empty> : <TreeView t={tree(list.files)} prefix="" open={setPath} />}
+      {!list ? <Empty>{t("common.loading")}</Empty> : !list.files.length ? <Empty>{t("panel.noFiles")}</Empty> : <TreeView t={tree(list.files)} prefix="" open={setPath} menu={menu} />}
       {list?.truncated && <Empty>{t("panel.listTruncated")}</Empty>}
     </div>
   );
@@ -274,11 +286,12 @@ function PrHead({ pr, stack, ready, branch }: { pr?: PullRequest; stack: PullReq
   );
 }
 
-export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, editor, pr, ticket, confirm }: {
+// st, stErr: main.tsx's workspace.status; branch: the live one (st's once loaded); thePr, stack: the PR by it. changes:
+// the list's model (changes.tsx), shared with the main view; open: a file shown there.
+export function Panel({ client, host, ws, tick, tab, setTab, refresh, editor, pr, ticket, confirm, st, stErr, branch, thePr, stack, changes, open, menu }: {
   client: Client;
   host: string;
   ws: Workspace;
-  chat?: { id: string; k: Key };
   tick: number;
   tab: PanelTab;
   setTab: (t: PanelTab) => void;
@@ -287,15 +300,17 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
   pr: { list?: Result<"pr.list"> } & Pick<Parameters<typeof PrView>[0], "others" | "switchTo" | "jump" | "archive">;
   ticket?: Parameters<typeof TicketView>[0]["ticket"]; // the branch names a ticket and a tracker is set up
   confirm: Confirm;
+  st: WorkspaceStatus | null;
+  stErr: string;
+  branch: string | null | undefined;
+  thePr?: PullRequest;
+  stack: PullRequest[] | null;
+  changes: Changes;
+  open: (path: string) => void;
+  menu: RowMenu;
 }) {
-  // The PR by the live branch (workspace.status) once loaded, else Workspace.branch.
-  const [st, stErr] = useLoad<WorkspaceStatus>(() => client.call(host, "workspace.status", { id: ws.id }), [host, ws.id, ws.branch, tick]);
-  const branch = st?.branch ?? ws.branch;
   const { list, ...prActs } = pr;
-  const thePr = list && !list.error ? prOf(list.prs, branch, ws.createdAt) : undefined;
-  const stack = thePr ? stackOf(list!.prs, thePr) : null;
-  const [count, setCount] = useState<number | null>(null);
-  useEffect(() => setCount(null), [ws.id]);
+  const count = changes.count;
   const ready = () => thePr && confirm(t("pr.readyConfirm", { n: thePr.number, title: thePr.title }), t("pr.ready"), async () => {
     await client.call(host, "pr.ready", { project: ws.projectId, number: thePr.number });
     notify(t("pr.readyDone", { n: thePr.number }));
@@ -322,12 +337,8 @@ export function Panel({ client, host, ws, chat, tick, tab, setTab, refresh, edit
           <IconButton icon="refresh" label={t("common.refresh")} onClick={refresh} />
         </div>
       </div>
-      {tab === "changes" && (
-        <Suspense fallback={<Empty>{t("panel.loadingDiff")}</Empty>}>
-          <DiffView client={client} host={host} ws={ws.id} branch={branch} chat={chat} tick={tick} bases={diffBases(thePr, stack)} confirm={confirm} onCount={setCount} canRevert={ws.mode === "worktree"} />
-        </Suspense>
-      )}
-      {tab === "files" && <Files client={client} host={host} ws={ws} tick={tick} editor={editor} />}
+      {tab === "changes" && <ChangesList c={changes} open={open} menu={{ on: menu.on, dots: menu.dots, items: (f) => menu.file(f.path, () => open(f.path), f) }} />}
+      {tab === "files" && <Files client={client} host={host} ws={ws} tick={tick} editor={editor} menu={menu} />}
       {tab === "status" && <Status ws={ws} st={st} err={stErr} />}
       {tab === "pr" && (!branch ? <Empty>{t("pr.noBranch")}</Empty>
         : !list ? <Empty>{t("common.loading")}</Empty>

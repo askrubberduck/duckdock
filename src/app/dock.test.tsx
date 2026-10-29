@@ -132,10 +132,14 @@ test("⌘J hides and shows the dock; hidden, it renders nothing visible", async 
   m.done();
 });
 
+// What main.tsx hands the Panel (its status, PR and changes).
+const panelData = { st: null, stErr: "", branch: null, stack: null, open: () => {}, menu: { on: () => ({}), dots: () => null, file: () => [] },
+  changes: { count: null, res: null, files: [], order: [] } as never };
+
 // main.tsx renders Side with the Panel, or null while it is closed (⌘D).
 test("the dock sits in the right column under the panel; either shows alone; with neither the column hides", async () => {
   const m = await mount(w1);
-  const panel = <Panel client={client} host="local" ws={ws(w1)} tick={0} tab="status" setTab={() => {}} refresh={() => {}} editor={() => {}}
+  const panel = <Panel client={client} host="local" ws={ws(w1)} tick={0} tab="status" setTab={() => {}} refresh={() => {}} editor={() => {}} {...panelData}
     pr={{ others: [], switchTo: () => {}, jump: () => {}, archive: () => {} }} confirm={() => {}} />;
   const shown = (html: string) => [html.match(/^<aside class="right" style="([^"]*)"/)?.[1]?.includes("display:flex"),
     html.includes('class="panel"'), /class="dock" style="[^"]*display:flex/.test(html)];
@@ -153,7 +157,7 @@ test("the dock sits in the right column under the panel; either shows alone; wit
 
 test("the right panel has no Scripts tab: the scripts moved to the dock", () => {
   const html = renderToStaticMarkup(
-    <Panel client={client} host="local" ws={ws(w1)} tick={0} tab="status" setTab={() => {}} refresh={() => {}} editor={() => {}}
+    <Panel client={client} host="local" ws={ws(w1)} tick={0} tab="status" setTab={() => {}} refresh={() => {}} editor={() => {}} {...panelData}
       pr={{ others: [], switchTo: () => {}, jump: () => {}, archive: () => {} }} confirm={() => {}} />,
   );
   const tabs = [...html.matchAll(/<button type="button" role="tab" aria-selected="\w+" class="tab(?: on)?">([^<]+)<\/button>/g)].map((x) => x[1]);

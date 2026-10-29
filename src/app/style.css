@@ -360,22 +360,32 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .panel-head .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .panel-head button { gap: var(--sp-1); }
 .pr-link { font-variant-numeric: tabular-nums; }
-.diff-sum { display: flex; gap: var(--sp-1); align-items: baseline; padding: var(--sp-1-5) var(--sp-2) 0; }
-.diff-files .revert { min-height: 0; padding: 0 2px; }
+/* changes: the panel's list (changes.tsx) and All changes in the main area (diff.tsx) */
+.changes-tools { display: flex; gap: var(--sp-1-5); align-items: center; padding: var(--sp-1-5) var(--sp-2) var(--sp-1); }
+.changes-tools .x.on { color: var(--accent); }
+.diff-sum { padding: 0 var(--sp-2) var(--sp-1); }
 .changes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .changes:focus-visible { outline-offset: -2px; }
-.diff-files { max-height: 35%; flex-shrink: 0; overflow: auto; border-bottom: 1px solid var(--border); padding: var(--sp-1); font: var(--text-xs)/var(--lh-xs) var(--font-mono); }
-.diff-files .row { min-height: var(--h-sm); }
-.diff-body { flex: 1; overflow: auto; }
-.changes .fname { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diff-files { flex: 1; overflow: auto; padding: 0 var(--sp-1) var(--sp-1); font-size: var(--text-xs); line-height: var(--lh-xs); }
+.diff-files .row { min-height: 24px; gap: var(--sp-1); border-radius: var(--r-sm); }
+.all-changes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.all-changes > .changes-tools { padding: var(--sp-1-5) var(--sp-4); border-bottom: 1px solid var(--border); }
+.diff-body { flex: 1; overflow: auto; --diffs-font-size: 12px; }
+:is(.changes, .all-changes) .dot { width: 6px; height: 6px; }
+:is(.changes, .all-changes) .fname { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* rtl: a long dir loses its start, the part far from the file */
-.changes .row .dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; color: var(--fg-faint); }
-.diff-files .row.dir { gap: var(--sp-1); min-height: var(--h-sm); }
+:is(.changes, .all-changes) .row .dir { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; color: var(--fg-faint); }
+:is(.changes, .all-changes) .stat { flex: none; margin-left: auto; font: var(--text-2xs)/1 var(--font-mono); }
+.diff-files .row.dir { min-height: 24px; }
 .diff-files .row.dir .icon, .diff-head > .icon { color: var(--fg-muted); }
-.diff-head { position: sticky; top: 0; z-index: 1; padding: 0 var(--sp-2); background: var(--surface-1); border-bottom: 1px solid var(--border); cursor: pointer; font: var(--text-xs)/var(--lh-xs) var(--font-mono); }
+.diff-head { position: sticky; top: 0; z-index: 1; min-height: var(--h-sm); padding: 0 var(--sp-2) 0 var(--sp-4); background: var(--surface-1); border-bottom: 1px solid var(--border); border-radius: 0; cursor: pointer; font-size: var(--text-xs); }
 .diff-head.sel, .diff-head:hover { background: var(--selected); }
-.diff-sum .x.on { color: var(--accent); }
-.ct { width: 1em; text-align: center; font-weight: 600; text-transform: uppercase; }
+.diff-head .revert { min-height: 0; padding: 0 2px; }
+.comment-box { display: flex; flex-direction: column; gap: var(--sp-1-5); margin: var(--sp-1-5) var(--sp-2); padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-1); font: var(--text-xs)/var(--lh-xs) var(--font-sans); white-space: normal; }
+.comment-box textarea { width: 100%; resize: vertical; font: inherit; }
+.comment-box .actions { display: flex; gap: var(--sp-1-5); justify-content: flex-end; }
+.main .tab .count { margin-left: var(--sp-1); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.md-view { flex: 1; overflow: auto; }
 .files, .status, .fileview { flex: 1; min-height: 0; overflow: auto; font-size: var(--text-xs); line-height: var(--lh-xs); }
 .files { padding: var(--sp-1); font-family: var(--font-mono); }
 .files .row { all: unset; box-sizing: border-box; display: flex; gap: var(--sp-1); align-items: center; width: 100%; padding: var(--sp-0-5) var(--sp-2); border-radius: var(--r-sm); cursor: pointer; }
@@ -384,6 +394,7 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .files .row .icon { flex: none; color: var(--fg-muted); }
 .files .dir > .row .icon:nth-child(2) { color: var(--accent); }
 .files .row.file { padding-left: calc(var(--sp-2) + 16px); }
+.files .row .dots { margin-left: auto; }
 .files .kids { margin-left: var(--sp-3); }
 .fileview { display: flex; flex-direction: column; }
 .code { margin: 0; padding: var(--sp-2); flex: 1; overflow: auto; font: var(--text-xs)/var(--lh-xs) var(--font-mono); white-space: pre; }

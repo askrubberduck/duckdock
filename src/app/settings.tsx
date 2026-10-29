@@ -50,6 +50,7 @@ export interface Prefs {
   dockHeight?: number; // px, dragged
   dockMin?: boolean; // the dock under the panel folded down to its tab row (dock.tsx)
   chatOrder?: Record<string, string[]>; // "host/workspaceId" -> its chat keys as dragged in the tab bar; new chats go last
+  diffStyle?: "unified" | "split"; // All changes (diff.tsx); absent: unified
 }
 // last.ts's store for the app: a key of its own, so another window's prefs write never puts back an old one.
 const LAST_KEY = "duckdock.last";
