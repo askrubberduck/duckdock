@@ -4,9 +4,9 @@ import { fetchReport, table } from "./usage.ts";
 
 type By = "project" | "account" | "model";
 
-const day = (s: string, flag: string) => {
+const day = (s: string, flag: string, plus = 0) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) (console.error(`${flag}: want YYYY-MM-DD`), process.exit(2));
-  return new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8)).getTime(); // local midnight
+  return new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8) + plus).getTime(); // local midnight
 };
 
 export async function main(argv: string[]) {
@@ -21,7 +21,7 @@ export async function main(argv: string[]) {
   if ((by !== "day" && by !== "week") || !["project", "account", "model"].includes(group)) (console.error("bad --by or --group"), process.exit(2));
   const start = new Date(); start.setHours(0, 0, 0, 0);
   const from = a.from ? day(a.from, "--from") : new Date(start).setDate(start.getDate() - 30);
-  const to = a.to ? day(a.to, "--to") : new Date(start).setDate(start.getDate() + 1);
+  const to = a.to ? day(a.to, "--to", 1) : new Date(start).setDate(start.getDate() + 1); // the last day included, as in the app
 
   const names = ["local", ...(await import("./hosts.ts")).readHosts()].filter((h) => !a.host || h === a.host);
   const c = (await import("./conn.ts")).createClient(names);
@@ -29,7 +29,7 @@ export async function main(argv: string[]) {
   while (Date.now() < until && !c.hosts().every((h) => h.connected)) await Bun.sleep(100);
 
   const m = await fetchReport(c, { from, to, by, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
-  const ids = new Set(m.accounts.filter((x) => a.account && [x.id, x.label, x.email].includes(a.account)).map((x) => x.id));
+  const ids = new Set(m.accounts.filter((x) => a.account && [x.id, x.name, x.email].includes(a.account)).map((x) => x.id));
   m.rows = m.rows.filter((r) => (!a.project || r.project.name === a.project) && (!a.account || r.account === a.account || ids.has(r.account)));
   console.log(a.json ? JSON.stringify(m) : table(m, { by: group as By }));
   if (m.offline.length) console.error(`offline: ${m.offline.join(", ")}`);

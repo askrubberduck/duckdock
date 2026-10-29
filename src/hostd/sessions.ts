@@ -358,6 +358,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
   async function endTurn(id: string, costUsd?: number, model?: string, use?: TurnUsage[]) {
     const l = live(id);
+    const accP = l.account; // this turn's: a restart during the awaits below sets the next one's
     l.approvals.clear();
     const { agent, workspace: { dir } } = must(id);
     const end = await safeCheckpoint(id, ref(id, l.turn, "end"));
@@ -366,7 +367,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       diffstat = await diffRefs(dir, ref(id, l.turn, "start"), ref(id, l.turn, "end")).then((d) => d.stat, () => undefined);
     }
     const unknown: Account = { id: "unknown", agent, kind: "other" };
-    const acc = l.account ? await l.account.catch(() => unknown) : unknown;
+    const acc = accP ? await accP.catch(() => unknown) : unknown;
     const s = db.get(id);
     if (!s) return;
     // An agent reporting only a cost (older adapters) still gets a row, so report totals match db.cost.

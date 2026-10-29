@@ -31,7 +31,7 @@ export function parseClaude(lines: string[], subagents: string[][] = []): Parsed
     if (!j) continue;
     session ??= j.sessionId;
     cwd ??= j.cwd;
-    if (j.type === "user" && !j.isMeta && !j.isSidechain && prompt(j.message?.content)) turns.push({ ts: time(j.timestamp), branch: j.gitBranch || undefined, acc: claudeAcc() });
+    if (j.type === "user" && !j.isMeta && !j.isSidechain && !j.isCompactSummary && prompt(j.message?.content)) turns.push({ ts: time(j.timestamp), branch: j.gitBranch || undefined, acc: claudeAcc() });
     else if (j.type === "assistant") turns.at(-1)?.acc.add(j);
   }
   // A subagent's messages: to the turn running when they were written.

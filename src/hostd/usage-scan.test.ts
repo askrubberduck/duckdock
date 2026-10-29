@@ -18,13 +18,14 @@ const line = (o: object) => JSON.stringify({ sessionId: "S", cwd: "/r/duck", ...
 const ev = (type: string, payload: object, ts = "2026-10-27T10:00:00Z") => JSON.stringify({ timestamp: ts, type, payload });
 const tok = (i: number, c: number, o: number) => ev("event_msg", { type: "token_count", info: { last_token_usage: { input_tokens: i, cached_input_tokens: c, cache_write_input_tokens: 0, output_tokens: o, reasoning_output_tokens: 0, total_tokens: i + o } } });
 
-test("claude: turns by real user prompts, repeated blocks once, tool results are not turns, subagents join their turn", () => {
+test("claude: turns by real user prompts, repeated blocks once, tool results and compact summaries are not turns, subagents join their turn", () => {
   const lines = [
     line({ type: "user", timestamp: "2026-10-27T10:00:00Z", gitBranch: "feat/x", message: { content: "hi" } }),
     line({ type: "assistant", timestamp: "2026-10-27T10:00:01Z", message: { id: "m1", model: "claude-opus-5-5", usage: u(1, 2) } }),
     line({ type: "assistant", timestamp: "2026-10-27T10:00:02Z", message: { id: "m1", model: "claude-opus-5-5", usage: u(1, 5) } }),
     line({ type: "user", timestamp: "2026-10-27T10:00:03Z", message: { content: [{ type: "tool_result", content: "x" }] } }),
     line({ type: "user", isMeta: true, timestamp: "2026-10-27T10:00:04Z", message: { content: "meta" } }),
+    line({ type: "user", isCompactSummary: true, timestamp: "2026-10-27T10:00:05Z", message: { content: "summary of the chat so far" } }),
     line({ type: "user", timestamp: "2026-10-27T11:00:00Z", message: { content: [{ type: "text", text: "again" }] } }),
     line({ type: "assistant", timestamp: "2026-10-27T11:00:01Z", message: { id: "m2", model: "claude-opus-5-5", usage: u(3, 3) } }),
   ];
