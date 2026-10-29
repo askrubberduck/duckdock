@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { testHome } from "./test-hostd.ts";
+import { more, testHome } from "./test-hostd.ts";
 
 const MAIN = join(import.meta.dir, "main.ts");
 const home = await mkdtemp(join(tmpdir(), "dd-mcp-"));
@@ -32,10 +32,10 @@ afterAll(async () => {
 // The shim as an agent runs it, with the env hostd gives it.
 function shim(write: boolean) {
   const p = Bun.spawn(["bun", MAIN, "mcp"], { env: { ...process.env, DUCKDOCK_HOME: home, DUCKDOCK_MCP_TOKEN: "tok", ...(write && { DUCKDOCK_MCP_WRITE: "1" }) }, stdin: "pipe", stdout: "pipe" });
-  const reader = p.stdout.getReader(), dec = new TextDecoder();
+  const reader = p.stdout.getReader();
   let buf = "", id = 0;
   const next = async (): Promise<any> => {
-    while (!buf.includes("\n")) buf += dec.decode((await reader.read()).value, { stream: true });
+    while (!buf.includes("\n")) buf += await more(reader, "the shim");
     const i = buf.indexOf("\n"), l = buf.slice(0, i);
     buf = buf.slice(i + 1);
     return JSON.parse(l);

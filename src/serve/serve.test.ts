@@ -10,7 +10,7 @@ import type { ClientUpdate } from "../client/types.ts";
 import { loginCmd } from "../client/native.ts";
 import { createWsClient, wsLimits } from "../client/ws.ts";
 import { BUSY } from "./wire.ts";
-import { until } from "../test-hostd.ts";
+import { more, until } from "../test-hostd.ts";
 import { type SessionEvent, VERSION } from "../protocol.ts";
 
 const MAIN = join(import.meta.dir, "../main.ts");
@@ -32,7 +32,7 @@ async function serve() {
   procs.push(p);
   const reader = p.stdout.getReader();
   let line = "";
-  while (!line.includes("\n")) line += new TextDecoder().decode((await reader.read()).value);
+  while (!line.includes("\n")) line += await more(reader, "serve");
   reader.releaseLock();
   const { port, token } = JSON.parse(line) as { port: number; token: string };
   return { p, port, token, url: `ws://127.0.0.1:${port}/?token=${token}` };

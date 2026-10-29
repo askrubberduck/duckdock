@@ -1173,7 +1173,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     diffAsked.add(id);
     setTimeout(() => {
       diffAsked.delete(id);
-      if (!down) diffs = diffs.then(() => lookDiff(id)).catch(() => {}); // stopping: the DB closes after stopAll
+      // Checked when its turn comes, not when queued: stopAll waits for the chain, and the DB closes after it.
+      diffs = diffs.then(() => (down ? undefined : lookDiff(id))).catch(() => {});
     }, diffLimits.delayMs).unref();
   }
   async function lookDiff(id: string) {

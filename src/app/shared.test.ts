@@ -12,7 +12,7 @@ import { dismiss, state } from "../client/store.ts";
 import { createWsClient } from "../client/ws.ts";
 import { t } from "../i18n/index.ts";
 import { startServer } from "../hostd/server.ts";
-import { stopHostd, testHome } from "../test-hostd.ts";
+import { more, stopHostd, testHome } from "../test-hostd.ts";
 import { synced } from "../tui/synced.ts";
 import type { Serve } from "./shared.ts";
 
@@ -46,7 +46,7 @@ async function serve(env: Record<string, string | undefined>) {
   procs.push(p);
   const reader = p.stdout.getReader();
   let line = "";
-  while (!line.includes("\n")) line += new TextDecoder().decode((await reader.read()).value);
+  while (!line.includes("\n")) line += await more(reader, "serve");
   reader.releaseLock();
   const { port, token } = JSON.parse(line) as { port: number; token: string };
   return { p, url: `ws://127.0.0.1:${port}/?token=${token}`, stop: async () => (p.kill("SIGKILL"), await p.exited) };

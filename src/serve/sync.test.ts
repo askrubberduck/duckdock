@@ -2,7 +2,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { MAIN, syncCases } from "../client/sync-cases.ts";
-import { until } from "../test-hostd.ts";
+import { more, until } from "../test-hostd.ts";
 import { createWsClient } from "../client/ws.ts";
 
 // serve on the test's hostd, its HOME elsewhere: no hosts file of the user's.
@@ -13,7 +13,7 @@ await syncCases(async (home) => {
   const serve = Bun.spawn(["bun", MAIN, "serve"], { env: { ...env, HOME: uiHome, XDG_CONFIG_HOME: uiHome }, stdin: "pipe", stdout: "pipe", stderr: "inherit" });
   let line = "";
   const reader = serve.stdout.getReader();
-  while (!line.includes("\n")) line += new TextDecoder().decode((await reader.read()).value);
+  while (!line.includes("\n")) line += await more(reader, "serve");
   reader.releaseLock();
   const { port, token } = JSON.parse(line) as { port: number; token: string };
   const app = createWsClient(`ws://127.0.0.1:${port}/?token=${token}`);

@@ -7,7 +7,7 @@ import type { AdapterEvent, AdapterFactory, AdapterStart, ApprovalDecision, Proj
 import { type Call } from "../client/move.ts";
 import { git } from "./git.ts";
 import { startServer } from "./server.ts";
-import { ownHome, stopHostd, testHome } from "../test-hostd.ts";
+import { more, ownHome, stopHostd, testHome } from "../test-hostd.ts";
 export { until } from "../test-hostd.ts";
 
 const temps: string[] = [];
@@ -233,7 +233,7 @@ export function bridge(dir: string, env: Record<string, string | undefined>) {
       for (;;) {
         const line = buf.split("\n").find((l) => l.includes(`"id":${n}`));
         if (line) return JSON.parse(line).result;
-        buf += new TextDecoder().decode((await reader.read()).value);
+        buf += await more(reader, "the bridge");
       }
     },
     async stop() {

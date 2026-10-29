@@ -18,6 +18,14 @@ export async function until<T>(cond: () => T | Promise<T>, ms = 10_000, what = "
   }
 }
 
+// reader's next chunk as text. EOF is a failure naming what closed: a read loop that took it as "" would spin
+// without yielding, past every test timeout.
+export async function more(reader: ReadableStreamDefaultReader<Uint8Array>, what: string) {
+  const r = await reader.read();
+  if (r.done) throw new Error(`${what} closed its output`);
+  return new TextDecoder().decode(r.value);
+}
+
 // A temp dir to use as DUCKDOCK_HOME, registered.
 export async function testHome(prefix = "dd-") {
   const home = await mkdtemp(join(tmpdir(), prefix));
