@@ -82,18 +82,28 @@ test("a transcript outside duckdock is reported as external, under its folder's 
   });
 });
 
-test("a chat with live usage: its transcript adds nothing", async () => {
+const T5 = { in: 5, out: 5, cacheRead: 0, cacheWrite: 0 };
+const sum = (r: UsageReport) => [r.rows.reduce((n, x) => n + x.messages, 0), r.rows.reduce((n, x) => n + x.tokens.in, 0)];
+
+test("a chat with live usage: its transcript's turns after the cutoff add nothing", async () => {
   const home = await temp();
   await withClaudeDir(home, async () => {
+    const db = openDb(home);
+    db.setSettings("usage-backfill", { at: 1e12 - 1 }); // every transcript turn is after it, as endTurn recorded
+    db.close();
     const m = manual();
     const c = await client((await start(home, m.factory)).path);
     const s = await chat(c, await temp(), "folder", { agent: "claude" });
     await c.call("session.send", { session: s.id, text: "hi" });
-    m.emit({ type: "turn_complete", usage: [{ model: "claude-opus-5-5", tokens: { in: 5, out: 5, cacheRead: 0, cacheWrite: 0 } }] });
+    m.emit({ type: "turn_complete", usage: [{ model: "claude-opus-5-5", tokens: T5 }] });
     await waitStatus(c, s.id, "idle");
     const before = await report(c);
     transcript(home, s.workspace.dir);
     expect(await report(c)).toEqual(before);
+    // The chat removed, its live rows stay: the transcript, read again, is still not counted twice.
+    await c.call("project.remove", { id: s.workspace.projectId, force: true });
+    appendFileSync(join(home, ".claude/projects/-x", `${M1}.jsonl`), '{"type":"last-prompt"}\n');
+    expect(sum(await report(c))).toEqual(sum(before));
     c.close();
   });
 });
@@ -125,6 +135,21 @@ test("a duckdock chat's turns before the cutoff are backfilled under its project
     const r = await report(c);
     expect(r.rows.map((x) => [x.state, x.project.id, x.messages, x.tokens.in])).toEqual([["live", s.workspace.projectId, 1, 10]]);
     expect(r.missing).toBe(0);
+    c.close();
+  });
+});
+
+test("an old chat with a live turn after the cutoff keeps its earlier turns from the transcript", async () => {
+  const home = await temp();
+  await withClaudeDir(home, async () => {
+    const m = manual();
+    const { s, c } = await oldChat(home, m, "claude", (db) => db.setSettings("usage-backfill", { at: 1e12 + 1500 }));
+    await c.call("session.send", { session: s.id, text: "more" });
+    m.emit({ type: "turn_complete", usage: [{ model: "claude-opus-5-5", tokens: T5 }] });
+    await waitStatus(c, s.id, "idle");
+    expect(sum(await report(c))).toEqual([1, 5]);
+    transcript(home, s.workspace.dir); // turn 1 before the cutoff (in 10), turn 2 after (in 20: the live one)
+    expect(sum(await report(c))).toEqual([2, 15]);
     c.close();
   });
 });

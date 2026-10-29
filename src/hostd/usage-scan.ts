@@ -1,7 +1,7 @@
 // History from the agents' own transcripts: duckdock's chats from before usage was recorded live (backfill), and
 // every claude/codex session run outside duckdock (transcript). Live rows key on duckdock's turn numbers and these on
-// the transcript's, so the PK cannot dedupe across sources: a session with live rows is skipped, and a duckdock chat
-// gives only turns before the cutoff (the first scan's time) and after its last move here.
+// the transcript's, so the PK cannot dedupe across sources: a duckdock chat, or any agent session with live rows,
+// gives only turns before the cutoff (live rows all come after it), and a chat none from before its last move here.
 import type { Database } from "bun:sqlite";
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -96,7 +96,8 @@ export function createScanner(o: {
   account: (agent: AgentKind, configDir?: string) => Promise<Account>;
 }) {
   const { db, dbApi } = o;
-  // The cutoff: from here on endTurn records every turn. Written once, at the first start with usage.
+  // The cutoff: from here on endTurn records every turn. Written once, at the first start with usage, before any
+  // live row (hostd creates the scanner before its sessions).
   let at = dbApi.settings("usage-backfill").at as number | undefined;
   let first = typeof at !== "number";
   if (first) dbApi.setSettings("usage-backfill", { at: (at = Date.now()) });
@@ -136,8 +137,8 @@ export function createScanner(o: {
   }
 
   async function store(agent: AgentKind, p: Parsed, account: () => Promise<Account>) {
-    if (live.get(agent, p.agentSession)) return;
     const s = own.get(agent, p.agentSession) as Row | null;
+    const before = !!s || !!live.get(agent, p.agentSession); // only what the cutoff says endTurn did not record
     let acc = await account(), assumed = true;
     if (agent === "codex" && p.account) {
       if (acc.id !== p.account) acc = { id: p.account, agent, kind: "subscription" };
@@ -145,7 +146,7 @@ export function createScanner(o: {
     }
     const base = s ? { ...ctx(s), source: "backfill" as const } : { sessionId: null, project: projectOf(p.cwd), cwd: p.cwd, source: "transcript" as const };
     for (const t of p.turns) {
-      if (s && (t.ts >= cutoff || t.ts < (s.moved ?? 0))) continue;
+      if ((before && t.ts >= cutoff) || (s && t.ts < (s.moved ?? 0))) continue;
       recordUsage(db, { ...base, agent, agentSession: p.agentSession, turn: t.turn, ts: t.ts, branch: t.branch ?? null, account: acc, assumed, usage: t.usage });
     }
   }

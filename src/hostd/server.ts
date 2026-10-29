@@ -261,10 +261,6 @@ export async function startServer(
     },
     ask: (s, p) => send(s, { method: "tracker.ask", params: p }),
   });
-  const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts, blobs, (agent, e) => liveUsage(agent, e), trackers);
-  remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) });
-  remote.resume();
-
   // Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME) as hostd's env, the host settings and
   // each project's local settings set it; unset, the default under $HOME. A ${secret:…} one is no path.
   const agentHomes = (a: "claude" | "codex") => {
@@ -278,6 +274,9 @@ export async function startServer(
     roots: () => ({ claude: agentHomes("claude").map((d) => join(d, "projects")), codex: agentHomes("codex").map((d) => join(d, "sessions")) }),
     account: (a, dir) => resolveAccount(a, { ...(process.env as Record<string, string>), ...(dir && { [AGENT_HOME[a]]: dir }) }),
   });
+  const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts, blobs, (agent, e) => liveUsage(agent, e), trackers);
+  remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) });
+  remote.resume();
   void scanner.run();
 
   // Runs f, aborting it when it takes longer than modelsTimeout.
