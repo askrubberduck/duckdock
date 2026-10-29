@@ -316,13 +316,15 @@ test("opencode v2 events -> events: a turn, a mid-turn steer, a failing command,
   expect((await recorded("exit3")).filter((e) => e.type === "tool_result")).toEqual([
     { type: "tool_result", id: "call_1a9d4302d5d64bbb84944d83", output: "(no output)\nExited with code 3", isError: true },
   ]);
+  // A failed step's tokens count (session.step.failed).
+  const spent = (i: number, o: number, c: number) => ({ ...done, usage: [{ model: "opencode/big-pickle", costUsd: 0, tokens: { in: i, out: o, cacheRead: c, cacheWrite: 0 } }] });
   expect((await recorded("reject")).slice(2)).toEqual([
     { type: "tool_result", id: "call_9823c9352b70433184b25adf", output: "The user declined this tool call", isError: true },
-    done, // a declined call ends the turn (session.execution.interrupted)
+    spent(1179, 49, 4096), // a declined call ends the turn (session.execution.interrupted)
   ]);
-  expect((await recorded("interrupt")).slice(2)).toEqual([{ type: "title", title: "Running sleep 30 shell command" }, { type: "tool_result", id: "call_ef12eeffe483434692ab80ef", output: "Tool execution interrupted", isError: true }, done]);
+  expect((await recorded("interrupt")).slice(2)).toEqual([{ type: "title", title: "Running sleep 30 shell command" }, { type: "tool_result", id: "call_ef12eeffe483434692ab80ef", output: "Tool execution interrupted", isError: true }, spent(28, 57, 5248)]);
   expect(await recorded("badmodel")).toEqual([{ type: "error", message: "opencode: Model unavailable: nope/nothing" }, { type: T, costUsd: 0 }]);
-  expect(await recorded("compact")).toEqual([{ type: T, costUsd: 0 }]); // a manual compaction is a turn of its own
+  expect(await recorded("compact")).toEqual([spent(575, 121, 5248)]); // a manual compaction is a turn of its own, its summary billed
   expect(await recorded("command")).toEqual([{ type: "title", title: expect.any(String) }, { type: "thinking", text: "The user wants me to say hello to duck in one word. Just a simple greeting in one word." }, { type: "assistant_text", text: "Quack!" }, { type: "context", used: 5288, window: 200000 }, { ...done, usage: [{ model: "opencode/big-pickle", costUsd: 0, tokens: { in: 13, out: 27, cacheRead: 5248, cacheWrite: 0 } }] }]);
 });
 
@@ -335,8 +337,11 @@ test("opencode v2: another session's events, a re-sent tool end and step costs",
   const end = ev("session.tool.success", { id: "c1", content: [{ type: "text", text: "done" }], metadata: { exit: 0 } });
   expect([ev("session.tool.called", { id: "c1", input: {} }), end, end].flatMap((e) => mapOpencodeEvent(e, st)).map((e) => e.type)).toEqual(["tool_call", "tool_result"]);
   for (const cost of [0.25, 0.125]) mapOpencodeEvent(ev("session.step.ended", { cost }), st);
-  mapOpencodeEvent(ev("session.step.failed", { cost: 0.125 }), st);
-  expect(mapOpencodeEvent(ev("session.execution.succeeded", {}), st)).toEqual([{ type: T, costUsd: 0.5 }]);
+  const failed = { id: "e0", ...ev("session.step.failed", { cost: 0.125 }) };
+  mapOpencodeEvent(failed, st), mapOpencodeEvent(failed, st); // a re-sent end counts once
+  const compacted = { id: "e1", ...ev("session.compaction.ended", { cost: 0.5 }) };
+  mapOpencodeEvent(compacted, st), mapOpencodeEvent(compacted, st);
+  expect(mapOpencodeEvent(ev("session.execution.succeeded", {}), st)).toEqual([{ type: T, costUsd: 1 }]);
   expect(mapOpencodeEvent(ev("session.execution.succeeded", {}), st)).toEqual([]); // not busy: no second end
 });
 
@@ -658,7 +663,8 @@ test("opencode deny: rejected, and the declined call ends the turn", async () =>
 
 test("opencode compact: its own execution ends the turn", async () => {
   const { log, reqs } = await fakeOpencode("bypass", "/compact");
-  expect(log).toEqual([{ type: "turn_complete", costUsd: 0 }]);
+  const model = "opencode/big-pickle"; // the summary's own call is billed
+  expect(log).toEqual([{ type: "turn_complete", costUsd: 0, model, usage: [{ model, costUsd: 0, tokens: { in: 575, out: 121, cacheRead: 5248, cacheWrite: 0 } }] }]);
   expect(reqs.find((r) => r.path.endsWith("/compact"))!.body).toEqual({});
 });
 

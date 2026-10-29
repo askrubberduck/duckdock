@@ -62,6 +62,12 @@ const once = (st: OpencodeState, key: string) => !st.seen.has(key) && !!st.seen.
 export const toolText = (content: unknown) =>
   Array.isArray(content) ? content.map((c: any) => (c?.type === "text" ? c.text : "")).filter(Boolean).join("\n") : "";
 
+function spent(st: OpencodeState, d: { cost?: number; tokens?: { input: number; output: number; reasoning: number; cache: { read: number; write: number } } }) {
+  st.cost += d.cost ?? 0;
+  const t = d.tokens;
+  if (t) st.tokens = { in: st.tokens.in + t.input, out: st.tokens.out + t.output + t.reasoning, cacheRead: st.tokens.cacheRead + t.cache.read, cacheWrite: st.tokens.cacheWrite + t.cache.write };
+}
+
 // SSE event ({type, data}) -> adapter events. Permissions are handled by the adapter.
 export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
   const d = ev.data ?? {};
@@ -92,15 +98,18 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
       return d.text && once(st, `r:${d.assistantMessageID}:${d.ordinal}`) ? [{ type: "thinking", text: d.text }] : [];
     case "session.step.ended":
     case "session.step.failed": {
-      st.cost += d.cost ?? 0;
-      if (ev.type === "session.step.ended" && d.tokens) {
-        const t = d.tokens;
-        st.tokens = { in: st.tokens.in + t.input, out: st.tokens.out + t.output + t.reasoning, cacheRead: st.tokens.cacheRead + t.cache.read, cacheWrite: st.tokens.cacheWrite + t.cache.write };
-      }
+      // A failed step was billed too. Once per step: a re-sent end must not count twice.
+      if (ev.id && !once(st, `end:${ev.id}`)) return [];
+      spent(st, d);
       // The step's whole exchange stays in context (opencode's own context meter adds the same).
       const k = d.tokens, window = st.model && st.limits[st.model];
       return ev.type === "session.step.ended" && k && window ? [{ type: "context", used: k.input + k.output + k.reasoning + k.cache.read + k.cache.write, window }] : [];
     }
+    case "session.compaction.ended": // the summary is a model call of its own
+      if (ev.id && !once(st, `end:${ev.id}`)) return [];
+      if (d.model && !st.model) st.model = `${d.model.providerID}/${d.model.id}`;
+      spent(st, d);
+      return [];
     case "session.renamed": // its own title for the session (opencode names it after the first prompt), or a rename
       return d.title ? [{ type: "title", title: d.title }] : [];
     case "session.compaction.started":
