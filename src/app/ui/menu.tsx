@@ -2,6 +2,7 @@
 // Popover and the popup menu on it (dropdowns, right-click, chips), segmented buttons, and a filterable pick list
 // (palette, folder picker).
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { fuzzy } from "../../client/store.ts";
 import { t } from "../../i18n/index.ts";
 import { imeKey } from "../keys.ts";
@@ -84,7 +85,9 @@ export function Menu({ anchor, items, close, back }: { anchor: Anchor; items: Me
     close();
     it.act?.();
   };
-  return (
+  // in body: an ancestor's mask (.chat's fade) or transform clips even a fixed popover; no document: a server render (tests)
+  const portal = (x: ReactNode) => (globalThis.document ? createPortal(x, document.body) : x);
+  return portal(
     <Popover anchor={anchor} close={back ?? close} side={back ? "right" : "down"} nested={!!back} role="menu" className="menu" onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => {
         e.stopPropagation();
@@ -114,7 +117,7 @@ export function Menu({ anchor, items, close, back }: { anchor: Anchor; items: Me
         ) : <div key={i} className="mi-sep" role="separator" />,
       )}
       {open && <Menu anchor={open.at} items={items[open.i]!.sub!} close={close} back={() => (rows.current[open.i]?.parentElement?.focus(), setOpen(null))} />}
-    </Popover>
+    </Popover>,
   );
 }
 
