@@ -205,7 +205,7 @@ export interface UsageRow {
   project: { id: string | null; name: string; path: string | null };
   agent: AgentKind; account: string; model: string; state: UsageState;
   sessions: number; messages: number; tokens: TokenCounts;
-  costUsd: number | null; // null: some row of the group had no price
+  costUsd: number; unpriced: boolean; // costUsd: the priced rows' sum; unpriced: some row of the group had no price
   estimated: boolean; assumed: boolean;
 }
 export interface UsageReport { rows: UsageRow[]; accounts: Account[]; missing: number; scanning: boolean }

@@ -24,13 +24,13 @@ export function periods(from: number, to: number, by: "day" | "week", tz: string
 const tokensOf = (r: HostRow) => r.tokens.in + r.tokens.out + r.tokens.cacheRead + r.tokens.cacheWrite;
 const keyOf = (r: HostRow, by: Stack) => (by === "project" ? r.project.name : accountKey(r.agent, r.account));
 
-// One bar per period that has rows, its parts largest first; an unpriced row adds nothing to a cost bar.
+// One bar per period that has rows, its parts largest first; an unpriced row adds its priced part to a cost bar.
 export function series(rows: HostRow[], by: Stack, metric: Metric) {
   const m = new Map<string, Map<string, number>>();
   for (const r of rows) {
     const p = m.get(r.period) ?? m.set(r.period, new Map()).get(r.period)!;
     const k = keyOf(r, by);
-    p.set(k, (p.get(k) ?? 0) + (metric === "cost" ? r.costUsd ?? 0 : tokensOf(r)));
+    p.set(k, (p.get(k) ?? 0) + (metric === "cost" ? r.costUsd : tokensOf(r)));
   }
   return [...m].sort(([a], [b]) => a.localeCompare(b))
     .map(([period, p]) => ({ period, parts: [...p].map(([key, value]) => ({ key, value })).sort((a, b) => b.value - a.value) }));
@@ -63,6 +63,7 @@ export function Report({ client, close }: { client: Client; close: () => void })
   const [sort, setSort] = useState<{ c: Col; desc: boolean }>({ c: "cost", desc: true });
   const [m, setM] = useState<Merged | null>(null);
   const [err, setErr] = useState("");
+  const [renameErr, setRenameErr] = useState(""); // kept apart: a refetch clears err
   const [tick, setTick] = useState(0); // a refetch: scanning, or a rename
   const [naming, setNaming] = useState<{ key: string; name: string } | null>(null);
 
@@ -116,16 +117,14 @@ export function Report({ client, close }: { client: Client; close: () => void })
     .sort((a, b) => (sort.c === "key" ? a.key.localeCompare(b.key) : a.v[sort.c]! - b.v[sort.c]!) * (sort.desc ? -1 : 1));
   const rename = async (rs: HostRow[], name: string) => {
     setNaming(null);
-    // Every host the account shows on keeps its own name for it, filters aside; an empty one drops it.
-    const ids = new Set(rs.map((r) => accountKey(r.agent, r.account)));
-    const keys = new Map(all.filter((r) => ids.has(accountKey(r.agent, r.account))).map((r) => [`${r.host}\n${accountKey(r.agent, r.account)}`, r]));
-    try {
-      await Promise.all([...keys.values()].map((r) =>
-        client.call(r.host, "settings.setHost", { patch: { accounts: { [accountKey(r.agent, r.account)]: name.trim() ? { name: name.trim() } : null } } })));
-      setTick((n) => n + 1);
-    } catch (e) {
-      setErr(msg(e));
-    }
+    // Every connected host keeps its own names, so the account is named on each, rows in range or not (the key
+    // is harmless where it never shows); an empty name drops it. Outdated hostds know no account names.
+    const accounts = Object.fromEntries([...new Set(rs.map((r) => accountKey(r.agent, r.account)))].map((k) => [k, name.trim() ? { name: name.trim() } : null]));
+    const hosts = client.hosts().filter((h) => h.connected && !m?.outdated.includes(h.name));
+    const res = await Promise.allSettled(hosts.map((h) => client.call(h.name, "settings.setHost", { patch: { accounts } })));
+    const bad = res.flatMap((x, i) => (x.status === "rejected" ? [`${hosts[i]!.name}: ${msg(x.reason)}`] : []));
+    setTick((n) => n + 1);
+    setRenameErr(bad.join("\n"));
   };
 
   return (
@@ -142,7 +141,7 @@ export function Report({ client, close }: { client: Client; close: () => void })
           <input type="date" aria-label={t("report.from")} value={custom.from} max={custom.to} onChange={(e) => e.target.value && setCustom({ ...custom, from: e.target.value })} />
           <input type="date" aria-label={t("report.to")} value={custom.to} min={custom.from} onChange={(e) => e.target.value && setCustom({ ...custom, to: e.target.value })} />
         </>}
-        <Seg value={by} onChange={setBy} options={[{ value: "day", label: t("report.byDay") }, { value: "week", label: t("report.byWeek") }]} />
+        <Seg label={t("report.period")} value={by} onChange={setBy} options={[{ value: "day", label: t("report.byDay") }, { value: "week", label: t("report.byWeek") }]} />
         <select aria-label={t("report.project")} value={f.project} onChange={(e) => setF({ ...f, project: e.target.value })}>
           <option value="">{t("report.allProjects")}</option>
           {uniq(all.map((r) => r.project.name)).map((x) => <option key={x}>{x}</option>)}
@@ -162,6 +161,7 @@ export function Report({ client, close }: { client: Client; close: () => void })
       </div>
 
       {err && <div className="banner err">{err}</div>}
+      {renameErr && <div className="banner err">{renameErr}</div>}
       {m?.offline.length ? <div className="banner warn">{t("report.offline", { hosts: m.offline.join(", ") })}</div> : null}
       {m?.outdated.length ? <div className="banner warn">{t("report.outdated", { hosts: m.outdated.join(", ") })}</div> : null}
       {m?.scanning.length ? <div className="banner">{t("report.scanning", { hosts: m.scanning.join(", ") })}</div> : null}
@@ -180,10 +180,12 @@ export function Report({ client, close }: { client: Client; close: () => void })
         </div>
 
         <div className="report-chart-bar">
-          <Seg value={stack} onChange={setStack} options={[{ value: "project", label: t("report.byProject") }, { value: "account", label: t("report.byAccount") }]} />
-          <Seg value={metric} onChange={setMetric} options={[{ value: "cost", label: t("report.cost") }, { value: "tokens", label: t("report.tokens") }]} />
+          <Seg label={t("report.stackBy")} value={stack} onChange={setStack} options={[{ value: "project", label: t("report.byProject") }, { value: "account", label: t("report.byAccount") }]} />
+          <Seg label={t("report.metric")} value={metric} onChange={setMetric} options={[{ value: "cost", label: t("report.cost") }, { value: "tokens", label: t("report.tokens") }]} />
         </div>
         <svg className="report-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("report.chart")}>
+          {/* the bars as text, for a screen reader */}
+          <desc>{bars.filter((b) => b.parts.length).map((b) => `${b.period}: ${b.parts.map((p) => `${p.key} ${fmt(p.value)}`).join(", ")}`).join("; ") || t("report.empty")}</desc>
           {[0, 0.5, 1].map((q) => <g key={q}>
             <line x1={L} x2={W} y1={H - B - y(max * q)} y2={H - B - y(max * q)} className="grid" />
             <text x={L - 6} y={H - B - y(max * q) + 4} textAnchor="end">{fmt(max * q)}</text>
@@ -210,7 +212,7 @@ export function Report({ client, close }: { client: Client; close: () => void })
         </div>}
 
         <div className="report-chart-bar">
-          <Seg value={group} onChange={setGroup} options={[{ value: "project", label: t("report.byProject") }, { value: "account", label: t("report.byAccount") }, { value: "model", label: t("report.byModel") }]} />
+          <Seg label={t("report.groupBy")} value={group} onChange={setGroup} options={[{ value: "project", label: t("report.byProject") }, { value: "account", label: t("report.byAccount") }, { value: "model", label: t("report.byModel") }]} />
         </div>
         {!groups.length ? <Empty>{t("report.empty")}</Empty> : (
           <table className="table report-table">
@@ -231,7 +233,7 @@ export function Report({ client, close }: { client: Client; close: () => void })
                       onBlur={() => setNaming(null)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") void rename(g.rows, naming.name);
-                        if (e.key === "Escape") (e.stopPropagation(), setNaming(null)); // the field's, not the report's
+                        if (e.key === "Escape") setNaming(null); // main.tsx's overlay Esc skips this field
                       }} />
                   ) : <span className="mono">{g.key}</span>}
                   {a && <span className="badge">{t(`report.kind.${a.kind}`)}</span>}

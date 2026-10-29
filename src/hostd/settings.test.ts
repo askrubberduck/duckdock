@@ -105,6 +105,8 @@ test("adapter gets 5-layer env with secrets resolved, agent settings, prompt; mi
   // the usage report's account names
   expect(await h.call("settings.setHost", { patch: { accounts: { "claude:x": { name: "Work" } } } })).toMatchObject({ accounts: { "claude:x": { name: "Work" } } });
   await expect(h.call("settings.setHost", { patch: { accounts: { "claude:x": { name: 1 } } } })).rejects.toThrow("host.accounts.claude:x.name must be a string");
+  await expect(h.call("settings.setHost", { patch: { accounts: { "claude:x": { name: "x".repeat(101) } } } })).rejects.toThrow("at most 100");
+  await expect(h.call("settings.setHost", { patch: { accounts: { nokey: { name: "x" } } } })).rejects.toThrow("host.accounts.nokey must be keyed agent:id");
 });
 
 // An untrusted project file, however broken or hostile, never breaks the project: it is reported

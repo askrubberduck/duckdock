@@ -800,8 +800,8 @@ function App({ client }: { client: Client }) {
         if (x) pickWs(x.h.name, x.w.id);
         return e.preventDefault();
       }
-      // settings guards its draft; a form waits for its submit
-      if (e.key === "Escape" && ov && ov.k !== "settings" && !(ov.k === "host" && ov.busy) && !document.querySelector(".modal[aria-busy=true]")) return setOverlay(null);
+      // settings guards its draft; a form waits for its submit; the report's rename field cancels only itself
+      if (e.key === "Escape" && ov && ov.k !== "settings" && !(ov.k === "host" && ov.busy) && !document.querySelector(".modal[aria-busy=true]") && !t.closest?.(".report-table input")) return setOverlay(null);
       if (ov || inTerm) return;
       if (e.key === "F2" && !editable && !cmd("rename").off) return (e.preventDefault(), cmd("rename").run());
       if (e.key === "Escape" && view !== "chat" && !(view === "changes" && editable)) return toChat(); // a comment box's Esc is its own

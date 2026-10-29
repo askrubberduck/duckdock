@@ -150,9 +150,9 @@ export function Chip<V extends string>({ value, options, onChange, prefix, name,
 }
 
 // Two or three exclusive options as joined buttons.
-export function Seg<V extends string>({ value, options, onChange, name }: { value: V; options: Choice<V>[]; onChange: (v: V) => void; name?: string }) {
+export function Seg<V extends string>({ value, options, onChange, name, label }: { value: V; options: Choice<V>[]; onChange: (v: V) => void; name?: string; label?: string }) {
   return (
-    <span className="seg" role="radiogroup" data-name={name}>
+    <span className="seg" role="radiogroup" data-name={name} aria-label={label}>
       {options.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={o.value === value} className={o.value === value ? "on" : ""} disabled={o.disabled} title={o.title}
           onClick={() => onChange(o.value)}>{o.label}</button>

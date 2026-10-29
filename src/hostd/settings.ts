@@ -93,10 +93,13 @@ const repos: Check = (v, at) => {
   }
 };
 const trackers = shape({ linear: shape({}), jira: shape({ site: str, email: str }), repos });
-const accountName = shape({ name: str });
+const accountName = shape({ name: (v, at) => void ((typeof v !== "string" || v.length > 100) && bad(at, "a string of at most 100 characters")) });
 const accounts: Check = (v, at) => {
   if (!isObj(v)) bad(at, "a table");
-  for (const [k, x] of Object.entries(v as Obj)) accountName(x, `${at}.${k}`);
+  for (const [k, x] of Object.entries(v as Obj)) {
+    if (!/^[a-z]+:.+$/.test(k)) bad(`${at}.${k}`, "keyed agent:id");
+    accountName(x, `${at}.${k}`);
+  }
 };
 const checkHostShape = shape({ agents: shape(Object.fromEntries(AGENTS.map((a) => [a, agent]))), env, branchPrefix, shell: str, accounts });
 const checkProjectShape = shape({

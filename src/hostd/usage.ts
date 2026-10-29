@@ -68,14 +68,15 @@ export function usageReport(db: Database, p: { from: number; to: number; by: "da
     if (!g) {
       g = {
         row: { period, project: { id: r.project_id, name: r.project_name, path: r.project_path }, agent: r.agent, account: r.account, model: r.model,
-          state: r.state as UsageState, sessions: 0, messages: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, estimated: false, assumed: false },
+          state: r.state as UsageState, sessions: 0, messages: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, unpriced: false, estimated: false, assumed: false },
         sessions: new Set(), messages: new Set(),
       };
       groups.set(key, g);
     }
     const t: TokenCounts = g.row.tokens;
     t.in += r.tokens_in; t.out += r.tokens_out; t.cacheRead += r.cache_read; t.cacheWrite += r.cache_write;
-    g.row.costUsd = g.row.costUsd === null || r.cost_usd === null ? null : g.row.costUsd + r.cost_usd;
+    if (r.cost_usd === null) g.row.unpriced = true;
+    else g.row.costUsd += r.cost_usd;
     g.row.estimated ||= !!r.cost_estimated;
     g.row.assumed ||= !!r.account_assumed;
     g.sessions.add(r.agent_session);

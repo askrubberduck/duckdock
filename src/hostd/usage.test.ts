@@ -34,7 +34,7 @@ test("rows group by period, project, account and model; messages count turns, no
   expect(r.accounts).toEqual([acc]);
 });
 
-test("removed, archived and external rows stay and are told apart; model without a price has null cost", () => {
+test("removed, archived and external rows stay and are told apart; model without a price is unpriced", () => {
   const d = db();
   d.run("INSERT INTO workspaces VALUES ('w2', 123)"); d.run("INSERT INTO sessions VALUES ('s2', 'w2')");
   const base = { agent: "claude" as const, turn: 1, ts: 1000, project: proj, account: acc, assumed: true, usage: [{ model: "mystery", tokens: T(1, 1) }] };
@@ -43,7 +43,20 @@ test("removed, archived and external rows stay and are told apart; model without
   recordUsage(d, { ...base, agentSession: "X", sessionId: null, source: "transcript" });
   const states = usageReport(d, { from: 0, to: 2000, by: "day", tz: "UTC" }).rows.map((x) => x.state).sort();
   expect(states).toEqual(["archived", "external", "removed"]);
-  expect(usageReport(d, { from: 0, to: 2000, by: "day", tz: "UTC" }).rows[0]!.costUsd).toBeNull();
+  expect(usageReport(d, { from: 0, to: 2000, by: "day", tz: "UTC" }).rows[0]).toMatchObject({ costUsd: 0, unpriced: true });
+});
+
+test("a group mixing priced and unpriced rows keeps the priced sum; days and weeks of a range add up the same", () => {
+  const d = db();
+  const base = { agent: "claude" as const, agentSession: "M", sessionId: null, project: proj, account: acc, assumed: false, source: "live" as const };
+  recordUsage(d, { ...base, turn: 1, ts: at("2026-10-27T10:00:00Z"), usage: [{ model: "m", tokens: T(1, 1), costUsd: 2 }] });
+  recordUsage(d, { ...base, turn: 2, ts: at("2026-10-28T10:00:00Z"), usage: [{ model: "m", tokens: T(1, 1) }] }); // no price
+  recordUsage(d, { ...base, turn: 3, ts: at("2026-10-29T10:00:00Z"), usage: [{ model: "m", tokens: T(1, 1), costUsd: 0.5 }] });
+  const q = { from: at("2026-10-26T00:00:00Z"), to: at("2026-11-02T00:00:00Z"), tz: "UTC" };
+  const week = usageReport(d, { ...q, by: "week" }).rows, days = usageReport(d, { ...q, by: "day" }).rows;
+  expect(week).toEqual([expect.objectContaining({ costUsd: 2.5, unpriced: true })]);
+  const sum = (rs: typeof days) => rs.reduce((a, r) => a + r.costUsd, 0);
+  expect(sum(days)).toBe(sum(week));
 });
 
 test("branch is stored with the row", () => {

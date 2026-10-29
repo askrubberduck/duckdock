@@ -44,7 +44,7 @@ export function totals(rows: UsageRow[]) {
   for (const r of rows) {
     sessions += r.sessions; messages += r.messages;
     for (const k of Object.keys(tokens) as (keyof TokenCounts)[]) tokens[k] += r.tokens[k];
-    if (r.costUsd === null) unpriced = true; else costUsd += r.costUsd;
+    costUsd += r.costUsd; unpriced ||= r.unpriced;
   }
   return { sessions, messages, tokens, costUsd, unpriced };
 }

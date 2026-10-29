@@ -201,10 +201,11 @@ function usageReportOf(host: string, p: Params<"usage.report">, names: Record<st
       const state = name === "legacy" ? "removed" : i % 9 === 0 && j === 1 ? "external" : "live";
       const period = periodOf(ts, p.by, p.tz), key = [period, name, a.id, model, state].join("|");
       const r = rows.get(key) ?? { period, project: { id: state === "external" ? null : name, name, path: `/Users/me/code/${name}` }, agent: a.agent, account: a.id, model, state,
-        sessions: 0, messages: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, estimated: a.kind === "subscription", assumed: i < 4 } as UsageRow;
+        sessions: 0, messages: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, unpriced: false, estimated: a.kind === "subscription", assumed: i < 4 } as UsageRow;
       r.sessions += 1 + (k % 3); r.messages += k * 6;
       r.tokens.in += k * 12_000; r.tokens.out += k * 4_100; r.tokens.cacheRead += k * 180_000; r.tokens.cacheWrite += k * 9_000;
-      r.costUsd = model === "gpt-6.1-sol" && i % 13 === 0 ? null : r.costUsd === null ? null : r.costUsd + k * (model === "opus" ? 1.9 : 0.6);
+      if (model === "gpt-6.1-sol" && i % 13 === 0) r.unpriced = true; // a day of a model without a price
+      else r.costUsd += k * (model === "opus" ? 1.9 : 0.6);
       rows.set(key, r);
     }
   }
