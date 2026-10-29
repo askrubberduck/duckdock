@@ -147,7 +147,8 @@ export function createScanner(o: {
     const base = s ? { ...ctx(s), source: "backfill" as const } : { sessionId: null, project: projectOf(p.cwd), cwd: p.cwd, source: "transcript" as const };
     for (const t of p.turns) {
       if ((before && t.ts >= cutoff) || (s && t.ts < (s.moved ?? 0))) continue;
-      recordUsage(db, { ...base, agent, agentSession: p.agentSession, turn: t.turn, ts: t.ts, branch: t.branch ?? null, account: acc, assumed, usage: t.usage });
+      // Negative: live rows number turns from 1 on, and transcript and duckdock counts may drift; they never collide.
+      recordUsage(db, { ...base, agent, agentSession: p.agentSession, turn: -t.turn, ts: t.ts, branch: t.branch ?? null, account: acc, assumed, usage: t.usage });
     }
   }
 
@@ -160,7 +161,8 @@ export function createScanner(o: {
     for (const r of rows) {
       const e = JSON.parse(r.payload);
       if (typeof e.model !== "string" || typeof e.costUsd !== "number") continue;
-      recordUsage(db, { ...ctx(r), agent: r.agent, agentSession: r.agent_session_id ?? r.id, turn: e.turn, ts: r.ts, account: await o.account(r.agent), assumed: true,
+      // -turn: apart from live turns, as in store.
+      recordUsage(db, { ...ctx(r), agent: r.agent, agentSession: r.agent_session_id ?? r.id, turn: -e.turn, ts: r.ts, account: await o.account(r.agent), assumed: true,
         source: "backfill", usage: [{ model: e.model, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: e.costUsd }] });
     }
   }

@@ -154,6 +154,24 @@ test("an old chat with a live turn after the cutoff keeps its earlier turns from
   });
 });
 
+test("a live turn 1 and a backfilled transcript turn 1 of one agent session and model are both kept", async () => {
+  const home = await temp();
+  await withClaudeDir(home, async () => {
+    const db = openDb(home);
+    db.setSettings("usage-backfill", { at: 1e12 + 1500 });
+    db.close();
+    const m = manual();
+    const c = await client((await start(home, m.factory)).path);
+    const s = await chat(c, await temp(), "folder", { agent: "claude" });
+    await c.call("session.send", { session: s.id, text: "hi" });
+    m.emit({ type: "turn_complete", usage: [{ model: "claude-opus-5-5", tokens: T5 }] });
+    await waitStatus(c, s.id, "idle");
+    transcript(home, s.workspace.dir); // its turn 1 (in 10) is before the cutoff
+    expect(sum(await report(c))).toEqual([2, 15]);
+    c.close();
+  });
+});
+
 test("a moved chat's turns from before its move are left to the source host", async () => {
   const home = await temp();
   await withClaudeDir(home, async () => {
