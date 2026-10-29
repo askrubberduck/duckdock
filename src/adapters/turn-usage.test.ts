@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { claudeAcc } from "./turn-usage.ts";
 import { mapClaudeMessage } from "./claude.ts";
+import { codexTurnTokens } from "./codex.ts";
+import { mapOpencodeEvent, newState } from "./opencode.ts";
 
 const msg = (id: string, model: string, i: number, o: number, r = 0, w = 0) =>
   ({ type: "assistant", message: { id, model, content: [], usage: { input_tokens: i, output_tokens: o, cache_read_input_tokens: r, cache_creation_input_tokens: w } } });
@@ -25,4 +27,30 @@ test("claude's turn_complete carries the turn's usage, subagent messages include
   const out = mapClaudeMessage({ type: "result", subtype: "success", is_error: false, total_cost_usd: 0.1, modelUsage: {}, result: "" } as any, cost);
   const end = out.find((e) => e.type === "turn_complete") as any;
   expect(end.usage.map((u: any) => u.model).sort()).toEqual(["claude-haiku-5-5", "claude-opus-5-5"]);
+});
+
+const b = (input: number, cached: number, out: number) => ({ totalTokens: input + out, inputTokens: input, cachedInputTokens: cached, cacheWriteInputTokens: 0, outputTokens: out, reasoningOutputTokens: 0 });
+
+test("codex: a turn's tokens are the cumulative total's growth; unknown start from the first update's last", () => {
+  // known start
+  expect(codexTurnTokens(b(100, 0, 10), b(300, 150, 40))).toEqual({ in: 50, out: 30, cacheRead: 150, cacheWrite: 0 });
+  // resumed thread: before = first.total - first.last
+  const first = { total: b(1000, 600, 100), last: b(200, 100, 20) };
+  expect(codexTurnTokens({ ...first.total, inputTokens: 800, cachedInputTokens: 500, outputTokens: 80, totalTokens: 880 }, b(1000, 600, 100)))
+    .toEqual({ in: 100, out: 20, cacheRead: 100, cacheWrite: 0 });
+});
+
+test("opencode: turn_complete sums the turn's steps and resets", () => {
+  const st = newState("s1");
+  const ev = (type: string, data: object = {}) => mapOpencodeEvent({ type, data: { sessionID: "s1", ...data } }, st);
+  const step = (input: number, output: number, reasoning: number, read: number, write: number) =>
+    ev("session.step.ended", { assistantMessageID: "a", cost: 0.5, tokens: { input, output, reasoning, cache: { read, write } } });
+  ev("session.execution.started");
+  ev("session.step.started", { model: { providerID: "p", id: "m" } });
+  step(1, 2, 1, 1, 0);
+  step(2, 3, 1, 1, 1);
+  const end = ev("session.execution.succeeded").find((e) => e.type === "turn_complete") as any;
+  expect(end.usage).toEqual([{ model: "p/m", tokens: { in: 3, out: 7, cacheRead: 2, cacheWrite: 1 }, costUsd: 1 }]);
+  ev("session.execution.started");
+  expect((ev("session.execution.succeeded").find((e) => e.type === "turn_complete") as any).usage).toBeUndefined();
 });

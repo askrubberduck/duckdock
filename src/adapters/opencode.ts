@@ -1,6 +1,6 @@
 // One `opencode serve` (v2) per session, bound to loopback with a random Basic-auth password; JSON under /api + SSE.
 import { exitOf, runFile } from "../hostd/proc.ts";
-import { isV1, MCP_READ_TOOLS, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type SlashCommand } from "../protocol.ts";
+import { isV1, MCP_READ_TOOLS, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type SlashCommand, type TokenCounts } from "../protocol.ts";
 
 
 
@@ -48,6 +48,7 @@ export interface OpencodeState {
   seen: Set<string>; // tool call ids / text parts already emitted
   tools: Map<string, string>; // tool call id -> tool name (session.tool.input.started)
   cost: number; // this turn
+  tokens: TokenCounts; // this turn, summed over its steps
   busy: boolean;
   compactions: number; // automatic ones since the last tool call this turn
   model?: string; // provider/model of the last step
@@ -56,7 +57,7 @@ export interface OpencodeState {
 // A prompt near the model's input limit (often MCP tool definitions) compacts, continues and compacts again forever.
 export const COMPACTION_LOOP = "opencode: compaction loop (prompt too large for the model; check MCP servers)";
 export const newState = (sid = "", limits: Record<string, number> = {}): OpencodeState =>
-  ({ sid, seen: new Set(), tools: new Map(), cost: 0, busy: false, compactions: 0, limits });
+  ({ sid, seen: new Set(), tools: new Map(), cost: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, busy: false, compactions: 0, limits });
 const once = (st: OpencodeState, key: string) => !st.seen.has(key) && !!st.seen.add(key);
 export const toolText = (content: unknown) =>
   Array.isArray(content) ? content.map((c: any) => (c?.type === "text" ? c.text : "")).filter(Boolean).join("\n") : "";
@@ -92,6 +93,10 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
     case "session.step.ended":
     case "session.step.failed": {
       st.cost += d.cost ?? 0;
+      if (ev.type === "session.step.ended" && d.tokens) {
+        const t = d.tokens;
+        st.tokens = { in: st.tokens.in + t.input, out: st.tokens.out + t.output + t.reasoning, cacheRead: st.tokens.cacheRead + t.cache.read, cacheWrite: st.tokens.cacheWrite + t.cache.write };
+      }
       // The step's whole exchange stays in context (opencode's own context meter adds the same).
       const k = d.tokens, window = st.model && st.limits[st.model];
       return ev.type === "session.step.ended" && k && window ? [{ type: "context", used: k.input + k.output + k.reasoning + k.cache.read + k.cache.write, window }] : [];
@@ -106,9 +111,11 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
     case "session.execution.interrupted": {
       const out: AdapterEvent[] = ev.type === "session.execution.failed" ? [{ type: "error", message: `opencode: ${d.error?.message ?? "failed"}` }] : [];
       if (!st.busy) return out;
-      out.push({ type: "turn_complete", costUsd: st.cost, ...(st.model && { model: st.model }) });
+      const t = st.tokens;
+      out.push({ type: "turn_complete", costUsd: st.cost, ...(st.model && { model: st.model }), ...(st.model && (t.in || t.out || t.cacheRead || t.cacheWrite) && { usage: [{ model: st.model, tokens: t, costUsd: st.cost }] }) });
       st.busy = false;
       st.cost = 0;
+      st.tokens = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 };
       st.compactions = 0;
       return out;
     }

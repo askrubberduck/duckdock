@@ -1,11 +1,12 @@
 import { exitOf } from "../hostd/proc.ts";
-import { type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentUsage, type ApprovalDecision, type BgTask, type ListModels, type ListUsage, type ModelInfo, type UsageWindow } from "../protocol.ts";
+import { type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentUsage, type ApprovalDecision, type BgTask, type ListModels, type ListUsage, type ModelInfo, type TokenCounts, type TurnUsage, type UsageWindow } from "../protocol.ts";
 import type { GetAccountRateLimitsResponse } from "./codex-protocol/v2/GetAccountRateLimitsResponse.ts";
 import type { GetAccountResponse } from "./codex-protocol/v2/GetAccountResponse.ts";
 import type { RateLimitSnapshot } from "./codex-protocol/v2/RateLimitSnapshot.ts";
 import type { Model } from "./codex-protocol/v2/Model.ts";
 import type { ModelListResponse } from "./codex-protocol/v2/ModelListResponse.ts";
 import type { ThreadItem } from "./codex-protocol/v2/ThreadItem.ts";
+import type { TokenUsageBreakdown } from "./codex-protocol/v2/TokenUsageBreakdown.ts";
 import type { ThreadTokenUsage } from "./codex-protocol/v2/ThreadTokenUsage.ts";
 import type { TurnStartResponse } from "./codex-protocol/v2/TurnStartResponse.ts";
 import type { UserInput } from "./codex-protocol/v2/UserInput.ts";
@@ -33,6 +34,12 @@ function changesDiff(cs: { path: string; kind: unknown; diff: string }[]): { out
     return `--- ${k === "add" ? "/dev/null" : c.path}\n+++ ${k === "delete" ? "/dev/null" : to}${body ? `\n${body.replace(/\n$/, "")}` : ""}`;
   }).join("\n");
   return { output, patchCut: { add, del } }; // always: hostd cuts the redacted output, whose length only it knows
+}
+
+// A turn's tokens: the thread's cumulative total grew from `before` to `after`. OpenAI's input includes the cached part.
+export function codexTurnTokens(before: TokenUsageBreakdown, after: TokenUsageBreakdown): TokenCounts {
+  const d = (k: keyof TokenUsageBreakdown) => Math.max(0, after[k] - before[k]);
+  return { in: d("inputTokens") - d("cachedInputTokens"), out: d("outputTokens"), cacheRead: d("cachedInputTokens"), cacheWrite: d("cacheWriteInputTokens") };
 }
 
 export function mapCodexNotification(method: string, params: any, started = new Set<string>()): AdapterEvent[] {
@@ -323,6 +330,7 @@ export const codex: AdapterFactory = async (opts) => {
 
   let model: string | undefined; // what the thread runs; turn/start overrides stick for later turns
   let next: { model?: string; effort?: string; serviceTier?: string | null } | null = null; // configure: overrides for the next turn/start
+  let total: TokenUsageBreakdown | undefined, before: TokenUsageBreakdown | undefined; // thread's cumulative tokens; the total before this turn
   let sent: string | undefined; // the model override of the running turn; it sticks once the turn ran
   const items = new Map<string, ThreadItem>(); // the running turn's started items, for approvals naming one
   const started = new Set<string>();
@@ -377,14 +385,24 @@ export const codex: AdapterFactory = async (opts) => {
     }
     if (method === "item/started") items.set(params.item.id, params.item);
     if (method === "item/completed") items.delete(params.item.id);
+    if (method === "thread/tokenUsage/updated") {
+      const u: ThreadTokenUsage = params.tokenUsage;
+      // First update of a turn: the total before it. Unknown after a restart or resume, so derive it from the update.
+      before ??= total ?? (Object.fromEntries(Object.entries(u.total).map(([k, v]) => [k, v - (u.last as any)[k]])) as TokenUsageBreakdown);
+      total = u.total;
+    }
+    let usage: TurnUsage[] | undefined;
     if (method === "turn/completed") {
+      const m = sent ?? model; // the model this turn ran (the override sticks from here)
+      if (before && total && m) usage = [{ model: m, tokens: codexTurnTokens(before, total) }];
+      before = undefined;
       turn = null;
       model = sent ?? model;
       sent = undefined;
       items.clear();
       started.clear();
     }
-    for (const e of mapCodexNotification(method, params, started)) opts.emit(e.type === "turn_complete" && model ? { ...e, model } : e);
+    for (const e of mapCodexNotification(method, params, started)) opts.emit(e.type === "turn_complete" && model ? { ...e, model, ...(usage && { usage }) } : e);
   }
 
   const server = appServer(opts, {

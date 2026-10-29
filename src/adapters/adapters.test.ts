@@ -311,7 +311,7 @@ test("opencode v2 events -> events: a turn, a mid-turn steer, a failing command,
     { type: "thinking", text: "The user wants me to reply with the word second." },
     { type: "assistant_text", text: "second" },
     { type: "context", used: 5960, window: 200000 },
-    done,
+    { ...done, usage: [{ model: "opencode/big-pickle", costUsd: 0, tokens: { in: 2986, out: 67, cacheRead: 8832, cacheWrite: 0 } }] },
   ]);
   expect((await recorded("exit3")).filter((e) => e.type === "tool_result")).toEqual([
     { type: "tool_result", id: "call_1a9d4302d5d64bbb84944d83", output: "(no output)\nExited with code 3", isError: true },
@@ -323,7 +323,7 @@ test("opencode v2 events -> events: a turn, a mid-turn steer, a failing command,
   expect((await recorded("interrupt")).slice(2)).toEqual([{ type: "title", title: "Running sleep 30 shell command" }, { type: "tool_result", id: "call_ef12eeffe483434692ab80ef", output: "Tool execution interrupted", isError: true }, done]);
   expect(await recorded("badmodel")).toEqual([{ type: "error", message: "opencode: Model unavailable: nope/nothing" }, { type: T, costUsd: 0 }]);
   expect(await recorded("compact")).toEqual([{ type: T, costUsd: 0 }]); // a manual compaction is a turn of its own
-  expect(await recorded("command")).toEqual([{ type: "title", title: expect.any(String) }, { type: "thinking", text: "The user wants me to say hello to duck in one word. Just a simple greeting in one word." }, { type: "assistant_text", text: "Quack!" }, { type: "context", used: 5288, window: 200000 }, done]);
+  expect(await recorded("command")).toEqual([{ type: "title", title: expect.any(String) }, { type: "thinking", text: "The user wants me to say hello to duck in one word. Just a simple greeting in one word." }, { type: "assistant_text", text: "Quack!" }, { type: "context", used: 5288, window: 200000 }, { ...done, usage: [{ model: "opencode/big-pickle", costUsd: 0, tokens: { in: 13, out: 27, cacheRead: 5248, cacheWrite: 0 } }] }]);
 });
 
 test("opencode v2: another session's events, a re-sent tool end and step costs", () => {
