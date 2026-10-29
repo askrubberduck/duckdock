@@ -1,7 +1,8 @@
 // Chat event delivery for the TUI's client (conn.ts): see sync-cases.ts.
 import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createClient } from "./conn.ts";
-import { MAIN, syncCases, until } from "./sync-cases.ts";
+import { MAIN, syncCases } from "./sync-cases.ts";
+import { until } from "../test-hostd.ts";
 
 // Host "r": ssh stood in for by a bridge to the test's hostd, refused while the down file exists.
 await syncCases(async (home) => {

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
 import { limits, startServer } from "../hostd/server.ts";
 import type { SessionEvent } from "../protocol.ts";
-import { stopHostd, testHome } from "../test-hostd.ts";
+import { stopHostd, testHome, until } from "../test-hostd.ts";
 import { createClient } from "./conn.ts";
 import { connect, hasOlder, loadOlder, state } from "./store.ts";
 import type { Client } from "./types.ts";
@@ -175,6 +175,3 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
   });
 }
 
-export async function until(cond: () => boolean | Promise<boolean>, ms = 10000) {
-  for (const end = Date.now() + ms; !(await cond()); await Bun.sleep(20)) if (Date.now() > end) throw new Error("timeout");
-}

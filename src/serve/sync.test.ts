@@ -1,7 +1,8 @@
 // Chat event delivery for the app's client (ws.ts over `duckdock serve`): see client/sync-cases.ts.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { MAIN, syncCases, until } from "../client/sync-cases.ts";
+import { MAIN, syncCases } from "../client/sync-cases.ts";
+import { until } from "../test-hostd.ts";
 import { createWsClient } from "../client/ws.ts";
 
 // serve on the test's hostd, its HOME elsewhere: no hosts file of the user's.

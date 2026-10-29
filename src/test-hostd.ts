@@ -9,6 +9,15 @@ import { join } from "node:path";
 
 const homes = new Set<string>(); // kept after a home is removed: a late hostd recreates it with its socket
 
+// cond's first truthy value, polled every 20 ms; past ms, a failure naming what was awaited.
+export async function until<T>(cond: () => T | Promise<T>, ms = 10_000, what = "the condition"): Promise<NonNullable<T>> {
+  for (const end = Date.now() + ms; ; await Bun.sleep(20)) {
+    const v = await cond();
+    if (v) return v as NonNullable<T>;
+    if (Date.now() > end) throw new Error(`timed out after ${ms} ms waiting for ${what}`);
+  }
+}
+
 // A temp dir to use as DUCKDOCK_HOME, registered.
 export async function testHome(prefix = "dd-") {
   const home = await mkdtemp(join(tmpdir(), prefix));
