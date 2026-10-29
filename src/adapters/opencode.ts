@@ -48,7 +48,7 @@ export interface OpencodeState {
   seen: Set<string>; // tool call ids / text parts already emitted
   tools: Map<string, string>; // tool call id -> tool name (session.tool.input.started)
   cost: number; // this turn
-  tokens: TokenCounts; // this turn, summed over its steps
+  by: Map<string, { tokens: TokenCounts; cost: number }>; // this turn's, per model of each billed step and compaction
   busy: boolean;
   compactions: number; // automatic ones since the last tool call this turn
   model?: string; // provider/model of the last step
@@ -57,15 +57,20 @@ export interface OpencodeState {
 // A prompt near the model's input limit (often MCP tool definitions) compacts, continues and compacts again forever.
 export const COMPACTION_LOOP = "opencode: compaction loop (prompt too large for the model; check MCP servers)";
 export const newState = (sid = "", limits: Record<string, number> = {}): OpencodeState =>
-  ({ sid, seen: new Set(), tools: new Map(), cost: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, busy: false, compactions: 0, limits });
+  ({ sid, seen: new Set(), tools: new Map(), cost: 0, by: new Map(), busy: false, compactions: 0, limits });
 const once = (st: OpencodeState, key: string) => !st.seen.has(key) && !!st.seen.add(key);
 export const toolText = (content: unknown) =>
   Array.isArray(content) ? content.map((c: any) => (c?.type === "text" ? c.text : "")).filter(Boolean).join("\n") : "";
 
-function spent(st: OpencodeState, d: { cost?: number; tokens?: { input: number; output: number; reasoning: number; cache: { read: number; write: number } } }) {
+// To the model that event billed: a turn may switch models (a compaction runs its own).
+function spent(st: OpencodeState, d: { cost?: number; tokens?: { input: number; output: number; reasoning: number; cache: { read: number; write: number } } }, model = st.model) {
   st.cost += d.cost ?? 0;
-  const t = d.tokens;
-  if (t) st.tokens = { in: st.tokens.in + t.input, out: st.tokens.out + t.output + t.reasoning, cacheRead: st.tokens.cacheRead + t.cache.read, cacheWrite: st.tokens.cacheWrite + t.cache.write };
+  if (!model) return;
+  const s = st.by.get(model) ?? { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, cost: 0 }, t = d.tokens;
+  s.cost += d.cost ?? 0;
+  if (t) s.tokens = { in: s.tokens.in + t.input, out: s.tokens.out + t.output + t.reasoning, cacheRead: s.tokens.cacheRead + t.cache.read, cacheWrite: s.tokens.cacheWrite + t.cache.write };
+  st.by.delete(model); // the last billed model last: the turn's model
+  st.by.set(model, s);
 }
 
 // SSE event ({type, data}) -> adapter events. Permissions are handled by the adapter.
@@ -107,8 +112,7 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
     }
     case "session.compaction.ended": // the summary is a model call of its own
       if (ev.id && !once(st, `end:${ev.id}`)) return [];
-      if (d.model && !st.model) st.model = `${d.model.providerID}/${d.model.id}`;
-      spent(st, d);
+      spent(st, d, d.model ? `${d.model.providerID}/${d.model.id}` : st.model);
       return [];
     case "session.renamed": // its own title for the session (opencode names it after the first prompt), or a rename
       return d.title ? [{ type: "title", title: d.title }] : [];
@@ -120,11 +124,12 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
     case "session.execution.interrupted": {
       const out: AdapterEvent[] = ev.type === "session.execution.failed" ? [{ type: "error", message: `opencode: ${d.error?.message ?? "failed"}` }] : [];
       if (!st.busy) return out;
-      const t = st.tokens;
-      out.push({ type: "turn_complete", costUsd: st.cost, ...(st.model && { model: st.model }), ...(st.model && (t.in || t.out || t.cacheRead || t.cacheWrite) && { usage: [{ model: st.model, tokens: t, costUsd: st.cost }] }) });
+      const usage = [...st.by].filter(([, { tokens: t }]) => t.in || t.out || t.cacheRead || t.cacheWrite).map(([model, { tokens, cost }]) => ({ model, tokens, costUsd: cost }));
+      const model = [...st.by.keys()].at(-1) ?? st.model;
+      out.push({ type: "turn_complete", costUsd: st.cost, ...(model && { model }), ...(usage.length && { usage }) });
       st.busy = false;
       st.cost = 0;
-      st.tokens = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 };
+      st.by = new Map();
       st.compactions = 0;
       return out;
     }
