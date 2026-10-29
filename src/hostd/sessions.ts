@@ -1173,7 +1173,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     diffAsked.add(id);
     setTimeout(() => {
       diffAsked.delete(id);
-      diffs = diffs.then(() => lookDiff(id)).catch(() => {});
+      if (!down) diffs = diffs.then(() => lookDiff(id)).catch(() => {}); // stopping: the DB closes after stopAll
     }, diffLimits.delayMs).unref();
   }
   async function lookDiff(id: string) {
@@ -2006,6 +2006,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       clearInterval(sweep);
       for (const id of lives.keys()) stopShells(id);
       await Promise.all([...lives.keys()].map((id) => stopAdapter(id, "hostd")));
+      await diffs; // one under way still reads the DB
     },
   };
   return api;

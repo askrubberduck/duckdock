@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -66,6 +67,30 @@ test("second hostd on the same home refuses to start", async () => {
   const home = await temp();
   await start(home);
   expect(await startServer(home, () => fake)).toBeNull();
+});
+
+// A start queues a diff of every workspace; a stop before it runs must not leave it to read the closed DB.
+test("a stopped hostd reads its DB no more: the diffs its start queued are dropped", async () => {
+  const home = await temp();
+  const first = await start(home);
+  const c = await client(first.path);
+  const p = await c.call<Project>("project.add", { path: await repo() });
+  await c.call("workspace.create", { project: p.id, mode: "worktree" });
+  c.close();
+  await first.stop();
+  const was = diffLimits.delayMs;
+  diffLimits.delayMs = 50;
+  const query = spyOn(Database.prototype, "query");
+  try {
+    const s = (await startServer(home, () => fake))!;
+    await s.stop();
+    query.mockClear();
+    await Bun.sleep(300);
+    expect(query).not.toHaveBeenCalled();
+  } finally {
+    query.mockRestore();
+    diffLimits.delayMs = was;
+  }
 });
 
 test("start clears temp indexes a killed hostd left in <home>/tmp", async () => {
