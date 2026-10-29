@@ -573,6 +573,7 @@ export async function startServer(
     "agent.models": agentModels,
     "agent.commands": agentCommands,
     "agent.usage": agentUsage,
+    "usage.report": () => ({ rows: [], accounts: [], missing: 0, scanning: false }), // scan arrives with the report task
     "pr.list": prList,
     "pr.view": prView,
     "pr.ready": prAct("ready"),

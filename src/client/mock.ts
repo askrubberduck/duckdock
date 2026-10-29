@@ -786,6 +786,7 @@ export function createMockClient(): Client {
     },
     "agent.models": (host, p) => modelsOf(host, p.agent),
     "agent.usage": (host, p) => (p.refresh && usage.delete(`${host}/${p.agent}`), usage.get(`${host}/${p.agent}`) ?? usageOf(host, p.agent)),
+    "usage.report": () => ({ rows: [], accounts: [], missing: 0, scanning: false }),
     "session.list": (host) => hosts.find((h) => h.name === host)!.sessions,
     "session.send": (host, p) => {
       const { s } = find(host, p.session);

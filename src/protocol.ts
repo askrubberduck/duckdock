@@ -124,7 +124,7 @@ export type AgentEvent =
   | { type: "approval_request"; id: string; tool: string; input: unknown; always?: string; hidden?: number }
   | { type: "approval_resolved"; id: string; decision: ApprovalDecision }
   | { type: "turn_start"; turn: number }
-  | { type: "turn_end"; turn: number; costUsd?: number; diffstat?: DiffStat[]; model?: string } // model: as the agent reported it
+  | { type: "turn_end"; turn: number; costUsd?: number; diffstat?: DiffStat[]; model?: string; usage?: TurnUsage[]; account?: string } // model: as the agent reported it
   | { type: "status"; status: SessionStatus }
   | { type: "error"; message: string }
   | { type: "handoff"; to: string; agent: AgentKind } // this chat was continued in session `to` (session.handoff)
@@ -194,6 +194,21 @@ export interface ContextUsage {
   window: number;
   compactAt?: number;
 }
+
+// cacheWrite is 0 where the agent does not report it.
+export interface TokenCounts { in: number; out: number; cacheRead: number; cacheWrite: number }
+export interface TurnUsage { model: string; tokens: TokenCounts; costUsd?: number } // costUsd: the agent's own (opencode)
+export interface Account { id: string; agent: AgentKind; kind: "subscription" | "apiKey" | "other"; label?: string; email?: string }
+export type UsageState = "live" | "archived" | "removed" | "external";
+export interface UsageRow {
+  period: string; // YYYY-MM-DD: the day, or the week's Monday, in the asked tz
+  project: { id: string | null; name: string; path: string | null };
+  agent: AgentKind; account: string; model: string; state: UsageState;
+  sessions: number; messages: number; tokens: TokenCounts;
+  costUsd: number | null; // null: some row of the group had no price
+  estimated: boolean; assumed: boolean;
+}
+export interface UsageReport { rows: UsageRow[]; accounts: Account[]; missing: number; scanning: boolean }
 
 // One model an agent offers on this host. id is what model settings take (opencode: provider/model).
 export interface ModelInfo {
@@ -383,6 +398,7 @@ export interface HostSettings {
   env?: Record<string, string>;
   branchPrefix?: string; // default "duckdock/"
   shell?: string; // runs project scripts (`<shell> -lc <command>`); default $SHELL, else /bin/sh
+  accounts?: Record<string, { name: string }>; // names for usage-report accounts; key: `${agent}:${id}`
 }
 // Trackers a client synced here (its agents setting "sync", tracker.sync): which are set, never a token; the tokens
 // are the secrets TRACKER_SECRETS names. With both, hostd serves tracker.call itself. repos: the client's tracker per
@@ -712,6 +728,7 @@ export interface Methods {
   // model call). Cached 60 s per agent (refresh skips it); running chats' rate-limit events update the cache
   // and go out as usage notifications. A failure returns error (secrets redacted) and no windows.
   "agent.usage": [{ agent: AgentKind; refresh?: boolean }, AgentUsage];
+  "usage.report": [{ from: number; to: number; by: "day" | "week"; tz: string }, UsageReport];
   // The project's open PRs (at most 100) and its 20 latest merged ones, from `gh` on the host (its own login, or
   // GH_TOKEN in the host env). Cached 60 s per project; refresh skips the cache. A failure (gh missing, not logged
   // in, not a GitHub repo) returns error and no prs.
@@ -803,7 +820,7 @@ export type RpcMessage = RpcRequest | RpcResponse | RpcNotification;
 // reports that the agent finished its turn.
 export type AdapterEvent =
   | Extract<AgentEvent, { type: "assistant_text" | "thinking" | "tool_call" | "tool_result" | "progress" | "approval_request" | "error" | "cleared" }>
-  | { type: "turn_complete"; costUsd?: number; model?: string }
+  | { type: "turn_complete"; costUsd?: number; model?: string; usage?: TurnUsage[] }
   // A turn began that hostd may not have prompted (a queued send, a task notification); hostd opens one if none is.
   | { type: "turn_started" }
   // Plan limit windows (merged by label) and credits as the agent reported them mid-chat.
