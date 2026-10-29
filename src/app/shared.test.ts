@@ -58,9 +58,10 @@ async function until(cond: () => unknown, ms = 5000) {
 let pages = 0;
 type Apply = Serve["stateApply"];
 async function page(url: string, apply?: (b: Batch, real: Apply) => ReturnType<Apply>) {
+  // Imported before the socket: serve sends the snapshot on open, and startShared must be listening by then (as main.tsx).
+  const sh: typeof import("./shared.ts") = await import(`./shared.ts?p${++pages}`);
   const c = createWsClient(url);
   clients.push(c);
-  const sh: typeof import("./shared.ts") = await import(`./shared.ts?p${++pages}`);
   const sent: Op[][] = [];
   let flying = 0;
   const s: Serve = { on: c.on, connected: c.connected, stateApply: (b) => (sent.push(b.ops), flying++, (apply ? apply(b, c.stateApply) : c.stateApply(b)).finally(() => flying--)) };

@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { exitOf } from "../hostd/proc.ts";
-import { FALLBACK_MS, hostLogin } from "./hostlogin.ts";
+import { hostLogin, loginLimits } from "./hostlogin.ts";
 import { loginCmd } from "./native.ts";
 
 // The GitHub login as the app runs it on a remote host: loginCmd("gh") through the relay, in a PTY, over an ssh
@@ -52,7 +52,7 @@ test("GitHub login: the device page opens through the relay, the code stays visi
 // gh polls for the device only after its Enter: a page opened before (the printed-URL fallback did, 3 s in) got
 // approved while gh sat on its prompt, and the tab showed nothing more until something was typed.
 test("GitHub login: the page waits for gh's Enter, however long that takes", async () => {
-  const { code, early } = await login(true, FALLBACK_MS + 1000);
+  const { code, early } = await login(true, loginLimits.fallbackMs + 1000);
   expect(early).toBe(false);
   expect(code).toBe(0);
   expect(readFileSync(join(dir, "browser.url"), "utf8").trim()).toBe("https://github.com/login/device");

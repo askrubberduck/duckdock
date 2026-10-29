@@ -1,0 +1,219 @@
+// What the hostd test files share: a fresh home per call, cleaned up after each test.
+import { expect } from "bun:test";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import { fake } from "../adapters/fake.ts";
+import type { AdapterEvent, AdapterFactory, AdapterStart, ApprovalDecision, Project, Session, SessionEvent, Workspace } from "../protocol.ts";
+import { type Call } from "../client/move.ts";
+import { git } from "./git.ts";
+import { startServer } from "./server.ts";
+import { stopHostd, testHome } from "../test-hostd.ts";
+
+const temps: string[] = [];
+export const servers: { stop(): Promise<void> }[] = [];
+// Each test file: afterEach(cleanup).
+export async function cleanup() {
+  for (const s of servers.splice(0)) await s.stop();
+  for (const d of temps.splice(0)) {
+    await stopHostd(d); // a test's real hostd (oldHostd, a client's), also when the test failed
+    await rm(d, { recursive: true, force: true });
+  }
+}
+
+export async function temp() {
+  const d = await testHome();
+  temps.push(d);
+  return d;
+}
+
+export async function repo() {
+  const d = await temp();
+  await git(d, ["init", "-q"]);
+  writeFileSync(join(d, "README.md"), "hi\n");
+  await git(d, ["add", "."]);
+  await git(d, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"]);
+  return d;
+}
+
+export async function start(home: string, factory: AdapterFactory = fake) {
+  const s = (await startServer(home, () => factory))!;
+  servers.push(s);
+  return s;
+}
+
+// Minimal NDJSON client.
+export async function client(path: string) {
+  let id = 0;
+  let buf = "";
+  const pending = new Map<number, (m: any) => void>();
+  const notes: { method: string; params: any }[] = [];
+  let out = Buffer.alloc(0); // unsent: a big line (a blob chunk) takes several writes
+  const flush = () => (out = out.subarray(Math.max(sock.write(out), 0)));
+  const sock = await Bun.connect({
+    unix: path,
+    socket: {
+      drain: () => void flush(),
+      data(_, chunk) {
+        const lines = (buf + chunk.toString()).split("\n");
+        buf = lines.pop()!;
+        for (const l of lines) {
+          const m = JSON.parse(l);
+          if ("id" in m) pending.get(m.id)?.(m);
+          else notes.push(m);
+        }
+      },
+    },
+  });
+  return {
+    notes,
+    events: (session: string) => notes.filter((n) => n.method === "event" && n.params.session === session).map((n) => n.params as SessionEvent),
+    call<T = any>(method: string, params: unknown = {}): Promise<T> {
+      const n = ++id;
+      out = Buffer.concat([out, Buffer.from(JSON.stringify({ id: n, method, params }) + "\n")]);
+      flush();
+      return new Promise((res, rej) => pending.set(n, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))));
+    },
+    close: () => sock.end(),
+  };
+}
+export type Client = Awaited<ReturnType<typeof client>>;
+
+export async function waitStatus(c: Client, id: string, status: string) {
+  for (let i = 0; i < 300; i++) {
+    const s = (await c.call<Session[]>("session.list")).find((x) => x.id === id);
+    if (s?.status === status) return s;
+    await Bun.sleep(10);
+  }
+  throw new Error(`session ${id} never became ${status}`);
+}
+
+export const types = (es: SessionEvent[]) => es.map((e) => e.type);
+
+// project.add + a fresh workspace + one chat in it.
+export async function chat(c: Client, path: string, mode: "worktree" | "folder", extra: { permission?: string; prompt?: string; agent?: string } = {}) {
+  const project = await c.call<Project>("project.add", { path });
+  const ws = await c.call<Workspace>("workspace.create", { project: project.id, mode });
+  return c.call<Session>("session.create", { workspace: ws.id, agent: "claude", permission: "bypass", ...extra });
+}
+
+// session.import reads claude's transcripts through the SDK, under hostd's claude config dir.
+export async function withClaudeDir<T>(home: string, f: () => Promise<T>) {
+  const saved = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = join(home, ".claude");
+  try {
+    return await f();
+  } finally {
+    if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = saved;
+  }
+}
+
+// A claude transcript in home's config dir: entries chained by parentUuid in order, unless one names its parent
+// (at: an earlier entry's index), a rewind. Entries without a type are written as given (metadata, bad lines).
+export function claudeTranscript(home: string, id: string, cwd: string, entries: (object | string)[], folder = "-x") {
+  const uuid = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
+  let prev: string | null = null;
+  const lines = entries.map((e, i) => {
+    if (typeof e === "string" || !("type" in e) || !["user", "assistant"].includes((e as { type: string }).type)) return typeof e === "string" ? e : JSON.stringify(e);
+    const { at, ...o } = e as { at?: number };
+    const line = JSON.stringify({ parentUuid: at === undefined ? prev : uuid(at), isSidechain: false, cwd, sessionId: id, timestamp: new Date(1e12 + i * 1000).toISOString(), uuid: uuid(i), ...o });
+    prev = uuid(i);
+    return line;
+  });
+  mkdirSync(join(home, ".claude/projects", folder), { recursive: true });
+  writeFileSync(join(home, ".claude/projects", folder, `${id}.jsonl`), lines.join("\n") + "\n");
+}
+
+export const CL1 = "c1a0de00-0000-4000-8000-000000000001", CL2 = "c1a0de00-0000-4000-8000-000000000002", M1 = "6d000000-0000-4000-8000-000000000001"; // M1: manual()'s
+export const said = (content: unknown) => ({ type: "user", message: { role: "user", content } });
+export const answered = (...content: object[]) => ({ type: "assistant", message: { role: "assistant", model: "claude-opus-5-5", content } });
+
+export async function until(cond: () => boolean) {
+  for (let i = 0; i < 300 && !cond(); i++) await Bun.sleep(50);
+  expect(cond()).toBe(true);
+}
+
+// Moves: a bare origin with main pushed, and src, a clone of it, as the source project. .env is ignored.
+export const commit = (d: string, m: string) => git(d, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", m]);
+
+export async function moveRig() {
+  const src = await repo();
+  writeFileSync(join(src, ".gitignore"), ".env\n");
+  writeFileSync(join(src, "gone.txt"), "bye\n");
+  await git(src, ["add", "."]);
+  await commit(src, "base");
+  const origin = await temp();
+  await git(origin, ["init", "-q", "--bare"]);
+  await git(origin, ["symbolic-ref", "HEAD", "refs/heads/main"]);
+  await git(src, ["remote", "add", "origin", origin]);
+  await git(src, ["push", "-q", "origin", "HEAD:refs/heads/main"]);
+  await git(src, ["fetch", "-q", "origin"]);
+  return { src, origin };
+}
+
+// A local-only commit, a modified file, a tracked deletion, an untracked file and an ignored one.
+export async function dirtyTree(dir: string) {
+  writeFileSync(join(dir, "local.txt"), "local\n");
+  await git(dir, ["add", "local.txt"]);
+  await commit(dir, "local only");
+  writeFileSync(join(dir, "README.md"), "changed\n");
+  rmSync(join(dir, "gone.txt"));
+  writeFileSync(join(dir, "new.txt"), "untracked\n");
+  writeFileSync(join(dir, ".env"), "SECRET=1\n");
+}
+
+export async function readBlob(c: Client, token: string) {
+  const parts: Buffer[] = [];
+  for (let eof = false; !eof; ) {
+    const r = await c.call<{ data: string; eof: boolean }>("blob.read", { token, offset: parts.reduce((n, b) => n + b.length, 0) });
+    parts.push(Buffer.from(r.data, "base64"));
+    eof = r.eof;
+  }
+  return Buffer.concat(parts);
+}
+
+export const sha256 = (b: Uint8Array) => new Bun.CryptoHasher("sha256").update(b).digest("hex");
+
+// What the client does between export and import: the blobs, chunk by chunk, from one hostd to the other.
+export async function relay(from: Client, to: Client, b: { token: string; size: number; sha256: string }) {
+  const data = await readBlob(from, b.token);
+  let token: string | undefined;
+  for (let off = 0; off < data.length || token === undefined; off += 1 << 20) {
+    ({ token } = await to.call("blob.write", { token, offset: off, data: data.subarray(off, off + (1 << 20)).toString("base64") }));
+  }
+  return { ...b, token: token! };
+}
+
+export const carry = async (a: Client, b: Client, r: any) => ({ bundle: await relay(a, b, r.bundle), chats: await relay(a, b, r.chats), meta: r.meta });
+
+export const status = async (dir: string) => (await git(dir, ["status", "--porcelain"])).split("\n").filter(Boolean).sort();
+
+export async function twoHosts() {
+  const { src, origin } = await moveRig();
+  const a = await client((await start(await temp())).path);
+  const bPath = (await start(await temp())).path;
+  const b = await client(bPath);
+  const dst = await temp();
+  await git(dst, ["clone", "-q", origin, "."]);
+  const pb = await b.call<Project>("project.add", { path: dst });
+  return { src, origin, dst, a, b, bPath, pb };
+}
+
+// moveWorkspace over two hostds; hook runs before each call and may throw in its place.
+export const caller = (a: Client, b: Client, hook: (host: string, method: string) => void = () => {}): Call =>
+  (async (host: string, method: string, params: unknown) => (hook(host, method), (host === "a" ? a : b).call(method, params))) as Call;
+
+export const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+// An adapter the test drives: it emits what the test says and records what hostd asked of it.
+export function manual() {
+  const seen = { starts: [] as AdapterStart[], sends: [] as string[], approved: [] as [string, ApprovalDecision][] };
+  let emit: (e: AdapterEvent) => void = () => {};
+  const factory: AdapterFactory = async (o) => {
+    seen.starts.push(o);
+    emit = o.emit;
+    return { agentSessionId: o.resume ?? M1, send: (t) => void seen.sends.push(t), interrupt: async () => {}, approve: (id, d) => void seen.approved.push([id, d]), stop: async () => {} };
+  };
+  return { factory, seen, emit: (e: AdapterEvent) => emit(e) };
+}

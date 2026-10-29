@@ -3,7 +3,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "test": "bun test --timeout 15000",
+    "test": "bun test --parallel --timeout 15000",
     "typecheck": "tsc --noEmit",
     "build": "bun build --compile --define DUCKDOCK_BUILD=\\\"$(sh scripts/build-id.sh)\\\" src/main.ts --outfile dist/duckdock",
     "app:dev": "bun src/app/dev.ts",

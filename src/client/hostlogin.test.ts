@@ -4,7 +4,7 @@ import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { t } from "../i18n/index.ts";
 import { exitOf } from "../hostd/proc.ts";
-import { browserArgv, browserProfile, endLogins, loginLog, FALLBACK_MS, findBrowser, findBrowsers, hostBrowse, hostLogin, interactiveLogin, resetLoginsForTests, type HostBrowser } from "./hostlogin.ts";
+import { browserArgv, browserProfile, endLogins, loginLog, findBrowser, findBrowsers, hostBrowse, hostLogin, interactiveLogin, loginLimits, resetLoginsForTests, type HostBrowser } from "./hostlogin.ts";
 import { readHostBrowser, writeLinks, type BrowserProfile } from "./prefs.ts";
 import { loginCmd } from "./native.ts";
 
@@ -42,6 +42,7 @@ await done.promise;
 console.log("logged in");
 process.exit(0);`);
 process.env.DUCKDOCK_SSH = ssh;
+const FALLBACK_MS = (loginLimits.fallbackMs = 1000);
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 afterEach(resetLoginsForTests); // endLogins closes admission for good: the client is exiting
 const alive = (pid: number) => {
@@ -534,7 +535,7 @@ test("endLogins waits for a close already in progress", async () => {
   expect(existsSync(profile)).toBe(false);
 }, 15000);
 
-test("fallback: an authorization URL printed after the first wait still opens, 3 s after it", async () => {
+test("fallback: an authorization URL printed after the first wait still opens, the whole wait after it", async () => {
   rmSync(join(dir, "browser.args"), { force: true });
   let out = "";
   const r = await hostLogin("box", [], (b) => void (out += Buffer.from(b).toString()), browser);
@@ -542,9 +543,9 @@ test("fallback: an authorization URL printed after the first wait still opens, 3
   await Bun.sleep(FALLBACK_MS + 300);
   expect(out).toBe("Docs: https://docs.example/start\r\nPress Enter to continue\r\n");
   r.data(Buffer.from("Open https://auth.example/oauth/authorize?c=1\r\n"));
-  await Bun.sleep(FALLBACK_MS - 1000);
+  await Bun.sleep(FALLBACK_MS / 2);
   expect(existsSync(join(dir, "browser.args"))).toBe(false); // debounced from this URL, not the first
-  await Bun.sleep(1500);
+  await Bun.sleep(FALLBACK_MS / 2 + 500);
   expect(lines("browser.args").at(-1)).toBe("https://auth.example/oauth/authorize?c=1");
   await r.close();
 }, 15000);
