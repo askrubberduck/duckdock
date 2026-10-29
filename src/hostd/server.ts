@@ -272,7 +272,14 @@ export async function startServer(
   const scanner = createScanner({
     db: db.raw, dbApi: db, home,
     roots: () => ({ claude: agentHomes("claude").map((d) => join(d, "projects")), codex: agentHomes("codex").map((d) => join(d, "sessions")) }),
-    account: (a, dir) => resolveAccount(a, { ...(process.env as Record<string, string>), ...(dir && { [AGENT_HOME[a]]: dir }) }),
+    // As an agent of the host layers would run (a key in host settings is its account), in that config dir.
+    account: (a, dir) => {
+      let env: Record<string, string> = {};
+      try {
+        env = settings.listEnv(a).env;
+      } catch {} // a missing secret: hostd's own env
+      return resolveAccount(a, { ...(process.env as Record<string, string>), ...env, ...(dir && { [AGENT_HOME[a]]: dir }) });
+    },
   });
   const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts, blobs, (agent, e) => liveUsage(agent, e), trackers);
   remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) });

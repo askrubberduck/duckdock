@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { totals } from "../client/usage.ts";
 import { periodOf, recordUsage, usageReport, usageTables } from "./usage.ts";
 
 const db = () => {
@@ -21,16 +22,17 @@ test("periods: local day, Monday weeks, DST week", () => {
   expect(periodOf(at("2026-10-25T23:30:00Z"), "week", "Europe/Berlin")).toBe("2026-10-26"); // Mon 00:30 CET, after DST end
 });
 
-test("rows group by period, project, account and model; messages count turns, not models", () => {
+test("rows group by period, project, account and model; a turn is a message of its primary model only", () => {
   const d = db();
   d.run("INSERT INTO workspaces VALUES ('w1', NULL)"); d.run("INSERT INTO sessions VALUES ('s1', 'w1')");
   const base = { agent: "claude" as const, agentSession: "A", ts: at("2026-10-27T10:00:00Z"), sessionId: "s1", project: proj, account: acc, assumed: false, source: "live" as const };
-  recordUsage(d, { ...base, turn: 1, usage: [{ model: "claude-opus-5-5", tokens: T(10, 1) }, { model: "claude-haiku-5-5", tokens: T(5, 1) }] });
+  recordUsage(d, { ...base, turn: 1, usage: [{ model: "claude-opus-5-5", tokens: T(10, 3) }, { model: "claude-haiku-5-5", tokens: T(5, 1) }] });
   recordUsage(d, { ...base, turn: 2, usage: [{ model: "claude-opus-5-5", tokens: T(20, 2) }] });
   recordUsage(d, { ...base, turn: 2, usage: [{ model: "claude-opus-5-5", tokens: T(999, 9) }] }); // repeat: ignored
   const r = usageReport(d, { from: 0, to: at("2027-01-01T00:00:00Z"), by: "week", tz: "UTC" });
   const opus = r.rows.find((x) => x.model === "claude-opus-5-5")!;
-  expect([opus.period, opus.sessions, opus.messages, opus.tokens.in, opus.state]).toEqual(["2026-10-26", 1, 2, 30, "live"]);
+  expect([opus.period, opus.sessions, opus.sessionIds, opus.messages, opus.tokens.in, opus.state]).toEqual(["2026-10-26", 1, ["A"], 2, 30, "live"]);
+  expect(r.rows.find((x) => x.model === "claude-haiku-5-5")).toMatchObject({ sessions: 1, messages: 0, tokens: T(5, 1) });
   expect(r.accounts).toEqual([acc]);
   // A name from host settings sits beside the plan, never over it.
   const named = usageReport(d, { from: 0, to: at("2027-01-01T00:00:00Z"), by: "week", tz: "UTC" }, { [`claude:${acc.id}`]: { name: "Work" } }).accounts[0];
@@ -69,4 +71,36 @@ test("branch is stored with the row", () => {
   recordUsage(d, { ...base, turn: 2 });
   const rows = d.query("SELECT turn, branch FROM usage ORDER BY turn").all();
   expect(rows).toEqual([{ turn: 1, branch: "duck/ABC-12-fix" }, { turn: 2, branch: null }]);
+});
+
+test("one session, a two-model turn and a turn the next day: 1 session and 2 messages by day and by week", () => {
+  const d = db();
+  const base = { agent: "claude" as const, agentSession: "A", sessionId: null, project: proj, account: acc, assumed: false, source: "live" as const };
+  recordUsage(d, { ...base, turn: 1, ts: at("2026-10-27T10:00:00Z"), usage: [{ model: "claude-opus-5-5", tokens: T(10, 1) }, { model: "claude-haiku-5-5", tokens: T(5, 1) }] }); // a tie
+  recordUsage(d, { ...base, turn: 2, ts: at("2026-10-28T10:00:00Z"), usage: [{ model: "claude-opus-5-5", tokens: T(20, 2) }] });
+  for (const by of ["day", "week"] as const) {
+    const rows = usageReport(d, { from: 0, to: at("2027-01-01T00:00:00Z"), by, tz: "UTC" }).rows;
+    expect([by, totals(rows).sessions, totals(rows).messages]).toEqual([by, 1, 2]);
+    const per = (m: string) => rows.filter((x) => x.model === m).reduce((n, x) => n + x.messages, 0);
+    expect([per("claude-haiku-5-5"), per("claude-opus-5-5")]).toEqual([1, 1]); // the tie goes to the first name
+  }
+});
+
+test("a re-read transcript turn updates its tokens only; a live row is never replaced", () => {
+  const d = db();
+  const base = { agent: "claude" as const, agentSession: "R", turn: -1, ts: 1000, account: acc, assumed: true };
+  recordUsage(d, { ...base, sessionId: "s", project: proj, title: "Mine", source: "backfill", usage: [{ model: "claude-opus-5-5", tokens: T(1, 1) }] });
+  recordUsage(d, { ...base, sessionId: null, project: { id: null, name: "elsewhere", path: "/x" }, source: "transcript", usage: [{ model: "claude-opus-5-5", tokens: T(7, 1) }] });
+  expect(d.query("SELECT source, session_id, project_name, title, tokens_in FROM usage").all()).toEqual([{ source: "backfill", session_id: "s", project_name: "duck", title: "Mine", tokens_in: 7 }]);
+  const live = { ...base, turn: 1, sessionId: "s", project: proj, source: "live" as const };
+  recordUsage(d, { ...live, usage: [{ model: "claude-opus-5-5", tokens: T(2, 2) }] });
+  recordUsage(d, { ...live, usage: [{ model: "claude-opus-5-5", tokens: T(9, 9) }] });
+  expect(d.query("SELECT tokens_in FROM usage WHERE turn = 1").all()).toEqual([{ tokens_in: 2 }]);
+});
+
+test("a DB from before started gets the column", () => {
+  const d = new Database(":memory:");
+  d.run("CREATE TABLE usage (agent TEXT, ts INTEGER)");
+  usageTables(d);
+  expect((d.query("PRAGMA table_info(usage)").all() as { name: string }[]).map((c) => c.name)).toContain("started");
 });

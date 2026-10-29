@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import type { SessionEvent, UsageReport } from "../protocol.ts";
 import { moveWorkspace } from "../client/move.ts";
+import { accountProbe, resetAccounts } from "./accounts.ts";
 import { caller, chat, cleanup, client, manual, repo, start, temp, twoHosts, waitStatus } from "./hostd-harness.ts";
 
 afterEach(cleanup);
@@ -51,6 +52,40 @@ test("a turn with only a cost and model still records that cost", async () => {
   await turn(m, c, s.id, { type: "turn_complete", costUsd: 0.25, model: "some-model" });
   const r = await c.call<UsageReport>("usage.report", all);
   expect(r.rows.map((x) => [x.model, x.costUsd, x.tokens])).toEqual([["some-model", 0.25, T(0, 0)]]);
+});
+
+test("a turn without usage or cost still counts its session and message", async () => {
+  const m = manual();
+  const c = await client((await start(await temp(), m.factory)).path);
+  const s = await chat(c, await temp(), "folder", { agent: "antigravity" });
+  await turn(m, c, s.id, { type: "turn_complete" });
+  const r = await c.call<UsageReport>("usage.report", all);
+  expect(r.rows.map((x) => [x.model, x.sessions, x.messages, x.tokens, x.unpriced])).toEqual([["unknown", 1, 1, T(0, 0), true]]);
+});
+
+test("a turn ends without waiting for its account; its row is written once the account is known", async () => {
+  const key = process.env.ANTHROPIC_API_KEY, probe = accountProbe.claudeStatus;
+  let login!: (j: object) => void;
+  delete process.env.ANTHROPIC_API_KEY;
+  resetAccounts();
+  accountProbe.claudeStatus = () => new Promise((r) => (login = r)); // claude's status never answers by itself
+  try {
+    const m = manual();
+    const c = await client((await start(await temp(), m.factory)).path);
+    const s = await chat(c, await temp(), "folder", { agent: "claude" });
+    await turn(m, c, s.id, { type: "turn_complete", usage: [{ model: "claude-opus-5-5", tokens: T(10, 5) }] });
+    const es = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
+    expect(es.find((e) => e.type === "turn_end")).not.toHaveProperty("account");
+    expect((await c.call<UsageReport>("usage.report", all)).rows).toEqual([]);
+    login({ loggedIn: true, authMethod: "claude.ai", email: "me@x", subscriptionType: "max" });
+    let rows: UsageReport["rows"] = [];
+    for (let i = 0; i < 50 && !rows.length; i++) await Bun.sleep(20), (rows = (await c.call<UsageReport>("usage.report", all)).rows);
+    expect(rows.map((r) => [r.account, r.tokens.in])).toEqual([["me@x", 10]]);
+  } finally {
+    process.env.ANTHROPIC_API_KEY = key;
+    accountProbe.claudeStatus = probe;
+    resetAccounts();
+  }
 });
 
 test("a moved workspace's usage stays on the source host", async () => {

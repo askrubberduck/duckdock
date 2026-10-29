@@ -27,7 +27,6 @@ export async function fetchReport(c: Pick<Client, "call" | "hosts">, q: Params<"
   }));
   for (const a of answers) {
     if (!a) continue;
-    // Sessions add across hosts: one session lives on one host, and a moved chat's rows stay on the source.
     m.rows.push(...a.r.rows.map((r) => ({ ...r, host: a.h })));
     for (const x of a.r.accounts) {
       const k = accountKey(x.agent, x.id), had = seen.get(k);
@@ -40,15 +39,18 @@ export async function fetchReport(c: Pick<Client, "call" | "hosts">, q: Params<"
   return m;
 }
 
+// A session in several rows (models, periods, accounts) counts once; messages add up (a turn is in one row).
 export function totals(rows: UsageRow[]) {
   const tokens: TokenCounts = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 };
-  let sessions = 0, messages = 0, costUsd = 0, unpriced = false;
+  const ids = new Set<string>();
+  let messages = 0, costUsd = 0, unpriced = false;
   for (const r of rows) {
-    sessions += r.sessions; messages += r.messages;
+    for (const id of r.sessionIds) ids.add(`${r.agent}:${id}`);
+    messages += r.messages;
     for (const k of Object.keys(tokens) as (keyof TokenCounts)[]) tokens[k] += r.tokens[k];
     costUsd += r.costUsd; unpriced ||= r.unpriced;
   }
-  return { sessions, messages, tokens, costUsd, unpriced };
+  return { sessions: ids.size, messages, tokens, costUsd, unpriced };
 }
 
 // Accounts group by agent and id; accounts only gives the name shown.

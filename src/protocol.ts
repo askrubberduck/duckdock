@@ -204,7 +204,9 @@ export interface UsageRow {
   period: string; // YYYY-MM-DD: the day, or the week's Monday, in the asked tz
   project: { id: string | null; name: string; path: string | null };
   agent: AgentKind; account: string; model: string; state: UsageState;
-  sessions: number; messages: number; tokens: TokenCounts;
+  // sessionIds: the group's distinct agent sessions (sessions is their count), so totals over groups count each once.
+  // messages: turns whose primary model (most output tokens) is this row's, so a turn is one message in one row.
+  sessions: number; sessionIds: string[]; messages: number; tokens: TokenCounts;
   costUsd: number; unpriced: boolean; // costUsd: the priced rows' sum; unpriced: some row of the group had no price
   estimated: boolean; assumed: boolean;
 }

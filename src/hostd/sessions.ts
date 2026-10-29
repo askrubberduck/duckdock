@@ -106,6 +106,7 @@ interface Live {
   secrets?: Record<string, string>; // resolved secret values the adapter was started with, by name
   trusted?: boolean; // the project's trust the adapter was started with (its own settings, hooks and plugins loaded)
   account?: Promise<Account>; // whose account the adapter runs on, resolved from its env at start
+  started?: number; // the current turn's start
   retrustSaid?: boolean; // the transcript says its restart for a trust change waits for background tasks
   ctxSince?: number; // context held back from an opencode command turn: the turn_start seq the next send checks from
   quietFailed?: boolean; // a quiet start failed: the command list does not retry until a send starts the agent
@@ -132,6 +133,8 @@ export const idleLimits = { idleMs: 10 * 60_000, sweepMs: 60_000 };
 // Workspace.diff is taken this long after an ask for it; asks meanwhile ride along (a burst of turn ends: one look).
 // Mutable for tests.
 export const diffLimits = { delayMs: 2_000 };
+// Accounts already resolved, by their promise: a turn's end tells its account only once known, never waits for it.
+const settled = new WeakMap<Promise<Account>, Account>();
 const KEEP_TASKS = 20;
 const TASK_TAIL = 16 << 10, AGENT_TAIL = 1 << 20;
 const autoTitled = (a: AgentKind) => a === "codex";
@@ -358,7 +361,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
   async function endTurn(id: string, costUsd?: number, model?: string, use?: TurnUsage[]) {
     const l = live(id);
-    const accP = l.account; // this turn's: a restart during the awaits below sets the next one's
+    const accP = l.account, started = l.started; // this turn's: a restart during the awaits below sets the next one's
     l.approvals.clear();
     const { agent, workspace: { dir } } = must(id);
     const end = await safeCheckpoint(id, ref(id, l.turn, "end"));
@@ -366,35 +369,39 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if (end && l.startTaken) {
       diffstat = await diffRefs(dir, ref(id, l.turn, "start"), ref(id, l.turn, "end")).then((d) => d.stat, () => undefined);
     }
-    const unknown: Account = { id: "unknown", agent, kind: "other" };
-    const acc = accP ? await accP.catch(() => unknown) : unknown;
     const s = db.get(id);
     if (!s) return;
-    // An agent reporting only a cost (older adapters) still gets a row, so report totals match db.cost.
-    const rows = use?.length ? use : costUsd !== undefined && model ? [{ model, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd }] : [];
-    if (rows.length) {
-      const ws = s.workspace;
-      const p = db.project(ws.projectId);
+    // Every turn gets a row, so its session and message count; one without usage (antigravity) has no tokens.
+    const rows = use?.length ? use : [{ model: model ?? "unknown", tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd }];
+    const ws = s.workspace, p = db.project(ws.projectId), turn = l.turn, ts = Date.now();
+    // The account may still be resolving (claude's status runs a process): the turn ends now, its row once it is
+    // known, with the context of now (a chat removed meanwhile keeps its usage).
+    const unknown: Account = { id: "unknown", agent, kind: "other" };
+    const record = (acc: Account) => {
       try {
         recordUsage(db.raw, {
-          agent: s.agent, agentSession: s.agentSessionId ?? id, turn: l.turn, ts: Date.now(), sessionId: id,
+          agent: s.agent, agentSession: s.agentSessionId ?? id, turn, ts, started, sessionId: id,
           project: p ? { id: p.id, name: p.name, path: p.path } : { id: null, name: basename(ws.repoPath), path: ws.repoPath },
           workspaceName: ws.name, title: s.title, cwd: ws.dir, branch: ws.branch,
           account: acc, assumed: false, source: "live", usage: rows,
         });
       } catch (e) {
-        console.warn(`duckdock hostd: usage not recorded: ${(e as Error)?.message ?? e}`); // the turn ends regardless
+        console.warn(`duckdock hostd: usage not recorded: ${(e as Error)?.message ?? e}`); // the turn ended regardless
       }
-    }
-    append(id, { type: "turn_end", turn: l.turn, costUsd, diffstat, model, ...(use?.length && { usage: use }), account: acc.id });
+    };
+    const known = accP && settled.get(accP);
+    append(id, { type: "turn_end", turn, costUsd, diffstat, model, ...(use?.length && { usage: use }), ...(known && { account: known.id }) });
     setStatus(id, "idle");
     queueDiff(must(id).workspace.id);
+    if (known || !accP) record(known || unknown);
+    else void accP.then(record, () => record(unknown));
   }
 
   function startTurn(id: string) {
     const l = live(id);
     l.turn = db.turns(id) + 1;
     l.startTaken = false;
+    l.started = Date.now();
     append(id, { type: "turn_start", turn: l.turn });
     setStatus(id, "working");
   }
@@ -413,7 +420,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       l.secrets = secrets; // before the factory runs: its errors are redacted too
       l.trusted = start.trusted;
       // The env the agent process gets (the adapters spread hostd's own under it).
-      l.account = resolveAccount(s.agent, { ...process.env, ...start.env } as Record<string, string>);
+      const acc = (l.account = resolveAccount(s.agent, { ...process.env, ...start.env } as Record<string, string>));
+      acc.then((a) => settled.set(acc, a), () => {});
       const server = mcp?.spec(s.id, start.trusted);
       return factory(s.agent)({
         ...(server && { mcp: server }),

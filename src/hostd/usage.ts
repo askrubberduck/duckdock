@@ -12,8 +12,10 @@ export function usageTables(db: Database): void {
     workspace_name TEXT, title TEXT, cwd TEXT, branch TEXT,
     account TEXT NOT NULL, model TEXT NOT NULL, tokens_in INTEGER, tokens_out INTEGER, cache_read INTEGER, cache_write INTEGER,
     cost_usd REAL, cost_estimated INTEGER NOT NULL DEFAULT 0,
-    source TEXT NOT NULL, account_assumed INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL, account_assumed INTEGER NOT NULL DEFAULT 0, started INTEGER,
     PRIMARY KEY (agent, agent_session, turn, model))`);
+  // started: a live turn's turn_start; its span tells the transcript turns it covers (usage-scan). Dev DBs lack it.
+  if (!(db.query("PRAGMA table_info(usage)").all() as { name: string }[]).some((c) => c.name === "started")) db.run("ALTER TABLE usage ADD COLUMN started INTEGER");
   db.run("CREATE INDEX IF NOT EXISTS usage_ts ON usage (ts)");
   db.run("CREATE TABLE IF NOT EXISTS usage_cursor (path TEXT PRIMARY KEY, mtime INTEGER NOT NULL, offset INTEGER NOT NULL)");
 }
@@ -23,22 +25,29 @@ export interface UsageInsert {
   project: { id: string | null; name: string; path: string | null };
   workspaceName?: string; title?: string; cwd?: string; branch?: string | null;
   account: Account; assumed: boolean; source: "live" | "backfill" | "transcript"; usage: TurnUsage[];
+  started?: number; // live: the turn's start
 }
 
 export function recordUsage(db: Database, u: UsageInsert): void {
   const a = u.account;
   db.query("INSERT INTO accounts VALUES (?, ?, ?, ?, ?) ON CONFLICT (id, agent) DO UPDATE SET kind = excluded.kind, label = coalesce(excluded.label, label), email = coalesce(excluded.email, email)")
     .run(a.id, a.agent, a.kind, a.label ?? null, a.email ?? null);
-  // Live rows are final; a transcript's turn may have been read half-written, so a re-parse replaces it (its negative
-  // turn numbers never meet a live row's).
-  const ins = db.query(`INSERT OR ${u.source === "live" ? "IGNORE" : "REPLACE"} INTO usage VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  // Live rows are final; a transcript's turn may have been read half-written, so a re-parse updates its accounting (its
+  // negative turn numbers never meet a live row's). Provenance and context stay the first read's: a removed chat's
+  // backfilled rows stay its own.
+  const ins = db.query(`INSERT INTO usage (agent, agent_session, turn, ts, session_id, project_id, project_name, project_path,
+      workspace_name, title, cwd, branch, account, model, tokens_in, tokens_out, cache_read, cache_write, cost_usd, cost_estimated,
+      source, account_assumed, started) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (agent, agent_session, turn, model) DO ${u.source === "live" ? "NOTHING" : `UPDATE SET tokens_in = excluded.tokens_in,
+      tokens_out = excluded.tokens_out, cache_read = excluded.cache_read, cache_write = excluded.cache_write,
+      cost_usd = excluded.cost_usd, cost_estimated = excluded.cost_estimated`}`);
   for (const m of u.usage) {
     const t = m.tokens;
     const priced = m.costUsd === undefined;
     ins.run(u.agent, u.agentSession, u.turn, u.ts, u.sessionId, u.project.id, u.project.name, u.project.path,
       u.workspaceName ?? null, u.title ?? null, u.cwd ?? null, u.branch ?? null,
       a.id, m.model, t.in, t.out, t.cacheRead, t.cacheWrite,
-      m.costUsd ?? priceOf(m.model, t), priced ? 1 : 0, u.source, u.assumed ? 1 : 0);
+      m.costUsd ?? priceOf(m.model, t), priced ? 1 : 0, u.source, u.assumed ? 1 : 0, u.started ?? null);
   }
 }
 
@@ -59,6 +68,12 @@ export function usageReport(db: Database, p: { from: number; to: number; by: "da
       WHEN w.archived_at IS NOT NULL THEN 'archived' ELSE 'live' END AS state
     FROM usage u LEFT JOIN sessions s ON s.id = u.session_id LEFT JOIN workspaces w ON w.id = s.workspace_id
     WHERE u.ts >= ? AND u.ts < ? ORDER BY u.ts`).all(p.from, p.to) as Row[];
+  // A turn's message goes to its primary model's row: most output tokens, a tie to the first name.
+  const primary = new Map<string, Row>();
+  for (const r of rows) {
+    const k = `${r.agent} ${r.agent_session}:${r.turn}`, p = primary.get(k);
+    if (!p || r.tokens_out > p.tokens_out || (r.tokens_out === p.tokens_out && r.model < p.model)) primary.set(k, r);
+  }
   // ponytail: groups in JS (SQLite has no IANA tz); a SQL GROUP BY on precomputed local days if reports get slow.
   const groups = new Map<string, { row: UsageRow; sessions: Set<string>; messages: Set<string> }>();
   for (const r of rows) {
@@ -68,7 +83,7 @@ export function usageReport(db: Database, p: { from: number; to: number; by: "da
     if (!g) {
       g = {
         row: { period, project: { id: r.project_id, name: r.project_name, path: r.project_path }, agent: r.agent, account: r.account, model: r.model,
-          state: r.state as UsageState, sessions: 0, messages: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, unpriced: false, estimated: false, assumed: false },
+          state: r.state as UsageState, sessions: 0, sessionIds: [], messages: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, unpriced: false, estimated: false, assumed: false },
         sessions: new Set(), messages: new Set(),
       };
       groups.set(key, g);
@@ -80,9 +95,9 @@ export function usageReport(db: Database, p: { from: number; to: number; by: "da
     g.row.estimated ||= !!r.cost_estimated;
     g.row.assumed ||= !!r.account_assumed;
     g.sessions.add(r.agent_session);
-    g.messages.add(`${r.agent_session}:${r.turn}`);
+    if (primary.get(`${r.agent} ${r.agent_session}:${r.turn}`) === r) g.messages.add(`${r.agent_session}:${r.turn}`);
   }
-  const out = [...groups.values()].map((g) => ({ ...g.row, sessions: g.sessions.size, messages: g.messages.size }));
+  const out = [...groups.values()].map((g) => ({ ...g.row, sessions: g.sessions.size, sessionIds: [...g.sessions], messages: g.messages.size }));
   const seen = new Set(out.map((r) => `${r.agent}:${r.account}`));
   const accounts = (db.query("SELECT * FROM accounts").all() as Row[])
     .filter((a) => seen.has(`${a.agent}:${a.id}`))

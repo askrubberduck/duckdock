@@ -1,10 +1,11 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { UsageReport } from "../protocol.ts";
 import { openDb } from "./db.ts";
 import { chat, claudeTranscript, cleanup, client, M1, manual, said, start, temp, waitStatus, withClaudeDir } from "./hostd-harness.ts";
+import { keyId } from "./accounts.ts";
 import { parseClaude, parseCodex, readNew } from "./usage-scan.ts";
 
 afterEach(cleanup);
@@ -50,6 +51,17 @@ test("codex: turns by task_started, model from settings, cached input apart, acc
   expect([p.agentSession, p.account, p.turns.length]).toEqual(["C", "acc-1", 2]);
   expect(p.turns[0]!.usage).toEqual([{ model: "gpt-6.1-sol", tokens: { in: 40, out: 15, cacheRead: 110, cacheWrite: 0 } }]);
   expect([p.turns[1]!.ts, p.turns[1]!.branch, p.turns[1]!.usage[0]!.model]).toEqual([Date.parse("2026-10-28T10:00:00Z"), "main", "gpt-6.1-terra"]);
+});
+
+test("codex: a repeated cumulative snapshot adds nothing; a smaller total is a reset", () => {
+  const snap = (ti: number, to: number, li: number, lo: number) => ev("event_msg", { type: "token_count", info: {
+    total_token_usage: { input_tokens: ti, cached_input_tokens: 0, output_tokens: to }, last_token_usage: { input_tokens: li, cached_input_tokens: 0, output_tokens: lo } } });
+  const p = parseCodex([
+    ev("session_meta", { id: "C", cwd: "/r" }), ev("turn_context", { model: "gpt-6.1-sol" }),
+    ev("event_msg", { type: "task_started" }), snap(100, 10, 100, 10), snap(100, 10, 100, 10),
+    ev("event_msg", { type: "task_started" }), snap(150, 15, 50, 5), snap(30, 3, 30, 3), // reset: 30 new
+  ])!;
+  expect(p.turns.map((t) => [t.usage[0]!.tokens.in, t.usage[0]!.tokens.out])).toEqual([[100, 10], [80, 8]]);
 });
 
 test("readNew: unchanged file is skipped; a half-written last line waits", async () => {
@@ -99,20 +111,26 @@ test("an outside turn read half-written gets its full tokens on the next scan", 
   });
 });
 
-test("a chat with live usage: its transcript's turns after the cutoff add nothing", async () => {
+// A transcript entry written at ms.
+const at = (e: object, ms: number) => ({ ...e, timestamp: new Date(ms).toISOString() });
+
+async function liveTurn(c: Awaited<ReturnType<typeof client>>, m: ReturnType<typeof manual>, id: string, text = "hi") {
+  await c.call("session.send", { session: id, text });
+  m.emit({ type: "turn_complete", usage: [{ model: "claude-opus-5-5", tokens: T5 }] });
+  await waitStatus(c, id, "idle");
+}
+
+test("a chat's live turn covers its transcript turns, removed and read again too", async () => {
   const home = await temp();
   await withClaudeDir(home, async () => {
-    const db = openDb(home);
-    db.setSettings("usage-backfill", { at: 1e12 - 1 }); // every transcript turn is after it, as endTurn recorded
-    db.close();
     const m = manual();
     const c = await client((await start(home, m.factory)).path);
     const s = await chat(c, await temp(), "folder", { agent: "claude" });
-    await c.call("session.send", { session: s.id, text: "hi" });
-    m.emit({ type: "turn_complete", usage: [{ model: "claude-opus-5-5", tokens: T5 }] });
-    await waitStatus(c, s.id, "idle");
+    const t0 = Date.now();
+    await liveTurn(c, m, s.id);
     const before = await report(c);
-    transcript(home, s.workspace.dir);
+    // A prompt sent mid-turn joins it: both are the live turn's.
+    claudeTranscript(home, M1, s.workspace.dir, [at(said1, t0), replied("a", 10, 1), at(said2, t0 + 100), replied("b", 20, 2)]);
     expect(await report(c)).toEqual(before);
     // The chat removed, its live rows stay: the transcript, read again, is still not counted twice.
     await c.call("project.remove", { id: s.workspace.projectId, force: true });
@@ -122,9 +140,43 @@ test("a chat with live usage: its transcript's turns after the cutoff add nothin
   });
 });
 
-// A chat that ran one turn without usage (so it has agent session M1 and a turn_end), then hostd restarted with
-// the DB changed by edit: what a hostd upgraded over older chats sees.
-async function oldChat(home: string, m: ReturnType<typeof manual>, agent: string, edit: (db: ReturnType<typeof openDb>, session: string) => void) {
+test("a released chat's turns in the agent's own TUI, after its live turns, are taken under the chat", async () => {
+  const home = await temp();
+  await withClaudeDir(home, async () => {
+    const m = manual();
+    const c = await client((await start(home, m.factory)).path);
+    const s = await chat(c, await temp(), "folder", { agent: "claude" });
+    const t0 = Date.now();
+    await liveTurn(c, m, s.id);
+    claudeTranscript(home, M1, s.workspace.dir, [at(said1, t0), replied("a", 10, 1), at(said2, Date.now() + 60_000), replied("b", 20, 2)]);
+    const r = await report(c);
+    expect(sum(r)).toEqual([2, 25]);
+    expect(r.rows.map((x) => [x.state, x.project.id])).toEqual([["live", s.workspace.projectId]]);
+    c.close();
+  });
+});
+
+test("a transcript turn of a chat's turn still running waits for its live row", async () => {
+  const home = await temp();
+  await withClaudeDir(home, async () => {
+    const m = manual();
+    const c = await client((await start(home, m.factory)).path);
+    const s = await chat(c, await temp(), "folder", { agent: "claude" });
+    const t0 = Date.now();
+    await c.call("session.send", { session: s.id, text: "hi" });
+    await waitStatus(c, s.id, "working");
+    claudeTranscript(home, M1, s.workspace.dir, [at(said1, t0), replied("a", 10, 1)]);
+    expect(sum(await report(c))).toEqual([0, 0]);
+    m.emit({ type: "turn_complete", usage: [{ model: "claude-opus-5-5", tokens: T5 }] });
+    await waitStatus(c, s.id, "idle");
+    expect(sum(await report(c))).toEqual([1, 5]);
+    c.close();
+  });
+});
+
+// A chat that ran one turn (so it has agent session M1 and a turn_end), then hostd restarted with the DB changed by
+// edit, its usage rows and event backfill marker gone: what a hostd upgraded over older chats sees.
+async function oldChat(home: string, m: ReturnType<typeof manual>, agent: string, edit: (db: ReturnType<typeof openDb>, session: string) => void = () => {}) {
   const server = await start(home, m.factory);
   const c = await client(server.path);
   const s = await chat(c, await temp(), "folder", { agent });
@@ -135,35 +187,51 @@ async function oldChat(home: string, m: ReturnType<typeof manual>, agent: string
   await server.stop();
   const db = openDb(home);
   db.raw.run("UPDATE events SET ts = ? WHERE session_id = ?", [1e12, s.id]);
+  db.raw.run("DELETE FROM usage");
+  db.deleteSettings("usage-backfill-events");
   edit(db, s.id);
   db.close();
   return { s, c: await client((await start(home, m.factory)).path) };
 }
 
-test("a duckdock chat's turns before the cutoff are backfilled under its project; missing until its transcript shows", async () => {
+test("a duckdock chat's turns from before usage are backfilled under its project; missing until its transcript shows", async () => {
   const home = await temp();
   await withClaudeDir(home, async () => {
-    const { s, c } = await oldChat(home, manual(), "claude", (db) => db.setSettings("usage-backfill", { at: 1e12 + 1500 }));
+    const { s, c } = await oldChat(home, manual(), "claude");
     expect(await report(c)).toMatchObject({ rows: [], missing: 1, scanning: false });
     transcript(home, s.workspace.dir);
     const r = await report(c);
-    expect(r.rows.map((x) => [x.state, x.project.id, x.messages, x.tokens.in])).toEqual([["live", s.workspace.projectId, 1, 10]]);
+    expect(r.rows.map((x) => [x.state, x.project.id, x.messages, x.tokens.in])).toEqual([["live", s.workspace.projectId, 2, 30]]);
     expect(r.missing).toBe(0);
     c.close();
   });
 });
 
-test("an old chat with a live turn after the cutoff keeps its earlier turns from the transcript", async () => {
+test("an old chat with a new live turn keeps its earlier turns from the transcript", async () => {
   const home = await temp();
   await withClaudeDir(home, async () => {
     const m = manual();
-    const { s, c } = await oldChat(home, m, "claude", (db) => db.setSettings("usage-backfill", { at: 1e12 + 1500 }));
-    await c.call("session.send", { session: s.id, text: "more" });
-    m.emit({ type: "turn_complete", usage: [{ model: "claude-opus-5-5", tokens: T5 }] });
-    await waitStatus(c, s.id, "idle");
+    const { s, c } = await oldChat(home, m, "claude");
+    const t0 = Date.now();
+    await liveTurn(c, m, s.id, "again");
     expect(sum(await report(c))).toEqual([1, 5]);
-    transcript(home, s.workspace.dir); // turn 1 before the cutoff (in 10), turn 2 after (in 20: the live one)
-    expect(sum(await report(c))).toEqual([2, 15]);
+    // Its two old turns (in 30) and the live one (in 99 here, 5 live: the live row's).
+    claudeTranscript(home, M1, s.workspace.dir, [said1, replied("a", 10, 1), said2, replied("b", 20, 2), at(said("again"), t0), replied("c", 99, 1)]);
+    expect(sum(await report(c))).toEqual([3, 35]);
+    c.close();
+  });
+});
+
+test("a removed chat's backfilled turns keep their chat and project when its transcript is read again", async () => {
+  const home = await temp();
+  await withClaudeDir(home, async () => {
+    const { s, c } = await oldChat(home, manual(), "claude");
+    transcript(home, s.workspace.dir);
+    const before = (await report(c)).rows[0]!;
+    await c.call("project.remove", { id: s.workspace.projectId, force: true });
+    appendFileSync(join(home, ".claude/projects/-x", `${M1}.jsonl`), JSON.stringify(replied("c", 7, 1)) + "\n"); // turn 2 went on
+    const after = await report(c);
+    expect(after.rows.map((x) => [x.state, x.project, x.tokens.in])).toEqual([["removed", before.project, 37]]);
     c.close();
   });
 });
@@ -171,16 +239,11 @@ test("an old chat with a live turn after the cutoff keeps its earlier turns from
 test("a live turn 1 and a backfilled transcript turn 1 of one agent session and model are both kept", async () => {
   const home = await temp();
   await withClaudeDir(home, async () => {
-    const db = openDb(home);
-    db.setSettings("usage-backfill", { at: 1e12 + 1500 });
-    db.close();
     const m = manual();
     const c = await client((await start(home, m.factory)).path);
     const s = await chat(c, await temp(), "folder", { agent: "claude" });
-    await c.call("session.send", { session: s.id, text: "hi" });
-    m.emit({ type: "turn_complete", usage: [{ model: "claude-opus-5-5", tokens: T5 }] });
-    await waitStatus(c, s.id, "idle");
-    transcript(home, s.workspace.dir); // its turn 1 (in 10) is before the cutoff
+    await liveTurn(c, m, s.id);
+    claudeTranscript(home, M1, s.workspace.dir, [said1, replied("a", 10, 1)]); // long before the live turn
     expect(sum(await report(c))).toEqual([2, 15]);
     c.close();
   });
@@ -190,7 +253,6 @@ test("a moved chat's turns from before its move are left to the source host", as
   const home = await temp();
   await withClaudeDir(home, async () => {
     const { s, c } = await oldChat(home, manual(), "claude", (db, id) => {
-      db.setSettings("usage-backfill", { at: 1e12 + 1e6 });
       db.raw.run("INSERT INTO events VALUES (?, 1000, ?, 'moved', ?)", [id, 1e12 + 1500, JSON.stringify({ type: "moved", fromHost: "a" })]);
     });
     transcript(home, s.workspace.dir);
@@ -201,13 +263,50 @@ test("a moved chat's turns from before its move are left to the source host", as
 
 test("an opencode chat's old turns are backfilled once from its turn_end events", async () => {
   const home = await temp();
-  // The first start wrote the cutoff; dropping it makes the next start a hostd's first with usage.
   const { c } = await oldChat(home, manual(), "opencode", (db) => {
-    db.deleteSettings("usage-backfill");
     db.raw.run("UPDATE events SET payload = json_set(payload, '$.costUsd', 0.5, '$.model', 'openrouter/x') WHERE type = 'turn_end'");
   });
   const r = await report(c);
   expect(r.rows.map((x) => [x.model, x.costUsd, x.messages, x.state])).toEqual([["openrouter/x", 0.5, 1, "live"]]);
   expect((await report(c)).rows).toEqual(r.rows);
   c.close();
+});
+
+test("an event backfill cut short (the old cutoff stored, no marker) runs at the next start; a turn without cost counts", async () => {
+  const home = await temp();
+  const m = manual();
+  const { c } = await oldChat(home, m, "antigravity", (db) => db.setSettings("usage-backfill", { at: 1e12 + 1 }));
+  const r = await report(c);
+  expect(r.rows.map((x) => [x.model, x.sessions, x.messages, x.tokens.in, x.unpriced])).toEqual([["unknown", 1, 1, 0, true]]);
+  c.close();
+});
+
+test("a subagent's file growing alone is read again", async () => {
+  const home = await temp();
+  await withClaudeDir(home, async () => {
+    const id = "e0000000-0000-4000-8000-000000000003";
+    claudeTranscript(home, id, join(home, "elsewhere"), [said1, replied("a", 10, 1)]);
+    const dir = join(home, ".claude/projects/-x", id, "subagents"), f = join(dir, "agent-1.jsonl");
+    const sub = (n: string, i: number) => JSON.stringify({ type: "assistant", isSidechain: true, timestamp: new Date(1e12 + 500).toISOString(), message: { id: n, model: "claude-opus-5-5", usage: u(i, 1) } }) + "\n";
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(f, sub("s1", 7));
+    const c = await client((await start(home)).path);
+    expect(sum(await report(c))).toEqual([1, 17]);
+    appendFileSync(f, sub("s2", 10));
+    expect(sum(await report(c))).toEqual([1, 27]);
+    c.close();
+  });
+});
+
+test("the scanner's account is resolved with the host settings' agent env", async () => {
+  const home = await temp();
+  await withClaudeDir(home, async () => {
+    const db = openDb(home);
+    db.setSettings("host", { agents: { claude: { env: { ANTHROPIC_API_KEY: "host-key" } } } });
+    db.close();
+    claudeTranscript(home, "e0000000-0000-4000-8000-000000000004", join(home, "elsewhere"), [said1, replied("a", 10, 1)]);
+    const c = await client((await start(home)).path);
+    expect((await report(c)).rows.map((x) => x.account)).toEqual([keyId("host-key")]);
+    c.close();
+  });
 });

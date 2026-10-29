@@ -1,9 +1,10 @@
-// History from the agents' own transcripts: duckdock's chats from before usage was recorded live (backfill), and
-// every claude/codex session run outside duckdock (transcript). Live rows key on duckdock's turn numbers and these on
-// the transcript's, so the PK cannot dedupe across sources: a duckdock chat, or any agent session with live rows,
-// gives only turns before the cutoff (live rows all come after it), and a chat none from before its last move here.
+// History from the agents' own transcripts: duckdock's chats' turns it did not record live (from before usage was, or
+// run in the agent's own TUI: backfill), and every claude/codex session run outside duckdock (transcript). Live rows
+// key on duckdock's turn numbers and these on the transcript's, so the PK cannot dedupe across sources: a transcript
+// turn inside a live row's span (its start to its end, 5 s either side) is that row's, and a chat gives none from
+// before its last move here.
 import type { Database } from "bun:sqlite";
-import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { claudeAcc } from "../adapters/turn-usage.ts";
 import type { Account, AgentKind, TokenCounts, TurnUsage } from "../protocol.ts";
@@ -40,8 +41,15 @@ export function parseClaude(lines: string[], subagents: string[][] = []): Parsed
   return { agentSession: session, cwd: cwd ?? "", turns: turns.map((t, i) => ({ turn: i + 1, ts: t.ts, ...(t.branch && { branch: t.branch }), usage: t.acc.take() })) };
 }
 
+const NONE: TokenCounts = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 };
+const counts = (u: any): TokenCounts => {
+  const cached = u.cached_input_tokens ?? 0;
+  return { in: (u.input_tokens ?? 0) - cached, out: u.output_tokens ?? 0, cacheRead: cached, cacheWrite: u.cache_write_input_tokens ?? 0 };
+};
+const KEYS = ["in", "out", "cacheRead", "cacheWrite"] as const;
+
 export function parseCodex(lines: string[]): Parsed | null {
-  let meta: any, model: string | undefined;
+  let meta: any, model: string | undefined, total: TokenCounts = NONE;
   const turns: (ParsedTurn & { by: Map<string, TokenCounts> })[] = [];
   for (const j of lines.map(json)) {
     const p = j?.payload;
@@ -51,12 +59,18 @@ export function parseCodex(lines: string[]): Parsed | null {
     else if (j.type !== "event_msg") continue;
     else if (p.type === "task_started") turns.push({ turn: turns.length + 1, ts: time(j.timestamp), ...(meta?.git?.branch && { branch: meta.git.branch }), usage: [], by: new Map() });
     else if (p.type === "thread_settings_applied" && typeof p.thread_settings?.model === "string") model = p.thread_settings.model;
-    else if (p.type === "token_count" && p.info?.last_token_usage && model) {
-      const u = p.info.last_token_usage, t = turns.at(-1)?.by;
-      if (!t) continue;
-      const s = t.get(model) ?? { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 };
-      const cached = u.cached_input_tokens ?? 0;
-      t.set(model, { in: s.in + (u.input_tokens ?? 0) - cached, out: s.out + (u.output_tokens ?? 0), cacheRead: s.cacheRead + cached, cacheWrite: s.cacheWrite + (u.cache_write_input_tokens ?? 0) });
+    else if (p.type === "token_count" && (p.info?.total_token_usage || p.info?.last_token_usage)) {
+      // A snapshot may repeat: what the cumulative total grew by is the use (a smaller total: a reset, all of it new).
+      let d: TokenCounts;
+      if (p.info.total_token_usage) {
+        const now = counts(p.info.total_token_usage);
+        d = KEYS.some((k) => now[k] < total[k]) ? now : { in: now.in - total.in, out: now.out - total.out, cacheRead: now.cacheRead - total.cacheRead, cacheWrite: now.cacheWrite - total.cacheWrite };
+        total = now;
+      } else d = counts(p.info.last_token_usage);
+      const t = turns.at(-1)?.by;
+      if (!t || !model || KEYS.every((k) => !d[k])) continue;
+      const s = t.get(model) ?? NONE;
+      t.set(model, { in: s.in + d.in, out: s.out + d.out, cacheRead: s.cacheRead + d.cacheRead, cacheWrite: s.cacheWrite + d.cacheWrite });
     }
   }
   if (typeof meta?.id !== "string") return null;
@@ -96,18 +110,18 @@ export function createScanner(o: {
   account: (agent: AgentKind, configDir?: string) => Promise<Account>;
 }) {
   const { db, dbApi } = o;
-  // The cutoff: from here on endTurn records every turn. Written once, at the first start with usage, before any
-  // live row (hostd creates the scanner before its sessions).
-  let at = dbApi.settings("usage-backfill").at as number | undefined;
-  let first = typeof at !== "number";
-  if (first) dbApi.setSettings("usage-backfill", { at: (at = Date.now()) });
-  const cutoff = at!;
+  // The opencode/antigravity event backfill, until it once ran to its end (a crash midway runs it again; it is
+  // idempotent). The older "usage-backfill" cutoff setting is no longer read.
+  let eventsDone = !!dbApi.settings("usage-backfill-events").done;
   let current: Promise<void> | null = null;
   let stopped = false;
 
-  const live = db.query("SELECT 1 FROM usage WHERE agent = ? AND agent_session = ? AND source = 'live' LIMIT 1");
-  const own = db.query(`SELECT s.id, s.title, w.name AS ws, w.dir, w.repo_path, p.id AS pid, p.name AS pname, p.path AS ppath,
-      (SELECT max(ts) FROM events e WHERE e.session_id = s.id AND e.type = 'moved') AS moved
+  const covered = db.query(`SELECT 1 FROM usage WHERE agent = ?1 AND agent_session = ?2 AND source = 'live'
+    AND ?3 BETWEEN started - 5000 AND ts + 5000 LIMIT 1`);
+  const own = db.query(`SELECT s.id, s.title, s.status, w.name AS ws, w.dir, w.repo_path, p.id AS pid, p.name AS pname, p.path AS ppath,
+      (SELECT max(ts) FROM events e WHERE e.session_id = s.id AND e.type = 'moved') AS moved,
+      (SELECT max(ts) FROM events e WHERE e.session_id = s.id AND e.type = 'turn_start') AS lastStart,
+      (SELECT max(ts) FROM events e WHERE e.session_id = s.id AND e.type = 'turn_end') AS lastEnd
     FROM sessions s JOIN workspaces w ON w.id = s.workspace_id LEFT JOIN projects p ON p.id = w.project_id
     WHERE s.agent = ? AND s.agent_session_id = ?`);
   const getCursor = db.query("SELECT mtime, offset FROM usage_cursor WHERE path = ?");
@@ -139,7 +153,11 @@ export function createScanner(o: {
 
   async function store(agent: AgentKind, p: Parsed, account: () => Promise<Account>) {
     const s = own.get(agent, p.agentSession) as Row | null;
-    const before = !!s || !!live.get(agent, p.agentSession); // only what the cutoff says endTurn did not record
+    // A chat's turn still running, or just ended with its account still resolving, has no live row yet: from its
+    // start on, the transcript is that turn's.
+    const pending = (r: Row) => r.lastEnd >= r.lastStart && Date.now() - r.lastEnd < 10_000
+      && !db.query("SELECT 1 FROM usage WHERE agent = ? AND agent_session = ? AND source = 'live' AND ts >= ?").get(agent, p.agentSession, r.lastStart);
+    const open = s?.lastStart && (["working", "needs-approval"].includes(s.status) || pending(s)) ? s.lastStart - 5000 : Infinity;
     let acc = await account(), assumed = true;
     if (agent === "codex" && p.account) {
       if (acc.id !== p.account) acc = { id: p.account, agent, kind: "subscription" };
@@ -147,29 +165,33 @@ export function createScanner(o: {
     }
     const base = s ? { ...ctx(s), source: "backfill" as const } : { sessionId: null, project: projectOf(p.cwd), cwd: p.cwd, source: "transcript" as const };
     for (const t of p.turns) {
-      if ((before && t.ts >= cutoff) || (s && t.ts < (s.moved ?? 0))) continue;
+      if ((s && t.ts < (s.moved ?? 0)) || t.ts >= open || covered.get(agent, p.agentSession, t.ts)) continue;
       // Negative: live rows number turns from 1 on, and transcript and duckdock counts may drift; they never collide.
       recordUsage(db, { ...base, agent, agentSession: p.agentSession, turn: -t.turn, ts: t.ts, branch: t.branch ?? null, account: acc, assumed, usage: t.usage });
     }
   }
 
-  // opencode and antigravity keep no transcript we read: their chats' old turn_end events (cost, model), once.
+  // opencode and antigravity keep no transcript we read: their chats' turn_end events no live row has (from before
+  // usage was recorded), once. A turn without usage is a row without tokens, as endTurn's.
   async function backfillEvents() {
     const rows = db.query(`SELECT s.id, s.agent, s.agent_session_id, s.title, w.name AS ws, w.dir, w.repo_path, p.id AS pid, p.name AS pname, p.path AS ppath, e.ts, e.payload
       FROM events e JOIN sessions s ON s.id = e.session_id JOIN workspaces w ON w.id = s.workspace_id LEFT JOIN projects p ON p.id = w.project_id
-      WHERE s.agent IN ('opencode', 'antigravity') AND e.type = 'turn_end' AND e.ts < ?
-        AND e.ts >= coalesce((SELECT max(ts) FROM events m WHERE m.session_id = s.id AND m.type = 'moved'), 0)`).all(cutoff) as Row[];
+      WHERE s.agent IN ('opencode', 'antigravity') AND e.type = 'turn_end'
+        AND e.ts >= coalesce((SELECT max(ts) FROM events m WHERE m.session_id = s.id AND m.type = 'moved'), 0)`).all() as Row[];
     for (const r of rows) {
-      const e = JSON.parse(r.payload);
-      if (typeof e.model !== "string" || typeof e.costUsd !== "number") continue;
+      const e = JSON.parse(r.payload), agentSession = r.agent_session_id ?? r.id;
+      if (stopped) return;
+      if (covered.get(r.agent, agentSession, r.ts)) continue;
+      const usage: TurnUsage[] = e.usage?.length ? e.usage
+        : [{ model: typeof e.model === "string" ? e.model : "unknown", tokens: NONE, ...(typeof e.costUsd === "number" && { costUsd: e.costUsd }) }];
       // -turn: apart from live turns, as in store.
-      recordUsage(db, { ...ctx(r), agent: r.agent, agentSession: r.agent_session_id ?? r.id, turn: -e.turn, ts: r.ts, account: await o.account(r.agent), assumed: true,
-        source: "backfill", usage: [{ model: e.model, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: e.costUsd }] });
+      recordUsage(db, { ...ctx(r), agent: r.agent, agentSession, turn: -e.turn, ts: r.ts, account: await o.account(r.agent), assumed: true, source: "backfill", usage });
     }
+    if (!stopped) dbApi.setSettings("usage-backfill-events", { done: true });
   }
 
   async function scan() {
-    if (first) (first = false), await backfillEvents();
+    if (!eventsDone) await backfillEvents(), (eventsDone = !stopped);
     const roots = o.roots();
     let n = 0;
     for (const agent of ["claude", "codex"] as const) {
@@ -190,18 +212,19 @@ export function createScanner(o: {
           const path = join(dir, f);
           try {
             const cur = getCursor.get(path) as { mtime: number; offset: number } | null;
+            // A claude session's subagents write their own files: one changed is a change of the session.
+            const subDir = join(path.slice(0, -".jsonl".length), "subagents");
+            const subs = agent === "claude" && existsSync(subDir)
+              ? readdirSync(subDir).filter((s) => s.endsWith(".jsonl")).map((s) => ({ path: join(subDir, s), mtime: statSync(join(subDir, s)).mtimeMs })) : [];
+            const subChanged = subs.some((x) => (getCursor.get(x.path) as { mtime: number } | null)?.mtime !== x.mtime);
             // ponytail: whole-file re-parse on change; parse from the offset if big transcripts make scans slow.
-            const r = readNew(path, cur && { mtime: cur.mtime, offset: 0 });
+            const r = readNew(path, cur && { mtime: subChanged ? -1 : cur.mtime, offset: 0 });
             if (!r) continue;
-            let p: Parsed | null;
-            if (agent === "claude") {
-              const subDir = join(path.slice(0, -".jsonl".length), "subagents");
-              const subs = existsSync(subDir) ? readdirSync(subDir).filter((s) => s.endsWith(".jsonl")).map((s) => lines(join(subDir, s))) : [];
-              p = parseClaude(r.lines, subs);
-            } else p = parseCodex(r.lines);
+            const p = agent === "claude" ? parseClaude(r.lines, subs.map((x) => lines(x.path))) : parseCodex(r.lines);
             if (p) await store(agent, p, account);
             if (stopped) return; // the DB may be closed
             setCursor.run(path, r.mtime, r.offset);
+            for (const x of subs) setCursor.run(x.path, x.mtime, 0);
             await Bun.sleep(0); // a parsed file is the heavy part: the hostd answers between them
           } catch (e) {
             console.warn(`duckdock hostd: usage scan of ${path}: ${(e as Error)?.message ?? e}`);
@@ -219,13 +242,13 @@ export function createScanner(o: {
         .finally(() => (current = null))),
     running: () => current !== null,
     stop: () => ((stopped = true), current ?? Promise.resolve()),
-    // duckdock chats with turns from before the cutoff (and after their last move here), no usage, and no
+    // duckdock chats with turns (after their last move here), no usage (every turn now records some), and no
     // transcript found for their agent session (cursor paths end in <agent session>.jsonl).
     missing: () =>
       (db.query(`SELECT count(*) AS n FROM sessions s WHERE s.agent IN ('claude', 'codex') AND s.agent_session_id IS NOT NULL
-        AND EXISTS (SELECT 1 FROM events e WHERE e.session_id = s.id AND e.type = 'turn_end' AND e.ts < ?1
+        AND EXISTS (SELECT 1 FROM events e WHERE e.session_id = s.id AND e.type = 'turn_end'
           AND e.ts >= coalesce((SELECT max(ts) FROM events m WHERE m.session_id = s.id AND m.type = 'moved'), 0))
         AND NOT EXISTS (SELECT 1 FROM usage u WHERE u.agent = s.agent AND u.agent_session = s.agent_session_id)
-        AND NOT EXISTS (SELECT 1 FROM usage_cursor c WHERE c.path LIKE '%' || s.agent_session_id || '.jsonl')`).get(cutoff) as Row).n as number,
+        AND NOT EXISTS (SELECT 1 FROM usage_cursor c WHERE c.path LIKE '%' || s.agent_session_id || '.jsonl')`).get() as Row).n as number,
   };
 }

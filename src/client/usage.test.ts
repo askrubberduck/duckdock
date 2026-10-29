@@ -4,7 +4,7 @@ import type { Client } from "./types.ts";
 import { fetchReport, table, totals } from "./usage.ts";
 
 const row = (o: Partial<UsageRow> = {}): UsageRow => ({ period: "2026-10-26", project: { id: "p", name: "duck", path: "/r" }, agent: "claude", account: "a@x", model: "claude-opus-5-5", state: "live",
-  sessions: 1, messages: 2, tokens: { in: 10, out: 1, cacheRead: 0, cacheWrite: 0 }, costUsd: 0.5, unpriced: false, estimated: true, assumed: false, ...o });
+  sessions: 1, sessionIds: ["s1"], messages: 2, tokens: { in: 10, out: 1, cacheRead: 0, cacheWrite: 0 }, costUsd: 0.5, unpriced: false, estimated: true, assumed: false, ...o });
 const fake = (answers: Record<string, UsageReport | Error>) => ({
   hosts: () => Object.keys(answers).map((name) => ({ name, connected: true })),
   call: async (h: string) => (answers[h] instanceof Error ? Promise.reject(answers[h]) : answers[h]),
@@ -14,7 +14,7 @@ const acc: Account = { id: "a@x", agent: "claude", kind: "subscription" };
 test("two hosts merge; a shared account is one; an offline host is named, the rest still reported", async () => {
   const m = await fetchReport(fake({
     local: { rows: [row()], accounts: [acc], missing: 1, scanning: false },
-    box: { rows: [row({ costUsd: 0, unpriced: true })], accounts: [acc], missing: 0, scanning: true },
+    box: { rows: [row({ costUsd: 0, unpriced: true, sessionIds: ["s2"] })], accounts: [acc], missing: 0, scanning: true },
     old: new Error("unknown method usage.report"),
   }), { from: 0, to: 1, by: "week", tz: "UTC" });
   expect([m.rows.length, m.accounts.length, m.offline, m.outdated, m.missing, m.scanning]).toEqual([2, 1, [], ["old"], 1, ["box"]]);
@@ -39,4 +39,9 @@ test("two logins on the same plan stay two rows, shown by email; a name from any
   const t = table(m, { by: "account" });
   expect([t.includes("Work"), t.includes("b@x"), t.includes("max")]).toEqual([true, true, false]);
   expect(t.split("\n").length).toBe(4); // header, two accounts, total
+});
+
+test("totals count a session in several rows once", () => {
+  const t = totals([row(), row({ model: "claude-haiku-5-5", messages: 0 }), row({ period: "2026-11-02", sessionIds: ["s1", "s3"], sessions: 2 })]);
+  expect([t.sessions, t.messages]).toEqual([2, 4]);
 });

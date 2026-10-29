@@ -8,7 +8,7 @@ test("periods cover the range, empty ones included", () => {
 
 test("series stacks by project per period; an unpriced row adds its priced part", () => {
   const r = (period: string, name: string, cost: number | null) => ({ host: "local", period, project: { id: name, name, path: null }, agent: "claude", account: "a", model: "m", state: "live",
-    sessions: 1, messages: 1, tokens: { in: 1, out: 1, cacheRead: 0, cacheWrite: 0 }, costUsd: cost ?? 0, unpriced: cost === null, estimated: true, assumed: false }) as any;
+    sessions: 1, sessionIds: ["s"], messages: 1, tokens: { in: 1, out: 1, cacheRead: 0, cacheWrite: 0 }, costUsd: cost ?? 0, unpriced: cost === null, estimated: true, assumed: false }) as any;
   const s = series([r("2026-10-26", "duck", 1), r("2026-10-26", "goose", 2), r("2026-10-26", "duck", null)], "project", "cost");
   expect(s).toEqual([{ period: "2026-10-26", parts: [{ key: "goose", value: 2 }, { key: "duck", value: 1 }] }]);
 });
