@@ -101,6 +101,10 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 .ws-acts::before { content: ""; position: absolute; top: 0; bottom: 0; right: 100%; width: var(--sp-4); background: linear-gradient(to right, transparent, var(--hover)), linear-gradient(to right, transparent, var(--surface-1)); }
 .row.ws.sel .ws-acts::before { background: linear-gradient(to right, transparent, var(--selected)), linear-gradient(to right, transparent, var(--surface-1)); }
 .row.ws:hover .ws-acts, .row.ws:focus-within .ws-acts { visibility: visible; }
+/* a chip sits above the cover and would take its clicks: with one, the actions come into the row on hover instead */
+.row.ws:has(.pr-btn) .ws-acts { position: static; display: none; }
+.row.ws:has(.pr-btn) .ws-acts::before { content: none; }
+.row.ws:has(.pr-btn):is(:hover, :focus-within) .ws-acts { display: flex; }
 .ws-acts > .reveal { visibility: inherit; }
 .runs { color: var(--ok); cursor: pointer; }
 /* under the host switcher: a field that opens the palette, + for a workspace (or a project) */
