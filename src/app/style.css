@@ -629,3 +629,26 @@ button.thumb { cursor: zoom-in; }
 .notice-log .error { color: var(--err); }
 .notice-log .badge { margin-left: var(--sp-1); }
 .chat-col > .older { align-self: center; margin-bottom: var(--sp-2); }
+/* The usage report (report.tsx). Series colors: the dataviz skill's categorical palette, light and dark steps. */
+.modal.report { width: min(1040px, 94vw); max-height: 84vh; gap: var(--sp-3);
+  --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #eda100; --series-5: #e87ba4; --series-6: #008300; --series-7: #6250d6; --series-8: #e34948; --series-other: #a3a3a8; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .modal.report { --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181; --series-6: #008300; --series-7: #9085e9; --series-8: #e66767; --series-other: #5f5f66; }
+}
+:root[data-theme="dark"] .modal.report { --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181; --series-6: #008300; --series-7: #9085e9; --series-8: #e66767; --series-other: #5f5f66; }
+.modal.report h3 { display: flex; align-items: center; justify-content: space-between; }
+.report-filters, .report-chart-bar { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.report-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-2); }
+.report-tiles .tile { display: flex; flex-direction: column; gap: var(--sp-0-5); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); }
+.report-tiles .tile b { font-size: var(--text-xl); line-height: var(--lh-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
+.report-chart { width: 100%; height: auto; flex-shrink: 0; }
+.report-chart text { font: 10px var(--font-mono); fill: var(--fg-muted); }
+.report-chart .grid { stroke: var(--border); stroke-width: 1; }
+.report-chart rect:hover { opacity: .8; }
+.report-legend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--text-xs); color: var(--fg-muted); }
+.report-legend span { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.report-legend i { width: 10px; height: 10px; border-radius: var(--r-xs); }
+.report-table { width: 100%; flex-shrink: 0; }
+.report-table th button { padding: 0; min-height: 0; font: inherit; color: inherit; text-transform: inherit; }
+.report-table td:first-child { display: flex; align-items: center; gap: var(--sp-1-5); }
+.report-table .num, .report-table th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }

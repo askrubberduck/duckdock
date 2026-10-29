@@ -40,6 +40,7 @@ import { dismissLost, lostOf, shelf, shelfOp, startShared } from "./shared.ts";
 import { Icon } from "./ui/icons.tsx";
 import { ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
 import { AddHost, AddProject, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, type Row, run, sshReason, tilde, useHostSettings, type WsParams } from "./modals.tsx";
+import { Report } from "./report.tsx";
 import { hostSt, MarkGlyph, Rename, type SideActions, Sidebar, TrustDot, WsPeek } from "./side.tsx";
 
 // The desktop app draws in its title bar (tauri.conf.json titleBarStyle Overlay): style.css makes room for the window buttons
@@ -736,6 +737,7 @@ function App({ client }: { client: Client }) {
     { id: "notices", label: t("cmd.notices"), run: () => setOverlay({ k: "notices" }), keywords: "toasts errors log history" },
     { id: "keys", key: "/", label: t("cmd.keys"), run: () => setOverlay({ k: "keys" }), keywords: "shortcuts hotkeys" },
     { id: "usage", key: "u", label: t("cmd.usage"), run: () => setOverlay({ k: "usage" }), off: !wsRow || view !== "chat" || (!cur && !composing), keywords: "limits plan quota credits context compact" },
+    { id: "report", label: t("cmd.report"), run: () => setOverlay({ k: "report" }), keywords: "usage cost tokens spend accounts" },
     { id: "handoff", label: t("cmd.handoff"), run: () => cur && continueWith(cur), off: !cur || composing || busy(cur), keywords: "handoff agent claude codex opencode" },
     { id: "effort", key: "?", label: t("cmd.cycleEffort"), run: cycleEffort, off: !wsRow || (!composing && !cur) },
   ];
@@ -1329,6 +1331,7 @@ function App({ client }: { client: Client }) {
       )}
       {overlay?.k === "keys" && <Keymap cmds={cmds} close={() => setOverlay(null)} />}
       {overlay?.k === "notices" && <Notices close={() => setOverlay(null)} />}
+      {overlay?.k === "report" && <Report client={client} close={() => setOverlay(null)} />}
       {overlay?.k === "settings" && (
         <Settings client={client} tickets={client.tickets} init={overlay} close={() => setOverlay(null)} login={login} install={install} addHost={addHost} reconnect={(h) => run(client.reconnectHost(h))}
           openFile={(host, path) => openEditor(host, ...split(path))} fileItems={(host, path) => editorItems(host, ...split(path))} />

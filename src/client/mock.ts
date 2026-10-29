@@ -1,9 +1,10 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
 import { originKey, secretNames, VERSION } from "../protocol.ts";
-import type { AgentEvent, AgentKind, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, Workspace } from "../protocol.ts";
+import type { Account, AgentEvent, AgentKind, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
 import { checkImages } from "../hostd/images.ts";
+import { periodOf } from "../hostd/usage.ts";
 import { createHash } from "node:crypto";
 import { defaultNamed, DUCKS } from "../hostd/db.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
@@ -182,6 +183,34 @@ function session(id: string, agent: Session["agent"], status: SessionStatus, tit
 
 // speed: the scripted steps' pace, divided into their delays (tests set it to reach the demo's late steps sooner).
 export const mockLimits = { speed: 1 };
+
+// A few weeks of made-up usage, the same on every call: two accounts, three projects (one removed), some work outside.
+const MOCK_ACCOUNTS: Account[] = [
+  { id: "me@example.com", agent: "claude", kind: "subscription", email: "me@example.com" },
+  { id: "sk-…a1f3", agent: "codex", kind: "apiKey", label: "Work key" },
+];
+function usageReportOf(host: string, p: Params<"usage.report">, names: Record<string, { name: string }> = {}): UsageReport {
+  const rows = new Map<string, UsageRow>();
+  const projects = host === "local" ? ["demo", "notes", "legacy"] : ["app", "demo"];
+  for (let ts = p.from, i = 0; ts < p.to; ts += 86_400_000, i++) {
+    const day = (i * 7 + host.length) % 11; // a quiet day now and then
+    if (day === 3) continue;
+    for (const [j, name] of projects.entries()) {
+      const a = MOCK_ACCOUNTS[(i + j) % 2]!, k = 1 + ((i * 3 + j * 5) % 7);
+      const model = a.agent === "claude" ? (j % 2 ? "sonnet" : "opus") : "gpt-6.1-sol";
+      const state = name === "legacy" ? "removed" : i % 9 === 0 && j === 1 ? "external" : "live";
+      const period = periodOf(ts, p.by, p.tz), key = [period, name, a.id, model, state].join("|");
+      const r = rows.get(key) ?? { period, project: { id: state === "external" ? null : name, name, path: `/Users/me/code/${name}` }, agent: a.agent, account: a.id, model, state,
+        sessions: 0, messages: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, estimated: a.kind === "subscription", assumed: i < 4 } as UsageRow;
+      r.sessions += 1 + (k % 3); r.messages += k * 6;
+      r.tokens.in += k * 12_000; r.tokens.out += k * 4_100; r.tokens.cacheRead += k * 180_000; r.tokens.cacheWrite += k * 9_000;
+      r.costUsd = model === "gpt-6.1-sol" && i % 13 === 0 ? null : r.costUsd === null ? null : r.costUsd + k * (model === "opus" ? 1.9 : 0.6);
+      rows.set(key, r);
+    }
+  }
+  const accounts = MOCK_ACCOUNTS.map((a) => ({ ...a, ...(names[`${a.agent}:${a.id}`] && { label: names[`${a.agent}:${a.id}`]!.name }) }));
+  return { rows: [...rows.values()], accounts, missing: host === "local" ? 2 : 0, scanning: false };
+}
 
 export function createMockClient(): Client {
   const demo = project("p1", "/Users/me/code/demo");
@@ -786,7 +815,7 @@ export function createMockClient(): Client {
     },
     "agent.models": (host, p) => modelsOf(host, p.agent),
     "agent.usage": (host, p) => (p.refresh && usage.delete(`${host}/${p.agent}`), usage.get(`${host}/${p.agent}`) ?? usageOf(host, p.agent)),
-    "usage.report": () => ({ rows: [], accounts: [], missing: 0, scanning: false }),
+    "usage.report": (host, p) => usageReportOf(host, p, hostSettings.get(host)?.accounts),
     "usage.byBranch": () => [],
     "session.list": (host) => hosts.find((h) => h.name === host)!.sessions,
     "session.send": (host, p) => {

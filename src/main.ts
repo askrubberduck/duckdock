@@ -37,7 +37,7 @@ switch (cmd) {
     await (await import("./client/hosts.ts")).main(rest);
     break;
   case "usage":
-    await (await import("./client/usage.ts")).main(rest);
+    await (await import("./client/usage-cli.ts")).main(rest);
     break;
   case "serve":
     await (await import("./serve/main.ts")).main();

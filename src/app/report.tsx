@@ -1,0 +1,251 @@
+/** @jsxImportSource react */
+// The usage report (cmd.report): sessions, messages, tokens and cost of every connected host, per period, project,
+// account and model; filters, a stacked bar chart and a sortable table. Account names are saved in host settings.
+import { useEffect, useState } from "react";
+import { accountKey, cost, fetchReport, n as short, pivot, totals, type HostRow, type Merged } from "../client/usage.ts";
+import { periodOf } from "../hostd/usage.ts";
+import type { Account, UsageState } from "../protocol.ts";
+import { t, tn } from "../i18n/index.ts";
+import { Seg } from "./ui/menu.tsx";
+import { Dialog, Empty, IconButton } from "./ui/ui.tsx";
+import type { Client } from "./modals.tsx";
+import { msg } from "./settings.tsx";
+
+type Stack = "project" | "account";
+type Metric = "cost" | "tokens";
+
+// Every period from..to (to exclusive), empty ones included. Steps 12 h so a DST day never skips a date.
+export function periods(from: number, to: number, by: "day" | "week", tz: string): string[] {
+  const out = new Set<string>();
+  for (let ts = from; ts < to; ts += 12 * 3600_000) out.add(periodOf(ts, by, tz));
+  return [...out];
+}
+
+const tokensOf = (r: HostRow) => r.tokens.in + r.tokens.out + r.tokens.cacheRead + r.tokens.cacheWrite;
+const keyOf = (r: HostRow, by: Stack) => (by === "project" ? r.project.name : accountKey(r.agent, r.account));
+
+// One bar per period that has rows, its parts largest first; an unpriced row adds nothing to a cost bar.
+export function series(rows: HostRow[], by: Stack, metric: Metric) {
+  const m = new Map<string, Map<string, number>>();
+  for (const r of rows) {
+    const p = m.get(r.period) ?? m.set(r.period, new Map()).get(r.period)!;
+    const k = keyOf(r, by);
+    p.set(k, (p.get(k) ?? 0) + (metric === "cost" ? r.costUsd ?? 0 : tokensOf(r)));
+  }
+  return [...m].sort(([a], [b]) => a.localeCompare(b))
+    .map(([period, p]) => ({ period, parts: [...p].map(([key, value]) => ({ key, value })).sort((a, b) => b.value - a.value) }));
+}
+
+const DAY = 86_400_000;
+const midnight = (s: string) => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8)).getTime(); // local
+const ymd = (ts: number) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const usd = (x: number) => `$${x.toFixed(2)}`;
+const label = (a: Account | undefined, id: string) => a?.label ?? a?.email ?? id;
+const SERIES = 8; // the dataviz palette's categorical slots; the rest fold into "other"
+
+type Col = "key" | "sessions" | "messages" | "in" | "out" | "cache" | "cost";
+const COLS: Col[] = ["key", "sessions", "messages", "in", "out", "cache", "cost"];
+function cell(rs: HostRow[], c: Exclude<Col, "key">): number {
+  const x = totals(rs);
+  return c === "sessions" ? x.sessions : c === "messages" ? x.messages : c === "in" ? x.tokens.in : c === "out" ? x.tokens.out
+    : c === "cache" ? x.tokens.cacheRead + x.tokens.cacheWrite : x.costUsd;
+}
+
+export function Report({ client, close }: { client: Client; close: () => void }) {
+  const today = midnight(ymd(Date.now()));
+  const [range, setRange] = useState<"7" | "30" | "90" | "custom">("30");
+  const [custom, setCustom] = useState({ from: ymd(today - 29 * DAY), to: ymd(today) });
+  const [by, setBy] = useState<"day" | "week">("day");
+  const [f, setF] = useState({ project: "", account: "", host: "", state: "" });
+  const [stack, setStack] = useState<Stack>("project");
+  const [metric, setMetric] = useState<Metric>("cost");
+  const [group, setGroup] = useState<"project" | "account" | "model">("project");
+  const [sort, setSort] = useState<{ c: Col; desc: boolean }>({ c: "cost", desc: true });
+  const [m, setM] = useState<Merged | null>(null);
+  const [err, setErr] = useState("");
+  const [tick, setTick] = useState(0); // a refetch: scanning, or a rename
+  const [naming, setNaming] = useState<{ key: string; name: string } | null>(null);
+
+  const from = range === "custom" ? midnight(custom.from) : today - (+range - 1) * DAY;
+  const to = (range === "custom" ? midnight(custom.to) : today) + DAY; // the last day included
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  useEffect(() => {
+    let live = true, timer: Timer | undefined;
+    if (!(to > from)) return;
+    fetchReport(client, { from, to, by, tz }).then((x) => {
+      if (!live) return;
+      setM(x), setErr("");
+      // A host's first history scan fills in while we look.
+      if (x.scanning.length) timer = setTimeout(() => setTick((n) => n + 1), 3000);
+    }, (e) => live && setErr(msg(e)));
+    return () => void ((live = false), clearTimeout(timer));
+  }, [from, to, by, tick]);
+
+  const all = m?.rows ?? [];
+  const acct = (agent: string, id: string) => m?.accounts.find((a) => a.agent === agent && a.id === id);
+  const rows = all.filter((r) => (!f.project || r.project.name === f.project) && (!f.account || accountKey(r.agent, r.account) === f.account)
+    && (!f.host || r.host === f.host) && (!f.state || r.state === f.state));
+  const uniq = (xs: string[]) => [...new Set(xs)].sort();
+  const sum = totals(rows);
+
+  // Chart: keys ranked over the range; the top ones keep a palette slot each.
+  // ponytail: a color follows the key's rank, so a filter can repaint a key; pin colors per key if that confuses.
+  const ser = series(rows, stack, metric);
+  const rank = new Map<string, number>();
+  for (const s of ser) for (const p of s.parts) rank.set(p.key, (rank.get(p.key) ?? 0) + p.value);
+  const top = [...rank].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+  const slot = (k: string) => { const i = top.indexOf(k); return i < SERIES ? i + 1 : 0; };
+  const name = (k: string) => (stack === "project" ? k : (() => { const [agent, ...id] = k.split(":"); return label(acct(agent!, id.join(":")), id.join(":")); })());
+  const fmt = (v: number) => (metric === "cost" ? usd(v) : short(v));
+  const ps = periods(from, to, by, tz);
+  const bars = ps.map((period) => {
+    const parts = ser.find((s) => s.period === period)?.parts ?? [];
+    const folded = new Map<number, { key: string; value: number }>(); // by slot: "other" sums its keys
+    for (const p of parts) {
+      const s = slot(p.key), x = folded.get(s);
+      folded.set(s, x ? { key: x.key, value: x.value + p.value } : { key: s ? name(p.key) : t("report.other"), value: p.value });
+    }
+    return { period, parts: [...folded].sort(([a], [b]) => (a || 99) - (b || 99)).map(([s, x]) => ({ ...x, s })) };
+  });
+  const max = Math.max(0, ...bars.map((b) => b.parts.reduce((a, p) => a + p.value, 0)));
+  const W = 800, H = 200, L = 56, B = 20, bw = (W - L) / Math.max(1, ps.length);
+  const y = (v: number) => (max ? ((H - B - 12) * v) / max : 0); // 12: room for the top label
+  const every = Math.ceil(ps.length / 10); // at most ~10 period labels
+
+  const groups = pivot(rows, group, m?.accounts).map((g) => ({ ...g, v: Object.fromEntries(COLS.slice(1).map((c) => [c, cell(g.rows, c as Exclude<Col, "key">)])) }))
+    .sort((a, b) => (sort.c === "key" ? a.key.localeCompare(b.key) : a.v[sort.c]! - b.v[sort.c]!) * (sort.desc ? -1 : 1));
+  const rename = async (rs: HostRow[], name: string) => {
+    setNaming(null);
+    // Every host the account shows on keeps its own name for it, filters aside; an empty one drops it.
+    const ids = new Set(rs.map((r) => accountKey(r.agent, r.account)));
+    const keys = new Map(all.filter((r) => ids.has(accountKey(r.agent, r.account))).map((r) => [`${r.host}\n${accountKey(r.agent, r.account)}`, r]));
+    try {
+      await Promise.all([...keys.values()].map((r) =>
+        client.call(r.host, "settings.setHost", { patch: { accounts: { [accountKey(r.agent, r.account)]: name.trim() ? { name: name.trim() } : null } } })));
+      setTick((n) => n + 1);
+    } catch (e) {
+      setErr(msg(e));
+    }
+  };
+
+  return (
+    <Dialog className="report" onClose={close} aria-label={t("report.title")}>
+      <h3>{t("report.title")}<IconButton icon="x" label={`${t("settings.close")} (esc)`} onClick={close} /></h3>
+      <div className="report-filters">
+        <select aria-label={t("report.range")} value={range} onChange={(e) => setRange(e.target.value as typeof range)}>
+          <option value="7">{t("report.days", { n: 7 })}</option>
+          <option value="30">{t("report.days", { n: 30 })}</option>
+          <option value="90">{t("report.days", { n: 90 })}</option>
+          <option value="custom">{t("report.custom")}</option>
+        </select>
+        {range === "custom" && <>
+          <input type="date" aria-label={t("report.from")} value={custom.from} max={custom.to} onChange={(e) => e.target.value && setCustom({ ...custom, from: e.target.value })} />
+          <input type="date" aria-label={t("report.to")} value={custom.to} min={custom.from} onChange={(e) => e.target.value && setCustom({ ...custom, to: e.target.value })} />
+        </>}
+        <Seg value={by} onChange={setBy} options={[{ value: "day", label: t("report.byDay") }, { value: "week", label: t("report.byWeek") }]} />
+        <select aria-label={t("report.project")} value={f.project} onChange={(e) => setF({ ...f, project: e.target.value })}>
+          <option value="">{t("report.allProjects")}</option>
+          {uniq(all.map((r) => r.project.name)).map((x) => <option key={x}>{x}</option>)}
+        </select>
+        <select aria-label={t("report.account")} value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })}>
+          <option value="">{t("report.allAccounts")}</option>
+          {(m?.accounts ?? []).map((a) => <option key={accountKey(a.agent, a.id)} value={accountKey(a.agent, a.id)}>{label(a, a.id)} · {t(`report.kind.${a.kind}`)}</option>)}
+        </select>
+        <select aria-label={t("common.host")} value={f.host} onChange={(e) => setF({ ...f, host: e.target.value })}>
+          <option value="">{t("report.allHosts")}</option>
+          {uniq(all.map((r) => r.host)).map((x) => <option key={x}>{x}</option>)}
+        </select>
+        <select aria-label={t("report.state")} value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })}>
+          <option value="">{t("report.allStates")}</option>
+          {(["live", "archived", "removed", "external"] as UsageState[]).map((s) => <option key={s} value={s}>{t(`report.state.${s}`)}</option>)}
+        </select>
+      </div>
+
+      {err && <div className="banner err">{err}</div>}
+      {m?.offline.length ? <div className="banner warn">{t("report.offline", { hosts: m.offline.join(", ") })}</div> : null}
+      {m?.outdated.length ? <div className="banner warn">{t("report.outdated", { hosts: m.outdated.join(", ") })}</div> : null}
+      {m?.scanning.length ? <div className="banner">{t("report.scanning", { hosts: m.scanning.join(", ") })}</div> : null}
+      {m?.missing ? <div className="banner warn">{tn("report.missing", m.missing)}</div> : null}
+
+      {!m ? <Empty>{t("common.loading")}</Empty> : <>
+        <div className="report-tiles">
+          <div className="tile"><span className="dim small">{t("report.sessions")}</span><b>{sum.sessions}</b></div>
+          <div className="tile"><span className="dim small">{t("report.messages")}</span><b>{sum.messages}</b></div>
+          <div className="tile"><span className="dim small">{t("report.tokens")}</span>
+            <b>{short(sum.tokens.in + sum.tokens.out + sum.tokens.cacheRead + sum.tokens.cacheWrite)}</b>
+            <span className="dim small">{t("report.tokenSplit", { in: short(sum.tokens.in), out: short(sum.tokens.out), cache: short(sum.tokens.cacheRead + sum.tokens.cacheWrite) })}</span></div>
+          <div className="tile"><span className="dim small">{t("report.cost")}</span><b>{usd(sum.costUsd)}</b>
+            {rows.some((r) => r.estimated) && <span className="dim small">{t("report.estimated")}</span>}
+            {sum.unpriced && <span className="dim small">{t("report.unpriced")}</span>}</div>
+        </div>
+
+        <div className="report-chart-bar">
+          <Seg value={stack} onChange={setStack} options={[{ value: "project", label: t("report.byProject") }, { value: "account", label: t("report.byAccount") }]} />
+          <Seg value={metric} onChange={setMetric} options={[{ value: "cost", label: t("report.cost") }, { value: "tokens", label: t("report.tokens") }]} />
+        </div>
+        <svg className="report-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("report.chart")}>
+          {[0, 0.5, 1].map((q) => <g key={q}>
+            <line x1={L} x2={W} y1={H - B - y(max * q)} y2={H - B - y(max * q)} className="grid" />
+            <text x={L - 6} y={H - B - y(max * q) + 4} textAnchor="end">{fmt(max * q)}</text>
+          </g>)}
+          {bars.map((b, i) => {
+            let at = H - B;
+            const x = L + i * bw + bw * 0.15;
+            return <g key={b.period}>
+              {b.parts.map((p) => {
+                const h = y(p.value);
+                at -= h;
+                // a 2 px gap between stacked parts, in the surface color
+                return <rect key={p.s} x={x} y={at} width={bw * 0.7} height={Math.max(0, h - 2)} rx={2} style={{ fill: `var(--series-${p.s || "other"})` }}>
+                  <title>{`${p.key} · ${b.period}: ${fmt(p.value)}`}</title>
+                </rect>;
+              })}
+              {i % every === 0 && <text x={x + bw * 0.35} y={H - 4} textAnchor="middle">{b.period.slice(5)}</text>}
+            </g>;
+          })}
+        </svg>
+        {top.length > 0 && <div className="report-legend">
+          {top.slice(0, SERIES).map((k, i) => <span key={k}><i style={{ background: `var(--series-${i + 1})` }} />{name(k)}</span>)}
+          {top.length > SERIES && <span><i style={{ background: "var(--series-other)" }} />{t("report.other")}</span>}
+        </div>}
+
+        <div className="report-chart-bar">
+          <Seg value={group} onChange={setGroup} options={[{ value: "project", label: t("report.byProject") }, { value: "account", label: t("report.byAccount") }, { value: "model", label: t("report.byModel") }]} />
+        </div>
+        {!groups.length ? <Empty>{t("report.empty")}</Empty> : (
+          <table className="table report-table">
+            <thead><tr>{COLS.map((c) => (
+              <th key={c} aria-sort={sort.c === c ? (sort.desc ? "descending" : "ascending") : undefined}>
+                <button className="ghost" onClick={() => setSort({ c, desc: sort.c === c ? !sort.desc : c !== "key" })}>
+                  {c === "key" ? t(`report.${group}`) : t(`report.col.${c}`)}{sort.c === c ? (sort.desc ? " ↓" : " ↑") : ""}
+                </button>
+              </th>
+            ))}</tr></thead>
+            <tbody>{groups.map((g) => {
+              const r0 = g.rows[0]!, a = group === "account" ? acct(r0.agent, r0.account) : undefined;
+              const states = uniq(g.rows.map((r) => r.state).filter((s) => s === "removed" || s === "external"));
+              return <tr key={g.key}>
+                <td>
+                  {naming?.key === g.key ? (
+                    <input autoFocus value={naming.name} aria-label={t("report.rename")} onChange={(e) => setNaming({ key: g.key, name: e.target.value })}
+                      onBlur={() => setNaming(null)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void rename(g.rows, naming.name);
+                        if (e.key === "Escape") (e.stopPropagation(), setNaming(null)); // the field's, not the report's
+                      }} />
+                  ) : <span className="mono">{g.key}</span>}
+                  {a && <span className="badge">{t(`report.kind.${a.kind}`)}</span>}
+                  {group === "project" && states.map((s) => <span key={s} className="badge">{t(`report.state.${s as "removed" | "external"}`)}</span>)}
+                  {g.rows.some((r) => r.assumed) && <span className="badge warn" title={t("report.assumedHint")}>{t("report.assumed")}</span>}
+                  {a && naming?.key !== g.key && <IconButton icon="pencil" label={t("report.rename")} onClick={() => setNaming({ key: g.key, name: a.label ?? "" })} />}
+                </td>
+                {COLS.slice(1, -1).map((c) => <td key={c} className="num">{c === "sessions" || c === "messages" ? g.v[c] : short(g.v[c]!)}</td>)}
+                <td className="num">{cost(g.rows)}</td>
+              </tr>;
+            })}</tbody>
+          </table>
+        )}
+      </>}
+    </Dialog>
+  );
+}

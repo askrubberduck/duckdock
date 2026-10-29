@@ -29,6 +29,7 @@ export type Overlay =
   | { k: "workspace"; host: string; project: Project }
   | { k: "import" }
   | { k: "usage" } // the chat's usage popover
+  | { k: "report" } // the usage report of every host (report.tsx)
   | { k: "handoff"; r: Row; slot: Slot } // continue the chat with another agent
   | { k: "move"; host: string; ws: Workspace; to?: string }
   | { k: "settings"; tab: SettingsTab; host?: string; project?: string; agent?: AgentKind };

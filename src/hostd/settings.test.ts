@@ -102,6 +102,9 @@ test("adapter gets 5-layer env with secrets resolved, agent settings, prompt; mi
   }
   await expect(h.call("settings.setHost", { patch: { env: { CLAUDE_CONFIG_DIR: "~/c" } } })).rejects.toThrow("host.env.CLAUDE_CONFIG_DIR");
   await h.call("settings.setHost", { patch: { agents: { codex: { env: { CODEX_HOME: "/alt/codex" } } } } });
+  // the usage report's account names
+  expect(await h.call("settings.setHost", { patch: { accounts: { "claude:x": { name: "Work" } } } })).toMatchObject({ accounts: { "claude:x": { name: "Work" } } });
+  await expect(h.call("settings.setHost", { patch: { accounts: { "claude:x": { name: 1 } } } })).rejects.toThrow("host.accounts.claude:x.name must be a string");
 });
 
 // An untrusted project file, however broken or hostile, never breaks the project: it is reported
