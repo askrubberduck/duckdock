@@ -18,6 +18,7 @@ import { eventBytes, fit, HEAVY, limits } from "./limits.ts";
 import { createSessions, listDirs } from "./sessions.ts";
 import { type Broadcast, createSettings, usesSecret } from "./settings.ts";
 import { createTrackers } from "./trackers.ts";
+import { usageReport } from "./usage.ts";
 import { toolUpdates, viaOf } from "./updates.ts";
 
 interface Conn {
@@ -573,7 +574,7 @@ export async function startServer(
     "agent.models": agentModels,
     "agent.commands": agentCommands,
     "agent.usage": agentUsage,
-    "usage.report": () => ({ rows: [], accounts: [], missing: 0, scanning: false }), // scan arrives with the report task
+    "usage.report": (p) => ({ ...usageReport(db.raw, p, settings.get({}).host.accounts), missing: 0, scanning: false }), // missing, scanning: no transcript scan yet
     "pr.list": prList,
     "pr.view": prView,
     "pr.ready": prAct("ready"),

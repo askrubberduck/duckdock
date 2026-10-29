@@ -8,6 +8,7 @@ import {
   fitAsk,
   TASK_CMD,
   TEXT_CAP,
+  type Account,
   type Adapter,
   type AdapterStart,
   type AdapterEvent,
@@ -26,7 +27,10 @@ import {
   secretNames,
   type Workspace,
   type DiffAt,
+  type TurnUsage,
 } from "../protocol.ts";
+import { resolveAccount } from "./accounts.ts";
+import { recordUsage } from "./usage.ts";
 import type { Blobs } from "./blob.ts";
 import { type Db, defaultNamed, DUCK_NAMES, newId as newRowId, type ProjectRow, titleOf } from "./db.ts";
 import { type Broadcast, checkSessionOpts, copyIgnored, inside, type Settings, usesSecret } from "./settings.ts";
@@ -101,6 +105,7 @@ interface Live {
   last?: number; // when the adapter last started, heard or was asked something, for the idle stop
   secrets?: Record<string, string>; // resolved secret values the adapter was started with, by name
   trusted?: boolean; // the project's trust the adapter was started with (its own settings, hooks and plugins loaded)
+  account?: Promise<Account>; // whose account the adapter runs on, resolved from its env at start
   retrustSaid?: boolean; // the transcript says its restart for a trust change waits for background tasks
   ctxSince?: number; // context held back from an opencode command turn: the turn_start seq the next send checks from
   quietFailed?: boolean; // a quiet start failed: the command list does not retry until a send starts the agent
@@ -297,7 +302,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (status !== "working" && status !== "needs-approval") startTurn(id);
       return;
     }
-    if (e.type === "turn_complete") return endTurn(id, e.costUsd, e.model);
+    if (e.type === "turn_complete") return endTurn(id, e.costUsd, e.model, e.usage);
     if (e.type === "usage") return usage(must(id).agent, e);
     if (e.type === "context") {
       const { type: _, ...c } = e;
@@ -351,17 +356,36 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     setStatus(id, "error");
   }
 
-  async function endTurn(id: string, costUsd?: number, model?: string) {
+  async function endTurn(id: string, costUsd?: number, model?: string, use?: TurnUsage[]) {
     const l = live(id);
     l.approvals.clear();
-    const { dir } = must(id).workspace;
+    const { agent, workspace: { dir } } = must(id);
     const end = await safeCheckpoint(id, ref(id, l.turn, "end"));
     let diffstat;
     if (end && l.startTaken) {
       diffstat = await diffRefs(dir, ref(id, l.turn, "start"), ref(id, l.turn, "end")).then((d) => d.stat, () => undefined);
     }
-    if (!db.has(id)) return;
-    append(id, { type: "turn_end", turn: l.turn, costUsd, diffstat, model });
+    const unknown: Account = { id: "unknown", agent, kind: "other" };
+    const acc = l.account ? await l.account.catch(() => unknown) : unknown;
+    const s = db.get(id);
+    if (!s) return;
+    // An agent reporting only a cost (older adapters) still gets a row, so report totals match db.cost.
+    const rows = use?.length ? use : costUsd !== undefined && model ? [{ model, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd }] : [];
+    if (rows.length) {
+      const ws = s.workspace;
+      const p = db.project(ws.projectId);
+      try {
+        recordUsage(db.raw, {
+          agent: s.agent, agentSession: s.agentSessionId ?? id, turn: l.turn, ts: Date.now(), sessionId: id,
+          project: p ? { id: p.id, name: p.name, path: p.path } : { id: null, name: basename(ws.repoPath), path: ws.repoPath },
+          workspaceName: ws.name, title: s.title, cwd: ws.dir, branch: ws.branch,
+          account: acc, assumed: false, source: "live", usage: rows,
+        });
+      } catch (e) {
+        console.warn(`duckdock hostd: usage not recorded: ${(e as Error)?.message ?? e}`); // the turn ends regardless
+      }
+    }
+    append(id, { type: "turn_end", turn: l.turn, costUsd, diffstat, model, ...(use?.length && { usage: use }), account: acc.id });
     setStatus(id, "idle");
     queueDiff(must(id).workspace.id);
   }
@@ -387,6 +411,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const { secrets, ...start } = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id));
       l.secrets = secrets; // before the factory runs: its errors are redacted too
       l.trusted = start.trusted;
+      // The env the agent process gets (the adapters spread hostd's own under it).
+      l.account = resolveAccount(s.agent, { ...process.env, ...start.env } as Record<string, string>);
       const server = mcp?.spec(s.id, start.trusted);
       return factory(s.agent)({
         ...(server && { mcp: server }),
