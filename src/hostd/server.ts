@@ -524,6 +524,7 @@ export async function startServer(
     "workspace.files": sessions.workspaceFiles,
     "workspace.read": sessions.workspaceRead,
     "workspace.status": sessions.workspaceStatus,
+    "workspace.history": sessions.workspaceHistory,
     "session.create": (p) => sessions.create(p, checkModel),
     "session.configure": (p) => sessions.configure(p, checkModel),
     "session.rename": sessions.rename,

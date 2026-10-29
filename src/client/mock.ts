@@ -237,6 +237,7 @@ export function createMockClient(): Client {
     h.workspaces = h.workspaces.filter((w) => w.id !== id);
   };
   const log = new Map<string, SessionEvent[]>();
+  const gone: Session[] = []; // removed chats: workspace.history offers them back
   const blobs = new Map<string, string>(); // token -> base64
   const usage = new Map<string, AgentUsage>(); // "host/agent", once a live update came
   const turns = new Map<string, number>();
@@ -721,8 +722,14 @@ export function createMockClient(): Client {
       push(host, src.id, { type: "handoff", to: s.id, agent: s.agent });
       return s;
     },
+    "workspace.history": (host, p) => {
+      const w = ws(host, p.id);
+      return gone.filter((s) => s.workspace.id === w.id && s.agentSessionId).map((s) => ({ agent: s.agent, agentSessionId: s.agentSessionId!, title: s.title, at: s.createdAt }));
+    },
     "session.import": (host, p) => {
-      const s = session(rid(), p.agent, "idle", `imported ${p.agentSessionId.slice(0, 8)}`, wb);
+      const was = gone.findIndex((x) => x.agentSessionId === p.agentSessionId);
+      const s = session(rid(), p.agent, "idle", was >= 0 ? gone[was]!.title : `imported ${p.agentSessionId.slice(0, 8)}`, p.workspace ? ws(host, p.workspace) : wb);
+      if (was >= 0) gone.splice(was, 1);
       s.agentSessionId = p.agentSessionId;
       s.permission = p.permission ?? hostSettings.get(host)?.agents?.[p.agent]?.defaultPermission ?? "bypass";
       hosts.find((h) => h.name === host)!.sessions.push(s);
@@ -917,7 +924,8 @@ export function createMockClient(): Client {
       return {};
     },
     "session.remove": (host, p) => {
-      const { h } = find(host, p.session);
+      const { h, s } = find(host, p.session);
+      gone.push(s); // workspace.history lists it again
       h.sessions = h.sessions.filter((s) => s.id !== p.session);
       log.delete(p.session);
       emit({ type: "hosts" });

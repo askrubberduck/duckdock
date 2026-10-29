@@ -111,12 +111,9 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 .cmd-field input { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; cursor: text; }
 .cmd-field kbd { flex: none; margin: 0; }
 .side-cmd > button.x { min-width: var(--h-md); min-height: var(--h-md); border: 1px solid var(--border); border-radius: var(--r-md); }
-/* section labels (pinned, groups, projects) like Needs you's; pinned chips; the user's groups */
+/* section labels (pinned, groups, projects) like Needs you's; the user's groups */
 .sec-h { display: flex; gap: var(--sp-1-5); align-items: center; min-height: var(--h-sm); margin-top: var(--sp-2); padding: 0 var(--sp-1) 0 var(--sp-2); font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono); color: var(--fg-muted); text-transform: lowercase; }
 .sec-h .reveal { margin-left: auto; }
-.pins { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: var(--sp-0-5) var(--sp-1); }
-.pins .chip { max-width: 100%; gap: var(--sp-1-5); }
-.pins .chip .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tag { width: 9px; height: 9px; flex: none; border-radius: var(--r-xs); background: var(--t); }
 .t-1 { --t: var(--tag-1); } .t-2 { --t: var(--tag-2); } .t-3 { --t: var(--tag-3); } .t-4 { --t: var(--tag-4); } .t-5 { --t: var(--tag-5); } .t-6 { --t: var(--tag-6); }
 .mi > .tag { margin-right: var(--sp-1); }
@@ -126,9 +123,7 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 .grp-h:hover { background: var(--hover); }
 .grp-elsewhere { min-height: var(--h-sm); display: flex; align-items: center; padding-left: var(--sp-6); color: var(--fg-faint); font: var(--text-2xs)/1 var(--font-mono); }
 .dropzone { display: flex; align-items: center; min-height: var(--h-md); margin: var(--sp-0-5) 0; padding: 0 var(--sp-2) 0 var(--sp-6); border: 1px dashed var(--border-strong); border-radius: var(--r-md); color: var(--fg-faint); font-size: var(--text-xs); }
-.pins .dropzone { flex: 1; padding-left: var(--sp-2); }
-.over > .dropzone, .over .pins .dropzone, .over > .grp-h, .over > .proj-name { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); }
-.pinned.over .pins { background: var(--accent-soft); border-radius: var(--r-md); }
+.over > .dropzone, .over > .grp-h, .over > .proj-name, .pinned.over > .row { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); }
 .new-group { color: var(--fg-faint); }
 .new-group.over { background: var(--accent-soft); color: var(--fg); outline: 1px dashed var(--accent); }
 
@@ -144,6 +139,7 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 /* new chat: right of the tabs, out of their scroll, a tab's size and underline */
 .tabrow > button.new-chat { flex-shrink: 0; min-height: 36px; padding: 0 var(--sp-2); border: 0; border-radius: 0; background-color: transparent; color: var(--fg-muted); }
 .tabrow > button.new-chat:hover:not(:disabled) { color: var(--fg); }
+.tabrow > button.history { margin-left: auto; }
 .tabrow > button.new-chat.on { box-shadow: inset 0 -2px var(--fg); color: var(--fg); }
 .chat-tab, .chat-tab > button { gap: var(--sp-1-5); overflow: hidden; }
 .chat-tab.st-released { color: var(--fg-faint); }

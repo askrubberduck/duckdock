@@ -1,9 +1,10 @@
-import { getSessionInfo, getSessionMessages, renameSession, type SDKMessage, type SessionMessage } from "@anthropic-ai/claude-agent-sdk";
+import { getSessionInfo, getSessionMessages, listSessions, renameSession, type SDKMessage, type SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import os from "node:os";
 import type { AdapterEvent, AgentEvent, AgentKind } from "../protocol.ts";
 import { mapClaudeMessage } from "./claude.ts";
 import { appServer, mapCodexNotification } from "./codex.ts";
 import type { Thread } from "./codex-protocol/v2/Thread.ts";
+import type { ThreadListResponse } from "./codex-protocol/v2/ThreadListResponse.ts";
 import type { ThreadReadResponse } from "./codex-protocol/v2/ThreadReadResponse.ts";
 import { listening, serve, toolText } from "./opencode.ts";
 
@@ -139,6 +140,21 @@ export async function agentSession(agent: AgentKind, id: string, o: { binary?: s
     return { cwd: found.cwd, title: found.title, events };
   } finally {
     found.close?.();
+  }
+}
+
+// The agent's stored sessions whose cwd is dir, newest first (at: ms): claude's from its transcripts (its worktrees'
+// not), codex's interactive and app-server threads (not sub-agents'). Others have none to list.
+export async function agentSessions(agent: AgentKind, dir: string, o: { binary?: string; env?: Record<string, string> }, limit = 100) {
+  if (agent === "claude")
+    return (await listSessions({ dir, includeWorktrees: false, limit })).map((x) => ({ id: x.sessionId, title: x.customTitle ?? x.summary, at: x.lastModified }));
+  if (agent !== "codex") return [];
+  const { p, call } = await appServer({ ...o, cwd: os.homedir() }); // not dir: its project config stays unread
+  try {
+    const r = await call<ThreadListResponse>("thread/list", { cwd: dir, limit, sourceKinds: ["cli", "vscode", "exec", "appServer"] });
+    return r.data.map((t) => ({ id: t.id, title: t.name || t.preview, at: t.updatedAt * 1000 }));
+  } finally {
+    p.kill();
   }
 }
 

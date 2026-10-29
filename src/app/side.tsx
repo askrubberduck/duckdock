@@ -247,19 +247,8 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
         {(pinned.length > 0 || over !== null) && (
           <div className={`pinned${over === "pin" ? " over" : ""}`} {...dropOn("pin", "pin")}>
             <div className="sec-h">{t("side.pinned")}</div>
-            <div className="pins">
-              {pinned.map(({ h, p, w }) => {
-                const k = key(h.name, w.id), m = marksOf(h.name, h.sessions.filter((s) => s.workspace.id === w.id)).mark;
-                if (renaming === `w${k}`) return <Rename key={k} value={wsLabel(w)} label={t("rename.ws")} done={() => setRenaming(null)} save={(v) => call(h.name, "workspace.rename", { id: w.id, label: v })} />;
-                return (
-                  <button key={k} type="button" className={`chip${k === wsKey ? " on" : ""}${k === flash ? " flash" : ""}`} title={`${wsLabel(w)}${w.branch ? ` · ${w.branch}` : ""}`}
-                    onClick={() => pickWs(h.name, w.id)} {...menuOn(() => wsMenu(h, w))} {...dragWs(k)}>
-                    <Icon name="pin" size={12} />{(m === "input" || m === "error") && <MarkGlyph m={m} />}<span className={`name${byBranch(p, w) ? " mono" : ""}`}>{byBranch(p, w) ? w.branch : wsLabel(w)}</span>
-                  </button>
-                );
-              })}
-              {!pinned.length && <div className="dropzone">{t("side.dropPin")}</div>}
-            </div>
+            {pinned.map(wsLine)}
+            {!pinned.length && <div className="dropzone">{t("side.dropPin")}</div>}
           </div>
         )}
         {ugs.length > 0 && <div className="sec-h">{t("side.groups")}</div>}

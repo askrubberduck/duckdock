@@ -577,6 +577,10 @@ export interface Methods {
   "workspace.files": [{ id: string }, { files: string[]; truncated: boolean }];
   "workspace.read": [{ id: string; path: string }, FileContent];
   "workspace.status": [{ id: string }, WorkspaceStatus];
+  // The agents' own stored conversations whose cwd is the workspace's dir, newest first, less those a chat on this host
+  // holds (a removed chat's comes back here): claude's and codex's; an agent that cannot be asked is left out. At most
+  // 100 per agent. session.import with workspace takes one back.
+  "workspace.history": [{ id: string }, { agent: AgentKind; agentSessionId: string; title: string; at: number }[]];
   // A move's first step (worktree only). Refused when archived, on a detached HEAD, while a chat works or awaits
   // approval or a script runs, and during a merge or rebase. Stops its chats' agents, saves the tree (tracked and
   // untracked, as archive does) to refs/duckdock-checkpoints/move-<id> (always a new commit on HEAD), and bundles
@@ -636,8 +640,8 @@ export interface Methods {
   // workspace.create does) at the source's HEAD with its uncommitted and untracked work put back unstaged, based
   // where the source's branch is; anything failing removes it. Refused while the source is working or awaiting approval.
   "session.fork": [{ session: string; seq: number; newWorkspace?: boolean }, Session];
-  // Lands in the folder workspace of the session's cwd, adding project/workspace as needed.
-  "session.import": [{ agent: AgentKind; agentSessionId: string; permission?: PermissionMode }, Session];
+  // Lands in the folder workspace of the session's cwd, adding project/workspace as needed; workspace: in that one.
+  "session.import": [{ agent: AgentKind; agentSessionId: string; permission?: PermissionMode; workspace?: string }, Session];
   "session.list": [{}, Session[]];
   // images: at most MAX_IMAGES, each at most MAX_IMAGE_BYTES decoded, its bytes matching mime; text may be empty
   // then. Stored on the host (<home>/images/<session>/) until the chat is removed; not with a slash command.

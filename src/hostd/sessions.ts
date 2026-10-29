@@ -1467,10 +1467,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       });
       if (!found) throw new Error(`${p.agent} session ${p.agentSessionId} not found`);
       const history = found.events;
-      const proj = await addProject(found.cwd);
+      const into = p.workspace === undefined ? null : liveWs(p.workspace);
+      const proj = into ? mustProject(into.projectId) : await addProject(found.cwd);
       const folder = () => db.workspaces(proj.id).find((x) => x.mode === "folder");
       // A concurrent import may create the folder workspace first: use theirs.
-      const created = folder() ?? (await createWorkspace({ project: proj.id, mode: "folder" }).catch((e) => {
+      const created = into ?? folder() ?? (await createWorkspace({ project: proj.id, mode: "folder" }).catch((e) => {
         const w = folder();
         if (!w || removingProjects.has(proj.id)) throw e;
         return w;
@@ -1958,6 +1959,18 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       } finally {
         closeSync(fd);
       }
+    },
+
+    async workspaceHistory(p: Params<"workspace.history">) {
+      const w = mustWs(p.id);
+      const { agentSessions } = await import("../adapters/import.ts");
+      const held = new Set(db.list().map((s) => `${s.agent}:${s.agentSessionId}`));
+      const per = await Promise.all((["claude", "codex"] as const).map(async (agent) => {
+        const o = settings.listEnv(agent); // the host layers, as session.import asks with
+        const found = await agentSessions(agent, w.dir, o).catch(() => []);
+        return found.filter((x) => !held.has(`${agent}:${x.id}`)).map((x) => ({ agent, agentSessionId: x.id, title: redact(x.title, o.secrets), at: x.at }));
+      }));
+      return per.flat().sort((a, b) => b.at - a.at);
     },
 
     async workspaceStatus(p: Params<"workspace.status">) {

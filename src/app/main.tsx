@@ -14,7 +14,7 @@ import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
 import { installable, installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
 import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { AGENTS, type AgentKind, type ApprovalDecision, type PermissionMode, type Project, type PullRequest, type ScriptState, type Session, type ToolStatus, type TrustMode, type Workspace, type WorkspaceStatus } from "../protocol.ts";
+import { AGENTS, type AgentKind, type ApprovalDecision, type PermissionMode, type Project, type PullRequest, type Result, type ScriptState, type Session, type ToolStatus, type TrustMode, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip, RunningStrip } from "./agents.tsx";
 import { AttachButton, Pending, useAttachments } from "./attach.tsx";
@@ -139,6 +139,25 @@ function usePoll<T>(items: readonly T[], load: (x: T) => void) {
 }
 
 
+// The tab row's history: the workspace's agent conversations no chat holds (a removed chat's too), asked on open;
+// one picked comes back as a chat (session.import into this workspace).
+type Past = Result<"workspace.history">[number];
+function ChatHistory({ call, host, ws, done }: { call: Client["call"]; host: string; ws: string; done: (s: Session) => void }) {
+  const [at, setAt] = useState<DOMRect | null>(null);
+  const [list, setList] = useState<Past[] | null>(null);
+  const open = (r: DOMRect) => (setAt(r), setList(null), call(host, "workspace.history", { id: ws }).then(setList, (e) => (setAt(null), run(Promise.reject(e)))));
+  const items: MenuItems = !list ? [{ label: t("history.loading"), disabled: true }] : !list.length ? [{ label: t("history.none"), disabled: true }]
+    : list.map((x) => ({ label: x.title.replace(/\s+/g, " ").trim() || x.agentSessionId, hint: `${x.agent} · ${ago(Date.now() - x.at)}`,
+        act: () => void run(call(host, "session.import", { agent: x.agent, agentSessionId: x.agentSessionId, workspace: ws }).then(done)) }));
+  return (
+    <>
+      <button className="new-chat history" aria-label={t("history.title")} title={t("history.title")} aria-haspopup="menu" aria-expanded={!!at}
+        onMouseDown={(e) => e.preventDefault()} onClick={(e) => (at ? setAt(null) : open(e.currentTarget.getBoundingClientRect()))}><Icon name="history" /></button>
+      {at && <Menu anchor={at} items={items} close={() => setAt(null)} />}
+    </>
+  );
+}
+
 function App({ client }: { client: Client }) {
   useSyncExternalStore(subscribe, getVersion);
   const [view, setView] = useState<string>("chat"); // chat | changes (All changes, its tab open: allOpen) | t<id>
@@ -189,7 +208,9 @@ function App({ client }: { client: Client }) {
   const wsRow = state.hosts.flatMap((host) => host.workspaces.map((ws) => ({ host, ws }))).find((r) => key(r.host.name, r.ws.id) === wsKey);
   const project = wsRow?.host.projects.find((p) => p.id === wsRow.ws.projectId);
   const order = (wsKey && prefs().chatOrder?.[wsKey]) || [];
-  const orderAt = (k: string) => (order.indexOf(k) + 1 || order.length + 1); // stable sort: unordered chats keep theirs, last
+  const pinnedChat = (k: string) => !!prefs().chatPins?.includes(k);
+  const pinChat = (k: string) => setPrefs({ chatPins: pinnedChat(k) ? prefs().chatPins!.filter((x) => x !== k) : [...(prefs().chatPins ?? []), k] });
+  const orderAt = (k: string) => (order.indexOf(k) + 1 || order.length + 1) - (pinnedChat(k) ? 1e6 : 0); // stable sort: pinned first, unordered chats keep theirs, last
   const chats = rows().filter((r) => wsRow && r.host.name === wsRow.host.name && r.session.workspace.id === wsRow.ws.id).sort((a, b) => orderAt(a.key) - orderAt(b.key));
   // A chat tab dragged onto another: dropped before it, or after it past its middle.
   const [dragChat, setDragChat] = useState<{ k: string; to?: string; after?: boolean } | null>(null);
@@ -1007,6 +1028,7 @@ function App({ client }: { client: Client }) {
       title: t(r.session.remote ? "remote.offTip" : "remote.onTip"), act: () => remote(r) },
     ...(r.session.remote ? [{ label: r.session.remote.replace(/^https:\/\//, ""), title: t("remote.linkTip"), act: () => links.open(r.session.remote!, r.host.name) }] : []),
     null,
+    { label: t(pinnedChat(r.key) ? "menu.unpin" : "menu.pin"), act: () => pinChat(r.key) },
     { label: t("menu.rename"), disabled: !r.host.connected, act: () => setRenaming(`c${r.key}`) },
     { label: t("menu.copyId"), act: () => copy(r.session.id) },
     null,
@@ -1142,11 +1164,11 @@ function App({ client }: { client: Client }) {
               const m = chatMark(c.host.name, c.session);
               const title = c.session.title.replace(/\s+/g, " ").trim() || c.session.id; // one line, also for titles made before hostd kept only the first
               if (renaming === `c${c.key}`) return <Rename key={c.key} value={c.session.title} label={t("rename.chat")} done={() => setRenaming(null)} save={(v) => call(c.host.name, "session.rename", { session: c.session.id, title: v })} />;
-              const on = view === "chat" && !composing && c === cur;
+              const on = view === "chat" && !composing && c === cur, pin = pinnedChat(c.key);
               return (
                 // a mark's glyph only when there is one (an idle tab keeps no slot); working is the underline's sweep instead.
-                // close: remove() asks first; Delete on the tab does the same
-                <Tab key={c.key} on={on} close={c.host.connected ? () => remove(c) : undefined} closeLabel={t("cmd.removeChat")} onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
+                // close: remove() asks first; Delete on the tab does the same. A pinned tab has neither, only its menu's.
+                <Tab key={c.key} on={on} close={c.host.connected && !pin ? () => remove(c) : undefined} closeLabel={t("cmd.removeChat")} onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
                   className={`chat-tab st-${c.session.status}${m ? ` mk-${m}` : ""}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? " drop-r" : " drop-l") : ""}`}
                   title={`${title}\n${c.session.agent} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t("rename.tip")}`}
                   draggable onDragStart={(e) => ((e.dataTransfer.effectAllowed = "move"), e.dataTransfer.setData("text/x-dd-chat", c.key), setDragChat({ k: c.key }))}
@@ -1158,8 +1180,8 @@ function App({ client }: { client: Client }) {
                   }}
                   onDrop={(e) => (e.preventDefault(), dropChat())} onDragEnd={() => setDragChat(null)}
                   onClick={() => pickChat(c.host.name, c.session)} {...menuOn(() => chatMenu(c))}
-                  onKeyDown={(e) => c.host.connected && (e.key === "Delete" || e.key === "Backspace") && (e.preventDefault(), remove(c))}>
-                  {m && m !== "working" && <MarkGlyph m={m} />}<span className="tt">{title}</span>
+                  onKeyDown={(e) => c.host.connected && !pin && (e.key === "Delete" || e.key === "Backspace") && (e.preventDefault(), remove(c))}>
+                  {pin && <Icon name="pin" size={12} />}{m && m !== "working" && <MarkGlyph m={m} />}<span className="tt">{title}</span>
                 </Tab>
               );
             })}
@@ -1171,6 +1193,7 @@ function App({ client }: { client: Client }) {
             {wsTabs.map((x) => <Tab key={x.id} on={view === `t${x.id}`} onClick={() => setView(`t${x.id}`)} close={() => closeTab(x.id)}>{t(...x.title)}</Tab>)}
           </Tabs>
           <button className={`new-chat${composing && view === "chat" ? " on" : ""}`} disabled={!wsRow} aria-label={t("cmd.newChat")} title={`${t("cmd.newChat")} (${kbd("n")})`} onClick={newChat}><Icon name="plus" /></button>
+          {wsRow && <ChatHistory key={wsKey} call={call} host={wsRow.host.name} ws={wsRow.ws.id} done={(s) => pickChat(wsRow.host.name, s)} />}
           </div>
           <div className="acts">
             {/* the right column (panel over dock) as one: shown if either is; ⌘D and ⌘J still toggle each */}

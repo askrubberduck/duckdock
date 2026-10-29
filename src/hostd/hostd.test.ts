@@ -1058,7 +1058,7 @@ async function withClaudeDir<T>(home: string, f: () => Promise<T>) {
 }
 // A claude transcript in home's config dir: entries chained by parentUuid in order, unless one names its parent
 // (at: an earlier entry's index), a rewind. Entries without a type are written as given (metadata, bad lines).
-function claudeTranscript(home: string, id: string, cwd: string, entries: (object | string)[]) {
+function claudeTranscript(home: string, id: string, cwd: string, entries: (object | string)[], folder = "-x") {
   const uuid = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
   let prev: string | null = null;
   const lines = entries.map((e, i) => {
@@ -1068,8 +1068,8 @@ function claudeTranscript(home: string, id: string, cwd: string, entries: (objec
     prev = uuid(i);
     return line;
   });
-  mkdirSync(join(home, ".claude/projects/-x"), { recursive: true });
-  writeFileSync(join(home, `.claude/projects/-x/${id}.jsonl`), lines.join("\n") + "\n");
+  mkdirSync(join(home, ".claude/projects", folder), { recursive: true });
+  writeFileSync(join(home, ".claude/projects", folder, `${id}.jsonl`), lines.join("\n") + "\n");
 }
 const CL1 = "c1a0de00-0000-4000-8000-000000000001", CL2 = "c1a0de00-0000-4000-8000-000000000002", M1 = "6d000000-0000-4000-8000-000000000001"; // M1: manual()'s
 const said = (content: unknown) => ({ type: "user", message: { role: "user", content } });
@@ -1090,6 +1090,25 @@ test("import lands in the project's folder workspace, creating both on demand", 
     expect(b!.workspace.id).toBe(a!.workspace.id);
     expect((await c.call<Workspace[]>("workspace.list")).length).toBe(1);
     await expect(c.call("session.import", { agent: "claude", agentSessionId: "c1a0de00-0000-4000-8000-00000000000f" })).rejects.toThrow("not found");
+    c.close();
+  });
+});
+
+test("workspace.history lists the dir's agent sessions no chat holds; a removed chat's comes back into its workspace", async () => {
+  const dir = realpathSync(await repo());
+  const fakeHome = await temp();
+  for (const id of [CL1, CL2]) claudeTranscript(fakeHome, id, dir, [said(`hi ${id}`)], dir.replace(/[^a-zA-Z0-9]/g, "-")); // claude's folder for dir
+  await withClaudeDir(fakeHome, async () => {
+    const c = await client((await start(await temp())).path);
+    await c.call("settings.setHost", { patch: { agents: { codex: { binary: "/nonexistent/codex" } } } }); // not asked of a real one
+    const s = await c.call<Session>("session.import", { agent: "claude", agentSessionId: CL1 });
+    const ids = async () => (await c.call<{ agentSessionId: string }[]>("workspace.history", { id: s.workspace.id })).map((x) => x.agentSessionId);
+    expect(await ids()).toEqual([CL2]);
+    await c.call("session.remove", { session: s.id });
+    expect((await ids()).sort()).toEqual([CL1, CL2]);
+    const back = await c.call<Session>("session.import", { agent: "claude", agentSessionId: CL1, workspace: s.workspace.id });
+    expect(back.workspace.id).toBe(s.workspace.id);
+    expect(await ids()).toEqual([CL2]);
     c.close();
   });
 });
