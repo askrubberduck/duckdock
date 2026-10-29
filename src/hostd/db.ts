@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
+import { usageTables } from "./usage.ts";
 import type { AgentEvent, ContextUsage, Project, Session, SessionEvent, SessionStatus, SetupState, Workspace } from "../protocol.ts";
 
 export const duckdockHome = () => process.env.DUCKDOCK_HOME ?? join(homedir(), ".duckdock");
@@ -78,6 +79,7 @@ export function openDb(home: string) {
   });
 
   return {
+    raw: db, // usage.ts takes the Database itself
     close: () => db.close(),
     has: (id: string) => db.query("SELECT 1 FROM sessions WHERE id = ?").get(id) !== null,
     get: (id: string) => {
@@ -252,6 +254,7 @@ function migrate(db: Database) {
     db.run("ALTER TABLE workspaces ADD COLUMN created_at INTEGER");
     db.run("UPDATE workspaces SET created_at = (SELECT min(created_at) FROM sessions WHERE workspace_id = workspaces.id)");
   }
+  usageTables(db);
   db.run("CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)");
   // Where an unreleased 0.2.45 build kept synced trackers (a rolled-back hostd refuses it): the client syncs again.
   db.run("UPDATE settings SET json = json_remove(json, '$.trackers') WHERE scope = 'host'");

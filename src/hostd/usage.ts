@@ -1,0 +1,91 @@
+import type { Database } from "bun:sqlite"; // type only: the app bundle imports periodOf from here
+import type { Account, AgentKind, TokenCounts, TurnUsage, UsageReport, UsageRow, UsageState } from "../protocol.ts";
+import { priceOf } from "./prices.ts";
+
+export function usageTables(db: Database): void {
+  db.run("CREATE TABLE IF NOT EXISTS accounts (id TEXT, agent TEXT, kind TEXT NOT NULL, label TEXT, email TEXT, PRIMARY KEY (id, agent))");
+  // Append-only, one row per turn x model (claude's subagents run other models). Context is copied into the row so a
+  // report needs no JOIN and survives session, workspace and project removal. branch: the workspace's at that turn.
+  db.run(`CREATE TABLE IF NOT EXISTS usage (
+    agent TEXT NOT NULL, agent_session TEXT NOT NULL, turn INTEGER NOT NULL, ts INTEGER NOT NULL,
+    session_id TEXT, project_id TEXT, project_name TEXT, project_path TEXT,
+    workspace_name TEXT, title TEXT, cwd TEXT, branch TEXT,
+    account TEXT NOT NULL, model TEXT NOT NULL, tokens_in INTEGER, tokens_out INTEGER, cache_read INTEGER, cache_write INTEGER,
+    cost_usd REAL, cost_estimated INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL, account_assumed INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (agent, agent_session, turn, model))`);
+  db.run("CREATE INDEX IF NOT EXISTS usage_ts ON usage (ts)");
+  db.run("CREATE TABLE IF NOT EXISTS usage_cursor (path TEXT PRIMARY KEY, mtime INTEGER NOT NULL, offset INTEGER NOT NULL)");
+}
+
+export interface UsageInsert {
+  agent: AgentKind; agentSession: string; turn: number; ts: number; sessionId: string | null;
+  project: { id: string | null; name: string; path: string | null };
+  workspaceName?: string; title?: string; cwd?: string; branch?: string | null;
+  account: Account; assumed: boolean; source: "live" | "backfill" | "transcript"; usage: TurnUsage[];
+}
+
+export function recordUsage(db: Database, u: UsageInsert): void {
+  const a = u.account;
+  db.query("INSERT INTO accounts VALUES (?, ?, ?, ?, ?) ON CONFLICT (id, agent) DO UPDATE SET kind = excluded.kind, label = coalesce(excluded.label, label), email = coalesce(excluded.email, email)")
+    .run(a.id, a.agent, a.kind, a.label ?? null, a.email ?? null);
+  const ins = db.query("INSERT OR IGNORE INTO usage VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  for (const m of u.usage) {
+    const t = m.tokens;
+    const priced = m.costUsd === undefined;
+    ins.run(u.agent, u.agentSession, u.turn, u.ts, u.sessionId, u.project.id, u.project.name, u.project.path,
+      u.workspaceName ?? null, u.title ?? null, u.cwd ?? null, u.branch ?? null,
+      a.id, m.model, t.in, t.out, t.cacheRead, t.cacheWrite,
+      m.costUsd ?? priceOf(m.model, t), priced ? 1 : 0, u.source, u.assumed ? 1 : 0);
+  }
+}
+
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+// Local day, or the Monday of the local week (UTC arithmetic on the local date, so DST shifts cannot move it).
+export function periodOf(ts: number, by: "day" | "week", tz: string): string {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" })
+    .formatToParts(ts).map((x) => [x.type, x.value]));
+  const d = new Date(Date.UTC(+p.year!, +p.month! - 1, +p.day!));
+  if (by === "week") d.setUTCDate(d.getUTCDate() - DAYS.indexOf(p.weekday!));
+  return d.toISOString().slice(0, 10);
+}
+
+type Row = Record<string, any>;
+export function usageReport(db: Database, p: { from: number; to: number; by: "day" | "week"; tz: string }, names?: Record<string, { name: string }>): Omit<UsageReport, "missing" | "scanning"> {
+  // State is read now: session gone → removed, its workspace archived → archived.
+  const rows = db.query(`SELECT u.*, CASE WHEN u.session_id IS NULL THEN 'external' WHEN s.id IS NULL THEN 'removed'
+      WHEN w.archived_at IS NOT NULL THEN 'archived' ELSE 'live' END AS state
+    FROM usage u LEFT JOIN sessions s ON s.id = u.session_id LEFT JOIN workspaces w ON w.id = s.workspace_id
+    WHERE u.ts >= ? AND u.ts < ? ORDER BY u.ts`).all(p.from, p.to) as Row[];
+  // ponytail: groups in JS (SQLite has no IANA tz); a SQL GROUP BY on precomputed local days if reports get slow.
+  const groups = new Map<string, { row: UsageRow; sessions: Set<string>; messages: Set<string> }>();
+  for (const r of rows) {
+    const period = periodOf(r.ts, p.by, p.tz);
+    const key = JSON.stringify([period, r.project_id ?? r.project_name, r.agent, r.account, r.model, r.state]);
+    let g = groups.get(key);
+    if (!g) {
+      g = {
+        row: { period, project: { id: r.project_id, name: r.project_name, path: r.project_path }, agent: r.agent, account: r.account, model: r.model,
+          state: r.state as UsageState, sessions: 0, messages: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, estimated: false, assumed: false },
+        sessions: new Set(), messages: new Set(),
+      };
+      groups.set(key, g);
+    }
+    const t: TokenCounts = g.row.tokens;
+    t.in += r.tokens_in; t.out += r.tokens_out; t.cacheRead += r.cache_read; t.cacheWrite += r.cache_write;
+    g.row.costUsd = g.row.costUsd === null || r.cost_usd === null ? null : g.row.costUsd + r.cost_usd;
+    g.row.estimated ||= !!r.cost_estimated;
+    g.row.assumed ||= !!r.account_assumed;
+    g.sessions.add(r.agent_session);
+    g.messages.add(`${r.agent_session}:${r.turn}`);
+  }
+  const out = [...groups.values()].map((g) => ({ ...g.row, sessions: g.sessions.size, messages: g.messages.size }));
+  const seen = new Set(out.map((r) => `${r.agent}:${r.account}`));
+  const accounts = (db.query("SELECT * FROM accounts").all() as Row[])
+    .filter((a) => seen.has(`${a.agent}:${a.id}`))
+    .map((a): Account => {
+      const label = names?.[`${a.agent}:${a.id}`]?.name ?? a.label;
+      return { id: a.id, agent: a.agent, kind: a.kind, ...(label && { label }), ...(a.email && { email: a.email }) };
+    });
+  return { rows: out, accounts };
+}
