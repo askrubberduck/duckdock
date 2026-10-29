@@ -174,6 +174,47 @@ test("a transcript turn of a chat's turn still running waits for its live row", 
   });
 });
 
+test("a transcript turn left to a running turn is taken after a restart cut that turn short: its file was not marked read", async () => {
+  const home = await temp();
+  await withClaudeDir(home, async () => {
+    const m = manual();
+    const server = await start(home, m.factory);
+    let c = await client(server.path);
+    const s = await chat(c, await temp(), "folder", { agent: "claude" });
+    const t0 = Date.now();
+    await c.call("session.send", { session: s.id, text: "hi" });
+    await waitStatus(c, s.id, "working");
+    claudeTranscript(home, M1, s.workspace.dir, [at(said1, t0), replied("a", 10, 1)]);
+    expect(sum(await report(c))).toEqual([0, 0]);
+    c.close();
+    await server.stop(); // the turn never ends: no live row
+    c = await client((await start(home, m.factory)).path);
+    expect(sum(await report(c))).toEqual([1, 10]);
+    c.close();
+  });
+});
+
+test("upgrade: a chat's turn that ended seconds ago with no live row is taken from its transcript at once", async () => {
+  const home = await temp();
+  await withClaudeDir(home, async () => {
+    const m = manual();
+    const server = await start(home, m.factory);
+    let c = await client(server.path);
+    const s = await chat(c, await temp(), "folder", { agent: "claude" });
+    const t0 = Date.now();
+    await liveTurn(c, m, s.id);
+    c.close();
+    await server.stop();
+    const db = openDb(home);
+    db.raw.run("DELETE FROM usage"); // what the previous version left: no live rows
+    db.close();
+    claudeTranscript(home, M1, s.workspace.dir, [at(said1, t0), replied("a", 10, 1)]);
+    c = await client((await start(home, m.factory)).path);
+    expect(sum(await report(c))).toEqual([1, 10]);
+    c.close();
+  });
+});
+
 // A chat that ran one turn (so it has agent session M1 and a turn_end), then hostd restarted with the DB changed by
 // edit, its usage rows and event backfill marker gone: what a hostd upgraded over older chats sees.
 async function oldChat(home: string, m: ReturnType<typeof manual>, agent: string, edit: (db: ReturnType<typeof openDb>, session: string) => void = () => {}) {

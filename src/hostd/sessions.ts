@@ -30,7 +30,7 @@ import {
   type TurnUsage,
 } from "../protocol.ts";
 import { resolveAccount } from "./accounts.ts";
-import { recordUsage } from "./usage.ts";
+import { PENDING, recordUsage, settleAccount } from "./usage.ts";
 import type { Blobs } from "./blob.ts";
 import { type Db, defaultNamed, DUCK_NAMES, newId as newRowId, type ProjectRow, titleOf } from "./db.ts";
 import { type Broadcast, checkSessionOpts, copyIgnored, inside, type Settings, usesSecret } from "./settings.ts";
@@ -373,28 +373,33 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if (!s) return;
     // Every turn gets a row, so its session and message count; one without usage (antigravity) has no tokens.
     const rows = use?.length ? use : [{ model: model ?? "unknown", tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd }];
-    const ws = s.workspace, p = db.project(ws.projectId), turn = l.turn, ts = Date.now();
-    // The account may still be resolving (claude's status runs a process): the turn ends now, its row once it is
-    // known, with the context of now (a chat removed meanwhile keeps its usage).
+    const ws = s.workspace, p = db.project(ws.projectId), turn = l.turn, agentSession = s.agentSessionId ?? id;
+    // The row is written with the turn's end; an account still resolving (claude's status runs a process) is PENDING
+    // there until it is known (a hostd stopped first: its next start resolves it).
     const unknown: Account = { id: "unknown", agent, kind: "other" };
-    const record = (acc: Account) => {
-      try {
-        recordUsage(db.raw, {
-          agent: s.agent, agentSession: s.agentSessionId ?? id, turn, ts, started, sessionId: id,
-          project: p ? { id: p.id, name: p.name, path: p.path } : { id: null, name: basename(ws.repoPath), path: ws.repoPath },
-          workspaceName: ws.name, title: s.title, cwd: ws.dir, branch: ws.branch,
-          account: acc, assumed: false, source: "live", usage: rows,
-        });
-      } catch (e) {
-        console.warn(`duckdock hostd: usage not recorded: ${(e as Error)?.message ?? e}`); // the turn ended regardless
-      }
-    };
     const known = accP && settled.get(accP);
+    try {
+      recordUsage(db.raw, {
+        agent, agentSession, turn, ts: Date.now(), started, sessionId: id,
+        project: p ? { id: p.id, name: p.name, path: p.path } : { id: null, name: basename(ws.repoPath), path: ws.repoPath },
+        workspaceName: ws.name, title: s.title, cwd: ws.dir, branch: ws.branch,
+        account: known || (accP ? { id: PENDING, agent, kind: "other" } : unknown), assumed: false, source: "live", usage: rows,
+      });
+    } catch (e) {
+      console.warn(`duckdock hostd: usage not recorded: ${(e as Error)?.message ?? e}`); // the turn ends regardless
+    }
     append(id, { type: "turn_end", turn, costUsd, diffstat, model, ...(use?.length && { usage: use }), ...(known && { account: known.id }) });
     setStatus(id, "idle");
     queueDiff(must(id).workspace.id);
-    if (known || !accP) record(known || unknown);
-    else void accP.then(record, () => record(unknown));
+    if (accP && !known) {
+      void accP.catch(() => unknown).then((a) => {
+        try {
+          settleAccount(db.raw, a, { agentSession, turn });
+        } catch (e) {
+          console.warn(`duckdock hostd: usage account not set: ${(e as Error)?.message ?? e}`); // stays pending: the next start
+        }
+      });
+    }
   }
 
   function startTurn(id: string) {
@@ -2036,6 +2041,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         origin: origin && cleanOrigin(origin),
       };
     },
+
+    // This hostd's latest turn start of a chat (the usage scan's, for a turn running now).
+    turnStarted: (id: string) => lives.get(id)?.started,
 
     async stopAll() {
       down = true;

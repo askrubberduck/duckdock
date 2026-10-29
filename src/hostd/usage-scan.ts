@@ -108,6 +108,7 @@ export function createScanner(o: {
   db: Database; dbApi: ReturnType<typeof openDb>; home: string;
   roots: () => { claude: string[]; codex: string[] };
   account: (agent: AgentKind, configDir?: string) => Promise<Account>;
+  running?: (sessionId: string) => number | undefined; // a chat's running turn's start (sessions.turnStarted)
 }) {
   const { db, dbApi } = o;
   // The opencode/antigravity event backfill, until it once ran to its end (a crash midway runs it again; it is
@@ -119,9 +120,7 @@ export function createScanner(o: {
   const covered = db.query(`SELECT 1 FROM usage WHERE agent = ?1 AND agent_session = ?2 AND source = 'live'
     AND ?3 BETWEEN started - 5000 AND ts + 5000 LIMIT 1`);
   const own = db.query(`SELECT s.id, s.title, s.status, w.name AS ws, w.dir, w.repo_path, p.id AS pid, p.name AS pname, p.path AS ppath,
-      (SELECT max(ts) FROM events e WHERE e.session_id = s.id AND e.type = 'moved') AS moved,
-      (SELECT max(ts) FROM events e WHERE e.session_id = s.id AND e.type = 'turn_start') AS lastStart,
-      (SELECT max(ts) FROM events e WHERE e.session_id = s.id AND e.type = 'turn_end') AS lastEnd
+      (SELECT max(ts) FROM events e WHERE e.session_id = s.id AND e.type = 'moved') AS moved
     FROM sessions s JOIN workspaces w ON w.id = s.workspace_id LEFT JOIN projects p ON p.id = w.project_id
     WHERE s.agent = ? AND s.agent_session_id = ?`);
   const getCursor = db.query("SELECT mtime, offset FROM usage_cursor WHERE path = ?");
@@ -151,13 +150,14 @@ export function createScanner(o: {
     return { id: null, name: basename(cwd), path: cwd };
   }
 
-  async function store(agent: AgentKind, p: Parsed, account: () => Promise<Account>) {
+  // false: a turn was left to a running chat turn's live row to come, so the file is read again next scan.
+  async function store(agent: AgentKind, p: Parsed, account: () => Promise<Account>): Promise<boolean> {
     const s = own.get(agent, p.agentSession) as Row | null;
-    // A chat's turn still running, or just ended with its account still resolving, has no live row yet: from its
-    // start on, the transcript is that turn's.
-    const pending = (r: Row) => r.lastEnd >= r.lastStart && Date.now() - r.lastEnd < 10_000
-      && !db.query("SELECT 1 FROM usage WHERE agent = ? AND agent_session = ? AND source = 'live' AND ts >= ?").get(agent, p.agentSession, r.lastStart);
-    const open = s?.lastStart && (["working", "needs-approval"].includes(s.status) || pending(s)) ? s.lastStart - 5000 : Infinity;
+    // A chat's turn running now has no live row yet: from its start on, the transcript is that turn's. Only this hostd's
+    // own turn: one a crash cut short gets none, and its turns are taken once nothing runs.
+    const started = s && ["working", "needs-approval"].includes(s.status) ? o.running?.(s.id) : undefined;
+    const open = started ? started - 5000 : Infinity;
+    let all = true;
     let acc = await account(), assumed = true;
     if (agent === "codex" && p.account) {
       if (acc.id !== p.account) acc = { id: p.account, agent, kind: "subscription" };
@@ -165,10 +165,12 @@ export function createScanner(o: {
     }
     const base = s ? { ...ctx(s), source: "backfill" as const } : { sessionId: null, project: projectOf(p.cwd), cwd: p.cwd, source: "transcript" as const };
     for (const t of p.turns) {
+      if (t.ts >= open) all = false;
       if ((s && t.ts < (s.moved ?? 0)) || t.ts >= open || covered.get(agent, p.agentSession, t.ts)) continue;
       // Negative: live rows number turns from 1 on, and transcript and duckdock counts may drift; they never collide.
       recordUsage(db, { ...base, agent, agentSession: p.agentSession, turn: -t.turn, ts: t.ts, branch: t.branch ?? null, account: acc, assumed, usage: t.usage });
     }
+    return all;
   }
 
   // opencode and antigravity keep no transcript we read: their chats' turn_end events no live row has (from before
@@ -221,8 +223,9 @@ export function createScanner(o: {
             const r = readNew(path, cur && { mtime: subChanged ? -1 : cur.mtime, offset: 0 });
             if (!r) continue;
             const p = agent === "claude" ? parseClaude(r.lines, subs.map((x) => lines(x.path))) : parseCodex(r.lines);
-            if (p) await store(agent, p, account);
+            const done = !p || (await store(agent, p, account));
             if (stopped) return; // the DB may be closed
+            if (!done) continue; // its cursor stays: read again
             setCursor.run(path, r.mtime, r.offset);
             for (const x of subs) setCursor.run(x.path, x.mtime, 0);
             await Bun.sleep(0); // a parsed file is the heavy part: the hostd answers between them

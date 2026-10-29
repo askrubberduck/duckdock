@@ -28,10 +28,33 @@ export interface UsageInsert {
   started?: number; // live: the turn's start
 }
 
-export function recordUsage(db: Database, u: UsageInsert): void {
-  const a = u.account;
+const saveAccount = (db: Database, a: Account) =>
   db.query("INSERT INTO accounts VALUES (?, ?, ?, ?, ?) ON CONFLICT (id, agent) DO UPDATE SET kind = excluded.kind, label = coalesce(excluded.label, label), email = coalesce(excluded.email, email)")
     .run(a.id, a.agent, a.kind, a.label ?? null, a.email ?? null);
+
+// A live row's account while its adapter's is still resolving; settleAccount sets it.
+export const PENDING = "pending";
+
+// The resolved account to an agent's PENDING live rows: one turn's, or at start those a stopped hostd left (before then).
+export function settleAccount(db: Database, a: Account, which: { agentSession: string; turn: number } | { before: number }): void {
+  saveAccount(db, a);
+  if ("before" in which) db.query("UPDATE usage SET account = ? WHERE agent = ? AND account = ? AND source = 'live' AND ts < ?").run(a.id, a.agent, PENDING, which.before);
+  else db.query("UPDATE usage SET account = ? WHERE agent = ? AND account = ? AND source = 'live' AND agent_session = ? AND turn = ?").run(a.id, a.agent, PENDING, which.agentSession, which.turn);
+}
+
+// Each agent's PENDING live rows from before now, with the account resolve gives (best effort: a failure leaves them).
+export async function settlePending(db: Database, resolve: (agent: AgentKind) => Promise<Account>): Promise<void> {
+  const before = Date.now();
+  for (const { agent } of db.query("SELECT DISTINCT agent FROM usage WHERE account = ? AND source = 'live'").all(PENDING) as { agent: AgentKind }[]) {
+    try {
+      settleAccount(db, await resolve(agent), { before });
+    } catch {}
+  }
+}
+
+export function recordUsage(db: Database, u: UsageInsert): void {
+  const a = u.account;
+  saveAccount(db, a);
   // Live rows are final; a transcript's turn may have been read half-written, so a re-parse updates its accounting (its
   // negative turn numbers never meet a live row's). Provenance and context stay the first read's: a removed chat's
   // backfilled rows stay its own.

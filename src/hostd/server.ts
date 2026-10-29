@@ -18,7 +18,7 @@ import { eventBytes, fit, HEAVY, limits } from "./limits.ts";
 import { createSessions, listDirs } from "./sessions.ts";
 import { type Broadcast, createSettings, usesSecret } from "./settings.ts";
 import { createTrackers } from "./trackers.ts";
-import { usageByBranch, usageReport } from "./usage.ts";
+import { settlePending, usageByBranch, usageReport } from "./usage.ts";
 import { createScanner } from "./usage-scan.ts";
 import { resolveAccount } from "./accounts.ts";
 import { toolUpdates, viaOf } from "./updates.ts";
@@ -269,18 +269,22 @@ export async function startServer(
       .map((e) => e?.[AGENT_HOME[a]]).filter((v): v is string => !!v && !usesSecret(v));
     return process.env[AGENT_HOME[a]] ? set : [...set, join(process.env.HOME || homedir(), a === "claude" ? ".claude" : ".codex")];
   };
+  // As an agent of the host layers would run (a key in host settings is its account), in that config dir.
+  const hostAccount = (a: AgentKind, dir?: string) => {
+    let env: Record<string, string> = {};
+    try {
+      env = settings.listEnv(a).env;
+    } catch {} // a missing secret: hostd's own env
+    return resolveAccount(a, { ...(process.env as Record<string, string>), ...env, ...(dir && { [AGENT_HOME[a]]: dir }) });
+  };
   const scanner = createScanner({
     db: db.raw, dbApi: db, home,
     roots: () => ({ claude: agentHomes("claude").map((d) => join(d, "projects")), codex: agentHomes("codex").map((d) => join(d, "sessions")) }),
-    // As an agent of the host layers would run (a key in host settings is its account), in that config dir.
-    account: (a, dir) => {
-      let env: Record<string, string> = {};
-      try {
-        env = settings.listEnv(a).env;
-      } catch {} // a missing secret: hostd's own env
-      return resolveAccount(a, { ...(process.env as Record<string, string>), ...env, ...(dir && { [AGENT_HOME[a]]: dir }) });
-    },
+    account: hostAccount,
+    running: (id) => sessions.turnStarted(id),
   });
+  // Live rows a hostd stopped before their account resolved: the host's account now.
+  void settlePending(db.raw, hostAccount);
   const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts, blobs, (agent, e) => liveUsage(agent, e), trackers);
   remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) });
   remote.resume();

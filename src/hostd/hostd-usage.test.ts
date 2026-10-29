@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import type { SessionEvent, UsageReport } from "../protocol.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { accountProbe, resetAccounts } from "./accounts.ts";
+import { openDb } from "./db.ts";
 import { caller, chat, cleanup, client, manual, repo, start, temp, twoHosts, waitStatus } from "./hostd-harness.ts";
 
 afterEach(cleanup);
@@ -63,24 +64,53 @@ test("a turn without usage or cost still counts its session and message", async 
   expect(r.rows.map((x) => [x.model, x.sessions, x.messages, x.tokens, x.unpriced])).toEqual([["unknown", 1, 1, T(0, 0), true]]);
 });
 
-test("a turn ends without waiting for its account; its row is written once the account is known", async () => {
+test("a turn's row is written at its end, its account pending until known; one a stopped hostd left is resolved at the next start", async () => {
   const key = process.env.ANTHROPIC_API_KEY, probe = accountProbe.claudeStatus;
-  let login!: (j: object) => void;
+  const logins: ((j: object) => void)[] = [];
   delete process.env.ANTHROPIC_API_KEY;
   resetAccounts();
-  accountProbe.claudeStatus = () => new Promise((r) => (login = r)); // claude's status never answers by itself
+  accountProbe.claudeStatus = () => new Promise((r) => logins.push(r)); // claude's status never answers by itself
+  const me = { loggedIn: true, authMethod: "claude.ai", email: "me@x", subscriptionType: "max" };
+  const accountsOf = async (c: Awaited<ReturnType<typeof client>>) => (await c.call<UsageReport>("usage.report", all)).rows.map((r) => [r.account, r.tokens.in]);
   try {
     const m = manual();
-    const c = await client((await start(await temp(), m.factory)).path);
+    let server = await start(await temp(), m.factory);
+    let c = await client(server.path);
     const s = await chat(c, await temp(), "folder", { agent: "claude" });
     await turn(m, c, s.id, { type: "turn_complete", usage: [{ model: "claude-opus-5-5", tokens: T(10, 5) }] });
     const es = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
     expect(es.find((e) => e.type === "turn_end")).not.toHaveProperty("account");
-    expect((await c.call<UsageReport>("usage.report", all)).rows).toEqual([]);
-    login({ loggedIn: true, authMethod: "claude.ai", email: "me@x", subscriptionType: "max" });
-    let rows: UsageReport["rows"] = [];
-    for (let i = 0; i < 50 && !rows.length; i++) await Bun.sleep(20), (rows = (await c.call<UsageReport>("usage.report", all)).rows);
-    expect(rows.map((r) => [r.account, r.tokens.in])).toEqual([["me@x", 10]]);
+    expect(await accountsOf(c)).toEqual([["pending", 10]]);
+    for (const l of logins.splice(0)) l(me);
+    let rows: unknown[][] = [];
+    for (let i = 0; i < 50 && rows[0]?.[0] !== "me@x"; i++) await Bun.sleep(20), (rows = await accountsOf(c));
+    expect(rows).toEqual([["me@x", 10]]);
+
+    c.close();
+
+    // Another hostd: a turn ends while its account resolves; the chat is removed and hostd stops before it does.
+    resetAccounts();
+    const home2 = await temp();
+    server = await start(home2, m.factory);
+    c = await client(server.path);
+    const s2 = await chat(c, await temp(), "folder", { agent: "claude" });
+    await turn(m, c, s2.id, { type: "turn_complete", usage: [{ model: "claude-opus-5-5", tokens: T(20, 5) }] });
+    await c.call("project.remove", { id: s2.workspace.projectId, force: true });
+    c.close();
+    await server.stop();
+    for (const l of logins.splice(0)) l(me); // too late: the DB is closed
+    const db = openDb(home2);
+    expect(db.raw.query("SELECT account, tokens_in, session_id FROM usage").all()).toEqual([{ account: "pending", tokens_in: 20, session_id: s2.id }]);
+    db.close();
+
+    // Its next start resolves it with the host's account.
+    resetAccounts();
+    accountProbe.claudeStatus = async () => me;
+    c = await client((await start(home2, m.factory)).path);
+    rows = [];
+    for (let i = 0; i < 50 && rows[0]?.[0] !== "me@x"; i++) await Bun.sleep(20), (rows = await accountsOf(c));
+    expect(rows).toEqual([["me@x", 20]]);
+    c.close();
   } finally {
     process.env.ANTHROPIC_API_KEY = key;
     accountProbe.claudeStatus = probe;
