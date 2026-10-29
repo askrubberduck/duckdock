@@ -1262,7 +1262,7 @@ function App({ client }: { client: Client }) {
         )}
         <div className="terms" style={{ display: activeTab ? "flex" : "none" }}>
           {tabs.map((x) => (
-            <Term key={x.id} client={client} host={x.host} argv={x.argv} relay={x.relay} active={x === activeTab} focusLine={x.title[0] === "tab.login"}
+            <Term key={x.id} client={client} host={x.host} argv={x.argv} relay={x.relay} active={x === activeTab}
               onExit={(code) => (patchTab(x.id, { note: x.note ?? ["tab.exited", { code }] }), x.onExit?.(code))} />
           ))}
           {activeTab?.note && (

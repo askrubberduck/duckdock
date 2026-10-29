@@ -84,7 +84,6 @@ export const ru: Record<keyof typeof en, string> = {
   "tab.install": "установка {tool} · {host}",
   "tab.update": "обновление {tool} · {host}",
   "tab.event": "событие {seq} целиком",
-  "tab.line": "Введите или вставьте сюда, Enter отправит в терминал",
   "history.title": "История чатов",
   "history.loading": "Загрузка…",
   "history.none": "Нет прошлых чатов",

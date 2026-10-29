@@ -513,7 +513,7 @@ function NotificationsPage() {
 
 function AppearancePage() {
   const p = prefs();
-  const n = (k: "fontSize" | "scrollback") => (e: React.ChangeEvent<HTMLInputElement>) => e.target.valueAsNumber > 0 && setPrefs({ [k]: e.target.valueAsNumber });
+  const fonts = [["ui-monospace, Menlo, Consolas, monospace", t("settings.app.themeSystem")], ["Menlo, Monaco, monospace", "Menlo"], ["\"JetBrains Mono\", monospace", "JetBrains Mono"], ["\"Courier New\", monospace", "Courier"]] as const;
   return (
     <>
       <Sec id="theme" title={t("settings.app.theme")} className="row">
@@ -525,9 +525,15 @@ function AppearancePage() {
           options={(["narrow", "medium", "full"] as const).map((w) => ({ value: w, label: t(`bar.width.${w}`) }))} />
       </Sec>
       <Sec id="terminal" title={t("settings.app.terminal")}>
-        <label className="field"><span>{t("settings.app.fontSize")}</span><input name="fontSize" type="number" min={8} max={32} value={p.fontSize} onChange={n("fontSize")} /></label>
-        <Field label={t("settings.app.fontFamily")} value={p.fontFamily} set={(fontFamily) => setPrefs({ fontFamily })} name="fontFamily" />
-        <label className="field"><span>{t("settings.app.scrollback")}</span><input name="scrollback" type="number" min={100} step={1000} value={p.scrollback} onChange={n("scrollback")} /></label>
+        <div className="field"><span>{t("settings.app.fontSize")}</span>
+          <Seg name="fontSize" value={String(p.fontSize)} onChange={(v) => setPrefs({ fontSize: Number(v) })}
+            options={["11", "12", "13", "14", "16"].map((v) => ({ value: v, label: v }))} /></div>
+        <div className="field"><span>{t("settings.app.fontFamily")}</span>
+          <Seg name="fontFamily" value={p.fontFamily} onChange={(fontFamily) => setPrefs({ fontFamily })}
+            options={fonts.map(([value, label]) => ({ value, label }))} /></div>
+        <pre className="term-preview" style={{ fontFamily: p.fontFamily, fontSize: p.fontSize }}>{"$ git status\nOn branch main  0O 1lI {}[]"}</pre>
+        <label className="field"><span>{t("settings.app.scrollback")}</span><input name="scrollback" type="number" min={100} step={1000} value={p.scrollback}
+          onChange={(e) => e.target.valueAsNumber > 0 && setPrefs({ scrollback: e.target.valueAsNumber })} /></label>
       </Sec>
     </>
   );

@@ -84,7 +84,6 @@ export const en = {
   "tab.install": "install {tool} · {host}",
   "tab.update": "update {tool} · {host}",
   "tab.event": "event {seq} in full",
-  "tab.line": "Type or paste here, Enter sends to the terminal",
   "history.title": "Chat history",
   "history.loading": "Loading…",
   "history.none": "No earlier chats",

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { approvalKey, imeKey, isMod, keyChar, keyOf, letter, termLine } from "./keys.ts";
+import { approvalKey, imeKey, isMod, keyChar, keyOf, letter } from "./keys.ts";
 
 const k = (key: string, m: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; code: string }> = {}) =>
   ({ key, code: /^[a-z]$/.test(key) ? `Key${key.toUpperCase()}` : key, metaKey: false, ctrlKey: false, altKey: false, ...m });
@@ -46,17 +46,6 @@ test("on a Mac only ⌘ is the shortcut modifier; elsewhere Ctrl outside a termi
   expect(isMod(k("k", { metaKey: true }), true, true)).toBe(true);
   expect(isMod(k("k", { ctrlKey: true }), false, false)).toBe(true);
   expect(isMod(k("k", { ctrlKey: true }), false, true)).toBe(false);
-});
-
-test("Enter in a terminal's line field sends the text and a carriage return; IME, modifiers, other keys send nothing", () => {
-  const e = (key: string, m: Partial<{ shiftKey: boolean; isComposing: boolean; metaKey: boolean; keyCode: number }> = {}) => ({ ...k(key), shiftKey: false, isComposing: false, keyCode: 13, ...m });
-  expect(termLine(e("Enter"), "ABC-123#xyz")).toBe("ABC-123#xyz\r");
-  expect(termLine(e("Enter"), "")).toBe("\r"); // a bare Enter answers "press Enter to continue"
-  expect(termLine(e("Enter", { isComposing: true }), "x")).toBeNull();
-  expect(termLine(e("Enter", { keyCode: 229 }), "日本語")).toBeNull(); // WebKit's IME-confirming Enter
-  expect(termLine(e("Enter", { shiftKey: true }), "x")).toBeNull();
-  expect(termLine(e("Enter", { metaKey: true }), "x")).toBeNull();
-  expect(termLine(e("a"), "x")).toBeNull();
 });
 
 test("a key is the IME's while composing, or with WebKit's keyCode 229 after composition ends", () => {

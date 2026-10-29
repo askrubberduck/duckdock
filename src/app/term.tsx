@@ -2,11 +2,11 @@
 // One xterm per terminal tab, wired to a serve PTY. Stays mounted (hidden) while another tab shows.
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { notify } from "../client/store.ts";
 import type { createWsClient, Pty } from "../client/ws.ts";
 import { t } from "../i18n/index.ts";
-import { MAC, termLine } from "./keys.ts";
+import { MAC } from "./keys.ts";
 import { prefs } from "./settings.tsx";
 
 // serve has no pause op, so output is never dropped; pending bytes are only watched.
@@ -25,21 +25,17 @@ function theme() {
 }
 const DARK = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
 
-// focusLine: the line field under the terminal takes focus when the tab shows (a login tab, where a code is pasted).
-export function Term({ client, host, argv, relay, active, focusLine, onExit }: {
+export function Term({ client, host, argv, relay, active, onExit }: {
   client: ReturnType<typeof createWsClient>;
   host: string;
   argv: string[];
   relay?: boolean;
   active: boolean;
-  focusLine?: boolean;
   onExit: (code: number) => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const ref = useRef<{ term: Terminal; fit: FitAddon } | null>(null);
-  const line = useRef<HTMLInputElement>(null);
   const pty = useRef<Pty | null>(null);
-  const [exited, setExited] = useState(false);
   const exit = useRef(onExit);
   exit.current = onExit;
   const { fontSize, fontFamily, scrollback, theme: scheme } = prefs();
@@ -60,7 +56,7 @@ export function Term({ client, host, argv, relay, active, focusLine, onExit }: {
       term.write(b, () => (pending -= b.length));
     };
     const onPtyExit = (code: number) => {
-      if (!disposed) term.write(`\r\n\x1b[2m[${t("tab.exited", { code })}]\x1b[0m\r\n`), setExited(true);
+      if (!disposed) term.write(`\r\n\x1b[2m[${t("tab.exited", { code })}]\x1b[0m\r\n`);
       exit.current(code);
     };
     client.openPty(host, argv, term.cols, term.rows, onData, onPtyExit, relay).then(
@@ -106,24 +102,8 @@ export function Term({ client, host, argv, relay, active, focusLine, onExit }: {
   useEffect(() => {
     if (!active || !ref.current) return;
     ref.current.fit.fit();
-    if (focusLine && line.current) line.current.focus();
-    else ref.current.term.focus();
+    ref.current.term.focus();
   }, [active]);
 
-  // A plain text field under the terminal: paste and typing work as in any input, wherever xterm's own do not.
-  return (
-    <div className="term-tab" style={{ display: active ? "flex" : "none" }}>
-      <div className="term" ref={el} />
-      {!exited && <div className="term-line">
-        <input ref={line} placeholder={t("tab.line")} aria-label={t("tab.line")} spellCheck={false} autoCapitalize="off" autoCorrect="off"
-          onKeyDown={(e) => {
-            const d = termLine(e.nativeEvent, e.currentTarget.value);
-            if (d === null || !pty.current) return;
-            e.preventDefault();
-            pty.current.write(d);
-            e.currentTarget.value = "";
-          }} />
-      </div>}
-    </div>
-  );
+  return <div className="term" ref={el} style={{ display: active ? "block" : "none" }} />;
 }

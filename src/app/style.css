@@ -417,14 +417,10 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .scripts .group { margin: var(--sp-2) var(--sp-2) var(--sp-1); font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono); text-transform: lowercase; color: var(--fg-muted); }
 
 .terms { flex: 1; min-height: 0; flex-direction: column; }
-.term-tab { flex: 1; min-height: 0; flex-direction: column; }
 .term { flex: 1; min-height: 0; padding: var(--sp-1); background: var(--bg); }
 .term .xterm { padding-left: var(--sp-2); } /* on xterm's own element: FitAddon subtracts its padding */
+.term-preview { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-lg); background: var(--bg); border: 1px solid var(--border); line-height: 1.2; }
 .term .xterm-viewport { background-color: transparent; } /* xterm.css paints it black, under the padding too; .term has --bg */
-/* the line field under a terminal: the composer's box, one line */
-.term-line { padding: var(--sp-1) var(--sp-2) var(--sp-2); }
-.term-line input { width: 100%; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2); padding: var(--sp-1-5) var(--sp-3); box-shadow: none; font: var(--text-md)/var(--lh-md) var(--font-mono); }
-.term-line input:focus { border-color: var(--ring); }
 /* the dock: setup, run and terminal tabs (dock.tsx); under the panel it keeps its dragged height and leaves the panel
    200px, alone it fills the column and its splitter goes */
 .dock { position: relative; flex: 1; min-height: 0; flex-direction: column; }
