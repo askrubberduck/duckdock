@@ -186,8 +186,8 @@ export const mockLimits = { speed: 1 };
 
 // A few weeks of made-up usage, the same on every call: two accounts, three projects (one removed), some work outside.
 const MOCK_ACCOUNTS: Account[] = [
-  { id: "me@example.com", agent: "claude", kind: "subscription", email: "me@example.com" },
-  { id: "sk-…a1f3", agent: "codex", kind: "apiKey", label: "Work key" },
+  { id: "me@example.com", agent: "claude", kind: "subscription", label: "max", email: "me@example.com" },
+  { id: "key:1a2b3c4d", agent: "codex", kind: "apiKey", label: "openai", name: "Work key" },
 ];
 function usageReportOf(host: string, p: Params<"usage.report">, names: Record<string, { name: string }> = {}): UsageReport {
   const rows = new Map<string, UsageRow>();
@@ -209,7 +209,7 @@ function usageReportOf(host: string, p: Params<"usage.report">, names: Record<st
       rows.set(key, r);
     }
   }
-  const accounts = MOCK_ACCOUNTS.map((a) => ({ ...a, ...(names[`${a.agent}:${a.id}`] && { label: names[`${a.agent}:${a.id}`]!.name }) }));
+  const accounts = MOCK_ACCOUNTS.map((a) => ({ ...a, ...(names[`${a.agent}:${a.id}`] && { name: names[`${a.agent}:${a.id}`]!.name }) }));
   return { rows: [...rows.values()], accounts, missing: host === "local" ? 2 : 0, scanning: false };
 }
 

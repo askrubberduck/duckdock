@@ -198,7 +198,7 @@ export interface ContextUsage {
 // cacheWrite is 0 where the agent does not report it.
 export interface TokenCounts { in: number; out: number; cacheRead: number; cacheWrite: number }
 export interface TurnUsage { model: string; tokens: TokenCounts; costUsd?: number } // costUsd: the agent's own (opencode)
-export interface Account { id: string; agent: AgentKind; kind: "subscription" | "apiKey" | "other"; label?: string; email?: string }
+export interface Account { id: string; agent: AgentKind; kind: "subscription" | "apiKey" | "other"; label?: string; email?: string; name?: string } // label: the plan or key provider; name: the user's, from HostSettings.accounts
 export type UsageState = "live" | "archived" | "removed" | "external";
 export interface UsageRow {
   period: string; // YYYY-MM-DD: the day, or the week's Monday, in the asked tz

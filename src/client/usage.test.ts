@@ -24,8 +24,19 @@ test("two hosts merge; a shared account is one; an offline host is named, the re
 });
 
 test("a disconnected host is offline, apart from an outdated one; table labels accounts", async () => {
-  const c = fake({ local: { rows: [row()], accounts: [{ ...acc, label: "Work" }], missing: 0, scanning: false } });
+  const c = fake({ local: { rows: [row()], accounts: [{ ...acc, label: "max", name: "Work" }], missing: 0, scanning: false } });
   const m = await fetchReport({ call: c.call, hosts: () => [...c.hosts(), { name: "gone", connected: false } as ReturnType<Client["hosts"]>[number]] }, { from: 0, to: 1, by: "day", tz: "UTC" });
   expect([m.offline, m.outdated]).toEqual([["gone"], []]);
   expect(table(m, { by: "account" })).toContain("Work");
+});
+
+test("two logins on the same plan stay two rows, shown by email; a name from any host shows", async () => {
+  const b: Account = { id: "b@x", agent: "claude", kind: "subscription", label: "max", email: "b@x" };
+  const m = await fetchReport(fake({
+    local: { rows: [row(), row({ account: "b@x" })], accounts: [{ ...acc, label: "max", email: "a@x" }, b], missing: 0, scanning: false },
+    box: { rows: [], accounts: [{ ...acc, label: "max", email: "a@x", name: "Work" }], missing: 0, scanning: false },
+  }), { from: 0, to: 1, by: "week", tz: "UTC" });
+  const t = table(m, { by: "account" });
+  expect([t.includes("Work"), t.includes("b@x"), t.includes("max")]).toEqual([true, true, false]);
+  expect(t.split("\n").length).toBe(4); // header, two accounts, total
 });

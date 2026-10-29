@@ -87,14 +87,14 @@ export function usageReport(db: Database, p: { from: number; to: number; by: "da
   const accounts = (db.query("SELECT * FROM accounts").all() as Row[])
     .filter((a) => seen.has(`${a.agent}:${a.id}`))
     .map((a): Account => {
-      const label = names?.[`${a.agent}:${a.id}`]?.name ?? a.label;
-      return { id: a.id, agent: a.agent, kind: a.kind, ...(label && { label }), ...(a.email && { email: a.email }) };
+      const name = names?.[`${a.agent}:${a.id}`]?.name;
+      return { id: a.id, agent: a.agent, kind: a.kind, ...(a.label && { label: a.label }), ...(a.email && { email: a.email }), ...(name && { name }) };
     });
   return { rows: out, accounts };
 }
 
 export function usageByBranch(db: Database, p: { from?: number; to?: number }): { branch: string; costUsd: number; turns: number }[] {
   return db.query(`SELECT branch, coalesce(sum(cost_usd), 0) AS costUsd, count(DISTINCT agent || ' ' || agent_session || ':' || turn) AS turns
-    FROM usage WHERE branch IS NOT NULL AND ts >= ? AND ts < ? GROUP BY branch ORDER BY costUsd DESC`)
+    FROM usage WHERE branch IS NOT NULL AND ts >= ? AND ts < ? GROUP BY branch ORDER BY costUsd DESC, branch`)
     .all(p.from ?? 0, p.to ?? Number.MAX_SAFE_INTEGER) as { branch: string; costUsd: number; turns: number }[];
 }

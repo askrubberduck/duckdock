@@ -2,9 +2,9 @@
 // The usage report (cmd.report): sessions, messages, tokens and cost of every connected host, per period, project,
 // account and model; filters, a stacked bar chart and a sortable table. Account names are saved in host settings.
 import { useEffect, useState } from "react";
-import { accountKey, cost, fetchReport, n as short, pivot, totals, type HostRow, type Merged } from "../client/usage.ts";
+import { accountKey, accountName, cost, fetchReport, n as short, pivot, totals, type HostRow, type Merged } from "../client/usage.ts";
 import { periodOf } from "../hostd/usage.ts";
-import type { Account, UsageState } from "../protocol.ts";
+import type { UsageState } from "../protocol.ts";
 import { t, tn } from "../i18n/index.ts";
 import { Seg } from "./ui/menu.tsx";
 import { Dialog, Empty, IconButton } from "./ui/ui.tsx";
@@ -40,7 +40,6 @@ const DAY = 86_400_000;
 const midnight = (s: string) => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8)).getTime(); // local
 const ymd = (ts: number) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const usd = (x: number) => `$${x.toFixed(2)}`;
-const label = (a: Account | undefined, id: string) => a?.label ?? a?.email ?? id;
 const SERIES = 8; // the dataviz palette's categorical slots; the rest fold into "other"
 
 type Col = "key" | "sessions" | "messages" | "in" | "out" | "cache" | "cost";
@@ -96,7 +95,7 @@ export function Report({ client, close }: { client: Client; close: () => void })
   for (const s of ser) for (const p of s.parts) rank.set(p.key, (rank.get(p.key) ?? 0) + p.value);
   const top = [...rank].sort((a, b) => b[1] - a[1]).map(([k]) => k);
   const slot = (k: string) => { const i = top.indexOf(k); return i < SERIES ? i + 1 : 0; };
-  const name = (k: string) => (stack === "project" ? k : (() => { const [agent, ...id] = k.split(":"); return label(acct(agent!, id.join(":")), id.join(":")); })());
+  const name = (k: string) => (stack === "project" ? k : (() => { const [agent, ...id] = k.split(":"); return accountName(acct(agent!, id.join(":")), id.join(":")); })());
   const fmt = (v: number) => (metric === "cost" ? usd(v) : short(v));
   const ps = periods(from, to, by, tz);
   const bars = ps.map((period) => {
@@ -114,7 +113,7 @@ export function Report({ client, close }: { client: Client; close: () => void })
   const every = Math.ceil(ps.length / 10); // at most ~10 period labels
 
   const groups = pivot(rows, group, m?.accounts).map((g) => ({ ...g, v: Object.fromEntries(COLS.slice(1).map((c) => [c, cell(g.rows, c as Exclude<Col, "key">)])) }))
-    .sort((a, b) => (sort.c === "key" ? a.key.localeCompare(b.key) : a.v[sort.c]! - b.v[sort.c]!) * (sort.desc ? -1 : 1));
+    .sort((a, b) => (sort.c === "key" ? a.name.localeCompare(b.name) : a.v[sort.c]! - b.v[sort.c]!) * (sort.desc ? -1 : 1));
   const rename = async (rs: HostRow[], name: string) => {
     setNaming(null);
     // Every connected host keeps its own names, so the account is named on each, rows in range or not (the key
@@ -148,7 +147,7 @@ export function Report({ client, close }: { client: Client; close: () => void })
         </select>
         <select aria-label={t("report.account")} value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })}>
           <option value="">{t("report.allAccounts")}</option>
-          {(m?.accounts ?? []).map((a) => <option key={accountKey(a.agent, a.id)} value={accountKey(a.agent, a.id)}>{label(a, a.id)} · {t(`report.kind.${a.kind}`)}</option>)}
+          {(m?.accounts ?? []).map((a) => <option key={accountKey(a.agent, a.id)} value={accountKey(a.agent, a.id)}>{accountName(a, a.id)}{a.label ? ` · ${a.label}` : ""} · {t(`report.kind.${a.kind}`)}</option>)}
         </select>
         <select aria-label={t("common.host")} value={f.host} onChange={(e) => setF({ ...f, host: e.target.value })}>
           <option value="">{t("report.allHosts")}</option>
@@ -235,11 +234,12 @@ export function Report({ client, close }: { client: Client; close: () => void })
                         if (e.key === "Enter") void rename(g.rows, naming.name);
                         if (e.key === "Escape") setNaming(null); // main.tsx's overlay Esc skips this field
                       }} />
-                  ) : <span className="mono">{g.key}</span>}
+                  ) : <span className="mono">{g.name}</span>}
+                  {a?.label && <span className="badge">{a.label}</span>}
                   {a && <span className="badge">{t(`report.kind.${a.kind}`)}</span>}
                   {group === "project" && states.map((s) => <span key={s} className="badge">{t(`report.state.${s as "removed" | "external"}`)}</span>)}
                   {g.rows.some((r) => r.assumed) && <span className="badge warn" title={t("report.assumedHint")}>{t("report.assumed")}</span>}
-                  {a && naming?.key !== g.key && <IconButton icon="pencil" label={t("report.rename")} onClick={() => setNaming({ key: g.key, name: a.label ?? "" })} />}
+                  {a && naming?.key !== g.key && <IconButton icon="pencil" label={t("report.rename")} onClick={() => setNaming({ key: g.key, name: a.name ?? "" })} />}
                 </td>
                 {COLS.slice(1, -1).map((c) => <td key={c} className="num">{c === "sessions" || c === "messages" ? g.v[c] : short(g.v[c]!)}</td>)}
                 <td className="num">{cost(g.rows)}</td>

@@ -6,10 +6,12 @@ export interface Merged { rows: HostRow[]; accounts: Account[]; offline: string[
 type By = "project" | "account" | "model";
 
 export const accountKey = (agent: AgentKind, id: string) => `${agent}:${id}`;
+// The user's name for the account, else its login; the plan (label) is no name: two Max logins are two accounts.
+export const accountName = (a: Account | undefined, id: string) => a?.name ?? a?.email ?? id;
 
 export async function fetchReport(c: Pick<Client, "call" | "hosts">, q: Params<"usage.report">): Promise<Merged> {
   const m: Merged = { rows: [], accounts: [], offline: [], outdated: [], missing: 0, scanning: [] };
-  const seen = new Set<string>();
+  const seen = new Map<string, Account>();
   // Disconnected or silent hosts land in offline, an older hostd without the method in outdated; the rest still report.
   const answers = await Promise.all(c.hosts().map(async (h) => {
     try {
@@ -28,9 +30,9 @@ export async function fetchReport(c: Pick<Client, "call" | "hosts">, q: Params<"
     // Sessions add across hosts: one session lives on one host, and a moved chat's rows stay on the source.
     m.rows.push(...a.r.rows.map((r) => ({ ...r, host: a.h })));
     for (const x of a.r.accounts) {
-      if (seen.has(accountKey(x.agent, x.id))) continue;
-      seen.add(accountKey(x.agent, x.id));
-      m.accounts.push(x);
+      const k = accountKey(x.agent, x.id), had = seen.get(k);
+      if (!had) seen.set(k, x), m.accounts.push(x);
+      else if (!had.name && x.name) had.name = x.name; // a name set on any host
     }
     m.missing += a.r.missing;
     if (a.r.scanning) m.scanning.push(a.h);
@@ -49,15 +51,16 @@ export function totals(rows: UsageRow[]) {
   return { sessions, messages, tokens, costUsd, unpriced };
 }
 
-// accounts: only to show an account's label instead of its raw id.
-export function pivot(rows: HostRow[], by: By, accounts: Account[] = []): { key: string; rows: HostRow[] }[] {
-  const g = new Map<string, HostRow[]>();
+// Accounts group by agent and id; accounts only gives the name shown.
+export function pivot(rows: HostRow[], by: By, accounts: Account[] = []): { key: string; name: string; rows: HostRow[] }[] {
+  const g = new Map<string, { key: string; name: string; rows: HostRow[] }>();
   for (const r of rows) {
-    const a = accounts.find((x) => x.id === r.account && x.agent === r.agent);
-    const key = by === "project" ? r.project.name : by === "account" ? (a?.label ?? a?.email ?? r.account) : r.model;
-    g.set(key, [...(g.get(key) ?? []), r]);
+    const key = by === "project" ? r.project.name : by === "account" ? accountKey(r.agent, r.account) : r.model;
+    const name = by === "account" ? accountName(accounts.find((x) => x.id === r.account && x.agent === r.agent), r.account) : key;
+    const e = g.get(key) ?? g.set(key, { key, name, rows: [] }).get(key)!;
+    e.rows.push(r);
   }
-  return [...g].map(([key, rows]) => ({ key, rows }));
+  return [...g.values()];
 }
 
 export const n = (x: number) => (x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${(x / 1e3).toFixed(1)}k` : String(x));
@@ -76,7 +79,7 @@ export function table(m: Merged, o: { by: By }): string {
   for (const r of m.rows) periods.set(r.period, [...(periods.get(r.period) ?? []), r]);
   const spend = (rs: UsageRow[]) => totals(rs).costUsd;
   const body = [...periods].sort(([a], [b]) => a.localeCompare(b))
-    .flatMap(([period, rs]) => pivot(rs, o.by, m.accounts).sort((a, b) => spend(b.rows) - spend(a.rows)).map((g) => line([period, g.key, ...cells(g.rows)])));
+    .flatMap(([period, rs]) => pivot(rs, o.by, m.accounts).sort((a, b) => spend(b.rows) - spend(a.rows)).map((g) => line([period, g.name, ...cells(g.rows)])));
   return [
     line(["period", o.by, "sessions", "messages", "in", "out", "cache", "cost"]),
     ...body,

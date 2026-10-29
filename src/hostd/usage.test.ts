@@ -32,6 +32,9 @@ test("rows group by period, project, account and model; messages count turns, no
   const opus = r.rows.find((x) => x.model === "claude-opus-5-5")!;
   expect([opus.period, opus.sessions, opus.messages, opus.tokens.in, opus.state]).toEqual(["2026-10-26", 1, 2, 30, "live"]);
   expect(r.accounts).toEqual([acc]);
+  // A name from host settings sits beside the plan, never over it.
+  const named = usageReport(d, { from: 0, to: at("2027-01-01T00:00:00Z"), by: "week", tz: "UTC" }, { [`claude:${acc.id}`]: { name: "Work" } }).accounts[0];
+  expect(named).toEqual({ ...acc, name: "Work" });
 });
 
 test("removed, archived and external rows stay and are told apart; model without a price is unpriced", () => {
