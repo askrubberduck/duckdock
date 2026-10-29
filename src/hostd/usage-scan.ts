@@ -130,7 +130,8 @@ export function createScanner(o: {
     const wt = join(o.home, "wt");
     if (under(cwd, wt) && cwd !== wt) {
       const name = cwd.slice(wt.length + 1).split("/")[0]!;
-      const q = longest(ps.filter((p) => name.startsWith(p.name + "-")), (p) => p.name);
+      const dirName = (p: { path: string }) => basename(p.path).replace(/^\.+/, ""); // as sessions.ts names worktree dirs
+      const q = longest(ps.filter((p) => name.startsWith(dirName(p) + "-")), dirName);
       if (q) return { id: q.id, name: q.name, path: q.path };
     }
     return { id: null, name: basename(cwd), path: cwd };

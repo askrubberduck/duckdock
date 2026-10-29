@@ -85,6 +85,19 @@ test("a transcript outside duckdock is reported as external, under its folder's 
 const T5 = { in: 5, out: 5, cacheRead: 0, cacheWrite: 0 };
 const sum = (r: UsageReport) => [r.rows.reduce((n, x) => n + x.messages, 0), r.rows.reduce((n, x) => n + x.tokens.in, 0)];
 
+test("an outside turn read half-written gets its full tokens on the next scan", async () => {
+  const home = await temp();
+  await withClaudeDir(home, async () => {
+    const id = "e0000000-0000-4000-8000-000000000002", cwd = join(home, "elsewhere");
+    claudeTranscript(home, id, cwd, [said1, replied("a", 10, 1), said2, replied("b", 20, 2)]);
+    const c = await client((await start(home)).path);
+    expect(sum(await report(c))).toEqual([2, 30]);
+    claudeTranscript(home, id, cwd, [said1, replied("a", 10, 1), said2, replied("b", 20, 2), replied("c", 7, 1)]); // turn 2 went on
+    expect(sum(await report(c))).toEqual([2, 37]);
+    c.close();
+  });
+});
+
 test("a chat with live usage: its transcript's turns after the cutoff add nothing", async () => {
   const home = await temp();
   await withClaudeDir(home, async () => {

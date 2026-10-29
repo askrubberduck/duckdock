@@ -29,7 +29,9 @@ export function recordUsage(db: Database, u: UsageInsert): void {
   const a = u.account;
   db.query("INSERT INTO accounts VALUES (?, ?, ?, ?, ?) ON CONFLICT (id, agent) DO UPDATE SET kind = excluded.kind, label = coalesce(excluded.label, label), email = coalesce(excluded.email, email)")
     .run(a.id, a.agent, a.kind, a.label ?? null, a.email ?? null);
-  const ins = db.query("INSERT OR IGNORE INTO usage VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  // Live rows are final; a transcript's turn may have been read half-written, so a re-parse replaces it (its negative
+  // turn numbers never meet a live row's).
+  const ins = db.query(`INSERT OR ${u.source === "live" ? "IGNORE" : "REPLACE"} INTO usage VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   for (const m of u.usage) {
     const t = m.tokens;
     const priced = m.costUsd === undefined;
