@@ -19,6 +19,8 @@ import { createSessions, listDirs } from "./sessions.ts";
 import { type Broadcast, createSettings, usesSecret } from "./settings.ts";
 import { createTrackers } from "./trackers.ts";
 import { usageByBranch, usageReport } from "./usage.ts";
+import { createScanner } from "./usage-scan.ts";
+import { resolveAccount } from "./accounts.ts";
 import { toolUpdates, viaOf } from "./updates.ts";
 
 interface Conn {
@@ -262,6 +264,21 @@ export async function startServer(
   const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts, blobs, (agent, e) => liveUsage(agent, e), trackers);
   remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) });
   remote.resume();
+
+  // Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME) as hostd's env, the host settings and
+  // each project's local settings set it; unset, the default under $HOME. A ${secret:…} one is no path.
+  const agentHomes = (a: "claude" | "codex") => {
+    const h = db.settings("host") as HostSettings;
+    const set = [process.env, h.env, h.agents?.[a]?.env, ...db.projects().map((p) => (db.settings(`local:${p.id}`) as { env?: Record<string, string> }).env)]
+      .map((e) => e?.[AGENT_HOME[a]]).filter((v): v is string => !!v && !usesSecret(v));
+    return process.env[AGENT_HOME[a]] ? set : [...set, join(process.env.HOME || homedir(), a === "claude" ? ".claude" : ".codex")];
+  };
+  const scanner = createScanner({
+    db: db.raw, dbApi: db, home,
+    roots: () => ({ claude: agentHomes("claude").map((d) => join(d, "projects")), codex: agentHomes("codex").map((d) => join(d, "sessions")) }),
+    account: (a, dir) => resolveAccount(a, { ...(process.env as Record<string, string>), ...(dir && { [AGENT_HOME[a]]: dir }) }),
+  });
+  void scanner.run();
 
   // Runs f, aborting it when it takes longer than modelsTimeout.
   const timed = <T>(agent: AgentKind, f: (signal: AbortSignal) => Promise<T>): Promise<T> => {
@@ -574,7 +591,11 @@ export async function startServer(
     "agent.models": agentModels,
     "agent.commands": agentCommands,
     "agent.usage": agentUsage,
-    "usage.report": (p) => ({ ...usageReport(db.raw, p, settings.get({}).host.accounts), missing: 0, scanning: false }), // missing, scanning: no transcript scan yet
+    // A scan first (what changed since the last), waited for up to 2 s; past that the report says it is still running.
+    "usage.report": async (p) => {
+      await Promise.race([scanner.run(), Bun.sleep(2000)]);
+      return { ...usageReport(db.raw, p, settings.get({}).host.accounts), missing: scanner.missing(), scanning: scanner.running() };
+    },
     "usage.byBranch": (p) => usageByBranch(db.raw, p),
     "pr.list": prList,
     "pr.view": prView,
@@ -665,6 +686,7 @@ export async function startServer(
         // An agent that will not stop must not keep this hostd (and its DB) alive beside a successor.
         const done = Promise.all([sessions.stopAll(), scripts.stopAll(), remote.stopAll()]).then(() => true);
         if (!(await Promise.race([done, Bun.sleep(limits.stopMs).then(() => false)]))) console.warn(`duckdock hostd: stop took over ${limits.stopMs / 1000} s; exiting anyway`);
+        await scanner.stop(); // it stops at its next file
         db.close();
       })()),
   };

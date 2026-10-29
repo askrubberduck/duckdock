@@ -19,7 +19,8 @@ test("host.status: sign-in and config file follow the agent's home-dir override"
   for (const [name, body] of Object.entries(stand)) (writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`), chmodSync(join(bin, name), 0o755));
   writeFileSync(sh, `#!/bin/sh\nPATH=${bin}:/usr/bin:/bin; eval "$2"\n`);
   chmodSync(sh, 0o755);
-  const b = bridge(dir, { SHELL: sh });
+  // No override at first, and a HOME of its own so hostd's usage scan finds no transcripts there either.
+  const b = bridge(dir, { SHELL: sh, HOME: dir, CLAUDE_CONFIG_DIR: undefined, CODEX_HOME: undefined });
   try {
     expect((await b.ask("host.status", {})).agents.codex.detail).toBe("Logged in at none");
     await b.ask("settings.setHost", { patch: { agents: {
