@@ -2,21 +2,24 @@ import type { Account, AgentKind, Params, TokenCounts, UsageRow } from "../proto
 import type { Client } from "./types.ts";
 
 export type HostRow = UsageRow & { host: string };
-export interface Merged { rows: HostRow[]; accounts: Account[]; offline: string[]; missing: number; scanning: string[] }
+export interface Merged { rows: HostRow[]; accounts: Account[]; offline: string[]; outdated: string[]; missing: number; scanning: string[] }
 type By = "project" | "account" | "model";
 
 export const accountKey = (agent: AgentKind, id: string) => `${agent}:${id}`;
 
 export async function fetchReport(c: Pick<Client, "call" | "hosts">, q: Params<"usage.report">): Promise<Merged> {
-  const m: Merged = { rows: [], accounts: [], offline: [], missing: 0, scanning: [] };
+  const m: Merged = { rows: [], accounts: [], offline: [], outdated: [], missing: 0, scanning: [] };
   const seen = new Set<string>();
-  // A disconnected host or an older hostd without the method both land in offline; the rest still report.
+  // Disconnected or silent hosts land in offline, an older hostd without the method in outdated; the rest still report.
   const answers = await Promise.all(c.hosts().map(async (h) => {
     try {
       if (!h.connected) throw new Error("offline");
-      return { h: h.name, r: await c.call(h.name, "usage.report", q) };
-    } catch {
-      m.offline.push(h.name);
+      // Client.call has no timeout: a connected host that never answers must not hang the report.
+      let timer: Timer | undefined;
+      const stall = new Promise<never>((_, rej) => (timer = setTimeout(() => rej(new Error("timeout")), 30_000)));
+      return { h: h.name, r: await Promise.race([c.call(h.name, "usage.report", q), stall]).finally(() => clearTimeout(timer)) };
+    } catch (e) {
+      (/unknown method/.test(String((e as Error)?.message ?? e)) ? m.outdated : m.offline).push(h.name);
       return null;
     }
   }));
@@ -24,7 +27,11 @@ export async function fetchReport(c: Pick<Client, "call" | "hosts">, q: Params<"
     if (!a) continue;
     // Sessions add across hosts: one session lives on one host, and a moved chat's rows stay on the source.
     m.rows.push(...a.r.rows.map((r) => ({ ...r, host: a.h })));
-    for (const x of a.r.accounts) if (!seen.has(accountKey(x.agent, x.id))) (seen.add(accountKey(x.agent, x.id)), m.accounts.push(x));
+    for (const x of a.r.accounts) {
+      if (seen.has(accountKey(x.agent, x.id))) continue;
+      seen.add(accountKey(x.agent, x.id));
+      m.accounts.push(x);
+    }
     m.missing += a.r.missing;
     if (a.r.scanning) m.scanning.push(a.h);
   }
@@ -42,11 +49,14 @@ export function totals(rows: UsageRow[]) {
   return { sessions, messages, tokens, costUsd, unpriced };
 }
 
-const keyOf = (r: HostRow, by: By) => (by === "project" ? r.project.name : by === "account" ? r.account : r.model);
-
-export function pivot(rows: HostRow[], by: By): { key: string; rows: HostRow[] }[] {
+// accounts: only to show an account's label instead of its raw id.
+export function pivot(rows: HostRow[], by: By, accounts: Account[] = []): { key: string; rows: HostRow[] }[] {
   const g = new Map<string, HostRow[]>();
-  for (const r of rows) (g.get(keyOf(r, by)) ?? g.set(keyOf(r, by), []).get(keyOf(r, by))!).push(r);
+  for (const r of rows) {
+    const a = accounts.find((x) => x.id === r.account && x.agent === r.agent);
+    const key = by === "project" ? r.project.name : by === "account" ? (a?.label ?? a?.email ?? r.account) : r.model;
+    g.set(key, [...(g.get(key) ?? []), r]);
+  }
   return [...g].map(([key, rows]) => ({ key, rows }));
 }
 
@@ -62,16 +72,14 @@ export function table(m: Merged, o: { by: By }): string {
     const t = totals(rs);
     return [String(t.sessions), String(t.messages), n(t.tokens.in), n(t.tokens.out), n(t.tokens.cacheRead + t.tokens.cacheWrite), cost(rs)];
   };
-  const groups = new Map<string, { period: string; key: string; rows: HostRow[] }>();
-  for (const r of m.rows) {
-    const id = `${r.period}\0${keyOf(r, o.by)}`;
-    (groups.get(id) ?? groups.set(id, { period: r.period, key: keyOf(r, o.by), rows: [] }).get(id)!).rows.push(r);
-  }
+  const periods = new Map<string, HostRow[]>();
+  for (const r of m.rows) periods.set(r.period, [...(periods.get(r.period) ?? []), r]);
   const spend = (rs: UsageRow[]) => totals(rs).costUsd;
-  const sorted = [...groups.values()].sort((a, b) => a.period.localeCompare(b.period) || spend(b.rows) - spend(a.rows));
+  const body = [...periods].sort(([a], [b]) => a.localeCompare(b))
+    .flatMap(([period, rs]) => pivot(rs, o.by, m.accounts).sort((a, b) => spend(b.rows) - spend(a.rows)).map((g) => line([period, g.key, ...cells(g.rows)])));
   return [
     line(["period", o.by, "sessions", "messages", "in", "out", "cache", "cost"]),
-    ...sorted.map((g) => line([g.period, g.key, ...cells(g.rows)])),
+    ...body,
     line(["total", "", ...cells(m.rows)]),
   ].join("\n");
 }
@@ -105,6 +113,7 @@ export async function main(argv: string[]) {
   m.rows = m.rows.filter((r) => (!a.project || r.project.name === a.project) && (!a.account || r.account === a.account || ids.has(r.account)));
   console.log(a.json ? JSON.stringify(m) : table(m, { by: group as By }));
   if (m.offline.length) console.error(`offline: ${m.offline.join(", ")}`);
+  if (m.outdated.length) console.error(`needs a newer hostd: ${m.outdated.join(", ")}`);
   if (m.scanning.length) console.error(`still scanning transcripts: ${m.scanning.join(", ")}`);
   if (m.missing) console.error(`${m.missing} transcript(s) missing`);
   process.exit(0);

@@ -17,8 +17,15 @@ test("two hosts merge; a shared account is one; an offline host is named, the re
     box: { rows: [row({ costUsd: null })], accounts: [acc], missing: 0, scanning: true },
     old: new Error("unknown method usage.report"),
   }), { from: 0, to: 1, by: "week", tz: "UTC" });
-  expect([m.rows.length, m.accounts.length, m.offline, m.missing, m.scanning]).toEqual([2, 1, ["old"], 1, ["box"]]);
+  expect([m.rows.length, m.accounts.length, m.offline, m.outdated, m.missing, m.scanning]).toEqual([2, 1, [], ["old"], 1, ["box"]]);
   const t = totals(m.rows);
   expect([t.sessions, t.messages, t.tokens.in, t.costUsd, t.unpriced]).toEqual([2, 4, 20, 0.5, true]);
   expect(table(m, { by: "project" })).toContain("duck");
+});
+
+test("a disconnected host is offline, apart from an outdated one; table labels accounts", async () => {
+  const c = fake({ local: { rows: [row()], accounts: [{ ...acc, label: "Work" }], missing: 0, scanning: false } });
+  const m = await fetchReport({ call: c.call, hosts: () => [...c.hosts(), { name: "gone", connected: false } as ReturnType<Client["hosts"]>[number]] }, { from: 0, to: 1, by: "day", tz: "UTC" });
+  expect([m.offline, m.outdated]).toEqual([["gone"], []]);
+  expect(table(m, { by: "account" })).toContain("Work");
 });
