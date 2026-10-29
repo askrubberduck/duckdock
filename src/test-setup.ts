@@ -16,6 +16,10 @@ titling.title = async () => {
   throw new Error("auto titles are off in tests");
 };
 
+// Nor the real claude for its login (hostd resolves the account at every adapter start); a test passes its own.
+const { accountProbe } = await import("./hostd/accounts.ts");
+accountProbe.claudeStatus = async () => null;
+
 // No test may leave a hostd answering in a home it registered (src/test-hostd.ts): the run fails naming it. Report
 // only: nothing is stopped or signalled here. The registry is this process's own, so under --parallel each file's check covers
 // its own homes.

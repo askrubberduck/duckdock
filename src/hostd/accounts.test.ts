@@ -13,10 +13,18 @@ test("an API key becomes a hash, never the key", async () => {
 });
 
 test("claude subscription: the login's email; two config dirs, two accounts", async () => {
-  const status = async (env: Record<string, string>) => ({ loggedIn: true, authMethod: "claude.ai", subscriptionType: "max", email: env.CLAUDE_CONFIG_DIR === "/a" ? "a@x" : "b@x" });
+  const status = async (env: Record<string, string | undefined>) => ({ loggedIn: true, authMethod: "claude.ai", subscriptionType: "max", email: env.CLAUDE_CONFIG_DIR === "/a" ? "a@x" : "b@x" });
   const a = await resolveAccount("claude", { CLAUDE_CONFIG_DIR: "/a" }, { claudeStatus: status });
   const b = await resolveAccount("claude", { CLAUDE_CONFIG_DIR: "/b" }, { claudeStatus: status });
   expect([a.id, b.id, a.kind, a.label]).toEqual(["a@x", "b@x", "subscription", "max"]);
+});
+
+test("the default config dir is the var unset (claude's keychain login), another one is passed", async () => {
+  const seen: (string | undefined)[] = [];
+  const status = async (env: Record<string, string | undefined>) => (seen.push(env.CLAUDE_CONFIG_DIR), { loggedIn: true, authMethod: "claude.ai", email: "a@x" });
+  await resolveAccount("claude", { HOME: "/h", CLAUDE_CONFIG_DIR: "/h/projects/../.claude" }, { claudeStatus: status });
+  await resolveAccount("claude", { HOME: "/h", CLAUDE_CONFIG_DIR: "/h/.claude-work" }, { claudeStatus: status });
+  expect(seen).toEqual([undefined, "/h/.claude-work"]);
 });
 
 test("claude console login is other; same env is resolved once", async () => {

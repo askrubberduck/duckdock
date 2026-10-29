@@ -391,7 +391,8 @@ test("a client that stops reading is dropped once its unsent output passes the c
 test("a restarted hostd kills script groups its predecessor left running", async () => {
   const home = await temp();
   const pidFile = join(await temp(), "child.pid");
-  const proc = Bun.spawn(["bun", "-e", `const { startServer } = await import(${JSON.stringify(join(import.meta.dir, "server.ts"))}); await startServer(${JSON.stringify(home)});`], { stdout: "ignore", stderr: "inherit" });
+  // env: what test-setup set at runtime, which Bun.spawn leaves out by default (else it scans the user's transcripts).
+  const proc = Bun.spawn(["bun", "-e", `const { startServer } = await import(${JSON.stringify(join(import.meta.dir, "server.ts"))}); await startServer(${JSON.stringify(home)});`], { env: process.env, stdout: "ignore", stderr: "inherit" });
   try {
     // A client of the child hostd, without the in-process server. Retried until it listens: the socket file appears
     // at bind, before listen.
