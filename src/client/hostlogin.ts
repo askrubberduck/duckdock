@@ -170,7 +170,7 @@ async function freeProfile(dir: string, exe: string) {
 // A CLI that ignores both $BROWSER and the PATH shims (or opens nothing on a headless host) still prints its URL.
 // This long after the last new one that looks like an authorization, with no OSC, it is asked about; a docs link
 // alone is not (the client log lists them).
-export const FALLBACK_MS = 3000;
+export const loginLimits = { fallbackMs: 3000 }; // mutable for tests
 const PRINTED = /https:\/\/[^\s\x1b\x07"'<>]+(?=[\s\x1b])/g;
 const AUTHISH = /auth|login|device|redirect_uri=/i; // auth: authorize, oauth too
 function authUrl(urls: string[]) {
@@ -256,9 +256,9 @@ export function hostLogin(host: string, argv: string[], write: (b: Uint8Array) =
     if (got || closing) return;
     // A URL in the line still open is in a prompt (gh: "Press Enter to open <url> in your browser... "): the CLI opens
     // it once answered and goes on only then (gh polls for the device after that Enter). Asked again later.
-    if (/https:\/\//.test(seen.slice(seen.lastIndexOf("\n") + 1))) return void (timer = setTimeout(fallback, FALLBACK_MS));
+    if (/https:\/\//.test(seen.slice(seen.lastIndexOf("\n") + 1))) return void (timer = setTimeout(fallback, loginLimits.fallbackMs));
     const url = authUrl([...printed]);
-    log(`${host}: no OSC ${FALLBACK_MS} ms after a printed URL; fallback ${url ? logUrl(url) : `none of ${[...printed].map(logUrl).join(", ")}`}`);
+    log(`${host}: no OSC ${loginLimits.fallbackMs} ms after a printed URL; fallback ${url ? logUrl(url) : `none of ${[...printed].map(logUrl).join(", ")}`}`);
     if (url) want(url);
   };
   // One cleanup however often it is asked for; the relay stays registered until it is done, so endLogins waits too.
@@ -325,7 +325,7 @@ export function hostLogin(host: string, argv: string[], write: (b: Uint8Array) =
           // kind starts it, for the log line when none qualifies.
           if (!authUrl([u]) && timer !== undefined) continue;
           clearTimeout(timer);
-          timer = setTimeout(fallback, FALLBACK_MS);
+          timer = setTimeout(fallback, loginLimits.fallbackMs);
         }
       }
       if (out) write(Buffer.from(out, "latin1"));
