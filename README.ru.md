@@ -42,8 +42,8 @@ Claude на ноутбуке, Codex на сборочной машине, openco
 Клиент работает на вашей машине. Хост — любая машина, куда вы заходите по `ssh` без запроса пароля.
 
 ```bash
-brew install askrubberduck/tap/duckdock              # CLI, TUI и hostd: один бинарник
-brew install --cask askrubberduck/tap/duckdock-app   # десктопное приложение, Apple Silicon
+brew install --cask askrubberduck/tap/duckdock   # macOS, Apple Silicon: десктопное приложение + CLI, TUI и hostd
+brew install askrubberduck/tap/duckdock          # Linux: CLI, TUI и hostd, один бинарник
 ```
 
 Файлы релиза для ручной установки: `duckdock-darwin-arm64`, `duckdock-linux-{x64,arm64}.gz` (`gunzip`,
@@ -131,8 +131,8 @@ Sync); по умолчанию ключ — тикет, который назы�
 ## Обновление
 
 ```bash
-brew upgrade askrubberduck/tap/duckdock
-brew upgrade --cask askrubberduck/tap/duckdock-app
+brew upgrade --cask askrubberduck/tap/duckdock   # macOS
+brew upgrade askrubberduck/tap/duckdock          # Linux
 ```
 
 Новый клиент сам обновляет простаивающий hostd до своей версии. Занятый он не трогает и помечает

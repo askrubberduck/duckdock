@@ -42,8 +42,8 @@ work stays where it runs.
 The client runs on your machine. A host is anything you can `ssh` to without a password prompt.
 
 ```bash
-brew install askrubberduck/tap/duckdock              # CLI, TUI and hostd: one binary
-brew install --cask askrubberduck/tap/duckdock-app   # desktop app, Apple Silicon
+brew install --cask askrubberduck/tap/duckdock   # macOS, Apple Silicon: desktop app + CLI, TUI and hostd
+brew install askrubberduck/tap/duckdock          # Linux: CLI, TUI and hostd, one binary
 ```
 
 Release assets for doing it by hand: `duckdock-darwin-arm64`, `duckdock-linux-{x64,arm64}.gz` (`gunzip`,
@@ -128,8 +128,8 @@ are listed only in a trusted project, and in an `ask` chat wait for approval lik
 ## Upgrading
 
 ```bash
-brew upgrade askrubberduck/tap/duckdock
-brew upgrade --cask askrubberduck/tap/duckdock-app
+brew upgrade --cask askrubberduck/tap/duckdock   # macOS
+brew upgrade askrubberduck/tap/duckdock          # Linux
 ```
 
 A newer client brings an idle hostd up to its version by itself. A busy one is left alone and marked
