@@ -124,7 +124,7 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
     case "session.execution.interrupted": {
       const out: AdapterEvent[] = ev.type === "session.execution.failed" ? [{ type: "error", message: `opencode: ${d.error?.message ?? "failed"}` }] : [];
       if (!st.busy) return out;
-      const usage = [...st.by].filter(([, { tokens: t }]) => t.in || t.out || t.cacheRead || t.cacheWrite).map(([model, { tokens, cost }]) => ({ model, tokens, costUsd: cost }));
+      const usage = [...st.by].map(([model, { tokens, cost }]) => ({ model, tokens, costUsd: cost }));
       const model = [...st.by.keys()].at(-1) ?? st.model;
       out.push({ type: "turn_complete", costUsd: st.cost, ...(model && { model }), ...(usage.length && { usage }) });
       st.busy = false;

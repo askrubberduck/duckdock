@@ -74,3 +74,16 @@ test("opencode: a compaction's usage is its own model's, apart from the turn's s
   ev("session.compaction.ended", { cost: 0, tokens, model: { providerID: "p", id: "c" } });
   expect((ev("session.execution.succeeded").find((e) => e.type === "turn_complete") as any).usage.map((u: any) => u.model)).toEqual(["p/c"]);
 });
+
+test("opencode: a cost-only failed step keeps its model's cost in the usage", () => {
+  const st = newState("s1");
+  const ev = (type: string, data: object = {}) => mapOpencodeEvent({ type, data: { sessionID: "s1", ...data } }, st);
+  ev("session.execution.started");
+  ev("session.step.started", { model: { providerID: "p", id: "a" } });
+  ev("session.step.failed", { cost: 0.5 });
+  ev("session.compaction.ended", { cost: 0.25, tokens: { input: 10, output: 1, reasoning: 0, cache: { read: 0, write: 0 } }, model: { providerID: "p", id: "b" } });
+  const end = ev("session.execution.succeeded").find((e) => e.type === "turn_complete") as any;
+  expect(end.costUsd).toBe(0.75);
+  expect(end.usage.reduce((n: number, u: any) => n + u.costUsd, 0)).toBe(0.75);
+  expect(end.usage.map((u: any) => u.model)).toEqual(["p/a", "p/b"]);
+});
