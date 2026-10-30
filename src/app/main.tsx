@@ -277,8 +277,8 @@ function App({ client }: { client: Client }) {
     setPerm("");
     setSel(null);
   }
-  // A pick (the sidebar's, an item's chat) leaves the Work board.
-  const leaveWork = () => setOverlay((o) => (o?.k === "work" ? null : o));
+  // A pick (the sidebar's, an item's chat) leaves the Work board or the usage report.
+  const leaveWork = () => setOverlay((o) => (o?.k === "work" || o?.k === "report" ? null : o));
   function pickWs(host: string, wsId: string) {
     const k = key(host, wsId);
     leaveWork();
@@ -1173,10 +1173,11 @@ function App({ client }: { client: Client }) {
     call, hostItems, settings: () => settings(), palette: (q) => setOverlay({ k: "palette", q }), addProject: () => addProject(), quickWs, canAddWs, addable, newWs,
     pickChat, pickWs, pickProject, projectSettings, setRenaming, waitingLine, menuOn, dots, wsMenu, groupMenu, userGroupMenu, editGroup, newGroup, putWs, wsAt, projWss,
     archiveWs, restoreWs, prFor, showRun, setPanel, peekSoon, unpeek, work: { n: workN, on: working, open: () => setOverlay({ k: "work" }) },
+    report: { on: overlay?.k === "report", open: () => setOverlay({ k: "report" }) },
   };
 
   return (
-    <div className={`app${working ? " on-work" : ""}`}>
+    <div className={`app${working || overlay?.k === "report" ? " on-work" : ""}`}>
       <Sidebar behind={behind} curH={curH} curHost={curHost} otherN={otherN} here={here} needs={needs} others={others} connecting={connecting} pinned={pinned} ugs={ugs}
         isLive={isLive} side={side} wsKey={wsKey} projSel={projSel} flash={flash} renaming={renaming} card={card} a={sideActions} />
 
@@ -1331,6 +1332,7 @@ function App({ client }: { client: Client }) {
         <Work client={client} item={overlay.item} setItem={(item) => setOverlay({ k: "work", item })} close={() => setOverlay(null)} openChat={pickChat}
           start={(host, project, ticket) => setOverlay({ k: "workspace", host, project, ticket })} />
       )}
+      {overlay?.k === "report" && <Report client={client} close={() => setOverlay(null)} />}
 
       <footer className="statusbar" inert={behind}>
         {curH && <span className="sbtn" title={curH.error}><span className={`dot ${hostSt(curH).dot}`} /><span className="mono">{curHost}</span><span className="dim">{hostSt(curH).word}</span></span>}
@@ -1371,7 +1373,6 @@ function App({ client }: { client: Client }) {
       )}
       {overlay?.k === "keys" && <Keymap cmds={cmds} close={() => setOverlay(null)} />}
       {overlay?.k === "notices" && <Notices close={() => setOverlay(null)} />}
-      {overlay?.k === "report" && <Report client={client} close={() => setOverlay(null)} />}
       {overlay?.k === "settings" && (
         <Settings client={client} tickets={client.tickets} init={overlay} close={() => setOverlay(null)} login={login} install={install} addHost={addHost} reconnect={(h) => run(client.reconnectHost(h))}
           openFile={(host, path) => openEditor(host, ...split(path))} fileItems={(host, path) => editorItems(host, ...split(path))} />

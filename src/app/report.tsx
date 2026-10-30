@@ -7,7 +7,7 @@ import { periodOf } from "../hostd/usage.ts";
 import type { UsageState } from "../protocol.ts";
 import { t, tn } from "../i18n/index.ts";
 import { Seg } from "./ui/menu.tsx";
-import { Dialog, Empty, IconButton } from "./ui/ui.tsx";
+import { Empty, IconButton } from "./ui/ui.tsx";
 import type { Client } from "./modals.tsx";
 import { msg } from "./settings.tsx";
 
@@ -128,8 +128,13 @@ export function Report({ client, close }: { client: Client; close: () => void })
   };
 
   return (
-    <Dialog className="report" onClose={close} aria-label={t("report.title")}>
-      <h3>{t("report.title")}<IconButton icon="x" label={`${t("settings.close")} (esc)`} onClick={close} /></h3>
+    <section className="work report" aria-label={t("report.title")}>
+      <div className="bar work-bar" data-tauri-drag-region>
+        <span className="crumb"><b>{t("report.title")}</b> <span className="dim">{t("work.allHosts")}</span></span>
+        <span className="grow" />
+        <IconButton icon="x" label={`${t("settings.close")} (esc)`} onClick={close} />
+      </div>
+      <div className="report-body">
       <div className="report-filters">
         <select aria-label={t("report.range")} value={range} onChange={(e) => setRange(e.target.value as typeof range)}>
           <option value="7">{t("report.days", { n: 7 })}</option>
@@ -249,6 +254,7 @@ export function Report({ client, close }: { client: Client; close: () => void })
           </table>
         )}
       </>}
-    </Dialog>
+      </div>
+    </section>
   );
 }

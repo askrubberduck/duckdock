@@ -634,13 +634,13 @@ button.thumb { cursor: zoom-in; }
 .notice-log .badge { margin-left: var(--sp-1); }
 .chat-col > .older { align-self: center; margin-bottom: var(--sp-2); }
 /* The usage report (report.tsx). Series colors: the dataviz skill's categorical palette, light and dark steps. */
-.modal.report { width: min(1040px, 94vw); max-height: 84vh; gap: var(--sp-3);
+.report-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-3); width: 100%; max-width: 1200px; padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+.work.report {
   --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #eda100; --series-5: #e87ba4; --series-6: #008300; --series-7: #6250d6; --series-8: #e34948; --series-other: #a3a3a8; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .modal.report { --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181; --series-6: #008300; --series-7: #9085e9; --series-8: #e66767; --series-other: #5f5f66; }
+  :root:not([data-theme="light"]) .work.report { --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181; --series-6: #008300; --series-7: #9085e9; --series-8: #e66767; --series-other: #5f5f66; }
 }
-:root[data-theme="dark"] .modal.report { --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181; --series-6: #008300; --series-7: #9085e9; --series-8: #e66767; --series-other: #5f5f66; }
-.modal.report h3 { display: flex; align-items: center; justify-content: space-between; }
+:root[data-theme="dark"] .work.report { --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181; --series-6: #008300; --series-7: #9085e9; --series-8: #e66767; --series-other: #5f5f66; }
 .report-filters, .report-chart-bar { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
 .report-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-2); }
 .report-tiles .tile { display: flex; flex-direction: column; gap: var(--sp-0-5); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); }
