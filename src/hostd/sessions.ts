@@ -51,6 +51,7 @@ import { checkImages, createImages } from "./images.ts";
 const MAX_FILES = 20000;
 const MAX_READ = 1 << 20;
 const MAX_DIRS = 500;
+const TCC_DIRS = new Set(["Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures"]);
 const MAX_SEND = 1 << 20; // characters of one session.send text
 // What a delivered session.message's receiving agent gets: the text fenced, with no fence marker left inside it or in
 // the title and workspace (those also lose quotes, line breaks and >), so it can neither close the fence nor fake a frame.
@@ -89,17 +90,22 @@ export function listDirs(p: Params<"fs.list">): Result<"fs.list"> {
       return false; // dangling
     }
   };
-  const names: string[] = [];
+  const picked: Dirent[] = [];
   let truncated = false;
   for (const d of cands) {
     if (!isDir(d)) continue;
-    if (names.length === MAX_DIRS) {
+    if (picked.length === MAX_DIRS) {
       truncated = true;
       break;
     }
-    names.push(d.name);
+    picked.push(d);
   }
-  const dirs = names.map((name) => ({ name, git: existsSync(join(real, name, ".git")) }));
+  // macOS asks for consent on the first look inside these (TCC), so their git flag is never probed; nor
+  // through a symlink, which may lead into one.
+  const mac = process.platform === "darwin";
+  const inHome = real === userHome() || abs === userHome();
+  const guarded = (d: Dirent) => mac && (d.isSymbolicLink() || real === "/Volumes" || (inHome && TCC_DIRS.has(d.name)));
+  const dirs = picked.map((d) => ({ name: d.name, git: !guarded(d) && existsSync(join(real, d.name, ".git")) }));
   dirs.sort((a, b) => Number(b.git) - Number(a.git)); // stable: name order kept within each group
   return { path: real, home: userHome(), git: existsSync(join(real, ".git")), dirs, truncated };
 }

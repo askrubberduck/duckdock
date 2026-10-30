@@ -398,6 +398,7 @@ export interface HostInfo {
   // Absent from hostds older than VERSION's build id.
   pid?: number;
   busy?: { sessions: number; scripts: number }; // chats working, awaiting approval or with background work; running script processes
+  home?: string; // the hostd user's home dir
 }
 
 // Settings layers, later wins: host (hostd) -> project file (<project>/.duckdock/settings.toml, else a
@@ -548,7 +549,8 @@ export interface Methods {
   "project.list": [{}, Project[]];
   // Subdirectories of path (default and leading ~: hostd's home; absolute otherwise), to pick a project.
   // Names only, never file contents; symlinks to directories count, other entries are skipped. git: the
-  // dir has a .git entry. Sorted git first, then by name, hidden last; at most 500 (truncated).
+  // dir has a .git entry; on macOS never probed through a symlink, in /Volumes or in ~'s consent-guarded
+  // folders (Documents, Music…), whose first look in asks the user. Sorted git first, then by name, hidden last; at most 500 (truncated).
   "fs.list": [{ path?: string }, { path: string; home: string; git: boolean; dirs: { name: string; git: boolean }[]; truncated: boolean }];
   // Git projects whose origin is the same repo as origin (scp, ssh and https forms alike; .git and credentials ignored).
   "project.match": [{ origin: string }, Project[]];
@@ -755,14 +757,14 @@ export interface Methods {
   "tool.updates": [{ refresh?: boolean }, { latest: Partial<Record<Tool, string>>; fetchedAt: number; error?: string }];
   "host.system": [{}, HostSystem];
   // What the agent CLI offers, asked with the env an agent of that project would start with (no model
-  // call). A project whose file is not trusted is listed from the host user's home with user-level agent
+  // call). A project whose file is not trusted is listed from the duckdock home with user-level agent
   // config only, so opening a picker runs none of its hooks, plugins or MCP servers. Cached 10 min per agent, binary, cwd and env; refresh skips the cache. A failure returns
   // error (secrets redacted) and no models.
   "agent.models": [{ agent: AgentKind; project?: string; refresh?: boolean }, { models: ModelInfo[]; error?: string; fetchedAt: number }];
   // The slash commands a new chat of the agent would offer (the new-chat window's, before there is a session to ask
   // with session.commands): asked, cached and failing as agent.models, from the same env and dir. codex has none.
   "agent.commands": [{ agent: AgentKind; project?: string; refresh?: boolean }, { commands: SlashCommand[]; error?: string; fetchedAt: number }];
-  // Plan limits and balance of the host's agent account, asked with the host's env from the user's home (no
+  // Plan limits and balance of the host's agent account, asked with the host's env from the duckdock home (no
   // model call). Cached 60 s per agent (refresh skips it); running chats' rate-limit events update the cache
   // and go out as usage notifications. A failure returns error (secrets redacted) and no windows.
   "agent.usage": [{ agent: AgentKind; refresh?: boolean }, AgentUsage];

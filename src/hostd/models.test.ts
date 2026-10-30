@@ -1,6 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { fake, fakeCalls, listCommands as fakeCommands, listModels as fakeModels, listUsage as fakeUsage } from "../adapters/fake.ts";
 import type { AdapterFactory, AgentUsage, ListCommands, ListModels, ListUsage, Project, Session, SessionEvent, SettingsView, Workspace } from "../protocol.ts";
@@ -51,7 +50,7 @@ test("agent.commands: the agent's commands from the env and dir a new chat would
   });
   const r = await h.call("agent.commands", { agent: "claude" });
   expect(r.commands).toEqual([{ name: "review", description: "fake review" }]);
-  expect(seen).toEqual([{ cwd: homedir(), untrusted: true }]);
+  expect(seen).toEqual([{ cwd: h.home, untrusted: true }]);
   expect(await h.call("agent.commands", { agent: "claude" })).toEqual(r); // cache
   fail = true;
   expect(await h.call("agent.commands", { agent: "claude", refresh: true })).toMatchObject({ commands: [], error: "no claude here" });
@@ -77,7 +76,7 @@ test("agent.models: cached, refresh re-lists, one listing in flight, env from th
   gate.resolve();
   const [ra, rb] = await Promise.all([a, b]);
   expect(seen).toHaveLength(1); // the refresh joined the running listing
-  expect(seen[0]).toEqual({ env: { A: "1", B: "2" }, cwd: homedir(), untrusted: true });
+  expect(seen[0]).toEqual({ env: { A: "1", B: "2" }, cwd: h.home, untrusted: true });
   expect(ra).toEqual(rb);
   expect(ra.models.map((m: any) => m.id)).toEqual(["fake-default", "fake-big"]);
   expect(await h.call("agent.models", { agent: "claude" })).toEqual(ra); // cache
@@ -95,7 +94,7 @@ test("agent.models: cached, refresh re-lists, one listing in flight, env from th
   const project = s.workspace.projectId;
   await h.call("settings.setLocal", { project, patch: { env: { C: "3" } } });
   await h.call("agent.models", { agent: "claude", project });
-  expect(seen.at(-1)).toEqual({ env: { A: "1", B: "2", C: "3" }, cwd: homedir(), untrusted: true });
+  expect(seen.at(-1)).toEqual({ env: { A: "1", B: "2", C: "3" }, cwd: h.home, untrusted: true });
   const v = await h.call<SettingsView>("settings.get", { project });
   await h.call("settings.trust", { project, hash: v.trust!.hash });
   await h.call("agent.models", { agent: "claude", project });
@@ -224,7 +223,7 @@ test("agent.usage: cached 60 s per agent, refresh re-asks, one run in flight, fa
   expect(a).toEqual(b);
   expect(a).toMatchObject({ account: { kind: "subscription", plan: "max" }, windows: [{ label: "5h", usedPercent: 10 }, { label: "week", usedPercent: 20 }] });
   expect(seen).toHaveLength(1);
-  expect(seen[0]!.cwd).toBe(homedir());
+  expect(seen[0]!.cwd).toBe(h.home);
   await h.call("agent.usage", { agent: "claude" });
   expect(seen).toHaveLength(1);
   await h.call("agent.usage", { agent: "codex" });

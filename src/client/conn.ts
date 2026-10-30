@@ -316,6 +316,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
         ]);
         const v = verdict(info!.version);
         state.version = info!.version;
+        state.home = info!.home;
         state.outdated = v === "ok" ? undefined : v === "newer" ? "client" : "hostd";
         if (v === "ok") replaced = deployed = false;
         undeadline();
