@@ -371,7 +371,12 @@ export function Panel({ client, host, ws, tick, tab, setTab, refresh, editor, pr
   const workLink = work && (
     <button className="ghost work-link" onClick={work.open}><Icon name="layers" size={12} /><span className="grow">{t("work.link", { key: work.key })}</span><Icon name="chevronRight" size={12} /></button>
   );
-  const label = (x: PanelTab) => (x === "changes" && count !== null ? <>{t("panel.tab.changes")} <span className="count">{count}</span></> : t(`panel.tab.${x}`));
+  // Status: conflicts, else what is to pull and push.
+  const s = st?.sync, conflicts = st?.conflicts?.length ?? 0;
+  const sync = conflicts ? <span className="count err" title={t("git.conflicts", { n: conflicts })}>!{conflicts}</span>
+    : s && (s.ahead || s.behind) ? <span className="count">{[s.behind && `↓${s.behind}`, s.ahead && `↑${s.ahead}`].filter(Boolean).join(" ")}</span> : null;
+  const label = (x: PanelTab) => (x === "changes" && count !== null ? <>{t("panel.tab.changes")} <span className="count">{count}</span></>
+    : x === "status" && sync ? <>{t("panel.tab.status")} {sync}</> : t(`panel.tab.${x}`));
   return (
     <div className="panel">
       <PrHead pr={thePr} stack={stack} ready={ready} branch={branch} />

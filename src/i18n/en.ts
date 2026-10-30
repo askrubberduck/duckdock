@@ -392,6 +392,7 @@ export const en = {
   "git.op": "A {op} is under way.",
   "git.opConflicts": "A {op} is under way: {n} conflicted file(s). Resolve them in the editor or a chat, or abort.",
   "git.abort": "Abort",
+  "git.conflicts": "{n} conflicted file(s)",
   "git.abortAsk": "Abort the {op}? The tree goes back to before it; resolutions made so far are lost.",
   "git.detached": "detached HEAD",
   "git.sync": "sync",

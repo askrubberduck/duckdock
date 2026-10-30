@@ -351,6 +351,7 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .panel-tools { display: flex; gap: var(--sp-1-5); align-items: center; padding: var(--sp-1-5) var(--sp-2); border-bottom: 1px solid var(--border); }
 .panel-tools .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); }
 .panel .tabs .count { color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.panel .tabs .count.err { color: var(--err); }
 .panel-head { display: flex; gap: var(--sp-1-5); align-items: center; min-height: var(--h-bar); padding: var(--sp-1-5) var(--sp-2); border-bottom: 1px solid var(--border); white-space: nowrap; }
 .panel-head .badge { gap: 3px; }
 .panel-head .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

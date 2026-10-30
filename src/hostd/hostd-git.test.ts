@@ -3,7 +3,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { WorkspaceStatus } from "../protocol.ts";
 import { git } from "./git.ts";
-import { chat, cleanup, client, commit, moveRig, start, temp } from "./hostd-harness.ts";
+import { diffLimits } from "./sessions.ts";
+import { chat, cleanup, client, commit, moveRig, start, temp, until } from "./hostd-harness.ts";
 
 afterEach(cleanup);
 
@@ -59,4 +60,27 @@ test("workspace.git: publish, push, fetch and pull against the upstream; a confl
   expect(now).toMatchObject({ op: null, conflicts: [], sync: { ahead: 1, behind: 1 } });
   expect(readFileSync(join(dir, "a.txt"), "utf8")).toBe("mine again\n");
   c.close();
+});
+
+test("the sidebar's line count follows an edit outside a chat: on a workspace.status, and on the periodic sweep", async () => {
+  const was = { ...diffLimits };
+  try {
+    const { src } = await moveRig();
+    const run = async (sweepMs: number, look: (c: Awaited<ReturnType<typeof client>>, id: string) => Promise<unknown>) => {
+      Object.assign(diffLimits, { delayMs: 50, sweepMs });
+      const server = await start(await temp());
+      const c = await client(server.path);
+      const s = await chat(c, src, "worktree");
+      const lines = () => c.notes.filter((n) => n.method === "workspace" && n.params.id === s.workspace.id).at(-1)?.params.diff?.added;
+      await until(() => lines() === 0, 3000, "the first look");
+      writeFileSync(join(s.workspace.dir, "x.txt"), "1\n2\n");
+      await look(c, s.workspace.id);
+      await until(() => lines() === 2, 3000, "the edit seen");
+      c.close();
+    };
+    await run(60_000, (c, id) => c.call("workspace.status", { id }));
+    await run(200, async () => {});
+  } finally {
+    Object.assign(diffLimits, was);
+  }
 });

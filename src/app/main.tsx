@@ -430,6 +430,21 @@ function App({ client }: { client: Client }) {
   const shownWs = !!wsRow && (!!panel || view === "changes");
   const [wst, wstErr] = useLoad<WorkspaceStatus | null>(() => (wsRow && shownWs ? call(wsRow.host.name, "workspace.status", { id: wsRow.ws.id }) : Promise.resolve(null)), [wsRow?.host.name, wsRow?.ws.id, wsRow?.ws.branch, tick, seen, shownWs]);
   const liveBranch = wst?.branch ?? wsRow?.ws.branch ?? null;
+  // The selected workspace's git kept current as a git client does: each minute while the window has focus, its status
+  // and diff asked again, and its remote fetched first (quietly) when the last fetch is over 5 min old.
+  const wstRef = useRef(wst);
+  wstRef.current = wst;
+  useEffect(() => {
+    if (!wsRow?.host.connected) return;
+    const host = wsRow.host.name, id = wsRow.ws.id, again = () => setSeen((n) => n + 1);
+    const timer = setInterval(() => {
+      if (!document.hasFocus()) return;
+      const st = wstRef.current;
+      if (st?.branch && st.origin && (!st.fetchedAt || Date.now() - st.fetchedAt > 5 * 60_000)) void call(host, "workspace.git", { id, op: "fetch" }).then(again, again);
+      else again();
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, [wsRow?.host.name, wsRow?.ws.id, wsRow?.host.connected]);
   const prList = wsRow && project ? state.prs.get(key(wsRow.host.name, project.id)) : undefined;
   const thePr = wsRow && prList && !prList.error ? prOf(prList.prs, liveBranch, wsRow.ws.createdAt) : undefined;
   const thePrStack = thePr ? stackOf(prList!.prs, thePr) : null;

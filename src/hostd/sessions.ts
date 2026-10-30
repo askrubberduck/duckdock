@@ -142,8 +142,10 @@ export const shellLimits = { timeoutMs: 10 * 60_000, keep: 64 << 10, prompt: 16 
 // Mutable for tests; read at start.
 export const idleLimits = { idleMs: 10 * 60_000, sweepMs: 60_000 };
 // Workspace.diff is taken this long after an ask for it; asks meanwhile ride along (a burst of turn ends: one look).
-// Mutable for tests.
-export const diffLimits = { delayMs: 2_000 };
+// sweepMs: every live workspace is looked at again this often, for edits and commits made outside a chat. Mutable for
+// tests; read at start.
+// ponytail: a sweep snapshots each live worktree (git add -A to a temp index); watch it on hosts with many big trees.
+export const diffLimits = { delayMs: 2_000, sweepMs: 2 * 60_000 };
 // Accounts already resolved, by their promise: a turn's end tells its account only once known, never waits for it.
 const settled = new WeakMap<Promise<Account>, Account>();
 const KEEP_TASKS = 20;
@@ -714,6 +716,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const short = (r: string | null) => r?.replace(/^refs\/heads\//, "") || null;
     const [branch, baseBranch] = [short(branchRef), short(baseRef)];
     syncBranch(w, branch);
+    if (!w.archivedAt) queueDiff(w.id); // a client looking: its sidebar count follows edits made outside a chat
     const base = baseRef || w.baseSha;
     const counts = base ? await tryGit(dir, ["rev-list", "--left-right", "--count", `HEAD...${base}`]) : null;
     const [ahead = null, behind = null] = counts?.split(/\s+/).map(Number) ?? [];
@@ -1478,6 +1481,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     }
   }, idleLimits.sweepMs);
   sweep.unref();
+  const diffSweep = setInterval(() => {
+    for (const w of db.workspaces()) if (!w.archivedAt) queueDiff(w.id);
+  }, diffLimits.sweepMs);
+  diffSweep.unref();
   const stopShells = (id: string) => lives.get(id)?.shells?.forEach((stop) => stop());
   // session.rewind's and session.fork's seq: one of the chat's events, at most max, not rewound away.
   const eventAt = (s: Session, seq: unknown, max: number) => {
@@ -2194,6 +2201,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     async stopAll() {
       down = true;
       clearInterval(sweep);
+      clearInterval(diffSweep);
       for (const id of lives.keys()) stopShells(id);
       await Promise.all([...lives.keys()].map((id) => stopAdapter(id, "hostd")));
       await diffs; // one under way still reads the DB
