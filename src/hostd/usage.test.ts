@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { totals } from "../client/usage.ts";
-import { periodOf, recordUsage, usageReport, usageTables } from "./usage.ts";
+import { periodOf, recordUsage, settlePending, usageReport, usageTables } from "./usage.ts";
 
 const db = () => {
   const d = new Database(":memory:");
@@ -103,4 +103,15 @@ test("a DB from before started gets the column", () => {
   d.run("CREATE TABLE usage (agent TEXT, ts INTEGER)");
   usageTables(d);
   expect((d.query("PRAGMA table_info(usage)").all() as { name: string }[]).map((c) => c.name)).toContain("started");
+});
+
+test("startup settling leaves pending rows when the account does not resolve", async () => {
+  const d = db();
+  recordUsage(d, { agent: "claude", agentSession: "s", turn: 1, ts: 1, started: 1, sessionId: "s", project: proj, workspaceName: "w", title: "t", cwd: "/r", branch: "b",
+    account: { id: "pending", agent: "claude", kind: "other" }, assumed: false, source: "live", usage: [{ model: "m", tokens: T(1, 1) }] } as any);
+  const acct = () => (d.query("SELECT account FROM usage").get() as any).account;
+  await settlePending(d, async () => ({ id: "unknown", agent: "claude", kind: "other" }));
+  expect(acct()).toBe("pending");
+  await settlePending(d, async () => acc);
+  expect(acct()).toBe("a@x");
 });

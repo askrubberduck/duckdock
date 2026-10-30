@@ -47,7 +47,8 @@ export async function settlePending(db: Database, resolve: (agent: AgentKind) =>
   const before = Date.now();
   for (const { agent } of db.query("SELECT DISTINCT agent FROM usage WHERE account = ? AND source = 'live'").all(PENDING) as { agent: AgentKind }[]) {
     try {
-      settleAccount(db, await resolve(agent), { before });
+      const a = await resolve(agent);
+      if (a.id !== "unknown") settleAccount(db, a, { before }); // an unresolved lookup leaves them pending for the next start
     } catch {}
   }
 }
