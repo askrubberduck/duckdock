@@ -1436,10 +1436,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   const notDelivering = (s: Session) => {
     if ([...delivering.values()].includes(s.id)) throw new Error(`session ${s.id} is delivering a message; try again once it is sent`);
   };
-  // The chat's messages waiting for its user: no message_resolved of their id, not already sent (a user event relaying
-  // it: a stop between the send and the resolve), and not rewound away.
+  // The chat's messages waiting for its user: no message_resolved of their id, and not rewound away. A relaying user
+  // event is no proof of delivery (send stores it before the agent starts), so it does not count.
   const pendingMessages = (id: string) => {
-    const evs = db.events(id, 0), done = new Set(evs.flatMap((e) => (e.type === "message_resolved" ? [e.id] : e.type === "user" && e.relay ? [e.relay] : [])));
+    const evs = db.events(id, 0), done = new Set(evs.flatMap((e) => (e.type === "message_resolved" ? [e.id] : [])));
     return liveEvents(evs).filter((e): e is Extract<SessionEvent, { type: "message" }> => e.type === "message" && !done.has(e.id));
   };
   // A chat an agent may see and write to: one outside an archived workspace.
