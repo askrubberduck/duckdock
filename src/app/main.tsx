@@ -6,7 +6,7 @@
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { ago, canInterrupt, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, loadTickets, loadUpdates, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, setupText, state, subscribe, wsLabel, waitingAfter, type Key } from "../client/store.ts";
+import { ago, byActivity, canInterrupt, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, loadTickets, loadUpdates, MARKS, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, state, subscribe, wsLabel, waitingAfter, type Key } from "../client/store.ts";
 import { diffBases, prOf, stackOf } from "../client/prs.ts";
 import type { ChangedFile } from "../client/changes.ts";
 import { draftOf, keyOf as ticketKey, type Ticket } from "../tickets.ts";
@@ -23,7 +23,7 @@ import { pagerCmd } from "../client/steps.ts";
 import { canSeed, fastOf, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, type Slot, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { LinkHost, links } from "./markdown.tsx";
 import { type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem } from "./ui/menu.tsx";
-import { runRow, scriptDone, Side, useDock, useScripts } from "./dock.tsx";
+import { scriptDone, Side, useDock, useScripts } from "./dock.tsx";
 import { Panel, type PanelTab } from "./panel.tsx";
 import { commentBlock, fileItems, type LineRange, useChanges } from "./changes.tsx";
 import { useSlash } from "./slash.tsx";
@@ -33,7 +33,7 @@ import { ALT, approvalKey, imeKey, isMod, kbd, keyOf, MAC, MOD } from "./keys.ts
 import { copy, endpoint, invoke, tauri } from "./tauri.ts";
 import { notices, shown as shownNotices } from "./notices.ts";
 import { Term } from "./term.tsx";
-import { addToHost, currentHost, everywhere, groups, groupWss, landing, liveKey, needsYou, prune, placeOf, waitingOf, type Group, type Place, type UserGroup } from "../client/sidebar.ts";
+import { addToHost, currentHost, everywhere, groups, groupWss, landing, liveKey, needsYou, prune, placeOf, urgentChat, waitingOf, type Group, type Place, type UserGroup } from "../client/sidebar.ts";
 import type { Op } from "../client/journal.ts";
 import { putDraft, useDrafts } from "./drafts.ts";
 import { dismissLost, lostOf, shelf, shelfOp, startShared } from "./shared.ts";
@@ -179,14 +179,15 @@ function App({ client }: { client: Client }) {
   const [wsSel, setWsSel] = useState<string | null>(null); // "host/workspaceId"
   const [projSel, setProjSel] = useState<string | null>(null); // "host/projectId": a project picked without a workspace
   const [remoteBusy, setRemoteBusy] = useState(new Set<Key>()); // chats whose Remote Control switch is in flight
-  const [panel, setPanel] = useState<PanelTab | null>("changes");
+  const [panel, setPanel] = useState<PanelTab>("changes");
   // At or below NARROW px the right column folds by itself (prefs untouched), so the chat keeps its room; the toggle, ⌘D,
   // ⌘J, a panel tab or a dock tab opened shows it again until the width crosses back.
   const narrow = useSyncExternalStore(onResize, () => innerWidth <= NARROW);
   const [unfold, setUnfold] = useState(false);
   useEffect(() => setUnfold(false), [narrow]);
   const folded = narrow && !unfold;
-  const rightOpen = !folded && (!!panel || prefs().dockOpen); // the right column shows (dock.tsx Side)
+  const rightOpen = !folded && prefs().sideOpen; // the right column shows (dock.tsx Side)
+  const toggleSide = () => narrow ? (setUnfold(!rightOpen), setPrefs({ sideOpen: true })) : setPrefs({ sideOpen: !rightOpen });
   const [tick, setTick] = useState(0);
   // The selected workspace's status and diff asked again: the window back (an editor or shell elsewhere), a dock
   // terminal's command done. Not tick: that reloads PRs, tickets and scripts too.
@@ -434,7 +435,7 @@ function App({ client }: { client: Client }) {
   const curStack = curPr ? stackOf(prsOf(wsRow!.host.name, project!.id), curPr) : null;
   // The panel's and All changes': workspace.status while either shows; the PR by the live branch once loaded, else
   // Workspace.branch; one diff for the panel's list and the main view (changes.tsx).
-  const shownWs = !!wsRow && (!!panel || view === "changes");
+  const shownWs = !!wsRow && (rightOpen || view === "changes");
   const [wst, wstErr] = useLoad<WorkspaceStatus | null>(() => (wsRow && shownWs ? call(wsRow.host.name, "workspace.status", { id: wsRow.ws.id }) : Promise.resolve(null)), [wsRow?.host.name, wsRow?.ws.id, wsRow?.ws.branch, tick, seen, shownWs]);
   const liveBranch = wst?.branch ?? wsRow?.ws.branch ?? null;
   // The selected workspace's git kept current as a git client does: each minute while the window has focus, its status
@@ -456,11 +457,11 @@ function App({ client }: { client: Client }) {
   const thePr = wsRow && prList && !prList.error ? prOf(prList.prs, liveBranch, wsRow.ws.createdAt) : undefined;
   const thePrStack = thePr ? stackOf(prList!.prs, thePr) : null;
   const confirm = (text: string, label: string, act: () => Promise<unknown>) => setOverlay({ k: "confirm", text, label, act });
-  const changes = useChanges({ client, at: wsRow && { host: wsRow.host.name, ws: wsRow.ws.id }, on: !!wsRow && (panel === "changes" || view === "changes"), branch: liveBranch,
+  const changes = useChanges({ client, at: wsRow && { host: wsRow.host.name, ws: wsRow.ws.id }, on: !!wsRow && ((rightOpen && panel === "changes") || view === "changes"), branch: liveBranch,
     chat: cur && { id: cur.session.id, k: cur.key }, tick: tick + seen, bases: diffBases(thePr, thePrStack), confirm, canRevert: wsRow?.ws.mode === "worktree" });
   useEffect(() => void (!wsRow && view === "changes" && setView("chat")), [!!wsRow, view]);
   // All changes in the main area (a file: scrolled to), and the panel's Changes beside it.
-  const showChanges = (path?: string) => (path && changes.show(path), setPanel("changes"), setAllOpen(true), setView("changes"));
+  const showChanges = (path?: string) => (path && changes.show(path), showPanel("changes"), setAllOpen(true), setView("changes"));
   // A line comment: into the chat's draft (a new chat's when composing), after what is typed there.
   const comment = (path: string, r: LineRange, text: string) => {
     const block = commentBlock(path, r, text);
@@ -713,6 +714,8 @@ function App({ client }: { client: Client }) {
   const shown = useRef(false);
   useEffect(() => void (shown.current ? setUnfold(true) : (shown.current = true)), [panel, dock.tab]);
   const showRun = () => (setUnfold(true), dock.show("run"));
+  // a panel tab asked for from outside the column (sidebar badges, All changes) shows the column too
+  const showPanel = (x: PanelTab) => (setPanel(x), setUnfold(true), setPrefs({ sideOpen: true }));
   const defScript = scripts.find((s) => s.default) ?? scripts[0];
 
   const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name);
@@ -764,8 +767,8 @@ function App({ client }: { client: Client }) {
     { id: "run", key: "r", label: t("cmd.run", { name: defScript ? scriptTitle(defScript) : "" }), off: !defScript,
       run: () => defScript && (defScript.running ? dock.stop([defScript.name]) : dock.run(defScript.name)) },
     { id: "changes", label: t("menu.showChanges"), run: () => showChanges(), off: !wsRow, keywords: "diff review all changes" },
-    { id: "panel", key: "d", label: t("cmd.panel"), run: () => (folded ? (setUnfold(true), setPanel((p) => p ?? "changes")) : setPanel((p) => (p ? null : "changes"))), off: !wsRow },
-    { id: "dock", key: "j", label: t("cmd.dock"), run: () => (folded ? (setUnfold(true), prefs().dockOpen || dock.toggle()) : dock.toggle()), off: !wsRow, keywords: "terminal setup run scripts" },
+    { id: "panel", key: "d", label: t("bar.side"), run: toggleSide, off: !wsRow },
+    { id: "dock", key: "j", label: t("cmd.dock"), run: () => (rightOpen ? setPrefs({ dockMin: !prefs().dockMin }) : (setUnfold(true), setPrefs({ sideOpen: true, dockMin: false }))), off: !wsRow, keywords: "terminal setup run scripts fold" },
     { id: "interrupt", key: ".", label: t("cmd.interrupt"), run: () => interrupt(), off: !cur || !canInterrupt(cur.key, cur.session.status) },
     { id: "remove", key: "Backspace", label: t("cmd.removeChat"), run: () => remove(), off: !cur || composing }, // the composer hides the chat
     { id: "remote", label: t("cmd.remote"), run: () => cur && remote(cur), off: !cur || composing || remoteBusy.has(cur.key), keywords: "claude.ai mirror" },
@@ -773,6 +776,7 @@ function App({ client }: { client: Client }) {
     { id: "addHost", label: t("cmd.addHost"), run: addHost, keywords: "ssh" },
     { id: "settings", key: ",", label: t("cmd.settings"), run: () => settings() },
     { id: "notices", label: t("cmd.notices"), run: () => setOverlay({ k: "notices" }), keywords: "toasts errors log history" },
+    { id: "status", key: "S", label: t("cmd.status"), run: () => { const b = document.querySelector(".statusbar"); b && setCtx({ at: b.getBoundingClientRect(), items: statusItems() }); }, keywords: "hosts projects workspaces summary" },
     { id: "keys", key: "/", label: t("cmd.keys"), run: () => setOverlay({ k: "keys" }), keywords: "shortcuts hotkeys" },
     { id: "usage", key: "u", label: t("cmd.usage"), run: () => setOverlay({ k: "usage" }), off: !wsRow || view !== "chat" || (!cur && !composing), keywords: "limits plan quota credits context compact" },
     { id: "work", label: t("work.cmd"), run: () => setOverlay({ k: "work" }), keywords: "board tickets issues kanban factory" },
@@ -904,6 +908,28 @@ function App({ client }: { client: Client }) {
     ...(curH ? [{ label: t("side.hostActions", { host: curHost }), sub: hostMenu(curH) }] : []),
     { label: t("cmd.addHost"), glyph: <Icon name="plus" />, act: addHost },
   ];
+  // The status bar's summary: every host › project › workspace with its most urgent chat's mark. A host switches there
+  // (a down one's Reconnect), a project opens, a workspace opens that chat (none: the workspace).
+  const statusItems = (): MenuItems => state.hosts.flatMap((h, i) => {
+    const { dot, word } = hostSt(h), wss = h.workspaces.filter((w) => !w.archivedAt);
+    return [
+      ...(i ? [null] : []),
+      { label: h.name, hint: word, title: h.error, act: () => h.name !== curHost && switchHost(h), glyph: <span className={`dot ${dot}`} />,
+        end: !h.connected && <button className="sm" onClick={() => run(client.reconnectHost(h.name))}>{t("menu.reconnect")}</button> },
+      ...h.projects.flatMap((p) => [
+        { label: p.name, act: () => pickProject(h.name, p.id), glyph: <span className="mi-ind"><Icon name="folder" size={12} /></span> },
+        ...byActivity(h, wss.filter((w) => w.projectId === p.id)).map((w) => {
+          const ss = h.sessions.filter((s) => s.workspace.id === w.id), s = urgentChat(h.name, ss), m = s && chatMark(h.name, s);
+          return { label: wsLabel(w), hint: m && t(`mark.${m}`), act: () => (m ? pickChat(h.name, s!) : pickWs(h.name, w.id)), glyph: <span className="mi-ind2"><MarkGlyph m={m} /></span> };
+        }),
+      ]),
+    ];
+  });
+  // A host's chats outside archived workspaces (the summary menu's) by mark, most urgent first: the status bar's counts.
+  const markCounts = (h: HostState) => MARKS.flatMap((m) => {
+    const n = h.sessions.filter((s) => !h.workspaces.find((w) => w.id === s.workspace.id)?.archivedAt && chatMark(h.name, s) === m).length;
+    return n ? [{ m, n }] : [];
+  });
   // One line per other host with chats waiting: a click switches there and opens the first (an asking one first).
   const waitingLine = ({ h, w }: (typeof others)[number], cls: string) => {
     const failed = w.every((x) => x.m === "error");
@@ -1183,7 +1209,7 @@ function App({ client }: { client: Client }) {
   const sideActions: SideActions = {
     call, hostItems, settings: () => settings(), palette: (q) => setOverlay({ k: "palette", q }), addProject: () => addProject(), quickWs, canAddWs, addable, newWs,
     pickChat, pickWs, pickProject, projectSettings, setRenaming, waitingLine, menuOn, dots, wsMenu, groupMenu, userGroupMenu, editGroup, newGroup, putWs, wsAt, projWss,
-    archiveWs, restoreWs, prFor, showRun, setPanel, peekSoon, unpeek, work: { n: workN, on: working, open: () => setOverlay({ k: "work" }) },
+    archiveWs, restoreWs, prFor, showRun, setPanel: showPanel, peekSoon, unpeek, work: { n: workN, on: working, open: () => setOverlay({ k: "work" }) },
     report: { on: overlay?.k === "report", open: () => setOverlay({ k: "report" }) },
   };
 
@@ -1200,7 +1226,6 @@ function App({ client }: { client: Client }) {
               <span className="crumb" title={`${wsRow.host.name} · ${wsRow.ws.dir}`} {...menuOn(() => wsMenu(wsRow.host, wsRow.ws))}>
                 {project && <TrustDot p={project} open={() => projectSettings(wsRow.host.name, project)} />}
                 <span className="tt">{wsLabel(wsRow.ws) === project?.name ? project.name : `${project?.name ?? "?"} / ${wsLabel(wsRow.ws)}`}</span>
-                {wsRow.ws.branch && wsRow.ws.branch !== wsLabel(wsRow.ws) && <span className="tt dim">{wsRow.ws.branch}</span>}
               </span>
               <MenuButton className="x ws-menu" label={t("bar.wsActions")} items={() => wsMenu(wsRow.host, wsRow.ws)}><Icon name="more" /></MenuButton>
             </>
@@ -1245,10 +1270,8 @@ function App({ client }: { client: Client }) {
           {wsRow && <ChatHistory key={wsKey} call={call} host={wsRow.host.name} ws={wsRow.ws.id} done={(s) => pickChat(wsRow.host.name, s)} />}
           </div>
           <div className="acts">
-            {/* the right column (panel over dock) as one: shown if either is; ⌘D and ⌘J still toggle each */}
-            <IconButton icon="panelRight" className={rightOpen ? "on" : ""} aria-pressed={rightOpen} disabled={!wsRow} label={t("bar.side")}
-              onClick={() => narrow ? (setUnfold(!rightOpen), !rightOpen && !panel && !prefs().dockOpen && setPanel("changes"))
-                : (setPanel(rightOpen ? null : "changes"), setPrefs({ dockOpen: !rightOpen }))} />
+            {/* the right column (panel over dock) as one, ⌘D; ⌘J folds the dock */}
+            <IconButton icon="panelRight" className={rightOpen ? "on" : ""} aria-pressed={rightOpen} disabled={!wsRow} label={t("bar.side")} onClick={toggleSide} />
           </div>
         </div>
         {!client.connected() && <div className="banner warn flat">{t("bar.disconnected")}</div>}
@@ -1326,7 +1349,7 @@ function App({ client }: { client: Client }) {
         <button className="x" title={`${t("bar.runTip", { name: scriptTitle(defScript), command: defScript.command })} (${kbd("r")})`} aria-label={cmd("run").label} onClick={cmd("run").run}>
           {defScript.running ? <span className="ok"><Icon name="stop" size={12} /></span> : <Icon name="play" size={12} />}
         </button>
-      )} panel={panel && wsRow && (
+      )} panel={wsRow && (
         <Panel client={client} host={wsRow.host.name} ws={wsRow.ws} tick={tick}
           tab={panel} setTab={setPanel} editor={(file) => openEditor(wsRow.host.name, wsRow.ws.dir, file)} confirm={confirm}
           st={wst} stErr={wstErr} branch={liveBranch} thePr={thePr} stack={thePrStack} changes={changes} open={showChanges} menu={{ on: menuOn, dots, file: fileMenu }}
@@ -1346,32 +1369,20 @@ function App({ client }: { client: Client }) {
       {overlay?.k === "report" && <Report client={client} close={() => setOverlay(null)} />}
 
       <footer className="statusbar" inert={behind}>
-        {curH && <span className="sbtn" title={curH.error}><span className={`dot ${hostSt(curH).dot}`} /><span className="mono">{curHost}</span><span className="dim">{hostSt(curH).word}</span></span>}
-        {others.map((x) => waitingLine(x, "sbtn attn"))}
-        {wsRow && (() => {
-          const su = wsRow.ws.setup;
+        {state.hosts.map((h) => {
+          const { dot, word } = hostSt(h);
           return (
-            <>
-              {defScript && (() => {
-                // the workspace's scripts in one place, as the dock's rows draw them: running ones, else the default's last run
-                const on = scripts.filter((x) => x.running), s = on[0] ?? defScript, r = runRow(s, Date.now());
-                return (
-                  <button className={`ghost sbtn script-st${s.running ? "" : " dim"}`} title={r.state} onClick={showRun}>
-                    <span className={`dot ${r.dot}`} /><span className="mono">{scriptTitle(s)}{on.length > 1 ? ` +${on.length - 1}` : ""}</span>
-                    {s.running ? wsRow.ws.port !== undefined && <span className="mono">:{wsRow.ws.port}</span>
-                      : s.code != null ? <span className={`mono ${s.code ? "err" : ""}`}>{t("script.exit", { code: s.code })}</span> : <span>{t("sbar.idle")}</span>}
-                  </button>
-                );
-              })()}
-              {su && <button className={`ghost sbtn script-st ${su.state === "failed" ? "err" : "dim"}`} onClick={showRun}>
-                <span className={`dot ${su.state === "failed" ? "err" : su.state === "running" ? "accent pulse" : "ok"}`} /><span className="mono">{t("dock.setup")}</span>{setupText(su)}
-              </button>}
-            </>
+            <button key={h.name} className={`ghost sbtn${h.name === curHost ? " cur" : ""}`} title={[word, h.error].filter(Boolean).join(" · ")}
+              onClick={(e) => setCtx({ at: e.currentTarget.getBoundingClientRect(), items: statusItems() })}>
+              <span className={`dot ${dot}`} /><span className="mono">{h.name}</span>
+              {h.connected ? markCounts(h).map(({ m, n }) => <span key={m} className="sb-mark"><MarkGlyph m={m} />{n}</span>) : <span className="dim">{word}</span>}
+            </button>
           );
-        })()}
+        })}
         <span className="grow" />
         <span className="hints dim" aria-label={t("cmd.keys")}>
-          <span><kbd>{kbd("k")}</kbd>{t("sbar.commands")}</span><span><kbd>{kbd("j")}</kbd>{t("bar.dock")}</span><span><kbd>{kbd("d")}</kbd>{t("bar.panel")}</span>
+          <button className="ghost sbtn" onClick={cmd("keys").run}><kbd>{kbd("/")}</kbd>{t("sbar.keys")}</button>
+          <button className="ghost sbtn" onClick={cmd("palette").run}><kbd>{kbd("k")}</kbd>{t("sbar.commands")}</button>
         </span>
       </footer>
       {ctx && <Menu anchor={ctx.at} items={ctx.items} close={() => setCtx(null)} />}

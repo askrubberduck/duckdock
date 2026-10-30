@@ -18,6 +18,11 @@
 .statusbar > .sbtn { min-width: 0; overflow: hidden; }
 @media (max-width: 900px) { .statusbar .hints { display: none; } }
 .statusbar .hints kbd { margin: 0 var(--sp-1) 0 0; }
+.statusbar .hints { gap: 0; }
+.statusbar .sbtn.cur .mono { color: var(--fg); font-weight: 600; }
+.sb-mark { display: inline-flex; align-items: center; gap: 2px; }
+.mi-ind { padding-left: var(--sp-3); display: inline-flex; color: var(--fg-muted); }
+.mi-ind2 { padding-left: var(--sp-6); display: inline-flex; }
 .banner.flat { border-radius: 0; border-width: 0 0 1px; }
 
 /* side columns yield to the chat column (min-width 360px) when the window narrows; below 820px
@@ -348,7 +353,7 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .archived .row.ws .name { color: var(--fg-muted); }
 
 /* right panel */
-/* the right column (dock.tsx Side): the panel over the dock, either alone at full height */
+/* the right column (dock.tsx Side): the panel over the dock */
 .right { position: relative; width: clamp(280px, 34vw, 440px); min-width: 280px; max-width: 60vw; flex-shrink: 1; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--surface-1); }
 .panel { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .panel-tools { display: flex; gap: var(--sp-1-5); align-items: center; padding: var(--sp-1-5) var(--sp-2); border-bottom: 1px solid var(--border); }
@@ -429,7 +434,7 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .term-preview { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-lg); background: var(--bg); border: 1px solid var(--border); line-height: 1.2; }
 .term .xterm-viewport { background-color: transparent; } /* xterm.css paints it black, under the padding too; .term has --bg */
 /* the dock: setup, run and terminal tabs (dock.tsx); under the panel it keeps its dragged height and leaves the panel
-   200px, alone it fills the column and its splitter goes */
+   200px */
 .dock { position: relative; flex: 1; min-height: 0; flex-direction: column; }
 .panel + .dock { flex: none; height: 240px; min-height: 96px; max-height: calc(100% - 200px); border-top: 1px solid var(--border); }
 .dock > .resizer { display: none; }
