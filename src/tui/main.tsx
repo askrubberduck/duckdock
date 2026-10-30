@@ -985,7 +985,8 @@ function App({ client }: { client: Client }) {
     if (focusRef.current !== "composer" || popRef.current || r?.key !== p.key || pendingApproval(r.key)?.id !== p.id) return true;
     const plan = planOf(pendingApproval(r.key));
     if (plan !== undefined) {
-      const act = (a: PlanAct) => ((p.done = true), run(answerPlan(call, r.host.name, r.session, p.id, plan, a, "").then((s) => s && pickChat(key(r.host.name, s.id)))));
+      // A failed hand-off leaves the approval waiting: the prompt answers again.
+      const act = (a: PlanAct) => ((p.done = true), run(answerPlan(call, r.host.name, r.session, p.id, plan, a, "").then((s) => s && pickChat(key(r.host.name, s.id)), (e) => ((p.done = false), Promise.reject(e)))));
       if (i < 2) return act(i ? "deny" : "approve"), true;
       return setPop({ k: "choose", at: Date.now(), text: t("tui.handoffAsk"), hint: t("tui.handoffKeys"), opts: { c: () => act("toChat"), w: () => act("toWorkspace") } }), true;
     }
