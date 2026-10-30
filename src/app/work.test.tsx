@@ -44,6 +44,9 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   const html = renderToStaticMarkup(el as ReactElement);
   expect(html).toContain("$4.00"); // ENG-142's two branches
   expect(html).toContain("Start work");
+  // The project filter lists the projects cards belong to (groups() makes new objects per call: compared by key).
+  const opts = all(el).filter((e) => e.type === "option").map((e) => e.props.value);
+  expect(opts).toContain("o:github.com/me/demo");
 
   await act(async () => all(el).find((e) => e.props.className === "wcard-open" && e.props.children === "Fix the login redirect loop")!.props.onClick());
   await frame();

@@ -183,7 +183,7 @@ export function marksOf(host: string, ss: Session[]) {
   const unread = ms.filter((m) => m === "unread").length;
   return { mark: MARKS.find((m) => ms.includes(m)), unread, waiting: unread + ms.filter((m) => m === "input").length };
 }
-const REPLY = new Set(["assistant_text", "approval_request", "turn_end", "error"]);
+const REPLY = new Set(["assistant_text", "approval_request", "turn_end", "error", "message"]); // message: another chat's, waiting for the user
 const replies = new Map<Key, number>(); // each chat's last reply seq, kept by append: survives evict()
 const lastReply = (k: Key) => replies.get(k) ?? state.events.get(k)?.findLast((e) => REPLY.has(e.type))?.seq ?? 0;
 export const isUnread = (k: Key) => lastReply(k) > (state.seen.get(k) ?? 0);

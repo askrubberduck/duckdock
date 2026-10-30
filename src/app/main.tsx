@@ -55,8 +55,9 @@ if (tauri) {
 
 // Desktop notification for live approval requests / turn ends / errors the user isn't looking at, as
 // enabled in app prefs (no-op in a browser).
-type Attention = "approval_request" | "turn_end" | "error";
-const NOTIFY: Record<Attention, Exclude<keyof Prefs["notify"], "script">> = { approval_request: "approval", turn_end: "turn", error: "error" };
+type Attention = "approval_request" | "turn_end" | "error" | "message";
+// message: another chat's waits for the user's Deliver, as an approval does
+const NOTIFY: Record<Attention, Exclude<keyof Prefs["notify"], "script">> = { approval_request: "approval", turn_end: "turn", error: "error", message: "approval" };
 function onAttention(row: Row, kind: Attention) {
   const pref = NOTIFY[kind];
   if (!prefs().notify[pref]) return;
@@ -350,7 +351,7 @@ function App({ client }: { client: Client }) {
       if (u.type !== "event") return;
       const k = key(u.host, u.event.session);
       if (u.event.type === "turn_start") return setNoted((x) => (x === k ? null : x)); // the turn that runs the new model
-      if (u.event.type !== "approval_request" && u.event.type !== "turn_end" && u.event.type !== "error") return;
+      if (u.event.type !== "approval_request" && u.event.type !== "turn_end" && u.event.type !== "error" && u.event.type !== "message") return;
       const row = rows().find((r) => r.key === k);
       if (u.event.type === "turn_end" && row && key(u.host, row.session.workspace.id) === wsRef.current) setTick((n) => n + 1);
       if (row && (k !== state.selected || !document.hasFocus())) onAttention(row, u.event.type);

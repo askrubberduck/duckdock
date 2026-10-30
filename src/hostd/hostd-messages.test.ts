@@ -13,10 +13,11 @@ const framedSends = () => fakeSends.filter((s) => FRAME.test(s.text)).map((s) =>
 // Two chats of one project: from (its agent ran a turn and holds the MCP token) and to (no agent started yet).
 async function rig(toPermission = "bypass", home?: string) {
   home ??= await temp();
-  const starts: AdapterStart[] = [], agent = { fails: false };
+  const starts: AdapterStart[] = [], agent: { fails: boolean; hold?: Promise<void> } = { fails: false };
   const c = await client((await start(home, (o) => {
     if (agent.fails) throw new Error("no agent today");
-    return starts.push(o), fake(o);
+    starts.push(o);
+    return agent.hold ? agent.hold.then(() => fake(o)) : fake(o); // hold: a slow start
   })).path);
   const p = await c.call<Project>("project.add", { path: await repo() });
   const chat = async (permission: string) => c.call<Session>("session.create", { workspace: (await c.call<Workspace>("workspace.create", { project: p.id, mode: "worktree" })).id, agent: "claude", permission });
@@ -158,6 +159,41 @@ test("a message rewound out of the transcript is not deliverable, nor counted as
   await c.call("session.rewind", { session: to.id, seq: end.seq });
   await expect(c.call("session.deliver", { session: to.id, id, deliver: true })).rejects.toThrow(`no pending message ${id}`);
   for (let i = 0; i < 5; i++) await c.call("session.message", { token, session: to.id, text: `m${i}` });
+});
+
+test("a rewind while deliver starts the agent: the rewound message is not sent", async () => {
+  const { c, to, token, evs, agent } = await rig();
+  await c.call("session.send", { session: to.id, text: "first" });
+  await waitStatus(c, to.id, "idle");
+  const end = (await evs(to.id)).findLast((e) => e.type === "turn_end")!;
+  const { id } = await c.call("session.message", { token, session: to.id, text: "gone" });
+  const msg = (await evs(to.id)).find((e) => e.type === "message")!;
+  await c.call("session.send", { session: to.id, text: "second" });
+  await waitStatus(c, to.id, "idle");
+  await c.call("session.rewind", { session: to.id, seq: msg.seq }); // keeps the message, stops the agent
+  let go!: () => void;
+  agent.hold = new Promise((r) => (go = r));
+  const d = c.call("session.deliver", { session: to.id, id, deliver: true });
+  await Bun.sleep(50);
+  const rw = c.call("session.rewind", { session: to.id, seq: end.seq }); // rewound at once; its stop waits for the start
+  await Bun.sleep(50);
+  go();
+  await expect(d).rejects.toThrow(`no pending message ${id}`);
+  await rw;
+  expect(framedSends()).toEqual([]);
+  expect((await evs(to.id)).some((e) => e.type === "user" && "relay" in e)).toBe(false);
+});
+
+test("a fork leaves a waiting message with its source: delivered once, there", async () => {
+  const { c, to, token, evs } = await rig();
+  await c.call("session.send", { session: to.id, text: "first" });
+  await waitStatus(c, to.id, "idle");
+  const { id } = await c.call("session.message", { token, session: to.id, text: "only once" });
+  const last = (await evs(to.id)).at(-1)!;
+  const fork = await c.call<Session>("session.fork", { session: to.id, seq: last.seq });
+  expect((await evs(fork.id)).some((e) => e.type === "message")).toBe(false);
+  await expect(c.call("session.deliver", { session: fork.id, id, deliver: true })).rejects.toThrow(`no pending message ${id}`);
+  await c.call("session.deliver", { session: to.id, id, deliver: false });
 });
 
 test("a chat of an archived workspace is neither listed nor writable", async () => {

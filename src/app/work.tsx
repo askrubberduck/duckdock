@@ -34,7 +34,7 @@ export function Work({ client, item, setItem, close, openChat, start }: {
   const [usage] = useLoad(() => Promise.all(up.map((h) => client.call(h, "usage.byBranch", {}).catch(() => []))).then((x) => x.flat()), [up.join()]);
   const cards = workCards(state.hosts, state.prs, state.tickets, repos ?? {}, usage ?? []);
   const shown = cards.filter((c) => matches(c, q) && (!proj || (proj === "-" ? c.rule === "none" || c.rule === "ambiguous" : c.rule !== "ambiguous" && c.projects.some((g) => g.key === proj))));
-  const projects = groups(state.hosts).filter((g) => cards.some((c) => c.projects.includes(g)));
+  const projects = groups(state.hosts).filter((g) => cards.some((c) => c.projects.some((x) => x.key === g.key))); // groups() makes new objects per call
 
   // Start work: the item's project when settled and on one connected host, else a menu: its candidates, then the rest.
   const startBtn = (c: Card, label: string, cls = "sm") => {
