@@ -45,7 +45,7 @@ export interface Prefs {
   loadout?: Slot[]; // legacy: moved once to serve's prefs file (models.tsx syncLoadout)
   sideWidth?: number; // px, dragged; absent: the stylesheet's default
   panelWidth?: number;
-  dockOpen: boolean; // the dock under the right panel (dock.tsx)
+  sideOpen: boolean; // the right column: the panel over the dock (dock.tsx Side)
   bypassNoted?: boolean; // the first chat's "runs in bypass" line was shown (main.tsx)
   dockHeight?: number; // px, dragged
   dockMin?: boolean; // the dock under the panel folded down to its tab row (dock.tsx)
@@ -63,7 +63,7 @@ export const lastPref: LastStore = {
 const PREFS_KEY = "duckdock.prefs"; // index.html reads its theme before the first paint
 const DEFAULTS: Prefs = {
   fontSize: 12, fontFamily: "Menlo, Monaco, monospace", scrollback: 5000, editor: "code", editorTemplate: "subl {file}",
-  notify: { approval: true, turn: true, error: true, script: true }, lang: "auto", theme: "system", chatWidth: "full", showCost: false, recent: [], lastWs: {}, recentDirs: {}, dockOpen: true,
+  notify: { approval: true, turn: true, error: true, script: true }, lang: "auto", theme: "system", chatWidth: "full", showCost: false, recent: [], lastWs: {}, recentDirs: {}, sideOpen: true,
 };
 let cached: Prefs | null = null;
 export function prefs(): Prefs {

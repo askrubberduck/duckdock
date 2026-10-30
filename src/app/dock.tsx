@@ -29,13 +29,12 @@ export function useDock(client: WsClient, ws: DockWs | null, refresh: () => void
   const [tab, setTab] = useState<DockTab>("run");
   const [terms, setTerms] = useState<DockTerm[]>([]);
   const next = useRef(1);
-  const show = (x: DockTab) => (setPrefs({ dockOpen: true }), setTab(x));
+  const show = (x: DockTab) => (setPrefs({ sideOpen: true, dockMin: false }), setTab(x));
   const act = (p: Promise<unknown>) => p.then(refresh, (e) => notify(msg(e), "error"));
   const mine = terms.filter((x) => ws && key(x.host, x.id) === key(ws.host, ws.id));
   return {
     tab: typeof tab === "number" && !mine.some((x) => x.tid === tab) ? "run" : tab, // another workspace's terminal
     mine, terms, show, seen,
-    toggle: () => setPrefs({ dockOpen: !prefs().dockOpen }),
     add(at = ws) {
       if (!at) return;
       const tid = next.current++;
@@ -76,30 +75,30 @@ export function useScripts(client: Pick<Client, "call">, ws: { host: string; id:
 
 type DockProps = { client: WsClient; d: Docked; host?: string; ws?: Workspace; tick: number; acts?: ReactNode }; // acts: the bar's end (main.tsx: run)
 
-// The right column: the panel (panel.tsx) over the dock, sharing one width. Alone, either takes the full height
-// (style.css); with neither it hides, yet stays mounted for the terminals.
+// The right column: the panel (panel.tsx) over the dock, sharing one width, shown or hidden as one (prefs sideOpen);
+// hidden, it stays mounted for the terminals.
 // folded: hidden whatever is open (a narrow window, main.tsx).
 export function Side({ panel, inert, folded, ...dock }: DockProps & { panel: ReactNode; inert?: boolean; folded?: boolean }) {
-  const shown = !folded && (!!panel || (prefs().dockOpen && !!dock.ws));
+  const shown = !folded && prefs().sideOpen && !!dock.ws;
   return (
     <aside className="right" inert={inert} style={{ width: prefs().panelWidth, display: shown ? "flex" : "none" }}>
       <Resizer edge="left" set={(w) => setPrefs({ panelWidth: w })} min={280} max={() => innerWidth * 0.6} label={t("panel.resize")} />
       {panel}
-      <Dock {...dock} alone={!panel} />
+      <Dock {...dock} />
     </aside>
   );
 }
 
 // Always rendered, hidden without a workspace or while closed: the terminals in it stay mounted.
-// Under the panel it folds down to its tab row (an accordion; a tab unfolds it); alone, folding hides it.
-export function Dock({ client, d, host, ws, tick, acts, alone }: DockProps & { alone?: boolean }) {
-  const open = prefs().dockOpen && !!ws, min = !alone && !!prefs().dockMin;
-  const show = (x: DockTab) => (setPrefs({ dockMin: false }), d.show(x));
+// Under the panel it folds down to its tab row (an accordion; a tab unfolds it).
+export function Dock({ client, d, host, ws, tick, acts }: DockProps) {
+  const open = !!ws, min = !!prefs().dockMin;
+  const show = d.show;
   return (
     <div className={`dock${min ? " min" : ""}`} style={{ height: min ? undefined : prefs().dockHeight, display: open ? "flex" : "none" }}>
       <Resizer edge="top" set={(h) => setPrefs({ dockHeight: h })} min={120} max={() => innerHeight - 200} label={t("dock.resize")} />
       <div className="bar">
-        <IconButton icon="chevronDown" className="fold" label={t(min ? "dock.unfold" : "dock.fold")} onClick={() => alone ? d.toggle() : setPrefs({ dockMin: !min })} />
+        <IconButton icon="chevronDown" className="fold" label={t(min ? "dock.unfold" : "dock.fold")} onClick={() => setPrefs({ dockMin: !min })} />
         <Tabs>
           <Tab on={d.tab === "run"} onClick={() => show("run")}>{t("dock.run")}</Tab>
           {d.mine.map((x) => <Tab key={x.tid} on={d.tab === x.tid} onClick={() => show(x.tid)} close={() => d.close(x)}>{t("tab.shell", { id: x.n })}</Tab>)}

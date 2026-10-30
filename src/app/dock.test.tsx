@@ -106,29 +106,30 @@ test("another workspace shows its own tabs; the first one's terminals stay mount
 // ⌘R is the run command (main.tsx): the default script's dock.run, or dock.stop while it runs.
 test("⌘R's run and stop show the Run tab in an opened dock, then refresh", async () => {
   const m = await mount(w1);
-  setPrefs({ dockOpen: false });
+  setPrefs({ sideOpen: false, dockMin: true });
   calls.length = 0;
   await act(async () => void m.d.run("dev"));
   await m.frame();
-  expect([m.d.tab, prefs().dockOpen]).toEqual(["run", true]);
+  expect([m.d.tab, prefs().sideOpen, prefs().dockMin]).toEqual(["run", true, false]);
   expect(calls).toEqual([["script.run", { workspace: "w1", name: "dev" }]]);
   expect(m.refreshed).toBe(1);
-  await act(async () => (m.d.add(), setPrefs({ dockOpen: false })));
+  await act(async () => (m.d.add(), setPrefs({ sideOpen: false, dockMin: true })));
   await act(async () => void m.d.stop(["dev"]));
   await m.frame();
-  expect([m.d.tab, prefs().dockOpen]).toEqual(["run", true]);
+  expect([m.d.tab, prefs().sideOpen, prefs().dockMin]).toEqual(["run", true, false]);
   expect(calls.at(-1)).toEqual(["script.stop", { workspace: "w1", name: "dev" }]);
   m.done();
 });
 
-test("⌘J hides and shows the dock; hidden, it renders nothing visible", async () => {
+test("the dock folds down to its tab row and back; folded, its terminals stay mounted", async () => {
   const m = await mount(w1);
-  setPrefs({ dockOpen: true });
-  m.d.toggle();
-  expect(prefs().dockOpen).toBe(false);
-  expect(m.tree().props.style.display).toBe("none");
-  m.d.toggle();
-  expect(m.tree().props.style.display).toBe("flex");
+  setPrefs({ dockMin: false });
+  await act(async () => m.d.add());
+  setPrefs({ dockMin: true });
+  expect(m.tree().props.className).toBe("dock min");
+  expect(all(m.tree()).filter((e) => e.props.argv)).toHaveLength(1);
+  setPrefs({ dockMin: false });
+  expect(m.tree().props.className).toBe("dock");
   m.done();
 });
 
@@ -136,22 +137,20 @@ test("⌘J hides and shows the dock; hidden, it renders nothing visible", async 
 const panelData = { st: null, stErr: "", branch: null, stack: null, open: () => {}, menu: { on: () => ({}), dots: () => null, file: () => [] },
   changes: { count: null, res: null, files: [], order: [] } as never };
 
-// main.tsx renders Side with the Panel, or null while it is closed (⌘D).
-test("the dock sits in the right column under the panel; either shows alone; with neither the column hides", async () => {
+// The right column is the panel over the dock, shown or hidden as one (⌘D).
+test("the dock sits in the right column under the panel; the column shows or hides as one", async () => {
   const m = await mount(w1);
   const panel = <Panel client={client} host="local" ws={ws(w1)} tick={0} tab="status" setTab={() => {}} refresh={() => {}} editor={() => {}} {...panelData}
     pr={{ others: [], switchTo: () => {}, jump: () => {}, archive: () => {} }} confirm={() => {}} />;
   const shown = (html: string) => [html.match(/^<aside class="right" style="([^"]*)"/)?.[1]?.includes("display:flex"),
     html.includes('class="panel"'), /class="dock" style="[^"]*display:flex/.test(html)];
-  setPrefs({ dockOpen: true });
+  setPrefs({ sideOpen: true });
   const both = m.side(panel);
   expect(shown(both)).toEqual([true, true, true]);
   expect(both.indexOf('class="panel"')).toBeLessThan(both.indexOf('class="dock"'));
-  expect(shown(m.side(null))).toEqual([true, false, true]);
-  setPrefs({ dockOpen: false });
-  expect(shown(m.side(panel))).toEqual([true, true, false]);
-  expect(shown(m.side(null))).toEqual([false, false, false]);
-  setPrefs({ dockOpen: true });
+  setPrefs({ sideOpen: false });
+  expect(shown(m.side(panel))[0]).toBe(false);
+  setPrefs({ sideOpen: true });
   m.done();
 });
 

@@ -84,7 +84,7 @@ export function Report({ client, close }: { client: Client; close: () => void })
 
   const all = m?.rows ?? [];
   const acct = (agent: string, id: string) => m?.accounts.find((a) => a.agent === agent && a.id === id);
-  const rows = all.filter((r) => (!f.project || r.project.name === f.project) && (!f.account || accountKey(r.agent, r.account) === f.account)
+  const rows = all.filter((r) => (!f.project || r.project.name === f.project) && (!f.account || (f.account.includes(":") ? accountKey(r.agent, r.account) === f.account : r.agent === f.account))
     && (!f.host || r.host === f.host) && (!f.state || r.state === f.state));
   const uniq = (xs: string[]) => [...new Set(xs)].sort();
   const sum = totals(rows);
@@ -153,7 +153,13 @@ export function Report({ client, close }: { client: Client; close: () => void })
         </select>
         <select aria-label={t("report.account")} value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })}>
           <option value="">{t("report.allAccounts")}</option>
-          {(m?.accounts ?? []).map((a) => <option key={accountKey(a.agent, a.id)} value={accountKey(a.agent, a.id)}>{accountName(a, a.id)}{a.label ? ` · ${a.label}` : ""} · {t(`report.kind.${a.kind}`)}</option>)}
+          {/* by agent: all its accounts (value: the agent alone), then each (value: accountKey) */}
+          {uniq((m?.accounts ?? []).map((a) => a.agent)).map((ag) => (
+            <optgroup key={ag} label={ag}>
+              <option value={ag}>{t("report.allOf", { agent: ag })}</option>
+              {m!.accounts.filter((a) => a.agent === ag).map((a) => <option key={accountKey(a.agent, a.id)} value={accountKey(a.agent, a.id)}>{accountName(a, a.id)}{a.label ? ` · ${a.label}` : ""} · {t(`report.kind.${a.kind}`)}</option>)}
+            </optgroup>
+          ))}
         </select>
         <select aria-label={t("common.host")} value={f.host} onChange={(e) => setF({ ...f, host: e.target.value })}>
           <option value="">{t("report.allHosts")}</option>
@@ -233,6 +239,7 @@ export function Report({ client, close }: { client: Client; close: () => void })
               const states = uniq(g.rows.map((r) => r.state).filter((s) => s === "removed" || s === "external"));
               return <tr key={g.key}>
                 <td>
+                  {a && <span className="badge">{a.agent}</span>}
                   {naming?.key === g.key ? (
                     <input autoFocus value={naming.name} aria-label={t("report.rename")} onChange={(e) => setNaming({ key: g.key, name: e.target.value })}
                       onBlur={() => setNaming(null)}
