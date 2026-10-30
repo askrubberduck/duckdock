@@ -299,7 +299,7 @@ test("the chat's Remote Control line shows the claude.ai link, and a click opens
 
 test("workspace rows show only the label: no branch (a folder workspace's, a worktree's) and no folder word", async () => {
   const proj = (id: string, git: boolean): Project => ({ id, path: `/x/${id}`, name: id, git, createdAt: 0, trustMode: "ask", trustColor: "grey", origin: null });
-  const folder = (id: string, p: Project, branch: string | null): Workspace => ({ id, projectId: p.id, name: `${p.name}-ws`, repoPath: p.path, dir: p.path, mode: "folder", branch, baseSha: null });
+  const folder = (id: string, p: Project, branch: string | null): Workspace => ({ id, projectId: p.id, name: `${p.name}-ws`, repoPath: p.path, dir: p.path, mode: "folder", branch, baseBranch: null });
   const [g, n] = [proj("repo", true), proj("notes", false)];
   const was = state.hosts;
   state.hosts = [{ name: "local", connected: true, projects: [g, n], workspaces: [folder("a", g, "trunk"), folder("b", n, null), { ...folder("c", g, "feat/x"), name: "c", dir: "/x/repo/c", mode: "worktree" }], sessions: [] }];
@@ -315,7 +315,7 @@ test("workspace rows show only the label: no branch (a folder workspace's, a wor
 
 test("host rows: hostd's version dim, a warn badge when it differs (* if only the build does); ! an accent badge; no trust dot", async () => {
   const p: Project = { id: "p", path: "/x/p", name: "proj", git: true, createdAt: 0, trustMode: "ask", trustColor: "green", origin: null };
-  const w: Workspace = { id: "w", projectId: "p", name: "wsx", repoPath: "/x/p", dir: "/x/p", mode: "folder", branch: null, baseSha: null };
+  const w: Workspace = { id: "w", projectId: "p", name: "wsx", repoPath: "/x/p", dir: "/x/p", mode: "folder", branch: null, baseBranch: null };
   const short = VERSION.split("+")[0]!;
   const was = state.hosts;
   state.hosts = [

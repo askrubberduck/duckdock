@@ -7,7 +7,7 @@ import { workCards } from "./work.ts";
 const proj = (id: string, name: string, origin: string | null = `git@github.com:me/${name}.git`): Project =>
   ({ id, path: `/code/${name}`, name, git: true, createdAt: 0, trustMode: "ask", trustColor: "grey", origin });
 const ws = (id: string, p: Project, branch: string, o: Partial<Workspace> = {}): Workspace =>
-  ({ id, projectId: p.id, name: id, repoPath: p.path, dir: `${p.path}/${id}`, mode: "worktree", branch, baseSha: "abc", ...o });
+  ({ id, projectId: p.id, name: id, repoPath: p.path, dir: `${p.path}/${id}`, mode: "worktree", branch, baseBranch: null, ...o });
 const chat = (id: string, w: Workspace, status: SessionStatus = "idle") => ({ id, status, workspace: w, title: id }) as Session;
 const host = (name: string, projects: Project[], workspaces: Workspace[], sessions: Session[]): HostState => ({ name, connected: true, projects, workspaces, sessions });
 const pr = (number: number, head: string, state: PullRequest["state"] = "open"): PullRequest =>

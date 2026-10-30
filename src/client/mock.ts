@@ -177,7 +177,7 @@ const FILES = ["README.md", "package.json", "src/app.ts", "src/log.ts", "src/lib
 function workspace(id: string, p: Project, branch: string | null): Workspace {
   return {
     id, projectId: p.id, name: branch ? id : p.name, repoPath: p.path, dir: branch ? `${p.path}/.duckdock/${id}` : p.path,
-    mode: branch ? "worktree" : "folder", branch: branch ?? (p.git ? "main" : null), baseSha: p.git ? "abc1234" : null, port: (nextPort += 10),
+    mode: branch ? "worktree" : "folder", branch: branch ?? (p.git ? "main" : null), baseBranch: null, port: (nextPort += 10),
   };
 }
 function session(id: string, agent: Session["agent"], status: SessionStatus, title: string, workspace: Workspace): Session {
@@ -701,7 +701,7 @@ export function createMockClient(): Client {
     "workspace.status": (host, p) => {
       const w = ws(host, p.id);
       return {
-        branch: w.branch, baseBranch: w.mode === "worktree" ? "main" : null, baseSha: w.baseSha, ahead: w.mode === "worktree" ? 1 : null, behind: w.mode === "worktree" ? 0 : null, dirty: 2,
+        branch: w.branch, baseBranch: w.branch && "main", baseSha: w.mode === "worktree" ? "abc1234" : null, ahead: w.mode === "worktree" ? 1 : null, behind: w.mode === "worktree" ? 0 : null, dirty: 2,
         sessions: H(host).sessions.filter((s) => s.workspace.id === w.id).map((s) => ({ id: s.id, agent: s.agent, title: s.title, status: s.status,
           costUsd: (log.get(s.id) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? (e.costUsd ?? 0) : 0), 0) })),
         origin: proj(host, w.projectId).origin ?? null,
@@ -731,7 +731,7 @@ export function createMockClient(): Client {
       const { s: src } = find(host, p.session);
       if (src.status === "working" || src.status === "needs-approval") throw new Error(`session ${src.id} is working; finish or interrupt the turn first`);
       const text = handoffText({ agent: src.agent, model: modelNow(host, src.id), events: log.get(src.id) ?? [], status: " M src/app.ts\n?? src/log.ts\n",
-        diff: src.workspace.baseSha ? stat(PATCH_BRANCH) : null, prompt: p.prompt });
+        diff: src.workspace.branch ? stat(PATCH_BRANCH) : null, prompt: p.prompt });
       const s = handlers["session.create"](host, { workspace: src.workspace.id, agent: p.agent, permission: p.permission, model: p.model, effort: p.effort, fast: p.fast });
       s.title = handoffTitle(src, p.agent);
       s.handoffFrom = src.id;
@@ -1120,7 +1120,7 @@ export function createMockClient(): Client {
       }));
       return {
         bundle: blob("bundle"), chats: blob(JSON.stringify(moved)),
-        meta: { workspace: w.id, name: w.name, ...(w.label && { label: w.label }), branch: w.branch!, baseSha: w.baseSha, headSha: "abc1234", checkpoint: "def5678", tree: "0123abc", ownsBranch: true,
+        meta: { workspace: w.id, name: w.name, ...(w.label && { label: w.label }), branch: w.branch!, baseBranch: w.baseBranch, headSha: "abc1234", checkpoint: "def5678", tree: "0123abc", ownsBranch: true,
           origin: proj(host, w.projectId).origin ?? null, secretNames: secretNames(hostSettings.get(host) ?? {}), envDropped: [],
           lastSeqs: Object.fromEntries(chats.map((s) => [s.id, s.lastSeq])) },
       };

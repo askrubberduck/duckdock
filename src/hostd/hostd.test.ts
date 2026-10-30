@@ -23,7 +23,7 @@ test("worktree session: send, events, diff, second client, restart", async () =>
   const s = await chat(c1, src, "worktree");
   expect(s.workspace.dir).toBe(join(home, "wt", `${realpathSync(src).split("/").pop()}-${s.workspace.name}`));
   expect(s.workspace.branch).toBe(`duckdock/${s.workspace.name}`);
-  expect(s.workspace.baseSha).toBe(srcHead);
+  expect(s.workspace.baseBranch).toBe((await git(src, ["symbolic-ref", "--short", "HEAD"])).trim()); // the project's branch it was cut from
   expect(await c1.call("session.events", { session: s.id, since: 0 })).toEqual([]);
 
   await c1.call("session.send", { session: s.id, text: "hello" });
@@ -134,21 +134,50 @@ test("a folder's status measures its branch from where it left the default one, 
   const f = await folder(src);
   const commit = (m: string) => git(src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", m]);
   await commit("on main");
-  expect(await status(f)).toMatchObject({ branch: "main", baseSha: null, ahead: null, behind: null });
+  expect(await status(f)).toMatchObject({ branch: "main", baseBranch: null, baseSha: null, ahead: null, behind: null });
   const fork = (await git(src, ["rev-parse", "refs/heads/main"])).trim();
   await git(src, ["switch", "-qc", "feature"]);
   await commit("on feature");
   expect(await status(f)).toMatchObject({ branch: "feature", baseSha: fork, ahead: 1, behind: 0 });
   await git(src, ["switch", "-q", "--detach"]);
-  expect(await status(f)).toMatchObject({ branch: null, baseSha: null, ahead: null });
+  expect(await status(f)).toMatchObject({ branch: null, baseBranch: "main", baseSha: fork, ahead: 1, behind: 0 }); // detached (mid-rebase): still measured
   await git(src, ["switch", "-q", "feature"]);
 
   // A clone's default is origin/HEAD (here origin/feature), over a local main.
   const clone = await temp();
   await git(clone, ["clone", "-q", src, "."]);
   await git(clone, ["switch", "-qc", "main", "origin/main"]);
-  expect(await status(await folder(clone))).toMatchObject({ branch: "main", baseSha: fork, ahead: 0, behind: 0 });
+  expect(await status(await folder(clone))).toMatchObject({ branch: "main", baseBranch: "feature", baseSha: fork, ahead: 0, behind: 1 });
   expect(await status(await folder(await temp()))).toMatchObject({ branch: null, baseSha: null, ahead: null, dirty: null });
+  c.close();
+});
+
+test("a worktree's own base is live: its branch reset onto a newer main has no changes and is 0/0", async () => {
+  const src = await repo();
+  await git(src, ["branch", "-m", "main"]);
+  const c = await client((await start(await temp())).path);
+  const w = await c.call<Workspace>("workspace.create", { project: (await c.call<Project>("project.add", { path: src })).id, mode: "worktree" });
+  for (const m of ["a", "b"]) await git(src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", m]);
+  const main = (await git(src, ["rev-parse", "main"])).trim();
+  await git(w.dir, ["reset", "-q", "--hard", "main"]);
+  const d = await c.call("workspace.diff", { id: w.id });
+  expect([d.stat, d.commits, d.at?.base]).toEqual([[], [], main]);
+  expect(await c.call<WorkspaceStatus>("workspace.status", { id: w.id })).toMatchObject({ baseBranch: "main", baseSha: main, ahead: 0, behind: 0 });
+  c.close();
+});
+
+test("a worktree cut from a local main with unpushed commits does not count them as its own", async () => {
+  const src = await repo();
+  await git(src, ["branch", "-m", "main"]);
+  const clone = await temp();
+  await git(clone, ["clone", "-q", src, "."]);
+  for (const m of ["a", "b"]) await git(clone, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", m]);
+  const c = await client((await start(await temp())).path);
+  const w = await c.call<Workspace>("workspace.create", { project: (await c.call<Project>("project.add", { path: clone })).id, mode: "worktree" });
+  expect(w.baseBranch).toBe("main");
+  const d = await c.call("workspace.diff", { id: w.id });
+  expect([d.stat, d.commits]).toEqual([[], []]);
+  expect(await c.call<WorkspaceStatus>("workspace.status", { id: w.id })).toMatchObject({ baseBranch: "main", ahead: 0, behind: 0 });
   c.close();
 });
 
@@ -157,7 +186,7 @@ test("folder outside git: works, checkpoints skipped", async () => {
   const server = await start(await temp());
   const c = await client(server.path);
   const s = await chat(c, dir, "folder", { agent: "codex", prompt: "plain" });
-  expect(s.workspace).toMatchObject({ mode: "folder", dir: realpathSync(dir), baseSha: null, branch: null });
+  expect(s.workspace).toMatchObject({ mode: "folder", dir: realpathSync(dir), baseBranch: null, branch: null });
   await waitStatus(c, s.id, "idle");
   const es = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
   expect(types(es)).toEqual(["user", "turn_start", "assistant_text", "tool_call", "tool_result", "turn_end"]);
@@ -459,7 +488,7 @@ test("projects: git and non-git add, idempotent add, folder workspace limit, rem
 
   await expect(c.call("workspace.create", { project: p.id, mode: "worktree" })).rejects.toThrow(/not a git repo/);
   const f = await c.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
-  expect(f).toMatchObject({ projectId: p.id, dir: realpathSync(plain), mode: "folder", baseSha: null });
+  expect(f).toMatchObject({ projectId: p.id, dir: realpathSync(plain), mode: "folder", baseBranch: null });
   await expect(c.call("workspace.create", { project: p.id, mode: "folder" })).rejects.toThrow(/already has a folder workspace/);
   await expect(c.call("workspace.create", { project: g.id, mode: "worktree", branch: "--force" })).rejects.toThrow(/invalid branch/);
   await expect(c.call("workspace.create", { project: g.id, mode: "worktree", branch: "a..b" })).rejects.toThrow(/invalid branch/);
@@ -926,7 +955,7 @@ test("two chats share a workspace; workspace.remove cleans worktree, branch and 
 
   await git(src, ["tag", `duckdock/${w.name}`]); // same-named tag: --short would print heads/duckdock/...
   const st = await c.call<WorkspaceStatus>("workspace.status", { id: w.id });
-  expect(st).toMatchObject({ branch: `duckdock/${w.name}`, baseSha: w.baseSha, ahead: 0, behind: 0, dirty: 1 });
+  expect(st).toMatchObject({ branch: `duckdock/${w.name}`, baseSha: (await git(src, ["rev-parse", "HEAD"])).trim(), ahead: 0, behind: 0, dirty: 1 });
   expect(st.baseBranch).toBeString();
   expect(st.sessions.map((s) => [s.id, s.costUsd])).toEqual([[a.id, 0.01], [b.id, 0.01]]);
 

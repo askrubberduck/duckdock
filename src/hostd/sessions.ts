@@ -712,10 +712,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const w = mustWs(id);
     const dir = dirOf(w);
     // Full refs: --short turns a branch that shares its name with a tag into "heads/<name>".
-    const [branchRef, porcelain, baseRef, origin, last, fetchHead, unmerged, op] = await Promise.all([
+    const [branchRef, porcelain, origin, last, fetchHead, unmerged, op] = await Promise.all([
       tryGit(dir, ["symbolic-ref", "-q", "HEAD"]),
       tryGit(dir, ["status", "--porcelain"]),
-      w.mode === "worktree" ? tryGit(w.repoPath, ["symbolic-ref", "-q", "HEAD"]) : null,
       tryGit(w.repoPath, ["remote", "get-url", "origin"]),
       tryGit(dir, ["log", "-1", "--format=%H%x00%ct%x00%s"]),
       tryGit(dir, ["rev-parse", "--path-format=absolute", "--git-path", "FETCH_HEAD"]),
@@ -723,13 +722,15 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       gitOp(dir),
     ]);
     const short = (r: string | null) => r?.replace(/^refs\/heads\//, "") || null;
-    const [branch, baseBranch] = [short(branchRef), short(baseRef)];
+    const branch = short(branchRef);
     syncBranch(w, branch);
     if (!w.archivedAt) queueDiff(w.id); // a client looking: its sidebar count follows edits made outside a chat
-    const baseSha = await ownBase(w, branch); // not a folder's w.baseSha: its creation-time HEAD
-    const base = baseRef || baseSha;
-    const counts = base ? await tryGit(dir, ["rev-list", "--left-right", "--count", `HEAD...${base}`]) : null;
-    const [ahead = null, behind = null] = counts?.split(/\s+/).map(Number) ?? [];
+    const base = await baseOf(w);
+    const baseSha = await ownBase(w, branch, base);
+    const count = async (range: string) => { const n = await tryGit(dir, ["rev-list", "--count", range]); return n === null ? null : Number(n); };
+    // behind: vs origin's copy first, what a PR shows
+    const [ahead, behind] = baseSha && base ? await Promise.all([count(`${baseSha}..HEAD`), count(`HEAD..${base.origin ?? base.local}`)]) : [null, null];
+    const baseBranch = baseSha ? base!.name : null;
     // One line: the upstream's short name and how far off it is ("ahead 1, behind 2", "gone", or in step).
     const track = branchRef ? await tryGit(dir, ["for-each-ref", "--format=%(upstream:short)%00%(upstream:track,nobracket)", branchRef]) : null;
     const [upstream = "", how = ""] = track?.split("\0") ?? [];
@@ -764,16 +765,13 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const b = await checkedOut(now.dir);
       if (!b || b === now.branch) return;
       if (now.branch && db.ownsBranch(now.id) && !(await hasRef(now.repoPath, `refs/heads/${now.branch}`))) db.renameBranch(now.id, b);
-      else db.setBranch(now.id, b, await baseOf(now.repoPath, undefined, b));
+      else db.setBranch(now.id, b, null);
       wsChanged(now.id);
       queueDiff(now.id); // against the new base
     }, false).catch(() => {});
     return w;
   };
   const wsAt = (project: string, dir: string) => db.workspaces(project).find((x) => x.mode === "worktree" && real(x.dir) === real(dir));
-  // Diff base of ref: where it left origin/<prBase> (a PR), else the project's HEAD.
-  const baseOf = async (repo: string, prBase: string | undefined, ref: string) =>
-    (await tryGit(repo, ["merge-base", prBase ? `origin/${prBase}` : "HEAD", ref])) ?? (await head(repo));
 
   // A new worktree's default name (also its branch's and dir's): from a random point in DUCK_NAMES, the first free in the
   // project, as a workspace name (archived ones too), a branch here or on origin, or a dir; then with -2, -3… Picks in
@@ -798,8 +796,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   }
 
   // fork (session.fork's newWorkspace): the new branch goes to the checkpoint at's parent, its tree put back unstaged
-  // (as restore does), and base is its baseSha.
-  type Fork = { at: string; base: string | null };
+  // (as restore does), with the source's base branch.
+  type Fork = { at: string; baseBranch: string | null };
   async function createWorkspace(p: Params<"workspace.create">, fork?: Fork) {
     const held: string[] = [];
     try {
@@ -819,9 +817,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     let ownsBranch = false;
     let unfiled: string | undefined; // why the project's files were not copied
     if (p.mode === "folder") {
-      const [baseSha, branch] = await Promise.all([head(proj.path), checkedOut(proj.path)]);
+      const branch = await checkedOut(proj.path);
       if (db.workspaces(proj.id).some((x) => x.mode === "folder")) throw new Error(`project ${proj.name} already has a folder workspace`);
-      w = { id, projectId: proj.id, name: p.name || proj.name, repoPath: proj.path, dir: proj.path, mode: "folder", branch, baseSha };
+      w = { id, projectId: proj.id, name: p.name || proj.name, repoPath: proj.path, dir: proj.path, mode: "folder", branch, baseBranch: null };
     } else if (p.mode === "worktree") {
       if (!proj.git) throw new Error(`not a git repo root: ${proj.path}`);
       const eff = settings.effective(proj.id);
@@ -835,9 +833,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         throw new Error(`branch ${branch} is checked out in ${t.occupied}`);
       }
       const dir = wtDir(proj.path, duck ?? id);
-      const baseSha = fork ? fork.base : await baseOf(proj.path, t.prBase, t.startRef ?? branch);
       // Only a branch made here from HEAD is ours to delete.
       ownsBranch = (await worktreeAdd(proj.path, dir, branch, t.startRef)) && !t.startRef;
+      // The branch it is cut from: a PR's base, else (a new branch from the project's HEAD) the project's branch.
+      const baseBranch = fork ? fork.baseBranch : (t.prBase ?? (ownsBranch ? await checkedOut(proj.path) : null));
       if (fork) {
         try {
           await git(dir, ["reset", "-q", "--hard", `${fork.at}^`]); // a fresh branch: nothing of its own to lose
@@ -852,7 +851,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         // Best effort: the worktree is usable without them.
         await copyIgnored(proj.path, dir, eff.files, ownFile).catch((e: Error) => void (unfiled = e.message));
       }
-      w = { id, projectId: proj.id, name, repoPath: proj.path, dir, mode: "worktree", branch, baseSha };
+      w = { id, projectId: proj.id, name, repoPath: proj.path, dir, mode: "worktree", branch, baseBranch };
       try {
         liveProject(proj.id); // project.remove may have started (or finished) while git ran
       } catch (e) {
@@ -878,7 +877,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const at = await checkpoint(dirOf(src), name, join(home, "tmp"));
     if (!at) throw new Error(`cannot save the tree of ${src.dir}: not in git, or a merge or rebase is under way`);
     try {
-      return await createWorkspace({ project: src.projectId, mode: "worktree" }, { at, base: (await ownBase(src)) ?? (await head(src.dir)) });
+      return await createWorkspace({ project: src.projectId, mode: "worktree" }, { at, baseBranch: src.baseBranch });
     } finally {
       await git(src.repoPath, ["update-ref", "-d", `refs/duckdock-checkpoints/${name}`]).catch(() => {});
     }
@@ -1043,7 +1042,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (force) await checkpoint(w.dir, `switch-${w.id}-${Date.now()}`, join(home, "tmp"));
       await git(w.dir, ["checkout", "-q", ...(force ? ["-f"] : []), ...(t.startRef ? ["--track", "-b", t.branch, t.startRef] : [t.branch]), "--"]);
       await stopChats(w.id, "branch switched", "switched");
-      db.setBranch(w.id, t.branch, await baseOf(w.repoPath, t.prBase, t.branch));
+      db.setBranch(w.id, t.branch, t.prBase ?? null);
       for (const s of chatsIn(w.id)) append(s.id, { type: "branch_switch", from, to: t.branch });
       queueDiff(w.id);
       return wsChanged(w.id);
@@ -1093,7 +1092,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         bundle: await blobs.info(bundle),
         chats: await blobs.info(chatsBlob),
         meta: {
-          workspace: w.id, name: w.name, ...(w.label && { label: w.label }), branch, baseSha: w.baseSha, headSha: headSha.trim(), checkpoint: checkpointSha, tree: tree.trim(),
+          workspace: w.id, name: w.name, ...(w.label && { label: w.label }), branch, baseBranch: w.baseBranch, headSha: headSha.trim(), checkpoint: checkpointSha, tree: tree.trim(),
           ownsBranch: db.ownsBranch(w.id), origin: origin && cleanOrigin(origin), secretNames: secrets, envDropped: [...envDropped].sort(),
           lastSeqs: Object.fromEntries(chatsIn(w.id).map((s) => [s.id, s.lastSeq])), ...(w.movedFrom && { movedFrom: w.movedFrom }),
         },
@@ -1182,12 +1181,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       try {
         if (old) {
           w = old;
-          if (old.branch !== branch) db.setBranch(old.id, branch, old.baseSha);
+          if (old.branch !== branch) db.setBranch(old.id, branch, old.baseBranch);
         } else {
           const id = newRowId();
-          const keep = sha(m.baseSha) && (await tryGit(repo, ["cat-file", "-e", `${m.baseSha}^{commit}`])) !== null;
+          const baseBranch = m.baseBranch == null ? null : await checkBranch(repo, m.baseBranch).catch(() => null); // older metas' baseSha: the default
           w = { id, projectId: proj.id, name: capRedacted(m.name, redact, 100, "head", ""), repoPath: repo, dir: wtDir(repo, id), mode: "worktree", branch,
-            baseSha: keep ? m.baseSha : await baseOf(repo, undefined, branch), movedFrom: { host: p.fromHost, workspace: m.workspace } };
+            baseBranch, movedFrom: { host: p.fromHost, workspace: m.workspace } };
           liveProject(proj.id);
           db.insertWorkspace(w, m.ownsBranch && created);
           db.setArchived(id, Date.now());
@@ -1273,17 +1272,28 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     }));
   }
 
-  // A branch's own base (protocol.ts workspace.diff): a worktree's baseSha; a folder on a branch other than the
-  // repo's default, where it left that; else null (a folder on the default branch, or detached).
-  async function ownBase(w: Workspace, b?: string | null) {
-    if (w.mode !== "folder") return w.baseSha;
+  // A workspace's base branch and its full refs that exist here (a tag named like it would win a short name): its
+  // baseBranch; else (null, or gone) the repo's default: origin/HEAD's, else main or master, else the project path's.
+  type Base = { name: string; local: string | null; origin: string | null };
+  async function baseOf(w: Workspace): Promise<Base | null> {
+    const at = async (name: string) => {
+      const has = async (r: string) => ((await hasRef(w.dir, r)) ? r : null);
+      const [local, origin] = await Promise.all([has(`refs/heads/${name}`), has(`refs/remotes/origin/${name}`)]);
+      return local || origin ? { name, local, origin } : null;
+    };
+    const def = (await tryGit(w.dir, ["symbolic-ref", "-q", "refs/remotes/origin/HEAD"]))?.replace(/^refs\/remotes\/origin\//, "");
+    const here = (await tryGit(w.repoPath, ["symbolic-ref", "-q", "HEAD"]))?.replace(/^refs\/heads\//, "");
+    for (const name of [w.baseBranch, def, "main", "master", here]) if (name) { const b = await at(name); if (b) return b; }
+    return null;
+  }
+  // A workspace's own base (protocol.ts workspace.diff), never stored: where HEAD (on branch b, else detached) left its
+  // base branch, the nearer of its local and origin copies (a local main's unpushed commits are not the workspace's);
+  // null on the base branch itself or outside git.
+  async function ownBase(w: Workspace, b?: string | null, base?: Base | null) {
     if (b === undefined) b = await checkedOut(w.dir);
-    if (!b) return null;
-    // Full refs: a tag named like the default branch would win a short name.
-    const def = (await tryGit(w.dir, ["symbolic-ref", "-q", "refs/remotes/origin/HEAD"]))
-      ?? ((await hasRef(w.dir, "refs/heads/main")) ? "refs/heads/main" : (await hasRef(w.dir, "refs/heads/master")) ? "refs/heads/master" : null);
-    if (!def || b === def.replace(/^refs\/(remotes\/origin|heads)\//, "")) return null;
-    return tryGit(w.dir, ["merge-base", "HEAD", def]);
+    if (base === undefined) base = await baseOf(w);
+    if (!base || b === base.name) return null;
+    return tryGit(w.dir, ["merge-base", "HEAD", ...[base.local, base.origin].filter((r) => r !== null)]);
   }
 
   // workspace.diff's base: a branch is where HEAD left it (origin's copy first: what its PR shows), else the own base.
@@ -1555,7 +1565,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (p.prompt !== undefined && typeof p.prompt !== "string") throw new Error("prompt must be a string");
       if (p.prompt && p.prompt.length > MAX_HANDOFF_PROMPT) throw new Error(`handoff instruction is too long (${p.prompt.length} characters, at most ${MAX_HANDOFF_PROMPT})`);
       const { workspace: w } = liveSession(p.session);
-      const base = db.sessionBase(p.session) ?? w.baseSha;
+      const base = db.sessionBase(p.session) ?? (await ownBase(w)) ?? (await head(w.dir));
       const [status, diff] = await Promise.all([
         git(dirOf(w), ["status", "--short"]).catch(() => null), // untrimmed: the leading status column matters
         base ? diffWorking(w.dir, base, join(home, "tmp")).then((d) => d.stat, () => null) : null,

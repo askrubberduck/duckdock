@@ -7,7 +7,7 @@ import { addToHost, capUnread, currentHost, everywhere, groups, groupWss, landin
 const proj = (id: string, path: string, o: Partial<Project> = {}): Project =>
   ({ id, path, name: path.split("/").pop()!, git: true, createdAt: 0, trustMode: "ask", trustColor: "grey", origin: null, ...o });
 const ws = (id: string, p: Project, archivedAt?: number): Workspace =>
-  ({ id, projectId: p.id, name: id, repoPath: p.path, dir: `${p.path}/${id}`, mode: "worktree", branch: id, baseSha: null, ...(archivedAt && { archivedAt }) });
+  ({ id, projectId: p.id, name: id, repoPath: p.path, dir: `${p.path}/${id}`, mode: "worktree", branch: id, baseBranch: null, ...(archivedAt && { archivedAt }) });
 const chat = (w: Workspace, status: Session["status"]): Session =>
   ({ id: `s${w.id}${status}`, agent: "claude", agentSessionId: "x", status, permission: "ask", title: "", lastSeq: 0, createdAt: 0, workspace: w });
 const host = (name: string, projects: Project[], workspaces: Workspace[] = [], sessions: Session[] = []): HostState =>

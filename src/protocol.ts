@@ -265,7 +265,10 @@ export interface Workspace {
   dir: string; // where the agents run
   mode: WorkspaceMode;
   branch: string | null; // checked out in dir as hostd last looked (a turn's end, workspace.list/status); a duck worktree's placeholder may be renamed once, see session.rename
-  baseSha: string | null; // null outside git
+  // Its own base is where HEAD left this branch, computed each time (workspace.diff): a PR's base for one made from or
+  // switched to a PR, else the project path's branch a new one was cut from; null (an adopted branch, older rows): the
+  // repo's default (origin/HEAD, else main or master, else the project path's branch). Older hostds sent baseSha instead.
+  baseBranch: string | null;
   port?: number; // first of 10 consecutive ports (DUCKDOCK_PORT..+9) reserved for its scripts
   setup?: SetupState; // absent: no setup script ran (folder workspace, none set, or project file not trusted)
   createdAt?: number; // hostd's clock (ms); a merged PR on its branch before this is an earlier workspace's. Absent: older rows and hostds.
@@ -296,10 +299,10 @@ export interface ScriptState {
 
 export interface WorkspaceStatus {
   branch: string | null; // checked out in dir now
-  baseBranch: string | null; // worktree: branch checked out in the project path
-  baseSha: string | null; // folder: where its branch left the default one, null on the default (workspace.diff's own base)
-  ahead: number | null; // vs baseBranch, else baseSha
-  behind: number | null;
+  baseBranch: string | null; // the workspace's base branch (Workspace.baseBranch, the default resolved); null when baseSha is
+  baseSha: string | null; // where HEAD left baseBranch now, the nearer of its local and origin copies (workspace.diff's own base); null on baseBranch itself, outside git
+  ahead: number | null; // commits since baseSha; null when it is
+  behind: number | null; // baseBranch's (origin's copy first) not in HEAD
   dirty: number | null; // changed + untracked paths; null outside git
   sessions: { id: string; agent: AgentKind; title: string; status: SessionStatus; costUsd: number }[];
   origin?: string | null; // the project's origin URL, credentials stripped; null: none
@@ -326,7 +329,7 @@ export interface MoveMeta {
   name: string;
   label?: string;
   branch: string;
-  baseSha: string | null;
+  baseBranch?: string | null; // older hostds sent baseSha instead: the default is taken
   headSha: string;
   checkpoint: string;
   tree: string;
@@ -598,17 +601,16 @@ export interface Methods {
   // Refused while a chat works or awaits approval or a script runs, and during a merge or rebase. Uncommitted
   // changes are refused unless force, which saves them to refs/duckdock-checkpoints/switch-<id>-<ms> and then
   // discards tracked changes (untracked files stay). Each chat gets a branch_switch event; its agent restarts
-  // on the next send, whose text tells it about the switch. baseSha becomes where the branch left the PR's base
-  // (else the project's HEAD); workspace.remove deletes neither branch afterwards. existing: the target is
+  // on the next send, whose text tells it about the switch. baseBranch becomes the PR's base (else null: the
+  // default); workspace.remove deletes neither branch afterwards. existing: the target is
   // checked out in this other workspace; nothing changed.
   "workspace.switch": [{ id: string; branch?: string; pr?: number; force?: boolean }, Workspace & { existing?: true }];
-  // The whole branch (incl. uncommitted + untracked) vs its own base: a worktree's baseSha; a folder on a branch
-  // other than the repo's default (origin/HEAD, else main or master), where it left that; a folder on the default
-  // branch (or detached), HEAD: what is not committed. Or instead one of: base, a branch (a PR stack's lower PR,
-  // the default branch): vs where HEAD left it, origin's copy first; uncommitted: vs HEAD; commit: one commit of
-  // HEAD's history vs its parent; turn (with sessionId): one chat turn. A branch view (default or base) also says
+  // The whole branch (incl. uncommitted + untracked) vs its own base: where HEAD left the workspace's baseBranch
+  // (the nearer of its local and origin copies), computed each time; on that branch itself, HEAD: what is not committed. Or
+  // instead one of: base, a branch (a PR stack's lower PR, the default branch): vs where HEAD left it, origin's copy
+  // first; uncommitted: vs HEAD; commit: one commit of HEAD's history vs its parent; turn (with sessionId): one chat turn. A branch view (default or base) also says
   // what it was taken against (at) and which files workspace.revert takes. commits: the branch's own since its base,
-  // newest first, at most 50 (a folder on the default branch: its last 20).
+  // newest first, at most 50 (on the base branch itself: its last 20).
   "workspace.diff": [{ id: string; sessionId?: string; turn?: number; base?: string; commit?: string; uncommitted?: true }, { patch: string; stat: DiffStat[]; at?: DiffAt; commits: DiffCommit[] }];
   // One path of a branch diff back to how it is at the same base, through git restore: written, or removed when
   // the base lacks it; a rename's from goes back with it, in the same restore. Only a path git tracks, or one only

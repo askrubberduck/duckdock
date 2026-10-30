@@ -17,7 +17,7 @@ async function chat(secrets: Record<string, string>) {
   const settings = createSettings(db, home, () => {});
   for (const [name, value] of Object.entries(secrets)) settings.secretSet({ name, value });
   db.insertProject({ id: "p", path: dir, name: "p", git: false, createdAt: Date.now() });
-  db.insertWorkspace({ id: "w", projectId: "p", repoPath: dir, dir, mode: "folder", name: "w", branch: null, baseSha: null }, false);
+  db.insertWorkspace({ id: "w", projectId: "p", repoPath: dir, dir, mode: "folder", name: "w", branch: null, baseBranch: null }, false);
   let opts!: AdapterStart;
   const sessions = createSessions(db, home, () => async (o) => ((opts = o), { send() {}, stop: async () => {} }) as any, (e) => live.push(e), () => {}, settings, { withRuns: (w: unknown) => w } as any, {} as any);
   const s = await sessions.create({ workspace: "w", agent: "opencode", permission: "ask" });
