@@ -110,7 +110,7 @@ export interface ImageRef { id: string; mime: ImageMime; bytes: number }
 // Events in a session log. hostd adds session/seq/ts when it appends.
 // parent: the tool call (claude's Agent) whose subagent produced the event; absent on the main thread.
 export type AgentEvent =
-  | { type: "user"; text: string; images?: ImageRef[] }
+  | { type: "user"; text: string; images?: ImageRef[]; relay?: string } // relay: a delivered message event's id (its framed text), not the user's words
   | { type: "assistant_text"; text: string; parent?: string }
   | { type: "thinking"; text: string; parent?: string } // the model's reasoning as the agent shows it (a summary, often)
   | { type: "tool_call"; id: string; name: string; input: unknown; parent?: string }
@@ -142,7 +142,13 @@ export type AgentEvent =
   // session.shell: start, then end. output: stdout+stderr interleaved, the last 64 KB (cut: more came), secrets
   // redacted; exitCode null: killed (session.interrupt, the 10 min cap, a hostd restart) or failed to start.
   | { type: "shell"; id: string; command: string }
-  | { type: "shell_end"; id: string; output: string; exitCode: number | null; cut?: boolean };
+  | { type: "shell_end"; id: string; output: string; exitCode: number | null; cut?: boolean }
+  // session.message: another chat's agent (from, its title and workspace name then) wrote to this chat; it waits for
+  // the user here (session.deliver) until a message_resolved of its id. The sender's chat logs message_sent, and
+  // message_resolved of the same id once resolved.
+  | { type: "message"; id: string; from: string; fromTitle: string; workspace: string; text: string }
+  | { type: "message_sent"; id: string; to: string; toTitle: string }
+  | { type: "message_resolved"; id: string; delivered: boolean };
 
 export type StopReason = "idle" | "exited" | "trust" | "archived" | "switched" | "moving" | "released" | "hostd" | "rewound";
 
@@ -420,7 +426,12 @@ export type TrackerOp = (typeof TRACKER_OPS)[number];
 export const TRACKER_WRITES: readonly TrackerOp[] = ["comment", "move"];
 export interface TrackerArgs { key?: string; query?: string; text?: string; state?: "started" | "done"; origin?: string }
 // The MCP server's tools that only read; the others write (comment, move) and need the chat's approval.
-export const MCP_READ_TOOLS = ["ticket_get", "ticket_search"] as const;
+// session_message counts as one: the user approves it in the receiving chat (session.deliver), not the agent's prompt.
+export const MCP_READ_TOOLS = ["ticket_get", "ticket_search", "session_list", "session_message"] as const;
+// session.peers: another chat of this host, as an agent sees it.
+export interface Peer { id: string; title: string; workspace: string; branch: string | null; status: SessionStatus }
+// session.message's caps: characters of one text, and messages waiting for the user in one chat.
+export const MAX_MESSAGE = 16 << 10, MAX_PENDING = 5;
 export interface RunScript {
   command: string;
   title?: string; // shown instead of the id; blank: none
@@ -677,6 +688,9 @@ export interface Methods {
   // Also stops the chat's running shells (SIGTERM to their groups, SIGKILL after 5 s).
   "session.interrupt": [{ session: string }, {}];
   "session.approve": [{ session: string; id: string; decision: ApprovalDecision }, {}];
+  // A pending message event of the chat resolved by its user: deliver sends its text, framed as relayed and untrusted,
+  // as session.send would (after a working chat's turn); else it is discarded. Refused once resolved.
+  "session.deliver": [{ session: string; id: string; deliver: boolean }, {}];
   // Has the agent summarize the conversation so far to free context (a model call), run as a turn whose user
   // text is "/compact". Refused while working, awaiting approval or released, before the agent reported any
   // context, and for an agent that cannot compact.
@@ -732,7 +746,8 @@ export interface Methods {
   "agent.usage": [{ agent: AgentKind; refresh?: boolean }, AgentUsage];
   "usage.report": [{ from: number; to: number; by: "day" | "week"; tz: string }, UsageReport];
   // Recorded cost (unpriced as 0) and turns per workspace branch, most costly first; rows without a branch left out.
-  "usage.byBranch": [{ from?: number; to?: number }, { branch: string; costUsd: number; turns: number }[]];
+  // estimated: some turn priced from the table; unpriced: some turn had no price (as UsageRow's).
+  "usage.byBranch": [{ from?: number; to?: number }, { branch: string; costUsd: number; turns: number; estimated: boolean; unpriced: boolean }[]];
   // The project's open PRs (at most 100) and its 20 latest merged ones, from `gh` on the host (its own login, or
   // GH_TOKEN in the host env). Cached 60 s per project; refresh skips the cache. A failure (gh missing, not logged
   // in, not a GitHub repo) returns error and no prs.
@@ -765,6 +780,11 @@ export interface Methods {
   // the host's synced trackers when set, else asked of the last connection that offered (an error when none did,
   // or no answer in 30 s). comment and move are refused in a project whose file is not trusted.
   "tracker.call": [{ token: string; op: TrackerOp; args?: TrackerArgs }, unknown];
+  // The MCP server's chat tools, token as tracker.call's. peers: this host's other chats outside archived workspaces.
+  // message: a message event in chat `session` (such a one, not the caller's), pending until its user resolves it
+  // (session.deliver); refused past MAX_MESSAGE characters or MAX_PENDING pending there.
+  "session.peers": [{ token: string }, Peer[]];
+  "session.message": [{ token: string; session: string; text: string }, { id: string; toTitle: string }];
   // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or
   // unsafe project file runs nothing). Each runs as `<shell setting or $SHELL> -lc <command>` in its own
   // process group with env: hostd's + host/project/local env (secrets resolved, redacted from output) +

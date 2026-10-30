@@ -374,6 +374,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
   const e = n.e;
   switch (e.type) {
     case "user":
+      if (e.relay) return <text fg={C.dim} marginTop={1}>✉ {t("msg.relayed")}</text>; // a delivered message, not the user's words
       return (
         <box flexDirection="column" marginTop={1} flexShrink={0}>
           <box backgroundColor={C.userBg} flexShrink={0}><text fg={C.bright}>❯ {e.text}</text></box>
@@ -490,6 +491,12 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       return <text fg={C.dim} marginTop={1}>↪ {t("fork.from", { title: chatNear(e.session, e.from)?.title || e.from })}</text>;
     case "agent_stopped":
       return <text fg={C.warn} marginTop={1}>■ {tn("stop.line", e.tasks, { why: t(`stop.${e.reason}`) })}</text>;
+    case "message": // resolved in the app (session.deliver)
+      return <box flexDirection="column" marginTop={1} flexShrink={0}><text fg={C.accent}>✉ {t("msg.from", { title: e.fromTitle, workspace: e.workspace })}</text><Gutter g="  ⎿  " fg={C.dim}><text fg={C.dim}>{e.text}</text></Gutter></box>;
+    case "message_sent":
+      return <text fg={C.dim} marginTop={1}>✉ {t("msg.sent", { title: e.toTitle })}</text>;
+    case "message_resolved":
+      return <text fg={C.dim}>  ⎿  {t(e.delivered ? "msg.delivered" : "msg.discarded")}</text>;
   }
 }, (a, b) => a.n.e === b.n.e && a.n.size === b.n.size && a.pending === b.pending && a.open === b.open && a.syntax === b.syntax && a.width === b.width);
 

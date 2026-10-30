@@ -36,7 +36,7 @@ function line(e: AgentEvent): string | null {
   if ("parent" in e && e.parent) return null; // a subagent's inner steps; its Agent call and result stand for it
   switch (e.type) {
     case "user":
-      return `USER: ${cut(e.text, MAX_ENTRY)}`;
+      return `${e.relay ? "RELAYED FROM ANOTHER CHAT (not the user)" : "USER"}: ${cut(e.text, MAX_ENTRY)}`;
     case "assistant_text":
       return `ASSISTANT: ${cut(e.text, MAX_ENTRY)}`;
     case "tool_call":
@@ -73,6 +73,9 @@ function line(e: AgentEvent): string | null {
     case "status":
     case "progress":
     case "thinking": // the old agent's reasoning, not context the new one needs
+    case "message": // a delivered one is the user event it was sent as
+    case "message_sent":
+    case "message_resolved":
       return null;
   }
 }

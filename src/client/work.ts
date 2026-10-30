@@ -1,0 +1,109 @@
+// The Work board's model: one card per work item across every host and project, derived from what the client already
+// polls (workspaces and chats, pr.list per project, ticket listings per origin) plus usage.byBranch. A work item is a
+// ticket key: its ticket, the workspaces whose branch names it and their PRs. A workspace or PR naming no key is a card
+// of its own (unlinked). No manual status: the column follows the data.
+import { keyOf, type RepoMap, type Ticket, type TicketList } from "../tickets.ts";
+import { originKey, type PullRequest, type Result, type Session, type Workspace } from "../protocol.ts";
+import { prOf } from "./prs.ts";
+import { groups, type Group } from "./sidebar.ts";
+import type { HostState } from "./types.ts";
+
+// In order: a card stands in the furthest one any of its workspaces or PRs reached.
+export const COLUMNS = ["backlog", "progress", "needs", "review", "merged"] as const;
+export type Column = (typeof COLUMNS)[number];
+// How the project was found. fixed: a workspace's (or a PR's repo); suggested: the one mapped project (Trackers.repos
+// has its origin) whose listing has the ticket; ambiguous: several do; none: no mapped one does. An unmapped project
+// lists every ticket of mine, so its listing proves nothing.
+export type Rule = "fixed" | "suggested" | "ambiguous" | "none";
+export interface WorkWs { host: HostState; ws: Workspace; sessions: Session[]; pr?: PullRequest }
+export interface Card {
+  key: string; // the ticket key; unlinked: "ws:host/id" or "pr:group#number"
+  ticket?: Ticket;
+  rule: Rule;
+  projects: Group[]; // fixed, suggested: its one (a fixed card's workspaces may span several); ambiguous: the candidates
+  workspaces: WorkWs[];
+  prs: PullRequest[]; // open first, then merged, newest first
+  column: Column;
+  costUsd?: number; // usage.byBranch over every branch naming the key, every host; undefined: none recorded
+  turns?: number;
+  estimated?: boolean; // some turn priced from the table
+  unpriced?: boolean; // some turn without a price: costUsd is a lower bound
+}
+export type ByBranch = Result<"usage.byBranch">;
+
+const rank = (c: Column) => COLUMNS.indexOf(c);
+// A live workspace without its PR in review: a chat asking or failed, or every chat done with changes left (diff:
+// hostd's last look at the branch, uncommitted work too, standing in for "ahead") → needs you; else in progress.
+// Archived: none.
+function wsColumn(w: WorkWs): Column | undefined {
+  if (w.ws.archivedAt) return undefined;
+  if (w.sessions.some((s) => s.status === "needs-approval" || s.status === "error")) return "needs";
+  const d = w.ws.diff, changed = !!d && d.added + d.removed > 0;
+  return !w.pr && changed && w.sessions.every((s) => s.status === "idle") ? "needs" : "progress";
+}
+
+// prs: state.prs ("host/projectId"); tickets: state.tickets (by origin); repos: Trackers.repos (by originKey); usage:
+// every host's usage.byBranch rows.
+export function workCards(hosts: HostState[], prs: Map<string, Result<"pr.list">>, tickets: Map<string, TicketList>, repos: Record<string, RepoMap> = {}, usage: ByBranch = []): Card[] {
+  const gs = groups(hosts), groupOf = new Map(gs.flatMap((g) => g.on.map(({ h, p }) => [`${h.name}/${p.id}`, g] as const)));
+  // A repo on two hosts lists its PRs twice: one list per project, by number.
+  const prsOf = new Map(gs.map((g) => [g, [...new Map(g.on.flatMap(({ h, p }) => prs.get(`${h.name}/${p.id}`)?.prs ?? []).map((x) => [x.number, x])).values()]]));
+  const cards = new Map<string, Card>();
+  const card = (key: string) => cards.get(key) ?? cards.set(key, { key, rule: "none", projects: [], workspaces: [], prs: [], column: "backlog" }).get(key)!;
+  const fix = (c: Card, g: Group) => ((c.rule = "fixed"), c.projects.includes(g) || c.projects.push(g));
+  const all = new Map<string, Ticket>();
+  for (const l of tickets.values()) for (const x of l.tickets) if (!all.has(x.key)) all.set(x.key, x);
+  // A key counts with a prefix the trackers use (ENG-12, not patch-1 or release-2); its ticket need not be listed (done).
+  const prefixes = new Set([...all.keys()].map((k) => k.split("-")[0]));
+  const keyIn = (branch: string | null) => { const k = keyOf(branch); return k && prefixes.has(k.split("-")[0]) ? k : undefined; };
+  const used = new Set<PullRequest>();
+  for (const h of hosts) for (const ws of h.workspaces) {
+    const g = groupOf.get(`${h.name}/${ws.projectId}`);
+    if (!g) continue;
+    const pr = prOf(prsOf.get(g)!, ws.branch, ws.createdAt);
+    const c = card(keyIn(ws.branch) ?? `ws:${h.name}/${ws.id}`);
+    fix(c, g);
+    c.workspaces.push({ host: h, ws, sessions: h.sessions.filter((s) => s.workspace.id === ws.id), ...(pr && { pr }) });
+    if (pr && !used.has(pr)) (used.add(pr), c.prs.push(pr));
+  }
+  // PRs no workspace has (closed ones are no work): their key's card, else their own.
+  for (const g of gs) for (const pr of prsOf.get(g)!) {
+    if (used.has(pr) || pr.state === "closed") continue;
+    const c = card(keyIn(pr.head) ?? `pr:${g.key}#${pr.number}`);
+    fix(c, g);
+    c.prs.push(pr);
+  }
+  for (const x of all.values()) card(x.key).ticket = x;
+  // The mapped projects listing each ticket.
+  const listing = (g: Group) => new Set(g.on.flatMap(({ p }) => (p.origin && repos[originKey(p.origin) ?? ""] ? tickets.get(p.origin)?.tickets.map((x) => x.key) ?? [] : [])));
+  const lists = gs.map((g) => [g, listing(g)] as const).filter(([, s]) => s.size);
+  const cost = new Map<string, { costUsd: number; turns: number; estimated: boolean; unpriced: boolean }>();
+  for (const r of usage) {
+    const k = keyOf(r.branch);
+    if (!k) continue;
+    const x = cost.get(k) ?? cost.set(k, { costUsd: 0, turns: 0, estimated: false, unpriced: false }).get(k)!;
+    x.costUsd += r.costUsd;
+    x.turns += r.turns;
+    x.estimated ||= r.estimated;
+    x.unpriced ||= r.unpriced;
+  }
+  for (const c of cards.values()) {
+    if (c.rule !== "fixed" && c.ticket) {
+      c.projects = lists.filter(([, s]) => s.has(c.key)).map(([g]) => g);
+      c.rule = c.projects.length === 1 ? "suggested" : c.projects.length ? "ambiguous" : "none";
+    }
+    c.prs.sort((a, b) => Number(b.state === "open") - Number(a.state === "open") || (b.mergedAt ?? b.updatedAt).localeCompare(a.mergedAt ?? a.updatedAt));
+    const cols = [...c.workspaces.map(wsColumn), ...c.prs.map((p): Column => (p.state === "merged" ? "merged" : "review"))].filter((x) => x !== undefined);
+    c.column = cols.reduce((a, b) => (rank(b) > rank(a) ? b : a), "backlog");
+    Object.assign(c, cost.get(c.key));
+  }
+  // Only archived workspaces, no listed ticket, no PR: done, nothing to show.
+  return [...cards.values()].filter((c) => c.ticket || c.prs.length || c.workspaces.some((w) => !w.ws.archivedAt));
+}
+
+// The text filter: key, title, branches, #PR.
+export const matches = (c: Card, q: string) => {
+  q = q.trim().toLowerCase();
+  return !q || [c.key, c.ticket?.title, ...c.workspaces.flatMap((w) => [w.ws.branch, w.ws.label, w.ws.name, ...w.sessions.map((s) => s.title)]), ...c.prs.flatMap((p) => [`#${p.number}`, p.title, p.head])]
+    .some((x) => x?.toLowerCase().includes(q));
+};

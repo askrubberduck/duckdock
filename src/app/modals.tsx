@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The app's dialogs (main.tsx's overlays) and what they share with it.
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { key, loadPrs, loadTickets, notify, rows, shownDir, state, wsLabel } from "../client/store.ts";
 import { prOf } from "../client/prs.ts";
 import { keyOf as ticketKey, slugOf, type Ticket } from "../tickets.ts";
@@ -26,7 +26,8 @@ export type Overlay =
   | { k: "confirm"; text: string; act: () => Promise<unknown>; label?: string }
   | { k: "host"; alias: string; log: string; busy: boolean; err?: string }
   | { k: "project"; host: string; q: string }
-  | { k: "workspace"; host: string; project: Project }
+  | { k: "workspace"; host: string; project: Project; ticket?: Ticket } // ticket: Start work's, picked in the Ticket source
+  | { k: "work"; item?: string } // the Work board (work.tsx), or the item with that key
   | { k: "import" }
   | { k: "usage" } // the chat's usage popover
   | { k: "report" } // the usage report of every host (report.tsx)
@@ -210,17 +211,19 @@ export function AddProject({ call, host, q, set, add, close }: {
 // PR or a ticket, picked from a filtered list. A branch, PR or ticket some workspace already has opens that one instead.
 // A ticket's workspace opens with the ticket as its new chat's draft (filled).
 export type WsParams = { mode: WorkspaceMode; name?: string; branch?: string; pr?: number };
-export function NewWorkspace({ client, host, p, close, create, jump, filled }: {
-  client: Client; host: string; p: Project; close: () => void; create: (v: WsParams) => Promise<Workspace>; jump: (w: Workspace) => void;
+export function NewWorkspace({ client, host, p, ticket, close, create, jump, filled }: {
+  client: Client; host: string; p: Project; ticket?: Ticket; close: () => void; create: (v: WsParams) => Promise<Workspace>; jump: (w: Workspace) => void;
   filled: (w: Workspace, x: Ticket) => void;
 }) {
   const [mode, setMode] = useState<WorkspaceMode>(p.git ? "worktree" : "folder");
-  const [src, setSrc] = useState<"new" | "branch" | "pr" | "ticket">("new");
+  const [src, setSrc] = useState<"new" | "branch" | "pr" | "ticket">(ticket && p.git ? "ticket" : "new");
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [br, setBr] = useState<Result<"project.branches"> | null>(null);
+  const pre = useRef(ticket?.key ?? ""); // the preselected ticket's filter, once
   useEffect(() => {
-    setQ("");
+    setQ(pre.current);
+    pre.current = "";
     if (src === "branch" && !br) client.call(host, "project.branches", { project: p.id, fetch: true }).then(setBr, (e) => setBr({ local: [], remote: [], error: String(e?.message ?? e) }));
     if (src === "pr") void loadPrs(client, host, p.id);
     if (src === "ticket") void loadTickets(client.tickets.list, p.origin ?? "");
@@ -242,7 +245,8 @@ export function NewWorkspace({ client, host, p, close, create, jump, filled }: {
     .map((x) => ({ id: String(x.number), label: `#${x.number} ${x.title}`, hint: `${x.head} · ${x.author}`, x, badge: inWs(wss.find((w) => prOf([x], w.branch, w.createdAt))) ?? (x.draft ? t("pr.state.draft") : undefined) }));
   const tl = state.tickets.get(p.origin ?? "");
   const ticketWs = (x: Ticket) => wss.find((w) => ticketKey(w.branch) === x.key);
-  const tickets = (tl?.tickets ?? []).map((x) => ({ id: x.key, label: `${x.key} ${x.title}`, hint: `${x.state} · ${x.tracker}`, x, badge: inWs(ticketWs(x)) }));
+  // the preselected one even where this project's listing lacks it (Start work picked the project)
+  const tickets = [...(tl?.tickets ?? []), ...(ticket && !tl?.tickets.some((x) => x.key === ticket.key) ? [ticket] : [])].map((x) =>({ id: x.key, label: `${x.key} ${x.title}`, hint: `${x.state} · ${x.tracker}`, x, badge: inWs(ticketWs(x)) }));
   const tree = mode === "worktree";
   return (
     <Dialog className={`form-modal${tree && src !== "new" ? " picker" : ""}`} aria-busy={busy}>

@@ -31,18 +31,19 @@ export function createTrackers<S>(o: {
   };
 
   return {
-    // At an agent's start: its MCP server, with a fresh token for this chat; none when no call could be served now
-    // (no synced trackers, no client offering). write: the project is trusted, so the write tools are listed.
-    spec(session: string, write: boolean): AdapterStart["mcp"] {
+    // At an agent's start: its MCP server, with a fresh token for this chat. Ticket tools only when a call could be
+    // served now (synced trackers, or a client offering); write: the project is trusted, so the write tools are listed.
+    spec(session: string, write: boolean): NonNullable<AdapterStart["mcp"]> {
       drop(session);
-      if (!synced() && !offering.size) return undefined;
       const token = randomBytes(24).toString("hex");
       tokens.set(token, session);
       const [command, ...args] = self();
       const build = process.env.DUCKDOCK_BUILD; // from source: main.ts skips its git stamp
-      return { command: command!, args: [...args, "mcp"], env: { DUCKDOCK_HOME: o.home, DUCKDOCK_MCP_TOKEN: token, ...(write && { DUCKDOCK_MCP_WRITE: "1" }), ...(build && { DUCKDOCK_BUILD: build }) } };
+      const tickets = !!synced() || offering.size > 0;
+      return { command: command!, args: [...args, "mcp"], env: { DUCKDOCK_HOME: o.home, DUCKDOCK_MCP_TOKEN: token, ...(tickets && { DUCKDOCK_MCP_TICKETS: "1" }), ...(write && { DUCKDOCK_MCP_WRITE: "1" }), ...(build && { DUCKDOCK_BUILD: build }) } };
     },
     drop, // the chat's agent stopped: its token is void
+    who: (token: unknown) => (typeof token === "string" ? tokens.get(token) : undefined), // the chat whose agent holds it
     offer(p: Params<"tracker.offer">, s: S) {
       if (p.on) offering.add(s);
       else offering.delete(s);

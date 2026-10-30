@@ -18,7 +18,7 @@ import { AGENTS, type AgentKind, type ApprovalDecision, type PermissionMode, typ
 import { t, tn, usd } from "../i18n/index.ts";
 import { ContextChip, RunningStrip } from "./agents.tsx";
 import { AttachButton, Pending, useAttachments } from "./attach.tsx";
-import { ApprovalStrip, Chat, type ForkAt, HostDown, OpenEvent } from "./chat.tsx";
+import { ApprovalStrip, Chat, Deliver, type ForkAt, HostDown, OpenEvent } from "./chat.tsx";
 import { pagerCmd } from "../client/steps.ts";
 import { canSeed, fastOf, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, type Slot, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { LinkHost, links } from "./markdown.tsx";
@@ -41,6 +41,8 @@ import { Icon } from "./ui/icons.tsx";
 import { ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
 import { AddHost, AddProject, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, type Row, run, sshReason, tilde, useHostSettings, type WsParams } from "./modals.tsx";
 import { Report } from "./report.tsx";
+import { Work } from "./work.tsx";
+import { workCards } from "../client/work.ts";
 import { hostSt, MarkGlyph, Rename, type SideActions, Sidebar, TrustDot, WsPeek } from "./side.tsx";
 
 // The desktop app draws in its title bar (tauri.conf.json titleBarStyle Overlay): style.css makes room for the window buttons
@@ -266,8 +268,11 @@ function App({ client }: { client: Client }) {
     setPerm("");
     setSel(null);
   }
+  // A pick (the sidebar's, an item's chat) leaves the Work board.
+  const leaveWork = () => setOverlay((o) => (o?.k === "work" ? null : o));
   function pickWs(host: string, wsId: string) {
     const k = key(host, wsId);
+    leaveWork();
     setWsSel(k);
     setProjSel(null);
     resetComposer();
@@ -281,6 +286,7 @@ function App({ client }: { client: Client }) {
     toChat();
   }
   function pickChat(host: string, s: Session) {
+    leaveWork();
     setWsSel(key(host, s.workspace.id));
     setProjSel(null);
     resetComposer();
@@ -692,6 +698,7 @@ function App({ client }: { client: Client }) {
     else pickProject(host, p.id);
   }
   function pickProject(host: string, id: string) {
+    leaveWork();
     setPrefs({ host });
     setProjSel(key(host, id));
     resetComposer();
@@ -737,12 +744,14 @@ function App({ client }: { client: Client }) {
     { id: "notices", label: t("cmd.notices"), run: () => setOverlay({ k: "notices" }), keywords: "toasts errors log history" },
     { id: "keys", key: "/", label: t("cmd.keys"), run: () => setOverlay({ k: "keys" }), keywords: "shortcuts hotkeys" },
     { id: "usage", key: "u", label: t("cmd.usage"), run: () => setOverlay({ k: "usage" }), off: !wsRow || view !== "chat" || (!cur && !composing), keywords: "limits plan quota credits context compact" },
+    { id: "work", label: t("work.cmd"), run: () => setOverlay({ k: "work" }), keywords: "board tickets issues kanban factory" },
     { id: "report", label: t("cmd.report"), run: () => setOverlay({ k: "report" }), keywords: "usage cost tokens spend accounts" },
     { id: "handoff", label: t("cmd.handoff"), run: () => cur && continueWith(cur), off: !cur || composing || busy(cur), keywords: "handoff agent claude codex opencode" },
     { id: "effort", key: "?", label: t("cmd.cycleEffort"), run: cycleEffort, off: !wsRow || (!composing && !cur) },
   ];
   const cmd = (id: string) => cmds.find((c) => c.id === id)!;
   const side = groups(state.hosts, curHost), needs = needsYou(state.hosts, curHost);
+  const working = overlay?.k === "work", workN = workCards(state.hosts, state.prs, state.tickets).filter((c) => c.column === "needs").length;
   // Other hosts' asking or failed chats: the switcher's pill, a line per host in Needs you and the status bar.
   const others = state.hosts.filter((h) => h.name !== curHost).map((h) => ({ h, w: waitingOf(h) })).filter((x) => x.w.length);
   const otherN = others.reduce((n, x) => n + x.w.length, 0);
@@ -801,6 +810,7 @@ function App({ client }: { client: Client }) {
         return e.preventDefault();
       }
       // settings guards its draft; a form waits for its submit; the report's rename field cancels only itself
+      if (e.key === "Escape" && ov?.k === "work" && ov.item) return setOverlay({ k: "work" }); // an item: back to the board
       if (e.key === "Escape" && ov && ov.k !== "settings" && !(ov.k === "host" && ov.busy) && !document.querySelector(".modal[aria-busy=true]") && !t.closest?.(".report-table input")) return setOverlay(null);
       if (ov || inTerm) return;
       if (e.key === "F2" && !editable && !cmd("rename").off) return (e.preventDefault(), cmd("rename").run());
@@ -1138,11 +1148,11 @@ function App({ client }: { client: Client }) {
   const sideActions: SideActions = {
     call, hostItems, settings: () => settings(), palette: (q) => setOverlay({ k: "palette", q }), addProject: () => addProject(), quickWs, canAddWs, addable, newWs,
     pickChat, pickWs, pickProject, projectSettings, setRenaming, waitingLine, menuOn, dots, wsMenu, groupMenu, userGroupMenu, editGroup, newGroup, putWs, wsAt, projWss,
-    archiveWs, restoreWs, prFor, showRun, setPanel, peekSoon, unpeek,
+    archiveWs, restoreWs, prFor, showRun, setPanel, peekSoon, unpeek, work: { n: workN, on: working, open: () => setOverlay({ k: "work" }) },
   };
 
   return (
-    <div className="app">
+    <div className={`app${working ? " on-work" : ""}`}>
       <Sidebar behind={behind} curH={curH} curHost={curHost} otherN={otherN} here={here} needs={needs} others={others} connecting={connecting} pinned={pinned} ugs={ugs}
         isLive={isLive} side={side} wsKey={wsKey} projSel={projSel} flash={flash} renaming={renaming} card={card} a={sideActions} />
 
@@ -1227,8 +1237,8 @@ function App({ client }: { client: Client }) {
           </div>
         ) : cur ? (
           <>
-            <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
-              link={chatLink} from={cur.session.handoffFrom} fork={forkAt(cur)} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} /></OpenEvent.Provider></LinkHost.Provider>
+            <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Deliver.Provider value={(id, deliver) => void run(call(cur.host.name, "session.deliver", { session: cur.session.id, id, deliver }))}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
+              link={chatLink} from={cur.session.handoffFrom} fork={forkAt(cur)} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} /></Deliver.Provider></OpenEvent.Provider></LinkHost.Provider>
             {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}</HostDown.Provider>
             {composerEl}
           </>
@@ -1289,8 +1299,14 @@ function App({ client }: { client: Client }) {
             list: prList, others: wsRow.host.workspaces.filter((w) => w.projectId === wsRow.ws.projectId),
             switchTo: (x) => run(switchPr(wsRow.host, wsRow.ws, x)), jump: (w) => pickWs(wsRow.host.name, w.id), archive: () => archiveWs(wsRow.host, wsRow.ws),
           }}
-          ticket={curTicket && tl && !tl.unset ? { key: curTicket, view: () => client.tickets.view(curTicket, project?.origin ?? undefined) } : undefined} />
+          ticket={curTicket && tl && !tl.unset ? { key: curTicket, view: () => client.tickets.view(curTicket, project?.origin ?? undefined) } : undefined}
+          work={curTicket ? { key: curTicket, open: () => setOverlay({ k: "work", item: curTicket }) } : undefined} />
       )} />
+
+      {overlay?.k === "work" && (
+        <Work client={client} item={overlay.item} setItem={(item) => setOverlay({ k: "work", item })} close={() => setOverlay(null)} openChat={pickChat}
+          start={(host, project, ticket) => setOverlay({ k: "workspace", host, project, ticket })} />
+      )}
 
       <footer className="statusbar" inert={behind}>
         {curH && <span className="sbtn" title={curH.error}><span className={`dot ${hostSt(curH).dot}`} /><span className="mono">{curHost}</span><span className="dim">{hostSt(curH).word}</span></span>}
@@ -1341,7 +1357,7 @@ function App({ client }: { client: Client }) {
         <AddProject call={call} host={overlay.host} q={overlay.q} set={(host, q) => setOverlay({ k: "project", host, q })} add={addProjectAt} close={() => setOverlay(null)} />
       )}
       {overlay?.k === "workspace" && (
-        <NewWorkspace client={client} host={overlay.host} p={overlay.project} close={() => setOverlay(null)} create={(v) => createWs(overlay.host, overlay.project, v)}
+        <NewWorkspace client={client} host={overlay.host} p={overlay.project} ticket={overlay.ticket} close={() => setOverlay(null)} create={(v) => createWs(overlay.host, overlay.project, v)}
           jump={(w) => pickWs(overlay.host, w.id)} filled={(w, x) => void fillTicket(overlay.host, overlay.project, w, x)} />
       )}
       {overlay?.k === "handoff" && (

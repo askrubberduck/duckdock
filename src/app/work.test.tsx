@@ -1,0 +1,55 @@
+import { expect, test } from "bun:test";
+import { testRender } from "@opentui/react/test-utils";
+import { act, isValidElement, useState, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createMockClient, mockTickets } from "../client/mock.ts";
+import { key, select, state } from "../client/store.ts";
+import { Work } from "./work.tsx";
+
+// The board's hooks run in OpenTUI's test renderer (as strip.test's); its tree is read, and its rows pressed, without a
+// DOM. document: MenuButton's popover listeners only.
+(globalThis as any).document ??= { addEventListener() {}, removeEventListener() {} };
+
+function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
+  if (Array.isArray(n)) n.forEach((x) => all(x, out));
+  else if (isValidElement(n)) (out.push(n as ReactElement<any>), all((n as ReactElement<any>).props.children, out));
+  return out;
+}
+
+test("the board on the mock: cards land in their columns; an item's chat row opens that chat", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  state.prs.set("local/p1", await mock.call("local", "pr.list", { project: "p1" }));
+  const listed = await mockTickets().list();
+  for (const h of state.hosts) for (const p of h.projects) if (p.origin) state.tickets.set(p.origin, listed);
+  const client = { tickets: { config: async () => ({ repos: {} }) }, call: mock.call } as never;
+
+  let el: ReactNode;
+  function Host() {
+    const [item, setItem] = useState<string>();
+    el = Work({ client, item, setItem, close() {}, openChat: (h, s) => select(key(h, s.id)), start() {} });
+    return <text>work</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const frame = () => act(async () => { await Bun.sleep(0); await s.renderOnce(); });
+  await act(async () => { await Bun.sleep(60); await s.renderOnce(); }); // usage.byBranch landed (the mock answers in 30 ms)
+
+  const cols = Object.fromEntries(all(el).filter((e) => e.props["data-col"]).map((c) => [c.props["data-col"], all(c.props.children).flatMap((e) => e.props["data-key"] ?? [])]));
+  expect(cols.backlog).toEqual(["API-88"]);
+  expect(cols.progress).toContain("ENG-142"); // two idle chats, no changes
+  expect(cols.progress).toContain("ws:local/b004"); // a workspace naming no ticket
+  expect(cols.needs).toEqual(["API-91"]); // server-1: idle with changes, no PR
+  expect(cols.review).toEqual(expect.arrayContaining(["ws:local/a3f9", "ENG-151", "pr:o:github.com/me/demo#41"])); // #42's workspace; a PR without one
+  expect(cols.merged).toEqual(["pr:o:github.com/me/demo#40", "ENG-137"]);
+  const html = renderToStaticMarkup(el as ReactElement);
+  expect(html).toContain("$4.00"); // ENG-142's two branches
+  expect(html).toContain("Start work");
+
+  await act(async () => all(el).find((e) => e.props.className === "wcard-open" && e.props.children === "Fix the login redirect loop")!.props.onClick());
+  await frame();
+  const rows = all(el).filter((e) => e.props.className === "ghost chat-row");
+  expect(rows.length).toBe(2);
+  await act(async () => rows[1]!.props.onClick());
+  expect(state.selected).toBe("local/f00e");
+  s.renderer.destroy();
+});

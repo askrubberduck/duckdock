@@ -24,13 +24,13 @@ function unit(o: { synced?: object; trusted?: boolean; branch?: string | null; f
   return { t, asked };
 }
 
-test("spec: none while nothing can serve a call; then a per-chat token, dropped with the agent", async () => {
+test("spec: no ticket tools while nothing can serve a call; a per-chat token, dropped with the agent", async () => {
   const { t } = unit();
-  expect(t.spec("s1", true)).toBeUndefined();
+  expect(t.spec("s1", true).env.DUCKDOCK_MCP_TICKETS).toBeUndefined();
   t.offer({ on: true }, "app");
   const m = t.spec("s1", true)!;
   expect(m.args.at(-1)).toBe("mcp");
-  expect(m.env).toMatchObject({ DUCKDOCK_HOME: "/h", DUCKDOCK_MCP_WRITE: "1", DUCKDOCK_MCP_TOKEN: expect.stringMatching(/^[0-9a-f]{48}$/) });
+  expect(m.env).toMatchObject({ DUCKDOCK_HOME: "/h", DUCKDOCK_MCP_TICKETS: "1", DUCKDOCK_MCP_WRITE: "1", DUCKDOCK_MCP_TOKEN: expect.stringMatching(/^[0-9a-f]{48}$/) });
   expect(t.spec("s1", false)!.env.DUCKDOCK_MCP_WRITE).toBeUndefined(); // untrusted: read tools only
   const token = t.spec("s1", true)!.env.DUCKDOCK_MCP_TOKEN!;
   await expect(t.call({ token: m.env.DUCKDOCK_MCP_TOKEN!, op: "get" })).rejects.toThrow("tracker.call: invalid token"); // replaced by the restart's
@@ -126,7 +126,7 @@ test("hostd: a chat's agent gets the duckdock server; its calls reach the offeri
   const s1: Session = await app.call("session.create", { workspace: ws.id, agent: "claude", permission: "bypass" });
   await app.call("session.send", { session: s1.id, text: "hi" });
   for (let i = 0; i < 300 && !starts.length; i++) await Bun.sleep(10);
-  expect(starts[0]!.mcp).toBeUndefined(); // nothing could serve it
+  expect(starts[0]!.mcp!.env.DUCKDOCK_MCP_TICKETS).toBeUndefined(); // nothing could serve it
 
   await app.call("tracker.offer", { on: true });
   const s2: Session = await app.call("session.create", { workspace: ws.id, agent: "claude", permission: "bypass" });
@@ -171,9 +171,9 @@ test("hostd: synced trackers (tracker.sync + their secret) give agents the serve
     await until(() => starts.length > n);
     return starts.at(-1)!;
   };
-  expect((await chat()).mcp).toBeUndefined(); // the setting alone: no token stored
+  expect((await chat()).mcp?.env.DUCKDOCK_MCP_TICKETS).toBeUndefined(); // the setting alone: no token stored
   await ws.call("secret.set", { name: "DUCKDOCK_LINEAR_KEY", value: "lin_api_x" });
-  expect((await chat()).mcp?.env.DUCKDOCK_MCP_TOKEN).toMatch(/^[0-9a-f]{48}$/);
+  expect((await chat()).mcp?.env.DUCKDOCK_MCP_TICKETS).toBe("1");
   expect(JSON.stringify(await ws.call("settings.get", {}))).not.toContain("lin_api_x");
   ws.close();
 });

@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite"; // type only: the app bundle imports periodOf from here
-import type { Account, AgentKind, TokenCounts, TurnUsage, UsageReport, UsageRow, UsageState } from "../protocol.ts";
+import type { Account, AgentKind, Result, TokenCounts, TurnUsage, UsageReport, UsageRow, UsageState } from "../protocol.ts";
 import { priceOf } from "./prices.ts";
 
 export function usageTables(db: Database): void {
@@ -132,8 +132,9 @@ export function usageReport(db: Database, p: { from: number; to: number; by: "da
   return { rows: out, accounts };
 }
 
-export function usageByBranch(db: Database, p: { from?: number; to?: number }): { branch: string; costUsd: number; turns: number }[] {
-  return db.query(`SELECT branch, coalesce(sum(cost_usd), 0) AS costUsd, count(DISTINCT agent || ' ' || agent_session || ':' || turn) AS turns
+export function usageByBranch(db: Database, p: { from?: number; to?: number }): Result<"usage.byBranch"> {
+  return (db.query(`SELECT branch, coalesce(sum(cost_usd), 0) AS costUsd, count(DISTINCT agent || ' ' || agent_session || ':' || turn) AS turns,
+    max(cost_estimated) AS estimated, max(cost_usd IS NULL) AS unpriced
     FROM usage WHERE branch IS NOT NULL AND ts >= ? AND ts < ? GROUP BY branch ORDER BY costUsd DESC, branch`)
-    .all(p.from ?? 0, p.to ?? Number.MAX_SAFE_INTEGER) as { branch: string; costUsd: number; turns: number }[];
+    .all(p.from ?? 0, p.to ?? Number.MAX_SAFE_INTEGER) as any[]).map((r) => ({ ...r, estimated: !!r.estimated, unpriced: !!r.unpriced }));
 }

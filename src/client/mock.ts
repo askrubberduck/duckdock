@@ -125,6 +125,9 @@ const DEMO_PRS: PullRequest[] = [
   pr(44, "fix/readme", "main", "Fix README typos", { checks: null }),
   pr(45, "patch-1", "main", "Support Windows paths", { crossRepo: true, author: "someone", mergeable: "conflict" }),
   pr(40, "dd/old-cleanup", "main", "Remove dead code", { state: "merged", checks: null, mergeable: "unknown", mergedAt: ago(30) }),
+  // the Work board: ENG-151's PR without a workspace (in review), and a done ticket's (merged; the tracker lists it no more)
+  pr(46, "me/eng-151-rate-limit-the-webhook-endpoint", "main", "Rate-limit the webhook endpoint", { checks: "pending", review: "required" }),
+  pr(39, "eng-137-session-cookie-flags", "main", "Harden the session cookie flags", { state: "merged", checks: null, mergeable: "unknown", mergedAt: ago(52) }),
 ];
 
 // Tickets for the Ticket source, badge and tab, whatever trackers.json says.
@@ -235,8 +238,9 @@ export function createMockClient(): Client {
   wh.label = "Long refactor";
   // demo cloned on server-1 too (its origin in https form): the app shows one demo with both hosts' workspaces
   const demo2 = { ...project("p5", "/home/me/src/demo"), origin: "https://github.com/me/demo.git" };
-  const wd = workspace("d201", demo2, "dd/d201");
+  const wd = workspace("d201", demo2, "api-91-retry-failed-payouts"); // MOCK_TICKETS' API-91: done with changes, no PR (Work's Needs you)
   wd.label = "Benchmark on the big box";
+  wd.diff = { added: 42, removed: 7 };
   const hosts: HostState[] = [
     { name: "local", connected: true, version: VERSION, projects: [demo, notes, legacy], workspaces: [wa, wb, we, wf, wn, wl], sessions: [
       { ...session("a3f9", "claude", "working", "add request logging", wa), createdAt: Date.now() - 37 * 60_000,
@@ -818,7 +822,11 @@ export function createMockClient(): Client {
     "agent.models": (host, p) => modelsOf(host, p.agent),
     "agent.usage": (host, p) => (p.refresh && usage.delete(`${host}/${p.agent}`), usage.get(`${host}/${p.agent}`) ?? usageOf(host, p.agent)),
     "usage.report": (host, p) => usageReportOf(host, p, hostSettings.get(host)?.accounts),
-    "usage.byBranch": () => [],
+    "session.deliver": () => ({}), "session.peers": () => [], "session.message": () => { throw new Error("no agents in mock mode"); }, // chat messages: no agents here
+    // the Work board's $: ENG-142 over two branches, API-91 on server-1, one branch naming no ticket
+    "usage.byBranch": (host) => (host === "local"
+      ? [{ branch: "eng-142-fix-login-redirect", costUsd: 3.42, turns: 18, estimated: false, unpriced: false }, { branch: "eng-142-first-try", costUsd: 0.58, turns: 4, estimated: false, unpriced: false }, { branch: "dd/a3f9", costUsd: 1.1, turns: 6, estimated: false, unpriced: false }]
+      : [{ branch: "api-91-retry-failed-payouts", costUsd: 2.07, turns: 11, estimated: true, unpriced: false }]), // codex: from the price table
     "session.list": (host) => hosts.find((h) => h.name === host)!.sessions,
     "session.send": (host, p) => {
       const { s } = find(host, p.session);

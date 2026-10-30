@@ -153,9 +153,14 @@ test("usage.byBranch sums cost and turns per branch, kept after a workspace is r
   await turn(m, c, s1.id, u(0.5));
   await turn(m, c, s1.id, u(0.25));
   await turn(m, c, s2.id, u(2, "y"));
-  const want = [{ branch: s2.workspace.branch, costUsd: 2, turns: 1 }, { branch: s1.workspace.branch, costUsd: 0.75, turns: 2 }];
+  const want = [{ branch: s2.workspace.branch, costUsd: 2, turns: 1, estimated: false, unpriced: false }, { branch: s1.workspace.branch, costUsd: 0.75, turns: 2, estimated: false, unpriced: false }];
   expect(await c.call("usage.byBranch", {})).toEqual(want);
   await c.call("workspace.remove", { id: s1.workspace.id, force: true });
   expect(await c.call("usage.byBranch", {})).toEqual(want);
+  // No agent cost: a priced model's turn is estimated, an unknown model's is unpriced.
+  const s3 = await chat(c, path, "worktree", { agent: "claude" });
+  await turn(m, c, s3.id, { type: "turn_complete", usage: [{ model: "claude-haiku-5-5", tokens: T(1, 1) }] });
+  await turn(m, c, s3.id, { type: "turn_complete", usage: [{ model: "z", tokens: T(1, 1) }] });
+  expect((await c.call<{ branch: string }[]>("usage.byBranch", {})).find((r) => r.branch === s3.workspace.branch)).toMatchObject({ turns: 2, estimated: true, unpriced: true });
   expect(await c.call("usage.byBranch", { from: Date.now() + 1 })).toEqual([]);
 });

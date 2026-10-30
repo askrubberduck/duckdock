@@ -288,7 +288,7 @@ function PrHead({ pr, stack, ready }: { pr?: PullRequest; stack: PullRequest[] |
 
 // st, stErr: main.tsx's workspace.status; branch: the live one (st's once loaded); thePr, stack: the PR by it. changes:
 // the list's model (changes.tsx), shared with the main view; open: a file shown there.
-export function Panel({ client, host, ws, tick, tab, setTab, refresh, editor, pr, ticket, confirm, st, stErr, branch, thePr, stack, changes, open, menu }: {
+export function Panel({ client, host, ws, tick, tab, setTab, refresh, editor, pr, ticket, work, confirm, st, stErr, branch, thePr, stack, changes, open, menu }: {
   client: Client;
   host: string;
   ws: Workspace;
@@ -299,6 +299,7 @@ export function Panel({ client, host, ws, tick, tab, setTab, refresh, editor, pr
   editor: (file?: string) => void;
   pr: { list?: Result<"pr.list"> } & Pick<Parameters<typeof PrView>[0], "others" | "switchTo" | "jump" | "archive">;
   ticket?: Parameters<typeof TicketView>[0]["ticket"]; // the branch names a ticket and a tracker is set up
+  work?: { key: string; open: () => void }; // the branch names a ticket: its Work item, linked atop the PR and Ticket tabs
   confirm: Confirm;
   st: WorkspaceStatus | null;
   stErr: string;
@@ -323,6 +324,9 @@ export function Panel({ client, host, ws, tick, tab, setTab, refresh, editor, pr
     notify(t("pr.squashDone", { n: thePr.number }), "ok");
     refresh();
   });
+  const workLink = work && (
+    <button className="ghost work-link" onClick={work.open}><Icon name="layers" size={12} /><span className="grow">{t("work.link", { key: work.key })}</span><Icon name="chevronRight" size={12} /></button>
+  );
   const label = (x: PanelTab) => (x === "changes" && count !== null ? <>{t("panel.tab.changes")} <span className="count">{count}</span></> : t(`panel.tab.${x}`));
   return (
     <div className="panel">
@@ -340,6 +344,7 @@ export function Panel({ client, host, ws, tick, tab, setTab, refresh, editor, pr
       {tab === "changes" && <ChangesList c={changes} open={open} menu={{ on: menu.on, dots: menu.dots, items: (f) => menu.file(f.path, () => open(f.path), f) }} />}
       {tab === "files" && <Files client={client} host={host} ws={ws} tick={tick} editor={editor} menu={menu} />}
       {tab === "status" && <Status ws={ws} st={st} err={stErr} />}
+      {(tab === "pr" || tab === "ticket") && workLink}
       {tab === "pr" && (!branch ? <Empty>{t("pr.noBranch")}</Empty>
         : !list ? <Empty>{t("common.loading")}</Empty>
         : list.error ? <div className="pad"><Err e={list.error} retry={refresh} /></div>

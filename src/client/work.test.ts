@@ -1,0 +1,75 @@
+import { expect, test } from "bun:test";
+import type { Project, PullRequest, Session, SessionStatus, Workspace } from "../protocol.ts";
+import type { Ticket, TicketList } from "../tickets.ts";
+import type { HostState } from "./types.ts";
+import { workCards } from "./work.ts";
+
+const proj = (id: string, name: string, origin: string | null = `git@github.com:me/${name}.git`): Project =>
+  ({ id, path: `/code/${name}`, name, git: true, createdAt: 0, trustMode: "ask", trustColor: "grey", origin });
+const ws = (id: string, p: Project, branch: string, o: Partial<Workspace> = {}): Workspace =>
+  ({ id, projectId: p.id, name: id, repoPath: p.path, dir: `${p.path}/${id}`, mode: "worktree", branch, baseSha: "abc", ...o });
+const chat = (id: string, w: Workspace, status: SessionStatus = "idle") => ({ id, status, workspace: w, title: id }) as Session;
+const host = (name: string, projects: Project[], workspaces: Workspace[], sessions: Session[]): HostState => ({ name, connected: true, projects, workspaces, sessions });
+const pr = (number: number, head: string, state: PullRequest["state"] = "open"): PullRequest =>
+  ({ number, head, state, title: `pr ${number}`, base: "main", draft: false, crossRepo: false, updatedAt: "2026-10-01", ...(state === "merged" && { mergedAt: "2026-10-02" }) }) as PullRequest;
+const tk = (key: string): Ticket => ({ key, title: `${key} title`, url: "", tracker: "linear", state: "Todo", category: "todo", updatedAt: "" });
+const list = (...keys: string[]): TicketList => ({ tickets: keys.map(tk), fetchedAt: 0 });
+
+const duck = proj("p1", "duck"), goose = proj("p2", "goose"), notes = proj("p3", "notes");
+const DUCK = "github.com/me/duck", GOOSE = "github.com/me/goose";
+const linear = { tracker: "linear" as const };
+
+test("the project rule: a workspace's; else the one mapped listing; several: ambiguous; none (unmapped never counts)", () => {
+  const w = ws("w1", notes, "eng-1-x");
+  const hosts = [host("local", [duck, goose, notes], [w], [])];
+  // every project lists ENG-1..4; duck and goose are mapped, notes is not
+  const tickets = new Map([[duck.origin!, list("ENG-1", "ENG-2", "ENG-3")], [goose.origin!, list("ENG-1", "ENG-3")], [notes.origin!, list("ENG-1", "ENG-2", "ENG-3", "ENG-4")]]);
+  const cards = workCards(hosts, new Map(), tickets, { [DUCK]: linear, [GOOSE]: linear });
+  const of = (k: string) => cards.find((c) => c.key === k)!;
+  const rule = (k: string) => [of(k).rule, of(k).projects.map((g) => g.name)];
+  expect(rule("ENG-1")).toEqual(["fixed", ["notes"]]); // 1: its workspace's, though two mapped projects list it
+  expect(rule("ENG-2")).toEqual(["suggested", ["duck"]]); // 2
+  expect(rule("ENG-3")).toEqual(["ambiguous", ["duck", "goose"]]); // 3
+  expect(rule("ENG-4")).toEqual(["none", []]); // 4: only the unmapped notes lists it
+});
+
+test("columns: backlog, in progress, needs you (asking, failed, or done with changes and no PR), in review, merged", () => {
+  const wProg = ws("a", duck, "eng-2-x"), wAsk = ws("b", duck, "eng-3-x"), wErr = ws("c", duck, "eng-4-x"), wDone = ws("d", duck, "eng-5-x", { diff: { added: 3, removed: 1 } });
+  const wReview = ws("e", duck, "eng-6-x", { diff: { added: 3, removed: 1 } }), wMerged = ws("f", duck, "eng-7-x", { archivedAt: 1 }), wIdle = ws("g", duck, "eng-8-x");
+  const hosts = [host("local", [duck], [wProg, wAsk, wErr, wDone, wReview, wMerged, wIdle], [
+    chat("a", wProg, "working"), chat("b", wAsk, "needs-approval"), chat("c", wErr, "error"), chat("d", wDone), chat("e", wReview), chat("g", wIdle)])];
+  const prs = new Map([["local/p1", { prs: [pr(6, "eng-6-x"), pr(7, "eng-7-x", "merged")], fetchedAt: 0 }]]);
+  const cards = workCards(hosts, prs, new Map([[duck.origin!, list("ENG-1", "ENG-2")]]));
+  const col = Object.fromEntries(cards.map((c) => [c.key, c.column]));
+  expect(col).toEqual({ "ENG-1": "backlog", "ENG-2": "progress", "ENG-3": "needs", "ENG-4": "needs", "ENG-5": "needs", "ENG-6": "review", "ENG-7": "merged", "ENG-8": "progress" });
+});
+
+test("unlinked: a workspace without a key, a PR without a workspace; a ticket's two workspaces are one card in the furthest column", () => {
+  // ENG-9 is not listed (done), ENG-1 is: ENG is a tracker's prefix, patch is not
+  const solo = ws("s1", duck, "dd/solo"), w1 = ws("t1", duck, "eng-9-a"), w2 = ws("t2", goose, "ENG-9-b");
+  const hosts = [host("local", [duck], [solo, w1], [chat("s1", solo), chat("t1", w1, "needs-approval")]), host("box", [goose], [w2], [chat("t2", w2)])];
+  const prs = new Map([["local/p1", { prs: [pr(3, "patch-1", "merged")], fetchedAt: 0 }], ["box/p2", { prs: [pr(4, "ENG-9-b")], fetchedAt: 0 }]]);
+  const cards = workCards(hosts, prs, new Map([[duck.origin!, list("ENG-1")]]));
+  expect(cards.map((c) => [c.key, c.column])).toEqual([["ws:local/s1", "progress"], ["ENG-9", "review"], ["pr:o:github.com/me/duck#3", "merged"], ["ENG-1", "backlog"]]);
+  const nine = cards.find((c) => c.key === "ENG-9")!;
+  expect(nine.workspaces.map((w) => `${w.host.name}/${w.ws.id}`)).toEqual(["local/t1", "box/t2"]); // asking on one, in review on the other
+  expect(nine.prs.map((p) => p.number)).toEqual([4]);
+  expect([nine.rule, nine.projects.map((g) => g.name)]).toEqual(["fixed", ["duck", "goose"]]);
+});
+
+test("a repo on two hosts lists its PRs once", () => {
+  const twin = { ...proj("p9", "duck"), origin: "https://github.com/me/duck.git" };
+  const prs = new Map([["local/p1", { prs: [pr(5, "x/y")], fetchedAt: 0 }], ["box/p9", { prs: [pr(5, "x/y")], fetchedAt: 0 }]]);
+  expect(workCards([host("local", [duck], [], []), host("box", [twin], [], [])], prs, new Map()).map((c) => c.key)).toEqual(["pr:o:github.com/me/duck#5"]);
+});
+
+test("$ and turns: usage rows by the key in their branch, summed across branches and hosts; none recorded: undefined", () => {
+  const u = (branch: string, costUsd: number, turns: number, estimated = false, unpriced = false) => ({ branch, costUsd, turns, estimated, unpriced });
+  const usage = [
+    u("eng-1-first", 1.25, 3), // local
+    u("duckdock/ENG-1-again", 0.5, 2, true, true), // a second branch, another host: estimated, a turn unpriced
+    u("main", 9, 9),
+  ];
+  const cards = workCards([host("local", [duck], [], [])], new Map(), new Map([[duck.origin!, list("ENG-1", "ENG-2")]]), {}, usage);
+  expect(cards.map((c) => [c.key, c.costUsd, c.turns, c.estimated, c.unpriced])).toEqual([["ENG-1", 1.75, 5, true, true], ["ENG-2", undefined, undefined, undefined, undefined]]);
+});

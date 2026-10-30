@@ -31,6 +31,7 @@ export type Item =
   | { k: "switch"; seq: number; e: Ev<"branch_switch"> | Ev<"moved"> | Ev<"agent_stopped"> | Ev<"cleared"> | Ev<"rewound"> }
   | { k: "done"; seq: number; e: Ev<"tool_result">; call: Ev<"tool_call"> } // a background agent's or command's end
   | { k: "shell"; seq: number; e: Ev<"shell">; end?: Ev<"shell_end"> } // session.shell, with its end once it came
+  | { k: "msg"; seq: number; e: Ev<"message"> | Ev<"message_sent">; end?: Ev<"message_resolved"> } // another chat's message, with its resolution once it came
   | Tool;
 export interface Group { k: "group"; seq: number; items: Item[]; tools: number; msgs: number; failed: number; names: string[]; add: number; del: number }
 export interface Turn { seq: number; n?: number; start: number; last: number; started: boolean; end?: Ev<"turn_end">; cut?: boolean; items: Item[] }
@@ -46,6 +47,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   const inner = new Set<string>();
   const calls = new Map<string, Ev<"tool_call">>(); // every turn's calls: a background Agent or Bash ends later, maybe turns later
   const shells = new Map<string, Extract<Item, { k: "shell" }>>(); // by id: an end may come turns later
+  const msgs = new Map<string, Extract<Item, { k: "msg" }>>(); // as shells
   // A subagent outlives the turn that started it (a background one, a codex child): its steps go under its call by
   // these, kept across turns, and never open a turn. rows: Agent calls; subs: the calls made inside them.
   const rows = new Map<string, Tool>(), subs = new Map<string, Tool>();
@@ -87,6 +89,11 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       if (x) x.end = e;
       continue;
     }
+    if (e.type === "message_resolved") {
+      const x = msgs.get(e.id);
+      if (x) x.end = e;
+      continue;
+    }
     const live = cur && !cur.end;
     if (e.type === "turn_start") {
       if (live && !cur!.started && cur!.items.every((i) => i.k === "user")) Object.assign(cur!, { started: true, n: e.turn, start: e.ts });
@@ -112,6 +119,10 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       else if (e.type === "shell") {
         const x = { k: "shell" as const, seq: e.seq, e };
         shells.set(e.id, x);
+        c.items.push(x);
+      } else if (e.type === "message" || e.type === "message_sent") {
+        const x = { k: "msg" as const, seq: e.seq, e };
+        msgs.set(e.id, x);
         c.items.push(x);
       }
       else if (e.type === "tool_call") {
@@ -144,7 +155,7 @@ export const runningTool = (turn?: Turn) => !!turn && !turn.end && turn.items.so
 export function collapse(turn: Turn): (Item | Group)[] {
   const lastText = turn.items.findLast((i) => i.k === "text");
   const lastTool = turn.end ? undefined : turn.items.findLast((i) => i.k === "tool");
-  const keep = (i: Item) => i.k === "user" || i.k === "shell" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i === lastText || i === lastTool || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
+  const keep = (i: Item) => i.k === "user" || i.k === "shell" || i.k === "msg" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i === lastText || i === lastTool || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
   const out: (Item | Group)[] = [];
   let run: Item[] = [];
   const flush = () => {
@@ -346,6 +357,27 @@ export type Link = (id: string) => { title: string; agent?: AgentKind; open?: ()
 const LinkRow = ({ text, open }: { text: string; open?: () => void }) => (
   <div className="handoff-row dim small"><Icon name="chevronRight" size={12} />{open ? <button className="link" onClick={open}>{text}</button> : text}</div>
 );
+// How the open chat resolves a pending message (session.deliver); absent: its buttons are off.
+export const Deliver = createContext<((id: string, deliver: boolean) => void) | undefined>(undefined);
+// A message from another chat, held for the user: its text and Deliver / Discard; once resolved, one line. Sent from
+// here: one line that follows its resolution.
+function MsgRow({ i, link }: { i: Extract<Item, { k: "msg" }>; link?: Link }) {
+  const deliver = useContext(Deliver), off = useContext(HostDown);
+  const e = i.e, said = i.end ? t(i.end.delivered ? "msg.delivered" : "msg.discarded") : t("msg.waiting");
+  if (e.type === "message_sent") return <LinkRow text={`${t("msg.sent", { title: e.toTitle })} · ${said}`} open={link?.(e.to).open} />;
+  const head = t("msg.from", { title: e.fromTitle, workspace: e.workspace });
+  if (i.end) return <LinkRow text={`${head} · ${said}`} open={link?.(e.from).open} />;
+  return (
+    <div className="ask">
+      <div className="ask-q">{head}</div>
+      <pre className="log ask-what">{e.text}</pre>
+      <div className="actions">
+        <button className="primary sm" disabled={off || !deliver} onClick={() => deliver?.(e.id, true)}>{t("msg.deliver")}</button>
+        <button className="sm" disabled={off || !deliver} onClick={() => deliver?.(e.id, false)}>{t("msg.discard")}</button>
+      </div>
+    </div>
+  );
+}
 // How an event's part not shown opens (main.tsx: session.dump, then the host's pager in a terminal tab).
 export const OpenEvent = createContext<((seq: number) => void) | undefined>(undefined);
 export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: number) => void }) =>
@@ -360,6 +392,12 @@ function ItemView(p: Parameters<typeof ItemBody>[0]) {
 function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: Item; running: boolean; pending?: boolean; strip?: string; approve?: Approve; link?: Link; k?: Key; image?: LoadImage }) {
   switch (i.k) {
     case "user":
+      if (i.e.relay) return ( // a delivered message: the framed text the agent got, not the user's words
+        <details className="tool">
+          <summary title={fullTime(i.e.ts)}><Icon name="chevronRight" /><b>{t("msg.relayed")}</b><span className="sum">{i.e.text.split("\n", 1)[0]}</span></summary>
+          <pre className="log">{i.e.text}</pre>
+        </details>
+      );
       return (
         <div className={`msg-user${i.steer ? " steer" : ""}`}>
           {k && image && <Thumbs k={k} images={i.e.images} f={image} />}
@@ -398,6 +436,8 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
     }
     case "shell":
       return <ShellRow i={i} />;
+    case "msg":
+      return <MsgRow i={i} link={link} />;
     case "tool":
       return pending && approve && i.ask && !i.decision && i.ask.id !== strip ? <Approval x={i} approve={approve} /> : <ToolRow x={i} running={running} />;
   }
@@ -544,7 +584,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
           )}
           {turns.map(({ turn, shown }, n) => {
             const live = busy && n === turns.length - 1;
-            const head = shown.findIndex((i) => i.k !== "user" && i.k !== "handoff" && i.k !== "switch" && i.k !== "shell");
+            const head = shown.findIndex((i) => i.k !== "user" && i.k !== "handoff" && i.k !== "switch" && i.k !== "shell" && i.k !== "msg");
             // A finished session.compact turn (only its "/compact" message): one line, no agent block.
             const only = turn.items.length === 1 && turn.items[0]!;
             if (turn.end && only && only.k === "user" && only.e.text === "/compact")
