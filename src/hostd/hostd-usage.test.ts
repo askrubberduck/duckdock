@@ -37,6 +37,16 @@ test("a turn's usage is reported, and stays after the chat, its workspace and pr
   expect(after.rows.map((r) => [r.tokens.in, r.state, r.project.name])).toEqual([[10, "removed", before.rows[0]!.project.name]]);
 });
 
+test("a chat removed while its turn's end checkpoint runs keeps the turn's usage", async () => {
+  const m = manual();
+  const c = await client((await start(await temp(), m.factory)).path);
+  const w = await chat(c, await repo(), "worktree", { agent: "claude" });
+  await c.call("session.send", { session: w.id, text: "hi" });
+  m.emit({ type: "turn_complete", usage: [{ model: "claude-opus-5-5", tokens: T(10, 5) }] });
+  await c.call("project.remove", { id: w.workspace.projectId, force: true }); // the end checkpoint is still git work
+  expect((await c.call<UsageReport>("usage.report", all)).rows.map((r) => [r.tokens.in, r.state])).toEqual([[10, "removed"]]);
+});
+
 test("archiving keeps the rows, as archived", async () => {
   const m = manual();
   const c = await client((await start(await temp(), m.factory)).path);

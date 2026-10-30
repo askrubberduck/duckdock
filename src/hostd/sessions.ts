@@ -364,14 +364,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const accP = l.account, started = l.started; // this turn's: a restart during the awaits below sets the next one's
     l.approvals.clear();
     const { agent, workspace: { dir } } = must(id);
-    const end = await safeCheckpoint(id, ref(id, l.turn, "end"));
-    let diffstat;
-    if (end && l.startTaken) {
-      diffstat = await diffRefs(dir, ref(id, l.turn, "start"), ref(id, l.turn, "end")).then((d) => d.stat, () => undefined);
-    }
-    const s = db.get(id);
-    if (!s) return;
+    // Written first, before any await: a chat removed during the end checkpoint must keep its usage.
     // Every turn gets a row, so its session and message count; one without usage (antigravity) has no tokens.
+    const s = db.get(id)!;
     const rows = use?.length ? use : [{ model: model ?? "unknown", tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd }];
     const ws = s.workspace, p = db.project(ws.projectId), turn = l.turn, agentSession = s.agentSessionId ?? id;
     // The row is written with the turn's end; an account still resolving (claude's status runs a process) is PENDING
@@ -388,6 +383,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     } catch (e) {
       console.warn(`duckdock hostd: usage not recorded: ${(e as Error)?.message ?? e}`); // the turn ends regardless
     }
+    const end = await safeCheckpoint(id, ref(id, l.turn, "end"));
+    let diffstat;
+    if (end && l.startTaken) {
+      diffstat = await diffRefs(dir, ref(id, l.turn, "start"), ref(id, l.turn, "end")).then((d) => d.stat, () => undefined);
+    }
+    if (!db.get(id)) return;
     append(id, { type: "turn_end", turn, costUsd, diffstat, model, ...(use?.length && { usage: use }), ...(known && { account: known.id }) });
     setStatus(id, "idle");
     queueDiff(must(id).workspace.id);
