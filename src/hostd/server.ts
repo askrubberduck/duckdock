@@ -172,7 +172,7 @@ async function hostStatus(s: HostSettings, env: () => Record<string, string>, re
 
 async function hostInfo(busy: HostInfo["busy"]): Promise<HostInfo> {
   const v = await Promise.all(TOOLS.map((t) => toolVersion(t)));
-  return { version: VERSION, platform: `${process.platform}-${process.arch}`, tools: Object.fromEntries(TOOLS.map((t, i) => [t, v[i] ?? null])) as HostInfo["tools"], pid: process.pid, busy };
+  return { version: VERSION, platform: `${process.platform}-${process.arch}`, tools: Object.fromEntries(TOOLS.map((t, i) => [t, v[i] ?? null])) as HostInfo["tools"], pid: process.pid, busy, home: process.env.HOME || homedir() };
 }
 
 // Starts hostd on <home>/hostd.sock. Returns null when another hostd already listens there.
@@ -313,10 +313,11 @@ export async function startServer(
   const trusted = <T,>(project: string, r: T) => (sessions.trustChanged(project), r);
   const listing = (agent: AgentKind, project?: string) => {
     if (!AGENTS.includes(agent)) throw new Error(`unknown agent ${agent}`);
-    const path = project === undefined ? homedir() : db.project(project)?.path;
+    // Not the user's home: an agent started there may look into its Music, Documents… (macOS consent prompts).
+    const path = project === undefined ? home : db.project(project)?.path;
     if (!path) throw new Error(`no project ${project}`);
     const { env, binary, secrets, trusted } = settings.listEnv(agent, project);
-    const cwd = trusted ? path : homedir();
+    const cwd = trusted ? path : home;
     const key = createHash("sha256").update(JSON.stringify([agent, binary, cwd, trusted, Object.entries(env).sort()])).digest("hex");
     return { env, binary, secrets, cwd, untrusted: !trusted, key };
   };
@@ -381,7 +382,7 @@ export async function startServer(
     let run = usageRuns.get(p.agent);
     if (!run) {
       const { env, binary, secrets } = settings.listEnv(p.agent);
-      run = timed(p.agent, (signal) => usager(p.agent)({ binary, env, cwd: homedir(), signal }))
+      run = timed(p.agent, (signal) => usager(p.agent)({ binary, env, cwd: home, signal }))
         .then((u) => redact(u, secrets), (e) => ({ windows: [], error: failure(e, secrets) }))
         .then((u) => {
           const r = { ...u, fetchedAt: Date.now() };

@@ -51,6 +51,7 @@ import { checkImages, createImages } from "./images.ts";
 const MAX_FILES = 20000;
 const MAX_READ = 1 << 20;
 const MAX_DIRS = 500;
+const TCC_DIRS = new Set(["Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures"]);
 const MAX_SEND = 1 << 20; // characters of one session.send text
 // What a delivered session.message's receiving agent gets: the text fenced, with no fence marker left inside it or in
 // the title and workspace (those also lose quotes, line breaks and >), so it can neither close the fence nor fake a frame.
@@ -99,7 +100,10 @@ export function listDirs(p: Params<"fs.list">): Result<"fs.list"> {
     }
     names.push(d.name);
   }
-  const dirs = names.map((name) => ({ name, git: existsSync(join(real, name, ".git")) }));
+  // macOS asks for consent on the first look inside these (TCC), so their git flag is never probed.
+  const guarded = process.platform !== "darwin" ? null : real === "/Volumes" ? () => true
+    : real === userHome() || abs === userHome() ? (n: string) => TCC_DIRS.has(n) : null;
+  const dirs = names.map((name) => ({ name, git: !guarded?.(name) && existsSync(join(real, name, ".git")) }));
   dirs.sort((a, b) => Number(b.git) - Number(a.git)); // stable: name order kept within each group
   return { path: real, home: userHome(), git: existsSync(join(real, ".git")), dirs, truncated };
 }

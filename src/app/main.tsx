@@ -381,7 +381,11 @@ function App({ client }: { client: Client }) {
   const scriptsRef = useRef(scripts);
   scriptsRef.current = scripts;
   useEffect(() => {
-    if (wsHost && !homes.has(wsHost)) call(wsHost, "fs.list", {}).then((r) => (homes.set(wsHost, r.home), bump((n) => n + 1)), () => {});
+    if (!wsHost || homes.has(wsHost)) return;
+    const known = wsRow?.host.home; // an older hostd lacks it: its home comes from a listing
+    const got = (home: string) => (homes.set(wsHost, home), bump((n) => n + 1));
+    if (known) got(known);
+    else call(wsHost, "fs.list", {}).then((r) => got(r.home), () => {});
   }, [wsHost]);
   // PRs of every git project on a connected host: now, each 60 s while the window has focus, and on picking a
   // workspace (hostd caches 60 s); the panel's refresh skips that cache.

@@ -11,6 +11,7 @@ export interface HostState {
   // { force }) replaces it. "client": hostd is the newer build; left alone.
   outdated?: "hostd" | "client";
   version?: string; // the connected hostd's VERSION (host.info), from its last connect
+  home?: string; // the hostd user's home dir (host.info), from its last connect; absent from older hostds
   error?: string; // why the last connect failed before hostd answered; cleared on connect
   downSince?: number; // when this client saw it drop (store.ts sync), while down; never set if it was never up
   projects: Project[];
