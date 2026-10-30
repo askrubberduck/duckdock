@@ -186,6 +186,14 @@ function App({ client }: { client: Client }) {
   const folded = narrow && !unfold;
   const rightOpen = !folded && (!!panel || prefs().dockOpen); // the right column shows (dock.tsx Side)
   const [tick, setTick] = useState(0);
+  // The selected workspace's status and diff asked again: the window back (an editor or shell elsewhere), a dock
+  // terminal's command done. Not tick: that reloads PRs, tickets and scripts too.
+  const [seen, setSeen] = useState(0);
+  useEffect(() => {
+    const back = () => setSeen((n) => n + 1);
+    addEventListener("focus", back);
+    return () => removeEventListener("focus", back);
+  }, []);
   // The Dock icon's badge: chats that wait for an answer or have an unread reply (no-op in a browser).
   const attention = state.hosts.reduce((n, h) => n + marksOf(h.name, h.sessions).waiting, 0);
   useEffect(() => invoke("badge", { n: attention }), [attention]);
@@ -420,14 +428,14 @@ function App({ client }: { client: Client }) {
   // The panel's and All changes': workspace.status while either shows; the PR by the live branch once loaded, else
   // Workspace.branch; one diff for the panel's list and the main view (changes.tsx).
   const shownWs = !!wsRow && (!!panel || view === "changes");
-  const [wst, wstErr] = useLoad<WorkspaceStatus | null>(() => (wsRow && shownWs ? call(wsRow.host.name, "workspace.status", { id: wsRow.ws.id }) : Promise.resolve(null)), [wsRow?.host.name, wsRow?.ws.id, wsRow?.ws.branch, tick, shownWs]);
+  const [wst, wstErr] = useLoad<WorkspaceStatus | null>(() => (wsRow && shownWs ? call(wsRow.host.name, "workspace.status", { id: wsRow.ws.id }) : Promise.resolve(null)), [wsRow?.host.name, wsRow?.ws.id, wsRow?.ws.branch, tick, seen, shownWs]);
   const liveBranch = wst?.branch ?? wsRow?.ws.branch ?? null;
   const prList = wsRow && project ? state.prs.get(key(wsRow.host.name, project.id)) : undefined;
   const thePr = wsRow && prList && !prList.error ? prOf(prList.prs, liveBranch, wsRow.ws.createdAt) : undefined;
   const thePrStack = thePr ? stackOf(prList!.prs, thePr) : null;
   const confirm = (text: string, label: string, act: () => Promise<unknown>) => setOverlay({ k: "confirm", text, label, act });
   const changes = useChanges({ client, at: wsRow && { host: wsRow.host.name, ws: wsRow.ws.id }, on: !!wsRow && (panel === "changes" || view === "changes"), branch: liveBranch,
-    chat: cur && { id: cur.session.id, k: cur.key }, tick, bases: diffBases(thePr, thePrStack), confirm, canRevert: wsRow?.ws.mode === "worktree" });
+    chat: cur && { id: cur.session.id, k: cur.key }, tick: tick + seen, bases: diffBases(thePr, thePrStack), confirm, canRevert: wsRow?.ws.mode === "worktree" });
   useEffect(() => void (!wsRow && view === "changes" && setView("chat")), [!!wsRow, view]);
   // All changes in the main area (a file: scrolled to), and the panel's Changes beside it.
   const showChanges = (path?: string) => (path && changes.show(path), setPanel("changes"), setAllOpen(true), setView("changes"));
@@ -679,7 +687,7 @@ function App({ client }: { client: Client }) {
       })()),
     });
   }
-  const dock = useDock(client, wsRow ? { host: wsRow.host.name, id: wsRow.ws.id, dir: wsRow.ws.dir } : null, () => setTick((n) => n + 1));
+  const dock = useDock(client, wsRow ? { host: wsRow.host.name, id: wsRow.ws.id, dir: wsRow.ws.dir } : null, () => setTick((n) => n + 1), () => setSeen((n) => n + 1));
   const shown = useRef(false);
   useEffect(() => void (shown.current ? setUnfold(true) : (shown.current = true)), [panel, dock.tab]);
   const showRun = () => (setUnfold(true), dock.show("run"));

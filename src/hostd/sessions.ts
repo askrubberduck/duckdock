@@ -682,12 +682,25 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     });
   };
   const checkedOut = async (dir: string) => (await tryGit(dir, ["symbolic-ref", "-q", "HEAD"]))?.replace(/^refs\/heads\//, "") || null;
-  // A folder workspace's branch: the one checked out in the project dir as last seen by workspace.list or
-  // workspace.status (a switch outside duckdock shows from the next one); null outside git or detached.
-  const syncFolder = (w: Workspace, branch: string | null) => {
-    if (w.mode !== "folder" || branch === w.branch || !db.workspace(w.id)) return w;
-    db.renameBranch(w.id, branch);
-    return wsChanged(w.id);
+  // A workspace's branch: the one checked out in its dir as last seen by workspace.list, workspace.status or a diff
+  // look (a checkout outside duckdock shows from the next one). A folder's: null outside git or detached. A worktree's
+  // stays while detached or mid merge/rebase; its own branch renamed stays its own, another checked out is not (a
+  // remove never deletes it), with that branch's base.
+  const syncBranch = (w: Workspace, branch: string | null) => {
+    if (branch === w.branch || !db.workspace(w.id)) return w;
+    if (w.mode === "folder") return (db.renameBranch(w.id, branch), wsChanged(w.id));
+    if (!branch || w.archivedAt) return w;
+    void serial(w.id, async () => {
+      const now = db.workspace(w.id);
+      if (!now || now.archivedAt || removingWorkspaces.has(w.id) || !existsSync(now.dir) || (await gitBusy(now.dir))) return;
+      const b = await checkedOut(now.dir);
+      if (!b || b === now.branch) return;
+      if (now.branch && db.ownsBranch(now.id) && !(await hasRef(now.repoPath, `refs/heads/${now.branch}`))) db.renameBranch(now.id, b);
+      else db.setBranch(now.id, b, await baseOf(now.repoPath, undefined, b));
+      wsChanged(now.id);
+      queueDiff(now.id); // against the new base
+    }, false).catch(() => {});
+    return w;
   };
   const wsAt = (project: string, dir: string) => db.workspaces(project).find((x) => x.mode === "worktree" && real(x.dir) === real(dir));
   // Diff base of ref: where it left origin/<prBase> (a PR), else the project's HEAD.
@@ -1232,6 +1245,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const w = db.workspace(id);
     if (!w || w.archivedAt) return;
     holdsHome(w); // its snapshot would take duckdock's own files into the repo
+    syncBranch(w, await checkedOut(w.dir));
     const base = (await ownBase(w)) ?? (await head(w.dir));
     const d = base ? await diffSize(w.dir, base, join(home, "tmp")) : undefined;
     if (d === null) return; // mid merge/rebase: the last one stays
@@ -1333,16 +1347,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     // Shells left without an end died with the old hostd (its stop kills them; scripts' reap kills a crashed one's).
     for (const e of db.openShells(s.id)) append(s.id, { type: "shell_end", id: e.id, output: "hostd restarted", exitCode: null });
   }
-  for (const w of db.workspaces()) if (!w.archivedAt) queueDiff(w.id);
-  // A renameBranch cut between its git rename and the db's: the stored branch is gone, the worktree has the new one.
-  for (const w of db.workspaces()) {
-    if (w.mode !== "worktree" || !w.branch || w.archivedAt || !defaultNamed(w) || !db.ownsBranch(w.id)) continue;
-    void serial(w.id, async () => {
-      if (!existsSync(w.dir) || (await hasRef(w.repoPath, `refs/heads/${w.branch}`))) return;
-      const now = (await tryGit(w.dir, ["symbolic-ref", "-q", "HEAD"]))?.replace(/^refs\/heads\//, "");
-      if (now && db.workspace(w.id)?.branch === w.branch) db.renameBranch(w.id, now);
-    }, false).catch(() => {});
-  }
+  for (const w of db.workspaces()) if (!w.archivedAt) queueDiff(w.id); // its branch too: a renameBranch cut between git and the db
 
   // session.shell, see protocol.ts.
   function runShell(p: Params<"session.shell">): Result<"session.shell"> {
@@ -1927,7 +1932,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     },
     workspaceCreate: (p: Params<"workspace.create">) => createWorkspace(p),
     workspaceList: (p: Params<"workspace.list">) =>
-      Promise.all(db.workspaces(p.project).map(async (w) => scripts.withRuns(w.mode === "folder" ? syncFolder(w, await checkedOut(w.dir)) : w))),
+      Promise.all(db.workspaces(p.project).map(async (w) => scripts.withRuns(w.archivedAt ? w : syncBranch(w, await checkedOut(w.dir))))),
     workspaceRename(p: Params<"workspace.rename">) {
       const w = mustWs(p.id);
       db.setLabel(w.id, cleanName(redact(p.label), "label")); // redacted first: cleanName joins whitespace
@@ -2105,7 +2110,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       ]);
       const short = (r: string | null) => r?.replace(/^refs\/heads\//, "") || null;
       const [branch, baseBranch] = [short(branchRef), short(baseRef)];
-      syncFolder(w, branch);
+      syncBranch(w, branch);
       const base = baseRef || w.baseSha;
       const counts = base ? await tryGit(w.dir, ["rev-list", "--left-right", "--count", `HEAD...${base}`]) : null;
       const [ahead = null, behind = null] = counts?.split(/\s+/).map(Number) ?? [];

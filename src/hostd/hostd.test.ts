@@ -760,6 +760,23 @@ test("a restart adopts the branch a rename cut short left checked out", async ()
   c.close();
 });
 
+test("a worktree's branch follows a checkout outside duckdock; a branch it checked out is not its own to remove", async () => {
+  const src = await repo();
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const s = await chat(c, src, "worktree");
+  const now = async () => (await c.call<Workspace[]>("workspace.list")).find((x) => x.id === s.workspace.id)!.branch;
+  await git(s.workspace.dir, ["checkout", "-qb", "feature"]);
+  expect((await c.call<WorkspaceStatus>("workspace.status", { id: s.workspace.id })).branch).toBe("feature");
+  await until(async () => (await now()) === "feature", 3000, "the checkout seen");
+  await git(s.workspace.dir, ["checkout", "-q", "--detach"]);
+  await c.call("workspace.status", { id: s.workspace.id });
+  expect(await now()).toBe("feature"); // detached: the last one stays
+  await c.call("workspace.remove", { id: s.workspace.id });
+  expect((await git(src, ["branch", "--list", "feature"])).trim()).toBe("feature");
+  c.close();
+});
+
 test("new worktrees take a free epithet-duck for name, branch and dir from a random point; then -2; the first chat still labels them", async () => {
   const src = await repo();
   const home = await temp();

@@ -260,7 +260,7 @@ export interface Workspace {
   repoPath: string; // the project path
   dir: string; // where the agents run
   mode: WorkspaceMode;
-  branch: string | null; // a duck worktree's placeholder may be renamed once, see session.rename
+  branch: string | null; // checked out in dir as hostd last looked (a turn's end, workspace.list/status); a duck worktree's placeholder may be renamed once, see session.rename
   baseSha: string | null; // null outside git
   port?: number; // first of 10 consecutive ports (DUCKDOCK_PORT..+9) reserved for its scripts
   setup?: SetupState; // absent: no setup script ran (folder workspace, none set, or project file not trusted)

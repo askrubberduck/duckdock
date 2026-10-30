@@ -271,10 +271,10 @@ function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, arc
   );
 }
 
-// Stack position, the PR's number (opens it on GitHub), its state, and Ready for review for a draft. No PR: empty (the
-// bar's crumb names the branch), so the tabs under it never move.
-function PrHead({ pr, stack, ready }: { pr?: PullRequest; stack: PullRequest[] | null; ready: () => void }) {
-  if (!pr) return <div className="panel-head" />;
+// Stack position, the PR's number (opens it on GitHub), its state, and Ready for review for a draft. No PR: the branch,
+// so the tabs under it never move.
+function PrHead({ pr, stack, ready, branch }: { pr?: PullRequest; stack: PullRequest[] | null; ready: () => void; branch?: string | null }) {
+  if (!pr) return <div className="panel-head"><span className="name dim mono">{branch}</span></div>;
   const ps = prState(pr);
   return (
     <div className="panel-head">
@@ -330,7 +330,7 @@ export function Panel({ client, host, ws, tick, tab, setTab, refresh, editor, pr
   const label = (x: PanelTab) => (x === "changes" && count !== null ? <>{t("panel.tab.changes")} <span className="count">{count}</span></> : t(`panel.tab.${x}`));
   return (
     <div className="panel">
-      <PrHead pr={thePr} stack={stack} ready={ready} />
+      <PrHead pr={thePr} stack={stack} ready={ready} branch={branch} />
       <div className="bar">
         <Tabs>
           {(["changes", "pr", ...(ticket ? ["ticket" as const] : []), "files", "status"] as const).map((x) => (

@@ -24,7 +24,8 @@ const tmuxName = (x: DockTerm) => `dd-${x.id}-${x.n}`;
 
 // The dock's state. Terminals of every workspace stay open (and mounted) while another is shown; run and stop show the
 // Run tab, refresh once hostd took them.
-export function useDock(client: WsClient, ws: DockWs | null, refresh: () => void) {
+// seen: a terminal's command done (term.tsx onSettle).
+export function useDock(client: WsClient, ws: DockWs | null, refresh: () => void, seen: () => void) {
   const [tab, setTab] = useState<DockTab>("run");
   const [terms, setTerms] = useState<DockTerm[]>([]);
   const next = useRef(1);
@@ -33,7 +34,7 @@ export function useDock(client: WsClient, ws: DockWs | null, refresh: () => void
   const mine = terms.filter((x) => ws && key(x.host, x.id) === key(ws.host, ws.id));
   return {
     tab: typeof tab === "number" && !mine.some((x) => x.tid === tab) ? "run" : tab, // another workspace's terminal
-    mine, terms, show,
+    mine, terms, show, seen,
     toggle: () => setPrefs({ dockOpen: !prefs().dockOpen }),
     add(at = ws) {
       if (!at) return;
@@ -109,7 +110,7 @@ export function Dock({ client, d, host, ws, tick, acts, alone }: DockProps & { a
       {host && ws && d.tab === "run" && <Scripts client={client} host={host} ws={ws} tick={tick} run={d.run} stop={d.stop} />}
       {d.terms.map((x) => (
         <Term key={x.tid} client={client} host={x.host} argv={["tmux", "new", "-A", "-s", tmuxName(x), "-c", x.dir]} active={open && !min && d.tab === x.tid && d.mine.includes(x)}
-          onExit={(code) => code === 0 && d.close(x, true)} />
+          onExit={(code) => code === 0 && d.close(x, true)} onSettle={d.seen} />
       ))}
     </div>
   );

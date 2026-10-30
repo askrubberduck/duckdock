@@ -25,19 +25,23 @@ function theme() {
 }
 const DARK = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
 
-export function Term({ client, host, argv, relay, active, onExit }: {
+// onSettle: once the output goes quiet for a second after an Enter typed (a command likely done).
+export function Term({ client, host, argv, relay, active, onExit, onSettle }: {
   client: ReturnType<typeof createWsClient>;
   host: string;
   argv: string[];
   relay?: boolean;
   active: boolean;
   onExit: (code: number) => void;
+  onSettle?: () => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const ref = useRef<{ term: Terminal; fit: FitAddon } | null>(null);
   const pty = useRef<Pty | null>(null);
   const exit = useRef(onExit);
   exit.current = onExit;
+  const settle = useRef(onSettle);
+  settle.current = onSettle;
   const { fontSize, fontFamily, scrollback, theme: scheme } = prefs();
 
   useEffect(() => {
@@ -50,7 +54,10 @@ export function Term({ client, host, argv, relay, active, onExit }: {
     let disposed = false;
     let pending = 0;
     let warned = false;
+    let armed = false, quiet: ReturnType<typeof setTimeout> | undefined;
+    const wait = () => (clearTimeout(quiet), (quiet = setTimeout(() => ((armed = false), settle.current?.()), 1000)));
     const onData = (b: Uint8Array) => {
+      if (armed) wait();
       pending += b.length;
       if (pending > CEILING && !warned) (warned = true), console.warn(`terminal ${argv.join(" ")}: ${pending} bytes pending`);
       term.write(b, () => (pending -= b.length));
@@ -74,11 +81,12 @@ export function Term({ client, host, argv, relay, active, onExit }: {
       e.preventDefault();
       return false;
     });
-    const subs = [term.onData((d) => pty.current?.write(d)), term.onResize(({ cols, rows }) => pty.current?.resize(cols, rows))];
+    const subs = [term.onData((d) => (pty.current?.write(d), settle.current && d.includes("\r") && ((armed = true), wait()))), term.onResize(({ cols, rows }) => pty.current?.resize(cols, rows))];
     const ro = new ResizeObserver(() => el.current?.offsetWidth && fit.fit());
     ro.observe(el.current!);
     return () => {
       disposed = true;
+      clearTimeout(quiet);
       ro.disconnect();
       subs.forEach((s) => s.dispose());
       pty.current?.close();

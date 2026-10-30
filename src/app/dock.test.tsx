@@ -26,7 +26,7 @@ async function mount(at: DockWs) {
   function Host() {
     const [cur, set] = useState(at);
     setAt = set;
-    d = useDock(client, cur, () => refreshed++);
+    d = useDock(client, cur, () => refreshed++, () => {});
     return <text>dock</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
