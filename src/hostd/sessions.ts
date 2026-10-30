@@ -1826,12 +1826,14 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
     async approve(p: Params<"session.approve">) {
       liveSession(p.session);
+      if (p.message !== undefined && (typeof p.message !== "string" || p.message.length > MAX_SEND)) throw new Error(`message must be a string of at most ${MAX_SEND} characters`);
       const l = lives.get(p.session);
       // Pending requests die with their adapter (stop, exit, hostd restart).
       if (!l?.adapter || !l.approvals.delete(p.id)) throw new Error(`no pending approval ${p.id} in session ${p.session}`);
       append(p.session, { type: "approval_resolved", id: p.id, decision: p.decision });
+      if (p.message) append(p.session, { type: "user", text: p.message });
       setStatus(p.session, l.approvals.size ? "needs-approval" : "working"); // others still wait
-      (await l.adapter).approve(p.id, p.decision);
+      (await l.adapter).approve(p.id, p.decision, p.message);
       return {};
     },
 
@@ -2029,7 +2031,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const under = (pre: string) => refs.flatMap((r) => (r.startsWith(pre) && r !== "refs/remotes/origin/HEAD" ? [r.slice(pre.length)] : []));
       return { local: under("refs/heads/"), remote: under("refs/remotes/origin/"), ...(error && { error }) };
     },
-    workspaceCreate: (p: Params<"workspace.create">) => createWorkspace(p),
+    workspaceCreate: (p: Params<"workspace.create">) => (p.from ? forkWorkspace(liveWs(p.from)) : createWorkspace(p)),
     workspaceList: (p: Params<"workspace.list">) =>
       Promise.all(db.workspaces(p.project).map(async (w) => scripts.withRuns(w.archivedAt ? w : syncBranch(w, await checkedOut(w.dir))))),
     workspaceRename(p: Params<"workspace.rename">) {

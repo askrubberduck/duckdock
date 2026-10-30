@@ -1,5 +1,17 @@
 import { expect, test } from "bun:test";
-import { changeOf, readLines, toolArg, toolLabel } from "./tools.ts";
+import { answerPlan, changeOf, planOf, readLines, toolArg, toolLabel } from "./tools.ts";
+import type { Session } from "../protocol.ts";
+
+test("a plan hand-off starts the new chat as the source's, then denies and stops the source; a cut plan is no plan", async () => {
+  const calls: [string, any][] = [];
+  const call = (async (_h: string, m: string, p: any) => (calls.push([m, p]), m === "workspace.create" ? { id: "w2" } : { id: "s2" })) as any;
+  const s = { id: "s1", agent: "claude", permission: "ask", model: "opus", workspace: { id: "w1", projectId: "p" } } as unknown as Session;
+  await answerPlan(call, "h", s, "a", "1. do it", "toWorkspace", "use sqlite");
+  expect(calls.map(([m]) => m)).toEqual(["workspace.create", "session.create", "session.approve", "session.interrupt"]);
+  expect(calls[0]![1]).toMatchObject({ from: "w1", mode: "worktree" });
+  expect(calls[1]![1]).toMatchObject({ workspace: "w2", permission: "ask", plan: false, prompt: "Implement this plan:\n\n1. do it\n\nuse sqlite" });
+  expect(planOf({ tool: "ExitPlanMode", input: { plan: "x" }, hidden: 9 })).toBeUndefined();
+});
 
 const show = (ls: { k: string; n: number; s: string }[]) => ls.map((l) => `${l.n || ""}${l.k}${l.s}`);
 

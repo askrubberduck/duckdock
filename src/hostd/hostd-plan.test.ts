@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { fakeCalls } from "../adapters/fake.ts";
-import type { Project, Session, Workspace } from "../protocol.ts";
-import { cleanup, client, start, temp, until, waitStatus } from "./hostd-harness.ts";
+import type { Project, Session, SessionEvent, Workspace } from "../protocol.ts";
+import { chat, cleanup, client, start, temp, until, waitStatus } from "./hostd-harness.ts";
 
 afterEach(async () => {
   fakeCalls.length = 0;
@@ -36,5 +36,21 @@ test("plan mode: on by default, host setting and project override, configure, an
 
   await c.call("session.send", { session: s.id, text: "!planned" }); // the agent's plan approved
   await until(async () => !(await c.call<Session[]>("session.list")).find((x) => x.id === s.id)!.plan);
+  c.close();
+});
+
+test("session.approve with a message: the agent gets it and the chat shows it as the user's", async () => {
+  const c = await client((await start(await temp())).path);
+  const s = await chat(c, await temp(), "folder", { permission: "ask" });
+  await c.call("session.send", { session: s.id, text: "one" });
+  await waitStatus(c, s.id, "needs-approval");
+  const req = (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).find((e) => e.type === "approval_request") as { id: string };
+  await expect(c.call("session.approve", { session: s.id, id: req.id, decision: "deny", message: 1 })).rejects.toThrow("message must be a string");
+  await c.call("session.approve", { session: s.id, id: req.id, decision: "deny", message: "use sqlite" });
+  await waitStatus(c, s.id, "idle");
+  const evs = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
+  const at = evs.findIndex((e) => e.type === "approval_resolved");
+  expect(evs[at + 1]).toMatchObject({ type: "user", text: "use sqlite" });
+  expect(evs.find((e) => e.type === "tool_result")).toMatchObject({ output: "denied: use sqlite" });
   c.close();
 });

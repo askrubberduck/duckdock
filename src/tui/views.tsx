@@ -6,7 +6,7 @@ import { prOf, stackOf } from "../client/prs.ts";
 import { hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { agentNow, agentUses, agentWho, omittedOf, stepOf, thinkStep, withWho, type StepKind } from "../client/steps.ts";
-import { askChanges, askNetwork, askWhat, changeOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
+import { askChanges, askNetwork, askWhat, changeOf, planOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import type { ChangedFile } from "../client/changes.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -457,13 +457,16 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
     }
     case "shell_end":
       return null;
-    case "approval_request":
+    case "approval_request": {
+      const plan = planOf(e);
+      if (plan !== undefined) return <Gutter g="● " fg={pending ? C.accent : C.text} top={1}><Md text={plan} syntax={syntax} /></Gutter>;
       return pending
         ? <box flexDirection="column" marginTop={1} flexShrink={0}>
           <text fg={C.accent} bg={C.selBg}>{MARK_LOOK.input.glyph} {t("ev.allow")} {toolLabel(e.tool)}?</text>
           <Gutter g="  ⎿  " fg={C.accent}><Asked tool={e.tool} input={e.input} hidden={e.hidden} /></Gutter>
         </box>
         : <text fg={C.dim} marginTop={1}>{MARK_LOOK.input.glyph} {t("ev.approval")}: {toolLabel(e.tool)} {summary(e.input)}</text>;
+    }
     case "approval_resolved":
       return <text fg={C.dim}>  ⎿  {t(`decision.${e.decision}`)}</text>;
     case "turn_start":

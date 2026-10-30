@@ -5,7 +5,7 @@ import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMem
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { useCleared } from "../client/cleared.ts";
 import { agentNow, agentUses, agentWho, omittedOf, type StepKind, stepOf, thinkStep, withWho } from "../client/steps.ts";
-import { askChanges, askNetwork, askWhat, type Change, readLines, toolLabel } from "../client/tools.ts";
+import { askChanges, askNetwork, askWhat, type Change, type PlanAct, planOf, readLines, toolLabel } from "../client/tools.ts";
 import { fmtTime, fullTime, turnFoot } from "../client/look.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { type AgentKind, type ApprovalDecision, type SessionEvent, type SessionStatus } from "../protocol.ts";
@@ -152,10 +152,12 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
 // A tool or ! shell of an unfinished turn still running (not one waiting for approval).
 export const runningTool = (turn?: Turn) => !!turn && !turn.end && turn.items.some((i) => (i.k === "tool" && !i.result && !(i.ask && !i.decision)) || (i.k === "shell" && !i.end));
 
+const planItem = (i: Item) => (i.k === "tool" ? planOf(i.ask ?? (i.call && { tool: i.call.name, input: i.call.input })) : undefined);
+
 export function collapse(turn: Turn): (Item | Group)[] {
   const lastText = turn.items.findLast((i) => i.k === "text");
   const lastTool = turn.end ? undefined : turn.items.findLast((i) => i.k === "tool");
-  const keep = (i: Item) => i.k === "user" || i.k === "shell" || i.k === "msg" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i === lastText || i === lastTool || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
+  const keep = (i: Item) => i.k === "user" || i.k === "shell" || i.k === "msg" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i === lastText || i === lastTool || !!planItem(i) || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
   const out: (Item | Group)[] = [];
   let run: Item[] = [];
   const flush = () => {
@@ -197,7 +199,7 @@ function Elapsed({ from }: { from: number }) {
 
 const CopyBtn = ({ text }: { text: string }) => <IconButton icon="copy" className="copy reveal" label={t("chat.copy")} onClick={() => copy(text)} />;
 
-const QUESTION: Record<string, "ap.bash" | "ap.edit" | "ap.web"> = { Bash: "ap.bash", Write: "ap.edit", Edit: "ap.edit", MultiEdit: "ap.edit", NotebookEdit: "ap.edit", WebFetch: "ap.web", WebSearch: "ap.web" };
+const QUESTION: Record<string, "ap.bash" | "ap.edit" | "ap.web" | "ap.plan"> = { ExitPlanMode: "ap.plan", Bash: "ap.bash", Write: "ap.edit", Edit: "ap.edit", MultiEdit: "ap.edit", NotebookEdit: "ap.edit", WebFetch: "ap.web", WebSearch: "ap.web" };
 const ICON: Record<StepKind, IconName> = {
   think: "brain", shell: "terminal", read: "file", edit: "pencil", search: "search", web: "globe", skill: "zap", agent: "sparkles", mcp: "plug", todo: "listChecks", tool: "wrench",
 };
@@ -242,6 +244,18 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
   );
 }
 
+// The strip's answers to a plan: each sends the composer's text with it; Hand off picks a new chat or workspace.
+function PlanButtons({ plan }: { plan: (a: PlanAct) => void }) {
+  const off = useContext(HostDown);
+  return (
+    <div className="actions">
+      <button className="primary sm" disabled={off} onClick={() => plan("approve")}>{t("ap.approve")}<kbd>y</kbd></button>
+      <button className="sm" disabled={off} onClick={() => plan("deny")}>{t("ap.deny")}<kbd>n</kbd></button>
+      <MenuButton className="sm" disabled={off} items={() => (["toChat", "toWorkspace"] as const).map((a) => ({ label: t(`ap.${a}`), act: () => plan(a) }))}>{t("ap.handoff")} ▾</MenuButton>
+    </div>
+  );
+}
+
 // One of several pending approvals in the transcript; the latest one is the strip above the composer.
 function Approval({ x, approve }: { x: Tool; approve: Approve }) {
   return (
@@ -254,18 +268,19 @@ function Approval({ x, approve }: { x: Tool; approve: Approve }) {
 }
 
 // The open chat's latest pending approval, above its composer wherever the transcript is scrolled. waiting: other
-// chats that wait for one, and how to go to the next.
-export function ApprovalStrip({ ask, approve, waiting }: { ask: Ask; approve: Approve; waiting?: { n: number; jump: () => void } }) {
+// chats that wait for one, and how to go to the next. plan: a plan's answers (the plan is in the transcript).
+export function ApprovalStrip({ ask, approve, plan, waiting }: { ask: Ask; approve: Approve; plan?: (a: PlanAct) => void; waiting?: { n: number; jump: () => void } }) {
+  const isPlan = plan && planOf(ask) !== undefined;
   return (
     <div className="ask strip" role="region" aria-label={askQuestion(ask)}>
       <div className="ask-q">
         <span className="grow">{askQuestion(ask)}</span>
         {waiting && <button className="link small" onClick={waiting.jump}>{tn("ap.waiting", waiting.n)}</button>}
       </div>
-      <AskPreview ask={ask} />
+      {!isPlan && <AskPreview ask={ask} />}
       <div className="ask-foot">
-        <AskButtons ask={ask} approve={approve} keys />
-        <span className="dim small">{t("ap.keysHint")}</span>
+        {isPlan ? <PlanButtons plan={plan} /> : <AskButtons ask={ask} approve={approve} keys />}
+        <span className="dim small">{t(isPlan ? "ap.planHint" : "ap.keysHint")}</span>
       </div>
     </div>
   );
@@ -438,8 +453,16 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
       return <ShellRow i={i} />;
     case "msg":
       return <MsgRow i={i} link={link} />;
-    case "tool":
+    case "tool": {
+      const plan = planItem(i);
+      if (plan) return (
+        <>
+          <Markdown text={plan} />
+          <div className="who dim small">{i.decision && t(i.decision === "deny" ? "ap.planDenied" : "ap.planApproved")}<CopyBtn text={plan} /></div>
+        </>
+      );
       return pending && approve && i.ask && !i.decision && i.ask.id !== strip ? <Approval x={i} approve={approve} /> : <ToolRow x={i} running={running} />;
+    }
   }
 }
 

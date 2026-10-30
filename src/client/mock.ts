@@ -360,6 +360,11 @@ export function createMockClient(): Client {
       [0, { type: "turn_start", turn: n }],
       [400, { type: "tool_call", id: `r${n}`, name: "Read", input: { file_path: "src/app.ts" } }],
       [300, { type: "tool_result", id: `r${n}`, output: "import { serve } from \"bun\";\n\nserve({ ... })", isError: false }],
+      // "plan …": claude's plan, asking for approval
+      ...(text.startsWith("plan ") ? ([
+        [300, { type: "approval_request", id: `pl${n}`, tool: "ExitPlanMode", input: { plan: "## Plan\n\n1. **Wrap** fetch in src/app.ts" } }],
+        [0, { type: "status", status: "needs-approval" }],
+      ] as Step[]) : ([
       ...(wrote ? ([
         [2500, { type: "tool_call", id: `mw${n}`, name: "Write", input: { file_path: wrote, content: "written\n" } }],
         [300, { type: "tool_result", id: `mw${n}`, output: `File created successfully at: ${wrote}`, isError: false, patch: [{ oldStart: 0, newStart: 1, lines: ["+written"] }] }],
@@ -368,6 +373,7 @@ export function createMockClient(): Client {
       [400, { type: "assistant_text", text: `echo: ${text}` }],
       [200, { type: "turn_end", turn: n, costUsd: 0.0123 * n, diffstat: stat(PATCH_TURN), model: modelNow(host, id) }],
       [0, { type: "status", status: "idle" }],
+      ] as Step[])),
     ];
   };
 
@@ -945,6 +951,7 @@ export function createMockClient(): Client {
       find(host, p.session);
       play(host, p.session, [
         [0, { type: "approval_resolved", id: p.id, decision: p.decision }],
+        ...(p.message ? ([[0, { type: "user", text: p.message }]] as Step[]) : []),
         [0, { type: "status", status: "working" }],
         ...(p.decision === "deny"
           ? ([[300, { type: "assistant_text", text: "OK, leaving the build dir alone." }]] as Step[])

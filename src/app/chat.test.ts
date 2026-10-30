@@ -244,6 +244,22 @@ test("an approval cut for transport says how much is hidden", () => {
   expect(strip()).not.toContain("not shown");
 });
 
+test("a plan's approval is a message, not JSON; its strip has approve, deny and a hand-off menu", () => {
+  const ask = { type: "approval_request", id: "p", tool: "ExitPlanMode", input: { plan: "## Steps\n\n1. **edit** it" } } as const;
+  const chat = (...more: AgentEvent[]) => renderToString(createElement(Chat, {
+    k: "h/s", agent: "claude", status: "needs-approval", ws: "w", dir: "/w", approve: () => {}, changes: () => {}, strip: "p", link: () => ({ title: "" }), image: () => new Promise<never>(() => {}),
+    events: evs({ type: "user", text: "plan it" }, { type: "turn_start", turn: 1 }, ask, ...more),
+  }));
+  expect(chat()).toContain("<strong>edit</strong>");
+  expect(chat()).not.toContain("&quot;plan&quot;");
+  expect(chat({ type: "approval_resolved", id: "p", decision: "deny" })).toContain("plan not approved");
+  const html = renderToString(createElement(ApprovalStrip, { ask: { ...ask, session: "s", seq: 1, ts: 0 }, approve: () => {}, plan: () => {} }));
+  expect(html).toContain("Approve the plan?");
+  for (const b of [">Approve<", ">Deny<", ">Hand off<"]) expect(html).toContain(b);
+  expect(html).toContain('aria-haspopup="menu"');
+  expect(html).not.toContain("Steps");
+});
+
 test("steps: one row each with its kind icon, the agent's description as title, the error line, an edit's +/-, no body until opened; thinking folds to its first line", () => {
   const html = renderToString(createElement(Chat, {
     k: "h/s", agent: "claude", status: "idle", ws: "w", dir: "/w", approve: () => {}, changes: () => {}, link: () => ({ title: "" }), image: () => new Promise<never>(() => {}),

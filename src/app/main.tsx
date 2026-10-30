@@ -20,6 +20,7 @@ import { ContextChip, RunningStrip } from "./agents.tsx";
 import { AddMenu, Pending, useAttachments } from "./attach.tsx";
 import { ApprovalStrip, Chat, Deliver, type ForkAt, HostDown, OpenEvent } from "./chat.tsx";
 import { pagerCmd } from "../client/steps.ts";
+import { answerPlan, type PlanAct, planOf } from "../client/tools.ts";
 import { canSeed, fastOf, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, type Slot, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { LinkHost, links } from "./markdown.tsx";
 import { type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem } from "./ui/menu.tsx";
@@ -96,11 +97,11 @@ const sysOpen = (client: Client, url: string) => (tauri ? void run(client.openUr
 
 
 // A composer, a new chat's or a chat's: its text with the command menu and images, then a row: attach, chips (what
-// differs per kind), model, the keymap, Send (stop: a chat's Stop in its place). onKey runs after the command menu;
+// differs per kind), model, Send (stop: a chat's Stop in its place). onKey runs after the command menu;
 // true takes the key.
-function Composer({ warn, strip, slash, att, input, text, setText, send, keys, sendOff, sendTip, why, rows, placeholder, onKey, note, chips, model, stop, plan }: {
+function Composer({ warn, strip, slash, att, input, text, setText, send, sendOff, sendTip, why, rows, placeholder, onKey, note, chips, model, stop, plan }: {
   warn?: React.ReactNode; strip?: React.ReactNode; slash: ReturnType<typeof useSlash>; att: ReturnType<typeof useAttachments>; input: React.RefObject<HTMLTextAreaElement | null>;
-  text: string; setText: (v: string) => void; send: () => void; keys: () => void; sendOff: boolean; sendTip?: string; why?: string;
+  text: string; setText: (v: string) => void; send: () => void; sendOff: boolean; sendTip?: string; why?: string;
   rows: number; placeholder: string; onKey?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => boolean | void; note?: React.ReactNode; chips: React.ReactNode; model: React.ReactNode; stop?: React.ReactNode;
   plan?: { on: boolean; set: (on: boolean) => void }; // the agent has a plan mode
 }) {
@@ -124,7 +125,6 @@ function Composer({ warn, strip, slash, att, input, text, setText, send, keys, s
           {chips}
           <span className="grow" />
           {model}
-          <button className="x" title={t("bar.hint")} aria-label={t("cmd.keys")} onClick={keys}>?</button>
           {stop || <button className="primary sm icon-only" disabled={(!text.trim() && !att.atts.length) || sendOff} title={sendTip ?? t("chat.send")} aria-label={t("chat.send")} onClick={send}><Icon name="arrowUp" size={14} /></button>}
         </div>
       </div>
@@ -523,6 +523,13 @@ function App({ client }: { client: Client }) {
     setOverlay({ k: "confirm", text: t("ap.alwaysConfirm", { scope: a.always ?? "" }), label: t("ap.alwaysScope", { scope: a.always ?? "" }), act: async () => approve("always", a.id) });
   // The transcript's and the strip's buttons: Always asks first there too.
   const answer = (d: ApprovalDecision, id: string, scope?: string) => (d === "always" ? askAlways({ id, always: scope }) : approve(d, id));
+  // A plan's answer takes the composer's text with it; a hand-off opens the chat it starts.
+  const thePlan = planOf(pending);
+  const planAct = (a: PlanAct) => {
+    if (!cur || !pending || thePlan === undefined || !cur.host.connected || sending.current) return;
+    const host = cur.host.name;
+    sent(answerPlan(call, host, cur.session, pending.id, thePlan, a, text.trim()).then((s) => s && pickChat(host, s)));
+  };
 
   function openTab(t: Omit<Tab, "id">) {
     const id = nextTab.current++;
@@ -867,7 +874,8 @@ function App({ client }: { client: Client }) {
       if (answer) {
         e.preventDefault();
         if (answer === "askAlways") return askAlways(pending!);
-        approve(answer);
+        if (thePlan !== undefined) planAct(answer === "allow" ? "approve" : "deny");
+        else approve(answer);
         input.current?.focus();
       }
     };
@@ -1168,7 +1176,7 @@ function App({ client }: { client: Client }) {
     </div>
   );
   // What both composers share; why: a refused Send's reason under it (a missing agent has the banner above).
-  const composer = { warn: sendWarn, slash, att, input, text, setText, send, keys: () => setOverlay({ k: "keys" }), sendOff: noSend, sendTip, why: offline ? sendTip : undefined }; // a down host: the banner over the chat
+  const composer = { warn: sendWarn, slash, att, input, text, setText, send, sendOff: noSend, sendTip, why: offline ? sendTip : undefined }; // a down host: the banner over the chat
   // The composer: a new chat's or the chat's, under the chat or All changes.
   const composerEl = composing ? (
     <Composer {...composer} rows={4} placeholder={t("chat.whatToDo", { name: wsLabel(wsRow!.ws) })}
@@ -1300,7 +1308,7 @@ function App({ client }: { client: Client }) {
           <>
             <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Deliver.Provider value={(id, deliver) => void run(call(cur.host.name, "session.deliver", { session: cur.session.id, id, deliver }))}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
               link={chatLink} from={cur.session.handoffFrom} fork={forkAt(cur)} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} /></Deliver.Provider></OpenEvent.Provider></LinkHost.Provider>
-            {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}</HostDown.Provider>
+            {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} plan={planAct} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}</HostDown.Provider>
             {composerEl}
           </>
         ) : (

@@ -1,6 +1,7 @@
 // Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
-import type { Hunk } from "../protocol.ts";
+import type { ApprovalDecision, Hunk, Session } from "../protocol.ts";
 import { summary } from "./store.ts";
+import type { Client } from "./types.ts";
 
 // mcp__server__tool → "server - tool (MCP)".
 export const toolLabel = (name: string) => {
@@ -164,4 +165,22 @@ export function askWhat(input: unknown) {
   const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const files = Array.isArray(o.files) ? o.files.filter((f): f is string => typeof f === "string") : [];
   return str(o.command) ?? (typeof input === "string" ? input : files.length ? files.join("\n") : JSON.stringify(input, null, 2));
+}
+
+// claude's ExitPlanMode ask: its plan, markdown. One cut for transport (hidden) is no plan to act on: a plain ask.
+export const planOf = (a?: { tool: string; input: unknown; hidden?: number }) => (a?.tool === "ExitPlanMode" && !a.hidden ? str((a.input as { plan?: unknown } | null)?.plan) : undefined);
+export type PlanAct = "approve" | "deny" | "toChat" | "toWorkspace";
+// A plan's answer with the user's text ("": none). approve, then the text as the next message; deny with it as the
+// reason; a hand-off starts a chat implementing the plan, here or in a worktree of this one's tree, then denies and
+// stops this one: that chat.
+export async function answerPlan(call: Client["call"], host: string, s: Session, id: string, plan: string, act: PlanAct, text: string): Promise<Session | undefined> {
+  const answer = (decision: ApprovalDecision, message: string) => call(host, "session.approve", { session: s.id, id, decision, ...(message && { message }) });
+  if (act === "approve") return void (await answer("allow", ""), text && (await call(host, "session.send", { session: s.id, text })));
+  if (act === "deny") return void (await answer("deny", text));
+  const ws = act === "toChat" ? s.workspace.id : (await call(host, "workspace.create", { project: s.workspace.projectId, mode: "worktree", from: s.workspace.id })).id;
+  const to = await call(host, "session.create", { workspace: ws, agent: s.agent, permission: s.permission, ...(s.model && { model: s.model }), ...(s.effort && { effort: s.effort }), ...(s.fast && { fast: true }), plan: false,
+    prompt: [`Implement this plan:\n\n${plan}`, text].filter(Boolean).join("\n\n") });
+  await answer("deny", "Plan handed off to another chat; stop.");
+  await call(host, "session.interrupt", { session: s.id });
+  return to;
 }

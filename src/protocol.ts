@@ -570,9 +570,10 @@ export interface Methods {
   // pr (worktree, instead of branch; name defaults to pr-<n>): an open PR's head, fetched from origin; a fork
   // PR's as branch pr/<n>. Branches that existed or came from origin or a PR are never deleted by workspace.remove.
   // existing: the branch is checked out in this other workspace already; nothing was created. A branch
-  // checked out elsewhere (say, the project dir) is refused.
+  // checked out elsewhere (say, the project dir) is refused. from (worktree): that workspace's tree as it is now
+  // (tracked and untracked), as session.fork's newWorkspace; the rest is ignored.
   "workspace.create": [
-    { project: string; mode: WorkspaceMode; name?: string; branch?: string; pr?: number },
+    { project: string; mode: WorkspaceMode; name?: string; branch?: string; pr?: number; from?: string },
     Workspace & { existing?: true },
   ];
   "workspace.list": [{ project?: string }, Workspace[]];
@@ -711,7 +712,8 @@ export interface Methods {
   "session.shell": [{ session: string; command: string }, { id: string }];
   // Also stops the chat's running shells (SIGTERM to their groups, SIGKILL after 5 s).
   "session.interrupt": [{ session: string }, {}];
-  "session.approve": [{ session: string; id: string; decision: ApprovalDecision }, {}];
+  // message: the user's words with the answer, to the agent with it (claude) and appended to the chat as a user event.
+  "session.approve": [{ session: string; id: string; decision: ApprovalDecision; message?: string }, {}];
   // A pending message event of the chat resolved by its user: deliver sends its text, framed as relayed and untrusted,
   // as session.send would (after a working chat's turn); else it is discarded. Refused once resolved.
   "session.deliver": [{ session: string; id: string; deliver: boolean }, {}];
@@ -921,7 +923,7 @@ export interface Adapter {
   readonly agentSessionId: string | null;
   send(text: string, images?: AdapterImage[]): void;
   interrupt(): Promise<void>;
-  approve(id: string, decision: ApprovalDecision): void;
+  approve(id: string, decision: ApprovalDecision, message?: string): void;
   // The resolved model/effort/fast for the next turns (undefined: the agent's own default; fast, plan: off).
   configure?(c: { model?: string; effort?: string; fast?: boolean; plan?: boolean }): Promise<void>;
   // Starts a compaction, reported like a turn: it ends with turn_complete.
