@@ -5,7 +5,7 @@
 // before its last move here.
 import type { Database } from "bun:sqlite";
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { claudeAcc } from "../adapters/turn-usage.ts";
 import type { Account, AgentKind, TokenCounts, TurnUsage } from "../protocol.ts";
 import type { openDb } from "./db.ts";
@@ -131,8 +131,8 @@ export function createScanner(o: {
     workspaceName: r.ws, title: r.title, cwd: r.dir,
   });
 
-  // A folder outside duckdock's chats: the workspace or project it is in, a worktree dir named after a project,
-  // else a project of its own name.
+  // A folder outside duckdock's chats: the workspace or project it is in, a claude scratchpad of a project's session,
+  // a dir in hostd's wt or beside a project named after it (<project dir>-<suffix>), else a project of its own name.
   function projectOf(cwd: string): UsageInsert["project"] {
     const longest = <T,>(xs: T[], k: (x: T) => string) => xs.sort((a, b) => k(b).length - k(a).length)[0];
     const ws = longest((db.query("SELECT w.dir, p.id, p.name, p.path FROM workspaces w JOIN projects p ON p.id = w.project_id").all() as Row[]).filter((w) => under(cwd, w.dir)), (w) => w.dir);
@@ -140,14 +140,26 @@ export function createScanner(o: {
     const ps = dbApi.projects();
     const p = longest(ps.filter((p) => under(cwd, p.path)), (p) => p.path);
     if (p) return { id: p.id, name: p.name, path: p.path };
+    // /tmp/claude-<uid>/<the session's cwd, as claude names its project dirs>/<session>/scratchpad/...
+    const scratch = /^(?:\/private)?\/tmp\/claude-\d+\/([^/]+)\//.exec(cwd)?.[1];
+    const enc = (p: { path: string }) => p.path.replace(/[^a-zA-Z0-9]/g, "-");
+    const s = scratch && longest(ps.filter((p) => scratch === enc(p) || scratch.startsWith(enc(p) + "-")), enc);
+    if (s) return { id: s.id, name: s.name, path: s.path };
+    const top = (dir: string) => (under(cwd, dir) && cwd !== dir ? cwd.slice(dir.length + 1).split("/")[0] : undefined);
     const wt = join(o.home, "wt");
-    if (under(cwd, wt) && cwd !== wt) {
-      const name = cwd.slice(wt.length + 1).split("/")[0]!;
-      const dirName = (p: { path: string }) => basename(p.path).replace(/^\.+/, ""); // as sessions.ts names worktree dirs
-      const q = longest(ps.filter((p) => name.startsWith(dirName(p) + "-")), dirName);
-      if (q) return { id: q.id, name: q.name, path: q.path };
-    }
+    const dirName = (p: { path: string }) => basename(p.path).replace(/^\.+/, ""); // as sessions.ts names worktree dirs
+    const q = longest(ps.filter((p) => [top(wt), top(dirname(p.path))].some((n) => n?.startsWith(dirName(p) + "-"))), dirName);
+    if (q) return { id: q.id, name: q.name, path: q.path };
     return { id: null, name: basename(cwd), path: cwd };
+  }
+  const unowned = db.query("SELECT DISTINCT cwd FROM usage WHERE project_id IS NULL AND source = 'transcript' AND cwd IS NOT NULL");
+  const adoptRows = db.query("UPDATE usage SET project_id = ?, project_name = ?, project_path = ? WHERE project_id IS NULL AND source = 'transcript' AND cwd = ?");
+  // Rows taken under no project, again: a project added, or a rule above, since may own their folder.
+  function adopt() {
+    for (const { cwd } of unowned.all() as Row[]) {
+      const p = projectOf(cwd);
+      if (p.id) adoptRows.run(p.id, p.name, p.path, cwd);
+    }
   }
 
   // false: a turn was left to a running chat turn's live row to come, so the file is read again next scan.
@@ -194,6 +206,7 @@ export function createScanner(o: {
 
   async function scan() {
     if (!eventsDone) await backfillEvents(), (eventsDone = !stopped);
+    adopt();
     const roots = o.roots();
     let n = 0;
     for (const agent of ["claude", "codex"] as const) {

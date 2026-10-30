@@ -1,10 +1,10 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { UsageReport } from "../protocol.ts";
 import { openDb } from "./db.ts";
-import { chat, claudeTranscript, cleanup, client, M1, manual, said, start, temp, waitStatus, withClaudeDir } from "./hostd-harness.ts";
+import { chat, claudeTranscript, cleanup, client, M1, manual, repo, said, start, temp, waitStatus, withClaudeDir } from "./hostd-harness.ts";
 import { keyId } from "./accounts.ts";
 import { parseClaude, parseCodex, readNew } from "./usage-scan.ts";
 
@@ -348,6 +348,19 @@ test("the scanner's account is resolved with the host settings' agent env", asyn
     claudeTranscript(home, "e0000000-0000-4000-8000-000000000004", join(home, "elsewhere"), [said1, replied("a", 10, 1)]);
     const c = await client((await start(home)).path);
     expect((await report(c)).rows.map((x) => x.account)).toEqual([keyId("host-key")]);
+    c.close();
+  });
+});
+
+test("an outside folder beside a project or in a claude scratchpad of its sessions is that project's, rows taken before it was added too", async () => {
+  const home = await temp(), src = realpathSync(await repo());
+  await withClaudeDir(home, async () => {
+    claudeTranscript(home, "e0000000-0000-4000-8000-000000000003", `${src}-race/sub`, [said1, replied("a", 10, 1)]);
+    const c = await client((await start(home)).path);
+    expect((await report(c)).rows.map((x) => [x.project.id, x.project.name])).toEqual([[null, "sub"]]);
+    const p = await c.call<{ id: string; name: string }>("project.add", { path: src });
+    claudeTranscript(home, "e0000000-0000-4000-8000-000000000004", `/private/tmp/claude-501/${src.replace(/[^a-zA-Z0-9]/g, "-")}/s/scratchpad/run-1`, [said1, replied("b", 20, 2)]);
+    expect((await report(c)).rows.map((x) => [x.state, x.project.id, x.messages])).toEqual([["external", p.id, 2]]);
     c.close();
   });
 });
