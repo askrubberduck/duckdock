@@ -380,13 +380,11 @@ function App({ client }: { client: Client }) {
   const scripts = useScripts(client, wsHost && wsRow ? { host: wsHost, id: wsRow.ws.id, running: wsRow.ws.running } : null, tick);
   const scriptsRef = useRef(scripts);
   scriptsRef.current = scripts;
+  // An older hostd sends no home: paths stay absolute (listing ~ to learn it would look into macOS-protected folders).
+  const wsHome = wsRow?.host.connected ? wsRow.host.home : undefined;
   useEffect(() => {
-    if (!wsHost || homes.has(wsHost)) return;
-    const known = wsRow?.host.home; // an older hostd lacks it: its home comes from a listing
-    const got = (home: string) => (homes.set(wsHost, home), bump((n) => n + 1));
-    if (known) got(known);
-    else call(wsHost, "fs.list", {}).then((r) => got(r.home), () => {});
-  }, [wsHost]);
+    if (wsHost && wsHome && homes.get(wsHost) !== wsHome) (homes.set(wsHost, wsHome), bump((n) => n + 1));
+  }, [wsHost, wsHome]);
   // PRs of every git project on a connected host: now, each 60 s while the window has focus, and on picking a
   // workspace (hostd caches 60 s); the panel's refresh skips that cache.
   usePoll(state.hosts.flatMap((h) => (h.connected ? h.projects.filter((p) => p.git).map((p) => [h.name, p.id] as const) : [])), ([h, p]) => void loadPrs(client, h, p));

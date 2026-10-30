@@ -529,8 +529,11 @@ test("fs.list: dirs only (symlinked ones too), git flag, ~, bounded; project.add
       dirs: [{ name: "r", git: true }, { name: "b", git: false }, { name: "l", git: false }, { name: "many", git: false }, { name: ".hid", git: false }],
     });
     mkdirSync(join(d, "Music", ".git"), { recursive: true }); // macOS would ask for consent to look inside
-    expect((await c.call("fs.list", {})).dirs.find((x: { name: string }) => x.name === "Music")?.git).toBe(process.platform !== "darwin");
+    symlinkSync(join(d, "r"), join(d, "lr")); // a link may lead into such a folder
+    const probed = (await c.call<{ dirs: { name: string; git: boolean }[] }>("fs.list", {})).dirs.filter((x) => x.git).map((x) => x.name);
+    expect(probed).toEqual(process.platform === "darwin" ? ["r"] : ["lr", "Music", "r"]);
     rmSync(join(d, "Music"), { recursive: true });
+    rmSync(join(d, "lr"));
     expect((await c.call("fs.list", {})).path).toBe(realpathSync(d));
     expect((await c.call("fs.list", { path: "~/r" })).git).toBe(true);
     const t0 = performance.now();

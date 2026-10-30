@@ -90,20 +90,22 @@ export function listDirs(p: Params<"fs.list">): Result<"fs.list"> {
       return false; // dangling
     }
   };
-  const names: string[] = [];
+  const picked: Dirent[] = [];
   let truncated = false;
   for (const d of cands) {
     if (!isDir(d)) continue;
-    if (names.length === MAX_DIRS) {
+    if (picked.length === MAX_DIRS) {
       truncated = true;
       break;
     }
-    names.push(d.name);
+    picked.push(d);
   }
-  // macOS asks for consent on the first look inside these (TCC), so their git flag is never probed.
-  const guarded = process.platform !== "darwin" ? null : real === "/Volumes" ? () => true
-    : real === userHome() || abs === userHome() ? (n: string) => TCC_DIRS.has(n) : null;
-  const dirs = names.map((name) => ({ name, git: !guarded?.(name) && existsSync(join(real, name, ".git")) }));
+  // macOS asks for consent on the first look inside these (TCC), so their git flag is never probed; nor
+  // through a symlink, which may lead into one.
+  const mac = process.platform === "darwin";
+  const inHome = real === userHome() || abs === userHome();
+  const guarded = (d: Dirent) => mac && (d.isSymbolicLink() || real === "/Volumes" || (inHome && TCC_DIRS.has(d.name)));
+  const dirs = picked.map((d) => ({ name: d.name, git: !guarded(d) && existsSync(join(real, d.name, ".git")) }));
   dirs.sort((a, b) => Number(b.git) - Number(a.git)); // stable: name order kept within each group
   return { path: real, home: userHome(), git: existsSync(join(real, ".git")), dirs, truncated };
 }

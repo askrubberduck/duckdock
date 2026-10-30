@@ -549,7 +549,8 @@ export interface Methods {
   "project.list": [{}, Project[]];
   // Subdirectories of path (default and leading ~: hostd's home; absolute otherwise), to pick a project.
   // Names only, never file contents; symlinks to directories count, other entries are skipped. git: the
-  // dir has a .git entry. Sorted git first, then by name, hidden last; at most 500 (truncated).
+  // dir has a .git entry; on macOS never probed through a symlink, in /Volumes or in ~'s consent-guarded
+  // folders (Documents, Music…), whose first look in asks the user. Sorted git first, then by name, hidden last; at most 500 (truncated).
   "fs.list": [{ path?: string }, { path: string; home: string; git: boolean; dirs: { name: string; git: boolean }[]; truncated: boolean }];
   // Git projects whose origin is the same repo as origin (scp, ssh and https forms alike; .git and credentials ignored).
   "project.match": [{ origin: string }, Project[]];
