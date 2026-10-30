@@ -717,8 +717,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const [branch, baseBranch] = [short(branchRef), short(baseRef)];
     syncBranch(w, branch);
     if (!w.archivedAt) queueDiff(w.id); // a client looking: its sidebar count follows edits made outside a chat
-    // A folder's creation-time HEAD goes stale as its branch moves on; it is measured from its own base.
-    const baseSha = w.mode === "folder" ? await ownBase(w) : w.baseSha;
+    const baseSha = await ownBase(w, branch); // not a folder's w.baseSha: its creation-time HEAD
     const base = baseRef || baseSha;
     const counts = base ? await tryGit(dir, ["rev-list", "--left-right", "--count", `HEAD...${base}`]) : null;
     const [ahead = null, behind = null] = counts?.split(/\s+/).map(Number) ?? [];
@@ -1267,13 +1266,14 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
   // A branch's own base (protocol.ts workspace.diff): a worktree's baseSha; a folder on a branch other than the
   // repo's default, where it left that; else null (a folder on the default branch, or detached).
-  async function ownBase(w: Workspace) {
+  async function ownBase(w: Workspace, b?: string | null) {
     if (w.mode !== "folder") return w.baseSha;
-    const b = await checkedOut(w.dir);
+    if (b === undefined) b = await checkedOut(w.dir);
+    if (!b) return null;
     // Full refs: a tag named like the default branch would win a short name.
     const def = (await tryGit(w.dir, ["symbolic-ref", "-q", "refs/remotes/origin/HEAD"]))
       ?? ((await hasRef(w.dir, "refs/heads/main")) ? "refs/heads/main" : (await hasRef(w.dir, "refs/heads/master")) ? "refs/heads/master" : null);
-    if (!b || !def || b === def.replace(/^refs\/(remotes\/origin|heads)\//, "")) return null;
+    if (!def || b === def.replace(/^refs\/(remotes\/origin|heads)\//, "")) return null;
     return tryGit(w.dir, ["merge-base", "HEAD", def]);
   }
 
@@ -1306,8 +1306,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const w = db.workspace(id);
     if (!w || w.archivedAt) return;
     holdsHome(w); // its snapshot would take duckdock's own files into the repo
-    syncBranch(w, await checkedOut(w.dir));
-    const base = (await ownBase(w)) ?? (await head(w.dir));
+    const b = await checkedOut(w.dir);
+    syncBranch(w, b);
+    const base = (await ownBase(w, b)) ?? (await head(w.dir));
     const d = base ? await diffSize(w.dir, base, join(home, "tmp")) : undefined;
     if (d === null) return; // mid merge/rebase: the last one stays
     const now = db.workspace(id);

@@ -130,26 +130,25 @@ test("a folder's status measures its branch from where it left the default one, 
   const c = await client(server.path);
   const folder = async (dir: string) =>
     (await c.call<Workspace>("workspace.create", { project: (await c.call<Project>("project.add", { path: dir })).id, mode: "folder" })).id;
-  const st = async (dir: string) => c.call<WorkspaceStatus>("workspace.status", { id: await folder(dir) });
+  const status = (id: string) => c.call<WorkspaceStatus>("workspace.status", { id });
   const f = await folder(src);
   const commit = (m: string) => git(src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", m]);
   await commit("on main");
-  const status = () => c.call<WorkspaceStatus>("workspace.status", { id: f });
-  expect(await status()).toMatchObject({ branch: "main", baseSha: null, ahead: null, behind: null });
+  expect(await status(f)).toMatchObject({ branch: "main", baseSha: null, ahead: null, behind: null });
   const fork = (await git(src, ["rev-parse", "refs/heads/main"])).trim();
   await git(src, ["switch", "-qc", "feature"]);
   await commit("on feature");
-  expect(await status()).toMatchObject({ branch: "feature", baseSha: fork, ahead: 1, behind: 0 });
+  expect(await status(f)).toMatchObject({ branch: "feature", baseSha: fork, ahead: 1, behind: 0 });
   await git(src, ["switch", "-q", "--detach"]);
-  expect(await status()).toMatchObject({ branch: null, baseSha: null, ahead: null });
+  expect(await status(f)).toMatchObject({ branch: null, baseSha: null, ahead: null });
   await git(src, ["switch", "-q", "feature"]);
 
   // A clone's default is origin/HEAD (here origin/feature), over a local main.
   const clone = await temp();
   await git(clone, ["clone", "-q", src, "."]);
   await git(clone, ["switch", "-qc", "main", "origin/main"]);
-  expect(await st(clone)).toMatchObject({ branch: "main", baseSha: fork, ahead: 0, behind: 0 });
-  expect(await st(await temp())).toMatchObject({ branch: null, baseSha: null, ahead: null, dirty: null });
+  expect(await status(await folder(clone))).toMatchObject({ branch: "main", baseSha: fork, ahead: 0, behind: 0 });
+  expect(await status(await folder(await temp()))).toMatchObject({ branch: null, baseSha: null, ahead: null, dirty: null });
   c.close();
 });
 
