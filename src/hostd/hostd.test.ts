@@ -125,17 +125,31 @@ test("folder workspace: branch is the one checked out in the project dir, refres
 test("a folder's status measures its branch from where it left the default one, not from its creation-time HEAD", async () => {
   const src = await repo();
   await git(src, ["branch", "-m", "main"]);
+  await git(src, ["tag", "main"]); // stays at init: a short "main" would resolve to it
   const server = await start(await temp());
   const c = await client(server.path);
-  const f = await c.call<Workspace>("workspace.create", { project: (await c.call<Project>("project.add", { path: src })).id, mode: "folder" });
+  const folder = async (dir: string) =>
+    (await c.call<Workspace>("workspace.create", { project: (await c.call<Project>("project.add", { path: dir })).id, mode: "folder" })).id;
+  const st = async (dir: string) => c.call<WorkspaceStatus>("workspace.status", { id: await folder(dir) });
+  const f = await folder(src);
   const commit = (m: string) => git(src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", m]);
   await commit("on main");
-  const st = () => c.call<WorkspaceStatus>("workspace.status", { id: f.id });
-  expect(await st()).toMatchObject({ branch: "main", baseSha: null, ahead: null, behind: null });
-  const fork = (await git(src, ["rev-parse", "HEAD"])).trim();
+  const status = () => c.call<WorkspaceStatus>("workspace.status", { id: f });
+  expect(await status()).toMatchObject({ branch: "main", baseSha: null, ahead: null, behind: null });
+  const fork = (await git(src, ["rev-parse", "refs/heads/main"])).trim();
   await git(src, ["switch", "-qc", "feature"]);
   await commit("on feature");
-  expect(await st()).toMatchObject({ branch: "feature", baseSha: fork, ahead: 1, behind: 0 });
+  expect(await status()).toMatchObject({ branch: "feature", baseSha: fork, ahead: 1, behind: 0 });
+  await git(src, ["switch", "-q", "--detach"]);
+  expect(await status()).toMatchObject({ branch: null, baseSha: null, ahead: null });
+  await git(src, ["switch", "-q", "feature"]);
+
+  // A clone's default is origin/HEAD (here origin/feature), over a local main.
+  const clone = await temp();
+  await git(clone, ["clone", "-q", src, "."]);
+  await git(clone, ["switch", "-qc", "main", "origin/main"]);
+  expect(await st(clone)).toMatchObject({ branch: "main", baseSha: fork, ahead: 0, behind: 0 });
+  expect(await st(await temp())).toMatchObject({ branch: null, baseSha: null, ahead: null, dirty: null });
   c.close();
 });
 

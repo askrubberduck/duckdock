@@ -1270,9 +1270,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   async function ownBase(w: Workspace) {
     if (w.mode !== "folder") return w.baseSha;
     const b = await checkedOut(w.dir);
-    const def = (await tryGit(w.dir, ["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"]))
-      ?? ((await hasRef(w.dir, "refs/heads/main")) ? "main" : (await hasRef(w.dir, "refs/heads/master")) ? "master" : null);
-    if (!b || !def || b === def.replace(/^origin\//, "")) return null;
+    // Full refs: a tag named like the default branch would win a short name.
+    const def = (await tryGit(w.dir, ["symbolic-ref", "-q", "refs/remotes/origin/HEAD"]))
+      ?? ((await hasRef(w.dir, "refs/heads/main")) ? "refs/heads/main" : (await hasRef(w.dir, "refs/heads/master")) ? "refs/heads/master" : null);
+    if (!b || !def || b === def.replace(/^refs\/(remotes\/origin|heads)\//, "")) return null;
     return tryGit(w.dir, ["merge-base", "HEAD", def]);
   }
 
