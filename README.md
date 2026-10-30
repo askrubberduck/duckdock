@@ -8,7 +8,7 @@
 
 **One dock for every agent you let loose.**
 
-Run Claude Code, Codex and opencode sessions on your own SSH hosts. Watch, approve, steer, hand off and
+Run Claude Code, Codex, opencode and Antigravity sessions on your own SSH hosts. Watch, approve, steer, hand off and
 move them from one TUI, desktop app or web UI. A small daemon, `hostd`, lives on each host and keeps the
 sessions, the secrets and the logins there, where the work is.
 
@@ -77,7 +77,8 @@ Then, in the TUI: `a` adds a project, `n` makes a workspace and opens the new-ch
 the model and the permission mode, type, `enter`.
 
 **Pick `ask` if you want approvals.** The default is `bypass`, unless you changed it in settings or the
-project is not trusted, which forces `ask`.
+project is not trusted, which forces `ask`. claude and codex chats start in plan mode unless you turn it off
+in settings or in the composer's `+` menu.
 
 ## In the TUI
 
@@ -103,6 +104,26 @@ On a Russian keyboard layout the keys still work: the duck reads the key, not th
 - `${secret:NAME}` in env is resolved by hostd alone, when it starts the agent. Values never reach a
   client; agent output is redacted before it is stored.
 - Setup and teardown scripts run unasked, so they run without secrets.
+
+## duckdock's MCP server
+
+Every claude, codex and opencode chat hostd starts gets a stdio MCP server named `duckdock` (`duckdock mcp`)
+beside the user's own. It talks to hostd over `hostd.sock` with a token valid while that chat's agent runs.
+Antigravity gets none: `agy` takes no MCP server on its command line.
+
+| Tool | Does | Asks |
+|---|---|---|
+| `session_list` | the host's other chats: id, title, workspace, branch, status | no |
+| `session_message` | a message to another chat; it waits there until that chat's user releases it, no reply comes back | in the receiving chat |
+| `ticket_get` | a Linear or Jira ticket: title, status, description, latest comments | no |
+| `ticket_search` | my open tickets, filtered by key or title | no |
+| `ticket_comment` | a plain-text comment on a ticket | yes |
+| `ticket_move` | the ticket to its tracker's first `started` or `done` status | yes |
+
+Ticket tools appear once trackers are set up (app: Settings › Trackers, mode Relay or Sync); the key defaults to
+the ticket the workspace branch names. Relay asks through your connected client and its tokens never leave it;
+Sync copies them to each host as secrets and works with the client offline. `ticket_comment` and `ticket_move`
+are listed only in a trusted project, and in an `ask` chat wait for approval like any other tool.
 
 ## Upgrading
 
