@@ -270,7 +270,8 @@ test("session.fork: a new chat with the events up to seq, linked both ways; to a
   await git(dir, ["add", "README.md"]); // staged: comes back unstaged
   const g = await c.call<Session>("session.fork", { session: s.id, seq: at, newWorkspace: true });
   const w = g.workspace;
-  expect(w).toMatchObject({ mode: "worktree", projectId: s.workspace.projectId, baseSha: s.workspace.baseSha });
+  expect(w).toMatchObject({ mode: "worktree", projectId: s.workspace.projectId, baseBranch: s.workspace.baseBranch });
+  expect(w.baseBranch).toBeString(); // the source's, not reset to the default
   expect(w.id).not.toBe(s.workspace.id);
   expect(w.branch).not.toBe(s.workspace.branch);
   expect(g).toMatchObject({ handoffFrom: s.id, title: "one · fork" });

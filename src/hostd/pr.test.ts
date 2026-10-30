@@ -155,7 +155,7 @@ test("workspace.create {pr}: same-repo head tracks origin, fork as pr/<n>, occup
   expect(w7).toMatchObject({ name: "pr-7", branch: "feat-b" });
   expect((await call<WorkspaceStatus>("workspace.status", { id: w7.id })).branch).toBe("feat-b");
   expect((await git(w7.dir, ["rev-parse", "--abbrev-ref", "@{u}"])).trim()).toBe("origin/feat-b");
-  expect(w7.baseSha).toBe((await git(src, ["rev-parse", "origin/feat-a"])).trim());
+  expect(w7.baseBranch).toBe("feat-a");
 
   const again = await call("workspace.create", { project: p.id, mode: "worktree", pr: 7 });
   expect(again).toMatchObject({ id: w7.id, existing: true });
@@ -319,7 +319,7 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
   await git(w.dir, [...ident, "commit", "-qm", "A's work"]);
 
   const sw = await call<Workspace>("workspace.switch", { id: w.id, pr: 7 });
-  expect(sw).toMatchObject({ id: w.id, branch: "feat-b", dir: w.dir, baseSha: (await git(src, ["rev-parse", "origin/feat-a"])).trim() });
+  expect(sw).toMatchObject({ id: w.id, branch: "feat-b", dir: w.dir, baseBranch: "feat-a" });
   expect((await call<Workspace[]>("workspace.list"))[0]!.branch).toBe("feat-b");
   expect((await call<WorkspaceStatus>("workspace.status", { id: w.id })).branch).toBe("feat-b");
   expect((await call("workspace.diff", { id: w.id })).stat.map((d: { path: string }) => d.path)).toEqual(["b.txt"]);
@@ -672,7 +672,7 @@ test("workspace.revert: an ignored file in place of a base-tracked one is never 
   await git(w.dir, ["mv", "a.txt", "a2.txt"]);
   writeFileSync(join(w.dir, "u.txt"), "u\n");
   const d = await call<Result<"workspace.diff">>("workspace.diff", { id: w.id });
-  expect(d.at).toEqual({ base: w.baseSha!, head: (await git(w.dir, ["rev-parse", "HEAD"])).trim(), branch: "feat-b" });
+  expect(d.at).toEqual({ base: (await git(w.dir, ["merge-base", "HEAD", "origin/feat-a"])).trim(), head: (await git(w.dir, ["rev-parse", "HEAD"])).trim(), branch: "feat-b" });
   expect(d.stat.map((x) => [x.path, x.from ?? null, x.revertable])).toEqual([["README.md", null, false], ["a2.txt", "a.txt", true], ["b.txt", null, true], ["u.txt", null, false]]);
   await expect(revert(call, w.id, "README.md")).rejects.toThrow("README.md is not tracked by git");
   expect(readFileSync(join(w.dir, "README.md"), "utf8")).toBe("private\n");

@@ -26,7 +26,7 @@ export function openDb(home: string) {
     created_at INTEGER NOT NULL)`);
   db.run(`CREATE TABLE IF NOT EXISTS workspaces (
     id TEXT PRIMARY KEY, repo_path TEXT NOT NULL, dir TEXT NOT NULL, mode TEXT NOT NULL,
-    branch TEXT, base_sha TEXT, project_id TEXT REFERENCES projects(id), name TEXT, owns_branch INTEGER NOT NULL DEFAULT 0)`);
+    branch TEXT, base_sha TEXT, project_id TEXT REFERENCES projects(id), name TEXT, owns_branch INTEGER NOT NULL DEFAULT 0)`); // base_sha: unused since base_branch, read by migrate
   db.run(`CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id), agent TEXT NOT NULL,
     agent_session_id TEXT, status TEXT NOT NULL, permission TEXT NOT NULL, title TEXT NOT NULL,
@@ -44,7 +44,7 @@ export function openDb(home: string) {
 
   migrate(db);
 
-  const sessionSql = `SELECT s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_sha AS ws_base_sha, w.project_id, w.name AS workspace_name, w.label, w.archived_at,
+  const sessionSql = `SELECT s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_branch AS ws_base_branch, w.project_id, w.name AS workspace_name, w.label, w.archived_at,
     w.moved_from AS ws_moved_from, w.moved_to, w.created_at AS ws_created_at,
     (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id) AS last_seq
     FROM sessions s JOIN workspaces w ON w.id = s.workspace_id`;
@@ -59,7 +59,7 @@ export function openDb(home: string) {
       title: r.title,
       lastSeq: r.last_seq,
       createdAt: r.created_at,
-      workspace: toWorkspace({ ...r, id: r.workspace_id, name: r.workspace_name, base_sha: r.ws_base_sha, moved_from: r.ws_moved_from, created_at: r.ws_created_at }),
+      workspace: toWorkspace({ ...r, id: r.workspace_id, name: r.workspace_name, base_branch: r.ws_base_branch, moved_from: r.ws_moved_from, created_at: r.ws_created_at }),
       ...(o.model !== undefined && { model: o.model }),
       ...(o.effort !== undefined && { effort: o.effort }),
       ...(o.fast && { fast: true }),
@@ -144,8 +144,8 @@ export function openDb(home: string) {
       ).map(toWorkspace),
     workspace: (id: string) => one(db.query("SELECT * FROM workspaces WHERE id = ?").get(id), toWorkspace),
     insertWorkspace: (w: Workspace, ownsBranch: boolean) =>
-      db.query("INSERT INTO workspaces (id, repo_path, dir, mode, branch, base_sha, project_id, name, owns_branch, port, moved_from, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(w.id, w.repoPath, w.dir, w.mode, w.branch, w.baseSha, w.projectId, w.name, ownsBranch ? 1 : 0, w.port ?? null, w.movedFrom ? JSON.stringify(w.movedFrom) : null, w.createdAt ?? Date.now()),
+      db.query("INSERT INTO workspaces (id, repo_path, dir, mode, branch, base_branch, project_id, name, owns_branch, port, moved_from, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(w.id, w.repoPath, w.dir, w.mode, w.branch, w.baseBranch, w.projectId, w.name, ownsBranch ? 1 : 0, w.port ?? null, w.movedFrom ? JSON.stringify(w.movedFrom) : null, w.createdAt ?? Date.now()),
     ports: () => (db.query("SELECT port FROM workspaces WHERE port IS NOT NULL").all() as Row[]).map((r) => r.port as number),
     setPort: (id: string, port: number | null) => db.query("UPDATE workspaces SET port = ? WHERE id = ?").run(port, id),
     setSetup: (id: string, s: SetupState) => db.query("UPDATE workspaces SET setup = ? WHERE id = ?").run(JSON.stringify(s), id),
@@ -155,8 +155,8 @@ export function openDb(home: string) {
     // workspace.switch: the branch it adopted is not its own to delete, nor the one it left.
     // The auto-title's rename of its own placeholder branch: still its own to delete.
     renameBranch: (id: string, branch: string | null) => db.query("UPDATE workspaces SET branch = ? WHERE id = ?").run(branch, id),
-    setBranch: (id: string, branch: string, baseSha: string | null) =>
-      db.query("UPDATE workspaces SET branch = ?, base_sha = ?, owns_branch = 0 WHERE id = ?").run(branch, baseSha, id),
+    setBranch: (id: string, branch: string, baseBranch: string | null) =>
+      db.query("UPDATE workspaces SET branch = ?, base_branch = ?, owns_branch = 0 WHERE id = ?").run(branch, baseBranch, id),
     setLabel: (id: string, label: string) => db.query("UPDATE workspaces SET label = ? WHERE id = ?").run(label, id),
     setArchived: (id: string, at: number | null) => db.query("UPDATE workspaces SET archived_at = ? WHERE id = ?").run(at, id),
     setMovedTo: (id: string, to: Workspace["movedTo"] | null) => db.query("UPDATE workspaces SET moved_to = ? WHERE id = ?").run(to ? JSON.stringify(to) : null, id),
@@ -221,7 +221,7 @@ export const defaultNamed = (w: Workspace) => w.name === w.id || DUCKY.test(w.na
 export const titleOf = (text: string) => text.trim().split("\n")[0]!.replace(/\s+/g, " ").trim().slice(0, 60);
 const toProject = (r: Row): ProjectRow => ({ id: r.id, path: r.path, name: r.name, git: !!r.git, createdAt: r.created_at });
 const toWorkspace = (r: Row): Workspace => ({
-  id: r.id, projectId: r.project_id, name: r.name, ...(r.label && { label: r.label }), repoPath: r.repo_path, dir: r.dir, mode: r.mode, branch: r.branch, baseSha: r.base_sha,
+  id: r.id, projectId: r.project_id, name: r.name, ...(r.label && { label: r.label }), repoPath: r.repo_path, dir: r.dir, mode: r.mode, branch: r.branch, baseBranch: r.base_branch ?? null,
   ...(r.port != null && { port: r.port }),
   ...(r.setup && { setup: JSON.parse(r.setup) }),
   ...(r.created_at != null && { createdAt: r.created_at }),
@@ -250,6 +250,7 @@ function migrate(db: Database) {
   if (!cols.includes("moved_to")) db.run("ALTER TABLE workspaces ADD COLUMN moved_to TEXT");
   if (!cols.includes("label")) db.run("ALTER TABLE workspaces ADD COLUMN label TEXT");
   if (!cols.includes("diff")) db.run("ALTER TABLE workspaces ADD COLUMN diff TEXT");
+  if (!cols.includes("base_branch")) db.run("ALTER TABLE workspaces ADD COLUMN base_branch TEXT"); // null (older rows too): the default
   if (!cols.includes("created_at")) {
     // Older rows: their first chat's time, else none (any merged PR on the branch still counts).
     db.run("ALTER TABLE workspaces ADD COLUMN created_at INTEGER");

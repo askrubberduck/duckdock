@@ -416,14 +416,24 @@ test("blobs a dead move left behind expire after an hour, on the next create", a
   expect(existsSync(b.path(tokens[2]!))).toBe(true);
 });
 
-test("workspace.import: a baseSha that is no sha is not taken", async () => {
+test("workspace.import: the move keeps baseBranch", async () => {
+  const { src, a, b, pb } = await twoHosts();
+  const sa = await chat(a, src, "worktree");
+  expect(sa.workspace.baseBranch).toBeString();
+  const r = await moveWorkspace(caller(a, b), "a", "b", { workspace: sa.workspace.id, project: pb.id });
+  expect((r as { workspace: Workspace }).workspace.baseBranch).toBe(sa.workspace.baseBranch);
+  a.close();
+  b.close();
+});
+
+test("workspace.import: a baseBranch that is no branch is not taken (the default instead)", async () => {
   const { src, a, b, pb } = await twoHosts();
   const sa = await chat(a, src, "worktree");
   const call = caller(a, b);
   const bent = ((host: string, method: string, params: any) =>
-    call(host as never, method as never, (method === "workspace.import" ? { ...params, meta: { ...params.meta, baseSha: "HEAD" } } : params) as never)) as Call;
+    call(host as never, method as never, (method === "workspace.import" ? { ...params, meta: { ...params.meta, baseBranch: "-x" } } : params) as never)) as Call;
   const r = await moveWorkspace(bent, "a", "b", { workspace: sa.workspace.id, project: pb.id });
-  expect((r as { workspace: Workspace }).workspace.baseSha).toMatch(/^[0-9a-f]{40}$/);
+  expect((r as { workspace: Workspace }).workspace.baseBranch).toBeNull();
   a.close();
   b.close();
 });
