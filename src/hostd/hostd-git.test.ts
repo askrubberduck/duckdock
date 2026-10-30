@@ -1,0 +1,62 @@
+import { afterEach, expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { WorkspaceStatus } from "../protocol.ts";
+import { git } from "./git.ts";
+import { chat, cleanup, client, commit, moveRig, start, temp } from "./hostd-harness.ts";
+
+afterEach(cleanup);
+
+test("workspace.git: publish, push, fetch and pull against the upstream; a conflicting pull is shown and aborted", async () => {
+  const { src, origin } = await moveRig();
+  await git(src, ["config", "pull.rebase", "false"]);
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const s = await chat(c, src, "worktree");
+  const id = s.workspace.id, dir = s.workspace.dir;
+  const st = (op?: "fetch" | "pull" | "push" | "abort") => (op ? c.call<WorkspaceStatus>("workspace.git", { id, op }) : c.call<WorkspaceStatus>("workspace.status", { id }));
+
+  let now = await st();
+  expect(now).toMatchObject({ upstream: null, sync: null, op: null, conflicts: [] });
+  expect(now.head?.subject).toBe("base");
+  now = await st("push"); // publishes
+  expect(now).toMatchObject({ upstream: `origin/${now.branch}`, sync: { ahead: 0, behind: 0 } });
+
+  writeFileSync(join(dir, "a.txt"), "mine\n");
+  await git(dir, ["add", "a.txt"]);
+  await commit(dir, "mine");
+  expect((await st()).sync).toEqual({ ahead: 1, behind: 0 });
+  expect((await st("push")).sync).toEqual({ ahead: 0, behind: 0 });
+
+  // Someone else pushes to the branch.
+  const other = await temp();
+  await git(other, ["clone", "-q", "-b", now.branch!, origin, "."]);
+  writeFileSync(join(other, "b.txt"), "theirs\n");
+  await git(other, ["add", "b.txt"]);
+  await commit(other, "theirs");
+  await git(other, ["push", "-q"]);
+  expect((await st()).sync).toEqual({ ahead: 0, behind: 0 }); // not fetched yet
+  now = await st("fetch");
+  expect(now.sync).toEqual({ ahead: 0, behind: 1 });
+  expect(now.fetchedAt).toBeGreaterThan(Date.now() - 60_000);
+  now = await st("pull");
+  expect(now.sync).toEqual({ ahead: 0, behind: 0 });
+  expect(readFileSync(join(dir, "b.txt"), "utf8")).toBe("theirs\n");
+
+  // Both change a.txt: the pull stops mid merge.
+  writeFileSync(join(other, "a.txt"), "theirs again\n");
+  await git(other, ["pull", "-q", "--ff-only"]);
+  await git(other, ["add", "a.txt"]);
+  await commit(other, "theirs again");
+  await git(other, ["push", "-q"]);
+  writeFileSync(join(dir, "a.txt"), "mine again\n");
+  await git(dir, ["add", "a.txt"]);
+  await commit(dir, "mine again");
+  now = await st("pull");
+  expect(now).toMatchObject({ op: "merge", conflicts: ["a.txt"] });
+  await expect(st("pull")).rejects.toThrow(/merge is under way/);
+  now = await st("abort");
+  expect(now).toMatchObject({ op: null, conflicts: [], sync: { ahead: 1, behind: 1 } });
+  expect(readFileSync(join(dir, "a.txt"), "utf8")).toBe("mine again\n");
+  c.close();
+});

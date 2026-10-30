@@ -705,8 +705,11 @@ export function createMockClient(): Client {
         sessions: H(host).sessions.filter((s) => s.workspace.id === w.id).map((s) => ({ id: s.id, agent: s.agent, title: s.title, status: s.status,
           costUsd: (log.get(s.id) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? (e.costUsd ?? 0) : 0), 0) })),
         origin: proj(host, w.projectId).origin ?? null,
+        upstream: w.branch && `origin/${w.branch}`, sync: w.branch ? { ahead: 1, behind: 2 } : null, fetchedAt: Date.now() - 5 * 60_000,
+        head: { sha: "4f2c1d0e9b8a7f6e5d4c3b2a1908f7e6d5c4b3a2", subject: "mock: the last commit", at: Date.now() - 3600_000 }, op: null, conflicts: [],
       };
     },
+    "workspace.git": (host, p) => handlers["workspace.status"](host, p),
     "session.create": (host, p) => {
       const id = rid();
       const w = ws(host, p.workspace);

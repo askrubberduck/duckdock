@@ -299,6 +299,14 @@ export interface WorkspaceStatus {
   dirty: number | null; // changed + untracked paths; null outside git
   sessions: { id: string; agent: AgentKind; title: string; status: SessionStatus; costUsd: number }[];
   origin?: string | null; // the project's origin URL, credentials stripped; null: none
+  // Against the branch's upstream as of the last fetch (git's own refs; workspace.git fetch moves them). upstream: its
+  // name (origin/x); null: none set (push publishes the branch). Absent outside git, detached, older hostds.
+  upstream?: string | null;
+  sync?: { ahead: number; behind: number } | null; // null: no upstream, or it is gone on the remote
+  fetchedAt?: number | null; // hostd's clock (ms), the repo's last fetch by anyone; null: never
+  head?: { sha: string; subject: string; at: number } | null; // the commit checked out; at: committer time (ms)
+  op?: "merge" | "rebase" | "cherry-pick" | "revert" | null; // under way in dir; workspace.git abort ends it
+  conflicts?: string[]; // unmerged paths, at most 200
 }
 
 export interface BlobInfo {
@@ -606,6 +614,12 @@ export interface Methods {
   "workspace.files": [{ id: string }, { files: string[]; truncated: boolean }];
   "workspace.read": [{ id: string; path: string }, FileContent];
   "workspace.status": [{ id: string }, WorkspaceStatus];
+  // A git client's sync, in dir with this host's credentials, never prompting (60 s each); then the status. fetch:
+  // origin, pruned. pull: git pull as the repo configures it, no editor; a conflict leaves the merge or rebase under
+  // way (status op, conflicts). push: to the upstream; with none, publishes the branch to origin and sets it; never
+  // forced. abort: the merge, rebase, cherry-pick or revert under way. pull and abort are refused while the workspace
+  // is busy (as workspace.revert); pull also mid op, and outside a branch.
+  "workspace.git": [{ id: string; op: "fetch" | "pull" | "push" | "abort" }, WorkspaceStatus];
   // The agents' own stored conversations whose cwd is the workspace's dir, newest first, less those a chat on this host
   // holds (a removed chat's comes back here): claude's and codex's; an agent that cannot be asked is left out. At most
   // 100 per agent. session.import with workspace takes one back.

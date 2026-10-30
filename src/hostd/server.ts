@@ -552,6 +552,7 @@ export async function startServer(
     "workspace.files": sessions.workspaceFiles,
     "workspace.read": sessions.workspaceRead,
     "workspace.status": sessions.workspaceStatus,
+    "workspace.git": sessions.workspaceGit,
     "workspace.history": sessions.workspaceHistory,
     "session.create": (p) => sessions.create(p, checkModel),
     "session.configure": (p) => sessions.configure(p, checkModel),

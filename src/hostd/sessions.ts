@@ -29,6 +29,7 @@ import {
   MAX_MESSAGE,
   MAX_PENDING,
   type Workspace,
+  type WorkspaceStatus,
   type DiffAt,
   type TurnUsage,
 } from "../protocol.ts";
@@ -38,7 +39,7 @@ import type { Blobs } from "./blob.ts";
 import { type Db, defaultNamed, DUCK_NAMES, newId as newRowId, type ProjectRow, titleOf } from "./db.ts";
 import { type Broadcast, checkSessionOpts, copyIgnored, inside, type Settings, usesSecret } from "./settings.ts";
 import type { Scripts } from "./scripts.ts";
-import { checkBranch, checkpoint, cleanOrigin, commitsOf, diffCommit, diffRefs, diffSize, diffWorking, git, gitBusy, hasRef, head, originKey, removeCheckpoints, snapshot, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
+import { checkBranch, checkpoint, cleanOrigin, commitsOf, diffCommit, diffRefs, diffSize, diffWorking, git, gitBusy, gitOp, hasRef, head, originKey, removeCheckpoints, snapshot, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
 import { resolveTarget } from "./gh.ts";
 import { exitOf, runFile } from "./proc.ts";
 import { eventBytes } from "./limits.ts";
@@ -686,6 +687,60 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   // look (a checkout outside duckdock shows from the next one). A folder's: null outside git or detached. A worktree's
   // stays while detached or mid merge/rebase; its own branch renamed stays its own, another checked out is not (a
   // remove never deletes it), with that branch's base.
+  // git over the network in dir with this host's credentials, never prompting or opening an editor; its error redacted.
+  async function netGit(dir: string, args: string[]) {
+    const h = settings.hostEnv();
+    const r = await runFile(["git", ...args], { cwd: dir, env: { ...h.env, GIT_TERMINAL_PROMPT: "0", GIT_EDITOR: "true" }, timeoutMs: 60_000 });
+    if (r.code === 0) return;
+    const why = capRedacted(r.stderr, (x) => redact(x, h.secrets), 2000, "head", "").trim();
+    throw new Error(`git ${args[0]}: ${why || (r.code === null ? "no answer within 60 s" : `exit ${r.code}`)}`);
+  }
+
+  // workspace.status, see protocol.ts.
+  async function wsStatus(id: string): Promise<WorkspaceStatus> {
+    const w = mustWs(id);
+    const dir = dirOf(w);
+    // Full refs: --short turns a branch that shares its name with a tag into "heads/<name>".
+    const [branchRef, porcelain, baseRef, origin, last, fetchHead, unmerged, op] = await Promise.all([
+      tryGit(dir, ["symbolic-ref", "-q", "HEAD"]),
+      tryGit(dir, ["status", "--porcelain"]),
+      w.mode === "worktree" ? tryGit(w.repoPath, ["symbolic-ref", "-q", "HEAD"]) : null,
+      tryGit(w.repoPath, ["remote", "get-url", "origin"]),
+      tryGit(dir, ["log", "-1", "--format=%H%x00%ct%x00%s"]),
+      tryGit(dir, ["rev-parse", "--path-format=absolute", "--git-path", "FETCH_HEAD"]),
+      tryGit(dir, ["diff", "--name-only", "-z", "--diff-filter=U"]),
+      gitOp(dir),
+    ]);
+    const short = (r: string | null) => r?.replace(/^refs\/heads\//, "") || null;
+    const [branch, baseBranch] = [short(branchRef), short(baseRef)];
+    syncBranch(w, branch);
+    const base = baseRef || w.baseSha;
+    const counts = base ? await tryGit(dir, ["rev-list", "--left-right", "--count", `HEAD...${base}`]) : null;
+    const [ahead = null, behind = null] = counts?.split(/\s+/).map(Number) ?? [];
+    // One line: the upstream's short name and how far off it is ("ahead 1, behind 2", "gone", or in step).
+    const track = branchRef ? await tryGit(dir, ["for-each-ref", "--format=%(upstream:short)%00%(upstream:track,nobracket)", branchRef]) : null;
+    const [upstream = "", how = ""] = track?.split("\0") ?? [];
+    const n = (k: string) => Number(how.match(new RegExp(`${k} (\\d+)`))?.[1] ?? 0);
+    const [sha = "", at = "", subject = ""] = last?.split("\0") ?? [];
+    const fetched = fetchHead && existsSync(fetchHead) ? statSync(fetchHead).mtimeMs : null;
+    return {
+      branch,
+      baseBranch,
+      baseSha: w.baseSha,
+      ahead,
+      behind,
+      dirty: porcelain === null ? null : porcelain.split("\n").filter(Boolean).length,
+      sessions: db.list().filter((s) => s.workspace.id === w.id)
+        .map((s) => ({ id: s.id, agent: s.agent, title: s.title, status: s.status, costUsd: db.cost(s.id) })),
+      origin: origin && cleanOrigin(origin),
+      ...(branchRef && { upstream: upstream || null, sync: upstream && how !== "gone" ? { ahead: n("ahead"), behind: n("behind") } : null }),
+      fetchedAt: fetched && Math.round(fetched),
+      head: sha ? { sha, subject, at: Number(at) * 1000 } : null,
+      op,
+      conflicts: (unmerged ?? "").split("\0").filter(Boolean).slice(0, 200),
+    };
+  }
+
   const syncBranch = (w: Workspace, branch: string | null) => {
     if (branch === w.branch || !db.workspace(w.id)) return w;
     if (w.mode === "folder") return (db.renameBranch(w.id, branch), wsChanged(w.id));
@@ -2099,32 +2154,38 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return per.flat().sort((a, b) => b.at - a.at);
     },
 
-    async workspaceStatus(p: Params<"workspace.status">) {
-      const w = mustWs(p.id);
-      // Full refs: --short turns a branch that shares its name with a tag into "heads/<name>".
-      const [branchRef, porcelain, baseRef, origin] = await Promise.all([
-        tryGit(dirOf(w), ["symbolic-ref", "-q", "HEAD"]),
-        tryGit(w.dir, ["status", "--porcelain"]),
-        w.mode === "worktree" ? tryGit(w.repoPath, ["symbolic-ref", "-q", "HEAD"]) : null,
-        tryGit(w.repoPath, ["remote", "get-url", "origin"]),
-      ]);
-      const short = (r: string | null) => r?.replace(/^refs\/heads\//, "") || null;
-      const [branch, baseBranch] = [short(branchRef), short(baseRef)];
-      syncBranch(w, branch);
-      const base = baseRef || w.baseSha;
-      const counts = base ? await tryGit(w.dir, ["rev-list", "--left-right", "--count", `HEAD...${base}`]) : null;
-      const [ahead = null, behind = null] = counts?.split(/\s+/).map(Number) ?? [];
-      return {
-        branch,
-        baseBranch,
-        baseSha: w.baseSha,
-        ahead,
-        behind,
-        dirty: porcelain === null ? null : porcelain.split("\n").filter(Boolean).length,
-        sessions: db.list().filter((s) => s.workspace.id === w.id)
-          .map((s) => ({ id: s.id, agent: s.agent, title: s.title, status: s.status, costUsd: db.cost(s.id) })),
-        origin: origin && cleanOrigin(origin),
-      };
+    workspaceStatus: (p: Params<"workspace.status">) => wsStatus(p.id),
+
+    // workspace.git, see protocol.ts.
+    workspaceGit(p: Params<"workspace.git">) {
+      if (!["fetch", "pull", "push", "abort"].includes(p.op)) throw new Error("op must be fetch, pull, push or abort");
+      const changes = p.op === "pull" || p.op === "abort";
+      return serial(p.id, async () => {
+        const w = mustWs(p.id);
+        if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`);
+        const dir = dirOf(w);
+        if (changes) {
+          const why = busyWhy(w.id);
+          if (why) throw new Error(why);
+        }
+        const op = await gitOp(dir);
+        if (p.op === "abort") {
+          if (!op) throw new Error("no merge or rebase under way");
+          await git(dir, [op, "--abort"]);
+        } else if (p.op === "fetch") await netGit(dir, ["fetch", "--prune", "origin"]);
+        else if (p.op === "push") {
+          const up = await tryGit(dir, ["rev-parse", "-q", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]);
+          await netGit(dir, up ? ["push"] : ["push", "-u", "origin", "HEAD"]);
+        } else {
+          if (op) throw new Error(`a ${op} is under way in ${w.dir}; finish or abort it first`);
+          if (!(await checkedOut(dir))) throw new Error(`workspace ${w.name} has a detached HEAD; check out a branch first`);
+          await netGit(dir, ["pull", "--no-edit"]).catch(async (e) => {
+            if (!(await gitOp(dir))) throw e; // a conflict stops it mid merge/rebase: the status shows it
+          });
+        }
+        if (changes) queueDiff(w.id);
+        return wsStatus(w.id);
+      }, changes);
     },
 
     // This hostd's latest turn start of a chat (the usage scan's, for a turn running now).

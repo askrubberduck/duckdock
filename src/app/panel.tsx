@@ -4,7 +4,7 @@
 // moves (manual refresh, a turn_end or a script exit in this workspace, or a script run).
 import { useEffect, useState, type ReactNode } from "react";
 import type { ChangedFile } from "../client/changes.ts";
-import { notify, wsLabel } from "../client/store.ts";
+import { ago, notify, wsLabel } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { locale, t, usd } from "../i18n/index.ts";
 import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
@@ -110,19 +110,63 @@ function Files({ client, host, ws, tick, editor, menu }: { client: Client; host:
   );
 }
 
+// A git client's sync: the branch against its upstream, the last commit, a merge or rebase under way with its
+// conflicts, and Fetch, Pull, Push (Publish without an upstream), Abort. Fetched on showing when the last fetch is
+// over 2 min old (quietly). done: the status, diff and PRs asked again.
+function Sync({ client, host, ws, st, done, confirm }: { client: Client; host: string; ws: Workspace; st: WorkspaceStatus; done: () => void; confirm: Confirm }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const go = (op: "fetch" | "pull" | "push" | "abort", quiet = false) => {
+    setBusy(op);
+    return client.call(host, "workspace.git", { id: ws.id, op }).then(done, (e) => void (quiet || notify(msg(e), "error"))).finally(() => setBusy(null));
+  };
+  useEffect(() => {
+    if (st.branch && st.origin && (!st.fetchedAt || Date.now() - st.fetchedAt > 120_000)) void go("fetch", true);
+  }, [host, ws.id]);
+  const s = st.sync, up = st.upstream;
+  const state = !up ? t("git.unpublished") : !s ? t("git.gone") : s.ahead && s.behind ? t("git.diverged", { a: s.ahead, b: s.behind })
+    : s.ahead ? t("git.toPush", { n: s.ahead }) : s.behind ? t("git.toPull", { n: s.behind }) : t("git.upToDate");
+  const conflicts = st.conflicts ?? [];
+  return (
+    <>
+      {st.op && (
+        <div className="banner warn">
+          <div>{t(conflicts.length ? "git.opConflicts" : "git.op", { op: st.op, n: conflicts.length })}</div>
+          {conflicts.map((f) => <div key={f} className="mono small">{f}</div>)}
+          <button className="sm" disabled={!!busy} onClick={() => confirm(t("git.abortAsk", { op: st.op! }), t("git.abort"), () => go("abort"))}>{t("git.abort")}</button>
+        </div>
+      )}
+      <dl>
+        <dt>{t("common.branch")}</dt><dd>{st.branch ?? t("git.detached")}{up && <span className="dim"> → {up}</span>}</dd>
+        {st.branch !== null && st.upstream !== undefined && <><dt>{t("git.sync")}</dt><dd>{s ? <span className="mono">↑{s.ahead} ↓{s.behind} </span> : null}{state}</dd></>}
+        {st.head && <><dt>{t("git.head")}</dt><dd><span className="mono dim">{st.head.sha.slice(0, 7)}</span> {st.head.subject} <span className="dim">· {ago(Date.now() - st.head.at)}</span></dd></>}
+        {st.origin && <><dt>{t("git.fetched")}</dt><dd>{st.fetchedAt ? ago(Date.now() - st.fetchedAt) : t("git.never")}</dd></>}
+      </dl>
+      {st.branch && st.origin && (
+        <div className="row-btns">
+          <button className="sm" disabled={!!busy} onClick={() => go("fetch")}><Icon name="refresh" size={12} />{busy === "fetch" ? t("git.fetching") : t("git.fetch")}</button>
+          <button className={`sm${s?.behind ? " primary" : ""}`} disabled={!!busy || !up || !!st.op} onClick={() => go("pull")}><Icon name="arrowDown" size={12} />{busy === "pull" ? t("git.pulling") : t("git.pull")}{s?.behind ? ` ${s.behind}` : ""}</button>
+          <button className={`sm${s?.ahead || !up ? " primary" : ""}`} disabled={!!busy || !!st.op || (!!s && !!s.behind && !!s.ahead)} title={s?.behind && s.ahead ? t("git.pullFirst") : undefined} onClick={() => go("push")}>
+            <Icon name="arrowUp" size={12} />{busy === "push" ? t("git.pushing") : up ? t("git.push") : t("git.publish")}{up && s?.ahead ? ` ${s.ahead}` : ""}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
 // st, err: the Panel's workspace.status.
-function Status({ ws, st, err }: { ws: Workspace; st: WorkspaceStatus | null; err: string }) {
+function Status({ client, host, ws, st, err, done, confirm }: { client: Client; host: string; ws: Workspace; st: WorkspaceStatus | null; err: string; done: () => void; confirm: Confirm }) {
   useEffect(() => void (err && notify(err, "error")), [err]);
   if (!st) return <Empty>{t("common.loading")}</Empty>;
   const n = (x: number | null) => (x === null ? "—" : String(x));
   return (
     <div className="status pad">
+      <Sync client={client} host={host} ws={ws} st={st} done={done} confirm={confirm} />
       <dl>
         <dt>{t("common.mode")}</dt><dd>{ws.mode}</dd>
         <dt>{t("panel.dir")}</dt><dd className="mono">{ws.dir}</dd>
-        <dt>{t("common.branch")}</dt><dd>{st.branch ?? "—"}</dd>
         <dt>{t("panel.base")}</dt><dd>{st.baseBranch ?? "—"} <span className="dim mono">{st.baseSha?.slice(0, 8)}</span></dd>
-        <dt>{t("panel.aheadBehind")}</dt><dd>{n(st.ahead)} / {n(st.behind)}</dd>
+        <dt>{t("panel.aheadBehind")}</dt><dd className="mono">↑{n(st.ahead)} ↓{n(st.behind)}</dd>
         <dt>{t("panel.dirty")}</dt><dd>{n(st.dirty)}</dd>
       </dl>
       <h4>{t("panel.chats")}</h4>
@@ -343,7 +387,7 @@ export function Panel({ client, host, ws, tick, tab, setTab, refresh, editor, pr
       </div>
       {tab === "changes" && <ChangesList c={changes} open={open} menu={{ on: menu.on, dots: menu.dots, items: (f) => menu.file(f.path, () => open(f.path), f) }} />}
       {tab === "files" && <Files client={client} host={host} ws={ws} tick={tick} editor={editor} menu={menu} />}
-      {tab === "status" && <Status ws={ws} st={st} err={stErr} />}
+      {tab === "status" && <Status client={client} host={host} ws={ws} st={st} err={stErr} done={refresh} confirm={confirm} />}
       {(tab === "pr" || tab === "ticket") && workLink}
       {tab === "pr" && (!branch ? <Empty>{t("pr.noBranch")}</Empty>
         : !list ? <Empty>{t("common.loading")}</Empty>

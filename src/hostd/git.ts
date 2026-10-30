@@ -43,12 +43,15 @@ export async function removeCheckpoints(dir: string, session: string) {
   for (const r of refs?.split("\n").filter(Boolean) ?? []) await git(dir, ["update-ref", "-d", r]);
 }
 
-// A merge, rebase, cherry-pick or revert is under way.
-const midOp = (gitDir: string) => ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"].some((f) => existsSync(join(gitDir, f)));
-export const gitBusy = async (dir: string) => {
+// The merge, rebase, cherry-pick or revert under way, by the file git keeps while it is.
+const OPS = [["rebase-merge", "rebase"], ["rebase-apply", "rebase"], ["MERGE_HEAD", "merge"], ["CHERRY_PICK_HEAD", "cherry-pick"], ["REVERT_HEAD", "revert"]] as const;
+const opIn = (gitDir: string) => OPS.find(([f]) => existsSync(join(gitDir, f)))?.[1] ?? null;
+const midOp = (gitDir: string) => !!opIn(gitDir);
+export const gitOp = async (dir: string) => {
   const gitDir = await tryGit(dir, ["rev-parse", "--absolute-git-dir"]);
-  return !!gitDir && midOp(gitDir);
+  return gitDir ? opIn(gitDir) : null;
 };
+export const gitBusy = async (dir: string) => !!(await gitOp(dir));
 
 // Tree of the current state (tracked + untracked, honoring .gitignore) built in a temp index, so
 // HEAD, the real index and files stay untouched. null outside git or while a merge/rebase runs.

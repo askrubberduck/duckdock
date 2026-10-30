@@ -398,6 +398,9 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .status dt { color: var(--fg-muted); }
 .status dd { margin: 0; word-break: break-all; }
 .status h4 { margin: var(--sp-2) 0 var(--sp-1); font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono); text-transform: lowercase; color: var(--fg-muted); }
+.status .row-btns { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 var(--sp-3); }
+.status .row-btns button { gap: var(--sp-1); }
+.status .banner { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); margin: 0 0 var(--sp-2); }
 .status .row { padding: 0; gap: var(--sp-2); min-height: var(--h-sm); cursor: default; }
 .scripts { flex: 1; min-height: 0; overflow: auto; font: var(--text-xs)/var(--lh-xs) var(--font-mono); }
 /* one row per script (dock.tsx ScriptRow); expanded, its command and log follow */
