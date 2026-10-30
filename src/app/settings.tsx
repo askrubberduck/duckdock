@@ -8,15 +8,15 @@
 // groups and pins are serve's state.db's (shared.ts).
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { changed, getVersion, loadUpdates, notify, state, subscribe } from "../client/store.ts";
+import { changed, getVersion, loadTickets, loadUpdates, notify, state, subscribe } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { AGENTS, type AgentKind, type HostSystem, type Project, type ProjectSettings, type ToolStatus, type TrustMode } from "../protocol.ts";
+import { AGENTS, originKey, type AgentKind, type HostSystem, type Project, type ProjectSettings, type ToolStatus, type TrustMode } from "../protocol.ts";
 import type { Installable } from "../client/install.ts";
 import type { LoginKind } from "../client/native.ts";
 import type { LastStore } from "../client/last.ts";
 import type { createWsClient } from "../client/ws.ts";
-import { AGENTS_MODES, type Tracker, type TrackersPatch } from "../tickets.ts";
+import { AGENTS_MODES, type RepoMap, type Tracker, type TrackersPatch } from "../tickets.ts";
 import { systemRows } from "../client/system.ts";
 import { AgentsPage, InstallButton, toInstall, UpdateButton } from "./agents.tsx";
 import { fmtTime } from "../client/look.ts";
@@ -559,8 +559,19 @@ type TicketsApi = ReturnType<typeof createWsClient>["tickets"];
 function TrackersPage({ api }: { api: TicketsApi }) {
   const [v, err, reload] = useLoad(() => api.config(), []);
   const [user, setUser] = useState<Partial<Record<Tracker, string>>>({});
-  const sl = useSave(), sj = useSave(), sa = useSave();
+  const sl = useSave(), sj = useSave(), sa = useSave(), sr = useSave();
   const save = (s: Save, patch: TrackersPatch) => s.go(() => api.configure(patch).then(reload));
+  // Repositories: every project's origin on every host, connected or not, and every saved mapping.
+  const repos = new Map<string, { origins: Set<string>; uses: string[] }>();
+  const at = (k: string) => repos.get(k) ?? repos.set(k, { origins: new Set(), uses: [] }).get(k)!;
+  for (const h of state.hosts) for (const p of h.projects) {
+    const k = p.origin && originKey(p.origin);
+    if (k) (at(k).origins.add(p.origin!), at(k).uses.push(`${p.name} (${h.name})`));
+  }
+  for (const k of Object.keys(v?.repos ?? {})) at(k);
+  // serve dropped its cached listings; the app's go stale for up to 60 s otherwise (main.tsx polls)
+  const saveRepo = (k: string, m: RepoMap | null) =>
+    void save(sr, { repos: { [k]: m } }).then((ok) => ok && repos.get(k)?.origins.forEach((o) => void loadTickets(api.list, o)));
   const test = (s: Save, x: Tracker) => s.go(() => api.test(x).then((r) => setUser((u) => ({ ...u, [x]: r.user }))));
   const saved = (s: Save, x: Tracker) => (
     <div className="secret-row">
@@ -606,7 +617,39 @@ function TrackersPage({ api }: { api: TicketsApi }) {
         </>}
         <Err e={sa.err} />
       </Sec>
+      <Sec id="trackerRepos" title={t("trackers.repos")} note={t("trackers.reposNote")} head={<><span className="grow" /><Mark s={sr} /></>}>
+        {v && [...repos].sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => (
+          <RepoRow key={`${k}\0${JSON.stringify(v.repos[k] ?? null)}`} k={k} m={v.repos[k]} uses={x.uses} set={{ linear: !!v.linear, jira: !!v.jira }} busy={sr.busy} save={saveRepo} />
+        ))}
+        <small className="dim">{t("trackers.reposAll")}</small>
+        <Err e={sr.err} />
+      </Sec>
     </>
+  );
+}
+
+// A repository's tracker and filter (tickets.ts RepoMap). Keyed by its saved entry too: a save resets the draft.
+function RepoRow({ k, m, uses, set, busy, save }: { k: string; m?: RepoMap; uses: string[]; set: Record<Tracker, boolean>; busy: boolean; save: (k: string, m: RepoMap | null) => void }) {
+  const own = (x: Tracker | "") => (x && x === m?.tracker ? m[x === "jira" ? "project" : "team"] : "") ?? "";
+  const [tr, setTr] = useState<Tracker | "">(m?.tracker ?? "");
+  const [key, setKey] = useState(own(tr));
+  const name = { linear: "Linear", jira: "Jira" };
+  return (
+    <div className="repo-row">
+      <div><span className="mono">{k}</span> <span className="dim">· {uses.length ? uses.join(", ") : t("trackers.noProject")}</span></div>
+      <form className="secret-add" onSubmit={(e) => {
+        e.preventDefault();
+        save(k, tr ? { tracker: tr, ...(key.trim() && { [tr === "jira" ? "project" : "team"]: key.trim() }), ...(m?.jql && { jql: m.jql }) } : null);
+      }}>
+        <Seg name={`repo-${k}`} value={tr} onChange={(x) => (setTr(x), setKey(own(x)))}
+          options={[{ value: "" as const, label: t("trackers.allTrackers") }, ...(["linear", "jira"] as const).map((x) => ({ value: x, label: set[x] ? name[x] : `${name[x]} (${t("trackers.notSet")})` }))]} />
+        {tr && <input value={key} onChange={(e) => setKey(e.target.value)} placeholder={t(tr === "jira" ? "trackers.projectKey" : "trackers.teamKey")} spellCheck={false} />}
+        <button className="primary" disabled={busy}>{t("common.save")}</button>
+        {m && <button type="button" disabled={busy} onClick={() => save(k, null)}>{t("trackers.clear")}</button>}
+      </form>
+      {tr && !set[tr] && <small className="dim">{t("trackers.notSetNote", { tracker: name[tr] })}</small>}
+      {m?.jql && <small className="dim"><code>{m.jql}</code> · {t("trackers.jqlNote")}</small>}
+    </div>
   );
 }
 
@@ -735,7 +778,7 @@ const TERMS: Record<PageK, () => string[]> = {
   appearance: () => [t("settings.app.theme"), t("settings.app.themeLight"), t("settings.app.themeDark"), "theme dark light", t("settings.app.chatWidth"), "width narrow medium full", t("settings.app.terminal"), t("settings.app.fontSize"), t("settings.app.fontFamily"), t("settings.app.scrollback"), "font"],
   models: () => [t("loadout.title"), "model loadout slot effort fast", t("models.effort"), t("models.fast")],
   editor: () => [t("settings.app.openWith"), t("settings.app.customCommand"), "vs code zed"],
-  trackers: () => ["linear jira atlassian ticket issue token api key agents mcp relay sync", t("trackers.test"), t("trackers.agents")],
+  trackers: () => ["linear jira atlassian ticket issue token api key agents mcp relay sync repo repository project team filter", t("trackers.test"), t("trackers.agents"), t("trackers.repos")],
   agents: () => [AGENTS.join(" "), "github gh git", t("agents.signin"), t("agents.cli"), t("agents.api"), "api key login usage limit plan balance credits", t("usage.title"), t("agents.executable"), t("agents.advTitle"), "proxy base url home CLAUDE_CONFIG_DIR CODEX_HOME", t("settings.agents.defaultPermission"), t("agents.defaultModel"), "settings.json config.toml"],
   env: () => ["environment variables PATH secret token key password", t("settings.tab.secrets"), t("settings.secrets.value")],
   git: () => [t("settings.project.branchPrefix"), "branch prefix"],

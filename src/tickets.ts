@@ -274,6 +274,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     async list(origin?: string, q = "", refresh?: boolean): Promise<TicketList> {
       const c = read(), m = repo(c, origin);
       const which = m ? set(c).filter((x) => x === m.tracker) : set(c);
+      if (m && !which.length) return { tickets: [], error: `${m.tracker} is mapped for this repo but not set up`, fetchedAt: Date.now() };
       if (!which.length) return { tickets: [], unset: true, fetchedAt: Date.now() };
       const r: TicketList = await once(`l:${m ? originKey(origin!) : "*"}`, refresh, async () => {
         const got = await Promise.allSettled(which.map((x) => (x === "linear" ? linearList(c, m) : jiraList(c, m))));

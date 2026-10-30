@@ -102,6 +102,15 @@ test("errors never carry a token; none configured is unset", async () => {
   expect(await createTickets(() => ({}), echo.f).list()).toMatchObject({ tickets: [], unset: true });
 });
 
+test("a repo mapped to a tracker not set up says so; a Jira project scopes the default JQL", async () => {
+  const { f, calls } = fake(() => ({ issues: [] }));
+  const r = await createTickets(() => ({ linear: cfg.linear, repos: { "github.com/acme/api": { tracker: "jira" } } }), f).list("git@github.com:acme/api.git");
+  expect(r).toEqual({ tickets: [], error: "jira is mapped for this repo but not set up", fetchedAt: r.fetchedAt });
+  expect(calls).toEqual([]);
+  await createTickets(() => ({ jira: cfg.jira, repos: { "github.com/acme/api": { tracker: "jira", project: "DD" } } }), f).list("https://github.com/acme/api");
+  expect(new URL(calls[0]!.url).searchParams.get("jql")).toBe('assignee = currentUser() AND statusCategory != Done AND project = "DD" ORDER BY updated DESC');
+});
+
 test("trackers.json: patched, validated, shown without secrets, written 0600", () => {
   let c = patchTrackers({}, { linear: { apiKey: ` ${LIN} ` }, jira: { site: "acme.atlassian.net/", email: "me@acme.com", token: JT }, repos: { "git@github.com:Acme/Web.git": { tracker: "jira", project: "API" } } });
   expect(c.jira!.site).toBe("https://acme.atlassian.net");

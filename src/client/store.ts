@@ -393,8 +393,13 @@ export async function loadUpdates(client: Pick<Client, "call">, host: string, re
 }
 
 // A project's tickets (tickets.ts), asked as its PRs are; list: serve's (the app) or tickets.ts's own (the TUI).
+// Only the latest request per origin lands, as loadPrs: a poll begun before a filter change must not undo it.
+const ticketAsk = new Map<string, number>();
 export async function loadTickets(list: (origin: string, refresh?: boolean) => Promise<TicketList>, origin: string, refresh = false) {
+  const n = (ticketAsk.get(origin) ?? 0) + 1;
+  ticketAsk.set(origin, n);
   const r = await list(origin, refresh).catch((e: Error) => ({ tickets: [], error: e.message, fetchedAt: Date.now() }));
+  if (ticketAsk.get(origin) !== n) return state.tickets.get(origin) ?? r;
   state.tickets.set(origin, r);
   changed();
   return r;

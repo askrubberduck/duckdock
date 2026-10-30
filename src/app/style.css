@@ -497,6 +497,7 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .secret-add input { flex: 1; min-width: 0; }
 .secret-row { display: flex; gap: var(--sp-2); align-items: center; padding: var(--sp-1) 0; border-top: 1px solid var(--border); }
 .secret-row .confirm input { width: 180px; }
+.repo-row { display: grid; gap: var(--sp-1); padding: var(--sp-1-5) 0; border-top: 1px solid var(--border); }
 .confirm { display: inline-flex; gap: var(--sp-1); }
 /* host pages: a disconnected host's controls are disabled by the fieldset */
 fieldset.host-page { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-3); }

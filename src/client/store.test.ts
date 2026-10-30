@@ -1,7 +1,8 @@
 import { expect, jest, test } from "bun:test";
 import { setLang } from "../i18n/index.ts";
 import type { AgentEvent, Project, Session, SessionEvent, SessionStatus, Workspace } from "../protocol.ts";
-import { ago, changed, loadPrs, connect, dismiss, notify, lastActive, ctxLevel, find, hitPath, wsLabel, flushSeen, ctxPct, hasOlder, isUnread, lastLines, loadOlder, markOf, marksOf, pinned, runningTasks, see, select, shownDir, span, state, subscribe, taskList, tokens, type SeenStore } from "./store.ts";
+import type { TicketList } from "../tickets.ts";
+import { ago, changed, loadPrs, loadTickets, connect, dismiss, notify, lastActive, ctxLevel, find, hitPath, wsLabel, flushSeen, ctxPct, hasOlder, isUnread, lastLines, loadOlder, markOf, marksOf, pinned, runningTasks, see, select, shownDir, span, state, subscribe, taskList, tokens, type SeenStore } from "./store.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
 test("context ring: warn from 80%, err from 95%; percent capped at 100", () => {
@@ -313,6 +314,19 @@ test("loadPrs: a listing answering after a newer request is dropped, so a refres
   replies[0]!(list(true)); // the poll begun before it, late
   await old;
   expect((state.prs.get("h/p")!.prs[0] as { draft: boolean }).draft).toBe(false);
+});
+
+test("loadTickets: a listing answering after a newer request is dropped, so a filter change is never undone", async () => {
+  const replies: ((r: TicketList) => void)[] = [];
+  const list = () => new Promise<TicketList>((r) => replies.push(r));
+  const of = (key: string): TicketList => ({ tickets: [{ key } as TicketList["tickets"][number]], fetchedAt: 0 });
+  const old = loadTickets(list, "o");
+  const fresh = loadTickets(list, "o");
+  replies[1]!(of("DD-1")); // the reload after saving the filter
+  await fresh;
+  replies[0]!(of("OTHER-1")); // the poll begun before it, late
+  await old;
+  expect(state.tickets.get("o")!.tickets.map((x) => x.key)).toEqual(["DD-1"]);
 });
 
 test("a host's drop time: set when it goes down after being up, kept while down, cleared on reconnect; none if never up", async () => {
