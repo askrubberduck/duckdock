@@ -1,5 +1,5 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
-import { originKey, secretNames, VERSION } from "../protocol.ts";
+import { originKey, PLAN_AGENTS, secretNames, VERSION } from "../protocol.ts";
 import type { Account, AgentEvent, AgentKind, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
@@ -719,6 +719,7 @@ export function createMockClient(): Client {
       if (p.model) s.model = p.model;
       if (p.effort) s.effort = p.effort;
       if (p.fast) s.fast = true;
+      if (PLAN_AGENTS.includes(p.agent) && (p.plan ?? handlers["settings.get"](host, { project: w.projectId }).effective.plan ?? true)) s.plan = true;
       // hostd's default: ask in an unsafe project, else the agent's defaultPermission, else bypass
       s.permission = p.permission ?? (proj(host, w.projectId).trustMode === "unsafe" ? "ask" : hostSettings.get(host)?.agents?.[p.agent]?.defaultPermission ?? "bypass");
       H(host).sessions.push(s);
@@ -786,6 +787,8 @@ export function createMockClient(): Client {
       }
       if (p.fast) s.fast = true;
       else if (p.fast !== undefined) delete s.fast;
+      if (p.plan) s.plan = true;
+      else if (p.plan !== undefined) delete s.plan;
       emit({ type: "hosts" });
       return s;
     },

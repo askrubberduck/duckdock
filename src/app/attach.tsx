@@ -5,6 +5,8 @@ import { imgExt as ext, kb, notify } from "../client/store.ts";
 import { t } from "../i18n/index.ts";
 import { IMAGE_MIMES, type ImageInput, type ImageMime, type ImageRef, MAX_IMAGE_BYTES, MAX_IMAGES } from "../protocol.ts";
 import { IconButton } from "./ui/ui.tsx";
+import { Icon } from "./ui/icons.tsx";
+import { MenuButton } from "./ui/menu.tsx";
 
 export type Att = ImageInput & { name: string; bytes: number; url: string };
 const dataUrl = (f: File) => new Promise<string>((res, rej) => {
@@ -69,11 +71,15 @@ export function useAttachments(k: string | undefined) {
   return { atts, add, onPaste, clear: () => k && setAll((m) => attsDrop(m, k)), remove: (i: number) => k && setAll((m) => attsDrop(m, k, i)) };
 }
 
-export function AttachButton({ add }: { add: (fs: Iterable<File>) => unknown }) {
+// The composer's + menu: attach images, plan mode (where the agent has one; ⇧Tab in the composer flips it too).
+export function AddMenu({ add, plan }: { add: (fs: Iterable<File>) => unknown; plan?: { on: boolean; set: (on: boolean) => void } }) {
   const el = useRef<HTMLInputElement>(null);
   return (
     <>
-      <IconButton icon="paperclip" label={t("attach.add")} onClick={() => el.current?.click()} />
+      <MenuButton className="x" label={t("composer.add")} items={() => [
+        ...(plan ? [{ label: t("chat.planMode"), title: t("chat.planTip"), glyph: <Icon name="listChecks" size={14} />, kbd: "⇧Tab", checked: plan.on, act: () => plan.set(!plan.on) }] : []),
+        { label: t("composer.attach"), title: t("attach.add"), glyph: <Icon name="paperclip" size={14} />, act: () => el.current?.click() },
+      ]}><Icon name="plus" size={14} /></MenuButton>
       <input ref={el} type="file" accept="image/*" multiple hidden onChange={(e) => (void add(e.target.files ?? []), (e.target.value = ""))} />
     </>
   );

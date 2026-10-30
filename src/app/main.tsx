@@ -14,10 +14,10 @@ import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
 import { installable, installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
 import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { AGENTS, type AgentKind, type ApprovalDecision, type PermissionMode, type Project, type PullRequest, type Result, type ScriptState, type Session, type ToolStatus, type TrustMode, type Workspace, type WorkspaceStatus } from "../protocol.ts";
-import { t, tn, usd } from "../i18n/index.ts";
+import { AGENTS, PLAN_AGENTS, type AgentKind, type ApprovalDecision, type PermissionMode, type Project, type PullRequest, type Result, type ScriptState, type Session, type ToolStatus, type TrustMode, type Workspace, type WorkspaceStatus } from "../protocol.ts";
+import { t, tn } from "../i18n/index.ts";
 import { ContextChip, RunningStrip } from "./agents.tsx";
-import { AttachButton, Pending, useAttachments } from "./attach.tsx";
+import { AddMenu, Pending, useAttachments } from "./attach.tsx";
 import { ApprovalStrip, Chat, Deliver, type ForkAt, HostDown, OpenEvent } from "./chat.tsx";
 import { pagerCmd } from "../client/steps.ts";
 import { canSeed, fastOf, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, type Slot, switchBy, syncLoadout, useAvailability } from "./models.tsx";
@@ -39,7 +39,7 @@ import { putDraft, useDrafts } from "./drafts.ts";
 import { dismissLost, lostOf, shelf, shelfOp, startShared } from "./shared.ts";
 import { Icon } from "./ui/icons.tsx";
 import { ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
-import { AddHost, AddProject, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, type Row, run, sshReason, tilde, useHostSettings, type WsParams } from "./modals.tsx";
+import { AddHost, AddProject, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, PlanBadge, planKey, type PlanPick, type Row, run, sshReason, tilde, useHostSettings, usePlanDefault, type WsParams } from "./modals.tsx";
 import { Report } from "./report.tsx";
 import { Work } from "./work.tsx";
 import { workCards } from "../client/work.ts";
@@ -98,10 +98,11 @@ const sysOpen = (client: Client, url: string) => (tauri ? void run(client.openUr
 // A composer, a new chat's or a chat's: its text with the command menu and images, then a row: attach, chips (what
 // differs per kind), model, the keymap, Send (stop: a chat's Stop in its place). onKey runs after the command menu;
 // true takes the key.
-function Composer({ warn, strip, slash, att, input, text, setText, send, keys, sendOff, sendTip, why, rows, placeholder, onKey, note, chips, model, stop }: {
+function Composer({ warn, strip, slash, att, input, text, setText, send, keys, sendOff, sendTip, why, rows, placeholder, onKey, note, chips, model, stop, plan }: {
   warn?: React.ReactNode; strip?: React.ReactNode; slash: ReturnType<typeof useSlash>; att: ReturnType<typeof useAttachments>; input: React.RefObject<HTMLTextAreaElement | null>;
   text: string; setText: (v: string) => void; send: () => void; keys: () => void; sendOff: boolean; sendTip?: string; why?: string;
   rows: number; placeholder: string; onKey?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => boolean | void; note?: React.ReactNode; chips: React.ReactNode; model: React.ReactNode; stop?: React.ReactNode;
+  plan?: { on: boolean; set: (on: boolean) => void }; // the agent has a plan mode
 }) {
   return (
     <div className="composer">
@@ -118,12 +119,13 @@ function Composer({ warn, strip, slash, att, input, text, setText, send, keys, s
           }} />
         {note}
         <div className="box-row chips">
-          <AttachButton add={att.add} />
+          <AddMenu add={att.add} plan={plan} />
+          {plan && <PlanBadge {...plan} />}
           {chips}
           <span className="grow" />
           {model}
           <button className="x" title={t("bar.hint")} aria-label={t("cmd.keys")} onClick={keys}>?</button>
-          {stop || <button className="primary sm" disabled={(!text.trim() && !att.atts.length) || sendOff} title={sendTip} onClick={send}>{t("chat.send")}<Icon name="arrowUp" size={12} /></button>}
+          {stop || <button className="primary sm icon-only" disabled={(!text.trim() && !att.atts.length) || sendOff} title={sendTip ?? t("chat.send")} aria-label={t("chat.send")} onClick={send}><Icon name="arrowUp" size={14} /></button>}
         </div>
       </div>
       {why && <div className="dim small" role="status">{why}</div>}
@@ -200,6 +202,7 @@ function App({ client }: { client: Client }) {
   // New chat composer: shown for a workspace without chats, or after ⌘N.
   const [compose, setCompose] = useState(false);
   const [perm, setPerm] = useState<"" | PermissionMode>("");
+  const [plan, setPlan] = useState<PlanPick>("");
   const [sel, setSel] = useState<Slot | null>(null); // picked in the composer; null: the first slot this host can run
   const [noted, setNoted] = useState<Key | null>(null); // a chat whose model changed: "from the next turn" until then
   const [handoffReq, setHandoffReq] = useState<{ k: Key; n: number } | null>(null); // "Continue with…": that chat's model menu opens
@@ -264,6 +267,9 @@ function App({ client }: { client: Client }) {
   const slash = useSlash(call, wsRow?.host.name, composing ? { agent: pickSel.agent, ...(project && { project: project.id }) } : cur && { session: cur.session.id }, text, setText);
   const agent = pickSel.agent;
   const defPerm = defaultPerm(hostSettings, agent, project?.trustMode === "unsafe");
+  const defPlan = usePlanDefault(call, wsRow?.host.name, project?.id, overlay?.k === "settings");
+  const newPlan = plan ? plan === "on" : !!defPlan; // what a new chat gets: the pick, else the project's setting
+  const chatPlan = (on: boolean) => cur && run(call(cur.host.name, "session.configure", { session: cur.session.id, plan: on }));
   // Send is refused up front, with why: the agent is not on this host (else the send makes the chat, then fails), or
   // serve is gone. Unknown status counts as installed.
   const sendAgent = composing ? agent : cur?.session.agent;
@@ -275,6 +281,7 @@ function App({ client }: { client: Client }) {
   function resetComposer() {
     setCompose(false);
     setPerm("");
+    setPlan("");
     setSel(null);
   }
   // A pick (the sidebar's, an item's chat) leaves the Work board or the usage report.
@@ -598,7 +605,7 @@ function App({ client }: { client: Client }) {
       const m = pickSel;
       const images = att.atts.map(({ mime, data }) => ({ mime, data })), clear = att.clear;
       const fast = fastOf(host, m, project?.id);
-      sent(call(host, "session.create", { workspace: wsRow.ws.id, agent: m.agent, ...(perm && { permission: perm }), ...(m.model && { model: m.model }), ...(m.effort && { effort: m.effort }), ...(fast && { fast: true }), prompt: text, ...(images.length && { images }) }).then((s) => (clear(), setPrefs({ bypassNoted: true }), pickChat(host, s))));
+      sent(call(host, "session.create", { workspace: wsRow.ws.id, agent: m.agent, ...(perm && { permission: perm }), ...(m.model && { model: m.model }), ...(m.effort && { effort: m.effort }), ...(fast && { fast: true }), ...(plan && PLAN_AGENTS.includes(m.agent) && { plan: plan === "on" }), prompt: text, ...(images.length && { images }) }).then((s) => (clear(), setPrefs({ bypassNoted: true }), pickChat(host, s))));
     } else if (cur && text.trim() === "/compact") sent(call(cur.host.name, "session.compact", { session: cur.session.id }));
     else if (cur && bang) sent(call(cur.host.name, "session.shell", { session: cur.session.id, command: text.slice(1) }));
     else if (cur) {
@@ -1137,6 +1144,8 @@ function App({ client }: { client: Client }) {
   const composerEl = composing ? (
     <Composer {...composer} rows={4} placeholder={t("chat.whatToDo", { name: wsLabel(wsRow!.ws) })}
       // the first chat ever: say once what the default means and where it changes
+      plan={PLAN_AGENTS.includes(agent) ? { on: newPlan, set: (on) => setPlan(on ? "on" : "off") } : undefined}
+      onKey={(e) => PLAN_AGENTS.includes(agent) && planKey(e, () => setPlan(newPlan ? "off" : "on"))}
       note={!prefs().bypassNoted && (perm || defPerm) === "bypass" && <div className="small bypass-note">{t("chat.bypassFirst")}</div>}
       chips={<>
         <PermChip value={perm} set={setPerm} def={defPerm} prefix={t("common.permission")} />
@@ -1149,25 +1158,26 @@ function App({ client }: { client: Client }) {
       </>} />
   ) : cur ? (
     <Composer {...composer} rows={3} placeholder={pending ? t("chat.approvalPlaceholder") : t("chat.placeholder")}
+      plan={PLAN_AGENTS.includes(cur.session.agent) ? { on: !!cur.session.plan, set: chatPlan } : undefined}
       strip={<RunningStrip client={client} host={cur.host.name} session={cur.session} events={events} />}
       onKey={(e) => {
         if (e.key === "Escape" && pending) return (e.currentTarget.blur(), true); // y / n / a answer from outside the text
+        if (PLAN_AGENTS.includes(cur.session.agent) && planKey(e, () => chatPlan(!cur.session.plan))) return true;
         histKey(e);
       }}
       chips={<>
         {bang && <span className="dim small hint">{t("shell.mode")}</span>}
-        {prefs().showCost && cost !== undefined && <span className="chat-cost dim small mono" title={t("chat.costTip")}>{t("chat.cost", { usd: usd(cost) })}</span>}
       </>}
       model={<>
         <ModelMenu call={call} host={cur.host.name} project={project?.id} fixed={cur.session.agent} value={chatSel(cur)} set={(m) => switchModel(cur, m)}
           busy={busy(cur) ? t("handoff.busy") : undefined} handoff={handoffReq?.k === cur.key ? handoffReq.n : undefined}
           editLoadout={() => settings("models")} openAgent={(a) => settings("agents", { host: cur.host.name, agent: a })} note={noted === cur.key ? t("models.nextTurn") : undefined} />
-        <ContextChip client={client} host={cur.host.name} agent={cur.session.agent} session={cur.session} open={overlay?.k === "usage"} setOpen={(o) => setOverlay(o ? { k: "usage" } : null)} keyHint={kbd("u")!}
+        <ContextChip client={client} host={cur.host.name} agent={cur.session.agent} session={cur.session} cost={prefs().showCost ? cost : undefined} open={overlay?.k === "usage"} setOpen={(o) => setOverlay(o ? { k: "usage" } : null)} keyHint={kbd("u")!}
           compact={busy(cur) ? undefined : () => run(call(cur.host.name, "session.compact", { session: cur.session.id }))}
           details={() => settings("agents", { host: cur.host.name, agent: cur.session.agent })} />
       </>}
       stop={canInterrupt(cur.key, cur.session.status) && !text.trim() && !att.atts.length
-        && <button className="danger sm" title={`${t("cmd.interrupt")} (${kbd(".")})`} onClick={() => interrupt()}>{t("chat.stop")}<Icon name="stop" size={10} /></button>} />
+        && <button className="danger sm icon-only" title={`${t("cmd.interrupt")} (${kbd(".")})`} aria-label={t("chat.stop")} onClick={() => interrupt()}><Icon name="stop" size={12} /></button>} />
   ) : null;
   const sideActions: SideActions = {
     call, hostItems, settings: () => settings(), palette: (q) => setOverlay({ k: "palette", q }), addProject: () => addProject(), quickWs, canAddWs, addable, newWs,

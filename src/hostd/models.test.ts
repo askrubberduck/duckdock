@@ -32,7 +32,7 @@ async function chat(h: H, extra: object = {}, files: Record<string, string> = {}
   }
   const p = await h.call<Project>("project.add", { path: dir });
   const w = await h.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
-  return h.call<Session>("session.create", { workspace: w.id, agent: "claude", ...extra });
+  return h.call<Session>("session.create", { workspace: w.id, agent: "claude", plan: false, ...extra }); // plan: its own test (hostd-plan)
 }
 async function turn(h: H, s: Session, text: string) {
   const since = (await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).length;

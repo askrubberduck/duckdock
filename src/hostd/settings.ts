@@ -101,7 +101,7 @@ const accounts: Check = (v, at) => {
     accountName(x, `${at}.${k}`);
   }
 };
-const checkHostShape = shape({ agents: shape(Object.fromEntries(AGENTS.map((a) => [a, agent]))), env, branchPrefix, shell: str, accounts });
+const checkHostShape = shape({ agents: shape(Object.fromEntries(AGENTS.map((a) => [a, agent]))), env, branchPrefix, shell: str, accounts, plan: bool });
 const checkProjectShape = shape({
   scripts: shape({
     setup: str,
@@ -126,6 +126,7 @@ const checkProjectShape = shape({
   branchPrefix,
   prompt: str,
   autoArchiveOnMerge: bool,
+  plan: bool,
 });
 // An agent's home dir is passed as is to its chats, its sign-in check and its login, none of which expands
 // anything: only a literal absolute path works in all three.
@@ -160,7 +161,9 @@ export const checkSessionOpts = (p: Obj) => {
   if (p.model !== undefined) str(p.model, "model");
   if (p.effort !== undefined) str(p.effort, "effort");
   if (p.fast !== undefined) bool(p.fast, "fast");
-  return { env: p.env as Record<string, string> | undefined, model: p.model as string | undefined, effort: p.effort as string | undefined, ...(p.fast && { fast: true }) };
+  if (p.plan !== undefined) bool(p.plan, "plan");
+  return { env: p.env as Record<string, string> | undefined, model: p.model as string | undefined, effort: p.effort as string | undefined, ...(p.fast && { fast: true }),
+    ...(p.plan !== undefined && { plan: p.plan as boolean }) };
 };
 
 // Drops undefined values and empty tables.
@@ -424,7 +427,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
 
   // What an adapter start gets from the layers. Throws on a missing secret. secrets: the resolved
   // values by name, never sent anywhere; hostd redacts them from agent output.
-  function spawn(a: AgentKind, projectId: string, s: { env?: Record<string, string>; model?: string; effort?: string; fast?: boolean }) {
+  function spawn(a: AgentKind, projectId: string, s: { env?: Record<string, string>; model?: string; effort?: string; fast?: boolean; plan?: boolean }) {
     const l = strict(projectId);
     const ag = l.host.agents?.[a] ?? {};
     const used: Record<string, string> = {};
@@ -434,6 +437,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       model: s.model ?? ag.model,
       effort: s.effort ?? ag.effort,
       ...(s.fast && { fast: true }),
+      ...(s.plan && { plan: true }),
       instructions: effective(l.host, l.gated, l.local).prompt,
       trusted: l.mode !== "unsafe" && l.trust.state === "trusted",
       secrets: used,

@@ -7,7 +7,7 @@ import { moveWorkspace } from "../client/move.ts";
 import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from "../client/hostlogin.ts";
 import { installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
 import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { isV1, VERSION, AGENTS, MAX_IMAGES, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type HostSystem, type DiffCommit, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
+import { isV1, VERSION, AGENTS, MAX_IMAGES, PLAN_AGENTS, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type HostSystem, type DiffCommit, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
 import { ago, ANSI, canInterrupt, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, waitingAfter, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, modelLabel, nextEffort, resetText, same, seedLoadout, switchBy, usageNote, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
@@ -758,6 +758,8 @@ function App({ client }: { client: Client }) {
     return [
       ...(info?.efforts.length || slot.effort ? [{ left: `${t("models.effort")}: ${slot.effort || t("common.default")}`, right: "↻", ...pick({ ...slot, effort: nextEffort(info?.efforts ?? [], slot.effort ?? "") || undefined }, true) }] : []),
       ...(info?.fast ? [{ left: `${t("models.fast")}: ${slot.fast ? t("tui.on") : t("tui.off")}`, right: "↻", ...pick({ ...slot, fast: !slot.fast || undefined }, true) }] : []),
+      ...(!back && cur && PLAN_AGENTS.includes(slot.agent) ? [{ left: `${t("chat.plan")}: ${cur.session.plan ? t("tui.on") : t("tui.off")}`, right: "↻", keep: true,
+        run: () => run(call(host, "session.configure", { session: cur.session.id, plan: !cur.session.plan })) }] : []),
       ...(slots ?? []).map((s) => row(s, true)),
       ...(fixed ? [fixed, ...AGENTS.filter((a) => a !== fixed)] : AGENTS).flatMap((a) =>
         listing(call, host, a, project).map((m) => row({ agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }, false))),
@@ -809,6 +811,7 @@ function App({ client }: { client: Client }) {
     const host = { key: "host", label: t("common.host"), choices: connectedHosts() };
     const agent = { key: "agent", label: t("common.agent"), choices: [...AGENTS] };
     const permission = { key: "permission", label: t("common.permission"), choices: [t("common.default"), t("perm.bypass"), t("perm.ask")] }; // default: omitted, hostd decides
+    const plan = PLAN_AGENTS.includes(m.values.agent as AgentKind) ? [{ key: "plan", label: t("chat.plan"), choices: [t("common.default"), t("tui.on"), t("tui.off")] }] : []; // as permission
     if (m.kind === "import") return [host, agent, { key: "id", label: t("common.sessionId") }, permission];
     const fresh = m.values.workspace === NEW()
       ? [{ key: "path", label: t("common.path") }, { key: "mode", label: t("common.mode"), choices: [t("modal.worktree"), t("modal.folderMode")] }, { key: "branch", label: t("common.branch") }, { key: "pr", label: t("tui.prField") }]
@@ -822,7 +825,7 @@ function App({ client }: { client: Client }) {
         placeholder={focused ? t("tui.formPromptHint") : ""} placeholderColor={C.dim} textColor={C.text} focusedTextColor={C.text} />
     ) };
     const skip = m.ws ? [{ key: "skip", label: t("tui.noChat"), shown: t("tui.noChatHint") }] : [];
-    return [host, { key: "workspace", label: t("common.workspace"), choices: [...wsChoices(m.values.host ?? "").map((c) => c.label), NEW()] }, ...fresh, agent, model, permission, prompt, ...skip];
+    return [host, { key: "workspace", label: t("common.workspace"), choices: [...wsChoices(m.values.host ?? "").map((c) => c.label), NEW()] }, ...fresh, agent, model, permission, ...plan, prompt, ...skip];
   }
   function formText() {
     const ta = formRef.current;
@@ -837,7 +840,7 @@ function App({ client }: { client: Client }) {
     const hosts = connectedHosts();
     const host = made?.host ?? (at && hosts.includes(at.h.name) ? at.h.name : hosts[0] ?? "");
     const ws = made ? wsChoices(host).find((c) => c.id === made.id)?.label ?? defaultWs(host) : defaultWs(host);
-    const values = { host, workspace: ws, agent: cur?.session.agent ?? "claude", mode: t("modal.worktree"), permission: t("common.default"), path: w?.repoPath ?? at?.p.path ?? "", ...(prompt && { prompt }) };
+    const values = { host, workspace: ws, agent: cur?.session.agent ?? "claude", mode: t("modal.worktree"), permission: t("common.default"), plan: t("common.default"), path: w?.repoPath ?? at?.p.path ?? "", ...(prompt && { prompt }) };
     setFormRows(1);
     const m: FormPop = { k: "form", kind, values, focus: 0, ...(made && { ws: wsId(made.host, made.id) }) };
     setPop({ ...m, focus: formFields(m).findIndex((f) => !f.choices && f.shown === undefined) });
@@ -885,7 +888,8 @@ function App({ client }: { client: Client }) {
     const agent = v("agent") as AgentKind;
     const perm = (["bypass", "ask"] as const).find((x) => t(`perm.${x}`) === v("permission")), permission = perm ? { permission: perm } : {};
     // The first message as typed (its spaces and blank lines are the user's); only an empty one is left out.
-    const opts = { ...(v("prompt") && { prompt: values.prompt! }), ...(v("model") && { model: v("model") }), ...(v("effort") && { effort: v("effort") }), ...(v("fast") && { fast: true }) };
+    const opts = { ...(v("prompt") && { prompt: values.prompt! }), ...(v("model") && { model: v("model") }), ...(v("effort") && { effort: v("effort") }), ...(v("fast") && { fast: true }),
+      ...(PLAN_AGENTS.includes(agent) && v("plan") !== t("common.default") && v("plan") && { plan: v("plan") === t("tui.on") }) };
     let s;
     if (m.kind === "import") {
       if (!v("id")) throw new Error(t("tui.idRequired"));
@@ -1810,7 +1814,7 @@ function App({ client }: { client: Client }) {
     const id = ran ?? cur?.session.model, model = id && shortModel(id);
     const from = cur?.session.handoffFrom; // this chat continues that one (session.handoff)
     const src = from ? chatNear(cur!.session.id, from) : undefined;
-    const effort = [cur?.session.effort, cur?.session.fast && t("models.fast")].filter(Boolean).join(" · ");
+    const effort = [cur?.session.effort, cur?.session.fast && t("models.fast"), cur?.session.plan && t("chat.plan")].filter(Boolean).join(" · ");
     // no chat title: the open tab shows it; model, limits, cost and age are on the status line
     title = cur ? `${cur.session.id} · ${cur.host.name} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
     body = !cur || (!nodes.length && !cleared.hidden && cur.session.status !== "working" && !from && !cur.session.remote) ? <Duck line={t(cur ? "chat.listening" : "tui.noChatHere")} /> : (

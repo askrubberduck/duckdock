@@ -66,7 +66,7 @@ export function mapCodexNotification(method: string, params: any, started = new 
   // a start (a missed notification) brings both.
   if (method !== "item/started" && method !== "item/completed") return [];
   const it: ThreadItem = params.item;
-  if (method === "item/completed" && it.type === "agentMessage") return [{ type: "assistant_text", text: it.text }];
+  if (method === "item/completed" && (it.type === "agentMessage" || it.type === "plan")) return [{ type: "assistant_text", text: it.text }]; // plan: plan mode's proposed plan
   if (method === "item/completed" && it.type === "reasoning") {
     const text = (it.summary.length ? it.summary : it.content).join("\n\n").trim();
     return text ? [{ type: "thinking", text }] : [];
@@ -269,7 +269,7 @@ export async function appServer(
     on.exit?.();
   }
   try {
-    await call("initialize", { clientInfo: { name: "duckdock", title: null, version: "0" }, capabilities: null });
+    await call("initialize", { clientInfo: { name: "duckdock", title: null, version: "0" }, capabilities: { experimentalApi: true } }); // turn/start's collaborationMode (plan mode)
   } catch (e) {
     p.kill();
     throw e;
@@ -332,6 +332,10 @@ export const codex: AdapterFactory = async (opts) => {
   let next: { model?: string; effort?: string; serviceTier?: string | null } | null = null; // configure: overrides for the next turn/start
   let total: TokenUsageBreakdown | undefined, before: TokenUsageBreakdown | undefined; // thread's cumulative tokens; the total before this turn
   let sent: string | undefined; // the model override of the running turn; it sticks once the turn ran
+  let effort: string | null = null; // what the thread runs, as model
+  // Plan mode is codex's "plan" collaboration mode: sent with each turn/start while it is or was just on (a mode
+  // takes precedence over the turn's model and effort, so it carries them).
+  let plan = !!opts.plan, planned = false;
   const items = new Map<string, ThreadItem>(); // the running turn's started items, for approvals naming one
   const started = new Set<string>();
   // Sub-agents run threads of their own on this app-server; only ours makes this chat's turns. A spawned one's items
@@ -434,6 +438,8 @@ export const codex: AdapterFactory = async (opts) => {
       : await call<ThreadStartResponse>("thread/start", { ...settings, cwd: opts.cwd });
     threadId = r.thread.id;
     model = r.model;
+    effort = r.reasoningEffort;
+    planned = (r as { collaborationMode?: { mode: string } | null }).collaborationMode?.mode === "plan"; // a resumed thread's
   } catch (e) {
     stopped = true;
     kill(p);
@@ -452,12 +458,17 @@ export const codex: AdapterFactory = async (opts) => {
         const o = next;
         next = null;
         sent = o?.model;
+        if (o?.effort) effort = o.effort;
+        const mode = plan || planned ? { collaborationMode: { mode: plan ? "plan" : "default", settings: { model: o?.model ?? model, reasoning_effort: effort, developer_instructions: null } } } : {};
+        const was = planned;
+        planned = plan;
         turn = opts
           .beforeTool()
-          .then(() => call<TurnStartResponse>("turn/start", { threadId, input: codexInput(text, images), ...o }))
+          .then(() => call<TurnStartResponse>("turn/start", { threadId, input: codexInput(text, images), ...o, ...mode }))
           .then((r) => r.turn.id);
         turn.catch((e) => {
           next ??= o; // not applied: the next turn tries again
+          planned = was;
           sent = undefined;
           turn = null;
           fail(e);
@@ -484,8 +495,9 @@ export const codex: AdapterFactory = async (opts) => {
         opts.emit({ type: "turn_complete" });
       });
     },
-    async configure(c: { model?: string; effort?: string; fast?: boolean }) {
+    async configure(c: { model?: string; effort?: string; fast?: boolean; plan?: boolean }) {
       next = nextTurn(await allModels(call), c);
+      plan = !!c.plan;
     },
     async rename(title: string) {
       await call("thread/name/set", { threadId, name: title });

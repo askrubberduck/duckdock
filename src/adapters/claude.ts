@@ -1,7 +1,7 @@
-import { getSessionInfo, query, renameSession, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type Options, type PermissionResult, type PermissionUpdate, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
+import { getSessionInfo, query, renameSession, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type Options, type PermissionMode as SdkPermissionMode, type PermissionResult, type PermissionUpdate, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
 import { which } from "../hostd/proc.ts";
 import { claudeAcc } from "./turn-usage.ts";
-import { MCP_READ_TOOLS, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type BgTask, type Hunk, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type SlashCommand, type UsageWindow } from "../protocol.ts";
+import { MCP_READ_TOOLS, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type BgTask, type Hunk, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type SlashCommand, type UsageWindow } from "../protocol.ts";
 
 // Whole: hostd cuts it to TEXT_CAP after redacting.
 const stringify = (content: unknown): string =>
@@ -292,6 +292,8 @@ export async function shortTitle(o: { text: string; binary?: string; env?: Recor
   }
 }
 
+const workMode = (p: PermissionMode): SdkPermissionMode => (p === "bypass" ? "bypassPermissions" : "default");
+
 // query()'s options for an agent session. pending: approval resolvers by id, which approve() answers.
 export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<string, (d: ApprovalDecision) => void>): Options {
   return {
@@ -309,28 +311,29 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
     ...(opts.mcp && { mcpServers: { duckdock: { type: "stdio", command: opts.mcp.command, args: opts.mcp.args, env: opts.mcp.env } } }),
     perTaskStopAffordance: true, // session.stopTask: an interrupt ends the turn, background tasks keep running
     systemPrompt: { type: "preset", preset: "claude_code", append: opts.instructions },
-    ...(opts.permission === "bypass"
-      ? { permissionMode: "bypassPermissions", allowDangerouslySkipPermissions: true }
-      : {
-          permissionMode: "default",
-          // suppressAlwaysAllowRule: the rule "always" would write grants more than this ask, so none is offered
-          // and an "always" answer counts as allow.
-          canUseTool: async (tool, toolInput, { suggestions, suppressAlwaysAllowRule, toolUseID, signal }): Promise<PermissionResult> => {
-            // duckdock's ticket reads, unasked (not allowedTools: the SDK warns that it shadows this callback)
-            if (opts.mcp && MCP_READ_TOOLS.some((t) => tool === `mcp__duckdock__${t}`)) return { behavior: "allow", updatedInput: toolInput };
-            const id = toolUseID ?? crypto.randomUUID();
-            const grant = suppressAlwaysAllowRule ? undefined : suggestions?.length ? suggestions : undefined;
-            const always = grant && alwaysOf(grant);
-            const decision = new Promise<ApprovalDecision>((r) => {
-              pending.set(id, r);
-              signal.addEventListener("abort", () => (pending.delete(id), r("deny")), { once: true });
-            });
-            opts.emit({ type: "approval_request", id, tool, input: toolInput, ...(always && { always }) });
-            const d = await decision;
-            if (d === "deny") return { behavior: "deny", message: "Denied by user" };
-            return { behavior: "allow", updatedInput: toolInput, ...(d === "always" && grant && { updatedPermissions: grant }) };
-          },
-        }),
+    permissionMode: opts.plan ? "plan" : workMode(opts.permission),
+    ...(opts.permission === "bypass" && { allowDangerouslySkipPermissions: true }),
+    // Asked in default and plan mode only: a bypass chat's asks are those of its plan mode.
+    // suppressAlwaysAllowRule: the rule "always" would write grants more than this ask, so none is offered
+    // and an "always" answer counts as allow.
+    canUseTool: async (tool, toolInput, { suggestions, suppressAlwaysAllowRule, toolUseID, signal }): Promise<PermissionResult> => {
+      // duckdock's ticket reads, unasked (not allowedTools: the SDK warns that it shadows this callback)
+      if (opts.mcp && MCP_READ_TOOLS.some((t) => tool === `mcp__duckdock__${t}`)) return { behavior: "allow", updatedInput: toolInput };
+      const id = toolUseID ?? crypto.randomUUID();
+      // The plan's approval: plan mode ends into the chat's own permission, not a mode the CLI suggests.
+      const exit = tool === "ExitPlanMode";
+      const grant = suppressAlwaysAllowRule || exit ? undefined : suggestions?.length ? suggestions : undefined;
+      const always = grant && alwaysOf(grant);
+      const decision = new Promise<ApprovalDecision>((r) => {
+        pending.set(id, r);
+        signal.addEventListener("abort", () => (pending.delete(id), r("deny")), { once: true });
+      });
+      opts.emit({ type: "approval_request", id, tool, input: toolInput, ...(always && { always }) });
+      const d = await decision;
+      if (d === "deny") return { behavior: "deny", message: exit ? "The user did not approve the plan; stay in plan mode and revise it with them" : "Denied by user" };
+      if (exit) return { behavior: "allow", updatedInput: toolInput, updatedPermissions: [{ type: "setMode", mode: workMode(opts.permission), destination: "session" }] };
+      return { behavior: "allow", updatedInput: toolInput, ...(d === "always" && grant && { updatedPermissions: grant }) };
+    },
     hooks: {
       PreToolUse: [
         {
@@ -369,6 +372,7 @@ export const claude: AdapterFactory = async (opts) => {
   let agentSessionId: string | null = opts.resume ?? null;
 
   const q = query({ prompt: input(), options: claudeOptions(opts, exe, pending) });
+  let plan = !!opts.plan; // the mode as the CLI last said, or configure set it
 
   const cost: Parameters<typeof mapClaudeMessage>[1] = { total: opts.resume ? (opts.costUsd ?? 0) : 0 };
   // The CLI names the session in its transcript (an ai-title from the first prompt, a custom-title from /rename), not
@@ -395,6 +399,10 @@ export const claude: AdapterFactory = async (opts) => {
         }
         if (m.type === "assistant" || m.type === "user" || m.type === "result") heard = true;
         if (m.type === "system" && m.subtype === "init") agentSessionId = m.session_id;
+        if (m.type === "system" && (m.subtype === "init" || m.subtype === "status") && m.permissionMode && (m.permissionMode === "plan") !== plan) {
+          plan = !plan;
+          opts.emit({ type: "plan", on: plan });
+        }
         const unsized = m.type === "result" && cost.compacted && cost.used === undefined;
         let events: AdapterEvent[];
         try {
@@ -452,6 +460,8 @@ export const claude: AdapterFactory = async (opts) => {
     },
     // null clears the flag layer's effort: back to the model's default.
     async configure(c) {
+      if (!!c.plan !== plan) await q.setPermissionMode(c.plan ? "plan" : workMode(opts.permission));
+      plan = !!c.plan;
       await q.setModel(c.model);
       await q.applyFlagSettings({ effortLevel: (c.effort as EffortLevel | undefined) ?? null, fastMode: c.fast ? true : null });
     },
