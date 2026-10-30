@@ -293,7 +293,7 @@ export interface ScriptState {
 export interface WorkspaceStatus {
   branch: string | null; // checked out in dir now
   baseBranch: string | null; // worktree: branch checked out in the project path
-  baseSha: string | null;
+  baseSha: string | null; // folder: where its branch left the default one, null on the default (workspace.diff's own base)
   ahead: number | null; // vs baseBranch, else baseSha
   behind: number | null;
   dirty: number | null; // changed + untracked paths; null outside git

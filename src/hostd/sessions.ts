@@ -717,7 +717,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const [branch, baseBranch] = [short(branchRef), short(baseRef)];
     syncBranch(w, branch);
     if (!w.archivedAt) queueDiff(w.id); // a client looking: its sidebar count follows edits made outside a chat
-    const base = baseRef || w.baseSha;
+    // A folder's creation-time HEAD goes stale as its branch moves on; it is measured from its own base.
+    const baseSha = w.mode === "folder" ? await ownBase(w) : w.baseSha;
+    const base = baseRef || baseSha;
     const counts = base ? await tryGit(dir, ["rev-list", "--left-right", "--count", `HEAD...${base}`]) : null;
     const [ahead = null, behind = null] = counts?.split(/\s+/).map(Number) ?? [];
     // One line: the upstream's short name and how far off it is ("ahead 1, behind 2", "gone", or in step).
@@ -729,7 +731,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     return {
       branch,
       baseBranch,
-      baseSha: w.baseSha,
+      baseSha,
       ahead,
       behind,
       dirty: porcelain === null ? null : porcelain.split("\n").filter(Boolean).length,

@@ -122,6 +122,23 @@ test("folder workspace: branch is the one checked out in the project dir, refres
   c.close();
 });
 
+test("a folder's status measures its branch from where it left the default one, not from its creation-time HEAD", async () => {
+  const src = await repo();
+  await git(src, ["branch", "-m", "main"]);
+  const server = await start(await temp());
+  const c = await client(server.path);
+  const f = await c.call<Workspace>("workspace.create", { project: (await c.call<Project>("project.add", { path: src })).id, mode: "folder" });
+  const commit = (m: string) => git(src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", m]);
+  await commit("on main");
+  const st = () => c.call<WorkspaceStatus>("workspace.status", { id: f.id });
+  expect(await st()).toMatchObject({ branch: "main", baseSha: null, ahead: null, behind: null });
+  const fork = (await git(src, ["rev-parse", "HEAD"])).trim();
+  await git(src, ["switch", "-qc", "feature"]);
+  await commit("on feature");
+  expect(await st()).toMatchObject({ branch: "feature", baseSha: fork, ahead: 1, behind: 0 });
+  c.close();
+});
+
 test("folder outside git: works, checkpoints skipped", async () => {
   const dir = await temp();
   const server = await start(await temp());

@@ -165,8 +165,10 @@ function Status({ client, host, ws, st, err, done, confirm }: { client: Client; 
       <dl>
         <dt>{t("common.mode")}</dt><dd>{ws.mode}</dd>
         <dt>{t("panel.dir")}</dt><dd className="mono">{ws.dir}</dd>
-        <dt>{t("panel.base")}</dt><dd>{st.baseBranch ?? "—"} <span className="dim mono">{st.baseSha?.slice(0, 8)}</span></dd>
-        <dt>{t("panel.aheadBehind")}</dt><dd className="mono">↑{n(st.ahead)} ↓{n(st.behind)}</dd>
+        {(st.baseBranch ?? st.baseSha) && <>
+          <dt>{t("panel.base")}</dt><dd>{st.baseBranch ?? "—"} <span className="dim mono">{st.baseSha?.slice(0, 8)}</span></dd>
+          <dt>{t("panel.aheadBehind")}</dt><dd className="mono">↑{n(st.ahead)} ↓{n(st.behind)}</dd>
+        </>}
         <dt>{t("panel.dirty")}</dt><dd>{n(st.dirty)}</dd>
       </dl>
       <h4>{t("panel.chats")}</h4>
