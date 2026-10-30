@@ -13,7 +13,7 @@ import { msg, prefs, useLoad, type SettingsTab } from "./settings.tsx";
 import { ALT, kbd, letter, MAC, MOD } from "./keys.ts";
 import { notices } from "./notices.ts";
 import { cloneDir } from "../client/sidebar.ts";
-import { Chev } from "./ui/icons.tsx";
+import { Chev, Icon } from "./ui/icons.tsx";
 import { Confirm, Dialog, IconButton } from "./ui/ui.tsx";
 
 export type Row = ReturnType<typeof rows>[number];
@@ -88,6 +88,17 @@ export function PermChip({ value, set, def, prefix }: { value: "" | PermissionMo
       options={[{ value: "", label: def ? t("chat.permDefault", { mode: t(`perm.${def}`) }) : t("common.default") }, { value: "bypass", label: t("perm.bypass") }, { value: "ask", label: t("perm.ask") }]} />
   );
 }
+// Whether a new chat of the project starts in plan mode: its effective plan setting. null until it loads.
+export const usePlanDefault = (call: Client["call"], host: string | undefined, project: string | undefined, reload: unknown): boolean | null =>
+  useLoad(() => (host && project ? call(host, "settings.get", { project }).then((v) => v.effective.plan ?? true) : Promise.resolve(null)), [host, project, reload], [host, project])[0];
+export type PlanPick = "" | "on" | "off";
+// Shown while plan mode is on (the + menu or ⇧Tab turns it on); a click turns it off.
+export const PlanBadge = ({ on, set }: { on: boolean; set: (on: boolean) => void }) => !on ? null : (
+  <button className="chip on" title={t("chat.planOff")} onMouseDown={(e) => e.preventDefault()} onClick={() => set(false)}>
+    <Icon name="listChecks" size={12} /> {t("chat.planMode")} <Icon name="x" size={10} />
+  </button>
+);
+export const planKey = (e: React.KeyboardEvent, flip: () => void) => e.key === "Tab" && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && (e.preventDefault(), flip(), true);
 const AGENT_CHOICES = AGENTS.map((a) => ({ value: a, label: a }));
 
 // Continue a chat in a new one with another agent (session.handoff): an optional instruction, the permission.

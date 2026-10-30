@@ -319,6 +319,7 @@ function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective }: { cur:
     branchPrefix: cur.branchPrefix ?? "", prompt: cur.prompt ?? "", files: (cur.files ?? []).join("\n"),
   });
   const [auto, setAuto] = useState(!!cur.autoArchiveOnMerge);
+  const [plan, setPlan] = useState(cur.plan === undefined ? "" : cur.plan ? "on" : "off");
   const [run, setRun] = useState(Object.entries(cur.scripts?.run ?? {}).map(([name, r]) => ({ name, command: r.command, cwd: r.cwd ?? "", default: !!r.default })));
   const s = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   const editRun = (i: number, p: Partial<(typeof run)[number]>) => setRun(run.map((r, n) => (n === i ? { ...r, ...p } : r)));
@@ -330,7 +331,7 @@ function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective }: { cur:
       setup: f.setup, teardown: f.teardown, runMode: f.runMode,
       run: Object.fromEntries(run.filter((r) => r.name.trim()).map((r) => [r.name.trim(), { command: r.command, cwd: r.cwd, ...(r.default && { default: true }) }])),
     },
-    branchPrefix: f.branchPrefix, prompt: f.prompt, ...(files.length && { files }), ...(auto && { autoArchiveOnMerge: true }),
+    branchPrefix: f.branchPrefix, prompt: f.prompt, ...(files.length && { files }), ...(auto && { autoArchiveOnMerge: true }), ...(plan && { plan: plan === "on" }),
   };
   const p = patch(cur, next);
   return (
@@ -375,6 +376,12 @@ function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective }: { cur:
         <Switch name="autoArchiveOnMerge" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
         <small className="dim">{t("settings.project.autoArchiveHint")}</small>
       </label>
+      <div className="field">
+        <span>{t("settings.plan")}</span>
+        <Seg name="plan" value={plan} onChange={setPlan} options={[
+          { value: "", label: t("settings.project.planHost") }, { value: "on", label: t("tui.on") }, { value: "off", label: t("tui.off") },
+        ]} />
+      </div>
       <details>
         <summary><Chev /> {t("settings.project.effective")} <span className="dim">{t("settings.project.effectiveNote")}</span></summary>
         <pre className="log">{JSON.stringify(effective, null, 2)}</pre>
@@ -779,7 +786,7 @@ const TERMS: Record<PageK, () => string[]> = {
   models: () => [t("loadout.title"), "model loadout slot effort fast", t("models.effort"), t("models.fast")],
   editor: () => [t("settings.app.openWith"), t("settings.app.customCommand"), "vs code zed"],
   trackers: () => ["linear jira atlassian ticket issue token api key agents mcp relay sync repo repository project team filter", t("trackers.test"), t("trackers.agents"), t("trackers.repos")],
-  agents: () => [AGENTS.join(" "), "github gh git", t("agents.signin"), t("agents.cli"), t("agents.api"), "api key login usage limit plan balance credits", t("usage.title"), t("agents.executable"), t("agents.advTitle"), "proxy base url home CLAUDE_CONFIG_DIR CODEX_HOME", t("settings.agents.defaultPermission"), t("agents.defaultModel"), "settings.json config.toml"],
+  agents: () => [AGENTS.join(" "), "github gh git", t("settings.plan"), "plan mode", t("agents.signin"), t("agents.cli"), t("agents.api"), "api key login usage limit plan balance credits", t("usage.title"), t("agents.executable"), t("agents.advTitle"), "proxy base url home CLAUDE_CONFIG_DIR CODEX_HOME", t("settings.agents.defaultPermission"), t("agents.defaultModel"), "settings.json config.toml"],
   env: () => ["environment variables PATH secret token key password", t("settings.tab.secrets"), t("settings.secrets.value")],
   git: () => [t("settings.project.branchPrefix"), "branch prefix"],
   advanced: () => [t("settings.adv.shell"), "shell git tmux version tools", t("settings.hosts.missing"), t("settings.hosts.remove")],

@@ -63,6 +63,7 @@ export function openDb(home: string) {
       ...(o.model !== undefined && { model: o.model }),
       ...(o.effort !== undefined && { effort: o.effort }),
       ...(o.fast && { fast: true }),
+      ...(o.plan && { plan: true }),
       ...(o.handoffFrom && { handoffFrom: o.handoffFrom }),
       ...(r.context && { context: JSON.parse(r.context) }),
       ...(r.moved_from && { movedFrom: JSON.parse(r.moved_from) }),

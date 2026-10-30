@@ -5,7 +5,7 @@
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { ctxLevel, ctxPct, getVersion, lastLines, loadUpdates, notify, span, state, subscribe, taskAge, tokens, windowLevel as level } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
-import { locale, t, type MsgKey } from "../i18n/index.ts";
+import { locale, t, usd, type MsgKey } from "../i18n/index.ts";
 import { isV1, AGENT_HOME, AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session, type SessionEvent, type ToolStatus, type UsageWindow } from "../protocol.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
 import { load, loadout, peek, setLoadout, slotsFor } from "./models.tsx";
@@ -15,7 +15,7 @@ import { loginCmd, type LoginKind } from "../client/native.ts";
 import { AutoField, Dirty, Err, KV, Mark, msg, objOf, patch, remember, rowsOf, Sec, useHostSettings, useLoad, useSave, useStatus, empty, type Rows } from "./settings.tsx";
 import { AgentGlyph, Chev, Icon } from "./ui/icons.tsx";
 import { Chip, MenuButton, Popover, Seg, type MenuItems } from "./ui/menu.tsx";
-import { Confirm, ConfirmDialog, IconButton } from "./ui/ui.tsx";
+import { Confirm, ConfirmDialog, IconButton, Switch } from "./ui/ui.tsx";
 
 // API-key sign-in: the env name the agent reads and the hostd secret that holds the key. codex: app-server
 // reads neither CODEX_API_KEY nor OPENAI_API_KEY (account/read stays empty with either), and logging in with a
@@ -71,10 +71,10 @@ function Meters({ u }: { u: AgentUsage }) {
 
 // The composer's context ring: how full the chat's context window is (hollow before the agent reported it, and
 // in a new chat). Its popover (also ⌘U) holds the context bar with Compact, then the agent's plan limits.
-// compact: absent while the chat is busy; refused by hostd then anyway.
-export function ContextChip({ client, host, agent, session, open, setOpen, keyHint, compact, details }: {
+// compact: absent while the chat is busy; refused by hostd then anyway. cost: the chat's total, where shown (showCost).
+export function ContextChip({ client, host, agent, session, open, setOpen, keyHint, compact, details, cost }: {
   client: Client; host: string; agent: AgentKind; session?: Session; open: boolean; setOpen: (o: boolean) => void; keyHint: string;
-  compact?: () => unknown; details: () => void;
+  compact?: () => unknown; details: () => void; cost?: number;
 }) {
   const [u] = useUsage(client, host, agent, true);
   const c = session?.context;
@@ -106,7 +106,8 @@ export function ContextChip({ client, host, agent, session, open, setOpen, keyHi
             </span></span>}
             <div className="usage-pop-head">
               <span className="dim ctx-note">{!c ? t("ctx.none") : c.compactAt ? t("ctx.untilCompact", { n: tokens(Math.max(0, c.compactAt - c.used)) }) : t("ctx.left", { n: tokens(Math.max(0, c.window - c.used)) })}
-                {" · "}{t("ctx.age", { d: span(Date.now() - session.createdAt) })}</span>
+                {" · "}{t("ctx.age", { d: span(Date.now() - session.createdAt) })}
+                {cost !== undefined && <span title={t("chat.costTip")}>{" · "}{t("chat.cost", { usd: usd(cost) })}</span>}</span>
               <span className="grow" />
               {c && (compact ? <Confirm label={t("ctx.compact")} act={compact} /> : <button disabled title={t("ctx.busy")}>{t("ctx.compact")}</button>)}
             </div>
@@ -515,6 +516,7 @@ export function AgentsPage({ client, h, agent, setAgent, login, install, openFil
   const { hs: got, err, setHost, reload, loading } = useHostSettings(client, h);
   const [st, stErr, recheck] = useStatus(client, host, h.connected);
   const hs = got ?? {};
+  const planS = useSave();
   useEffect(() => void (h.connected && AGENTS.forEach((a) => st?.tools[a] && load((...x) => client.call(...x), host, a))), [host, h.connected, st]);
   useEffect(() => void (h.connected && loadUpdates(client, host)), [host, h.connected]);
   const rows: Row[] = [...AGENTS, "gh"];
@@ -544,6 +546,11 @@ export function AgentsPage({ client, h, agent, setAgent, login, install, openFil
         <IconButton icon="refresh" label={t("common.refresh")} onClick={recheck} />
       </div>
       <Err e={h.connected ? err || stErr : ""} /> {/* offline: "is disconnected", which the screen's banner says with why */}
+      <Sec id="plan" title={t("settings.plan")} note={t("settings.planHint")} className="row" head={<Mark s={planS} />}>
+        <Switch name="plan" aria-label={t("settings.plan")} checked={hs.plan ?? true} disabled={!got}
+          onChange={(e) => planS.go(() => setHost({ plan: e.target.checked ? null : false }))} />
+      </Sec>
+      <Err e={planS.err} />
       <div className="agent-list">{installed.map(row)}</div>
       {avail.length > 0 && (
         <details className="agents-avail" open={!AGENTS.some((a) => st?.tools[a])}>

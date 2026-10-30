@@ -12,6 +12,8 @@ export type AgentKind = (typeof AGENTS)[number];
 export type Tool = "git" | "tmux" | "gh" | AgentKind;
 export type WorkspaceMode = "worktree" | "folder";
 export type PermissionMode = "bypass" | "ask";
+// Agents with a plan mode: they read and plan, and change nothing until it ends.
+export const PLAN_AGENTS: readonly AgentKind[] = ["claude", "codex"];
 export type SessionStatus = "working" | "needs-approval" | "idle" | "error" | "released";
 export type ApprovalDecision = "allow" | "deny" | "always";
 
@@ -169,6 +171,8 @@ export interface Session {
   model?: string;
   effort?: string;
   fast?: boolean; // fast mode, where the model has one (ModelInfo.fast)
+  // Plan mode (PLAN_AGENTS only). It ends by session.configure, or by claude itself once its plan is approved.
+  plan?: boolean;
   handoffFrom?: string; // created by session.handoff from this session
   movedFrom?: { host: string; session: string }; // copied here by workspace.import; host: the client's name for it
   context?: ContextUsage; // as the agent last reported it; absent until it did
@@ -340,7 +344,7 @@ export interface MovedChat {
   permission: PermissionMode;
   title: string;
   createdAt: number;
-  opts: { model?: string; effort?: string; fast?: boolean; env?: Record<string, string>; handoffFrom?: string };
+  opts: { model?: string; effort?: string; fast?: boolean; plan?: boolean; env?: Record<string, string>; handoffFrom?: string };
   movedFrom?: { host: string; session: string };
   events: SessionEvent[];
 }
@@ -415,6 +419,7 @@ export interface HostSettings {
   branchPrefix?: string; // default "duckdock/"
   shell?: string; // runs project scripts (`<shell> -lc <command>`); default $SHELL, else /bin/sh
   accounts?: Record<string, { name: string }>; // names for usage-report accounts; key: `${agent}:${id}`
+  plan?: boolean; // new chats start in plan mode (PLAN_AGENTS); default true
 }
 // Trackers a client synced here (its agents setting "sync", tracker.sync): which are set, never a token; the tokens
 // are the secrets TRACKER_SECRETS names. With both, hostd serves tracker.call itself. repos: the client's tracker per
@@ -455,6 +460,7 @@ export interface ProjectSettings {
   // pr.list archives (workspace.archive) an idle, clean worktree workspace whose branch's PR it finds merged, with
   // no open PR left on that branch; a busy or dirty one gets a notice instead. Off by default; branches stay.
   autoArchiveOnMerge?: boolean;
+  plan?: boolean; // over the host's plan
 }
 export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string };
 export type SettingsSource = "duckdock" | "conductor" | "conductor.json" | null;
@@ -646,15 +652,15 @@ export interface Methods {
     Workspace & { revived?: true },
   ];
   // permission defaults to "ask" in an unsafe project, else the agent's defaultPermission setting, else "bypass". env/model/effort
-  // are the last settings layer and stay with the chat. Fails naming any missing secret. prompt and images: the first
+  // are the last settings layer and stay with the chat. plan defaults to the plan setting (PLAN_AGENTS only). Fails naming any missing secret. prompt and images: the first
   // session.send (images checked as there, before the chat is made).
   "session.create": [
-    { workspace: string; agent: AgentKind; permission?: PermissionMode; prompt?: string; images?: ImageInput[]; env?: Record<string, string>; model?: string; effort?: string; fast?: boolean },
+    { workspace: string; agent: AgentKind; permission?: PermissionMode; prompt?: string; images?: ImageInput[]; env?: Record<string, string>; model?: string; effort?: string; fast?: boolean; plan?: boolean },
     Session,
   ];
-  // Changes the chat's model/effort/fast layer (null: back to the settings default). Persisted; a running agent
-  // picks it up from its next turn. fast on a model the cached listing says has no fast mode is refused.
-  "session.configure": [{ session: string; model?: string | null; effort?: string | null; fast?: boolean | null }, Session];
+  // Changes the chat's model/effort/fast layer (null: back to the settings default), and plan mode. Persisted; a running agent
+  // picks it up from its next turn. fast on a model the cached listing says has no fast mode is refused, plan on an agent without one.
+  "session.configure": [{ session: string; model?: string | null; effort?: string | null; fast?: boolean | null; plan?: boolean | null }, Session];
   // title: whitespace collapsed, 1-100 characters. A chat still titled with its workspace's name (made without a
   // prompt) takes its first message's first line (60 characters, redacted) instead when that is sent; a message of
   // more than 5 words then gets a 3-5 word summary from the host's claude (Haiku), unless a rename came first.
@@ -668,7 +674,7 @@ export interface Methods {
   // status and diff stat, then prompt (default "Continue from here."). The source gets a handoff event
   // and stays as is; refused while it is working or awaiting approval.
   "session.handoff": [
-    { session: string; agent: AgentKind; permission?: PermissionMode; prompt?: string; model?: string; effort?: string; fast?: boolean },
+    { session: string; agent: AgentKind; permission?: PermissionMode; prompt?: string; model?: string; effort?: string; fast?: boolean; plan?: boolean },
     Session,
   ];
   // Resets the chat to its event seq (below lastSeq, not rewound away): the agent stops and its session and context
@@ -870,6 +876,8 @@ export type AdapterEvent =
   // How many background tasks of any kind the agent process runs now (claude's background_tasks_changed), task
   // events or not: hostd keeps such an agent loaded.
   | { type: "background"; live: number }
+  // The agent left or entered plan mode on its own (claude, once its plan is approved); hostd keeps it as Session.plan.
+  | { type: "plan"; on: boolean }
   // The agent's own name for its session, as it makes or changes one; hostd retitles the chat unless renamed there.
   | { type: "title"; title: string }
   // The agent process is gone; hostd drops the adapter and resumes a fresh one on next send.
@@ -887,6 +895,7 @@ export interface AdapterStart {
   model?: string;
   effort?: string;
   fast?: boolean;
+  plan?: boolean;
   instructions?: string; // project prompt
   trusted?: boolean; // the project file is trusted: the agent may load the project's own settings and hooks
   costUsd?: number; // the chat's stored cost, for an agent whose cost total resumes from its transcript
@@ -909,8 +918,8 @@ export interface Adapter {
   send(text: string, images?: AdapterImage[]): void;
   interrupt(): Promise<void>;
   approve(id: string, decision: ApprovalDecision): void;
-  // The resolved model/effort/fast for the next turns (undefined: the agent's own default; fast: off).
-  configure?(c: { model?: string; effort?: string; fast?: boolean }): Promise<void>;
+  // The resolved model/effort/fast for the next turns (undefined: the agent's own default; fast, plan: off).
+  configure?(c: { model?: string; effort?: string; fast?: boolean; plan?: boolean }): Promise<void>;
   // Starts a compaction, reported like a turn: it ends with turn_complete.
   compact?(): void;
   commands?(): Promise<SlashCommand[]>;

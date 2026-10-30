@@ -28,6 +28,7 @@ import {
   secretNames,
   MAX_MESSAGE,
   MAX_PENDING,
+  PLAN_AGENTS,
   type Workspace,
   type WorkspaceStatus,
   type DiffAt,
@@ -336,6 +337,14 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     }
     if (e.type === "background") return void (l.bgLive = e.live);
     if (e.type === "title") return agentTitle(id, l, e.title);
+    if (e.type === "plan") {
+      const opts = db.sessionOpts(id);
+      if (!!opts.plan === e.on) return;
+      if (e.on) opts.plan = true;
+      else delete opts.plan;
+      db.setSessionOpts(id, opts);
+      return broadcast("session", must(id));
+    }
     if (e.type === "exit") {
       append(id, { type: "error", message: e.message });
       setStatus(id, "error");
@@ -1529,7 +1538,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     async create(p: Params<"session.create">, check: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) => void = () => {},
       link?: { handoffFrom: string; title: string }) {
       const w = liveWs(p.workspace);
-      const opts = checkSessionOpts(p);
+      const { plan, ...opts } = checkSessionOpts(p);
+      if (plan && !PLAN_AGENTS.includes(p.agent)) throw new Error(`${p.agent} has no plan mode`);
+      if (PLAN_AGENTS.includes(p.agent) && (plan ?? settings.effective(w.projectId).plan ?? true)) Object.assign(opts, { plan: true });
       const { model, effort, fast } = settings.spawn(p.agent, w.projectId, opts); // fail now, naming a missing secret, rather than on first send
       check(p.agent, w.projectId, model, effort, fast);
       if (checkImages(p.images).length && p.prompt?.startsWith("/")) throw new Error("a slash command takes no images"); // as send would, after the chat was made
@@ -1557,7 +1568,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const secrets = { ...secretsOf(src.agent, w.projectId, db.sessionOpts(src.id)), ...lives.get(src.id)?.secrets, ...secretsOf(p.agent, w.projectId, checkSessionOpts(p)) };
       // redacted before handoffText cuts its entries (redact.ts)
       const text = redact(handoffText({ agent: src.agent, model, events: settings.redactStored(events, secrets), status, diff: redact(diff, secrets), prompt: p.prompt }), secrets);
-      const s = await api.create({ workspace: w.id, agent: p.agent, permission: p.permission, model: p.model, effort: p.effort, fast: p.fast }, check,
+      const s = await api.create({ workspace: w.id, agent: p.agent, permission: p.permission, model: p.model, effort: p.effort, fast: p.fast, plan: p.plan }, check,
         { handoffFrom: src.id, title: handoffTitle(src, p.agent) });
       append(src.id, { type: "handoff", to: s.id, agent: s.agent });
       // A failed agent start is recorded in the new chat (error event and status); the caller still gets its id.
@@ -1588,7 +1599,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       notDelivering(src);
       eventAt(src, p.seq, src.lastSeq);
       const { handoffFrom: _, ...opts } = db.sessionOpts(src.id);
-      const make = (workspace: string) => api.create({ workspace, agent: src.agent, permission: src.permission, ...opts }, check,
+      const make = (workspace: string) => api.create({ workspace, agent: src.agent, permission: src.permission, ...opts, plan: !!opts.plan }, check,
         { handoffFrom: src.id, title: src.title.endsWith(" · fork") ? src.title : `${src.title} · fork` });
       let s: Session;
       if (!p.newWorkspace) s = await make(src.workspace.id);
@@ -1875,12 +1886,18 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         if (p.fast !== true) throw new Error("fast must be true, false or null");
         opts.fast = true;
       }
+      if (p.plan === null || p.plan === false) delete opts.plan;
+      else if (p.plan !== undefined) {
+        if (p.plan !== true) throw new Error("plan must be true, false or null");
+        if (!PLAN_AGENTS.includes(s.agent)) throw new Error(`${s.agent} has no plan mode`);
+        opts.plan = true;
+      }
       if (s.agent === "opencode" && opts.model !== undefined && !/^[^/]+\/.+$/.test(opts.model)) throw new Error(`opencode model must be provider/model, got ${opts.model}`);
-      const { model, effort, fast } = settings.spawn(s.agent, s.workspace.projectId, opts);
+      const { model, effort, fast, plan } = settings.spawn(s.agent, s.workspace.projectId, opts);
       check(s.agent, s.workspace.projectId, model, effort, fast);
       const l = lives.get(s.id);
       const a = await l?.adapter?.catch(() => null);
-      await a?.configure?.({ model, effort, ...(fast && { fast }) }).catch((e: Error) => {
+      await a?.configure?.({ model, effort, ...(fast && { fast }), ...(plan && { plan }) }).catch((e: Error) => {
         throw new Error(redact(e.message, l?.secrets));
       });
       db.setSessionOpts(s.id, opts);

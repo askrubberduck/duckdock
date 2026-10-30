@@ -4,12 +4,12 @@ import { join } from "node:path";
 import { TEXT_CAP, type Adapter, type AdapterFactory, type AdapterImage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage } from "../protocol.ts";
 
 // What hostd asked of fakes, in order: starts and configure calls with their model/effort.
-export const fakeCalls: { call: "start" | "configure"; model?: string; effort?: string; fast?: boolean }[] = [];
+export const fakeCalls: { call: "start" | "configure"; model?: string; effort?: string; fast?: boolean; plan?: boolean }[] = [];
 // What each send handed the fake, in order.
 export const fakeSends: { text: string; images?: AdapterImage[] }[] = [];
 
-export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, beforeTool, model, effort, fast }) => {
-  fakeCalls.push({ call: "start", model, effort, ...(fast && { fast }) });
+export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, beforeTool, model, effort, fast, plan }) => {
+  fakeCalls.push({ call: "start", model, effort, ...(fast && { fast }), ...(plan && { plan }) });
   let n = 0;
   let queue = Promise.resolve();
   const pending = new Map<string, (d: ApprovalDecision) => void>();
@@ -40,6 +40,8 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
     }
     // "!wide": a tool call of 80 strings of 5000 characters, too large for a reply even with each string cut (a test's small cap)
     if (text === "!wide") emit({ type: "tool_call", id: `${id}w`, name: "Bash", input: { parts: Array.from({ length: 80 }, () => "w".repeat(5000)) } });
+    // "!planned": as claude once its plan is approved, out of plan mode
+    if (text === "!planned") emit({ type: "plan", on: false });
     if (text === "!usage") emit({ type: "usage", windows: [{ label: "5h", usedPercent: 90, resetsAt: 1, status: "warning" }] });
     // "!usage?": as claude while allowed: a window with no percentage
     if (text === "!usage?") emit({ type: "usage", windows: [{ label: "5h", usedPercent: null, resetsAt: 1, status: "ok" }] });
