@@ -152,6 +152,24 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
       setOver(null);
     },
   });
+  // A project's header dragged onto another project: dropped before it, or after it past its middle. Keys of projects
+  // not listed here (another host's) keep their saved order after these.
+  const [dragP, setDragP] = useState<{ k: string; to?: string; after?: boolean } | null>(null);
+  const dropProj = {
+    onDragOver: (e: React.DragEvent) => {
+      e.preventDefault();
+      const r = e.currentTarget.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2, to = (e.currentTarget as HTMLElement).dataset.key;
+      if (dragP!.to !== to || dragP!.after !== after) setDragP({ ...dragP!, to, after });
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      setDragP(null);
+      if (!dragP?.to || dragP.to === dragP.k) return;
+      const ks = side.map((g) => g.key).filter((k) => k !== dragP.k);
+      ks.splice(ks.indexOf(dragP.to) + (dragP.after ? 1 : 0), 0, dragP.k);
+      setPrefs({ projOrder: [...ks, ...(prefs().projOrder ?? []).filter((k) => !ks.includes(k))] });
+    },
+  };
   // A workspace named as its project (the folder workspace) goes by its branch, in mono: no "app / app".
   const byBranch = (p: Project, w: Workspace) => wsLabel(w) === p.name && !!w.branch;
   // A workspace's row (a project's or a group's), draggable. Its end: the PR (opens the PR tab; stays on hover), else the
@@ -297,8 +315,10 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
           const all = groupWss(g), live = projWss(g), archived = all.filter((x) => x.w.archivedAt), pid = `p${g.key}`;
           const { h: h0, p: p0 } = g.on[0]!;
           return (
-            <div key={g.key} className={`project${g.on.some((x) => x.h.connected) ? "" : " off"}${over === pid ? " over" : ""}`} {...dropOn(pid, null)}>
+            <div key={g.key} data-key={g.key} {...(dragP ? dropProj : dropOn(pid, null))}
+              className={`project${g.on.some((x) => x.h.connected) ? "" : " off"}${over === pid ? " over" : ""}${dragP?.to === g.key && dragP.k !== g.key ? (dragP.after ? " drop-b" : " drop-t") : ""}`}>
               <div className={`proj-name${g.on.some(({ h, p }) => key(h.name, p.id) === projSel) ? " sel" : ""}`} title={g.on.map(({ h, p }) => `${h.name}:${p.path}`).join("\n")}
+                draggable onDragStart={(e) => ((e.dataTransfer.effectAllowed = "move"), e.dataTransfer.setData("text/x-dd-project", g.key), setDragP({ k: g.key }))} onDragEnd={() => setDragP(null)}
                 {...menuOn(() => groupMenu(g))} onClick={() => !all.length && pickProject(h0.name, p0.id)} {...(!all.length && pressKeys(() => pickProject(h0.name, p0.id)))}>
                 <TrustDot p={p0} open={() => projectSettings(h0.name, p0)} />
                 <span className="name">{g.name}</span>

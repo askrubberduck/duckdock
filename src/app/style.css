@@ -65,6 +65,9 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 .proj-name .badge { margin-left: var(--sp-1); }
 .st-released .name { color: var(--fg-muted); }
 .project { margin-top: var(--sp-1); }
+.project:is(.drop-t, .drop-b) { position: relative; }
+.project:is(.drop-t, .drop-b)::before { content: ""; position: absolute; left: var(--sp-2); right: var(--sp-2); height: 2px; background: var(--accent); }
+.project.drop-t::before { top: -2px; } .project.drop-b::before { bottom: -2px; }
 .proj-name { display: flex; align-items: center; gap: var(--sp-1); min-height: var(--h-md); padding: 0 var(--sp-1) 0 var(--sp-2); border-radius: var(--r-md); font: 600 var(--text-xs)/1 var(--font-mono); }
 .proj-name .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .proj-name.sel { background: var(--selected); }
