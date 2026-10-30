@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readTrackers, writeTrackers } from "./client/prefs.ts";
+import { originKey } from "./protocol.ts";
 import { adfOf, adfToMd, createTickets, draftOf, keyOf, patchTrackers, runOp, slugOf, trackersView, type Trackers } from "./tickets.ts";
 
 const dir = await mkdtemp(join(tmpdir(), "dd-tickets-"));
@@ -107,12 +108,24 @@ test("a repo mapped to a tracker not set up says so; a Jira project scopes the d
   const r = await createTickets(() => ({ linear: cfg.linear, repos: { "github.com/acme/api": { tracker: "jira" } } }), f).list("git@github.com:acme/api.git");
   expect(r).toEqual({ tickets: [], error: "jira is mapped for this repo but not set up", fetchedAt: r.fetchedAt });
   expect(calls).toEqual([]);
-  await createTickets(() => ({ jira: cfg.jira, repos: { "github.com/acme/api": { tracker: "jira", project: "DD" } } }), f).list("https://github.com/acme/api");
+  // saved as Settings saves it (the origin's key), listed by another form of the same origin
+  const c = patchTrackers({ jira: cfg.jira }, { repos: { [originKey("git@github.com:Acme/API.git")!]: { tracker: "jira", project: "DD" } } });
+  await createTickets(() => c, f).list("https://github.com/acme/api");
   expect(new URL(calls[0]!.url).searchParams.get("jql")).toBe('assignee = currentUser() AND statusCategory != Done AND project = "DD" ORDER BY updated DESC');
 });
 
+test("trackers.json repos: keys are used as is, so a repo whose origin is another's key stays its own", () => {
+  const short = { tracker: "jira" as const, project: "SHORT" }, long = { tracker: "linear" as const, team: "LONG" };
+  const keys = ["/srv/git/foo.git", "/srv/git/foo.git.git"].map((o) => originKey(o)!); // /srv/git/foo, /srv/git/foo.git
+  let c = patchTrackers({}, { repos: { [keys[0]!]: short, [keys[1]!]: long } });
+  expect(c.repos).toEqual({ "/srv/git/foo": short, "/srv/git/foo.git": long });
+  c = patchTrackers(c, { repos: { [keys[0]!]: null } }); // Clear on the foo.git row
+  expect(c.repos).toEqual({ "/srv/git/foo.git": long });
+  expect(() => patchTrackers({}, { repos: { "": short } })).toThrow(/non-empty/);
+});
+
 test("trackers.json: patched, validated, shown without secrets, written 0600", () => {
-  let c = patchTrackers({}, { linear: { apiKey: ` ${LIN} ` }, jira: { site: "acme.atlassian.net/", email: "me@acme.com", token: JT }, repos: { "git@github.com:Acme/Web.git": { tracker: "jira", project: "API" } } });
+  let c = patchTrackers({}, { linear: { apiKey: ` ${LIN} ` }, jira: { site: "acme.atlassian.net/", email: "me@acme.com", token: JT }, repos: { "github.com/acme/web": { tracker: "jira", project: "API" } } });
   expect(c.jira!.site).toBe("https://acme.atlassian.net");
   expect(Object.keys(c.repos!)).toEqual(["github.com/acme/web"]);
   c = patchTrackers(c, { jira: { email: "new@acme.com" } }); // the token stays
