@@ -341,9 +341,9 @@ test("trackers: set lands in trackers.json (0600), get and set answer without se
     expect(JSON.parse(readFileSync(file, "utf8")).linear.apiKey).toBe(key);
     await expect(c.tickets.configure({ jira: { site: "http://plain.example" } })).rejects.toThrow("https");
     expect(await c.tickets.configure({ linear: null })).not.toHaveProperty("linear");
-    // Settings › Trackers › Repositories: keyed by originKey, a whole entry per save (its jql kept), null deletes
+    // Settings › Trackers › Repositories: its originKey as is, a whole entry per save (its jql kept), null deletes
     const before = await c.tickets.config();
-    expect((await c.tickets.configure({ repos: { "git@github.com:A/B.git": { tracker: "jira", project: "DD", jql: "project = DD" } } })).repos).toEqual({ "github.com/a/b": { tracker: "jira", project: "DD", jql: "project = DD" } });
+    expect((await c.tickets.configure({ repos: { "github.com/a/b": { tracker: "jira", project: "DD", jql: "project = DD" } } })).repos).toEqual({ "github.com/a/b": { tracker: "jira", project: "DD", jql: "project = DD" } });
     expect((await c.tickets.configure({ repos: { "github.com/a/b": { tracker: "linear", team: "ENG" } } })).repos).toEqual({ "github.com/a/b": { tracker: "linear", team: "ENG" } });
     const after = await c.tickets.configure({ repos: { "github.com/a/b": null } });
     expect(after).toEqual(before);

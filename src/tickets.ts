@@ -69,11 +69,13 @@ export function patchTrackers(c: Trackers, p: TrackersPatch): Trackers {
   }
   if (p.repos) {
     const repos = { ...c.repos };
+    // Keys are originKeys as the caller computed them, used as is: originKey is not idempotent (foo.git.git keys to
+    // foo.git, whose own key is foo), so keying a key again can name another repository.
     for (const [k, v] of Object.entries(p.repos)) {
-      const o = originKey(k) ?? k;
-      if (v === null) delete repos[o];
+      if (!k) throw new Error("repo key must be non-empty");
+      if (v === null) delete repos[k];
       else if (v.tracker !== "linear" && v.tracker !== "jira") throw new Error(`repo ${k}: tracker must be linear or jira`);
-      else repos[o] = { tracker: v.tracker, ...Object.fromEntries((["team", "project", "jql"] as const).filter((x) => v[x]).map((x) => [x, str(v[x], x)])) };
+      else repos[k] = { tracker: v.tracker, ...Object.fromEntries((["team", "project", "jql"] as const).filter((x) => v[x]).map((x) => [x, str(v[x], x)])) };
     }
     out.repos = repos;
   }
