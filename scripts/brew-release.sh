@@ -1,8 +1,9 @@
 #!/bin/sh
 # Publish a duckdock release to the public tap: brew-release.sh [--dry-run] <tag>.
 # duckdock is private and Homebrew can't fetch private assets, so the binaries are re-hosted on a
-# duckdock-<version> release of askrubberduck/homebrew-tap, then Formula/duckdock.rb and
-# Casks/duckdock-app.rb are rendered against it and pushed. --dry-run downloads and prints only.
+# duckdock-<version> release of askrubberduck/homebrew-tap, then Formula/duckdock.rb (Linux) and
+# Casks/duckdock.rb (macOS: app + its CLI sidecar) are rendered against it and pushed. --dry-run
+# downloads and prints only.
 set -eu
 dry=
 [ "${1:-}" = --dry-run ] && { dry=1; shift; }
@@ -35,7 +36,7 @@ if [ -z "$dry" ]; then
   case $name in "$tag"*) phrase=${name#"$tag"} ;; *) phrase= ;; esac
   gh release view "$rel" -R "$tap" >/dev/null 2>&1 ||
     gh release create "$rel" -R "$tap" --draft --target main --title "duckdock $ver$phrase" \
-      --notes "Binaries for the duckdock formula and duckdock-app cask ($tag)."
+      --notes "Binaries for the duckdock formula and cask ($tag)."
   # Every downloaded file must be on the tap release, fully uploaded, with its size and sha256. Nothing
   # is ever replaced (no --clobber): a concurrent run's clobber deleted an uploaded asset in 0.2.51, so
   # a verified asset stays and a run that finds a different one stops instead of overwriting it.
@@ -77,20 +78,8 @@ class Duckdock < Formula
   homepage "$home"
   version "$ver"
 
-  on_macos do
-    depends_on arch: :arm64
-
-    on_arm do
-      url "$base/duckdock-darwin-arm64"
-      sha256 "$(sum duckdock-darwin-arm64)"
-    end
-    # The arm64 url on Intel too: with none, brew fails with "requires at least a URL", not the
-    # arch requirement.
-    on_intel do
-      url "$base/duckdock-darwin-arm64"
-      sha256 "$(sum duckdock-darwin-arm64)"
-    end
-  end
+  # macOS gets the cask, whose app carries this binary.
+  depends_on :linux
 
   on_linux do
     on_intel do
@@ -103,7 +92,12 @@ class Duckdock < Formula
     end
   end
 
-  # Linux builds \`duckdock host add\` copies to remote hosts; it looks in ../lib/duckdock.
+  # Builds \`duckdock host add\` copies to remote hosts; it looks in ../lib/duckdock.
+  resource "darwin-arm64" do
+    url "$base/duckdock-darwin-arm64"
+    sha256 "$(sum duckdock-darwin-arm64)"
+  end
+
   resource "linux-x64" do
     url "$base/duckdock-linux-x64.gz"
     sha256 "$(sum duckdock-linux-x64.gz)"
@@ -118,7 +112,7 @@ class Duckdock < Formula
     # Raw download keeps its name; Homebrew gunzips the .gz ones to duckdock-linux-<arch>.
     bin.install Dir["duckdock-*"].first => "duckdock"
     chmod 0755, bin/"duckdock" # downloads and gunzip carry no exec bit
-    %w[linux-x64 linux-arm64].each do |t|
+    %w[darwin-arm64 linux-x64 linux-arm64].each do |t|
       resource(t).stage { (lib/"duckdock").install Dir["duckdock-*"].first => "duckdock-#{t}" }
     end
   end
@@ -130,8 +124,9 @@ end
 EOF
 
 # Identifier from desktop/src-tauri/tauri.conf.json. ~/.duckdock is host data and is kept.
-cat >Casks/duckdock-app.rb <<EOF
-cask "duckdock-app" do
+rm -f Casks/duckdock-app.rb
+cat >Casks/duckdock.rb <<EOF
+cask "duckdock" do
   version "$ver"
   sha256 "$(sum duckdock-macos-arm64.app.zip)"
 
@@ -144,6 +139,8 @@ cask "duckdock-app" do
   depends_on :macos
 
   app "duckdock.app"
+  # The app's sidecar; it finds the Linux host builds in Contents/Resources.
+  binary "#{appdir}/duckdock.app/Contents/MacOS/duckdock"
 
   postflight_steps do
     run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/duckdock.app"]
@@ -172,24 +169,24 @@ Install (Homebrew 7 loads a third-party tap only once you trust it):
 ```sh
 brew tap askrubberduck/tap
 brew trust --tap askrubberduck/tap
-brew install askrubberduck/tap/duckdock              # CLI and TUI
-brew install --cask askrubberduck/tap/duckdock-app   # macOS app (Apple silicon)
+brew install --cask askrubberduck/tap/duckdock   # macOS (Apple silicon): app, CLI and TUI
+brew install askrubberduck/tap/duckdock          # Linux: CLI and TUI
 ```
 
 Update. Each duckdock release updates this tap; `brew update` fetches it:
 
 ```sh
 brew update
-brew upgrade duckdock
-brew upgrade --cask duckdock-app
+brew upgrade --cask duckdock   # macOS
+brew upgrade duckdock          # Linux
 ```
 
 Force. If `brew info askrubberduck/tap/duckdock` still shows an old version, or to reinstall the same one:
 
 ```sh
 brew update --force
-brew reinstall duckdock
-brew reinstall --cask duckdock-app
+brew reinstall --cask duckdock   # macOS
+brew reinstall duckdock          # Linux
 ```
 
 A running host daemon keeps its old version until it restarts; the app offers the restart.
@@ -197,7 +194,7 @@ EOF
 
 git add -A
 if [ -n "$dry" ]; then
-  cat Formula/duckdock.rb Casks/duckdock-app.rb
+  cat Formula/duckdock.rb Casks/duckdock.rb
   git diff --cached -- README.md
   exit 0
 fi
