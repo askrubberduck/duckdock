@@ -2,7 +2,7 @@
 // Owns reconnects; what a chat missed meanwhile its store reads again (store.ts).
 import { connectHostd } from "../hostd/bridge.ts";
 import { exitOf, runFile } from "../hostd/proc.ts";
-import { type HostInfo, type Method, type Notifications, type Params, type Project, type Result, type RpcMessage, type Session, type SessionEvent, type Workspace, TRACKER_OPS, TRACKER_SECRETS, TRACKER_WRITES, VERSION } from "../protocol.ts";
+import { type HostInfo, type Method, type Notifications, type Params, type Project, type Result, type RpcMessage, type Session, type SessionEvent, type Workspace, TRACKER_OPS, TRACKER_SECRETS, TRACKER_WRITES, VERSION, PLAN_AGENTS } from "../protocol.ts";
 import { redact } from "../hostd/redact.ts";
 import { createTickets, runOp, type Trackers } from "../tickets.ts";
 import { deploy, REMOTE_BIN, ssh } from "./deploy.ts";
@@ -64,6 +64,12 @@ const built = (v: string) => Number(/\+(\d+)\./.exec(v)?.[1] ?? 0); // 0: unstam
 // What a client at `self` does about a hostd at `version` (unless it's busy): nothing, replace it,
 // or leave it alone as newer than the client. Only older builds are replaced, so two clients (app,
 // CLI, or from source, which main.ts stamps too) never take turns replacing one hostd.
+// A hostd before 0.2.68 drops `plan` and starts the chat in bypass with its prompt sent: a plan chat there must fail, not
+// run unrestricted under a plan badge. Unplanned is a plan create (asked for, or by default) or a plan switch-on.
+export const hasPlan = (version: string) => version.split("+")[0]!.localeCompare("0.2.68", undefined, { numeric: true }) >= 0;
+export const unplanned = (version: string, method: string, p: any) =>
+  !hasPlan(version) && ((method === "session.create" && PLAN_AGENTS.includes(p.agent) && p.plan !== false) || (method === "session.configure" && p.plan === true));
+
 export function verdict(version: string, self = VERSION): "ok" | "restart" | "newer" {
   if (version === self) return "ok";
   return built(version) < built(self) ? "restart" : "newer";
@@ -353,6 +359,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
           if (info!.version === old) throw new Error(name === "local" ? `hostd is still ${old}` : `deploy didn't change the version (${old}); is dist outdated?`);
           return {};
         }
+        if (unplanned(info!.version, method, params)) throw new Error(`${name}: hostd ${info!.version.split("+")[0]} has no plan mode; restart it, or turn plan mode off`);
         return rpc(method, params);
       },
       trackersChanged() {

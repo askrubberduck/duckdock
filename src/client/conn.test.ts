@@ -6,7 +6,7 @@ import { fake } from "../adapters/fake.ts";
 import { startServer } from "../hostd/server.ts";
 import { stopHostd, testHome, until } from "../test-hostd.ts";
 import { VERSION } from "../protocol.ts";
-import { connLimits, createClient as create, verdict } from "./conn.ts";
+import { connLimits, createClient as create, unplanned, verdict } from "./conn.ts";
 
 const MAIN = join(import.meta.dir, "../main.ts");
 const home = await testHome("dd-conn-");
@@ -295,4 +295,16 @@ test("verdict: replace only an older build; leave a newer one; from source too",
   const S = "0.1.0+1750000000.abc-dirty"; // from source, edited after the app's build A
   expect(verdict(A, S)).toBe("restart");
   expect(verdict(S, A)).toBe("newer");
+});
+
+test("a plan chat on a hostd without plan mode fails rather than runs in bypass", () => {
+  const old = "0.2.67+1793341944.3944c3c", now = "0.2.68+dev";
+  expect(unplanned(old, "session.create", { agent: "claude" })).toBe(true); // plan by default
+  expect(unplanned(old, "session.create", { agent: "codex", plan: true })).toBe(true);
+  expect(unplanned(old, "session.create", { agent: "claude", plan: false })).toBe(false);
+  expect(unplanned(old, "session.create", { agent: "opencode" })).toBe(false);
+  expect(unplanned(old, "session.configure", { plan: true })).toBe(true);
+  expect(unplanned(old, "session.configure", { plan: false })).toBe(false);
+  expect(unplanned(now, "session.create", { agent: "claude" })).toBe(false);
+  expect(unplanned("0.3.0+1", "session.configure", { plan: true })).toBe(false);
 });
