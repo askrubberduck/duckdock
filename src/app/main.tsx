@@ -461,7 +461,7 @@ function App({ client }: { client: Client }) {
     chat: cur && { id: cur.session.id, k: cur.key }, tick: tick + seen, bases: diffBases(thePr, thePrStack), confirm, canRevert: wsRow?.ws.mode === "worktree" });
   useEffect(() => void (!wsRow && view === "changes" && setView("chat")), [!!wsRow, view]);
   // All changes in the main area (a file: scrolled to), and the panel's Changes beside it.
-  const showChanges = (path?: string) => (path && changes.show(path), setPanel("changes"), setAllOpen(true), setView("changes"));
+  const showChanges = (path?: string) => (path && changes.show(path), showPanel("changes"), setAllOpen(true), setView("changes"));
   // A line comment: into the chat's draft (a new chat's when composing), after what is typed there.
   const comment = (path: string, r: LineRange, text: string) => {
     const block = commentBlock(path, r, text);
@@ -714,6 +714,8 @@ function App({ client }: { client: Client }) {
   const shown = useRef(false);
   useEffect(() => void (shown.current ? setUnfold(true) : (shown.current = true)), [panel, dock.tab]);
   const showRun = () => (setUnfold(true), dock.show("run"));
+  // a panel tab asked for from outside the column (sidebar badges, All changes) shows the column too
+  const showPanel = (x: PanelTab) => (setPanel(x), setUnfold(true), setPrefs({ sideOpen: true }));
   const defScript = scripts.find((s) => s.default) ?? scripts[0];
 
   const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name);
@@ -923,9 +925,9 @@ function App({ client }: { client: Client }) {
       ]),
     ];
   });
-  // A host's chats by mark, most urgent first: the status bar's counts.
+  // A host's chats outside archived workspaces (the summary menu's) by mark, most urgent first: the status bar's counts.
   const markCounts = (h: HostState) => MARKS.flatMap((m) => {
-    const n = h.sessions.filter((s) => chatMark(h.name, s) === m).length;
+    const n = h.sessions.filter((s) => !h.workspaces.find((w) => w.id === s.workspace.id)?.archivedAt && chatMark(h.name, s) === m).length;
     return n ? [{ m, n }] : [];
   });
   // One line per other host with chats waiting: a click switches there and opens the first (an asking one first).
@@ -1207,7 +1209,7 @@ function App({ client }: { client: Client }) {
   const sideActions: SideActions = {
     call, hostItems, settings: () => settings(), palette: (q) => setOverlay({ k: "palette", q }), addProject: () => addProject(), quickWs, canAddWs, addable, newWs,
     pickChat, pickWs, pickProject, projectSettings, setRenaming, waitingLine, menuOn, dots, wsMenu, groupMenu, userGroupMenu, editGroup, newGroup, putWs, wsAt, projWss,
-    archiveWs, restoreWs, prFor, showRun, setPanel, peekSoon, unpeek, work: { n: workN, on: working, open: () => setOverlay({ k: "work" }) },
+    archiveWs, restoreWs, prFor, showRun, setPanel: showPanel, peekSoon, unpeek, work: { n: workN, on: working, open: () => setOverlay({ k: "work" }) },
     report: { on: overlay?.k === "report", open: () => setOverlay({ k: "report" }) },
   };
 
