@@ -295,7 +295,7 @@ export async function shortTitle(o: { text: string; binary?: string; env?: Recor
 const workMode = (p: PermissionMode): SdkPermissionMode => (p === "bypass" ? "bypassPermissions" : "default");
 
 // query()'s options for an agent session. pending: approval resolvers by id, which approve() answers.
-export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<string, (d: ApprovalDecision) => void>): Options {
+export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<string, (d: ApprovalDecision, message?: string) => void>): Options {
   return {
     pathToClaudeCodeExecutable: exe,
     cwd: opts.cwd,
@@ -324,13 +324,14 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
       const exit = tool === "ExitPlanMode";
       const grant = suppressAlwaysAllowRule || exit ? undefined : suggestions?.length ? suggestions : undefined;
       const always = grant && alwaysOf(grant);
-      const decision = new Promise<ApprovalDecision>((r) => {
-        pending.set(id, r);
-        signal.addEventListener("abort", () => (pending.delete(id), r("deny")), { once: true });
+      const decision = new Promise<{ d: ApprovalDecision; m?: string }>((r) => {
+        pending.set(id, (d, m) => r({ d, m }));
+        signal.addEventListener("abort", () => (pending.delete(id), r({ d: "deny" })), { once: true });
       });
       opts.emit({ type: "approval_request", id, tool, input: toolInput, ...(always && { always }) });
-      const d = await decision;
-      if (d === "deny") return { behavior: "deny", message: exit ? "The user did not approve the plan; stay in plan mode and revise it with them" : "Denied by user" };
+      const { d, m } = await decision;
+      if (d === "deny")
+        return { behavior: "deny", message: exit ? (m ? `The user did not approve the plan: ${m}` : "The user did not approve the plan; stay in plan mode and revise it with them") : m ? `Denied by user: ${m}` : "Denied by user" };
       if (exit) return { behavior: "allow", updatedInput: toolInput, updatedPermissions: [{ type: "setMode", mode: workMode(opts.permission), destination: "session" }] };
       return { behavior: "allow", updatedInput: toolInput, ...(d === "always" && grant && { updatedPermissions: grant }) };
     },
@@ -368,7 +369,7 @@ export const claude: AdapterFactory = async (opts) => {
     wake = null;
   };
 
-  const pending = new Map<string, (d: ApprovalDecision) => void>();
+  const pending = new Map<string, (d: ApprovalDecision, message?: string) => void>();
   let agentSessionId: string | null = opts.resume ?? null;
 
   const q = query({ prompt: input(), options: claudeOptions(opts, exe, pending) });
@@ -438,8 +439,8 @@ export const claude: AdapterFactory = async (opts) => {
     async interrupt() {
       await q.interrupt();
     },
-    approve(id, decision) {
-      pending.get(id)?.(decision);
+    approve(id, decision, message) {
+      pending.get(id)?.(decision, message);
       pending.delete(id);
     },
     // A slash command the SDK takes as input; it ends with a compact_boundary and a result.

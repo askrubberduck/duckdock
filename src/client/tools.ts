@@ -1,6 +1,7 @@
 // Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
-import type { Hunk } from "../protocol.ts";
+import type { ApprovalDecision, Hunk, Session } from "../protocol.ts";
 import { summary } from "./store.ts";
+import type { Client } from "./types.ts";
 
 // mcp__server__tool → "server - tool (MCP)".
 export const toolLabel = (name: string) => {
@@ -164,4 +165,19 @@ export function askWhat(input: unknown) {
   const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const files = Array.isArray(o.files) ? o.files.filter((f): f is string => typeof f === "string") : [];
   return str(o.command) ?? (typeof input === "string" ? input : files.length ? files.join("\n") : JSON.stringify(input, null, 2));
+}
+
+// claude's ExitPlanMode ask: its plan, markdown.
+export const planOf = (a?: { tool: string; input: unknown }) => (a?.tool === "ExitPlanMode" ? str((a.input as { plan?: unknown } | null)?.plan) : undefined);
+export type PlanAct = "approve" | "deny" | "toChat" | "toWorkspace";
+// A plan's answer with the user's text ("": none). approve, then the text as the next message; deny with it as the
+// reason; a hand-off stops this chat and starts one implementing the plan, here or in a new worktree: that chat.
+export async function answerPlan(call: Client["call"], host: string, s: Session, id: string, plan: string, act: PlanAct, text: string): Promise<Session | undefined> {
+  const answer = (decision: ApprovalDecision, message: string) => call(host, "session.approve", { session: s.id, id, decision, ...(message && { message }) });
+  if (act === "approve") return void (await answer("allow", ""), text && (await call(host, "session.send", { session: s.id, text })));
+  if (act === "deny") return void (await answer("deny", text));
+  await answer("deny", "Plan handed off to another chat; stop.");
+  const ws = act === "toChat" ? s.workspace.id : (await call(host, "workspace.create", { project: s.workspace.projectId, mode: "worktree" })).id;
+  return call(host, "session.create", { workspace: ws, agent: s.agent, ...(s.model && { model: s.model }), ...(s.effort && { effort: s.effort }), ...(s.fast && { fast: true }), plan: false,
+    prompt: [`Implement this plan:\n\n${plan}`, text].filter(Boolean).join("\n\n") });
 }

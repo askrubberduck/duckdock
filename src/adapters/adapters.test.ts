@@ -959,6 +959,21 @@ test("claude approvals: always says what it grants; suppressed, it is a plain al
   expect(pending.has("t3")).toBe(false);
 });
 
+test("claude plan approval: a deny carries the user's words, else the default; allow leaves plan mode", async () => {
+  const pending = new Map<string, (d: ApprovalDecision, message?: string) => void>();
+  const o = claudeOptions({ cwd: "/x", permission: "ask", plan: true, emit: () => {}, beforeTool: async () => {} }, "claude", pending);
+  const input = { plan: "1. do it" };
+  const ask = (id: string, d: ApprovalDecision, m?: string, tool = "ExitPlanMode") => {
+    const r = o.canUseTool!(tool, input, { signal: new AbortController().signal, toolUseID: id, requestId: "r", suggestions: [] });
+    pending.get(id)!(d, m);
+    return r;
+  };
+  expect(await ask("p1", "deny", "use sqlite")).toEqual({ behavior: "deny", message: "The user did not approve the plan: use sqlite" });
+  expect(await ask("p2", "deny")).toEqual({ behavior: "deny", message: "The user did not approve the plan; stay in plan mode and revise it with them" });
+  expect(await ask("p3", "allow")).toEqual({ behavior: "allow", updatedInput: input, updatedPermissions: [{ type: "setMode", mode: "default", destination: "session" }] });
+  expect(await ask("b1", "deny", "not now", "Bash")).toEqual({ behavior: "deny", message: "Denied by user: not now" });
+});
+
 test("claude results: an API error is an error event; a resumed total starts at the stored cost; turns nobody prompted are reported", () => {
   const cost = { total: 1.5 }; // a resumed chat's stored cost
   const result = (x: object) => ({ type: "result", subtype: "success", total_cost_usd: 2, modelUsage: {}, is_error: false, result: "", ...x }) as any;

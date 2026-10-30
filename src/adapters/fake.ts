@@ -12,7 +12,7 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
   fakeCalls.push({ call: "start", model, effort, ...(fast && { fast }), ...(plan && { plan }) });
   let n = 0;
   let queue = Promise.resolve();
-  const pending = new Map<string, (d: ApprovalDecision) => void>();
+  const pending = new Map<string, (d: ApprovalDecision, message?: string) => void>();
   let sid = resume ?? `fake-${crypto.randomUUID()}`;
 
   async function turn(text: string) {
@@ -49,12 +49,13 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
     const input = { file: "fake.txt", text };
     emit({ type: "tool_call", id, name: "write", input });
     if (permission === "ask") {
-      const decision = new Promise<ApprovalDecision>((r) => pending.set(id, r));
+      const decision = new Promise<{ d: ApprovalDecision; m?: string }>((r) => pending.set(id, (d, m) => r({ d, m })));
       // "!scope <n>": the approval grants a pattern of n characters
       const scope = text.startsWith("!scope ") ? { patterns: ["p".repeat(Number(text.slice(7)))] } : {};
       emit({ type: "approval_request", id, tool: "write", input: { ...input, ...scope } });
-      if ((await decision) === "deny") {
-        emit({ type: "tool_result", id, output: "denied", isError: true });
+      const { d, m } = await decision;
+      if (d === "deny") {
+        emit({ type: "tool_result", id, output: m ? `denied: ${m}` : "denied", isError: true });
         return emit({ type: "turn_complete" });
       }
     }
@@ -77,8 +78,8 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
       for (const r of pending.values()) r("deny");
       pending.clear();
     },
-    approve(id, decision) {
-      pending.get(id)?.(decision);
+    approve(id, decision, message) {
+      pending.get(id)?.(decision, message);
       pending.delete(id);
     },
     compact() {

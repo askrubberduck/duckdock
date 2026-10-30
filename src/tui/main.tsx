@@ -18,7 +18,7 @@ import { liveEvents } from "../hostd/handoff.ts";
 import { C, chatNear, Click, Duck, Entry, FileLine, Omitted, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { diffBases, duration, prOf } from "../client/prs.ts";
 import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type ChangedFile } from "../client/changes.ts";
-import { toolLabel } from "../client/tools.ts";
+import { answerPlan, planOf, toolLabel, type PlanAct } from "../client/tools.ts";
 import { pagerCmd } from "../client/steps.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
 import { lastFile, PREFS, readBell, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLoadout } from "../client/prefs.ts";
@@ -249,6 +249,7 @@ function App({ client }: { client: Client }) {
   // Tabs but none open (its chat was removed, here or elsewhere): open one, as on coming back.
   useEffect(() => void (!cur && wsCur && chats.length && pickWs(wsCur)), [cur?.key, wsCur, chats.join()]);
   const pending = cur && pendingApproval(cur.key);
+  const thePlan = planOf(pending);
   const evs = cur && state.events.get(cur.key);
   const started = evs?.findLast((e) => e.type === "turn_start"); // the running turn's, while status is working
   const [open, setOpen] = useState(false); // /expand: tool results in full, subagent steps nested
@@ -967,21 +968,27 @@ function App({ client }: { client: Client }) {
   const scopeOf = (p: { tool: string; always?: string }) => p.always ?? t("tui.alwaysTool", { tool: toolLabel(p.tool) });
   // "Always" asks first with its scope named, as the app's (ap.alwaysConfirm): y grants it, any other key goes back.
   const askAlways = (scope: string, act: () => Promise<unknown>, up?: Pop) => setPop({ k: "confirm", text: t("ap.alwaysConfirm", { scope }), act, at: Date.now(), ...(up && { up }) });
-  // Only a deliberate key answers: y a n or 1 2 3 (always then confirms, askAlways), or enter after
-  // ↑↓. Other typing, a held (repeat) key and a bare enter are dropped. false: not the prompt's key (esc, tab, ctrl
+  // Only a deliberate key answers: y a n or 1 2 3 (always then confirms, askAlways; a plan's 3 hands off, then c
+  // or w), or enter after ↑↓. Other typing, a held (repeat) key and a bare enter are dropped. false: not the prompt's key (esc, tab, ctrl
   // keys go on as anywhere). ponytail: a terminal that sends no repeat flag cannot mark a held y; the quiet wait covers it.
   const ANSWERS: ApprovalDecision[] = ["allow", "always", "deny"];
   function promptKey(id: string, c: string, repeat: boolean): boolean {
-    const p = prompt.current;
+    const p = prompt.current, plain = thePlan === undefined;
     if (id === "up" || id === "down") return (p.moved = true), setPick((pickRef.current = (pickRef.current + (id === "up" ? 2 : 1)) % 3)), true;
     if (!c && id !== "return") return false;
     const now = Date.now(), quiet = now - p.at >= CONFIRM_DELAY;
     p.at = now; // every key it takes restarts the wait, so slow typing ("data") never answers
-    const i = repeat ? -1 : c ? Math.max("yan".indexOf(latin(c)), "123".indexOf(c)) : p.moved ? pickRef.current : -1;
+    const i = repeat ? -1 : c ? Math.max((plain ? "yan" : "yn").indexOf(latin(c)), "123".indexOf(c)) : p.moved ? pickRef.current : -1;
     if (i < 0 || !quiet || p.done) return true;
     // This render's chat and request may be stale within a burst (the finder opened another chat, esc left): live state.
     const r = selectedRow();
     if (focusRef.current !== "composer" || popRef.current || r?.key !== p.key || pendingApproval(r.key)?.id !== p.id) return true;
+    const plan = planOf(pendingApproval(r.key));
+    if (plan !== undefined) {
+      const act = (a: PlanAct) => ((p.done = true), run(answerPlan(call, r.host.name, r.session, p.id, plan, a, "").then((s) => s && pickChat(key(r.host.name, s.id)))));
+      if (i < 2) return act(i ? "deny" : "approve"), true;
+      return setPop({ k: "choose", at: Date.now(), text: t("tui.handoffAsk"), hint: t("tui.handoffKeys"), opts: { c: () => act("toChat"), w: () => act("toWorkspace") } }), true;
+    }
     const go = () => ((p.done = true), call(r.host.name, "session.approve", { session: r.session.id, id: p.id, decision: ANSWERS[i]! }));
     if (ANSWERS[i] === "always") askAlways(scopeOf(pendingApproval(r.key)!), go);
     else run(go()); // the prompt stays until hostd resolves it (done): a second key does nothing
@@ -1843,9 +1850,9 @@ function App({ client }: { client: Client }) {
       typed = typing;
       // The approval prompt in its place: the question, then the answers (the draft waits).
       composer = asking ? <>
-        <text height={1} flexShrink={0} wrapMode="none" fg={C.accent}>{cut(asks({ agent: cur.session.agent, tool: pending.tool, input: pending.input }), mainW - 4)}</text>
+        <text height={1} flexShrink={0} wrapMode="none" fg={C.accent}>{cut(thePlan === undefined ? asks({ agent: cur.session.agent, tool: pending.tool, input: pending.input }) : t("ap.plan"), mainW - 4)}</text>
         <text height={1} flexShrink={0} wrapMode="none"><span fg={C.accent}>› </span>
-          {[t("tui.ask.yes"), t("tui.ask.always", { scope: scopeOf(pending) }), t("tui.ask.no")].map((x, i) => <span key={i} fg={i === pick ? C.text : C.dim} bg={i === pick ? C.selBg : undefined}>{` ${i + 1} ${x} `}</span>)}
+          {(thePlan === undefined ? [t("tui.ask.yes"), t("tui.ask.always", { scope: scopeOf(pending) }), t("tui.ask.no")] : [t("ap.approve"), t("ap.deny"), t("ap.handoff")]).map((x, i) => <span key={i} fg={i === pick ? C.text : C.dim} bg={i === pick ? C.selBg : undefined}>{` ${i + 1} ${x} `}</span>)}
         </text>
       </> : <>
         {run.lines.map((x, i) => (
@@ -2042,7 +2049,7 @@ function App({ client }: { client: Client }) {
   const left = note.n ? `${label(note.n)}${note.more ? ` +${note.more}` : ""}` : "";
   const shown = (b: Binding) => b.footer && live(b);
   // An open popup's keys are in its frame; the approval's (no popup) here.
-  const keys = pop && pop.k !== "approve" ? "" : keysHint ?? (filter?.typing ? t("tui.filterKeys") : asking ? t("tui.promptKeys") : focus === "composer" && slashList.length ? t("tui.slashKeys")
+  const keys = pop && pop.k !== "approve" ? "" : keysHint ?? (filter?.typing ? t("tui.filterKeys") : asking ? t(thePlan === undefined ? "tui.promptKeys" : "tui.planKeys") : focus === "composer" && slashList.length ? t("tui.slashKeys")
     : fit([...KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)), ...KEYS.filter((b) => !!also && !b.ctx.includes(ctx) && b.ctx.includes(also) && shown(b))]
       .map((b) => `${keyText(b)} ${t(b.label)}`), cols - width(left) - 3, `? ${t("tui.k.help")}`));
 
