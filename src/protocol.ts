@@ -570,9 +570,10 @@ export interface Methods {
   // pr (worktree, instead of branch; name defaults to pr-<n>): an open PR's head, fetched from origin; a fork
   // PR's as branch pr/<n>. Branches that existed or came from origin or a PR are never deleted by workspace.remove.
   // existing: the branch is checked out in this other workspace already; nothing was created. A branch
-  // checked out elsewhere (say, the project dir) is refused.
+  // checked out elsewhere (say, the project dir) is refused. from (worktree): that workspace's tree as it is now
+  // (tracked and untracked), as session.fork's newWorkspace; the rest is ignored.
   "workspace.create": [
-    { project: string; mode: WorkspaceMode; name?: string; branch?: string; pr?: number },
+    { project: string; mode: WorkspaceMode; name?: string; branch?: string; pr?: number; from?: string },
     Workspace & { existing?: true },
   ];
   "workspace.list": [{ project?: string }, Workspace[]];

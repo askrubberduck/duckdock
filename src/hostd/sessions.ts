@@ -2031,7 +2031,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const under = (pre: string) => refs.flatMap((r) => (r.startsWith(pre) && r !== "refs/remotes/origin/HEAD" ? [r.slice(pre.length)] : []));
       return { local: under("refs/heads/"), remote: under("refs/remotes/origin/"), ...(error && { error }) };
     },
-    workspaceCreate: (p: Params<"workspace.create">) => createWorkspace(p),
+    workspaceCreate: (p: Params<"workspace.create">) => (p.from ? forkWorkspace(liveWs(p.from)) : createWorkspace(p)),
     workspaceList: (p: Params<"workspace.list">) =>
       Promise.all(db.workspaces(p.project).map(async (w) => scripts.withRuns(w.archivedAt ? w : syncBranch(w, await checkedOut(w.dir))))),
     workspaceRename(p: Params<"workspace.rename">) {
