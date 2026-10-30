@@ -44,7 +44,7 @@ export function Work({ client, item, setItem, close, openChat, start }: {
     const go = ({ h, p }: { h: HostState; p: Project }) => start(h.name, p, x);
     if (settled && mine.length === 1) return <button className={cls} onClick={() => go(mine[0]!)}><Icon name="plus" size={12} />{label}</button>;
     const item = (y: { h: HostState; p: Project }) => ({ label: y.p.name, hint: y.h.name, act: () => go(y) });
-    const rest = settled && mine.length ? [] : on(groups(state.hosts)).filter((y) => !mine.includes(y));
+    const rest = settled && mine.length ? [] : on(groups(state.hosts)).filter((y) => !mine.some((m) => m.h.name === y.h.name && m.p.id === y.p.id)); // new objects per groups() call
     const items: MenuItems = [...mine.map(item), ...(mine.length && rest.length ? [null] : []), ...rest.map(item)];
     return <MenuButton className={cls} label={label} items={() => items}><Icon name="plus" size={12} />{label}</MenuButton>;
   };
