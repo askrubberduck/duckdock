@@ -161,12 +161,12 @@ test("a message rewound out of the transcript is not deliverable, nor counted as
   for (let i = 0; i < 5; i++) await c.call("session.message", { token, session: to.id, text: `m${i}` });
 });
 
-test("a rewind while deliver starts the agent: the rewound message is not sent", async () => {
+test("while deliver sends a message, its chat's rewind and fork are refused; it is sent once", async () => {
   const { c, to, token, evs, agent } = await rig();
   await c.call("session.send", { session: to.id, text: "first" });
   await waitStatus(c, to.id, "idle");
   const end = (await evs(to.id)).findLast((e) => e.type === "turn_end")!;
-  const { id } = await c.call("session.message", { token, session: to.id, text: "gone" });
+  const { id } = await c.call("session.message", { token, session: to.id, text: "kept" });
   const msg = (await evs(to.id)).find((e) => e.type === "message")!;
   await c.call("session.send", { session: to.id, text: "second" });
   await waitStatus(c, to.id, "idle");
@@ -175,25 +175,31 @@ test("a rewind while deliver starts the agent: the rewound message is not sent",
   agent.hold = new Promise((r) => (go = r));
   const d = c.call("session.deliver", { session: to.id, id, deliver: true });
   await Bun.sleep(50);
-  const rw = c.call("session.rewind", { session: to.id, seq: end.seq }); // rewound at once; its stop waits for the start
-  await Bun.sleep(50);
+  await expect(c.call("session.rewind", { session: to.id, seq: end.seq })).rejects.toThrow("is delivering a message");
+  await expect(c.call("session.fork", { session: to.id, seq: msg.seq })).rejects.toThrow("is delivering a message");
   go();
-  await expect(d).rejects.toThrow(`no pending message ${id}`);
-  await rw;
-  expect(framedSends()).toEqual([]);
-  expect((await evs(to.id)).some((e) => e.type === "user" && "relay" in e)).toBe(false);
+  await d;
+  await waitStatus(c, to.id, "idle");
+  expect(fakeSends.filter((x) => x.text.includes("\nkept\n</duckdock-message>")).length).toBe(1); // after the rewind: behind the condensed transcript
+  await expect(c.call("session.deliver", { session: to.id, id, deliver: true })).rejects.toThrow(`no pending message ${id}`);
 });
 
-test("a fork leaves a waiting message with its source: delivered once, there", async () => {
+test("a fork closes the messages it copies unresolved: never deliverable there, its history whole; the source keeps them", async () => {
   const { c, to, token, evs } = await rig();
   await c.call("session.send", { session: to.id, text: "first" });
   await waitStatus(c, to.id, "idle");
-  const { id } = await c.call("session.message", { token, session: to.id, text: "only once" });
-  const last = (await evs(to.id)).at(-1)!;
-  const fork = await c.call<Session>("session.fork", { session: to.id, seq: last.seq });
-  expect((await evs(fork.id)).some((e) => e.type === "message")).toBe(false);
-  await expect(c.call("session.deliver", { session: fork.id, id, deliver: true })).rejects.toThrow(`no pending message ${id}`);
-  await c.call("session.deliver", { session: to.id, id, deliver: false });
+  const a = await c.call("session.message", { token, session: to.id, text: "still waiting" });
+  const b = await c.call("session.message", { token, session: to.id, text: "discarded later" });
+  const at = (await evs(to.id)).at(-1)!.seq;
+  await c.call("session.deliver", { session: to.id, id: b.id, deliver: false }); // resolved after the fork point
+  const fork = await c.call<Session>("session.fork", { session: to.id, seq: at });
+  const fe = await evs(fork.id);
+  expect(fe.filter((e) => e.seq <= at).map((e) => e.seq)).toEqual((await evs(to.id)).filter((e) => e.seq <= at).map((e) => e.seq)); // no gap
+  for (const { id } of [a, b]) {
+    expect(fe.find((e) => e.type === "message_resolved" && e.id === id)).toMatchObject({ delivered: false });
+    await expect(c.call("session.deliver", { session: fork.id, id, deliver: true })).rejects.toThrow(`no pending message ${id}`);
+  }
+  await c.call("session.deliver", { session: to.id, id: a.id, deliver: false }); // the source's is still waiting
 });
 
 test("a chat of an archived workspace is neither listed nor writable", async () => {

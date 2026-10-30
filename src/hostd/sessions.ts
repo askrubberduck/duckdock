@@ -1431,10 +1431,15 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if (!id || !db.has(id)) throw new Error("invalid token");
     return id;
   };
-  const delivering = new Set<string>(); // message ids a deliver is sending: a second one is refused meanwhile
-  // The chat's messages waiting for its user: no message_resolved of their id, and not rewound away.
+  // message id -> its chat, while a deliver sends it: a second deliver, and that chat's rewind and fork, are refused meanwhile
+  const delivering = new Map<string, string>();
+  const notDelivering = (s: Session) => {
+    if ([...delivering.values()].includes(s.id)) throw new Error(`session ${s.id} is delivering a message; try again once it is sent`);
+  };
+  // The chat's messages waiting for its user: no message_resolved of their id, not already sent (a user event relaying
+  // it: a stop between the send and the resolve), and not rewound away.
   const pendingMessages = (id: string) => {
-    const evs = db.events(id, 0), done = new Set(evs.flatMap((e) => (e.type === "message_resolved" ? [e.id] : [])));
+    const evs = db.events(id, 0), done = new Set(evs.flatMap((e) => (e.type === "message_resolved" ? [e.id] : e.type === "user" && e.relay ? [e.relay] : [])));
     return liveEvents(evs).filter((e): e is Extract<SessionEvent, { type: "message" }> => e.type === "message" && !done.has(e.id));
   };
   // A chat an agent may see and write to: one outside an archived workspace.
@@ -1495,6 +1500,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const s = liveSession(p.session);
       if (s.status === "released") throw new Error(`session ${s.id} is released; reclaim it first`);
       if (s.status === "working" || s.status === "needs-approval") throw new Error(`session ${s.id} is working; finish or interrupt the turn first`);
+      notDelivering(s);
       eventAt(s, p.seq, s.lastSeq - 1);
       const stopped = stopAdapter(s.id, "rewound"); // drops the adapter before its first await: a send from here on starts afresh
       db.resetAgent(s.id);
@@ -1508,6 +1514,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (p.newWorkspace !== undefined && typeof p.newWorkspace !== "boolean") throw new Error("newWorkspace must be a boolean");
       const src = liveSession(p.session);
       if (src.status === "working" || src.status === "needs-approval") throw new Error(`session ${src.id} is working; finish or interrupt the turn first`);
+      notDelivering(src);
       eventAt(src, p.seq, src.lastSeq);
       const { handoffFrom: _, ...opts } = db.sessionOpts(src.id);
       const make = (workspace: string) => api.create({ workspace, agent: src.agent, permission: src.permission, ...opts }, check,
@@ -1523,9 +1530,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
           throw e;
         }
       }
-      // A message still waiting stays the source's: a copy would be a second chance to deliver it.
-      const waiting = new Set(pendingMessages(src.id).map((m) => m.id));
-      for (const e of db.events(src.id, 0, undefined, p.seq + 1)) if (!(e.type === "message" && waiting.has(e.id))) db.insertEvent(s.id, redact(e));
+      const copied = db.events(src.id, 0, undefined, p.seq + 1);
+      for (const e of copied) db.insertEvent(s.id, redact(e));
+      // A message unresolved at the fork point stays the source's to resolve: the copy is closed, never a second chance.
+      const closed = new Set(copied.flatMap((e) => (e.type === "message_resolved" ? [e.id] : [])));
+      for (const e of copied) if (e.type === "message" && !closed.has(e.id)) append(s.id, { type: "message_resolved", id: e.id, delivered: false });
       append(s.id, { type: "forked", from: src.id, at: p.seq });
       append(src.id, { type: "handoff", to: s.id, agent: s.agent });
       return api.changed(s.id);
@@ -1750,14 +1759,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const s = must(p.session);
       const m = pendingMessages(s.id).find((e) => e.id === p.id);
       if (!m || delivering.has(p.id)) throw new Error(`no pending message ${p.id} in session ${p.session}`);
-      delivering.add(p.id);
+      delivering.set(p.id, s.id);
       try {
         if (p.deliver === true) {
           // The agent started first, quietly: a failure leaves no user event and the message pending, for a retry.
           if (s.status === "released") throw new Error(`session ${s.id} is released; reclaim it first`);
           await adapterFor(s, true);
-          // Still pending after the start: a rewind meanwhile took it out of the transcript.
-          if (!pendingMessages(s.id).some((e) => e.id === p.id)) throw new Error(`no pending message ${p.id} in session ${p.session}`);
           await api.send({ session: s.id, text: framed(m.fromTitle, m.workspace, m.text) }, m.id);
         }
         const r = { type: "message_resolved", id: p.id, delivered: p.deliver === true } as const;
