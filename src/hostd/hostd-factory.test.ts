@@ -169,6 +169,7 @@ test("local [factory] runs the line beside an untrusted project file, which rais
   expect(await configured()).toEqual({});
   await c.call("settings.setLocal", { project: p.id, patch: { factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 } } });
   expect(await configured()).toEqual({ [p.id]: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 } });
+  expect((await c.call<SettingsView>("settings.get", { project: p.id })).fileFactory).toBeUndefined(); // the app's switch stays free
   await c.call("factory.halt", { project: p.id, on: true }); // enqueued, not started
   await c.call("factory.enqueue", { project: p.id, key: "ENG-16", prompt: "x" });
   await c.call("settings.setLocal", { project: p.id, patch: { factory: null } });
@@ -215,6 +216,9 @@ test("the project file's [factory] holds only while trusted: an edit stops the l
   await c.call("settings.trust", { project: p.id, hash: v.trust!.hash });
   await c.call("factory.halt", { project: p.id, on: true }); // enqueued, not started
   await c.call("factory.enqueue", { project: p.id, key: "ENG-14", prompt: "x" });
+  await c.call("settings.setLocal", { project: p.id, patch: { factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 } } });
+  expect((await c.call<SettingsView>("settings.get", { project: p.id })).fileFactory).toBe(true); // local values don't hide the file's table
+  await c.call("settings.setLocal", { project: p.id, patch: { factory: null } });
   writeFileSync(join(src, ".duckdock/settings.toml"), "[factory]\nwip = 1\nmaxUsd = 500\n"); // an agent raising its limit
   await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-15", prompt: "x" })).rejects.toThrow("no factory settings");
   await expect(c.call("settings.setLocal", { project: p.id, patch: { factory: { wip: -1 } } })).rejects.toThrow("local.factory.wip must be a whole number");

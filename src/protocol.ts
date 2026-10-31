@@ -511,6 +511,7 @@ export interface SettingsView {
   trust?: Trust; // with project
   fileText?: string; // the raw project file, for review before settings.trust
   error?: string; // unreadable or invalid project file
+  fileFactory?: true; // the applied project file has [factory]: a local delete can't turn the line off
   warning?: string; // e.g. an untrusted file's invalid branchPrefix, ignored
 }
 export interface ToolStatus {

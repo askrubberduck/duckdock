@@ -359,7 +359,7 @@ function FactorySec({ on, setOn, fac, setFac, locked }: { on: boolean; setOn: (o
 }
 
 // The local overrides as four of the page's sections (one draft): scripts, variables, factory, advanced (with the effective result).
-function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective }: { cur: ProjectSettings; save: (patch: unknown) => void; discard: () => void; s: Save; host: string; toEnv: () => void; effective: unknown }) {
+function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective, fileFactory }: { cur: ProjectSettings; save: (patch: unknown) => void; discard: () => void; s: Save; host: string; toEnv: () => void; effective: unknown; fileFactory: boolean }) {
   const [env, setEnv] = useState(rowsOf(cur.env));
   const [f, setF] = useState({
     setup: cur.scripts?.setup ?? "", teardown: cur.scripts?.teardown ?? "", runMode: cur.scripts?.runMode ?? "",
@@ -418,7 +418,7 @@ function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective }: { cur:
         <KV rows={env} set={setEnv} err={sv.err} at="local.env" />
         <small className="dim">{t("settings.project.envOverrides")} <button type="button" className="link" onClick={toEnv}>{t("settings.project.envLink", { host })}</button></small>
       </Sec>
-      <FactorySec on={facOn} setOn={(on) => (setFacOn(on), on && setFac(facOf(eff)))} fac={fac} setFac={setFac} locked={!!eff && !cur.factory} />
+      <FactorySec on={facOn} setOn={(on) => (setFacOn(on), on && setFac(facOf(eff)))} fac={fac} setFac={setFac} locked={fileFactory} />
       <Sec id="advanced" title={t("settings.page.advanced")}>
       <Field label={t("settings.project.files")} area value={f.files} set={s("files")} placeholder={".env\nconfig/*.local.json"} hint={t("settings.project.filesHint")} />
       <Field label={t("settings.project.branchPrefix")} value={f.branchPrefix} set={s("branchPrefix")} placeholder="duckdock/" className="mono" />
@@ -494,7 +494,7 @@ function ProjectPage({ client, host, p, workspaces, removed, toEnv }: { client: 
       </Sec>
       <Err e={err} retry={reload} />
       {v && (
-        <LocalForm key={gen} cur={v.local ?? {}} s={local} host={host} toEnv={toEnv} discard={() => setGen(gen + 1)} effective={v.effective}
+        <LocalForm key={gen} cur={v.local ?? {}} s={local} host={host} toEnv={toEnv} discard={() => setGen(gen + 1)} effective={v.effective} fileFactory={!!v.fileFactory}
           save={(patch) => local.go(() => client.call(host, "settings.setLocal", { project: p.id, patch }).then(reload))} />
       )}
       <Sec id="danger" title={t("settings.danger")} className="danger-zone">

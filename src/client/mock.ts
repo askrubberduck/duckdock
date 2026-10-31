@@ -1079,6 +1079,7 @@ export function createMockClient(): Client {
         host: h, local, effective: effective(h, gated, local), source: f?.source ?? null, trust,
         ...(f && { fileText: f.text }),
         ...(f?.error && { error: f.error }),
+        ...(gated?.factory && { fileFactory: true as const }),
         ...(f?.warning && { warning: f.warning }),
         ...(x.id === "p1" && trust.state !== "trusted" && { warning: "branchPrefix ignored: must be a valid git ref prefix" }),
       };

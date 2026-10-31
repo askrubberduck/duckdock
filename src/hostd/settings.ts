@@ -475,6 +475,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         trust: l.trust,
         ...(l.file.text !== undefined && { fileText: l.file.text }),
         ...(l.file.error && { error: l.file.error }),
+        ...(l.gated?.factory && { fileFactory: true as const }),
         ...(l.warning && { warning: l.warning }),
       };
     },
