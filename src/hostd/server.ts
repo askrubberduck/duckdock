@@ -6,8 +6,9 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { adapters, commanders, listers, usages } from "../adapters/index.ts";
 import { opencodeAuthOf } from "../adapters/opencode.ts";
-import { isV1, NEEDS_V2, AGENT_EXE, AGENT_HOME, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListCommands, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type SessionEvent, type Tool, type UsageWindow, VERSION, type Workspace } from "../protocol.ts";
+import { isV1, NEEDS_V2, AGENT_EXE, AGENT_HOME, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListCommands, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type Session, type SessionEvent, type Tool, type UsageWindow, VERSION, type Workspace } from "../protocol.ts";
 import { createBlobs } from "./blob.ts";
+import { createFactory } from "./factory.ts";
 import { ensureHome, openDb } from "./db.ts";
 import { gh, listPrs, viewPr } from "./gh.ts";
 import { reloadPath, runFile, which } from "./proc.ts";
@@ -237,10 +238,12 @@ export async function startServer(
     db.setSettings("host", saved);
   }
   let remote: Remote | undefined; // made once sessions are: it sends through them, they report to it
+  let line: ReturnType<typeof createFactory> | undefined; // the factory, as remote
   const broadcast: Broadcast = (method, params) => {
     conns.forEach((s) => send(s, { method, params }));
     if (method === "removed") remote?.drop((params as { session: string }).session);
     if (method === "workspace" && (params as Workspace).archivedAt) remote?.archived((params as Workspace).id);
+    if (method === "session") line?.onSession(params as Session);
   };
   const settings = createSettings(db, home, broadcast);
   // ponytail: script output goes to every client; subscribe per workspace if it gets chatty.
@@ -249,6 +252,7 @@ export async function startServer(
     const fitted = fit(e);
     conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: "event", params: fitted }));
     remote?.event(e);
+    line?.onEvent(e);
   };
   const blobs = createBlobs(tmp);
   const trackers = createTrackers<Sock>({
@@ -288,6 +292,7 @@ export async function startServer(
   const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts, blobs, (agent, e) => liveUsage(agent, e), trackers);
   remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) });
   remote.resume();
+  line = createFactory(db, sessions, settings);
   void scanner.run();
 
   // Runs f, aborting it when it takes longer than modelsTimeout.
@@ -628,6 +633,10 @@ export async function startServer(
     "tracker.call": trackers.call,
     "session.peers": sessions.peers,
     "session.message": sessions.message,
+    "factory.enqueue": line.enqueue,
+    "factory.list": line.list,
+    "factory.halt": line.halt,
+    "factory.resolve": line.resolve,
     "script.run": sessions.runScript,
     "script.stop": scripts.stop,
     "script.list": scripts.list,
@@ -694,6 +703,7 @@ export async function startServer(
     stop: () =>
       (stopped ??= (async () => {
         clearInterval(prPoll);
+        line!.stop();
         listener.stop(true);
         // Now, not after stopAll: a successor hostd may bind the path while this one winds down.
         if (existsSync(path)) unlinkSync(path);

@@ -835,6 +835,8 @@ export function createMockClient(): Client {
     "agent.usage": (host, p) => (p.refresh && usage.delete(`${host}/${p.agent}`), usage.get(`${host}/${p.agent}`) ?? usageOf(host, p.agent)),
     "usage.report": (host, p) => usageReportOf(host, p, hostSettings.get(host)?.accounts),
     "session.deliver": () => ({}), "session.peers": () => [], "session.message": () => { throw new Error("no agents in mock mode"); }, // chat messages: no agents here
+    "factory.list": () => ({ items: [], log: [], halted: [] }), "factory.halt": () => ({}), // the line: no agents here
+    "factory.enqueue": () => { throw new Error("no agents in mock mode"); }, "factory.resolve": () => { throw new Error("no factory items in mock mode"); },
     // the Work board's $: ENG-142 over two branches, API-91 on server-1, one branch naming no ticket
     "usage.byBranch": (host) => (host === "local"
       ? [{ branch: "eng-142-fix-login-redirect", costUsd: 3.42, turns: 18, estimated: false, unpriced: false }, { branch: "eng-142-first-try", costUsd: 0.58, turns: 4, estimated: false, unpriced: false }, { branch: "dd/a3f9", costUsd: 1.1, turns: 6, estimated: false, unpriced: false }]

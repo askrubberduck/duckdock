@@ -1,0 +1,205 @@
+// The factory line (factory.ts): the invariants of its design, on scripted agents and a fake gh.
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { AdapterFactory, FactoryItem, FactoryLog, Project, Session, SettingsView } from "../protocol.ts";
+import { canMove } from "./factory.ts";
+import { git } from "./git.ts";
+import { cleanup, client, commit, moveRig, start, temp, until } from "./hostd-harness.ts";
+
+afterEach(cleanup);
+
+// gh on PATH records its arguments and prints a PR URL.
+let bin = "", oldPath = "";
+const ghCalls = () => (existsSync(join(bin, "calls")) ? readFileSync(join(bin, "calls"), "utf8").trim().split("\n") : []);
+beforeAll(() => {
+  bin = mkdtempSync(join(tmpdir(), "duckdock-gh-"));
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "$*" >> "${bin}/calls"\necho https://github.com/o/r/pull/7\n`);
+  chmodSync(join(bin, "gh"), 0o755);
+  oldPath = process.env.PATH!;
+  process.env.PATH = `${bin}:${oldPath}`;
+});
+afterAll(() => {
+  process.env.PATH = oldPath;
+  rmSync(bin, { recursive: true, force: true });
+});
+
+// Each send is one turn: commit writes and commits a file, dirty only writes it, noop changes nothing, hang never ends.
+type Mode = "commit" | "dirty" | "noop" | "hang";
+function agent(mode: Mode) {
+  const sends: string[] = [];
+  const factory: AdapterFactory = async ({ cwd, emit }) => ({
+    agentSessionId: "a1",
+    send(text) {
+      sends.push(text);
+      if (mode === "hang") return;
+      void (async () => {
+        if (mode !== "noop") writeFileSync(join(cwd, `f${sends.length}.txt`), "x\n");
+        if (mode === "commit") {
+          await git(cwd, ["add", "."]);
+          await commit(cwd, `work ${sends.length}`);
+        }
+        emit({ type: "turn_complete", costUsd: 0.5 });
+      })();
+    },
+    interrupt: async () => {},
+    approve: () => {},
+    stop: async () => {},
+  });
+  return { factory, sends };
+}
+
+async function line(mode: Mode, factory: object = {}, home?: string) {
+  home ??= await temp();
+  const a = agent(mode);
+  const s = await start(home, a.factory);
+  const c = await client(s.path);
+  const { src } = await moveRig();
+  const p = await c.call<Project>("project.add", { path: src });
+  await c.call("settings.setLocal", { project: p.id, patch: { factory: { stallTurns: 10, ...factory } } });
+  const list = () => c.call<{ items: FactoryItem[]; log: FactoryLog[]; halted: string[] }>("factory.list", { project: p.id });
+  const item = async (key: string) => (await list()).items.find((x) => x.key === key)!;
+  const reach = (key: string, state: string) => until(async () => ((await item(key))?.state === state ? item(key) : null), 10_000, `${key} ${state}`);
+  return { home, c, p, s, a, list, item, reach, src };
+}
+
+test("a chat that commits gets a draft PR; the log has the whole path", async () => {
+  rmSync(join(bin, "calls"), { force: true });
+  const { c, p, reach, list, a } = await line("commit");
+  await c.call("factory.enqueue", { project: p.id, key: "eng-1", prompt: "fix it" });
+  const it = await reach("ENG-1", "pr");
+  expect(it.reason).toBe("https://github.com/o/r/pull/7");
+  expect(a.sends[0]).toStartWith("fix it");
+  expect(ghCalls()).toEqual(["pr create --draft --fill --head duckdock/eng-1"]);
+  expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "claimed", "pr"]);
+  const ws = (await c.call<Session[]>("session.list"))[0]!.workspace;
+  expect((await list()).log.find((l) => l.to === "claimed")!.reason).toBe((await git(ws.dir, ["rev-parse", "HEAD"])).trim()); // the candidate SHA
+  expect(await c.call<Session[]>("session.list").then((ss) => ss[0]!.plan)).toBeUndefined(); // no plan mode: it must commit
+});
+
+test("an empty diff never becomes a PR: sent back, then waiting-human", async () => {
+  rmSync(join(bin, "calls"), { force: true });
+  const { c, p, reach, a } = await line("noop", { retries: 1 });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-2", prompt: "fix it" });
+  const it = await reach("ENG-2", "waiting-human");
+  expect(it.reason).toBe("defect: no commits on the branch");
+  expect(it.attempts).toBe(1);
+  expect(a.sends).toHaveLength(2);
+  expect(a.sends[1]).toContain("no commits on the branch");
+  expect(ghCalls()).toEqual([]);
+});
+
+test("files written but not committed are no claim", async () => {
+  const { c, p, reach } = await line("dirty", { retries: 0 });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-3", prompt: "fix it" });
+  expect((await reach("ENG-3", "waiting-human")).reason).toBe("defect: no commits on the branch");
+});
+
+test("limit: turns in a row without a file change", async () => {
+  const { c, p, reach } = await line("noop", { retries: 9, stallTurns: 2 });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-4", prompt: "x" });
+  expect((await reach("ENG-4", "waiting-human")).reason).toBe("2 turns without a file change");
+});
+
+test("limit: turns", async () => {
+  const { c, p, reach } = await line("dirty", { retries: 9, maxTurns: 2 });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-5", prompt: "x" });
+  const t = await reach("ENG-5", "waiting-human");
+  expect([t.reason, t.turns]).toEqual(["2 turns", 2]);
+});
+
+test("limit: dollars", async () => {
+  const { c, p, reach } = await line("dirty", { retries: 9, maxUsd: 0.9 });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-6", prompt: "x" });
+  expect((await reach("ENG-6", "waiting-human")).reason).toBe("over $0.9");
+});
+
+test("wip: one chat at a time; halt holds the queue", async () => {
+  const { c, p, list, reach } = await line("hang", { wip: 1 });
+  for (const k of ["ENG-7", "ENG-8", "ENG-9"]) await c.call("factory.enqueue", { project: p.id, key: k, prompt: "x" });
+  await reach("ENG-7", "working");
+  await Bun.sleep(2500); // a tick past it
+  expect((await list()).items.map((x) => x.state)).toEqual(["working", "queued", "queued"]);
+  expect(await c.call<Session[]>("session.list")).toHaveLength(1);
+
+  await c.call("factory.halt", { project: p.id, on: true });
+  expect((await list()).halted).toEqual([p.id]);
+});
+
+test("an item waiting for the human holds its wip place", async () => {
+  const { c, p, reach, list } = await line("noop", { wip: 1, retries: 0 });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-16", prompt: "x" });
+  await reach("ENG-16", "waiting-human");
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-17", prompt: "x" });
+  await Bun.sleep(2500); // a tick past it
+  expect((await list()).items.map((x) => x.state)).toEqual(["waiting-human", "queued"]);
+  await c.call("factory.resolve", { project: p.id, key: "ENG-16", to: "dropped" });
+  await reach("ENG-17", "waiting-human"); // its place freed: it ran
+});
+
+test("only hostd moves an item: no agent tool, resolve only from waiting-human", async () => {
+  expect(canMove("waiting-human", "pr")).toBe(false);
+  expect(canMove("working", "pr")).toBe(false);
+  expect(canMove("queued", "claimed")).toBe(false);
+  const { MCP_READ_TOOLS } = await import("../protocol.ts");
+  expect(MCP_READ_TOOLS.some((t) => t.startsWith("factory"))).toBe(false);
+  expect(readFileSync(join(import.meta.dir, "../mcp.ts"), "utf8")).not.toContain("factory");
+
+  const { c, p, reach } = await line("hang");
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-10", prompt: "x" });
+  await reach("ENG-10", "working");
+  await expect(c.call("factory.resolve", { project: p.id, key: "ENG-10", to: "queued" })).rejects.toThrow("only a waiting-human item is resolved");
+  await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-10", prompt: "x" })).rejects.toThrow("already on the line");
+});
+
+test("enqueue needs the project's factory settings", async () => {
+  const c = await client((await start(await temp())).path);
+  const p = await c.call<Project>("project.add", { path: (await moveRig()).src });
+  await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-11", prompt: "x" })).rejects.toThrow("no factory settings");
+});
+
+test("a hostd restart mid-turn keeps the item's chat: no second one", async () => {
+  const one = await line("hang", { retries: 5 });
+  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-12", prompt: "x" });
+  const before = await until(async () => ((await one.item("ENG-12"))?.session ? one.item("ENG-12") : null), 10_000, "its chat");
+  await until(() => one.a.sends.length > 0, 10_000, "its prompt"); // mid-turn: the agent never ends it
+  one.c.close();
+  await one.s.stop();
+
+  const a = agent("hang");
+  const c = await client((await start(one.home, a.factory)).path);
+  await until(() => a.sends.length > 0, 10_000, "the retry"); // judged on start: no commits yet, sent back to its chat
+  const { items } = await c.call<{ items: FactoryItem[] }>("factory.list", {});
+  expect([items[0]!.session, items[0]!.workspace, items[0]!.attempts]).toEqual([before.session, before.workspace, 1]);
+  expect(await c.call<Session[]>("session.list")).toHaveLength(1);
+}, 30_000);
+
+test("a waiting-human item resolved to queued is judged again in its own chat", async () => {
+  const { c, p, reach, a } = await line("noop", { retries: 0 });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-13", prompt: "x" });
+  const it = await reach("ENG-13", "waiting-human");
+  const ws = (await c.call<Session[]>("session.list"))[0]!.workspace;
+  writeFileSync(join(ws.dir, "human.txt"), "fixed by hand\n"); // the human finishes it
+  await git(ws.dir, ["add", "."]);
+  await commit(ws.dir, "by hand");
+  await c.call("factory.resolve", { project: p.id, key: "ENG-13", to: "queued" });
+  const done = await reach("ENG-13", "pr");
+  expect(done.session).toBe(it.session);
+  expect(a.sends).toHaveLength(1);
+});
+
+test("the project file's [factory] holds only while trusted: an edit stops the line", async () => {
+  const c = await client((await start(await temp())).path);
+  const { src } = await moveRig();
+  mkdirSync(join(src, ".duckdock"));
+  writeFileSync(join(src, ".duckdock/settings.toml"), "[factory]\nwip = 1\nmaxUsd = 5\n");
+  const p = await c.call<Project>("project.add", { path: src });
+  const v = await c.call<SettingsView>("settings.get", { project: p.id });
+  await c.call("settings.trust", { project: p.id, hash: v.trust!.hash });
+  await c.call("factory.halt", { project: p.id, on: true }); // enqueued, not started
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-14", prompt: "x" });
+  writeFileSync(join(src, ".duckdock/settings.toml"), "[factory]\nwip = 1\nmaxUsd = 500\n"); // an agent raising its limit
+  await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-15", prompt: "x" })).rejects.toThrow("no factory settings");
+  await expect(c.call("settings.setLocal", { project: p.id, patch: { factory: { wip: -1 } } })).rejects.toThrow("local.factory.wip must be a whole number");
+});

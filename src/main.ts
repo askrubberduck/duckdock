@@ -39,6 +39,9 @@ switch (cmd) {
   case "usage":
     await (await import("./client/usage-cli.ts")).main(rest);
     break;
+  case "factory":
+    await (await import("./client/factory-cli.ts")).main(rest);
+    break;
   case "serve":
     await (await import("./serve/main.ts")).main();
     break;
@@ -52,6 +55,6 @@ switch (cmd) {
     await import("./tui/main.tsx");
     break;
   default:
-    console.error("usage: duckdock [hostd [--bridge] | host add|rm <ssh-alias> | usage | serve | mcp | --version]");
+    console.error("usage: duckdock [hostd [--bridge] | host add|rm <ssh-alias> | usage | factory | serve | mcp | --version]");
     process.exit(2);
 }

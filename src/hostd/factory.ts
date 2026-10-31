@@ -1,0 +1,227 @@
+// The factory line (protocol.ts factory.*): a human enqueues a ticket's prompt; hostd runs it in its own worktree
+// chat and judges the chat's claim of done by artifacts (commits ahead, a clean tree), never by what the agent says.
+// Only this file moves an item; no agent tool reaches it.
+import type { FactoryItem, FactoryLog, FactorySettings, FactoryState, Params, Session, SessionEvent } from "../protocol.ts";
+import type { Db } from "./db.ts";
+import { gh } from "./gh.ts";
+import type { Sessions } from "./sessions.ts";
+import type { Settings } from "./settings.ts";
+
+// Every move an item can make; anything else is refused (a bug, not an input).
+const MOVES: Record<FactoryState, FactoryState[]> = {
+  queued: ["working", "waiting-human"],
+  working: ["claimed", "waiting-human"],
+  claimed: ["pr", "waiting-human"],
+  "waiting-human": ["queued", "dropped"],
+  pr: [],
+  dropped: [],
+};
+export const canMove = (from: FactoryState, to: FactoryState) => MOVES[from].includes(to);
+
+const DEFAULTS = { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 };
+const KEY = /^[A-Za-z][A-Za-z0-9]+-\d+$/;
+const INSTRUCTION = "\n\n---\nduckdock factory: do the task above in this worktree. Commit your work on this branch with a clear message, leave no uncommitted changes, then stop. Do not push and do not open a PR: duckdock does that once it sees your commits.";
+
+type Row = Record<string, any>;
+const toItem = (r: Row): FactoryItem => ({
+  project: r.project, key: r.key, state: r.state, prompt: r.prompt, attempts: r.attempts, turns: r.turns, costUsd: r.cost_usd,
+  workspace: r.workspace, session: r.session, reason: r.reason, createdAt: r.created_at, updatedAt: r.updated_at,
+});
+
+export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
+  const raw = db.raw;
+  raw.run(`CREATE TABLE IF NOT EXISTS factory_items (
+    project TEXT NOT NULL, key TEXT NOT NULL, state TEXT NOT NULL, prompt TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+    turns INTEGER NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0, stall INTEGER NOT NULL DEFAULT 0, workspace TEXT, session TEXT,
+    reason TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (project, key))`);
+  raw.run(`CREATE TABLE IF NOT EXISTS factory_log (
+    project TEXT NOT NULL, key TEXT NOT NULL, ts INTEGER NOT NULL, from_state TEXT, to_state TEXT NOT NULL, reason TEXT)`);
+
+  const get = (project: string, key: string) => raw.query("SELECT * FROM factory_items WHERE project = ? AND key = ?").get(project, key) as Row | null;
+  const must = (project: string, key: string) => {
+    const r = get(project, key);
+    if (!r) throw new Error(`no factory item ${key} in project ${project}`);
+    return r;
+  };
+  const set = (r: Row, f: Record<string, unknown>) => {
+    const ks = Object.keys(f);
+    raw.query(`UPDATE factory_items SET ${ks.map((k) => `${k} = ?`).join(", ")}, updated_at = ? WHERE project = ? AND key = ?`)
+      .run(...(Object.values(f) as any[]), Date.now(), r.project, r.key);
+    Object.assign(r, f);
+  };
+  const move = (r: Row, to: FactoryState, reason: string | null, f: Record<string, unknown> = {}) => {
+    r.state = must(r.project, r.key).state; // as stored: a turn_end may have parked it while r's holder awaited
+    if (!canMove(r.state, to)) throw new Error(`factory item ${r.key} cannot go from ${r.state} to ${to}`);
+    raw.query("INSERT INTO factory_log VALUES (?, ?, ?, ?, ?, ?)").run(r.project, r.key, Date.now(), r.state, to, reason);
+    set(r, { ...f, state: to, reason });
+  };
+  const halted = (project: string) => !!(db.settings(`factory:${project}`) as { halted?: boolean }).halted;
+  // From the gated layers each time: a project file edited since trust (an agent raising its limits) drops them.
+  const config = (project: string): (typeof DEFAULTS & FactorySettings) | null => {
+    try {
+      const f = settings.effective(project).factory;
+      return f ? { ...DEFAULTS, ...f } : null;
+    } catch {
+      return null; // a broken trusted file
+    }
+  };
+  const park = (r: Row, reason: string) => void (canMove(must(r.project, r.key).state, "waiting-human") && move(r, "waiting-human", reason));
+
+  // One judgment or start per item at a time; a trigger meanwhile is dropped (the next turn_end judges again).
+  const busy = new Set<string>();
+  let down = false; // hostd stopping: the db closes under work in flight
+  const serial = async (r: Row, f: () => Promise<unknown>) => {
+    const k = `${r.project}\n${r.key}`;
+    if (busy.has(k) || down) return;
+    busy.add(k);
+    try {
+      await f();
+    } catch (e) {
+      if (down) return;
+      const now = get(r.project, r.key);
+      if (now && now.state !== "pr" && now.state !== "dropped") park(now, `factory: ${(e as Error)?.message ?? e}`);
+    } finally {
+      busy.delete(k);
+    }
+  };
+
+  // Its worktree, then its chat; each saved as made, so a restart between them makes neither twice.
+  const start = (r: Row) => serial(r, async () => {
+    const c = config(r.project);
+    if (!c || halted(r.project)) return;
+    if (r.state === "queued") move(r, "working", null);
+    if (r.session && db.get(r.session)?.status === "error") set(r, { session: null }); // a new chat, in the same worktree
+    if (!r.workspace) {
+      const w = await sessions.workspaceCreate({ project: r.project, mode: "worktree", name: r.key.toLowerCase() });
+      set(r, { workspace: w.id });
+    }
+    if (!r.session) {
+      const s = await sessions.create({ workspace: r.workspace, agent: c.agent ?? "claude", permission: "bypass", plan: false, ...(c.model && { model: c.model }) });
+      set(r, { session: s.id });
+      await sessions.send({ session: s.id, text: r.prompt + INSTRUCTION });
+      return;
+    }
+    await judgeNow(r); // back from waiting-human, or a restart: its chat is idle with whatever it left
+  });
+
+  async function judgeNow(r: Row) {
+    const s = db.get(r.session);
+    if (!s) return park(r, "its chat was removed");
+    if (s.status !== "idle") return; // a queued message runs: its turn_end judges
+    const st = await sessions.workspaceStatus({ id: r.workspace });
+    const c = config(r.project);
+    if (!c) return park(r, "no factory settings (is the project file still trusted?)");
+    if (st.ahead && st.dirty === 0) {
+      move(r, "claimed", st.head?.sha ?? null); // the candidate: what held and revert are traced back to
+      return pr(r);
+    }
+    const defect = !st.ahead ? "no commits on the branch" : `${st.dirty} uncommitted change(s)`;
+    if (r.attempts >= c.retries || halted(r.project)) return park(r, `defect: ${defect}`);
+    set(r, { attempts: r.attempts + 1, reason: `retry: ${defect}` });
+    raw.query("INSERT INTO factory_log VALUES (?, ?, ?, ?, ?, ?)").run(r.project, r.key, Date.now(), r.state, r.state, `retry: ${defect}`);
+    await sessions.send({ session: r.session, text: `duckdock factory: not done yet: ${defect}. Commit your work on this branch, leave the tree clean, then stop.` });
+  }
+
+  async function pr(r: Row) {
+    if (halted(r.project)) return; // claimed waits for the halt to end
+    const w = db.workspace(r.workspace);
+    if (!w?.branch) return park(r, "the workspace has no branch");
+    await sessions.workspaceGit({ id: w.id, op: "push" });
+    const h = settings.hostEnv();
+    const out = await gh(w.dir, ["pr", "create", "--draft", "--fill", "--head", w.branch], h.env).catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets))));
+    move(r, "pr", out.trim().split("\n").findLast(Boolean) ?? null);
+  }
+
+  const bySession = (id: string) => raw.query("SELECT * FROM factory_items WHERE session = ? AND state = 'working'").get(id) as Row | null;
+
+  // After each turn: the limits, then the artifacts.
+  function onEvent(e: SessionEvent) {
+    if (e.type !== "turn_end" || down) return;
+    const r = bySession(e.session);
+    if (!r) return;
+    const stall = e.diffstat?.length ? 0 : r.stall + 1;
+    set(r, { turns: r.turns + 1, cost_usd: r.cost_usd + (e.costUsd ?? 0), stall });
+    const c = config(r.project);
+    const over = !c ? "no factory settings (is the project file still trusted?)"
+      : r.turns >= c.maxTurns ? `${c.maxTurns} turns`
+      : r.cost_usd > c.maxUsd ? `over $${c.maxUsd}`
+      : stall >= c.stallTurns ? `${stall} turns without a file change`
+      : null;
+    if (over) return park(r, over);
+    // After the turn's own end: hostd sets the chat idle right after this event.
+    setTimeout(() => void serial(r, () => judgeNow(r)));
+  }
+  // A chat that fails or asks for approval needs the human.
+  function onSession(s: Session) {
+    if ((s.status !== "error" && s.status !== "needs-approval") || down) return;
+    const r = bySession(s.id);
+    if (r) park(r, `chat ${s.status}`);
+  }
+
+  // Queued items start while their project has room (wip); claimed ones left by a halt get their PR.
+  function tick() {
+    if (down) return;
+    const items = raw.query("SELECT * FROM factory_items WHERE state IN ('queued', 'working', 'claimed', 'waiting-human') ORDER BY created_at").all() as Row[];
+    for (const r of items) {
+      if (r.state === "claimed") void serial(r, () => pr(r));
+      else if (r.state === "working" && !r.session) void start(r); // a restart between worktree and chat
+      else if (r.state === "queued") {
+        const c = config(r.project);
+        // Finished before started: one waiting for the human holds its place too.
+        const running = items.filter((x) => x.project === r.project && x.state !== "queued").length;
+        if (c && running < c.wip) void start(r); // it is working before start's first await: counted for the next one
+      }
+    }
+  }
+  // A restart left working chats idle (sessions marks them so): judged as they are.
+  for (const r of raw.query("SELECT * FROM factory_items WHERE state = 'working' AND session IS NOT NULL").all() as Row[]) void serial(r, () => judgeNow(r));
+  const timer = setInterval(tick, 2000);
+  timer.unref();
+  setTimeout(tick);
+
+  return {
+    onEvent,
+    onSession,
+    stop() {
+      down = true;
+      clearInterval(timer);
+    },
+    enqueue(p: Params<"factory.enqueue">): FactoryItem {
+      const proj = db.project(p.project);
+      if (!proj) throw new Error(`no project ${p.project}`);
+      if (!proj.git) throw new Error(`project ${proj.name} is not a git repo`);
+      if (typeof p.key !== "string" || !KEY.test(p.key)) throw new Error("key must be a ticket key, like ENG-123");
+      if (typeof p.prompt !== "string" || !p.prompt.trim()) throw new Error("prompt must be a non-empty string");
+      if (!config(proj.id)) throw new Error(`project ${proj.name} has no factory settings ([factory] in its settings)`);
+      const key = p.key.toUpperCase();
+      const old = get(proj.id, key);
+      if (old && old.state !== "dropped") throw new Error(`${key} is already on the line (${old.state})`);
+      const now = Date.now();
+      raw.query("INSERT OR REPLACE INTO factory_items (project, key, state, prompt, created_at, updated_at) VALUES (?, ?, 'queued', ?, ?, ?)").run(proj.id, key, p.prompt, now, now);
+      raw.query("INSERT INTO factory_log VALUES (?, ?, ?, NULL, 'queued', NULL)").run(proj.id, key, now);
+      setTimeout(tick);
+      return toItem(must(proj.id, key));
+    },
+    list(p: Params<"factory.list">): { items: FactoryItem[]; log: FactoryLog[]; halted: string[] } {
+      const w = p.project === undefined ? ["", []] as const : ["WHERE project = ?", [p.project]] as const;
+      const items = (raw.query(`SELECT * FROM factory_items ${w[0]} ORDER BY created_at`).all(...w[1]) as Row[]).map(toItem);
+      const log = (raw.query(`SELECT * FROM (SELECT rowid, * FROM factory_log ${w[0]} ORDER BY rowid DESC LIMIT 500) ORDER BY rowid`).all(...w[1]) as Row[])
+        .map((r) => ({ project: r.project, key: r.key, ts: r.ts, from: r.from_state, to: r.to_state, reason: r.reason }));
+      return { items, log, halted: db.projects().filter((x) => halted(x.id)).map((x) => x.id) };
+    },
+    halt(p: Params<"factory.halt">) {
+      if (!db.project(p.project)) throw new Error(`no project ${p.project}`);
+      db.setSettings(`factory:${p.project}`, { halted: !!p.on });
+      if (!p.on) setTimeout(tick);
+      return {};
+    },
+    resolve(p: Params<"factory.resolve">): FactoryItem {
+      const r = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
+      if (p.to !== "queued" && p.to !== "dropped") throw new Error(`to must be "queued" or "dropped"`);
+      if (r.state !== "waiting-human") throw new Error(`${r.key} is ${r.state}; only a waiting-human item is resolved`);
+      move(r, p.to, "by the user", p.to === "queued" ? { attempts: 0, turns: 0, cost_usd: 0, stall: 0 } : {});
+      if (p.to === "queued") setTimeout(tick);
+      return toItem(r);
+    },
+  };
+}
