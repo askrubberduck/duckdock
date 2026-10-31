@@ -784,6 +784,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   // flight count. Random, so a name freed by a merged PR's deleted branch rarely comes back.
   const picking = new Set<string>();
   // ~/.duckdock/wt/<repo>-<n>; a dot-named repo (.github) gets a visible dir.
+  const wtKey = (d: string) => `dir:${join(real(join(d, "..")), basename(d))}`; // a picking key; d may not exist yet
   const wtDir = (repo: string, n: string) => join(home, "wt", `${basename(repo).replace(/^\.+/, "")}-${n}`);
   async function duckName(proj: ProjectRow, prefix: string, held: string[]) {
     const used = new Set(db.workspaces(proj.id).map((w) => w.name));
@@ -835,13 +836,16 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const branch = t.branch;
       // A worktree in our wt dir that no workspace (archived ones too) has: a hostd killed between its git worktree add
       // and its row. Taken over, else the branch stays blocked for good; its branch is not ours to delete (unknown).
-      const orphan = t.occupied && !fork && real(join(t.occupied, "..")) === real(join(home, "wt")) && !db.workspaces().some((x) => real(x.dir) === real(t.occupied!));
+      // One a create in flight is making (or taking over) has no row yet either: its dir is held in picking till then.
+      const orphan = !!t.occupied && !fork && !picking.has(wtKey(t.occupied)) && real(join(t.occupied, "..")) === real(join(home, "wt"))
+        && !db.workspaces().some((x) => real(x.dir) === real(t.occupied!));
       if (t.occupied && !orphan) {
         const other = wsAt(proj.id, t.occupied);
         if (other) return { ...other, existing: true as const };
         throw new Error(`branch ${branch} is checked out in ${t.occupied}`);
       }
       const dir = orphan ? t.occupied! : wtDir(proj.path, duck ?? id);
+      held.push(wtKey(dir)), picking.add(wtKey(dir)); // same tick as the check above
       // Only a branch made here from HEAD is ours to delete.
       if (!orphan) ownsBranch = (await worktreeAdd(proj.path, dir, branch, t.startRef)) && !t.startRef;
       // The branch it is cut from: a PR's base, else (a new branch from the project's HEAD) the project's branch.

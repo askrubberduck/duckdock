@@ -222,12 +222,12 @@ test("a chat of an archived workspace is neither listed nor writable", async () 
   expect(await count()).toEqual(before);
 });
 
-test("the user's methods are refused to a process hostd started (an agent's shell): C1", async () => {
+test("a process hostd started (an agent's shell) gets only its chat token's methods: C1", async () => {
   const home = await temp();
   const s = await start(home);
   const js = join(home, "caller.ts");
   writeFileSync(js, `const s = await Bun.connect({ unix: ${JSON.stringify(s.path)}, socket: { data(_, d) { process.stdout.write(d); } } });
-s.write(JSON.stringify({ id: 1, method: "factory.resolve", params: { project: "p", key: "ENG-1", to: "queued" } }) + "\\n" + JSON.stringify({ id: 2, method: "session.list" }) + "\\n");
+s.write(JSON.stringify({ id: 1, method: "factory.resolve", params: { project: "p", key: "ENG-1", to: "queued" } }) + "\\n" + JSON.stringify({ id: 2, method: "session.send", params: { session: "s", text: "as the user" } }) + "\\n" + JSON.stringify({ id: 3, method: "session.peers", params: { token: "t" } }) + "\\n");
 await Bun.sleep(1000);
 process.exit(0);
 `);
@@ -235,7 +235,8 @@ process.exit(0);
   const p = Bun.spawn(["sh", "-c", `"$0" "$1"; true`, process.execPath, js], { stdout: "pipe" });
   const out = (await new Response(p.stdout).text()).trim().split("\n").map((l) => JSON.parse(l));
   expect(out.find((m) => m.id === 1).error.message).toContain("factory.resolve is the user's");
-  expect(out.find((m) => m.id === 2).result).toEqual([]);
+  expect(out.find((m) => m.id === 2).error.message).toContain("session.send is the user's");
+  expect(out.find((m) => m.id === 3).error.message).not.toContain("the user's"); // past the guard: the token is wrong
   // The same call in-process (not started by hostd) gets as far as the method itself.
   await expect((await client(s.path)).call("factory.resolve", { project: "p", key: "ENG-1", to: "queued" })).rejects.toThrow("no factory item");
 });

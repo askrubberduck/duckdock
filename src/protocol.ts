@@ -877,13 +877,10 @@ export interface Methods {
 // A move's bundle (and its chats) cap: the client checks it before relaying, hostd in blob.write.
 export const MAX_MOVE_BYTES = 200 << 20;
 export type Method = keyof Methods;
-// The user's decisions: what trust, approval, relay and the factory line rest on. hostd refuses them to a client it
-// started itself (an agent, its shell, a script; hostd/peer.ts), so an agent in bypass cannot approve its own work.
-export const USER_METHODS: readonly Method[] = [
-  "session.approve", "session.deliver", "factory.enqueue", "factory.resolve", "factory.halt",
-  "project.setTrust", "settings.trust", "settings.untrust", "settings.setHost", "settings.setLocal",
-  "secret.set", "secret.delete", "tracker.offer", "tracker.sync", "tracker.answer",
-];
+// All a client hostd started itself (an agent, its shell, a script; hostd/peer.ts) may call: its chat's MCP token
+// methods. Anything else speaks for the user (send, approve, deliver, enqueue, trust...), so an agent in bypass can
+// neither approve its own work nor talk to another chat as the user.
+export const AGENT_METHODS: readonly Method[] = ["session.peers", "session.message", "tracker.call"];
 export type Params<M extends Method> = Methods[M][0];
 export type Result<M extends Method> = Methods[M][1];
 

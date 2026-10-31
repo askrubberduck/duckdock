@@ -38,7 +38,7 @@ export function startedByUs(fd: number): boolean {
   if (pid === process.pid) return false; // in-process: tests
   try {
     const up = parents();
-    for (let p = up(pid), n = 0; p > 1 && n < 64; p = up(p), n++) if (p === process.pid) return true;
+    for (let p = up(pid), n = 0; p > 0; p = up(p)) if (p === process.pid || ++n > 4096) return true; // a chain that long: refused
     return false;
   } catch {
     return true;
