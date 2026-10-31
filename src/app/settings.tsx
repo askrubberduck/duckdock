@@ -371,15 +371,15 @@ export function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective, f
   const eff = (effective as EffectiveSettings).factory;
   const [facOn, setFacOn] = useState(!!eff);
   const [fac, setFac] = useState(() => facOf(eff));
-  // The file trusted or untrusted on this page: its [factory] came or went, so the switch starts over from the new
-  // effective table; the rest of the draft stays.
-  const fileWas = useRef(fileFactory);
+  // The line came or went under the page (the file trusted or untrusted, a save that emptied the local table): the
+  // switch starts over from the new effective table; the rest of the draft stays.
+  const facKey = `${fileFactory}:${!!eff}`, facWas = useRef(facKey);
   useEffect(() => {
-    if (fileWas.current === fileFactory) return;
-    fileWas.current = fileFactory;
+    if (facWas.current === facKey) return;
+    facWas.current = facKey;
     setFacOn(!!eff);
     setFac(facOf(eff));
-  }, [fileFactory]);
+  }, [facKey]);
   const s = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   const editRun = (i: number, p: Partial<(typeof run)[number]>) => setRun(run.map((r, n) => (n === i ? { ...r, ...p } : r)));
   const addedRun = useRef(false); // as KV's added

@@ -12,12 +12,13 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
 
 // As factory.test: the form's hooks in OpenTUI's test renderer, its tree read without a DOM.
 test("trusting the file on an open page turns the factory switch on and locks it; an unsaved edit elsewhere stays", async () => {
-  let el: ReactNode, trust = () => {};
+  type Layers = { file: boolean; factory?: object };
+  let el: ReactNode, to = (_: Layers) => {};
   function Host() {
-    const [file, setFile] = useState(false);
-    trust = () => setFile(true);
+    const [v, setV] = useState<Layers>({ file: false });
+    to = setV;
     const s = { busy: false, ok: false, err: null, go() {} } as never;
-    el = LocalForm({ cur: {}, save() {}, discard() {}, s, host: "local", toEnv() {}, fileFactory: file, effective: file ? { factory: { wip: 1, maxUsd: 5 } } : {} });
+    el = LocalForm({ cur: {}, save() {}, discard() {}, s, host: "local", toEnv() {}, fileFactory: v.file, effective: v.factory ? { factory: v.factory } : {} });
     return <text>form</text>;
   }
   const r = await testRender(<Host />, { width: 20, height: 2 });
@@ -29,8 +30,14 @@ test("trusting the file on an open page turns the factory switch on and locks it
   expect([sw().on, sw().locked]).toEqual([false, false]);
   await act(async () => setup().props.set("make dev"));
   await settle();
-  await act(async () => trust());
+  await act(async () => to({ file: true, factory: { wip: 1, maxUsd: 5 } }));
   await settle();
   expect([sw().on, sw().locked, sw().fac.maxUsd]).toEqual([true, true, 5]);
   expect(setup().props.value).toBe("make dev");
+  await act(async () => to({ file: false, factory: { model: "x" } })); // untrusted; a local model was saved
+  await settle();
+  expect([sw().on, sw().locked]).toEqual([true, false]);
+  await act(async () => to({ file: false })); // that model cleared and saved: the local table pruned away
+  await settle();
+  expect(sw().on).toBe(false);
 });
