@@ -299,6 +299,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
           if (x.parent && !levels.has(x.parent)) levels.set(x.parent, level((await jira(c, `/rest/api/3/issue/${encodeURIComponent(x.parent)}?fields=issuetype`)).fields?.issuetype ?? {}));
           const l = x.epic ? 1 : x.parent ? levels.get(x.parent)! - 1 : 0;
           if (x.parent && l >= levels.get(x.parent)!) throw new Error(`jira: ${x.ref} can't be an epic under ${x.parent}`);
+          if (l === -1 && x.parent && !items.some((y) => y.ref === x.parent) && !x.parent.startsWith(`${project}-`)) throw new Error(`jira: subtask ${x.ref} must be in ${x.parent}'s project, not ${project}`);
           if (!pick(l)) throw new Error(`jira: project ${project} has no ${name[l] ?? `level ${l}`} issue type`);
           levels.set(x.ref, l);
         }

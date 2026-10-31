@@ -259,6 +259,9 @@ test("Jira create under existing tickets: one level under each, read from it; a 
   const before = calls.length;
   await expect(tk.create([{ ref: "a", title: "A", body: "" }, { ref: "e", title: "E", body: "", epic: true, parent: "API-2" }], "https://github.com/acme/web")).rejects.toThrow("jira: e can't be an epic under API-2");
   expect(calls.slice(before).some((x) => x.body)).toBe(false);
+  level["OPS-3"] = 0; // a subtask can't live in another project than its parent's
+  await expect(tk.create([{ ref: "a", title: "A", body: "" }, { ref: "s", title: "S", body: "", parent: "OPS-3" }], "https://github.com/acme/web")).rejects.toThrow("jira: subtask s must be in OPS-3's project, not API");
+  expect(calls.slice(before).some((x) => x.body)).toBe(false);
 });
 
 test("create: a parent naming a later or its own item's ref is refused, even shaped like a key", async () => {
