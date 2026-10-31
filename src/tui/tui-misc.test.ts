@@ -51,7 +51,8 @@ test.skipIf(!Bun.which("tmux"))("^c ^c quits while the JS loop is blocked: the w
   await stalled("loop");
   await Bun.sleep(2500); // the heartbeat missed for 2 s
   await keys("C-c", "C-c");
-  const s = await until("the TUI killed", (s) => s.includes("EXIT=137"), 6000); // well before the 10 s stall ends
+  // well before the 10 s stall ends; then stty -a, printed after EXIT
+  const s = await until("the TUI killed and stty's modes", (s) => s.includes("EXIT=137") && /(^|\s)-?icanon/.test(s), 6000);
   expect(s).toMatch(/(^|\s)icanon/);
   expect(s).not.toContain("Request logging"); // off the alternate screen
 }, 30_000);
