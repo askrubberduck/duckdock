@@ -28,7 +28,7 @@ export interface Under {
 
 export async function syncCases(make: (home: string) => Promise<Under>) {
   const home = await testHome("dd-sync-");
-  const server = (await startServer(home, () => fake))!;
+  const server = (await startServer(home, () => fake, undefined, undefined, undefined, undefined, () => false))!; // bridges spawned here are this hostd's children
   const cap = limits.outBytes;
   limits.outBytes = 256 << 10; // replies carry 64 KB at most
   process.env.DUCKDOCK_HOME = home;
