@@ -1485,6 +1485,12 @@ function App({ client }: { client: Client }) {
     : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : m.kind === "checks" ? checkItems() : m.kind === "host" ? hostItems(m.host!)
       : m.kind === "usage" ? usageItems() : m.kind === "turns" ? turnItems(m.how!) : m.kind === "trust" ? trustItems(m.host!, m.project!) : m.kind === "tickets" ? ticketItems(m.host!, m.project!) : m.kind === "factory" ? factoryItems() : activity.map((a) => ({ left: a, right: "" })))
       .filter((x) => fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()));
+  // /factory: the row shown selected is held by its id from the first render it appears in (opened, filtered, loaded).
+  useEffect(() => {
+    if (pop?.k !== "menu" || pop.kind !== "factory" || pop.sel !== undefined) return;
+    const id = menuItems(pop)[pop.idx]?.id;
+    if (id) setPop((m) => (m === pop ? { ...m, sel: id } : m)); // a key in the same burst wins
+  });
 
   // A choice's letter picks it (CONFIRM_DELAY after it opened, like y; earlier it is ignored); anything else cancels.
   // A confirm wants its y. A letter that cancels either, opened by a letter, means the user was typing: both go to

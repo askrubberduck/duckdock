@@ -494,7 +494,7 @@ function ProjectPage({ client, host, p, workspaces, removed, toEnv }: { client: 
       </Sec>
       <Err e={err} retry={reload} />
       {v && (
-        <LocalForm key={gen} cur={v.local ?? {}} s={local} host={host} toEnv={toEnv} discard={() => setGen(gen + 1)} effective={v.effective} fileFactory={!!v.fileFactory}
+        <LocalForm key={`${gen}:${+!!v.fileFactory}`} cur={v.local ?? {}} s={local} host={host} toEnv={toEnv} discard={() => setGen(gen + 1)} effective={v.effective} fileFactory={!!v.fileFactory}
           save={(patch) => local.go(() => client.call(host, "settings.setLocal", { project: p.id, patch }).then(reload))} />
       )}
       <Sec id="danger" title={t("settings.danger")} className="danger-zone">
