@@ -359,7 +359,7 @@ function FactorySec({ on, setOn, fac, setFac, locked }: { on: boolean; setOn: (o
 }
 
 // The local overrides as four of the page's sections (one draft): scripts, variables, factory, advanced (with the effective result).
-function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective, fileFactory }: { cur: ProjectSettings; save: (patch: unknown) => void; discard: () => void; s: Save; host: string; toEnv: () => void; effective: unknown; fileFactory: boolean }) {
+export function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective, fileFactory }: { cur: ProjectSettings; save: (patch: unknown) => void; discard: () => void; s: Save; host: string; toEnv: () => void; effective: unknown; fileFactory: boolean }) {
   const [env, setEnv] = useState(rowsOf(cur.env));
   const [f, setF] = useState({
     setup: cur.scripts?.setup ?? "", teardown: cur.scripts?.teardown ?? "", runMode: cur.scripts?.runMode ?? "",
@@ -371,6 +371,15 @@ function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective, fileFact
   const eff = (effective as EffectiveSettings).factory;
   const [facOn, setFacOn] = useState(!!eff);
   const [fac, setFac] = useState(() => facOf(eff));
+  // The file trusted or untrusted on this page: its [factory] came or went, so the switch starts over from the new
+  // effective table; the rest of the draft stays.
+  const fileWas = useRef(fileFactory);
+  useEffect(() => {
+    if (fileWas.current === fileFactory) return;
+    fileWas.current = fileFactory;
+    setFacOn(!!eff);
+    setFac(facOf(eff));
+  }, [fileFactory]);
   const s = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   const editRun = (i: number, p: Partial<(typeof run)[number]>) => setRun(run.map((r, n) => (n === i ? { ...r, ...p } : r)));
   const addedRun = useRef(false); // as KV's added
@@ -494,7 +503,7 @@ function ProjectPage({ client, host, p, workspaces, removed, toEnv }: { client: 
       </Sec>
       <Err e={err} retry={reload} />
       {v && (
-        <LocalForm key={`${gen}:${+!!v.fileFactory}`} cur={v.local ?? {}} s={local} host={host} toEnv={toEnv} discard={() => setGen(gen + 1)} effective={v.effective} fileFactory={!!v.fileFactory}
+        <LocalForm key={gen} cur={v.local ?? {}} s={local} host={host} toEnv={toEnv} discard={() => setGen(gen + 1)} effective={v.effective} fileFactory={!!v.fileFactory}
           save={(patch) => local.go(() => client.call(host, "settings.setLocal", { project: p.id, patch }).then(reload))} />
       )}
       <Sec id="danger" title={t("settings.danger")} className="danger-zone">

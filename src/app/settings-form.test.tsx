@@ -1,0 +1,36 @@
+import { expect, test } from "bun:test";
+import { testRender } from "@opentui/react/test-utils";
+import { act, isValidElement, useState, type ReactElement, type ReactNode } from "react";
+import { t } from "../i18n/index.ts";
+import { LocalForm } from "./settings.tsx";
+
+function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
+  if (Array.isArray(n)) n.forEach((x) => all(x, out));
+  else if (isValidElement(n)) (out.push(n as ReactElement<any>), all((n as ReactElement<any>).props.children, out));
+  return out;
+}
+
+// As factory.test: the form's hooks in OpenTUI's test renderer, its tree read without a DOM.
+test("trusting the file on an open page turns the factory switch on and locks it; an unsaved edit elsewhere stays", async () => {
+  let el: ReactNode, trust = () => {};
+  function Host() {
+    const [file, setFile] = useState(false);
+    trust = () => setFile(true);
+    const s = { busy: false, ok: false, err: null, go() {} } as never;
+    el = LocalForm({ cur: {}, save() {}, discard() {}, s, host: "local", toEnv() {}, fileFactory: file, effective: file ? { factory: { wip: 1, maxUsd: 5 } } : {} });
+    return <text>form</text>;
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(20); await r.renderOnce(); });
+  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!;
+  const sw = () => find((e) => e.props.locked !== undefined).props;
+  const setup = () => find((e) => e.props.label === t("settings.project.setup"));
+  await settle();
+  expect([sw().on, sw().locked]).toEqual([false, false]);
+  await act(async () => setup().props.set("make dev"));
+  await settle();
+  await act(async () => trust());
+  await settle();
+  expect([sw().on, sw().locked, sw().fac.maxUsd]).toEqual([true, true, 5]);
+  expect(setup().props.value).toBe("make dev");
+});
