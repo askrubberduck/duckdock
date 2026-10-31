@@ -588,6 +588,8 @@ export interface Methods {
   // `git fetch --prune origin` first (60 s cap), and its failure is error alongside the lists.
   "project.branches": [{ project: string; fetch?: boolean }, { local: string[]; remote: string[]; error?: string }];
   "project.setTrust": [{ project: string; mode: TrustMode }, Project];
+  // The display name only (default: the folder name); the path stays.
+  "project.rename": [{ id: string; name: string }, Project];
   // worktree: needs a git project; branch defaults to <branchPrefix setting><name>, name to a duck species
   // free in the project (no workspace, branch here or on origin, or worktree dir has it; then <duck>-2…), which also
   // names the dir. Copies the project's `files` (gitignored only; at most 1000 files / 100 MB) into

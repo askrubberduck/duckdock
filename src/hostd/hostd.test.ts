@@ -621,6 +621,9 @@ test("an untitled chat takes its first message's line, a default-named workspace
   const w = await c.call<Workspace>("workspace.rename", { id: s.workspace.id, label: " Login  work " });
   expect([w.label, w.name, w.branch]).toEqual(["Login work", s.workspace.name, s.workspace.branch]);
   expect((await get(s.id)).workspace.label).toBe("Login work");
+  await expect(c.call("project.rename", { id: s.workspace.projectId, name: " " })).rejects.toThrow("name must be 1 to 100 characters");
+  expect((await c.call<Project>("project.rename", { id: s.workspace.projectId, name: " My  repo " })).name).toBe("My repo");
+  expect((await c.call<Project[]>("project.list")).find((x) => x.id === s.workspace.projectId)?.name).toBe("My repo");
 
   // A named workspace keeps no automatic label.
   const named = await c.call<Workspace>("workspace.create", { project: s.workspace.projectId, mode: "worktree", name: "feature" });

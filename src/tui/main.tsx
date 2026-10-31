@@ -1307,7 +1307,11 @@ function App({ client }: { client: Client }) {
     import: () => openForm("import"),
     rename: () => {
       if (focusRef.current === "ws" || alsoOf(focusRef.current) === "ws") {
-        if (!w) return false;
+        if (!at) return false;
+        if (!w) {
+          const host = at.h.name, id = at.p.id; // a project row: its display name on this host
+          return setPop({ k: "rename", text: t("tui.renameProject", { name: at.p.path }), q: at.p.name, save: (name) => call(host, "project.rename", { id, name }) });
+        }
         const host = at.h.name, id = w.id;
         setPop({ k: "rename", text: t("tui.renameWs", { name: w.mode === "worktree" ? w.branch ?? w.name : w.name }), q: wsLabel(w), save: (label) => call(host, "workspace.rename", { id, label }) });
       } else {
