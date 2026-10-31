@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fake, fakeSends } from "../adapters/fake.ts";
 import type { AdapterStart, Project, Session, SessionEvent, Workspace } from "../protocol.ts";
@@ -220,4 +220,22 @@ test("a chat of an archived workspace is neither listed nor writable", async () 
   const before = await count();
   await expect(c.call("session.message", { token, session: to.id, text: "x" })).rejects.toThrow(`no session ${to.id}`);
   expect(await count()).toEqual(before);
+});
+
+test("the user's methods are refused to a process hostd started (an agent's shell): C1", async () => {
+  const home = await temp();
+  const s = await start(home);
+  const js = join(home, "caller.ts");
+  writeFileSync(js, `const s = await Bun.connect({ unix: ${JSON.stringify(s.path)}, socket: { data(_, d) { process.stdout.write(d); } } });
+s.write(JSON.stringify({ id: 1, method: "factory.resolve", params: { project: "p", key: "ENG-1", to: "queued" } }) + "\\n" + JSON.stringify({ id: 2, method: "session.list" }) + "\\n");
+await Bun.sleep(1000);
+process.exit(0);
+`);
+  // Through a shell, so the caller's parent is not hostd itself; "; true" keeps sh from exec'ing bun.
+  const p = Bun.spawn(["sh", "-c", `"$0" "$1"; true`, process.execPath, js], { stdout: "pipe" });
+  const out = (await new Response(p.stdout).text()).trim().split("\n").map((l) => JSON.parse(l));
+  expect(out.find((m) => m.id === 1).error.message).toContain("factory.resolve is the user's");
+  expect(out.find((m) => m.id === 2).result).toEqual([]);
+  // The same call in-process (not started by hostd) gets as far as the method itself.
+  await expect((await client(s.path)).call("factory.resolve", { project: "p", key: "ENG-1", to: "queued" })).rejects.toThrow("no factory item");
 });

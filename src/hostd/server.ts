@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { adapters, commanders, listers, usages } from "../adapters/index.ts";
 import { opencodeAuthOf } from "../adapters/opencode.ts";
-import { isV1, NEEDS_V2, AGENT_EXE, AGENT_HOME, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListCommands, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type Session, type SessionEvent, type Tool, type UsageWindow, VERSION, type Workspace } from "../protocol.ts";
+import { isV1, NEEDS_V2, AGENT_EXE, AGENT_HOME, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListCommands, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type Session, type SessionEvent, type Tool, type UsageWindow, USER_METHODS, VERSION, type Workspace } from "../protocol.ts";
 import { createBlobs } from "./blob.ts";
 import { createFactory } from "./factory.ts";
 import { ensureHome, openDb } from "./db.ts";
@@ -14,6 +14,7 @@ import { gh, listPrs, viewPr } from "./gh.ts";
 import { reloadPath, runFile, which } from "./proc.ts";
 import { capRedacted } from "./redact.ts";
 import { createRemote, type Remote } from "./remote.ts";
+import { startedByUs } from "./peer.ts";
 import { createScripts } from "./scripts.ts";
 import { eventBytes, fit, HEAVY, limits } from "./limits.ts";
 import { createSessions, listDirs } from "./sessions.ts";
@@ -30,6 +31,7 @@ interface Conn {
   out: Uint8Array[]; // unsent messages, flushed on drain
   outBytes: number;
   subs: Set<string>;
+  ours?: boolean; // the client is a process this hostd started (peer.ts); asked on its first user method
 }
 export { limits };
 type Sock = Socket<Conn>;
@@ -657,6 +659,9 @@ export async function startServer(
     const fail = (e: unknown) => send(s, { id: req.id, error: { code: -32000, message: redact((e as Error)?.message ?? String(e)).trim() } });
     const h = (typeof req.method === "string" && Object.hasOwn(handlers, req.method) ? handlers[req.method as Method] : undefined) as ((p: unknown, s: Sock) => unknown) | undefined;
     if (!h) return send(s, { id: req.id, error: { code: -32601, message: redact(`unknown method ${req.method}`) } });
+    if (USER_METHODS.includes(req.method as Method) && (s.data.ours ??= startedByUs((s as unknown as { fd: number }).fd))) {
+      return send(s, { id: req.id, error: { code: -32000, message: `${req.method} is the user's: refused to a process this hostd started (an agent, its shell or a script)` } });
+    }
     try {
       const r = h(req.params ?? {}, s);
       // Results are not redacted wholesale: what holds agent output was redacted where it was stored, and file
