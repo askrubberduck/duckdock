@@ -278,7 +278,8 @@ export interface Workspace {
   running?: number; // run scripts going now (hostd's memory, not setup or teardown); absent: none
   // Lines of workspace.diff's default view (the whole branch, uncommitted and untracked too), as of hostd's last look:
   // its start, a create, restore or switch, a chat's turn end or a workspace.status (a few seconds after), and every 2 min. Absent outside git, archived, older hostds.
-  diff?: { added: number; removed: number };
+  // ahead: commits since its own base (WorkspaceStatus.ahead), 0 on the base branch itself.
+  diff?: { added: number; removed: number; ahead: number };
 }
 // code: exit code; null when killed, failed to start, or interrupted by a hostd restart.
 export interface SetupState {

@@ -1333,9 +1333,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     holdsHome(w); // its snapshot would take duckdock's own files into the repo
     const b = await checkedOut(w.dir);
     syncBranch(w, b);
-    const base = (await ownBase(w, b)) ?? (await head(w.dir));
-    const d = base ? await diffSize(w.dir, base, join(home, "tmp")) : undefined;
-    if (d === null) return; // mid merge/rebase: the last one stays
+    const own = await ownBase(w, b), base = own ?? (await head(w.dir));
+    const size = base ? await diffSize(w.dir, base, join(home, "tmp")) : undefined;
+    if (size === null) return; // mid merge/rebase: the last one stays
+    const d = size && { ...size, ahead: own ? Number((await tryGit(w.dir, ["rev-list", "--count", `${own}..HEAD`])) ?? 0) : 0 };
     const now = db.workspace(id);
     if (!now || now.archivedAt || JSON.stringify(now.diff) === JSON.stringify(d)) return;
     db.setDiff(id, d ?? null);

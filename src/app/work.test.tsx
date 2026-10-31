@@ -27,7 +27,7 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   let el: ReactNode;
   function Host() {
     const [item, setItem] = useState<string>();
-    el = Work({ client, item, setItem, close() {}, openChat: (h, s) => select(key(h, s.id)), start() {} });
+    el = Work({ client, item, setItem, close() {}, openChat: (h, s) => select(key(h, s.id)), start() {}, factory() {} });
     return <text>work</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });

@@ -43,6 +43,7 @@ import { ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx
 import { AddHost, AddProject, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, PlanBadge, planKey, type PlanPick, type Row, run, sshReason, tilde, useHostSettings, usePlanDefault, type WsParams } from "./modals.tsx";
 import { Report } from "./report.tsx";
 import { Work } from "./work.tsx";
+import { Factory } from "./factory.tsx";
 import { workCards } from "../client/work.ts";
 import { hostSt, MarkGlyph, Rename, type SideActions, Sidebar, TrustDot, WsPeek } from "./side.tsx";
 
@@ -286,7 +287,7 @@ function App({ client }: { client: Client }) {
     setSel(null);
   }
   // A pick (the sidebar's, an item's chat) leaves the Work board or the usage report.
-  const leaveWork = () => setOverlay((o) => (o?.k === "work" || o?.k === "report" ? null : o));
+  const leaveWork = () => setOverlay((o) => (o?.k === "work" || o?.k === "report" || o?.k === "factory" ? null : o));
   function pickWs(host: string, wsId: string) {
     const k = key(host, wsId);
     leaveWork();
@@ -789,6 +790,7 @@ function App({ client }: { client: Client }) {
     { id: "keys", key: "/", label: t("cmd.keys"), run: () => setOverlay({ k: "keys" }), keywords: "shortcuts hotkeys" },
     { id: "usage", key: "u", label: t("cmd.usage"), run: () => setOverlay({ k: "usage" }), off: !wsRow || view !== "chat" || (!cur && !composing), keywords: "limits plan quota credits context compact" },
     { id: "work", label: t("work.cmd"), run: () => setOverlay({ k: "work" }), keywords: "board tickets issues kanban factory" },
+    { id: "factory", label: t("factory.cmd"), run: () => setOverlay({ k: "factory" }), keywords: "line queue andon agents" },
     { id: "report", label: t("cmd.report"), run: () => setOverlay({ k: "report" }), keywords: "usage cost tokens spend accounts" },
     { id: "handoff", label: t("cmd.handoff"), run: () => cur && continueWith(cur), off: !cur || composing || busy(cur), keywords: "handoff agent claude codex opencode" },
     { id: "effort", key: "?", label: t("cmd.cycleEffort"), run: cycleEffort, off: !wsRow || (!composing && !cur) },
@@ -1224,7 +1226,7 @@ function App({ client }: { client: Client }) {
   };
 
   return (
-    <div className={`app${working || overlay?.k === "report" ? " on-work" : ""}`}>
+    <div className={`app${working || overlay?.k === "report" || overlay?.k === "factory" ? " on-work" : ""}`}>
       <Sidebar behind={behind} curH={curH} curHost={curHost} otherN={otherN} here={here} needs={needs} others={others} connecting={connecting} pinned={pinned} ugs={ugs}
         isLive={isLive} side={side} wsKey={wsKey} projSel={projSel} flash={flash} renaming={renaming} card={card} a={sideActions} />
 
@@ -1374,8 +1376,9 @@ function App({ client }: { client: Client }) {
 
       {overlay?.k === "work" && (
         <Work client={client} item={overlay.item} setItem={(item) => setOverlay({ k: "work", item })} close={() => setOverlay(null)} openChat={pickChat}
-          start={(host, project, ticket) => setOverlay({ k: "workspace", host, project, ticket })} />
+          start={(host, project, ticket) => setOverlay({ k: "workspace", host, project, ticket })} factory={(pre) => setOverlay({ k: "factory", pre })} />
       )}
+      {overlay?.k === "factory" && <Factory client={client} pre={overlay.pre} close={() => setOverlay(null)} openChat={pickChat} />}
       {overlay?.k === "report" && <Report client={client} close={() => setOverlay(null)} />}
 
       <footer className="statusbar" inert={behind}>

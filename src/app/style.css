@@ -707,6 +707,16 @@ button.thumb { cursor: zoom-in; }
 .wi-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--sp-8); align-items: start; max-width: 1080px; }
 .wi-grid .sec { display: grid; gap: var(--sp-2); min-width: 0; }
 .wi-grid h4 { margin: 0; padding-bottom: var(--sp-1); border-bottom: 1px solid var(--border); font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono); text-transform: lowercase; color: var(--fg-muted); }
+.factory .sec { display: grid; gap: var(--sp-2); max-width: 1080px; margin-bottom: var(--sp-6); }
+.factory h4 { margin: 0; padding-bottom: var(--sp-1); border-bottom: 1px solid var(--border); font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono); text-transform: lowercase; color: var(--fg-muted); }
+.factory textarea { width: 100%; font: var(--text-xs)/var(--lh-xs) var(--font-mono); }
+.fac-items { width: 100%; }
+.fac-items td { vertical-align: middle; }
+.fac-items .num { text-align: right; font-variant-numeric: tabular-nums; }
+.fac-why { max-width: 360px; overflow-wrap: anywhere; }
+.fac-acts { display: flex; gap: var(--sp-1); justify-content: flex-end; }
+.badge.fac-waiting-human, .badge.fac-halted { background: var(--warn-soft); }
+.badge.fac-pr { --c: var(--accent); }
 .wsb { display: grid; gap: 2px; padding-bottom: var(--sp-2); border-bottom: 1px solid var(--border); }
 .wsb-h { display: flex; align-items: center; gap: var(--sp-2); min-height: 28px; font-size: var(--text-xs); }
 .chat-row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 30px; padding: 0 var(--sp-2); font-size: var(--text-xs); text-align: left; }

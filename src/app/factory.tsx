@@ -1,0 +1,139 @@
+/** @jsxImportSource react */
+// The Factory screen (overlay "factory"): every connected host's factory line (factory.list, polled while open), by
+// project: its items with their state, turns, $ and why they are where they are, the andon (factory.halt), the human's
+// answers to a waiting item (factory.resolve), and the log. Enqueueing is the human's act of trust in the prompt
+// (protocol.ts factory.*): the form shows the ticket's text (draftOf) to read and edit before it goes.
+import { useEffect, useState } from "react";
+import { ago, state } from "../client/store.ts";
+import { draftOf } from "../tickets.ts";
+import type { FactoryItem, Result, Session } from "../protocol.ts";
+import { t } from "../i18n/index.ts";
+import { links } from "./markdown.tsx";
+import { msg } from "./settings.tsx";
+import { Icon } from "./ui/icons.tsx";
+import { Empty, IconButton } from "./ui/ui.tsx";
+import type { Client } from "./modals.tsx";
+
+export interface Enqueue { host: string; project: string; key: string } // host, project: "" when not settled
+type Lists = Record<string, Result<"factory.list">>; // by host
+
+const POLL_MS = 3000;
+const url = (s: string | null) => (s && /^https:\/\/\S+$/.test(s) ? s : undefined);
+
+export function Factory({ client, pre, close, openChat }: {
+  client: Client; pre?: Enqueue; close: () => void; openChat: (host: string, s: Session) => void;
+}) {
+  const [lists, setLists] = useState<Lists>({});
+  const [err, setErr] = useState("");
+  const [tick, setTick] = useState(0);
+  const up = state.hosts.filter((h) => h.connected).map((h) => h.name);
+  useEffect(() => {
+    let live = true;
+    const timer = setTimeout(() => setTick((n) => n + 1), POLL_MS);
+    Promise.all(up.map((h) => client.call(h, "factory.list", {}).then((r) => [h, r] as const, () => null))).then((rs) => live && setLists(Object.fromEntries(rs.filter((x) => x !== null))));
+    return () => void ((live = false), clearTimeout(timer));
+  }, [tick, up.join()]);
+  const act = (p: Promise<unknown>) => p.then(() => (setErr(""), setTick((n) => n + 1)), (e) => setErr(msg(e)));
+
+  // A project shows while it has items or is halted; its name from the host's list.
+  const projects = Object.entries(lists).flatMap(([host, r]) => {
+    const h = state.hosts.find((x) => x.name === host);
+    const ids = [...new Set([...r.items.map((i) => i.project), ...r.halted])];
+    return ids.map((id) => ({ host, id, name: h?.projects.find((p) => p.id === id)?.name ?? id, halted: r.halted.includes(id), items: r.items.filter((i) => i.project === id), log: r.log.filter((l) => l.project === id) }));
+  });
+  const chatOf = (host: string, i: FactoryItem) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === i.session);
+
+  return (
+    <section className="work factory" aria-label={t("factory.title")}>
+      <div className="bar work-bar" data-tauri-drag-region>
+        <span className="crumb"><b>{t("factory.title")}</b> <span className="dim">{t("work.allHosts")}</span></span>
+        <span className="grow" />
+        <IconButton icon="x" label={`${t("settings.close")} (esc)`} onClick={close} />
+      </div>
+      <div className="wi-scroll">
+        <EnqueueForm client={client} pre={pre} done={() => setTick((n) => n + 1)} />
+        {err && <div className="err small" role="alert">{err}</div>}
+        {!projects.length && <Empty>{t("factory.empty")}</Empty>}
+        {projects.map((p) => (
+          <div key={`${p.host}/${p.id}`} className="sec fac-proj">
+            <div className="wsb-h">
+              <b>{p.name}</b><span className="dim">{p.host}</span>
+              {p.halted && <span className="badge fac-halted">{t("factory.halted")}</span>}
+              <span className="grow" />
+              <button className="sm" onClick={() => act(client.call(p.host, "factory.halt", { project: p.id, on: !p.halted }))}>{t(p.halted ? "factory.resume" : "factory.halt")}</button>
+            </div>
+            {p.items.length > 0 && (
+              <table className="table fac-items">
+                <thead><tr>{(["key", "state", "turns", "cost", "why", "updated", ""] as const).map((c) => <th key={c} className={c === "turns" || c === "cost" ? "num" : undefined}>{c && t(`factory.col.${c}`)}</th>)}</tr></thead>
+                <tbody>{p.items.map((i) => {
+                  const chat = chatOf(p.host, i), link = url(i.reason);
+                  return (
+                    <tr key={i.key} data-key={i.key} data-state={i.state}>
+                      <td><b className="mono">{i.key}</b></td>
+                      <td><span className={`badge fac-${i.state}`}>{t(`factory.state.${i.state}`)}</span>{i.attempts ? <span className="dim small"> ↺{i.attempts}</span> : null}</td>
+                      <td className="num">{i.turns}</td>
+                      <td className="num">${i.costUsd.toFixed(2)}</td>
+                      <td className="fac-why">{link ? <button className="link" onClick={() => links.open(link)}>{link} <Icon name="arrowUpRight" size={12} /></button> : <span className="dim small">{i.reason ?? ""}</span>}</td>
+                      <td className="dim small">{ago(Date.now() - i.updatedAt)}</td>
+                      <td><div className="fac-acts">
+                        {chat && <button className="sm" onClick={() => openChat(p.host, chat)}>{t("work.openChat")}</button>}
+                        {i.state === "waiting-human" && <>
+                          <button className="sm primary" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "queued" }))}>{t("factory.requeue")}</button>
+                          <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "dropped" }))}>{t("factory.drop")}</button>
+                        </>}
+                      </div></td>
+                    </tr>
+                  );
+                })}</tbody>
+              </table>
+            )}
+            {p.log.length > 0 && (
+              <details className="fac-log">
+                <summary className="dim small">{t("factory.log")}</summary>
+                {p.log.slice(0, 50).map((l) => (
+                  <div key={`${l.key}/${l.ts}/${l.to}`} className="small mono">
+                    <span className="dim">{new Date(l.ts).toLocaleString()}</span> {l.key} {l.from ?? "·"} → {l.to}{l.reason ? <span className="dim"> {l.reason}</span> : null}
+                  </div>
+                ))}
+              </details>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// project: "host/projectId" of a connected host's git project. Load ticket fills the prompt from the tracker (the
+// project's origin picks the tracker setup), for the human to read before Enqueue.
+export function EnqueueForm({ client, pre, done }: { client: Client; pre?: Enqueue; done: () => void }) {
+  const opts = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ v: `${h.name}/${p.id}`, h: h.name, p })));
+  const [proj, setProj] = useState(opts.find((x) => x.v === `${pre?.host}/${pre?.project}`)?.v ?? opts[0]?.v ?? "");
+  const [key, setKey] = useState(pre?.key ?? "");
+  const [prompt, setPrompt] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const o = opts.find((x) => x.v === proj);
+  const run = (f: () => Promise<unknown>) => (setBusy(true), f().then(() => setErr(""), (e) => setErr(msg(e))).finally(() => setBusy(false)));
+  const load = () => run(async () => setPrompt(draftOf(await client.tickets.view(key.trim().toUpperCase(), o?.p.origin ?? undefined))));
+  const enqueue = () => run(async () => {
+    await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: key.trim().toUpperCase(), prompt });
+    setKey(""), setPrompt(""), done();
+  });
+  useEffect(() => void (pre?.key && load()), []);
+  return (
+    <form className="sec fac-enqueue" onSubmit={(e) => (e.preventDefault(), o && key.trim() && prompt.trim() && enqueue())}>
+      <h4>{t("factory.enqueue")}</h4>
+      <div className="work-filters">
+        <select aria-label={t("work.project")} value={proj} onChange={(e) => setProj(e.target.value)}>
+          {opts.map((x) => <option key={x.v} value={x.v}>{x.p.name} · {x.h}</option>)}
+        </select>
+        <input className="mono" aria-label={t("factory.key")} placeholder="ENG-123" value={key} onChange={(e) => setKey(e.target.value)} />
+        <button type="button" className="sm" disabled={busy || !key.trim()} onClick={load}>{t("factory.load")}</button>
+      </div>
+      <textarea aria-label={t("factory.prompt")} placeholder={t("factory.promptHint")} rows={8} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+      {err && <div className="err small" role="alert">{err}</div>}
+      <div className="chips"><button type="submit" className="primary sm" disabled={busy || !o || !key.trim() || !prompt.trim()}>{t("factory.enqueueBtn")}</button></div>
+    </form>
+  );
+}

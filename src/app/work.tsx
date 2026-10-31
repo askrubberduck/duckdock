@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 // The Work screen (overlay "work"): every work item of every host on one board, its five columns derived (work.ts), and
 // an item's page: its ticket, workspaces and chats (a click opens the chat), PRs, $ and turns. Start work opens New
-// workspace for the item's project, asking which one first when that is not settled.
+// workspace for the item's project, asking which one first when that is not settled; To factory opens the Factory
+// screen's enqueue form on it.
 import { useState } from "react";
 import { chatMark, marksOf, state } from "../client/store.ts";
 import { groups } from "../client/sidebar.ts";
@@ -18,13 +19,14 @@ import { type MenuItems, MenuButton } from "./ui/menu.tsx";
 import { Icon } from "./ui/icons.tsx";
 import { Empty, IconButton, Stat } from "./ui/ui.tsx";
 import type { Client } from "./modals.tsx";
+import type { Enqueue } from "./factory.tsx";
 
 // As the usage report writes it: ≈ estimated from the price table, + some turns without a price.
 const usd = (c: Card) => (c.costUsd === undefined ? "—" : `${c.estimated ? "≈" : ""}$${c.costUsd.toFixed(2)}${c.unpriced ? "+" : ""}`);
 
-export function Work({ client, item, setItem, close, openChat, start }: {
+export function Work({ client, item, setItem, close, openChat, start, factory }: {
   client: Client; item?: string; setItem: (key?: string) => void; close: () => void;
-  openChat: (host: string, s: Session) => void; start: (host: string, p: Project, x: Ticket) => void;
+  openChat: (host: string, s: Session) => void; start: (host: string, p: Project, x: Ticket) => void; factory: (pre?: Enqueue) => void;
 }) {
   const [q, setQ] = useState("");
   const [proj, setProj] = useState(""); // a group key; "-": no project; "": all
@@ -80,6 +82,10 @@ export function Work({ client, item, setItem, close, openChat, start }: {
               {first && <button className="primary sm" onClick={() => openChat(first.h.name, first.s)}>{t("work.openChat")}</button>}
               {startBtn(c, t(c.workspaces.length ? "work.startAnother" : "work.start"), c.workspaces.length ? "sm" : "primary sm")}
               {c.prs[0] && <button className="sm" onClick={() => links.open(c.prs[0]!.url)}>{t("pr.openOnGh")} <Icon name="arrowUpRight" size={12} /></button>}
+              {c.ticket && (() => {
+                const at = c.rule === "fixed" || c.rule === "suggested" ? c.projects[0]?.on.find(({ h, p }) => h.connected && p.git) : undefined;
+                return <button className="sm" onClick={() => factory({ host: at?.h.name ?? "", project: at?.p.id ?? "", key: c.key })}>{t("factory.toLine")}</button>;
+              })()}
             </div>
           </div>
           <div className="wi-grid">
@@ -138,6 +144,7 @@ export function Work({ client, item, setItem, close, openChat, start }: {
       <div className="bar work-bar" data-tauri-drag-region>
         <span className="crumb"><b>{t("work.title")}</b> <span className="dim">{t("work.allHosts")}</span></span>
         <span className="grow" />
+        <button className="sm" onClick={() => factory()}>{t("factory.title")}</button>
         <IconButton icon="x" label={`${t("settings.close")} (esc)`} onClick={close} />
       </div>
       <div className="work-filters">

@@ -32,14 +32,12 @@ export interface Card {
 export type ByBranch = Result<"usage.byBranch">;
 
 const rank = (c: Column) => COLUMNS.indexOf(c);
-// A live workspace without its PR in review: a chat asking or failed, or every chat done with changes left (diff:
-// hostd's last look at the branch, uncommitted work too, standing in for "ahead") → needs you; else in progress.
-// Archived: none.
+// A live workspace without its PR in review: a chat asking or failed, or every chat done with commits on the branch
+// (uncommitted edits alone are not done) → needs you; else in progress. Archived: none.
 function wsColumn(w: WorkWs): Column | undefined {
   if (w.ws.archivedAt) return undefined;
   if (w.sessions.some((s) => s.status === "needs-approval" || s.status === "error")) return "needs";
-  const d = w.ws.diff, changed = !!d && d.added + d.removed > 0;
-  return !w.pr && changed && w.sessions.every((s) => s.status === "idle") ? "needs" : "progress";
+  return !w.pr && (w.ws.diff?.ahead ?? 0) > 0 && w.sessions.every((s) => s.status === "idle") ? "needs" : "progress";
 }
 
 // prs: state.prs ("host/projectId"); tickets: state.tickets (by origin); repos: Trackers.repos (by originKey); usage:
@@ -53,8 +51,9 @@ export function workCards(hosts: HostState[], prs: Map<string, Result<"pr.list">
   const fix = (c: Card, g: Group) => ((c.rule = "fixed"), c.projects.includes(g) || c.projects.push(g));
   const all = new Map<string, Ticket>();
   for (const l of tickets.values()) for (const x of l.tickets) if (!all.has(x.key)) all.set(x.key, x);
-  // A key counts with a prefix the trackers use (ENG-12, not patch-1 or release-2); its ticket need not be listed (done).
-  const prefixes = new Set([...all.keys()].map((k) => k.split("-")[0]));
+  // A key counts with a prefix the trackers use (ENG-12, not patch-1 or release-2): a listed ticket's, or a mapped
+  // Linear team's or Jira project's, so a branch of a done ticket (no longer listed) still links.
+  const prefixes = new Set([...[...all.keys()].map((k) => k.split("-")[0]), ...Object.values(repos).flatMap((m) => [m.team, m.project]).filter((x) => x).map((x) => x!.toUpperCase())]);
   const keyIn = (branch: string | null) => { const k = keyOf(branch); return k && prefixes.has(k.split("-")[0]) ? k : undefined; };
   const used = new Set<PullRequest>();
   for (const h of hosts) for (const ws of h.workspaces) {

@@ -918,7 +918,7 @@ test("Workspace.diff: committed + uncommitted lines vs the base, fresh after a t
     const w = await c.call<Workspace>("workspace.create", { project: proj.id, mode: "worktree" });
     const diffOf = async () => (await c.call<Workspace[]>("workspace.list", { project: proj.id })).find((x) => x.id === w.id)!.diff;
     await until(() => c.notes.some((n) => n.method === "workspace" && n.params.id === w.id && n.params.diff));
-    expect(await diffOf()).toEqual({ added: 0, removed: 0 });
+    expect(await diffOf()).toEqual({ added: 0, removed: 0, ahead: 0 });
     writeFileSync(join(w.dir, "a.txt"), "1\n2\n3\n");
     await git(w.dir, ["add", "a.txt"]);
     await git(w.dir, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a"]);
@@ -927,8 +927,8 @@ test("Workspace.diff: committed + uncommitted lines vs the base, fresh after a t
     await c.call("session.send", { session: s.id, text: "one" }); // fake.txt, untracked: +1
     await waitStatus(c, s.id, "idle");
     await until(async () => (await diffOf())?.added === 5, 5000);
-    expect(await diffOf()).toEqual({ added: 5, removed: 1 });
-    expect(c.notes.findLast((n) => n.method === "workspace" && n.params.id === w.id)!.params.diff).toEqual({ added: 5, removed: 1 });
+    expect(await diffOf()).toEqual({ added: 5, removed: 1, ahead: 1 });
+    expect(c.notes.findLast((n) => n.method === "workspace" && n.params.id === w.id)!.params.diff).toEqual({ added: 5, removed: 1, ahead: 1 });
     expect((await c.call<Workspace>("workspace.archive", { id: w.id, force: true })).diff).toBeUndefined();
     expect(await diffOf()).toBeUndefined();
   } finally {

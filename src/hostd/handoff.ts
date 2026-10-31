@@ -93,7 +93,12 @@ function turns(events: AgentEvent[]): string[] {
   let cur: string[] = [];
   let open = false; // between turn_start and turn_end
   let started = false; // cur holds a turn_start
-  for (const e of events) {
+  // A relayed message stored before a send that failed reached no agent: only the last relay of a message delivered
+  // (message_resolved) counts, never one the user then discarded.
+  const relayed = new Map(events.flatMap((e, i) => (e.type === "user" && e.relay ? [[e.relay, i] as const] : [])));
+  const delivered = new Set(events.flatMap((e) => (e.type === "message_resolved" && e.delivered ? [e.id] : [])));
+  for (const [i, e] of events.entries()) {
+    if (e.type === "user" && e.relay && (!delivered.has(e.relay) || relayed.get(e.relay) !== i)) continue;
     if (cur.length && ((e.type === "user" && !open) || (e.type === "turn_start" && started))) {
       out.push(cur.join("\n"));
       cur = [];

@@ -13,3 +13,10 @@ test("a delivered message is labelled relayed, not the user's; the message event
   expect(t).not.toContain("USER: framed");
   expect(t).not.toContain("add a column");
 });
+
+test("a relay whose send failed: none once discarded, one when a retry delivered it", () => {
+  const msg = { type: "message", id: "m1", from: "s2", fromTitle: "Usage", workspace: "w", text: "x" } as const;
+  const failed = { type: "user", text: "framed", relay: "m1" } as const;
+  expect(transcript([msg, failed, { type: "message_resolved", id: "m1", delivered: false }])).not.toContain("framed");
+  expect(transcript([msg, failed, failed, { type: "message_resolved", id: "m1", delivered: true }]).split("framed").length - 1).toBe(1);
+});

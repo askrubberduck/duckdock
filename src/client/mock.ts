@@ -1,6 +1,6 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
 import { originKey, PLAN_AGENTS, secretNames, VERSION } from "../protocol.ts";
-import type { Account, AgentEvent, AgentKind, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
+import type { Account, AgentEvent, FactoryItem, FactoryLog, FactoryState, AgentKind, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
 import { checkImages } from "../hostd/images.ts";
@@ -240,7 +240,7 @@ export function createMockClient(): Client {
   const demo2 = { ...project("p5", "/home/me/src/demo"), origin: "https://github.com/me/demo.git" };
   const wd = workspace("d201", demo2, "api-91-retry-failed-payouts"); // MOCK_TICKETS' API-91: done with changes, no PR (Work's Needs you)
   wd.label = "Benchmark on the big box";
-  wd.diff = { added: 42, removed: 7 };
+  wd.diff = { added: 42, removed: 7, ahead: 2 };
   const hosts: HostState[] = [
     { name: "local", connected: true, version: VERSION, projects: [demo, notes, legacy], workspaces: [wa, wb, we, wf, wn, wl], sessions: [
       { ...session("a3f9", "claude", "working", "add request logging", wa), createdAt: Date.now() - 37 * 60_000,
@@ -280,6 +280,18 @@ export function createMockClient(): Client {
   const usage = new Map<string, AgentUsage>(); // "host/agent", once a live update came
   const turns = new Map<string, number>();
   const listeners = new Set<(u: ClientUpdate) => void>();
+  // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
+  const fItems: FactoryItem[] = [], fLog: FactoryLog[] = [], fHalted = new Set<string>();
+  const fMove = (i: FactoryItem, to: FactoryState, reason: string | null) => {
+    fLog.unshift({ project: i.project, key: i.key, ts: Date.now(), from: i.state, to, reason });
+    Object.assign(i, { state: to, reason, updatedAt: Date.now() });
+  };
+  {
+    const at = Date.now() - 40 * 60_000, item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
+      ({ project: "p1", key, state, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, reason: null, createdAt: at, updatedAt: at, ...o });
+    fItems.push(item("ENG-160", "pr", { turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48" }), item("ENG-161", "waiting-human", { turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries" }), item("ENG-162", "queued"));
+    for (const i of fItems) fLog.push({ project: "p1", key: i.key, ts: at, from: null, to: i.state, reason: i.reason });
+  }
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u));
   {
     // h1st's history: 140 turns of 5 events (700), an hour apart, ending three days ago.
@@ -294,6 +306,8 @@ export function createMockClient(): Client {
       add({ type: "assistant_text", text: `Moved module ${n}.` }, ts + 3000);
       add({ type: "turn_end", turn: n, costUsd: 0.01 }, ts + 4000);
     }
+    // another chat's message, waiting for the user (session.deliver)
+    add({ type: "message", id: "msg1", from: "7c21", fromTitle: "clean build dir", workspace: "app", text: "build/ is gone; rebase on main before the next push." }, t0 + 141 * 60_000);
     log.set("h1st", evs);
     h1st.lastSeq = evs.length;
     turns.set("h1st", 140);
@@ -834,9 +848,32 @@ export function createMockClient(): Client {
     "agent.models": (host, p) => modelsOf(host, p.agent),
     "agent.usage": (host, p) => (p.refresh && usage.delete(`${host}/${p.agent}`), usage.get(`${host}/${p.agent}`) ?? usageOf(host, p.agent)),
     "usage.report": (host, p) => usageReportOf(host, p, hostSettings.get(host)?.accounts),
-    "session.deliver": () => ({}), "session.peers": () => [], "session.message": () => { throw new Error("no agents in mock mode"); }, // chat messages: no agents here
-    "factory.list": () => ({ items: [], log: [], halted: [] }), "factory.halt": () => ({}), // the line: no agents here
-    "factory.enqueue": () => { throw new Error("no agents in mock mode"); }, "factory.resolve": () => { throw new Error("no factory items in mock mode"); },
+    "session.deliver": (host, p) => { // the relayed text is logged, no agent runs
+      find(host, p.session);
+      const evs = log.get(p.session) ?? [], m = evs.find((e) => e.type === "message" && e.id === p.id);
+      if (!m || evs.some((e) => e.type === "message_resolved" && e.id === p.id)) throw new Error(`no pending message ${p.id}`);
+      if (p.deliver && m.type === "message") push(host, p.session, { type: "user", text: m.text, relay: p.id });
+      push(host, p.session, { type: "message_resolved", id: p.id, delivered: p.deliver });
+      return {};
+    },
+    "session.peers": () => [], "session.message": () => { throw new Error("no agents in mock mode"); }, // chat messages: no agents here
+    "factory.list": (host, p) => host !== "local" ? { items: [], log: [], halted: [] }
+      : { items: fItems.filter((i) => !p.project || i.project === p.project), log: fLog.filter((l) => !p.project || l.project === p.project), halted: [...fHalted] },
+    "factory.halt": (host, p) => (p.on ? fHalted.add(p.project) : fHalted.delete(p.project), {}),
+    "factory.enqueue": (host, p) => {
+      if (host !== "local" || p.project !== "p1") throw new Error("this project has no [factory] settings");
+      if (fItems.some((i) => i.key === p.key && i.state !== "dropped")) throw new Error(`${p.key} is on the line already`);
+      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, reason: null, createdAt: Date.now(), updatedAt: Date.now() };
+      fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i);
+      fLog.unshift({ project: p.project, key: p.key, ts: Date.now(), from: null, to: "queued", reason: null });
+      return i;
+    },
+    "factory.resolve": (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key);
+      if (!i || i.state !== "waiting-human") throw new Error(`${p.key} is not waiting for you`);
+      fMove(i, p.to, "by the user");
+      return i;
+    },
     // the Work board's $: ENG-142 over two branches, API-91 on server-1, one branch naming no ticket
     "usage.byBranch": (host) => (host === "local"
       ? [{ branch: "eng-142-fix-login-redirect", costUsd: 3.42, turns: 18, estimated: false, unpriced: false }, { branch: "eng-142-first-try", costUsd: 0.58, turns: 4, estimated: false, unpriced: false }, { branch: "dd/a3f9", costUsd: 1.1, turns: 6, estimated: false, unpriced: false }]

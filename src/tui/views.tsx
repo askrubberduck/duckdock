@@ -494,8 +494,8 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       return <text fg={C.dim} marginTop={1}>↪ {t("fork.from", { title: chatNear(e.session, e.from)?.title || e.from })}</text>;
     case "agent_stopped":
       return <text fg={C.warn} marginTop={1}>■ {tn("stop.line", e.tasks, { why: t(`stop.${e.reason}`) })}</text>;
-    case "message": // resolved in the app (session.deliver)
-      return <box flexDirection="column" marginTop={1} flexShrink={0}><text fg={C.accent}>✉ {t("msg.from", { title: e.fromTitle, workspace: e.workspace })}</text><Gutter g="  ⎿  " fg={C.dim}><text fg={C.dim}>{e.text}</text></Gutter></box>;
+    case "message": // pending: still waiting for the user (/deliver, /discard)
+      return <box flexDirection="column" marginTop={1} flexShrink={0}><text fg={C.accent}>✉ {t("msg.from", { title: e.fromTitle, workspace: e.workspace })}</text><Gutter g="  ⎿  " fg={C.dim}><text fg={C.dim}>{e.text}</text></Gutter>{pending && <text fg={C.warn}>  ⎿  {t("msg.tuiWaiting")}</text>}</box>;
     case "message_sent":
       return <text fg={C.dim} marginTop={1}>✉ {t("msg.sent", { title: e.toTitle })}</text>;
     case "message_resolved":

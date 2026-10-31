@@ -34,13 +34,14 @@ test("the project rule: a workspace's; else the one mapped listing; several: amb
 });
 
 test("columns: backlog, in progress, needs you (asking, failed, or done with changes and no PR), in review, merged", () => {
-  const wProg = ws("a", duck, "eng-2-x"), wAsk = ws("b", duck, "eng-3-x"), wErr = ws("c", duck, "eng-4-x"), wDone = ws("d", duck, "eng-5-x", { diff: { added: 3, removed: 1 } });
-  const wReview = ws("e", duck, "eng-6-x", { diff: { added: 3, removed: 1 } }), wMerged = ws("f", duck, "eng-7-x", { archivedAt: 1 }), wIdle = ws("g", duck, "eng-8-x");
+  const wProg = ws("a", duck, "eng-2-x"), wAsk = ws("b", duck, "eng-3-x"), wErr = ws("c", duck, "eng-4-x"), wDone = ws("d", duck, "eng-5-x", { diff: { added: 3, removed: 1, ahead: 1 } });
+  const wReview = ws("e", duck, "eng-6-x", { diff: { added: 3, removed: 1, ahead: 1 } }), wMerged = ws("f", duck, "eng-7-x", { archivedAt: 1 }), wIdle = ws("g", duck, "eng-8-x", { diff: { added: 3, removed: 1, ahead: 0 } });
   const hosts = [host("local", [duck], [wProg, wAsk, wErr, wDone, wReview, wMerged, wIdle], [
     chat("a", wProg, "working"), chat("b", wAsk, "needs-approval"), chat("c", wErr, "error"), chat("d", wDone), chat("e", wReview), chat("g", wIdle)])];
   const prs = new Map([["local/p1", { prs: [pr(6, "eng-6-x"), pr(7, "eng-7-x", "merged")], fetchedAt: 0 }]]);
   const cards = workCards(hosts, prs, new Map([[duck.origin!, list("ENG-1", "ENG-2")]]));
   const col = Object.fromEntries(cards.map((c) => [c.key, c.column]));
+  // ENG-8: idle with uncommitted edits and no commits is not done
   expect(col).toEqual({ "ENG-1": "backlog", "ENG-2": "progress", "ENG-3": "needs", "ENG-4": "needs", "ENG-5": "needs", "ENG-6": "review", "ENG-7": "merged", "ENG-8": "progress" });
 });
 
@@ -55,6 +56,12 @@ test("unlinked: a workspace without a key, a PR without a workspace; a ticket's 
   expect(nine.workspaces.map((w) => `${w.host.name}/${w.ws.id}`)).toEqual(["local/t1", "box/t2"]); // asking on one, in review on the other
   expect(nine.prs.map((p) => p.number)).toEqual([4]);
   expect([nine.rule, nine.projects.map((g) => g.name)]).toEqual(["fixed", ["duck", "goose"]]);
+});
+
+test("a key prefix from Trackers.repos links a branch whose ticket is not listed", () => {
+  const w = ws("w1", duck, "ops-4-x"), j = ws("w2", duck, "core-7-y");
+  const cards = workCards([host("local", [duck], [w, j], [chat("w1", w), chat("w2", j)])], new Map(), new Map(), { [DUCK]: { tracker: "linear", team: "ops" }, [GOOSE]: { tracker: "jira", project: "CORE" } });
+  expect(cards.map((c) => c.key)).toEqual(["OPS-4", "CORE-7"]);
 });
 
 test("a repo on two hosts lists its PRs once", () => {
