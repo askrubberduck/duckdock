@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readTrackers, writeTrackers } from "./client/prefs.ts";
 import { originKey } from "./protocol.ts";
-import { adfOf, adfToMd, createTickets, draftOf, keyOf, patchTrackers, runOp, slugOf, trackersView, type Trackers } from "./tickets.ts";
+import { adfOf, adfToMd, createTickets, decomposeDraft, draftOf, keyOf, patchTrackers, runOp, slugOf, trackersView, type Trackers } from "./tickets.ts";
 
 const dir = await mkdtemp(join(tmpdir(), "dd-tickets-"));
 afterAll(() => rm(dir, { recursive: true, force: true }));
@@ -87,7 +87,9 @@ test("Jira: list by JQL, Basic auth, ADF view; both trackers merge by update tim
   expect(new URL(j.url).searchParams.get("jql")).toBe("assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC");
   expect(j.auth).toBe(`Basic ${btoa(`me@acme.com:${JT}`)}`);
   const v = await tk.view("API-7"); // listed by Jira: asked there only
-  expect(calls.at(-1)!.url).toBe("https://acme.atlassian.net/rest/api/3/issue/API-7?fields=summary,status,assignee,updated,description,comment");
+  expect(calls.some((c) => c.url === "https://acme.atlassian.net/rest/api/3/issue/API-7?fields=summary,status,assignee,updated,description,comment,parent")).toBe(true);
+  expect(new URL(calls.at(-1)!.url).searchParams.get("jql")).toBe('parent = "API-7" ORDER BY created ASC');
+  expect(v.children?.map((x) => x.key)).toEqual(["API-7"]);
   expect([v.ticket.url, v.body, v.comments]).toEqual(["https://acme.atlassian.net/browse/API-7", "Hi", [{ author: "Dana", body: "ok", createdAt: "2026-10-01T10:00:00.000+0000" }]]);
 });
 
@@ -185,6 +187,11 @@ test("runOp checks what an agent asked: key shape, text, state, op", async () =>
   await expect(runOp(t, "comment", { key: "ENG-1", text: " " })).rejects.toThrow("text must be");
   await expect(runOp(t, "move", { key: "ENG-1", state: "canceled" as never })).rejects.toThrow("state must be started or done");
   await expect(runOp(t, "delete" as never, {})).rejects.toThrow("unknown tracker op delete");
+  await expect(runOp(t, "create", {})).rejects.toThrow("items must be 1 to 30 tickets");
+  await expect(runOp(t, "create", { items: [{ ref: "a", title: "A", body: "" }, { ref: "a", title: "B", body: "" }] })).rejects.toThrow("items[1].ref must be a unique");
+  await expect(runOp(t, "create", { items: [{ ref: "a", title: "A", body: "", parent: "b" }, { ref: "b", title: "B", body: "" }] })).rejects.toThrow("items[0].parent must be an earlier item's ref or a ticket key");
+  await expect(runOp(t, "create", { items: [{ ref: "a", title: " ", body: "" }] })).rejects.toThrow("items[0].title must be");
+  await expect(runOp(t, "create", { items: [{ ref: "a", title: "A", body: "" }] })).rejects.toThrow("no tracker is set up");
   expect(await runOp(t, "search", {})).toMatchObject({ tickets: [], unset: true });
 });
 
@@ -193,5 +200,57 @@ test("view: cached per tracker and origin; a key Linear has does not answer for 
   const tk = createTickets(() => ({ ...cfg, repos: { "github.com/acme/api": { tracker: "jira" } } }), f);
   expect((await tk.view("ENG-7")).ticket.tracker).toBe("linear");
   expect((await tk.view("ENG-7", "git@github.com:acme/api.git")).ticket.tracker).toBe("jira");
-  expect(calls.map((c) => new URL(c.url).hostname)).toEqual(["api.linear.app", "acme.atlassian.net"]);
+  expect(calls.map((c) => new URL(c.url).hostname)).toEqual(["api.linear.app", "acme.atlassian.net", "acme.atlassian.net"]); // Jira: the issue and its children
+});
+
+test("Linear create: the repo's team, parents by id (an existing key looked up), a failure returns what was created", async () => {
+  let n = 0;
+  const { f, calls } = fake((_, b) => b.query.includes("teams") ? { data: { teams: { nodes: [{ id: "team-eng" }] } } }
+    : b.query.includes("issue(id") ? { data: { issue: { id: "id-eng-1", team: { id: "team-other" } } } }
+    : ++n === 3 ? { errors: [{ message: "title too long" }] }
+    : { data: { issueCreate: { success: true, issue: { id: `id-${n}`, identifier: `ENG-${10 + n}`, url: `https://l/ENG-${10 + n}` } } } });
+  const c: Trackers = { linear: cfg.linear, jira: cfg.jira, repos: { "github.com/acme/web": { tracker: "linear", team: "ENG" } } };
+  const r = await createTickets(() => c, f).create([
+    { ref: "e", title: "Epic", body: "why", epic: true }, { ref: "a", title: "A", body: "do a", parent: "e" }, { ref: "b", title: "B", body: "", parent: "ENG-1" },
+  ], "https://github.com/acme/web");
+  expect(r).toEqual({ created: [{ ref: "e", key: "ENG-11", url: "https://l/ENG-11" }, { ref: "a", key: "ENG-12", url: "https://l/ENG-12" }], error: "linear: 200 title too long" });
+  const made = calls.filter((x) => x.body.query.includes("issueCreate")).map((x) => x.body.variables.input);
+  expect(made).toEqual([{ teamId: "team-eng", title: "Epic", description: "why" }, { teamId: "team-eng", title: "A", description: "do a", parentId: "id-1" },
+    { teamId: "team-eng", title: "B", description: "", parentId: "id-eng-1" }]);
+});
+
+test("Linear create with no team mapped takes the existing parent's; with neither it says where to set one", async () => {
+  const { f, calls } = fake((_, b) => b.query.includes("issue(id") ? { data: { issue: { id: "id-eng-1", team: { id: "team-p" } } } }
+    : { data: { issueCreate: { success: true, issue: { id: "x", identifier: "ENG-2", url: "u" } } } });
+  const tk = createTickets(() => ({ linear: cfg.linear }), f);
+  expect((await tk.create([{ ref: "a", title: "A", body: "", parent: "ENG-1" }])).created).toEqual([{ ref: "a", key: "ENG-2", url: "u" }]);
+  expect(calls.at(-1)!.body.variables.input).toMatchObject({ teamId: "team-p", parentId: "id-eng-1" });
+  await expect(tk.create([{ ref: "a", title: "A", body: "" }])).rejects.toThrow("linear: no team: set this repo's team in Settings › Trackers");
+  await expect(createTickets(() => cfg, f).create([{ ref: "a", title: "A", body: "" }])).rejects.toThrow("which tracker?");
+});
+
+test("Jira create: the repo's project, issue types by hierarchy, parent keys, ADF bodies", async () => {
+  let n = 0;
+  const { f, calls } = fake((url) => url.includes("createmeta") ? { issueTypes: [
+    { id: "10", name: "Epic", hierarchyLevel: 1 }, { id: "11", name: "Bug", hierarchyLevel: 0 }, { id: "12", name: "Task", hierarchyLevel: 0 }, { id: "13", name: "Subtask", subtask: true, hierarchyLevel: -1 },
+  ] } : { key: `API-${++n}` });
+  const c: Trackers = { jira: cfg.jira, repos: { "github.com/acme/web": { tracker: "jira", project: "API" } } };
+  const r = await createTickets(() => c, f).create([
+    { ref: "e", title: "Epic", body: "why\n\nmore", epic: true }, { ref: "a", title: "A", body: "", parent: "e" }, { ref: "s", title: "S", body: "", parent: "a" },
+  ], "https://github.com/acme/web");
+  expect(r).toEqual({ created: [{ ref: "e", key: "API-1", url: "https://acme.atlassian.net/browse/API-1" }, { ref: "a", key: "API-2", url: "https://acme.atlassian.net/browse/API-2" }, { ref: "s", key: "API-3", url: "https://acme.atlassian.net/browse/API-3" }] });
+  expect(calls[0]!.url).toBe("https://acme.atlassian.net/rest/api/3/issue/createmeta/API/issuetypes");
+  const made = calls.slice(1).map((x) => x.body.fields);
+  expect(made.map((x) => [x.issuetype.id, x.parent?.key])).toEqual([["10", undefined], ["12", "API-1"], ["13", "API-2"]]);
+  expect(made[0]).toMatchObject({ project: { key: "API" }, summary: "Epic", description: adfOf("why\n\nmore") });
+});
+
+test("view: Linear parent and children; the breakdown draft lists them", async () => {
+  const { f } = fake(() => ({ data: { issue: { ...LIN_NODE, description: "Goal", parent: { identifier: "ENG-0" }, children: { nodes: [{ ...LIN_NODE, identifier: "ENG-2", title: "Part" }] }, comments: { nodes: [] } } } }));
+  const v = await createTickets(() => ({ linear: cfg.linear }), f).view("ENG-1");
+  expect([v.parent, v.children?.map((x) => x.key)]).toEqual(["ENG-0", ["ENG-2"]]);
+  const d = decomposeDraft(v);
+  expect(d).toStartWith(`Break down this epic into work items.\n\n${draftOf(v)}\n\nIts tickets so far:\n- ENG-2 [In Progress] Part`);
+  expect(d).toContain("one ticket_create call (parent ENG-1)");
+  expect(decomposeDraft()).toContain("(the epic first, epic: true)");
 });

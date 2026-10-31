@@ -69,8 +69,9 @@ test("initialize, tools/list (read-only unless the project is trusted), ping, un
 
   const w = shim(true);
   const tools = (await w.req("tools/list")).result.tools;
-  expect(tools.map((t: any) => t.name)).toEqual(["ticket_get", "ticket_search", "ticket_comment", "ticket_move", "session_list", "session_message"]);
+  expect(tools.map((t: any) => t.name)).toEqual(["ticket_get", "ticket_search", "ticket_comment", "ticket_create", "ticket_move", "session_list", "session_message"]);
   expect(tools.find((t: any) => t.name === "ticket_get").annotations).toEqual({ readOnlyHint: true, openWorldHint: true });
+  expect(tools.find((t: any) => t.name === "ticket_create").annotations).toEqual({ readOnlyHint: false, openWorldHint: true });
   expect(tools.find((t: any) => t.name === "ticket_move").annotations).toEqual({ readOnlyHint: false, openWorldHint: true }); // codex asks for these
   await w.close();
 });
@@ -81,6 +82,7 @@ test("tools/call goes to hostd as tracker.call with the chat's token; errors com
     p.op === "get" ? { result: { ticket: { key: "ENG-1", title: "Fix login", url: "https://l/ENG-1", state: "In Progress", category: "started", assignee: "Me" }, body: "Body.", comments: [], fetchedAt: 1 } }
     : p.op === "search" ? { result: { tickets: [{ key: "ENG-1", title: "Fix login", url: "https://l/ENG-1", state: "Todo" }], fetchedAt: 1 } }
     : p.op === "move" ? { result: { state: "Done" } }
+    : p.op === "create" ? { result: { created: [{ ref: "e", key: "ENG-9", url: "https://l/ENG-9" }], error: "linear: 400 nope" } }
     : { error: { code: -32000, message: "no duckdock client with trackers connected" } };
   const get = await s.req("tools/call", { name: "ticket_get", arguments: {} });
   expect(calls.at(-1)).toMatchObject({ method: "tracker.call", params: { token: "tok", op: "get", args: {} } });
@@ -88,6 +90,9 @@ test("tools/call goes to hostd as tracker.call with the chat's token; errors com
   expect((await s.req("tools/call", { name: "ticket_search", arguments: { query: "login" } })).result.content[0].text).toBe("ENG-1 [Todo] Fix login https://l/ENG-1");
   expect(calls.at(-1).params).toMatchObject({ op: "search", args: { query: "login" } });
   expect((await s.req("tools/call", { name: "ticket_move", arguments: { state: "done" } })).result.content[0].text).toBe("Moved to Done.");
+  const items = [{ ref: "e", title: "Epic", body: "", epic: true }, { ref: "a", title: "A", body: "", parent: "e" }];
+  expect((await s.req("tools/call", { name: "ticket_create", arguments: { items } })).result.content[0].text).toBe("e: ENG-9 https://l/ENG-9\nStopped there: linear: 400 nope");
+  expect(calls.at(-1).params).toEqual({ token: "tok", op: "create", args: { items } });
   expect((await s.req("tools/call", { name: "ticket_comment", arguments: { key: "ENG-1", text: "hi" } })).result).toEqual({ content: [{ type: "text", text: "no duckdock client with trackers connected" }], isError: true });
   expect(calls.at(-1).params).toEqual({ token: "tok", op: "comment", args: { key: "ENG-1", text: "hi" } });
   await s.close();

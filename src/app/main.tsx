@@ -9,7 +9,7 @@ import { createRoot } from "react-dom/client";
 import { ago, byActivity, canInterrupt, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, loadTickets, loadUpdates, MARKS, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, state, subscribe, wsLabel, waitingAfter, type Key } from "../client/store.ts";
 import { diffBases, prOf, stackOf } from "../client/prs.ts";
 import type { ChangedFile } from "../client/changes.ts";
-import { draftOf, keyOf as ticketKey, type Ticket } from "../tickets.ts";
+import { decomposeDraft, draftOf, keyOf as ticketKey, type Ticket } from "../tickets.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
 import { installable, installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
@@ -420,9 +420,9 @@ function App({ client }: { client: Client }) {
     return w;
   }
   // The ticket as a workspace's new-chat draft, unless one is typed there: never sent by itself (untrusted text).
-  const fillTicket = (host: string, p: Project, w: Workspace, x: Ticket) =>
+  const fillTicket = (host: string, p: Project, w: Workspace, x: Ticket, breakdown: boolean) =>
     client.tickets.view(x.key, p.origin ?? undefined).catch(() => ({ ticket: x, body: "", comments: [] }))
-      .then((v) => setDraft(`new:${key(host, w.id)}`, (was) => was || draftOf(v)));
+      .then((v) => setDraft(`new:${key(host, w.id)}`, (was) => was || (breakdown ? decomposeDraft(v) : draftOf(v))));
   // hostd refuses a busy workspace (an agent turn, approval, task or shell) unless forced: go(false), then that asks again.
   const unlessBusy = (go: (force: boolean) => Promise<unknown>, text: string, label: string) =>
     go(false).catch((e: Error) => {
@@ -1431,7 +1431,7 @@ function App({ client }: { client: Client }) {
       )}
       {overlay?.k === "workspace" && (
         <NewWorkspace client={client} host={overlay.host} p={overlay.project} ticket={overlay.ticket} close={() => setOverlay(null)} create={(v) => createWs(overlay.host, overlay.project, v)}
-          jump={(w) => pickWs(overlay.host, w.id)} filled={(w, x) => void fillTicket(overlay.host, overlay.project, w, x)} />
+          jump={(w) => pickWs(overlay.host, w.id)} filled={(w, x, b) => void fillTicket(overlay.host, overlay.project, w, x, b)} />
       )}
       {overlay?.k === "handoff" && (
         <HandoffModal call={call} r={overlay.r} slot={overlay.slot} close={() => setOverlay(null)} done={(s) => pickChat(overlay.r.host.name, s)}

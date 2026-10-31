@@ -74,6 +74,7 @@ test("checks: unknown op, untrusted writes, no key", async () => {
   await expect(u.t.call({ token, op: "delete" as never })).rejects.toThrow("unknown tracker op delete");
   await expect(u.t.call({ token, op: "move", args: { key: "ENG-1", state: "done" } })).rejects.toThrow("ticket move is off: this project's settings file is not trusted");
   await expect(u.t.call({ token, op: "get" })).rejects.toThrow("no ticket key given, and the workspace branch names none");
+  await expect(u.t.call({ token, op: "create", args: { items: [] } })).rejects.toThrow("ticket create is off: this project's settings file is not trusted");
   const searched = u.t.call({ token, op: "search" }).catch((e: Error) => e.message);
   expect(u.asked.map((a) => a.p)).toEqual([{ id: expect.any(String), op: "search", args: { origin: "git@github.com:acme/web.git" }, trusted: false }]);
   u.t.closed("a");
@@ -182,4 +183,14 @@ test("a trackers key an unreleased build left in host settings is dropped at sta
   const home = await temp();
   openDb(home).setSettings("host", { shell: "/bin/sh", trackers: { linear: {} } });
   expect(openDb(home).settings("host")).toEqual({ shell: "/bin/sh" });
+});
+
+test("create needs no key and passes its items, not the branch's key", async () => {
+  const { t, asked } = unit();
+  t.offer({ on: true }, "a");
+  const token = t.spec("s1", true)!.env.DUCKDOCK_MCP_TOKEN!;
+  const items = [{ ref: "a", title: "A", body: "" }];
+  void t.call({ token, op: "create", args: { key: "ENG-1", items } }).catch(() => {});
+  expect(asked[0]!.p.args).toEqual({ origin: "git@github.com:acme/web.git", items });
+  t.closed("a");
 });

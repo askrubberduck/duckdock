@@ -15,6 +15,11 @@ const TOOLS = [
   { name: "ticket_get", op: "get", description: "Read a Linear or Jira ticket: title, status, description, latest comments.", inputSchema: { type: "object", properties: { key: KEY } } },
   { name: "ticket_search", op: "search", description: "List my open tickets, optionally only those whose key or title contains query.", inputSchema: { type: "object", properties: { query: { type: "string" } } } },
   { name: "ticket_comment", op: "comment", description: "Post a comment on a ticket (plain text). Asks the user first.", inputSchema: { type: "object", properties: { key: KEY, text: { type: "string" } }, required: ["text"] } },
+  { name: "ticket_create", op: "create", description: "Create tickets in one call, the user approves the whole list: an epic and its work items, or items under an existing ticket. Parents come first; parent is an earlier item's ref or an existing ticket key. epic: true makes it an epic (Jira's epic type; in Linear any parent is one).", inputSchema: {
+    type: "object", required: ["items"], properties: { items: { type: "array", minItems: 1, maxItems: 30, items: { type: "object", required: ["ref", "title", "body"], properties: {
+      ref: { type: "string", description: "This call's own name for the item, for parent links" }, title: { type: "string" }, body: { type: "string", description: "Markdown" },
+      epic: { type: "boolean" }, parent: { type: "string" } } } } },
+  } },
   { name: "ticket_move", op: "move", description: "Move a ticket to the tracker's first status of a kind: started (in progress) or done. Asks the user first.", inputSchema: { type: "object", properties: { key: KEY, state: { type: "string", enum: ["started", "done"] } }, required: ["state"] } },
 ] as const;
 const CHAT_TOOLS = [
@@ -34,13 +39,18 @@ const peerLine = (p: Peer) => `${p.id} [${p.status}] ${p.title} (workspace ${p.w
 export function textOf(op: TrackerOp, r: any): string {
   if (op === "get") {
     const v = r as TicketView, t = v.ticket;
-    return `${draftOf(v)}\n\nStatus: ${t.state} (${t.category})${t.assignee ? `, assignee ${t.assignee}` : ""}`;
+    const kids = v.children?.map((x) => `- ${x.key} [${x.state}] ${x.title}`) ?? [];
+    return [`${draftOf(v)}\n\nStatus: ${t.state} (${t.category})${t.assignee ? `, assignee ${t.assignee}` : ""}`, ...(v.parent ? [`Parent: ${v.parent}`] : []), ...(kids.length ? [`Child tickets:\n${kids.join("\n")}`] : [])].join("\n\n");
   }
   if (op === "search") {
     const l = r as TicketList;
     if (l.unset) return "No tracker is set up in duckdock.";
     const lines = l.tickets.map((t) => `${t.key} [${t.state}] ${t.title} ${t.url}`);
     return [...(lines.length ? lines : ["No open tickets."]), ...(l.error ? [`Error: ${l.error}`] : [])].join("\n");
+  }
+  if (op === "create") {
+    const { created, error } = r as { created: { ref: string; key: string; url: string }[]; error?: string };
+    return [...created.map((x) => `${x.ref}: ${x.key} ${x.url}`), ...(error ? [`Stopped there: ${error}`] : [])].join("\n");
   }
   if (op === "move") return `Moved to ${r?.state ?? "the new status"}.`;
   return "Comment posted.";
