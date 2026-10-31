@@ -857,10 +857,11 @@ export function createMockClient(): Client {
     "usage.report": (host, p) => usageReportOf(host, p, hostSettings.get(host)?.accounts),
     "session.deliver": (host, p) => { // the relayed text is logged, no agent runs
       find(host, p.session);
-      const evs = log.get(p.session) ?? [], m = evs.find((e) => e.type === "message" && e.id === p.id);
-      if (!m || evs.some((e) => e.type === "message_resolved" && e.id === p.id)) throw new Error(`no pending message ${p.id}`);
-      if (p.deliver && m.type === "message") push(host, p.session, { type: "user", text: m.text, relay: p.id });
-      push(host, p.session, { type: "message_resolved", id: p.id, delivered: p.deliver });
+      const evs = log.get(p.session) ?? [], done = new Set(evs.flatMap((e) => (e.type === "message_resolved" ? [e.id] : [])));
+      const m = evs.find((e) => e.type === "message" && !done.has(e.id) && (p.id === undefined || e.id === p.id));
+      if (m?.type !== "message") throw new Error(p.id === undefined ? `no message waiting in session ${p.session}` : `no pending message ${p.id}`);
+      if (p.deliver) push(host, p.session, { type: "user", text: m.text, relay: m.id });
+      push(host, p.session, { type: "message_resolved", id: m.id, delivered: p.deliver });
       return {};
     },
     "session.peers": () => [], "session.message": () => { throw new Error("no agents in mock mode"); }, // chat messages: no agents here

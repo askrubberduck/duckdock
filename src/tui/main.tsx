@@ -255,7 +255,7 @@ function App({ client }: { client: Client }) {
   const [open, setOpen] = useState(false); // /expand: tool results in full, subagent steps nested
   const cleared = useCleared(evs ?? NONE, open); // /expand shows what came before a clear too
   const nodes = useMemo(() => tree(cleared.events), [cleared.events]);
-  // Messages from other chats waiting for this chat's user (unsent to its agent), oldest first: /deliver and /discard take the first.
+  // Messages from other chats waiting for this chat's user (unsent to its agent) among the loaded events, marked.
   const unsent = useMemo(() => {
     // resolved: by any event, a rewound-away one too (as hostd's pendingMessages)
     const done = new Set((evs ?? NONE).flatMap((e) => (e.type === "message_resolved" ? [e.id] : [])));
@@ -1237,10 +1237,10 @@ function App({ client }: { client: Client }) {
     return how === "reset" ? rows.slice(1) : rows;
   }
 
+  // hostd takes the chat's oldest waiting message: it may be older than the loaded events.
   const resolveMsg = (deliver: boolean) => {
-    const m = unsent[0];
-    if (!cur || m?.type !== "message") return notify(`✕ ${t("msg.noneWaiting")}`);
-    run(call(cur.host.name, "session.deliver", { session: cur.session.id, id: m.id, deliver }));
+    if (!cur || (!unsent.length && !hasOlder(cur.key))) return notify(`✕ ${t("msg.noneWaiting")}`);
+    run(call(cur.host.name, "session.deliver", { session: cur.session.id, deliver }));
   };
 
   // Actions by binding id, given the key; returning false passes the key on (to the next binding, or the input).
