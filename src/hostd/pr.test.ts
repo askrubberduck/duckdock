@@ -374,7 +374,7 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
   expect(branches).toEqual(expect.arrayContaining(["dd-a", "feat-b", "dd-c", "feat-r"]));
   // Only uncommitted work the removal saved is left (the chats' fake.txt).
   expect((await git(src, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/"])).split("\n").filter(Boolean).every((r) => /\/removed-/.test(r))).toBe(true);
-});
+}, 30_000); // ~5 s alone, many git calls: past 15 s under the parallel run
 
 test("autoArchiveOnMerge: a clean, idle workspace on a merged PR's branch is archived; dirty ones get a notice; merged before it was created: kept; off: nothing", async () => {
   const { src } = await withOrigin();
@@ -526,7 +526,7 @@ test("workspace.diff pr: a merged PR's own changes, squashed or merged, its bran
   await expect(call("workspace.diff", { id: w.id, pr: 7 })).rejects.toThrow("PR #7 is open, not merged");
   for (const pr of [0, 1.5, "20"]) await expect(call("workspace.diff", { id: w.id, pr })).rejects.toThrow("pr must be a positive integer");
   await expect(call("workspace.diff", { id: w.id, pr: 20, uncommitted: true })).rejects.toThrow("at most");
-});
+}, 30_000);
 
 test("workspace.diff pr: a merged PR whose base branch is gone from origin, its merge commit fetched by sha", async () => {
   const { src, seed } = await withOrigin();
@@ -576,7 +576,7 @@ test("workspace.diff: the whole branch, uncommitted, or one commit; the branch's
   expect((await fd()).stat.map((d) => d.path)).toEqual(["x.txt", "y.txt"]);
   expect((await fd()).commits.map((c) => c.subject)).toEqual(["add x"]);
   expect((await fd({ uncommitted: true })).stat.map((d) => d.path)).toEqual(["y.txt"]);
-});
+}, 30_000);
 
 test("workspace.revert: tracked paths only, through git restore (written, or removed when the base lacks them), checkpointed first; the rest refused", async () => {
   const { src } = await withOrigin();
@@ -633,7 +633,7 @@ test("workspace.revert: tracked paths only, through git restore (written, or rem
     cp.mockRestore();
   }
   expect(readFileSync(join(w.dir, "README.md"), "utf8")).toBe("changed again\n");
-});
+}, 30_000);
 
 test("script.run waits for a revert under way, and a revert waits for a script start; then sees it running", async () => {
   const { src } = await withOrigin();
@@ -741,7 +741,7 @@ test("workspace.revert: an ignored file in place of a base-tracked one is never 
   await expect(call("workspace.revert", { id: w.id, path: "c.txt" })).rejects.toThrow("at: the diff's own (workspace.diff) is needed");
   expect(await revert(call, w.id, "c.txt")).toEqual({});
   expect(existsSync(join(w.dir, "c.txt"))).toBe(false);
-});
+}, 30_000);
 
 // Fable's T7: restore would unlink a file sitting where a parent dir of the path goes; none is in the checkpoint.
 test("workspace.revert: a file or link where a parent directory goes is refused, and kept", async () => {
@@ -800,7 +800,7 @@ test("workspace.revert {from}: a rename pair goes back whole or not at all; neit
     await expect(revert(call, w.id, "foo.txt", undefined, "Foo.txt")).rejects.toThrow("Foo.txt is not tracked by git");
     expect(readFileSync(join(w.dir, "foo.txt"), "utf8")).toBe("foo\n");
   }
-});
+}, 30_000);
 
 // ls-tree recursing into p for p/f drops p's own tree entry unless -t.
 test("workspace.diff: a file where the base has a directory is not revertable when a path under it is listed too", async () => {

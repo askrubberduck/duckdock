@@ -52,11 +52,20 @@ export async function client(path: string) {
   const pending = new Map<number, (m: any) => void>();
   const notes: { method: string; params: any }[] = [];
   let out = Buffer.alloc(0); // unsent: a big line (a blob chunk) takes several writes
+  // A closed connection fails what it still owes, as conn.ts does: under Bun 1.4.4 an expect().rejects on a call
+  // that never settles keeps the whole test process alive, past its test's timeout (a hostd stopped by cleanup).
+  let closed = false;
+  const gone = { error: { message: "hostd closed the connection" } };
   const flush = () => (out = out.subarray(Math.max(sock.write(out), 0)));
   const sock = await Bun.connect({
     unix: path,
     socket: {
       drain: () => void flush(),
+      close() {
+        closed = true;
+        for (const f of pending.values()) f(gone);
+        pending.clear();
+      },
       data(_, chunk) {
         const lines = (buf + chunk.toString()).split("\n");
         buf = lines.pop()!;
@@ -72,6 +81,7 @@ export async function client(path: string) {
     notes,
     events: (session: string) => notes.filter((n) => n.method === "event" && n.params.session === session).map((n) => n.params as SessionEvent),
     call<T = any>(method: string, params: unknown = {}): Promise<T> {
+      if (closed) return Promise.reject(new Error(gone.error.message));
       const n = ++id;
       out = Buffer.concat([out, Buffer.from(JSON.stringify({ id: n, method, params }) + "\n")]);
       flush();
