@@ -74,6 +74,17 @@ test("discard: the agent gets nothing; a second resolve is refused", async () =>
   await expect(c.call("session.deliver", { session: to.id, id: "nope", deliver: false })).rejects.toThrow("no pending message nope");
 });
 
+test("no id: the oldest pending message, however far back (a client may hold only the latest page)", async () => {
+  const { c, to, token, msgs } = await rig();
+  const a = await c.call("session.message", { token, session: to.id, text: "a" });
+  const b = await c.call("session.message", { token, session: to.id, text: "b" });
+  await c.call("session.deliver", { session: to.id, deliver: false });
+  expect((await msgs(to.id)).at(-1)).toEqual({ type: "message_resolved", id: a.id, delivered: false });
+  await c.call("session.deliver", { session: to.id, deliver: false });
+  expect((await msgs(to.id)).at(-1)).toEqual({ type: "message_resolved", id: b.id, delivered: false });
+  await expect(c.call("session.deliver", { session: to.id, deliver: false })).rejects.toThrow(`no pending message in session ${to.id}`);
+});
+
 test("an unknown or own chat, an empty text or a bad token: refused, no events", async () => {
   const { c, from, to, token, evs } = await rig();
   const before = [(await evs(from.id)).length, (await evs(to.id)).length];

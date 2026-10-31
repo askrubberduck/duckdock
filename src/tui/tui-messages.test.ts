@@ -21,5 +21,5 @@ test.skipIf(!Bun.which("tmux"))("a waiting message from another chat: /deliver r
   tmux("send-keys", "-t", "tui", "-l", "/discard");
   await until("the command", (s) => /\/discard\s+discard the oldest waiting message/.test(s));
   await keys("Enter");
-  await until("nothing left", (s) => s.includes("no message waiting in this chat"));
+  await until("nothing left", (s) => s.includes("no pending message")); // hostd's: older events not loaded may hold one
 }, 30_000);
