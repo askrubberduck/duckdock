@@ -170,7 +170,7 @@ function App({ client }: { client: Client }) {
   const [view, setView] = useState<string>("chat"); // chat | changes (All changes, its tab open: allOpen) | t<id>
   const [allOpen, setAllOpen] = useState(false);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null); // "w" or "c" + its key
+  const [renaming, setRenaming] = useState<string | null>(null); // "w", "c", "g" or "p" + its key
   const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems } | null>(null);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const tabsRef = useRef(tabs);
@@ -981,9 +981,11 @@ function App({ client }: { client: Client }) {
   };
   // A project on several hosts asks which one gets the new workspace (the selected workspace's host, else local, first).
   const addable = (g: Group) => g.on.filter(({ h, p }) => h.connected && canAddWs(h, p));
+  // A host with two of the group's projects (two clones of one origin) names each by its path.
+  const onName = (g: Group, h: HostState, p: Project) => (g.on.filter((x) => x.h === h).length > 1 ? `${h.name}:${p.path}` : h.name);
   const hostPick = (g: Group, go: (h: HostState, p: Project) => void): MenuItems => {
     const on = addable(g), first = on.find((x) => x.h.name === wsRow?.host.name) ?? on.find((x) => x.h.name === "local") ?? on[0];
-    return [...on.filter((x) => x === first), ...on.filter((x) => x !== first)].map(({ h, p }) => ({ label: t("side.onHost", { host: h.name }), act: () => go(h, p) }));
+    return [...on.filter((x) => x === first), ...on.filter((x) => x !== first)].map(({ h, p }) => ({ label: t("side.onHost", { host: onName(g, h, p) }), act: () => go(h, p) }));
   };
   const newWs = (g: Group, at: Anchor) => {
     const go = (h: HostState, p: Project) => quickWs(h.name, p);
@@ -1001,21 +1003,23 @@ function App({ client }: { client: Client }) {
   const groupMenu = (g: Group): MenuItems => {
     const on = everywhere(state.hosts, g).on, missing = state.hosts.filter((h) => h.connected && !on.some((x) => x.h.name === h.name));
     const add = { label: t("side.addToHost"), disabled: !missing.length, sub: missing.map((h) => ({ label: h.name, act: () => addTo(g, h.name) })) };
+    const rename = { label: t("menu.rename"), disabled: !g.on.some((x) => x.h.connected), act: () => setRenaming(`p${g.key}`) };
     if (g.on.length === 1) {
       const items = projectMenu(g.on[0]!.h, g.on[0]!.p), i = items.indexOf(null);
-      return [...items.slice(0, i), add, ...items.slice(i)]; // with the new workspace items
+      return [...items.slice(0, i), add, rename, ...items.slice(i)]; // with the new workspace items
     }
     const none = !addable(g).length;
     return [
       { label: t("menu.newWs"), disabled: none, sub: hostPick(g, (h, p) => quickWs(h.name, p)) },
       { label: t("menu.newWsDetails"), disabled: none, sub: hostPick(g, (h, p) => createFrom(h.name, p)) },
       add,
+      rename,
       // settings and remove per host up here too, not only in the host's submenu
-      ...g.on.map(({ h, p }) => ({ label: t("menu.projectSettingsOn", { host: h.name }), act: () => projectSettings(h.name, p) })),
+      ...g.on.map(({ h, p }) => ({ label: t("menu.projectSettingsOn", { host: onName(g, h, p) }), act: () => projectSettings(h.name, p) })),
       null,
-      ...g.on.map(({ h, p }) => ({ label: h.name, sub: projectMenu(h, p) })),
+      ...g.on.map(({ h, p }) => ({ label: onName(g, h, p), sub: projectMenu(h, p) })),
       null,
-      ...g.on.map(({ h, p }) => ({ label: t("side.removeProjectFrom", { host: h.name }), danger: true, act: () => removeProject(h, p) })),
+      ...g.on.map(({ h, p }) => ({ label: t("side.removeProjectFrom", { host: onName(g, h, p) }), danger: true, act: () => removeProject(h, p) })),
     ];
   };
   // A dirty tree is saved to a checkpoint either way.

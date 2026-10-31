@@ -594,6 +594,12 @@ export function createMockClient(): Client {
       if (x.id !== demo.id) return { local: ["main"], remote: ["main"] };
       return { local: ["dd/a3f9", "main", "feat/logger"], remote: ["feat/log-rotate", "dd/a3f9", "feat/logger", "fix/readme", "main"] };
     },
+    "project.rename": (host, p) => {
+      const x = proj(host, p.id);
+      x.name = name(p.name, "name");
+      emit({ type: "hosts" });
+      return x;
+    },
     "project.setTrust": (host, p) => {
       const x = proj(host, p.project);
       if (!["trusted", "ask", "unsafe"].includes(p.mode)) throw new Error(`mode must be "trusted", "ask" or "unsafe"`);

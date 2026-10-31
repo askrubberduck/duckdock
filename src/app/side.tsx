@@ -321,10 +321,12 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
             <div key={g.key} data-key={g.key} {...(dragP ? dropProj : dropOn(pid, null))}
               className={`project${g.on.some((x) => x.h.connected) ? "" : " off"}${over === pid ? " over" : ""}${dragP?.to === g.key && dragP.k !== g.key ? (dragP.after ? " drop-b" : " drop-t") : ""}`}>
               <div className={`proj-name${g.on.some(({ h, p }) => key(h.name, p.id) === projSel) ? " sel" : ""}`} title={g.on.map(({ h, p }) => `${h.name}:${p.path}`).join("\n")}
-                draggable onDragStart={(e) => ((e.dataTransfer.effectAllowed = "move"), e.dataTransfer.setData("text/x-dd-project", g.key), setDragP({ k: g.key }))} onDragEnd={() => setDragP(null)}
+                draggable={renaming !== pid} onDragStart={(e) => ((e.dataTransfer.effectAllowed = "move"), e.dataTransfer.setData("text/x-dd-project", g.key), setDragP({ k: g.key }))} onDragEnd={() => setDragP(null)}
                 {...menuOn(() => groupMenu(g))} onClick={() => !all.length && pickProject(h0.name, p0.id)} {...(!all.length && pressKeys(() => pickProject(h0.name, p0.id)))}>
                 <TrustDot p={p0} open={() => projectSettings(h0.name, p0)} />
-                <span className="name">{g.name}</span>
+                {renaming === pid ? <Rename value={g.name} label={t("rename.project")} done={() => setRenaming(null)}
+                  save={(v) => Promise.all(g.on.filter((x) => x.h.connected).map(({ h, p }) => call(h.name, "project.rename", { id: p.id, name: v })))} />
+                  : <span className="name" onDoubleClick={(e) => (e.stopPropagation(), g.on.some((x) => x.h.connected) && setRenaming(pid))}>{g.name}</span>}
                 {!all.some((x) => !x.w.archivedAt) && <Marks on={g.on.map(({ h, p }) => ({ h, ss: h.sessions.filter((s) => s.workspace.projectId === p.id) }))} />}
                 {addable(g).length > 0 && (
                   <IconButton icon="plus" className="add-ws reveal" label={t("side.newWsTip")} onClick={(e) => (e.stopPropagation(), newWs(g, e.currentTarget.getBoundingClientRect()))} />

@@ -2018,6 +2018,13 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return addProject(abs);
     },
     projectList: () => db.projects().map(settings.view),
+    projectRename(p: Params<"project.rename">) {
+      const proj = mustProject(p.id);
+      db.setProjectName(proj.id, cleanName(p.name, "name"));
+      const v = settings.view(mustProject(proj.id));
+      broadcast("project", v);
+      return v;
+    },
     projectRemove(p: Params<"project.remove">) {
       return once(removingProjects, p.id, async () => {
         const proj = mustProject(p.id);

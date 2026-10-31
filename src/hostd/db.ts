@@ -125,6 +125,7 @@ export function openDb(home: string) {
     projectByPath: (path: string) => one(db.query("SELECT * FROM projects WHERE path = ?").get(path), toProject),
     insertProject: (p: ProjectRow) =>
       db.query("INSERT INTO projects VALUES (?, ?, ?, ?, ?)").run(p.id, p.path, p.name, p.git ? 1 : 0, p.createdAt),
+    setProjectName: (id: string, name: string) => db.query("UPDATE projects SET name = ? WHERE id = ?").run(name, id),
     removeProject: (id: string) => {
       db.query("DELETE FROM settings WHERE scope IN (?, ?, ?)").run(`local:${id}`, `trust:${id}`, `mode:${id}`);
       db.query("DELETE FROM projects WHERE id = ?").run(id);
