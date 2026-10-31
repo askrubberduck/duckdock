@@ -204,21 +204,39 @@ const consoleOf = (a: AgentKind) => {
   return <a href={`https://${host}`} target="_blank" rel="noreferrer">{host}</a>;
 };
 
+// agy has no usage API; opencode none without an OpenRouter key
+const noUsage = (a: AgentKind, u: AgentUsage | null) => a === "antigravity" || (a === "opencode" && (!u || (!!u.error && !u.credits)));
 // off: why none is fetched (host offline, agent not installed), shown in place of "loading".
+function UsageBody({ u, a, off, api }: { u: AgentUsage | null; a: AgentKind; off?: string; api?: boolean }) {
+  return !u ? <div className="dim">{off ?? t("common.loading")}</div>
+    : api || u.account?.kind === "apiKey" ? <p className="dim">{t("usage.perToken")} {consoleOf(a)}</p>
+    : <>
+      {u.account?.plan && <div className="dim small">{t("usage.plan", { plan: u.account.plan })}</div>}
+      <Meters u={u} />
+      {u.error && !u.windows.length && <p className="dim">{usageNote(u)}</p>}
+    </>;
+}
 type UsageOf = ReturnType<typeof useUsage>;
 function Usage({ usage: [u, get], a, connected, off, api }: { usage: UsageOf; a: AgentKind; connected: boolean; off?: string; api: boolean }) {
-  if (a === "antigravity" || (a === "opencode" && (!u || (u.error && !u.credits)))) return null; // agy has no usage API; opencode none without an OpenRouter key
+  if (noUsage(a, u)) return null;
   const head = u && <><span className="grow" /><Updated u={u} /><IconButton icon="refresh" label={t("common.refresh")} disabled={!connected} onClick={() => get(true)} /></>;
+  return <Sec id="usage" title={t("usage.title")} head={head}><UsageBody u={u} a={a} off={off} api={api} /></Sec>;
+}
+
+// One host's agent in the usage report's plan limits (report.tsx), fetched on mount; onUsage: its reading, for the summary.
+export function PlanCard({ client, host, agent, connected, onUsage }: { client: Client; host: string; agent: AgentKind; connected: boolean; onUsage: (u: AgentUsage | null) => void }) {
+  const [u] = useUsage(client, host, agent, connected);
+  useEffect(() => onUsage(u), [u]);
+  if (noUsage(agent, u)) return null;
   return (
-    <Sec id="usage" title={t("usage.title")} head={head}>
-      {!u ? <div className="dim">{off ?? t("common.loading")}</div>
-        : api || u.account?.kind === "apiKey" ? <p className="dim">{t("usage.perToken")} {consoleOf(a)}</p>
-        : <>
-          {u.account?.plan && <div className="dim small">{t("usage.plan", { plan: u.account.plan })}</div>}
-          <Meters u={u} />
-          {u.error && !u.windows.length && <p className="dim">{usageNote(u)}</p>}
-        </>}
-    </Sec>
+    <div className="plan-card">
+      <div className="usage-pop-head">
+        <b>{agent}</b><span className="dim">{host}{u?.account?.email ? ` · ${u.account.email}` : ""}</span>
+        <span className="grow" />
+        {u && <Updated u={u} />}
+      </div>
+      <UsageBody u={u} a={agent} off={connected ? undefined : t("usage.offline", { host })} />
+    </div>
   );
 }
 

@@ -4,15 +4,18 @@
 import { useEffect, useState } from "react";
 import { accountKey, accountName, cost, fetchReport, n as short, pivot, totals, type HostRow, type Merged } from "../client/usage.ts";
 import { periodOf } from "../hostd/usage.ts";
-import type { UsageState } from "../protocol.ts";
+import type { AgentKind, AgentUsage, UsageState } from "../protocol.ts";
 import { t, tn } from "../i18n/index.ts";
-import { Seg } from "./ui/menu.tsx";
+import { windowLabel } from "../client/models.ts";
+import { PlanCard } from "./agents.tsx";
+import { Icon } from "./ui/icons.tsx";
+import { Popover, Seg } from "./ui/menu.tsx";
 import { Empty, IconButton } from "./ui/ui.tsx";
 import type { Client } from "./modals.tsx";
 import { msg } from "./settings.tsx";
 
-type Stack = "project" | "account";
-type Metric = "cost" | "tokens";
+type Stack = "project" | "account" | "model";
+type Metric = "cost" | "tokens" | "messages";
 
 // Every period from..to (to exclusive), empty ones included. Steps 12 h so a DST day never skips a date.
 export function periods(from: number, to: number, by: "day" | "week", tz: string): string[] {
@@ -22,7 +25,7 @@ export function periods(from: number, to: number, by: "day" | "week", tz: string
 }
 
 const tokensOf = (r: HostRow) => r.tokens.in + r.tokens.out + r.tokens.cacheRead + r.tokens.cacheWrite;
-const keyOf = (r: HostRow, by: Stack) => (by === "project" ? r.project.name : accountKey(r.agent, r.account));
+const keyOf = (r: HostRow, by: Stack) => (by === "project" ? r.project.name : by === "model" ? r.model : accountKey(r.agent, r.account));
 
 // One bar per period that has rows, its parts largest first; an unpriced row adds its priced part to a cost bar.
 export function series(rows: HostRow[], by: Stack, metric: Metric) {
@@ -30,10 +33,17 @@ export function series(rows: HostRow[], by: Stack, metric: Metric) {
   for (const r of rows) {
     const p = m.get(r.period) ?? m.set(r.period, new Map()).get(r.period)!;
     const k = keyOf(r, by);
-    p.set(k, (p.get(k) ?? 0) + (metric === "cost" ? r.costUsd : tokensOf(r)));
+    p.set(k, (p.get(k) ?? 0) + (metric === "cost" ? r.costUsd : metric === "messages" ? r.messages : tokensOf(r)));
   }
   return [...m].sort(([a], [b]) => a.localeCompare(b))
     .map(([period, p]) => ({ period, parts: [...p].map(([key, value]) => ({ key, value })).sort((a, b) => b.value - a.value) }));
+}
+
+// The plan limits' collapsed line: each window's fullest reading over every host and agent ("5-hour 78% · Week 92%").
+export function planSummary(us: (AgentUsage | null)[]) {
+  const top = new Map<string, number>();
+  for (const w of us.flatMap((u) => u?.windows ?? [])) if (w.usedPercent !== null) top.set(w.label, Math.max(top.get(w.label) ?? 0, w.usedPercent));
+  return [...top].map(([l, p]) => `${windowLabel(l)} ${p}%`).join(" · ");
 }
 
 // Local midnight n calendar days from ts's day (a DST day is 23 or 25 h).
@@ -66,6 +76,10 @@ export function Report({ client, close }: { client: Client; close: () => void })
   const [renameErr, setRenameErr] = useState(""); // kept apart: a refetch clears err
   const [tick, setTick] = useState(0); // a refetch: scanning, or a rename
   const [naming, setNaming] = useState<{ key: string; name: string } | null>(null);
+  const [iso, setIso] = useState<string | null>(null); // the legend key isolated in the chart; "": other
+  const [sel, setSel] = useState<string | null>(null); // a table row's key
+  const [tip, setTip] = useState<{ i: number; at: DOMRect } | null>(null);
+  const [plans, setPlans] = useState<Record<string, AgentUsage | null>>({});
 
   const from = range === "custom" ? midnight(custom.from) : days(today, 1 - +range);
   const to = days(range === "custom" ? midnight(custom.to) : today, 1); // the last day included
@@ -96,8 +110,12 @@ export function Report({ client, close }: { client: Client; close: () => void })
   for (const s of ser) for (const p of s.parts) rank.set(p.key, (rank.get(p.key) ?? 0) + p.value);
   const top = [...rank].sort((a, b) => b[1] - a[1]).map(([k]) => k);
   const slot = (k: string) => { const i = top.indexOf(k); return i < SERIES ? i + 1 : 0; };
-  const name = (k: string) => (stack === "project" ? k : (() => { const [agent, ...id] = k.split(":"); return accountName(acct(agent!, id.join(":")), id.join(":")); })());
+  const name = (k: string) => (stack !== "account" ? k : (() => { const [agent, ...id] = k.split(":"); return accountName(acct(agent!, id.join(":")), id.join(":")); })());
   const fmt = (v: number) => (metric === "cost" ? usd(v) : short(v));
+  // Dimmed: all but the isolated legend key's slot, else the selected row's when the table groups as the chart stacks;
+  // nothing when that key left the chart (a filter).
+  const litKey = iso ?? (sel !== null && group === stack ? sel : null);
+  const lit = litKey === null ? null : litKey === "" ? (top.length > SERIES ? 0 : null) : rank.has(litKey) ? slot(litKey) : null;
   const ps = periods(from, to, by, tz);
   const bars = ps.map((period) => {
     const parts = ser.find((s) => s.period === period)?.parts ?? [];
@@ -126,6 +144,13 @@ export function Report({ client, close }: { client: Client; close: () => void })
     setTick((n) => n + 1);
     setRenameErr(bad.join("\n"));
   };
+  // A chip per filter set; the account's: one account or all of an agent's.
+  const chip = { project: f.project,
+    account: !f.account.includes(":") ? f.account && t("report.allOf", { agent: f.account }) : (() => { const [ag, ...id] = f.account.split(":"); return accountName(acct(ag!, id.join(":")), id.join(":")); })(),
+    host: f.host, state: f.state && t(`report.state.${f.state as UsageState}`) };
+  const chips = (Object.keys(chip) as (keyof typeof f)[]).filter((k) => f[k]);
+  // Current plan limits of every host, for each agent the range used (filters aside).
+  const planAgents = uniq((m?.accounts ?? []).map((a) => a.agent)).filter((a) => a !== "antigravity") as AgentKind[];
 
   return (
     <section className="work report" aria-label={t("report.title")}>
@@ -170,33 +195,51 @@ export function Report({ client, close }: { client: Client; close: () => void })
           {(["live", "archived", "removed", "external"] as UsageState[]).map((s) => <option key={s} value={s}>{t(`report.state.${s}`)}</option>)}
         </select>
       </div>
+      {chips.length > 0 && <div className="chips">
+        {chips.map((k) => <button key={k} type="button" className="chip on" aria-label={t("report.clearFilter", { filter: chip[k] })} onClick={() => setF({ ...f, [k]: "" })}>
+          {chip[k]}<Icon name="x" size={10} />
+        </button>)}
+        {chips.length > 1 && <button type="button" className="link dim" onClick={() => setF({ project: "", account: "", host: "", state: "" })}>{t("report.clearAll")}</button>}
+      </div>}
 
       {err && <div className="banner err">{err}</div>}
       {renameErr && <div className="banner err">{renameErr}</div>}
-      {m?.offline.length ? <div className="banner warn">{t("report.offline", { hosts: m.offline.join(", ") })}</div> : null}
-      {m?.outdated.length ? <div className="banner warn">{t("report.outdated", { hosts: m.outdated.join(", ") })}</div> : null}
-      {m?.scanning.length ? <div className="banner">{t("report.scanning", { hosts: m.scanning.join(", ") })}</div> : null}
+      {m?.offline.length ? <div className="banner warn">{t("report.offline", { hosts: m.offline.join(", ") })}<div className="dim small">{t("report.offlineHint")}</div></div> : null}
+      {m?.outdated.length ? <div className="banner warn">{t("report.outdated", { hosts: m.outdated.join(", ") })}<div className="dim small">{t("report.outdatedHint")}</div></div> : null}
+      {m?.scanning.length ? <div className="banner">{t("report.scanning", { hosts: m.scanning.join(", ") })}<div className="dim small">{t("report.scanningHint")}</div></div> : null}
       {m?.missing ? <div className="banner warn">{tn("report.missing", m.missing)}</div> : null}
 
       {!m ? <Empty>{t("common.loading")}</Empty> : <>
         <div className="report-tiles">
+          <div className="tile"><span className="dim small">{t("report.cost")}</span><b>{usd(sum.costUsd)}</b>
+            {rows.some((r) => r.estimated) && <span className="dim small">{t("report.estimated")}</span>}
+            {sum.unpriced && <span className="dim small">{t("report.unpriced")}</span>}</div>
           <div className="tile"><span className="dim small">{t("report.sessions")}</span><b>{sum.sessions}</b></div>
           <div className="tile"><span className="dim small">{t("report.messages")}</span><b>{sum.messages}</b></div>
           <div className="tile"><span className="dim small">{t("report.tokens")}</span>
             <b>{short(sum.tokens.in + sum.tokens.out + sum.tokens.cacheRead + sum.tokens.cacheWrite)}</b>
             <span className="dim small">{t("report.tokenSplit", { in: short(sum.tokens.in), out: short(sum.tokens.out), cache: short(sum.tokens.cacheRead + sum.tokens.cacheWrite) })}</span></div>
-          <div className="tile"><span className="dim small">{t("report.cost")}</span><b>{usd(sum.costUsd)}</b>
-            {rows.some((r) => r.estimated) && <span className="dim small">{t("report.estimated")}</span>}
-            {sum.unpriced && <span className="dim small">{t("report.unpriced")}</span>}</div>
         </div>
 
+        {planAgents.length > 0 && <details className="report-plans">
+          <summary><b>{t("ctx.limits")}</b> <span>{planSummary(Object.values(plans))}</span> <span className="dim small">{t("report.plansHint")}</span></summary>
+          <div className="report-plan-grid">
+            {client.hosts().flatMap((h) => planAgents.map((a) => (
+              <PlanCard key={`${h.name}/${a}`} client={client} host={h.name} agent={a} connected={h.connected} onUsage={(u) => setPlans((p) => ({ ...p, [`${h.name}/${a}`]: u }))} />
+            )))}
+          </div>
+        </details>}
+
+        {!rows.length ? <Empty>{t("report.empty")}<div className="dim small">{t("report.emptyHint")}</div></Empty> : <>
         <div className="report-chart-bar">
-          <Seg label={t("report.stackBy")} value={stack} onChange={setStack} options={[{ value: "project", label: t("report.byProject") }, { value: "account", label: t("report.byAccount") }]} />
-          <Seg label={t("report.metric")} value={metric} onChange={setMetric} options={[{ value: "cost", label: t("report.cost") }, { value: "tokens", label: t("report.tokens") }]} />
+          <Seg label={t("report.stackBy")} value={stack} onChange={(v) => (setStack(v), setIso(null))}
+            options={[{ value: "project", label: t("report.byProject") }, { value: "account", label: t("report.byAccount") }, { value: "model", label: t("report.byModel") }]} />
+          <Seg label={t("report.metric")} value={metric} onChange={setMetric}
+            options={[{ value: "cost", label: t("report.cost") }, { value: "tokens", label: t("report.tokens") }, { value: "messages", label: t("report.messages") }]} />
         </div>
         <svg className="report-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("report.chart")}>
           {/* the bars as text, for a screen reader */}
-          <desc>{bars.filter((b) => b.parts.length).map((b) => `${b.period}: ${b.parts.map((p) => `${p.key} ${fmt(p.value)}`).join(", ")}`).join("; ") || t("report.empty")}</desc>
+          <desc>{bars.filter((b) => b.parts.length).map((b) => `${b.period}: ${b.parts.map((p) => `${p.key} ${fmt(p.value)}`).join(", ")}`).join("; ")}</desc>
           {[0, 0.5, 1].map((q) => <g key={q}>
             <line x1={L} x2={W} y1={H - B - y(max * q)} y2={H - B - y(max * q)} className="grid" />
             <text x={L - 6} y={H - B - y(max * q) + 4} textAnchor="end">{fmt(max * q)}</text>
@@ -204,62 +247,79 @@ export function Report({ client, close }: { client: Client; close: () => void })
           {bars.map((b, i) => {
             let at = H - B;
             const x = L + i * bw + bw * 0.15;
-            return <g key={b.period}>
+            // the whole column hovers: one tooltip per bar
+            return <g key={b.period} {...(b.parts.length && { onMouseEnter: (e) => setTip({ i, at: e.currentTarget.getBoundingClientRect() }), onMouseLeave: () => setTip(null) })}>
+              {b.parts.length > 0 && <rect className="hit" x={L + i * bw} y={0} width={bw} height={H - B} />}
               {b.parts.map((p) => {
                 const h = y(p.value);
                 at -= h;
                 // a 2 px gap between stacked parts, in the surface color
-                return <rect key={p.s} x={x} y={at} width={bw * 0.7} height={Math.max(0, h - 2)} rx={2} style={{ fill: `var(--series-${p.s || "other"})` }}>
-                  <title>{`${p.key} · ${b.period}: ${fmt(p.value)}`}</title>
-                </rect>;
+                return <rect key={p.s} x={x} y={at} width={bw * 0.7} height={Math.max(0, h - 2)} rx={2} className={lit !== null && p.s !== lit ? "faded" : undefined}
+                  style={{ fill: `var(--series-${p.s || "other"})` }} />;
               })}
               {i % every === 0 && <text x={x + bw * 0.35} y={H - 4} textAnchor="middle">{b.period.slice(5)}</text>}
             </g>;
           })}
         </svg>
-        {top.length > 0 && <div className="report-legend">
-          {top.slice(0, SERIES).map((k, i) => <span key={k}><i style={{ background: `var(--series-${i + 1})` }} />{name(k)}</span>)}
-          {top.length > SERIES && <span><i style={{ background: "var(--series-other)" }} />{t("report.other")}</span>}
-        </div>}
+        {tip && bars[tip.i] && <Popover role="tooltip" className="report-tip" anchor={tip.at} side="right" focus={false} close={() => setTip(null)}>
+          <b>{bars[tip.i]!.period}</b>
+          {bars[tip.i]!.parts.map((p) => <div key={p.s}><span><i style={{ background: `var(--series-${p.s || "other"})` }} />{p.key}</span><span>{fmt(p.value)}</span></div>)}
+          <div className="report-tip-total"><span>{t("report.total")}</span><span>{fmt(bars[tip.i]!.parts.reduce((a, p) => a + p.value, 0))}</span></div>
+        </Popover>}
+        <div className="report-legend">
+          {[...top.slice(0, SERIES).map((k, i) => ({ k, s: i + 1, label: name(k) })), ...(top.length > SERIES ? [{ k: "", s: 0, label: t("report.other") }] : [])].map(({ k, s, label }) => (
+            <button key={s} type="button" className="ghost" aria-pressed={iso === k} title={t("report.isolate")} onClick={() => setIso(iso === k ? null : k)}>
+              <i style={{ background: `var(--series-${s || "other"})` }} />{label}
+            </button>
+          ))}
+        </div>
 
         <div className="report-chart-bar">
-          <Seg label={t("report.groupBy")} value={group} onChange={setGroup} options={[{ value: "project", label: t("report.byProject") }, { value: "account", label: t("report.byAccount") }, { value: "model", label: t("report.byModel") }]} />
+          <Seg label={t("report.groupBy")} value={group} onChange={(v) => (setGroup(v), setSel(null))}
+            options={[{ value: "project", label: t("report.byProject") }, { value: "account", label: t("report.byAccount") }, { value: "model", label: t("report.byModel") }]} />
         </div>
-        {!groups.length ? <Empty>{t("report.empty")}</Empty> : (
-          <table className="table report-table">
-            <thead><tr>{COLS.map((c) => (
-              <th key={c} aria-sort={sort.c === c ? (sort.desc ? "descending" : "ascending") : undefined}>
-                <button className="ghost" onClick={() => setSort({ c, desc: sort.c === c ? !sort.desc : c !== "key" })}>
-                  {c === "key" ? t(`report.${group}`) : t(`report.col.${c}`)}{sort.c === c ? (sort.desc ? " ↓" : " ↑") : ""}
-                </button>
-              </th>
-            ))}</tr></thead>
-            <tbody>{groups.map((g) => {
-              const r0 = g.rows[0]!, a = group === "account" ? acct(r0.agent, r0.account) : undefined;
-              const states = uniq(g.rows.map((r) => r.state).filter((s) => s === "removed" || s === "external"));
-              return <tr key={g.key}>
-                <td>
-                  {a && <span className="badge">{a.agent}</span>}
-                  {naming?.key === g.key ? (
-                    <input autoFocus value={naming.name} aria-label={t("report.rename")} onChange={(e) => setNaming({ key: g.key, name: e.target.value })}
-                      onBlur={() => setNaming(null)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") void rename(g.rows, naming.name);
-                        if (e.key === "Escape") setNaming(null); // main.tsx's overlay Esc skips this field
-                      }} />
-                  ) : <span className="mono">{g.name}</span>}
-                  {a?.label && <span className="badge">{a.label}</span>}
-                  {a && <span className="badge">{t(`report.kind.${a.kind}`)}</span>}
-                  {group === "project" && states.map((s) => <span key={s} className="badge">{t(`report.state.${s as "removed" | "external"}`)}</span>)}
-                  {g.rows.some((r) => r.assumed) && <span className="badge warn" title={t("report.assumedHint")}>{t("report.assumed")}</span>}
-                  {a && naming?.key !== g.key && <IconButton icon="pencil" label={t("report.rename")} onClick={() => setNaming({ key: g.key, name: a.name ?? "" })} />}
-                </td>
-                {COLS.slice(1, -1).map((c) => <td key={c} className="num">{c === "sessions" || c === "messages" ? g.v[c] : short(g.v[c]!)}</td>)}
-                <td className="num">{cost(g.rows)}</td>
-              </tr>;
-            })}</tbody>
-          </table>
-        )}
+        <table className="table report-table">
+          <thead><tr>{COLS.map((c) => (
+            <th key={c} aria-sort={sort.c === c ? (sort.desc ? "descending" : "ascending") : undefined}>
+              <button className="ghost" onClick={() => setSort({ c, desc: sort.c === c ? !sort.desc : c !== "key" })}>
+                {c === "key" ? t(`report.${group}`) : t(`report.col.${c}`)}{sort.c === c ? (sort.desc ? " ↓" : " ↑") : ""}
+              </button>
+            </th>
+          ))}</tr></thead>
+          <tbody>{groups.map((g) => {
+            const r0 = g.rows[0]!, a = group === "account" ? acct(r0.agent, r0.account) : undefined;
+            const states = uniq(g.rows.map((r) => r.state).filter((s) => s === "removed" || s === "external"));
+            const pick = () => setSel(sel === g.key ? null : g.key);
+            // a row selects on click or enter/space; its rename keeps its own
+            return <tr key={g.key} tabIndex={0} aria-selected={sel === g.key} className={sel === g.key ? "sel" : undefined} onClick={(e) => (e.target as Element).closest("input, button") || pick()}
+              onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), pick())}>
+              <td>
+                {a && <span className="badge">{a.agent}</span>}
+                {naming?.key === g.key ? (
+                  <input autoFocus value={naming.name} aria-label={t("report.rename")} onChange={(e) => setNaming({ key: g.key, name: e.target.value })}
+                    onBlur={() => setNaming(null)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void rename(g.rows, naming.name);
+                      if (e.key === "Escape") setNaming(null); // main.tsx's overlay Esc skips this field
+                    }} />
+                ) : <span className={group === "account" ? "mono" : undefined}>{g.name}</span>}
+                {a?.label && <span className="badge">{a.label}</span>}
+                {a && <span className="badge">{t(`report.kind.${a.kind}`)}</span>}
+                {group === "project" && states.map((s) => <span key={s} className="badge">{t(`report.state.${s as "removed" | "external"}`)}</span>)}
+                {g.rows.some((r) => r.assumed) && <span className="badge warn" title={t("report.assumedHint")}>{t("report.assumed")}</span>}
+                {a && naming?.key !== g.key && <IconButton icon="pencil" label={t("report.rename")} onClick={(e) => (e.stopPropagation(), setNaming({ key: g.key, name: a.name ?? "" }))} />}
+              </td>
+              {COLS.slice(1, -1).map((c) => <td key={c} className="num">{c === "sessions" || c === "messages" ? g.v[c] : short(g.v[c]!)}</td>)}
+              <td className="num">{cost(g.rows)}</td>
+            </tr>;
+          })}</tbody>
+          <tfoot><tr>
+            <td>{t("report.total")}</td>
+            {COLS.slice(1, -1).map((c) => <td key={c} className="num">{c === "sessions" || c === "messages" ? cell(rows, c) : short(cell(rows, c as Exclude<Col, "key">))}</td>)}
+            <td className="num">{cost(rows)}</td>
+          </tr></tfoot>
+        </table>
+        </>}
       </>}
       </div>
     </section>
