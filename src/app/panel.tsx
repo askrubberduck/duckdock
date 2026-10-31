@@ -9,7 +9,7 @@ import type { Client } from "../client/types.ts";
 import { locale, t, usd } from "../i18n/index.ts";
 import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { canSquash, duration, prOf } from "../client/prs.ts";
-import { prRole, prState } from "../client/look.ts";
+import { CHECK_ROLE, prRole, prState } from "../client/look.ts";
 import type { Category, Ticket, TicketView as TicketData } from "../tickets.ts";
 import { type Changes, ChangesList, type Confirm } from "./changes.tsx";
 import { links, Markdown } from "./markdown.tsx";
@@ -180,13 +180,13 @@ function Status({ client, host, ws, st, err, done, confirm }: { client: Client; 
   );
 }
 
-// Glyph + #N; the state is its glyph and colour (look.ts prRole; a draft dashed), in words
-// only in the title and label.
+// Glyph + #N on GitHub's solid label; the state is its glyph and colour (look.ts prRole), in words only in the title
+// and label.
 const PR_ICON = { open: "pullRequest", draft: "pullRequest", merged: "gitMerge", closed: "prClosed" } as const;
 export function PrBadge({ pr }: { pr: PullRequest }) {
   const st = prState(pr), label = t("pr.chip", { n: pr.number, state: t(`pr.state.${st}`) });
   return (
-    <span className={`badge pr-badge pr-${st} ${prRole(pr)}`} role="img" aria-label={label} title={[label, pr.title, pr.checks && t(`pr.checks.${pr.checks}`)].filter(Boolean).join(" · ")}>
+    <span className={`badge pr-badge gh-label ${prRole(pr)}`} role="img" aria-label={label} title={[label, pr.title, pr.checks && t(`pr.checks.${pr.checks}`)].filter(Boolean).join(" · ")}>
       <Icon name={PR_ICON[st]} size={11} />#{pr.number}
     </span>
   );
@@ -232,7 +232,7 @@ function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promi
   );
 }
 
-const STATE_ICON: Record<PrCheck["state"], [IconName | "spin", string]> = { pass: ["check", "ok"], fail: ["x", "err"], pending: ["spin", "warn"], skipped: ["minus", "dim"] };
+const STATE_ICON: Record<PrCheck["state"], IconName | "spin"> = { pass: "check", fail: "x", pending: "spin", skipped: "minus" }; // coloured by look.ts CHECK_ROLE
 
 // The workspace's PR: title and body, its git state, CI checks, and the stack around it. A stack row switches this
 // workspace to that PR, or opens the workspace that has it.
@@ -257,7 +257,7 @@ function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, arc
       <section>
         <h4>{t("pr.gitStatus")}</h4>
         <div className="pr-line">
-          <Icon name={ps === "merged" ? "pullRequest" : ps === "draft" ? "circle" : "check"} size={14} />
+          <span className={prRole(pr)}><Icon name={ps === "merged" ? "pullRequest" : ps === "draft" ? "circle" : "check"} size={14} /></span>
           <span className="grow">{t(`pr.line.${ps}`)}</span>
           {ps === "draft" && !pr.crossRepo && <button className="sm" onClick={ready}>{t("pr.ready")}</button>}
           {ps === "open" && canSquash(client.hosts().find((h) => h.name === host)?.version) && <button className="sm" disabled={pr.mergeable === "conflict"} title={pr.mergeable === "conflict" ? t("pr.merge.conflict") : undefined} onClick={merge}><Icon name="gitMerge" size={12} />{t("pr.squash")}</button>}
@@ -275,11 +275,11 @@ function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, arc
         {!v ? !err && <div className="dim small">{t("common.loading")}</div> : !checks.length ? <div className="dim small">{t("pr.noChecks")}</div> : (
           <div className="checks">
             {checks.map((c, i) => {
-              const [icon, tone] = STATE_ICON[c.state];
+              const icon = STATE_ICON[c.state];
               return (
                 <div key={i} className={`row check${c.url ? "" : " off"}`} role={c.url ? "link" : undefined} tabIndex={c.url ? 0 : -1} title={c.url ? t("pr.openCheck") : undefined}
                   onClick={() => c.url && links.open(c.url)} onKeyDown={(e) => e.key === "Enter" && c.url && links.open(c.url)}>
-                  <span className={`state ${tone}`}>{icon === "spin" ? <span className="spin" /> : <Icon name={icon} size={14} />}</span>
+                  <span className={`state ${CHECK_ROLE[c.state]}`}>{icon === "spin" ? <span className="spin" /> : <Icon name={icon} size={14} />}</span>
                   <span className="name">{c.name}</span>
                   <span className="dim small">{c.state === "skipped" ? t("pr.skipped") : duration(c)}</span>
                 </div>

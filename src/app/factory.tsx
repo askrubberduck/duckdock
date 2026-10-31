@@ -87,7 +87,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
                   return (
                     <tr key={i.key} data-key={i.key} data-state={i.state}>
                       <td><b className="mono">{i.key}</b></td>
-                      <td><span className={`badge fac-${i.state}`}>{t(`factory.state.${i.state}`)}</span>{i.attempts ? <span className="dim small"> ↺{i.attempts}</span> : null}</td>
+                      <td><span className={`badge fac-${i.state}${i.state === "pr" ? " gh-label gh-neutral" : ""}`}>{t(`factory.state.${i.state}`)}</span>{i.attempts ? <span className="dim small"> ↺{i.attempts}</span> : null}</td>
                       <td className="num">{i.turns}</td>
                       <td className="num">${i.costUsd.toFixed(2)}</td>
                       <td className="fac-why">{link ? <button className="link" onClick={() => links.open(link)}>{link} <Icon name="arrowUpRight" size={12} /></button> : <span className="dim small">{i.reason ?? ""}</span>}</td>

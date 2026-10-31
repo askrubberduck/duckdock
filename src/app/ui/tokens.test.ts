@@ -1,0 +1,67 @@
+import { expect, test } from "bun:test";
+import css from "./tokens.css" with { type: "text" };
+
+// Contrast guard: APCA-W3 0.0.98G Lc of each text-ish token over the grounds it sits on, worst case per scheme.
+const block = (head: string) => {
+  const body = css.slice(css.indexOf(head) + head.length);
+  return body.slice(0, body.indexOf("}"));
+};
+const vars = (b: string) => {
+  const m = new Map([...b.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((x) => [x[1]!, x[2]!.trim()]));
+  const get = (k: string): string => {
+    const v = m.get(k);
+    if (!v) throw new Error(`no ${k}`);
+    const ref = v.match(/^var\((--[\w-]+)\)$/);
+    return ref ? get(ref[1]!) : v;
+  };
+  return { m, get };
+};
+const lightBlock = block(":root {"), darkBlock = block(':root[data-theme="dark"] {');
+const light = vars(lightBlock), dark = vars(darkBlock);
+
+const Y = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+  const y = 0.2126729 * r ** 2.4 + 0.7151522 * g ** 2.4 + 0.072175 * b ** 2.4;
+  return y < 0.022 ? y + (0.022 - y) ** 1.414 : y;
+};
+const lc = (txt: string, bg: string) => {
+  const t = Y(txt), b = Y(bg);
+  if (Math.abs(b - t) < 0.0005) return 0;
+  let o: number;
+  if (b > t) { const s = (b ** 0.56 - t ** 0.57) * 1.14; o = s < 0.1 ? 0 : s - 0.027; }
+  else { const s = (b ** 0.65 - t ** 0.62) * 1.14; o = s > -0.1 ? 0 : s + 0.027; }
+  return Math.abs(Math.round(o * 1000) / 10); // to 0.1, as the reference script reports it
+};
+
+const MIN: [RegExp, number][] = [
+  [/^--fg$/, 90], [/^--fg-muted$/, 75], [/^--(accent-text|ok|warn|err|agent-[\w-]+)$/, 60], [/^--fg-faint$/, 30], [/^--border-strong$/, 30],
+];
+
+test("the two dark blocks are identical", () => {
+  const media = block(':root:not([data-theme="light"]) {');
+  const norm = (b: string) => b.split("\n").map((l) => l.trim()).filter(Boolean).join("\n");
+  expect(norm(media)).toBe(norm(darkBlock));
+});
+
+for (const [scheme, t, grounds] of [
+  ["light", light, ["--bg", "--surface-1", "--surface-3"]],
+  ["dark", dark, ["--bg", "--surface-1", "--surface-2", "--surface-3"]],
+] as const) {
+  test(`${scheme}: every text token clears its APCA Lc over every ground`, () => {
+    const low: string[] = [];
+    const check = (k: string, min: number, on: readonly string[]) => {
+      const worst = Math.min(...on.map((g) => lc(t.get(k), t.get(g))));
+      if (worst < min) low.push(`${k} Lc ${worst.toFixed(1)} < ${min}`);
+    };
+    const keys = [...light.m.keys()]; // the light block names every token; dark overrides colors
+    for (const [re, min] of MIN) for (const k of keys.filter((k) => re.test(k))) check(k, min, grounds);
+    for (const k of keys.filter((k) => k.startsWith("--series-"))) check(k, 30, ["--bg"]);
+    if (lc(t.get("--accent-fg"), t.get("--accent")) < 60) low.push("--accent-fg on --accent < 60");
+    // GitHub's colors: words only on an -emphasis fill; the plain ones are glyphs (the non-text floor)
+    for (const k of keys.filter((k) => /^--gh-(?!on-)[\w-]+-emphasis$/.test(k))) {
+      if (lc(t.get("--gh-on-emphasis"), t.get(k)) < 60) low.push(`--gh-on-emphasis on ${k} < 60`);
+      check(k.replace("-emphasis", ""), 30, grounds);
+    }
+    expect(low).toEqual([]);
+  });
+}

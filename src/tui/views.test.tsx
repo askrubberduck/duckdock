@@ -9,6 +9,13 @@ import { C, Click, Entry, Omitted, RemoteLine, tree, useLinkClick, wsRows } from
 import { useCleared } from "../client/cleared.ts";
 import { fmtTime } from "../client/look.ts";
 import { tn } from "../i18n/index.ts";
+import tokensCss from "../app/ui/tokens.css" with { type: "text" };
+
+test("the palette is the app's dark tokens: every color a #rrggbb hex, text the dark --fg", () => {
+  for (const [k, v] of Object.entries(C)) expect([k, v]).toEqual([k, expect.stringMatching(/^#[0-9a-f]{6}$/i)]);
+  const fg = tokensCss.split(':root[data-theme="dark"]')[1]?.match(/--fg:\s*(#[0-9a-f]{6})/i)?.[1];
+  expect(C.text).toBe(fg!);
+});
 
 test("transcript tree: results under their own call, subagent steps under their Agent call, a background end apart", () => {
   const es = ([

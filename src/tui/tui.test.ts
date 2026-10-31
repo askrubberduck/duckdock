@@ -8,7 +8,7 @@ const { home, tmux, screen, until, keys, launch, tuiCmd, onPr42, fresh } = tuiHa
 const row = (y: number) => tmux("capture-pane", "-p", "-e", "-t", "tui").stdout.toString().split("\n")[y]!;
 const point = (x: number, y: number) => tmux("send-keys", "-t", "tui", "-l", `\x1b[<35;${x + 1};${y + 1}M`);
 const click = (x: number, y: number) => tmux("send-keys", "-t", "tui", "-l", `\x1b[<0;${x + 1};${y + 1}M\x1b[<0;${x + 1};${y + 1}m`);
-const SEL = "48;2;44;44;48";
+const SEL = "48;2;45;45;47"; // C.selBg
 
 test.skipIf(!Bun.which("tmux"))("n opens the new-chat form on the new workspace: esc leaves it chatless; the message field has the slash menu and keeps lines", async () => {
   launch();
@@ -164,7 +164,7 @@ test.skipIf(!Bun.which("tmux"))("the composer and the form's message grow with a
 test.skipIf(!Bun.which("tmux"))("the pointer over a button or a link highlights it until it leaves", async () => {
   launch(tuiCmd("DUCKDOCK_MOCK_SPEED=10"));
   const s = await until("the whole demo chat", (s) => s.includes("docs/api/http") && s.includes("e2e suite: 48 passed"));
-  const lines = s.split("\n"), LIT = "38;2;199;217;236"; // C.link halfway to white
+  const lines = s.split("\n"), LIT = "38;2;255;208;189"; // C.link halfway to white
 
   point(lines[0]!.indexOf("│ + ") + 2, 0); // the tabs' +
   await until("the + highlighted", () => row(0).includes(SEL));
