@@ -3,7 +3,7 @@
 // project: its items with their state, turns, $ and why they are where they are, the andon (factory.halt), the human's
 // answers to a waiting item (factory.resolve), and the log. Enqueueing is the human's act of trust in the prompt
 // (protocol.ts factory.*): the form shows the ticket's text (draftOf) to read and edit before it goes.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ago, state } from "../client/store.ts";
 import { draftOf } from "../tickets.ts";
 import type { FactoryItem, Result, Session } from "../protocol.ts";
@@ -27,16 +27,17 @@ export function Factory({ client, pre, close, openChat }: {
   const [err, setErr] = useState("");
   const [tick, setTick] = useState(0);
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name);
+  // Each host's list as it comes (a slow host holds back no other); the next poll once all answered.
   useEffect(() => {
-    let live = true;
-    const timer = setTimeout(() => setTick((n) => n + 1), POLL_MS);
-    Promise.all(up.map((h) => client.call(h, "factory.list", {}).then((r) => [h, r] as const, () => null))).then((rs) => live && setLists(Object.fromEntries(rs.filter((x) => x !== null))));
+    let live = true, timer: Timer | undefined;
+    Promise.all(up.map((h) => client.call(h, "factory.list", {}).then((r) => live && setLists((m) => ({ ...m, [h]: r })), () => {})))
+      .then(() => void (live && (timer = setTimeout(() => setTick((n) => n + 1), POLL_MS))));
     return () => void ((live = false), clearTimeout(timer));
   }, [tick, up.join()]);
   const act = (p: Promise<unknown>) => p.then(() => (setErr(""), setTick((n) => n + 1)), (e) => setErr(msg(e)));
 
   // A project shows while it has items or is halted; its name from the host's list.
-  const projects = Object.entries(lists).flatMap(([host, r]) => {
+  const projects = Object.entries(lists).filter(([host]) => up.includes(host)).flatMap(([host, r]) => {
     const h = state.hosts.find((x) => x.name === host);
     const ids = [...new Set([...r.items.map((i) => i.project), ...r.halted])];
     return ids.map((id) => ({ host, id, name: h?.projects.find((p) => p.id === id)?.name ?? id, halted: r.halted.includes(id), items: r.items.filter((i) => i.project === id), log: r.log.filter((l) => l.project === id) }));
@@ -90,7 +91,7 @@ export function Factory({ client, pre, close, openChat }: {
             {p.log.length > 0 && (
               <details className="fac-log">
                 <summary className="dim small">{t("factory.log")}</summary>
-                {p.log.slice(0, 50).map((l) => (
+                {p.log.slice(-50).reverse().map((l) => ( // oldest first from hostd: the newest 50, newest first
                   <div key={`${l.key}/${l.ts}/${l.to}`} className="small mono">
                     <span className="dim">{new Date(l.ts).toLocaleString()}</span> {l.key} {l.from ?? "·"} → {l.to}{l.reason ? <span className="dim"> {l.reason}</span> : null}
                   </div>
@@ -113,9 +114,14 @@ export function EnqueueForm({ client, pre, done }: { client: Client; pre?: Enque
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const o = opts.find((x) => x.v === proj);
+  const o = opts.find((x) => x.v === proj) ?? opts[0]; // a host that connected after the form opened
+  const asked = useRef(""); // the project and key on screen: a ticket's text arriving for others is dropped
+  asked.current = `${o?.v} ${key.trim().toUpperCase()}`;
   const run = (f: () => Promise<unknown>) => (setBusy(true), f().then(() => setErr(""), (e) => setErr(msg(e))).finally(() => setBusy(false)));
-  const load = () => run(async () => setPrompt(draftOf(await client.tickets.view(key.trim().toUpperCase(), o?.p.origin ?? undefined))));
+  const load = () => run(async () => {
+    const at = asked.current, d = draftOf(await client.tickets.view(key.trim().toUpperCase(), o?.p.origin ?? undefined));
+    if (asked.current === at) setPrompt(d);
+  });
   const enqueue = () => run(async () => {
     await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: key.trim().toUpperCase(), prompt });
     setKey(""), setPrompt(""), done();
@@ -125,7 +131,7 @@ export function EnqueueForm({ client, pre, done }: { client: Client; pre?: Enque
     <form className="sec fac-enqueue" onSubmit={(e) => (e.preventDefault(), o && key.trim() && prompt.trim() && enqueue())}>
       <h4>{t("factory.enqueue")}</h4>
       <div className="work-filters">
-        <select aria-label={t("work.project")} value={proj} onChange={(e) => setProj(e.target.value)}>
+        <select aria-label={t("work.project")} value={o?.v ?? ""} onChange={(e) => setProj(e.target.value)}>
           {opts.map((x) => <option key={x.v} value={x.v}>{x.p.name} · {x.h}</option>)}
         </select>
         <input className="mono" aria-label={t("factory.key")} placeholder="ENG-123" value={key} onChange={(e) => setKey(e.target.value)} />

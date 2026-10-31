@@ -283,7 +283,7 @@ export function createMockClient(): Client {
   // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
   const fItems: FactoryItem[] = [], fLog: FactoryLog[] = [], fHalted = new Set<string>();
   const fMove = (i: FactoryItem, to: FactoryState, reason: string | null) => {
-    fLog.unshift({ project: i.project, key: i.key, ts: Date.now(), from: i.state, to, reason });
+    fLog.push({ project: i.project, key: i.key, ts: Date.now(), from: i.state, to, reason });
     Object.assign(i, { state: to, reason, updatedAt: Date.now() });
   };
   {
@@ -865,7 +865,7 @@ export function createMockClient(): Client {
       if (fItems.some((i) => i.key === p.key && i.state !== "dropped")) throw new Error(`${p.key} is on the line already`);
       const i: FactoryItem = { project: p.project, key: p.key, state: "queued", prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, reason: null, createdAt: Date.now(), updatedAt: Date.now() };
       fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i);
-      fLog.unshift({ project: p.project, key: p.key, ts: Date.now(), from: null, to: "queued", reason: null });
+      fLog.push({ project: p.project, key: p.key, ts: Date.now(), from: null, to: "queued", reason: null });
       return i;
     },
     "factory.resolve": (host, p) => {

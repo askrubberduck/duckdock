@@ -37,6 +37,9 @@ test("the factory on the mock: items by state; requeue a waiting one; halt; a ti
 
   await press("Queue again", "ENG-161");
   expect(stateOf("ENG-161")).toBe("queued");
+  const log = renderToStaticMarkup(el as ReactElement);
+  expect(log.indexOf("waiting-human → queued")).toBeGreaterThan(-1);
+  expect(log.indexOf("waiting-human → queued")).toBeLessThan(log.indexOf("· → pr")); // newest first
   expect(all(el).filter((e) => e.props["data-key"] === "ENG-160").flatMap((r) => all(r.props.children)).some((e) => e.type === "button" && e.props.children === "Queue again")).toBe(false); // only a waiting item
 
   await press("Halt");
