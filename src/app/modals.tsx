@@ -24,7 +24,7 @@ export type Overlay =
   | { k: "palette"; q: string }
   | { k: "keys" }
   | { k: "notices" } // recent notices, newest first
-  | { k: "confirm"; text: string; act: () => Promise<unknown>; label?: string }
+  | { k: "confirm"; text: string; act: () => Promise<unknown>; label?: string; danger?: false }
   | { k: "host"; alias: string; log: string; busy: boolean; err?: string }
   | { k: "project"; host: string; q: string }
   | { k: "workspace"; host: string; project: Project; ticket?: Ticket } // ticket: Start work's, picked in the Ticket source

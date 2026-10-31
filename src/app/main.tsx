@@ -14,7 +14,7 @@ import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
 import { installable, installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
 import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { AGENTS, PLAN_AGENTS, type AgentKind, type ApprovalDecision, type PermissionMode, type Project, type PullRequest, type Result, type ScriptState, type Session, type ToolStatus, type TrustMode, type Workspace, type WorkspaceStatus } from "../protocol.ts";
+import { AGENTS, PLAN_AGENTS, type AgentKind, type ApprovalDecision, type PermissionMode, type Project, type PullRequest, type Result, type ScriptState, type Session, type SessionEvent, type ToolStatus, type TrustMode, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { t, tn } from "../i18n/index.ts";
 import { ContextChip, RunningStrip } from "./agents.tsx";
 import { AddMenu, Pending, useAttachments } from "./attach.tsx";
@@ -26,7 +26,7 @@ import { LinkHost, links } from "./markdown.tsx";
 import { type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem } from "./ui/menu.tsx";
 import { scriptDone, Side, useDock, useScripts } from "./dock.tsx";
 import { Panel, type PanelTab } from "./panel.tsx";
-import { commentBlock, fileItems, type LineRange, useChanges } from "./changes.tsx";
+import { commentBlock, type Confirm, fileItems, type LineRange, useChanges } from "./changes.tsx";
 import { useSlash } from "./slash.tsx";
 import { lastPref, prefs, setPrefs, Settings, type Prefs, type SettingsTab, useLoad } from "./settings.tsx";
 import { reopen, useLastOpen } from "../client/last.ts";
@@ -252,6 +252,13 @@ function App({ client }: { client: Client }) {
   const setText = (v: string | ((was: string) => string)) => setDraft(draftFor, v);
   const pending = cur && pendingApproval(cur.key);
   const events = cur ? state.events.get(cur.key) ?? [] : [];
+  // With no approval pending, the latest message from another chat still held: y delivers it, n discards it.
+  // length: the store may append in place.
+  const lastHeld = useMemo(() => {
+    const resolved = new Set(events.flatMap((e) => (e.type === "message_resolved" ? [e.id] : [])));
+    return events.findLast((e): e is Extract<SessionEvent, { type: "message" }> => e.type === "message" && !resolved.has(e.id));
+  }, [events, events.length]);
+  const held = cur && !pending ? lastHeld : undefined;
   // The chat's cost so far: its turns' (hostd's Status panel sums the same); undefined until one reports it. Per new
   // event, not per render (length: the store may append in place).
   const cost = useMemo(() => events.reduce<number | undefined>((n, e) => (e.type === "turn_end" && e.costUsd !== undefined ? (n ?? 0) + e.costUsd : n), undefined), [events, events.length]);
@@ -468,7 +475,7 @@ function App({ client }: { client: Client }) {
   const prList = wsRow && project ? state.prs.get(key(wsRow.host.name, project.id)) : undefined;
   const thePr = wsRow && prList && !prList.error ? prOf(prList.prs, liveBranch, wsRow.ws.createdAt) : undefined;
   const thePrStack = thePr ? stackOf(prList!.prs, thePr) : null;
-  const confirm = (text: string, label: string, act: () => Promise<unknown>) => setOverlay({ k: "confirm", text, label, act });
+  const confirm: Confirm = (text, label, act, danger) => setOverlay({ k: "confirm", text, label, act, danger });
   const changes = useChanges({ client, at: wsRow && { host: wsRow.host.name, ws: wsRow.ws.id }, on: shownWs, branch: liveBranch,
     chat: cur && { id: cur.session.id, k: cur.key }, tick: tick + seen, bases: diffBases(thePr, thePrStack), confirm, canRevert: wsRow?.ws.mode === "worktree", pr: thePr });
   useEffect(() => void (!wsRow && view === "changes" && setView("chat")), [!!wsRow, view]);
@@ -530,7 +537,7 @@ function App({ client }: { client: Client }) {
   const approve = (d: ApprovalDecision, id = pending?.id) => cur && id && cur.host.connected && run(call(cur.host.name, "session.approve", { session: cur.session.id, id, decision: d }));
   // "Always" grants more than this one call: the key and the buttons ask first, naming what it grants.
   const askAlways = (a: { id: string; always?: string }) =>
-    setOverlay({ k: "confirm", text: t("ap.alwaysConfirm", { scope: a.always ?? "" }), label: t("ap.alwaysScope", { scope: a.always ?? "" }), act: async () => approve("always", a.id) });
+    setOverlay({ k: "confirm", text: t("ap.alwaysConfirm", { scope: a.always ?? "" }), label: t("ap.alwaysScope", { scope: a.always ?? "" }), danger: false, act: async () => approve("always", a.id) });
   // The transcript's and the strip's buttons: Always asks first there too.
   const answer = (d: ApprovalDecision, id: string, scope?: string) => (d === "always" ? askAlways({ id, always: scope }) : approve(d, id));
   // A plan's answer takes the composer's text with it; a hand-off opens the chat it starts.
@@ -881,11 +888,12 @@ function App({ client }: { client: Client }) {
         if (r) pickChat(r.host.name, r.session);
         return e.preventDefault();
       }
-      const answer = view === "chat" && !composing && pending && !hostDown ? approvalKey(e, editable, !!pending.always) : null;
+      const answer = view === "chat" && !composing && (pending || held) && !hostDown ? approvalKey(e, editable, !!pending?.always) : null;
       if (answer) {
         e.preventDefault();
         if (answer === "askAlways") return askAlways(pending!);
-        if (thePlan !== undefined) planAct(answer === "allow" ? "approve" : "deny");
+        if (held) void run(call(cur!.host.name, "session.deliver", { session: cur!.session.id, id: held.id, deliver: answer === "allow" }));
+        else if (thePlan !== undefined) planAct(answer === "allow" ? "approve" : "deny");
         else approve(answer);
         input.current?.focus();
       }
@@ -908,7 +916,7 @@ function App({ client }: { client: Client }) {
     ...(!h.connected && h.error ? [{ label: h.error, glyph: <Icon name="alert" />, disabled: true }, null] : []),
     ...(!h.connected ? [{ label: t("menu.reconnect"), act: () => run(client.reconnectHost(h.name)) }] : []),
     ...(h.outdated && h.connected ? [{ label: `${t(h.outdated === "hostd" ? "side.outdated" : "side.clientOlder")}: ${t(h.outdated === "hostd" ? "side.restartHostd" : "side.restartAnyway")}`,
-      act: () => setOverlay({ k: "confirm", text: t(h.outdated === "hostd" ? "confirm.restartHostd" : "confirm.restartNewerHostd", { name: h.name }), act: () => client.call(h.name, "host.shutdown", { force: true }) }) }, null] : []),
+      act: () => setOverlay({ k: "confirm", text: t(h.outdated === "hostd" ? "confirm.restartHostd" : "confirm.restartNewerHostd", { name: h.name }), label: t("confirm.restartBtn"), act: () => client.call(h.name, "host.shutdown", { force: true }) }) }, null] : []),
     { label: t("menu.addProjectHere"), disabled: !h.connected, act: () => addProject(h.name) },
     { label: t("menu.hostSettings"), act: () => settings("agents", { host: h.name }) },
     ...loginsOf(h).map(({ a, device }) => ({ label: device ? t("menu.loginDevice") : t("menu.login", { agent: loginName(a) }), disabled: !h.connected, act: () => login(h.name, a, device) })),
@@ -973,7 +981,7 @@ function App({ client }: { client: Client }) {
       { label: t("menu.trust"), disabled: !h.connected, sub: (["ask", "trusted", "unsafe"] as const).map((m) => ({
         label: t(`trust.mode.${m}`), checked: p.trustMode === m,
         // trusted applies later edits unseen: confirm it like the TUI does
-        act: () => (m === "trusted" ? setOverlay({ k: "confirm", text: t("confirm.trusted", { name: p.name }), label: t("trust.mode.trusted"), act: () => setTrust(h.name, p, m) }) : run(setTrust(h.name, p, m))),
+        act: () => (m === "trusted" ? setOverlay({ k: "confirm", text: t("confirm.trusted", { name: p.name }), label: t("trust.mode.trusted"), danger: false, act: () => setTrust(h.name, p, m) }) : run(setTrust(h.name, p, m))),
       })) },
       { label: t("menu.projectSettings"), act: () => projectSettings(h.name, p) },
       null,
@@ -1213,7 +1221,7 @@ function App({ client }: { client: Client }) {
       plan={PLAN_AGENTS.includes(cur.session.agent) ? { on: !!cur.session.plan, set: chatPlan } : undefined}
       strip={<RunningStrip client={client} host={cur.host.name} session={cur.session} events={events} />}
       onKey={(e) => {
-        if (e.key === "Escape" && pending) return (e.currentTarget.blur(), true); // y / n / a answer from outside the text
+        if (e.key === "Escape" && (pending || held)) return (e.currentTarget.blur(), true); // y / n / a answer from outside the text
         if (PLAN_AGENTS.includes(cur.session.agent) && planKey(e, () => chatPlan(!cur.session.plan))) return true;
         histKey(e);
       }}
@@ -1229,7 +1237,7 @@ function App({ client }: { client: Client }) {
           details={() => settings("agents", { host: cur.host.name, agent: cur.session.agent })} />
       </>}
       stop={canInterrupt(cur.key, cur.session.status) && !text.trim() && !att.atts.length
-        && <button className="danger sm icon-only" title={`${t("cmd.interrupt")} (${kbd(".")})`} aria-label={t("chat.stop")} onClick={() => interrupt()}><Icon name="stop" size={12} /></button>} />
+        && <button className="sm icon-only" title={`${t("cmd.interrupt")} (${kbd(".")})`} aria-label={t("cmd.interrupt")} onClick={() => interrupt()}><Icon name="stop" size={12} /></button>} />
   ) : null;
   const sideActions: SideActions = {
     call, hostItems, settings: () => settings(), palette: (q) => setOverlay({ k: "palette", q }), addProject: () => addProject(), quickWs, canAddWs, addable, newWs,
@@ -1321,7 +1329,7 @@ function App({ client }: { client: Client }) {
           </div>
         ) : cur ? (
           <>
-            <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Deliver.Provider value={(id, deliver) => void run(call(cur.host.name, "session.deliver", { session: cur.session.id, id, deliver }))}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
+            <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Deliver.Provider value={{ keyed: held?.id, act: (id, deliver) => void run(call(cur.host.name, "session.deliver", { session: cur.session.id, id, deliver })) }}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
               link={chatLink} from={cur.session.handoffFrom} fork={forkAt(cur)} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} /></Deliver.Provider></OpenEvent.Provider></LinkHost.Provider>
             {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} plan={planAct} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}</HostDown.Provider>
             {composerEl}
@@ -1425,7 +1433,7 @@ function App({ client }: { client: Client }) {
         <Settings client={client} tickets={client.tickets} init={overlay} close={() => setOverlay(null)} login={login} install={install} addHost={addHost} reconnect={(h) => run(client.reconnectHost(h))}
           openFile={(host, path) => openEditor(host, ...split(path))} fileItems={(host, path) => editorItems(host, ...split(path))} />
       )}
-      {overlay?.k === "confirm" && <ConfirmDialog text={overlay.text} label={overlay.label} act={() => run(overlay.act())} close={() => setOverlay(null)} />}
+      {overlay?.k === "confirm" && <ConfirmDialog text={overlay.text} label={overlay.label} danger={overlay.danger} act={() => run(overlay.act())} close={() => setOverlay(null)} />}
       {overlay?.k === "project" && (
         <AddProject call={call} host={overlay.host} q={overlay.q} set={(host, q) => setOverlay({ k: "project", host, q })} add={addProjectAt} close={() => setOverlay(null)} />
       )}

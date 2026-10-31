@@ -30,11 +30,12 @@ export function MarkGlyph({ m, n = 0, released }: { m?: Mark; n?: number; releas
   const tip = m === "unread" && n > 1 ? tn("mark.unreadN", n) : t(`mark.${m}`);
   return (
     <span className="glyph" role="img" title={tip} aria-label={tip}>
-      {m === "working" ? <span className="spin" /> : m === "input" ? <b className="mk-bang">!</b> : <span className={`dot ${MARK_LOOK[m].role}${m === "bg" ? " hollow" : ""}`} />}
+      {m === "working" ? <span className="spin" /> : m === "input" ? <b className="mk-bang">!</b> : m === "error" ? <span className="err"><Icon name="circleX" size={12} /></span>
+        : <span className={`dot ${m === "unread" ? "fg" : MARK_LOOK[m].role}${m === "bg" ? " hollow" : ""}`} />}
     </span>
   );
 }
-const UnreadBadge = ({ n }: { n: number }) => <span className="badge solid" title={tn("mark.unreadN", n)} aria-label={tn("mark.unreadN", n)}>{n}</span>;
+const UnreadBadge = ({ n }: { n: number }) => <span className="badge" title={tn("mark.unreadN", n)} aria-label={tn("mark.unreadN", n)}>{n}</span>;
 // The most urgent mark of these chats (on one host or several), and how many are unread.
 const Marks = ({ on }: { on: { h: HostState; ss: Session[] }[] }) => {
   const ms = on.map(({ h, ss }) => marksOf(h.name, ss));

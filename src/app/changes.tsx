@@ -13,8 +13,8 @@ import { Icon } from "./ui/icons.tsx";
 import { Chip, type MenuItems } from "./ui/menu.tsx";
 import { Empty, IconButton } from "./ui/ui.tsx";
 
-export type Confirm = (text: string, label: string, act: () => Promise<unknown>) => void;
-const CT: Record<ChangedFile["status"], string> = { A: "ok", D: "err", M: "warn", R: "accent" };
+export type Confirm = (text: string, label: string, act: () => Promise<unknown>, danger?: false) => void;
+const CT: Record<ChangedFile["status"], string> = { A: "ok", D: "err", M: "warn", R: "fg" };
 
 // at: what the diff is of; undefined (no workspace) or on false (neither the panel's Changes nor the main view shown):
 // nothing fetched. chat: the selected chat; what is not committed, one of the branch's commits (hostd lists them) or

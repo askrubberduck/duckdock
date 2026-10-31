@@ -213,11 +213,9 @@ export function route(m: Mode, o: { focus: Ctx | "composer"; id: string; ch: str
   if (!o.ch) return "verb";
   return matches(KEYS, o.focus, keyOf(o.ch), o.also).length ? "verb" : "compose";
 }
-// Destructive and trust confirms: only a y pressed CONFIRM_DELAY ms or more after the question opened says yes;
-// an early y is ignored; any other key says no.
+// A question's letter (a destructive or trust y among them) counts only CONFIRM_DELAY ms or more after it opened;
+// an early one is ignored; any other key says no.
 export const CONFIRM_DELAY = 400;
-export const answer = (c: string, at: number, opened: number) =>
-  latin(c) !== "y" ? "no" : at - opened >= CONFIRM_DELAY ? "yes" : "wait";
 
 // Who asks for what: the approval prompt's question. chat: another chat's request, with the key that answers it (key:
 // ! from a list, M-! from the composer; here: the one on screen under the workspaces panel, with enter); more: how

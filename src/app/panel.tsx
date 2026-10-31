@@ -232,7 +232,7 @@ function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promi
   );
 }
 
-const STATE_ICON: Record<PrCheck["state"], IconName | "spin"> = { pass: "check", fail: "x", pending: "spin", skipped: "minus" }; // coloured by look.ts CHECK_ROLE
+const STATE_ICON: Record<PrCheck["state"], IconName | "spin"> = { pass: "check", fail: "circleX", pending: "spin", skipped: "minus" }; // coloured by look.ts CHECK_ROLE
 
 // The workspace's PR: title and body, its git state, CI checks, and the stack around it. A stack row switches this
 // workspace to that PR, or opens the workspace that has it.
@@ -263,8 +263,8 @@ function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, arc
           {ps === "open" && canSquash(client.hosts().find((h) => h.name === host)?.version) && <button className="sm" disabled={pr.mergeable === "conflict"} title={pr.mergeable === "conflict" ? t("pr.merge.conflict") : undefined} onClick={merge}><Icon name="gitMerge" size={12} />{t("pr.squash")}</button>}
         </div>
         <div className="chips small">
-          {pr.review && <span className={`badge ${pr.review === "approved" ? "ok" : pr.review === "changes" ? "err" : ""}`}>{t(`pr.review.${pr.review}`)}</span>}
-          {pr.state === "open" && <span className={`badge ${pr.mergeable === "clean" ? "ok" : pr.mergeable === "conflict" ? "err" : ""}`}>{t(`pr.merge.${pr.mergeable}`)}</span>}
+          {pr.review && <span className={`badge ${pr.review === "approved" ? "ok" : pr.review === "changes" ? "err" : ""}`}>{pr.review === "changes" && <Icon name="circleX" size={11} />}{t(`pr.review.${pr.review}`)}</span>}
+          {pr.state === "open" && <span className={`badge ${pr.mergeable === "clean" ? "ok" : pr.mergeable === "conflict" ? "err" : ""}`}>{pr.mergeable === "conflict" && <Icon name="circleX" size={11} />}{t(`pr.merge.${pr.mergeable}`)}</span>}
         </div>
         {pr.state === "merged" && ws.mode === "worktree" && !ws.archivedAt && (
           <div className="banner">{t("pr.merged")} <button onClick={archive}>{t("cmd.archive")}</button></div>
@@ -359,7 +359,7 @@ export function Panel({ client, host, ws, tick, tab, setTab, refresh, editor, pr
     await client.call(host, "pr.ready", { project: ws.projectId, number: thePr.number });
     notify(t("pr.readyDone", { n: thePr.number }));
     refresh();
-  });
+  }, false);
   const merge = () => thePr && confirm(t("pr.squashConfirm", { n: thePr.number, title: thePr.title, base: thePr.base }), t("pr.squash"), async () => {
     await client.call(host, "pr.merge", { project: ws.projectId, number: thePr.number }).catch((e) => {
       throw /unknown method/.test(msg(e)) ? new Error(t("pr.squashOld", { host })) : e;

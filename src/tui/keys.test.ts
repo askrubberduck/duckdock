@@ -4,7 +4,7 @@ import { ru } from "../i18n/ru.ts";
 import { usd } from "../i18n/index.ts";
 import { recall } from "../client/store.ts";
 import { reopen } from "../client/last.ts";
-import { anchorOf, answer, askDetail, asks, attention, barW, choiceLine, edgeTop, footBorder, scrollPct, tabBorder, thumb, ESC_AGAIN, parentDir, QUIT_AGAIN, route, SLASH, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, LISTS, matches, neighbour, newBelow, restoreTop, SEP, shortModel, shortVer, shownKeys, sideCols, caret, slashAt, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, selAt, VER, type Ctx } from "./keys.ts";
+import { anchorOf, askDetail, asks, attention, barW, choiceLine, edgeTop, footBorder, scrollPct, tabBorder, thumb, ESC_AGAIN, parentDir, QUIT_AGAIN, route, SLASH, type Mode, pathParts, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, LISTS, matches, neighbour, newBelow, restoreTop, SEP, shortModel, shortVer, shownKeys, sideCols, caret, slashAt, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, selAt, VER, type Ctx } from "./keys.ts";
 import { VERSION } from "../protocol.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
@@ -27,8 +27,6 @@ test("a Russian layout's letter is the Latin key it sits on: bindings and y answ
   expect(keyId(k("Т", { shift: true, sequence: "Т" }))).toBe("N");
   expect(keyId(k("х", { sequence: "х" }))).toBe("["); // its punctuation keys too, shifted ones included
   expect(["ъ", "Х", "Ъ", "ж", "э", "б", "ю", "ё", ".", ","].map((c) => keyId(k(c, { sequence: c })))).toEqual(["]", "{", "}", ";", "'", ",", ".", "`", "/", "?"]);
-  expect(answer("н", CONFIRM_DELAY, 0)).toBe("yes");
-  expect(answer("т", CONFIRM_DELAY, 0)).toBe("no");
 });
 
 test("every binding has a label in en and ru, and no key means two things in one context", () => {
@@ -225,26 +223,6 @@ test("askDetail: what the question leaves out, a command's other lines or an edi
 
 test("duckdock's own / commands each run a binding (its label is the description)", () => {
   for (const [name, id] of Object.entries(SLASH)) expect([name, KEYS.some((b) => b.id === id)]).toEqual([name, true]);
-});
-
-test("answer: only a lone y after CONFIRM_DELAY says yes; any other key cancels", () => {
-  expect(answer("y", 1000 + CONFIRM_DELAY, 1000)).toBe("yes");
-  expect(answer("y", 1000 + CONFIRM_DELAY - 1, 1000)).toBe("wait");
-  for (const b of ["deploy", "yy", "Y", "e", "n", "p"]) expect([b, answer(b, 5000, 1000)]).toEqual([b, "no"]);
-  // "deploy" at human speed: d opened the confirm, each later key arrives alone. e cancels; y never confirms.
-  const slow = (keys: string, gap: number) => {
-    let open = true, yes = false;
-    [...keys].forEach((c, i) => {
-      if (!open) return;
-      const r = answer(c, 1000 + (i + 1) * gap, 1000);
-      if (r !== "wait") open = false;
-      if (r === "yes") yes = true;
-    });
-    return { open, yes };
-  };
-  for (const gap of [100, 250]) expect(slow("eploy", gap)).toEqual({ open: false, yes: false });
-  expect(slow("y", 500)).toEqual({ open: false, yes: true });
-  expect(slow("y", 100)).toEqual({ open: true, yes: false });
 });
 
 test("status line: model, context, limits, age; drops segments right to left to fit", () => {

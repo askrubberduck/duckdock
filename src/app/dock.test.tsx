@@ -191,7 +191,7 @@ test("a run script's row shows its title and last line, collapsed; a click expan
   const dev = { name: "dev", title: "Dev server", command: "bun run dev", default: true, running: false, code: 0, startedAt: 1_000, endedAt: 42_000 };
   const p = runRow(dev, 182_000);
   expect(p).toMatchObject({ name: "Dev server", dot: "ok", state: "exit 0", time: "2m ago · took 41s" });
-  expect(runRow({ ...dev, title: undefined, running: true, endedAt: undefined }, 84_000)).toMatchObject({ name: "dev", dot: "accent pulse", time: "1m 23s" });
+  expect(runRow({ ...dev, title: undefined, running: true, endedAt: undefined }, 84_000)).toMatchObject({ name: "dev", dot: "ok pulse", time: "1m 23s" });
   let changed = 0;
   const props = { id: "local/w1/dev", host: "local", changed: () => changed++, ...p, log: "booting\nready on http://localhost:3000/a.\n\n" };
   const row = () => <ScriptRow {...props} />;
@@ -213,7 +213,7 @@ test("a run script's row shows its title and last line, collapsed; a click expan
 test("a run script that ran 10 s or more notifies as it ends, unless stopped, setup or teardown, or turned off", () => {
   const u = { name: "dev", code: 0, startedAt: 0, endedAt: 10_000 };
   expect(prefs().notify.script).toBe(true); // on by default
-  expect(scriptDone(u, "Dev server")).toBe("Dev server finished");
+  expect(scriptDone(u, "Dev server")).toBe("Dev server done");
   expect(scriptDone({ ...u, code: 2 }, "Dev server")).toBe("Dev server failed (exit 2)");
   expect(scriptDone({ ...u, endedAt: 9_999 }, "dev")).toBeNull();
   expect(scriptDone({ ...u, code: null }, "dev")).toBeNull();

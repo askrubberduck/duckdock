@@ -4,7 +4,7 @@ import type { AgentEvent, SessionEvent } from "../protocol.ts";
 import { fmtDuration } from "../client/store.ts";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { ApprovalStrip, Chat, clock, collapse, duration, groupTurns, Omitted, runningTool, type Tool } from "./chat.tsx";
+import { ApprovalStrip, Chat, clock, Deliver, collapse, duration, groupTurns, Omitted, runningTool, type Tool } from "./chat.tsx";
 import { askChanges, askNetwork } from "../client/tools.ts";
 import { fmtTime } from "../client/look.ts";
 
@@ -255,7 +255,7 @@ test("a plan's approval is a message, not JSON; its strip has approve, deny and 
   expect(chat({ type: "approval_resolved", id: "p", decision: "deny" })).toContain("plan not approved");
   const html = renderToString(createElement(ApprovalStrip, { ask: { ...ask, session: "s", seq: 1, ts: 0 }, approve: () => {}, plan: () => {} }));
   expect(html).toContain("Approve the plan?");
-  for (const b of [">Approve<", ">Deny<", ">Hand off<"]) expect(html).toContain(b);
+  for (const b of [">Approve<", ">Deny<", ">Hand off<svg"]) expect(html).toContain(b); // Hand off's chevron is an icon
   expect(html).toContain('aria-haspopup="menu"');
   expect(html).not.toContain("Steps");
 });
@@ -299,7 +299,18 @@ test("a turn an error ended says failed, not interrupted; a cut turn still says 
   expect(failed).toContain(">failed<!-- --> · ");
   expect(failed).not.toContain("interrupted");
   const cut = html(evs({ type: "user", text: "go" }, { type: "turn_start", turn: 1 }, { type: "assistant_text", text: "a" }, { type: "user", text: "next" }, { type: "turn_start", turn: 2 }), "idle");
-  expect(cut).toContain(">interrupted<!-- --> · ");
+  expect(cut).toContain('<div class="foot muted">interrupted<!-- --> · '); // muted, not red: the user stopped it
+});
+
+test("a background task's end: its kind icon and done, or circleX and failed; never a dot", () => {
+  const html = (isError: boolean) => renderToString(createElement(Chat, {
+    k: "h/s", agent: "claude", status: "idle", ws: "w", dir: "/w", approve: () => {}, changes: () => {}, link: () => ({ title: "" }), image: () => new Promise<never>(() => {}),
+    events: evs({ type: "user", text: "go" }, { type: "turn_start", turn: 1 }, call("b"), res("b"), { type: "turn_end", turn: 1 }, { type: "tool_result", id: "b", output: "bye", isError }),
+  }));
+  const row = (h: string) => h.match(/<details class="tool done[^"]*"><summary>(.*?)<\/summary>/)![1]!;
+  expect(row(html(false))).toMatch(/^<svg[^>]*><path d="M12 19h8".*<span class="dim">done<\/span>/); // terminal
+  expect(row(html(true))).toMatch(/^<svg[^>]*><circle cx="12" cy="12" r="10"><\/circle><path d="m15 9-6 6".*<span class="err">failed<\/span>/);
+  expect(html(false)).not.toContain('class="dot');
 });
 
 test("a subagent outliving its turn (a codex child) keeps its steps, results and progress under its Agent call", () => {
@@ -365,4 +376,14 @@ test("one spinner: the working line spins only while no tool of the live turn ru
   expect(runningTool(groupTurns(evs(start, call("a"), res("a")))[0])).toBe(false);
   expect(runningTool(groupTurns(evs(start, call("a"), { type: "turn_end", turn: 1 }))[0])).toBe(false);
   expect(runningTool(groupTurns(evs(start, { type: "approval_request", id: "a", tool: "Bash", input: { command: "rm" } }, call("a")))[0])).toBe(false);
+});
+
+test("held messages: only the one y / n answer shows the keys", () => {
+  const msg = (id: string): AgentEvent => ({ type: "message", id, from: "o", fromTitle: "Other", workspace: "w", text: id });
+  const html = renderToString(createElement(Deliver.Provider, { value: { keyed: "m2", act: () => {} } }, createElement(Chat, {
+    k: "h/s", agent: "claude", status: "idle", ws: "w", dir: "/w", approve: () => {}, changes: () => {}, link: () => ({ title: "" }), image: () => new Promise<never>(() => {}),
+    events: evs(msg("m1"), msg("m2")),
+  })));
+  expect(html.match(/<kbd>y<\/kbd>/g)?.length).toBe(1);
+  expect(html.indexOf("<kbd>y</kbd>")).toBeGreaterThan(html.indexOf(">m2<"));
 });

@@ -115,7 +115,7 @@ export function Dock({ client, d, host, ws, tick, acts }: DockProps) {
   );
 }
 
-const SETUP: Record<string, string> = { running: "accent pulse", ok: "ok", failed: "err" };
+const SETUP: Record<string, string> = { running: "ok pulse", ok: "ok", failed: "err" };
 const LINK = /https?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]}]/g;
 // The log's http(s) URLs as links, opened as a chat's are (markdown.tsx); host: a remote dev server's goes through it.
 function linked(text: string, host: string) {
@@ -187,7 +187,7 @@ export function scriptDone(u: { name: string; code: number | null; startedAt?: n
 export const runRow = (s: ScriptState, now: number) => ({
   name: s.title ?? s.name,
   command: s.command,
-  dot: s.running ? "accent pulse" : s.code == null ? "" : s.code === 0 ? "ok" : "err",
+  dot: s.running ? "ok pulse" : s.code == null ? "" : s.code === 0 ? "ok" : "err",
   code: s.running ? undefined : s.code,
   state: scriptState(s),
   time: !s.startedAt ? undefined
