@@ -16,7 +16,7 @@ import { links, Markdown } from "./markdown.tsx";
 import { Err, msg, prefs, useLoad } from "./settings.tsx";
 import { Icon, type IconName } from "./ui/icons.tsx";
 import { type MenuItems, Seg } from "./ui/menu.tsx";
-import { Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
+import { Empty, IconButton, Stat, Tab, Tabs } from "./ui/ui.tsx";
 
 const bytes = (n: number) => new Intl.NumberFormat(locale(), { style: "unit", unit: "byte", unitDisplay: "long" }).format(n);
 export type PanelTab = "changes" | "files" | "status" | "pr" | "ticket"; // pr: the PR tab (details, checks, stack)
@@ -111,17 +111,14 @@ function Files({ client, host, ws, tick, editor, menu }: { client: Client; host:
 }
 
 // A git client's sync: the branch against its upstream, the last commit, a merge or rebase under way with its
-// conflicts, and Fetch, Pull, Push (Publish without an upstream), Abort. Fetched on showing when the last fetch is
-// over 2 min old (quietly). done: the status, diff and PRs asked again.
+// conflicts, and Fetch, Pull, Push (Publish without an upstream), Abort; the quiet fetches are main.tsx's poll. done:
+// the status, diff and PRs asked again.
 function Sync({ client, host, ws, st, done, confirm }: { client: Client; host: string; ws: Workspace; st: WorkspaceStatus; done: () => void; confirm: Confirm }) {
   const [busy, setBusy] = useState<string | null>(null);
-  const go = (op: "fetch" | "pull" | "push" | "abort", quiet = false) => {
+  const go = (op: "fetch" | "pull" | "push" | "abort") => {
     setBusy(op);
-    return client.call(host, "workspace.git", { id: ws.id, op }).then(done, (e) => void (quiet || notify(msg(e), "error"))).finally(() => setBusy(null));
+    return client.call(host, "workspace.git", { id: ws.id, op }).then(done, (e) => void notify(msg(e), "error")).finally(() => setBusy(null));
   };
-  useEffect(() => {
-    if (st.branch && st.origin && (!st.fetchedAt || Date.now() - st.fetchedAt > 120_000)) void go("fetch", true);
-  }, [host, ws.id]);
   const s = st.sync, up = st.upstream;
   const state = !up ? t("git.unpublished") : !s ? t("git.gone") : s.ahead && s.behind ? t("git.diverged", { a: s.ahead, b: s.behind })
     : s.ahead ? t("git.toPush", { n: s.ahead }) : s.behind ? t("git.toPull", { n: s.behind }) : t("git.upToDate");
@@ -169,7 +166,7 @@ function Status({ client, host, ws, st, err, done, confirm }: { client: Client; 
           <dt>{t("panel.base")}</dt><dd>{st.baseBranch ?? "—"} <span className="dim mono">{st.baseSha?.slice(0, 8)}</span></dd>
           <dt>{t("panel.aheadBehind")}</dt><dd className="mono">↑{n(st.ahead)} ↓{n(st.behind)}</dd>
         </>}
-        <dt>{t("panel.dirty")}</dt><dd>{n(st.dirty)}</dd>
+        <dt>{t("panel.dirty")}</dt><dd>{n(st.dirty)}{ws.diff && (ws.diff.added || ws.diff.removed) ? <> <Stat add={ws.diff.added} del={ws.diff.removed} /></> : null}</dd>
       </dl>
       <h4>{t("panel.chats")}</h4>
       {!st.sessions.length && <div className="dim">{t("panel.none")}</div>}

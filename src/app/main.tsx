@@ -439,28 +439,37 @@ function App({ client }: { client: Client }) {
   // The panel's and All changes': workspace.status while either shows; the PR by the live branch once loaded, else
   // Workspace.branch; one diff for the panel's list and the main view (changes.tsx).
   const shownWs = !!wsRow && (rightOpen || view === "changes");
-  const [wst, wstErr] = useLoad<WorkspaceStatus | null>(() => (wsRow && shownWs ? call(wsRow.host.name, "workspace.status", { id: wsRow.ws.id }) : Promise.resolve(null)), [wsRow?.host.name, wsRow?.ws.id, wsRow?.ws.branch, tick, seen, shownWs]);
+  // Kept on screen while a refresh is asked (reset only by another workspace): a null between would blink the panel.
+  const [wst, wstErr] = useLoad<WorkspaceStatus | null>(() => (wsRow && shownWs ? call(wsRow.host.name, "workspace.status", { id: wsRow.ws.id }) : Promise.resolve(null)),
+    [wsRow?.host.name, wsRow?.ws.id, wsRow?.ws.branch, tick, seen, shownWs], [wsRow?.host.name, wsRow?.ws.id]);
   const liveBranch = wst?.branch ?? wsRow?.ws.branch ?? null;
-  // The selected workspace's git kept current as a git client does: each minute while the window has focus, its status
-  // and diff asked again, and its remote fetched first (quietly) when the last fetch is over 5 min old.
+  // The selected workspace's git kept current as a git client does: once its status first shows and then each minute
+  // while the window has focus, its status and diff asked again, its remote fetched first (quietly) when the last
+  // fetch is over 2 min old.
   const wstRef = useRef(wst);
   wstRef.current = wst;
-  useEffect(() => {
+  const poll = () => {
+    const st = wstRef.current, again = () => setSeen((n) => n + 1);
     if (!wsRow?.host.connected) return;
-    const host = wsRow.host.name, id = wsRow.ws.id, again = () => setSeen((n) => n + 1);
-    const timer = setInterval(() => {
-      if (!document.hasFocus()) return;
-      const st = wstRef.current;
-      if (st?.branch && st.origin && (!st.fetchedAt || Date.now() - st.fetchedAt > 5 * 60_000)) void call(host, "workspace.git", { id, op: "fetch" }).then(again, again);
-      else again();
-    }, 60_000);
+    if (st?.branch && st.origin && (!st.fetchedAt || Date.now() - st.fetchedAt > 2 * 60_000)) void call(wsRow.host.name, "workspace.git", { id: wsRow.ws.id, op: "fetch" }).then(again, again);
+    else again();
+  };
+  const polled = useRef("");
+  useEffect(() => {
+    const k = wsRow ? key(wsRow.host.name, wsRow.ws.id) : "";
+    if (wst && polled.current !== k) (polled.current = k), poll();
+  }, [wst]);
+  const pollRef = useRef(poll);
+  pollRef.current = poll;
+  useEffect(() => {
+    const timer = setInterval(() => document.hasFocus() && pollRef.current(), 60_000);
     return () => clearInterval(timer);
-  }, [wsRow?.host.name, wsRow?.ws.id, wsRow?.host.connected]);
+  }, [wsRow?.host.name, wsRow?.ws.id]);
   const prList = wsRow && project ? state.prs.get(key(wsRow.host.name, project.id)) : undefined;
   const thePr = wsRow && prList && !prList.error ? prOf(prList.prs, liveBranch, wsRow.ws.createdAt) : undefined;
   const thePrStack = thePr ? stackOf(prList!.prs, thePr) : null;
   const confirm = (text: string, label: string, act: () => Promise<unknown>) => setOverlay({ k: "confirm", text, label, act });
-  const changes = useChanges({ client, at: wsRow && { host: wsRow.host.name, ws: wsRow.ws.id }, on: !!wsRow && ((rightOpen && panel === "changes") || view === "changes"), branch: liveBranch,
+  const changes = useChanges({ client, at: wsRow && { host: wsRow.host.name, ws: wsRow.ws.id }, on: shownWs, branch: liveBranch,
     chat: cur && { id: cur.session.id, k: cur.key }, tick: tick + seen, bases: diffBases(thePr, thePrStack), confirm, canRevert: wsRow?.ws.mode === "worktree", pr: thePr });
   useEffect(() => void (!wsRow && view === "changes" && setView("chat")), [!!wsRow, view]);
   // All changes in the main area (a file: scrolled to), and the panel's Changes beside it.
