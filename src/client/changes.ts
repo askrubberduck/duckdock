@@ -20,9 +20,11 @@ export interface ChangedFile {
 }
 
 // A changes view's pick (the app's chip, the TUI's [ ]): "" the whole branch, "b:<branch>" it vs that base, "u"
-// what is not committed, "c:<sha>" one commit, "t:<n>" the chat's turn n; as workspace.diff params.
+// what is not committed, "c:<sha>" one commit, "t:<n>" the chat's turn n, "p:<n>" merged PR n's own changes; as
+// workspace.diff params.
 export const diffParams = (pick: string, chat?: string) =>
   pick.startsWith("b:") ? { base: pick.slice(2) } : pick === "u" ? { uncommitted: true as const } : pick.startsWith("c:") ? { commit: pick.slice(2) }
+  : pick.startsWith("p:") ? { pr: Number(pick.slice(2)) }
   : pick.startsWith("t:") && chat ? { sessionId: chat, turn: Number(pick.slice(2)) } : {};
 
 // hostd takes the patch and the numstat from one git diff, so stat[i] is the patch's file i (its paths unquoted).

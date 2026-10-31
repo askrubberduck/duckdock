@@ -460,7 +460,7 @@ function App({ client }: { client: Client }) {
   const thePrStack = thePr ? stackOf(prList!.prs, thePr) : null;
   const confirm = (text: string, label: string, act: () => Promise<unknown>) => setOverlay({ k: "confirm", text, label, act });
   const changes = useChanges({ client, at: wsRow && { host: wsRow.host.name, ws: wsRow.ws.id }, on: !!wsRow && ((rightOpen && panel === "changes") || view === "changes"), branch: liveBranch,
-    chat: cur && { id: cur.session.id, k: cur.key }, tick: tick + seen, bases: diffBases(thePr, thePrStack), confirm, canRevert: wsRow?.ws.mode === "worktree" });
+    chat: cur && { id: cur.session.id, k: cur.key }, tick: tick + seen, bases: diffBases(thePr, thePrStack), confirm, canRevert: wsRow?.ws.mode === "worktree", pr: thePr });
   useEffect(() => void (!wsRow && view === "changes" && setView("chat")), [!!wsRow, view]);
   // All changes in the main area (a file: scrolled to), and the panel's Changes beside it.
   const showChanges = (path?: string) => (path && changes.show(path), showPanel("changes"), setAllOpen(true), setView("changes"));

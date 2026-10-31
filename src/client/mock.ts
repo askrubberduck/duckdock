@@ -691,7 +691,7 @@ export function createMockClient(): Client {
       const patch = written.map((f) => `diff --git a/${f} b/${f}\nnew file mode 100644\n--- /dev/null\n+++ b/${f}\n@@ -0,0 +1 @@\n+written\n`).join("")
         + (p.turn === undefined && p.commit === undefined && !p.uncommitted && (!p.base || p.base === "main") ? PATCH_BRANCH : PATCH_TURN);
       const commits = [{ sha: "c2".padEnd(40, "0"), subject: "wire the panel", at: Date.now() - 60_000 }, { sha: "c1".padEnd(40, "0"), subject: "start", at: Date.now() - 3_600_000 }];
-      if (p.turn !== undefined || p.commit !== undefined || p.uncommitted) return { patch, stat: stat(patch), commits };
+      if (p.turn !== undefined || p.commit !== undefined || p.uncommitted || p.pr !== undefined) return { patch, stat: stat(patch), commits };
       return { patch, stat: stat(patch).map((x) => ({ ...x, revertable: true })), at: { base: "0000000", head: "1111111", branch: ws(host, p.id).branch }, commits };
     },
     "workspace.revert": (host, p) => (ws(host, p.id), {}),

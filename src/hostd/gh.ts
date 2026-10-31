@@ -76,6 +76,26 @@ export async function listPrs(cwd: string, env: Record<string, string>): Promise
   return [...JSON.parse(open).map((j: unknown) => toPr(j, "open")), ...JSON.parse(merged).map((j: unknown) => toPr(j, "merged"))];
 }
 
+// A merged PR's head and merge commit, both fetched here when missing; refused unless merged. gh's answer is kept:
+// a merged PR never changes.
+const merged = new Map<string, { head: string; merge: string; base: string }>();
+export async function mergedPr(repo: string, n: number, env: Record<string, string>) {
+  const key = `${repo}#${n}`;
+  let m = merged.get(key);
+  if (!m) {
+    const v = JSON.parse(await gh(repo, ["pr", "view", String(n), "--json", "state,headRefOid,mergeCommit,baseRefName"], env));
+    if (v.state !== "MERGED") throw new Error(`PR #${n} is ${String(v.state).toLowerCase()}, not merged`);
+    const sha = (x: unknown) => (typeof x === "string" && /^[0-9a-f]{40,64}$/.test(x) ? x : null);
+    const head = sha(v.headRefOid), merge = sha(v.mergeCommit?.oid);
+    if (!head || !merge) throw new Error(`PR #${n}: gh gave no head or merge commit`);
+    merged.set(key, (m = { head, merge, base: await checkBranch(repo, v.baseRefName) }));
+  }
+  const has = async (c: string) => (await git(repo, ["cat-file", "-e", `${c}^{commit}`]).then(() => true, () => false));
+  if (!(await has(m.head))) await git(repo, ["fetch", "-q", "origin", `pull/${n}/head`], NO_PROMPT);
+  if (!(await has(m.merge))) await git(repo, ["fetch", "-q", "origin", `+refs/heads/${m.base}:refs/remotes/origin/${m.base}`], NO_PROMPT);
+  return m;
+}
+
 // What workspace.create and workspace.switch check out. startRef: the branch is new, created from startRef and
 // tracking it. prBase: the PR's base branch, fetched to origin/<prBase>. occupied: the worktree dir that has the
 // branch checked out already. ponytail: the remote is always origin; follow gh's base repo if forks need it.

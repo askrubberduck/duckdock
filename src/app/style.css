@@ -98,10 +98,12 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-sm); pa
 .ws-end { position: relative; flex: none; align-self: stretch; display: flex; align-items: center; justify-content: flex-end; }
 .ws-diff { font: var(--text-2xs)/1 var(--font-mono); font-variant-numeric: tabular-nums; }
 /* a workspace row's hover card (side.tsx WsPeek); the reduced-motion rule (ui.css) drops its fade */
-.ws-peek { z-index: var(--z-pop); margin-left: var(--sp-2); width: 260px; display: grid; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); font-size: var(--text-xs); color: var(--fg-muted); pointer-events: none; animation: peek-in var(--dur) var(--ease); }
-.ws-peek .peek-head { display: flex; gap: var(--sp-2); align-items: center; justify-content: space-between; }
-.ws-peek .branch { font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws-peek .peek-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.ws-peek { z-index: var(--z-pop); margin-left: var(--sp-3); width: 280px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); font-size: var(--text-xs); color: var(--fg-muted); pointer-events: none; animation: peek-in var(--dur) var(--ease); }
+.ws-peek .peek-head { display: flex; gap: var(--sp-2); align-items: center; }
+.ws-peek .peek-head > :not(.branch) { flex: none; }
+.ws-peek .branch { flex: 1; min-width: 0; font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-peek .peek-name { color: var(--fg); font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ws-peek .peek-line { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; color: var(--fg); }
 @keyframes peek-in { from { opacity: 0; } }
 .ws-acts { position: absolute; top: 0; bottom: 0; right: 0; gap: var(--sp-1); padding-left: var(--sp-1); display: flex; align-items: center; justify-content: flex-end; visibility: hidden; background: linear-gradient(var(--hover), var(--hover)), var(--surface-1); }
 .row.ws.sel .ws-acts { background: linear-gradient(var(--selected), var(--selected)), var(--surface-1); }

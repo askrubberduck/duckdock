@@ -635,10 +635,11 @@ export interface Methods {
   // The whole branch (incl. uncommitted + untracked) vs its own base: where HEAD left the workspace's baseBranch
   // (the nearer of its local and origin copies), computed each time; on that branch itself, HEAD: what is not committed. Or
   // instead one of: base, a branch (a PR stack's lower PR, the default branch): vs where HEAD left it, origin's copy
-  // first; uncommitted: vs HEAD; commit: one commit of HEAD's history vs its parent; turn (with sessionId): one chat turn. A branch view (default or base) also says
+  // first; uncommitted: vs HEAD; commit: one commit of HEAD's history vs its parent; turn (with sessionId): one chat turn; pr: a merged PR's own
+  // changes, its head vs where it left the merge commit's first parent (squash, merge or rebase alike). A branch view (default or base) also says
   // what it was taken against (at) and which files workspace.revert takes. commits: the branch's own since its base,
   // newest first, at most 50 (on the base branch itself: its last 20).
-  "workspace.diff": [{ id: string; sessionId?: string; turn?: number; base?: string; commit?: string; uncommitted?: true }, { patch: string; stat: DiffStat[]; at?: DiffAt; commits: DiffCommit[] }];
+  "workspace.diff": [{ id: string; sessionId?: string; turn?: number; base?: string; commit?: string; uncommitted?: true; pr?: number }, { patch: string; stat: DiffStat[]; at?: DiffAt; commits: DiffCommit[] }];
   // One path of a branch diff back to how it is at the same base, through git restore: written, or removed when
   // the base lacks it; a rename's from goes back with it, in the same restore. Only a path git tracks, or one only
   // the base has with nothing on disk there; never untracked or ignored files, directories or submodules. at: the

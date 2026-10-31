@@ -91,7 +91,7 @@ export async function checkpoint(dir: string, name: string, tmpRoot: string): Pr
 
 const empty = { patch: "", stat: [] as DiffStat[] };
 
-async function diffRange(dir: string, from: string, to: string) {
+export async function diffRange(dir: string, from: string, to: string) {
   const args = ["diff", "-M", "--no-ext-diff", from, to];
   const [patch, numstat] = await Promise.all([git(dir, args), git(dir, [...args, "--numstat", "-z"])]);
   // -z: "added\tremoved\tpath\0", or for a rename "added\tremoved\t\0old\0new\0"; stat names the new path.
