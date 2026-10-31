@@ -159,6 +159,22 @@ test("enqueue needs the project's factory settings", async () => {
   await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-11", prompt: "x" })).rejects.toThrow("no factory settings");
 });
 
+test("local [factory] runs the line beside an untrusted project file, which raises nothing; null takes it away", async () => {
+  const c = await client((await start(await temp())).path);
+  const { src } = await moveRig();
+  mkdirSync(join(src, ".duckdock"));
+  writeFileSync(join(src, ".duckdock/settings.toml"), "[factory]\nwip = 9\nmaxUsd = 500\n"); // never trusted
+  const p = await c.call<Project>("project.add", { path: src });
+  const configured = async () => (await c.call<{ configured: Record<string, object> }>("factory.list", {})).configured;
+  expect(await configured()).toEqual({});
+  await c.call("settings.setLocal", { project: p.id, patch: { factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 } } });
+  expect(await configured()).toEqual({ [p.id]: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 } });
+  await c.call("factory.halt", { project: p.id, on: true }); // enqueued, not started
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-16", prompt: "x" });
+  await c.call("settings.setLocal", { project: p.id, patch: { factory: null } });
+  expect(await configured()).toEqual({});
+});
+
 test("a hostd restart mid-turn keeps the item's chat: no second one", async () => {
   const one = await line("hang", { retries: 5 });
   await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-12", prompt: "x" });

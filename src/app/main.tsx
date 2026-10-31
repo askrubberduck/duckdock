@@ -669,7 +669,7 @@ function App({ client }: { client: Client }) {
     });
     return () => void off();
   }, []);
-  const settings = (tab: SettingsTab = "general", extra: { host?: string; project?: string; agent?: AgentKind } = {}) =>
+  const settings = (tab: SettingsTab = "general", extra: { host?: string; project?: string; agent?: AgentKind; sec?: string } = {}) =>
     setOverlay({ k: "settings", tab, host: extra.host ?? wsRow?.host.name, ...extra });
   const projectSettings = (host: string, p: Project) => settings("project", { host, project: key(host, p.id) });
   // Exit 0 is confirmed by host.status (retried: the CLI may write its credentials late); a failed
@@ -1378,7 +1378,7 @@ function App({ client }: { client: Client }) {
         <Work client={client} item={overlay.item} setItem={(item) => setOverlay({ k: "work", item })} close={() => setOverlay(null)} openChat={pickChat}
           start={(host, project, ticket) => setOverlay({ k: "workspace", host, project, ticket })} factory={(pre) => setOverlay({ k: "factory", pre })} />
       )}
-      {overlay?.k === "factory" && <Factory client={client} pre={overlay.pre} close={() => setOverlay(null)} openChat={pickChat} />}
+      {overlay?.k === "factory" && <Factory client={client} pre={overlay.pre} close={() => setOverlay(null)} openChat={pickChat} setUp={(host, id) => settings("project", { host, project: key(host, id), sec: "factory" })} />}
       {overlay?.k === "report" && <Report client={client} close={() => setOverlay(null)} />}
 
       <footer className="statusbar" inert={behind}>

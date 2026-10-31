@@ -11,7 +11,7 @@ import { createPortal } from "react-dom";
 import { changed, getVersion, loadTickets, loadUpdates, notify, state, subscribe } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { AGENTS, originKey, type AgentKind, type HostSystem, type Project, type ProjectSettings, type ToolStatus, type TrustMode } from "../protocol.ts";
+import { AGENTS, FACTORY_DEFAULTS, originKey, type AgentKind, type EffectiveSettings, type FactorySettings, type HostSystem, type Project, type ProjectSettings, type ToolStatus, type TrustMode } from "../protocol.ts";
 import type { Installable } from "../client/install.ts";
 import type { LoginKind } from "../client/native.ts";
 import type { LastStore } from "../client/last.ts";
@@ -231,12 +231,14 @@ export const remember = <T,>(k: string, p: Promise<T>): Promise<T> =>
   p.then((v) => (known.set(k, v), v), (e) => (known.has(k) ? (known.get(k) as T) : Promise.reject(e)));
 
 // The dirty-draft hookup between a page and the screen. foot: the screen's footer slot, below the scrolling body; save:
-// the open draft's save, for the screen's ⌘S.
-const Ctx = createContext<{ foot: HTMLElement | null; setDirty: (on: boolean) => void; save: { current: (() => void) | null }; leaving: boolean; stay: () => void; leave: () => void }>(null!);
+// the open draft's save, for the screen's ⌘S; sec: the section the screen opened on, scrolled to once it shows.
+const Ctx = createContext<{ foot: HTMLElement | null; setDirty: (on: boolean) => void; save: { current: (() => void) | null }; leaving: boolean; stay: () => void; leave: () => void; sec: { current?: string } }>(null!);
 
 export function Sec({ id, title, note, head, children, className = "" }: { id: string; title: string; note?: string; head?: ReactNode; children: ReactNode; className?: string }) {
+  const c = useContext(Ctx), ref = useRef<HTMLElement>(null);
+  useEffect(() => void (c?.sec.current === id && (ref.current?.scrollIntoView?.(), (c.sec.current = undefined))), []);
   return (
-    <section id={`sec-${id}`} className={`card ${className}`}>
+    <section ref={ref} id={`sec-${id}`} className={`card ${className}`}>
       <header><b>{title}</b>{note && <span className="dim">{note}</span>}{head}</header>
       {children}
     </section>
@@ -313,7 +315,50 @@ function Secrets({ client, host }: { client: Client; host: string }) {
 const MODES: TrustMode[] = ["ask", "trusted", "unsafe"];
 const TRUST = { none: "", trusted: "ok", changed: "err", untrusted: "warn" } as const;
 
-// The local overrides as three of the page's sections (one draft): scripts, variables, advanced (with the effective result).
+// The factory line's settings, in the local layer. On, every number is written (an empty table would be pruned away,
+// and the line with it); off writes none. locked: the trusted project file has [factory], which a local delete can't
+// override; values set here still win over the file's.
+type Fac = typeof FACTORY_DEFAULTS & { agent: string; model: string };
+export const facOf = (eff?: FactorySettings): Fac => ({ ...FACTORY_DEFAULTS, agent: "", model: "", ...eff });
+// The draft's factory table: turned on here, all of it; already on, only what changed goes over the local values
+// (the rest may be the file's).
+export function factoryNext(cur: ProjectSettings, eff: FactorySettings | undefined, on: boolean, fac: Fac): FactorySettings | undefined {
+  if (!on) return undefined;
+  if (!eff) return fac as FactorySettings;
+  const was = facOf(eff);
+  return { ...cur.factory, ...Object.fromEntries(Object.entries(fac).filter(([k, v]) => v !== was[k as keyof Fac])) };
+}
+const LIMITS = ["maxTurns", "maxUsd", "stallTurns", "retries"] as const;
+function FactorySec({ on, setOn, fac, setFac, locked }: { on: boolean; setOn: (on: boolean) => void; fac: Fac; setFac: (f: Fac) => void; locked: boolean }) {
+  const num = (k: keyof typeof FACTORY_DEFAULTS, min: number) => (
+    <label key={k} className="field">
+      <span>{t(`settings.project.factory.${k}`)}</span>
+      <input name={`factory-${k}`} type="number" min={min} step={k === "maxUsd" ? 0.5 : 1} value={fac[k]}
+        onChange={(e) => e.target.valueAsNumber >= min && setFac({ ...fac, [k]: e.target.valueAsNumber })} />
+      <small className="dim">{t(`settings.project.factory.${k}Hint`)}</small>
+    </label>
+  );
+  return (
+    <Sec id="factory" title={t("settings.sec.factory")} note={locked ? t("settings.project.factory.fromFile") : undefined}
+      head={<><span className="grow" /><Switch name="factory" aria-label={t("settings.project.factory.on")} title={t("settings.project.factory.on")} checked={on} disabled={locked} onChange={(e) => setOn(e.target.checked)} /></>}>
+      {!on ? <small className="dim">{t("settings.project.factory.offHint")}</small> : <>
+        <div className="fac-group">{t("settings.project.factory.line")}</div>
+        {num("wip", 1)}
+        <div className="fac-group">{t("settings.project.factory.limits")}</div>
+        {LIMITS.map((k) => num(k, k === "maxUsd" || k === "retries" ? 0 : 1))}
+        <div className="fac-group">{t("settings.project.factory.builder")}</div>
+        <div className="field">
+          <span>{t("settings.project.factory.agent")}</span>
+          <Seg name="factory-agent" value={fac.agent || "claude"} onChange={(agent) => setFac({ ...fac, agent })} options={(["claude", "codex"] as const).map((a) => ({ value: a, label: a }))} />
+        </div>
+        <Field label={t("settings.project.factory.model")} value={fac.model} set={(model) => setFac({ ...fac, model })} name="factory-model" className="mono"
+          placeholder={t("common.default")} hint={t("settings.project.factory.modelHint")} />
+      </>}
+    </Sec>
+  );
+}
+
+// The local overrides as four of the page's sections (one draft): scripts, variables, factory, advanced (with the effective result).
 function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective }: { cur: ProjectSettings; save: (patch: unknown) => void; discard: () => void; s: Save; host: string; toEnv: () => void; effective: unknown }) {
   const [env, setEnv] = useState(rowsOf(cur.env));
   const [f, setF] = useState({
@@ -323,6 +368,9 @@ function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective }: { cur:
   const [auto, setAuto] = useState(!!cur.autoArchiveOnMerge);
   const [plan, setPlan] = useState(cur.plan === undefined ? "" : cur.plan ? "on" : "off");
   const [run, setRun] = useState(Object.entries(cur.scripts?.run ?? {}).map(([name, r]) => ({ name, command: r.command, cwd: r.cwd ?? "", default: !!r.default })));
+  const eff = (effective as EffectiveSettings).factory;
+  const [facOn, setFacOn] = useState(!!eff);
+  const [fac, setFac] = useState(() => facOf(eff));
   const s = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   const editRun = (i: number, p: Partial<(typeof run)[number]>) => setRun(run.map((r, n) => (n === i ? { ...r, ...p } : r)));
   const addedRun = useRef(false); // as KV's added
@@ -334,6 +382,7 @@ function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective }: { cur:
       run: Object.fromEntries(run.filter((r) => r.name.trim()).map((r) => [r.name.trim(), { command: r.command, cwd: r.cwd, ...(r.default && { default: true }) }])),
     },
     branchPrefix: f.branchPrefix, prompt: f.prompt, ...(files.length && { files }), ...(auto && { autoArchiveOnMerge: true }), ...(plan && { plan: plan === "on" }),
+    factory: factoryNext(cur, eff, facOn, fac),
   };
   const p = patch(cur, next);
   return (
@@ -369,6 +418,7 @@ function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective }: { cur:
         <KV rows={env} set={setEnv} err={sv.err} at="local.env" />
         <small className="dim">{t("settings.project.envOverrides")} <button type="button" className="link" onClick={toEnv}>{t("settings.project.envLink", { host })}</button></small>
       </Sec>
+      <FactorySec on={facOn} setOn={(on) => (setFacOn(on), on && setFac(facOf(eff)))} fac={fac} setFac={setFac} locked={!!eff && !cur.factory} />
       <Sec id="advanced" title={t("settings.page.advanced")}>
       <Field label={t("settings.project.files")} area value={f.files} set={s("files")} placeholder={".env\nconfig/*.local.json"} hint={t("settings.project.filesHint")} />
       <Field label={t("settings.project.branchPrefix")} value={f.branchPrefix} set={s("branchPrefix")} placeholder="duckdock/" className="mono" />
@@ -798,7 +848,7 @@ type Page = { k: PageK } | { k: "project"; id: string };
 export function Settings({ client, tickets, init, close, login, install, addHost, reconnect, openFile, fileItems }: {
   client: Client;
   tickets: TicketsApi;
-  init: { tab: SettingsTab; host?: string; project?: string; agent?: AgentKind }; // project: "host/projectId"
+  init: { tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string }; // project: "host/projectId"; sec: a section to scroll to
   close: () => void;
   login: (host: string, kind: LoginKind, device?: boolean) => void;
   install: (host: string, tool: Installable, up?: { via?: ToolStatus["via"] }) => void;
@@ -823,6 +873,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const [foot, setFoot] = useState<HTMLDivElement | null>(null);
   const save = useRef<(() => void) | null>(null); // the open draft's (Dirty)
+  const sec = useRef(init.sec);
   const search = useRef<HTMLInputElement>(null);
   const guard = (go: () => void) => (dirty ? setLeaving(() => go) : go());
   const pickAgent = (a: AgentKind | "gh" | null) => a !== agent && guard(() => setAgent(a)); // the draft is the open agent's
@@ -876,7 +927,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
     ...state.hosts.flatMap((x) => [
       ...AGENTS.map((a) => ({ page: { k: "agents" } as Page, host: x.name, agent: a, path: `${x.name} › ${pageTitle("agents")} › ${a}`, terms: TERMS.agents().join(" ") })),
       ...HOST_PAGES.slice(1).map((k) => ({ page: { k } as Page, host: x.name, path: `${x.name} › ${pageTitle(k)}`, terms: TERMS[k]().join(" ") })),
-      ...x.projects.map((p) => ({ page: { k: "project", id: p.id } as Page, host: x.name, path: `${x.name} › ${p.name}`, terms: [t("settings.sec.trust"), t("settings.project.file"), t("settings.sec.scripts"), t("settings.sec.variables"), t("settings.page.advanced"), "settings.toml conductor setup teardown env"].join(" ") })),
+      ...x.projects.map((p) => ({ page: { k: "project", id: p.id } as Page, host: x.name, path: `${x.name} › ${p.name}`, terms: [t("settings.sec.trust"), t("settings.project.file"), t("settings.sec.scripts"), t("settings.sec.variables"), t("settings.sec.factory"), "factory line wip limits", t("settings.page.advanced"), "settings.toml conductor setup teardown env"].join(" ") })),
     ]),
   ];
   const ql = q.trim().toLowerCase();
@@ -927,7 +978,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
           <h2>{title}</h2>
           <IconButton icon="x" label={`${t("settings.close")} (esc)`} onClick={() => guard(close)} />
         </div>
-        <Ctx.Provider value={{ foot, setDirty, save, leaving: !!leaving, stay: () => setLeaving(null), leave }}>
+        <Ctx.Provider value={{ foot, setDirty, save, leaving: !!leaving, stay: () => setLeaving(null), leave, sec }}>
           <div className="settings-body">
             {hostPage && h && !h.connected && <div className="banner warn"><span className="grow">{h.downSince ? t("settings.quiet", { host, at: fmtTime(h.downSince) }) : t("settings.offline", { host })}{h.error ? `\n${h.error}` : ""}</span><button onClick={() => reconnect(host)}>{t("menu.reconnect")}</button></div>}
             {page.k === "general" && <GeneralPage openFile={(path) => openFile("local", path)} />}

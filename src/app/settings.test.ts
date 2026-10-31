@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { merge } from "../hostd/settings.ts";
-import { diffPatch, prune } from "./settings.tsx";
+import { diffPatch, facOf, factoryNext, patch, prune } from "./settings.tsx";
 
 test("diffPatch + prune: the patch merges the old settings into the edited ones", () => {
   const old = { env: { A: "1", B: "2" }, scripts: { setup: "x", run: { dev: { command: "d", default: true } } }, files: ["a"] };
@@ -11,6 +11,18 @@ test("diffPatch + prune: the patch merges the old settings into the edited ones"
   expect(p).toEqual({ env: { B: null, D: "4" }, scripts: { setup: null, run: { dev: { command: "d2", default: null } } }, files: ["b"] });
   expect(merge(old, p)).toEqual({ env: { A: "1", D: "4" }, scripts: { run: { dev: { command: "d2" } } }, files: ["b"] });
   expect(diffPatch({}, {})).toEqual({});
+});
+
+test("the factory section: on writes the whole table with the defaults, off writes null, an edit only itself", () => {
+  const on = patch({}, { factory: factoryNext({}, undefined, true, facOf()) });
+  expect(on).toEqual({ factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 } });
+  const cur = { factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 } };
+  expect(patch(cur, { factory: factoryNext(cur, cur.factory, false, facOf(cur.factory)) })).toEqual({ factory: null });
+  expect(patch(cur, { factory: factoryNext(cur, cur.factory, true, { ...facOf(cur.factory), wip: 2, agent: "codex" }) })).toEqual({ factory: { wip: 2, agent: "codex" } });
+  // [factory] from the trusted file, none local: nothing written until an edit, then only the edit
+  const file = { wip: 3, maxUsd: 20 };
+  expect(patch({}, { factory: factoryNext({}, file, true, facOf(file)) })).toEqual({});
+  expect(patch({}, { factory: factoryNext({}, file, true, { ...facOf(file), maxTurns: 50 }) })).toEqual({ factory: { maxTurns: 50 } });
 });
 
 test("every Settings section title is in sentence case, en and ru", async () => {

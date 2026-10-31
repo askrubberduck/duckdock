@@ -35,7 +35,7 @@ export type Overlay =
   | { k: "report" } // the usage report of every host (report.tsx)
   | { k: "handoff"; r: Row; slot: Slot } // continue the chat with another agent
   | { k: "move"; host: string; ws: Workspace; to?: string }
-  | { k: "settings"; tab: SettingsTab; host?: string; project?: string; agent?: AgentKind };
+  | { k: "settings"; tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string };
 
 export const run = (p: Promise<unknown>) => p.catch((e) => notify(msg(e), "error"));
 // Home dir per host (from fs.list), to show paths as ~/…

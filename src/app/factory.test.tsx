@@ -21,8 +21,8 @@ test("the factory on the mock: items by state; requeue a waiting one; halt; a ti
   function Host() {
     const [, bump] = useState(0);
     redraw = () => bump((n) => n + 1);
-    el = Factory({ client, close() {}, openChat() {} });
-    form = EnqueueForm({ client, pre: { host: "local", project: "p1", key: "ENG-142" }, done() {} });
+    el = Factory({ client, close() {}, openChat() {}, setUp() {} });
+    form = EnqueueForm({ client, pre: { host: "local", project: "p1", key: "ENG-142" }, lists: {}, setUp() {}, done() {} });
     return <text>factory</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
@@ -67,4 +67,45 @@ test("the factory on the mock: items by state; requeue a waiting one; halt; a ti
   expect(submit()).toBe(true);
   expect([on?.state, on?.prompt.includes("deep link")]).toEqual(["queued", true]);
   s.renderer.destroy();
+});
+
+test("set up or not: a set-up line with nothing on it shows, a bare project offers its setup, none set up lists them all", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const client = { tickets: mockTickets(), call: mock.call } as never;
+  const setUps: string[] = [];
+  const lists = { local: await mock.call("local", "factory.list", {}), "server-1": await mock.call("server-1", "factory.list", {}) };
+  let el: ReactNode, form: ReactNode;
+  function Host() {
+    const setUp = (h: string, p: string) => void setUps.push(`${h}/${p}`);
+    el = Factory({ client, close() {}, openChat() {}, setUp });
+    form = EnqueueForm({ client, pre: { host: "local", project: "p4", key: "" }, lists, setUp, done() {} });
+    return <text>factory</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const html = () => renderToStaticMarkup(el as ReactElement);
+  await act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  // server-1's app: set up, nothing on it; its summary in the header
+  expect(html()).toContain("Line is empty. Put a ticket on it above.");
+  expect(html()).toContain("wip 2 · 30 turns · $10 · codex");
+  // legacy: not set up, marked in the form; Set up the line in place of Enqueue
+  const opts = all(form).filter((e) => e.type === "option").map((e) => [e.props.children].flat().join(""));
+  expect(opts.find((o) => o.startsWith("legacy"))).toContain("(not set up)");
+  expect(opts.find((o) => o.startsWith("demo · local"))).not.toContain("(not set up)");
+  const btn = all(form).find((e) => e.type === "button" && e.props.children === "Set up the line")!;
+  btn.props.onClick();
+  expect(setUps).toEqual(["local/p4"]);
+  expect(all(form).some((e) => e.props.type === "submit")).toBe(false);
+
+  // nothing set up: the screen says so and lists the git projects to set up
+  s.renderer.destroy();
+  for (const [h, p] of [["local", "p1"], ["server-1", "p2"]] as const) await mock.call(h, "settings.setLocal", { project: p, patch: { factory: null } });
+  const none = await testRender(<Host />, { width: 20, height: 2 });
+  await act(async () => { await Bun.sleep(80); await none.renderOnce(); });
+  expect(html()).toContain("No project runs a factory yet.");
+  const ups = all(el).filter((e) => e.type === "button" && e.props.children === "Set up");
+  expect(ups.length).toBe(4); // demo, legacy on local; app, demo on server-1 (notes is no git repo)
+  ups[2]!.props.onClick();
+  expect(setUps.at(-1)).toBe("server-1/p2");
+  none.renderer.destroy();
 });

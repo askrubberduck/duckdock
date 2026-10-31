@@ -1,5 +1,5 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
-import { originKey, PLAN_AGENTS, secretNames, VERSION } from "../protocol.ts";
+import { FACTORY_DEFAULTS, originKey, PLAN_AGENTS, secretNames, VERSION } from "../protocol.ts";
 import type { Account, AgentEvent, FactoryItem, FactoryLog, FactoryState, AgentKind, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
@@ -512,7 +512,8 @@ export function createMockClient(): Client {
   // local: models per agent, so the app seeds its loadout from them once.
   const hostSettings = new Map<string, HostSettings>([["local", { env: { GITHUB_TOKEN: "${secret:GITHUB_TOKEN}" },
     agents: { claude: { model: "opus" }, codex: { model: "gpt-6.1-sol", env: { OPENAI_API_KEY: "${secret:OPENAI_API_KEY}" } } } }]]);
-  const localSettings = new Map<string, ProjectSettings>(); // "host/project"
+  // The factory line: local's demo runs one, server-1's app is set up with nothing on it, legacy is not set up.
+  const localSettings = new Map<string, ProjectSettings>([["local/p1", { factory: { wip: 1 } }], ["server-1/p2", { factory: { wip: 2, agent: "codex" } }]]); // "host/project"
   const secrets = new Map<string, Map<string, number>>(); // host -> name -> updatedAt; values are dropped
   const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!;
 
@@ -857,11 +858,14 @@ export function createMockClient(): Client {
       return {};
     },
     "session.peers": () => [], "session.message": () => { throw new Error("no agents in mock mode"); }, // chat messages: no agents here
-    "factory.list": (host, p) => host !== "local" ? { items: [], log: [], halted: [] }
-      : { items: fItems.filter((i) => !p.project || i.project === p.project), log: fLog.filter((l) => !p.project || l.project === p.project), halted: [...fHalted] },
+    "factory.list": (host, p) => {
+      const ids = hosts.find((h) => h.name === host)!.projects.map((x) => x.id).filter((id) => !p.project || id === p.project); // ids are unique across hosts
+      return { items: fItems.filter((i) => ids.includes(i.project)), log: fLog.filter((l) => ids.includes(l.project)), halted: [...fHalted].filter((id) => ids.includes(id)),
+        configured: Object.fromEntries(ids.map((id) => [id, handlers["settings.get"](host, { project: id }).effective.factory]).filter(([, f]) => f).map(([id, f]) => [id, { ...FACTORY_DEFAULTS, ...f as object }])) };
+    },
     "factory.halt": (host, p) => (p.on ? fHalted.add(p.project) : fHalted.delete(p.project), {}),
     "factory.enqueue": (host, p) => {
-      if (host !== "local" || p.project !== "p1") throw new Error("this project has no [factory] settings");
+      if (!handlers["settings.get"](host, { project: p.project }).effective.factory) throw new Error("this project has no factory settings");
       if (fItems.some((i) => i.key === p.key && i.state !== "dropped")) throw new Error(`${p.key} is on the line already`);
       const i: FactoryItem = { project: p.project, key: p.key, state: "queued", prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, reason: null, createdAt: Date.now(), updatedAt: Date.now() };
       fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i);

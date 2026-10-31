@@ -2,11 +2,12 @@
 // The Factory screen (overlay "factory"): every connected host's factory line (factory.list, polled while open), by
 // project: its items with their state, turns, $ and why they are where they are, the andon (factory.halt), the human's
 // answers to a waiting item (factory.resolve), and the log. Enqueueing is the human's act of trust in the prompt
-// (protocol.ts factory.*): the form shows the ticket's text (draftOf) to read and edit before it goes.
+// (protocol.ts factory.*): the form shows the ticket's text (draftOf) to read and edit before it goes. A project's line
+// is set up in its settings (setUp: Settings, on its Factory section).
 import { useEffect, useRef, useState } from "react";
 import { ago, state } from "../client/store.ts";
 import { draftOf } from "../tickets.ts";
-import type { FactoryItem, Result, Session } from "../protocol.ts";
+import type { FactoryItem, FactorySettings, Result, Session } from "../protocol.ts";
 import { t } from "../i18n/index.ts";
 import { links } from "./markdown.tsx";
 import { msg } from "./settings.tsx";
@@ -20,8 +21,11 @@ type Lists = Record<string, Result<"factory.list">>; // by host
 const POLL_MS = 3000;
 const url = (s: string | null) => (s && /^https:\/\/\S+$/.test(s) ? s : undefined);
 
-export function Factory({ client, pre, close, openChat }: {
-  client: Client; pre?: Enqueue; close: () => void; openChat: (host: string, s: Session) => void;
+type SetUp = (host: string, project: string) => void;
+const summary = (c: FactorySettings) => t("factory.summary", { wip: c.wip!, turns: c.maxTurns!, usd: c.maxUsd!, agent: [c.agent ?? "claude", c.model].filter(Boolean).join(" ") });
+
+export function Factory({ client, pre, close, openChat, setUp }: {
+  client: Client; pre?: Enqueue; close: () => void; openChat: (host: string, s: Session) => void; setUp: SetUp;
 }) {
   const [lists, setLists] = useState<Lists>({});
   const [err, setErr] = useState("");
@@ -36,12 +40,14 @@ export function Factory({ client, pre, close, openChat }: {
   }, [tick, up.join()]);
   const act = (p: Promise<unknown>) => p.then(() => (setErr(""), setTick((n) => n + 1)), (e) => setErr(msg(e)));
 
-  // A project shows while it has items or is halted; its name from the host's list.
-  const projects = Object.entries(lists).filter(([host]) => up.includes(host)).flatMap(([host, r]) => {
+  // A project shows while its line is set up, has items or is halted; its name from the host's list.
+  const shown = Object.entries(lists).filter(([host]) => up.includes(host));
+  const projects = shown.flatMap(([host, r]) => {
     const h = state.hosts.find((x) => x.name === host);
-    const ids = [...new Set([...r.items.map((i) => i.project), ...r.halted])];
-    return ids.map((id) => ({ host, id, name: h?.projects.find((p) => p.id === id)?.name ?? id, halted: r.halted.includes(id), items: r.items.filter((i) => i.project === id), log: r.log.filter((l) => l.project === id) }));
+    const ids = [...new Set([...Object.keys(r.configured), ...r.items.map((i) => i.project), ...r.halted])];
+    return ids.map((id) => ({ host, id, name: h?.projects.find((p) => p.id === id)?.name ?? id, halted: r.halted.includes(id), config: r.configured[id], items: r.items.filter((i) => i.project === id), log: r.log.filter((l) => l.project === id) }));
   });
+  const candidates = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ host: h.name, p })));
   const chatOf = (host: string, i: FactoryItem) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === i.session);
 
   return (
@@ -52,17 +58,27 @@ export function Factory({ client, pre, close, openChat }: {
         <IconButton icon="x" label={`${t("settings.close")} (esc)`} onClick={close} />
       </div>
       <div className="wi-scroll">
-        <EnqueueForm client={client} pre={pre} done={() => setTick((n) => n + 1)} />
+        <EnqueueForm client={client} pre={pre} lists={lists} setUp={setUp} done={() => setTick((n) => n + 1)} />
         {err && <div className="err small" role="alert">{err}</div>}
-        {!projects.length && <Empty>{t("factory.empty")}</Empty>}
+        {shown.length > 0 && !projects.some((p) => p.config) && (
+          <div className="sec fac-setup">
+            <Empty>{t("factory.empty")}</Empty>
+            {candidates.map(({ host, p }) => (
+              <div key={`${host}/${p.id}`} className="wsb-h"><b>{p.name}</b><span className="dim">{host}</span><span className="grow" /><button className="sm" onClick={() => setUp(host, p.id)}>{t("factory.setUp")}</button></div>
+            ))}
+          </div>
+        )}
         {projects.map((p) => (
           <div key={`${p.host}/${p.id}`} className="sec fac-proj">
             <div className="wsb-h">
               <b>{p.name}</b><span className="dim">{p.host}</span>
+              {p.config ? <span className="dim small">{summary(p.config)}</span> : <span className="badge fac-halted">{t("factory.notSetUp")}</span>}
               {p.halted && <span className="badge fac-halted">{t("factory.halted")}</span>}
               <span className="grow" />
               <button className="sm" onClick={() => act(client.call(p.host, "factory.halt", { project: p.id, on: !p.halted }))}>{t(p.halted ? "factory.resume" : "factory.halt")}</button>
+              <IconButton icon="settings" label={t("factory.settings")} onClick={() => setUp(p.host, p.id)} />
             </div>
+            {p.config && !p.items.length && <Empty>{t("factory.lineEmpty")}</Empty>}
             {p.items.length > 0 && (
               <table className="table fac-items">
                 <thead><tr>{(["key", "state", "turns", "cost", "why", "updated", ""] as const).map((c) => <th key={c} className={c === "turns" || c === "cost" ? "num" : undefined}>{c && t(`factory.col.${c}`)}</th>)}</tr></thead>
@@ -106,8 +122,9 @@ export function Factory({ client, pre, close, openChat }: {
 }
 
 // project: "host/projectId" of a connected host's git project. Load ticket fills the prompt from the tracker (the
-// project's origin picks the tracker setup), for the human to read before Enqueue.
-export function EnqueueForm({ client, pre, done }: { client: Client; pre?: Enqueue; done: () => void }) {
+// project's origin picks the tracker setup), for the human to read before Enqueue. A project whose line is not set up
+// (by its host's list, once it came) offers its setup instead of Enqueue.
+export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Client; pre?: Enqueue; lists: Lists; setUp: SetUp; done: () => void }) {
   const opts = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ v: `${h.name}/${p.id}`, h: h.name, p })));
   const [proj, setProj] = useState(opts.find((x) => x.v === `${pre?.host}/${pre?.project}`)?.v ?? opts[0]?.v ?? "");
   const [key, setKey] = useState(pre?.key ?? "");
@@ -117,6 +134,7 @@ export function EnqueueForm({ client, pre, done }: { client: Client; pre?: Enque
   // The project stays as picked: its host gone, nothing can be enqueued (never another project in its place). None
   // picked yet (no host was up when the form opened): the first that comes.
   const o = opts.find((x) => x.v === proj);
+  const bare = (x: (typeof opts)[number]) => !!lists[x.h] && !lists[x.h]!.configured[x.p.id];
   useEffect(() => void (!proj && opts[0] && setProj(opts[0].v)), [proj, opts[0]?.v]);
   const asked = useRef(""); // the project and key on screen: a ticket's text arriving for others is dropped
   asked.current = `${o?.v} ${key.trim().toUpperCase()}`;
@@ -131,19 +149,21 @@ export function EnqueueForm({ client, pre, done }: { client: Client; pre?: Enque
   });
   useEffect(() => void (pre?.key && load()), []);
   return (
-    <form className="sec fac-enqueue" onSubmit={(e) => (e.preventDefault(), o && key.trim() && prompt.trim() && enqueue())}>
+    <form className="sec fac-enqueue" onSubmit={(e) => (e.preventDefault(), o && !bare(o) && key.trim() && prompt.trim() && enqueue())}>
       <h4>{t("factory.enqueue")}</h4>
       <div className="work-filters">
         <select aria-label={t("work.project")} value={proj} onChange={(e) => setProj(e.target.value)}>
           {!o && proj && <option value={proj}>{t("factory.gone", { project: proj })}</option>}
-          {opts.map((x) => <option key={x.v} value={x.v}>{x.p.name} · {x.h}</option>)}
+          {opts.map((x) => <option key={x.v} value={x.v}>{x.p.name} · {x.h}{bare(x) ? ` ${t("factory.notSetUpNote")}` : ""}</option>)}
         </select>
         <input className="mono" aria-label={t("factory.key")} placeholder="ENG-123" value={key} onChange={(e) => setKey(e.target.value)} />
         <button type="button" className="sm" disabled={busy || !key.trim()} onClick={load}>{t("factory.load")}</button>
       </div>
       <textarea aria-label={t("factory.prompt")} placeholder={t("factory.promptHint")} rows={8} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
       {err && <div className="err small" role="alert">{err}</div>}
-      <div className="chips"><button type="submit" className="primary sm" disabled={busy || !o || !key.trim() || !prompt.trim()}>{t("factory.enqueueBtn")}</button></div>
+      <div className="chips">{o && bare(o)
+        ? <button type="button" className="link" onClick={() => setUp(o.h, o.p.id)}>{t("factory.setUpLine")}</button>
+        : <button type="submit" className="primary sm" disabled={busy || !o || !key.trim() || !prompt.trim()}>{t("factory.enqueueBtn")}</button>}</div>
     </form>
   );
 }
