@@ -398,10 +398,15 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       return r;
     },
     // To the repo's tracker, else the only one set up, else the one that owns the existing parent: listed, else the
-    // first that has it, as view (a hostd with synced trackers makes these per call, so no listing is cached).
+    // first that has it, Linear then Jira (a hostd with synced trackers makes these per call, so no listing is cached).
+    // Only "not there" moves on to the next tracker: any other failure stops, so an outage never picks the other one.
     async create(items: TicketDraft[], origin?: string): Promise<{ created: Created[]; error?: string }> {
       const c = read(), m = repo(c, origin), ext = items.map((x) => x.parent).find((x) => x && !items.some((y) => y.ref === x));
-      const has = async (k: string) => { for (const x of set(c)) if (await view(c, x, k).then(() => true, () => false)) return x; };
+      const absent = (e: Error) => (/^(linear: .*not found|jira: 404\b)/i.test(e.message) ? false : Promise.reject(e));
+      const found = (x: Tracker, k: string) => x === "linear"
+        ? gql(c, `query($id: String!) { issue(id: $id) { id } }`, { id: k }).then((d) => !!d.issue, absent)
+        : jira(c, `/rest/api/3/issue/${encodeURIComponent(k)}?fields=issuetype`).then(() => true, absent);
+      const has = async (k: string) => { for (const x of set(c)) if (await found(x, k)) return x; };
       const tracker = m?.tracker ?? (set(c).length === 1 ? set(c)[0] : ext ? (await ownerOf(c, ext, origin)) ?? (await has(ext)) : undefined);
       if (!tracker) throw new Error(set(c).length ? "which tracker? map this repo to one in Settings › Trackers" : "no tracker is set up");
       if (!c[tracker]) throw new Error(`${tracker} is mapped for this repo but not set up`);
@@ -455,18 +460,19 @@ export async function runOp(t: Tickets, op: TrackerOp, a: TrackerArgs): Promise<
   throw new Error(`unknown tracker op ${op}`);
 }
 
-// create's items, checked: refs unique, a parent an earlier ref or a ticket key no item names as its ref, in any case.
+// create's items, checked, refs and keys in any case: refs unique, a parent an earlier ref or a ticket key no item
+// names as its ref.
 function drafts(v: unknown): TicketDraft[] {
   if (!Array.isArray(v) || !v.length || v.length > 30) throw new Error("items must be 1 to 30 tickets");
-  const refs = new Set<string>(), all = new Set(v.map((x: any) => (typeof x?.ref === "string" ? x.ref.toUpperCase() : x?.ref)));
+  const refs = new Map<string, string>(), all = new Set(v.map((x: any) => (typeof x?.ref === "string" ? x.ref.toUpperCase() : x?.ref))); // upper case -> the ref
   return v.map((x: any, i) => {
     const at = `items[${i}]`;
-    if (typeof x?.ref !== "string" || !x.ref.trim() || x.ref.length > 100 || refs.has(x.ref)) throw new Error(`${at}.ref must be a unique non-empty string`);
+    if (typeof x?.ref !== "string" || !x.ref.trim() || x.ref.length > 100 || refs.has(x.ref.toUpperCase())) throw new Error(`${at}.ref must be a unique non-empty string`);
     if (typeof x.title !== "string" || !x.title.trim() || x.title.length > 255) throw new Error(`${at}.title must be 1 to 255 characters`);
     if (typeof x.body !== "string" || x.body.length > 30_000) throw new Error(`${at}.body must be up to 30000 characters`);
-    const own = typeof x.parent === "string" && refs.has(x.parent);
-    if (x.parent !== undefined && !own && (typeof x.parent !== "string" || all.has(x.parent.toUpperCase()) || !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(x.parent))) throw new Error(`${at}.parent must be an earlier item's ref or a ticket key`);
-    refs.add(x.ref);
-    return { ref: x.ref, title: x.title.trim(), body: x.body, ...(x.epic === true && { epic: true }), ...(x.parent !== undefined && { parent: own ? x.parent : x.parent.toUpperCase() }) };
+    const up = typeof x.parent === "string" ? x.parent.toUpperCase() : undefined, own = up && refs.get(up);
+    if (x.parent !== undefined && !own && (up === undefined || all.has(up) || !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(up))) throw new Error(`${at}.parent must be an earlier item's ref or a ticket key`);
+    refs.set(x.ref.toUpperCase(), x.ref);
+    return { ref: x.ref, title: x.title.trim(), body: x.body, ...(x.epic === true && { epic: true }), ...(x.parent !== undefined && { parent: own || up }) };
   });
 }

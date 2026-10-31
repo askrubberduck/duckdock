@@ -91,7 +91,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
     const c = config(r.project);
     if (!c || halted(r.project)) return;
     if (r.state === "queued") move(r, "working", null);
-    if (r.session && db.get(r.session)?.status === "error") set(r, { session: null }); // a new chat, in the same worktree
+    if (r.session && chat(r)?.status === "error") set(r, { session: null }); // a new chat, in the same worktree
     if (!r.workspace) {
       const w = await sessions.workspaceCreate({ project: r.project, mode: "worktree", name: r.key.toLowerCase() });
       set(r, { workspace: w.id });
@@ -105,8 +105,14 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
     await judgeNow(r); // back from waiting-human, or a restart: its chat is idle with whatever it left
   });
 
+  // The item's chat, only while it is the one the line started: a removed chat's id can come back as another chat.
+  const chat = (r: Row) => {
+    const s = r.session ? db.get(r.session) : null;
+    return s && s.workspace.id === r.workspace && db.sessionOpts(s.id).factory ? s : null;
+  };
+
   async function judgeNow(r: Row) {
-    const s = db.get(r.session);
+    const s = chat(r);
     if (!s) return park(r, "its chat was removed");
     if (s.status !== "idle") return; // a queued message runs: its turn_end judges
     const st = await sessions.workspaceStatus({ id: r.workspace });
@@ -120,7 +126,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
     if (r.attempts >= c.retries || halted(r.project)) return park(r, `defect: ${defect}`);
     set(r, { attempts: r.attempts + 1, reason: `retry: ${defect}` });
     raw.query("INSERT INTO factory_log VALUES (?, ?, ?, ?, ?, ?)").run(r.project, r.key, Date.now(), r.state, r.state, `retry: ${defect}`);
-    await sessions.send({ session: r.session, text: `duckdock factory: not done yet: ${defect}. Commit your work on this branch, leave the tree clean, then stop.` });
+    await sessions.send({ session: s.id, text: `duckdock factory: not done yet: ${defect}. Commit your work on this branch, leave the tree clean, then stop.` });
   }
 
   async function pr(r: Row) {
@@ -133,7 +139,10 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
     move(r, "pr", out.trim().split("\n").findLast(Boolean) ?? null);
   }
 
-  const bySession = (id: string) => raw.query("SELECT * FROM factory_items WHERE session = ? AND state = 'working'").get(id) as Row | null;
+  const bySession = (id: string) => {
+    const r = raw.query("SELECT * FROM factory_items WHERE session = ? AND state = 'working'").get(id) as Row | null;
+    return r && chat(r) ? r : null;
+  };
 
   // After each turn: the limits, then the artifacts.
   function onEvent(e: SessionEvent) {

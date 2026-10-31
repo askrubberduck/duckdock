@@ -44,14 +44,14 @@ test.skipIf(!Bun.which("tmux"))("remove chat asks y: esc and n cancel, y removes
 test.skipIf(!Bun.which("tmux"))("^c ^c quits while the key queue is stuck", async () => {
   await stalled("queue");
   await keys("C-c", "C-c");
-  await until("the TUI gone", (s) => s.includes("EXIT=0"), 30);
+  await until("the TUI gone", (s) => s.includes("EXIT=0"), 3000);
 }, 30_000);
 
 test.skipIf(!Bun.which("tmux"))("^c ^c quits while the JS loop is blocked: the watchdog kills it and gives the terminal back cooked", async () => {
   await stalled("loop");
   await Bun.sleep(2500); // the heartbeat missed for 2 s
   await keys("C-c", "C-c");
-  const s = await until("the TUI killed", (s) => s.includes("EXIT=137"), 30); // well before the 10 s stall ends
+  const s = await until("the TUI killed", (s) => s.includes("EXIT=137"), 6000); // well before the 10 s stall ends
   expect(s).toMatch(/(^|\s)icanon/);
   expect(s).not.toContain("Request logging"); // off the alternate screen
 }, 30_000);
@@ -60,7 +60,7 @@ test.skipIf(!Bun.which("tmux"))("the watchdog leaves the terminal to a child: a 
   await stalled("away");
   await Bun.sleep(2500);
   await keys("C-c", "C-c"); // the TUI reads them once it resumes: a normal quit, not the watchdog's kill
-  const s = await until("the TUI quit", (s) => s.includes("EXIT="), 100);
+  const s = await until("the TUI quit", (s) => s.includes("EXIT="), 10_000);
   expect(s).toContain("EXIT=0");
 }, 30_000);
 

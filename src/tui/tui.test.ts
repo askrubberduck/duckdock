@@ -122,7 +122,7 @@ test.skipIf(!Bun.which("tmux"))("changes: a main-view tab with the file list and
   expect(s).toMatch(/▾ A log\.ts src\s+\+3 −0 │\n.*1 \+ export function log/);
   expect(s).toContain("enter fold/unfold  t tree/flat");
   await keys("j"); // log.ts, before the turn writes
-  s = await until("the file the turn wrote, while it still runs", (s) => /│ A notes\.md\s+\+1 −0 │/.test(s) && s.includes("3 files changed +9 −1"), 60);
+  s = await until("the file the turn wrote, while it still runs", (s) => /│ A notes\.md\s+\+1 −0 │/.test(s) && s.includes("3 files changed +9 −1"), 6000);
   expect(s).not.toContain("echo: write notes.md"); // the turn has not ended (nor is its chat on screen)
   expect(s.indexOf("A notes.md")).toBeLessThan(s.indexOf("M app.ts")); // listed before the file picked
   await keys("Enter"); // still log.ts, by its path

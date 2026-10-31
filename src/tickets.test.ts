@@ -275,6 +275,9 @@ test("create: a parent naming a later or its own item's ref is refused, even sha
   await expect(runOp(t, "create", { items: [{ ref: "ENG-1", title: "A", body: "", parent: "ENG-1" }] })).rejects.toThrow("items[0].parent must be");
   await expect(runOp(t, "create", { items: [{ ref: "root", title: "R", body: "" }, { ref: "c", title: "C", body: "", parent: "ops-3" }, { ref: "OPS-3", title: "L", body: "" }] })).rejects.toThrow("items[1].parent must be");
   await expect(runOp(t, "create", { items: [{ ref: "root", title: "R", body: "" }, { ref: "c", title: "C", body: "", parent: "OPS-3" }, { ref: "ops-3", title: "L", body: "" }] })).rejects.toThrow("items[1].parent must be");
+  await expect(runOp(t, "create", { items: [{ ref: "step", title: "A", body: "" }, { ref: "STEP", title: "B", body: "" }] })).rejects.toThrow("items[1].ref must be a unique");
+  // an earlier ref named in another case is that item: the drafts pass, on to (here) no tracker
+  await expect(runOp(t, "create", { items: [{ ref: "TASK-1", title: "A", body: "" }, { ref: "s", title: "S", body: "", parent: "task-1" }] })).rejects.toThrow("no tracker is set up");
 });
 
 test("Linear create looks up every existing parent before the first write", async () => {
@@ -294,6 +297,10 @@ test("create with both trackers and no mapping goes to the one that has the pare
   expect(r.created.map((x) => x.key)).toEqual(["OPS-1"]);
   expect(calls.find((x) => x.body?.fields)!.body.fields).toMatchObject({ project: { key: "OPS" }, issuetype: { id: "13" }, parent: { key: "OPS-1" } });
   await expect(createTickets(() => cfg, f).create([{ ref: "a", title: "A", body: "" }])).rejects.toThrow("which tracker?");
+  // Linear down is not Linear without it: no write goes to Jira instead
+  const down = fake((url) => (url.includes("linear") ? new Error("503 upstream") : { key: "OPS-1" }));
+  await expect(createTickets(() => cfg, down.f).create([{ ref: "a", title: "A", body: "", parent: "OPS-1" }])).rejects.toThrow("linear: 503 upstream");
+  expect(down.calls.some((x) => x.url.includes("atlassian"))).toBe(false);
 });
 
 test("view: Linear parent and children; the breakdown draft lists them", async () => {
