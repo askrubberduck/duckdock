@@ -2,7 +2,7 @@
 // to it (agents "sync"; otherwise hosts never see a tracker token). Config is the client's trackers.json
 // (client/prefs.ts). No UI imports: hostd uses it too.
 import { redact } from "./hostd/redact.ts";
-import { originKey, type TrackerArgs, type TrackerOp } from "./protocol.ts";
+import { originKey, type TicketDraft, type TrackerArgs, type TrackerOp } from "./protocol.ts";
 
 export type Tracker = "linear" | "jira";
 export type Category = "todo" | "started" | "done" | "canceled";
@@ -19,7 +19,9 @@ export interface Ticket {
   updatedAt: string; // ISO 8601
 }
 export interface TicketComment { author: string; body: string; createdAt: string }
-export interface TicketView { ticket: Ticket; body: string /* markdown */; comments: TicketComment[]; fetchedAt: number }
+// parent, children: the epic it belongs to and its own tickets (a breakdown sees what already exists).
+export interface TicketView { ticket: Ticket; body: string /* markdown */; comments: TicketComment[]; parent?: string; children?: Ticket[]; fetchedAt: number }
+export interface Created { ref: string; key: string; url: string }
 // unset: no tracker configured.
 export interface TicketList { tickets: Ticket[]; error?: string; unset?: true; fetchedAt: number }
 
@@ -100,6 +102,23 @@ export const slugOf = (t: Pick<Ticket, "key" | "title">) =>
 export function draftOf(v: Pick<TicketView, "ticket" | "body" | "comments">): string {
   const cs = v.comments.slice(-5).map((c) => `${c.author} (${c.createdAt.slice(0, 10)}):\n${c.body.trim()}`);
   return [`${v.ticket.key}: ${v.ticket.title}`, v.ticket.url, v.body.trim(), ...(cs.length ? ["Comments:", ...cs] : [])].filter(Boolean).join("\n\n");
+}
+
+// The breakdown chat's draft (product/analysis): the epic, if any, then how to break it down. The agent creates the
+// tickets only after the user approved its plan, and ticket_create asks the user again with the exact list.
+export function decomposeDraft(v?: Pick<TicketView, "ticket" | "body" | "comments" | "children">): string {
+  const kids = v?.children?.map((x) => `- ${x.key} [${x.state}] ${x.title}`) ?? [];
+  return [
+    v ? `Break down this epic into work items.\n\n${draftOf(v)}${kids.length ? `\n\nIts tickets so far:\n${kids.join("\n")}` : ""}` : "Break down this idea into an epic and work items:\n\n",
+    [
+      "How:",
+      "1. Read the epic and its tickets (ticket_get), and the code as needed. Ask me what is unclear.",
+      "2. Propose 2-3 approaches with their cost and risk, and recommend one.",
+      "3. Break the chosen one into work items, each about one agent session; skip what exists already. Each body:",
+      "   Goal / Context / Acceptance criteria (checklist) / Out of scope / Depends on.",
+      "4. All of this is your plan. Once I approve it, create them with one ticket_create call" + (v ? ` (parent ${v.ticket.key})` : " (the epic first, epic: true)") + ".",
+    ].join("\n"),
+  ].join("\n\n");
 }
 
 // Atlassian Document Format → markdown: paragraphs, headings, lists, code, quotes, links, mentions; any other node
@@ -236,17 +255,79 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     return { state: t.to?.name ?? t.name };
   }
 
+  // Creates items in order (parents first), each parent an earlier item's ref or an existing key. Linear: the team is
+  // the repo's, else the existing parent's; any parent makes an epic (sub-issues). Jira: the project is the repo's, else
+  // the existing parent's key prefix; issue types by hierarchy (1 epic, 0 standard, subtask under a non-epic item).
+  // A failure stops there and returns what was created: no rollback, deleting in a tracker is worse than leaving.
+  async function create(c: Trackers, tracker: Tracker, items: TicketDraft[], m?: RepoMap): Promise<{ created: Created[]; error?: string }> {
+    const created: Created[] = [], ids = new Map<string, string>(); // ref -> Linear id or Jira key
+    const ext = items.map((x) => x.parent).find((x) => x && !items.some((y) => y.ref === x));
+    try {
+      if (tracker === "linear") {
+        const lookup = async (key: string) => {
+          const d = await gql(c, `query($id: String!) { issue(id: $id) { id team { id } } }`, { id: key });
+          if (!d.issue) throw new Error(`linear: no issue ${key}`);
+          return d.issue as { id: string; team: { id: string } };
+        };
+        const parents = new Map<string, string>(); // existing key -> id
+        let team: string | undefined;
+        if (m?.team) team = (await gql(c, `query($k: String!) { teams(filter: { key: { eq: $k } }) { nodes { id } } }`, { k: m.team })).teams.nodes[0]?.id;
+        if (ext) {
+          const p = await lookup(ext);
+          parents.set(ext, p.id);
+          team ??= p.team.id;
+        }
+        if (!team) throw new Error(m?.team ? `linear: no team ${m.team}` : "linear: no team: set this repo's team in Settings › Trackers");
+        for (const x of items) {
+          const parentId = x.parent && (ids.get(x.parent) ?? parents.get(x.parent) ?? (await lookup(x.parent).then((p) => (parents.set(x.parent!, p.id), p.id))));
+          const r = await gql(c, `mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier url } } }`,
+            { input: { teamId: team, title: x.title, description: x.body, ...(parentId && { parentId }) } });
+          if (!r.issueCreate?.success) throw new Error(`linear: creating "${x.title}" failed`);
+          ids.set(x.ref, r.issueCreate.issue.id);
+          created.push({ ref: x.ref, key: r.issueCreate.issue.identifier, url: r.issueCreate.issue.url });
+        }
+      } else {
+        const project = m?.project ?? ext?.replace(/-\d+$/, "");
+        if (!project) throw new Error("jira: no project: set this repo's project in Settings › Trackers");
+        const j = await jira(c, `/rest/api/3/issue/createmeta/${encodeURIComponent(project)}/issuetypes`);
+        const types = ((j.issueTypes ?? j.values ?? []) as any[]);
+        const level = (t: any) => t.hierarchyLevel ?? (t.subtask ? -1 : /^epic$/i.test(t.name) ? 1 : 0);
+        const pick = (l: number) => types.find((t) => level(t) === l && /^(task|story|epic|sub-?task)$/i.test(t.name)) ?? types.find((t) => level(t) === l);
+        for (const x of items) {
+          const under = items.find((y) => y.ref === x.parent);
+          const type = pick(x.epic ? 1 : under && !under.epic ? -1 : 0);
+          if (!type) throw new Error(`jira: project ${project} has no ${x.epic ? "epic" : under && !under.epic ? "subtask" : "standard"} issue type`);
+          const parent = x.parent && (ids.get(x.parent) ?? x.parent);
+          const r = await jira(c, "/rest/api/3/issue", { method: "POST", body: JSON.stringify({
+            fields: { project: { key: project }, summary: x.title, description: adfOf(x.body), issuetype: { id: type.id }, ...(parent && { parent: { key: parent } }) },
+          }) });
+          ids.set(x.ref, r.key);
+          created.push({ ref: x.ref, key: r.key, url: `${c.jira!.site}/browse/${r.key}` });
+        }
+      }
+    } catch (e) {
+      if (!created.length) throw e;
+      return { created, error: String((e as Error)?.message ?? e) };
+    }
+    return { created };
+  }
+
   async function view(c: Trackers, tracker: Tracker, key: string): Promise<TicketView> {
     if (tracker === "linear") {
-      const d = await gql(c, `query($id: String!) { issue(id: $id) { ${ISSUE} description comments(first: 50) { nodes { body createdAt user { name } } } } }`, { id: key });
+      const d = await gql(c, `query($id: String!) { issue(id: $id) { ${ISSUE} description parent { identifier } children(first: 100) { nodes { ${ISSUE} } } comments(first: 50) { nodes { body createdAt user { name } } } } }`, { id: key });
       if (!d.issue) throw new Error(`linear: no issue ${key}`);
       const comments = (d.issue.comments.nodes as any[]).map((x) => ({ author: x.user?.name ?? "?", body: x.body ?? "", createdAt: x.createdAt }))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-      return { ticket: linearTicket(d.issue), body: d.issue.description ?? "", comments, fetchedAt: Date.now() };
+      const children = ((d.issue.children?.nodes ?? []) as any[]).map(linearTicket);
+      return { ticket: linearTicket(d.issue), body: d.issue.description ?? "", comments, ...(d.issue.parent && { parent: d.issue.parent.identifier }), ...(children.length && { children }), fetchedAt: Date.now() };
     }
-    const i = await jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}?fields=summary,status,assignee,updated,description,comment`);
+    const [i, kids] = await Promise.all([
+      jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}?fields=summary,status,assignee,updated,description,comment,parent`),
+      jira(c, `/rest/api/3/search/jql?${new URLSearchParams({ jql: `parent = "${key.replace(/"/g, "")}" ORDER BY created ASC`, fields: "summary,status,assignee,updated", maxResults: "100" })}`),
+    ]);
     const comments = ((i.fields?.comment?.comments ?? []) as any[]).map((x) => ({ author: x.author?.displayName ?? "?", body: adfToMd(x.body), createdAt: x.created ?? "" }));
-    return { ticket: jiraTicket(i, c.jira!.site), body: adfToMd(i.fields?.description), comments, fetchedAt: Date.now() };
+    const children = ((kids.issues ?? []) as any[]).map((x) => jiraTicket(x, c.jira!.site));
+    return { ticket: jiraTicket(i, c.jira!.site), body: adfToMd(i.fields?.description), comments, ...(i.fields?.parent?.key && { parent: i.fields.parent.key }), ...(children.length && { children }), fetchedAt: Date.now() };
   }
 
   const set = (c: Trackers) => (["linear", "jira"] as const).filter((x) => c[x]);
@@ -305,6 +386,18 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       cache.clear(); // its listings changed too
       return r;
     },
+    // To the repo's tracker, else the only one set up, else the one that owns the existing parent.
+    async create(items: TicketDraft[], origin?: string): Promise<{ created: Created[]; error?: string }> {
+      const c = read(), m = repo(c, origin), ext = items.map((x) => x.parent).find((x) => x && !items.some((y) => y.ref === x));
+      const tracker = m?.tracker ?? (set(c).length === 1 ? set(c)[0] : ext ? await ownerOf(c, ext, origin) : undefined);
+      if (!tracker) throw new Error(set(c).length ? "which tracker? map this repo to one in Settings › Trackers" : "no tracker is set up");
+      if (!c[tracker]) throw new Error(`${tracker} is mapped for this repo but not set up`);
+      try {
+        return await create(c, tracker, items, m);
+      } finally {
+        cache.clear();
+      }
+    },
     // Settings' Test: who the saved credentials are.
     async test(tracker: Tracker): Promise<{ user: string }> {
       const c = read();
@@ -344,6 +437,23 @@ export async function runOp(t: Tickets, op: TrackerOp, a: TrackerArgs): Promise<
     case "move":
       if (a.state !== "started" && a.state !== "done") throw new Error("state must be started or done");
       return t.move(key(), a.state, origin);
+    case "create": return t.create(drafts(a.items), origin);
   }
   throw new Error(`unknown tracker op ${op}`);
+}
+
+// create's items, checked: refs unique, a parent an earlier ref or a ticket key.
+function drafts(v: unknown): TicketDraft[] {
+  if (!Array.isArray(v) || !v.length || v.length > 30) throw new Error("items must be 1 to 30 tickets");
+  const refs = new Set<string>();
+  return v.map((x: any, i) => {
+    const at = `items[${i}]`;
+    if (typeof x?.ref !== "string" || !x.ref.trim() || x.ref.length > 100 || refs.has(x.ref)) throw new Error(`${at}.ref must be a unique non-empty string`);
+    if (typeof x.title !== "string" || !x.title.trim() || x.title.length > 255) throw new Error(`${at}.title must be 1 to 255 characters`);
+    if (typeof x.body !== "string" || x.body.length > 30_000) throw new Error(`${at}.body must be up to 30000 characters`);
+    const own = typeof x.parent === "string" && refs.has(x.parent);
+    if (x.parent !== undefined && !own && (typeof x.parent !== "string" || !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(x.parent))) throw new Error(`${at}.parent must be an earlier item's ref or a ticket key`);
+    refs.add(x.ref);
+    return { ref: x.ref, title: x.title.trim(), body: x.body, ...(x.epic === true && { epic: true }), ...(x.parent !== undefined && { parent: own ? x.parent : x.parent.toUpperCase() }) };
+  });
 }

@@ -70,10 +70,10 @@ export function createTrackers<S>(o: {
       const trusted = o.settings.trusted(s.workspace.projectId);
       if (TRACKER_WRITES.includes(p.op) && !trusted) throw new Error(`ticket ${p.op} is off: this project's settings file is not trusted`);
       const a = p.args && typeof p.args === "object" ? p.args : {};
-      const key = a.key ?? keyOf(s.workspace.branch);
-      if (p.op !== "search" && !key) throw new Error("no ticket key given, and the workspace branch names none");
+      const key = p.op === "create" ? undefined : a.key ?? keyOf(s.workspace.branch);
+      if (p.op !== "search" && p.op !== "create" && !key) throw new Error("no ticket key given, and the workspace branch names none");
       const origin = o.origin(s.workspace.projectId);
-      const args: TrackerArgs = { ...(key && { key }), ...(origin && { origin }), ...(a.query !== undefined && { query: a.query }), ...(a.text !== undefined && { text: a.text }), ...(a.state !== undefined && { state: a.state }) };
+      const args: TrackerArgs = { ...(key && { key }), ...(origin && { origin }), ...(a.query !== undefined && { query: a.query }), ...(a.text !== undefined && { text: a.text }), ...(a.state !== undefined && { state: a.state }), ...(a.items !== undefined && { items: a.items }) };
       const c = synced();
       if (c) return runOp(createTickets(() => c, o.fetch), p.op, args); // its errors are redacted by tickets.ts and hostd's fail
       const to = [...offering].at(-1);

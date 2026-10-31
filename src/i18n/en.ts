@@ -1240,6 +1240,8 @@ export const en = {
   "modal.ticketKeys": "↑↓ pick · enter create · its ticket is the new chat's draft, not sent · a ticket in use opens its workspace",
   "tui.k.ticket": "ticket",
   "tui.d.ticket": "new workspace from a ticket",
+  "modal.breakdown": "Break down into tickets: the draft asks for options and work items, created after your approval",
+  "tui.ticketKeys": "type to filter  ↑↓ move  enter start  tab break down into tickets  esc back",
   "tui.ticketsTitle": "New workspace from a ticket",
   "report.period": "Period",
   "report.stackBy": "Stack the chart by",

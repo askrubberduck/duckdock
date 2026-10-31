@@ -222,16 +222,18 @@ export function AddProject({ call, host, q, set, add, close }: {
 
 // New workspace: a new branch (name, branch), an existing branch (local or origin's, fetched first), an open
 // PR or a ticket, picked from a filtered list. A branch, PR or ticket some workspace already has opens that one instead.
-// A ticket's workspace opens with the ticket as its new chat's draft (filled).
+// A ticket's workspace opens with the ticket as its new chat's draft (filled); breakdown: a draft to break it into
+// tickets instead, in the ticket's workspace if one has it.
 export type WsParams = { mode: WorkspaceMode; name?: string; branch?: string; pr?: number };
 export function NewWorkspace({ client, host, p, ticket, close, create, jump, filled }: {
   client: Client; host: string; p: Project; ticket?: Ticket; close: () => void; create: (v: WsParams) => Promise<Workspace>; jump: (w: Workspace) => void;
-  filled: (w: Workspace, x: Ticket) => void;
+  filled: (w: Workspace, x: Ticket, breakdown: boolean) => void;
 }) {
   const [mode, setMode] = useState<WorkspaceMode>(p.git ? "worktree" : "folder");
   const [src, setSrc] = useState<"new" | "branch" | "pr" | "ticket">(ticket && p.git ? "ticket" : "new");
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
+  const [breakdown, setBreakdown] = useState(false);
   const [br, setBr] = useState<Result<"project.branches"> | null>(null);
   const pre = useRef(ticket?.key ?? ""); // the preselected ticket's filter, once
   useEffect(() => {
@@ -244,7 +246,7 @@ export function NewWorkspace({ client, host, p, ticket, close, create, jump, fil
   const go = (v: Omit<WsParams, "mode">, x?: Ticket) => {
     if (busy) return;
     setBusy(true);
-    create({ mode, ...v }).then((w) => (close(), x && filled(w, x)), (e) => (notify(msg(e), "error"), setBusy(false)));
+    create({ mode, ...v }).then((w) => (close(), x && filled(w, x, breakdown)), (e) => (notify(msg(e), "error"), setBusy(false)));
   };
   const wss = state.hosts.find((h) => h.name === host)?.workspaces.filter((w) => w.projectId === p.id && !w.archivedAt) ?? [];
   const hasFolder = wss.some((w) => w.mode === "folder");
@@ -298,8 +300,9 @@ export function NewWorkspace({ client, host, p, ticket, close, create, jump, fil
             onPick={({ x }) => {
               const w = ticketWs(x);
               // Linear's own branch name links the PR to it; else <branchPrefix>eng-123-title
-              w ? open(w) : go(x.branch ? { branch: x.branch } : { name: slugOf(x) }, x);
+              w ? (open(w), breakdown && filled(w, x, true)) : go(x.branch ? { branch: x.branch } : { name: slugOf(x) }, x);
             }} />
+          <label className="check"><input type="checkbox" checked={breakdown} onChange={(e) => setBreakdown(e.target.checked)} /> {t("modal.breakdown")}</label>
           <div className="dim small">{t("modal.ticketKeys")}</div>
         </>
       ) : (

@@ -25,7 +25,7 @@ import { lastFile, PREFS, readBell, readLoadout, readOpenLinks, readTrackers, TR
 import { openState } from "../client/state.ts";
 import { synced } from "./synced.ts";
 import { MARK_LOOK, scriptState } from "../client/look.ts";
-import { createTickets, draftOf, keyOf as ticketKey, slugOf, type Ticket, type Tickets } from "../tickets.ts";
+import { createTickets, decomposeDraft, draftOf, keyOf as ticketKey, slugOf, type Ticket, type Tickets } from "../tickets.ts";
 import { reopen, useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
 import { clipImage, clipText, copyText, openUrl, fileImage, freeN, imagePaths, kept, tag, tagBefore, type Pic, type TuiImage } from "./clip.ts";
@@ -1469,17 +1469,18 @@ function App({ client }: { client: Client }) {
     const p = findProject(host, id), tl = p && state.tickets.get(p.origin ?? "");
     if (!p || !tl) return [{ left: "…", right: "", fg: C.dim }];
     const note = tl.unset ? [{ left: t("modal.noTrackers"), right: "", fg: C.dim }] : tl.error ? [{ left: tl.error, right: "", fg: C.err }] : [];
-    return [...note, ...tl.tickets.map((x) => ({ left: `${x.key} ${x.title}`, right: x.state, run: () => run(fromTicket(host, p, x)) }))];
+    return [...note, ...tl.tickets.map((x) => ({ left: `${x.key} ${x.title}`, right: x.state, run: () => run(fromTicket(host, p, x)), add: () => (setPop(null), run(fromTicket(host, p, x, true))) }))];
   };
   // Its own branch (Linear's) or <branchPrefix>eng-123-title; then the new-chat form with the ticket as the message,
-  // to read and send (ticket text is untrusted).
-  async function fromTicket(host: string, p: Project, x: Ticket) {
+  // to read and send (ticket text is untrusted). breakdown (tab): a draft to break it into tickets, in the ticket's
+  // workspace if one has it.
+  async function fromTicket(host: string, p: Project, x: Ticket, breakdown = false) {
     const held = state.hosts.find((h) => h.name === host)?.workspaces.find((w) => w.projectId === p.id && !w.archivedAt && ticketKey(w.branch) === x.key);
-    if (held) return (pickWs(wsId(host, held.id)), focusOn("ws"));
-    const w = await call(host, "workspace.create", { project: p.id, mode: "worktree", ...(x.branch ? { branch: x.branch } : { name: slugOf(x) }) });
+    if (held && !breakdown) return (pickWs(wsId(host, held.id)), focusOn("ws"));
+    const w = held ?? await call(host, "workspace.create", { project: p.id, mode: "worktree", ...(x.branch ? { branch: x.branch } : { name: slugOf(x) }) });
     const v = await tickets.view(x.key, p.origin ?? undefined).catch(() => ({ ticket: x, body: "", comments: [] }));
     setWsPick(wsId(host, w.id));
-    openForm("new", { host, id: w.id }, draftOf(v));
+    openForm("new", { host, id: w.id }, breakdown ? decomposeDraft(v) : draftOf(v));
   }
   const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m) : m.kind === "palette" ? paletteItems(m.q)
     : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : m.kind === "checks" ? checkItems() : m.kind === "host" ? hostItems(m.host!)
@@ -1529,7 +1530,7 @@ function App({ client }: { client: Client }) {
         const idx = Math.max(0, Math.min(items.length - 1, at + (id === "up" ? -1 : 1)));
         setPop({ ...pop, idx, sel: items[idx]?.id });
       } else if (pop.kind === "add" && id === "return") it ? it.run?.() : listed(pop) && addProject(pop); // a typed path nothing matched
-      else if (pop.kind === "add" && id === "tab") it?.add?.();
+      else if ((pop.kind === "add" || pop.kind === "tickets") && id === "tab") it?.add?.();
       else if (pop.kind === "add" && id === "backspace" && !pathParts(pop.q).tail && up) setPop({ ...pop, q: up, idx: 0, sel: undefined });
       else if (pop.kind === "add" && (id === "left" || id === "right")) {
         const hosts = connectedHosts();
@@ -2034,7 +2035,7 @@ function App({ client }: { client: Client }) {
     const items = menuItems(pop);
     const h = Math.min(lines - 2, Math.max(items.length, 1) + 4);
     const title = popTitle(pop);
-    keysHint = pop.kind === "add" ? t("tui.addKeys") : pop.kind === "help" ? t("tui.helpKeys") : t("tui.menuKeys");
+    keysHint = pop.kind === "add" ? t("tui.addKeys") : pop.kind === "help" ? t("tui.helpKeys") : pop.kind === "tickets" ? t("tui.ticketKeys") : t("tui.menuKeys");
     popup = (
       <Popup title={title} cols={cols} rows={lines} height={h} width={pop.kind === "log" ? 100 : 72} hint={keysHint}>
         <MenuList q={pop.q} items={items} idx={selAt(pop, items)} height={h - 4} prompt={pop.kind === "add" ? `${pop.host}:` : "/"} pick={(idx) => (setPop({ ...pop, idx, sel: items[idx]?.id }), press("return"))} />

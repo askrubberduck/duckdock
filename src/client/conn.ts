@@ -212,7 +212,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
       }
       await rpc("tracker.offer", { on: mode === "relay" && !!(c.linear || c.jira) }).catch(warn);
     };
-    // Only the four ops; writes only for a trusted project (hostd refuses them too); only while relaying.
+    // Only TRACKER_OPS; writes only for a trusted project (hostd refuses them too); only while relaying.
     const answer = async (a: Notifications["tracker.ask"]) => {
       let r: { result?: unknown; error?: string };
       try {
