@@ -252,7 +252,7 @@ test("Jira create under existing tickets: one level under each, read from it; a 
   const { f, calls } = fake((url, b) => url.includes("createmeta") ? { issueTypes: [{ id: "10", name: "Epic", hierarchyLevel: 1 }, { id: "12", name: "Task", hierarchyLevel: 0 }, { id: "13", name: "Subtask", hierarchyLevel: -1 }] }
     : url.includes("fields=issuetype") ? { fields: { issuetype: { hierarchyLevel: level[url.match(/issue\/([^?]+)/)![1]!] } } }
     : b ? { key: `API-${10 + ++n}` } : {});
-  const c: Trackers = { jira: cfg.jira, repos: { "github.com/acme/web": { tracker: "jira", project: "API" } } };
+  const c: Trackers = { jira: cfg.jira, repos: { "github.com/acme/web": { tracker: "jira", project: "api" } } }; // mapped in lower case
   const tk = createTickets(() => c, f);
   await tk.create([{ ref: "a", title: "A", body: "", parent: "API-1" }, { ref: "s", title: "S", body: "", parent: "API-2" }], "https://github.com/acme/web");
   expect(calls.filter((x) => x.body).map((x) => [x.body.fields.issuetype.id, x.body.fields.parent.key])).toEqual([["12", "API-1"], ["13", "API-2"]]);
@@ -268,6 +268,14 @@ test("create: a parent naming a later or its own item's ref is refused, even sha
   const t = createTickets(() => ({}), fake(() => ({})).f);
   await expect(runOp(t, "create", { items: [{ ref: "ENG-1", title: "A", body: "", parent: "ENG-2" }, { ref: "ENG-2", title: "B", body: "", parent: "ENG-1" }] })).rejects.toThrow("items[0].parent must be");
   await expect(runOp(t, "create", { items: [{ ref: "ENG-1", title: "A", body: "", parent: "ENG-1" }] })).rejects.toThrow("items[0].parent must be");
+  await expect(runOp(t, "create", { items: [{ ref: "root", title: "R", body: "" }, { ref: "c", title: "C", body: "", parent: "ops-3" }, { ref: "OPS-3", title: "L", body: "" }] })).rejects.toThrow("items[1].parent must be");
+});
+
+test("Linear create looks up every existing parent before the first write", async () => {
+  const { f, calls } = fake((_, b) => b.query.includes("issue(id") ? { data: { issue: b.variables.id === "ENG-1" ? { id: "id-1", team: { id: "t" } } : null } }
+    : { data: { issueCreate: { success: true, issue: { id: "x", identifier: "ENG-5", url: "u" } } } });
+  await expect(createTickets(() => ({ linear: cfg.linear }), f).create([{ ref: "a", title: "A", body: "", parent: "ENG-1" }, { ref: "b", title: "B", body: "", parent: "ENG-404" }])).rejects.toThrow("linear: no issue ENG-404");
+  expect(calls.some((x) => x.body.query.includes("issueCreate"))).toBe(false);
 });
 
 test("view: Linear parent and children; the breakdown draft lists them", async () => {

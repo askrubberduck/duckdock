@@ -91,7 +91,8 @@ test("tools/call goes to hostd as tracker.call with the chat's token; errors com
   expect(calls.at(-1).params).toMatchObject({ op: "search", args: { query: "login" } });
   expect((await s.req("tools/call", { name: "ticket_move", arguments: { state: "done" } })).result.content[0].text).toBe("Moved to Done.");
   const items = [{ ref: "e", title: "Epic", body: "", epic: true }, { ref: "a", title: "A", body: "", parent: "e" }];
-  expect((await s.req("tools/call", { name: "ticket_create", arguments: { items } })).result.content[0].text).toBe("e: ENG-9 https://l/ENG-9\nStopped there: linear: 400 nope");
+  const made = (await s.req("tools/call", { name: "ticket_create", arguments: { items } })).result;
+  expect([made.content[0].text, made.isError]).toEqual(["e: ENG-9 https://l/ENG-9\nStopped there: linear: 400 nope", true]); // partial: an error, with what was made
   expect(calls.at(-1).params).toEqual({ token: "tok", op: "create", args: { items } });
   expect((await s.req("tools/call", { name: "ticket_comment", arguments: { key: "ENG-1", text: "hi" } })).result).toEqual({ content: [{ type: "text", text: "no duckdock client with trackers connected" }], isError: true });
   expect(calls.at(-1).params).toEqual({ token: "tok", op: "comment", args: { key: "ENG-1", text: "hi" } });

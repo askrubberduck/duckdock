@@ -1233,7 +1233,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         } else {
           const from = c.opts.handoffFrom;
           db.insert({ id, agent: c.agent, agentSessionId: null, status: "idle", permission: c.permission, title: redact(c.title), createdAt: c.createdAt,
-            movedFrom: { host: p.fromHost, session: c.id } }, w.id, { ...checkSessionOpts(c.opts), ...(from && ids.has(from) && { handoffFrom: ids.get(from) }) });
+            movedFrom: { host: p.fromHost, session: c.id } }, w.id, { ...checkSessionOpts(c.opts), ...(from && ids.has(from) && { handoffFrom: ids.get(from) }), ...(c.opts.factory && { factory: true }) });
           for (const e of c.events) db.insertEvent(id, remap(e));
         }
         append(id, { type: "moved", fromHost: p.fromHost });
@@ -1570,9 +1570,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     // Chats a hostd replace would cut short: a turn under way, or background work.
     busy: () => db.list().filter((s) => s.status === "working" || s.status === "needs-approval" || bgCount(lives.get(s.id))).length,
 
-    // check: as configure's. link: session.handoff's.
+    // check: as configure's. link: session.handoff's and fork's; factory: the line's, kept in the chat's own row (its
+    // tracker writes are refused, trackers.ts), so it goes with the chat and its id reused later is a new chat.
     async create(p: Params<"session.create">, check: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) => void = () => {},
-      link?: { handoffFrom: string; title: string }) {
+      link?: { handoffFrom?: string; title?: string; factory?: boolean }) {
       const w = liveWs(p.workspace);
       const { plan, ...opts } = checkSessionOpts(p);
       if (plan && !PLAN_AGENTS.includes(p.agent)) throw new Error(`${p.agent} has no plan mode`);
@@ -1582,7 +1583,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (checkImages(p.images).length && p.prompt?.startsWith("/")) throw new Error("a slash command takes no images"); // as send would, after the chat was made
       const id = newId();
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? "bypass";
-      insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, link ? { ...opts, handoffFrom: link.handoffFrom } : opts); // send titles it
+      insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, { ...opts, ...(link?.handoffFrom && { handoffFrom: link.handoffFrom }), ...(link?.factory && { factory: true }) }); // send titles it
       if (p.prompt || p.images?.length) await api.send({ session: id, text: p.prompt ?? "", ...(p.images?.length && { images: p.images }) });
       return must(id);
     },
@@ -1636,7 +1637,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       eventAt(src, p.seq, src.lastSeq);
       const { handoffFrom: _, ...opts } = db.sessionOpts(src.id);
       const make = (workspace: string) => api.create({ workspace, agent: src.agent, permission: src.permission, ...opts, plan: !!opts.plan }, check,
-        { handoffFrom: src.id, title: src.title.endsWith(" · fork") ? src.title : `${src.title} · fork` });
+        { handoffFrom: src.id, title: src.title.endsWith(" · fork") ? src.title : `${src.title} · fork`, factory: opts.factory });
       let s: Session;
       if (!p.newWorkspace) s = await make(src.workspace.id);
       else {

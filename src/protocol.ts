@@ -348,7 +348,7 @@ export interface MovedChat {
   permission: PermissionMode;
   title: string;
   createdAt: number;
-  opts: { model?: string; effort?: string; fast?: boolean; plan?: boolean; env?: Record<string, string>; handoffFrom?: string };
+  opts: { model?: string; effort?: string; fast?: boolean; plan?: boolean; env?: Record<string, string>; handoffFrom?: string; factory?: boolean }; // factory: started by a factory line
   movedFrom?: { host: string; session: string };
   events: SessionEvent[];
 }

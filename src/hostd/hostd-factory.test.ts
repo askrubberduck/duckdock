@@ -160,6 +160,17 @@ test("only hostd moves an item: no agent tool, resolve only from waiting-human",
   await expect(c.call("tracker.call", { token: a.tokens.at(-1), op: "comment", args: { text: "done" } })).rejects.toThrow("ticket comment is off in a factory chat");
 });
 
+test("the factory mark is the chat's own: a chat begun before it gets it at start", async () => {
+  const { s, p, c, item, home, a } = await line("hang");
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-11", prompt: "x" });
+  const id = await until(async () => (await item("ENG-11"))?.session ?? null, 10_000, "its chat");
+  expect(openDb(home).sessionOpts(id).factory).toBe(true);
+  await s.stop();
+  openDb(home).setSessionOpts(id, {}); // as a chat from before the mark
+  await start(home, a.factory);
+  expect(openDb(home).sessionOpts(id).factory).toBe(true);
+});
+
 test("enqueue needs the project's factory settings", async () => {
   const c = await client((await start(await temp())).path);
   const p = await c.call<Project>("project.add", { path: (await moveRig()).src });

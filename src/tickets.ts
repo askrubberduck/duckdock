@@ -272,14 +272,14 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
         const parents = new Map<string, string>(); // existing key -> id
         let team: string | undefined;
         if (m?.team) team = (await gql(c, `query($k: String!) { teams(filter: { key: { eq: $k } }) { nodes { id } } }`, { k: m.team })).teams.nodes[0]?.id;
-        if (ext) {
-          const p = await lookup(ext);
-          parents.set(ext, p.id);
+        for (const k of new Set(items.flatMap((x) => (x.parent && !items.some((y) => y.ref === x.parent) ? [x.parent] : [])))) { // all before the first write
+          const p = await lookup(k);
+          parents.set(k, p.id);
           team ??= p.team.id;
         }
         if (!team) throw new Error(m?.team ? `linear: no team ${m.team}` : "linear: no team: set this repo's team in Settings › Trackers");
         for (const x of items) {
-          const parentId = x.parent && (ids.get(x.parent) ?? parents.get(x.parent) ?? (await lookup(x.parent).then((p) => (parents.set(x.parent!, p.id), p.id))));
+          const parentId = x.parent && (ids.get(x.parent) ?? parents.get(x.parent));
           const r = await gql(c, `mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier url } } }`,
             { input: { teamId: team, title: x.title, description: x.body, ...(parentId && { parentId }) } });
           if (!r.issueCreate?.success) throw new Error(`linear: creating "${x.title}" failed`);
@@ -287,7 +287,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
           created.push({ ref: x.ref, key: r.issueCreate.issue.identifier, url: r.issueCreate.issue.url });
         }
       } else {
-        const project = m?.project ?? ext?.replace(/-\d+$/, "");
+        const project = (m?.project ?? ext?.replace(/-\d+$/, ""))?.toUpperCase(); // keys are upper case, a mapping may not be
         if (!project) throw new Error("jira: no project: set this repo's project in Settings › Trackers");
         const j = await jira(c, `/rest/api/3/issue/createmeta/${encodeURIComponent(project)}/issuetypes`);
         const types = ((j.issueTypes ?? j.createMetaIssueType ?? []) as any[]);
@@ -450,7 +450,7 @@ export async function runOp(t: Tickets, op: TrackerOp, a: TrackerArgs): Promise<
   throw new Error(`unknown tracker op ${op}`);
 }
 
-// create's items, checked: refs unique, a parent an earlier ref or a ticket key no item names as its ref.
+// create's items, checked: refs unique, a parent an earlier ref or a ticket key no item names as its ref, in any case.
 function drafts(v: unknown): TicketDraft[] {
   if (!Array.isArray(v) || !v.length || v.length > 30) throw new Error("items must be 1 to 30 tickets");
   const refs = new Set<string>(), all = new Set(v.map((x: any) => x?.ref));
@@ -460,7 +460,7 @@ function drafts(v: unknown): TicketDraft[] {
     if (typeof x.title !== "string" || !x.title.trim() || x.title.length > 255) throw new Error(`${at}.title must be 1 to 255 characters`);
     if (typeof x.body !== "string" || x.body.length > 30_000) throw new Error(`${at}.body must be up to 30000 characters`);
     const own = typeof x.parent === "string" && refs.has(x.parent);
-    if (x.parent !== undefined && !own && (typeof x.parent !== "string" || all.has(x.parent) || !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(x.parent))) throw new Error(`${at}.parent must be an earlier item's ref or a ticket key`);
+    if (x.parent !== undefined && !own && (typeof x.parent !== "string" || all.has(x.parent) || all.has(x.parent.toUpperCase()) || !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(x.parent))) throw new Error(`${at}.parent must be an earlier item's ref or a ticket key`);
     refs.add(x.ref);
     return { ref: x.ref, title: x.title.trim(), body: x.body, ...(x.epic === true && { epic: true }), ...(x.parent !== undefined && { parent: own ? x.parent : x.parent.toUpperCase() }) };
   });
