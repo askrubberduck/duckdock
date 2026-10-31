@@ -744,8 +744,9 @@ export interface Methods {
   // message: the user's words with the answer, to the agent with it (claude) and appended to the chat as a user event.
   "session.approve": [{ session: string; id: string; decision: ApprovalDecision; message?: string }, {}];
   // A pending message event of the chat resolved by its user: deliver sends its text, framed as relayed and untrusted,
-  // as session.send would (after a working chat's turn); else it is discarded. Refused once resolved.
-  "session.deliver": [{ session: string; id: string; deliver: boolean }, {}];
+  // as session.send would (after a working chat's turn); else it is discarded. Refused once resolved. id absent: the
+  // chat's oldest one waiting (a client may hold only its newest events).
+  "session.deliver": [{ session: string; id?: string; deliver: boolean }, {}];
   // Has the agent summarize the conversation so far to free context (a model call), run as a turn whose user
   // text is "/compact". Refused while working, awaiting approval or released, before the agent reported any
   // context, and for an agent that cannot compact.

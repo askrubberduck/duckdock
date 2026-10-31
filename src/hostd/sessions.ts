@@ -1868,9 +1868,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     },
     async deliver(p: Params<"session.deliver">): Promise<{}> {
       const s = must(p.session);
-      const m = pendingMessages(s.id).find((e) => e.id === p.id);
-      if (!m || delivering.has(p.id)) throw new Error(`no pending message ${p.id} in session ${p.session}`);
-      delivering.set(p.id, s.id);
+      const m = pendingMessages(s.id).find((e) => (p.id === undefined ? !delivering.has(e.id) : e.id === p.id));
+      if (!m || delivering.has(m.id)) throw new Error(p.id === undefined ? `no message waiting in session ${p.session}` : `no pending message ${p.id} in session ${p.session}`);
+      delivering.set(m.id, s.id);
       try {
         if (p.deliver === true) {
           // The agent started first, quietly: a failure leaves no user event and the message pending, for a retry.
@@ -1878,11 +1878,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
           await adapterFor(s, true);
           await api.send({ session: s.id, text: framed(m.fromTitle, m.workspace, m.text) }, m.id);
         }
-        const r = { type: "message_resolved", id: p.id, delivered: p.deliver === true } as const;
+        const r = { type: "message_resolved", id: m.id, delivered: p.deliver === true } as const;
         append(p.session, r);
         if (db.has(m.from)) append(m.from, r);
       } finally {
-        delivering.delete(p.id);
+        delivering.delete(m.id);
       }
       return {};
     },
