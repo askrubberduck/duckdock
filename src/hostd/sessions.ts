@@ -833,16 +833,19 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const name = p.name || duck || `pr-${p.pr}`;
       const t = await target(proj.path, p.pr !== undefined ? { pr: p.pr } : { branch: p.branch ?? `${eff.branchPrefix}${name}` });
       const branch = t.branch;
-      if (t.occupied) {
+      // A worktree in our wt dir that no workspace (archived ones too) has: a hostd killed between its git worktree add
+      // and its row. Taken over, else the branch stays blocked for good; its branch is not ours to delete (unknown).
+      const orphan = t.occupied && !fork && real(join(t.occupied, "..")) === real(join(home, "wt")) && !db.workspaces().some((x) => real(x.dir) === real(t.occupied!));
+      if (t.occupied && !orphan) {
         const other = wsAt(proj.id, t.occupied);
         if (other) return { ...other, existing: true as const };
         throw new Error(`branch ${branch} is checked out in ${t.occupied}`);
       }
-      const dir = wtDir(proj.path, duck ?? id);
+      const dir = orphan ? t.occupied! : wtDir(proj.path, duck ?? id);
       // Only a branch made here from HEAD is ours to delete.
-      ownsBranch = (await worktreeAdd(proj.path, dir, branch, t.startRef)) && !t.startRef;
+      if (!orphan) ownsBranch = (await worktreeAdd(proj.path, dir, branch, t.startRef)) && !t.startRef;
       // The branch it is cut from: a PR's base, else (a new branch from the project's HEAD) the project's branch.
-      const baseBranch = fork ? fork.baseBranch : (t.prBase ?? (ownsBranch ? await checkedOut(proj.path) : null));
+      const baseBranch = fork ? fork.baseBranch : (t.prBase ?? (ownsBranch || orphan ? await checkedOut(proj.path) : null));
       if (fork) {
         try {
           await git(dir, ["reset", "-q", "--hard", `${fork.at}^`]); // a fresh branch: nothing of its own to lose

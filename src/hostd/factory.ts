@@ -195,6 +195,10 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
       const key = p.key.toUpperCase();
       const old = get(proj.id, key);
       if (old && old.state !== "dropped") throw new Error(`${key} is already on the line (${old.state})`);
+      // Lines only tell items apart by key: one task put on twice under two keys would run twice.
+      const norm = (s: string) => s.trim().replace(/\s+/g, " ");
+      const same = (raw.query("SELECT key, state, prompt FROM factory_items WHERE project = ? AND state != 'dropped'").all(proj.id) as Row[]).find((r) => norm(r.prompt) === norm(p.prompt));
+      if (same) throw new Error(`the same task is ${same.key} (${same.state})`);
       const now = Date.now();
       raw.query("INSERT OR REPLACE INTO factory_items (project, key, state, prompt, created_at, updated_at) VALUES (?, ?, 'queued', ?, ?, ?)").run(proj.id, key, p.prompt, now, now);
       raw.query("INSERT INTO factory_log VALUES (?, ?, ?, NULL, 'queued', NULL)").run(proj.id, key, now);

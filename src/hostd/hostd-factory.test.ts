@@ -1,6 +1,6 @@
 // The factory line (factory.ts): the invariants of its design, on scripted agents and a fake gh.
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AdapterFactory, FactoryItem, FactoryLog, Project, Session, SettingsView } from "../protocol.ts";
@@ -117,7 +117,7 @@ test("limit: dollars", async () => {
 
 test("wip: one chat at a time; halt holds the queue", async () => {
   const { c, p, list, reach } = await line("hang", { wip: 1 });
-  for (const k of ["ENG-7", "ENG-8", "ENG-9"]) await c.call("factory.enqueue", { project: p.id, key: k, prompt: "x" });
+  for (const k of ["ENG-7", "ENG-8", "ENG-9"]) await c.call("factory.enqueue", { project: p.id, key: k, prompt: `do ${k}` });
   await reach("ENG-7", "working");
   await Bun.sleep(2500); // a tick past it
   expect((await list()).items.map((x) => x.state)).toEqual(["working", "queued", "queued"]);
@@ -131,7 +131,7 @@ test("an item waiting for the human holds its wip place", async () => {
   const { c, p, reach, list } = await line("noop", { wip: 1, retries: 0 });
   await c.call("factory.enqueue", { project: p.id, key: "ENG-16", prompt: "x" });
   await reach("ENG-16", "waiting-human");
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-17", prompt: "x" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-17", prompt: "y" });
   await Bun.sleep(2500); // a tick past it
   expect((await list()).items.map((x) => x.state)).toEqual(["waiting-human", "queued"]);
   await c.call("factory.resolve", { project: p.id, key: "ENG-16", to: "dropped" });
@@ -218,4 +218,22 @@ test("the project file's [factory] holds only while trusted: an edit stops the l
   writeFileSync(join(src, ".duckdock/settings.toml"), "[factory]\nwip = 1\nmaxUsd = 500\n"); // an agent raising its limit
   await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-15", prompt: "x" })).rejects.toThrow("no factory settings");
   await expect(c.call("settings.setLocal", { project: p.id, patch: { factory: { wip: -1 } } })).rejects.toThrow("local.factory.wip must be a whole number");
+});
+
+test("the same task twice under another key is refused while the first is on the line", async () => {
+  const { c, p, reach } = await line("noop", { retries: 0 });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-16", prompt: "fix the  thing\n" });
+  await reach("ENG-16", "waiting-human");
+  await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-17", prompt: " fix the thing" })).rejects.toThrow("the same task is ENG-16 (waiting-human)");
+  await c.call("factory.resolve", { project: p.id, key: "ENG-16", to: "dropped" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-17", prompt: "fix the thing" }); // dropped: off the line
+});
+
+test("a worktree a killed hostd added but never saved is taken over: the item still gets its PR", async () => {
+  const { c, p, reach, src, home } = await line("commit");
+  const orphan = join(home, "wt", "orphan");
+  await git(src, ["worktree", "add", "-q", "-b", "duckdock/eng-19", orphan]); // hostd died before its row
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-19", prompt: "x" });
+  await reach("ENG-19", "pr");
+  expect(realpathSync((await c.call<Session[]>("session.list"))[0]!.workspace.dir)).toBe(realpathSync(orphan));
 });
