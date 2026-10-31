@@ -8,7 +8,7 @@ import { tuiHarness } from "./tui-harness.ts";
 // in a tmux server on a private socket. HOME is a temp dir too: nothing of the user's is read.
 const dir = mkdtempSync(join(tmpdir(), "dd-tv-"));
 const h = tuiHarness(), { tmux, launch } = h;
-const until = (what: string, ok: (s: string) => boolean) => h.until(what, ok, 150);
+const { until } = h;
 
 // hostd's socket protocol: one JSON request per line, answered by id.
 async function rpc(path: string) {

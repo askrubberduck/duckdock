@@ -227,6 +227,11 @@ test("Linear create with no team mapped takes the existing parent's; with neithe
   expect(calls.at(-1)!.body.variables.input).toMatchObject({ teamId: "team-p", parentId: "id-eng-1" });
   await expect(tk.create([{ ref: "a", title: "A", body: "" }])).rejects.toThrow("linear: no team: set this repo's team in Settings › Trackers");
   await expect(createTickets(() => cfg, f).create([{ ref: "a", title: "A", body: "" }])).rejects.toThrow("which tracker?");
+  // a mapped team that isn't there fails; the parent's never stands in for it
+  const none = fake((_, b) => b.query.includes("teams") ? { data: { teams: { nodes: [] } } } : { data: { issue: { id: "id-eng-1", team: { id: "team-p" } } } });
+  const mapped: Trackers = { linear: cfg.linear, repos: { "github.com/acme/web": { tracker: "linear", team: "enng" } } };
+  await expect(createTickets(() => mapped, none.f).create([{ ref: "a", title: "A", body: "", parent: "ENG-1" }], "https://github.com/acme/web")).rejects.toThrow("linear: no team enng");
+  expect(none.calls[0]!.body.variables).toEqual({ k: "ENNG" });
 });
 
 test("Jira create: the repo's project, issue types by hierarchy, parent keys, ADF bodies", async () => {
@@ -269,6 +274,7 @@ test("create: a parent naming a later or its own item's ref is refused, even sha
   await expect(runOp(t, "create", { items: [{ ref: "ENG-1", title: "A", body: "", parent: "ENG-2" }, { ref: "ENG-2", title: "B", body: "", parent: "ENG-1" }] })).rejects.toThrow("items[0].parent must be");
   await expect(runOp(t, "create", { items: [{ ref: "ENG-1", title: "A", body: "", parent: "ENG-1" }] })).rejects.toThrow("items[0].parent must be");
   await expect(runOp(t, "create", { items: [{ ref: "root", title: "R", body: "" }, { ref: "c", title: "C", body: "", parent: "ops-3" }, { ref: "OPS-3", title: "L", body: "" }] })).rejects.toThrow("items[1].parent must be");
+  await expect(runOp(t, "create", { items: [{ ref: "root", title: "R", body: "" }, { ref: "c", title: "C", body: "", parent: "OPS-3" }, { ref: "ops-3", title: "L", body: "" }] })).rejects.toThrow("items[1].parent must be");
 });
 
 test("Linear create looks up every existing parent before the first write", async () => {
@@ -276,6 +282,18 @@ test("Linear create looks up every existing parent before the first write", asyn
     : { data: { issueCreate: { success: true, issue: { id: "x", identifier: "ENG-5", url: "u" } } } });
   await expect(createTickets(() => ({ linear: cfg.linear }), f).create([{ ref: "a", title: "A", body: "", parent: "ENG-1" }, { ref: "b", title: "B", body: "", parent: "ENG-404" }])).rejects.toThrow("linear: no issue ENG-404");
   expect(calls.some((x) => x.body.query.includes("issueCreate"))).toBe(false);
+});
+
+test("create with both trackers and no mapping goes to the one that has the parent, with nothing listed first", async () => {
+  let n = 0;
+  const { f, calls } = fake((url, b) => url.includes("linear") ? { data: { issue: null } }
+    : url.includes("createmeta") ? { issueTypes: [{ id: "12", name: "Task", hierarchyLevel: 0 }, { id: "13", name: "Subtask", hierarchyLevel: -1 }] }
+    : url.includes("search/jql") ? { issues: [] }
+    : b ? { key: `OPS-${++n}` } : { ...JIRA_ISSUE, key: "OPS-1", fields: { ...JIRA_ISSUE.fields, issuetype: { hierarchyLevel: 0 } } });
+  const r = await createTickets(() => cfg, f).create([{ ref: "a", title: "A", body: "", parent: "OPS-1" }]);
+  expect(r.created.map((x) => x.key)).toEqual(["OPS-1"]);
+  expect(calls.find((x) => x.body?.fields)!.body.fields).toMatchObject({ project: { key: "OPS" }, issuetype: { id: "13" }, parent: { key: "OPS-1" } });
+  await expect(createTickets(() => cfg, f).create([{ ref: "a", title: "A", body: "" }])).rejects.toThrow("which tracker?");
 });
 
 test("view: Linear parent and children; the breakdown draft lists them", async () => {

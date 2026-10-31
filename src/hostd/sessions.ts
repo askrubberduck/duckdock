@@ -1233,7 +1233,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         } else {
           const from = c.opts.handoffFrom;
           db.insert({ id, agent: c.agent, agentSessionId: null, status: "idle", permission: c.permission, title: redact(c.title), createdAt: c.createdAt,
-            movedFrom: { host: p.fromHost, session: c.id } }, w.id, { ...checkSessionOpts(c.opts), ...(from && ids.has(from) && { handoffFrom: ids.get(from) }), ...(c.opts.factory && { factory: true }) });
+            movedFrom: { host: p.fromHost, session: c.id } }, w.id, { ...checkSessionOpts(c.opts), ...(from && ids.has(from) && { handoffFrom: ids.get(from) }), ...(c.opts.factory === true && { factory: true }) });
           for (const e of c.events) db.insertEvent(id, remap(e));
         }
         append(id, { type: "moved", fromHost: p.fromHost });
@@ -1606,7 +1606,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       // redacted before handoffText cuts its entries (redact.ts)
       const text = redact(handoffText({ agent: src.agent, model, events: settings.redactStored(events, secrets), status, diff: redact(diff, secrets), prompt: p.prompt }), secrets);
       const s = await api.create({ workspace: w.id, agent: p.agent, permission: p.permission, model: p.model, effort: p.effort, fast: p.fast, plan: p.plan }, check,
-        { handoffFrom: src.id, title: handoffTitle(src, p.agent) });
+        { handoffFrom: src.id, title: handoffTitle(src, p.agent), factory: db.sessionOpts(src.id).factory });
       append(src.id, { type: "handoff", to: s.id, agent: s.agent });
       // A failed agent start is recorded in the new chat (error event and status); the caller still gets its id.
       await api.send({ session: s.id, text }).catch(() => {});

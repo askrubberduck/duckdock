@@ -36,9 +36,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
   raw.run(`CREATE TABLE IF NOT EXISTS factory_log (
     project TEXT NOT NULL, key TEXT NOT NULL, ts INTEGER NOT NULL, from_state TEXT, to_state TEXT NOT NULL, reason TEXT)`);
   // A chat the line starts is marked in its own row (sessions.create's factory), for good: replaced or orphaned, it
-  // stays a factory one. Items' chats from before the mark get it here.
-  for (const { session } of raw.query("SELECT session FROM factory_items WHERE session IS NOT NULL").all() as { session: string }[])
-    if (!db.sessionOpts(session).factory) db.setSessionOpts(session, { ...db.sessionOpts(session), factory: true });
+  // stays a factory one. Never from factory_items.session: that id outlives its chat, and ids come back.
 
   const get = (project: string, key: string) => raw.query("SELECT * FROM factory_items WHERE project = ? AND key = ?").get(project, key) as Row | null;
   const must = (project: string, key: string) => {

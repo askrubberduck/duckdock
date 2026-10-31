@@ -8,14 +8,13 @@ async function plan() {
   await fresh();
   tmux("send-keys", "-t", "tui", "-l", "plan logging");
   await keys("Enter");
-  const s = await until("the plan prompt", (s) => s.includes("1 Approve") && s.includes("3 Hand off"));
+  const s = await until("the plan prompt", (s) => s.includes("1 Approve") && s.includes("3 Hand off") && s.includes("1. Wrap fetch in src/app.ts")); // the plan drawn too
   await Bun.sleep(400); // CONFIRM_DELAY
   return s;
 }
 
 test.skipIf(!Bun.which("tmux"))("a plan is its markdown, not JSON; 2 denies it, 3 then c hands it to a new chat", async () => {
   const s = await plan();
-  expect(s).toContain("1. Wrap fetch in src/app.ts");
   expect(s).not.toContain("**Wrap**");
   expect(s).not.toContain('"plan"');
   await keys("2");

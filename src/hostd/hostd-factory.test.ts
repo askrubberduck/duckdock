@@ -160,15 +160,15 @@ test("only hostd moves an item: no agent tool, resolve only from waiting-human",
   await expect(c.call("tracker.call", { token: a.tokens.at(-1), op: "comment", args: { text: "done" } })).rejects.toThrow("ticket comment is off in a factory chat");
 });
 
-test("the factory mark is the chat's own: a chat begun before it gets it at start", async () => {
+test("the factory mark is the chat's own row: an item's stale session id never marks the chat that reuses it", async () => {
   const { s, p, c, item, home, a } = await line("hang");
   await c.call("factory.enqueue", { project: p.id, key: "ENG-11", prompt: "x" });
   const id = await until(async () => (await item("ENG-11"))?.session ?? null, 10_000, "its chat");
   expect(openDb(home).sessionOpts(id).factory).toBe(true);
   await s.stop();
-  openDb(home).setSessionOpts(id, {}); // as a chat from before the mark
+  openDb(home).setSessionOpts(id, {}); // a user's chat that drew the removed factory chat's id
   await start(home, a.factory);
-  expect(openDb(home).sessionOpts(id).factory).toBe(true);
+  expect(openDb(home).sessionOpts(id).factory).toBeUndefined();
 });
 
 test("enqueue needs the project's factory settings", async () => {
