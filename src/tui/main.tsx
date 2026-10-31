@@ -50,7 +50,7 @@ type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, strin
 // (p: the project's trust mode), tickets (T: a new workspace from one).
 // up: the popup this one was opened from (a menu's row, a tasks' x): esc goes back to it, its query and row kept.
 type Pop = ({ up?: Pop } & (
-  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "trust" | "turns" | "tickets"; q: string; idx: number; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
+  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "trust" | "turns" | "tickets" | "factory"; q: string; idx: number; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
   | { k: "confirm"; text: string; act: () => Promise<unknown>; at: number; by?: string } // by: the letter that opened it
   | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string } // one letter picks; see letter
   | FormPop
@@ -1243,6 +1243,41 @@ function App({ client }: { client: Client }) {
     run(call(cur.host.name, "session.deliver", { session: cur.session.id, deliver }));
   };
 
+  // /factory: every connected host's line (factory.list, again every 3 s while open), by project: its andon, then its
+  // items. A waiting item asks the human: queue again or drop; any with a chat opens it. Enqueueing, which needs the
+  // ticket's text read first, is the app's form or `duckdock factory enqueue`.
+  const [fac, setFac] = useState<Record<string, Result<"factory.list">>>({});
+  const facOpen = pop?.k === "menu" && pop.kind === "factory";
+  useEffect(() => {
+    if (!facOpen) return;
+    let live = true;
+    const load = () => connectedHosts().forEach((h) => void call(h, "factory.list", {}).then((r) => live && setFac((m) => ({ ...m, [h]: r })), () => {}));
+    load();
+    const timer = setInterval(load, 3000);
+    return () => void ((live = false), clearInterval(timer));
+  }, [facOpen]);
+  function factoryItems(): Item[] {
+    const rows = Object.entries(fac).filter(([h]) => connectedHosts().includes(h)).flatMap(([host, r]) => {
+      const ids = [...new Set([...Object.keys(r.configured), ...r.items.map((i) => i.project), ...r.halted])];
+      return ids.flatMap((id): Item[] => {
+        const halted = r.halted.includes(id), name = findProject(host, id)?.name ?? id;
+        const head: Item = { left: `── ${name} · ${host}${halted ? ` · ${t("factory.halted")}` : ""} ──`, right: t(halted ? "factory.resume" : "factory.halt"), fg: halted ? C.warn : C.text, keep: true,
+          run: () => run(call(host, "factory.halt", { project: id, on: !halted }).then(() => call(host, "factory.list", {})).then((x) => setFac((m) => ({ ...m, [host]: x })))) };
+        return [head, ...r.items.filter((i) => i.project === id).map((i): Item => {
+          const chat = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session);
+          const open = chat ? () => tabTo(key(host, chat.id)) : undefined;
+          const waiting = i.state === "waiting-human";
+          return { left: `${i.key.padEnd(9)} ${t(`factory.state.${i.state}`).padEnd(10)} ${String(i.turns).padStart(3)} $${i.costUsd.toFixed(2)}`, right: i.reason ?? "",
+            fg: waiting ? C.warn : i.state === "dropped" ? C.dim : undefined,
+            run: !waiting ? open : () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.reason ?? t("factory.state.waiting-human")}`,
+              hint: `q ${t("factory.requeue")} · d ${t("factory.drop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
+              opts: { q: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "queued" })), d: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "dropped" })), ...(open && { o: open }) } }) };
+        })];
+      });
+    });
+    return rows.length ? rows : [{ left: Object.keys(fac).length ? t("factory.empty") : t("common.loading"), right: "", fg: C.dim }];
+  }
+
   // Actions by binding id, given the key; returning false passes the key on (to the next binding, or the input).
   const lostHere = cur ? shared.lost.filter((x) => x.key === cur.key) : [];
   const ACT: Record<string, (id?: string) => unknown> = {
@@ -1277,6 +1312,7 @@ function App({ client }: { client: Client }) {
     forkWs: () => turnsPick("workspace"),
     rewind: () => turnsPick("reset"),
     deliver: () => resolveMsg(true),
+    factory: () => setPop({ k: "menu", kind: "factory", q: "", idx: 0 }),
     discard: () => resolveMsg(false),
     usage: () => (cur ? setPop({ k: "menu", kind: "usage", q: "", idx: 0 }) : false),
     hostInfo: () => {
@@ -1446,7 +1482,7 @@ function App({ client }: { client: Client }) {
   }
   const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m) : m.kind === "palette" ? paletteItems(m.q)
     : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : m.kind === "checks" ? checkItems() : m.kind === "host" ? hostItems(m.host!)
-      : m.kind === "usage" ? usageItems() : m.kind === "turns" ? turnItems(m.how!) : m.kind === "trust" ? trustItems(m.host!, m.project!) : m.kind === "tickets" ? ticketItems(m.host!, m.project!) : activity.map((a) => ({ left: a, right: "" })))
+      : m.kind === "usage" ? usageItems() : m.kind === "turns" ? turnItems(m.how!) : m.kind === "trust" ? trustItems(m.host!, m.project!) : m.kind === "tickets" ? ticketItems(m.host!, m.project!) : m.kind === "factory" ? factoryItems() : activity.map((a) => ({ left: a, right: "" })))
       .filter((x) => fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()));
 
   // A choice's letter picks it (CONFIRM_DELAY after it opened, like y; earlier it is ignored); anything else cancels.
@@ -1979,7 +2015,7 @@ function App({ client }: { client: Client }) {
       : p.kind === "models" ? `${t("models.model")} · ${tg ? `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ""}`
       : p.kind === "add" ? t("modal.addProject") : p.kind === "palette" ? t("tui.paletteTitle") : p.kind === "checks" ? `${t("pr.checks")} · #${prView?.n}`
       : p.kind === "host" ? t("tui.hostTitle", { host: p.host! }) : p.kind === "usage" && cur ? t("tui.usageTitle", { agent: cur.session.agent, host: cur.host.name })
-      : p.kind === "trust" ? t("tui.trust", { name: findProject(p.host!, p.project!)?.name ?? "" }) : p.kind === "tickets" ? t("tui.ticketsTitle")
+      : p.kind === "trust" ? t("tui.trust", { name: findProject(p.host!, p.project!)?.name ?? "" }) : p.kind === "tickets" ? t("tui.ticketsTitle") : p.kind === "factory" ? t("factory.title")
       : p.kind === "turns" ? t(p.how === "reset" ? "fork.reset" : p.how === "workspace" ? "fork.workspace" : "fork.tab") : t("tui.k.log");
   };
   // A nested popup's title: its path, "palette › host · local" (Popup cuts it from the left).

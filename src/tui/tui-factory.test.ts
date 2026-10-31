@@ -1,0 +1,24 @@
+import { test } from "bun:test";
+import { tuiHarness } from "./tui-harness.ts";
+
+const { tmux, until, keys, launch } = tuiHarness();
+
+// The demo's line (mock: local's demo project): /factory lists it by project; its waiting item asks the human.
+test.skipIf(!Bun.which("tmux"))("/factory: the line by project; a waiting item queued again", async () => {
+  launch();
+  await until("the workspaces", (s) => s.includes("Request logging"));
+  await keys("C-k");
+  tmux("send-keys", "-t", "tui", "-l", "factory");
+  await until("the palette row", (s) => s.includes("/factory"));
+  await keys("Enter");
+  await until("the line", (s) => /── demo · local ──\s+Halt/.test(s) && /ENG-161\s+needs you\s+12 \$3\.10\s+no commits after 2 retries/.test(s) && s.includes("ENG-160") && s.includes("draft PR"));
+  await keys("Down", "Down", "Enter"); // past the project's row and ENG-160
+  await until("its question", (s) => s.includes("ENG-161: no commits after 2 retries") && s.includes("q Queue again · d Drop"));
+  await Bun.sleep(700); // a letter right after it opened is ignored
+  await keys("q");
+  await keys("C-k");
+  tmux("send-keys", "-t", "tui", "-l", "factory");
+  await until("the palette row", (s) => s.includes("/factory"));
+  await keys("Enter");
+  await until("queued", (s) => /ENG-161\s+queued\s+12 \$3\.10\s+by the user/.test(s));
+}, 30_000);
