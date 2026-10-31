@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
-import { act, isValidElement, type ReactElement, type ReactNode } from "react";
+import { act, isValidElement, useState, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { state } from "../client/store.ts";
@@ -17,8 +17,10 @@ test("the factory on the mock: items by state; requeue a waiting one; halt; a ti
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const client = { tickets: mockTickets(), call: mock.call } as never;
-  let el: ReactNode, form: ReactNode;
+  let el: ReactNode, form: ReactNode, redraw = () => {}; // state.hosts is no React state: redraw after changing it
   function Host() {
+    const [, bump] = useState(0);
+    redraw = () => bump((n) => n + 1);
     el = Factory({ client, close() {}, openChat() {} });
     form = EnqueueForm({ client, pre: { host: "local", project: "p1", key: "ENG-142" }, done() {} });
     return <text>factory</text>;
@@ -53,6 +55,16 @@ test("the factory on the mock: items by state; requeue a waiting one; halt; a ti
   await act(async () => all(form).find((e) => e.type === "form")!.props.onSubmit({ preventDefault() {} }));
   await settle();
   const on = (await mock.call("local", "factory.list", { project: "p1" })).items.find((i) => i.key === "ENG-142");
+  // its host gone: the form keeps the project picked and enqueues nothing, never another project in its place
+  const type = async (tag: string, value: string) => { await act(async () => all(form).find((e) => e.type === tag)!.props.onChange({ target: { value } })); await settle(); };
+  await type("input", "ENG-151"), await type("textarea", "fix it");
+  const submit = () => all(form).find((e) => e.type === "button" && e.props.type === "submit")!.props.disabled;
+  expect(submit()).toBe(false);
+  state.hosts = state.hosts.map((h) => (h.name === "local" ? { ...h, connected: false } : h));
+  await act(async () => redraw());
+  await settle();
+  expect(all(form).find((e) => e.type === "select")!.props.value).toBe("local/p1");
+  expect(submit()).toBe(true);
   expect([on?.state, on?.prompt.includes("deep link")]).toEqual(["queued", true]);
   s.renderer.destroy();
 });

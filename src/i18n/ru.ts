@@ -1338,5 +1338,6 @@ export const ru: Record<keyof typeof en, string> = {
   "factory.prompt": "Промпт",
   "factory.promptHint": "Что получит агент. Текст тикета недоверенный: прочитайте перед отправкой.",
   "factory.enqueueBtn": "В очередь",
+  "factory.gone": "{project} (хост не подключён)",
   "factory.toLine": "На фабрику",
 };

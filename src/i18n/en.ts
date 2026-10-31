@@ -1338,5 +1338,6 @@ export const en = {
   "factory.prompt": "Prompt",
   "factory.promptHint": "What the agent gets. A ticket's text is untrusted: read it before it goes.",
   "factory.enqueueBtn": "Enqueue",
+  "factory.gone": "{project} (host not connected)",
   "factory.toLine": "To factory",
 } as const;

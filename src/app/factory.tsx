@@ -114,7 +114,10 @@ export function EnqueueForm({ client, pre, done }: { client: Client; pre?: Enque
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const o = opts.find((x) => x.v === proj) ?? opts[0]; // a host that connected after the form opened
+  // The project stays as picked: its host gone, nothing can be enqueued (never another project in its place). None
+  // picked yet (no host was up when the form opened): the first that comes.
+  const o = opts.find((x) => x.v === proj);
+  useEffect(() => void (!proj && opts[0] && setProj(opts[0].v)), [proj, opts[0]?.v]);
   const asked = useRef(""); // the project and key on screen: a ticket's text arriving for others is dropped
   asked.current = `${o?.v} ${key.trim().toUpperCase()}`;
   const run = (f: () => Promise<unknown>) => (setBusy(true), f().then(() => setErr(""), (e) => setErr(msg(e))).finally(() => setBusy(false)));
@@ -131,7 +134,8 @@ export function EnqueueForm({ client, pre, done }: { client: Client; pre?: Enque
     <form className="sec fac-enqueue" onSubmit={(e) => (e.preventDefault(), o && key.trim() && prompt.trim() && enqueue())}>
       <h4>{t("factory.enqueue")}</h4>
       <div className="work-filters">
-        <select aria-label={t("work.project")} value={o?.v ?? ""} onChange={(e) => setProj(e.target.value)}>
+        <select aria-label={t("work.project")} value={proj} onChange={(e) => setProj(e.target.value)}>
+          {!o && proj && <option value={proj}>{t("factory.gone", { project: proj })}</option>}
           {opts.map((x) => <option key={x.v} value={x.v}>{x.p.name} · {x.h}</option>)}
         </select>
         <input className="mono" aria-label={t("factory.key")} placeholder="ENG-123" value={key} onChange={(e) => setKey(e.target.value)} />
