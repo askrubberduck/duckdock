@@ -710,6 +710,7 @@ button.thumb { cursor: zoom-in; }
 .factory .sec { display: grid; gap: var(--sp-2); max-width: 1080px; margin-bottom: var(--sp-6); }
 .factory h4 { margin: 0; padding-bottom: var(--sp-1); border-bottom: 1px solid var(--border); font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono); text-transform: lowercase; color: var(--fg-muted); }
 .factory textarea { width: 100%; font: var(--text-xs)/var(--lh-xs) var(--font-mono); }
+.settings .fac-group { margin-top: var(--sp-2); font-size: var(--text-xs); font-weight: 600; color: var(--fg); }
 .fac-items { width: 100%; }
 .fac-items td { vertical-align: middle; }
 .fac-items .num { text-align: right; font-variant-numeric: tabular-nums; }

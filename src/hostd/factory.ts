@@ -1,7 +1,7 @@
 // The factory line (protocol.ts factory.*): a human enqueues a ticket's prompt; hostd runs it in its own worktree
 // chat and judges the chat's claim of done by artifacts (commits ahead, a clean tree), never by what the agent says.
 // Only this file moves an item; no agent tool reaches it.
-import type { FactoryItem, FactoryLog, FactorySettings, FactoryState, Params, Session, SessionEvent } from "../protocol.ts";
+import { FACTORY_DEFAULTS as DEFAULTS, type FactoryItem, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent } from "../protocol.ts";
 import type { Db } from "./db.ts";
 import { gh } from "./gh.ts";
 import type { Sessions } from "./sessions.ts";
@@ -18,7 +18,6 @@ const MOVES: Record<FactoryState, FactoryState[]> = {
 };
 export const canMove = (from: FactoryState, to: FactoryState) => MOVES[from].includes(to);
 
-const DEFAULTS = { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 };
 const KEY = /^[A-Za-z][A-Za-z0-9]+-\d+$/;
 const INSTRUCTION = "\n\n---\nduckdock factory: do the task above in this worktree. Commit your work on this branch with a clear message, leave no uncommitted changes, then stop. Do not push and do not open a PR: duckdock does that once it sees your commits.";
 
@@ -202,12 +201,13 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
       setTimeout(tick);
       return toItem(must(proj.id, key));
     },
-    list(p: Params<"factory.list">): { items: FactoryItem[]; log: FactoryLog[]; halted: string[] } {
+    list(p: Params<"factory.list">): Result<"factory.list"> {
       const w = p.project === undefined ? ["", []] as const : ["WHERE project = ?", [p.project]] as const;
       const items = (raw.query(`SELECT * FROM factory_items ${w[0]} ORDER BY created_at`).all(...w[1]) as Row[]).map(toItem);
       const log = (raw.query(`SELECT * FROM (SELECT rowid, * FROM factory_log ${w[0]} ORDER BY rowid DESC LIMIT 500) ORDER BY rowid`).all(...w[1]) as Row[])
         .map((r) => ({ project: r.project, key: r.key, ts: r.ts, from: r.from_state, to: r.to_state, reason: r.reason }));
-      return { items, log, halted: db.projects().filter((x) => halted(x.id)).map((x) => x.id) };
+      const ps = db.projects();
+      return { items, log, halted: ps.filter((x) => halted(x.id)).map((x) => x.id), configured: Object.fromEntries(ps.map((x) => [x.id, config(x.id)]).filter(([, c]) => c)) };
     },
     halt(p: Params<"factory.halt">) {
       if (!db.project(p.project)) throw new Error(`no project ${p.project}`);

@@ -466,13 +466,14 @@ export interface ProjectSettings {
   // no open PR left on that branch; a busy or dirty one gets a notice instead. Off by default; branches stay.
   autoArchiveOnMerge?: boolean;
   plan?: boolean; // over the host's plan
-  // The factory line (factory.*): absent, nothing can be enqueued. In the project file it applies only while trusted,
-  // so an agent editing its limits stops the line. wip: items working, claimed or waiting for the human at once in this project (a draft PR frees its place); maxTurns, maxUsd and
+  // The factory line (factory.*): absent, nothing can be enqueued. From the project file while trusted (an agent
+  // editing its limits stops the line), or local settings (outside the repo). wip: items working, claimed or waiting for the human at once in this project (a draft PR frees its place); maxTurns, maxUsd and
   // stallTurns (turns in a row that change no file) send an item to waiting-human; retries: defects (no commits,
   // uncommitted work) sent back to the chat before that.
   factory?: FactorySettings;
 }
 export interface FactorySettings { wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string }
+export const FACTORY_DEFAULTS = { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 };
 // queued → working → claimed (commits, clean tree) → pr (a draft PR). Only hostd moves an item, by its artifacts;
 // waiting-human leaves only by factory.resolve.
 export type FactoryState = "queued" | "working" | "claimed" | "pr" | "waiting-human" | "dropped";
@@ -843,7 +844,7 @@ export interface Methods {
   // starts and no PR is made; working chats finish their turn. resolve: a waiting-human item to queued (it is judged
   // again, in the same chat, with fresh limits) or dropped.
   "factory.enqueue": [{ project: string; key: string; prompt: string }, FactoryItem];
-  "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[] }];
+  "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; configured: Record<string, FactorySettings> }]; // configured: by project, its settings with the defaults
   "factory.halt": [{ project: string; on: boolean }, {}];
   "factory.resolve": [{ project: string; key: string; to: "queued" | "dropped" }, FactoryItem];
   // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or
