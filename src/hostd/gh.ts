@@ -92,7 +92,11 @@ export async function mergedPr(repo: string, n: number, env: Record<string, stri
   }
   const has = async (c: string) => (await git(repo, ["cat-file", "-e", `${c}^{commit}`]).then(() => true, () => false));
   if (!(await has(m.head))) await git(repo, ["fetch", "-q", "origin", `pull/${n}/head`], NO_PROMPT);
-  if (!(await has(m.merge))) await git(repo, ["fetch", "-q", "origin", `+refs/heads/${m.base}:refs/remotes/origin/${m.base}`], NO_PROMPT);
+  if (!(await has(m.merge))) {
+    // The base branch may be gone from origin (or moved off the merge); then the merge commit itself, by sha.
+    await git(repo, ["fetch", "-q", "origin", `+refs/heads/${m.base}:refs/remotes/origin/${m.base}`], NO_PROMPT).catch(() => {});
+    if (!(await has(m.merge))) await git(repo, ["fetch", "-q", "origin", m.merge], NO_PROMPT);
+  }
   return m;
 }
 
