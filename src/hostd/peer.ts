@@ -9,7 +9,7 @@ const libc = (() => {
   try {
     return dlopen(linux ? "libc.so.6" : "libc.dylib", { getsockopt: { args: [FFIType.i32, FFIType.i32, FFIType.i32, FFIType.ptr, FFIType.ptr], returns: FFIType.i32 } }).symbols;
   } catch {
-    console.warn("duckdock hostd: no libc to ask a client's pid; agents can call the user's methods");
+    console.warn("duckdock hostd: no libc to ask a client's pid; every client gets only an agent's methods");
     return null;
   }
 })();
@@ -34,9 +34,9 @@ function parents(): (pid: number) => number {
   };
 }
 
-// Unknown (the peer or a parent gone mid-walk) counts as ours: refused rather than trusted.
+// Unknown (no libc to ask, the peer or a parent gone mid-walk) counts as ours: refused rather than trusted.
 export function startedByUs(fd: number): boolean {
-  if (!libc) return false;
+  if (!libc) return true;
   const pid = peerPid(fd);
   if (pid === null) return true;
   if (pid === process.pid) return false; // in-process: tests
