@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { PullRequest } from "../protocol.ts";
-import { prOf, stackOf } from "./prs.ts";
+import { defaultPick, prOf, stackOf } from "./prs.ts";
 
 const pr = (number: number, head: string, base: string, o: Partial<PullRequest> = {}): PullRequest => ({
   number, title: "", url: "", author: "", head, base, state: "open", draft: false, crossRepo: false,
@@ -43,4 +43,10 @@ test("prOf: open before the latest merged; fork PRs only by pr/<n>; no branch, n
   expect(prOf(prs, "feat", Date.parse("2026-02-01T00:00:00Z"))?.number).toBe(2);
   expect(prOf(prs, "feat", Date.parse("2026-04-01T00:00:00Z"))).toBeUndefined();
   expect(prOf([...prs, pr(5, "feat", "main")], "feat", Date.parse("2026-04-01T00:00:00Z"))?.number).toBe(5);
+});
+
+test("defaultPick: a merged PR's own changes, else the whole branch", () => {
+  expect(defaultPick(pr(23, "a", "main", { state: "merged" }))).toBe("p:23");
+  expect(defaultPick(pr(23, "a", "main"))).toBe("");
+  expect(defaultPick(undefined)).toBe("");
 });

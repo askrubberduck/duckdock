@@ -16,7 +16,7 @@ import { procStats } from "../hostd/proc.ts";
 import { useCleared } from "../client/cleared.ts";
 import { liveEvents } from "../hostd/handoff.ts";
 import { C, chatNear, Click, Duck, Entry, FileLine, Omitted, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
-import { diffBases, duration, prOf } from "../client/prs.ts";
+import { defaultPick, diffBases, duration, prOf } from "../client/prs.ts";
 import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type ChangedFile } from "../client/changes.ts";
 import { answerPlan, planOf, toolLabel, type PlanAct } from "../client/tools.ts";
 import { pagerCmd } from "../client/steps.ts";
@@ -510,6 +510,7 @@ function App({ client }: { client: Client }) {
   // Changes: the workspace's branch diff against a base (b steps through the app's diffBases; one no longer offered
   // falls back to the workspace's own), or what is not committed, one commit, or the selected chat's turn N ([ ]).
   const bases = w ? (({ pr, stack }) => diffBases(pr, stack))(wsStack(at.h, w, st)) : [];
+  const defPick = w ? defaultPick(wsStack(at.h, w, st).pr) : ""; // a merged PR's own changes, else the branch
   const [base, setBase] = useState<string>();
   useEffect(() => setBase(undefined), [statusKey]);
   const diffBase = bases.some((b) => b.value === base) ? base : undefined;
@@ -527,8 +528,9 @@ function App({ client }: { client: Client }) {
     return () => { live = false; clearTimeout(timer); };
   }, [diffKey, diffTick]);
   useEffect(() => (diffKey && at && w ? watchEdits(client, at.h.name, w.id, () => setDiffTick((n) => n + 1)) : undefined), [diffKey]);
-  useEffect(() => void (setDiffPick((p) => (p.startsWith("t:") ? "" : p)), (mode.current.escAt = 0)), [cur?.key]);
-  useEffect(() => void (setDiffPick(""), setCommits([])), [statusKey]);
+  useEffect(() => void (setDiffPick((p) => (p.startsWith("t:") ? defPick : p)), (mode.current.escAt = 0)), [cur?.key]);
+  useEffect(() => void setDiffPick(defPick), [statusKey, defPick]);
+  useEffect(() => setCommits([]), [statusKey]);
   const files = diff?.for === diffKey ? diff.files : null;
   const order = files ? fileOrder(files, asTree) : [];
   const picked = files?.findIndex((f) => f.path === filePath) ?? -1;
@@ -1109,9 +1111,9 @@ function App({ client }: { client: Client }) {
   }
   function turnStep(d: number) {
     if (!w) return false;
-    // Cycle: branch, uncommitted, the branch's commits (newest first), turn 1..N of the chat (N = last finished turn).
+    // Cycle: a merged PR's own changes, branch, uncommitted, the branch's commits (newest first), turn 1..N of the chat (N = last finished turn).
     const last = cur && state.events.get(cur.key)?.findLast((e) => e.type === "turn_end");
-    const opts = ["", "u", ...commits.map((c) => `c:${c.sha}`), ...Array.from({ length: last?.type === "turn_end" ? last.turn : 0 }, (_, i) => `t:${i + 1}`)];
+    const opts = [...(defPick ? [defPick] : []), "", "u", ...commits.map((c) => `c:${c.sha}`), ...Array.from({ length: last?.type === "turn_end" ? last.turn : 0 }, (_, i) => `t:${i + 1}`)];
     setDiffPick(opts[(opts.indexOf(diffPick) + d + opts.length) % opts.length]!);
   }
   function baseStep() {
@@ -1797,7 +1799,8 @@ function App({ client }: { client: Client }) {
   // The changes' totals: N files +A -D · what against (branch and base, or the turn) · ↑ahead ↓behind · dirty.
   const sum = (k: "added" | "removed") => files?.reduce((n, f) => n + f[k], 0) ?? 0;
   const changesNote = (files?.length ? `${tn("diff.files", files.length)} +${sum("added")} −${sum("removed")} · ` : "")
-    + (diffPick === "" ? t("tui.diffBranch") + vs : diffPick === "u" ? t("tui.diffUncommitted") : diffPick.startsWith("t:") ? t("tui.diffTurn", { n: diffPick.slice(2) })
+    + (diffPick === "" ? t("tui.diffBranch") + vs : diffPick === "u" ? t("tui.diffUncommitted") : diffPick.startsWith("p:") ? t("tui.diffPr", { n: diffPick.slice(2) })
+      : diffPick.startsWith("t:") ? t("tui.diffTurn", { n: diffPick.slice(2) })
       : t("tui.diffCommit", { sha: diffPick.slice(2, 9), subject: commits.find((c) => `c:${c.sha}` === diffPick)?.subject ?? "" }))
     + (st?.ahead == null ? "" : ` · ↑${st.ahead}${st.behind ? ` ↓${st.behind}` : ""}`) + (st?.dirty ? ` · ${t("tui.dirty", { n: st.dirty })}` : "");
   const filterNote = filter ? ` · /${filter.q}` : "";

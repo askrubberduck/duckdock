@@ -40,8 +40,8 @@ import type { Blobs } from "./blob.ts";
 import { type Db, defaultNamed, DUCK_NAMES, newId as newRowId, type ProjectRow, titleOf } from "./db.ts";
 import { type Broadcast, checkSessionOpts, copyIgnored, inside, type Settings, usesSecret } from "./settings.ts";
 import type { Scripts } from "./scripts.ts";
-import { checkBranch, checkpoint, cleanOrigin, commitsOf, diffCommit, diffRefs, diffSize, diffWorking, git, gitBusy, gitOp, hasRef, head, originKey, removeCheckpoints, snapshot, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
-import { resolveTarget } from "./gh.ts";
+import { checkBranch, checkpoint, cleanOrigin, commitsOf, diffCommit, diffRange, diffRefs, diffSize, diffWorking, git, gitBusy, gitOp, hasRef, head, originKey, removeCheckpoints, snapshot, toplevel, tryGit, worktreeAdd, worktreeRemove } from "./git.ts";
+import { mergedPr, resolveTarget } from "./gh.ts";
 import { exitOf, runFile } from "./proc.ts";
 import { eventBytes } from "./limits.ts";
 import { capHead, capRedacted, redactStream, safeAt } from "./redact.ts";
@@ -1406,7 +1406,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   async function workspaceDiff(p: Params<"workspace.diff">): Promise<Result<"workspace.diff">> {
     const w = mustWs(p.id);
     holdsHome(w);
-    if ([p.base, p.commit, p.uncommitted, p.turn].filter((x) => x !== undefined).length > 1) throw new Error("one of base, commit, uncommitted and turn at most");
+    if ([p.base, p.commit, p.uncommitted, p.turn, p.pr].filter((x) => x !== undefined).length > 1) throw new Error("one of base, commit, uncommitted, turn and pr at most");
     if (p.sessionId !== undefined && must(p.sessionId).workspace.id !== w.id) throw new Error(`session ${p.sessionId} is not in workspace ${w.id}`);
     const dir = dirOf(w), own = await ownBase(w);
     const commits = await commitsOf(dir, own, own ? 50 : 20);
@@ -1418,6 +1418,16 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const c = typeof p.commit === "string" && /^[0-9a-f]{4,64}$/.test(p.commit) ? await tryGit(dir, ["rev-parse", "-q", "--verify", `${p.commit}^{commit}`]) : null;
       if (!c || (await tryGit(dir, ["merge-base", "--is-ancestor", c, "HEAD"])) === null) throw new Error(`no commit ${JSON.stringify(p.commit)} on this branch`);
       return { ...(await diffCommit(dir, c)), commits };
+    }
+    if (p.pr !== undefined) {
+      if (typeof p.pr !== "number" || !Number.isInteger(p.pr) || p.pr < 1) throw new Error("pr must be a positive integer");
+      const h = settings.hostEnv();
+      const m = await mergedPr(w.repoPath, p.pr, h.env).catch((e: Error) => {
+        throw new Error(capRedacted(String(e?.message ?? e), (x) => redact(x, h.secrets), 2000, "head", "").trim());
+      });
+      const from = await tryGit(dir, ["merge-base", m.head, `${m.merge}^1`]);
+      if (!from) throw new Error(`PR #${p.pr}: its head and merge commit share no history here`);
+      return { ...(await diffRange(dir, from, m.head)), commits };
     }
     if (p.turn === undefined) return { ...(await branchDiff(dir, await diffBase(w, p.base))), commits };
     if (!Number.isInteger(p.turn)) throw new Error("turn must be an integer");

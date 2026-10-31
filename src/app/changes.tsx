@@ -6,8 +6,8 @@ import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type Chang
 import { notify, state, type Key } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { t, tn } from "../i18n/index.ts";
-import type { DiffAt, DiffCommit, DiffStat } from "../protocol.ts";
-import type { DiffBase } from "../client/prs.ts";
+import type { DiffAt, DiffCommit, DiffStat, PullRequest } from "../protocol.ts";
+import { defaultPick, type DiffBase } from "../client/prs.ts";
 import { copy } from "./tauri.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Chip, type MenuItems } from "./ui/menu.tsx";
@@ -21,15 +21,16 @@ const CT: Record<ChangedFile["status"], string> = { A: "ok", D: "err", M: "warn"
 // one of its turns can be picked instead of the whole branch. bases: what else the branch can be compared with
 // (client/prs.ts diffBases), the default first among them unvalued. A file of the branch view goes back to how it is at
 // that base (workspace.revert) where hostd says it can (revertable), after a confirm; not in a folder workspace
-// (canRevert false). branch: the workspace's live one; a switch hides reverts until the new diff.
-export function useChanges({ client, at, on, branch, chat, tick, bases, confirm, canRevert }: {
-  client: Client; at?: { host: string; ws: string }; on: boolean; branch: string | null; chat?: { id: string; k: Key }; tick: number; bases: DiffBase[]; confirm: Confirm; canRevert: boolean;
+// (canRevert false). branch: the workspace's live one; a switch hides reverts until the new diff. pr: the branch's;
+// merged, its own changes are the default view (client/prs.ts defaultPick).
+export function useChanges({ client, at, on, branch, chat, tick, bases, confirm, canRevert, pr }: {
+  client: Client; at?: { host: string; ws: string }; on: boolean; branch: string | null; chat?: { id: string; k: Key }; tick: number; bases: DiffBase[]; confirm: Confirm; canRevert: boolean; pr?: PullRequest;
 }) {
-  const host = at?.host ?? "", ws = at?.ws ?? "";
-  const [pick, setPick] = useState(""); // client/changes.ts diffParams
+  const host = at?.host ?? "", ws = at?.ws ?? "", def = defaultPick(pr);
+  const [pick, setPick] = useState(def); // client/changes.ts diffParams
   const [again, setAgain] = useState(0);
-  const [count, setCount] = useState<number | null>(null); // the whole branch's files, for the tab's badge
-  const [res, asked] = useDiff(client, host, ws, branch, chat?.id, pick, `${tick}\0${again}`, setCount, on && !!at);
+  const [count, setCount] = useState<number | null>(null); // the default view's files, for the tab's badge
+  const [res, asked] = useDiff(client, host, ws, branch, chat?.id, pick, `${tick}\0${again}`, pick === def ? setCount : undefined, on && !!at);
   const branchView = pick === "" || pick.startsWith("b:");
   const [sel, setSel] = useState<string | null>(null); // a path: a refresh may list new files before it
   const [seek, setSeek] = useState(0); // moves when a file is shown: the main view scrolls to it
@@ -37,20 +38,22 @@ export function useChanges({ client, at, on, branch, chat, tick, bases, confirm,
   const last = chat && state.events.get(chat.k)?.findLast((e) => e.type === "turn_end");
   const turns = Array.from({ length: last?.type === "turn_end" ? last.turn : 0 }, (_, i) => i + 1);
   useEffect(() => {
-    setPick("");
+    setPick(def);
     setSel(null);
-  }, [chat?.k, ws]);
+  }, [chat?.k, ws, def]);
   useEffect(() => setCount(null), [host, ws]);
-  useEffect(() => setPick((p) => (p.startsWith("b:") ? "" : p)), [bases.map((b) => b.value).join("\0")]);
+  useEffect(() => setPick((p) => (p.startsWith("b:") ? def : p)), [bases.map((b) => b.value).join("\0")]);
   // The workspace's chats editing: the diff asked again (client/changes.ts watchEdits).
   useEffect(() => (on && at ? watchEdits(client, host, ws, () => setAgain((n) => n + 1)) : undefined), [host, ws, on]);
 
   const files = useMemo(() => (res ? changedFiles(res.patch, res.stat) : []), [res]);
   const order = fileOrder(files, asTree);
-  // One chip: the branch against a base (or the workspace's own), what is not committed, a commit, or a chat turn.
+  // One chip: a merged PR's own changes, the branch against a base (or the workspace's own), what is not committed, a
+  // commit, or a chat turn.
   // An older hostd ignores base and sends no at: no bases then, so no diff is labeled with one it wasn't taken against.
   const known = bases.length > 0 && (pick.startsWith("b:") || !res || !!res.at);
   const options = [
+    ...(pr?.state === "merged" ? [{ value: `p:${pr.number}`, label: `#${pr.number}`, hint: t("diff.hintMerged") }] : []),
     ...(known ? bases.map((b) => ({ value: b.value === undefined ? "" : `b:${b.value}`, label: b.label, hint: b.hint })) : [{ value: "", label: t("diff.wholeBranch") }]),
     { value: "u", label: t("diff.uncommitted") },
     ...(res?.commits ?? []).map((c) => ({ value: `c:${c.sha}`, label: `${c.sha.slice(0, 7)} ${c.subject}` })),
@@ -168,7 +171,8 @@ export function commentBlock(path: string, r: LineRange, text: string) {
 // what the shown diff was asked for; a revert goes to that workspace and base with the diff's own at (hostd refuses
 // it if the tree's base, HEAD or branch moved), and only while it is still what is picked. on false: not fetched.
 // Its host down (the app starting, a reconnect): no toast, the last diff stays, and it is asked again once the host is back.
-export function useDiff(client: Client, host: string, ws: string, branch: string | null, chatId: string | undefined, pick: string, tick: string, onCount: (n: number) => void, on = true) {
+// onCount: given the files of each diff fetched.
+export function useDiff(client: Client, host: string, ws: string, branch: string | null, chatId: string | undefined, pick: string, tick: string, onCount: ((n: number) => void) | undefined, on = true) {
   const [res, setRes] = useState<{ patch: string; stat: DiffStat[]; at?: DiffAt; commits?: DiffCommit[]; for: string; ws: string; base?: string } | null>(null);
   const asked = `${host}\0${ws}\0${branch ?? ""}\0${chatId ?? ""}\0${pick}\0${tick}`;
   const up = state.hosts.find((h) => h.name === host)?.connected;
@@ -178,7 +182,7 @@ export function useDiff(client: Client, host: string, ws: string, branch: string
     const t = diffParams(pick, chatId);
     const at = { for: asked, ws, ...("base" in t && { base: t.base }) };
     client.call(host, "workspace.diff", { id: ws, ...t }).then(
-      (r) => live && (setRes({ ...r, ...at }), pick === "" && onCount(r.stat.length)),
+      (r) => live && (setRes({ ...r, ...at }), onCount?.(r.stat.length)),
       // the commits listed stay: the chip still offers them
       // serve or the host down: the rerun on reconnect fetches it
       (e: Error & { offline?: true }) => live && !e?.offline && state.hosts.find((h) => h.name === host)?.connected && (setRes((x) => ({ patch: "", stat: [], commits: x?.commits, ...at })), notify(`diff: ${e?.message ?? e}`, "error")),

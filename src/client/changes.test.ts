@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { changedFiles, changeTree, fileOrder, watchEdits } from "./changes.ts";
+import { changedFiles, changeTree, diffParams, fileOrder, watchEdits } from "./changes.ts";
 import { state } from "./store.ts";
 import type { ClientUpdate } from "./types.ts";
 
@@ -97,4 +97,13 @@ test("watchEdits: a tool result in the workspace's chats calls once per wait; ot
   await Bun.sleep(40);
   expect(n).toBe(1);
   state.hosts = [];
+});
+
+test("diffParams: each pick as workspace.diff params", () => {
+  expect(diffParams("")).toEqual({});
+  expect(diffParams("b:main")).toEqual({ base: "main" });
+  expect(diffParams("u")).toEqual({ uncommitted: true });
+  expect(diffParams("c:abc")).toEqual({ commit: "abc" });
+  expect(diffParams("t:2", "s1")).toEqual({ sessionId: "s1", turn: 2 });
+  expect(diffParams("p:23")).toEqual({ pr: 23 });
 });

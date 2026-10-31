@@ -500,6 +500,34 @@ test("workspace.diff base: vs where HEAD left a stack's lower branch or the defa
   await expect(call("workspace.diff", { id: w.id, base: "--all" })).rejects.toThrow("invalid branch name");
 });
 
+test("workspace.diff pr: a merged PR's own changes, squashed or merged, its branch gone and HEAD past it; an open PR refused", async () => {
+  const { src, seed } = await withOrigin();
+  const sha = async (r: string) => (await git(seed, ["rev-parse", r])).trim();
+  // #20 squashed onto main, #21 merged with a merge commit after main moved on; neither branch on origin.
+  await git(seed, ["checkout", "-qb", "s", "main"]), await commit(seed, "s.txt");
+  await git(seed, ["checkout", "-qb", "m", "main"]), await commit(seed, "m.txt");
+  await git(seed, ["checkout", "-q", "main"]), await git(seed, ["merge", "-q", "--squash", "s"]), await git(seed, [...ident, "commit", "-qm", "s (#20)"]);
+  const squash = await sha("HEAD");
+  await commit(seed, "c.txt");
+  await git(seed, [...ident, "merge", "-q", "--no-ff", "-m", "merge #21", "m"]);
+  const merge = await sha("HEAD");
+  await commit(seed, "release.txt");
+  await git(seed, ["push", "-q", "origin", "main", "s:refs/pull/20/head", "m:refs/pull/21/head"]);
+  const merged = (head: string, oid: string) => ({ state: "MERGED", headRefOid: head, mergeCommit: { oid }, baseRefName: "main" });
+  await fakeGh({ view: { 7: view("feat-b", "feat-a"), 20: merged(await sha("s"), squash), 21: merged(await sha("m"), merge) } });
+  const { call } = await hostd();
+  const p = await call<Project>("project.add", { path: src });
+  const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "dd-p" });
+  await git(w.dir, ["fetch", "-q", "origin"]), await git(w.dir, ["checkout", "-q", "--detach", "origin/main"]);
+  const paths = async (o: object) => (await call<Result<"workspace.diff">>("workspace.diff", { id: w.id, ...o })).stat.map((d) => d.path);
+  expect(await paths({})).toEqual([]);
+  expect(await paths({ pr: 20 })).toEqual(["s.txt"]); // its head fetched from pull/20/head
+  expect(await paths({ pr: 21 })).toEqual(["m.txt"]);
+  await expect(call("workspace.diff", { id: w.id, pr: 7 })).rejects.toThrow("PR #7 is open, not merged");
+  for (const pr of [0, 1.5, "20"]) await expect(call("workspace.diff", { id: w.id, pr })).rejects.toThrow("pr must be a positive integer");
+  await expect(call("workspace.diff", { id: w.id, pr: 20, uncommitted: true })).rejects.toThrow("at most");
+});
+
 test("workspace.diff: the whole branch, uncommitted, or one commit; the branch's commits newest first; a folder on a branch is its branch", async () => {
   const src = await repo();
   const { call } = await hostd();
@@ -517,7 +545,7 @@ test("workspace.diff: the whole branch, uncommitted, or one commit; the branch's
   expect(await paths({ commit: commits[1]!.sha.slice(0, 8) })).toEqual(["one.txt"]);
   const other = (await git(src, ["commit-tree", "-m", "x", (await git(src, ["rev-parse", "HEAD^{tree}"])).trim()])).trim(); // in the repo, not on the branch
   for (const bad of [other, "--all", "HEAD", "0".repeat(40), 7]) await expect(call("workspace.diff", { id: w.id, commit: bad })).rejects.toThrow(/^no commit .* on this branch/);
-  await expect(call("workspace.diff", { id: w.id, commit: commits[0]!.sha, uncommitted: true })).rejects.toThrow("one of base, commit, uncommitted and turn at most");
+  await expect(call("workspace.diff", { id: w.id, commit: commits[0]!.sha, uncommitted: true })).rejects.toThrow("one of base, commit, uncommitted, turn and pr at most");
 
   // A folder on the default branch: what is not committed, its last commits; on another branch: that branch's own.
   const f = await call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
