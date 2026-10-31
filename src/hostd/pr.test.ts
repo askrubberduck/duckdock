@@ -528,6 +528,24 @@ test("workspace.diff pr: a merged PR's own changes, squashed or merged, its bran
   await expect(call("workspace.diff", { id: w.id, pr: 20, uncommitted: true })).rejects.toThrow("at most");
 });
 
+test("workspace.diff pr: a merged PR whose base branch is gone from origin, its merge commit fetched by sha", async () => {
+  const { src, seed } = await withOrigin();
+  const sha = async (r: string) => (await git(seed, ["rev-parse", r])).trim();
+  // #22 merged into rel, then rel deleted on origin; the objects stay there, served by sha as GitHub does.
+  await git(seed, ["checkout", "-qb", "rel", "main"]), await commit(seed, "rel.txt");
+  await git(seed, ["checkout", "-qb", "x", "rel"]), await commit(seed, "x.txt");
+  await git(seed, ["checkout", "-q", "rel"]), await git(seed, [...ident, "merge", "-q", "--no-ff", "-m", "merge #22", "x"]);
+  await git(seed, ["push", "-q", "origin", "rel", "x:refs/pull/22/head"]), await git(seed, ["push", "-q", "origin", ":rel"]);
+  const origin = (await git(seed, ["remote", "get-url", "origin"])).trim();
+  await git(origin, ["config", "uploadpack.allowAnySHA1InWant", "true"]);
+  await fakeGh({ view: { 22: { state: "MERGED", headRefOid: await sha("x"), mergeCommit: { oid: await sha("rel") }, baseRefName: "rel" } } });
+  const { call } = await hostd();
+  const p = await call<Project>("project.add", { path: src });
+  const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "dd-p" });
+  const r = await call<Result<"workspace.diff">>("workspace.diff", { id: w.id, pr: 22 });
+  expect(r.stat.map((d) => d.path)).toEqual(["x.txt"]);
+});
+
 test("workspace.diff: the whole branch, uncommitted, or one commit; the branch's commits newest first; a folder on a branch is its branch", async () => {
   const src = await repo();
   const { call } = await hostd();
