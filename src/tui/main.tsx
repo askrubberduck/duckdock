@@ -11,7 +11,7 @@ import { isV1, VERSION, AGENTS, MAX_IMAGES, PLAN_AGENTS, type Project, type Agen
 import { ago, ANSI, canInterrupt, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, waitingAfter, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, modelLabel, nextEffort, resetText, same, seedLoadout, switchBy, usageNote, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { anchorOf, answer, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, ESC_AGAIN, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, parentDir, pathParts, neighbour, newBelow, question, restoreTop, route, scrollPct, SLASH, SEP, shortModel, sideCols, shortVer, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type View, width } from "./keys.ts";
+import { selAt, anchorOf, answer, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, ESC_AGAIN, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, parentDir, pathParts, neighbour, newBelow, question, restoreTop, route, scrollPct, SLASH, SEP, shortModel, sideCols, shortVer, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { useCleared } from "../client/cleared.ts";
 import { liveEvents } from "../hostd/handoff.ts";
@@ -50,7 +50,7 @@ type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, strin
 // (p: the project's trust mode), tickets (T: a new workspace from one).
 // up: the popup this one was opened from (a menu's row, a tasks' x): esc goes back to it, its query and row kept.
 type Pop = ({ up?: Pop } & (
-  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "trust" | "turns" | "tickets" | "factory"; q: string; idx: number; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
+  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "trust" | "turns" | "tickets" | "factory"; q: string; idx: number; sel?: string; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
   | { k: "confirm"; text: string; act: () => Promise<unknown>; at: number; by?: string } // by: the letter that opened it
   | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string } // one letter picks; see letter
   | FormPop
@@ -59,8 +59,9 @@ type Pop = ({ up?: Pop } & (
   | { k: "approve"; key: Key; id: string; at: number })); // !: a chat's approval on the notice line (no popup)
 // The popup esc goes back to: up, or the new-chat form a model menu fills.
 const parentOf = (p: Pop) => p.up ?? (p.k === "menu" ? p.back : undefined);
-// A menu row; keep: running it leaves the menu open (effort, fast).
-type Item = { left: string; right: string; run?: () => unknown; keep?: boolean; fg?: string; add?: () => unknown };
+// A menu row; keep: running it leaves the menu open (effort, fast). id: a live list's row, which the selection
+// follows (the menu's sel) as rows come and go; a selected row gone selects nothing.
+type Item = { left: string; right: string; run?: () => unknown; keep?: boolean; fg?: string; add?: () => unknown; id?: string };
 
 // Activity log (/log): every RPC this TUI made, with its host and outcome, and script exits.
 // Notices too (notices.ts), taken on each store change.
@@ -791,7 +792,7 @@ function App({ client }: { client: Client }) {
     const d = dirs?.for === `${m.host}\0${dir}` ? dirs : null;
     if (d?.err) return [{ left: d.err, right: "", fg: C.err }];
     // A file manager: enter opens a folder, tab adds it; the first rows add this folder and go up.
-    const go = (q: string) => setPop({ ...m, q, idx: 0 });
+    const go = (q: string) => setPop({ ...m, q, idx: 0, sel: undefined });
     const r = d?.r, up = r && parentDir(r.path, r.home);
     const here: Item[] = r && !tail ? [
       { left: t("tui.addHere", { path: dir }), right: r.git ? t("tui.git") : "", run: () => addProject({ ...m, q: dir }), add: () => addProject({ ...m, q: dir }) },
@@ -1261,13 +1262,13 @@ function App({ client }: { client: Client }) {
       const ids = [...new Set([...Object.keys(r.configured), ...r.items.map((i) => i.project), ...r.halted])];
       return ids.flatMap((id): Item[] => {
         const halted = r.halted.includes(id), name = findProject(host, id)?.name ?? id;
-        const head: Item = { left: `── ${name} · ${host}${halted ? ` · ${t("factory.halted")}` : ""} ──`, right: t(halted ? "factory.resume" : "factory.halt"), fg: halted ? C.warn : C.text, keep: true,
+        const head: Item = { id: `${host}/${id}`, left: `── ${name} · ${host}${halted ? ` · ${t("factory.halted")}` : ""} ──`, right: t(halted ? "factory.resume" : "factory.halt"), fg: halted ? C.warn : C.text, keep: true,
           run: () => run(call(host, "factory.halt", { project: id, on: !halted }).then(() => call(host, "factory.list", {})).then((x) => setFac((m) => ({ ...m, [host]: x })))) };
         return [head, ...r.items.filter((i) => i.project === id).map((i): Item => {
           const chat = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session);
           const open = chat ? () => tabTo(key(host, chat.id)) : undefined;
           const waiting = i.state === "waiting-human";
-          return { left: `${i.key.padEnd(9)} ${t(`factory.state.${i.state}`).padEnd(10)} ${String(i.turns).padStart(3)} $${i.costUsd.toFixed(2)}`, right: i.reason ?? "",
+          return { id: `${host}/${id}/${i.key}`, left: `${i.key.padEnd(9)} ${t(`factory.state.${i.state}`).padEnd(10)} ${String(i.turns).padStart(3)} $${i.costUsd.toFixed(2)}`, right: i.reason ?? "",
             fg: waiting ? C.warn : i.state === "dropped" ? C.dim : undefined,
             run: !waiting ? open : () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.reason ?? t("factory.state.waiting-human")}`,
               hint: `q ${t("factory.requeue")} · d ${t("factory.drop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
@@ -1515,24 +1516,26 @@ function App({ client }: { client: Client }) {
     if (pop.k === "approve") return approveKey(pop, id, k, c), true;
     if (pop.k === "menu") {
       const items = menuItems(pop);
-      const it = items[pop.idx];
+      const at = selAt(pop, items), it = items[at];
       const r = pop.kind === "add" ? listed(pop) : undefined, up = r && parentDir(r.path, r.home);
       if (id === "escape") popBack(pop);
-      else if (id === "down" || id === "up") setPop({ ...pop, idx: Math.max(0, Math.min(items.length - 1, pop.idx + (id === "up" ? -1 : 1))) });
-      else if (pop.kind === "add" && id === "return") it ? it.run?.() : listed(pop) && addProject(pop); // a typed path nothing matched
+      else if (id === "down" || id === "up") {
+        const idx = Math.max(0, Math.min(items.length - 1, at + (id === "up" ? -1 : 1)));
+        setPop({ ...pop, idx, sel: items[idx]?.id });
+      } else if (pop.kind === "add" && id === "return") it ? it.run?.() : listed(pop) && addProject(pop); // a typed path nothing matched
       else if (pop.kind === "add" && id === "tab") it?.add?.();
-      else if (pop.kind === "add" && id === "backspace" && !pathParts(pop.q).tail && up) setPop({ ...pop, q: up, idx: 0 });
+      else if (pop.kind === "add" && id === "backspace" && !pathParts(pop.q).tail && up) setPop({ ...pop, q: up, idx: 0, sel: undefined });
       else if (pop.kind === "add" && (id === "left" || id === "right")) {
         const hosts = connectedHosts();
         const host = hosts[(hosts.indexOf(pop.host!) + (id === "left" ? -1 : 1) + hosts.length) % hosts.length];
-        if (host) setPop({ ...pop, host, idx: 0 });
+        if (host) setPop({ ...pop, host, idx: 0, sel: undefined });
       } else if (id === "return") {
         if (!it?.keep) setPop(pop.back ?? null);
         opener.current = pop;
         try { it?.run?.(); } finally { opener.current = null; }
-      } else if (id === "backspace") setPop((m) => m?.k === "menu" ? { ...m, q: m.q.slice(0, -1), idx: 0 } : m);
+      } else if (id === "backspace") setPop((m) => m?.k === "menu" ? { ...m, q: m.q.slice(0, -1), idx: 0, sel: undefined } : m);
       // Functional: keys typed in one burst arrive before the next render.
-      else if (k.sequence.length === 1 && k.sequence >= " " && !k.ctrl && !k.meta) setPop((m) => m?.k === "menu" ? { ...m, q: m.q + k.sequence, idx: 0 } : m);
+      else if (k.sequence.length === 1 && k.sequence >= " " && !k.ctrl && !k.meta) setPop((m) => m?.k === "menu" ? { ...m, q: m.q + k.sequence, idx: 0, sel: undefined } : m);
       return true;
     }
     if (pop.k === "rename") {
@@ -2028,7 +2031,7 @@ function App({ client }: { client: Client }) {
     keysHint = pop.kind === "add" ? t("tui.addKeys") : pop.kind === "help" ? t("tui.helpKeys") : t("tui.menuKeys");
     popup = (
       <Popup title={title} cols={cols} rows={lines} height={h} width={pop.kind === "log" ? 100 : 72} hint={keysHint}>
-        <MenuList q={pop.q} items={items} idx={pop.idx} height={h - 4} prompt={pop.kind === "add" ? `${pop.host}:` : "/"} pick={(idx) => (setPop({ ...pop, idx }), press("return"))} />
+        <MenuList q={pop.q} items={items} idx={selAt(pop, items)} height={h - 4} prompt={pop.kind === "add" ? `${pop.host}:` : "/"} pick={(idx) => (setPop({ ...pop, idx, sel: items[idx]?.id }), press("return"))} />
       </Popup>
     );
   } else if (pop?.k === "tasks" && cur) {

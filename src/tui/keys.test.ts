@@ -4,7 +4,7 @@ import { ru } from "../i18n/ru.ts";
 import { usd } from "../i18n/index.ts";
 import { recall } from "../client/store.ts";
 import { reopen } from "../client/last.ts";
-import { anchorOf, answer, askDetail, asks, attention, barW, choiceLine, edgeTop, footBorder, scrollPct, tabBorder, thumb, ESC_AGAIN, parentDir, QUIT_AGAIN, route, SLASH, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, LISTS, matches, neighbour, newBelow, restoreTop, SEP, shortModel, shortVer, shownKeys, sideCols, caret, slashAt, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, VER, type Ctx } from "./keys.ts";
+import { anchorOf, answer, askDetail, asks, attention, barW, choiceLine, edgeTop, footBorder, scrollPct, tabBorder, thumb, ESC_AGAIN, parentDir, QUIT_AGAIN, route, SLASH, type Mode, pathParts, CONFIRM_DELAY, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, LISTS, matches, neighbour, newBelow, restoreTop, SEP, shortModel, shortVer, shownKeys, sideCols, caret, slashAt, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, selAt, VER, type Ctx } from "./keys.ts";
 import { VERSION } from "../protocol.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
@@ -97,6 +97,13 @@ test("cut and fit count terminal columns and never split a grapheme", () => {
 
 test("the workspaces column: a third of the width, 28 to 44", () => {
   expect([sideCols(80), sideCols(120), sideCols(140), sideCols(200)]).toEqual([28, 40, 44, 44]);
+});
+
+test("selAt follows the picked row as a live list shifts; a gone row selects nothing", () => {
+  const rows = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  expect(selAt({ idx: 1 }, rows)).toBe(1);
+  expect(selAt({ idx: 1, sel: "b" }, rows.slice(1))).toBe(0); // host a dropped: still b, not c
+  expect(selAt({ idx: 1, sel: "b" }, [rows[0]!, rows[2]!])).toBe(-1);
 });
 
 test("windowStart keeps the selection in view", () => {

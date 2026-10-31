@@ -309,6 +309,8 @@ export function cutStart(s: string, n: number): string {
 export const sideCols = (cols: number) => Math.min(44, Math.max(28, Math.round(cols / 3)));
 
 // First visible row of a list `height` rows tall that keeps `sel` in view, centred where possible.
+// A menu's selected row: by id once picked from a live list (a gone row is -1, nothing), else by index.
+export const selAt = (m: { idx: number; sel?: string }, items: { id?: string }[]) => (m.sel === undefined ? m.idx : items.findIndex((x) => x.id === m.sel));
 export const windowStart = (sel: number, count: number, height: number) =>
   Math.max(0, Math.min(sel - Math.floor(height / 2), count - height));
 
