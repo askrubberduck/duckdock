@@ -82,7 +82,8 @@ export function createTrackers<S>(o: {
       if (to === undefined) throw new Error(NO_CLIENT);
       const ask = randomUUID();
       return new Promise((res, rej) => {
-        const timer = setTimeout(() => (asks.delete(ask), rej(new Error(`no answer from the duckdock client in ${trackerLimits.askMs / 1000} s`))), trackerLimits.askMs);
+        const ms = trackerLimits.askMs * (p.op === "create" ? 20 : 1); // create: up to 30 tickets, a request each
+        const timer = setTimeout(() => (asks.delete(ask), rej(new Error(`no answer from the duckdock client in ${ms / 1000} s`))), ms);
         asks.set(ask, { s: to, res, rej, timer });
         o.ask(to, { id: ask, op: p.op, args, trusted });
       });

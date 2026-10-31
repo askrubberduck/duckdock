@@ -243,6 +243,28 @@ test("Jira create: the repo's project, issue types by hierarchy, parent keys, AD
   const made = calls.slice(1).map((x) => x.body.fields);
   expect(made.map((x) => [x.issuetype.id, x.parent?.key])).toEqual([["10", undefined], ["12", "API-1"], ["13", "API-2"]]);
   expect(made[0]).toMatchObject({ project: { key: "API" }, summary: "Epic", description: adfOf("why\n\nmore") });
+  expect("description" in made[1]!).toBe(false); // an empty body sends none: Jira refuses an empty ADF doc
+});
+
+test("Jira create under existing tickets: one level under each, read from it; a misfit refused before any write", async () => {
+  let n = 0;
+  const level = { "API-1": 1, "API-2": 0 } as Record<string, number>;
+  const { f, calls } = fake((url, b) => url.includes("createmeta") ? { issueTypes: [{ id: "10", name: "Epic", hierarchyLevel: 1 }, { id: "12", name: "Task", hierarchyLevel: 0 }, { id: "13", name: "Subtask", hierarchyLevel: -1 }] }
+    : url.includes("fields=issuetype") ? { fields: { issuetype: { hierarchyLevel: level[url.match(/issue\/([^?]+)/)![1]!] } } }
+    : b ? { key: `API-${10 + ++n}` } : {});
+  const c: Trackers = { jira: cfg.jira, repos: { "github.com/acme/web": { tracker: "jira", project: "API" } } };
+  const tk = createTickets(() => c, f);
+  await tk.create([{ ref: "a", title: "A", body: "", parent: "API-1" }, { ref: "s", title: "S", body: "", parent: "API-2" }], "https://github.com/acme/web");
+  expect(calls.filter((x) => x.body).map((x) => [x.body.fields.issuetype.id, x.body.fields.parent.key])).toEqual([["12", "API-1"], ["13", "API-2"]]);
+  const before = calls.length;
+  await expect(tk.create([{ ref: "a", title: "A", body: "" }, { ref: "e", title: "E", body: "", epic: true, parent: "API-2" }], "https://github.com/acme/web")).rejects.toThrow("jira: e can't be an epic under API-2");
+  expect(calls.slice(before).some((x) => x.body)).toBe(false);
+});
+
+test("create: a parent naming a later or its own item's ref is refused, even shaped like a key", async () => {
+  const t = createTickets(() => ({}), fake(() => ({})).f);
+  await expect(runOp(t, "create", { items: [{ ref: "ENG-1", title: "A", body: "", parent: "ENG-2" }, { ref: "ENG-2", title: "B", body: "", parent: "ENG-1" }] })).rejects.toThrow("items[0].parent must be");
+  await expect(runOp(t, "create", { items: [{ ref: "ENG-1", title: "A", body: "", parent: "ENG-1" }] })).rejects.toThrow("items[0].parent must be");
 });
 
 test("view: Linear parent and children; the breakdown draft lists them", async () => {

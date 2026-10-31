@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AdapterFactory, FactoryItem, FactoryLog, Project, Session, SettingsView } from "../protocol.ts";
+import { openDb } from "./db.ts";
 import { canMove } from "./factory.ts";
 import { git } from "./git.ts";
 import { cleanup, client, commit, moveRig, start, temp, until } from "./hostd-harness.ts";
@@ -146,13 +147,16 @@ test("only hostd moves an item: no agent tool, resolve only from waiting-human",
   expect(MCP_READ_TOOLS.some((t) => t.startsWith("factory"))).toBe(false);
   expect(readFileSync(join(import.meta.dir, "../mcp.ts"), "utf8")).not.toContain("factory");
 
-  const { c, p, reach, a } = await line("hang");
+  const { c, p, reach, a, home } = await line("hang");
   await c.call("factory.enqueue", { project: p.id, key: "ENG-10", prompt: "x" });
   await reach("ENG-10", "working");
   await expect(c.call("factory.resolve", { project: p.id, key: "ENG-10", to: "queued" })).rejects.toThrow("only a waiting-human item is resolved");
   await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-10", prompt: "x" })).rejects.toThrow("already on the line");
   await until(async () => a.tokens.at(-1) ?? null, 10_000, "the agent started");
   // its bypass chat writes to no tracker: no one approves those calls
+  await expect(c.call("tracker.call", { token: a.tokens.at(-1), op: "comment", args: { text: "done" } })).rejects.toThrow("ticket comment is off in a factory chat");
+  // nor once its item lets go of it (a replaced chat, a dropped item put on again)
+  openDb(home).raw.run("UPDATE factory_items SET session = NULL");
   await expect(c.call("tracker.call", { token: a.tokens.at(-1), op: "comment", args: { text: "done" } })).rejects.toThrow("ticket comment is off in a factory chat");
 });
 

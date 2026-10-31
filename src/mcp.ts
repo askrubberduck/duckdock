@@ -140,7 +140,7 @@ export async function main() {
           }
           const op = TOOLS.find((x) => x.name === t.name)!.op;
           const r = await rpc("tracker.call", { token, op, args: a as TrackerArgs });
-          return ok({ content: [{ type: "text", text: textOf(op, r) }] });
+          return ok({ content: [{ type: "text", text: textOf(op, r) }], ...(op === "create" && (r as { error?: string }).error && { isError: true }) });
         } catch (e) {
           return ok({ content: [{ type: "text", text: (e as Error).message }], isError: true });
         }

@@ -35,6 +35,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
     reason TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (project, key))`);
   raw.run(`CREATE TABLE IF NOT EXISTS factory_log (
     project TEXT NOT NULL, key TEXT NOT NULL, ts INTEGER NOT NULL, from_state TEXT, to_state TEXT NOT NULL, reason TEXT)`);
+  // Every chat the line started, kept after its item moves on: a replaced or orphaned bypass chat stays a factory one.
+  raw.run("CREATE TABLE IF NOT EXISTS factory_chats (session TEXT PRIMARY KEY)");
 
   const get = (project: string, key: string) => raw.query("SELECT * FROM factory_items WHERE project = ? AND key = ?").get(project, key) as Row | null;
   const must = (project: string, key: string) => {
@@ -96,6 +98,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
     }
     if (!r.session) {
       const s = await sessions.create({ workspace: r.workspace, agent: c.agent ?? "claude", permission: "bypass", plan: false, ...(c.model && { model: c.model }) });
+      raw.query("INSERT OR IGNORE INTO factory_chats VALUES (?)").run(s.id);
       set(r, { session: s.id });
       await sessions.send({ session: s.id, text: r.prompt + INSTRUCTION });
       return;
@@ -179,7 +182,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
   setTimeout(tick);
 
   return {
-    holds: (session: string) => !!raw.query("SELECT 1 FROM factory_items WHERE session = ?").get(session), // an item's current chat
+    holds: (session: string) => !!raw.query("SELECT 1 FROM factory_chats WHERE session = ? UNION SELECT 1 FROM factory_items WHERE session = ?").get(session, session), // a chat the line started
     onEvent,
     onSession,
     stop() {

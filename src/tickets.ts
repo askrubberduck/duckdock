@@ -257,7 +257,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
 
   // Creates items in order (parents first), each parent an earlier item's ref or an existing key. Linear: the team is
   // the repo's, else the existing parent's; any parent makes an epic (sub-issues). Jira: the project is the repo's, else
-  // the existing parent's key prefix; issue types by hierarchy (1 epic, 0 standard, subtask under a non-epic item).
+  // the existing parent's key prefix; issue types by hierarchy (1 epic, 0 standard, -1 subtask), one under the parent.
   // A failure stops there and returns what was created: no rollback, deleting in a tracker is worse than leaving.
   async function create(c: Trackers, tracker: Tracker, items: TicketDraft[], m?: RepoMap): Promise<{ created: Created[]; error?: string }> {
     const created: Created[] = [], ids = new Map<string, string>(); // ref -> Linear id or Jira key
@@ -293,13 +293,20 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
         const types = ((j.issueTypes ?? j.createMetaIssueType ?? []) as any[]);
         const level = (t: any) => t.hierarchyLevel ?? (t.subtask ? -1 : /^epic$/i.test(t.name) ? 1 : 0);
         const pick = (l: number) => types.find((t) => level(t) === l && /^(task|story|epic|sub-?task)$/i.test(t.name)) ?? types.find((t) => level(t) === l);
+        // Every item's type before the first write: a child sits one level under its parent, an existing one read.
+        const levels = new Map<string, number>(), name = { 1: "epic", 0: "standard", [-1]: "subtask" } as Record<number, string>;
         for (const x of items) {
-          const under = items.find((y) => y.ref === x.parent);
-          const type = pick(x.epic ? 1 : under && !under.epic ? -1 : 0);
-          if (!type) throw new Error(`jira: project ${project} has no ${x.epic ? "epic" : under && !under.epic ? "subtask" : "standard"} issue type`);
+          if (x.parent && !levels.has(x.parent)) levels.set(x.parent, level((await jira(c, `/rest/api/3/issue/${encodeURIComponent(x.parent)}?fields=issuetype`)).fields?.issuetype ?? {}));
+          const l = x.epic ? 1 : x.parent ? levels.get(x.parent)! - 1 : 0;
+          if (x.parent && l >= levels.get(x.parent)!) throw new Error(`jira: ${x.ref} can't be an epic under ${x.parent}`);
+          if (!pick(l)) throw new Error(`jira: project ${project} has no ${name[l] ?? `level ${l}`} issue type`);
+          levels.set(x.ref, l);
+        }
+        for (const x of items) {
+          const type = pick(levels.get(x.ref)!);
           const parent = x.parent && (ids.get(x.parent) ?? x.parent);
           const r = await jira(c, "/rest/api/3/issue", { method: "POST", body: JSON.stringify({
-            fields: { project: { key: project }, summary: x.title, description: adfOf(x.body), issuetype: { id: type.id }, ...(parent && { parent: { key: parent } }) },
+            fields: { project: { key: project }, summary: x.title, ...(x.body.trim() && { description: adfOf(x.body) }), issuetype: { id: type.id }, ...(parent && { parent: { key: parent } }) },
           }) });
           ids.set(x.ref, r.key);
           created.push({ ref: x.ref, key: r.key, url: `${c.jira!.site}/browse/${r.key}` });
@@ -323,7 +330,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     }
     const [i, kids] = await Promise.all([
       jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}?fields=summary,status,assignee,updated,description,comment,parent`),
-      jira(c, `/rest/api/3/search/jql?${new URLSearchParams({ jql: `parent = "${key.replace(/"/g, "")}" ORDER BY created ASC`, fields: "summary,status,assignee,updated", maxResults: "100" })}`),
+      jira(c, `/rest/api/3/search/jql?${new URLSearchParams({ jql: `parent = "${key.replace(/["\\]/g, "")}" ORDER BY created ASC`, fields: "summary,status,assignee,updated", maxResults: "100" })}`),
     ]);
     const comments = ((i.fields?.comment?.comments ?? []) as any[]).map((x) => ({ author: x.author?.displayName ?? "?", body: adfToMd(x.body), createdAt: x.created ?? "" }));
     const children = ((kids.issues ?? []) as any[]).map((x) => jiraTicket(x, c.jira!.site));
@@ -442,17 +449,17 @@ export async function runOp(t: Tickets, op: TrackerOp, a: TrackerArgs): Promise<
   throw new Error(`unknown tracker op ${op}`);
 }
 
-// create's items, checked: refs unique, a parent an earlier ref or a ticket key.
+// create's items, checked: refs unique, a parent an earlier ref or a ticket key no item names as its ref.
 function drafts(v: unknown): TicketDraft[] {
   if (!Array.isArray(v) || !v.length || v.length > 30) throw new Error("items must be 1 to 30 tickets");
-  const refs = new Set<string>();
+  const refs = new Set<string>(), all = new Set(v.map((x: any) => x?.ref));
   return v.map((x: any, i) => {
     const at = `items[${i}]`;
     if (typeof x?.ref !== "string" || !x.ref.trim() || x.ref.length > 100 || refs.has(x.ref)) throw new Error(`${at}.ref must be a unique non-empty string`);
     if (typeof x.title !== "string" || !x.title.trim() || x.title.length > 255) throw new Error(`${at}.title must be 1 to 255 characters`);
     if (typeof x.body !== "string" || x.body.length > 30_000) throw new Error(`${at}.body must be up to 30000 characters`);
     const own = typeof x.parent === "string" && refs.has(x.parent);
-    if (x.parent !== undefined && !own && (typeof x.parent !== "string" || !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(x.parent))) throw new Error(`${at}.parent must be an earlier item's ref or a ticket key`);
+    if (x.parent !== undefined && !own && (typeof x.parent !== "string" || all.has(x.parent) || !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(x.parent))) throw new Error(`${at}.parent must be an earlier item's ref or a ticket key`);
     refs.add(x.ref);
     return { ref: x.ref, title: x.title.trim(), body: x.body, ...(x.epic === true && { epic: true }), ...(x.parent !== undefined && { parent: own ? x.parent : x.parent.toUpperCase() }) };
   });
