@@ -10,7 +10,7 @@ import { connLimits, createClient as create, unplanned, verdict } from "./conn.t
 
 const MAIN = join(import.meta.dir, "../main.ts");
 const home = await testHome("dd-conn-");
-const server = (await startServer(home, () => fake))!;
+const server = (await startServer(home, () => fake, undefined, undefined, undefined, undefined, () => false))!; // bridges spawned here are this hostd's children
 const was = { ssh: process.env.DUCKDOCK_SSH, home: process.env.DUCKDOCK_HOME, limits: { ...connLimits } };
 connLimits.retryMs = 100; // reconnects at 0, 0.1, 0.3, 0.7 s
 const setEnv = (k: string, v: string | undefined) => (v === undefined ? delete process.env[k] : (process.env[k] = v));

@@ -27,7 +27,11 @@ function parents(): (pid: number) => number {
     const [a, b] = l.trim().split(/\s+/).map(Number);
     if (a) map.set(a, b!);
   }
-  return (pid) => map.get(pid) ?? 0;
+  return (pid) => {
+    const up = map.get(pid);
+    if (up === undefined) throw new Error(`no process ${pid}`); // gone before ps ran: unknown, not trusted
+    return up;
+  };
 }
 
 // Unknown (the peer or a parent gone mid-walk) counts as ours: refused rather than trusted.

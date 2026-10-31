@@ -240,3 +240,16 @@ process.exit(0);
   // The same call in-process (not started by hostd) gets as far as the method itself.
   await expect((await client(s.path)).call("factory.resolve", { project: "p", key: "ENG-1", to: "queued" })).rejects.toThrow("no factory item");
 });
+
+test("a client gone before hostd asks who it was is refused, not trusted: C1", async () => {
+  const home = await temp();
+  const s = await start(home);
+  const js = join(home, "quick.ts");
+  writeFileSync(js, `const s = await Bun.connect({ unix: ${JSON.stringify(s.path)}, socket: { data() {} } });
+s.write(JSON.stringify({ id: 1, method: "secret.set", params: { name: "LEAK", value: "x" } }) + "\\n");
+process.exit(0);
+`);
+  for (let i = 0; i < 5; i++) await Bun.spawn(["sh", "-c", `"$0" "$1"; true`, process.execPath, js]).exited;
+  await Bun.sleep(300);
+  expect((await (await client(s.path)).call<{ name: string }[]>("secret.list", {})).map((x) => x.name)).not.toContain("LEAK");
+});

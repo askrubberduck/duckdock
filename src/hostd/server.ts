@@ -187,6 +187,7 @@ export async function startServer(
   lister: (a: AgentKind) => ListModels = (a) => listers[a],
   usager: (a: AgentKind) => ListUsage = (a) => usages[a],
   commander: (a: AgentKind) => ListCommands = (a) => commanders[a],
+  ours: (fd: number) => boolean = startedByUs, // a test whose own process is hostd spawns its clients as children
 ) {
   ensureHome(home);
   const path = join(home, "hostd.sock");
@@ -659,7 +660,7 @@ export async function startServer(
     const fail = (e: unknown) => send(s, { id: req.id, error: { code: -32000, message: redact((e as Error)?.message ?? String(e)).trim() } });
     const h = (typeof req.method === "string" && Object.hasOwn(handlers, req.method) ? handlers[req.method as Method] : undefined) as ((p: unknown, s: Sock) => unknown) | undefined;
     if (!h) return send(s, { id: req.id, error: { code: -32601, message: redact(`unknown method ${req.method}`) } });
-    if (!AGENT_METHODS.includes(req.method as Method) && (s.data.ours ??= startedByUs((s as unknown as { fd: number }).fd))) {
+    if (!AGENT_METHODS.includes(req.method as Method) && (s.data.ours ??= ours((s as unknown as { fd: number }).fd))) {
       return send(s, { id: req.id, error: { code: -32000, message: `${req.method} is the user's: refused to a process this hostd started (an agent, its shell or a script)` } });
     }
     try {
