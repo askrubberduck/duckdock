@@ -1,0 +1,35 @@
+// `duckdock factory`: the factory line of one host (factory.* in protocol.ts). The prompt is the human's to read:
+// enqueue takes it as given, never fetched from a ticket here.
+import type { FactoryItem, Method, Params } from "../protocol.ts";
+
+const USAGE = `usage: duckdock factory [--host H] list [project]
+       duckdock factory [--host H] enqueue <project> <KEY-1> <prompt...>
+       duckdock factory [--host H] halt <project> on|off
+       duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped`;
+const fail = (m = USAGE): never => (console.error(m), process.exit(2));
+
+export async function main(argv: string[]) {
+  let host = "local";
+  if (argv[0] === "--host") [, host = fail(), ...argv] = argv;
+  const [cmd, project, ...rest] = argv;
+  const c = (await import("./conn.ts")).createClient([host]);
+  const until = Date.now() + 15_000;
+  while (Date.now() < until && !c.hosts()[0]?.connected) await Bun.sleep(100);
+  if (!c.hosts()[0]?.connected) fail(`host ${host} is not connected`);
+  const call = <M extends Method>(m: M, p: Params<M>) => c.call(host, m, p).catch((e: Error) => fail(e.message));
+  const projects = await call("project.list", {});
+  const pid = (name?: string) => !name ? fail() : (projects.find((p) => p.id === name || p.name === name) ?? fail(`no project ${name} on ${host}`)).id;
+  const row = (i: FactoryItem) => [i.key, i.state, `${i.turns} turns`, `$${i.costUsd.toFixed(2)}`, i.reason ?? ""].join("\t");
+
+  if (cmd === "list") {
+    const r = await call("factory.list", project ? { project: pid(project) } : {});
+    for (const p of projects.filter((p) => r.items.some((i) => i.project === p.id) || r.halted.includes(p.id))) {
+      console.log(`${p.name}${r.halted.includes(p.id) ? " (halted)" : ""}`);
+      for (const i of r.items.filter((i) => i.project === p.id)) console.log(`  ${row(i)}`);
+    }
+  } else if (cmd === "enqueue" && rest.length >= 2) console.log(row(await call("factory.enqueue", { project: pid(project), key: rest[0]!, prompt: rest.slice(1).join(" ") })));
+  else if (cmd === "halt" && (rest[0] === "on" || rest[0] === "off")) await call("factory.halt", { project: pid(project), on: rest[0] === "on" });
+  else if (cmd === "resolve" && rest.length === 2) console.log(row(await call("factory.resolve", { project: pid(project), key: rest[0]!, to: rest[1] as "queued" })));
+  else fail();
+  process.exit(0);
+}

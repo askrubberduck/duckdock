@@ -55,6 +55,7 @@ const bad = (at: string, what: string): never => {
 };
 const str: Check = (v, at) => void (typeof v !== "string" && bad(at, "a string"));
 const bool: Check = (v, at) => void (typeof v !== "boolean" && bad(at, "true or false"));
+const count: Check = (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 0) && bad(at, "a whole number, 0 or more"));
 const env: Check = (v, at) => {
   if (!isObj(v)) bad(at, "a table of strings");
   for (const [k, x] of Object.entries(v as Obj)) {
@@ -127,6 +128,11 @@ const checkProjectShape = shape({
   prompt: str,
   autoArchiveOnMerge: bool,
   plan: bool,
+  factory: shape({
+    wip: count, maxTurns: count, retries: count, stallTurns: count, model: str,
+    maxUsd: (v, at) => void ((typeof v !== "number" || !(v >= 0)) && bad(at, "a number, 0 or more")),
+    agent: (v, at) => void (!AGENTS.includes(v as AgentKind) && bad(at, AGENTS.join(", "))),
+  }),
 });
 // An agent's home dir is passed as is to its chats, its sign-in check and its login, none of which expands
 // anything: only a literal absolute path works in all three.

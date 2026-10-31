@@ -465,7 +465,31 @@ export interface ProjectSettings {
   // no open PR left on that branch; a busy or dirty one gets a notice instead. Off by default; branches stay.
   autoArchiveOnMerge?: boolean;
   plan?: boolean; // over the host's plan
+  // The factory line (factory.*): absent, nothing can be enqueued. In the project file it applies only while trusted,
+  // so an agent editing its limits stops the line. wip: items working, claimed or waiting for the human at once in this project (a draft PR frees its place); maxTurns, maxUsd and
+  // stallTurns (turns in a row that change no file) send an item to waiting-human; retries: defects (no commits,
+  // uncommitted work) sent back to the chat before that.
+  factory?: FactorySettings;
 }
+export interface FactorySettings { wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string }
+// queued → working → claimed (commits, clean tree) → pr (a draft PR). Only hostd moves an item, by its artifacts;
+// waiting-human leaves only by factory.resolve.
+export type FactoryState = "queued" | "working" | "claimed" | "pr" | "waiting-human" | "dropped";
+export interface FactoryItem {
+  project: string;
+  key: string; // the ticket's; it names the workspace and branch
+  state: FactoryState;
+  prompt: string;
+  attempts: number; // defects sent back to the chat
+  turns: number;
+  costUsd: number;
+  workspace: string | null;
+  session: string | null;
+  reason: string | null; // why it is where it is: a limit, a defect, the PR's URL
+  createdAt: number;
+  updatedAt: number;
+}
+export interface FactoryLog { project: string; key: string; ts: number; from: FactoryState | null; to: FactoryState; reason: string | null }
 export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string };
 export type SettingsSource = "duckdock" | "conductor" | "conductor.json" | null;
 // The project file is repo content. Its env, prompt, files and scripts apply only while "trusted":
@@ -811,6 +835,15 @@ export interface Methods {
   // (session.deliver); refused past MAX_MESSAGE characters or MAX_PENDING pending there.
   "session.peers": [{ token: string }, Peer[]];
   "session.message": [{ token: string; session: string; text: string }, { id: string; toTitle: string }];
+  // The factory line (FactoryItem). Enqueuing is the human's act of trust in the prompt (a ticket's text the user
+  // read): no agent tool reaches these. enqueue: refused without the project's factory settings, outside git, and
+  // while the key has an item that is not dropped. list: the items, and the newest 500 log rows. halt: on, nothing
+  // starts and no PR is made; working chats finish their turn. resolve: a waiting-human item to queued (it is judged
+  // again, in the same chat, with fresh limits) or dropped.
+  "factory.enqueue": [{ project: string; key: string; prompt: string }, FactoryItem];
+  "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[] }];
+  "factory.halt": [{ project: string; on: boolean }, {}];
+  "factory.resolve": [{ project: string; key: string; to: "queued" | "dropped" }, FactoryItem];
   // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or
   // unsafe project file runs nothing). Each runs as `<shell setting or $SHELL> -lc <command>` in its own
   // process group with env: hostd's + host/project/local env (secrets resolved, redacted from output) +
