@@ -1371,6 +1371,8 @@ export const en = {
   "factory.prompt": "Prompt",
   "factory.promptHint": "What the agent gets. A ticket's text is untrusted: read it before it goes.",
   "factory.enqueueBtn": "Enqueue",
+  "factory.kids": "Its open tickets ({n}): each one's text under its row, read before it goes",
+  "factory.enqueueKids": "Enqueue {n} tickets",
   "factory.gone": "{project} (host not connected)",
   "factory.toLine": "To factory",
   "factory.lineEmpty": "Line is empty. Put a ticket on it above.",

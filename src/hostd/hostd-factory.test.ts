@@ -28,8 +28,8 @@ afterAll(() => {
 // Each send is one turn: commit writes and commits a file, dirty only writes it, noop changes nothing, hang never ends.
 type Mode = "commit" | "dirty" | "noop" | "hang";
 function agent(mode: Mode) {
-  const sends: string[] = [];
-  const factory: AdapterFactory = async ({ cwd, emit }) => ({
+  const sends: string[] = [], tokens: string[] = [];
+  const factory: AdapterFactory = async ({ cwd, emit, mcp }) => (mcp && tokens.push(mcp.env.DUCKDOCK_MCP_TOKEN!), {
     agentSessionId: "a1",
     send(text) {
       sends.push(text);
@@ -47,7 +47,7 @@ function agent(mode: Mode) {
     approve: () => {},
     stop: async () => {},
   });
-  return { factory, sends };
+  return { factory, sends, tokens };
 }
 
 async function line(mode: Mode, factory: object = {}, home?: string) {
@@ -146,11 +146,14 @@ test("only hostd moves an item: no agent tool, resolve only from waiting-human",
   expect(MCP_READ_TOOLS.some((t) => t.startsWith("factory"))).toBe(false);
   expect(readFileSync(join(import.meta.dir, "../mcp.ts"), "utf8")).not.toContain("factory");
 
-  const { c, p, reach } = await line("hang");
+  const { c, p, reach, a } = await line("hang");
   await c.call("factory.enqueue", { project: p.id, key: "ENG-10", prompt: "x" });
   await reach("ENG-10", "working");
   await expect(c.call("factory.resolve", { project: p.id, key: "ENG-10", to: "queued" })).rejects.toThrow("only a waiting-human item is resolved");
   await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-10", prompt: "x" })).rejects.toThrow("already on the line");
+  await until(async () => a.tokens.at(-1) ?? null, 10_000, "the agent started");
+  // its bypass chat writes to no tracker: no one approves those calls
+  await expect(c.call("tracker.call", { token: a.tokens.at(-1), op: "comment", args: { text: "done" } })).rejects.toThrow("ticket comment is off in a factory chat");
 });
 
 test("enqueue needs the project's factory settings", async () => {

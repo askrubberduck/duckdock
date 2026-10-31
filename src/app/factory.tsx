@@ -123,12 +123,14 @@ export function Factory({ client, pre, close, openChat, setUp }: {
 
 // project: "host/projectId" of a connected host's git project. Load ticket fills the prompt from the tracker (the
 // project's origin picks the tracker setup), for the human to read before Enqueue. A project whose line is not set up
-// (by its host's list, once it came) offers its setup instead of Enqueue.
+// (by its host's list, once it came) offers its setup instead of Enqueue. An epic's open child tickets (a breakdown's
+// work items) come with it, each text under its row, to enqueue the checked ones at once.
 export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Client; pre?: Enqueue; lists: Lists; setUp: SetUp; done: () => void }) {
   const opts = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ v: `${h.name}/${p.id}`, h: h.name, p })));
   const [proj, setProj] = useState(opts.find((x) => x.v === `${pre?.host}/${pre?.project}`)?.v ?? opts[0]?.v ?? "");
   const [key, setKey] = useState(pre?.key ?? "");
   const [prompt, setPrompt] = useState("");
+  const [kids, setKids] = useState<{ key: string; title: string; prompt: string; on: boolean }[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   // The project stays as picked: its host gone, nothing can be enqueued (never another project in its place). None
@@ -140,8 +142,22 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
   asked.current = `${o?.v} ${key.trim().toUpperCase()}`;
   const run = (f: () => Promise<unknown>) => (setBusy(true), f().then(() => setErr(""), (e) => setErr(msg(e))).finally(() => setBusy(false)));
   const load = () => run(async () => {
-    const at = asked.current, d = draftOf(await client.tickets.view(key.trim().toUpperCase(), o?.p.origin ?? undefined));
-    if (asked.current === at) setPrompt(d);
+    const at = asked.current, origin = o?.p.origin ?? undefined, v = await client.tickets.view(key.trim().toUpperCase(), origin);
+    const open = (v.children ?? []).filter((x) => x.category === "todo" || x.category === "started");
+    const ks = await Promise.all(open.map(async (x) => ({
+      key: x.key, title: x.title, on: true, prompt: draftOf(await client.tickets.view(x.key, origin).catch(() => ({ ticket: x, body: "", comments: [] }))),
+    })));
+    if (asked.current === at) (setPrompt(draftOf(v)), setKids(ks));
+  });
+  // One by one; one refused (already on the line) keeps its row, with why, the rest go.
+  const enqueueKids = () => run(async () => {
+    const failed: string[] = [];
+    for (const k of kids.filter((x) => x.on)) {
+      await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: k.key, prompt: k.prompt }).catch((e) => failed.push(`${k.key}: ${msg(e)}`));
+    }
+    setKids(kids.filter((x) => !x.on || failed.some((f) => f.startsWith(`${x.key}:`))));
+    if (failed.length) throw new Error(failed.join("; "));
+    done();
   });
   const enqueue = () => run(async () => {
     await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: key.trim().toUpperCase(), prompt });
@@ -152,14 +168,26 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
     <form className="sec fac-enqueue" onSubmit={(e) => (e.preventDefault(), o && !bare(o) && key.trim() && prompt.trim() && enqueue())}>
       <h4>{t("factory.enqueue")}</h4>
       <div className="work-filters">
-        <select aria-label={t("work.project")} value={proj} onChange={(e) => setProj(e.target.value)}>
+        <select aria-label={t("work.project")} value={proj} onChange={(e) => (setProj(e.target.value), setKids([]))}>
           {!o && proj && <option value={proj}>{t("factory.gone", { project: proj })}</option>}
           {opts.map((x) => <option key={x.v} value={x.v}>{x.p.name} · {x.h}{bare(x) ? ` ${t("factory.notSetUpNote")}` : ""}</option>)}
         </select>
-        <input className="mono" aria-label={t("factory.key")} placeholder="ENG-123" value={key} onChange={(e) => setKey(e.target.value)} />
+        <input className="mono" aria-label={t("factory.key")} placeholder="ENG-123" value={key} onChange={(e) => (setKey(e.target.value), setKids([]))} />
         <button type="button" className="sm" disabled={busy || !key.trim()} onClick={load}>{t("factory.load")}</button>
       </div>
       <textarea aria-label={t("factory.prompt")} placeholder={t("factory.promptHint")} rows={8} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+      {kids.length > 0 && (
+        <div className="fac-kids">
+          <div className="small">{t("factory.kids", { n: kids.length })}</div>
+          {kids.map((k) => (
+            <details key={k.key}>
+              <summary><label className="check"><input type="checkbox" checked={k.on} onChange={(e) => setKids(kids.map((x) => (x.key === k.key ? { ...x, on: e.target.checked } : x)))} /> {k.key} {k.title}</label></summary>
+              <pre className="small">{k.prompt}</pre>
+            </details>
+          ))}
+          <button type="button" className="sm" disabled={busy || !o || bare(o) || !kids.some((x) => x.on)} onClick={enqueueKids}>{t("factory.enqueueKids", { n: kids.filter((x) => x.on).length })}</button>
+        </div>
+      )}
       {err && <div className="err small" role="alert">{err}</div>}
       <div className="chips">{o && bare(o)
         ? <button type="button" className="link" onClick={() => setUp(o.h, o.p.id)}>{t("factory.setUpLine")}</button>

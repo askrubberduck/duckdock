@@ -267,6 +267,7 @@ export async function startServer(
       return p && settings.view(p).origin;
     },
     ask: (s, p) => send(s, { method: "tracker.ask", params: p }),
+    factory: (id) => !!line?.holds(id),
   });
   // Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME) as hostd's env, the host settings and
   // each project's local settings set it; unset, the default under $HOME. A ${secret:…} one is no path.

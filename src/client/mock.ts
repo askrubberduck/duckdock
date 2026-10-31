@@ -144,6 +144,8 @@ const MOCK_TICKETS: Ticket[] = [
 export const mockTickets = (): Tickets => ({
   list: async (_origin?: string, q = "") => ({ tickets: MOCK_TICKETS.filter((x) => `${x.key} ${x.title}`.toLowerCase().includes(q.trim().toLowerCase())), fetchedAt: Date.now() }),
   async view(key: string) {
+    // an epic a breakdown filled: not in the listing (not assigned), its children are
+    if (key === "ENG-150") return { ticket: ticket("ENG-150", "Webhooks you can trust", "In Progress", "started", 30), body: "Signed, rate-limited, retried webhooks.", comments: [], children: MOCK_TICKETS.slice(0, 2), fetchedAt: Date.now() };
     const x = MOCK_TICKETS.find((t) => t.key === key);
     if (!x) throw new Error(`linear: no issue ${key}`);
     const body = `Users who sign in from a deep link land on \`/login\` again.\n\n- Repro: open \`/settings\` signed out\n- Expected: back to \`/settings\` after sign-in`;

@@ -290,7 +290,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
         const project = m?.project ?? ext?.replace(/-\d+$/, "");
         if (!project) throw new Error("jira: no project: set this repo's project in Settings › Trackers");
         const j = await jira(c, `/rest/api/3/issue/createmeta/${encodeURIComponent(project)}/issuetypes`);
-        const types = ((j.issueTypes ?? j.values ?? []) as any[]);
+        const types = ((j.issueTypes ?? j.createMetaIssueType ?? []) as any[]);
         const level = (t: any) => t.hierarchyLevel ?? (t.subtask ? -1 : /^epic$/i.test(t.name) ? 1 : 0);
         const pick = (l: number) => types.find((t) => level(t) === l && /^(task|story|epic|sub-?task)$/i.test(t.name)) ?? types.find((t) => level(t) === l);
         for (const x of items) {
