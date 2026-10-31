@@ -474,7 +474,7 @@ function ProjectPage({ client, host, p, workspaces, removed, toEnv }: { client: 
             </label>
           ))}
         </div>
-        {ask === "trusted" && <ConfirmDialog text={t("confirm.trusted", { name: p.name })} label={t("trust.mode.trusted")} act={() => setMode("trusted")} close={() => setAsk(null)} />}
+        {ask === "trusted" && <ConfirmDialog text={t("confirm.trusted", { name: p.name })} label={t("trust.mode.trusted")} danger={false} act={() => setMode("trusted")} close={() => setAsk(null)} />}
         <Err e={mode.err} />
         {v && (
           <>
@@ -971,7 +971,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
             {state.hosts.map((x) => [
               <button key={x.name} className="ghost nav-item nav-host" aria-expanded={open.has(x.name)} onClick={() => toggle(x.name)}>
                 <span className={`dot ${x.connected ? "ok" : "hollow"}`} /><span className="mono">{x.name}</span><Chev />
-                <span className="grow" /><span className="faint">{x.name === cur ? t("settings.nav.current") : x.connected ? "" : t("settings.nav.offline")}</span>
+                <span className="grow" /><span className="dim">{x.name === cur ? t("settings.nav.current") : x.connected ? "" : t("settings.nav.offline")}</span>
               </button>,
               ...(open.has(x.name) ? [
                 ...HOST_PAGES.map((k) => navBtn(`${x.name}/${k}`, page.k === k && host === x.name, { k }, x.name, ICON[k], pageTitle(k), " sub")),

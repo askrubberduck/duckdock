@@ -54,7 +54,7 @@
 .row.sel { background: var(--selected); }
 /* a workspace just created, pinned or moved: lit, then fading to its normal look */
 .side .flash { animation: flash 1.6s ease-out; }
-@keyframes flash { from, 30% { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); } }
+@keyframes flash { from, 30% { background: var(--selected); box-shadow: inset 0 0 0 1px var(--border-strong); } }
 .connecting .row { cursor: default; }
 .skel-bar { height: 8px; border-radius: var(--r-sm); background: var(--selected); animation: pulse 1.6s ease-in-out infinite; }
 .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -71,7 +71,7 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-xs); pa
 .st-released .name { color: var(--fg-muted); }
 .project { margin-top: var(--sp-1); }
 .project:is(.drop-t, .drop-b) { position: relative; }
-.project:is(.drop-t, .drop-b)::before { content: ""; position: absolute; left: var(--sp-2); right: var(--sp-2); height: 2px; background: var(--accent); }
+.project:is(.drop-t, .drop-b)::before { content: ""; position: absolute; left: var(--sp-2); right: var(--sp-2); height: 2px; background: var(--fg); }
 .project.drop-t::before { top: -2px; } .project.drop-b::before { bottom: -2px; }
 .proj-name { display: flex; align-items: center; gap: var(--sp-1); min-height: var(--h-md); padding: 0 var(--sp-1) 0 var(--sp-2); border-radius: var(--r-md); font: 600 var(--text-xs)/1 var(--font-mono); }
 .proj-name .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -133,9 +133,9 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-xs); pa
 .grp-h:hover { background: var(--hover); }
 .grp-elsewhere { min-height: var(--h-xs); display: flex; align-items: center; padding-left: var(--sp-6); color: var(--fg-muted); font: var(--text-2xs)/1 var(--font-mono); }
 .dropzone { display: flex; align-items: center; min-height: var(--h-md); margin: var(--sp-0-5) 0; padding: 0 var(--sp-2) 0 var(--sp-6); border: 1px dashed var(--border-strong); border-radius: var(--r-md); color: var(--fg-muted); font-size: var(--text-xs); }
-.over > .dropzone, .over > .grp-h, .over > .proj-name, .pinned.over > .row { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); }
+.over > .dropzone, .over > .grp-h, .over > .proj-name, .pinned.over > .row { background: var(--selected); border-color: var(--border-strong); color: var(--fg); }
 .new-group { color: var(--fg-muted); }
-.new-group.over { background: var(--accent-soft); color: var(--fg); outline: 1px dashed var(--accent); }
+.new-group.over { background: var(--selected); color: var(--fg); outline: 1px dashed var(--border-strong); }
 
 /* main: tab bar, workspace line */
 .main { flex: 1; min-width: min(360px, 100vw - 460px); display: flex; flex-direction: column; }
@@ -156,7 +156,7 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-xs); pa
 /* working: a bar sweeping the tab's bottom edge (reduced motion: a still one) */
 .chat-tab.mk-working::after { content: ""; position: absolute; left: 0; bottom: 0; width: 40%; height: 2px; background: var(--ok); animation: tab-sweep 1.4s ease-in-out infinite; }
 @keyframes tab-sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-.chat-tab:is(.drop-l, .drop-r)::before { content: ""; position: absolute; top: 20%; bottom: 20%; width: 2px; background: var(--accent); }
+.chat-tab:is(.drop-l, .drop-r)::before { content: ""; position: absolute; top: 20%; bottom: 20%; width: 2px; background: var(--fg); }
 .chat-tab.drop-l::before { left: 0; } .chat-tab.drop-r::before { right: 0; }
 /* the title ellipsizes at its end (button centering clipped its start) */
 .chat-tab .tt { min-width: 0; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; }
@@ -201,8 +201,8 @@ details.tool { display: block; }
 .tool .sum { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tool .hint { margin-left: auto; padding-left: var(--sp-2); color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; max-width: 40%; min-width: 0; }
 .tool.bad > .icon, .tool.bad > b, .tool.bad > summary > .icon, .tool.bad > summary > b { color: var(--err); }
-.tool.done .who-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--accent-text); font-weight: 600; }
-.agent-name { color: var(--accent-text); }
+.tool.done .who-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg); font-weight: 600; }
+.agent-name { color: var(--fg); }
 details.tool > .group-body { font: var(--text-md)/var(--lh-md) var(--font-sans); color: var(--fg); } /* an Agent's steps and report */
 .tool .log { margin: var(--sp-1) 0 var(--sp-2) 22px; max-height: 300px; color: var(--fg-muted); }
 :is(.tool, .ask) .diff .add { background: var(--ok-soft); } :is(.tool, .ask) .diff .del { background: var(--err-soft); }
@@ -235,7 +235,7 @@ details.tool > .group-body { font: var(--text-md)/var(--lh-md) var(--font-sans);
 .ask-grant { color: var(--accent-text); font-weight: 600; }
 .turn > .banner.err { align-items: flex-start; }
 .foot { display: flex; flex-wrap: wrap; gap: 0 var(--sp-1); align-items: center; font-size: var(--text-2xs); line-height: var(--lh-2xs); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
-.foot.err { color: var(--err); }
+.foot.err { color: var(--err); } .foot.muted { color: var(--fg-muted); }
 .foot button.link { color: inherit; white-space: pre; }
 .working { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); align-items: center; font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--fg-muted); }
 .working-tip { flex-basis: 100%; padding-left: var(--sp-1); color: var(--fg-muted); }
@@ -368,7 +368,7 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .pr-link { font-variant-numeric: tabular-nums; }
 /* changes: the panel's list (changes.tsx) and All changes in the main area (diff.tsx) */
 .changes-tools { display: flex; gap: var(--sp-1-5); align-items: center; padding: var(--sp-1-5) var(--sp-2) var(--sp-1); }
-.changes-tools .x.on { color: var(--accent); }
+.changes-tools .x.on { color: var(--fg); background-color: var(--selected); }
 .diff-sum { padding: 0 var(--sp-2) var(--sp-1); }
 .changes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .changes:focus-visible { outline-offset: -2px; }
@@ -398,7 +398,6 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .files .row:hover { background: var(--hover); }
 .files .row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .files .row .icon { flex: none; color: var(--fg-muted); }
-.files .dir > .row .icon:nth-child(2) { color: var(--accent); }
 .files .row.file { padding-left: calc(var(--sp-2) + var(--sp-4)); }
 .files .row .dots { margin-left: auto; }
 .files .kids { margin-left: var(--sp-3); }
@@ -530,9 +529,9 @@ details.agents-avail[open] > summary { margin-bottom: var(--sp-2); }
 .model-line select { min-height: var(--h-xs); font-size: var(--text-xs); }
 .auth-cards { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
 button.auth-card { position: relative; flex-direction: column; gap: var(--sp-1); min-height: 72px; border-color: var(--border); background-color: var(--surface-1); font-weight: 400; }
-button.auth-card.on { border-color: var(--accent); background-color: var(--accent-soft); }
+button.auth-card.on { border-color: var(--border-strong); background-color: var(--selected); }
 button.auth-card b { font-weight: 500; }
-.auth-card .tick { position: absolute; top: var(--sp-2); right: var(--sp-2); color: var(--accent); display: inline-flex; }
+.auth-card .tick { position: absolute; top: var(--sp-2); right: var(--sp-2); color: var(--fg); display: inline-flex; }
 .status-line { display: flex; gap: var(--sp-2); align-items: center; }
 .status-line button { gap: var(--sp-1); }
 .table.details { width: 100%; }
@@ -565,12 +564,12 @@ button.ctx-ring { min-height: var(--h-xs); width: var(--h-xs); padding: 0; borde
 /* the running strip above the composer and its tasks popover (agents.tsx RunningStrip) */
 .run-strip { display: flex; flex-direction: column; max-width: var(--composer-max); margin: 0 auto var(--sp-1); }
 button.run-line { display: flex; gap: var(--sp-2); align-items: center; justify-content: flex-start; min-height: 0; padding: var(--sp-0-5) var(--sp-2); font: var(--text-xs)/var(--lh-xs) var(--font-mono); text-align: left; }
-.run-line.agent .run-text { color: var(--accent-text); } .run-line.script :is(.run-text, .run-glyph) { color: var(--ok); }
-.run-glyph { display: inline-flex; flex: none; width: 12px; justify-content: center; color: var(--fg-muted); }
+.run-line.script :is(.run-text, .run-glyph) { color: var(--ok); }
+.run-glyph { display: inline-flex; flex: none; width: 12px; justify-content: center; color: var(--fg-muted); } .run-glyph.err { color: var(--err); }
 .run-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 button.run-line > .dim { flex: none; white-space: nowrap; }
 .tasks-pop { width: min(560px, calc(100vw - 2 * var(--sp-4))); }
-.task-row { display: grid; grid-template-columns: 9ch 6ch minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; text-align: left; min-height: 0; padding: var(--sp-1) var(--sp-2); font-size: var(--text-xs); }
+.task-row { display: grid; grid-template-columns: 12px 11ch 6ch minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; text-align: left; min-height: 0; padding: var(--sp-1) var(--sp-2); font-size: var(--text-xs); }
 .task-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-out { margin: 0; max-height: 18em; word-break: break-all; }
 .task-cmd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -590,7 +589,7 @@ details.card.adv[open] > summary { margin-bottom: var(--sp-1); }
 .slot:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
 .slot .agent-glyph { margin-top: var(--sp-3); }
 .slot.empty { cursor: default; border-style: dashed; background: none; align-items: center; justify-content: center; }
-.slot.empty.target { border-color: var(--accent); background: var(--accent-soft); }
+.slot.empty.target { border-color: var(--border-strong); background: var(--selected); }
 .slot.off { opacity: .55; }
 .slot > .badge { position: absolute; top: var(--sp-1-5); left: var(--sp-1-5); }
 .slot-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; max-width: 100%; white-space: nowrap; }
@@ -606,7 +605,7 @@ details.card.adv[open] > summary { margin-bottom: var(--sp-1); }
 button.model-row { justify-content: flex-start; gap: var(--sp-1-5); font-weight: 400; cursor: grab; text-align: left; }
 button.model-row > .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.model-row > .icon:last-child { color: var(--fg-faint); }
-button.model-row.on > .icon:nth-last-child(2) { color: var(--accent); }
+button.model-row.on > .icon:nth-last-child(2) { color: var(--fg); }
 button.setup { border-style: dashed; font-weight: 400; }
 .agent-glyph { stroke-width: 2; }
 .agent-glyph.a-claude { color: var(--agent-claude); } .agent-glyph.a-codex { color: var(--agent-codex); } .agent-glyph.a-opencode { color: var(--agent-opencode); } .agent-glyph.a-antigravity { color: var(--agent-antigravity); }
@@ -679,10 +678,10 @@ button.thumb { cursor: zoom-in; }
 /* The Work board and item page (work.tsx): in place of the main column and the right one, which stay mounted. */
 .app.on-work > .main, .app.on-work > aside.right { display: none !important; }
 .row.work-row { margin-bottom: var(--sp-1); }
-.row.work-row .glyph { color: var(--accent); }
+.row.work-row .glyph { color: var(--fg-muted); }
 .work-row .need-n { display: inline-flex; align-items: center; gap: var(--sp-1); font: var(--text-2xs)/1 var(--font-mono); color: var(--accent-text); white-space: nowrap; }
 .work-link { display: flex; align-items: center; gap: var(--sp-1-5); margin: var(--sp-2) var(--sp-2) 0; padding: var(--sp-1-5) var(--sp-2); border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--border); font-size: var(--text-xs); }
-.work-link > .icon:last-child { color: var(--accent); }
+.work-link > .icon:last-child { color: var(--fg-muted); }
 .work { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .work-bar { justify-content: flex-start; }
 .work-bar > .crumb { max-width: none; gap: var(--sp-1); }

@@ -20,6 +20,26 @@ test.skipIf(!Bun.which("tmux"))("the running strip above the composer opens the 
   await until("the script's log", (s) => s.includes("scripts · a3f9") && s.includes("· Dev server") && s.includes("listening on http://localhost"));
 }, 60_000);
 
+// A yes/no question is a choice with the lone option y: esc and n go back to the palette, the chat kept; y removes it.
+test.skipIf(!Bun.which("tmux"))("remove chat asks y: esc and n cancel, y removes", async () => {
+  await fresh();
+  await keys("C-k");
+  tmux("send-keys", "-t", "tui", "-l", "remove chat");
+  const ask = async () => {
+    await keys("Enter");
+    await until("the question", (s) => s.includes("Remove chat a3f9 (add request logging)?") && s.includes("y yes  n/esc no"));
+    await Bun.sleep(400); // a letter right after it opened is ignored (CONFIRM_DELAY)
+  };
+  for (const no of ["Escape", "n"]) {
+    await ask();
+    await keys(no);
+    await until(`back to the palette by ${no}, the chat kept`, (s) => !s.includes("Remove chat") && s.includes("› remove this chat") && s.includes("add request logging │"));
+  }
+  await ask();
+  await keys("y");
+  await until("the chat removed", (s) => !s.includes("Remove chat") && !s.includes("add request logging │"));
+}, 30_000);
+
 
 test.skipIf(!Bun.which("tmux"))("^c ^c quits while the key queue is stuck", async () => {
   await stalled("queue");

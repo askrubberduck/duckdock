@@ -32,7 +32,8 @@ test("the running strip lists what runs in the chat above the composer, no run s
   const html = () => renderToStaticMarkup(el as ReactElement);
   expect(html()).toContain("dev server · 1m 0s");
   expect(html()).not.toMatch(/[◐⧗▶]/); // the kind is an icon or a spinner
-  expect(html()).toContain('<span class="spin"></span></span><span class="run-text">Check handlers · 2 tool uses · Grep fetch');
+  expect(html()).toContain('<span class="spin"></span></span><span class="run-glyph"><svg'); // running: the spinner, then the kind icon
+  expect(html()).toContain('</svg></span><span class="run-text">Check handlers · 2 tool uses · Grep fetch');
   expect(html()).not.toContain("dev</span>"); // run scripts are the dock's and the status bar's, never the chat's
   expect(html()).toContain("click to view");
   expect(html()).not.toContain('role="dialog"');
@@ -43,6 +44,8 @@ test("the running strip lists what runs in the chat above the composer, no run s
   expect(html()).toContain("Background tasks");
   expect(calls).toContain("session.taskOutput");
   expect(html()).toContain("$ bun run dev"); // the command, as the row keeps the description
+  expect(html()).toContain('<span class="run-glyph"><span class="spin"></span></span><span class="ok">running</span>'); // running is --ok, never orange
+  expect(html()).not.toContain("accent");
   s.renderer.destroy();
 });
 

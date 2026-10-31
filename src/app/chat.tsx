@@ -204,6 +204,9 @@ const ICON: Record<StepKind, IconName> = {
   think: "brain", shell: "terminal", read: "file", edit: "pencil", search: "search", web: "globe", skill: "zap", agent: "sparkles", mcp: "plug", todo: "listChecks", tool: "wrench",
 };
 
+// A meta line's own icon; chevronRight is only the disclosure.
+const SWITCH_ICON: Record<Extract<Item, { k: "switch" }>["e"]["type"], IconName> = { cleared: "refresh", rewound: "undo", agent_stopped: "stop", moved: "server", branch_switch: "refresh" };
+
 type Ask = Ev<"approval_request">;
 const askQuestion = ({ tool }: Ask) => (QUESTION[tool] ? t(QUESTION[tool]) : t("ap.tool", { tool }));
 
@@ -251,7 +254,7 @@ function PlanButtons({ plan }: { plan: (a: PlanAct) => void }) {
     <div className="actions">
       <button className="primary sm" disabled={off} onClick={() => plan("approve")}>{t("ap.approve")}<kbd>y</kbd></button>
       <button className="sm" disabled={off} onClick={() => plan("deny")}>{t("ap.deny")}<kbd>n</kbd></button>
-      <MenuButton className="sm" disabled={off} items={() => (["toChat", "toWorkspace"] as const).map((a) => ({ label: t(`ap.${a}`), act: () => plan(a) }))}>{t("ap.handoff")} ▾</MenuButton>
+      <MenuButton className="ghost sm" disabled={off} items={() => (["toChat", "toWorkspace"] as const).map((a) => ({ label: t(`ap.${a}`), act: () => plan(a) }))}>{t("ap.handoff")}<Icon name="chevronDown" size={12} /></MenuButton>
     </div>
   );
 }
@@ -294,7 +297,7 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
   return (
     <details className={`tool${r?.isError ? " bad" : ""}`}>
       <summary>
-        {!r && running ? <span className="spin" title={t("chat.running")} /> : <Icon name="sparkles" />}
+        {!r && running ? <span className="spin" title={t("chat.running")} /> : <Icon name={r?.isError ? "circleX" : "sparkles"} />}
         <b>{toolName(x)}</b>
         <span className="sum">{agentWho(x.call?.input) && <span className="agent-name">{agentWho(x.call?.input)} · </span>}{summary(x.call?.input)}</span>
         <span className="hint">{tn("count.toolUses", uses)} · {t(!r ? "ev.running" : r.isError ? "ev.failed" : "ev.done")}{!r && now && ` · ${now}`}{out && ` · ${out.split("\n")[0]!.replace(/^#+\s*/, "")}`}</span>
@@ -326,10 +329,10 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   return (
     <details className={`tool${bad ? " bad" : ""}`} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary title={s.ms === undefined ? undefined : fmtDuration(s.ms)}>
-        {spin ? <span className="spin" title={t("chat.running")} /> : asking ? <span className="dot accent" /> : <Icon name={bad ? "circleX" : ICON[s.kind]} />}
+        {spin ? <span className="spin" title={t("chat.running")} /> : asking ? <b className="mk-bang">!</b> : <Icon name={bad ? "circleX" : ICON[s.kind]} />}
         <b>{s.title}</b>
         <span className="sum">{s.preview}</span>
-        {x.decision && <span className={x.decision === "deny" ? "err" : "faint"}>{t(`decision.${x.decision}`)}</span>}
+        {x.decision && <span className={x.decision === "deny" ? "err" : "dim"}>{t(`decision.${x.decision}`)}</span>}
         {!ch && <span className="hint">{s.error ? <span className="err">{s.error}</span> : read ? tn("tool.read", readLines(out)) : <>{first}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</>}</span>}
         {ch && <Stat className="stat" title={ch.path} add={ch.add} del={ch.del} />}
       </summary>
@@ -353,11 +356,11 @@ function ShellRow({ i }: { i: Extract<Item, { k: "shell" }> }) {
   const [first, ...rest] = out.split("\n");
   const head = (
     <>
-      {!end ? <span className="spin" title={t("chat.running")} /> : <Icon name="terminal" />}
+      {!end ? <span className="spin" title={t("chat.running")} /> : <Icon name={bad ? "circleX" : "terminal"} />}
       <b>!</b>
       <span className="sum mono">{i.e.command}</span>
       {bad && <span className="err">{end!.exitCode === null ? t("shell.killed") : t("shell.exit", { code: end!.exitCode })}</span>}
-      <span className="hint">{!end ? t("ev.running") : <>{first || t("ev.noOutput")}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</>}</span>
+      <span className="hint">{!end ? t("ev.running") : <>{first || t("panel.noOutput")}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</>}</span>
     </>
   );
   return rest.length
@@ -370,14 +373,14 @@ type Approve = (d: ApprovalDecision, id: string, scope?: string) => void;
 // The other chat of a handoff: its title (the id once it is gone), agent and how to open it.
 export type Link = (id: string) => { title: string; agent?: AgentKind; open?: () => void };
 const LinkRow = ({ text, open }: { text: string; open?: () => void }) => (
-  <div className="handoff-row dim small"><Icon name="chevronRight" size={12} />{open ? <button className="link" onClick={open}>{text}</button> : text}</div>
+  <div className="handoff-row dim small"><Icon name="arrowUpRight" size={12} />{open ? <button className="link" onClick={open}>{text}</button> : text}</div>
 );
-// How the open chat resolves a pending message (session.deliver); absent: its buttons are off.
-export const Deliver = createContext<((id: string, deliver: boolean) => void) | undefined>(undefined);
+// How the open chat resolves a pending message (session.deliver); absent: its buttons are off. keyed: the one y / n answer.
+export const Deliver = createContext<{ keyed?: string; act: (id: string, deliver: boolean) => void } | undefined>(undefined);
 // A message from another chat, held for the user: its text and Deliver / Discard; once resolved, one line. Sent from
 // here: one line that follows its resolution.
 function MsgRow({ i, link }: { i: Extract<Item, { k: "msg" }>; link?: Link }) {
-  const deliver = useContext(Deliver), off = useContext(HostDown);
+  const deliver = useContext(Deliver), off = useContext(HostDown), keys = deliver?.keyed === i.e.id;
   const e = i.e, said = i.end ? t(i.end.delivered ? "msg.delivered" : "msg.discarded") : t("msg.waiting");
   if (e.type === "message_sent") return <LinkRow text={`${t("msg.sent", { title: e.toTitle })} · ${said}`} open={link?.(e.to).open} />;
   const head = t("msg.from", { title: e.fromTitle, workspace: e.workspace });
@@ -387,8 +390,8 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: "msg" }>; link?: Link }) {
       <div className="ask-q">{head}</div>
       <pre className="log ask-what">{e.text}</pre>
       <div className="actions">
-        <button className="primary sm" disabled={off || !deliver} onClick={() => deliver?.(e.id, true)}>{t("msg.deliver")}</button>
-        <button className="sm" disabled={off || !deliver} onClick={() => deliver?.(e.id, false)}>{t("msg.discard")}</button>
+        <button className="primary sm" disabled={off || !deliver} onClick={() => deliver?.act(e.id, true)}>{t("msg.deliver")}{keys && <kbd>y</kbd>}</button>
+        <button className="sm" disabled={off || !deliver} onClick={() => deliver?.act(e.id, false)}>{t("msg.discard")}{keys && <kbd>n</kbd>}</button>
       </div>
     </div>
   );
@@ -435,14 +438,14 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
       return <LinkRow text={i.e.type === "forked" ? t("fork.from", { title: l.title }) : t("handoff.to", { title: l.title, agent: i.e.agent })} open={l.open} />;
     }
     case "switch":
-      return <div className="handoff-row dim small"><Icon name="refresh" size={12} />{i.e.type === "cleared" ? t("chat.cleared") : i.e.type === "rewound" ? t("fork.line") : i.e.type === "agent_stopped" ? tn("stop.line", i.e.tasks, { why: t(`stop.${i.e.reason}`) }) : i.e.type === "moved" ? t("move.line", { host: i.e.fromHost }) : i.e.from ? t("pr.switchLine", { from: i.e.from, to: i.e.to }) : t("pr.switchLineDetached", { to: i.e.to })}</div>;
+      return <div className="handoff-row dim small"><Icon name={SWITCH_ICON[i.e.type]} size={12} />{i.e.type === "cleared" ? t("chat.cleared") : i.e.type === "rewound" ? t("fork.line") : i.e.type === "agent_stopped" ? tn("stop.line", i.e.tasks, { why: t(`stop.${i.e.reason}`) }) : i.e.type === "moved" ? t("move.line", { host: i.e.fromHost }) : i.e.from ? t("pr.switchLine", { from: i.e.from, to: i.e.to }) : t("pr.switchLineDetached", { to: i.e.to })}</div>;
     case "done": {
       const out = report(i.e.output).trim();
       return (
         <details className={`tool done${i.e.isError ? " bad" : ""}`}>
           <summary>
-            <span className={`dot ${i.e.isError ? "err" : "ok"}`} />
-            <b>{i.call.name}</b><span className="who-name">{withWho(agentWho(i.call.input), `"${summary(i.call.input)}"`)}</span>{t(i.e.isError ? "ev.failed" : "ev.finished")}
+            <Icon name={i.e.isError ? "circleX" : isAgentTool(i.call.name) ? "sparkles" : "terminal"} />
+            <b>{i.call.name}</b><span className="who-name">{withWho(agentWho(i.call.input), `"${summary(i.call.input)}"`)}</span><span className={i.e.isError ? "err" : "dim"}>{t(i.e.isError ? "ev.failed" : "ev.done")}</span>
             <span className="hint">{out.split("\n")[0]}</span>
           </summary>
           <div className="group-body">{i.e.isError ? <pre className="log">{out}</pre> : <Markdown text={out} />}</div>
@@ -473,7 +476,7 @@ function GroupRow({ g, open, toggle, running }: { g: Group; open: boolean; toggl
       <button className="group-head ghost" aria-expanded={open} onClick={toggle}>
         <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
         <span className="sum" title={names}>{tn("chat.tools", g.tools)} · {names}</span>
-        {g.failed ? <span className="err" title={t("chat.failed", { n: g.failed })}><Icon name="x" size={12} />{g.failed}</span> : null}
+        {g.failed ? <span className="err" title={t("chat.failed", { n: g.failed })}><Icon name="circleX" size={12} />{g.failed}</span> : null}
         {g.msgs ? <span>· {tn("chat.msgs", g.msgs)}</span> : null}
         {g.add || g.del ? <Stat className="stat" add={g.add} del={g.del} /> : null}
       </button>
@@ -489,7 +492,7 @@ function TurnFooter({ turn, live, changes, fork, busy, last }: { turn: Turn; liv
   if (!end) {
     const failed = turn.items.some((i) => i.k === "error"); // an error ended it (the agent did not start): not a cut
     return !live && (turn.cut || failed)
-      ? <div className="foot err">{t(failed ? "chat.turnFailed" : "chat.interrupted")} · {fmtDuration(duration(turn))}</div>
+      ? <div className={`foot${failed ? " err" : " muted"}`}>{failed && <Icon name="circleX" size={12} />}{t(failed ? "chat.turnFailed" : "chat.interrupted")} · {fmtDuration(duration(turn))}</div>
       : null;
   }
   const f = turnFoot(end, duration(turn));
@@ -611,7 +614,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
             // A finished session.compact turn (only its "/compact" message): one line, no agent block.
             const only = turn.items.length === 1 && turn.items[0]!;
             if (turn.end && only && only.k === "user" && only.e.text === "/compact")
-              return <div key={turn.seq} className="foot" title={fullTime(turn.end.ts)}>{t("chat.compacted")} · {fmtTime(turn.end.ts)}</div>;
+              return <div key={turn.seq} className="foot" title={fullTime(turn.end.ts)}><Icon name="refresh" size={12} />{t("chat.compacted")} · {fmtTime(turn.end.ts)}</div>;
             return (
               <section key={turn.seq} className="turn">
                 {shown.map((i, j) => (
@@ -628,7 +631,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
           })}
           {busy && (
             <div className="working">
-              {status !== "working" ? <span className="dot accent" /> : !toolRuns && <span className="spin" />}
+              {status !== "working" ? <b className="mk-bang">!</b> : !toolRuns && <span className="spin" />}
               {status === "working" ? <span className="cursor">{t("work.duck", { verb: pick("work.verbs", start?.turn).toLowerCase() })}</span> : t("chat.waiting")} <Elapsed from={lastStart} />
               {status === "working" && <div className="working-tip">⎿ {t("work.tip")}: {pick("work.tipsApp", start?.turn)}</div>}
             </div>

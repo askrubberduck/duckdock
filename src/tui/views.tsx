@@ -381,7 +381,7 @@ function FirstLine({ out, fg }: { out: string; fg: string }) {
   const ls = out.split("\n");
   return (
     <box flexDirection="row" height={1} flexShrink={0}>
-      <text fg={fg} wrapMode="none" flexShrink={1}>{ls[0] || t("ev.noOutput")}</text>
+      <text fg={fg} wrapMode="none" flexShrink={1}>{ls[0] || t("panel.noOutput")}</text>
       {ls.length > 1 && <text fg={fg} wrapMode="none" flexShrink={0}> ({tn("count.lines", ls.length - 1)})</text>}
     </box>
   );
@@ -442,7 +442,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
           {r && <Gutter g="  ⎿  " fg={r.isError ? C.err : C.dim} top={open && n.kids.length ? 1 : 0}>
             {ch ? <Diff ch={ch} open={open} />
               : open && agent && !r.isError ? <Md text={out} syntax={syntax} />
-              : open || read ? <text fg={r.isError ? C.err : C.dim}>{open ? out || t("ev.noOutput") : tn("tool.read", readLines(out))}</text>
+              : open || read ? <text fg={r.isError ? C.err : C.dim}>{open ? out || t("panel.noOutput") : tn("tool.read", readLines(out))}</text>
               : <FirstLine out={out} fg={r.isError ? C.err : C.dim} />}
           </Gutter>}
         </box>
@@ -451,7 +451,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
     case "tool_result": { // a background agent's end, else one whose call is not in the log
       const call = n.of?.e;
       if (call?.type !== "tool_call") return <Gutter g="  ⎿  " fg={e.isError ? C.err : C.dim}><FirstLine out={report(e.output)} fg={e.isError ? C.err : C.dim} /></Gutter>;
-      const out = report(e.output).trim(), done = t(e.isError ? "ev.failed" : "ev.finished"), lead = withWho(agentWho(call.input), "");
+      const out = report(e.output).trim(), done = t(e.isError ? "ev.failed" : "ev.done"), lead = withWho(agentWho(call.input), "");
       return (
         <box flexDirection="column" marginTop={1} flexShrink={0}>
           <text fg={C.text} wrapMode="none"><span fg={e.isError ? C.err : C.ok}>●</span> {call.name} <b fg={C.text}>{lead}"{cut(summary(call.input), width - 6 - call.name.length - done.length - lead.length)}"</b> {done}</text>
@@ -470,7 +470,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
           <text fg={C.text} wrapMode="none"><span fg={!end ? C.dim : bad ? C.err : C.ok}>!</span> <b>{cut(e.command.split("\n")[0]!, width - 2)}</b></text>
           <Gutter g="  ⎿  " fg={bad ? C.err : C.dim}>
             <text fg={C.dim}>{!end ? t("ev.running")
-              : `${end.cut ? `… ${t("shell.cut")}\n` : ""}${shown.join("\n") || t("ev.noOutput")}${shown.length < lines.length ? `\n… ${tn("count.lines", lines.length - shown.length)}` : ""}`}</text>
+              : `${end.cut ? `… ${t("shell.cut")}\n` : ""}${shown.join("\n") || t("panel.noOutput")}${shown.length < lines.length ? `\n… ${tn("count.lines", lines.length - shown.length)}` : ""}`}</text>
             {bad && <text fg={C.err}>{end!.exitCode === null ? t("shell.killed") : t("shell.exit", { code: end!.exitCode })}</text>}
           </Gutter>
         </box>

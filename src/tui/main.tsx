@@ -11,7 +11,7 @@ import { isV1, VERSION, AGENTS, MAX_IMAGES, PLAN_AGENTS, type Project, type Agen
 import { ago, ANSI, canInterrupt, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, waitingAfter, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, modelLabel, nextEffort, resetText, same, seedLoadout, switchBy, usageNote, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { selAt, anchorOf, answer, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, ESC_AGAIN, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, parentDir, pathParts, neighbour, newBelow, question, restoreTop, route, scrollPct, SLASH, SEP, shortModel, sideCols, shortVer, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type View, width } from "./keys.ts";
+import { selAt, anchorOf, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, ESC_AGAIN, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, parentDir, pathParts, neighbour, newBelow, question, restoreTop, route, scrollPct, SLASH, SEP, shortModel, sideCols, shortVer, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { useCleared } from "../client/cleared.ts";
 import { liveEvents } from "../hostd/handoff.ts";
@@ -61,8 +61,8 @@ type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, strin
 // up: the popup this one was opened from (a menu's row, a tasks' x): esc goes back to it, its query and row kept.
 type Pop = ({ up?: Pop } & (
   | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "trust" | "turns" | "tickets" | "factory"; q: string; idx: number; sel?: string; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
-  | { k: "confirm"; text: string; act: () => Promise<unknown>; at: number; by?: string } // by: the letter that opened it
-  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string } // one letter picks; see letter
+  // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
+  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string }
   | FormPop
   | { k: "tasks"; idx: number } // /tasks: the chat's background tasks
   | { k: "rename"; text: string; q: string; save: (v: string) => Promise<unknown> } // l: a workspace label or chat title
@@ -757,9 +757,9 @@ function App({ client }: { client: Client }) {
     // (kept while the listing is still loading)
     const known = listings.get(`${host}/${s.agent}/${r.session.workspace.projectId}`)?.models;
     const fast = s.fast && (known ? !!known.find((x) => x.id === s.model)?.fast : true);
-    setPop({ k: "confirm", at: Date.now(), text: `${t("handoff.title", { target: `${s.agent} · ${slotLabel(host, s, r.session.workspace.projectId)}` })}? ${t("handoff.note")}`,
-      act: () => call(host, "session.handoff", { session: r.session.id, agent: s.agent, ...(s.model && { model: s.model }), ...(s.effort && { effort: s.effort }), ...(fast && { fast: true }) })
-        .then((n) => pickChat(key(host, n.id))) });
+    setPop({ k: "choose", at: Date.now(), text: `${t("handoff.title", { target: `${s.agent} · ${slotLabel(host, s, r.session.workspace.projectId)}` })}? ${t("handoff.note")}`,
+      opts: { y: () => call(host, "session.handoff", { session: r.session.id, agent: s.agent, ...(s.model && { model: s.model }), ...(s.effort && { effort: s.effort }), ...(fast && { fast: true }) })
+        .then((n) => pickChat(key(host, n.id))) } });
   }
   // The models menu: effort and fast of the current model, then the loadout (★), then every agent's listing
   // (a chat's own agent first; another agent's continues in a new chat).
@@ -986,7 +986,7 @@ function App({ client }: { client: Client }) {
   // What "always" grants, in words: hostd's (approval_request.always), else the tool.
   const scopeOf = (p: { tool: string; always?: string }) => p.always ?? t("tui.alwaysTool", { tool: toolLabel(p.tool) });
   // "Always" asks first with its scope named, as the app's (ap.alwaysConfirm): y grants it, any other key goes back.
-  const askAlways = (scope: string, act: () => Promise<unknown>, up?: Pop) => setPop({ k: "confirm", text: t("ap.alwaysConfirm", { scope }), act, at: Date.now(), ...(up && { up }) });
+  const askAlways = (scope: string, act: () => Promise<unknown>, up?: Pop) => setPop({ k: "choose", text: t("ap.alwaysConfirm", { scope }), opts: { y: act }, at: Date.now(), ...(up && { up }) });
   // Only a deliberate key answers: y a n or 1 2 3 (always then confirms, askAlways; a plan's 3 hands off, then c
   // or w), or enter after ↑↓. Other typing, a held (repeat) key and a bare enter are dropped. false: not the prompt's key (esc, tab, ctrl
   // keys go on as anywhere). ponytail: a terminal that sends no repeat flag cannot mark a held y; the quiet wait covers it.
@@ -1054,7 +1054,7 @@ function App({ client }: { client: Client }) {
     if (!w) {
       const p = at.p, host = at.h.name, n = at.h.workspaces.filter((x) => x.projectId === p.id).length;
       const text = n ? tn("confirm.removeProjectWs", n, { name: p.name }) : t("confirm.removeProject", { name: p.name });
-      return setPop({ k: "confirm", text, act: () => call(host, "project.remove", { id: p.id, force: true }).then(() => setWsPick(null)), at: Date.now() });
+      return setPop({ k: "choose", text, opts: { y: () => call(host, "project.remove", { id: p.id, force: true }).then(() => setWsPick(null)) }, at: Date.now() });
     }
     const n = at.h.sessions.filter((s) => s.workspace.id === w.id).length;
     const text = (n ? tn("confirm.removeWsChats", n, { name: wsLabel(w) }) : t("confirm.removeWs", { name: wsLabel(w) })) + (w.mode === "worktree" ? t("confirm.removeWsTree", { dir: w.dir }) : "");
@@ -1063,12 +1063,12 @@ function App({ client }: { client: Client }) {
     // force does, then retries with it. ponytail: matches the refusal by "busy" in its message; a code if hostd grows one.
     const orForce = (go: (force: boolean) => Promise<unknown>, ask: string) => go(false).catch((e) => {
       if (!/busy/i.test(String(e?.message ?? e))) throw e;
-      setPop({ k: "confirm", text: ask, act: () => go(true), at: Date.now() });
+      setPop({ k: "choose", text: ask, opts: { y: () => go(true) }, at: Date.now() });
     });
-    const remove = () => setPop({ k: "confirm", text, at: Date.now(), act: () => orForce((force) =>
-      call(host, "workspace.remove", { id: w.id, ...(force && { force }) }).then(() => setWsPick(null)), t("tui.removeBusy", { name: wsLabel(w) })) });
+    const remove = () => setPop({ k: "choose", text, at: Date.now(), opts: { y: () => orForce((force) =>
+      call(host, "workspace.remove", { id: w.id, ...(force && { force }) }).then(() => setWsPick(null)), t("tui.removeBusy", { name: wsLabel(w) })) } });
     if (w.mode !== "worktree" || w.archivedAt) return remove();
-    setPop({ k: "choose", text: t("tui.archiveOrRemove", { name: wsLabel(w) }), at: Date.now(), opts: {
+    setPop({ k: "choose", text: t("tui.archiveOrRemove", { name: wsLabel(w) }), hint: t("tui.archiveKeys"), at: Date.now(), opts: {
       a: () => run(orForce((force) => call(host, "workspace.archive", { id: w.id, ...(force && { force }) }).then(() => notify(t("toast.archived", { name: wsLabel(w) }))),
         t("confirm.archiveBusy", { name: wsLabel(w) }))),
       r: remove,
@@ -1078,15 +1078,15 @@ function App({ client }: { client: Client }) {
   function restoreWs() {
     if (!at || !w || !onWs() || !w.archivedAt || w.mode !== "worktree") return false;
     const host = at.h.name, ws = w;
-    setPop({ k: "confirm", at: Date.now(), text: t("tui.restoreWs", { name: wsLabel(ws), branch: ws.branch ?? "?" }),
-      act: () => call(host, "workspace.restore", { id: ws.id }).then(() => notify(t("toast.restored", { name: wsLabel(ws) }))) });
+    setPop({ k: "choose", at: Date.now(), text: t("tui.restoreWs", { name: wsLabel(ws), branch: ws.branch ?? "?" }),
+      opts: { y: () => call(host, "workspace.restore", { id: ws.id }).then(() => notify(t("toast.restored", { name: wsLabel(ws) }))) } });
   }
   // R: restart the selected row's host when its hostd is outdated, as the app's restart link.
   function restartHostd() {
     const h = at?.h;
     if (!h?.outdated || !h.connected) return false;
-    setPop({ k: "confirm", at: Date.now(), text: t(h.outdated === "hostd" ? "confirm.restartHostd" : "confirm.restartNewerHostd", { name: h.name }) + (h.outdated === "hostd" ? t("tui.restartHostdApp") : ""),
-      act: () => call(h.name, "host.shutdown", { force: true }) });
+    setPop({ k: "choose", at: Date.now(), text: t(h.outdated === "hostd" ? "confirm.restartHostd" : "confirm.restartNewerHostd", { name: h.name }) + (h.outdated === "hostd" ? t("tui.restartHostdApp") : ""),
+      opts: { y: () => call(h.name, "host.shutdown", { force: true }) } });
   }
   // m (/move): the worktree to another connected host (move.ts in this process), picked by number. Only into the one project
   // there with the same origin; diverged branches and the rest are the app's.
@@ -1119,11 +1119,11 @@ function App({ client }: { client: Client }) {
     const other = at.h.workspaces.find((x) => x.id !== ws.id && x.projectId === ws.projectId && !x.archivedAt && prOf([to], x.branch, x.createdAt));
     if (other) return pickWs(wsId(host, other.id));
     run(call(host, "workspace.status", { id: ws.id }).then((s) => setPop({
-      k: "confirm", at: Date.now(), text: t("tui.switchPr", { n: to.number, branch: to.crossRepo ? `pr/${to.number}` : to.head, name: wsLabel(ws) }) + (s.dirty ? t("tui.switchDirty") : ""),
-      act: () => call(host, "workspace.switch", { id: ws.id, pr: to.number, ...(s.dirty && { force: true }) }).then((r) => {
+      k: "choose", at: Date.now(), text: t("tui.switchPr", { n: to.number, branch: to.crossRepo ? `pr/${to.number}` : to.head, name: wsLabel(ws) }) + (s.dirty ? t("tui.switchDirty") : ""),
+      opts: { y: () => call(host, "workspace.switch", { id: ws.id, pr: to.number, ...(s.dirty && { force: true }) }).then((r) => {
         if (r.existing) return pickWs(wsId(host, r.id));
         return call(host, "workspace.status", { id: ws.id }).then((st) => setWsStatus({ for: `${host}/${ws.id}`, st }));
-      }),
+      }) },
     })));
   }
   function turnStep(d: number) {
@@ -1170,7 +1170,7 @@ function App({ client }: { client: Client }) {
     const tr = trustV?.trust;
     const setMode = (m: TrustMode) => () => call(host, "project.setTrust", { project, mode: m });
     // Reload after: a refusal (file changed since shown) must show the current file, not the stale hash.
-    const ask = (text: string, act: () => Promise<unknown>) => setPop({ k: "confirm", text, at: Date.now(), act: () => act().finally(() => loadTrust(host, project)) });
+    const ask = (text: string, act: () => Promise<unknown>) => setPop({ k: "choose", text, at: Date.now(), opts: { y: () => act().finally(() => loadTrust(host, project)) } });
     const go: Record<TrustMode, () => unknown> = {
       trusted: () => p.trustMode !== "trusted" && ask(t("confirm.trusted", { name: p.name }), setMode("trusted")),
       ask: () => run(setMode("ask")().then(() => loadTrust(host, project))),
@@ -1223,7 +1223,7 @@ function App({ client }: { client: Client }) {
         L(t("usage.updated", { time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) }) + (u.live ? ` · ${t("usage.live")}` : ""), C.dim),
       ]),
       { left: t("tui.compactRow"), right: "/compact", run: () => midTurn(status) ? notify(`✕ ${t("ctx.busy")}`) : !c ? notify(`✕ ${t("ctx.none")}`)
-        : setPop({ k: "confirm", text: t("tui.compactAsk", { id: sid }), act: () => call(host, "session.compact", { session: sid }), at: Date.now() }) },
+        : setPop({ k: "choose", text: t("tui.compactAsk", { id: sid }), opts: { y: () => call(host, "session.compact", { session: sid }) }, at: Date.now() }) },
       { left: t("tui.refreshRow"), right: "", keep: true, run: () => run(call(host, "agent.usage", { agent, refresh: true }).then((u) => setUsage((m) => ({ ...m, [k]: u })))) },
     ];
   }
@@ -1242,7 +1242,7 @@ function App({ client }: { client: Client }) {
       if (e.type !== "turn_end") continue;
       const seq = e.seq;
       rows.unshift({ left: t("tui.turnRow", { n: e.turn, text: ask }), right: "", run: () => how === "reset"
-        ? setPop({ k: "confirm", at: Date.now(), text: t("fork.resetConfirm"), act: () => call(host, "session.rewind", { session, seq }) })
+        ? setPop({ k: "choose", at: Date.now(), text: t("fork.resetConfirm"), opts: { y: () => call(host, "session.rewind", { session, seq }) } })
         : run(call(host, "session.fork", { session, seq, ...(how === "workspace" && { newWorkspace: true }) }).then((n) => pickChat(key(host, n.id)))) });
     }
     return how === "reset" ? rows.slice(1) : rows;
@@ -1372,7 +1372,7 @@ function App({ client }: { client: Client }) {
       if (!cur) return false;
       const { host, session: s } = cur, next = neighbour(chats, cur.key);
       // The neighbour tab opens at once; a refused remove leaves the chat's tab where it was.
-      setPop({ k: "confirm", text: t("confirm.removeChat", { id: s.id, title: s.title }), act: () => (next && pickChat(next), call(host.name, "session.remove", { session: s.id })), at: Date.now() });
+      setPop({ k: "choose", text: t("confirm.removeChat", { id: s.id, title: s.title }), opts: { y: () => (next && pickChat(next), call(host.name, "session.remove", { session: s.id })) }, at: Date.now() });
     },
     interrupt: () => (cur && canInterrupt(cur.key, cur.session.status) ? void run(call(cur.host.name, "session.interrupt", { session: cur.session.id })) : false),
     native: () => void run(native()),
@@ -1413,7 +1413,7 @@ function App({ client }: { client: Client }) {
     quit: () => {
       const n = new Set([...[...drafts.current].filter(([, v]) => unbang(v).trim()).map(([k]) => k), ...[...atts].filter(([, v]) => v.length).map(([k]) => k)]).size;
       if (!n) return exit();
-      setPop({ k: "confirm", at: Date.now(), text: tn("tui.quitDrafts", n), act: async () => exit() });
+      setPop({ k: "choose", at: Date.now(), text: tn("tui.quitDrafts", n), opts: { y: () => exit() } });
     },
   };
   function exit() { flushSeen(); r.destroy(); } // the destroy listener exits
@@ -1503,23 +1503,16 @@ function App({ client }: { client: Client }) {
     if (id) setPop((m) => (m === pop ? { ...m, sel: id } : m)); // a key in the same burst wins
   });
 
-  // A choice's letter picks it (CONFIRM_DELAY after it opened, like y; earlier it is ignored); anything else cancels.
-  // A confirm wants its y. A letter that cancels either, opened by a letter, means the user was typing: both go to
-  // the composer, so a slow "deploy" in the workspaces list is a message, not "eploy".
-  function letter(pop: Extract<Pop, { k: "confirm" | "choose" }>, c: string) {
-    const now = Date.now();
-    if (pop.k === "choose") {
-      const pick = pop.opts[latin(c)];
-      if (pick && now - pop.at < CONFIRM_DELAY) return;
-      setPop(pick ? null : pop.up ?? null); // a pick closes them all; anything else is no: back
-      if (!pick && pop.by && /^[\p{L}\p{N}]/u.test(c)) compose(pop.by + c);
-      return void pick?.();
-    }
-    const r = answer(c, now, pop.at);
-    if (r === "wait") return;
-    if (r === "yes") run(pop.act());
-    setPop(r === "yes" ? null : pop.up ?? null);
-    if (r === "no" && pop.by && latin(c) !== "n" && /^[\p{L}\p{N}]/u.test(c)) compose(pop.by + c);
+  // A choice's letter picks it (CONFIRM_DELAY after it opened; earlier it is ignored); anything else cancels. A
+  // letter other than n that cancels, the choice opened by a letter, means the user was typing: both go to the
+  // composer, so a slow "deploy" in the workspaces list is a message, not "eploy". A pick's promise fails as a notice.
+  function letter(pop: Extract<Pop, { k: "choose" }>, c: string) {
+    const pick = pop.opts[latin(c)];
+    if (pick && Date.now() - pop.at < CONFIRM_DELAY) return;
+    setPop(pick ? null : pop.up ?? null); // a pick closes them all; anything else is no: back
+    if (!pick && pop.by && latin(c) !== "n" && /^[\p{L}\p{N}]/u.test(c)) compose(pop.by + c);
+    const r = pick?.();
+    if (r instanceof Promise) run(r);
   }
   // esc: back to the popup this one came from; esc esc (ESC_AGAIN), or esc on the first, closes them all.
   function popBack(p: Pop) {
@@ -1567,12 +1560,12 @@ function App({ client }: { client: Client }) {
       else if (id === "return" && runScript) setPop(null), setWantScript(runScript), focusOn("scripts");
       else if (id === "x" && cur && task?.status === "running") {
         const host = cur.host.name, session = cur.session.id, x = task.id;
-        setPop({ k: "confirm", text: t("tasks.stopAsk", { name: task.description }), act: () => call(host, "session.stopTask", { session, task: x }), at: Date.now(), up: pop });
+        setPop({ k: "choose", text: t("tasks.stopAsk", { name: task.description }), opts: { y: () => call(host, "session.stopTask", { session, task: x }) }, at: Date.now(), up: pop });
       }
       return true;
     }
-    // Confirm and choose: one letter each; enter never confirms.
-    if (pop.k === "confirm" || pop.k === "choose") {
+    // A choice: one letter; enter never confirms.
+    if (pop.k === "choose") {
       if (id === "escape") popBack(pop);
       else if (c) letter(pop, c);
       return true;
@@ -1661,9 +1654,9 @@ function App({ client }: { client: Client }) {
     }
     const ctx = ctxOf(focusRef.current), before = popRef.current;
     const done = dispatch(KEYS, ctx, id, (b) => ACT[b.id]?.(id) as boolean, alsoOf(focusRef.current));
-    // A confirm a letter opened remembers it: cancelled by a letter, the two were typing (see popKey).
+    // A choice a letter opened remembers it: cancelled by a letter, the two were typing (see letter).
     const p = popRef.current as Pop | null; // ACT may have opened one
-    if (c && p !== before && (p?.k === "confirm" || p?.k === "choose")) setPop({ ...p, by: c });
+    if (c && p !== before && p?.k === "choose") setPop({ ...p, by: c });
     return done || !!c;
   }
 
@@ -2090,10 +2083,8 @@ function App({ client }: { client: Client }) {
         <input focused value={pop.q} onInput={(v: string) => setPop((m) => (m?.k === "rename" ? { ...m, q: v } : m))} />
       </Popup>
     );
-  } else if (pop?.k === "confirm") {
-    popup = <Popup title={popTitle(pop)} cols={cols} rows={lines} height={popRows(pop.text)} width={72} hint={t("tui.confirmKeys")}><text fg={C.err}>{pop.text}</text></Popup>;
   } else if (pop?.k === "choose") {
-    popup = <Popup title={popTitle(pop)} cols={cols} rows={lines} height={popRows(pop.text)} width={72} hint={pop.hint ?? t("tui.archiveKeys")}><text fg={C.warn}>{pop.text}</text></Popup>;
+    popup = <Popup title={popTitle(pop)} cols={cols} rows={lines} height={popRows(pop.text)} width={72} hint={pop.hint ?? t("tui.confirmKeys")}><text fg={pop.hint ? C.warn : C.err}>{pop.text}</text></Popup>;
   } else if (pop?.k === "approve" && apReq) {
     const more = pendList().length - 1;
     keysHint = fit([`y ${t("tui.ap.allow")}`, `a ${t("tui.ap.always", { scope: cut(scopeOf(apReq), Math.max(6, cols - 66)) /* the other keys take ~66 */ })}`, `n ${t("tui.ap.deny")}`,

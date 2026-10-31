@@ -191,7 +191,7 @@ test("a collapsed tool output of one long line takes one row: clipped by the wid
     expect.stringMatching(/^  ⎿  \{"verdict":"allow","acks":"x+$/),
     expect.stringMatching(/^  ⎿  \{"verdict":"allow","acks":"x+$/),
   ]);
-  expect(rows).toContainEqual(expect.stringMatching(/^● Agent "d+…" finished$/));
+  expect(rows).toContainEqual(expect.stringMatching(/^● Agent "d+…" done$/));
   // the MCP step; the Agent's header, count, result; the stray result; the background Agent's three rows; its end's two
   expect(rows).toHaveLength(10);
 });
@@ -208,7 +208,7 @@ test("an Agent call's rows name its agent", async () => {
   const rows = f.split("\n");
   expect(rows).toContain("● Agent(freeze · Fix app freeze)");
   expect(rows).toContain("● Agent(Explore · Look around)");
-  expect(rows).toContain('● Agent Explore · "Look around" finished');
+  expect(rows).toContain('● Agent Explore · "Look around" done');
 });
 
 test("a click on a link opens its whole URL: a bare one wrapped over two rows, a markdown link's label; a drag does not", async () => {

@@ -113,10 +113,10 @@ export function Resizer({ edge, set, min, max, label }: {
   );
 }
 
-// Asks before an irreversible or destructive act (a reversible one asks in place: Confirm). y, Enter (on the
-// focused act button) or ⌘Enter does it; n, Esc or the backdrop cancels. preventDefault: the key must not land
-// in the field that takes the focus next.
-export function ConfirmDialog({ text, label = t("common.remove"), act, close }: { text: ReactNode; label?: string; act: () => unknown; close: () => void }) {
+// Asks before an irreversible or destructive act (a reversible one asks in place: Confirm): Cancel first with the
+// focus, the act last (danger unless told it is not). y or ⌘Enter does it; n, Esc, Enter (on Cancel) or the backdrop
+// cancels. preventDefault: the key must not land in the field that takes the focus next.
+export function ConfirmDialog({ text, label = t("common.remove"), danger = true, act, close }: { text: ReactNode; label?: string; danger?: boolean; act: () => unknown; close: () => void }) {
   const ok = () => (close(), act());
   return (
     <Dialog onClose={close} onKeyDown={(e) => {
@@ -128,20 +128,20 @@ export function ConfirmDialog({ text, label = t("common.remove"), act, close }: 
     }}>
       <p>{text}</p>
       <div className="actions">
-        <button type="button" onClick={close}>{t("common.cancel")} <kbd>n</kbd></button>
-        <button type="button" autoFocus className="danger" onClick={ok}>{label} <kbd>y</kbd></button>
+        <button type="button" autoFocus onClick={close}>{t("common.cancel")} <kbd>n</kbd></button>
+        <button type="button" className={danger ? "danger" : "primary"} onClick={ok}>{label} <kbd>y</kbd></button>
       </div>
     </Dialog>
   );
 }
 
-// A button that asks once more in place: label → "label?" + cancel (Esc cancels).
+// A button that asks once more in place: label → Cancel (focused) + "label?" (Esc cancels).
 export function Confirm({ label, act, danger }: { label: string; act: () => unknown; danger?: boolean }) {
   const [armed, setArmed] = useState(false);
   return armed ? (
     <span className="confirm" onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setArmed(false))}>
-      <button className="danger" onClick={() => (setArmed(false), act())}>{label}?</button>
       <button autoFocus onClick={() => setArmed(false)}>{t("common.cancel")}</button>
+      <button className={danger ? "danger" : undefined} onClick={() => (setArmed(false), act())}>{label}?</button>
     </span>
   ) : <button className={danger ? "danger" : undefined} onClick={() => setArmed(true)}>{label}</button>;
 }

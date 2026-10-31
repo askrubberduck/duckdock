@@ -13,7 +13,7 @@ import { creditsText, resetText, usageNote, windowLabel, type Slot } from "../cl
 import type { Installable } from "../client/install.ts";
 import { loginCmd, type LoginKind } from "../client/native.ts";
 import { AutoField, Dirty, Err, KV, Mark, msg, objOf, patch, remember, rowsOf, Sec, useHostSettings, useLoad, useSave, useStatus, empty, type Rows } from "./settings.tsx";
-import { AgentGlyph, Chev, Icon } from "./ui/icons.tsx";
+import { AgentGlyph, Chev, Icon, type IconName } from "./ui/icons.tsx";
 import { Chip, MenuButton, Popover, Seg, type MenuItems } from "./ui/menu.tsx";
 import { Confirm, ConfirmDialog, IconButton, Switch } from "./ui/ui.tsx";
 
@@ -132,13 +132,18 @@ export function ContextChip({ client, host, agent, session, open, setOpen, keyHi
   );
 }
 
-const TASK_TONE = { running: "accent", completed: "ok", failed: "err", stopped: "dim" } as const;
+// A task's kind icon, in place of running.ts's text glyph (the TUI's); the spinner only says running, circleX failed.
+const KIND_ICON: Record<RunLine["kind"], IconName> = { agent: "sparkles", bash: "terminal", script: "play" };
+const TaskState = ({ status, kind }: { status: "running" | "completed" | "failed" | "stopped"; kind: RunLine["kind"] }) => (
+  <>
+    <span className={`run-glyph${status === "failed" ? " err" : ""}`}>{status === "running" ? <span className="spin" /> : <Icon name={status === "failed" ? "circleX" : KIND_ICON[kind]} size={12} />}</span>
+    <span className={status === "running" ? "ok" : status === "failed" ? "err" : "dim"}>{t(`tasks.${status}`)}</span>
+  </>
+);
 
 // What runs in the open chat, above its composer while anything does (client/running.ts). A line opens the tasks
 // popover at it: the chat's background tasks, the picked one's output tail (polled every 2 s while open) and Stop
 // for a running one, then the agents running in the turn. Run scripts are not chat: the dock and the status bar show them.
-// A line's kind as the app draws it, in place of running.ts's text glyph (the TUI's).
-const RUN_GLYPH: Record<RunLine["kind"], ReactNode> = { agent: <span className="spin" />, bash: <Icon name="terminal" size={12} />, script: <Icon name="play" size={10} /> };
 export function RunningStrip({ client, host, session, events }: { client: Client; host: string; session: Session; events: SessionEvent[] }) {
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState<string>();
@@ -166,7 +171,7 @@ export function RunningStrip({ client, host, session, events }: { client: Client
     <span className="run-strip" role="region" aria-label={t("tasks.title")}>
       {lines.map((x, i) => (
         <button type="button" key={i} className={`ghost run-line ${x.kind}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => pick(x)}>
-          <span className="run-glyph">{RUN_GLYPH[x.kind]}</span><span className="run-text">{x.text.slice(2)}</span>{!i && <span className="dim small">{t("run.openClick")}</span>}
+          <span className="run-glyph"><span className="spin" /></span><span className="run-glyph"><Icon name={KIND_ICON[x.kind]} size={12} /></span><span className="run-text">{x.text.slice(2)}</span>{!i && <span className="dim small">{t("run.openClick")}</span>}
         </button>
       ))}
       {more > 0 && <button type="button" className="ghost run-line dim" onClick={() => pick(all[3]!)}>{t("run.more", { n: more })}</button>}
@@ -176,7 +181,7 @@ export function RunningStrip({ client, host, session, events }: { client: Client
           {!items.length && <div className="dim">{t("tasks.none")}</div>}
           {items.map(({ id, task: x, line }) => x ? (
             <button type="button" key={id} className="ghost task-row" aria-pressed={x === task} onClick={() => setSel(id)}>
-              <span className={TASK_TONE[x.status]}>{t(`tasks.${x.status}`)}</span>
+              <TaskState status={x.status} kind={x.kind} />
               <span className="dim">{t(`tasks.${x.kind}`)}</span>
               <span className="task-desc">{(x.name ?? x.agentType) && <span className="agent-name">{x.name ?? x.agentType} · </span>}{x.description}</span>
               <span className="dim mono">{taskAge(x, now)}</span>
@@ -184,7 +189,7 @@ export function RunningStrip({ client, host, session, events }: { client: Client
           ) : line && (
             // an agent in the turn: its step, no output to show
             <button type="button" key={id} className="ghost task-row" aria-pressed={line === picked?.line} onClick={() => setSel(id)}>
-              <span className="accent">{t("tasks.running")}</span>
+              <TaskState status="running" kind="agent" />
               <span className="dim">{t("tasks.agent")}</span>
               <span className="task-desc">{line.text.slice(2)}</span>
               <span />
@@ -457,7 +462,7 @@ function AgentBody({ client, h, a, hs, st, setHost, recheck, reloadSettings, log
           <span>{t("agents.defaultModel")}</span>
           <span className="chips model-line">
             <span>{m.name ?? t("settings.agents.agentDefault")}</span>
-            <span className={`badge model-src${m.src === "host" ? " accent" : ""}`} title={t(`agents.srcTip.${m.src}`)}>{t(`agents.src.${m.src}`)}</span>
+            <span className="badge model-src" title={t(`agents.srcTip.${m.src}`)}>{t(`agents.src.${m.src}`)}</span>
             {m.efforts.length > 0 && (
               <Chip name={`${a}-effort`} prefix={t("models.effort")} value={m.effort ?? ""} onChange={setEffort}
                 options={[{ value: "", label: t("common.default") }, ...m.efforts.map((x) => ({ value: x, label: x }))]} />
