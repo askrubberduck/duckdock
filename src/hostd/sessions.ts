@@ -784,7 +784,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   // flight count. Random, so a name freed by a merged PR's deleted branch rarely comes back.
   const picking = new Set<string>();
   // ~/.duckdock/wt/<repo>-<n>; a dot-named repo (.github) gets a visible dir.
-  const wtKey = (d: string) => `dir:${join(real(join(d, "..")), basename(d))}`; // a picking key; d may not exist yet
+  // A picking key for a dir in <home>/wt (where every worktree made here and every orphan is): its name, which needs no
+  // realpath (the dir, even wt itself, may not exist yet, and /var is /private/var once it does).
+  const wtKey = (d: string) => `dir:${basename(d)}`;
   const wtDir = (repo: string, n: string) => join(home, "wt", `${basename(repo).replace(/^\.+/, "")}-${n}`);
   async function duckName(proj: ProjectRow, prefix: string, held: string[]) {
     const used = new Set(db.workspaces(proj.id).map((w) => w.name));
