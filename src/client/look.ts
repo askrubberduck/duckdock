@@ -1,11 +1,13 @@
 // How a state reads in both clients: which states exist, their words, and each one's colour role. The TUI draws text
-// glyphs in its palette (tui/views.tsx C), the app icons with its classes (.ok .warn .err .dim .accent, --merged).
+// glyphs in its palette (tui/views.tsx C), the app icons with its classes (.ok .warn .err .dim .accent). PR states and
+// checks are GitHub's own colours (the gh- roles, tokens.css --gh-*): words on their emphasis fill, glyphs in the plain one.
 import { locale, t } from "../i18n/index.ts";
-import type { PullRequest, ScriptState, SessionEvent } from "../protocol.ts";
+import type { PrCheck, PullRequest, ScriptState, SessionEvent } from "../protocol.ts";
 import { fmtDuration, type Mark } from "./store.ts";
 import type { HostState } from "./types.ts";
 
-export type Role = "accent" | "ok" | "warn" | "err" | "dim" | "merged";
+export type GhRole = "gh-success" | "gh-danger" | "gh-done" | "gh-neutral" | "gh-attention";
+export type Role = "accent" | "ok" | "warn" | "err" | "dim" | GhRole;
 
 // A chat's mark (store.ts MARKS): its text glyph (the TUI's; working spins in both) and role.
 export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
@@ -16,10 +18,12 @@ export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
   bg: { glyph: "⧗", role: "ok" },
 };
 
-// A PR: open green (red while its checks fail), draft dim, merged purple, closed red.
+// A PR as GitHub colours it: open green (red while its checks fail), draft grey, merged purple, closed red.
 export const prState = (p: PullRequest) => (p.state === "open" && p.draft ? "draft" : p.state);
-export const prRole = (p: PullRequest): Role =>
-  p.state === "merged" ? "merged" : p.state === "closed" ? "err" : p.draft ? "dim" : p.checks === "fail" ? "err" : "ok";
+export const prRole = (p: PullRequest): GhRole =>
+  p.state === "merged" ? "gh-done" : p.state === "closed" ? "gh-danger" : p.draft ? "gh-neutral" : p.checks === "fail" ? "gh-danger" : "gh-success";
+// A CI check's state as GitHub colours it.
+export const CHECK_ROLE: Record<PrCheck["state"], GhRole> = { pass: "gh-success", fail: "gh-danger", pending: "gh-attention", skipped: "gh-neutral" };
 
 // A host: its dot's role (connecting pulses), its state in a word, and down: since when it is quiet (else the word).
 export function hostLook(h: HostState) {

@@ -12,17 +12,37 @@ import type { ChangedFile } from "../client/changes.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { choiceLine, cut, cutStart, shortVer, SPIN, tabBorder, width as cols, windowStart } from "./keys.ts";
 import { endsCustom, mdNode } from "./md.ts";
+import tokensCss from "../app/ui/tokens.css" with { type: "text" };
 
-// The app's dark theme (app/ui/tokens.css): graphite and duck orange. Idle reads grey: accent for focus, the selection,
-// the active tab, the duck and a chat that needs the user (look.ts MARK_LOOK); err only for errors.
-export const C = { dim: "#8a8a93", faint: "#5a5a62", text: "#e8e8ec", accent: "#ee6b2b", link: "#8fb3d9", warn: "#f2c35b", err: "#f47c8a", ok: "#5fd38d", merged: "#b392f0", shell: "#f08bb0", selBg: "#2c2c30", userBg: "#3a3a40", bright: "#ffffff", bg: "#1c1c1e", diffAdd: "#1f3326", diffDel: "#3a2228", synKeyword: "#c3a6ff", synNumber: "#f5a97f", synOperator: "#7fdccb" };
+// The app's dark theme, read from app/ui/tokens.css's [data-theme="dark"] block: graphite and duck orange. Idle reads
+// grey: accent for focus, frames, the selection, the active tab, the duck and a chat that needs the user (look.ts
+// MARK_LOOK); accentText for the words in it; err only for errors. Terminals have no alpha: the app's soft tints
+// (--selected, --ok-soft, --err-soft) are mixed over --bg.
+const dark = new Map([...(tokensCss.match(/:root\[data-theme="dark"\] \{([^}]*)\}/)?.[1] ?? "").matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]));
+const tok = (name: string) => {
+  const v = dark.get(name);
+  if (!v || !/^#[0-9a-f]{6}$/i.test(v)) throw new Error(`tokens.css: dark ${name} is not a #rrggbb color`);
+  return v;
+};
+const mix = (a: string, p: number, b: string) => // a at p over b
+  "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * p + parseInt(b.slice(i, i + 2), 16) * (1 - p)).toString(16).padStart(2, "0")).join("");
+export const C = {
+  text: tok("--fg"), dim: tok("--fg-muted"), faint: tok("--fg-faint"), accent: tok("--accent"), accentText: tok("--accent-text"), link: tok("--accent-text"),
+  warn: tok("--warn"), err: tok("--err"), ok: tok("--ok"), shell: tok("--tag-5"), bg: tok("--bg"), bright: tok("--ansi-15"),
+  // GitHub's PR and check colours (look.ts GhRole): glyphs in the plain one, words in ghOn on the -emphasis fill
+  "gh-success": tok("--gh-success"), "gh-success-emphasis": tok("--gh-success-emphasis"), "gh-danger": tok("--gh-danger"), "gh-danger-emphasis": tok("--gh-danger-emphasis"),
+  "gh-done": tok("--gh-done"), "gh-done-emphasis": tok("--gh-done-emphasis"), "gh-neutral": tok("--gh-neutral"), "gh-neutral-emphasis": tok("--gh-neutral-emphasis"),
+  "gh-attention": tok("--gh-attention"), "gh-attention-emphasis": tok("--gh-attention-emphasis"), ghOn: tok("--gh-on-emphasis"),
+  userBg: tok("--surface-3"), selBg: mix(tok("--fg"), 0.08, tok("--bg")), diffAdd: mix(tok("--ok"), 0.12, tok("--bg")), diffDel: mix(tok("--err"), 0.12, tok("--bg")),
+};
 
 export const TRUST: Record<Project["trustColor"], string> = { green: C.ok, yellow: C.warn, red: C.err, grey: C.dim };
 
 const GLYPH: Record<SessionStatus, string> = { working: "●", "needs-approval": MARK_LOOK.input.glyph, idle: "○", error: "✕", released: "◌" };
 
-// #N in the colour of its state (look.ts prRole; checks running: a dim … after it in the tree).
-const prColor = (p: PullRequest) => C[prRole(p)];
+// " #N " as a chip in its state's GitHub label colours (look.ts prRole; checks running: a dim … after it in the tree);
+// its padding is the space around it.
+const prChip = (p: PullRequest) => <span fg={C.ghOn} bg={C[`${prRole(p)}-emphasis`]}> #{p.number} </span>;
 export const prsOf = (host: string, project: string) => state.prs.get(key(host, project));
 
 // One 120 ms tick for every spinner (marks, the ripple, the terminal title), running only while one is drawn.
@@ -108,7 +128,7 @@ export function wsRows(q: string): Row[] {
             <box key={w.id} backgroundColor={bg(sel, f)} flexDirection="row" height={1} flexShrink={0}>
               <MarkText m={m} on={on} none={ss.length ? " " : "·"} pre={`${mark(sel)} `} post=" " />
               <text fg={on && !w.archivedAt ? C.text : C.dim} flexGrow={1} wrapMode="none"><b>{label}</b></text>
-              {w.archivedAt ? <text fg={C.dim} flexShrink={0}> {w.movedTo ? t("move.movedTo", { host: w.movedTo.host }) : t("tui.archived")}</text> : pr ? <text fg={on ? prColor(pr) : C.dim} flexShrink={0}> #{pr.number}{pr.state === "open" && pr.checks === "pending" && <span fg={C.dim}>…</span>}</text> : null}
+              {w.archivedAt ? <text fg={C.dim} flexShrink={0}> {w.movedTo ? t("move.movedTo", { host: w.movedTo.host }) : t("tui.archived")}</text> : pr ? <text fg={C.dim} flexShrink={0}>{on ? prChip(pr) : ` #${pr.number}`}{pr.state === "open" && pr.checks === "pending" && <span fg={C.dim}>…</span>}</text> : null}
               {w.setup?.state === "failed" ? <text fg={C.err} flexShrink={0}> {t("side.setupFailed")} ✕</text> : null}
               {w.running ? <text fg={on ? C.ok : C.dim} flexShrink={0}> ▶{w.running}</text> : null}
               {unread ? <text fg={sel && on ? C.text : C.dim} flexShrink={0}> {unread}</text> : null}
@@ -150,7 +170,7 @@ export function Tabs({ h, keys, open, width, head, info, focused, pick, add, ext
   const on = h.connected, line = focused ? C.accent : C.dim;
   return (
     <box flexDirection="row" height={1} flexShrink={0}>
-      <text fg={line} flexShrink={0} wrapMode="none">┌─<span fg={focused ? C.accent : C.text}>{head}</span></text>
+      <text fg={line} flexShrink={0} wrapMode="none">┌─<span fg={focused ? C.accentText : C.text}>{head}</span></text>
       {b.left ? <Click click={() => pick(keys[b.left - 1]!)}><text fg={C.dim} wrapMode="none"> ‹ {b.left}{b.leftMark && <span fg={MARK(b.leftMark)[1]}> {MARK(b.leftMark)[0]}</span>} </text></Click> : null}
       {b.shown.map(({ i, title }) => {
         const sel = i === at, fg = sel ? C.bg : undefined;
@@ -194,11 +214,12 @@ export function FileLine({ f, width: w, indent = "", dir, sel }: { f: ChangedFil
   );
 }
 
-export const textRow = (id: string, left: string, right: string, fg = C.text): Row => ({
+// glyph: a coloured mark before left (a check's state), left keeps fg.
+export const textRow = (id: string, left: string, right: string, fg = C.text, glyph?: [string, string]): Row => ({
   id,
   node: (sel, f) => (
     <box key={id} backgroundColor={bg(sel, f)} flexDirection="row" height={1} flexShrink={0}>
-      <text fg={fg} flexGrow={1} wrapMode="none">{mark(sel)} {left}</text>
+      <text fg={fg} flexGrow={1} wrapMode="none">{mark(sel)} {glyph && <span fg={glyph[1]}>{glyph[0]} </span>}{left}</text>
       <text fg={C.dim} flexShrink={0} wrapMode="none"> {right}</text>
     </box>
   ),
@@ -221,7 +242,7 @@ export function Panel({ title, focused, height, width, rows, sel, pick, note = "
   const v = fits(note) ? ` ${note} ` : "";
   return (
     <box height={height} flexShrink={0} flexDirection="column">
-      <box border={["top", "left", "right"]} borderColor={line} title={cut(head, width - 4)} titleColor={focused ? C.accent : C.text} flexGrow={1} flexDirection="column">
+      <box border={["top", "left", "right"]} borderColor={line} title={cut(head, width - 4)} titleColor={focused ? C.accentText : C.text} flexGrow={1} flexDirection="column">
         {rows.slice(start, start + inner).map((r) => r.id === undefined ? r.node(false, focused)
           : <Click key={r.id} flexDirection="column" click={() => pick(r.id!)}>{r.node(r.id === sel, focused)}</Click>)}
       </box>
@@ -387,7 +408,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       const first = thinkStep(e.text).preview;
       return (
         <Click flexDirection="column" marginTop={1} click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
-          <text fg={C.dim} wrapMode="none"><span fg={C.merged}>{KIND.think}</span> <b>{t("step.thinking")}</b>{!open && cut(`  ${first}`, width - 3 - t("step.thinking").length)}</text>
+          <text fg={C.dim} wrapMode="none"><span fg={C.dim}>{KIND.think}</span> <b>{t("step.thinking")}</b>{!open && cut(`  ${first}`, width - 3 - t("step.thinking").length)}</text>
           {open && <Gutter g="  ⎿  " fg={C.dim}><text fg={C.dim}>{e.text.trim()}</text></Gutter>}
         </Click>
       );
@@ -462,7 +483,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       if (plan !== undefined) return <Gutter g="● " fg={pending ? C.accent : C.text} top={1}><Md text={plan} syntax={syntax} /></Gutter>;
       return pending
         ? <box flexDirection="column" marginTop={1} flexShrink={0}>
-          <text fg={C.accent} bg={C.selBg}>{MARK_LOOK.input.glyph} {t("ev.allow")} {toolLabel(e.tool)}?</text>
+          <text fg={C.accentText} bg={C.selBg}>{MARK_LOOK.input.glyph} {t("ev.allow")} {toolLabel(e.tool)}?</text>
           <Gutter g="  ⎿  " fg={C.accent}><Asked tool={e.tool} input={e.input} hidden={e.hidden} /></Gutter>
         </box>
         : <text fg={C.dim} marginTop={1}>{MARK_LOOK.input.glyph} {t("ev.approval")}: {toolLabel(e.tool)} {summary(e.input)}</text>;
@@ -495,7 +516,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
     case "agent_stopped":
       return <text fg={C.warn} marginTop={1}>■ {tn("stop.line", e.tasks, { why: t(`stop.${e.reason}`) })}</text>;
     case "message": // pending: still waiting for the user (/deliver, /discard)
-      return <box flexDirection="column" marginTop={1} flexShrink={0}><text fg={C.accent}>✉ {t("msg.from", { title: e.fromTitle, workspace: e.workspace })}</text><Gutter g="  ⎿  " fg={C.dim}><text fg={C.dim}>{e.text}</text></Gutter>{pending && <text fg={C.warn}>  ⎿  {t("msg.tuiWaiting")}</text>}</box>;
+      return <box flexDirection="column" marginTop={1} flexShrink={0}><text fg={C.accentText}>✉ {t("msg.from", { title: e.fromTitle, workspace: e.workspace })}</text><Gutter g="  ⎿  " fg={C.dim}><text fg={C.dim}>{e.text}</text></Gutter>{pending && <text fg={C.warn}>  ⎿  {t("msg.tuiWaiting")}</text>}</box>;
     case "message_sent":
       return <text fg={C.dim} marginTop={1}>✉ {t("msg.sent", { title: e.toTitle })}</text>;
     case "message_resolved":
@@ -553,7 +574,7 @@ export function WsInfo({ h, w, st }: { h: HostState; w: Workspace; st: Workspace
       {w.archivedAt ? <text fg={C.warn} flexShrink={0}>{t("side.archivedNote")}</text> : null}
       {list?.error && w.branch ? <text fg={C.err} flexShrink={0}>{t("panel.tab.pr")}: {list.error}</text> : null}
       {pr ? (
-        <text fg={C.text} flexShrink={0} wrapMode="none"><span fg={C.dim}>{t("panel.tab.pr")}: </span><span fg={prColor(pr)}>#{pr.number}</span> {pr.title} <span fg={C.dim}>
+        <text fg={C.text} flexShrink={0} wrapMode="none"><span fg={C.dim}>{t("panel.tab.pr")}:</span>{prChip(pr)}{pr.title} <span fg={C.dim}>
           {[prState(pr), pr.checks && t(`pr.checks.${pr.checks}`), pr.review && t(`pr.review.${pr.review}`)].filter(Boolean).join(" · ")}</span></text>
       ) : null}
       {pr ? <text fg={C.dim} flexShrink={0} wrapMode="none">    {pr.url}</text> : null}
@@ -561,7 +582,7 @@ export function WsInfo({ h, w, st }: { h: HostState; w: Workspace; st: Workspace
       {stack?.map((p) => {
         const other = p === pr ? undefined : holder(p);
         return (
-          <text key={p.number} fg={p === pr ? C.accent : C.text} flexShrink={0} wrapMode="none">{p === pr ? "›" : " "} <span fg={prColor(p)}>#{p.number}</span> {p.title} <span fg={C.dim}>
+          <text key={p.number} fg={p === pr ? C.accentText : C.text} flexShrink={0} wrapMode="none">{p === pr ? "›" : " "}{prChip(p)}{p.title} <span fg={C.dim}>
             {p === pr ? t("pr.here") : other ? t("pr.inWs", { name: other.name }) : p.head}</span></text>
         );
       })}
@@ -598,7 +619,7 @@ export function Form({ fields, values, focus, width, onInput, onSubmit, pick }: 
     <box flexDirection="column" flexGrow={1}>
       {fields.map((f, i) => (
         <Click key={f.key} height={f.rows ?? 1} flexShrink={1} click={() => pick(i)}>
-          <text fg={i === focus ? C.accent : C.dim} width={lw} flexShrink={0} wrapMode="none">{i === focus ? "›" : " "} {f.label}</text>
+          <text fg={i === focus ? C.accentText : C.dim} width={lw} flexShrink={0} wrapMode="none">{i === focus ? "›" : " "} {f.label}</text>
           {f.node ? f.node(i === focus) : f.shown !== undefined ? <text fg={C.text} wrapMode="none">{f.shown}{i === focus ? <span fg={C.dim}>  {t("tui.enterOpen")}</span> : null}</text>
             : f.choices
             ? <text fg={C.text} wrapMode="none">{choiceLine(f.choices, values[f.key], width - lw)}</text>
@@ -629,7 +650,7 @@ export function Trust({ p, v }: { p: Project; v: SettingsView | null }) {
     <box flexDirection="column" flexGrow={1}>
       <text flexShrink={0} fg={TRUST[p.trustColor]}>● {t(`trust.${p.trustColor}`)}</text>
       {(["trusted", "ask", "unsafe"] as const).map((m) => (
-        <text key={m} flexShrink={0} fg={m === p.trustMode ? C.accent : C.dim}>{m === p.trustMode ? "›" : " "} {t(`trust.mode.${m}`)} <span fg={C.dim}>{t(`settings.project.${m}`)}</span></text>
+        <text key={m} flexShrink={0} fg={m === p.trustMode ? C.accentText : C.dim}>{m === p.trustMode ? "›" : " "} {t(`trust.mode.${m}`)} <span fg={C.dim}>{t(`settings.project.${m}`)}</span></text>
       ))}
       {v ? (
         <>
@@ -662,12 +683,12 @@ export function Popup({ title, cols, rows, height, width = 100, hint, children }
 }
 
 // Menu body: a filter (or path) line, then the matching items with the selection in view.
-export function MenuList({ q, items, idx, height, prompt = "/", pick }: { q: string; items: { left: string; right: string; fg?: string }[]; idx: number; height: number; prompt?: string; pick: (i: number) => void }) {
+export function MenuList({ q, items, idx, height, prompt = "/", pick }: { q: string; items: { left: string; right: string; fg?: string; glyph?: [string, string] }[]; idx: number; height: number; prompt?: string; pick: (i: number) => void }) {
   const start = windowStart(idx, items.length, height);
   return (
     <>
       <text fg={q ? C.text : C.dim} flexShrink={0} wrapMode="none">{prompt} {q}</text>
-      {items.length ? items.slice(start, start + height).map((it, i) => <Click key={start + i} flexDirection="column" click={() => pick(start + i)}>{textRow(String(start + i), it.left, it.right, it.fg).node(start + i === idx, true)}</Click>)
+      {items.length ? items.slice(start, start + height).map((it, i) => <Click key={start + i} flexDirection="column" click={() => pick(start + i)}>{textRow(String(start + i), it.left, it.right, it.fg, it.glyph).node(start + i === idx, true)}</Click>)
         : <text fg={C.dim} flexShrink={0}>{t("tui.nothing")}</text>}
     </>
   );

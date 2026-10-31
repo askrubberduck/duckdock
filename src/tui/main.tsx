@@ -24,7 +24,7 @@ import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/r
 import { lastFile, PREFS, readBell, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { openState } from "../client/state.ts";
 import { synced } from "./synced.ts";
-import { MARK_LOOK, scriptState } from "../client/look.ts";
+import { CHECK_ROLE, MARK_LOOK, scriptState } from "../client/look.ts";
 import { createTickets, decomposeDraft, draftOf, keyOf as ticketKey, slugOf, type Ticket, type Tickets } from "../tickets.ts";
 import { reopen, useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
@@ -32,6 +32,16 @@ import { clipImage, clipText, copyText, openUrl, fileImage, freeN, imagePaths, k
 import { listing, listings } from "./listing.ts";
 import { dismissShown, label, shown as noticeShown, take } from "./notices.ts";
 import { watchdog, watchdogAway } from "./watchdog.ts";
+import pierreDark from "@pierre/theme/themes/pierre-dark.json";
+
+// Code colors: the desktop's Shiki theme (pierre-dark), the first tokenColors rule naming the scope.
+const shiki = (scope: string) => {
+  const fg = pierreDark.tokenColors.find((r) => ([] as string[]).concat(r.scope ?? []).includes(scope))?.settings.foreground;
+  if (!fg) throw new Error(`pierre-dark: no color for ${scope}`);
+  return fg;
+};
+const CODE = { keyword: shiki("keyword"), string: shiki("string"), comment: shiki("comment"), number: shiki("constant.numeric"), constant: shiki("constant"),
+  function: shiki("entity.name.function"), type: shiki("entity.name.type"), operator: shiki("keyword.operator") };
 
 procStats.onLost = () => {}; // stderr would garble the screen; procStats.polled still counts
 // tui.test only: F12 stalls the key queue (queue), blocks the JS loop for 10 s (loop) or for 5 s while suspended with the tty raw, as a pager has it (away).
@@ -61,7 +71,7 @@ type Pop = ({ up?: Pop } & (
 const parentOf = (p: Pop) => p.up ?? (p.k === "menu" ? p.back : undefined);
 // A menu row; keep: running it leaves the menu open (effort, fast). id: a live list's row, which the selection
 // follows (the menu's sel) as rows come and go; a selected row gone selects nothing.
-type Item = { left: string; right: string; run?: () => unknown; keep?: boolean; fg?: string; add?: () => unknown; id?: string };
+type Item = { left: string; right: string; run?: () => unknown; keep?: boolean; fg?: string; glyph?: [string, string]; add?: () => unknown; id?: string };
 
 // Activity log (/log): every RPC this TUI made, with its host and outcome, and script exits.
 // Notices too (notices.ts), taken on each store change.
@@ -112,7 +122,7 @@ const FADE = (({ r, g, b }) => new Float32Array([0.5, 0, 0, r / 2, 0, 0.5, 0, g 
 const isShell = (d: string | undefined) => !!d?.startsWith("!");
 const unbang = (d: string) => d.replace(/^!/, "");
 const slashCache = new Map<Key, SlashCommand[]>(); // shown while a fresh list loads
-const CHECK = { pass: ["✓", C.ok], fail: ["✕", C.err], pending: ["…", C.dim], skipped: ["–", C.dim] } as const; // a PR check's glyph
+const CHECK = { pass: "✓", fail: "✕", pending: "…", skipped: "–" } as const; // a PR check's glyph, coloured by look.ts CHECK_ROLE
 
 function App({ client }: { client: Client }) {
   useSyncExternalStore(subscribe, getVersion);
@@ -207,8 +217,8 @@ function App({ client }: { client: Client }) {
   const [trust, setTrust] = useState<{ for: string; v: SettingsView } | null>(null);
   // Diff highlighting: OpenTUI's bundled tree-sitter grammars (js/ts/tsx/markdown/zig); other files get +/- colors and plain C.text.
   const syntax = useMemo(() => SyntaxStyle.fromStyles({
-    default: { fg: C.text }, keyword: { fg: C.synKeyword }, string: { fg: C.ok }, comment: { fg: C.dim, italic: true }, number: { fg: C.synNumber },
-    boolean: { fg: C.synNumber }, constant: { fg: C.synNumber }, function: { fg: C.accent }, type: { fg: C.warn }, operator: { fg: C.synOperator },
+    default: { fg: C.text }, keyword: { fg: CODE.keyword }, string: { fg: CODE.string }, comment: { fg: CODE.comment, italic: true }, number: { fg: CODE.number },
+    boolean: { fg: CODE.number }, constant: { fg: CODE.constant }, function: { fg: CODE.function }, type: { fg: CODE.type }, operator: { fg: CODE.operator },
     // Markdown: a scope falls back only to its first segment ("markup"), so the dotted ones are spelled out.
     ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`markup.heading.${n}`, { fg: C.bright, bold: true }])),
     "markup.heading": { bold: true }, // a table's header row
@@ -1144,7 +1154,7 @@ function App({ client }: { client: Client }) {
     const v = prView?.v, err = prView?.err || v?.error;
     if (err || !v) return [{ left: err || "…", right: "", fg: err ? C.err : C.dim }];
     if (!v.checks.length) return [{ left: t("pr.noChecks"), right: "", fg: C.dim }];
-    return v.checks.map((c) => ({ left: `${CHECK[c.state][0]} ${c.name}`, right: c.state === "skipped" ? t("pr.skipped") : duration(c), fg: CHECK[c.state][1], run: c.url ? () => openLink(c.url!) : undefined }));
+    return v.checks.map((c) => ({ left: c.name, glyph: [CHECK[c.state], C[CHECK_ROLE[c.state]]], right: c.state === "skipped" ? t("pr.skipped") : duration(c), run: c.url ? () => openLink(c.url!) : undefined }));
   };
   function script(restart: boolean) {
     const s = scriptIdx ? list?.[scriptIdx - 1] : w && { name: "setup", running: w.setup?.state === "running" };
@@ -1918,7 +1928,7 @@ function App({ client }: { client: Client }) {
       typed = typing;
       // The approval prompt in its place: the question, then the answers (the draft waits).
       composer = asking ? <>
-        <text height={1} flexShrink={0} wrapMode="none" fg={C.accent}>{cut(thePlan === undefined ? asks({ agent: cur.session.agent, tool: pending.tool, input: pending.input }) : t("ap.plan"), mainW - 4)}</text>
+        <text height={1} flexShrink={0} wrapMode="none" fg={C.accentText}>{cut(thePlan === undefined ? asks({ agent: cur.session.agent, tool: pending.tool, input: pending.input }) : t("ap.plan"), mainW - 4)}</text>
         <text height={1} flexShrink={0} wrapMode="none"><span fg={C.accent}>› </span>
           {(thePlan === undefined ? [t("tui.ask.yes"), t("tui.ask.always", { scope: scopeOf(pending) }), t("tui.ask.no")] : [t("ap.approve"), t("ap.deny"), t("ap.handoff")]).map((x, i) => <span key={i} fg={i === pick ? C.text : C.dim} bg={i === pick ? C.selBg : undefined}>{` ${i + 1} ${x} `}</span>)}
         </text>
@@ -2124,7 +2134,7 @@ function App({ client }: { client: Client }) {
   // A panel filter is typed on the status line.
   const filterLine = filter?.typing && !pop ? (
     <box flexDirection="row" height={1} flexShrink={0}>
-      <text fg={C.accent} flexShrink={0}>{`${t("tui.filterTitle", { panel: t(`tui.p.${filter.side}`) })} / `}</text>
+      <text fg={C.accentText} flexShrink={0}>{`${t("tui.filterTitle", { panel: t(`tui.p.${filter.side}`) })} / `}</text>
       <input focused value={filter.q} onInput={onFilter} onSubmit={() => setFilter({ ...filter, typing: false })} placeholder={t("tui.filterPlaceholder")} flexGrow={1} />
     </box>
   ) : null;
@@ -2153,7 +2163,7 @@ function App({ client }: { client: Client }) {
             {slash}
           </box>
         ) : (
-          <box key="titled" border borderColor={mainOn ? C.accent : C.dim} title={cut(title, mainW - 4)} titleColor={mainOn ? C.accent : C.text} flexGrow={1} flexDirection="column" paddingX={1}>
+          <box key="titled" border borderColor={mainOn ? C.accent : C.dim} title={cut(title, mainW - 4)} titleColor={mainOn ? C.accentText : C.text} flexGrow={1} flexDirection="column" paddingX={1}>
             {body}
           </box>
         )}
@@ -2161,7 +2171,7 @@ function App({ client }: { client: Client }) {
       {apRow && apReq ? <>
         <text height={1} flexShrink={0} wrapMode="none"><span fg={C.bg} bg={C.accent}>{cut(` ${MARK_LOOK.input.glyph} ${apRow.session.title || apRow.session.id} · ${question({ agent: apRow.session.agent, tool: apReq.tool, input: apReq.input })} `, cols)}</span></text>
         {apMore && <text height={1} flexShrink={0} wrapMode="none" fg={C.text}>{cut(`   ${apMore}`, cols)}</text>}
-      </> : askLine ? <text fg={C.accent} bg={C.selBg} height={1} flexShrink={0} wrapMode="none">{cut(askLine, cols)}</text> : null}
+      </> : askLine ? <text fg={C.accentText} bg={C.selBg} height={1} flexShrink={0} wrapMode="none">{cut(askLine, cols)}</text> : null}
       {filterLine ?? <text height={1} flexShrink={0} wrapMode="none"><span fg={note.n?.level === "error" ? C.err : note.n?.level === "ok" ? C.ok : C.text}>{cut(left, cols)}</span><span fg={C.dim}>{left ? cut(keys && ` │ ${keys}`, cols - width(left)) : cut(keys, cols)}</span></text>}
       {popup}
     </box>
