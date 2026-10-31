@@ -16,6 +16,7 @@ export function createTrackers<S>(o: {
   settings: Pick<Settings, "trackers" | "trusted">;
   session: (id: string) => Session | null | undefined;
   origin: (projectId: string) => string | null | undefined;
+  factory?: (session: string) => boolean; // a factory line's chat: bypass, no human approves its tool calls
   ask: (s: S, p: { id: string; op: (typeof TRACKER_OPS)[number]; args: TrackerArgs; trusted: boolean }) => void;
   fetch?: Fetch;
 }) {
@@ -68,6 +69,7 @@ export function createTrackers<S>(o: {
       if (!s) throw new Error("tracker.call: invalid token");
       if (!TRACKER_OPS.includes(p.op)) throw new Error(`unknown tracker op ${p.op}`);
       const trusted = o.settings.trusted(s.workspace.projectId);
+      if (TRACKER_WRITES.includes(p.op) && o.factory?.(id)) throw new Error(`ticket ${p.op} is off in a factory chat: no one approves it`);
       if (TRACKER_WRITES.includes(p.op) && !trusted) throw new Error(`ticket ${p.op} is off: this project's settings file is not trusted`);
       const a = p.args && typeof p.args === "object" ? p.args : {};
       const key = p.op === "create" ? undefined : a.key ?? keyOf(s.workspace.branch);

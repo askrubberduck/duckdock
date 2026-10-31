@@ -11,7 +11,7 @@ afterEach(cleanup);
 
 const session = (branch: string | null, projectId = "p1") => ({ id: "s1", workspace: { projectId, branch } }) as Session;
 // createTrackers with fake connections (strings) and settings; asks recorded by connection.
-function unit(o: { synced?: object; trusted?: boolean; branch?: string | null; fetch?: any } = {}) {
+function unit(o: { synced?: object; trusted?: boolean; branch?: string | null; fetch?: any; factory?: boolean } = {}) {
   const asked: { to: string; p: any }[] = [];
   const t = createTrackers<string>({
     home: "/h",
@@ -19,6 +19,7 @@ function unit(o: { synced?: object; trusted?: boolean; branch?: string | null; f
     session: (id) => (id === "s1" ? session(o.branch === undefined ? "duckdock/eng-7-fix" : o.branch) : null),
     origin: () => "git@github.com:acme/web.git",
     ask: (to, p) => asked.push({ to, p }),
+    factory: () => !!o.factory,
     fetch: o.fetch,
   });
   return { t, asked };
@@ -192,5 +193,15 @@ test("create needs no key and passes its items, not the branch's key", async () 
   const items = [{ ref: "a", title: "A", body: "" }];
   void t.call({ token, op: "create", args: { key: "ENG-1", items } }).catch(() => {});
   expect(asked[0]!.p.args).toEqual({ origin: "git@github.com:acme/web.git", items });
+  t.closed("a");
+});
+
+test("a factory chat reads tickets but never writes: no one approves its calls", async () => {
+  const { t, asked } = unit({ factory: true });
+  t.offer({ on: true }, "a");
+  const token = t.spec("s1", true)!.env.DUCKDOCK_MCP_TOKEN!;
+  for (const op of ["comment", "move", "create"] as const) await expect(t.call({ token, op, args: { text: "x", state: "done", items: [] } })).rejects.toThrow(`ticket ${op} is off in a factory chat`);
+  void t.call({ token, op: "get" }).catch(() => {});
+  expect(asked.map((a) => a.p.op)).toEqual(["get"]);
   t.closed("a");
 });

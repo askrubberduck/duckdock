@@ -179,6 +179,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
   setTimeout(tick);
 
   return {
+    holds: (session: string) => !!raw.query("SELECT 1 FROM factory_items WHERE session = ?").get(session), // an item's current chat
     onEvent,
     onSession,
     stop() {

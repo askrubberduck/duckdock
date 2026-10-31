@@ -109,3 +109,28 @@ test("set up or not: a set-up line with nothing on it shows, a bare project offe
   expect(setUps.at(-1)).toBe("server-1/p2");
   none.renderer.destroy();
 });
+
+test("an epic loads with its open tickets: the checked ones go on the line at once, each with its own text", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const client = { tickets: mockTickets(), call: mock.call } as never;
+  let form: ReactNode, finished = 0;
+  function Host() {
+    form = EnqueueForm({ client, pre: { host: "local", project: "p1", key: "ENG-150" }, lists: {}, setUp() {}, done: () => finished++ });
+    return <text>form</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  await settle();
+  const boxes = () => all(form).filter((e) => e.type === "input" && e.props.type === "checkbox");
+  expect(boxes().length).toBe(2);
+  expect(all(form).filter((e) => e.type === "pre").map((e) => e.props.children)).toEqual([expect.stringContaining("ENG-142: Fix the login redirect loop"), expect.stringContaining("ENG-151: ")]);
+  await act(async () => boxes()[1]!.props.onChange({ target: { checked: false } }));
+  await settle();
+  const btn = all(form).find((e) => e.type === "button" && String([e.props.children].flat().join("")).startsWith("Enqueue 1"))!;
+  await act(async () => btn.props.onClick());
+  await settle();
+  const items = (await mock.call("local", "factory.list", { project: "p1" })).items;
+  expect([items.some((i) => i.key === "ENG-142" && i.prompt.includes("deep link")), items.some((i) => i.key === "ENG-151"), finished]).toEqual([true, false, 1]);
+  s.renderer.destroy();
+});
