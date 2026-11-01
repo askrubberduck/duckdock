@@ -279,9 +279,9 @@ export function readProjectFile(dir: string): ProjectFile {
 
 // Pure trust rules, shared with the mock client. approved: the hash the user approved, if any.
 export const trustState = (mode: TrustMode, source: SettingsSource, hash: string | null | undefined, approved: string | undefined): Trust["state"] =>
-  source && mode === "trusted" ? "trusted" : !hash ? "none" : !approved ? "untrusted" : approved === hash ? "trusted" : "changed";
+  mode === "trusted" ? "trusted" : !hash ? "none" : !approved ? "untrusted" : approved === hash ? "trusted" : "changed";
 export const trustColor = (mode: TrustMode, source: SettingsSource, state: Trust["state"]): Project["trustColor"] =>
-  mode === "unsafe" ? "red" : !source ? "grey" : state === "trusted" ? "green" : "yellow";
+  mode === "unsafe" ? "red" : state === "trusted" ? "green" : !source ? "grey" : "yellow";
 
 export const effective = (host: HostSettings, project?: ProjectSettings | null, local?: ProjectSettings): EffectiveSettings =>
   merge(merge({ branchPrefix: "duckdock/", ...host }, project ?? {}), local ?? {});

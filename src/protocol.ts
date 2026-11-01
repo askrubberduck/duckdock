@@ -506,7 +506,8 @@ export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix:
 export type SettingsSource = "duckdock" | "conductor" | "conductor.json" | null;
 // The project file is repo content. Its env, prompt, files and scripts apply only while "trusted":
 // the user approved this exact content (hash: sha256 of source name + file bytes), or the project's
-// trustMode is "trusted". "changed": approved once, edited since. "none": no project file.
+// trustMode is "trusted" (with or without a file: agents also get ticket writes). "changed": approved once,
+// edited since. "none": no project file and mode not "trusted".
 // branchPrefix applies regardless, except in an unsafe project.
 export interface Trust {
   state: "none" | "trusted" | "changed" | "untrusted";
