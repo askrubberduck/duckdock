@@ -2,7 +2,7 @@ import { expect, jest, test } from "bun:test";
 import { setLang } from "../i18n/index.ts";
 import type { AgentEvent, Project, Session, SessionEvent, SessionStatus, Workspace } from "../protocol.ts";
 import type { TicketList } from "../tickets.ts";
-import { ago, changed, loadPrs, loadTickets, connect, dismiss, notify, lastActive, ctxLevel, find, hitPath, wsLabel, flushSeen, ctxPct, hasOlder, isUnread, lastLines, loadOlder, markOf, marksOf, pinned, runningTasks, see, select, shownDir, span, state, subscribe, taskList, tokens, type SeenStore } from "./store.ts";
+import { ago, changed, loadPrs, loadTickets, connect, dismiss, notify, lastActive, ctxLevel, find, hitPath, wsLabel, flushSeen, ctxPct, hasOlder, isUnread, lastLines, loadOlder, markOf, marksOf, pinned, runningTasks, see, select, shownDir, span, state, subscribe, taskList, ticketOf, tokens, type SeenStore } from "./store.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
 test("context ring: warn from 80%, err from 95%; percent capped at 100", () => {
@@ -327,6 +327,14 @@ test("loadTickets: a listing answering after a newer request is dropped, so a fi
   replies[0]!(of("OTHER-1")); // the poll begun before it, late
   await old;
   expect(state.tickets.get("o")!.tickets.map((x) => x.key)).toEqual(["DD-1"]);
+});
+
+test("ticketOf: the listed ticket, else the key alone when a listed ticket has its prefix", () => {
+  state.tickets.set("o", { tickets: [{ key: "DD-1", title: "one" } as TicketList["tickets"][number]], fetchedAt: 0 });
+  expect(ticketOf("o", "duckdock/dd-1-one")).toMatchObject({ key: "DD-1", title: "one" });
+  expect(ticketOf("o", "duckdock/dd-7")).toEqual({ key: "DD-7" }); // the factory's, not listed
+  expect(ticketOf("o", "release-2")).toBeUndefined();
+  expect(ticketOf("other", "dd-7")).toBeUndefined();
 });
 
 test("a host's drop time: set when it goes down after being up, kept while down, cleared on reconnect; none if never up", async () => {

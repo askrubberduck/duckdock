@@ -606,8 +606,9 @@ export interface Methods {
   // existing: the branch is checked out in this other workspace already; nothing was created. A branch
   // checked out elsewhere (say, the project dir) is refused. from (worktree): that workspace's tree as it is now
   // (tracked and untracked), as session.fork's newWorkspace; the rest is ignored.
+  // label: the new workspace's Workspace.label (as workspace.rename), say a ticket's title; not set on an existing one.
   "workspace.create": [
-    { project: string; mode: WorkspaceMode; name?: string; branch?: string; pr?: number; from?: string },
+    { project: string; mode: WorkspaceMode; name?: string; branch?: string; pr?: number; from?: string; label?: string },
     Workspace & { existing?: true },
   ];
   "workspace.list": [{ project?: string }, Workspace[]];

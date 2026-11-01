@@ -192,13 +192,14 @@ export function PrBadge({ pr }: { pr: PullRequest }) {
   );
 }
 
-// Dot + key; the dot is the status category (to do hollow, started amber, done green).
+// Dot + key; the dot is the status category (to do hollow, started amber, done green). A ticket not listed (store.ts
+// ticketOf): its key only.
 const TICKET_DOT: Record<Category, string> = { todo: "hollow", started: "warn", done: "ok", canceled: "" };
-export function TicketBadge({ x }: { x: Ticket }) {
-  const label = t("ticket.chip", { key: x.key, state: x.state });
+export function TicketBadge({ x }: { x: Ticket | { key: string } }) {
+  const label = "state" in x ? t("ticket.chip", { key: x.key, state: x.state }) : x.key;
   return (
-    <span className="badge pr-badge" role="img" aria-label={label} title={`${label} · ${x.title}`}>
-      <span className={`dot ${TICKET_DOT[x.category]}`} />{x.key}
+    <span className="badge pr-badge" role="img" aria-label={label} title={"title" in x ? `${label} · ${x.title}` : label}>
+      {"category" in x && <span className={`dot ${TICKET_DOT[x.category]}`} />}{x.key}
     </span>
   );
 }

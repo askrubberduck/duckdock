@@ -630,6 +630,11 @@ test("an untitled chat takes its first message's line, a default-named workspace
   const s3 = await c.call<Session>("session.create", { workspace: named.id, agent: "claude", permission: "bypass", prompt: "add the feature" });
   expect(s3.title).toBe("add the feature");
   expect((await get(s3.id)).workspace.label).toBeUndefined();
+
+  // A label given with the workspace (a ticket's title): checked as workspace.rename's, before anything is made.
+  await expect(c.call("workspace.create", { project: s.workspace.projectId, mode: "worktree", label: " " })).rejects.toThrow("label must be 1 to 100 characters");
+  const ticket = await c.call<Workspace>("workspace.create", { project: s.workspace.projectId, mode: "worktree", name: "eng-7-login", label: " Fix  the login " });
+  expect([ticket.label, (await c.call<Workspace[]>("workspace.list", {})).find((x) => x.id === ticket.id)?.label]).toEqual(["Fix the login", "Fix the login"]);
   c.close();
 });
 

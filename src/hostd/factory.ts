@@ -2,7 +2,7 @@
 // chat and judges the chat's claim of done by artifacts (commits ahead, a clean tree), never by what the agent says.
 // Only this file moves an item; no agent tool reaches it.
 import { FACTORY_DEFAULTS as DEFAULTS, type FactoryItem, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent } from "../protocol.ts";
-import type { Db } from "./db.ts";
+import { type Db, titleOf } from "./db.ts";
 import { gh } from "./gh.ts";
 import { limits } from "./limits.ts";
 import type { Sessions } from "./sessions.ts";
@@ -104,7 +104,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
     const was = chat(r);
     if (r.session && (!was || was.status === "error")) set(r, { session: null }); // failed or gone: a new chat, in the same worktree
     if (!r.workspace) {
-      const w = await sessions.workspaceCreate({ project: r.project, mode: "worktree", name: r.key.toLowerCase() + (r.run > 1 ? `-${r.run}` : "") }); // a run's own branch: an earlier run's may live on
+      const label = titleOf(r.prompt).replace(new RegExp(`^${r.key}:\\s*`), ""); // the prompt's first line: KEY: title (tickets.ts draftOf)
+      const w = await sessions.workspaceCreate({ project: r.project, mode: "worktree", name: r.key.toLowerCase() + (r.run > 1 ? `-${r.run}` : ""), ...(label && { label }) }); // a run's own branch: an earlier run's may live on
       set(r, { workspace: w.id });
     }
     if (!r.session) {

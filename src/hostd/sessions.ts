@@ -816,10 +816,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     }
   }
   async function makeWorkspace(p: Params<"workspace.create">, held: string[], fork?: Fork) {
-    for (const [k, v] of [["name", p.name], ["branch", p.branch]] as const) {
+    for (const [k, v] of [["name", p.name], ["branch", p.branch], ["label", p.label]] as const) {
       if (v !== undefined && (typeof v !== "string" || v.length > 100)) throw new Error(`${k} must be a string of at most 100 characters`);
     }
     if (p.pr !== undefined && (p.branch !== undefined || p.mode !== "worktree")) throw new Error("pr takes a worktree workspace and no branch");
+    const label = p.label === undefined ? undefined : cleanName(redact(p.label), "label"); // redacted first: cleanName joins whitespace
     const proj = liveProject(p.project);
     const id = newRowId();
     let w: Workspace;
@@ -878,6 +879,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     w.port = scripts.allocPort(); // same tick as the insert, see allocPort
     w.createdAt = Date.now();
     db.insertWorkspace(w, ownsBranch);
+    if (label) db.setLabel(id, label), (w.label = label);
     broadcast("workspace", w);
     if (unfiled) broadcast("notice", { workspace: id, text: `✕ ${w.name}: files not copied: ${unfiled}` });
     scripts.setup(w);
@@ -1592,6 +1594,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const id = newId();
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? "bypass";
       insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, { ...opts, ...(link?.handoffFrom && { handoffFrom: link.handoffFrom }), ...(link?.factory && { factory: true }) }); // send titles it
+      // A fork's or handoff's chat comes titled, so send's retitle skips it: it labels the workspace as retitle would,
+      // unless its source was untitled (still named as its workspace).
+      const from = link?.handoffFrom ? db.get(link.handoffFrom) : undefined;
+      if (link?.title && from && from.title !== from.workspace.name && !w.label && defaultNamed(w)) (db.setLabel(w.id, link.title), wsChanged(w.id));
       if (p.prompt || p.images?.length) await api.send({ session: id, text: p.prompt ?? "", ...(p.images?.length && { images: p.images }) });
       return must(id);
     },

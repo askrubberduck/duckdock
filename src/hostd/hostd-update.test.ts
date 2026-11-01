@@ -274,7 +274,7 @@ test("session.fork: a new chat with the events up to seq, linked both ways; to a
   expect(w.baseBranch).toBeString(); // the source's, not reset to the default
   expect(w.id).not.toBe(s.workspace.id);
   expect(w.branch).not.toBe(s.workspace.branch);
-  expect(g).toMatchObject({ handoffFrom: s.id, title: "one · fork" });
+  expect(g).toMatchObject({ handoffFrom: s.id, title: "one · fork", workspace: { label: "one · fork" } }); // its duck workspace takes the chat's title
   expect(readFileSync(join(w.dir, "README.md"), "utf8")).toBe("changed\n");
   expect(readFileSync(join(w.dir, "new.txt"), "utf8")).toBe("untracked\n");
   expect((await git(w.dir, ["status", "--porcelain"])).split("\n").filter(Boolean).sort()).toEqual([" M README.md", "?? fake.txt", "?? new.txt"]);
