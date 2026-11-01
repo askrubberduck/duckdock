@@ -148,7 +148,7 @@ test("hostd: a chat's agent gets the duckdock server; its calls reach the offeri
   await app.call("tracker.answer", { id: ask.id, result: { tickets: [{ key: "ENG-42", title: "Login", url: "https://l/ENG-42", state: "Todo" }], fetchedAt: 1 } });
   sh.stdin.end();
   const out = JSON.parse((await new Response(sh.stdout).text()).split("\n")[0]!);
-  expect(out).toMatchObject({ id: 1, result: { content: [{ type: "text", text: "ENG-42 [Todo] Login https://l/ENG-42" }] } });
+  expect(out).toMatchObject({ id: 1, result: { content: [{ type: "text", text: "ENG-42 [Todo] Login https://l/ENG-42, unassigned" }] } });
 
   await expect(app.call("tracker.call", { token: mcp.env.DUCKDOCK_MCP_TOKEN, op: "move", args: { state: "done" } })).rejects.toThrow("not trusted");
   await app.call("session.remove", { session: s2.id });
@@ -162,6 +162,10 @@ test("hostd: synced trackers (tracker.sync + their secret) give agents the serve
   const starts: AdapterStart[] = [];
   const ws = await client((await start(home, async (o) => (starts.push(o), fake(o)))).path);
   await expect(ws.call("tracker.sync", { trackers: { jira: { site: "https://a.atlassian.net", email: "e", token: "x" } } })).rejects.toThrow("unknown setting trackers.jira.token");
+  const repos = { a: { tracker: "jira", project: "DD", scope: "free" }, b: { tracker: "linear", scope: "all" } };
+  expect(await ws.call("tracker.sync", { trackers: { linear: {}, repos } })).toEqual({});
+  expect(openDb(home).settings("trackers")).toEqual({ linear: {}, repos });
+  await expect(ws.call("tracker.sync", { trackers: { repos: { a: { tracker: "jira", scope: "mine" } } } })).rejects.toThrow("trackers.repos.a.scope");
   expect(await ws.call("tracker.sync", { trackers: { linear: {} } })).toEqual({});
   expect(await ws.call("settings.setHost", { patch: { shell: "/bin/sh" } })).toEqual({ shell: "/bin/sh" }); // what a rolled-back hostd reads
   const p: Project = await ws.call("project.add", { path: src });

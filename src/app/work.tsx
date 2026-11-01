@@ -2,20 +2,20 @@
 // The Work screen (overlay "work"): every work item of every host on one board, its five columns derived (work.ts), and
 // an item's page: its ticket, workspaces and chats (a click opens the chat), PRs, $ and turns. Start work opens New
 // workspace for the item's project, asking which one first when that is not settled; To factory opens the Factory
-// screen's enqueue form on it.
+// screen's enqueue form on it. A mapped project's filter carries its tickets' scope (tickets.ts RepoMap).
 import { useState } from "react";
-import { chatMark, marksOf, state } from "../client/store.ts";
-import { groups } from "../client/sidebar.ts";
+import { chatMark, loadTickets, marksOf, notify, state } from "../client/store.ts";
+import { groups, type Group } from "../client/sidebar.ts";
 import { COLUMNS, matches, workCards, type Card } from "../client/work.ts";
 import type { HostState } from "../client/types.ts";
 import type { Project, Session } from "../protocol.ts";
-import type { Ticket } from "../tickets.ts";
+import type { RepoMap, Ticket } from "../tickets.ts";
 import { t, tn } from "../i18n/index.ts";
 import { links } from "./markdown.tsx";
 import { MarkGlyph } from "./side.tsx";
 import { PrBadge, TicketBadge } from "./panel.tsx";
-import { useLoad } from "./settings.tsx";
-import { type MenuItems, MenuButton } from "./ui/menu.tsx";
+import { msg, useLoad } from "./settings.tsx";
+import { type MenuItems, MenuButton, Seg } from "./ui/menu.tsx";
 import { Icon } from "./ui/icons.tsx";
 import { Empty, IconButton, Stat } from "./ui/ui.tsx";
 import type { Client } from "./modals.tsx";
@@ -31,12 +31,18 @@ export function Work({ client, item, setItem, close, openChat, start, factory }:
   const [q, setQ] = useState("");
   const [proj, setProj] = useState(""); // a group key; "-": no project; "": all
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name);
-  const [repos] = useLoad(() => client.tickets.config().then((v) => v.repos), []);
+  const [repos, , reload] = useLoad(() => client.tickets.config().then((v) => v.repos), []);
   // usage.byBranch: unknown to older hostds, their items show no $
   const [usage] = useLoad(() => Promise.all(up.map((h) => client.call(h, "usage.byBranch", {}).catch(() => []))).then((x) => x.flat()), [up.join()]);
   const cards = workCards(state.hosts, state.prs, state.tickets, repos ?? {}, usage ?? []);
-  const shown = cards.filter((c) => matches(c, q) && (!proj || (proj === "-" ? c.rule === "none" || c.rule === "ambiguous" : c.rule !== "ambiguous" && c.projects.some((g) => g.key === proj))));
-  const projects = groups(state.hosts).filter((g) => cards.some((c) => c.projects.some((x) => x.key === g.key))); // groups() makes new objects per call
+  const shown = cards.filter((c) => matches(c, q) && (!proj || (proj === "-" ? c.rule === "none" || c.rule === "ambiguous" : c.projects.some((g) => g.key === proj))));
+  const rk = (g: Group) => (g.key.startsWith("o:") ? g.key.slice(2) : ""); // sidebar.ts groupKey: o:<originKey>
+  // the projects cards belong to, and mapped ones without any (their scope may be what hides their tickets)
+  const projects = groups(state.hosts).filter((g) => !!repos?.[rk(g)] || cards.some((c) => c.projects.some((x) => x.key === g.key))); // groups() makes new objects per call
+  const sel = projects.find((g) => g.key === proj), m = sel && repos?.[rk(sel)];
+  const scope = (g: Group, { scope: _, ...m }: RepoMap, s: "" | "free" | "all") =>
+    void client.tickets.configure({ repos: { [rk(g)]: { ...m, ...(s && { scope: s }) } } }).then(reload)
+      .then(() => g.on.forEach(({ p }) => p.origin && void loadTickets(client.tickets.list, p.origin)), (e: Error) => notify(msg(e), "error"));
 
   // Start work: the item's project when settled and on one connected host, else a menu: its candidates, then the rest.
   const startBtn = (c: Card, label: string, cls = "sm") => {
@@ -153,6 +159,8 @@ export function Work({ client, item, setItem, close, openChat, start, factory }:
           {projects.map((g) => <option key={g.key} value={g.key}>{g.name}</option>)}
           <option value="-">{t("work.noProject")}</option>
         </select>
+        {sel && m && !m.jql && <Seg name="scope" value={m.scope ?? ""} onChange={(s) => scope(sel, m, s)}
+          options={[{ value: "" as const, label: t("trackers.scopeMine") }, { value: "free" as const, label: t("trackers.scopeFree") }, { value: "all" as const, label: t("trackers.scopeAll") }]} />}
         <input type="search" className="mono" aria-label={t("work.filter")} placeholder={t("work.filter")} value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="dim small">{tn("work.items", shown.length)}</span>
       </div>

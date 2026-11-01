@@ -87,7 +87,7 @@ test("tools/call goes to hostd as tracker.call with the chat's token; errors com
   const get = await s.req("tools/call", { name: "ticket_get", arguments: {} });
   expect(calls.at(-1)).toMatchObject({ method: "tracker.call", params: { token: "tok", op: "get", args: {} } });
   expect(get.result.content[0].text).toBe("ENG-1: Fix login\n\nhttps://l/ENG-1\n\nBody.\n\nStatus: In Progress (started), assignee Me");
-  expect((await s.req("tools/call", { name: "ticket_search", arguments: { query: "login" } })).result.content[0].text).toBe("ENG-1 [Todo] Fix login https://l/ENG-1");
+  expect((await s.req("tools/call", { name: "ticket_search", arguments: { query: "login" } })).result.content[0].text).toBe("ENG-1 [Todo] Fix login https://l/ENG-1, unassigned");
   expect(calls.at(-1).params).toMatchObject({ op: "search", args: { query: "login" } });
   expect((await s.req("tools/call", { name: "ticket_move", arguments: { state: "done" } })).result.content[0].text).toBe("Moved to Done.");
   const items = [{ ref: "e", title: "Epic", body: "", epic: true }, { ref: "a", title: "A", body: "", parent: "e" }];

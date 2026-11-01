@@ -116,6 +116,25 @@ test("a repo mapped to a tracker not set up says so; a Jira project scopes the d
   expect(new URL(calls[0]!.url).searchParams.get("jql")).toBe('assignee = currentUser() AND statusCategory != Done AND project = "DD" ORDER BY updated DESC');
 });
 
+test("a repo's scope widens the default query past my tickets; a bad scope is refused", async () => {
+  const at = (tracker: "jira" | "linear", scope: "free" | "all") => ({ ...cfg, repos: { "github.com/acme/api": { tracker, scope, ...(tracker === "jira" ? { project: "DD" } : { team: "ENG" }) } } });
+  const { f, calls } = fake((_, b) => (b ? { data: { issues: { nodes: [LIN_NODE] } } } : { issues: [] }));
+  for (const s of ["free", "all"] as const) await createTickets(() => at("jira", s), f).list("github.com/acme/api");
+  expect(calls.map((c) => new URL(c.url).searchParams.get("jql"))).toEqual([
+    '(assignee = currentUser() OR assignee is EMPTY) AND statusCategory != Done AND project = "DD" ORDER BY updated DESC',
+    'statusCategory != Done AND project = "DD" ORDER BY updated DESC',
+  ]);
+  const base = { state: { type: { nin: ["completed", "canceled"] } }, team: { key: { eq: "ENG" } } };
+  expect((await createTickets(() => at("linear", "free"), f).list("github.com/acme/api")).tickets.map((x) => x.key)).toEqual(["ENG-1"]);
+  expect(calls[2]!.body.query).toContain("{ issues(first: 100");
+  expect(calls[2]!.body.variables.filter).toEqual({ ...base, or: [{ assignee: { isMe: { eq: true } } }, { assignee: { null: true } }] });
+  await createTickets(() => at("linear", "all"), f).list("github.com/acme/api");
+  expect([calls[3]!.body.query.includes("assignedIssues"), calls[3]!.body.variables.filter]).toEqual([false, base]);
+  expect(patchTrackers({}, { repos: { k: { tracker: "jira", scope: "all" } } }).repos).toEqual({ k: { tracker: "jira", scope: "all" } });
+  expect(() => patchTrackers({}, { repos: { k: { tracker: "jira", scope: "mine" as never } } })).toThrow(/scope/);
+  expect(() => patchTrackers({}, { repos: { k: { tracker: "jira", scope: "all", project: false as never } } })).toThrow(/project/); // not dropped, widening the query
+});
+
 test("trackers.json repos: keys are used as is, so a repo whose origin is another's key stays its own", () => {
   const short = { tracker: "jira" as const, project: "SHORT" }, long = { tracker: "linear" as const, team: "LONG" };
   const keys = ["/srv/git/foo.git", "/srv/git/foo.git.git"].map((o) => originKey(o)!); // /srv/git/foo, /srv/git/foo.git

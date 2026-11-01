@@ -13,7 +13,7 @@ const VERSIONS = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
 const KEY = { type: "string", description: "Ticket key like ENG-123; default: the ticket this workspace's branch names" };
 const TOOLS = [
   { name: "ticket_get", op: "get", description: "Read a Linear or Jira ticket: title, status, description, latest comments.", inputSchema: { type: "object", properties: { key: KEY } } },
-  { name: "ticket_search", op: "search", description: "List my open tickets, optionally only those whose key or title contains query.", inputSchema: { type: "object", properties: { query: { type: "string" } } } },
+  { name: "ticket_search", op: "search", description: "List open tickets: mine, or as this repo's tracker mapping scopes them; optionally only those whose key or title contains query.", inputSchema: { type: "object", properties: { query: { type: "string" } } } },
   { name: "ticket_comment", op: "comment", description: "Post a comment on a ticket (plain text). Asks the user first.", inputSchema: { type: "object", properties: { key: KEY, text: { type: "string" } }, required: ["text"] } },
   { name: "ticket_create", op: "create", description: "Create tickets in one call, the user approves the whole list: an epic and its work items, or items under an existing ticket. Parents come first; parent is an earlier item's ref or an existing ticket key. epic: true makes it an epic (Jira's epic type; in Linear any parent is one).", inputSchema: {
     type: "object", required: ["items"], properties: { items: { type: "array", minItems: 1, maxItems: 30, items: { type: "object", required: ["ref", "title", "body"], properties: {
@@ -45,7 +45,7 @@ export function textOf(op: TrackerOp, r: any): string {
   if (op === "search") {
     const l = r as TicketList;
     if (l.unset) return "No tracker is set up in duckdock.";
-    const lines = l.tickets.map((t) => `${t.key} [${t.state}] ${t.title} ${t.url}`);
+    const lines = l.tickets.map((t) => `${t.key} [${t.state}] ${t.title} ${t.url}${t.assignee ? `, assignee ${t.assignee}` : ", unassigned"}`);
     return [...(lines.length ? lines : ["No open tickets."]), ...(l.error ? [`Error: ${l.error}`] : [])].join("\n");
   }
   if (op === "create") {
