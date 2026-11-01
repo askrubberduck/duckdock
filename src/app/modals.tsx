@@ -224,7 +224,7 @@ export function AddProject({ call, host, q, set, add, close }: {
 // PR or a ticket, picked from a filtered list. A branch, PR or ticket some workspace already has opens that one instead.
 // A ticket's workspace opens with the ticket as its new chat's draft (filled); breakdown: a draft to break it into
 // tickets instead, in the ticket's workspace if one has it.
-export type WsParams = { mode: WorkspaceMode; name?: string; branch?: string; pr?: number };
+export type WsParams = { mode: WorkspaceMode; name?: string; branch?: string; pr?: number; label?: string };
 export function NewWorkspace({ client, host, p, ticket, close, create, jump, filled }: {
   client: Client; host: string; p: Project; ticket?: Ticket; close: () => void; create: (v: WsParams) => Promise<Workspace>; jump: (w: Workspace) => void;
   filled: (w: Workspace, x: Ticket, breakdown: boolean) => void;
@@ -300,7 +300,7 @@ export function NewWorkspace({ client, host, p, ticket, close, create, jump, fil
             onPick={({ x }) => {
               const w = ticketWs(x);
               // Linear's own branch name links the PR to it; else <branchPrefix>eng-123-title
-              w ? (open(w), breakdown && filled(w, x, true)) : go(x.branch ? { branch: x.branch } : { name: slugOf(x) }, x);
+              w ? (open(w), breakdown && filled(w, x, true)) : go({ ...(x.branch ? { branch: x.branch } : { name: slugOf(x) }), ...(x.title.trim() && { label: x.title.slice(0, 100) }) }, x);
             }} />
           <label className="check"><input type="checkbox" checked={breakdown} onChange={(e) => setBreakdown(e.target.checked)} /> {t("modal.breakdown")}</label>
           <div className="dim small">{t("modal.ticketKeys")}</div>

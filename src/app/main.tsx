@@ -1244,7 +1244,7 @@ function App({ client }: { client: Client }) {
   const sideActions: SideActions = {
     call, hostItems, settings: () => settings(), palette: (q) => setOverlay({ k: "palette", q }), addProject: () => addProject(), quickWs, canAddWs, addable, newWs,
     pickChat, pickWs, pickProject, projectSettings, setRenaming, waitingLine, menuOn, dots, wsMenu, groupMenu, userGroupMenu, editGroup, newGroup, putWs, wsAt, projWss,
-    archiveWs, restoreWs, prFor, showRun, setPanel: showPanel, peekSoon, unpeek, work: { n: workN, on: working, open: () => setOverlay({ k: "work" }) },
+    archiveWs, restoreWs, prFor, showRun, peekSoon, unpeek, work: { n: workN, on: working, open: () => setOverlay({ k: "work" }) },
     report: { on: overlay?.k === "report", open: () => setOverlay({ k: "report" }) },
   };
 

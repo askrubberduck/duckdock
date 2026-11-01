@@ -1501,7 +1501,7 @@ function App({ client }: { client: Client }) {
   async function fromTicket(host: string, p: Project, x: Ticket, breakdown = false) {
     const held = state.hosts.find((h) => h.name === host)?.workspaces.find((w) => w.projectId === p.id && !w.archivedAt && ticketKey(w.branch) === x.key);
     if (held && !breakdown) return (pickWs(wsId(host, held.id)), focusOn("ws"));
-    const w = held ?? await call(host, "workspace.create", { project: p.id, mode: "worktree", ...(x.branch ? { branch: x.branch } : { name: slugOf(x) }) });
+    const w = held ?? await call(host, "workspace.create", { project: p.id, mode: "worktree", ...(x.branch ? { branch: x.branch } : { name: slugOf(x) }), ...(x.title.trim() && { label: x.title.slice(0, 100) }) });
     const v = await tickets.view(x.key, p.origin ?? undefined).catch(() => ({ ticket: x, body: "", comments: [] }));
     setWsPick(wsId(host, w.id));
     openForm("new", { host, id: w.id }, breakdown ? decomposeDraft(v) : draftOf(v));

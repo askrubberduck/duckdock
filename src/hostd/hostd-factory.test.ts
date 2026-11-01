@@ -72,13 +72,14 @@ async function line(mode: Mode, factory: object = {}, home?: string) {
 test("a chat that commits gets a draft PR; the log has the whole path", async () => {
   rmSync(join(bin, "calls"), { force: true });
   const { c, p, reach, list, a } = await line("commit");
-  await c.call("factory.enqueue", { project: p.id, key: "eng-1", prompt: "fix it" });
+  await c.call("factory.enqueue", { project: p.id, key: "eng-1", prompt: "ENG-1: fix it\n\nthe body" });
   const it = await reach("ENG-1", "pr");
   expect(it.reason).toBe("https://github.com/o/r/pull/7");
-  expect(a.sends[0]).toStartWith("fix it");
+  expect(a.sends[0]).toStartWith("ENG-1: fix it");
   expect(ghCalls()).toEqual(["pr create --draft --fill --head duckdock/eng-1"]);
   expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "claimed", "pr"]);
   const ws = (await c.call<Session[]>("session.list"))[0]!.workspace;
+  expect([ws.name, ws.label]).toEqual(["eng-1", "fix it"]); // the ticket's title, without its key
   expect((await list()).log.find((l) => l.to === "claimed")!.reason).toBe((await git(ws.dir, ["rev-parse", "HEAD"])).trim()); // the candidate SHA
   expect(await c.call<Session[]>("session.list").then((ss) => ss[0]!.plan)).toBeUndefined(); // no plan mode: it must commit
   await c.call("session.remove", { session: it.session }); // past its chat, it still lets go of the ref

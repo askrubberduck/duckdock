@@ -2,7 +2,7 @@
 import { t } from "../i18n/index.ts";
 import type { AgentKind, BgTask, ContextUsage, Params, PermissionMode, Project, Result, Session, SessionEvent, SessionStatus, SetupState, UsageWindow, Workspace, WorkspaceMode } from "../protocol.ts";
 import type { Client, HostState } from "./types.ts";
-import { keyOf, type TicketList } from "../tickets.ts";
+import { keyOf, type Ticket, type TicketList } from "../tickets.ts";
 
 export type Key = string; // "host/sessionId"
 export const key = (host: string, id: string): Key => `${host}/${id}`;
@@ -404,10 +404,13 @@ export async function loadTickets(list: (origin: string, refresh?: boolean) => P
   changed();
   return r;
 }
-// The listed ticket a branch names (keyOf). One not listed (done, or someone else's) has no badge.
-export function ticketOf(origin: string | null | undefined, branch: string | null | undefined) {
-  const k = keyOf(branch);
-  return k && origin ? state.tickets.get(origin)?.tickets.find((x) => x.key === k) : undefined;
+// The listed ticket a branch names (keyOf); one not listed (done, someone else's, the factory's) as its key only, when
+// a listed ticket has its prefix (work.ts's keyIn: not patch-1 or release-2). ponytail: no prefix known while nothing
+// of that team or project is listed; the tracker map's team/project (keyIn's) would cover that.
+export function ticketOf(origin: string | null | undefined, branch: string | null | undefined): Ticket | { key: string } | undefined {
+  const k = keyOf(branch), ts = origin ? state.tickets.get(origin)?.tickets : undefined;
+  if (!k || !ts) return undefined;
+  return ts.find((x) => x.key === k) ?? (ts.some((x) => x.key.split("-")[0] === k.split("-")[0]) ? { key: k } : undefined);
 }
 
 // Old-style "new session at path": add (or reuse) the project, reuse its folder workspace or make a

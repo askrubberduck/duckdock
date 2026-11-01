@@ -6,9 +6,9 @@ import { ago, chatMark, key, lastActive, MARKS, marksOf, pendingApproval, setupT
 import type { HostState } from "../client/types.ts";
 import type { Project, PullRequest, Session, Workspace } from "../protocol.ts";
 import { t, tn } from "../i18n/index.ts";
-import { hostLook, MARK_LOOK } from "../client/look.ts";
+import { hostLook } from "../client/look.ts";
 import { type Anchor, MenuButton, type MenuItems, Popover } from "./ui/menu.tsx";
-import { PrBadge, TicketBadge, type PanelTab } from "./panel.tsx";
+import { PrBadge, TicketBadge } from "./panel.tsx";
 import { prefs, setPrefs, trustDot, trustTip } from "./settings.tsx";
 import { shelf } from "./shared.ts";
 import { kbd } from "./keys.ts";
@@ -30,8 +30,8 @@ export function MarkGlyph({ m, n = 0, released }: { m?: Mark; n?: number; releas
   const tip = m === "unread" && n > 1 ? tn("mark.unreadN", n) : t(`mark.${m}`);
   return (
     <span className="glyph" role="img" title={tip} aria-label={tip}>
-      {m === "working" ? <span className="spin" /> : m === "input" ? <b className="mk-bang">!</b> : m === "error" ? <span className="err"><Icon name="circleX" size={12} /></span>
-        : <span className={`dot ${m === "unread" ? "fg" : MARK_LOOK[m].role}${m === "bg" ? " hollow" : ""}`} />}
+      {m === "working" || m === "bg" ? <span className="spin" /> : m === "input" ? <b className="mk-bang">!</b> : m === "error" ? <span className="err"><Icon name="circleX" size={12} /></span>
+        : <span className="dot fg" />}
     </span>
   );
 }
@@ -120,7 +120,6 @@ export interface SideActions {
   restoreWs: (h: HostState, w: Workspace) => void;
   prFor: (host: string, w: Workspace) => PullRequest | undefined;
   showRun: () => void;
-  setPanel: (p: PanelTab) => void;
   peekSoon: (k: string, el: HTMLElement) => void;
   unpeek: () => void;
   work: { n: number; on: boolean; open: () => void }; // the Work board: its Needs you count, whether it is open
@@ -134,7 +133,7 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
   flash: string | null; renaming: string | null; card: { k: string } | null; a: SideActions;
 }) {
   const { call, hostItems, settings, palette, addProject, quickWs, canAddWs, addable, newWs, pickChat, pickWs, pickProject, projectSettings, setRenaming,
-    waitingLine, menuOn, dots, wsMenu, groupMenu, userGroupMenu, editGroup, newGroup, putWs, wsAt, projWss, archiveWs, restoreWs, prFor, showRun, setPanel, peekSoon, unpeek, work, report } = a;
+    waitingLine, menuOn, dots, wsMenu, groupMenu, userGroupMenu, editGroup, newGroup, putWs, wsAt, projWss, archiveWs, restoreWs, prFor, showRun, peekSoon, unpeek, work, report } = a;
   const [over, setOver] = useState<string | null>(null); // a workspace is dragged; the drop target under it ("" none)
   const [allUnread, setAllUnread] = useState(false); // Needs you: "+N more unread" clicked
   const listed = allUnread ? { shown: needs, more: 0 } : capUnread(needs);
@@ -176,8 +175,8 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
   };
   // A workspace named as its project (the folder workspace) goes by its branch, in mono: no "app / app".
   const byBranch = (p: Project, w: Workspace) => wsLabel(w) === p.name && !!w.branch;
-  // A workspace's row (a project's or a group's), draggable. Its end: the PR (opens the PR tab; stays on hover), else the
-  // diff vs base, which hover covers with the age; on hover the actions.
+  // A workspace's row (a project's or a group's), draggable. Its end: the ticket and the PR (plain badges: their tabs are
+  // in the panel), else the diff vs base; hover covers it with the age and the actions.
   const wsLine = ({ h, p, w }: { h: HostState; p: Project; w: Workspace }) => {
     const k = key(h.name, w.id), ss = h.sessions.filter((s) => s.workspace.id === w.id);
     const { mark: m, unread } = marksOf(h.name, ss);
@@ -185,10 +184,6 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
     const pr = prFor(h.name, w), d = w.diff, tk = ticketOf(p.origin, w.branch);
     const label = wsLabel(w), at = wsActive(h, w), rk = `w${k}`, pin = placeOf(shelf(), k) === "pin";
     const showWsRun = () => (pickWs(h.name, w.id), showRun());
-    const chips = (copy?: boolean) => <>
-      {tk && <button type="button" className="pr-btn" {...(copy && { tabIndex: -1, "aria-hidden": true })} onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("ticket"))}><TicketBadge x={tk} /></button>}
-      {pr && <button type="button" className="pr-btn" {...(copy && { tabIndex: -1, "aria-hidden": true })} onClick={(e) => (e.stopPropagation(), pickWs(h.name, w.id), setPanel("pr"))}><PrBadge pr={pr} /></button>}
-    </>;
     return (
       <div key={k} className={`row ws${h.connected ? "" : " off"}${m ? ` mk-${m}` : allReleased ? " st-released" : ""}${k === wsKey ? " sel" : ""}${k === flash ? " flash" : ""}`} onClick={() => pickWs(h.name, w.id)}
         {...menuOn(() => wsMenu(h, w))} {...(renaming !== rk && dragWs(k))} tabIndex={0} aria-describedby={card?.k === k ? "ws-peek" : undefined}
@@ -207,13 +202,12 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
         {w.running ? <span className="runs small" title={tn("side.scriptsRunning", w.running)} aria-label={tn("side.scriptsRunning", w.running)} {...pressKeys(showWsRun)}
           onClick={(e) => (e.stopPropagation(), showWsRun())}><Icon name="play" size={10} /> {w.running}</span> : null}
         {unread ? <UnreadBadge n={unread} /> : null}
-        {chips()}
-        {/* the hover actions cover this cell from its right edge, the chips' mouse copies at their start */}
+        {/* the hover actions cover this cell from its right edge */}
         <span className="ws-end">
-          {!pr && d && (d.added || d.removed) ? <Stat className="ws-diff" add={d.added} del={d.removed} /> : null}
+          {tk && <TicketBadge x={tk} />}
+          {pr ? <PrBadge pr={pr} /> : d && (d.added || d.removed) ? <Stat className="ws-diff" add={d.added} del={d.removed} /> : null}
           <span className="ws-acts">
-            {chips(true)}
-            {at && !pr ? <span className="small age">{ago(Date.now() - at)}</span> : null}
+            {at ? <span className="small age">{ago(Date.now() - at)}</span> : null}
             <IconButton icon="pin" className={pin ? "on" : ""} aria-pressed={pin} label={`${t(pin ? "menu.unpin" : "menu.pin")} (${kbd("P")})`}
               onClick={(e) => (e.stopPropagation(), putWs(k, pin ? null : "pin"))} />
             {w.mode === "worktree" && h.connected && <IconButton icon="archive" label={`${t("cmd.archive")} (${kbd("A")})`} onClick={(e) => (e.stopPropagation(), archiveWs(h, w))} />}
