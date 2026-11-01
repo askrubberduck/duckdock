@@ -1,76 +1,19 @@
 // The factory line (factory.ts): the invariants of its design, on scripted agents and a fake gh.
-import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { afterEach, expect, test } from "bun:test";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AdapterFactory, FactoryItem, FactoryLog, Project, Session, SettingsView } from "../protocol.ts";
+import type { FactoryItem, Project, Session, SettingsView } from "../protocol.ts";
 import { openDb } from "./db.ts";
 import { canMove } from "./factory.ts";
 import { git } from "./git.ts";
-import { limits } from "./limits.ts";
-import { cleanup, client, commit, moveRig, start, temp, until } from "./hostd-harness.ts";
+import { agent, cleanup, client, commit, fakeGh, line, moveRig, start, temp, until } from "./hostd-harness.ts";
 
 afterEach(cleanup);
 
-// gh on PATH records its arguments and prints a PR URL; pr view prints the file view (the PR's state), else open.
-let bin = "", oldPath = "";
-const ghCalls = () => (existsSync(join(bin, "calls")) ? readFileSync(join(bin, "calls"), "utf8").trim().split("\n").filter((l) => !l.startsWith("pr view")) : []);
-const prIs = (v: object | null) => (v ? writeFileSync(join(bin, "view"), JSON.stringify(v)) : rmSync(join(bin, "view"), { force: true }));
-afterEach(() => prIs(null));
-beforeAll(() => {
-  Object.assign(limits, { prPollMs: 200 });
-  bin = mkdtempSync(join(tmpdir(), "duckdock-gh-"));
-  writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "$*" >> "${bin}/calls"\nif [ "$2" = view ]; then cat "${bin}/view" 2>/dev/null || echo '{"state":"OPEN"}'; exit 0; fi\necho https://github.com/o/r/pull/7\n`);
-  chmodSync(join(bin, "gh"), 0o755);
-  oldPath = process.env.PATH!;
-  process.env.PATH = `${bin}:${oldPath}`;
-});
-afterAll(() => {
-  process.env.PATH = oldPath;
-  rmSync(bin, { recursive: true, force: true });
-});
-
-// Each send is one turn: commit writes and commits a file, dirty only writes it, noop changes nothing, hang never ends.
-type Mode = "commit" | "dirty" | "noop" | "hang";
-function agent(mode: Mode) {
-  const sends: string[] = [], tokens: string[] = [];
-  const factory: AdapterFactory = async ({ cwd, emit, mcp }) => (mcp && tokens.push(mcp.env.DUCKDOCK_MCP_TOKEN!), {
-    agentSessionId: "a1",
-    send(text) {
-      sends.push(text);
-      if (mode === "hang") return;
-      void (async () => {
-        if (mode !== "noop") writeFileSync(join(cwd, `f${sends.length}.txt`), "x\n");
-        if (mode === "commit") {
-          await git(cwd, ["add", "."]);
-          await commit(cwd, `work ${sends.length}`);
-        }
-        emit({ type: "turn_complete", costUsd: 0.5 });
-      })();
-    },
-    interrupt: async () => {},
-    approve: () => {},
-    stop: async () => {},
-  });
-  return { factory, sends, tokens };
-}
-
-async function line(mode: Mode, factory: object = {}, home?: string) {
-  home ??= await temp();
-  const a = agent(mode);
-  const s = await start(home, a.factory);
-  const c = await client(s.path);
-  const { src } = await moveRig();
-  const p = await c.call<Project>("project.add", { path: src });
-  await c.call("settings.setLocal", { project: p.id, patch: { factory: { stallTurns: 10, ...factory } } });
-  const list = () => c.call<{ items: FactoryItem[]; log: FactoryLog[]; halted: string[] }>("factory.list", { project: p.id });
-  const item = async (key: string) => (await list()).items.find((x) => x.key === key)!;
-  const reach = (key: string, state: string) => until(async () => ((await item(key))?.state === state ? item(key) : null), 10_000, `${key} ${state}`);
-  return { home, c, p, s, a, list, item, reach, src };
-}
+const { ghCalls, ghReset, prIs } = fakeGh();
 
 test("a chat that commits gets a draft PR; the log has the whole path", async () => {
-  rmSync(join(bin, "calls"), { force: true });
+  ghReset();
   const { c, p, reach, list, a } = await line("commit");
   await c.call("factory.enqueue", { project: p.id, key: "eng-1", prompt: "ENG-1: fix it\n\nthe body" });
   const it = await reach("ENG-1", "pr");
@@ -87,7 +30,7 @@ test("a chat that commits gets a draft PR; the log has the whole path", async ()
 });
 
 test("an empty diff never becomes a PR: sent back, then waiting-human", async () => {
-  rmSync(join(bin, "calls"), { force: true });
+  ghReset();
   const { c, p, reach, a } = await line("noop", { retries: 1 });
   await c.call("factory.enqueue", { project: p.id, key: "ENG-2", prompt: "fix it" });
   const it = await reach("ENG-2", "waiting-human");

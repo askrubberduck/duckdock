@@ -1108,6 +1108,8 @@ export const ru: Record<keyof typeof en, string> = {
   "settings.project.factory.line": "Линия",
   "settings.project.factory.wip": "Задач одновременно",
   "settings.project.factory.wipHint": "В работе, заявленные или ждущие вас. Draft PR освобождает место, ждущая вас задача его держит.",
+  "settings.project.factory.tracker": "Задача в трекере следует за линией",
+  "settings.project.factory.trackerHint": "В работе — когда стартует её чат, готово — когда её PR влит, в трекере этого репозитория (Настройки › Трекеры). Ошибка трекера — заметка в журнале, задача идёт дальше.",
   "settings.project.factory.limits": "Лимиты",
   "settings.project.factory.maxTurns": "Ходов на задачу",
   "settings.project.factory.maxTurnsHint": "Больше ходов — задача ждёт вас.",

@@ -445,7 +445,8 @@ export const TRACKER_WRITES: readonly TrackerOp[] = ["comment", "move", "create"
 // create's items, parents first: parent is an earlier item's ref or an existing ticket's key. epic: Jira's epic issue
 // type; in Linear any parent is the epic (sub-issues).
 export interface TicketDraft { ref: string; title: string; body: string; epic?: boolean; parent?: string }
-export interface TrackerArgs { key?: string; query?: string; text?: string; state?: "started" | "done"; origin?: string; items?: TicketDraft[] }
+// mapped: move only through the repo's mapped tracker, else nothing (the factory line's moves).
+export interface TrackerArgs { key?: string; query?: string; text?: string; state?: "started" | "done"; origin?: string; items?: TicketDraft[]; mapped?: true }
 // The MCP server's tools that only read; the others write (comment, move) and need the chat's approval.
 // session_message counts as one: the user approves it in the receiving chat (session.deliver), not the agent's prompt.
 export const MCP_READ_TOOLS = ["ticket_get", "ticket_search", "session_list", "session_message"] as const;
@@ -475,7 +476,9 @@ export interface ProjectSettings {
   // uncommitted work) sent back to the chat before that.
   factory?: FactorySettings;
 }
-export interface FactorySettings { wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string }
+// tracker: hostd moves the item's ticket (its key) to started when its chat starts and to done when its PR is merged,
+// through the repo's mapped tracker (Trackers.repos); a failure is a log note, never a stop. Default on.
+export interface FactorySettings { wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean }
 export const FACTORY_DEFAULTS = { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 };
 // queued → working → claimed (commits, clean tree) → pr (a draft PR) → merged | closed (the PR's outcome, from
 // GitHub). Only hostd moves an item, by its artifacts; waiting-human leaves only by factory.resolve, and a pr item

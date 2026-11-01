@@ -32,7 +32,8 @@ const toItem = (r: Row): FactoryItem => ({
   workspace: r.workspace, session: r.session, reason: r.reason, run: r.run, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
-export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
+// track: moves the ticket, through the trackers (trackers.ts move); null when nothing was sent.
+export function createFactory(db: Db, sessions: Sessions, settings: Settings, track: (project: string, key: string, state: "started" | "done") => Promise<unknown>) {
   const raw = db.raw;
   raw.run(`CREATE TABLE IF NOT EXISTS factory_items (
     project TEXT NOT NULL, key TEXT NOT NULL, state TEXT NOT NULL, prompt TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
@@ -76,6 +77,13 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
       return null; // a broken trusted file
     }
   };
+  // The item's ticket follows it, on the side: a tracker failure is a log note, the item goes on.
+  // ponytail: not persisted; a hostd stopped mid-call loses that move. A pending-moves table if that bites.
+  const ticket = (r: Row, state: "started" | "done") => {
+    if (config(r.project)?.tracker === false) return;
+    const at = { ...r };
+    void track(r.project, r.key, state).catch((e) => void (!down && log(at, at.state, at.state, `tracker: ${(e as Error)?.message ?? e}`)));
+  };
   const park = (r: Row, reason: string) => void (canMove(must(r.project, r.key).state, "waiting-human") && move(r, "waiting-human", reason));
 
   // One judgment or start per item at a time; a trigger meanwhile is dropped (the next turn_end judges again).
@@ -100,7 +108,12 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
   const start = (r: Row) => serial(r, async () => {
     const c = config(r.project);
     if (!c || halted(r.project)) return;
-    if (r.state === "queued") move(r, "working", null);
+    if (r.state === "queued") {
+      // Started once a run: back from waiting-human, its ticket already is (and Jira may have no transition to it).
+      const again = raw.query("SELECT 1 FROM factory_log WHERE project = ? AND key = ? AND run = ? AND to_state = 'working'").get(r.project, r.key, r.run);
+      move(r, "working", null);
+      if (!again) ticket(r, "started");
+    }
     const was = chat(r);
     if (r.session && (!was || was.status === "error")) set(r, { session: null }); // failed or gone: a new chat, in the same worktree
     if (!r.workspace) {
@@ -221,13 +234,14 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
       void serial(r, async () => {
         const h = settings.hostEnv();
         const v = JSON.parse(await gh(dir, ["pr", "view", r.reason, "--json", "state,mergeCommit"], h.env).catch(() => "{}"));
-        if (v.state === "MERGED") move(r, "merged", typeof v.mergeCommit?.oid === "string" ? v.mergeCommit.oid : null);
+        if (v.state === "MERGED") (move(r, "merged", typeof v.mergeCommit?.oid === "string" ? v.mergeCommit.oid : null), ticket(r, "done"));
         else if (v.state === "CLOSED") move(r, "closed", r.reason);
       });
     }
   }
   const prTimer = setInterval(prPoll, limits.prPollMs);
   prTimer.unref();
+  setTimeout(prPoll); // a restart: no wait of a whole interval
 
   // A restart left working chats idle (sessions marks them so): judged as they are.
   for (const r of raw.query("SELECT * FROM factory_items WHERE state = 'working' AND session IS NOT NULL").all() as Row[]) void serial(r, () => judgeNow(r));
