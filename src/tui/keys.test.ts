@@ -235,6 +235,7 @@ test("status line: model, context, limits, age; drops segments right to left to 
   const line = (w: number) => statusSegs(o, w).map((s) => s.text).join(SEP);
   expect(line(120)).toBe("claude-opus-5-5 high · ctx ▕███░░▏69% · 5h ▕░░░░░▏3% 3h46m · wk ▕████░▏89% 16h56m · 37m");
   expect(statusSegs(o, 120).map((s) => s.level)).toEqual(["", "", "", "warn", ""]);
+  expect(statusSegs({ ...o, plan: true }, 120).slice(0, 2).map((s) => s.level)).toEqual(["", "plan"]);
   expect(line(80)).toBe("claude-opus-5-5 high · ctx ▕███░░▏69% · 5h ▕░░░░░▏3% 3h46m");
   expect(line(48)).toBe("claude-opus-5-5 high · ctx ▕███░░▏69%");
   expect(line(80).length).toBeLessThanOrEqual(80);

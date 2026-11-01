@@ -250,6 +250,7 @@ function App({ client }: { client: Client }) {
   const at = place(wsCur);
   const chats = chatKeys(wsCur);
   const cur = sel && chats.includes(sel.key) ? sel : undefined;
+  const plan = !!cur?.session.plan && !bang; // plan mode tints the composer; a ! line goes to the shell
   // The workspaces panel shows the workspace's tab (a chat, or its details on w when it has none), a project row its
   // trust page.
   const view: View = focus === "composer" ? "chats" : focus === "main" ? side
@@ -1892,7 +1893,7 @@ function App({ client }: { client: Client }) {
     const id = ran ?? cur?.session.model, model = id && shortModel(id);
     const from = cur?.session.handoffFrom; // this chat continues that one (session.handoff)
     const src = from ? chatNear(cur!.session.id, from) : undefined;
-    const effort = [cur?.session.effort, cur?.session.fast && t("models.fast"), cur?.session.plan && t("chat.plan")].filter(Boolean).join(" · ");
+    const effort = [cur?.session.effort, cur?.session.fast && t("models.fast")].filter(Boolean).join(" · ");
     // no chat title: the open tab shows it; model, limits, cost and age are on the status line
     title = cur ? `${cur.session.id} · ${cur.host.name} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
     body = !cur || (!nodes.length && !cleared.hidden && cur.session.status !== "working" && !from && !cur.session.remote) ? <Duck line={t(cur ? "chat.listening" : "tui.noChatHere")} /> : (
@@ -1915,7 +1916,7 @@ function App({ client }: { client: Client }) {
       const pics = atts.get(cur.key) ?? [], picRows = (pics.length ? 1 : 0) + (lostHere.length ? 1 : 0) + run.lines.length + (run.more ? 1 : 0); // and the running strip's and the lost line
       // rows left above the composer (its bottom border) less the notes under the list
       const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 4 - (inRows + 1 + picRows) - (slashErr ? 1 : 0)));
-      segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session) }, mainW - 6);
+      segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session), plan }, mainW - 6);
       // shell mode: its note in their place// `└─… ─┘`, right-aligned
       if (bang) segs = [{ text: cut(t("shell.mode"), mainW - 6), level: "shell" }];
       typed = typing;
@@ -1941,9 +1942,9 @@ function App({ client }: { client: Client }) {
           {pics.map((x) => t("attach.chip", { tag: tag(x.n), ext: imgExt(x.mime), size: kb(x.bytes) })).join("  ")}<span fg={C.dim}>  {t("attach.tuiHint")}</span>
         </text>}
         <box flexDirection="row" height={inRows} flexShrink={0}>
-          <text fg={bang ? C.shell : typing ? C.accent : C.dim} flexShrink={0}>{bang ? "! " : "› "}</text>
+          <text fg={bang ? C.shell : plan ? C.plan : typing ? C.accent : C.dim} flexShrink={0}>{bang ? "! " : plan ? "◇ " : "› "}</text>
           <textarea key={cur.key} ref={inputRef} focused={typing} initialValue={unbang(drafts.current.get(cur.key) ?? "")} onContentChange={onText} onCursorChange={reslash} onSubmit={submit} flexGrow={1} wrapMode="char"
-            keyBindings={COMPOSER_KEYS} placeholder={bang ? t("tui.shellPlaceholder") : typing ? t("tui.messagePlaceholder") : t("tui.composeHint")} placeholderColor={C.dim} textColor={C.text} focusedTextColor={C.text} />
+            keyBindings={COMPOSER_KEYS} placeholder={bang ? t("tui.shellPlaceholder") : typing ? t(plan ? "tui.planPlaceholder" : "tui.messagePlaceholder", { agent: cur.session.agent }) : t("tui.composeHint")} placeholderColor={C.dim} textColor={C.text} focusedTextColor={C.text} />
         </box>
       </>;
       slash = slashList.length > 0 && <box position="absolute" left={2} right={2} bottom={inRows + 2 + picRows} zIndex={5} backgroundColor={C.bg} flexDirection="column">
@@ -2012,7 +2013,7 @@ function App({ client }: { client: Client }) {
   }
   const mainOn = focus !== "ws";
   const line = (lineRef.current = mainOn ? C.accent : C.dim);
-  const glow = bang ? C.shell : C.accent; // the composer's frame while typing
+  const glow = bang ? C.shell : plan ? C.plan : C.accent; // the composer's frame while typing
   const foot = footBorder(pct === undefined || view !== "chats" ? "" : pct ? `${pct}%` : t("tui.scrollTop"), below && view === "chats" ? t("tui.newBelow", { n: below }) : "", mainW);
   const head = mainOn ? "» " : "", info = title;
   title = `${head}${title}`;
@@ -2150,7 +2151,7 @@ function App({ client }: { client: Client }) {
               <text fg={line} flexShrink={0} wrapMode="none">─{composer ? "┤" : "┘"}</text>
             </box>
             {composer && <box border={["left", "right"]} borderColor={line} flexShrink={0} flexDirection="column" paddingX={1}>{composer}</box>}
-            {composer && <text fg={line} height={1} flexShrink={0} wrapMode="none">└<span fg={typed ? glow : line}>{"─".repeat(Math.max(1, mainW - 5 - width(segs.map((x) => x.text).join(SEP))))}</span> {segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : x.level === "shell" ? C.shell : C.dim}>{x.text}</span>])} <span fg={typed ? glow : line}>─</span>┘</text>}
+            {composer && <text fg={line} height={1} flexShrink={0} wrapMode="none">└<span fg={typed ? glow : line}>{"─".repeat(Math.max(1, mainW - 5 - width(segs.map((x) => x.text).join(SEP))))}</span> {segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : x.level === "shell" ? C.shell : x.level === "plan" ? C.plan : C.dim}>{x.text}</span>])} <span fg={typed ? glow : line}>─</span>┘</text>}
             {slash}
           </box>
         ) : (

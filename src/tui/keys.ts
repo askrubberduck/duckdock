@@ -314,7 +314,7 @@ export const windowStart = (sel: number, count: number, height: number) =>
 
 // The chat's status line under the composer: model and effort, running background tasks (when any), context, 5h and
 // week limits with their resets, cost, chat age. Segments drop from the right until the line fits width (joined by SEP): age, cost, then limits.
-export interface Seg { text: string; level: string } // level: "", "warn", "err" (or main.tsx's "shell")
+export interface Seg { text: string; level: string } // level: "", "warn", "err", "plan" (or main.tsx's "shell")
 export const SEP = " · ";
 // A model id as the status line shows it: claude-opus-5-5 (maybe dated, maybe [1m]) -> opus 5.5, gpt-6.1-sol ->
 // sol 6.1, gpt-reserve -> reserve; other ids (codex-auto-review, opencode's provider/model, aliases) as they are.
@@ -322,9 +322,10 @@ export const shortModel = (id: string) =>
   id.replace(/^claude-([a-z]+)-(\d+(?:-\d{1,2})*?)(?:-\d{8})?(?:\[1m\])?$/, (_, fam: string, v: string) => `${fam} ${v.replaceAll("-", ".")}`)
     .replace(/^gpt-(?:(\d+(?:\.\d+)*)-)?([a-z]+)$/, (_, v: string | undefined, name: string) => (v ? `${name} ${v}` : name));
 export const bar = (pct: number, n = 5) => `▕${"█".repeat(Math.round((Math.max(0, Math.min(100, pct)) / 100) * n)).padEnd(n, "░")}▏`;
-export function statusSegs(o: { model?: string; effort?: string; windows: UsageWindow[]; createdAt: number; context?: ContextUsage; cost?: number; now: number; bg?: number }, w: number): Seg[] {
+export function statusSegs(o: { model?: string; effort?: string; windows: UsageWindow[]; createdAt: number; context?: ContextUsage; cost?: number; now: number; bg?: number; plan?: boolean }, w: number): Seg[] {
   const segs: Seg[] = [
     ...(o.model ? [{ text: o.effort ? `${o.model} ${o.effort}` : o.model, level: "" }] : []),
+    ...(o.plan ? [{ text: t("chat.plan"), level: "plan" }] : []),
     ...(o.bg ? [{ text: `⧗ ${tn("tasks.count", o.bg)}`, level: "" }] : []),
     ...(o.context ? [{ text: `${t("tui.ctx")} ${bar(ctxPct(o.context))}${ctxPct(o.context)}%`, level: ctxLevel(ctxPct(o.context)) }] : []),
     ...o.windows.flatMap((w): Seg[] => ((w.label === "5h" || w.label === "week") && w.usedPercent !== null
