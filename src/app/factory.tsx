@@ -144,6 +144,8 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
   useEffect(() => void (!proj && opts[0] && setProj(opts[0].v)), [proj, opts[0]?.v]);
   const asked = useRef(""); // the project and key on screen: a ticket's text arriving for others is dropped
   asked.current = `${o?.v} ${key.trim().toUpperCase()}`;
+  // Cleared on a change at once: an answer landing before React renders it is dropped too.
+  const changed = () => ((asked.current = ""), setKids([]));
   const run = (f: () => Promise<unknown>) => (setBusy(true), f().then(() => setErr(""), (e) => setErr(msg(e))).finally(() => setBusy(false)));
   const load = () => run(async () => {
     const at = asked.current, origin = o?.p.origin ?? undefined, v = await client.tickets.view(key.trim().toUpperCase(), origin);
@@ -155,11 +157,11 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
   });
   // One by one; one refused (already on the line) keeps its row, with why, the rest go.
   const enqueueKids = () => run(async () => {
-    const failed: string[] = [];
+    const at = asked.current, failed: string[] = [];
     for (const k of kids.filter((x) => x.on)) {
       await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: k.key, prompt: k.prompt }).catch((e) => failed.push(`${k.key}: ${msg(e)}`));
     }
-    setKids(kids.filter((x) => !x.on || failed.some((f) => f.startsWith(`${x.key}:`))));
+    if (asked.current === at) setKids(kids.filter((x) => !x.on || failed.some((f) => f.startsWith(`${x.key}:`))));
     if (failed.length) throw new Error(failed.join("; "));
     done();
   });
@@ -172,11 +174,11 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
     <form className="sec fac-enqueue" onSubmit={(e) => (e.preventDefault(), o && !bare(o) && key.trim() && prompt.trim() && enqueue())}>
       <h4>{t("factory.enqueue")}</h4>
       <div className="work-filters">
-        <select aria-label={t("work.project")} value={proj} onChange={(e) => (setProj(e.target.value), setKids([]))}>
+        <select aria-label={t("work.project")} value={proj} onChange={(e) => (setProj(e.target.value), changed())}>
           {!o && proj && <option value={proj}>{t("factory.gone", { project: proj })}</option>}
           {opts.map((x) => <option key={x.v} value={x.v}>{x.p.name} · {x.h}{bare(x) ? ` ${t("factory.notSetUpNote")}` : ""}</option>)}
         </select>
-        <input className="mono" aria-label={t("factory.key")} placeholder="ENG-123" value={key} onChange={(e) => (setKey(e.target.value), setKids([]))} />
+        <input className="mono" aria-label={t("factory.key")} placeholder="ENG-123" value={key} onChange={(e) => (setKey(e.target.value), changed())} />
         <button type="button" className="sm" disabled={busy || !key.trim()} onClick={load}>{t("factory.load")}</button>
       </div>
       <textarea aria-label={t("factory.prompt")} placeholder={t("factory.promptHint")} rows={8} value={prompt} onChange={(e) => setPrompt(e.target.value)} />

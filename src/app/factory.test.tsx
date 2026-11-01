@@ -138,3 +138,65 @@ test("an epic loads with its open tickets: the checked ones go on the line at on
   expect([items.some((i) => i.key === "ENG-142" && i.prompt.includes("deep link")), items.some((i) => i.key === "ENG-151"), finished]).toEqual([true, false, 1]);
   s.renderer.destroy();
 });
+
+test("the project switched while an epic loads: the late answer for the old one shows no rows and Enqueue sends nothing", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const tickets = mockTickets();
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  const sent: string[] = [];
+  const call = (h: string, m: string, a: any) => (m === "factory.enqueue" && sent.push(`${h}/${a.project}/${a.key}`), mock.call(h, m as never, a as never));
+  const client = { tickets: { ...tickets, view: async (k: string, o?: string) => (k === "ENG-150" && (await held), tickets.view(k, o)) }, call } as never;
+  let form: ReactNode;
+  function Host() {
+    form = EnqueueForm({ client, pre: { host: "local", project: "p1", key: "ENG-150" }, lists: {}, setUp() {}, done() {} });
+    return <text>form</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  await settle();
+  // the old answer lands before React renders the switch
+  all(form).find((e) => e.type === "select")!.props.onChange({ target: { value: "server-1/p2" } });
+  release();
+  for (let i = 0; i < 50; i++) await null;
+  await settle();
+  expect(all(form).some((e) => e.type === "input" && e.props.type === "checkbox")).toBe(false);
+  const kidsBtn = all(form).find((e) => e.type === "button" && String([e.props.children].flat().join("")).startsWith("Enqueue 2"));
+  if (kidsBtn) await act(async () => kidsBtn.props.onClick()), await settle();
+  expect(sent).toEqual([]);
+  s.renderer.destroy();
+});
+
+test("the project switched while an epic's tickets go on the line: one refused does not bring its row back under the new project", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  const sent: string[] = [];
+  const call = async (h: string, m: string, a: any) => {
+    if (m !== "factory.enqueue") return mock.call(h, m as never, a as never);
+    sent.push(`${h}/${a.project}/${a.key}`);
+    await held;
+    if (a.key === "ENG-151") throw new Error("already on the line");
+    return mock.call(h, m as never, a as never);
+  };
+  const client = { tickets: mockTickets(), call } as never;
+  let form: ReactNode;
+  function Host() {
+    form = EnqueueForm({ client, pre: { host: "local", project: "p1", key: "ENG-150" }, lists: {}, setUp() {}, done() {} });
+    return <text>form</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  const kidsBtn = () => all(form).find((e) => e.type === "button" && String([e.props.children].flat().join("")).startsWith("Enqueue "));
+  await settle();
+  await act(async () => void kidsBtn()!.props.onClick());
+  await act(async () => all(form).find((e) => e.type === "select")!.props.onChange({ target: { value: "server-1/p2" } }));
+  release();
+  await settle();
+  expect(all(form).some((e) => e.type === "input" && e.props.type === "checkbox")).toBe(false);
+  expect(kidsBtn()).toBeUndefined();
+  expect(sent).toEqual(["local/p1/ENG-142", "local/p1/ENG-151"]);
+  s.renderer.destroy();
+});
