@@ -100,17 +100,18 @@ const sysOpen = (client: Client, url: string) => (tauri ? void run(client.openUr
 // A composer, a new chat's or a chat's: its text with the command menu and images, then a row: attach, chips (what
 // differs per kind), model, Send (stop: a chat's Stop in its place). onKey runs after the command menu;
 // true takes the key.
-function Composer({ warn, strip, slash, att, input, text, setText, send, sendOff, sendTip, why, rows, placeholder, onKey, note, chips, model, stop, plan }: {
+function Composer({ warn, strip, slash, att, input, text, setText, send, sendOff, sendTip, why, rows, placeholder, onKey, note, chips, model, stop, plan, mode }: {
   warn?: React.ReactNode; strip?: React.ReactNode; slash: ReturnType<typeof useSlash>; att: ReturnType<typeof useAttachments>; input: React.RefObject<HTMLTextAreaElement | null>;
   text: string; setText: (v: string) => void; send: () => void; sendOff: boolean; sendTip?: string; why?: string;
   rows: number; placeholder: string; onKey?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => boolean | void; note?: React.ReactNode; chips: React.ReactNode; model: React.ReactNode; stop?: React.ReactNode;
   plan?: { on: boolean; set: (on: boolean) => void }; // the agent has a plan mode
+  mode?: "plan" | "shell"; // tints the frame
 }) {
   return (
     <div className="composer">
       {warn}
       {strip}
-      <div className="box">
+      <div className={mode ? `box ${mode}` : "box"}>
         {slash.popup}
         <Pending atts={att.atts} remove={att.remove} />
         <textarea ref={input} rows={Math.max(rows, Math.min(12, text.split("\n").length))} value={text} placeholder={placeholder}
@@ -1202,7 +1203,7 @@ function App({ client }: { client: Client }) {
   const composer = { warn: sendWarn, slash, att, input, text, setText, send, sendOff: noSend, sendTip, why: offline ? sendTip : undefined }; // a down host: the banner over the chat
   // The composer: a new chat's or the chat's, under the chat or All changes.
   const composerEl = composing ? (
-    <Composer {...composer} rows={4} placeholder={t("chat.whatToDo", { name: wsLabel(wsRow!.ws) })}
+    <Composer {...composer} rows={4} placeholder={t("chat.whatToDo", { name: wsLabel(wsRow!.ws) })} mode={PLAN_AGENTS.includes(agent) && newPlan ? "plan" : undefined}
       // the first chat ever: say once what the default means and where it changes
       plan={PLAN_AGENTS.includes(agent) ? { on: newPlan, set: (on) => setPlan(on ? "on" : "off") } : undefined}
       onKey={(e) => PLAN_AGENTS.includes(agent) && planKey(e, () => setPlan(newPlan ? "off" : "on"))}
@@ -1217,7 +1218,8 @@ function App({ client }: { client: Client }) {
           details={() => settings("agents", { host: wsRow!.host.name, agent: pickSel.agent })} />
       </>} />
   ) : cur ? (
-    <Composer {...composer} rows={3} placeholder={pending ? t("chat.approvalPlaceholder") : t("chat.placeholder")}
+    <Composer {...composer} rows={3} placeholder={pending ? t("chat.approvalPlaceholder") : cur.session.plan ? t("chat.planPlaceholder", { agent: cur.session.agent }) : t("chat.placeholder")}
+      mode={bang ? "shell" : cur.session.plan ? "plan" : undefined}
       plan={PLAN_AGENTS.includes(cur.session.agent) ? { on: !!cur.session.plan, set: chatPlan } : undefined}
       strip={<RunningStrip client={client} host={cur.host.name} session={cur.session} events={events} />}
       onKey={(e) => {
@@ -1226,7 +1228,7 @@ function App({ client }: { client: Client }) {
         histKey(e);
       }}
       chips={<>
-        {bang && <span className="dim small hint">{t("shell.mode")}</span>}
+        {bang && <span className="small hint shell-hint">{t("shell.mode")}</span>}
       </>}
       model={<>
         <ModelMenu call={call} host={cur.host.name} project={project?.id} fixed={cur.session.agent} value={chatSel(cur)} set={(m) => switchModel(cur, m)}

@@ -250,6 +250,13 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .menu.slash { max-width: none; max-height: 40vh; }
 .slash-note { padding: var(--sp-1) var(--sp-2) 0; }
 .composer .box:focus-within { border-color: var(--ring); }
+/* the composer's mode: plan (blue: purple is a merged PR) and ! shell (pink, the TUI's shell colour) tint the frame, the focus ring and the fill; shell text is mono */
+.composer .box.plan { --mode: var(--tag-1); } .composer .box.shell { --mode: var(--tag-5); }
+.composer .box.plan, .composer .box.shell { border-color: color-mix(in srgb, var(--mode) 45%, var(--border)); background: color-mix(in srgb, var(--mode) 6%, var(--surface-2)); }
+.composer .box.plan:focus-within, .composer .box.shell:focus-within { border-color: var(--mode); }
+.composer .box.shell textarea { font-family: var(--font-mono); }
+.composer .box.plan .chip.on { color: var(--mode); }
+.composer .box.shell .shell-hint { color: var(--mode); }
 .composer textarea { border: none; background: none; box-shadow: none; padding: var(--sp-1) 0; resize: none; max-height: 40vh; font: var(--text-md)/var(--lh-md) var(--font-sans); }
 .box-row { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); align-items: center; min-height: var(--h-xs); }
 .box-row .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 0; } /* gives way before the chips wrap */
