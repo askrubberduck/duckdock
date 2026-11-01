@@ -1291,12 +1291,12 @@ function App({ client }: { client: Client }) {
         return [head, ...r.items.filter((i) => i.project === id).map((i): Item => {
           const chat = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session);
           const open = chat ? () => tabTo(key(host, chat.id)) : undefined;
-          const waiting = i.state === "waiting-human";
-          return { id: `${host}/${id}/${i.key}`, left: `${i.key.padEnd(9)} ${t(`factory.state.${i.state}`).padEnd(10)} ${String(i.turns).padStart(3)} $${i.costUsd.toFixed(2)}`, right: i.reason ?? "",
-            fg: waiting ? C.warn : i.state === "dropped" ? C.dim : undefined,
-            run: !waiting ? open : () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.reason ?? t("factory.state.waiting-human")}`,
-              hint: `q ${t("factory.requeue")} · d ${t("factory.drop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
-              opts: { q: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "queued" })), d: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "dropped" })), ...(open && { o: open }) } }) };
+          const waiting = i.state === "waiting-human", pr = i.state === "pr";
+          return { id: `${host}/${id}/${i.key}`, left: `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${t(`factory.state.${i.state}`).padEnd(10)} ${String(i.turns).padStart(3)} $${i.costUsd.toFixed(2)}`, right: i.reason ?? "",
+            fg: waiting ? C.warn : i.state === "dropped" || i.state === "closed" ? C.dim : undefined,
+            run: !waiting && !pr ? open : () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.reason ?? t(`factory.state.${i.state}`)}`,
+              hint: `${waiting ? `q ${t("factory.requeue")} · ` : ""}d ${t("factory.drop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
+              opts: { ...(waiting && { q: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "queued" })) }), d: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "dropped" })), ...(open && { o: open }) } }) };
         })];
       });
     });

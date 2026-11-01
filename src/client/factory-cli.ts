@@ -19,7 +19,7 @@ export async function main(argv: string[]) {
   const call = <M extends Method>(m: M, p: Params<M>) => c.call(host, m, p).catch((e: Error) => fail(e.message));
   const projects = await call("project.list", {});
   const pid = (name?: string) => !name ? fail() : (projects.find((p) => p.id === name || p.name === name) ?? fail(`no project ${name} on ${host}`)).id;
-  const row = (i: FactoryItem) => [i.key, i.state, `${i.turns} turns`, `$${i.costUsd.toFixed(2)}`, i.reason ?? ""].join("\t");
+  const row = (i: FactoryItem) => [i.run > 1 ? `${i.key}#${i.run}` : i.key, i.state, `${i.turns} turns`, `$${i.costUsd.toFixed(2)}`, i.reason ?? ""].join("\t");
 
   if (cmd === "list") {
     const r = await call("factory.list", project ? { project: pid(project) } : {});

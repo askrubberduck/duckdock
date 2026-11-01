@@ -4,6 +4,7 @@
 import { FACTORY_DEFAULTS as DEFAULTS, type FactoryItem, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent } from "../protocol.ts";
 import type { Db } from "./db.ts";
 import { gh } from "./gh.ts";
+import { limits } from "./limits.ts";
 import type { Sessions } from "./sessions.ts";
 import type { Settings } from "./settings.ts";
 
@@ -13,9 +14,13 @@ const MOVES: Record<FactoryState, FactoryState[]> = {
   working: ["claimed", "waiting-human"],
   claimed: ["pr", "waiting-human"],
   "waiting-human": ["queued", "dropped"],
-  pr: [],
+  pr: ["merged", "closed", "dropped"],
+  merged: [],
+  closed: [],
   dropped: [],
 };
+// Off the line: the key is free for a new run.
+const DONE = new Set<FactoryState>(["merged", "closed", "dropped"]);
 export const canMove = (from: FactoryState, to: FactoryState) => MOVES[from].includes(to);
 
 const KEY = /^[A-Za-z][A-Za-z0-9]+-\d+$/;
@@ -24,7 +29,7 @@ const INSTRUCTION = "\n\n---\nduckdock factory: do the task above in this worktr
 type Row = Record<string, any>;
 const toItem = (r: Row): FactoryItem => ({
   project: r.project, key: r.key, state: r.state, prompt: r.prompt, attempts: r.attempts, turns: r.turns, costUsd: r.cost_usd,
-  workspace: r.workspace, session: r.session, reason: r.reason, createdAt: r.created_at, updatedAt: r.updated_at,
+  workspace: r.workspace, session: r.session, reason: r.reason, run: r.run, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
 export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
@@ -32,9 +37,14 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
   raw.run(`CREATE TABLE IF NOT EXISTS factory_items (
     project TEXT NOT NULL, key TEXT NOT NULL, state TEXT NOT NULL, prompt TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
     turns INTEGER NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0, stall INTEGER NOT NULL DEFAULT 0, workspace TEXT, session TEXT,
-    reason TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (project, key))`);
+    reason TEXT, run INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (project, key))`);
   raw.run(`CREATE TABLE IF NOT EXISTS factory_log (
-    project TEXT NOT NULL, key TEXT NOT NULL, ts INTEGER NOT NULL, from_state TEXT, to_state TEXT NOT NULL, reason TEXT)`);
+    project TEXT NOT NULL, key TEXT NOT NULL, ts INTEGER NOT NULL, from_state TEXT, to_state TEXT NOT NULL, reason TEXT, run INTEGER NOT NULL DEFAULT 1)`);
+  for (const t of ["factory_items", "factory_log"]) {
+    if (!(raw.query(`PRAGMA table_info(${t})`).all() as Row[]).some((c) => c.name === "run")) raw.run(`ALTER TABLE ${t} ADD COLUMN run INTEGER NOT NULL DEFAULT 1`);
+  }
+  const log = (r: Row, from: string | null, to: string, reason: string | null) =>
+    raw.query("INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, ?, ?, ?, ?)").run(r.project, r.key, Date.now(), from, to, reason, r.run);
   // A chat the line starts is marked in its own row (sessions.create's factory), for good: replaced or orphaned, it
   // stays a factory one. Never from factory_items.session: that id outlives its chat, and ids come back.
 
@@ -53,7 +63,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
   const move = (r: Row, to: FactoryState, reason: string | null, f: Record<string, unknown> = {}) => {
     r.state = must(r.project, r.key).state; // as stored: a turn_end may have parked it while r's holder awaited
     if (!canMove(r.state, to)) throw new Error(`factory item ${r.key} cannot go from ${r.state} to ${to}`);
-    raw.query("INSERT INTO factory_log VALUES (?, ?, ?, ?, ?, ?)").run(r.project, r.key, Date.now(), r.state, to, reason);
+    log(r, r.state, to, reason);
     set(r, { ...f, state: to, reason });
   };
   const halted = (project: string) => !!(db.settings(`factory:${project}`) as { halted?: boolean }).halted;
@@ -80,7 +90,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
     } catch (e) {
       if (down) return;
       const now = get(r.project, r.key);
-      if (now && now.state !== "pr" && now.state !== "dropped") park(now, `factory: ${(e as Error)?.message ?? e}`);
+      if (now && now.state !== "pr" && !DONE.has(now.state)) park(now, `factory: ${(e as Error)?.message ?? e}`);
     } finally {
       busy.delete(k);
     }
@@ -94,7 +104,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
     const was = chat(r);
     if (r.session && (!was || was.status === "error")) set(r, { session: null }); // failed or gone: a new chat, in the same worktree
     if (!r.workspace) {
-      const w = await sessions.workspaceCreate({ project: r.project, mode: "worktree", name: r.key.toLowerCase() });
+      const w = await sessions.workspaceCreate({ project: r.project, mode: "worktree", name: r.key.toLowerCase() + (r.run > 1 ? `-${r.run}` : "") }); // a run's own branch: an earlier run's may live on
       set(r, { workspace: w.id });
     }
     if (!r.session) {
@@ -127,7 +137,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
     const defect = !st.ahead ? "no commits on the branch" : `${st.dirty} uncommitted change(s)`;
     if (r.attempts >= c.retries || halted(r.project)) return park(r, `defect: ${defect}`);
     set(r, { attempts: r.attempts + 1, reason: `retry: ${defect}` });
-    raw.query("INSERT INTO factory_log VALUES (?, ?, ?, ?, ?, ?)").run(r.project, r.key, Date.now(), r.state, r.state, `retry: ${defect}`);
+    log(r, r.state, r.state, `retry: ${defect}`);
     await sessions.send({ session: s.id, text: `duckdock factory: not done yet: ${defect}. Commit your work on this branch, leave the tree clean, then stop.` });
   }
 
@@ -200,6 +210,24 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
       }
     }
   }
+  // An item in pr follows its PR, as GitHub has it: merged (with the landed SHA) or closed unmerged. reason: its URL.
+  // gh failing (missing, logged out, offline) leaves it in pr till a later poll.
+  function prPoll() {
+    if (down) return;
+    for (const r of raw.query("SELECT * FROM factory_items WHERE state = 'pr'").all() as Row[]) {
+      const dir = db.project(r.project)?.path;
+      if (!dir || !r.reason) continue;
+      void serial(r, async () => {
+        const h = settings.hostEnv();
+        const v = JSON.parse(await gh(dir, ["pr", "view", r.reason, "--json", "state,mergeCommit"], h.env).catch(() => "{}"));
+        if (v.state === "MERGED") move(r, "merged", typeof v.mergeCommit?.oid === "string" ? v.mergeCommit.oid : null);
+        else if (v.state === "CLOSED") move(r, "closed", r.reason);
+      });
+    }
+  }
+  const prTimer = setInterval(prPoll, limits.prPollMs);
+  prTimer.unref();
+
   // A restart left working chats idle (sessions marks them so): judged as they are.
   for (const r of raw.query("SELECT * FROM factory_items WHERE state = 'working' AND session IS NOT NULL").all() as Row[]) void serial(r, () => judgeNow(r));
   const timer = setInterval(tick, 2000);
@@ -214,6 +242,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
     stop() {
       down = true;
       clearInterval(timer);
+      clearInterval(prTimer);
     },
     enqueue(p: Params<"factory.enqueue">): FactoryItem {
       const proj = db.project(p.project);
@@ -224,14 +253,15 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
       if (!config(proj.id)) throw new Error(`project ${proj.name} has no factory settings ([factory] in its settings)`);
       const key = p.key.toUpperCase();
       const old = get(proj.id, key);
-      if (old && old.state !== "dropped") throw new Error(`${key} is already on the line (${old.state})`);
+      if (old && !DONE.has(old.state)) throw new Error(`${key} is already on the line (${old.state})`);
       // Lines only tell items apart by key: one task put on twice under two keys would run twice.
       const norm = (s: string) => s.trim().replace(/\s+/g, " ");
-      const same = (raw.query("SELECT key, state, prompt FROM factory_items WHERE project = ? AND state != 'dropped'").all(proj.id) as Row[]).find((r) => norm(r.prompt) === norm(p.prompt));
+      const same = (raw.query("SELECT key, state, prompt FROM factory_items WHERE project = ? AND state NOT IN ('merged', 'closed', 'dropped')").all(proj.id) as Row[]).find((r) => norm(r.prompt) === norm(p.prompt));
       if (same) throw new Error(`the same task is ${same.key} (${same.state})`);
       const now = Date.now();
-      raw.query("INSERT OR REPLACE INTO factory_items (project, key, state, prompt, created_at, updated_at) VALUES (?, ?, 'queued', ?, ?, ?)").run(proj.id, key, p.prompt, now, now);
-      raw.query("INSERT INTO factory_log VALUES (?, ?, ?, NULL, 'queued', NULL)").run(proj.id, key, now);
+      const run = (old?.run ?? 0) + 1; // the earlier runs' log rows stay, under their run
+      raw.query("INSERT OR REPLACE INTO factory_items (project, key, state, prompt, run, created_at, updated_at) VALUES (?, ?, 'queued', ?, ?, ?, ?)").run(proj.id, key, p.prompt, run, now, now);
+      log({ project: proj.id, key, run }, null, "queued", null);
       setTimeout(tick);
       return toItem(must(proj.id, key));
     },
@@ -239,7 +269,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
       const w = p.project === undefined ? ["", []] as const : ["WHERE project = ?", [p.project]] as const;
       const items = (raw.query(`SELECT * FROM factory_items ${w[0]} ORDER BY created_at`).all(...w[1]) as Row[]).map(toItem);
       const log = (raw.query(`SELECT * FROM (SELECT rowid, * FROM factory_log ${w[0]} ORDER BY rowid DESC LIMIT 500) ORDER BY rowid`).all(...w[1]) as Row[])
-        .map((r) => ({ project: r.project, key: r.key, ts: r.ts, from: r.from_state, to: r.to_state, reason: r.reason }));
+        .map((r) => ({ project: r.project, key: r.key, ts: r.ts, from: r.from_state, to: r.to_state, reason: r.reason, run: r.run }));
       const ps = db.projects();
       return { items, log, halted: ps.filter((x) => halted(x.id)).map((x) => x.id), configured: Object.fromEntries(ps.map((x) => [x.id, config(x.id)]).filter(([, c]) => c)) };
     },
@@ -252,7 +282,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
     resolve(p: Params<"factory.resolve">): FactoryItem {
       const r = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
       if (p.to !== "queued" && p.to !== "dropped") throw new Error(`to must be "queued" or "dropped"`);
-      if (r.state !== "waiting-human") throw new Error(`${r.key} is ${r.state}; only a waiting-human item is resolved`);
+      // pr: only dropped (its PR taken over outside the line); merged and closed come from GitHub alone.
+      if (r.state !== "waiting-human" && !(r.state === "pr" && p.to === "dropped")) throw new Error(`${r.key} is ${r.state}; only a waiting-human item is resolved, or a pr one dropped`);
       move(r, p.to, "by the user", p.to === "queued" ? { attempts: 0, turns: 0, cost_usd: 0, stall: 0, ...(!chat(r) && { session: null }) } : {});
       if (p.to === "queued") setTimeout(tick);
       return toItem(r);

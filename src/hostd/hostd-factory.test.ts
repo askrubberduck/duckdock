@@ -7,16 +7,20 @@ import type { AdapterFactory, FactoryItem, FactoryLog, Project, Session, Setting
 import { openDb } from "./db.ts";
 import { canMove } from "./factory.ts";
 import { git } from "./git.ts";
+import { limits } from "./limits.ts";
 import { cleanup, client, commit, moveRig, start, temp, until } from "./hostd-harness.ts";
 
 afterEach(cleanup);
 
-// gh on PATH records its arguments and prints a PR URL.
+// gh on PATH records its arguments and prints a PR URL; pr view prints the file view (the PR's state), else open.
 let bin = "", oldPath = "";
-const ghCalls = () => (existsSync(join(bin, "calls")) ? readFileSync(join(bin, "calls"), "utf8").trim().split("\n") : []);
+const ghCalls = () => (existsSync(join(bin, "calls")) ? readFileSync(join(bin, "calls"), "utf8").trim().split("\n").filter((l) => !l.startsWith("pr view")) : []);
+const prIs = (v: object | null) => (v ? writeFileSync(join(bin, "view"), JSON.stringify(v)) : rmSync(join(bin, "view"), { force: true }));
+afterEach(() => prIs(null));
 beforeAll(() => {
+  Object.assign(limits, { prPollMs: 200 });
   bin = mkdtempSync(join(tmpdir(), "duckdock-gh-"));
-  writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "$*" >> "${bin}/calls"\necho https://github.com/o/r/pull/7\n`);
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "$*" >> "${bin}/calls"\nif [ "$2" = view ]; then cat "${bin}/view" 2>/dev/null || echo '{"state":"OPEN"}'; exit 0; fi\necho https://github.com/o/r/pull/7\n`);
   chmodSync(join(bin, "gh"), 0o755);
   oldPath = process.env.PATH!;
   process.env.PATH = `${bin}:${oldPath}`;
@@ -294,4 +298,48 @@ test("a worktree a killed hostd added but never saved is taken over: the item st
   await c.call("factory.enqueue", { project: p.id, key: "ENG-19", prompt: "x" });
   await reach("ENG-19", "pr");
   expect(realpathSync((await c.call<Session[]>("session.list"))[0]!.workspace.dir)).toBe(realpathSync(orphan));
+});
+
+const SHA = "a".repeat(40);
+
+test("a merged PR takes its item to merged, with the landed SHA; the key then starts a new run", async () => {
+  const { c, p, reach, list } = await line("commit");
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-20", prompt: "x" });
+  await reach("ENG-20", "pr");
+  await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-20", prompt: "x" })).rejects.toThrow("already on the line (pr)");
+  prIs({ state: "MERGED", mergeCommit: { oid: SHA } });
+  expect((await reach("ENG-20", "merged")).reason).toBe(SHA);
+  expect((await list()).log.at(-1)).toMatchObject({ from: "pr", to: "merged", reason: SHA, run: 1 });
+  prIs(null);
+
+  const again = await c.call<FactoryItem>("factory.enqueue", { project: p.id, key: "ENG-20", prompt: "x" });
+  expect([again.state, again.run]).toEqual(["queued", 2]);
+  const it = await reach("ENG-20", "pr");
+  const ws = (await c.call<Session[]>("session.list")).find((s) => s.id === it.session)!.workspace;
+  expect(ws.branch).toBe("duckdock/eng-20-2"); // its own branch, not the merged run's
+  expect((await list()).log.map((l) => `${l.run}:${l.to}`)).toEqual(["1:queued", "1:working", "1:claimed", "1:pr", "1:merged", "2:queued", "2:working", "2:claimed", "2:pr"]);
+}, 30_000);
+
+test("a PR closed unmerged takes its item to closed; the key is free", async () => {
+  const { c, p, reach } = await line("commit");
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-21", prompt: "x" });
+  await reach("ENG-21", "pr");
+  prIs({ state: "CLOSED", mergeCommit: null });
+  expect((await reach("ENG-21", "closed")).reason).toBe("https://github.com/o/r/pull/7");
+  prIs(null);
+  expect((await c.call<FactoryItem>("factory.enqueue", { project: p.id, key: "ENG-21", prompt: "x" })).run).toBe(2);
+});
+
+test("the user drops a pr item by hand; only GitHub's state merges or closes it", async () => {
+  expect(canMove("working", "merged") || canMove("claimed", "merged") || canMove("waiting-human", "closed") || canMove("merged", "pr")).toBe(false);
+  const { c, p, reach, item } = await line("commit");
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-22", prompt: "x" });
+  await reach("ENG-22", "pr");
+  await expect(c.call("factory.resolve", { project: p.id, key: "ENG-22", to: "queued" })).rejects.toThrow("only a waiting-human item is resolved, or a pr one dropped");
+  await expect(c.call("factory.resolve", { project: p.id, key: "ENG-22", to: "merged" })).rejects.toThrow('to must be "queued" or "dropped"');
+  expect((await c.call<FactoryItem>("factory.resolve", { project: p.id, key: "ENG-22", to: "dropped" })).state).toBe("dropped");
+  prIs({ state: "MERGED", mergeCommit: { oid: SHA } });
+  await Bun.sleep(600); // polls past it
+  expect((await item("ENG-22")).state).toBe("dropped");
+  expect((await c.call<FactoryItem>("factory.enqueue", { project: p.id, key: "ENG-22", prompt: "x" })).run).toBe(2);
 });

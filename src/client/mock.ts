@@ -286,14 +286,14 @@ export function createMockClient(): Client {
   // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
   const fItems: FactoryItem[] = [], fLog: FactoryLog[] = [], fHalted = new Set<string>();
   const fMove = (i: FactoryItem, to: FactoryState, reason: string | null) => {
-    fLog.push({ project: i.project, key: i.key, ts: Date.now(), from: i.state, to, reason });
+    fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to, reason });
     Object.assign(i, { state: to, reason, updatedAt: Date.now() });
   };
   {
     const at = Date.now() - 40 * 60_000, item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
-      ({ project: "p1", key, state, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, reason: null, createdAt: at, updatedAt: at, ...o });
-    fItems.push(item("ENG-160", "pr", { turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48" }), item("ENG-161", "waiting-human", { turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries" }), item("ENG-162", "queued"));
-    for (const i of fItems) fLog.push({ project: "p1", key: i.key, ts: at, from: null, to: i.state, reason: i.reason });
+      ({ project: "p1", key, state, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, reason: null, run: 1, createdAt: at, updatedAt: at, ...o });
+    fItems.push(item("ENG-160", "pr", { turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48" }), item("ENG-161", "waiting-human", { turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries" }), item("ENG-162", "queued"), item("ENG-158", "merged", { turns: 9, costUsd: 2.4, run: 2, reason: "3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6" }));
+    for (const i of fItems) fLog.push({ project: "p1", key: i.key, run: 1, ts: at, from: null, to: i.state, reason: i.reason });
   }
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u));
   {
@@ -876,15 +876,16 @@ export function createMockClient(): Client {
     "factory.halt": (host, p) => (p.on ? fHalted.add(p.project) : fHalted.delete(p.project), {}),
     "factory.enqueue": (host, p) => {
       if (!handlers["settings.get"](host, { project: p.project }).effective.factory) throw new Error("this project has no factory settings");
-      if (fItems.some((i) => i.key === p.key && i.state !== "dropped")) throw new Error(`${p.key} is on the line already`);
-      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, reason: null, createdAt: Date.now(), updatedAt: Date.now() };
+      const old = fItems.find((i) => i.key === p.key);
+      if (old && !["merged", "closed", "dropped"].includes(old.state)) throw new Error(`${p.key} is on the line already`);
+      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, reason: null, run: (old?.run ?? 0) + 1, createdAt: Date.now(), updatedAt: Date.now() };
       fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i);
-      fLog.push({ project: p.project, key: p.key, ts: Date.now(), from: null, to: "queued", reason: null });
+      fLog.push({ project: p.project, key: p.key, run: i.run, ts: Date.now(), from: null, to: "queued", reason: null });
       return i;
     },
     "factory.resolve": (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key);
-      if (!i || i.state !== "waiting-human") throw new Error(`${p.key} is not waiting for you`);
+      if (!i || !(i.state === "waiting-human" || (i.state === "pr" && p.to === "dropped"))) throw new Error(`${p.key} is not waiting for you`);
       fMove(i, p.to, "by the user");
       return i;
     },

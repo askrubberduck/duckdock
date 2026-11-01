@@ -34,7 +34,8 @@ test("the factory on the mock: items by state; requeue a waiting one; halt; a ti
   };
   const stateOf = (k: string) => all(el).find((e) => e.props["data-key"] === k)?.props["data-state"];
   await settle();
-  expect(["ENG-160", "ENG-161", "ENG-162"].map(stateOf)).toEqual(["pr", "waiting-human", "queued"]);
+  expect(["ENG-160", "ENG-161", "ENG-162", "ENG-158"].map(stateOf)).toEqual(["pr", "waiting-human", "queued", "merged"]);
+  expect(renderToStaticMarkup(el as ReactElement)).toContain(">merged</span>");
   expect(renderToStaticMarkup(el as ReactElement)).toContain("https://github.com/me/demo/pull/48");
 
   await press("Queue again", "ENG-161");
@@ -43,6 +44,9 @@ test("the factory on the mock: items by state; requeue a waiting one; halt; a ti
   expect(log.indexOf("waiting-human → queued")).toBeGreaterThan(-1);
   expect(log.indexOf("waiting-human → queued")).toBeLessThan(log.indexOf("· → pr")); // newest first
   expect(all(el).filter((e) => e.props["data-key"] === "ENG-160").flatMap((r) => all(r.props.children)).some((e) => e.type === "button" && e.props.children === "Queue again")).toBe(false); // only a waiting item
+
+  await press("Drop", "ENG-160"); // a pr item: its PR taken over outside the line
+  expect(stateOf("ENG-160")).toBe("dropped");
 
   await press("Halt");
   expect(renderToStaticMarkup(el as ReactElement)).toContain("halted");

@@ -1363,6 +1363,8 @@ export const ru: Record<keyof typeof en, string> = {
   "factory.state.working": "в работе",
   "factory.state.claimed": "заявлено",
   "factory.state.pr": "draft PR",
+  "factory.state.merged": "влита",
+  "factory.state.closed": "PR закрыт",
   "factory.state.waiting-human": "ждёт вас",
   "factory.state.dropped": "снята",
   "factory.requeue": "В очередь снова",

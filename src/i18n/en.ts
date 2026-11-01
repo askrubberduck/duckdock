@@ -1363,6 +1363,8 @@ export const en = {
   "factory.state.working": "working",
   "factory.state.claimed": "claimed",
   "factory.state.pr": "draft PR",
+  "factory.state.merged": "merged",
+  "factory.state.closed": "PR closed",
   "factory.state.waiting-human": "needs you",
   "factory.state.dropped": "dropped",
   "factory.requeue": "Queue again",

@@ -11,7 +11,7 @@ test.skipIf(!Bun.which("tmux"))("/factory: the line by project; a waiting item q
   tmux("send-keys", "-t", "tui", "-l", "factory");
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
-  await until("the line", (s) => /── demo · local ──\s+Halt/.test(s) && /ENG-161\s+needs you\s+12 \$3\.10\s+no commits after 2 retries/.test(s) && s.includes("ENG-160") && s.includes("draft PR"));
+  await until("the line", (s) => /── demo · local ──\s+Halt/.test(s) && /ENG-161\s+needs you\s+12 \$3\.10\s+no commits after 2 retries/.test(s) && s.includes("ENG-160") && s.includes("draft PR") && /ENG-158#2\s+merged/.test(s));
   await keys("Down", "Down", "Enter"); // past the project's row and ENG-160
   await until("its question", (s) => s.includes("ENG-161: no commits after 2 retries") && s.includes("q Queue again · d Drop"));
   await Bun.sleep(700); // a letter right after it opened is ignored

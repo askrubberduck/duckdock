@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ago, state } from "../client/store.ts";
 import { draftOf } from "../tickets.ts";
-import type { FactoryItem, FactorySettings, Result, Session } from "../protocol.ts";
+import type { FactoryItem, FactorySettings, FactoryState, Result, Session } from "../protocol.ts";
 import { t } from "../i18n/index.ts";
 import { links } from "./markdown.tsx";
 import { msg } from "./settings.tsx";
@@ -23,6 +23,9 @@ const url = (s: string | null) => (s && /^https:\/\/\S+$/.test(s) ? s : undefine
 
 type SetUp = (host: string, project: string) => void;
 const summary = (c: FactorySettings) => t("factory.summary", { wip: c.wip!, turns: c.maxTurns!, usd: c.maxUsd!, agent: [c.agent ?? "claude", c.model].filter(Boolean).join(" ") });
+
+// The PR states in GitHub's label colours (look.ts prRole).
+const GH: Partial<Record<FactoryState, string>> = { pr: "gh-neutral", merged: "gh-done", closed: "gh-danger" };
 
 export function Factory({ client, pre, close, openChat, setUp }: {
   client: Client; pre?: Enqueue; close: () => void; openChat: (host: string, s: Session) => void; setUp: SetUp;
@@ -86,8 +89,8 @@ export function Factory({ client, pre, close, openChat, setUp }: {
                   const chat = chatOf(p.host, i), link = url(i.reason);
                   return (
                     <tr key={i.key} data-key={i.key} data-state={i.state}>
-                      <td><b className="mono">{i.key}</b></td>
-                      <td><span className={`badge fac-${i.state}${i.state === "pr" ? " gh-label gh-neutral" : ""}`}>{t(`factory.state.${i.state}`)}</span>{i.attempts ? <span className="dim small"> ↺{i.attempts}</span> : null}</td>
+                      <td><b className="mono">{i.key}</b>{i.run > 1 ? <span className="dim small"> #{i.run}</span> : null}</td>
+                      <td><span className={`badge fac-${i.state}${GH[i.state] ? ` gh-label ${GH[i.state]}` : ""}`}>{t(`factory.state.${i.state}`)}</span>{i.attempts ? <span className="dim small"> ↺{i.attempts}</span> : null}</td>
                       <td className="num">{i.turns}</td>
                       <td className="num">${i.costUsd.toFixed(2)}</td>
                       <td className="fac-why">{link ? <button className="link" onClick={() => links.open(link)}>{link} <Icon name="arrowUpRight" size={12} /></button> : <span className="dim small">{i.reason ?? ""}</span>}</td>
@@ -98,6 +101,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
                           <button className="sm primary" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "queued" }))}>{t("factory.requeue")}</button>
                           <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "dropped" }))}>{t("factory.drop")}</button>
                         </>}
+                        {i.state === "pr" && <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "dropped" }))}>{t("factory.drop")}</button>}
                       </div></td>
                     </tr>
                   );
@@ -108,8 +112,8 @@ export function Factory({ client, pre, close, openChat, setUp }: {
               <details className="fac-log">
                 <summary className="dim small">{t("factory.log")}</summary>
                 {p.log.slice(-50).reverse().map((l) => ( // oldest first from hostd: the newest 50, newest first
-                  <div key={`${l.key}/${l.ts}/${l.to}`} className="small mono">
-                    <span className="dim">{new Date(l.ts).toLocaleString()}</span> {l.key} {l.from ?? "·"} → {l.to}{l.reason ? <span className="dim"> {l.reason}</span> : null}
+                  <div key={`${l.key}/${l.run}/${l.ts}/${l.to}`} className="small mono">
+                    <span className="dim">{new Date(l.ts).toLocaleString()}</span> {l.key}{l.run > 1 ? `#${l.run}` : ""} {l.from ?? "·"} → {l.to}{l.reason ? <span className="dim"> {l.reason}</span> : null}
                   </div>
                 ))}
               </details>

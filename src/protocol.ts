@@ -477,9 +477,10 @@ export interface ProjectSettings {
 }
 export interface FactorySettings { wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string }
 export const FACTORY_DEFAULTS = { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 };
-// queued → working → claimed (commits, clean tree) → pr (a draft PR). Only hostd moves an item, by its artifacts;
-// waiting-human leaves only by factory.resolve.
-export type FactoryState = "queued" | "working" | "claimed" | "pr" | "waiting-human" | "dropped";
+// queued → working → claimed (commits, clean tree) → pr (a draft PR) → merged | closed (the PR's outcome, from
+// GitHub). Only hostd moves an item, by its artifacts; waiting-human leaves only by factory.resolve, and a pr item
+// may be dropped by it. merged, closed and dropped are off the line: the key can be enqueued again, as a new run.
+export type FactoryState = "queued" | "working" | "claimed" | "pr" | "merged" | "closed" | "waiting-human" | "dropped";
 export interface FactoryItem {
   project: string;
   key: string; // the ticket's; it names the workspace and branch
@@ -490,11 +491,12 @@ export interface FactoryItem {
   costUsd: number;
   workspace: string | null;
   session: string | null;
-  reason: string | null; // why it is where it is: a limit, a defect, the PR's URL
+  reason: string | null; // why it is where it is: a limit, a defect, the PR's URL, the landed SHA
+  run: number; // 1, then one more each time the key is enqueued again
   createdAt: number;
   updatedAt: number;
 }
-export interface FactoryLog { project: string; key: string; ts: number; from: FactoryState | null; to: FactoryState; reason: string | null }
+export interface FactoryLog { project: string; key: string; run: number; ts: number; from: FactoryState | null; to: FactoryState; reason: string | null }
 export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string };
 export type SettingsSource = "duckdock" | "conductor" | "conductor.json" | null;
 // The project file is repo content. Its env, prompt, files and scripts apply only while "trusted":
@@ -847,9 +849,9 @@ export interface Methods {
   "session.message": [{ token: string; session: string; text: string }, { id: string; toTitle: string }];
   // The factory line (FactoryItem). Enqueuing is the human's act of trust in the prompt (a ticket's text the user
   // read): no agent tool reaches these. enqueue: refused without the project's factory settings, outside git, and
-  // while the key has an item that is not dropped. list: the items, and the newest 500 log rows. halt: on, nothing
+  // while the key has an item still on the line (not merged, closed or dropped). list: the items, and the newest 500 log rows. halt: on, nothing
   // starts and no PR is made; working chats finish their turn. resolve: a waiting-human item to queued (it is judged
-  // again, in the same chat, with fresh limits) or dropped.
+  // again, in the same chat, with fresh limits) or dropped; a pr item to dropped.
   "factory.enqueue": [{ project: string; key: string; prompt: string }, FactoryItem];
   "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; configured: Record<string, FactorySettings> }]; // configured: by project, its settings with the defaults
   "factory.halt": [{ project: string; on: boolean }, {}];
