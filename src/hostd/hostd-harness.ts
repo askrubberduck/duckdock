@@ -1,13 +1,16 @@
 // What the hostd test files share: a fresh home per call, cleaned up after each test.
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { afterAll, afterEach, beforeAll } from "bun:test";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
-import type { AdapterEvent, AdapterFactory, AdapterStart, ApprovalDecision, Project, Session, SessionEvent, Workspace } from "../protocol.ts";
+import type { AdapterEvent, AdapterFactory, AdapterStart, ApprovalDecision, FactoryItem, FactoryLog, Project, Session, SessionEvent, Workspace } from "../protocol.ts";
 import { type Call } from "../client/move.ts";
 import { git } from "./git.ts";
+import { limits } from "./limits.ts";
 import { startServer } from "./server.ts";
-import { more, ownHome, stopHostd, testHome } from "../test-hostd.ts";
+import { more, ownHome, stopHostd, testHome, until } from "../test-hostd.ts";
 export { until } from "../test-hostd.ts";
 
 const temps: string[] = [];
@@ -255,4 +258,65 @@ export function bridge(dir: string, env: Record<string, string | undefined>) {
       rmSync(dir, { recursive: true, force: true });
     },
   };
+}
+
+// The factory line's rig (hostd-factory*.test.ts). fakeGh, at a test file's top: gh on PATH records its arguments
+// and prints a PR URL; pr view prints the file view (the PR's state), else open.
+export function fakeGh() {
+  let bin = "", oldPath = "";
+  const ghCalls = () => (existsSync(join(bin, "calls")) ? readFileSync(join(bin, "calls"), "utf8").trim().split("\n").filter((l) => !l.startsWith("pr view")) : []);
+  const prIs = (v: object | null) => (v ? writeFileSync(join(bin, "view"), JSON.stringify(v)) : rmSync(join(bin, "view"), { force: true }));
+  afterEach(() => prIs(null));
+  beforeAll(() => {
+    Object.assign(limits, { prPollMs: 200 });
+    bin = mkdtempSync(join(tmpdir(), "duckdock-gh-"));
+    writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "$*" >> "${bin}/calls"\nif [ "$2" = view ]; then cat "${bin}/view" 2>/dev/null || echo '{"state":"OPEN"}'; exit 0; fi\necho https://github.com/o/r/pull/7\n`);
+    chmodSync(join(bin, "gh"), 0o755);
+    oldPath = process.env.PATH!;
+    process.env.PATH = `${bin}:${oldPath}`;
+  });
+  afterAll(() => {
+    process.env.PATH = oldPath;
+    rmSync(bin, { recursive: true, force: true });
+  });
+  return { ghCalls, prIs, ghReset: () => rmSync(join(bin, "calls"), { force: true }) };
+}
+
+// Each send is one turn: commit writes and commits a file, dirty only writes it, noop changes nothing, hang never ends.
+export type Mode = "commit" | "dirty" | "noop" | "hang";
+export function agent(mode: Mode) {
+  const sends: string[] = [], tokens: string[] = [];
+  const factory: AdapterFactory = async ({ cwd, emit, mcp }) => (mcp && tokens.push(mcp.env.DUCKDOCK_MCP_TOKEN!), {
+    agentSessionId: "a1",
+    send(text) {
+      sends.push(text);
+      if (mode === "hang") return;
+      void (async () => {
+        if (mode !== "noop") writeFileSync(join(cwd, `f${sends.length}.txt`), "x\n");
+        if (mode === "commit") {
+          await git(cwd, ["add", "."]);
+          await commit(cwd, `work ${sends.length}`);
+        }
+        emit({ type: "turn_complete", costUsd: 0.5 });
+      })();
+    },
+    interrupt: async () => {},
+    approve: () => {},
+    stop: async () => {},
+  });
+  return { factory, sends, tokens };
+}
+
+export async function line(mode: Mode, factory: object = {}, home?: string) {
+  home ??= await temp();
+  const a = agent(mode);
+  const s = await start(home, a.factory);
+  const c = await client(s.path);
+  const { src } = await moveRig();
+  const p = await c.call<Project>("project.add", { path: src });
+  await c.call("settings.setLocal", { project: p.id, patch: { factory: { stallTurns: 10, ...factory } } });
+  const list = () => c.call<{ items: FactoryItem[]; log: FactoryLog[]; halted: string[] }>("factory.list", { project: p.id });
+  const item = async (key: string) => (await list()).items.find((x) => x.key === key)!;
+  const reach = (key: string, state: string) => until(async () => ((await item(key))?.state === state ? item(key) : null), 10_000, `${key} ${state}`);
+  return { home, c, p, s, a, list, item, reach, src };
 }

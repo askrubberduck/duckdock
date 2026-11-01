@@ -318,8 +318,8 @@ const TRUST = { none: "", trusted: "ok", changed: "err", untrusted: "warn" } as 
 // The factory line's settings, in the local layer. On, every number is written (an empty table would be pruned away,
 // and the line with it); off writes none. locked: the trusted project file has [factory], which a local delete can't
 // override; values set here still win over the file's.
-type Fac = typeof FACTORY_DEFAULTS & { agent: string; model: string };
-export const facOf = (eff?: FactorySettings): Fac => ({ ...FACTORY_DEFAULTS, agent: "", model: "", ...eff });
+type Fac = typeof FACTORY_DEFAULTS & { agent: string; model: string; tracker: boolean };
+export const facOf = (eff?: FactorySettings): Fac => ({ ...FACTORY_DEFAULTS, agent: "", model: "", tracker: true, ...eff });
 // The draft's factory table: turned on here, all of it; already on, only what changed goes over the local values
 // (the rest may be the file's).
 export function factoryNext(cur: ProjectSettings, eff: FactorySettings | undefined, on: boolean, fac: Fac): FactorySettings | undefined {
@@ -344,6 +344,11 @@ function FactorySec({ on, setOn, fac, setFac, locked }: { on: boolean; setOn: (o
       {!on ? <small className="dim">{t("settings.project.factory.offHint")}</small> : <>
         <div className="fac-group">{t("settings.project.factory.line")}</div>
         {num("wip", 1)}
+        <label className="field">
+          <span>{t("settings.project.factory.tracker")}</span>
+          <Switch name="factory-tracker" checked={fac.tracker} onChange={(e) => setFac({ ...fac, tracker: e.target.checked })} />
+          <small className="dim">{t("settings.project.factory.trackerHint")}</small>
+        </label>
         <div className="fac-group">{t("settings.project.factory.limits")}</div>
         {LIMITS.map((k) => num(k, k === "maxUsd" || k === "retries" ? 0 : 1))}
         <div className="fac-group">{t("settings.project.factory.builder")}</div>

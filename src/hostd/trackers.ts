@@ -27,6 +27,19 @@ export function createTrackers<S>(o: {
     const c = o.settings.trackers();
     return c.linear || c.jira ? c : null;
   };
+  const run = (op: (typeof TRACKER_OPS)[number], args: TrackerArgs, trusted: boolean): Promise<unknown> => {
+    const c = synced();
+    if (c) return runOp(createTickets(() => c, o.fetch), op, args); // its errors are redacted by tickets.ts and hostd's fail
+    const to = [...offering].at(-1);
+    if (to === undefined) return Promise.reject(new Error(NO_CLIENT));
+    const ask = randomUUID();
+    return new Promise((res, rej) => {
+      const ms = trackerLimits.askMs * (op === "create" ? 20 : 1); // create: up to 30 tickets, a request each
+      const timer = setTimeout(() => (asks.delete(ask), rej(new Error(`no answer from the duckdock client in ${ms / 1000} s`))), ms);
+      asks.set(ask, { s: to, res, rej, timer });
+      o.ask(to, { id: ask, op, args, trusted });
+    });
+  };
   const drop = (session: string) => {
     for (const [t, s] of tokens) if (s === session) tokens.delete(t);
   };
@@ -76,17 +89,15 @@ export function createTrackers<S>(o: {
       if (p.op !== "search" && p.op !== "create" && !key) throw new Error("no ticket key given, and the workspace branch names none");
       const origin = o.origin(s.workspace.projectId);
       const args: TrackerArgs = { ...(key && { key }), ...(origin && { origin }), ...(a.query !== undefined && { query: a.query }), ...(a.text !== undefined && { text: a.text }), ...(a.state !== undefined && { state: a.state }), ...(a.items !== undefined && { items: a.items }) };
-      const c = synced();
-      if (c) return runOp(createTickets(() => c, o.fetch), p.op, args); // its errors are redacted by tickets.ts and hostd's fail
-      const to = [...offering].at(-1);
-      if (to === undefined) throw new Error(NO_CLIENT);
-      const ask = randomUUID();
-      return new Promise((res, rej) => {
-        const ms = trackerLimits.askMs * (p.op === "create" ? 20 : 1); // create: up to 30 tickets, a request each
-        const timer = setTimeout(() => (asks.delete(ask), rej(new Error(`no answer from the duckdock client in ${ms / 1000} s`))), ms);
-        asks.set(ask, { s: to, res, rej, timer });
-        o.ask(to, { id: ask, op: p.op, args, trusted });
-      });
+      return run(p.op, args, trusted);
+    },
+    // The factory line's own move (factory.ts), no chat's: the human's factory.enqueue is the consent, so it goes as
+    // trusted. Only the repo's mapped tracker (mapped); no tracker known here (none synced, no client offering): null.
+    // ponytail: in relay mode a move made while no client is connected is skipped, not retried; sync mode has none.
+    async move(projectId: string, key: string, state: "started" | "done"): Promise<unknown> {
+      const origin = o.origin(projectId);
+      if (!origin || (!synced() && !offering.size)) return null;
+      return run("move", { key, state, origin, mapped: true }, true);
     },
   };
 }

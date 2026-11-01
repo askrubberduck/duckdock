@@ -1108,6 +1108,8 @@ export const en = {
   "settings.project.factory.line": "Line",
   "settings.project.factory.wip": "Items at once",
   "settings.project.factory.wipHint": "Working, claimed or waiting for you. A draft PR frees its place; one waiting for you holds it.",
+  "settings.project.factory.tracker": "Ticket follows the line",
+  "settings.project.factory.trackerHint": "Started when its chat starts, done when its PR is merged, in the tracker mapped to this repo (Settings › Trackers). A tracker error is a note in the log; the item goes on.",
   "settings.project.factory.limits": "Limits",
   "settings.project.factory.maxTurns": "Turns per item",
   "settings.project.factory.maxTurnsHint": "Past this many turns the item waits for you.",
