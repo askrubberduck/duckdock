@@ -78,18 +78,17 @@ class Duckdock < Formula
   homepage "$home"
   version "$ver"
 
-  # macOS gets the cask, whose app carries this binary.
+  # macOS gets the cask, whose app carries this binary. The urls stay outside on_linux: a formula
+  # with no url on macOS fails to load, which breaks brew cleanup there.
   depends_on :linux
 
-  on_linux do
-    on_intel do
-      url "$base/duckdock-linux-x64.gz"
-      sha256 "$(sum duckdock-linux-x64.gz)"
-    end
-    on_arm do
-      url "$base/duckdock-linux-arm64.gz"
-      sha256 "$(sum duckdock-linux-arm64.gz)"
-    end
+  on_intel do
+    url "$base/duckdock-linux-x64.gz"
+    sha256 "$(sum duckdock-linux-x64.gz)"
+  end
+  on_arm do
+    url "$base/duckdock-linux-arm64.gz"
+    sha256 "$(sum duckdock-linux-arm64.gz)"
   end
 
   # Builds \`duckdock host add\` copies to remote hosts; it looks in ../lib/duckdock.
