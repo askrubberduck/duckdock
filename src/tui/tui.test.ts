@@ -24,7 +24,7 @@ test.skipIf(!Bun.which("tmux"))("n opens the new-chat form on the new workspace:
   await keys("n");
   await until("the second workspace's form", (s) => s.includes("─new chat─") && s.includes("teal · local"));
   await keys("/", "r");
-  await until("the slash menu in the message field", (s) => /│\/review \[pr\]\s+Review the current changes/.test(s));
+  await until("the slash menu in the message field", (s) => /│─+ 1\/\d+│/.test(s) && /│› \/review \[pr\]\s+Review the current changes/.test(s));
   await keys("Escape", "BSpace", "BSpace"); // esc closes the menu only
   expect(screen()).toContain("─new chat─");
   // ↑ goes up a line in the message (not to the field above); tab to the "or" row and shift-tab come back to it.
@@ -187,12 +187,12 @@ test.skipIf(!Bun.which("tmux"))("a slash command and a workspace row highlight u
   const at = (s: string, what: string) => { const y = s.split("\n").findIndex((l) => l.includes(what)); return [s.split("\n")[y]!.indexOf(what) + 2, y] as const; };
 
   tmux("send-keys", "-t", "tui", "-l", "/i"); // /import first: the agent's commands come after duckdock's own
-  const [sx, sy] = at(await until("the slash menu", (s) => s.includes("/init  Write")), "/init  Write");
+  const [sx, sy] = at(await until("the slash menu", (s) => /\/init\s+Write/.test(s)), "/init");
   expect(row(sy)).not.toContain(SEL); // the first command is the picked one
   point(sx, sy);
   await until("/init highlighted", () => row(sy).includes(SEL));
   click(sx, sy);
-  await until("/init in the composer", (s) => /› \/init\s/.test(s) && !s.includes("/init  Write"));
+  await until("/init in the composer", (s) => /› \/init\s/.test(s) && !/\/init\s+Write/.test(s));
 
   const [wx, wy] = at(screen(), "Fix the login redirect loop");
   expect(row(wy)).not.toContain(SEL);

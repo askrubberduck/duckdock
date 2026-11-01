@@ -893,17 +893,30 @@ function App({ client }: { client: Client }) {
   const own = () => Object.entries(SLASH).map(([name, id]) => ({ name, description: desc(id) }));
   const slashList = (slashing && (formSlash || (!pop && focus === "composer" && !asking)) && slashShut !== slashQ
     && slashMatches([...(slashMid || formSlash ? [] : [...builtins(), ...own()]), ...cmds], `/${slashQ}`)) || [];
-  // The command menu's rows (the composer's and the new-chat form's): a window of max around the pick.
-  const slashRows = (max: number) => <>
-    {slashList.slice(windowStart(slashIdx, slashList.length, max)).slice(0, max).map((c) => (
-      <Click key={c.name} click={() => (setSlashIdx(slashList.indexOf(c)), press("tab"))}>
-        <text height={1} flexShrink={0} wrapMode="none" bg={c === slashList[Math.min(slashIdx, slashList.length - 1)] ? C.selBg : undefined}>
-          <span fg={C.text}>/{c.name}</span><span fg={C.dim}>{c.argumentHint ? ` ${c.argumentHint}` : ""}  {c.description}</span>
-        </text>
-      </Click>
-    ))}
-    {slashErr && <text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{t("chat.slashUnavailable", { error: slashErr })}</text>}
-  </>;
+  // The command menu (the composer's and the new-chat form's), w columns wide: a rule with the pick's place, then a
+  // window of max rows around the pick; the names in a column, the typed part and the pick in accent, `›` marking it.
+  const slashRows = (max: number, w: number) => {
+    const from = windowStart(slashIdx, slashList.length, max), shown = slashList.slice(from, from + max);
+    const pick = Math.min(slashIdx, slashList.length - 1), q = slashQ ?? "", pos = ` ${pick + 1}/${slashList.length}`;
+    const head = (c: SlashCommand) => `/${c.name}${c.argumentHint ? ` ${c.argumentHint}` : ""}`;
+    const nameW = Math.min(Math.max(...shown.map((c) => width(head(c)))), Math.floor(w / 2));
+    return <>
+      <text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{"─".repeat(Math.max(0, w - width(pos)))}{pos}</text>
+      {shown.map((c, i) => {
+        const on = from + i === pick, typed = c.name.toLowerCase().startsWith(q.toLowerCase()) ? q.length : 0;
+        const hint = c.argumentHint ? ` ${c.argumentHint}` : "", pad = " ".repeat(Math.max(0, nameW - width(head(c))));
+        return (
+          <Click key={c.name} click={() => (setSlashIdx(from + i), press("tab"))}>
+            <text height={1} flexShrink={0} wrapMode="none" bg={on ? C.selBg : undefined}>
+              <span fg={C.accent}>{on ? "› " : "  "}</span><span fg={C.accent}>/{c.name.slice(0, typed)}</span><span fg={on ? C.accent : C.text}>{c.name.slice(typed)}</span>
+              <span fg={C.dim}>{hint}{pad}  {cut(c.description, w - 2 - nameW - 2)}</span>
+            </text>
+          </Click>
+        );
+      })}
+      {slashErr && <text height={1} flexShrink={0} wrapMode="none" fg={C.warn}>{"  "}{cut(t("chat.slashUnavailable", { error: slashErr }), w - 2)}</text>}
+    </>;
+  };
   async function submitForm(m: FormPop, values: Record<string, string>) {
     const v = (k: string) => values[k]?.trim() ?? "";
     const agent = v("agent") as AgentKind;
@@ -1915,7 +1928,7 @@ function App({ client }: { client: Client }) {
       const run = strip(asking ? [] : runLines), hint = `  ${t("run.openKey")}`, aw = mainW - 4;
       const pics = atts.get(cur.key) ?? [], picRows = (pics.length ? 1 : 0) + (lostHere.length ? 1 : 0) + run.lines.length + (run.more ? 1 : 0); // and the running strip's and the lost line
       // rows left above the composer (its bottom border) less the notes under the list
-      const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 4 - (inRows + 1 + picRows) - (slashErr ? 1 : 0)));
+      const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 5 - (inRows + 1 + picRows) - (slashErr ? 1 : 0)));
       segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session), plan }, mainW - 6);
       // shell mode: its note in their place// `└─… ─┘`, right-aligned
       if (bang) segs = [{ text: cut(t("shell.mode"), mainW - 6), level: "shell" }];
@@ -1948,7 +1961,7 @@ function App({ client }: { client: Client }) {
         </box>
       </>;
       slash = slashList.length > 0 && <box position="absolute" left={2} right={2} bottom={inRows + 2 + picRows} zIndex={5} backgroundColor={C.bg} flexDirection="column">
-          {slashRows(slashMax)}
+          {slashRows(slashMax, mainW - 4)}
         </box>;
     }
     if (at) tabbed = true;
@@ -2092,7 +2105,7 @@ function App({ client }: { client: Client }) {
       ...(more > 0 ? [`! ${t("tui.ap.next", { n: more })}`] : []), `enter ${t("tui.ap.open")}`], cols - 2, `esc ${t("tui.ap.back")}`);
   } else if (pop?.k === "form") {
     const fields = formFields(pop);
-    const menu = formPrompt(pop) && slashList.length ? Math.min(SLASH_MAX, slashList.length) + (slashErr ? 1 : 0) : 0;
+    const menu = formPrompt(pop) && slashList.length ? Math.min(SLASH_MAX, slashList.length) + 1 + (slashErr ? 1 : 0) : 0;
     keysHint = formPrompt(pop) ? t(pop.ws ? "tui.formPromptKeysNew" : "tui.formPromptKeys") : pop.ws ? t("tui.formKeysNew") : t("tui.formKeys");
     popup = (
       <Popup title={popTitle(pop)} cols={cols} rows={lines} height={fields.reduce((n, f) => n + (f.rows ?? 1), 0) + menu + 3} hint={keysHint}>
@@ -2103,7 +2116,7 @@ function App({ client }: { client: Client }) {
             // a button's enter (no chat, the model menu); a choice's would send the form
             if (fields[focus]!.key === "skip" || fields[focus]!.shown !== undefined) press("return");
           }} />
-        {menu > 0 && <box flexDirection="column" flexShrink={0}>{slashRows(SLASH_MAX)}</box>}
+        {menu > 0 && <box flexDirection="column" flexShrink={0}>{slashRows(SLASH_MAX, Math.min(cols - 4, 100) - 2)}</box>}
       </Popup>
     );
   }
