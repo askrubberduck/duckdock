@@ -2,9 +2,9 @@
 // The chat feed: events grouped into turns (user bubble, one agent head, tool rows, footer), runs of
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
+import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, outputOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { useCleared } from "../client/cleared.ts";
-import { agentNow, agentUses, agentWho, omittedOf, type StepKind, stepOf, thinkStep, withWho } from "../client/steps.ts";
+import { agentNow, agentUses, agentWho, exitCode, liveLines, nowStep, omittedOf, runEnd, type StepKind, stepOf, thinkStep, withWho } from "../client/steps.ts";
 import { askChanges, askNetwork, askWhat, type Change, type PlanAct, planOf, readLines, toolLabel } from "../client/tools.ts";
 import { fmtTime, fullTime, turnFoot } from "../client/look.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -188,14 +188,29 @@ export function clock(ms: number) {
   return s < 3600 ? `${mm}:${ss}` : `${Math.floor(s / 3600)}:${String(mm).padStart(2, "0")}:${ss}`;
 }
 
-function Elapsed({ from }: { from: number }) {
+function Elapsed({ from, fmt = clock }: { from: number; fmt?: (ms: number) => string }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const i = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(i);
   }, []);
-  return <span className="clock">{clock(now - from)}</span>;
+  return <span className="clock">{fmt(now - from)}</span>;
 }
+// hostd's clock may be ahead of ours: a start never counts as later than now
+const since = (ts: number) => Math.min(Date.now(), ts);
+
+// The open chat (its live command output, store.ts outputOf).
+const ChatKey = createContext<Key | undefined>(undefined);
+const LIVE = 10; // a running command's last output lines shown under its row
+// A running command's row's right side and the lines under it: its age, then as its output comes, its last lines.
+function liveOf(k: Key | undefined, id: string, from: number | undefined, on: boolean) {
+  const tail = on && k ? outputOf(k, id) : undefined;
+  return {
+    age: on && from !== undefined ? <span className="hint run-age"><Elapsed from={since(from)} fmt={fmtDuration} /></span> : null,
+    lines: tail ? <pre className="log live">{liveLines(tail, LIVE).join("\n")}</pre> : null,
+  };
+}
+const RunEnd = ({ ms, ok, code }: { ms?: number; ok: boolean; code?: number | null }) => ms === undefined ? null : <span className={`run-end${ok ? " ok" : " err"}`}>{runEnd(ms, ok, code)}</span>;
 
 const CopyBtn = ({ text }: { text: string }) => <IconButton icon="copy" className="copy reveal" label={t("chat.copy")} onClick={() => copy(text)} />;
 
@@ -315,6 +330,7 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
 // a hundred closed edits would otherwise hold tens of thousands of diff lines in the page.
 function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   const [open, setOpen] = useState(false);
+  const k = useContext(ChatKey);
   const name = toolName(x), input = x.call?.input ?? x.ask?.input;
   const s = useMemo(() => stepOf(name, input, x.result, x.call?.ts), [name, input, x.result, x.call?.ts]);
   if (x.sub || isAgentTool(x.call?.name ?? "")) return <AgentRow x={x} running={running} />;
@@ -326,19 +342,24 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   const ch = s.change;
   const read = s.kind === "read" && !!x.result && !bad;
   const cmd = str((input as { command?: unknown } | null)?.command);
+  const shell = s.kind === "shell", live = liveOf(k, x.id, x.call?.ts, spin && shell);
   return (
-    <details className={`tool${bad ? " bad" : ""}`} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary title={s.ms === undefined ? undefined : fmtDuration(s.ms)}>
-        {spin ? <span className="spin" title={t("chat.running")} /> : asking ? <b className="mk-bang">!</b> : <Icon name={bad ? "circleX" : ICON[s.kind]} />}
-        <b>{s.title}</b>
-        <span className="sum">{s.preview}</span>
-        {x.decision && <span className={x.decision === "deny" ? "err" : "dim"}>{t(`decision.${x.decision}`)}</span>}
-        {!ch && <span className="hint">{s.error ? <span className="err">{s.error}</span> : read ? tn("tool.read", readLines(out)) : <>{first}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</>}</span>}
-        {ch && <Stat className="stat" title={ch.path} add={ch.add} del={ch.del} />}
-      </summary>
-      {open && !ch && input !== undefined && <pre className="log input">{cmd ?? (typeof input === "string" ? input : JSON.stringify(input, null, 2))}</pre>}
-      {open && (ch ? <DiffLines ch={ch} /> : out && <pre className="log">{out}</pre>)}
-    </details>
+    <>
+      <details className={`tool${bad ? " bad" : ""}`} onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary title={s.ms === undefined ? undefined : fmtDuration(s.ms)}>
+          {spin ? <span className="spin" title={t("chat.running")} /> : asking ? <b className="mk-bang">!</b> : <Icon name={bad ? "circleX" : ICON[s.kind]} />}
+          <b>{s.title}</b>
+          <span className="sum">{s.preview}</span>
+          {x.decision && <span className={x.decision === "deny" ? "err" : "dim"}>{t(`decision.${x.decision}`)}</span>}
+          {live.age ?? (!ch && <span className="hint">{s.error ? <span className="err">{s.error}</span> : read ? tn("tool.read", readLines(out)) : <>{first}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</>}</span>)}
+          {shell && x.result && <RunEnd ms={s.ms} ok={!s.isError} code={exitCode(out)} />}
+          {ch && <Stat className="stat" title={ch.path} add={ch.add} del={ch.del} />}
+        </summary>
+        {open && !ch && input !== undefined && <pre className="log input">{cmd ?? (typeof input === "string" ? input : JSON.stringify(input, null, 2))}</pre>}
+        {open && (ch ? <DiffLines ch={ch} /> : out && <pre className="log">{out}</pre>)}
+      </details>
+      {live.lines}
+    </>
   );
 }
 
@@ -354,18 +375,19 @@ const ThinkRow = ({ e }: { e: Ev<"thinking"> }) => (
 function ShellRow({ i }: { i: Extract<Item, { k: "shell" }> }) {
   const end = i.end, out = end?.output.trimEnd() ?? "", bad = !!end && end.exitCode !== 0;
   const [first, ...rest] = out.split("\n");
+  const live = liveOf(useContext(ChatKey), i.e.id, i.e.ts, !end);
   const head = (
     <>
       {!end ? <span className="spin" title={t("chat.running")} /> : <Icon name={bad ? "circleX" : "terminal"} />}
       <b>!</b>
       <span className="sum mono">{i.e.command}</span>
-      {bad && <span className="err">{end!.exitCode === null ? t("shell.killed") : t("shell.exit", { code: end!.exitCode })}</span>}
-      <span className="hint">{!end ? t("ev.running") : <>{first || t("panel.noOutput")}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</>}</span>
+      {live.age ?? <span className="hint">{first || t("panel.noOutput")}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</span>}
+      {end && <RunEnd ms={end.ts - i.e.ts} ok={!bad} code={end.exitCode} />}
     </>
   );
   return rest.length
     ? <details className={`tool${bad ? " bad" : ""}`}><summary>{head}</summary><pre className="log">{end!.cut && `… ${t("shell.cut")}\n`}{out}</pre></details>
-    : <div className={`tool${bad ? " bad" : ""}`}>{head}</div>;
+    : <><div className={`tool${bad ? " bad" : ""}`}>{head}</div>{live.lines}</>;
 }
 
 // scope: what "always" grants (approval_request.always), for the confirm it asks first
@@ -592,8 +614,10 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
   const start = events.findLast((e) => e.type === "turn_start");
   const src = from ? link(from) : undefined;
   const lastStart = (start && received.get(`${k}#${start.seq}`)) ?? Math.min(Date.now(), start?.ts ?? turns.at(-1)?.turn.start ?? Date.now());
+  const step = status === "working" ? nowStep(cleared.events) : undefined;
 
   return (
+    <ChatKey.Provider value={k}>
     <div className="chat-wrap">
       <div className="chat" ref={el} onScroll={onScroll}>
         <div className="chat-col">
@@ -632,7 +656,8 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
           {busy && (
             <div className="working">
               {status !== "working" ? <b className="mk-bang">!</b> : !toolRuns && <span className="spin" />}
-              {status === "working" ? <span className="cursor">{t("work.duck", { verb: pick("work.verbs", start?.turn).toLowerCase() })}</span> : t("chat.waiting")} <Elapsed from={lastStart} />
+              {step ? <><span className="cursor step" title={step.text}>{`${step.text}…`}</span> <Elapsed key={step.at} from={since(step.at)} fmt={fmtDuration} /></>
+                : <>{status === "working" ? <span className="cursor">{t("work.duck", { verb: pick("work.verbs", start?.turn).toLowerCase() })}</span> : t("chat.waiting")} <Elapsed from={lastStart} /></>}
               {status === "working" && <div className="working-tip">⎿ {t("work.tip")}: {pick("work.tipsApp", start?.turn)}</div>}
             </div>
           )}
@@ -645,5 +670,6 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
         </button>
       )}
     </div>
+    </ChatKey.Provider>
   );
 }

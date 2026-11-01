@@ -54,6 +54,7 @@ export function mapCodexNotification(method: string, params: any, started = new 
     const u: ThreadTokenUsage = params.tokenUsage;
     return u.modelContextWindow ? [{ type: "context", used: u.last.totalTokens - u.last.reasoningOutputTokens, window: u.modelContextWindow }] : [];
   }
+  if (method === "item/commandExecution/outputDelta") return params.delta ? [{ type: "output", id: params.itemId, chunk: params.delta }] : [];
   if (method === "thread/name/updated") return params.threadName ? [{ type: "title", title: params.threadName }] : [];
   if (method === "turn/completed") {
     const t = params.turn;
@@ -365,6 +366,7 @@ export const codex: AdapterFactory = async (opts) => {
     for (const e of mapCodexNotification(method, params, sub.started)) {
       if (e.type === "assistant_text") sub.text = e.text;
       if (e.type === "assistant_text" || e.type === "thinking" || e.type === "tool_call" || e.type === "tool_result") opts.emit({ ...e, parent: sub.call });
+      if (e.type === "output") opts.emit(e);
     }
   }
   function onNotification(method: string, params: any) {

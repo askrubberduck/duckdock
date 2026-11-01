@@ -273,6 +273,11 @@ test("codex takes the start checkpoint before the turn, so it precedes every too
   expect(log.filter((t) => t !== "turn_started").slice(0, 3)).toEqual(["checkpoint", "tool_call", "tool_result"]);
 });
 
+test("codex: a running command's output delta is its call's output", () => {
+  expect(mapCodexNotification("item/commandExecution/outputDelta", { threadId: "th-1", turnId: "u", itemId: "c1", delta: "PASS a.test\n" })).toEqual([{ type: "output", id: "c1", chunk: "PASS a.test\n" }]);
+  expect(mapCodexNotification("item/commandExecution/outputDelta", { threadId: "th-1", turnId: "u", itemId: "c1", delta: "" })).toEqual([]);
+});
+
 test("codex: a thread name (thread/name/set by a client) is the session's title", () => {
   expect(mapCodexNotification("thread/name/updated", { threadId: "th-1", threadName: "Fix the tests" })).toEqual([{ type: "title", title: "Fix the tests" }]);
   expect(mapCodexNotification("thread/name/updated", { threadId: "th-1" })).toEqual([]);

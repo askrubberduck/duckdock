@@ -51,6 +51,8 @@ export const isV1 = (version: string | null | undefined) => !!version && /^(open
 // (hostd/redact.ts capRedacted), so a secret is never cut in half. Adapters send them whole.
 export const TEXT_CAP = 4000;
 export const TASK_CMD = 500;
+// A running command's live output (Notifications.output) at most: its last OUTPUT_LINES lines, OUTPUT_TAIL characters.
+export const OUTPUT_LINES = 10, OUTPUT_TAIL = 4096;
 
 // Which repo a remote URL names, for comparing (hostd's project.match, the app's sidebar): scp (git@host:o/r),
 // ssh:// and https:// forms all become host/o/r, without .git, user or port; a local path stays a path. null when
@@ -746,7 +748,7 @@ export interface Methods {
   // Runs command as `<shell setting or $SHELL> -lc <command>` in the workspace dir with the host/project/local env
   // less every entry that uses a secret (the client reads the output: `!env` must not hand one over; the agent's
   // secrets are still redacted from it), stdin /dev/null, at most 10 min, in its own process group (killed by the
-  // next hostd start if this one dies first). Reported as shell/shell_end events; doesn't change the chat's status. Refused for a released chat and
+  // next hostd start if this one dies first). Reported as shell/shell_end events (output notifications between); doesn't change the chat's status. Refused for a released chat and
   // an archived workspace or a missing dir.
   "session.shell": [{ session: string; command: string }, { id: string }];
   // Also stops the chat's running shells (SIGTERM to their groups, SIGKILL after 5 s).
@@ -906,6 +908,10 @@ export interface Notifications {
   workspaceRemoved: { workspace: string };
   // Workspace setup state changes arrive as workspace notifications.
   script: { workspace: string; name: string; chunk: string }; // output, redacted, whole lines where possible, batched ~50ms
+  // A running session.shell's or tool call's (by id) output so far, to the session's subscribers: its tail (OUTPUT_LINES,
+  // OUTPUT_TAIL; a line redrawn by \r as it shows last), redacted, whole lines where possible, at most every ~250 ms.
+  // Not logged: the shell_end / tool_result is the record, and clients drop the tail with it.
+  output: { session: string; id: string; tail: string };
   scriptExit: { workspace: string; name: string; code: number | null; startedAt?: number; endedAt?: number }; // hostd's clock
   usage: { agent: AgentKind; usage: AgentUsage }; // the cached agent.usage after a live update
   notice: { workspace: string; text: string }; // what hostd did not do on its own, and why (autoArchiveOnMerge)
@@ -924,6 +930,8 @@ export type RpcMessage = RpcRequest | RpcResponse | RpcNotification;
 export type AdapterEvent =
   | Extract<AgentEvent, { type: "assistant_text" | "thinking" | "tool_call" | "tool_result" | "progress" | "approval_request" | "error" | "cleared" }>
   | { type: "turn_complete"; costUsd?: number; model?: string; usage?: TurnUsage[] }
+  // A running tool call's output as it comes, raw (codex's commandExecution); hostd sends it on as Notifications.output.
+  | { type: "output"; id: string; chunk: string }
   // A turn began that hostd may not have prompted (a queued send, a task notification); hostd opens one if none is.
   | { type: "turn_started" }
   // Plan limit windows (merged by label) and credits as the agent reported them mid-chat.

@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { adapters, commanders, listers, usages } from "../adapters/index.ts";
 import { opencodeAuthOf } from "../adapters/opencode.ts";
-import { isV1, NEEDS_V2, AGENT_EXE, AGENT_HOME, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListCommands, type ListModels, type ListUsage, type Method, type Params, type Result, type RpcRequest, type Session, type SessionEvent, type Tool, type UsageWindow, AGENT_METHODS, VERSION, type Workspace } from "../protocol.ts";
+import { isV1, NEEDS_V2, AGENT_EXE, AGENT_HOME, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListCommands, type ListModels, type ListUsage, type Method, type Notifications, type Params, type Result, type RpcRequest, type Session, type SessionEvent, type Tool, type UsageWindow, AGENT_METHODS, VERSION, type Workspace } from "../protocol.ts";
 import { createBlobs } from "./blob.ts";
 import { createFactory } from "./factory.ts";
 import { ensureHome, openDb } from "./db.ts";
@@ -243,6 +243,7 @@ export async function startServer(
   let remote: Remote | undefined; // made once sessions are: it sends through them, they report to it
   let line: ReturnType<typeof createFactory> | undefined; // the factory, as remote
   const broadcast: Broadcast = (method, params) => {
+    if (method === "output") return conns.forEach((s) => s.data.subs.has((params as Notifications["output"]).session) && send(s, { method, params }));
     conns.forEach((s) => send(s, { method, params }));
     if (method === "removed") {
       remote?.drop((params as { session: string }).session);

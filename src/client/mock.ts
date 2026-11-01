@@ -908,7 +908,7 @@ export function createMockClient(): Client {
       play(host, p.session, turn(host, p.session, p.text, true, refs));
       return {};
     },
-    // Echoes the command; "false…" fails, "sleep…" runs until session.interrupt.
+    // Echoes the command; "false…" fails, "sleep…" runs until session.interrupt, printing "tick n" every 300 ms.
     "session.shell": (host, p) => {
       const { s } = find(host, p.session);
       if (s.status === "released") throw new Error(`session ${s.id} is released; reclaim it first`);
@@ -916,7 +916,11 @@ export function createMockClient(): Client {
       const id = Math.random().toString(16).slice(2, 10);
       push(host, s.id, { type: "shell", id, command: p.command });
       const end = () => push(host, s.id, { type: "shell_end", id, output: `[mock] ${p.command}\nline 2\nline 3`, exitCode: p.command.startsWith("false") ? 1 : 0 });
-      if (p.command.startsWith("sleep")) shells.set(s.id, [...(shells.get(s.id) ?? []), () => push(host, s.id, { type: "shell_end", id, output: "", exitCode: null })]);
+      if (p.command.startsWith("sleep")) {
+        let n = 0;
+        const tick = setInterval(() => emit({ type: "output", host, session: s.id, id, tail: Array.from({ length: ++n }, (_, i) => `tick ${i + 1}`).slice(-10).join("\n") }), 300);
+        shells.set(s.id, [...(shells.get(s.id) ?? []), () => (clearInterval(tick), push(host, s.id, { type: "shell_end", id, output: "", exitCode: null }))]);
+      }
       else setTimeout(end, 500);
       return { id };
     },

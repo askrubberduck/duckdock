@@ -6,6 +6,8 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 import {
   AGENTS,
   fitAsk,
+  OUTPUT_LINES,
+  OUTPUT_TAIL,
   TASK_CMD,
   TEXT_CAP,
   type Account,
@@ -132,6 +134,7 @@ interface Live {
   bgLive?: number; // background tasks the agent process says it runs (AdapterEvent background), task events or not
   shells?: Map<string, () => void>; // running session.shell runs: what stops each
   ran?: { command: string; output: string; exitCode: number | null }[]; // ended since the last send, for its text
+  outs?: Map<string, Out>; // running shells' and tool calls' live output (liveOut), by their id
   titling?: object; // the pending auto-title call; a rename clears it, so its answer is dropped
   naming?: Promise<void>; // the agent-side renames, one at a time (nameAgent)
 }
@@ -143,6 +146,15 @@ export const titling = {
   words: 5,
   title: async (o: Parameters<typeof import("../adapters/claude.ts").shortTitle>[0]) => (await import("../adapters/claude.ts")).shortTitle(o),
 };
+interface Out { buf: string; take: (d: string) => void; timer?: ReturnType<typeof setTimeout> }
+// Mutable for tests: a running command's output notifications (Notifications.output) go at most this often.
+export const outputLimits = { ms: 250 };
+// What Notifications.output carries of a command's output: its last lines, a line redrawn by \r as it shows last.
+export function outputTail(text: string) {
+  const s = text.replace(/\r*\n$/, "").split("\n").slice(-OUTPUT_LINES).map((l) => l.replace(/\r+$/, "").replace(/^.*\r/s, "")).join("\n");
+  const at = s.length - OUTPUT_TAIL;
+  return at > 0 ? s.slice(at + +/[\uDC00-\uDFFF]/.test(s[at]!)) : s;
+}
 // Mutable for tests. keep: output kept per run (tail); prompt: of that, what the next send gives the agent.
 export const shellLimits = { timeoutMs: 10 * 60_000, keep: 64 << 10, prompt: 16 << 10, killMs: 5_000 };
 // An agent with no turn, approval, background task or shell run this long is stopped; the next send resumes it.
@@ -267,6 +279,32 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       : e.type === "approval_request" ? ask(redact(e, secrets))
       : redact(e, secrets)));
   };
+  // A running shell's or tool call's (run) output, redacted as it streams, to the chat's subscribers as its tail at most
+  // every outputLimits.ms; its end drops it (outEnd), a send still pending too.
+  function liveOut(id: string, run: string, chunk: string, secrets?: Record<string, string>) {
+    const l = lives.get(id);
+    if (!l) return;
+    const outs = (l.outs ??= new Map());
+    let o = outs.get(run);
+    if (!o) {
+      const x: Out = { buf: "", take: () => {} };
+      x.take = redactStream(() => settings.secretLines(secrets), (d) => {
+        x.buf = (x.buf + d).slice(-2 * OUTPUT_TAIL);
+        x.timer ??= setTimeout(() => {
+          x.timer = undefined;
+          if (lives.get(id) === l && outs.get(run) === x) broadcast("output", { session: id, id: run, tail: outputTail(x.buf) });
+        }, outputLimits.ms);
+      }, 256); // a long line without a newline yet (a progress bar) shows too
+      outs.set(run, (o = x));
+    }
+    o.take(chunk);
+  }
+  const outEnd = (l: Live | undefined, run: string) => {
+    clearTimeout(l?.outs?.get(run)?.timer);
+    l?.outs?.delete(run);
+  };
+  // The agent's calls end with its turn or its process (one interrupted gets no result); shells run on.
+  const callsEnd = (l: Live) => { for (const run of l.outs?.keys() ?? []) if (!l.shells?.has(run)) outEnd(l, run); };
   const setStatus = (id: string, status: SessionStatus) => {
     db.setStatus(id, status);
     broadcast("session", must(id));
@@ -365,6 +403,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         return append(id, { type: "error", message: `${e.tool} asked for approval with a scope too large to show (${(n / (1 << 20)).toFixed(1)} MB): denied` });
       }
     }
+    if (e.type === "output") return liveOut(id, e.id, e.chunk, l.secrets);
+    if (e.type === "tool_result") outEnd(l, e.id);
     append(id, e);
     if (e.type === "approval_request") {
       l.approvals.add(e.id);
@@ -391,6 +431,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const l = live(id);
     const accP = l.account, started = l.started; // this turn's: a restart during the awaits below sets the next one's
     l.approvals.clear();
+    callsEnd(l);
     const { agent, workspace: { dir } } = must(id);
     // Written first, before any await: a chat removed during the end checkpoint must keep its usage.
     // Every turn gets a row, so its session and message count; one without usage (antigravity) has no tokens.
@@ -528,6 +569,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const n = bgCount(l);
     l.adapter = l.instance = l.gen = l.bgLive = undefined;
     l.approvals.clear();
+    callsEnd(l);
     mcp?.drop(id);
     // Its background tasks die with the agent process.
     const running = [...(l.tasks?.values() ?? [])].filter((x) => x.task.status === "running");
@@ -1490,7 +1532,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       out += d;
       if (out.length > 2 * keep) (out = capRedacted(out, (x) => x, keep, "tail", "")), (cut = true);
     });
-    for (const st of [child.stdout!, child.stderr!]) st.setEncoding("utf8").on("data", take);
+    for (const st of [child.stdout!, child.stderr!]) st.setEncoding("utf8").on("data", take).on("data", (d: string) => liveOut(s.id, id, d, secrets));
     child.on("error", (e) => (failed = e.message));
     const kill = (sig: NodeJS.Signals) => {
       try {
@@ -1508,6 +1550,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const closed = new Promise<number | null>((res) => child.on("close", (code) => res(code)));
     void (child.pid ? exitOf({ pid: child.pid, exited: closed }, true) : closed).then((code) => {
       clearTimeout(timer);
+      outEnd(l, id);
       l.shells?.delete(id);
       take(failed && `${failed}\n`, true);
       if (out.length > keep) (out = capRedacted(out, (x) => x, keep, "tail", "")), (cut = true);

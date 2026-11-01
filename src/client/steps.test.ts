@@ -6,7 +6,7 @@ import { mapOpencodeEvent, newState } from "../adapters/opencode.ts";
 import { TEXT_CAP, type AdapterEvent, type SessionEvent } from "../protocol.ts";
 import { capRedacted, redact } from "../hostd/redact.ts";
 import { groupTurns, type Item } from "../app/chat.tsx";
-import { type Step, stepOf, thinkStep } from "./steps.ts";
+import { exitCode, liveLines, nowStep, runEnd, type Step, stepOf, thinkStep } from "./steps.ts";
 
 // A log's steps as the app's rows make them: its turns' items (subagent steps after their Agent call), each tool
 // call with its result, and thinking.
@@ -158,4 +158,16 @@ test("codex: an add under TEXT_CAP raw but over it redacted is cut by hostd and 
   expect(r.output.length).toBeLessThan(TEXT_CAP);
   const [s] = steps(es.map((e) => (e === r ? { ...r, output: capRedacted(r.output, (x) => redact(x, secrets), TEXT_CAP, "head") } : e)));
   expect([s!.change?.add, s!.change?.capped]).toEqual([55, true]);
+});
+
+test("a command's end, exit code, live lines; the working line's step is the latest call or ! shell still running", () => {
+  expect([runEnd(3240, true), runEnd(41_000, false, 1), runEnd(2000, false, null), runEnd(500, false)]).toEqual(["✓ 3.2s", "✕ exit 1 · 41s", "✕ killed · 2.0s", "✕ 0.5s"]);
+  expect([exitCode("Exit code 2\nboom"), exitCode("Error: Exit code 1"), exitCode("process exited with code 127"), exitCode("boom")]).toEqual([2, 1, 127, undefined]);
+  expect(liveLines("a\nb\nc\n\n", 2)).toEqual(["b", "c"]);
+  const ev = (e: object, seq: number) => ({ session: "s", seq, ts: seq * 1000, ...e }) as SessionEvent;
+  const evs = [ev({ type: "turn_start", turn: 1 }, 1), ev({ type: "tool_call", id: "a", name: "Read", input: { file_path: "src/x.ts" } }, 2), ev({ type: "tool_result", id: "a", output: "", isError: false }, 3)];
+  expect(nowStep(evs)).toBeUndefined();
+  expect(nowStep([...evs, ev({ type: "tool_call", id: "b", name: "Bash", input: { command: "npm test\n--watch" } }, 4)])).toEqual({ text: "npm test", at: 4000 });
+  expect(nowStep([...evs, ev({ type: "tool_call", id: "c", name: "Read", input: { file_path: "src/y.ts" } }, 4)])?.text).toBe("Read src/y.ts");
+  expect(nowStep([...evs, ev({ type: "shell", id: "d", command: "ls" }, 4)])).toEqual({ text: "ls", at: 4000 });
 });

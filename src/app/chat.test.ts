@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { setLang } from "../i18n/index.ts";
 import type { AgentEvent, SessionEvent } from "../protocol.ts";
-import { fmtDuration } from "../client/store.ts";
+import { fmtDuration, state } from "../client/store.ts";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { ApprovalStrip, Chat, clock, Deliver, collapse, duration, groupTurns, Omitted, runningTool, type Tool } from "./chat.tsx";
@@ -282,7 +282,7 @@ test("steps: one row each with its kind icon, the agent's description as title, 
   const text = rows.map((r) => r.replace(/<svg.*?<\/svg>/, ""));
   expect(text).toEqual([
     '<b>Thinking</b><span class="sum">I should check the rules first.</span>',
-    '<b>Check gh-stack</b><span class="sum">gh stack --help</span><span class="hint"><span class="err">Exit code 128</span></span>',
+    '<b>Check gh-stack</b><span class="sum">gh stack --help</span><span class="hint"><span class="err">Exit code 128</span></span><span class="run-end err">✕ exit 128 · 1.0s</span>',
     '<b>Update</b><span class="sum">a.ts</span><span class="stat" title="a.ts"><span class="add">+2</span> <span class="del">−1</span></span>',
   ]);
   expect(html).toContain('<summary title="1s">'); // a step's duration, call to result
@@ -386,4 +386,29 @@ test("held messages: only the one y / n answer shows the keys", () => {
   })));
   expect(html.match(/<kbd>y<\/kbd>/g)?.length).toBe(1);
   expect(html.indexOf("<kbd>y</kbd>")).toBeGreaterThan(html.indexOf(">m2<"));
+});
+
+test("a running command: its age and live lines, the working line naming it; ended, its duration and exit code", () => {
+  const html = (events: SessionEvent[], status: "working" | "idle") => renderToString(createElement(Chat, {
+    k: "h/s", agent: "claude", status, ws: "w", dir: "/w", approve: () => {}, changes: () => {}, link: () => ({ title: "" }), image: () => new Promise<never>(() => {}), events,
+  }));
+  state.outputs.set("h/s#t", "PASS a.test\nPASS b.test\n");
+  state.outputs.set("h/s#sh", "building\n");
+  try {
+    const run = html(evs({ type: "shell", id: "sh", command: "make" }, { type: "user", text: "go" }, { type: "turn_start", turn: 1 }, { type: "tool_call", id: "t", name: "Bash", input: { command: "npm test" } }), "working");
+    expect(run).toContain('<pre class="log live">PASS a.test\nPASS b.test</pre>');
+    expect(run).toContain('<pre class="log live">building</pre>');
+    expect(run).toMatch(/<span class="cursor step" title="npm test">npm test…<\/span>/);
+    expect(run).not.toContain("the duck is");
+    const done = html(evs(
+      { type: "shell", id: "sh", command: "make" }, { type: "shell_end", id: "sh", output: "boom", exitCode: 2 },
+      { type: "user", text: "go" }, { type: "turn_start", turn: 1 },
+      { type: "tool_call", id: "t", name: "Bash", input: { command: "npm test" } }, { type: "tool_result", id: "t", output: "PASS", isError: false }, { type: "turn_end", turn: 1 },
+    ), "idle");
+    expect(done).not.toContain("log live");
+    expect(done).toContain('<span class="run-end err">✕ exit 2 · 1.0s</span>');
+    expect(done).toContain('<span class="run-end ok">✓ 1.0s</span>');
+  } finally {
+    state.outputs.clear();
+  }
 });

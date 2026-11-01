@@ -57,7 +57,7 @@ export function createWsClient(url: string) {
 
   const onMessage = (e: MessageEvent) => {
     const m = JSON.parse(e.data) as FromServe;
-    if ("id" in m) {
+    if (!("type" in m)) { // a reply (an output update has an id too)
       const p = pending.get(m.id);
       pending.delete(m.id);
       if ("error" in m) p?.rej(new Error(m.error));
@@ -66,7 +66,7 @@ export function createWsClient(url: string) {
       refused = 0; // serve took this socket
       hosts = m.hosts;
       emit({ type: "hosts" });
-    } else if (m.type === "event" || m.type === "script" || m.type === "scriptExit" || m.type === "usage" || m.type === "notice" || m.type === "loadout" || m.type === "openAsk" || m.type === "state") emit(m);
+    } else if (m.type === "event" || m.type === "script" || m.type === "scriptExit" || m.type === "output" || m.type === "usage" || m.type === "notice" || m.type === "loadout" || m.type === "openAsk" || m.type === "state") emit(m);
     else if (m.type === "log") log(m.text);
     else if (m.type === "pty.data") ptys.get(m.pty)?.onData(fromBase64(m.data));
     else if (m.type === "pty.exit") {

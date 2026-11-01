@@ -16,7 +16,11 @@ export const state = {
   prs: new Map<Key, Result<"pr.list">>(), // "host/projectId"; see loadPrs
   tickets: new Map<string, TicketList>(), // by Project.origin; see loadTickets
   updates: new Map<string, Result<"tool.updates">>(), // by host; see loadUpdates
+  outputs: new Map<string, string>(), // "host/session#id": a running command's output so far (Notifications.output), escapes dropped
 };
+// A running ! shell's or tool call's output so far, until its end came.
+export const outputOf = (k: Key, id: string) => state.outputs.get(`${k}#${id}`);
+const dropOutputs = (k: Key) => { for (const o of state.outputs.keys()) if (o.startsWith(`${k}#`)) state.outputs.delete(o); };
 
 let version = 0;
 const subs = new Set<() => void>();
@@ -282,6 +286,7 @@ function append(k: Key, evs: SessionEvent[], live: boolean) {
   for (const raw of evs) {
     const e = capped(raw);
     if (!insert(arr, e)) continue;
+    if (e.type === "tool_result" || e.type === "shell_end") state.outputs.delete(`${k}#${e.id}`);
     if (live && e.type === "turn_start") (forget(k), received.set(`${k}#${e.seq}`, Date.now()));
     if ((e.type === "user" || e.type === "turn_end") && e.ts > (active.get(k) ?? 0)) active.set(k, e.ts);
     if (REPLY.has(e.type) && e.seq > (replies.get(k) ?? 0)) replies.set(k, e.seq);
@@ -500,7 +505,7 @@ export function connect(client: Client, seen?: SeenStore) {
       else if (!subscribed.has(k) || behind(k, session.lastSeq)) read(k);
     }
     const live = new Set(rows().map((r) => r.key));
-    for (const k of subscribed) if (!live.has(k)) (subscribed.delete(k), reading.delete(k), state.events.delete(k), active.delete(k), replies.delete(k), viewed.delete(k), forget(k));
+    for (const k of subscribed) if (!live.has(k)) (subscribed.delete(k), reading.delete(k), state.events.delete(k), active.delete(k), replies.delete(k), viewed.delete(k), forget(k), dropOutputs(k));
     if (!state.selected || !selectedRow()) {
       const first = rows()[0]?.key;
       if (first) select(first);
@@ -515,6 +520,13 @@ export function connect(client: Client, seen?: SeenStore) {
       // serve's own (a refusal): it says why, not "reconnecting", and goes like that one on reconnect.
       if (offline) dismiss(offline);
       return void (offline = notify(u.text));
+    }
+    if (u.type === "output") {
+      const k = key(u.host, u.session);
+      // its end came first: no tail to show (newest first, as a codex id may come again in a later process)
+      const last = state.events.get(k)?.findLast((e) => "id" in e && e.id === u.id && (e.type === "tool_call" || e.type === "shell" || e.type === "tool_result" || e.type === "shell_end"));
+      if (last?.type === "tool_result" || last?.type === "shell_end") return;
+      return void (state.outputs.set(`${k}#${u.id}`, u.tail.replace(ANSI, "")), changed());
     }
     if (u.type !== "event") return; // script output: not shown in the TUI yet
     const k = key(u.host, u.event.session), last = state.events.get(k)?.at(-1)?.seq;
