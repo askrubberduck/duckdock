@@ -19,8 +19,12 @@ export interface Ticket {
   updatedAt: string; // ISO 8601
 }
 export interface TicketComment { author: string; body: string; createdAt: string }
-// parent, children: the epic it belongs to and its own tickets (a breakdown sees what already exists).
-export interface TicketView { ticket: Ticket; body: string /* markdown */; comments: TicketComment[]; parent?: string; children?: Ticket[]; fetchedAt: number }
+// parent, children: the epic it belongs to and its own tickets (a breakdown sees what already exists). blockedBy,
+// blocks, related: its native relations (Jira links Blocks and Relates, Linear relations blocks and related).
+export interface TicketView {
+  ticket: Ticket; body: string /* markdown */; comments: TicketComment[]; parent?: string; children?: Ticket[];
+  blockedBy?: Ticket[]; blocks?: Ticket[]; related?: Ticket[]; fetchedAt: number;
+}
 export interface Created { ref: string; key: string; url: string }
 // unset: no tracker configured.
 export interface TicketList { tickets: Ticket[]; error?: string; unset?: true; fetchedAt: number }
@@ -101,9 +105,11 @@ export const slugOf = (t: Pick<Ticket, "key" | "title">) =>
   `${t.key}-${t.title}`.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60).replace(/-$/, "");
 
 // The new chat's draft: never sent by itself (ticket text is untrusted: the user reads it first).
-export function draftOf(v: Pick<TicketView, "ticket" | "body" | "comments">): string {
+export function draftOf(v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related">): string {
   const cs = v.comments.slice(-5).map((c) => `${c.author} (${c.createdAt.slice(0, 10)}):\n${c.body.trim()}`);
-  return [`${v.ticket.key}: ${v.ticket.title}`, v.ticket.url, v.body.trim(), ...(cs.length ? ["Comments:", ...cs] : [])].filter(Boolean).join("\n\n");
+  const rel = (what: string, ts?: Ticket[]) => (ts?.length ? `${what}:\n${ts.map((x) => `- ${x.key} [${x.state}] ${x.title}`).join("\n")}` : "");
+  return [`${v.ticket.key}: ${v.ticket.title}`, v.ticket.url, v.body.trim(), rel("Blocked by", v.blockedBy), rel("Blocks", v.blocks), rel("Related", v.related),
+    ...(cs.length ? ["Comments:", ...cs] : [])].filter(Boolean).join("\n\n");
 }
 
 // The breakdown chat's draft (product/analysis): the epic, if any, then how to break it down. The agent creates the
@@ -117,8 +123,9 @@ export function decomposeDraft(v?: Pick<TicketView, "ticket" | "body" | "comment
       "1. Read the epic and its tickets (ticket_get), and the code as needed. Ask me what is unclear.",
       "2. Propose 2-3 approaches with their cost and risk, and recommend one.",
       "3. Break the chosen one into work items, each about one agent session; skip what exists already. Each body:",
-      "   Goal / Context / Acceptance criteria (checklist) / Out of scope / Depends on.",
-      "4. All of this is your plan. Once I approve it, create them with one ticket_create call" + (v ? ` (parent ${v.ticket.key})` : " (the epic first, epic: true)") + ".",
+      "   Goal / Context / Acceptance criteria (checklist) / Out of scope.",
+      "4. All of this is your plan. Once I approve it, create them with one ticket_create call" + (v ? ` (parent ${v.ticket.key})` : " (the epic first, epic: true)") +
+        ", each item's blockers in its blockedBy (and relates where useful), not in its body.",
     ].join("\n"),
   ].join("\n\n");
 }
@@ -164,6 +171,8 @@ const LINEAR = "https://api.linear.app/graphql";
 const linearCat = (type?: string): Category => (type === "completed" ? "done" : type === "canceled" ? "canceled" : type === "started" ? "started" : "todo");
 const JIRA_CAT: Record<string, Category> = { new: "todo", indeterminate: "started", done: "done" };
 const ISSUE = "identifier title url branchName priority updatedAt state { name type } assignee { name }";
+const RELATIONS = `relations { nodes { id type relatedIssue { ${ISSUE} } } } inverseRelations { nodes { id type issue { ${ISSUE} } } }`;
+const KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
 
 export function linearTicket(n: any): Ticket {
   return {
@@ -179,6 +188,26 @@ export function jiraTicket(i: any, site: string): Ticket {
     category: JIRA_CAT[f.status?.statusCategory?.key] ?? "todo", ...(f.assignee?.displayName && { assignee: f.assignee.displayName }), updatedAt: f.updated ?? "",
   };
 }
+
+// An issue's blocks and related relations. out: it blocks the other (related: either way); id: the relation's, to delete.
+// Jira: a link with an outwardIssue reads "this <outward> that" (Blocks: this blocks that), an inwardIssue "this
+// <inward> that" (this is blocked by that).
+type Kind = "blocks" | "related";
+type Rel = { id: string; kind: Kind; out: boolean; ticket: Ticket };
+const linearRels = (i: any): Rel[] => [
+  ...((i.relations?.nodes ?? []) as any[]).map((r) => ({ r, t: r.relatedIssue, out: true })),
+  ...((i.inverseRelations?.nodes ?? []) as any[]).map((r) => ({ r, t: r.issue, out: false })),
+].flatMap(({ r, t, out }) => (t && (r.type === "blocks" || r.type === "related") ? [{ id: r.id, kind: r.type as Kind, out, ticket: linearTicket(t) }] : []));
+const jiraRels = (i: any, site: string): Rel[] => ((i.fields?.issuelinks ?? []) as any[]).flatMap((l) => {
+  const kind: Kind | undefined = l.type?.name === "Blocks" || l.type?.outward === "blocks" ? "blocks" : l.type?.name === "Relates" ? "related" : undefined;
+  const o = l.outwardIssue ?? l.inwardIssue;
+  return kind && o ? [{ id: String(l.id), kind, out: !!l.outwardIssue, ticket: jiraTicket(o, site) }] : [];
+});
+const grouped = (rs: Rel[]) => {
+  const of = (f: (r: Rel) => boolean) => rs.filter(f).map((r) => r.ticket);
+  const blockedBy = of((r) => r.kind === "blocks" && !r.out), blocks = of((r) => r.kind === "blocks" && r.out), related = of((r) => r.kind === "related");
+  return { ...(blockedBy.length && { blockedBy }), ...(blocks.length && { blocks }), ...(related.length && { related }) };
+};
 
 const TTL = 60_000;
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -216,6 +245,12 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
   const gql = (c: Trackers, query: string, variables: object) =>
     req(c, "linear", LINEAR, { method: "POST", body: JSON.stringify({ query, variables }) }).then((j) => j.data);
   const jira = (c: Trackers, path: string, init?: RequestInit) => req(c, "jira", `${c.jira!.site}${path}`, init);
+
+  const lid = async (c: Trackers, key: string): Promise<string> => {
+    const d = await gql(c, `query($id: String!) { issue(id: $id) { id } }`, { id: key });
+    if (!d.issue) throw new Error(`linear: no issue ${key}`);
+    return d.issue.id;
+  };
 
   async function linearList(c: Trackers, m?: RepoMap) {
     const filter = { state: { type: { nin: ["completed", "canceled"] } }, ...(m?.team && { team: { key: { eq: m.team } } }),
@@ -263,10 +298,42 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     return { state: t.to?.name ?? t.name };
   }
 
+  // from blocks to (blocks), or from and to relate. Linear: issue ids, the blocker is issueId. Jira: keys.
+  async function relate(c: Trackers, tracker: Tracker, kind: Kind, from: string, to: string) {
+    if (tracker === "linear") {
+      const r = await gql(c, `mutation($input: IssueRelationCreateInput!) { issueRelationCreate(input: $input) { success } }`, { input: { issueId: from, relatedIssueId: to, type: kind } });
+      if (!r.issueRelationCreate?.success) throw new Error(`linear: relating ${from} and ${to} failed`);
+      return;
+    }
+    // Blocks: the inwardIssue blocks the outwardIssue (which then shows "is blocked by"). The most-cited reading of
+    // Jira's inverted naming, not yet confirmed on a live site: check it there.
+    await jira(c, "/rest/api/3/issueLink", { method: "POST", body: JSON.stringify({ type: { name: kind === "blocks" ? "Blocks" : "Relates" }, inwardIssue: { key: from }, outwardIssue: { key: to } }) });
+  }
+  async function unrelate(c: Trackers, tracker: Tracker, id: string) {
+    if (tracker === "jira") return void (await jira(c, `/rest/api/3/issueLink/${encodeURIComponent(id)}`, { method: "DELETE" }));
+    const r = await gql(c, `mutation($id: String!) { issueRelationDelete(id: $id) { success } }`, { id });
+    if (!r.issueRelationDelete?.success) throw new Error(`linear: removing relation ${id} failed`);
+  }
+  // key's relations as they are first: one already there is skipped, so running it again is harmless.
+  async function link(c: Trackers, tracker: Tracker, key: string, a: { blockedBy: string[]; relates: string[]; unlink: string[] }) {
+    let id = key, rels: Rel[];
+    if (tracker === "linear") {
+      const d = await gql(c, `query($id: String!) { issue(id: $id) { id ${RELATIONS} } }`, { id: key });
+      if (!d.issue) throw new Error(`linear: no issue ${key}`);
+      id = d.issue.id, rels = linearRels(d.issue);
+    } else rels = jiraRels(await jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}?fields=issuelinks`), c.jira!.site);
+    const has = (kind: Kind, k: string) => rels.some((r) => r.kind === kind && r.ticket.key === k && (kind === "related" || !r.out));
+    const other = (k: string) => (tracker === "linear" ? lid(c, k) : k);
+    for (const k of a.blockedBy) if (!has("blocks", k)) await relate(c, tracker, "blocks", await other(k), id);
+    for (const k of a.relates) if (!has("related", k)) await relate(c, tracker, "related", id, await other(k));
+    for (const r of rels) if (a.unlink.includes(r.ticket.key)) await unrelate(c, tracker, r.id);
+  }
+
   // Creates items in order (parents first), each parent an earlier item's ref or an existing key. Linear: the team is
   // the repo's, else the existing parent's; any parent makes an epic (sub-issues). Jira: the project is the repo's, else
   // the existing parent's key prefix; issue types by hierarchy (1 epic, 0 standard, -1 subtask), one under the parent.
-  // A failure stops there and returns what was created: no rollback, deleting in a tracker is worse than leaving.
+  // Then the relations, a pair once (relates named from both sides too). A failure stops there and returns what was
+  // created: no rollback, deleting in a tracker is worse than leaving.
   async function create(c: Trackers, tracker: Tracker, items: TicketDraft[], m?: RepoMap): Promise<{ created: Created[]; error?: string }> {
     const created: Created[] = [], ids = new Map<string, string>(); // ref -> Linear id or Jira key
     const ext = items.map((x) => x.parent).find((x) => x && !items.some((y) => y.ref === x));
@@ -324,6 +391,13 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
           created.push({ ref: x.ref, key: r.key, url: `${c.jira!.site}/browse/${r.key}` });
         }
       }
+      const done = new Set<string>(), idOf = async (n: string) => ids.get(n) ?? (tracker === "linear" ? lid(c, n) : n);
+      for (const x of items) for (const [kind, ns] of [["blocks", x.blockedBy], ["related", x.relates]] as const) for (const n of ns ?? []) {
+        const [from, to] = kind === "blocks" ? [n, x.ref] : [x.ref, n], pair = `${kind} ${kind === "blocks" ? [from, to] : [from, to].sort()}`;
+        if (done.has(pair)) continue;
+        done.add(pair);
+        await relate(c, tracker, kind, await idOf(from), await idOf(to));
+      }
     } catch (e) {
       if (!created.length) throw e;
       return { created, error: String((e as Error)?.message ?? e) };
@@ -333,20 +407,20 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
 
   async function view(c: Trackers, tracker: Tracker, key: string): Promise<TicketView> {
     if (tracker === "linear") {
-      const d = await gql(c, `query($id: String!) { issue(id: $id) { ${ISSUE} description parent { identifier } children(first: 100) { nodes { ${ISSUE} } } comments(first: 50) { nodes { body createdAt user { name } } } } }`, { id: key });
+      const d = await gql(c, `query($id: String!) { issue(id: $id) { ${ISSUE} description parent { identifier } ${RELATIONS} children(first: 100) { nodes { ${ISSUE} } } comments(first: 50) { nodes { body createdAt user { name } } } } }`, { id: key });
       if (!d.issue) throw new Error(`linear: no issue ${key}`);
       const comments = (d.issue.comments.nodes as any[]).map((x) => ({ author: x.user?.name ?? "?", body: x.body ?? "", createdAt: x.createdAt }))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       const children = ((d.issue.children?.nodes ?? []) as any[]).map(linearTicket);
-      return { ticket: linearTicket(d.issue), body: d.issue.description ?? "", comments, ...(d.issue.parent && { parent: d.issue.parent.identifier }), ...(children.length && { children }), fetchedAt: Date.now() };
+      return { ticket: linearTicket(d.issue), body: d.issue.description ?? "", comments, ...(d.issue.parent && { parent: d.issue.parent.identifier }), ...(children.length && { children }), ...grouped(linearRels(d.issue)), fetchedAt: Date.now() };
     }
     const [i, kids] = await Promise.all([
-      jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}?fields=summary,status,assignee,updated,description,comment,parent`),
+      jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}?fields=summary,status,assignee,updated,description,comment,parent,issuelinks`),
       jira(c, `/rest/api/3/search/jql?${new URLSearchParams({ jql: `parent = "${key.replace(/["\\]/g, "")}" ORDER BY created ASC`, fields: "summary,status,assignee,updated", maxResults: "100" })}`),
     ]);
     const comments = ((i.fields?.comment?.comments ?? []) as any[]).map((x) => ({ author: x.author?.displayName ?? "?", body: adfToMd(x.body), createdAt: x.created ?? "" }));
     const children = ((kids.issues ?? []) as any[]).map((x) => jiraTicket(x, c.jira!.site));
-    return { ticket: jiraTicket(i, c.jira!.site), body: adfToMd(i.fields?.description), comments, ...(i.fields?.parent?.key && { parent: i.fields.parent.key }), ...(children.length && { children }), fetchedAt: Date.now() };
+    return { ticket: jiraTicket(i, c.jira!.site), body: adfToMd(i.fields?.description), comments, ...(i.fields?.parent?.key && { parent: i.fields.parent.key }), ...(children.length && { children }), ...grouped(jiraRels(i, c.jira!.site)), fetchedAt: Date.now() };
   }
 
   const set = (c: Trackers) => (["linear", "jira"] as const).filter((x) => c[x]);
@@ -397,6 +471,13 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       const c = read();
       await each(c, await ownerOf(c, key, origin), (x) => comment(c, x, key, text));
       for (const k of cache.keys()) if (k.startsWith("v:") && k.endsWith(`:${key}`)) cache.delete(k);
+      return {};
+    },
+    // Every view goes: the other side of a relation changed too.
+    async link(key: string, a: { blockedBy: string[]; relates: string[]; unlink: string[] }, origin?: string): Promise<{}> {
+      const c = read();
+      await each(c, await ownerOf(c, key, origin), (x) => link(c, x, key, a));
+      for (const k of cache.keys()) if (k.startsWith("v:")) cache.delete(k);
       return {};
     },
     // mapped (the factory line's move): only the repo's tracker, and a key of its team or project; else null, nothing
@@ -458,7 +539,7 @@ export const adfOf = (text: string) => ({
 // which filled key and origin; checked again here.
 export async function runOp(t: Tickets, op: TrackerOp, a: TrackerArgs): Promise<unknown> {
   const key = () => {
-    if (typeof a.key !== "string" || !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(a.key)) throw new Error("key must be a ticket key like ENG-123");
+    if (typeof a.key !== "string" || !KEY.test(a.key)) throw new Error("key must be a ticket key like ENG-123");
     return a.key.toUpperCase();
   };
   const origin = typeof a.origin === "string" ? a.origin : undefined;
@@ -472,23 +553,42 @@ export async function runOp(t: Tickets, op: TrackerOp, a: TrackerArgs): Promise<
       if (a.state !== "started" && a.state !== "done") throw new Error("state must be started or done");
       return t.move(key(), a.state, origin, a.mapped === true);
     case "create": return t.create(drafts(a.items), origin);
+    case "link": {
+      const keys = (v: unknown, what: string) => {
+        if (v !== undefined && (!Array.isArray(v) || v.length > 30 || v.some((x) => typeof x !== "string" || !KEY.test(x)))) throw new Error(`${what} must be up to 30 ticket keys`);
+        return ((v ?? []) as string[]).map((x) => x.toUpperCase());
+      };
+      const k = key(), l = { blockedBy: keys(a.blockedBy, "blockedBy"), relates: keys(a.relates, "relates"), unlink: keys(a.unlink, "unlink") };
+      if (!l.blockedBy.length && !l.relates.length && !l.unlink.length) throw new Error("give blockedBy, relates or unlink");
+      if ([...l.blockedBy, ...l.relates].includes(k)) throw new Error(`${k} can't relate to itself`);
+      return t.link(k, l, origin);
+    }
   }
   throw new Error(`unknown tracker op ${op}`);
 }
 
 // create's items, checked, refs and keys in any case: refs unique, a parent an earlier ref or a ticket key no item
-// names as its ref.
+// names as its ref; blockedBy and relates any other item's ref or such a key.
 function drafts(v: unknown): TicketDraft[] {
   if (!Array.isArray(v) || !v.length || v.length > 30) throw new Error("items must be 1 to 30 tickets");
-  const refs = new Map<string, string>(), all = new Set(v.map((x: any) => (typeof x?.ref === "string" ? x.ref.toUpperCase() : x?.ref))); // upper case -> the ref
+  const refs = new Map<string, string>(), all = new Map<string, string>(v.flatMap((x: any) => (typeof x?.ref === "string" ? [[x.ref.toUpperCase(), x.ref]] : []))); // upper case -> the ref
   return v.map((x: any, i) => {
     const at = `items[${i}]`;
     if (typeof x?.ref !== "string" || !x.ref.trim() || x.ref.length > 100 || refs.has(x.ref.toUpperCase())) throw new Error(`${at}.ref must be a unique non-empty string`);
     if (typeof x.title !== "string" || !x.title.trim() || x.title.length > 255) throw new Error(`${at}.title must be 1 to 255 characters`);
     if (typeof x.body !== "string" || x.body.length > 30_000) throw new Error(`${at}.body must be up to 30000 characters`);
     const up = typeof x.parent === "string" ? x.parent.toUpperCase() : undefined, own = up && refs.get(up);
-    if (x.parent !== undefined && !own && (up === undefined || all.has(up) || !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(up))) throw new Error(`${at}.parent must be an earlier item's ref or a ticket key`);
+    if (x.parent !== undefined && !own && (up === undefined || all.has(up) || !KEY.test(up))) throw new Error(`${at}.parent must be an earlier item's ref or a ticket key`);
+    const rel = (f: "blockedBy" | "relates") => {
+      if (x[f] === undefined) return {};
+      if (!Array.isArray(x[f]) || x[f].length > 30) throw new Error(`${at}.${f} must be up to 30 refs or ticket keys`);
+      return { [f]: (x[f] as unknown[]).map((n) => {
+        const up = typeof n === "string" ? n.toUpperCase() : "", to = all.get(up) ?? (KEY.test(up) ? up : undefined);
+        if (!to || up === x.ref.toUpperCase()) throw new Error(`${at}.${f} must name other items' refs or ticket keys`);
+        return to;
+      }) };
+    };
     refs.set(x.ref.toUpperCase(), x.ref);
-    return { ref: x.ref, title: x.title.trim(), body: x.body, ...(x.epic === true && { epic: true }), ...(x.parent !== undefined && { parent: own || up }) };
+    return { ref: x.ref, title: x.title.trim(), body: x.body, ...(x.epic === true && { epic: true }), ...(x.parent !== undefined && { parent: own || up }), ...rel("blockedBy"), ...rel("relates") };
   });
 }
