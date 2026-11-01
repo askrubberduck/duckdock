@@ -38,6 +38,14 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
       emit({ type: "tool_result", id: `${id}l`, output: long, isError: false });
       emit({ type: "error", message: long });
     }
+    // "!out <text>": a running Bash call's output (text split across chunks), its result 400 ms later
+    if (text.startsWith("!out ")) {
+      const t = text.slice(5), half = t.length >> 1;
+      emit({ type: "tool_call", id: `${id}o`, name: "Bash", input: { command: "npm test" } });
+      for (const chunk of ["one\n", t.slice(0, half), `${t.slice(half)}\n`]) emit({ type: "output", id: `${id}o`, chunk });
+      await new Promise((r) => setTimeout(r, 400));
+      emit({ type: "tool_result", id: `${id}o`, output: `one\n${t}\n`, isError: false });
+    }
     // "!wide": a tool call of 80 strings of 5000 characters, too large for a reply even with each string cut (a test's small cap)
     if (text === "!wide") emit({ type: "tool_call", id: `${id}w`, name: "Bash", input: { parts: Array.from({ length: 80 }, () => "w".repeat(5000)) } });
     // "!planned": as claude once its plan is approved, out of plan mode

@@ -5,7 +5,7 @@ import { VERSION, type Project, type PullRequest, type SessionEvent, type Sessio
 import { prOf, stackOf } from "../client/prs.ts";
 import { hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
-import { agentNow, agentUses, agentWho, omittedOf, stepOf, thinkStep, withWho, type StepKind } from "../client/steps.ts";
+import { agentNow, agentUses, agentWho, exitCode, liveLines, nowStep, omittedOf, runEnd, stepOf, thinkStep, withWho, type StepKind } from "../client/steps.ts";
 import { askChanges, askNetwork, askWhat, changeOf, planOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import type { ChangedFile } from "../client/changes.ts";
@@ -376,6 +376,17 @@ function Asked({ tool, input, hidden }: { tool: string; input: unknown; hidden?:
 }
 
 const SHELL = 20; // a shell's output lines shown while not open
+const LIVE = 5; // a running command's last output lines shown under its row
+// A running command's spinner and age, at its row's right (hostd's clock may be ahead: never later than now).
+function RunAge({ from }: { from: number }) {
+  useTick(true);
+  const now = Date.now();
+  return <text fg={C.dim} wrapMode="none" flexShrink={0}> {SPIN[Math.floor(now / 120) % SPIN.length]} {fmtDuration(now - Math.min(now, from))}</text>;
+}
+const RunEndText = ({ ms, ok, code }: { ms?: number; ok: boolean; code?: number | null }) =>
+  ms === undefined ? null : <text fg={ok ? C.ok : C.err} wrapMode="none" flexShrink={0}> {runEnd(ms, ok, code)}</text>;
+// A running command's output so far (store.ts outputOf): its last lines.
+const Live = ({ tail }: { tail?: string }) => (tail ? <Gutter g="  ⎿  " fg={C.dim}><text fg={C.dim}>{liveLines(tail, LIVE).join("\n")}</text></Gutter> : null);
 // A collapsed output in one row: its first line, clipped by the row, then how many lines follow.
 function FirstLine({ out, fg }: { out: string; fg: string }) {
   const ls = out.split("\n");
@@ -391,7 +402,8 @@ const KIND: Record<StepKind, string> = { think: "✻", shell: "$", read: "≡", 
 // in full and subagent steps nested, else first lines and a count.
 // width: the transcript's, for the one-line tool headers. A step is one row until open: its kind, title, preview and,
 // at the right, an edit's +/- or a failure's line; a click on it (toggle) opens that one alone.
-export const Entry = memo(function Entry({ n, pending, open, syntax, width, toggle }: { n: Node; pending: boolean; open: boolean; syntax: SyntaxStyle; width: number; toggle?: (seq: number) => void }): ReactNode {
+// live: a running shell's or call's output so far.
+export const Entry = memo(function Entry({ n, pending, open, syntax, width, toggle, live }: { n: Node; pending: boolean; open: boolean; syntax: SyntaxStyle; width: number; toggle?: (seq: number) => void; live?: string }): ReactNode {
   const e = n.e;
   switch (e.type) {
     case "user":
@@ -417,16 +429,22 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       const r = n.res, arg = toolArg(e.name, e.input);
       const agent = n.kids.length > 0 || isAgentTool(e.name), calls = n.kids.flatMap((k) => (k.e.type === "tool_call" ? [k.e] : []));
       const now = agentNow(n.step, calls.at(-1)), uses = agentUses(calls.length, n.step);
+      const shell = !agent && stepOf(e.name, e.input).kind === "shell";
       if (!open && !agent) {
-        const s = stepOf(e.name, e.input, r), ch = s.change;
-        const right = s.error ? ` ${s.error}` : ch ? ` +${ch.add} −${ch.del}` : e.name === "Read" && r ? ` ${tn("tool.read", readLines(r.output))}` : "";
+        const s = stepOf(e.name, e.input, r, e.ts), ch = s.change;
+        const end = shell && r && s.ms !== undefined ? ` ${runEnd(s.ms, !s.isError, exitCode(r.output))}` : "";
+        const right = end || (s.error ? ` ${s.error}` : ch ? ` +${ch.add} −${ch.del}` : e.name === "Read" && r ? ` ${tn("tool.read", readLines(r.output))}` : shell && !r ? " ⠋ 0:00:00" : "");
         const rw = Math.min(right.length, Math.floor(width / 3)), title = cut(s.title, width - 2 - rw);
         return (
-          <Click marginTop={1} click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
-            <text fg={s.isError ? C.err : C.text} wrapMode="none" flexShrink={0}><span fg={!r ? C.dim : s.isError ? C.err : C.ok}>{KIND[s.kind]}</span> <b>{title}</b></text>
-            <text fg={C.dim} wrapMode="none" flexGrow={1} flexShrink={1}>{cut(`  ${s.preview}`, Math.max(0, width - 2 - title.length - rw))}</text>
-            {right && <text fg={s.isError ? C.err : C.dim} wrapMode="none" flexShrink={0}>{ch ? <> <span fg={C.ok}>+{ch.add}</span> <span fg={C.dim}>−{ch.del}</span></> : cut(right, rw)}</text>}
-          </Click>
+          <box flexDirection="column" marginTop={1} flexShrink={0}>
+            <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
+              <text fg={s.isError ? C.err : C.text} wrapMode="none" flexShrink={0}><span fg={!r ? C.dim : s.isError ? C.err : C.ok}>{KIND[s.kind]}</span> <b>{title}</b></text>
+              <text fg={C.dim} wrapMode="none" flexGrow={1} flexShrink={1}>{cut(`  ${s.preview}`, Math.max(0, width - 2 - title.length - rw))}</text>
+              {shell && !r ? <RunAge from={e.ts} />
+                : right && <text fg={s.isError ? C.err : end ? C.ok : C.dim} wrapMode="none" flexShrink={0}>{ch ? <> <span fg={C.ok}>+{ch.add}</span> <span fg={C.dim}>−{ch.del}</span></> : cut(right, rw)}</text>}
+            </Click>
+            {!r && <Live tail={live} />}
+          </box>
         );
       }
       const out = r ? report(r.output).trimEnd() : "";
@@ -435,7 +453,9 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       const name = ch && !ch.write ? "Update" : toolLabel(e.name), what = ch?.path || arg, who = agent ? agentWho(e.input) : undefined, room = width - 2 - name.length;
       return (
         <box flexDirection="column" marginTop={1} flexShrink={0}>
-          <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}><text fg={C.text} wrapMode="none" flexGrow={1}><span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{cut(name, width - 2)}</b>{who ? <>{cut("(", room)}<span fg={C.text}>{cut(who, room - 1)}</span>{cut(` · ${what})`, room - 1 - who.length)}</> : cut(what ? `(${what})` : "", room)}</text></Click>
+          <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}><text fg={C.text} wrapMode="none" flexGrow={1} flexShrink={1}><span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{cut(name, width - 2)}</b>{who ? <>{cut("(", room)}<span fg={C.text}>{cut(who, room - 1)}</span>{cut(` · ${what})`, room - 1 - who.length)}</> : cut(what ? `(${what})` : "", room)}</text>
+            {shell && (r ? <RunEndText ms={r.ts - e.ts} ok={!r.isError} code={exitCode(r.output)} /> : <RunAge from={e.ts} />)}</Click>
+          {!r && <Live tail={live} />}
           {agent && (open
             ? <box flexDirection="column" paddingLeft={2} flexShrink={0}>{n.kids.map((k) => <Entry key={k.e.seq} n={k} pending={false} open syntax={syntax} width={width - 2} />)}</box>
             : <text fg={C.dim} wrapMode="none">{cut(`  ⎿  ${tn("count.toolUses", uses)} · ${t(!r ? "ev.running" : r.isError ? "ev.failed" : "ev.done")}${!r && now ? ` · ${now}` : ""}`, width)}</text>)}
@@ -467,12 +487,15 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       const bad = !!end && end.exitCode !== 0;
       return (
         <box flexDirection="column" marginTop={1} flexShrink={0}>
-          <text fg={C.text} wrapMode="none"><span fg={!end ? C.dim : bad ? C.err : C.ok}>!</span> <b>{cut(e.command.split("\n")[0]!, width - 2)}</b></text>
-          <Gutter g="  ⎿  " fg={bad ? C.err : C.dim}>
-            <text fg={C.dim}>{!end ? t("ev.running")
-              : `${end.cut ? `… ${t("shell.cut")}\n` : ""}${shown.join("\n") || t("panel.noOutput")}${shown.length < lines.length ? `\n… ${tn("count.lines", lines.length - shown.length)}` : ""}`}</text>
-            {bad && <text fg={C.err}>{end!.exitCode === null ? t("shell.killed") : t("shell.exit", { code: end!.exitCode })}</text>}
-          </Gutter>
+          <box flexDirection="row" height={1} flexShrink={0}>
+            <text fg={C.text} wrapMode="none" flexGrow={1} flexShrink={1}><span fg={!end ? C.dim : bad ? C.err : C.ok}>!</span> <b>{cut(e.command.split("\n")[0]!, width - 14)}</b></text>
+            {end ? <RunEndText ms={end.ts - e.ts} ok={!bad} code={end.exitCode} /> : <RunAge from={e.ts} />}
+          </box>
+          {!end ? <Live tail={live} /> : (
+            <Gutter g="  ⎿  " fg={bad ? C.err : C.dim}>
+              <text fg={C.dim}>{`${end.cut ? `… ${t("shell.cut")}\n` : ""}${shown.join("\n") || t("panel.noOutput")}${shown.length < lines.length ? `\n… ${tn("count.lines", lines.length - shown.length)}` : ""}`}</text>
+            </Gutter>
+          )}
         </box>
       );
     }
@@ -522,7 +545,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
     case "message_resolved":
       return <text fg={C.dim}>  ⎿  {t(e.delivered ? "msg.delivered" : "msg.discarded")}</text>;
   }
-}, (a, b) => a.n.e === b.n.e && a.n.size === b.n.size && a.pending === b.pending && a.open === b.open && a.syntax === b.syntax && a.width === b.width);
+}, (a, b) => a.n.e === b.n.e && a.n.size === b.n.size && a.pending === b.pending && a.open === b.open && a.syntax === b.syntax && a.width === b.width && a.live === b.live);
 
 // Under an entry, a line for each of its events with a part not shown; a click opens it (dump).
 export const Omitted = ({ n, dump }: { n: Node; dump: (seq: number) => void }) =>
@@ -536,13 +559,14 @@ const RIPPLE = ["·", "∘", "○", "◯", "○", "∘"];
 // The chat's Remote Control link (session.remote), opened by a click as the transcript's links are (useLinkClick).
 export const RemoteLine = ({ url }: { url: string }) => <text fg={C.dim} flexShrink={0}>⇄ {t("remote.title")}: <a href={url}><span fg={C.link}><u>{url}</u></span></a></text>;
 
-export function Working({ from, turn }: { from: number; turn: number }) {
+// step: the turn's current one (steps.ts nowStep), named in place of the verb, with its own age.
+export function Working({ from, turn, step, width }: { from: number; turn: number; step?: ReturnType<typeof nowStep>; width: number }) {
   useTick(true);
   const now = Date.now();
   const verbs = t("work.verbs").split("\n"), tips = t("work.tipsTui").split("\n");
   return (
     <box flexDirection="column" marginTop={1} flexShrink={0}>
-      <text fg={C.text}><span fg={C.dim}>{RIPPLE[Math.floor(now / 120) % RIPPLE.length]}</span> {verbs[turn % verbs.length]}… <span fg={C.dim}>({fmtDuration(now - from)})</span></text>
+      <text fg={C.text} wrapMode="none"><span fg={C.dim}>{RIPPLE[Math.floor(now / 120) % RIPPLE.length]}</span> {step ? cut(step.text, width - 16) : verbs[turn % verbs.length]}… <span fg={C.dim}>({fmtDuration(now - Math.min(now, step?.at ?? from))})</span></text>
       <text fg={C.dim}>  ⎿  {t("work.tip")}: {tips[turn % tips.length]}</text>
     </box>
   );

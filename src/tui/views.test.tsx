@@ -127,7 +127,7 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
   expect(clicked).toEqual([3]); // the Bash call's row opens it alone; other buttons open nothing
   expect(f.split("\n")).toEqual([
     "✻ Thinking  I should check the rules.",
-    "$ Check gh-stack  gh stack --help                        Exit code 128",
+    "$ Check gh-stack  gh stack --help                    ✕ exit 128 · 1.0s",
     "✎ Update  a.ts                                                   +2 −1",
     `── turn 1 done · 6s · ${fmtTime(7000)}`, // look.ts turnFoot: the app's footer fields
   ]);
@@ -158,7 +158,7 @@ test("a step opened in place lays out at its full height (no row left at one lin
   await act(async () => { await s.renderOnce(); });
   const f = s.captureCharFrame().split("\n").map((l) => l.trimEnd()).filter(Boolean);
   s.renderer.destroy();
-  expect(f).toEqual(["● Bash(ls)", "  ⎿  a", "     b", "     c", "after"]);
+  expect(f).toEqual(["● Bash(ls)                        ✓ 0.0s", "  ⎿  a", "     b", "     c", "after"]);
 });
 
 test("a title or preview with \\r or control characters stays one row", async () => {
@@ -168,7 +168,7 @@ test("a title or preview with \\r or control characters stays one row", async ()
     { type: "thinking", text: "first\rsecond" },
   ]);
   s.renderer.destroy();
-  expect(f.split("\n")).toEqual(["$ List  ls", "✻ Thinking  first"]);
+  expect(f.split("\n")).toEqual(["$ List  ls                                                      ✓ 1.0s", "✻ Thinking  first"]);
 });
 
 test("a collapsed tool output of one long line takes one row: clipped by the width, then its line count", async () => {

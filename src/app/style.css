@@ -208,6 +208,10 @@ details.tool > .group-body { font: var(--text-md)/var(--lh-md) var(--font-sans);
 :is(.tool, .ask) .diff .add { background: var(--ok-soft); } :is(.tool, .ask) .diff .del { background: var(--err-soft); }
 .tool.bad .log { background: var(--err-soft); color: var(--err); border-color: color-mix(in srgb, var(--err) 30%, transparent); }
 .tool .spin { width: 14px; height: 14px; }
+.tool .run-end { flex: none; padding-left: var(--sp-2); font-variant-numeric: tabular-nums; } .tool .run-end.ok { color: var(--ok); } .tool .run-end.err { color: var(--err); }
+.tool .hint + .run-end { padding-left: 0; } .tool .run-age { flex: none; font-variant-numeric: tabular-nums; }
+.log.live { margin: 0 0 var(--sp-2) 22px; color: var(--fg-muted); font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; } /* a running command's last lines */
+.working .step { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60ch; font-family: var(--font-mono); }
 .tool .stat, .group-head .stat { margin-left: auto; padding-left: var(--sp-2); flex: none; font-variant-numeric: tabular-nums; } /* a step's +/-: opens its diff */
 .tool .stat .add, .tool .stat .del, .group-head .stat .add, .group-head .stat .del { font-weight: 500; }
 .tool .log.input, .tool.bad .log.input { color: var(--fg); background: var(--surface-1); border-color: var(--border); overflow-wrap: anywhere; } /* what the step ran, failed or not */

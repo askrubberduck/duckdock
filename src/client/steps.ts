@@ -4,6 +4,7 @@
 import type { SessionEvent } from "../protocol.ts";
 import { t } from "../i18n/index.ts";
 import { changeOf, toolArg, toolLabel, type Change } from "./tools.ts";
+import { fmtDuration } from "./store.ts";
 
 export type StepKind = "think" | "shell" | "read" | "edit" | "search" | "web" | "skill" | "agent" | "mcp" | "todo" | "tool";
 export interface Step {
@@ -77,3 +78,32 @@ export const omittedOf = (...es: (SessionEvent | undefined)[]) => es.filter((e):
 // The dump goes once read: hostd only wipes its tmp at start.
 export const pagerCmd = (path: string) => ["sh", "-lc", 'trap \'rm -f "$1"\' EXIT HUP INT TERM; ${PAGER:-less} "$1"', "sh", path];
 export const thinkStep = (text: string): Step => ({ kind: "think", title: t("step.thinking"), preview: oneLine(text), isError: false, change: null });
+
+// A command's duration as its row says it: tenths under 10 s ("3.2s"), else fmtDuration's.
+export const runFor = (ms: number) => (ms < 10_000 ? t("dur.s", { s: (Math.max(0, ms) / 1000).toFixed(1) }) : fmtDuration(ms));
+// A command's end: "✓ 3.2s", "✕ exit 1 · 41s"; code null: killed; undefined: a failure without one ("✕ 41s").
+export const runEnd = (ms: number, ok: boolean, code?: number | null) =>
+  ok ? `✓ ${runFor(ms)}` : `✕ ${code === null ? `${t("shell.killed")} · ` : code !== undefined ? `${t("shell.exit", { code })} · ` : ""}${runFor(ms)}`;
+// A failed command's exit code, as its agent words it ("Exit code 1", "exited with code 2").
+export const exitCode = (out: string) => {
+  const m = /\bexit(?:ed)?(?: with)? code:? (\d+)/i.exec(out);
+  return m ? +m[1]! : undefined;
+};
+// The last n lines of a running command's output (store.ts outputOf), trailing blank ones dropped.
+export const liveLines = (tail: string, n: number) => tail.replace(/\s+$/, "").split("\n").slice(-n);
+
+// The running turn's current step, for the working line in place of its verb: the latest call or ! shell still without
+// an end since the turn began, as one line ("npm test", "Read src/x.ts"); at: when it began (hostd's clock).
+export function nowStep(evs: SessionEvent[]): { text: string; at: number } | undefined {
+  const ended = new Set<string>();
+  for (let i = evs.length - 1; i >= 0; i--) {
+    const e = evs[i]!;
+    if (e.type === "turn_start") return;
+    if (e.type === "tool_result" || e.type === "shell_end") ended.add(e.id);
+    else if (e.type === "shell" && !ended.has(e.id)) return { text: oneLine(e.command), at: e.ts };
+    else if (e.type === "tool_call" && !e.parent && !ended.has(e.id)) {
+      const s = stepOf(e.name, e.input);
+      return { text: s.kind === "shell" && s.preview ? s.preview : s.preview ? `${s.title} ${s.preview}` : s.title, at: e.ts };
+    }
+  }
+}

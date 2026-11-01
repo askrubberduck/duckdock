@@ -24,6 +24,7 @@ export type ClientUpdate =
   | { type: "event"; host: string; event: SessionEvent }
   | ({ type: "script"; host: string } & Notifications["script"]) // script output chunk
   | ({ type: "scriptExit"; host: string } & Notifications["scriptExit"])
+  | ({ type: "output"; host: string } & Notifications["output"]) // a running command's output so far
   | ({ type: "usage"; host: string } & Notifications["usage"]) // agent.usage after a live update
   | ({ type: "notice"; host: string } & Notifications["notice"])
   // ws.ts only: serve's prefs file (prefs.ts) on connect and on change; browsers: those installed on serve's machine.
