@@ -33,8 +33,9 @@ const lc = (txt: string, bg: string) => {
   return Math.abs(Math.round(o * 1000) / 10); // to 0.1, as the reference script reports it
 };
 
+// --fg-muted is secondary text (APCA 60), not body (75): at 75 dark muted lands next to --fg and the chat loses its hierarchy.
 const MIN: [RegExp, number][] = [
-  [/^--fg$/, 90], [/^--fg-muted$/, 75], [/^--(accent-text|ok|warn|err|agent-[\w-]+)$/, 60], [/^--fg-faint$/, 30], [/^--border-strong$/, 30],
+  [/^--fg$/, 90], [/^--fg-muted$/, 60], [/^--(accent-text|ok|warn|err|agent-[\w-]+)$/, 60], [/^--fg-faint$/, 30], [/^--border-strong$/, 30],
 ];
 
 test("the two dark blocks are identical", () => {
