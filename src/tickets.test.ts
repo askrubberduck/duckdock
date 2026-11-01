@@ -87,7 +87,7 @@ test("Jira: list by JQL, Basic auth, ADF view; both trackers merge by update tim
   expect(new URL(j.url).searchParams.get("jql")).toBe("assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC");
   expect(j.auth).toBe(`Basic ${btoa(`me@acme.com:${JT}`)}`);
   const v = await tk.view("API-7"); // listed by Jira: asked there only
-  expect(calls.some((c) => c.url === "https://acme.atlassian.net/rest/api/3/issue/API-7?fields=summary,status,assignee,updated,description,comment,parent")).toBe(true);
+  expect(calls.some((c) => c.url === "https://acme.atlassian.net/rest/api/3/issue/API-7?fields=summary,status,assignee,updated,description,comment,parent,issuelinks")).toBe(true);
   expect(new URL(calls.at(-1)!.url).searchParams.get("jql")).toBe('parent = "API-7" ORDER BY created ASC');
   expect(v.children?.map((x) => x.key)).toEqual(["API-7"]);
   expect([v.ticket.url, v.body, v.comments]).toEqual(["https://acme.atlassian.net/browse/API-7", "Hi", [{ author: "Dana", body: "ok", createdAt: "2026-10-01T10:00:00.000+0000" }]]);
@@ -338,4 +338,95 @@ test("view: Linear parent and children; the breakdown draft lists them", async (
   expect(d).toStartWith(`Break down this epic into work items.\n\n${draftOf(v)}\n\nIts tickets so far:\n- ENG-2 [In Progress] Part`);
   expect(d).toContain("one ticket_create call (parent ENG-1)");
   expect(decomposeDraft()).toContain("(the epic first, epic: true)");
+  expect(d).toContain("blockedBy");
+  expect(d).not.toContain("Depends on");
+});
+
+test("view: relations both ways, Linear and Jira; the draft lists them", async () => {
+  const lin = fake(() => ({ data: { issue: { ...LIN_NODE, description: "", comments: { nodes: [] },
+    relations: { nodes: [{ id: "r1", type: "blocks", relatedIssue: { ...LIN_NODE, identifier: "ENG-2" } }, { id: "r2", type: "related", relatedIssue: { ...LIN_NODE, identifier: "ENG-3" } }, { id: "r3", type: "duplicate", relatedIssue: { ...LIN_NODE, identifier: "ENG-9" } }] },
+    inverseRelations: { nodes: [{ id: "r4", type: "blocks", issue: { ...LIN_NODE, identifier: "ENG-0", title: "Auth", state: { name: "Todo", type: "unstarted" } } }, { id: "r5", type: "related", issue: { ...LIN_NODE, identifier: "ENG-4" } }] } } } }));
+  const v = await createTickets(() => ({ linear: cfg.linear }), lin.f).view("ENG-1");
+  expect([v.blockedBy, v.blocks, v.related].map((ts) => ts?.map((x) => x.key))).toEqual([["ENG-0"], ["ENG-2"], ["ENG-3", "ENG-4"]]);
+  expect(draftOf(v)).toContain("Blocked by:\n- ENG-0 [Todo] Auth\n\nBlocks:\n- ENG-2 [In Progress] Fix login\n\nRelated:");
+  const out = (key: string) => ({ key, fields: { summary: key, status: { name: "To Do", statusCategory: { key: "new" } } } });
+  const jr = fake((url) => (url.includes("search/jql") ? { issues: [] } : { ...JIRA_ISSUE, fields: { ...JIRA_ISSUE.fields, issuelinks: [
+    { id: "1", type: { name: "Blocks", inward: "is blocked by", outward: "blocks" }, inwardIssue: out("API-1") },
+    { id: "2", type: { name: "Blocks", inward: "is blocked by", outward: "blocks" }, outwardIssue: out("API-2") },
+    { id: "3", type: { name: "Relates" }, inwardIssue: out("API-3") }, { id: "4", type: { name: "Relates" }, outwardIssue: out("API-4") },
+    { id: "5", type: { name: "Cloners", outward: "clones" }, outwardIssue: out("API-5") },
+  ] } }));
+  const j = await createTickets(() => ({ jira: cfg.jira }), jr.f).view("API-7");
+  expect([j.blockedBy, j.blocks, j.related].map((ts) => ts?.map((x) => x.key))).toEqual([["API-1"], ["API-2"], ["API-3", "API-4"]]);
+  expect(jr.calls[0]!.url).toContain("issuelinks");
+});
+
+test("Jira create: relations after every item, keys resolved, blocker as inwardIssue, a mutual relates once; a failing one returns what was made", async () => {
+  let n = 0;
+  const { f, calls } = fake((url) => url.includes("createmeta") ? { issueTypes: [{ id: "12", name: "Task", hierarchyLevel: 0 }] }
+    : url.endsWith("/issueLink") ? (calls.filter((x) => x.url.endsWith("/issueLink")).length === 4 ? { errorMessages: ["no link type"] } : {}) : { key: `API-${++n}` });
+  const c: Trackers = { jira: cfg.jira, repos: { "github.com/acme/web": { tracker: "jira", project: "API" } } };
+  const tk = createTickets(() => c, f);
+  const items = [{ ref: "a", title: "A", body: "", blockedBy: ["b"], relates: ["b"] }, { ref: "b", title: "B", body: "", relates: ["a", "OPS-9"] }];
+  expect(await tk.create(items, "https://github.com/acme/web")).toEqual({ created: [{ ref: "a", key: "API-1", url: "https://acme.atlassian.net/browse/API-1" }, { ref: "b", key: "API-2", url: "https://acme.atlassian.net/browse/API-2" }] });
+  const links = calls.filter((x) => x.url.endsWith("/issueLink")).map((x) => x.body);
+  expect(calls.findIndex((x) => x.url.endsWith("/issueLink"))).toBe(3); // after both creates
+  expect(links).toEqual([
+    { type: { name: "Blocks" }, inwardIssue: { key: "API-2" }, outwardIssue: { key: "API-1" } }, // b blocks a: a "is blocked by" b
+    { type: { name: "Relates" }, inwardIssue: { key: "API-1" }, outwardIssue: { key: "API-2" } },
+    { type: { name: "Relates" }, inwardIssue: { key: "API-2" }, outwardIssue: { key: "OPS-9" } },
+  ]);
+  const r = await tk.create([{ ref: "x", title: "X", body: "", relates: ["OPS-1"] }], "https://github.com/acme/web");
+  expect(r).toEqual({ created: [{ ref: "x", key: "API-3", url: "https://acme.atlassian.net/browse/API-3" }], error: "jira: 200 no link type" });
+});
+
+test("Linear create: relations by issue id, the blocker as issueId, an existing key looked up", async () => {
+  let n = 0;
+  const { f, calls } = fake((_, b) => b.query.includes("teams") ? { data: { teams: { nodes: [{ id: "team-eng" }] } } }
+    : b.query.includes("issueRelationCreate") ? { data: { issueRelationCreate: { success: true } } }
+    : b.query.includes("issue(id") ? { data: { issue: { id: `id-${b.variables.id}` } } }
+    : { data: { issueCreate: { success: true, issue: { id: `id-${++n}`, identifier: `ENG-${10 + n}`, url: "u" } } } });
+  const c: Trackers = { linear: cfg.linear, repos: { "github.com/acme/web": { tracker: "linear", team: "ENG" } } };
+  await createTickets(() => c, f).create([{ ref: "a", title: "A", body: "", blockedBy: ["b", "ENG-1"] }, { ref: "b", title: "B", body: "", relates: ["a"] }], "https://github.com/acme/web");
+  expect(calls.filter((x) => x.body.query.includes("issueRelationCreate")).map((x) => x.body.variables.input)).toEqual([
+    { issueId: "id-2", relatedIssueId: "id-1", type: "blocks" }, { issueId: "id-ENG-1", relatedIssueId: "id-1", type: "blocks" }, { issueId: "id-2", relatedIssueId: "id-1", type: "related" }, // b relates a: from b
+  ]);
+});
+
+test("create: blockedBy and relates name other items or keys, never the item itself", async () => {
+  const t = createTickets(() => ({}), fake(() => ({})).f);
+  await expect(runOp(t, "create", { items: [{ ref: "a", title: "A", body: "", blockedBy: ["a"] }] })).rejects.toThrow("items[0].blockedBy must name other items' refs or ticket keys");
+  await expect(runOp(t, "create", { items: [{ ref: "a", title: "A", body: "", relates: ["nope"] }] })).rejects.toThrow("items[0].relates must name");
+  await expect(runOp(t, "create", { items: [{ ref: "a", title: "A", body: "", blockedBy: "b" as never }] })).rejects.toThrow("items[0].blockedBy must be up to 30");
+  // a later item's ref in any case, and a key: the drafts pass, on to (here) no tracker
+  await expect(runOp(t, "create", { items: [{ ref: "a", title: "A", body: "", blockedBy: ["B", "ops-1"] }, { ref: "b", title: "B", body: "" }] })).rejects.toThrow("no tracker is set up");
+  await expect(runOp(t, "link", { key: "ENG-1" })).rejects.toThrow("give blockedBy, relates or unlink");
+  await expect(runOp(t, "link", { key: "ENG-1", relates: ["eng-1"] })).rejects.toThrow("ENG-1 can't relate to itself");
+  await expect(runOp(t, "link", { key: "ENG-1", unlink: ["x"] })).rejects.toThrow("unlink must be up to 30 ticket keys");
+});
+
+test("Jira link: an existing link skipped, the blocker inward, unlink deletes blocks and relates links to those keys", async () => {
+  const out = (key: string) => ({ key, fields: { summary: key } });
+  const { f, calls } = fake((url) => (url.includes("fields=issuelinks") ? { ...JIRA_ISSUE, fields: { issuelinks: [
+    { id: "1", type: { name: "Blocks" }, inwardIssue: out("API-1") }, { id: "2", type: { name: "Relates" }, outwardIssue: out("API-2") },
+    { id: "3", type: { name: "Blocks" }, outwardIssue: out("API-2") }, { id: "4", type: { name: "Duplicate" }, outwardIssue: out("API-2") },
+  ] } } : {}));
+  await runOp(createTickets(() => ({ jira: cfg.jira }), f), "link", { key: "api-7", blockedBy: ["API-1", "API-5"], relates: ["API-2", "API-6"], unlink: ["API-2"] });
+  expect(calls.slice(1).map((x) => [x.url.replace(cfg.jira!.site, ""), x.body])).toEqual([
+    ["/rest/api/3/issueLink", { type: { name: "Blocks" }, inwardIssue: { key: "API-5" }, outwardIssue: { key: "API-7" } }],
+    ["/rest/api/3/issueLink", { type: { name: "Relates" }, inwardIssue: { key: "API-7" }, outwardIssue: { key: "API-6" } }],
+    ["/rest/api/3/issueLink/2", undefined], ["/rest/api/3/issueLink/3", undefined],
+  ]);
+});
+
+test("Linear link: existing relations skipped, others by id, unlink deletes relations either way", async () => {
+  const { f, calls } = fake((_, b) => b.query.includes("relations") ? { data: { issue: { id: "id-self",
+    relations: { nodes: [{ id: "r1", type: "related", relatedIssue: { ...LIN_NODE, identifier: "ENG-2" } }] },
+    inverseRelations: { nodes: [{ id: "r2", type: "blocks", issue: { ...LIN_NODE, identifier: "ENG-3" } }, { id: "r3", type: "related", issue: { ...LIN_NODE, identifier: "ENG-4" } }] } } } }
+    : b.query.includes("issue(id") ? { data: { issue: { id: `id-${b.variables.id}` } } }
+    : { data: { issueRelationCreate: { success: true }, issueRelationDelete: { success: true } } });
+  await createTickets(() => ({ linear: cfg.linear }), f).link("ENG-1", { blockedBy: ["ENG-3", "ENG-5"], relates: ["ENG-4"], unlink: ["ENG-2", "ENG-3"] });
+  expect(calls.filter((x) => x.body.query.startsWith("mutation")).map((x) => x.body.variables)).toEqual([
+    { input: { issueId: "id-ENG-5", relatedIssueId: "id-self", type: "blocks" } }, { id: "r1" }, { id: "r2" },
+  ]);
 });

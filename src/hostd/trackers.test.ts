@@ -200,6 +200,15 @@ test("create needs no key and passes its items, not the branch's key", async () 
   t.closed("a");
 });
 
+test("link passes its keys, the branch's key by default", async () => {
+  const { t, asked } = unit();
+  t.offer({ on: true }, "a");
+  const token = t.spec("s1", true)!.env.DUCKDOCK_MCP_TOKEN!;
+  void t.call({ token, op: "link", args: { blockedBy: ["ENG-2"], relates: ["ENG-3"], unlink: ["ENG-4"] } }).catch(() => {});
+  expect(asked[0]!.p.args).toEqual({ key: "ENG-7", origin: "git@github.com:acme/web.git", blockedBy: ["ENG-2"], relates: ["ENG-3"], unlink: ["ENG-4"] });
+  t.closed("a");
+});
+
 test("a factory chat reads tickets but never writes: no one approves its calls", async () => {
   const { t, asked } = unit({ factory: true });
   t.offer({ on: true }, "a");
