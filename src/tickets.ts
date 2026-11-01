@@ -399,7 +399,8 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       for (const k of cache.keys()) if (k.startsWith("v:") && k.endsWith(`:${key}`)) cache.delete(k);
       return {};
     },
-    // mapped (the factory line's move): only the repo's tracker, and a key of its team or project; else null, nothing sent.
+    // mapped (the factory line's move): only the repo's tracker, and a key of its team or project; else null, nothing
+    // sent. A mapping without either can't tell a hand-made key: the tracker's "not found" is null too.
     async move(key: string, to: "started" | "done", origin?: string, mapped?: boolean): Promise<{ state: string } | null> {
       const c = read();
       if (mapped) {
@@ -407,7 +408,8 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
         if (!m || (own && !key.startsWith(`${own.toUpperCase()}-`))) return null; // unmapped, or a hand-made key
         if (!c[m.tracker]) throw new Error(`${m.tracker} is mapped for this repo but not set up`);
       }
-      const r = await each(c, await ownerOf(c, key, origin), (x) => move(c, x, key, to));
+      const r = await each(c, await ownerOf(c, key, origin), (x) => move(c, x, key, to))
+        .catch((e: Error & { absent?: boolean }) => (mapped && (e.absent || /^(linear: no issue|jira: 404\b)/.test(e.message)) ? null : Promise.reject(e)));
       cache.clear(); // its listings changed too
       return r;
     },
