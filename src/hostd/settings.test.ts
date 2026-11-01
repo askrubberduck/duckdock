@@ -641,11 +641,12 @@ test("trust modes: trusted auto-accepts edits, unsafe ignores the file and defau
   expect(project).toMatchObject({ trustMode: "ask", trustColor: "yellow" });
   expect((await chat(ws)).s.permission).toBe("bypass");
 
-  // grey: no file, unless unsafe.
+  // grey: no file in ask mode; trusted mode trusts a project without a file too.
   rmSync(join(src, ".duckdock"), { recursive: true });
   await h.call("settings.get", { project: project.id });
   expect(colors().at(-1)).toBe("ask:grey");
-  expect((await h.call<Project>("project.setTrust", { project: project.id, mode: "trusted" })).trustColor).toBe("grey");
+  expect((await h.call<Project>("project.setTrust", { project: project.id, mode: "trusted" })).trustColor).toBe("green");
+  expect((await h.call<SettingsView>("settings.get", { project: project.id })).trust?.state).toBe("trusted");
   expect((await h.call<Project>("project.setTrust", { project: project.id, mode: "unsafe" })).trustColor).toBe("red");
   await expect(h.call("project.setTrust", { project: project.id, mode: "yolo" })).rejects.toThrow(/mode must be/);
 
