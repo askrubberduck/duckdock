@@ -77,6 +77,8 @@ test("a chat that commits gets a draft PR; the log has the whole path", async ()
   const ws = (await c.call<Session[]>("session.list"))[0]!.workspace;
   expect((await list()).log.find((l) => l.to === "claimed")!.reason).toBe((await git(ws.dir, ["rev-parse", "HEAD"])).trim()); // the candidate SHA
   expect(await c.call<Session[]>("session.list").then((ss) => ss[0]!.plan)).toBeUndefined(); // no plan mode: it must commit
+  await c.call("session.remove", { session: it.session }); // past its chat, it still lets go of the ref
+  await until(async () => ((await list()).items[0]!.session === null ? true : null), 10_000, "ref dropped");
 });
 
 test("an empty diff never becomes a PR: sent back, then waiting-human", async () => {
@@ -175,6 +177,34 @@ test("an item's stale session id never takes the chat that reuses it: not marked
   }, 10_000, "ENG-11 parked");
   expect(it.reason).toBe("its chat was removed");
   expect([openDb(home).sessionOpts(id).factory, a.sends.length]).toEqual([undefined, sent]);
+  // put back on: a new chat in its worktree, never the user's
+  await c2.call("factory.resolve", { project: p.id, key: "ENG-11", to: "queued" });
+  await until(() => a.sends.length > sent, 10_000, "its new chat");
+  const now = (await c2.call<{ items: FactoryItem[] }>("factory.list", { project: p.id })).items[0]!;
+  expect([now.state, now.workspace, now.session === id]).toEqual(["working", it.workspace, false]);
+  expect(openDb(home).sessionOpts(id).factory).toBeUndefined();
+});
+
+test("a chat removed while its item waits: put back on, the item gets a new chat in its worktree", async () => {
+  const { c, p, reach, a } = await line("noop", { retries: 0 });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-20", prompt: "x" });
+  const it = await reach("ENG-20", "waiting-human");
+  await c.call("session.remove", { session: it.session });
+  await c.call("factory.resolve", { project: p.id, key: "ENG-20", to: "queued" });
+  const again = await reach("ENG-20", "waiting-human");
+  expect(again.reason).toBe("defect: no commits on the branch"); // judged in a new chat, not parked on the old one
+  expect([again.workspace, again.session === it.session, a.sends.length]).toEqual([it.workspace, false, 2]);
+});
+
+test("a chat removed while its item works: the item waits for the human and frees its wip place", async () => {
+  const { c, p, reach, item } = await line("hang", { wip: 1 });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-21", prompt: "x" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-22", prompt: "y" });
+  const id = await until(async () => (await item("ENG-21"))?.session ?? null, 10_000, "its chat");
+  await c.call("session.remove", { session: id });
+  const it = await reach("ENG-21", "waiting-human");
+  expect([it.reason, it.session]).toEqual(["its chat was removed", null]);
+  await reach("ENG-22", "working");
 });
 
 test("enqueue needs the project's factory settings", async () => {

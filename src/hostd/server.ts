@@ -244,7 +244,10 @@ export async function startServer(
   let line: ReturnType<typeof createFactory> | undefined; // the factory, as remote
   const broadcast: Broadcast = (method, params) => {
     conns.forEach((s) => send(s, { method, params }));
-    if (method === "removed") remote?.drop((params as { session: string }).session);
+    if (method === "removed") {
+      remote?.drop((params as { session: string }).session);
+      line?.onRemoved((params as { session: string }).session);
+    }
     if (method === "workspace" && (params as Workspace).archivedAt) remote?.archived((params as Workspace).id);
     if (method === "session") line?.onSession(params as Session);
   };

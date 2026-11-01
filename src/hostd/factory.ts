@@ -91,7 +91,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
     const c = config(r.project);
     if (!c || halted(r.project)) return;
     if (r.state === "queued") move(r, "working", null);
-    if (r.session && chat(r)?.status === "error") set(r, { session: null }); // a new chat, in the same worktree
+    const was = chat(r);
+    if (r.session && (!was || was.status === "error")) set(r, { session: null }); // failed or gone: a new chat, in the same worktree
     if (!r.workspace) {
       const w = await sessions.workspaceCreate({ project: r.project, mode: "worktree", name: r.key.toLowerCase() });
       set(r, { workspace: w.id });
@@ -113,9 +114,10 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
 
   async function judgeNow(r: Row) {
     const s = chat(r);
-    if (!s) return park(r, "its chat was removed");
+    if (!s) return gone(r);
     if (s.status !== "idle") return; // a queued message runs: its turn_end judges
     const st = await sessions.workspaceStatus({ id: r.workspace });
+    if (!chat(r) || must(r.project, r.key).state !== "working") return; // removed or parked meanwhile
     const c = config(r.project);
     if (!c) return park(r, "no factory settings (is the project file still trusted?)");
     if (st.ahead && st.dirty === 0) {
@@ -137,6 +139,21 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
     const h = settings.hostEnv();
     const out = await gh(w.dir, ["pr", "create", "--draft", "--fill", "--head", w.branch], h.env).catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets))));
     move(r, "pr", out.trim().split("\n").findLast(Boolean) ?? null);
+  }
+
+  // The ref goes with its chat: kept, start would judge a chat that is no more, and its id may come back as another.
+  const gone = (r: Row) => {
+    set(r, { session: null });
+    park(r, "its chat was removed");
+  };
+  // Only a working item needs the human; any other lets go of the ref (start makes a new chat).
+  function onRemoved(id: string) {
+    if (down) return;
+    for (const r of raw.query("SELECT * FROM factory_items WHERE session = ?").all(id) as Row[]) {
+      if (r.state === "working") gone(r);
+      else set(r, { session: null });
+    }
+    setTimeout(tick); // a wip place may be free
   }
 
   const bySession = (id: string) => {
@@ -177,8 +194,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
       else if (r.state === "working" && !r.session) void start(r); // a restart between worktree and chat
       else if (r.state === "queued") {
         const c = config(r.project);
-        // Finished before started: one waiting for the human holds its place too.
-        const running = items.filter((x) => x.project === r.project && x.state !== "queued").length;
+        // Finished before started: one waiting for the human holds its place too, while it has a chat.
+        const running = items.filter((x) => x.project === r.project && x.state !== "queued" && (x.state !== "waiting-human" || x.session)).length;
         if (c && running < c.wip) void start(r); // it is working before start's first await: counted for the next one
       }
     }
@@ -193,6 +210,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
     holds: (session: string) => db.sessionOpts(session).factory === true, // a chat the line started
     onEvent,
     onSession,
+    onRemoved,
     stop() {
       down = true;
       clearInterval(timer);
@@ -235,7 +253,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings) {
       const r = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
       if (p.to !== "queued" && p.to !== "dropped") throw new Error(`to must be "queued" or "dropped"`);
       if (r.state !== "waiting-human") throw new Error(`${r.key} is ${r.state}; only a waiting-human item is resolved`);
-      move(r, p.to, "by the user", p.to === "queued" ? { attempts: 0, turns: 0, cost_usd: 0, stall: 0 } : {});
+      move(r, p.to, "by the user", p.to === "queued" ? { attempts: 0, turns: 0, cost_usd: 0, stall: 0, ...(!chat(r) && { session: null }) } : {});
       if (p.to === "queued") setTimeout(tick);
       return toItem(r);
     },
