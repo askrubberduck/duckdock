@@ -196,7 +196,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     return p;
   };
 
-  // Every failure goes through here: the token never reaches a message.
+  // Every failure goes through here: the token never reaches a message. absent: Linear's own GraphQL not-found.
   async function req(c: Trackers, tracker: Tracker, url: string, init: RequestInit = {}): Promise<any> {
     const secrets = { LINEAR: c.linear?.apiKey ?? "", JIRA: c.jira?.token ?? "", JIRA_BASIC: c.jira ? btoa(`${c.jira.email}:${c.jira.token}`) : "" };
     try {
@@ -204,10 +204,13 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       const r = await f(url, { ...init, headers: { Authorization: auth, Accept: "application/json", "Content-Type": "application/json" }, signal: AbortSignal.timeout(20_000) });
       const j: any = await r.json().catch(() => ({}));
       const why = j.errors?.[0]?.message ?? j.errorMessages?.[0] ?? Object.values(j.errors ?? {})[0];
-      if (!r.ok || why) throw new Error(`${r.status}${why ? ` ${why}` : ` ${r.statusText}`}`);
+      if (!r.ok || why) {
+        const absent = tracker === "linear" && Array.isArray(j.errors) && /^Entity not found\b/.test(j.errors[0]?.message);
+        throw Object.assign(new Error(`${r.status}${why ? ` ${why}` : ` ${r.statusText}`}`), { absent });
+      }
       return j;
     } catch (e) {
-      throw new Error(redact(`${tracker}: ${(e as Error)?.message ?? e}`, secrets));
+      throw Object.assign(new Error(redact(`${tracker}: ${(e as Error)?.message ?? e}`, secrets)), { absent: !!(e as any)?.absent });
     }
   }
   const gql = (c: Trackers, query: string, variables: object) =>
@@ -407,7 +410,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     // Only "not there" moves on to the next tracker: any other failure stops, so an outage never picks the other one.
     async create(items: TicketDraft[], origin?: string): Promise<{ created: Created[]; error?: string }> {
       const c = read(), m = repo(c, origin), ext = items.map((x) => x.parent).find((x) => x && !items.some((y) => y.ref === x));
-      const absent = (e: Error) => (/^(linear: .*not found|jira: 404\b)/i.test(e.message) ? false : Promise.reject(e));
+      const absent = (e: Error & { absent?: boolean }) => (e.absent || /^jira: 404\b/.test(e.message) ? false : Promise.reject(e));
       const found = (x: Tracker, k: string) => x === "linear"
         ? gql(c, `query($id: String!) { issue(id: $id) { id } }`, { id: k }).then((d) => !!d.issue, absent)
         : jira(c, `/rest/api/3/issue/${encodeURIComponent(k)}?fields=issuetype`).then(() => true, absent);

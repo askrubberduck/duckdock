@@ -320,6 +320,14 @@ test("create with both trackers and no mapping goes to the one that has the pare
   const down = fake((url) => (url.includes("linear") ? new Error("503 upstream") : { key: "OPS-1" }));
   await expect(createTickets(() => cfg, down.f).create([{ ref: "a", title: "A", body: "", parent: "OPS-1" }])).rejects.toThrow("linear: 503 upstream");
   expect(down.calls.some((x) => x.url.includes("atlassian"))).toBe(false);
+  // nor is a proxy's or DNS's "not found": only Linear's own GraphQL not-found counts as absent
+  const dns = fake((url) => (url.includes("linear") ? new Error("Host not found") : { key: "OPS-1" }));
+  await expect(createTickets(() => cfg, dns.f).create([{ ref: "a", title: "A", body: "", parent: "OPS-1" }])).rejects.toThrow("linear: Host not found");
+  expect(dns.calls.some((x) => x.url.includes("atlassian"))).toBe(false);
+  const gone = fake((url, b) => url.includes("linear") ? { errors: [{ message: "Entity not found: Issue", extensions: { type: "invalid input" } }] }
+    : url.includes("createmeta") ? { issueTypes: [{ id: "13", name: "Subtask", hierarchyLevel: -1 }] }
+    : b ? { key: "OPS-2" } : { ...JIRA_ISSUE, key: "OPS-1", fields: { ...JIRA_ISSUE.fields, issuetype: { hierarchyLevel: 0 } } });
+  expect((await createTickets(() => cfg, gone.f).create([{ ref: "a", title: "A", body: "", parent: "OPS-1" }])).created.map((x) => x.key)).toEqual(["OPS-2"]);
 });
 
 test("view: Linear parent and children; the breakdown draft lists them", async () => {
