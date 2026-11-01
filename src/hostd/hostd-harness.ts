@@ -282,15 +282,17 @@ export function fakeGh() {
   return { ghCalls, prIs, ghReset: () => rmSync(join(bin, "calls"), { force: true }) };
 }
 
-// Each send is one turn: commit writes and commits a file, dirty only writes it, noop changes nothing, hang never ends.
-export type Mode = "commit" | "dirty" | "noop" | "hang";
+// Each send is one turn: commit writes and commits a file, dirty only writes it, noop changes nothing, hang never ends,
+// held hands the test its emit, to end the turn or ask.
+export type Mode = "commit" | "dirty" | "noop" | "hang" | "held";
 export function agent(mode: Mode) {
-  const sends: string[] = [], tokens: string[] = [];
+  const sends: string[] = [], tokens: string[] = [], emits: ((e: AdapterEvent) => void)[] = [];
   const factory: AdapterFactory = async ({ cwd, emit, mcp }) => (mcp && tokens.push(mcp.env.DUCKDOCK_MCP_TOKEN!), {
     agentSessionId: "a1",
     send(text) {
       sends.push(text);
       if (mode === "hang") return;
+      if (mode === "held") return void emits.push(emit);
       void (async () => {
         if (mode !== "noop") writeFileSync(join(cwd, `f${sends.length}.txt`), "x\n");
         if (mode === "commit") {
@@ -304,7 +306,7 @@ export function agent(mode: Mode) {
     approve: () => {},
     stop: async () => {},
   });
-  return { factory, sends, tokens };
+  return { factory, sends, tokens, emits };
 }
 
 export async function line(mode: Mode, factory: object = {}, home?: string) {

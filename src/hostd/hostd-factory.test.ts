@@ -155,6 +155,21 @@ test("a chat removed while its item works: the item waits for the human and free
   await reach("ENG-22", "working");
 });
 
+test("a stale row with the same session id never hides the live item's events", async () => {
+  const { c, p, item, reach, home, a } = await line("held", { retries: 1 });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-20", prompt: "x" });
+  const id = await until(async () => (await item("ENG-20"))?.session ?? null, 10_000, "its chat");
+  // scanned first (lowest rowid): a working item whose removed chat had this id
+  openDb(home).raw.query("INSERT INTO factory_items (rowid, project, key, state, prompt, workspace, session, created_at, updated_at) VALUES (-1, ?, 'OLD-1', 'working', 'y', 'gone', ?, 0, 0)").run(p.id, id);
+  await until(() => a.emits.length > 0, 10_000, "its prompt");
+  a.emits[0]!({ type: "turn_complete" }); // judged: sent back once
+  await until(() => a.emits.length > 1, 10_000, "the retry");
+  a.emits[1]!({ type: "approval_request", id: "q", tool: "Bash", input: {} }); // its status: parked
+  const it = await reach("ENG-20", "waiting-human");
+  expect([it.reason, it.turns, it.attempts]).toEqual(["chat needs-approval", 1, 1]);
+  expect((await item("OLD-1")).state).toBe("working");
+});
+
 test("enqueue needs the project's factory settings", async () => {
   const c = await client((await start(await temp())).path);
   const p = await c.call<Project>("project.add", { path: (await moveRig()).src });

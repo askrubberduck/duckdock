@@ -180,10 +180,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     setTimeout(tick); // a wip place may be free
   }
 
-  const bySession = (id: string) => {
-    const r = raw.query("SELECT * FROM factory_items WHERE session = ? AND state = 'working'").get(id) as Row | null;
-    return r && chat(r) ? r : null;
-  };
+  // Only the item whose chat it is: a stale row can hold the same id.
+  const bySession = (id: string) =>
+    (raw.query("SELECT * FROM factory_items WHERE session = ? AND state = 'working'").all(id) as Row[]).find((r) => chat(r)) ?? null;
 
   // After each turn: the limits, then the artifacts.
   function onEvent(e: SessionEvent) {
