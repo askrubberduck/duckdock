@@ -4,6 +4,10 @@
 // than the fake old hostds' "dev-old", equal to the hostds their clients start.
 process.env.DUCKDOCK_BUILD ??= "1.test";
 
+// Each hostd a test starts reads its login PATH through `$SHELL -lic`: the user's own zsh with its whole profile
+// (nvm and the like), per start. A test that cares passes its own SHELL.
+process.env.SHELL = "/bin/sh";
+
 // The claude SDK's transcript reader (session.import, a chat's title) never looks in the user's own config dir; a
 // test that wants transcripts points it at its own.
 process.env.CLAUDE_CONFIG_DIR = `${(await import("node:os")).tmpdir()}/dd-test-no-claude-config`;

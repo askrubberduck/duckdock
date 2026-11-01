@@ -1291,14 +1291,22 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   // baseBranch; else (null, or gone) the repo's default: origin/HEAD's, else main or master, else the project path's.
   type Base = { name: string; local: string | null; origin: string | null };
   async function baseOf(w: Workspace): Promise<Base | null> {
-    const at = async (name: string) => {
-      const has = async (r: string) => ((await hasRef(w.dir, r)) ? r : null);
-      const [local, origin] = await Promise.all([has(`refs/heads/${name}`), has(`refs/remotes/origin/${name}`)]);
-      return local || origin ? { name, local, origin } : null;
-    };
-    const def = (await tryGit(w.dir, ["symbolic-ref", "-q", "refs/remotes/origin/HEAD"]))?.replace(/^refs\/remotes\/origin\//, "");
-    const here = (await tryGit(w.repoPath, ["symbolic-ref", "-q", "HEAD"]))?.replace(/^refs\/heads\//, "");
-    for (const name of [w.baseBranch, def, "main", "master", here]) if (name) { const b = await at(name); if (b) return b; }
+    const [def, here] = await Promise.all([
+      tryGit(w.dir, ["symbolic-ref", "-q", "refs/remotes/origin/HEAD"]).then((r) => r?.replace(/^refs\/remotes\/origin\//, "")),
+      tryGit(w.repoPath, ["symbolic-ref", "-q", "HEAD"]).then((r) => r?.replace(/^refs\/heads\//, "")),
+    ]);
+    const names = [w.baseBranch, def, "main", "master", here].filter((n): n is string => !!n);
+    // One git for every candidate (a spawn each is what a busy host feels); a pattern also matches refs under it, so
+    // only exact names count.
+    const refs = names.flatMap((n) => [`refs/heads/${n}`, `refs/remotes/origin/${n}`]);
+    const out = await tryGit(w.dir, ["for-each-ref", "--format=%(refname)", ...refs]);
+    if (out === null) return null;
+    const have = new Set(out.split("\n"));
+    const ref = (r: string) => (have.has(r) ? r : null);
+    for (const name of names) {
+      const local = ref(`refs/heads/${name}`), origin = ref(`refs/remotes/origin/${name}`);
+      if (local || origin) return { name, local, origin };
+    }
     return null;
   }
   // A workspace's own base (protocol.ts workspace.diff), never stored: where HEAD (on branch b, else detached) left its
