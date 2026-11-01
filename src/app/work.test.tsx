@@ -56,3 +56,36 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   expect(state.selected).toBe("local/f00e");
   s.renderer.destroy();
 });
+
+test("a mapped project is in the filter with no cards; picking it shows its scope, and a press saves it and relists", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  state.prs.clear(), state.tickets.clear();
+  const k = "github.com/me/legacy", saved: unknown[] = [], listed: string[] = [];
+  const client = { call: mock.call, tickets: {
+    config: async () => ({ repos: { [k]: { tracker: "jira", project: "WKS" } } }),
+    configure: async (p: unknown) => void saved.push(p),
+    list: async (o: string) => (listed.push(o), { tickets: [], fetchedAt: 0 }),
+  } } as never;
+
+  let el: ReactNode;
+  function Host() {
+    el = Work({ client, item: undefined, setItem() {}, close() {}, openChat() {}, start() {}, factory() {} });
+    return <text>work</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const frame = () => act(async () => { await Bun.sleep(0); await s.renderOnce(); });
+  await act(async () => { await Bun.sleep(60); await s.renderOnce(); });
+  expect(all(el).filter((e) => e.type === "option").map((e) => e.props.value)).toContain(`o:${k}`);
+  expect(all(el).some((e) => e.props.name === "scope")).toBe(false);
+
+  await act(async () => all(el).find((e) => e.type === "select")!.props.onChange({ target: { value: `o:${k}` } }));
+  await frame();
+  const seg = all(el).find((e) => e.props.name === "scope")!;
+  expect([seg.props.value, seg.props.options.map((o: { label: string }) => o.label)]).toEqual(["", ["Mine", "Mine + unassigned", "Everyone's"]]);
+  await act(async () => seg.props.onChange("all"));
+  await frame();
+  expect(saved).toEqual([{ repos: { [k]: { tracker: "jira", project: "WKS", scope: "all" } } }]);
+  expect(listed).toEqual(["git@github.com:me/legacy.git"]);
+  s.renderer.destroy();
+});

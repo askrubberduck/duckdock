@@ -433,7 +433,7 @@ export interface HostSettings {
 export interface SyncedTrackers {
   linear?: Record<string, never>;
   jira?: { site: string; email: string };
-  repos?: Record<string, { tracker: "linear" | "jira"; team?: string; project?: string; jql?: string }>;
+  repos?: Record<string, { tracker: "linear" | "jira"; team?: string; project?: string; jql?: string; scope?: "free" | "all" }>;
 }
 // Linear's API key and Jira's API token on a host, as secrets (sync mode).
 export const TRACKER_SECRETS = { linear: "DUCKDOCK_LINEAR_KEY", jira: "DUCKDOCK_JIRA_TOKEN" } as const;

@@ -2,7 +2,7 @@
 // to it (agents "sync"; otherwise hosts never see a tracker token). Config is the client's trackers.json
 // (client/prefs.ts). No UI imports: hostd uses it too.
 import { redact } from "./hostd/redact.ts";
-import { originKey, type TicketDraft, type TrackerArgs, type TrackerOp } from "./protocol.ts";
+import { originKey, type SyncedTrackers, type TicketDraft, type TrackerArgs, type TrackerOp } from "./protocol.ts";
 
 export type Tracker = "linear" | "jira";
 export type Category = "todo" | "started" | "done" | "canceled";
@@ -27,7 +27,8 @@ export interface TicketList { tickets: Ticket[]; error?: string; unset?: true; f
 
 // repos: optional filters keyed by originKey(Project.origin). agents: how the hosts' agents reach the
 // trackers (conn.ts): not at all, relayed through this client, or with the tokens synced to each host.
-export type RepoMap = { tracker: Tracker; team?: string; project?: string; jql?: string };
+// scope: whose tickets list; absent: mine only, free: mine and unassigned, all: anyone's. jql overrides it.
+export type RepoMap = NonNullable<SyncedTrackers["repos"]>[string];
 export type AgentsMode = "off" | "relay" | "sync";
 export const AGENTS_MODES: AgentsMode[] = ["off", "relay", "sync"];
 export interface Trackers {
@@ -77,7 +78,8 @@ export function patchTrackers(c: Trackers, p: TrackersPatch): Trackers {
       if (!k) throw new Error("repo key must be non-empty");
       if (v === null) delete repos[k];
       else if (v.tracker !== "linear" && v.tracker !== "jira") throw new Error(`repo ${k}: tracker must be linear or jira`);
-      else repos[k] = { tracker: v.tracker, ...Object.fromEntries((["team", "project", "jql"] as const).filter((x) => v[x]).map((x) => [x, str(v[x], x)])) };
+      else if (v.scope !== undefined && v.scope !== "free" && v.scope !== "all") throw new Error(`repo ${k}: scope must be free or all`);
+      else repos[k] = { tracker: v.tracker, ...(v.scope && { scope: v.scope }), ...Object.fromEntries((["team", "project", "jql"] as const).filter((x) => v[x] !== undefined).map((x) => [x, str(v[x], x)])) };
     }
     out.repos = repos;
   }
@@ -213,12 +215,15 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
   const jira = (c: Trackers, path: string, init?: RequestInit) => req(c, "jira", `${c.jira!.site}${path}`, init);
 
   async function linearList(c: Trackers, m?: RepoMap) {
-    const filter = { state: { type: { nin: ["completed", "canceled"] } }, ...(m?.team && { team: { key: { eq: m.team } } }) };
-    const d = await gql(c, `query($filter: IssueFilter) { viewer { assignedIssues(first: 100, filter: $filter, orderBy: updatedAt) { nodes { ${ISSUE} } } } }`, { filter });
-    return (d.viewer.assignedIssues.nodes as any[]).map(linearTicket);
+    const filter = { state: { type: { nin: ["completed", "canceled"] } }, ...(m?.team && { team: { key: { eq: m.team } } }),
+      ...(m?.scope === "free" && { or: [{ assignee: { isMe: { eq: true } } }, { assignee: { null: true } }] }) };
+    const list = `(first: 100, filter: $filter, orderBy: updatedAt) { nodes { ${ISSUE} } }`;
+    const d = await gql(c, `query($filter: IssueFilter) { ${m?.scope ? `issues${list}` : `viewer { assignedIssues${list} }`} }`, { filter });
+    return ((m?.scope ? d.issues : d.viewer.assignedIssues).nodes as any[]).map(linearTicket);
   }
   async function jiraList(c: Trackers, m?: RepoMap) {
-    const jql = m?.jql ?? `assignee = currentUser() AND statusCategory != Done${m?.project ? ` AND project = "${m.project.replace(/"/g, "")}"` : ""} ORDER BY updated DESC`;
+    const who = m?.scope === "all" ? "" : m?.scope === "free" ? "(assignee = currentUser() OR assignee is EMPTY)" : "assignee = currentUser()";
+    const jql = m?.jql ?? `${[who, "statusCategory != Done", m?.project && `project = "${m.project.replace(/"/g, "")}"`].filter(Boolean).join(" AND ")} ORDER BY updated DESC`;
     const j = await jira(c, `/rest/api/3/search/jql?${new URLSearchParams({ jql, fields: "summary,status,assignee,updated", maxResults: "100" })}`);
     return (j.issues as any[]).map((i) => jiraTicket(i, c.jira!.site));
   }

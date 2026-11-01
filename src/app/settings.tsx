@@ -701,22 +701,26 @@ function RepoRow({ k, m, uses, set, busy, save }: { k: string; m?: RepoMap; uses
   const own = (x: Tracker | "") => (x && x === m?.tracker ? m[x === "jira" ? "project" : "team"] : "") ?? "";
   const [tr, setTr] = useState<Tracker | "">(m?.tracker ?? "");
   const [key, setKey] = useState(own(tr));
+  const [scope, setScope] = useState<"" | "free" | "all">(m?.scope ?? "");
+  const jql = tr === "jira" && m?.jql; // Jira's only: switching to Linear drops it
   const name = { linear: "Linear", jira: "Jira" };
   return (
     <div className="repo-row">
       <div><span className="mono">{k}</span> <span className="dim">· {uses.length ? uses.join(", ") : t("trackers.noProject")}</span></div>
       <form className="secret-add" onSubmit={(e) => {
         e.preventDefault();
-        save(k, tr ? { tracker: tr, ...(key.trim() && { [tr === "jira" ? "project" : "team"]: key.trim() }), ...(m?.jql && { jql: m.jql }) } : null);
+        save(k, tr ? { tracker: tr, ...(key.trim() && { [tr === "jira" ? "project" : "team"]: key.trim() }), ...(scope && { scope }), ...(jql && { jql }) } : null);
       }}>
         <Seg name={`repo-${k}`} value={tr} onChange={(x) => (setTr(x), setKey(own(x)))}
           options={[{ value: "" as const, label: t("trackers.allTrackers") }, ...(["linear", "jira"] as const).map((x) => ({ value: x, label: set[x] ? name[x] : `${name[x]} (${t("trackers.notSet")})` }))]} />
         {tr && <input value={key} onChange={(e) => setKey(e.target.value)} placeholder={t(tr === "jira" ? "trackers.projectKey" : "trackers.teamKey")} spellCheck={false} />}
+        {tr && !jql && <Seg name={`scope-${k}`} value={scope} onChange={setScope}
+          options={[{ value: "" as const, label: t("trackers.scopeMine") }, { value: "free" as const, label: t("trackers.scopeFree") }, { value: "all" as const, label: t("trackers.scopeAll") }]} />}
         <button className="primary" disabled={busy}>{t("common.save")}</button>
         {m && <button type="button" disabled={busy} onClick={() => save(k, null)}>{t("trackers.clear")}</button>}
       </form>
       {tr && !set[tr] && <small className="dim">{t("trackers.notSetNote", { tracker: name[tr] })}</small>}
-      {m?.jql && <small className="dim"><code>{m.jql}</code> · {t("trackers.jqlNote")}</small>}
+      {jql && <small className="dim"><code>{jql}</code> · {t("trackers.jqlNote")}</small>}
     </div>
   );
 }

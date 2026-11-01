@@ -85,7 +85,8 @@ const agent = shape({
 });
 const runScript = shape({ command: str, title: str, cwd: str, default: bool });
 const branchPrefix: Check = (v, at) => void ((typeof v !== "string" || !BRANCH_PREFIX.test(v)) && bad(at, BRANCH_PREFIX_RULE));
-const repoMap = shape({ tracker: (v, at) => void (v !== "linear" && v !== "jira" && bad(at, `"linear" or "jira"`)), team: str, project: str, jql: str });
+const repoMap = shape({ tracker: (v, at) => void (v !== "linear" && v !== "jira" && bad(at, `"linear" or "jira"`)), team: str, project: str, jql: str,
+  scope: (v, at) => void (v !== "free" && v !== "all" && bad(at, `"free" or "all"`)) });
 const repos: Check = (v, at) => {
   if (!isObj(v)) bad(at, "a table");
   for (const [k, x] of Object.entries(v as Obj)) {
