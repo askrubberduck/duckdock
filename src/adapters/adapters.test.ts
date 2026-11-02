@@ -106,7 +106,16 @@ test("claude context: within a compaction turn the compacted size stands; withou
   expect(run([boundary(31_000), assistant, result])).toEqual([{ type: "context", used: 31_000, window: 1_000_000 }]);
   expect(run([boundary(), assistant, result])).toEqual([]); // the runner asks the CLI instead
   expect(cost).toMatchObject({ used: undefined, window: 1_000_000, compacted: false });
-  expect(run([assistant, result])).toEqual([{ type: "context", used: 501_000, window: 1_000_000 }]); // next turn counts again
+  const ctx = { type: "context" as const, used: 501_000, window: 1_000_000 };
+  expect(run([assistant, result])).toEqual([ctx, ctx]); // next turn counts again: mid-turn, then at its end
+});
+
+test("claude context: reported mid-turn once it moved 1% of the window", () => {
+  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0, window: 1_000_000 };
+  const said = (input_tokens: number) => mapClaudeMessage({ type: "assistant", parent_tool_use_id: null, message: { model: "claude-opus-5-5", content: [], usage: { input_tokens, output_tokens: 0 } } } as any, cost).filter((e) => e.type === "context");
+  expect(said(100_000)).toEqual([{ type: "context", used: 100_000, window: 1_000_000 }]);
+  expect(said(109_999)).toEqual([]);
+  expect(said(110_000)).toEqual([{ type: "context", used: 110_000, window: 1_000_000 }]);
 });
 
 test("claude task_progress: a subagent's latest step, once per change, unless its own tool calls show (a summary still does)", () => {
