@@ -152,10 +152,19 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     } catch (e) {
       if (down) return;
       const now = get(r.project, r.key);
-      if (now && now.state !== "pr" && !DONE.has(now.state)) park(now, `factory: ${(e as Error)?.message ?? e}`);
+      // A wait set meanwhile (a send whose agent failed to start at the provider, outage): the wait stands.
+      if (now && now.state !== "pr" && !DONE.has(now.state) && !(now.wait_until > Date.now())) park(now, `factory: ${(e as Error)?.message ?? e}`);
     } finally {
       busy.delete(k);
     }
+  };
+
+  // Every send of the line: dropped if the item moved (a stop, a park) while sessions.send prepared it (a trust
+  // restart, say); the chat may be idle all along, so a stop interrupts nothing.
+  const moved = (r: Row) => (raw.query("SELECT max(rowid) AS n FROM factory_log WHERE project = ? AND key = ? AND from_state IS NOT to_state").get(r.project, r.key) as Row).n;
+  const send = (r: Row, session: string, text: string) => {
+    const m = moved(r);
+    return sessions.send({ session, text }, undefined, () => moved(r) === m);
   };
 
   // Its worktree, then its chat; each saved as made, so a restart between them makes neither twice.
@@ -197,9 +206,13 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (!s) return gone(r);
     if (s.status !== "idle" || r.wait_until) return; // a queued message runs: its turn_end judges; a wait, over or not: resume's
     // Its prompt not sent yet (a new chat; one kept from a stop or a restart before it went): nothing to judge.
-    if (!db.lastEvent(s.id, "user")) return void await sessions.send({ session: s.id, text: r.prompt + INSTRUCTION });
+    if (!db.lastEvent(s.id, "user")) return void await send(r, s.id, r.prompt + INSTRUCTION);
+    const turn = db.lastEvent(s.id, "turn_start")?.seq;
     const st = await sessions.workspaceStatus({ id: r.workspace });
-    if (!chat(r) || must(r.project, r.key).state !== "working") return; // removed or parked meanwhile
+    // Removed or parked meanwhile; or its chat went on (a turn, a question, an outage's wait): that is judged instead.
+    const now = chat(r), at = must(r.project, r.key);
+    if (!now || at.state !== "working" || now.status !== "idle" || at.wait_until) return; // idle: no question pends
+    if (db.lastEvent(now.id, "turn_start")?.seq !== turn) return judgeNow(r); // a whole turn ran: st is not its
     const c = config(r.project);
     if (!c) return park(r, "no factory settings (is the project file still trusted?)");
     if (st.ahead && st.dirty === 0) {
@@ -210,7 +223,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (r.attempts >= c.retries || halted(r.project)) return park(r, `defect: ${defect}`);
     set(r, { attempts: r.attempts + 1, reason: `retry: ${defect}` });
     log(r, r.state, r.state, `retry: ${defect}`);
-    await sessions.send({ session: s.id, text: `duckdock factory: not done yet: ${defect}. Commit your work on this branch, leave the tree clean, then stop.` });
+    await send(r, s.id, `duckdock factory: not done yet: ${defect}. Commit your work on this branch, leave the tree clean, then stop.`);
   }
 
   // Past its claim the line acts here alone (tick, each turn_end and a halt's end call it). Each call reads the item as
@@ -235,7 +248,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       return again(r);
     }
     const s = inspectorOf(r);
-    if (!s || s.status === "error") { // its first round, or the one before failed: a new chat, the other agent family by default
+    if (!s || (s.status === "error" && !r.wait_until)) { // its first round, or the one before failed: a new chat, the other agent family by default
       const builder: AgentKind = chat(r)?.agent ?? c!.agent ?? "claude";
       const i = c!.inspector || {};
       const n = await sessions.create({ workspace: r.workspace, agent: i.agent ?? (builder === "claude" ? "codex" : "claude"), permission: "bypass", plan: false, ...(i.model && { model: i.model }) },
@@ -243,7 +256,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       set(r, { inspector: n.id });
       return again(r);
     }
-    if (s.status !== "idle" || r.wait_until > Date.now()) return; // a turn runs: its turn_end calls again
+    // A turn runs: its turn_end calls again. Failed at the provider (wait_until): sent to again (its agent restarts).
+    if ((s.status !== "idle" && s.status !== "error") || r.wait_until > Date.now()) return;
     const v = verdictOf(r, r.round);
     if (r.inspect_turns < r.inspect_sent) { // a turn a restart cut short: no turn_end, its cost unknown
       if (v) return park(r, "hostd restarted before the inspector's verdict turn ended");
@@ -253,7 +267,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (r.inspect_sent && r.inspect_turns >= 2) return park(r, "the inspector gave no verdict");
     const text = r.inspect_sent ? REMIND : briefOf(r);
     set(r, { inspect_sent: r.inspect_sent + 1, wait_until: null }); // first: a verdict is taken only while a sent turn is unfinished
-    await sessions.send({ session: s.id, text });
+    await send(r, s.id, text);
   }
   const again = (r: Row) => void setTimeout(() => void serial(r, () => step(r))); // once this call has let go of the item
 
@@ -287,7 +301,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const s = chat(r);
     if (!s) return gone(r);
     move(r, "working", what, { attempts: r.attempts + 1, stall: 0 });
-    await sessions.send({ session: s.id, text: `duckdock factory: an inspection of your work found these criteria not met:\n\n${failed.map((x) => `- ${x.id}: ${x.text}\n  ${x.evidence || "(no evidence given)"}`).join("\n")}${v.notes.trim() ? `\n\nThe inspector's notes: ${v.notes.trim()}` : ""}\n\nFix them on this branch, commit, leave the tree clean, then stop.` });
+    await send(r, s.id, `duckdock factory: an inspection of your work found these criteria not met:\n\n${failed.map((x) => `- ${x.id}: ${x.text}\n  ${x.evidence || "(no evidence given)"}`).join("\n")}${v.notes.trim() ? `\n\nThe inspector's notes: ${v.notes.trim()}` : ""}\n\nFix them on this branch, commit, leave the tree clean, then stop.`);
   }
 
   // The candidate SHA itself is pushed, never HEAD: a commit made since it was judged stays out of the PR. A halt or
@@ -418,8 +432,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (s.status !== "error" && s.status !== "needs-approval") return;
     const r = bySession(s.id);
     if (r && (s.status === "error" ? !outage(r, s.id, 0) : pending.some(([, qs]) => !qs))) park(r, `chat ${s.status}`);
+    // An inspector failed at the provider: its unfinished turn is sent again to the same chat, once the wait is over.
     const q = byInspector(s.id);
-    if (q) park(q, `inspector chat ${s.status}`);
+    if (q && !(s.status === "error" && !verdictOf(q, q.round) && (q.wait_until || outage(q, s.id, 0, { inspect_sent: Math.max(q.inspect_sent - 1, q.inspect_turns) })))) park(q, `inspector chat ${s.status}`);
   }
 
   // The watchdog's note on an item's running chat, past a threshold; null once it is not.
@@ -438,7 +453,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if ((s.status !== "idle" && s.status !== "error") || must(r.project, r.key).state !== "working" || halted(r.project)) return;
     const why = String(r.reason ?? "").replace(/^provider: |; waiting$/g, "");
     set(r, { wait_until: null });
-    await sessions.send({ session: s.id, text: `duckdock factory: your last turn failed at the provider (${why}). Carry on with the task.` });
+    await send(r, s.id, `duckdock factory: your last turn failed at the provider (${why}). Carry on with the task.`);
   });
 
   // Queued items start while their project has room (wip); claimed and inspecting ones step (after a halt, a restart).
