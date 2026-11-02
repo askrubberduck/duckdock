@@ -662,6 +662,13 @@ button.thumb { cursor: zoom-in; }
 .report-plans { flex-shrink: 0; border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); }
 .report-plans summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: baseline; }
 .report-plan-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: var(--sp-3) var(--sp-6); margin-top: var(--sp-2); }
+/* a plan asked for approval: an accent rule at its left; answered, it folds to its head */
+details.plan { border-left: 2px solid var(--accent); padding-left: var(--sp-3); }
+details.plan.denied { border-left-color: var(--border); }
+details.plan > summary { cursor: pointer; list-style: none; font-weight: 600; color: var(--accent-text); }
+details.plan > summary::-webkit-details-marker { display: none; }
+details.plan:not([open]) > summary { color: var(--fg-muted); }
+details.plan:not([open]) > summary::after { content: " ▸"; }
 .plan-card { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
 .plan-card .meter-row { grid-template-columns: 90px minmax(60px, 1fr) 40px 120px; }
 .report-chart { width: 100%; height: auto; flex-shrink: 0; }

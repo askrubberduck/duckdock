@@ -6,7 +6,7 @@ import { prOf, stackOf } from "../client/prs.ts";
 import { hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { agentNow, agentUses, agentWho, exitCode, liveLines, nowStep, omittedOf, runEnd, stepOf, thinkStep, withWho, type StepKind } from "../client/steps.ts";
-import { askChanges, askNetwork, askWhat, changeOf, planOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
+import { askChanges, askNetwork, askWhat, changeOf, planHead, planOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import type { ChangedFile } from "../client/changes.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -260,10 +260,10 @@ export const chatNear = (near: string, id: string) => state.hosts.find((h) => h.
 // events in it, so a memo'd entry redraws only when one joined it; the tree is rebuilt per events change.
 // of: on a background Agent's second result (its end, after the placeholder), the call; it is an entry of its own.
 // end: a shell's shell_end. ms: on a turn_end, the turn's duration since its turn_start.
-// step: an Agent call's latest progress event.
-export interface Node { e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; end?: Extract<SessionEvent, { type: "shell_end" }>; kids: Node[]; size: number; up?: Node; of?: Node; ms?: number; step?: Extract<SessionEvent, { type: "progress" }> }
+// step: an Agent call's latest progress event. ans: a plan's answer (its block folds; no ⎿ line of its own).
+export interface Node { ans?: Extract<SessionEvent, { type: "approval_resolved" }>; e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; end?: Extract<SessionEvent, { type: "shell_end" }>; kids: Node[]; size: number; up?: Node; of?: Node; ms?: number; step?: Extract<SessionEvent, { type: "progress" }> }
 export function tree(es: SessionEvent[]): Node[] {
-  const top: Node[] = [], calls = new Map<string, Node>(), shells = new Map<string, Node>();
+  const top: Node[] = [], calls = new Map<string, Node>(), shells = new Map<string, Node>(), plans = new Map<string, Node>();
   const bump = (n?: Node) => { for (; n; n = n.up) n.size++; };
   let start: number | undefined;
   for (const e of es) {
@@ -271,6 +271,11 @@ export function tree(es: SessionEvent[]): Node[] {
     if (e.type === "shell_end") {
       const sh = shells.get(e.id);
       if (sh) (sh.end = e), sh.size++;
+      continue;
+    }
+    if (e.type === "approval_resolved" && plans.has(e.id)) {
+      const p = plans.get(e.id)!;
+      (p.ans = e), bump(p);
       continue;
     }
     if (e.type === "progress") {
@@ -285,6 +290,7 @@ export function tree(es: SessionEvent[]): Node[] {
     const n: Node = { e, kids: [], size: 1, up, ...(end && { of: c }), ...(e.type === "turn_end" && start !== undefined && { ms: e.ts - start }) };
     if (e.type === "tool_call") calls.set(e.id, n);
     if (e.type === "shell") shells.set(e.id, n);
+    if (e.type === "approval_request" && planOf(e) !== undefined) plans.set(e.id, n);
     (up ? up.kids : top).push(n);
     bump(up);
   }
@@ -505,7 +511,15 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       return null;
     case "approval_request": {
       const plan = planOf(e);
-      if (plan !== undefined) return <Gutter g="● " fg={pending ? C.accent : C.text} top={1}><Md text={plan} syntax={syntax} /></Gutter>;
+      if (plan !== undefined) { // a block with an accent rule; answered, its head alone (▸) until opened
+        const d = n.ans?.decision, shut = !!d && !open;
+        return (
+          <box flexDirection="column" marginTop={1} flexShrink={0}>
+            <Click click={(m) => m.button === MouseButton.LEFT && !!d && toggle?.(e.seq)}><text fg={!d ? C.accentText : C.dim} wrapMode="none"><b>{cut(planHead(plan, d), width - 2)}</b>{d && (shut ? " ▸" : " ▾")}</text></Click>
+            {!shut && <box border={["left"]} borderColor={d === "deny" ? C.dim : C.accent} paddingLeft={1} flexShrink={0}><Md text={plan} syntax={syntax} /></box>}
+          </box>
+        );
+      }
       return pending
         ? <box flexDirection="column" marginTop={1} flexShrink={0}>
           <text fg={C.accentText} bg={C.selBg}>{MARK_LOOK.input.glyph} {t("ev.allow")} {toolLabel(e.tool)}?</text>
