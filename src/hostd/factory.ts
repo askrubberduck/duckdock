@@ -125,6 +125,12 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const at = { ...r };
     void track(r.project, r.key, state).catch((e) => void (!down && log(at, at.state, at.state, `tracker: ${(e as Error)?.message ?? e}`)));
   };
+  // Before each outside act (a PR, a message to a chat): still in the state it was judged in, and no halt since. An
+  // await may have parked, moved or halted it meanwhile; r's copy says nothing about that.
+  const still = (r: Row, state: FactoryState) => must(r.project, r.key).state === state && !halted(r.project);
+  // The item's limits as counted so far (the builder's stalls are its own, onEvent).
+  const overOf = (r: Row, c: ReturnType<typeof config>) =>
+    !c ? "no factory settings (is the project file still trusted?)" : r.turns >= c.maxTurns ? `${c.maxTurns} turns` : r.cost_usd > c.maxUsd ? `over $${c.maxUsd}` : null;
   const park = (r: Row, reason: string) => void (canMove(must(r.project, r.key).state, "waiting-human") && move(r, "waiting-human", reason));
 
   // One judgment or start per item at a time; a trigger meanwhile is dropped (the next turn_end judges again).
@@ -205,7 +211,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const c = config(r.project);
     if (!c || halted(r.project)) return; // claimed waits for the halt to end
     const st = await sessions.workspaceStatus({ id: r.workspace });
-    if (must(r.project, r.key).state !== "claimed") return;
+    if (!still(r, "claimed")) return;
     move(r, "inspecting", null, { round: r.round + 1, inspect_sha: st.head?.sha ?? null, inspect_dirty: st.dirty ?? 0, inspect_turns: 0, inspect_done: 0,
       criteria: JSON.stringify(criteriaOf(r.prompt)) });
     await inspectChat(r, briefOf(r, st.baseSha ?? st.baseBranch));
@@ -228,6 +234,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
         undefined, { factory: true, inspector: true });
       set(r, { inspector: s.id });
     }
+    if (must(r.project, r.key).state !== "inspecting") return; // parked while its chat was made: nothing to inspect
     await sessions.send({ session: r.inspector, text });
   }
   const inspectorOf = (r: Row) => {
@@ -249,7 +256,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (must(r.project, r.key).state !== "inspecting") return;
     if ((st.head?.sha ?? null) !== v.sha || (st.dirty ?? 0) !== r.inspect_dirty) return park(r, "worktree changed during inspection");
     const c = config(r.project);
-    if (!c) return park(r, "no factory settings (is the project file still trusted?)");
+    const over = overOf(r, c);
+    if (over || !c) return park(r, over!); // counted, but not parked: a hostd killed in between
     if (halted(r.project)) return; // stored: tick acts on it once the halt ends
     if (v.pass) {
       await pr(r);
@@ -265,15 +273,20 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (r.attempts >= c.retries) return park(r, what);
     const s = chat(r);
     if (!s) return gone(r);
+    if (!still(r, "inspecting")) return;
     move(r, "working", what, { attempts: r.attempts + 1, stall: 0 });
     await sessions.send({ session: s.id, text: `duckdock factory: an inspection of your work found these criteria not met:\n\n${failed.map((x) => `- ${x.id}: ${x.text}\n  ${x.evidence || "(no evidence given)"}`).join("\n")}${v.notes.trim() ? `\n\nThe inspector's notes: ${v.notes.trim()}` : ""}\n\nFix them on this branch, commit, leave the tree clean, then stop.` });
   }
 
+  // From claimed (no inspection) or inspecting (a pass). A halt or park during the push stops it short of the PR: the
+  // branch is pushed, and tick tries again once the item is back where it was.
   async function pr(r: Row) {
-    if (halted(r.project)) return; // claimed waits for the halt to end
+    const from: FactoryState = must(r.project, r.key).state;
+    if (!still(r, from)) return; // claimed waits for the halt to end
     const w = db.workspace(r.workspace);
     if (!w?.branch) return park(r, "the workspace has no branch");
     await sessions.workspaceGit({ id: w.id, op: "push" });
+    if (!still(r, from)) return;
     const h = settings.hostEnv();
     const out = await gh(w.dir, ["pr", "create", "--draft", "--fill", "--head", w.branch], h.env).catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets))));
     move(r, "pr", out.trim().split("\n").findLast(Boolean) ?? null);
@@ -312,7 +325,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     set(r, { turns: r.turns + 1, cost_usd: r.cost_usd + costOf(e),
       ...(r.state === "inspecting" && { inspect_turns: r.inspect_turns + 1, ...(verdictOf(r, r.round) && { inspect_done: 1 }) }) });
     const c = config(r.project);
-    const over = !c ? "no factory settings (is the project file still trusted?)" : r.turns >= c.maxTurns ? `${c.maxTurns} turns` : r.cost_usd > c.maxUsd ? `over $${c.maxUsd}` : null;
+    const over = overOf(r, c);
     if (over) return park(r, over);
     setTimeout(() => void serial(r, async () => {
       if (must(r.project, r.key).state !== "inspecting") return;
@@ -363,7 +376,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
         if (!halted(r.project) && r.inspect_done) void serial(r, () => settle(r)); // held by a halt, or a restart
       }
       else if (r.state === "inspecting" && !r.inspector) {
-        void serial(r, async () => inspectChat(r, briefOf(r, (await sessions.workspaceStatus({ id: r.workspace })).baseSha))); // a restart before its chat
+        void serial(r, async () => inspectChat(r, briefOf(r, ((st) => st.baseSha ?? st.baseBranch)(await sessions.workspaceStatus({ id: r.workspace }))))); // a restart before its chat
       }
       else if (r.state === "working" && !r.session) void start(r); // a restart between worktree and chat
       else if (r.state === "queued") {

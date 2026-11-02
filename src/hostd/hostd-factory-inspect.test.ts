@@ -1,7 +1,7 @@
 // The factory line's inspection (factory.ts inspect, settle, verdict): a claimed item is judged by an inspector chat
 // before its PR. Scripted agents (the inspector held, the test answers for it) and a fake gh.
 import { afterEach, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { chmodSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FactoryItem, Session } from "../protocol.ts";
 import { openDb } from "./db.ts";
@@ -224,4 +224,59 @@ test("a restart after the inspector's second turn without a verdict: the human, 
   expect((await two.reach("waiting-human")).reason).toBe("the inspector gave no verdict");
   await Bun.sleep(300);
   expect(two.a.insp.flatMap((i) => i.sends)).toEqual([]);
+}, 30_000);
+
+// Holds the item's push open (a pre-push hook in the shared repo) until release: the window between push and PR.
+function holdPush(src: string) {
+  const at = join(src, ".git"), mark = join(at, "pushing"), go = join(at, "go");
+  writeFileSync(join(at, "hooks", "pre-push"), `#!/bin/sh\ntouch "${mark}"\nwhile [ ! -f "${go}" ]; do sleep 0.05; done\n`);
+  chmodSync(join(at, "hooks", "pre-push"), 0o755);
+  return { pushing: () => until(() => (existsSync(mark) ? true : null), 10_000, "the push"), release: () => writeFileSync(go, "") };
+}
+
+test("a halt during the push stops short of the PR; it comes once the halt ends", async () => {
+  ghReset();
+  const { c, p, a, reach, item, src } = await line("commit", ON);
+  const hold = holdPush(src);
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-13", prompt: "x" });
+  await reach("ENG-13", "inspecting");
+  const i = await inspector(a.insp);
+  await answer(c, i);
+  end(i);
+  await hold.pushing();
+  await c.call("factory.halt", { project: p.id, on: true });
+  hold.release();
+  await Bun.sleep(2500); // the push done, a tick past it
+  expect([(await item("ENG-13")).state, prs()]).toEqual(["inspecting", []]);
+  await c.call("factory.halt", { project: p.id, on: false });
+  await reach("ENG-13", "pr");
+  expect(prs()[0]).toBe("pr create --draft --fill --head duckdock/eng-13");
+});
+
+test("an inspector chat removed during the push: the item waits for the human, and no PR is made", async () => {
+  ghReset();
+  const { c, p, a, reach, src } = await line("commit", ON);
+  const hold = holdPush(src);
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-14", prompt: "x" });
+  const it = await reach("ENG-14", "inspecting");
+  const i = await inspector(a.insp);
+  await answer(c, i);
+  end(i);
+  await hold.pushing();
+  await c.call("session.remove", { session: it.inspector });
+  hold.release();
+  expect((await reach("ENG-14", "waiting-human")).reason).toBe("its inspector chat was removed");
+  await Bun.sleep(1000);
+  expect(prs()).toEqual([]);
+});
+
+test("limits counted but not acted on (a hostd killed in between) still hold at the verdict: no PR", async () => {
+  ghReset();
+  const one = await line("commit", { ...ON, maxUsd: 1 });
+  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-15", prompt: "x" });
+  await one.reach("ENG-15", "inspecting");
+  await answer(one.c, await inspector(one.a.insp));
+  const two = await restart(one, (db) => db.raw.run("UPDATE factory_items SET inspect_done = 1, cost_usd = 2"));
+  expect((await two.reach("waiting-human")).reason).toBe("over $1");
+  expect(prs()).toEqual([]);
 }, 30_000);
