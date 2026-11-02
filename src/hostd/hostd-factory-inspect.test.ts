@@ -1,7 +1,8 @@
 // The factory line's inspection (factory.ts inspect, settle, verdict): a claimed item is judged by an inspector chat
 // before its PR. Scripted agents (the inspector held, the test answers for it) and a fake gh.
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, existsSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FactoryItem, Session } from "../protocol.ts";
 import { openDb } from "./db.ts";
@@ -226,18 +227,22 @@ test("a restart after the inspector's second turn without a verdict: the human, 
   expect(two.a.insp.flatMap((i) => i.sends)).toEqual([]);
 }, 30_000);
 
-// Holds the item's push open (a pre-push hook in the shared repo) until release: the window between push and PR.
-function holdPush(src: string) {
-  const at = join(src, ".git"), mark = join(at, "pushing"), go = join(at, "go");
-  writeFileSync(join(at, "hooks", "pre-push"), `#!/bin/sh\ntouch "${mark}"\nwhile [ ! -f "${go}" ]; do sleep 0.05; done\n`);
-  chmodSync(join(at, "hooks", "pre-push"), 0o755);
+let unhold = () => {};
+afterEach(() => unhold());
+// Holds every push open until release, before git resolves what it pushes: a git on PATH that waits, then runs git.
+function holdPush() {
+  const bin = mkdtempSync(join(tmpdir(), "duckdock-git-")), mark = join(bin, "pushing"), go = join(bin, "go"), path = process.env.PATH;
+  writeFileSync(join(bin, "git"), `#!/bin/sh\nif [ "$1" = push ]; then touch "${mark}"; while [ ! -f "${go}" ]; do sleep 0.05; done; fi\nexec "${Bun.which("git")}" "$@"\n`);
+  chmodSync(join(bin, "git"), 0o755);
+  process.env.PATH = `${bin}:${path}`;
+  unhold = () => void ((process.env.PATH = path), rmSync(bin, { recursive: true, force: true }), (unhold = () => {}));
   return { pushing: () => until(() => (existsSync(mark) ? true : null), 10_000, "the push"), release: () => writeFileSync(go, "") };
 }
 
 test("a halt during the push stops short of the PR; it comes once the halt ends", async () => {
   ghReset();
-  const { c, p, a, reach, item, src } = await line("commit", ON);
-  const hold = holdPush(src);
+  const { c, p, a, reach, item } = await line("commit", ON);
+  const hold = holdPush();
   await c.call("factory.enqueue", { project: p.id, key: "ENG-13", prompt: "x" });
   await reach("ENG-13", "inspecting");
   const i = await inspector(a.insp);
@@ -255,8 +260,8 @@ test("a halt during the push stops short of the PR; it comes once the halt ends"
 
 test("an inspector chat removed during the push: the item waits for the human, and no PR is made", async () => {
   ghReset();
-  const { c, p, a, reach, src } = await line("commit", ON);
-  const hold = holdPush(src);
+  const { c, p, a, reach } = await line("commit", ON);
+  const hold = holdPush();
   await c.call("factory.enqueue", { project: p.id, key: "ENG-14", prompt: "x" });
   const it = await reach("ENG-14", "inspecting");
   const i = await inspector(a.insp);
@@ -276,7 +281,40 @@ test("limits counted but not acted on (a hostd killed in between) still hold at 
   await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-15", prompt: "x" });
   await one.reach("ENG-15", "inspecting");
   await answer(one.c, await inspector(one.a.insp));
-  const two = await restart(one, (db) => db.raw.run("UPDATE factory_items SET inspect_done = 1, cost_usd = 2"));
+  const two = await restart(one, (db) => db.raw.run("UPDATE factory_items SET inspect_turns = 1, cost_usd = 2"));
   expect((await two.reach("waiting-human")).reason).toBe("over $1");
   expect(prs()).toEqual([]);
+}, 30_000);
+
+test("a commit made during the push stays out of the PR: the inspected SHA is what is pushed", async () => {
+  ghReset();
+  const { c, p, a, reach, src } = await line("commit", ON);
+  const hold = holdPush();
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-16", prompt: "x" });
+  await reach("ENG-16", "inspecting");
+  const i = await inspector(a.insp);
+  await answer(c, i);
+  end(i);
+  await hold.pushing();
+  writeFileSync(join(i.cwd, "late.txt"), "x\n"); // a background process the agent left behind
+  await git(i.cwd, ["add", "."]);
+  await commit(i.cwd, "late");
+  hold.release();
+  const done = await reach("ENG-16", "pr");
+  const remote = (await git(src, ["ls-remote", "origin", "refs/heads/duckdock/eng-16"])).split("\t")[0];
+  expect(remote).toBe(done.verdict!.sha!);
+});
+
+test("a halt holds an inspection across a restart: no reminder, no turn", async () => {
+  const one = await line("commit", ON);
+  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-17", prompt: "x" });
+  await one.reach("ENG-17", "inspecting");
+  await inspector(one.a.insp);
+  await one.c.call("factory.halt", { project: one.p.id, on: true });
+  const two = await restart(one);
+  await Bun.sleep(2500); // a tick past it
+  expect(two.a.insp.flatMap((x) => x.sends)).toEqual([]);
+  await two.c.call("factory.halt", { project: one.p.id, on: false });
+  const i = await inspector(two.a.insp);
+  expect(i.sends[0]).toContain("no verdict yet"); // reminded once the halt ends
 }, 30_000);
