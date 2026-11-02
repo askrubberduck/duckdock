@@ -62,7 +62,8 @@ type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, strin
 type Pop = ({ up?: Pop } & (
   | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "trust" | "turns" | "tickets" | "factory"; q: string; idx: number; sel?: string; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
-  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string }
+  // doc: markdown shown above it (a delivered factory document), ↑/↓ scroll it.
+  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string; doc?: string }
   | FormPop
   | { k: "tasks"; idx: number } // /tasks: the chat's background tasks
   | { k: "rename"; text: string; q: string; save: (v: string) => Promise<unknown> } // l: a workspace label or chat title
@@ -196,6 +197,7 @@ function App({ client }: { client: Client }) {
   const setSlash = (x: ReturnType<typeof slashAt>) => (setSlashQ(x?.q ?? null), setSlashMid(!!x?.from));
   const [bang, setBang] = useState(false); // mirrors isShell(the draft), for the render
   const mainRef = useRef<ScrollBoxRenderable>(null);
+  const docRef = useRef<ScrollBoxRenderable>(null); // a choose popup's doc
   const [wsPick, setWsPickState] = useState<string | null>(null);
   const wsPickRef = useRef(wsPick);
   const setWsPick = (id: string | null) => setWsPickState((wsPickRef.current = id));
@@ -1353,7 +1355,7 @@ function App({ client }: { client: Client }) {
           const accept = (v: "accept" | "reject") => () => run(call(host, "factory.accept", { project: id, key: i.key, verdict: v }));
           return { id: `${host}/${id}/${i.key}`, left: `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${t(`factory.state.${i.state}`).padEnd(10)} ${String(i.turns).padStart(3)} $${i.costUsd.toFixed(2)}${i.kind !== "code" ? ` ${t(`factory.kind.${i.kind}`)}` : ""}`, right: why,
             fg: waiting || gate || delivered || i.ask || i.watch ? C.warn : i.state === "dropped" || i.state === "closed" || i.state === "kept" || i.state === "accepted" ? C.dim : i.state === "escaped" ? C.warn : undefined,
-            run: delivered ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.delivered")}`, hint: `a ${t("factory.accept")} · r ${t("factory.reject")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
+            run: delivered ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.delivered")}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · a ${t("factory.accept")} · r ${t("factory.reject")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { a: accept("accept"), r: accept("reject"), ...(open && { o: open }) } })
             : gate ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.prompt.split("\n")[0]} (${why})`, hint: `g ${t("factory.go")} · k ${t("factory.kill")}`, opts: { g: verdict("go"), k: verdict("kill") } })
             : running ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${why || t(`factory.state.${i.state}`)}`, hint: `s ${t("factory.stop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
@@ -1647,6 +1649,7 @@ function App({ client }: { client: Client }) {
     // A choice: one letter; enter never confirms.
     if (pop.k === "choose") {
       if (id === "escape") popBack(pop);
+      else if (pop.doc !== undefined && ["up", "down", "pageup", "pagedown"].includes(id)) docRef.current?.scrollBy(id === "up" ? -1 : id === "down" ? 1 : (id === "pageup" ? -1 : 1) * Math.max(1, lines - 8));
       else if (c) letter(pop, c);
       return true;
     }
@@ -2190,6 +2193,14 @@ function App({ client }: { client: Client }) {
     popup = (
       <Popup title={popTitle(pop)} cols={cols} rows={lines} height={4} width={72} hint={t("tui.renameKeys")}>
         <input focused value={pop.q} onInput={(v: string) => setPop((m) => (m?.k === "rename" ? { ...m, q: v } : m))} />
+      </Popup>
+    );
+  } else if (pop?.k === "choose" && pop.doc !== undefined) {
+    popup = (
+      <Popup title={popTitle(pop)} cols={cols} rows={lines} height={lines - 2} width={100} hint={pop.hint ?? t("tui.confirmKeys")}>
+        <text fg={C.warn} flexShrink={0}>{pop.text}</text>
+        <text fg={C.dim} flexShrink={0}>{t("factory.doc")}</text>
+        <scrollbox ref={docRef} flexGrow={1}><markdown content={pop.doc} syntaxStyle={syntax} fg={C.text} /></scrollbox>
       </Popup>
     );
   } else if (pop?.k === "choose") {

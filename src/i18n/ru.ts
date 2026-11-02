@@ -1418,6 +1418,7 @@ export const ru: Record<keyof typeof en, string> = {
   "factory.research": "Сначала разбор",
   "factory.delivered": "Документ сдан: прочтите, затем примите или отклоните",
   "factory.doc": "Документ агента линии: текст недоверенный, только показан, не исполняется.",
+  "factory.scroll": "листать",
   "factory.accept": "Принять",
   "factory.reject": "Отклонить",
   "factory.rejectNote": "Заметка (что исправить)",

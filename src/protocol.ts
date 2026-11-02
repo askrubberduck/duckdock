@@ -498,7 +498,8 @@ export interface ProjectSettings {
 // tracker: hostd moves the item's ticket (its key) to started when its chat starts and to done when its PR is merged,
 // through the repo's mapped tracker (Trackers.repos); a failure is a log note, never a stop. Default on.
 // inspector: a claimed item is inspected before its PR by a second chat in its worktree; absent: on, its agent the
-// other family of the builder's (claude <-> codex). false: no inspection, claimed goes straight to pr.
+// other family of the builder's (claude <-> codex). false: no inspection, claimed goes straight to pr; code only, a
+// document kind's result is always inspected.
 // watch: the watchdog's thresholds (FACTORY_WATCH), in minutes and calls; past one an item gets a note, nothing more.
 // heldDays: a merged item's window (calendar days): kept once it passes without a revert of its landed SHA.
 // auto: the owner's rules for a proposal (factory.propose) to pass the gate by itself; the first whose from matches
@@ -534,7 +535,7 @@ export interface FactoryItem {
   key: string; // the ticket's; it names the workspace and branch
   state: FactoryState;
   kind: FactoryKind;
-  result: string | null; // a document kind's: this run's latest document (markdown; the agent's, untrusted: render, never run)
+  result: string | null; // a document kind's: the document handed in and not failed or rejected (null once it is) (markdown; the agent's, untrusted: render, never run)
   prompt: string;
   attempts: number; // defects, failed inspections and rejects sent back to the chat
   turns: number;
@@ -979,7 +980,8 @@ export interface Methods {
   // kind: a suggestion, the human's to change at the gate; default code.
   "factory.propose": [{ token: string; title: string; prompt: string; kind?: FactoryKind }, { key: string }];
   // The MCP server's factory_result, token as tracker.call's: only the builder chat of a working item of a document
-  // kind; text: markdown, 1 to MAX_FACTORY_RESULT characters, untrusted. The latest one of a working stint is judged.
+  // kind; text: markdown, 1 to MAX_FACTORY_RESULT characters, untrusted, stored redacted (as the chat's events). Each
+  // replaces the stint's document: that one is judged, shown and, accepted, sent to the ticket.
   "factory.result": [{ token: string; text: string }, {}];
   // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or
   // unsafe project file runs nothing). Each runs as `<shell setting or $SHELL> -lc <command>` in its own

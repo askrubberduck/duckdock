@@ -3,24 +3,26 @@
 // fake gh, Linear's HTTP as recorded.
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { AGENT_METHODS, originKey, type AdapterFactory, type FactoryItem, type FactoryMetrics, type Session, type Workspace, type WorkspaceStatus } from "../protocol.ts";
+import { criteriaOf } from "./factory.ts";
+import { openDb } from "./db.ts";
 import { agent, cleanup, client, fakeGh, line, start, until } from "./hostd-harness.ts";
 
 afterEach(cleanup);
 const { ghCalls, ghReset } = fakeGh();
 
-let calls: any[] = [];
+let calls: any[] = [], commentFails = false;
 const real = globalThis.fetch;
 beforeAll(() => {
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     if (!url.includes("linear.app")) return real(url, init);
     const body = JSON.parse(String(init!.body)), q: string = body.query;
     calls.push(body);
-    return Response.json({ data: q.includes("commentCreate") ? { commentCreate: { success: true } } : q.includes("issueUpdate") ? { issueUpdate: { success: true } }
+    return Response.json({ data: q.includes("commentCreate") ? { commentCreate: { success: !commentFails } } : q.includes("issueUpdate") ? { issueUpdate: { success: true } }
       : { issue: { id: "uuid-1", team: { states: { nodes: [{ id: "st-progress", name: "In Progress", type: "started", position: 1 }, { id: "st-done", name: "Done", type: "completed", position: 2 }] } } } } });
   }) as typeof fetch;
 });
 afterAll(() => void (globalThis.fetch = real));
-afterEach(() => void (calls = []));
+afterEach(() => void ((calls = []), (commentFails = false)));
 
 const DOC = "# Findings\n\nThe session lookup runs twice per request.";
 const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!);
@@ -36,7 +38,20 @@ async function doc(factory: object = {}, kind = "research") {
   const end = async (n: number, costUsd = 0.5) => (await turn(n))({ type: "turn_complete", costUsd });
   const hand = (text: string, t = token) => l.c.call("factory.result", { token: t, text });
   const accept = (verdict: string, note?: string) => l.c.call<FactoryItem>("factory.accept", { project: l.p.id, key: "ENG-1", verdict, ...(note && { note }) });
-  return { ...l, envs, token, turn, end, hand, accept };
+  // The inspector's verdict on its round-th brief (one inspector chat, kept across rounds), its turn then ended.
+  const judge = async (round: number, pass = true) => {
+    const i = await until(() => ((l.a.insp[0]?.sends.length ?? 0) >= round ? l.a.insp[0]! : null), 10_000, `inspection ${round}`);
+    await l.c.call("factory.verdict", { token: i.token, criteria: ids(i.sends[round - 1]!).map((id) => ({ id, pass: pass || id !== "c1", evidence: "read it" })) });
+    i.emits.at(-1)!({ type: "turn_complete" });
+    return i;
+  };
+  // The repo mapped to Linear, synced here, the project trusted.
+  const mapped = async () => {
+    await l.c.call("project.setTrust", { project: l.p.id, mode: "trusted" });
+    await l.c.call("secret.set", { name: "DUCKDOCK_LINEAR_KEY", value: "lin_api_x" });
+    await l.c.call("tracker.sync", { trackers: { linear: {}, repos: { [originKey(l.p.origin!)!]: { tracker: "linear", team: "ENG" } } } });
+  };
+  return { ...l, envs, token, turn, end, hand, accept, judge, mapped };
 }
 
 test("1: a research item's factory_result is inspected and delivered (no PR, no wip place, kept over a restart), then accepted", async () => {
@@ -112,20 +127,22 @@ test("3: factory_result is refused to a chat off the line, the inspector, an ite
 }, 30_000);
 
 test("4: reject sends it back to the same chat with the note, as an attempt; past retries it waits for the human", async () => {
-  const { a, reach, item, hand, end, accept, c, p } = await doc({ retries: 2 });
+  const { a, reach, item, hand, end, accept, judge, c, p } = await doc({ retries: 2 });
   await hand(DOC);
   await end(0);
+  await judge(1);
   const d = await reach("ENG-1", "delivered");
   await expect(c.call("factory.accept", { project: p.id, key: "ENG-1", verdict: "maybe" })).rejects.toThrow('verdict must be "accept" or "reject"');
   const r = await accept("reject", "cite the profile");
-  expect(r).toMatchObject({ state: "working", attempts: 1, turns: d.turns, costUsd: d.costUsd, session: d.session, reason: "rejected: cite the profile" });
+  expect(r).toMatchObject({ state: "working", attempts: 1, turns: d.turns, costUsd: d.costUsd, session: d.session, reason: "rejected: cite the profile", result: null });
   await until(() => (a.sends.length > 1 ? true : null), 10_000, "the note");
   expect(a.sends[1]).toContain("your document was not accepted: cite the profile");
-  expect(await c.call<Session[]>("session.list")).toHaveLength(1); // the same chat
+  expect(await c.call<Session[]>("session.list")).toHaveLength(2); // the same builder chat, and its inspector
   await end(1); // no new document: the stint's old one is not judged again
   await until(async () => ((await item("ENG-1")).reason === "retry: no result document" ? true : null), 10_000, "the defect");
   await hand(`${DOC}\n\nProfile: p95 840 ms.`);
   await end(2);
+  await judge(2);
   await reach("ENG-1", "delivered");
   expect(await accept("reject")).toMatchObject({ state: "waiting-human", reason: "rejected by the user", attempts: 2 });
   expect(a.sends).toHaveLength(3);
@@ -139,14 +156,18 @@ test("5: the gate's research verdict queues a research item from the proposal an
   await l.reach("ENG-1", "working");
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent");
   await expect(l.c.call("factory.propose", { token, title: "x", prompt: "y", kind: "essay" })).rejects.toThrow("factory_propose: kind must be one of code, research");
-  await l.c.call("factory.propose", { token, title: "Split the store", prompt: "do it", kind: "plan" });
+  await l.c.call("factory.propose", { token, title: "Split the store", prompt: "do it\n\n## Acceptance criteria\n- the router no longer reads cookies", kind: "plan" });
   const gate = (key: string, verdict: string, o: object = {}) => l.c.call<FactoryItem>("factory.gate", { project: l.p.id, key, verdict, ...o });
   await expect(gate("FP-1", "research", { kind: "code" })).rejects.toThrow("kind goes with go, clarify or defer, not research");
   expect(await gate("FP-1", "research")).toMatchObject({ state: "deferred", reason: "after FP-2", kind: "plan" });
   const r = await l.item("FP-2");
   expect(r).toMatchObject({ state: "queued", kind: "research", spawnedFrom: "FP-1", source: "human" });
   expect(r.prompt).toStartWith("Research: Split the store\n\n");
-  expect(r.prompt).toContain("Split the store\n\ndo it");
+  expect(r.prompt).toContain("> Split the store\n> \n> do it"); // the task, quoted: context
+  // its own criteria, not the task's
+  expect(criteriaOf(r.prompt, "research").map((x) => x.text)).toEqual([
+    "the questions the task leaves open are named and each answered, or marked as unknown with what would answer it", "the options for doing it are compared, each with its cost and its risk",
+    "one option is recommended, with why", "its conclusions rest on sources or data, not on assumptions", "it answers the task's question, and nothing outside the task"]);
   expect((await l.list()).log.filter((x) => x.key === "FP-2").map((x) => `${x.from} ${x.to} ${x.reason}`)).toEqual(["null queued research for FP-1"]);
   expect(await gate("FP-1", "go", { kind: "code" })).toMatchObject({ state: "queued", kind: "code" }); // the human sets the kind
 }, 30_000);
@@ -164,12 +185,11 @@ test("6: a code item is as before: kind code, no document, a PR; accept is the h
 
 test("accept with the repo's tracker: the document as a comment, then done; tracker = false: neither; a halt refuses both verdicts", async () => {
   for (const tracker of [true, false]) {
-    const { c, p, hand, end, reach, accept } = await doc({ tracker });
-    await c.call("project.setTrust", { project: p.id, mode: "trusted" });
-    await c.call("secret.set", { name: "DUCKDOCK_LINEAR_KEY", value: "lin_api_x" });
-    await c.call("tracker.sync", { trackers: { linear: {}, repos: { [originKey(p.origin!)!]: { tracker: "linear", team: "ENG" } } } });
+    const { c, p, hand, end, reach, accept, judge, mapped } = await doc({ tracker });
+    await mapped();
     await hand(DOC);
     await end(0);
+    await judge(1);
     await reach("ENG-1", "delivered");
     await c.call("factory.halt", { project: p.id, on: true });
     await expect(accept("accept")).rejects.toThrow("the line is halted");
@@ -187,5 +207,84 @@ test("accept with the repo's tracker: the document as a comment, then done; trac
     expect(calls[i].variables.input.body).toBe(`duckdock factory: ENG-1's result, accepted (good)\n\n${DOC}`);
     expect(i).toBeLessThan(done);
     await cleanup();
+  }
+}, 40_000);
+
+test("the document is stored redacted, and shown and sent redacted with today's secrets too", async () => {
+  const { c, hand, end, judge, reach, accept, mapped, home } = await doc();
+  await mapped();
+  await c.call("secret.set", { name: "OLD_TOKEN", value: "old-s3cr3t-4417" });
+  await hand(`${DOC}\n\nold: old-s3cr3t-4417, new: new-s3cr3t-9921`);
+  const stored = (openDb(home).raw.query("SELECT text FROM factory_results").get() as { text: string }).text;
+  expect(stored).not.toContain("old-s3cr3t-4417"); // stored redacted
+  expect(stored).toContain("new-s3cr3t-9921"); // not a secret yet
+  await c.call("secret.set", { name: "NEW_TOKEN", value: "new-s3cr3t-9921" });
+  await end(0);
+  const i = await judge(1);
+  expect(i.sends[0]).not.toContain("new-s3cr3t-9921");
+  expect((await reach("ENG-1", "delivered")).result).not.toContain("new-s3cr3t-9921");
+  await accept("accept");
+  await until(() => (calls.some((x) => x.query.includes("commentCreate")) ? true : null), 10_000, "the comment");
+  const body: string = calls.find((x) => x.query.includes("commentCreate")).variables.input.body;
+  expect(body).toContain("The session lookup runs twice");
+  expect([body.includes("old-s3cr3t-4417"), body.includes("new-s3cr3t-9921")]).toEqual([false, false]);
+}, 30_000);
+
+test("inspector = false is for code: a document is still inspected", async () => {
+  const { hand, end, reach, judge } = await doc({ inspector: false });
+  await hand(DOC);
+  await end(0);
+  await reach("ENG-1", "inspecting");
+  await judge(1);
+  await reach("ENG-1", "delivered");
+}, 20_000);
+
+test("an inspection fail parked past retries drops the document: queued again, it is not judged again unrevised", async () => {
+  const { c, p, hand, end, judge, reach, a } = await doc({ retries: 0 });
+  await hand(DOC);
+  await end(0);
+  await judge(1, false);
+  expect(await reach("ENG-1", "waiting-human")).toMatchObject({ reason: "inspection failed: c1", result: null });
+  await c.call("factory.resolve", { project: p.id, key: "ENG-1", to: "queued" });
+  // judged as its chat stands: no document of this stint
+  expect((await reach("ENG-1", "waiting-human")).reason).toBe("defect: no result document");
+  expect(a.insp[0]!.sends).toHaveLength(1);
+}, 30_000);
+
+test("the document is the one doc names: a row written after it (a crash between the two writes) is never shown nor judged", async () => {
+  const { hand, end, judge, reach, home } = await doc();
+  await hand("first");
+  await hand(DOC); // replaces it
+  const db = openDb(home);
+  db.raw.run("INSERT INTO factory_results (project, key, run, round, text, ts) SELECT project, key, run, round, 'orphan', ts FROM factory_results LIMIT 1");
+  await end(0);
+  const i = await judge(1);
+  expect(i.sends[0]).toContain(DOC);
+  expect(i.sends[0]).not.toContain("orphan");
+  expect((await reach("ENG-1", "delivered")).result).toBe(DOC);
+}, 20_000);
+
+test("the comment is capped whole (header, note, document); a failed comment leaves the ticket where it is", async () => {
+  for (const fails of [false, true]) {
+    const { hand, end, judge, reach, accept, mapped, list } = await doc();
+    await mapped();
+    await hand("x".repeat(29_990));
+    await end(0);
+    await judge(1);
+    await reach("ENG-1", "delivered");
+    commentFails = fails;
+    calls = [];
+    await accept("accept", "n".repeat(100));
+    if (!fails) {
+      await until(() => (calls.some((x) => x.variables?.input?.stateId === "st-done") ? true : null), 10_000, "the done move");
+      const body: string = calls.find((x) => x.query.includes("commentCreate")).variables.input.body;
+      expect(body.length).toBeLessThanOrEqual(30_000);
+      expect(body).toEndWith("(cut here: the whole document is on the line)");
+      await cleanup();
+      continue;
+    }
+    await until(async () => ((await list()).log.some((l) => l.reason?.startsWith("tracker:")) ? true : null), 10_000, "the failure's note");
+    await Bun.sleep(300);
+    expect(calls.some((x) => x.variables?.input?.stateId === "st-done")).toBe(false);
   }
 }, 40_000);

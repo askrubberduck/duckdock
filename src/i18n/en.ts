@@ -1418,6 +1418,7 @@ export const en = {
   "factory.research": "Research first",
   "factory.delivered": "Document delivered: read it, then accept or reject",
   "factory.doc": "Document by the line's agent: untrusted text, shown, never run.",
+  "factory.scroll": "scroll",
   "factory.accept": "Accept",
   "factory.reject": "Reject",
   "factory.rejectNote": "Note (what to change)",
