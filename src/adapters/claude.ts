@@ -35,7 +35,8 @@ function patchOf(r: unknown): { patch: Hunk[]; patchCut?: { add: number; del: nu
 // cost.model: the main thread's last answering model (subagents may run another). cost.used: what that
 // model's last response put in context (its input, cached or not, plus its output), reported with the window
 // at the turn's end; a compaction replaces it with the compacted size for the rest of that turn (the runner asks
-// the CLI when it omits post_tokens). cost.window: the last result's. cost.bg: background Agent calls (started
+// the CLI when it omits post_tokens), and mid-turn too once it moved 1% of the window since cost.sent, the last
+// report. cost.window: the last result's, or the CLI's answer before the first. cost.bg: background Agent calls (started
 // so, or moved there later: cost.tasks maps task ids to calls); their tool_result is a placeholder and the end
 // comes as a task_notification, mapped to a second tool_result. cost.runs: every task by id, a task event per change
 // once it is in the background; out: the output file the CLI named (outs: by tool call, until its task is known);
@@ -43,7 +44,7 @@ function patchOf(r: unknown): { patch: Hunk[]; patchCut?: { add: number; del: nu
 // name. A teammate (in_process_teammate) is an agent task always in the background.
 type Run = { task: BgTask; bg: boolean; out?: string };
 const STATUS = { pending: "running", running: "running", paused: "running", completed: "completed", failed: "failed", killed: "stopped" } as const;
-export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: boolean; model?: string; used?: number; window?: number; compacted?: boolean; bg?: Set<string>; tasks?: Map<string, string>;
+export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: boolean; model?: string; used?: number; sent?: number; window?: number; compacted?: boolean; bg?: Set<string>; tasks?: Map<string, string>;
   runs?: Map<string, Run>; outs?: Map<string, string>; calls?: Map<string, unknown>; nested?: Set<string>; progress?: Map<string, string>; acc?: ReturnType<typeof claudeAcc> }): AdapterEvent[] {
   const out: AdapterEvent[] = [];
   if (m.type === "assistant") (cost.acc ??= claudeAcc()).add(m); // main and subagent alike
@@ -62,6 +63,8 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
     const u = m.message.usage;
     if (!m.parent_tool_use_id && !cost.compacted && u?.input_tokens !== undefined)
       cost.used = u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + u.output_tokens;
+    if (!m.parent_tool_use_id && cost.window && cost.used !== undefined && !(Math.abs(cost.used - (cost.sent ?? -Infinity)) < cost.window / 100))
+      out.push({ type: "context", used: (cost.sent = cost.used), window: cost.window });
     for (const b of m.message.content) {
       if (b.type === "text") out.push({ type: "assistant_text", text: b.text, ...p });
       else if (b.type === "thinking" && b.thinking) out.push({ type: "thinking", text: b.thinking, ...p });
@@ -141,7 +144,7 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
     }
   } else if (m.type === "conversation_reset") {
     // /clear (and plan-mode exit's clear): an init with the new session's id follows, then a result.
-    cost.used = undefined;
+    cost.used = cost.sent = undefined;
     out.push({ type: "cleared" });
   } else if (m.type === "rate_limit_event") {
     const w = rateLimitWindow(m.rate_limit_info);
@@ -153,7 +156,7 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
     cost.total = m.total_cost_usd;
     const ws = Object.entries(m.modelUsage ?? {});
     const window = (cost.window = (ws.find(([k]) => k === cost.model) ?? ws[0])?.[1].contextWindow);
-    if (cost.used !== undefined && window) out.push({ type: "context", used: cost.used, window });
+    if (cost.used !== undefined && window) out.push({ type: "context", used: (cost.sent = cost.used), window });
     cost.compacted = false;
     const usage = cost.acc?.take() ?? [];
     out.push({ type: "turn_complete", costUsd: d >= 0 ? d : cost.total, ...(cost.model && { model: cost.model }), ...(usage.length && { usage }) }); // a drop means the total was reset (/clear)
@@ -415,7 +418,7 @@ export const claude: AdapterFactory = async (opts) => {
   };
   // The CLI resumes as it starts: one that exits before saying anything, or answers first with an error result
   // ("no conversation found" can come so), may not have; hostd checks whether the transcript is there.
-  let heard = false, gone = false;
+  let heard = false, gone = false, sizing = false;
   const exit = (message: string, resume = opts.resume && !heard) => !closed && !gone && ((gone = true), opts.emit({ type: "exit", message, ...(resume && { resume: true as const }) }));
   (async () => {
     try {
@@ -442,6 +445,14 @@ export const claude: AdapterFactory = async (opts) => {
           // The CLI's own auto-compact threshold: answered from local state ("summary"), no model call.
           if (e.type === "context") void q.getContextUsage({ detail: "summary" }).then((c) => opts.emit({ ...e, ...compactAt(c) }), () => opts.emit(e));
           else opts.emit(e);
+        }
+        // A query's first turn has no result to size the window yet: the CLI says it, once.
+        if (m.type === "assistant" && !m.parent_tool_use_id && cost.window === undefined && !sizing) {
+          sizing = true;
+          void q.getContextUsage({ detail: "summary" }).then((c) => {
+            cost.window ??= c.rawMaxTokens;
+            opts.emit({ type: "context", used: (cost.sent = cost.used ?? c.totalTokens), window: cost.window, ...compactAt(c) });
+          }, () => {});
         }
         // A compaction without post_tokens: the CLI's own estimate of what's left.
         const window = cost.window;
