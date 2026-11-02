@@ -5,7 +5,8 @@
 // (its builder's question, answered here through session.answer) or with a watchdog note, with why. Enqueueing is the human's act of trust in the prompt
 // (protocol.ts factory.*): the form shows the ticket's text (draftOf) to read and edit before it goes. A project's line
 // is set up in its settings (setUp: Settings, on its Factory section). Each project's outcomes line (factory.metrics):
-// its held rate always with its interval, never a bare percentage.
+// its held rate always with its interval, never a bare percentage. The Gate: each proposal (a line agent's, untrusted
+// text shown to read, never run) with its source and why it did not pass by itself, and the human's verdict on it.
 import { useEffect, useRef, useState } from "react";
 import { ago, state } from "../client/store.ts";
 import { acceptanceOf, draftOf, type Ticket, type TicketView } from "../tickets.ts";
@@ -43,6 +44,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
   const [metrics, setMetrics] = useState<Record<string, FactoryMetrics[]>>({}); // by host
   const [err, setErr] = useState("");
   const [tick, setTick] = useState(0);
+  const [notes, setNotes] = useState<Record<string, string>>({}); // a gate item's note, by host/project/key
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name);
   // Each host's list as it comes (a slow host holds back no other); the next poll once all answered.
   useEffect(() => {
@@ -64,6 +66,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
   const candidates = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ host: h.name, p })));
   const chatOf = (host: string, i: FactoryItem) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === i.session);
   const needs = projects.flatMap((p) => p.items.filter((i) => i.state === "waiting-human" || i.ask || i.watch).map((i) => ({ p, i })));
+  const gate = projects.flatMap((p) => p.items.filter((i) => i.state === "proposed" || i.state === "deferred").map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })));
 
   return (
     <section className="work factory" aria-label={t("factory.title")}>
@@ -83,6 +86,24 @@ export function Factory({ client, pre, close, openChat, setUp }: {
                 <div className="wsb-h"><b className="mono">{i.key}</b><span className="dim small">{p.name} · {p.host}</span><span className="small fac-why">{whyNow(i)}</span></div>
                 {i.ask && i.session && <QuestionCard key={`${i.session}/${i.ask.id}`} q={{ type: "question", id: i.ask.id, questions: i.ask.questions, session: i.session, seq: 0, ts: i.ask.ts }}
                   answer={(answers) => act(client.call(p.host, "session.answer", { session: i.session!, id: i.ask!.id, answers }))} />}
+              </div>
+            ))}
+          </div>
+        )}
+        {gate.length > 0 && (
+          <div className="sec fac-gate">
+            <h4>{t("factory.gate")}</h4>
+            <div className="dim small">{t("factory.untrusted")}</div>
+            {gate.map(({ p, i, k }) => (
+              <div key={k} data-gate={i.key}>
+                <div className="wsb-h"><b className="mono">{i.key}</b><span className={`badge fac-${i.state}`}>{t(`factory.state.${i.state}`)}</span>{i.spawnedFrom && <span className="dim small">{t("factory.from", { key: i.spawnedFrom })}</span>}<span className="dim small">{p.name} · {p.host}</span><span className="small fac-why">{i.reason ?? ""}</span></div>
+                <pre className="small">{i.prompt}</pre>
+                <div className="fac-acts">
+                  <input aria-label={t("factory.note")} placeholder={t("factory.note")} value={notes[k] ?? ""} onChange={(e) => setNotes({ ...notes, [k]: e.target.value })} />
+                  {(["go", "clarify", "defer", "kill"] as const).filter((v) => i.state === "proposed" || v === "go" || v === "kill").map((v) => (
+                    <button key={v} className={v === "go" ? "sm primary" : "sm"} onClick={() => act(client.call(p.host, "factory.gate", { project: p.id, key: i.key, verdict: v, ...(notes[k]?.trim() && { note: notes[k] }) }).then(() => setNotes((n) => ({ ...n, [k]: "" }))))}>{t(`factory.${v}`)}</button>
+                  ))}
+                </div>
               </div>
             ))}
           </div>

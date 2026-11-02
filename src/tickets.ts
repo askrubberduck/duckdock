@@ -510,13 +510,15 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     // To the repo's tracker, else the only one set up, else the one that owns the existing parent: listed, else the
     // first that has it, Linear then Jira (a hostd with synced trackers makes these per call, so no listing is cached).
     // Only "not there" moves on to the next tracker: any other failure stops, so an outage never picks the other one.
-    async create(items: TicketDraft[], origin?: string): Promise<{ created: Created[]; error?: string }> {
+    // mapped (the factory line's): only the repo's mapped tracker; unmapped, nothing is created.
+    async create(items: TicketDraft[], origin?: string, mapped?: boolean): Promise<{ created: Created[]; error?: string }> {
       const c = read(), m = repo(c, origin), ext = items.map((x) => x.parent).find((x) => x && !items.some((y) => y.ref === x));
       const absent = (e: Error & { absent?: boolean }) => (e.absent || /^jira: 404\b/.test(e.message) ? false : Promise.reject(e));
       const found = (x: Tracker, k: string) => x === "linear"
         ? gql(c, `query($id: String!) { issue(id: $id) { id } }`, { id: k }).then((d) => !!d.issue, absent)
         : jira(c, `/rest/api/3/issue/${encodeURIComponent(k)}?fields=issuetype`).then(() => true, absent);
       const has = async (k: string) => { for (const x of set(c)) if (await found(x, k)) return x; };
+      if (mapped && !m) return { created: [] };
       const tracker = m?.tracker ?? (set(c).length === 1 ? set(c)[0] : ext ? (await ownerOf(c, ext, origin)) ?? (await has(ext)) : undefined);
       if (!tracker) throw new Error(set(c).length ? "which tracker? map this repo to one in Settings › Trackers" : "no tracker is set up");
       if (!c[tracker]) throw new Error(`${tracker} is mapped for this repo but not set up`);
@@ -565,7 +567,7 @@ export async function runOp(t: Tickets, op: TrackerOp, a: TrackerArgs): Promise<
     case "move":
       if (a.state !== "started" && a.state !== "done") throw new Error("state must be started or done");
       return t.move(key(), a.state, origin, a.mapped === true);
-    case "create": return t.create(drafts(a.items), origin);
+    case "create": return t.create(drafts(a.items), origin, a.mapped === true);
     case "link": {
       const keys = (v: unknown, what: string) => {
         if (v !== undefined && (!Array.isArray(v) || v.length > 30 || v.some((x) => typeof x !== "string" || !KEY.test(x)))) throw new Error(`${what} must be up to 30 ticket keys`);

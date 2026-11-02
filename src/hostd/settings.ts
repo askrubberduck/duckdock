@@ -56,6 +56,10 @@ const bad = (at: string, what: string): never => {
 const str: Check = (v, at) => void (typeof v !== "string" && bad(at, "a string"));
 const bool: Check = (v, at) => void (typeof v !== "boolean" && bad(at, "true or false"));
 const minutes: Check = (v, at) => void ((typeof v !== "number" || !(v > 0)) && bad(at, "a number of minutes over 0"));
+const usd: Check = (v, at) => void ((typeof v !== "number" || !(v >= 0)) && bad(at, "a number, 0 or more"));
+// A limit of 0 lets nothing run: refused, as a typo rather than a way to stop the line (factory.halt is).
+const limitUsd: Check = (v, at) => void ((typeof v !== "number" || !(v > 0)) && bad(at, "a number over 0"));
+const turns: Check = (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1) && bad(at, "a whole number, 1 or more"));
 const count: Check = (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 0) && bad(at, "a whole number, 0 or more"));
 const env: Check = (v, at) => {
   if (!isObj(v)) bad(at, "a table of strings");
@@ -132,8 +136,16 @@ const checkProjectShape = shape({
   autoArchiveOnMerge: bool,
   plan: bool,
   factory: shape({
-    wip: count, maxTurns: count, retries: count, stallTurns: count, heldDays: count, model: str, tracker: bool,
-    maxUsd: (v, at) => void ((typeof v !== "number" || !(v >= 0)) && bad(at, "a number, 0 or more")),
+    auto: (v, at) => {
+      if (!Array.isArray(v)) bad(at, "a list of rules");
+      (v as unknown[]).forEach((x, i) => {
+        shape({ from: (f, a) => void (f !== "agent" && bad(a, `"agent"`)), maxUsd: limitUsd, maxTurns: turns })(x, `${at}[${i}]`);
+        if ((x as Obj).from === undefined) bad(`${at}[${i}].from`, `"agent"`);
+      });
+    },
+    weekUsd: (v, at) => void (v !== false && usd(v, at)),
+    wip: count, maxTurns: turns, retries: count, stallTurns: count, heldDays: count, model: str, tracker: bool,
+    maxUsd: limitUsd,
     agent: agentKind,
     inspector: (v, at) => void (v !== false && shape({ agent: agentKind, model: str })(v, at)),
     watch: shape({ silentMin: minutes, turnMin: minutes, repeats: count }),

@@ -769,6 +769,9 @@ details.plan:not([open]) > summary::after { content: " ▸"; }
 .fac-why { max-width: 360px; overflow-wrap: anywhere; }
 .fac-acts { display: flex; gap: var(--sp-1); justify-content: flex-end; }
 .fac-needs > div { display: grid; gap: var(--sp-1); }
+.fac-gate > div { display: grid; gap: var(--sp-1); }
+.fac-gate pre { margin: 0; max-height: 240px; overflow: auto; white-space: pre-wrap; font-family: var(--font-mono); }
+.fac-gate .fac-acts { justify-content: flex-start; }
 .fac-kids { display: grid; gap: var(--sp-1); justify-items: start; }
 .fac-kids pre { margin: var(--sp-1) 0 0 var(--sp-5); max-height: 240px; overflow: auto; white-space: pre-wrap; font-family: var(--font-mono); }
 .badge.fac-waiting-human, .badge.fac-halted { background: var(--warn-soft); }

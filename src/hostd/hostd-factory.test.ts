@@ -188,7 +188,7 @@ test("local [factory] runs the line beside an untrusted project file, which rais
   const configured = async () => (await c.call<{ configured: Record<string, object> }>("factory.list", {})).configured;
   expect(await configured()).toEqual({});
   await c.call("settings.setLocal", { project: p.id, patch: { factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7 } } });
-  expect(await configured()).toEqual({ [p.id]: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7 } });
+  expect(await configured()).toEqual({ [p.id]: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7, weekUsd: 20 } });
   expect((await c.call<SettingsView>("settings.get", { project: p.id })).fileFactory).toBeUndefined(); // the app's switch stays free
   await c.call("factory.halt", { project: p.id, on: true }); // enqueued, not started
   await c.call("factory.enqueue", { project: p.id, key: "ENG-16", prompt: "x" });
