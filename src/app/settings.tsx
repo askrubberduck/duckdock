@@ -123,9 +123,12 @@ export const msg = (e: any) => String(e?.message ?? e);
 // null until it lands only when `reset` changes; otherwise the old value (and any form built on it)
 // stays meanwhile. err: the failure's message; the value is null then.
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[], reset = deps): [T | null, string, () => Promise<void>] {
-  const [v, setV] = useState<T | null>(null);
+  // The value with the reset it was loaded under: another reset's is never shown, not even for the frame before an
+  // effect could clear it.
+  const [got, setGot] = useState<{ r: unknown[]; v: T | null }>({ r: reset, v: null });
+  const v = got.r.length === reset.length && got.r.every((x, i) => Object.is(x, reset[i])) ? got.v : null;
+  const setV = (x: T | null) => setGot({ r: reset, v: x });
   const [err, setErr] = useState("");
-  useEffect(() => setV(null), reset);
   const get = (live = () => true) => fn().then((r) => live() && (setErr(""), setV(r)), (e) => live() && (setV(null), setErr(msg(e))));
   useEffect(() => {
     let live = true;

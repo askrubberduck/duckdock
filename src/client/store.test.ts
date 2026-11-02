@@ -124,6 +124,24 @@ test("activity: a chat's last send or turn end, not events mid-turn; else its cr
   expect(lastActive("act", { id: "a", createdAt: 5 } as Session)).toBe(40);
 });
 
+test("a live turn_end in a git project lists its PRs fresh (an agent may have merged one); none elsewhere", async () => {
+  const fns = new Set<(u: ClientUpdate) => void>(), asked: unknown[] = [];
+  const s = (id: string, projectId: string) => ({ id, status: "idle", workspace: { id: `w${id}`, projectId } }) as Session;
+  const client = {
+    hosts: () => [{ name: "pr", connected: true, projects: [{ id: "g", git: true }, { id: "n", git: false }], workspaces: [], sessions: [s("a", "g"), s("b", "n")] }],
+    on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
+    call: async (_h: string, m: string, p: unknown) => (m === "pr.list" ? (asked.push(p), { prs: [], fetchedAt: 0 }) : []),
+  } as unknown as Client;
+  connect(client);
+  await Bun.sleep(10);
+  const emit = (session: string, e: AgentEvent) => fns.forEach((fn) => fn({ type: "event", host: "pr", event: { ...e, session, seq: 1, ts: 1 } as SessionEvent }));
+  emit("a", { type: "assistant_text", text: "merged" });
+  emit("b", { type: "turn_end", turn: 1 });
+  expect(asked).toEqual([]);
+  emit("a", { type: "turn_end", turn: 1 });
+  expect(asked).toEqual([{ project: "g", refresh: true }]);
+});
+
 test("ages read in one unit", () => {
   expect([0, 59e3, 3 * 60e3, 2 * 3600e3 + 5, 5 * 86400e3].map(ago)).toEqual(["<1m", "<1m", "3m", "2h", "5d"]);
 });

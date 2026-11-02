@@ -540,6 +540,12 @@ export function connect(client: Client, seen?: SeenStore) {
     const k = key(u.host, u.event.session), last = state.events.get(k)?.at(-1)?.seq;
     append(k, [u.event], true);
     if (last !== undefined && u.event.seq > last + 1) read(k);
+    // A turn may have merged or opened its PR (gh in the chat): its project's PRs fresh, past hostd's cache.
+    // ponytail: a merge mid-turn shows at the turn's end; watch tool calls if that matters.
+    if (u.event.type === "turn_end") {
+      const r = rows().find((x) => x.key === k), ws = r?.session.workspace;
+      if (ws && r.host.projects.some((p) => p.id === ws.projectId && p.git)) void loadPrs(client, u.host, ws.projectId, true);
+    }
     changed();
   });
   sync();
