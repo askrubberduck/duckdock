@@ -43,11 +43,12 @@ const Marks = ({ on }: { on: { h: HostState; ss: Session[] }[] }) => {
   return m ? <><MarkGlyph m={m} n={unread} />{unread ? <UnreadBadge n={unread} /> : null}</> : null;
 };
 // A workspace row's hover card, right of the row: its full name (the row truncates it; skipped when it is the branch),
-// branch with its PR and diff, its most urgent chat in words, agent, age, and that chat's last reply lines when its
+// branch with its PR and diff, its most urgent chat in words, agent, age, its ticket, and that chat's last reply lines when its
 // events are already loaded (never read for this).
 export function WsPeek({ h, w, pr, at, close }: { h: HostState; w: Workspace; pr?: PullRequest; at: DOMRect; close: () => void }) {
   const s = urgentChat(h.name, h.sessions.filter((x) => x.workspace.id === w.id));
   const m = s && chatMark(h.name, s), d = w.diff, active = wsActive(h, w), branch = w.branch ?? w.dir, label = wsLabel(w);
+  const tk = ticketOf(h.projects.find((p) => p.id === w.projectId)?.origin, w.branch);
   const said = s && state.events.get(key(h.name, s.id))?.findLast((e) => e.type === "assistant_text");
   const line = said?.type === "assistant_text" ? said.text.trim().split("\n").at(-1) : undefined;
   return (
@@ -58,7 +59,12 @@ export function WsPeek({ h, w, pr, at, close }: { h: HostState; w: Workspace; pr
         {pr && <PrBadge pr={pr} />}
         {d && (d.added || d.removed) ? <Stat className="ws-diff" add={d.added} del={d.removed} /> : null}
       </div>
-      {s && <div>{m ? t(`mark.${m}`) : t(`status.${s.status}`)} · {s.agent}{active ? ` · ${ago(Date.now() - active)}` : ""}</div>}
+      {(s || tk) && (
+        <div className="peek-head">
+          {s && <span>{m ? t(`mark.${m}`) : t(`status.${s.status}`)} · {s.agent}{active ? ` · ${ago(Date.now() - active)}` : ""}</span>}
+          {tk && <TicketBadge x={tk} />}
+        </div>
+      )}
       {line && <div className="peek-line">{line}</div>}
     </Popover>
   );
