@@ -31,7 +31,7 @@ const summary = (c: FactorySettings) => t("factory.summary", { wip: c.wip!, turn
 const GH: Partial<Record<FactoryState, string>> = { pr: "gh-neutral", merged: "gh-done", kept: "gh-done", escaped: "gh-danger", closed: "gh-danger" };
 const pct = (x: number) => Math.round(x * 100);
 const outcomes = (m: FactoryMetrics) => m.held
-  ? t("factory.metrics", { days: m.days, k: m.held.k, n: m.held.n, lo: pct(m.held.lo), hi: pct(m.held.hi), usd: `$${(m.usdPerKept ?? 0).toFixed(2)}`, win: m.inWindow })
+  ? t("factory.metrics", { days: m.days, k: m.held.k, n: m.held.n, lo: pct(m.held.lo), hi: pct(m.held.hi), usd: m.usdPerKept === null ? "—" : `$${m.usdPerKept.toFixed(2)}`, win: m.inWindow })
   : t("factory.metricsNone", { days: m.days, win: m.inWindow });
 const RUNNING = new Set<FactoryState>(["working", "claimed", "inspecting"]);
 const whyNow = (i: FactoryItem) => [i.ask && t("factory.asks", { ago: ago(Date.now() - i.ask.ts) }), i.watch, i.state === "waiting-human" && i.reason].filter(Boolean).join(" · ");

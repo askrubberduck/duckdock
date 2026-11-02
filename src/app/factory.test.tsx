@@ -235,3 +235,21 @@ test("Needs you: a waiting and an asking item, each with why; the question is an
   expect(all(all(el).find((e) => e.props["data-key"] === "ENG-161")!.props.children).some((e) => e.type === "button" && e.props.children === "Stop")).toBe(false);
   s.renderer.destroy();
 });
+
+test("the outcomes line: no kept yet, no dollars per kept (never $0.00)", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const call = (h: string, m: string, a: any) => (m === "factory.metrics"
+    ? Promise.resolve([{ project: "p1", days: 7, closed: { kept: 0, escaped: 1, closed: 0, dropped: 0 }, held: { k: 0, n: 1, lo: 0, hi: 0.79 }, usdPerKept: null, fpy: { k: 0, n: 1 }, limited: { k: 0, n: 1 }, humanMin: 0, inWindow: 0 }])
+    : mock.call(h, m as never, a as never));
+  const client = { tickets: mockTickets(), call } as never;
+  let el: ReactNode;
+  function Host() {
+    el = Factory({ client, close() {}, openChat() {}, setUp() {} });
+    return <text>factory</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  await act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  expect(renderToStaticMarkup(el as ReactElement)).toContain("7d: held 0/1 [0–79%] · —/kept · 0 in window");
+  s.renderer.destroy();
+});

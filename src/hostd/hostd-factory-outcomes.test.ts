@@ -219,3 +219,30 @@ test("human minutes are those within the period: a long wait clipped, a question
   const [x] = await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
   expect(x!.humanMin).toBe(7 * 24 * 60 + 30);
 });
+
+test("the history is walked whole: a revert in the window is found under later commits dated before the merge", async () => {
+  const { reach, src, sha: landed } = await merged({}, undefined, { baseRefName: "main", mergedAt: new Date(Date.now() - 60 * 60_000).toISOString() });
+  const at = async (msg: string, date: Date) => {
+    await git(src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", msg], { GIT_COMMITTER_DATE: date.toISOString() });
+    return (await git(src, ["rev-parse", "HEAD"])).trim();
+  };
+  const sha = await at(`Revert "x"\n\nThis reverts commit ${landed}.`, new Date());
+  for (let i = 0; i < 8; i++) await at(`rebased in ${i}`, new Date(Date.now() - 2 * DAY)); // past the slop git's --since walks
+  await git(src, ["push", "-q", "origin", "HEAD:refs/heads/main"]); // at once: no poll sees the revert alone on top
+  expect((await reach("ENG-1", "escaped")).reason).toBe(`revert ${sha}`);
+}, 30_000);
+
+test("metrics count moves, not notes: a provider wait in inspection is no second round, a held check no merge", async () => {
+  const { c, p, home } = await line("hang");
+  const db = openDb(home).raw, now = Date.now(), m = 60_000;
+  const run = (key: string, moves: [string | null, string, string | null, number][]) => {
+    db.query("INSERT INTO factory_items (project, key, state, prompt, created_at, updated_at) VALUES (?, ?, 'kept', ?, 0, 0)").run(p.id, key, key);
+    for (const [from, to, reason, ago] of moves) db.query("INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, ?, ?, ?, 1)").run(p.id, key, now - ago, from, to, reason);
+  };
+  run("A-1", [[null, "queued", null, 9 * m], ["queued", "working", null, 8 * m], ["working", "claimed", "s", 7 * m], ["claimed", "inspecting", null, 6 * m],
+    ["inspecting", "inspecting", "provider: overloaded; waiting", 5 * m], ["inspecting", "pr", "u", 4 * m], ["pr", "merged", "s", 3 * m], ["merged", "merged", "held check: git fetch: offline", 2 * m], ["merged", "kept", null, m]]);
+  run("B-1", [[null, "queued", null, 20 * DAY], ["queued", "working", null, 20 * DAY], ["working", "claimed", "s", 20 * DAY], ["claimed", "pr", "u", 20 * DAY], ["pr", "merged", "s", 10 * DAY],
+    ["merged", "merged", "held check: git fetch: offline", DAY], ["merged", "kept", null, m]]); // merged before the period
+  const [x] = await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
+  expect([x!.fpy, x!.closed.kept]).toEqual([{ k: 1, n: 1 }, 2]);
+});
