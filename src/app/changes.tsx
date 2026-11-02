@@ -173,14 +173,14 @@ export function commentBlock(path: string, r: LineRange, text: string) {
 // Its host down (the app starting, a reconnect): no toast, the last diff stays, and it is asked again once the host is back.
 // onCount: given the files of each diff fetched.
 export function useDiff(client: Client, host: string, ws: string, branch: string | null, chatId: string | undefined, pick: string, tick: string, onCount: ((n: number) => void) | undefined, on = true) {
-  const [res, setRes] = useState<{ patch: string; stat: DiffStat[]; at?: DiffAt; commits?: DiffCommit[]; for: string; ws: string; base?: string } | null>(null);
+  const [res, setRes] = useState<{ patch: string; stat: DiffStat[]; at?: DiffAt; commits?: DiffCommit[]; for: string; host: string; ws: string; base?: string } | null>(null);
   const asked = `${host}\0${ws}\0${branch ?? ""}\0${chatId ?? ""}\0${pick}\0${tick}`;
   const up = state.hosts.find((h) => h.name === host)?.connected;
   useEffect(() => {
     if (!on) return;
     let live = true;
     const t = diffParams(pick, chatId);
-    const at = { for: asked, ws, ...("base" in t && { base: t.base }) };
+    const at = { for: asked, host, ws, ...("base" in t && { base: t.base }) };
     client.call(host, "workspace.diff", { id: ws, ...t }).then(
       (r) => live && (setRes({ ...r, ...at }), onCount?.(r.stat.length)),
       // the commits listed stay: the chip still offers them
@@ -189,5 +189,6 @@ export function useDiff(client: Client, host: string, ws: string, branch: string
     );
     return () => void (live = false);
   }, [asked, up, on]);
-  return [res, asked] as const;
+  // another workspace's diff is not shown while this one's loads
+  return [res?.host === host && res.ws === ws ? res : null, asked] as const;
 }

@@ -27,6 +27,28 @@ test("useDiff: a branch change fetches the diff again", async () => {
   s.renderer.destroy();
 });
 
+// Another workspace picked: the last one's files never show while its diff loads.
+test("useDiff: another workspace's diff is not shown while this one's loads", async () => {
+  let release = () => {};
+  const client = { call: async (_h: string, _m: string, p: { id: string }) =>
+    p.id === "w2" ? new Promise((r) => (release = () => r({ patch: "", stat: [{ path: "two" }] }))) : { patch: "", stat: [{ path: "one" }] } } as never;
+  let setWs = (_: string) => {}, got: { stat: unknown[] } | null = null;
+  function Page() {
+    const [ws, set] = useState("w1");
+    setWs = set;
+    got = useDiff(client, "box", ws, "a", undefined, "", "0", () => {})[0];
+    return <text>page</text>;
+  }
+  const s = await testRender(<Page />, { width: 20, height: 2 });
+  await act(async () => { await s.renderOnce(); await Bun.sleep(0); });
+  expect(got!.stat).toEqual([{ path: "one" }]);
+  await act(async () => { setWs("w2"); await s.renderOnce(); await Bun.sleep(0); });
+  expect(got).toBeNull();
+  await act(async () => { release(); await Bun.sleep(0); await s.renderOnce(); });
+  expect(got!.stat).toEqual([{ path: "two" }]);
+  s.renderer.destroy();
+});
+
 // The app starting: the panel asks before its host is up. No toast stays behind; the diff comes once the host is back.
 test("useDiff: a host that is down gives no toast, and the diff is asked again once it is back", async () => {
   const had = state.hosts, notices = state.notices;
