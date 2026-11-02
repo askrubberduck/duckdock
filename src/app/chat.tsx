@@ -509,12 +509,28 @@ function GroupRow({ g, open, toggle, running }: { g: Group; open: boolean; toggl
 
 // How a turn's ⋯ acts (session.fork, session.rewind) at its end's seq.
 export type ForkAt = (how: "tab" | "workspace" | "reset", seq: number) => void;
-function TurnFooter({ turn, live, changes, fork, busy, last }: { turn: Turn; live: boolean; changes: () => void; fork?: ForkAt; busy: boolean; last: number }) {
-  const end = turn.end, open = useContext(OpenEvent);
+// The last turn failed (an error after its user message, no turn_end since): that message, for Retry to send again.
+// A delivered message (relay) is not the user's to resend.
+export function retryOf(events: SessionEvent[]): Ev<"user"> | undefined {
+  let failed = false;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i]!;
+    if (e.type === "turn_end") return;
+    if (e.type === "error") failed = true;
+    else if (e.type === "user") return failed && !e.relay ? e : undefined;
+  }
+}
+
+// retry: the failed last turn's Retry, the primary verb first (y, as the decision cards').
+function TurnFooter({ turn, live, changes, fork, busy, last, retry }: { turn: Turn; live: boolean; changes: () => void; fork?: ForkAt; busy: boolean; last: number; retry?: () => void }) {
+  const end = turn.end, open = useContext(OpenEvent), off = useContext(HostDown);
   if (!end) {
     const failed = turn.items.some((i) => i.k === "error"); // an error ended it (the agent did not start): not a cut
     return !live && (turn.cut || failed)
-      ? <div className={`foot${failed ? " err" : " muted"}`}>{failed && <Icon name="circleX" size={12} />}{t(failed ? "chat.turnFailed" : "chat.interrupted")} · {fmtDuration(duration(turn))}</div>
+      ? <div className={`foot${failed ? " err" : " muted"}`}>
+          {failed && retry && <button className="primary sm" disabled={off} onClick={retry}>{t("chat.retry")}<kbd>y</kbd></button>}
+          {failed && <Icon name="circleX" size={12} />}{t(failed ? "chat.turnFailed" : "chat.interrupted")} · {fmtDuration(duration(turn))}
+        </div>
       : null;
   }
   const f = turnFoot(end, duration(turn));
@@ -546,7 +562,7 @@ const pick = (k: "work.verbs" | "work.tipsApp", turn = 0) => {
 
 const AgentMark = ({ agent }: { agent: AgentKind }) => <i className={`agent-mark a-${agent}`} />;
 
-export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden, changes, from, link, image, fork }: {
+export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden, changes, from, link, image, fork, retry }: {
   k: Key;
   events: SessionEvent[];
   agent: AgentKind;
@@ -561,6 +577,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
   link: Link;
   image: LoadImage; // a user message's image by id (session.image)
   fork?: ForkAt;
+  retry?: () => void; // the last turn failed: send its message again
 }) {
   const el = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(true);
@@ -649,7 +666,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
                       : <ItemView i={i} running={live} pending={live && !turn.end} strip={strip} approve={approve} link={link} k={k} image={image} />}
                   </Fragment>
                 ))}
-                <TurnFooter turn={turn} live={live} changes={changes} fork={fork} busy={busy} last={events.at(-1)?.seq ?? 0} />
+                <TurnFooter turn={turn} live={live} changes={changes} fork={fork} busy={busy} last={events.at(-1)?.seq ?? 0} retry={n === turns.length - 1 ? retry : undefined} />
               </section>
             );
           })}

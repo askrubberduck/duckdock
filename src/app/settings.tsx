@@ -762,15 +762,26 @@ function EnvPage({ client, h }: { client: Client; h: HostState }) {
 function GitPage({ client, h }: { client: Client; h: HostState }) {
   const { hs, err, setHost, reload, loading } = useHostSettings(client, h);
   const s = useSave();
+  // Commit signing: read-only, the host's git config decides.
+  const [sign, signErr] = useLoad(() => client.call(h.name, "git.signing", {}), [h.name, h.connected]);
+  const how = sign && [t("settings.git.signingKey", { format: SIGN_FORMAT[sign.format] ?? sign.format }), sign.key].filter(Boolean).join(" ");
   return (
-    <Sec id="git" title={t("settings.git.title")} head={<><span className="grow" /><Mark s={s} /></>}>
-      <Err e={err || s.err} retry={err ? reload : undefined} />
-      <Loading on={loading} />
-      {hs && <AutoField label={t("settings.project.branchPrefix")} value={hs.branchPrefix ?? ""} placeholder="duckdock/" className="mono" name="branchPrefix"
-        hint={t("settings.git.hint")} save={(v) => s.go(() => setHost({ branchPrefix: v || null }))} />}
-    </Sec>
+    <>
+      <Sec id="git" title={t("settings.git.title")} head={<><span className="grow" /><Mark s={s} /></>}>
+        <Err e={err || s.err} retry={err ? reload : undefined} />
+        <Loading on={loading} />
+        {hs && <AutoField label={t("settings.project.branchPrefix")} value={hs.branchPrefix ?? ""} placeholder="duckdock/" className="mono" name="branchPrefix"
+          hint={t("settings.git.hint")} save={(v) => s.go(() => setHost({ branchPrefix: v || null }))} />}
+      </Sec>
+      {(sign || signErr) && (
+        <Sec id="signing" title={sign?.on ? t("settings.git.signingOn", { how: how! }) : t("settings.git.signingOff")} note={t("settings.git.signingHint")} className="row">
+          <Err e={h.connected ? signErr : ""} />
+        </Sec>
+      )}
+    </>
   );
 }
+const SIGN_FORMAT: Record<string, string> = { ssh: "SSH", openpgp: "GPG", x509: "X.509" };
 
 // The machine, refreshed every 5 s while the page is open.
 function SystemSec({ client, h }: { client: Client; h: HostState }) {
@@ -856,9 +867,9 @@ const TERMS: Record<PageK, () => string[]> = {
   models: () => [t("loadout.title"), "model loadout slot effort fast", t("models.effort"), t("models.fast")],
   editor: () => [t("settings.app.openWith"), t("settings.app.customCommand"), "vs code zed"],
   trackers: () => ["linear jira atlassian ticket issue token api key agents mcp relay sync repo repository project team filter", t("trackers.test"), t("trackers.agents"), t("trackers.repos")],
-  agents: () => [AGENTS.join(" "), "github gh git", t("settings.plan"), "plan mode", t("agents.signin"), t("agents.cli"), t("agents.api"), "api key login usage limit plan balance credits", t("usage.title"), t("agents.executable"), t("agents.advTitle"), "proxy base url home CLAUDE_CONFIG_DIR CODEX_HOME", t("settings.agents.defaultPermission"), t("agents.defaultModel"), "settings.json config.toml"],
+  agents: () => [AGENTS.join(" "), "github gh git", t("settings.plan"), "plan mode", t("agents.signin"), t("agents.cli"), t("agents.api"), "api key login usage limit plan balance credits", t("usage.title"), t("agents.executable"), t("agents.advTitle"), "proxy base url home CLAUDE_CONFIG_DIR CODEX_HOME", t("settings.agents.defaultPermission"), "settings.json config.toml"],
   env: () => ["environment variables PATH secret token key password", t("settings.tab.secrets"), t("settings.secrets.value")],
-  git: () => [t("settings.project.branchPrefix"), "branch prefix"],
+  git: () => [t("settings.project.branchPrefix"), "branch prefix", t("settings.git.signingHint"), "signing sign gpg ssh key commit.gpgsign"],
   advanced: () => [t("settings.adv.shell"), "shell git tmux version tools", t("settings.hosts.missing"), t("settings.hosts.remove")],
 };
 type Page = { k: PageK } | { k: "project"; id: string };
@@ -1008,7 +1019,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
             {hostPage && (gone ? <div className="dim">{t("settings.gone")}</div> : (
               <fieldset className="host-page" disabled={!h!.connected} key={host}>
                 {page.k === "agents" && <AgentsPage client={client} h={h!} agent={agent} setAgent={pickAgent} login={(a, device) => guard(() => login(host, a, device))}
-                  install={(x, up) => guard(() => install(host, x, up))} openFile={(path) => openFile(host, path)} fileItems={(path) => fileItems(host, path)} editModels={() => go({ k: "models" })} />}
+                  install={(x, up) => guard(() => install(host, x, up))} openFile={(path) => openFile(host, path)} fileItems={(path) => fileItems(host, path)} />}
                 {page.k === "env" && <EnvPage client={client} h={h!} />}
                 {page.k === "git" && <GitPage client={client} h={h!} />}
                 {page.k === "advanced" && <AdvancedPage client={client} h={h!} install={(x, up) => guard(() => install(host, x, up))} remove={() => client.removeHost(host).then(() => (setHost(state.hosts[0]?.name ?? "local"), setPage({ k: "general" })), (e) => notify(msg(e), "error"))} />}

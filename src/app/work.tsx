@@ -101,7 +101,7 @@ export function Work({ client, item, setItem, close, openChat, start, factory }:
               {c.workspaces.map(({ host: h, ws, sessions, pr }) => (
                 <div key={`${h.name}/${ws.id}`} className="wsb">
                   <div className="wsb-h">
-                    <Icon name="layers" size={12} /><b className="mono">{ws.branch ?? ws.name}</b><span className="dim">{h.name}</span>
+                    <Icon name="gitBranch" size={12} /><b className="mono">{ws.branch ?? ws.name}</b><span className="dim">{h.name}</span>
                     {ws.archivedAt && <span className="badge">{t("work.archived")}</span>}
                     <span className="grow" />
                     {pr && <PrBadge pr={pr} />}

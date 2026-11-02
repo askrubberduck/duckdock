@@ -18,7 +18,7 @@ import { AGENTS, PLAN_AGENTS, type AgentKind, type ApprovalDecision, type Permis
 import { t, tn } from "../i18n/index.ts";
 import { ContextChip, RunningStrip } from "./agents.tsx";
 import { AddMenu, Pending, useAttachments } from "./attach.tsx";
-import { ApprovalStrip, Chat, Deliver, type ForkAt, HostDown, OpenEvent } from "./chat.tsx";
+import { ApprovalStrip, Chat, Deliver, type ForkAt, HostDown, OpenEvent, retryOf } from "./chat.tsx";
 import { pagerCmd } from "../client/steps.ts";
 import { answerPlan, type PlanAct, planOf } from "../client/tools.ts";
 import { canSeed, fastOf, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, type Slot, switchBy, syncLoadout, useAvailability } from "./models.tsx";
@@ -30,7 +30,7 @@ import { commentBlock, type Confirm, fileItems, type LineRange, useChanges } fro
 import { useSlash } from "./slash.tsx";
 import { lastPref, prefs, setPrefs, Settings, type Prefs, type SettingsTab, useLoad } from "./settings.tsx";
 import { reopen, useLastOpen } from "../client/last.ts";
-import { ALT, approvalKey, imeKey, isMod, kbd, keyOf, MAC, MOD } from "./keys.ts";
+import { ALT, approvalKey, imeKey, isMod, kbd, keyOf, MAC, MOD, SHIFT } from "./keys.ts";
 import { copy, endpoint, invoke, tauri } from "./tauri.ts";
 import { notices, shown as shownNotices } from "./notices.ts";
 import { Term } from "./term.tsx";
@@ -86,8 +86,9 @@ type Msg = Parameters<typeof t>;
 // retry: offered next to the exit note (a failed login or install).
 interface Tab { id: number; k: Key | null; host: string; title: Msg; argv: string[]; relay?: boolean; note?: Msg; onExit?: (code: number) => void; retry?: () => void }
 
-// A keyboard command: key is e.key with ⌘ (an upper-case letter means ⌘⇧). off: not applicable now.
-interface Cmd { id: string; key?: string; label: string; run: () => void; off?: boolean; keywords?: string }
+// A keyboard command: key is e.key with ⌘ (an upper-case letter means ⌘⇧). bare: a key without ⌘, shown as is (its
+// own handler takes it). off: not applicable now. The palette's actions and the keymap both list this table.
+interface Cmd { id: string; key?: string; bare?: string; label: string; run: () => void; off?: boolean; keywords?: string }
 
 const ok = (text: string) => notify(text, "ok"); // a success toast (green)
 // A done-at-once action's toast with Undo, in place of a confirm: notice id -> its undo.
@@ -263,7 +264,12 @@ function App({ client }: { client: Client }) {
   // The chat's cost so far: its turns' (hostd's Status panel sums the same); undefined until one reports it. Per new
   // event, not per render (length: the store may append in place).
   const cost = useMemo(() => events.reduce<number | undefined>((n, e) => (e.type === "turn_end" && e.costUsd !== undefined ? (n ?? 0) + e.costUsd : n), undefined), [events, events.length]);
+  const lastEnd = events.findLast((e) => e.type === "turn_end"); // the palette's Fork forks here
   const call: Client["call"] = (h, m, p) => client.call(h, m, p);
+  // The last turn failed: Retry (y) sends its message again, images too.
+  const failedMsg = cur?.session.status === "error" ? retryOf(events) : undefined;
+  const retry = cur && failedMsg && (() => void run(Promise.all((failedMsg.images ?? []).map((x) => call(cur.host.name, "session.image", { session: cur.session.id, id: x.id })))
+    .then((images) => call(cur.host.name, "session.send", { session: cur.session.id, text: failedMsg.text, ...(images.length && { images }) }))));
   const att = useAttachments(view === "chat" || view === "changes" ? draftFor : undefined); // the composer is under All changes too
   const bang = /^!\S/.test(text); // runs as session.shell
   const toChat = () => setView("chat");
@@ -777,12 +783,11 @@ function App({ client }: { client: Client }) {
   const cmds: Cmd[] = [
     { id: "palette", key: "k", label: t("cmd.palette"), run: () => setOverlay({ k: "palette", q: "" }) },
     { id: "newChat", key: "n", label: t("cmd.newChat"), run: newChat, off: !wsRow },
-    { id: "newWs", label: t("cmd.newWs"), run: () => here && quickWs(here.h.name, here.p), off: !here || !canAddWs(here.h, here.p) },
-    { id: "createFrom", key: "N", label: t("cmd.createFrom"), run: () => here && createFrom(here.h.name, here.p), off: !here || !canAddWs(here.h, here.p), keywords: "branch pull request pr" },
+    { id: "newWs", key: "N", label: t("cmd.newWs"), run: () => here && quickWs(here.h.name, here.p), off: !here || !canAddWs(here.h, here.p) },
+    { id: "createFrom", label: t("cmd.createFrom"), run: () => here && createFrom(here.h.name, here.p), off: !here || !canAddWs(here.h, here.p), keywords: "branch pull request pr" },
     { id: "archive", key: "A", label: t("cmd.archive"), run: () => wsRow && archiveWs(wsRow.host, wsRow.ws), off: !wsRow || wsRow.ws.mode !== "worktree" || !!wsRow.ws.archivedAt },
     { id: "pin", key: "P", label: t(wsKey && placeOf(shelf(), wsKey) === "pin" ? "cmd.unpin" : "cmd.pin"), run: () => wsKey && putWs(wsKey, placeOf(shelf(), wsKey) === "pin" ? null : "pin"), off: !wsRow || !!wsRow.ws.archivedAt },
-    // F2 (the key handler): not a ⌘ key
-    { id: "rename", label: t("cmd.renameWs"), run: () => wsKey && setRenaming(`w${wsKey}`), off: !wsRow?.host.connected || !!wsRow.ws.archivedAt },
+    { id: "rename", bare: "F2", label: t("cmd.renameWs"), run: () => wsKey && setRenaming(`w${wsKey}`), off: !wsRow?.host.connected || !!wsRow.ws.archivedAt },
     { id: "hosts", key: "H", label: t("cmd.hosts"), run: () => {
       const b = document.querySelector(".host-sw");
       if (b) setCtx({ at: b.getBoundingClientRect(), items: hostItems() });
@@ -810,6 +815,10 @@ function App({ client }: { client: Client }) {
     { id: "factory", label: t("factory.cmd"), run: () => setOverlay({ k: "factory" }), keywords: "line queue andon agents" },
     { id: "report", label: t("cmd.report"), run: () => setOverlay({ k: "report" }), keywords: "usage cost tokens spend accounts" },
     { id: "handoff", label: t("cmd.handoff"), run: () => cur && continueWith(cur), off: !cur || composing || busy(cur), keywords: "handoff agent claude codex opencode" },
+    { id: "fork", label: t("fork.tab"), run: () => cur && lastEnd && forkAt(cur)("tab", lastEnd.seq), off: !cur || composing || busy(cur) || !lastEnd, keywords: "fork branch copy" },
+    // ⇧Tab: the composer's key
+    { id: "plan", bare: `${SHIFT}Tab`, label: t("cmd.plan"), run: () => (composing ? setPlan(newPlan ? "off" : "on") : chatPlan(!cur?.session.plan)),
+      off: !(composing ? PLAN_AGENTS.includes(agent) : cur && PLAN_AGENTS.includes(cur.session.agent)), keywords: "plan mode" },
     { id: "effort", key: "?", label: t("cmd.cycleEffort"), run: cycleEffort, off: !wsRow || (!composing && !cur) },
   ];
   const cmd = (id: string) => cmds.find((c) => c.id === id)!;
@@ -897,7 +906,7 @@ function App({ client }: { client: Client }) {
         else if (thePlan !== undefined) planAct(answer === "allow" ? "approve" : "deny");
         else approve(answer);
         input.current?.focus();
-      }
+      } else if (view === "chat" && !composing && retry && !hostDown && approvalKey(e, editable, false) === "allow") (e.preventDefault(), retry());
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -973,8 +982,8 @@ function App({ client }: { client: Client }) {
   const projectMenu = (h: HostState, p: Project): MenuItems => {
     const add = canAddWs(h, p) && h.connected;
     return [
-      { label: t("menu.newWs"), disabled: !add, act: () => quickWs(h.name, p) },
-      { label: t("menu.newWsDetails"), kbd: kbd("N"), disabled: !add, act: () => createFrom(h.name, p) },
+      { label: t("menu.newWs"), kbd: kbd("N"), disabled: !add, act: () => quickWs(h.name, p) },
+      { label: t("menu.newWsDetails"), disabled: !add, act: () => createFrom(h.name, p) },
       null,
       { label: t("menu.openEditor"), act: () => openEditor(h.name, p.path) },
       { label: t("menu.copyPath"), hint: p.path, act: () => copy(`${h.name}:${p.path}`) },
@@ -1170,7 +1179,7 @@ function App({ client }: { client: Client }) {
           run: () => (w ? pickWs(h.name, w.id) : sw ? run(switchPr(h, wsRow!.ws, x)) : run(createWs(h.name, p, { mode: "worktree", pr: x.number }))),
         };
       }))),
-      ...cmds.filter((c) => !c.off && c.id !== "palette").map((c) => ({ id: c.id, group: t("pal.actions"), label: c.label, kbd: kbd(c.key), keywords: c.keywords, run: c.run })),
+      ...cmds.filter((c) => !c.off && c.id !== "palette").map((c) => ({ id: c.id, group: t("pal.actions"), label: c.label, kbd: kbd(c.key) ?? c.bare, keywords: c.keywords, run: c.run })),
       ...state.hosts.flatMap((h) => h.projects.flatMap((p) => [
         ...(canAddWs(h, p) && h.connected ? [{ id: `nw${h.name}/${p.id}`, label: t("pal.newWsIn", { name: p.name }), hint: h.name, run: () => quickWs(h.name, p) }] : []),
         { id: `ps${h.name}/${p.id}`, label: t("pal.projectSettings", { name: p.name }), hint: h.name, run: () => projectSettings(h.name, p) },
@@ -1282,7 +1291,7 @@ function App({ client }: { client: Client }) {
               return (
                 // a mark's glyph only when there is one (an idle tab keeps no slot); working is the underline's sweep instead.
                 // close: remove() asks first; Delete on the tab does the same. A pinned tab has neither, only its menu's.
-                <Tab key={c.key} on={on} close={c.host.connected && !pin ? () => remove(c) : undefined} closeLabel={t("cmd.removeChat")} onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
+                <Tab key={c.key} on={on} close={c.host.connected && !pin ? () => remove(c) : undefined} closeLabel={t("cmd.removeChat")} extra={<MenuButton className="x more" label={`${t("menu.more")}: ${title}`} items={() => chatMenu(c)}><Icon name="more" /></MenuButton>} onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
                   className={`chat-tab st-${c.session.status}${m ? ` mk-${m}` : ""}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? " drop-r" : " drop-l") : ""}`}
                   title={`${title}\n${c.session.agent} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t("rename.tip")}`}
                   draggable onDragStart={(e) => ((e.dataTransfer.effectAllowed = "move"), e.dataTransfer.setData("text/x-dd-chat", c.key), setDragChat({ k: c.key }))}
@@ -1332,7 +1341,7 @@ function App({ client }: { client: Client }) {
         ) : cur ? (
           <>
             <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Deliver.Provider value={{ keyed: held?.id, act: (id, deliver) => void run(call(cur.host.name, "session.deliver", { session: cur.session.id, id, deliver })) }}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
-              link={chatLink} from={cur.session.handoffFrom} fork={forkAt(cur)} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} /></Deliver.Provider></OpenEvent.Provider></LinkHost.Provider>
+              link={chatLink} from={cur.session.handoffFrom} fork={forkAt(cur)} retry={retry || undefined} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} /></Deliver.Provider></OpenEvent.Provider></LinkHost.Provider>
             {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} plan={planAct} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}</HostDown.Provider>
             {composerEl}
           </>
@@ -1343,8 +1352,8 @@ function App({ client }: { client: Client }) {
                 <p><b>{bare.p.name}</b> <span className="dim">{bare.h.name}:{bare.p.path}</span></p>
                 <p className="dim">{t("empty.noWs")}</p>
                 <div className="actions">
-                  <button className="primary" disabled={!bare.h.connected || !canAddWs(bare.h, bare.p)} onClick={() => quickWs(bare.h.name, bare.p)}><Icon name="plus" size={12} /> {t("empty.newWs")}</button>
-                  <button disabled={!bare.h.connected || !canAddWs(bare.h, bare.p)} onClick={() => createFrom(bare.h.name, bare.p)}>{t("menu.newWsDetails")} <kbd>{kbd("N")}</kbd></button>
+                  <button className="primary" disabled={!bare.h.connected || !canAddWs(bare.h, bare.p)} onClick={() => quickWs(bare.h.name, bare.p)}><Icon name="plus" size={12} /> {t("empty.newWs")} <kbd>{kbd("N")}</kbd></button>
+                  <button disabled={!bare.h.connected || !canAddWs(bare.h, bare.p)} onClick={() => createFrom(bare.h.name, bare.p)}>{t("menu.newWsDetails")}</button>
                 </div>
               </>
             ) : connecting ? <p className="dim">{t("side.connectingTo", { host: curHost })}</p> : noProjects ? <p>{t("empty.noProjects")}</p> : <p className="dim">{t("chat.pick")}</p>}
@@ -1392,6 +1401,7 @@ function App({ client }: { client: Client }) {
           pr={{
             list: prList, others: wsRow.host.workspaces.filter((w) => w.projectId === wsRow.ws.projectId),
             switchTo: (x) => run(switchPr(wsRow.host, wsRow.ws, x)), jump: (w) => pickWs(wsRow.host.name, w.id), archive: () => archiveWs(wsRow.host, wsRow.ws),
+            fix: cur && wsRow.host.connected ? (text) => call(cur.host.name, "session.send", { session: cur.session.id, text }) : undefined,
           }}
           ticket={curTicket && tl && !tl.unset ? { key: curTicket, view: () => client.tickets.view(curTicket, project?.origin ?? undefined) } : undefined}
           work={curTicket ? { key: curTicket, open: () => setOverlay({ k: "work", item: curTicket }) } : undefined} />

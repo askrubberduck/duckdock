@@ -576,6 +576,9 @@ export interface HostSystem {
   ips: { iface: string; address: string }[]; // non-loopback, IPv4 first
   hostd: { version: string; pid: number; startedAt: number };
 }
+// Commit signing as the host's git config sets it outside any repo: commit.gpgsign, gpg.format (default openpgp),
+// user.signingkey (null: git picks the key itself).
+export interface GitSigning { on: boolean; format: string; key: string | null }
 
 // JSON-RPC methods: name -> [params, result].
 export interface Methods {
@@ -802,6 +805,7 @@ export interface Methods {
   // refresh skips the cache (after an update). A failure returns error (short, no secrets) beside what was found.
   "tool.updates": [{ refresh?: boolean }, { latest: Partial<Record<Tool, string>>; fetchedAt: number; error?: string }];
   "host.system": [{}, HostSystem];
+  "git.signing": [{}, GitSigning];
   // What the agent CLI offers, asked with the env an agent of that project would start with (no model
   // call). A project whose file is not trusted is listed from the duckdock home with user-level agent
   // config only, so opening a picker runs none of its hooks, plugins or MCP servers. Cached 10 min per agent, binary, cwd and env; refresh skips the cache. A failure returns
@@ -828,6 +832,9 @@ export interface Methods {
   "pr.ready": [{ project: string; number: number }, Record<string, never>];
   // `gh pr merge --squash`: an open PR squash-merged (its branch kept). Drops the caches as pr.ready.
   "pr.merge": [{ project: string; number: number }, Record<string, never>];
+  // A failed GitHub Actions check's log tail: the last lines of `gh run view --log-failed`, by its check url
+  // (…/actions/runs/<run>[/job/<job>]). Any other url, or no failed log, throws.
+  "pr.checkLog": [{ project: string; url: string }, { tail: string }];
   "settings.get": [{ project?: string }, SettingsView];
   // JSON merge patch: null deletes a key. Returns the new host settings.
   "settings.setHost": [{ patch: unknown }, HostSettings];

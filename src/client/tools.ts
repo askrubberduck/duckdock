@@ -171,15 +171,16 @@ export function askWhat(input: unknown) {
 export const planOf = (a?: { tool: string; input: unknown; hidden?: number }) => (a?.tool === "ExitPlanMode" && !a.hidden ? str((a.input as { plan?: unknown } | null)?.plan) : undefined);
 export type PlanAct = "approve" | "deny" | "toChat" | "toWorkspace";
 // A plan's answer with the user's text ("": none). approve, then the text as the next message; deny with it as the
-// reason; a hand-off starts a chat implementing the plan, here or in a worktree of this one's tree, then denies and
-// stops this one: that chat.
+// reason; a hand-off starts a chat implementing the plan, here or in a worktree of this one's tree, the text its own
+// next message, then denies and stops this one: that chat.
 export async function answerPlan(call: Client["call"], host: string, s: Session, id: string, plan: string, act: PlanAct, text: string): Promise<Session | undefined> {
   const answer = (decision: ApprovalDecision, message: string) => call(host, "session.approve", { session: s.id, id, decision, ...(message && { message }) });
   if (act === "approve") return void (await answer("allow", ""), text && (await call(host, "session.send", { session: s.id, text })));
   if (act === "deny") return void (await answer("deny", text));
   const ws = act === "toChat" ? s.workspace.id : (await call(host, "workspace.create", { project: s.workspace.projectId, mode: "worktree", from: s.workspace.id })).id;
   const to = await call(host, "session.create", { workspace: ws, agent: s.agent, permission: s.permission, ...(s.model && { model: s.model }), ...(s.effort && { effort: s.effort }), ...(s.fast && { fast: true }), plan: false,
-    prompt: [`Implement this plan:\n\n${plan}`, text].filter(Boolean).join("\n\n") });
+    prompt: `Implement this plan:\n\n${plan}` });
+  if (text) await call(host, "session.send", { session: to.id, text });
   await answer("deny", "Plan handed off to another chat; stop.");
   await call(host, "session.interrupt", { session: s.id });
   return to;

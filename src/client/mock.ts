@@ -555,6 +555,7 @@ export function createMockClient(): Client {
     "host.info": () => ({ version: "mock", platform: process.platform, tools: { git: "2", tmux: "3", gh: "2.102.0", claude: "2", codex: "0.1", opencode: "opencode v2.0.32", antigravity: "1.4.8" } }),
     "host.shutdown": () => ({}),
     "host.system": (host) => ({ hostname: `${host}.mock`, os: "Mock OS 1.0", kernel: "1.0.0", arch: "arm64", cpus: 8, cpuModel: "Mock CPU", load: [0.42, 0.3, 0.2], memTotal: 16 * 2 ** 30, memAvailable: 6 * 2 ** 30, uptimeS: 86400, ips: [{ iface: "en0", address: "192.168.1.42" }], hostd: { version: "mock", pid: 4242, startedAt: Date.now() - 3600_000 } }),
+    "git.signing": () => ({ on: true, format: "ssh", key: "~/.ssh/id_ed25519.pub" }),
     "project.add": (host, p) => {
       const h = H(host);
       const path = expand(host, p.path);
@@ -856,6 +857,7 @@ export function createMockClient(): Client {
       Object.assign(x, { state: "merged", mergedAt: new Date().toISOString() });
       return {};
     },
+    "pr.checkLog": (host, p) => (proj(host, p.project), { tail: "test\tRun tests\t  FAIL  src/log.test.ts > adds a requestId to every line\ntest\tRun tests\t  AssertionError: expected undefined to be 'r-1'\ntest\tRun tests\t##[error]Process completed with exit code 1." }),
     "agent.models": (host, p) => modelsOf(host, p.agent),
     "agent.usage": (host, p) => (p.refresh && usage.delete(`${host}/${p.agent}`), usage.get(`${host}/${p.agent}`) ?? usageOf(host, p.agent)),
     "usage.report": (host, p) => usageReportOf(host, p, hostSettings.get(host)?.accounts),

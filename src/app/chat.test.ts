@@ -4,7 +4,7 @@ import type { AgentEvent, SessionEvent } from "../protocol.ts";
 import { fmtDuration, state } from "../client/store.ts";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { ApprovalStrip, Chat, clock, Deliver, collapse, duration, groupTurns, Omitted, runningTool, type Tool } from "./chat.tsx";
+import { ApprovalStrip, Chat, clock, Deliver, collapse, duration, groupTurns, Omitted, retryOf, runningTool, type Tool } from "./chat.tsx";
 import { askChanges, askNetwork } from "../client/tools.ts";
 import { fmtTime } from "../client/look.ts";
 
@@ -300,6 +300,18 @@ test("a turn an error ended says failed, not interrupted; a cut turn still says 
   expect(failed).not.toContain("interrupted");
   const cut = html(evs({ type: "user", text: "go" }, { type: "turn_start", turn: 1 }, { type: "assistant_text", text: "a" }, { type: "user", text: "next" }, { type: "turn_start", turn: 2 }), "idle");
   expect(cut).toContain('<div class="foot muted">interrupted<!-- --> · '); // muted, not red: the user stopped it
+});
+
+test("a failed last turn leads with Retry (y), which resends its message; a later message, a turn_end or a relay: none", () => {
+  const go = evs({ type: "user", text: "go" }, { type: "turn_start", turn: 1 }, { type: "error", message: "boom" });
+  expect(retryOf(go)).toMatchObject({ type: "user", text: "go" });
+  expect(retryOf(evs({ type: "user", text: "go" }, { type: "turn_start", turn: 1 }, { type: "turn_end", turn: 1 }))).toBeUndefined();
+  expect(retryOf(evs({ type: "user", text: "go" }, { type: "error", message: "boom" }, { type: "user", text: "again" }))).toBeUndefined();
+  expect(retryOf(evs({ type: "user", text: "x", relay: "m1" }, { type: "error", message: "boom" }))).toBeUndefined();
+  const html = renderToString(createElement(Chat, {
+    k: "h/s", agent: "claude", status: "error", ws: "w", dir: "/w", approve: () => {}, changes: () => {}, link: () => ({ title: "" }), image: () => new Promise<never>(() => {}), events: go, retry: () => {},
+  }));
+  expect(html).toContain('<div class="foot err"><button class="primary sm">Retry turn<kbd>y</kbd></button>');
 });
 
 test("a background task's end: its kind icon and done, or circleX and failed; never a dot", () => {

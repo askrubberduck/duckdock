@@ -158,9 +158,10 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-xs); pa
 .chat-tab.drop-l::before { left: 0; } .chat-tab.drop-r::before { right: 0; }
 /* the title ellipsizes at its end (button centering clipped its start) */
 .chat-tab .tt { min-width: 0; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; }
-/* close: over the title's end on hover or keyboard focus only, so it takes no room and catches no stray clicks */
-.chat-tab > .rm { position: absolute; right: 2px; background-color: var(--bg); }
-.chat-tab:not(:hover, :focus-within) > .rm { visibility: hidden; }
+/* ⋯ and close: over the title's end on hover or keyboard focus only, so they take no room and catch no stray clicks */
+.chat-tab > :is(.rm, .more) { position: absolute; right: 2px; background-color: var(--bg); }
+.chat-tab > .more:not(:last-child) { right: calc(2px + var(--h-xs)); }
+.chat-tab:not(:hover, :focus-within) > :is(.rm, .more) { visibility: hidden; }
 /* the workspace crumb, a label; the workspace menu's ⋯ right after it */
 .bar > .crumb { display: inline-flex; align-items: center; gap: var(--sp-1-5); min-width: 0; max-width: 35%; flex-shrink: 0; padding: 0 var(--sp-1) 0 var(--sp-2); font-size: var(--text-xs); color: var(--fg); white-space: nowrap; }
 .bar > .ws-menu { flex-shrink: 0; margin-right: auto; }
@@ -534,8 +535,6 @@ button.agent-sum { border-radius: inherit; }
 .agent-body { display: flex; flex-direction: column; gap: var(--sp-3); padding: 0 var(--sp-3) var(--sp-3); }
 details.agents-avail > summary { display: flex; gap: var(--sp-1); align-items: center; cursor: pointer; color: var(--fg-muted); padding: var(--sp-1) 0; }
 details.agents-avail[open] > summary { margin-bottom: var(--sp-2); }
-.model-line { align-items: center; }
-.model-line select { min-height: var(--h-xs); font-size: var(--text-xs); }
 .auth-cards { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
 button.auth-card { position: relative; flex-direction: column; gap: var(--sp-1); min-height: 72px; border-color: var(--border); background-color: var(--surface-1); font-weight: 400; }
 button.auth-card.on { border-color: var(--border-strong); background-color: var(--selected); }

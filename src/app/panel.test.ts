@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { PullRequest } from "../protocol.ts";
 import { canSquash, diffBases as withHints, duration } from "../client/prs.ts";
+import { checkMsg } from "./panel.tsx";
 
 const diffBases = (...a: Parameters<typeof withHints>) => withHints(...a).map(({ hint: _, ...b }) => b);
 
@@ -29,4 +30,11 @@ test("check durations: seconds, minutes, hours; a running one counts to now; nev
 
 test("squash and merge only on a hostd that has pr.merge (0.2.51 on)", () => {
   expect([canSquash("0.2.51+abc"), canSquash("0.3.0+x"), canSquash("0.2.50+abc"), canSquash("0.2.9+x"), canSquash(undefined)]).toEqual([true, true, false, false, false]);
+});
+
+test("Send to agent under a failed check: the message says the log tail is attached and fences it; no log, no fence", () => {
+  const m = checkMsg("test (macos-14)", 7, "a\nb");
+  expect(m).toStartWith('Check "test (macos-14)" fails on PR #7. The tail of its failed log');
+  expect(m).toEndWith("\n\n```\na\nb\n```");
+  expect(checkMsg("lint", 7, "")).toBe('Check "lint" fails on PR #7; fix the cause.');
 });

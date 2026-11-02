@@ -1,5 +1,5 @@
 // Stand-in for `gh` in hostd tests, run by a `gh` shim on PATH. Appends its argv as a JSON line to FAKE_GH_LOG.
-// FAKE_GH_PRS: a JSON file {open: [...], merged: [...], view: {"<n>": {...}}} in gh's --json shapes.
+// FAKE_GH_PRS: a JSON file {open: [...], merged: [...], view: {"<n>": {...}}, log: "<run view --log-failed output>"} in gh's --json shapes.
 // FAKE_GH_AUTH=none: logged out (exit 4, as gh does).
 import { appendFileSync, readFileSync } from "node:fs";
 
@@ -15,6 +15,7 @@ if (cmd === "pr" && sub === "list") console.log(JSON.stringify(data[argv[argv.in
 else if (cmd === "pr" && sub === "view" && data.view?.[n!]) console.log(JSON.stringify(data.view[n!]));
 else if (cmd === "pr" && sub === "ready" && data.view?.[n!]) console.log(`✓ Pull request #${n} is marked as "ready for review"`);
 else if (cmd === "pr" && sub === "merge" && data.view?.[n!]) console.log(`✓ Squashed and merged pull request #${n}`);
+else if (cmd === "run" && sub === "view" && data.log) console.log(data.log);
 else {
   console.error(`no pull requests found for ${n}`);
   process.exit(1);
