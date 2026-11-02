@@ -80,7 +80,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // The item's ticket follows it, on the side: a tracker failure is a log note, the item goes on.
   // ponytail: not persisted; a hostd stopped mid-call loses that move. A pending-moves table if that bites.
   const ticket = (r: Row, state: "started" | "done") => {
-    if (config(r.project)?.tracker === false) return;
+    const c = config(r.project);
+    if (!c || c.tracker === false) return; // factory settings gone: the line no longer acts on the tracker
     const at = { ...r };
     void track(r.project, r.key, state).catch((e) => void (!down && log(at, at.state, at.state, `tracker: ${(e as Error)?.message ?? e}`)));
   };
