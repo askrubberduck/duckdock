@@ -73,7 +73,7 @@ test("two pending questions: ask shows the oldest; answering the newer keeps it 
   expect(await item("ENG-1")).toMatchObject({ state: "working", ask: { id: "q1" } });
   await c.call("session.answer", { session: it.session, id: "q1", answers: null });
   await until(async () => ((await item("ENG-1")).ask === null ? true : null), 10_000, "no ask");
-  expect((await list()).log.filter((l) => l.reason?.startsWith("question ")).map((l) => l.reason)).toEqual(["question answered after 0m", "question declined after 0m"]);
+  expect((await list()).log.filter((l) => l.reason?.startsWith("question ")).map((l) => l.reason)).toEqual(["question asked", "question asked", "question answered after 0m", "question declined after 0m"]);
   expect((await item("ENG-1")).state).toBe("working");
 }, 20_000);
 

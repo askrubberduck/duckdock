@@ -264,7 +264,7 @@ test("a worktree a killed hostd added but never saved is taken over: the item st
 
 const SHA = "a".repeat(40);
 
-test("a merged PR takes its item to merged, with the landed SHA; the key then starts a new run", async () => {
+test("a merged PR takes its item to merged, with the landed SHA; held, it is not enqueued again; once out, the key starts a new run", async () => {
   const { c, p, reach, list } = await line("commit");
   await c.call("factory.enqueue", { project: p.id, key: "ENG-20", prompt: "x" });
   await reach("ENG-20", "pr");
@@ -273,13 +273,15 @@ test("a merged PR takes its item to merged, with the landed SHA; the key then st
   expect((await reach("ENG-20", "merged")).reason).toBe(SHA);
   expect((await list()).log.at(-1)).toMatchObject({ from: "pr", to: "merged", reason: SHA, run: 1 });
   prIs(null);
+  await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-20", prompt: "x" })).rejects.toThrow("ENG-20 is held till");
+  await c.call("factory.escape", { project: p.id, key: "ENG-20", reason: "reverted by hand" });
 
   const again = await c.call<FactoryItem>("factory.enqueue", { project: p.id, key: "ENG-20", prompt: "x" });
   expect([again.state, again.run]).toEqual(["queued", 2]);
   const it = await reach("ENG-20", "pr");
   const ws = (await c.call<Session[]>("session.list")).find((s) => s.id === it.session)!.workspace;
   expect(ws.branch).toBe("duckdock/eng-20-2"); // its own branch, not the merged run's
-  expect((await list()).log.map((l) => `${l.run}:${l.to}`)).toEqual(["1:queued", "1:working", "1:claimed", "1:pr", "1:merged", "2:queued", "2:working", "2:claimed", "2:pr"]);
+  expect((await list()).log.map((l) => `${l.run}:${l.to}`)).toEqual(["1:queued", "1:working", "1:claimed", "1:pr", "1:merged", "1:escaped", "2:queued", "2:working", "2:claimed", "2:pr"]);
 }, 30_000);
 
 test("a PR closed unmerged takes its item to closed; the key is free", async () => {

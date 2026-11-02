@@ -538,16 +538,17 @@ export interface FactoryItem {
   createdAt: number;
   updatedAt: number;
 }
-// A project's outcomes over the last days (factory.metrics), by when each item reached them. closed: items off the line
-// then; held: kept of kept + escaped, its Wilson 95% interval (null with none); fpy: kept with no defect sent back, no
-// wait for the human and one inspection round, of kept + escaped; limited: of closed, those parked on a limit;
-// humanMin: minutes items waited in waiting-human and on their questions then; inWindow: merged now.
+// A project's outcomes over the last days (factory.metrics), by run (each enqueue of a key is one). closed: runs that
+// reached their end then; held: kept of kept + escaped, its Wilson 95% interval (null with none); fpy: of the runs
+// merged then, those not escaped with no defect sent back, no wait for the human and one inspection round; limited: of
+// the runs that moved then, those parked on a limit; humanMin: minutes within the period that runs waited in
+// waiting-human or on their builder's questions, pending ones up to now; inWindow: merged now.
 export interface FactoryMetrics {
   project: string;
   days: number;
   closed: { kept: number; escaped: number; closed: number; dropped: number };
   held: { k: number; n: number; lo: number; hi: number } | null;
-  usdPerKept: number | null; // the closed runs' dollars (all of each run's, resolves included) over kept; a key's earlier runs: their dollars are not kept
+  usdPerKept: number | null; // the closed runs' dollars (all of each run's, resolves included) over kept
   fpy: { k: number; n: number };
   limited: { k: number; n: number };
   humanMin: number;

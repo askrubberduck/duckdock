@@ -5,25 +5,26 @@ import { AGENT_METHODS, type FactoryItem, type FactoryMetrics, type Session } fr
 import { wilson } from "../stats.ts";
 import { openDb } from "./db.ts";
 import { git } from "./git.ts";
-import { cleanup, fakeGh, line, until } from "./hostd-harness.ts";
+import { agent, cleanup, client, fakeGh, line, start, until } from "./hostd-harness.ts";
 
 afterEach(cleanup);
 
 const { prIs } = fakeGh();
 const DAY = 86_400_000;
 
-// An item through to merged, with SHA as its landed commit; base: its workspace's base branch.
-async function merged(o: object = {}, sha = "a".repeat(40)) {
+// An item through to merged, with SHA as its landed commit; pr: more of GitHub's view (its base branch, origin's main by
+// default; absent: the workspace's). base: where reverts go.
+async function merged(o: object = {}, sha = "a".repeat(40), pr: { baseRefName?: string; mergedAt?: string } = { baseRefName: "main" }) {
   const l = await line("commit", o);
   await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: "x" });
   await l.reach("ENG-1", "pr");
-  prIs({ state: "MERGED", mergeCommit: { oid: sha } });
+  prIs({ state: "MERGED", mergeCommit: { oid: sha }, ...pr });
   const it = await l.reach("ENG-1", "merged");
   prIs(null);
-  const base = (await l.c.call<Session[]>("session.list"))[0]!.workspace.baseBranch!;
-  // A revert of sha on origin's base branch, committed at `at`.
-  const revert = async (at = new Date(), to = base) => {
-    await git(l.src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", `Revert "x"\n\nThis reverts commit ${sha}.`], { GIT_COMMITTER_DATE: at.toISOString() });
+  const base = pr.baseRefName ?? (await l.c.call<Session[]>("session.list"))[0]!.workspace.baseBranch!;
+  // A commit on origin's base branch, committed at `at`: a revert of sha unless msg says otherwise.
+  const revert = async (at = new Date(), to = base, msg = `Revert "x"\n\nThis reverts commit ${sha}.`) => {
+    await git(l.src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", msg], { GIT_COMMITTER_DATE: at.toISOString() });
     await git(l.src, ["push", "-q", "origin", `HEAD:refs/heads/${to}`]);
     return (await git(l.src, ["rev-parse", "HEAD"])).trim();
   };
@@ -31,9 +32,10 @@ async function merged(o: object = {}, sha = "a".repeat(40)) {
   return { ...l, it, sha, revert, end };
 }
 
-test("merged is held for heldDays; once the window passes without a revert it is kept", async () => {
-  const { it, reach, end, list } = await merged({ heldDays: 3 });
-  expect(Math.abs(it.heldUntil! - (Date.now() + 3 * DAY))).toBeLessThan(60_000);
+test("merged is held for heldDays from GitHub's merge time; once the window passes without a revert it is kept", async () => {
+  const at = new Date(Date.now() - 2 * DAY).toISOString(); // merged while hostd was down
+  const { it, reach, end, list } = await merged({ heldDays: 3 }, undefined, { baseRefName: "main", mergedAt: at });
+  expect(it.heldUntil).toBe(Date.parse(at) + 3 * DAY);
   await Bun.sleep(600); // polls past it: in its window
   expect((await list()).items[0]!.state).toBe("merged");
   end(1);
@@ -48,13 +50,67 @@ test("a revert of the landed SHA on the base branch within the window escapes it
 }, 30_000);
 
 test("its workspace gone, a revert on origin's default branch still escapes it", async () => {
-  const { reach, revert, home, src } = await merged();
+  const { reach, revert, home, src } = await merged({}, undefined, {}); // a PR base not known (merged before it was kept)
   // a clone with no origin/HEAD, and a fetch that makes none (git before 2.48)
   await git(src, ["config", "remote.origin.followRemoteHEAD", "never"]);
   await git(src, ["remote", "set-head", "origin", "-d"]).catch(() => {});
   openDb(home).raw.run("UPDATE factory_items SET workspace = 'gone'");
   const sha = await revert(new Date(), "main"); // origin's HEAD
   expect((await reach("ENG-1", "escaped")).reason).toBe(`revert ${sha}`);
+}, 30_000);
+
+test("the PR's own base is searched, not its workspace's", async () => {
+  const { reach, revert } = await merged({}, undefined, { baseRefName: "develop" });
+  const sha = await revert(new Date(), "develop");
+  expect((await reach("ENG-1", "escaped")).reason).toBe(`revert ${sha}`);
+}, 30_000);
+
+test("a commit only quoting the revert line in its subject is no revert: the trailer must name the landed SHA", async () => {
+  const { revert, end, reach, item, sha } = await merged();
+  await revert(new Date(), "main", `Revert "This reverts commit ${sha}."\n\nThis reverts commit ${"b".repeat(40)}.`);
+  await Bun.sleep(1000); // polls past it
+  expect((await item("ENG-1")).state).toBe("merged");
+  end(Date.now() - 1000);
+  await reach("ENG-1", "kept");
+}, 30_000);
+
+test("an origin it cannot fetch decides nothing: merged past its window, noted once; escape refused past it", async () => {
+  const { c, p, src, end, item, list, reach } = await merged();
+  const url = (await git(src, ["remote", "get-url", "origin"])).trim();
+  await git(src, ["remote", "set-url", "origin", "/nonexistent/origin"]);
+  end(Date.now() - 1000);
+  await Bun.sleep(1500); // several polls
+  expect((await item("ENG-1")).state).toBe("merged");
+  expect((await list()).log.filter((l) => l.reason?.startsWith("held check: git fetch")).length).toBe(1);
+  await expect(c.call("factory.escape", { project: p.id, key: "ENG-1", reason: "late" })).rejects.toThrow("ENG-1 is past its held window");
+  await git(src, ["remote", "set-url", "origin", url]);
+  await reach("ENG-1", "kept");
+}, 30_000);
+
+test("a key held in its window is not enqueued again; a kept one is, and its run's outcome and dollars stay in the metrics", async () => {
+  const { c, p, end, reach } = await merged();
+  await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "y" })).rejects.toThrow(/^ENG-1 is held till \d{4}-\d\d-\d\d; escape it or wait$/);
+  end(Date.now() - 1000);
+  await reach("ENG-1", "kept");
+  await c.call("factory.halt", { project: p.id, on: true }); // the new run waits
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "y" });
+  const [x] = await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
+  expect([x!.closed.kept, x!.usdPerKept]).toEqual([1, 0.5]);
+}, 30_000);
+
+test("rows from before the window and spend columns: a merged one gets its window from its update, its dollars count", async () => {
+  const one = await line("hang");
+  one.c.close();
+  await one.s.stop();
+  const t = Date.now() - DAY;
+  openDb(one.home).raw.run(`ALTER TABLE factory_items DROP COLUMN held_until`);
+  openDb(one.home).raw.run(`ALTER TABLE factory_items DROP COLUMN spent`);
+  openDb(one.home).raw.query("INSERT INTO factory_items (project, key, state, prompt, cost_usd, reason, created_at, updated_at) VALUES (?, 'OLD-1', 'merged', 'x', 4, NULL, 0, ?)").run(one.p.id, t);
+  const c = await client((await start(one.home, agent("hang").factory)).path);
+  await Bun.sleep(600); // polls past it
+  const it = (await c.call<{ items: FactoryItem[] }>("factory.list", {})).items[0]!;
+  expect([it.state, it.heldUntil]).toEqual(["merged", t + 7 * DAY]);
+  expect(openDb(one.home).raw.query("SELECT spent FROM factory_items").get()).toEqual({ spent: 4 });
 }, 30_000);
 
 test("a revert committed after the window changes nothing: the item is kept", async () => {
@@ -92,23 +148,39 @@ test("an item's spend keeps what a resolve's fresh limits reset", async () => {
 test("metrics from the line's tables: held rate with its interval, $/kept, first pass, limits, human minutes, in window", async () => {
   const { c, p, home } = await line("hang");
   const db = openDb(home).raw, now = Date.now(), m = 60_000;
-  const item = (key: string, state: string, cost: number) =>
-    db.query("INSERT INTO factory_items (project, key, state, prompt, spent, held_until, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, 0)").run(p.id, key, state, key, cost, state === "merged" ? now + DAY : null);
+  const item = (key: string, state: string, cost: number, ask: string | null = null) =>
+    db.query("INSERT INTO factory_items (project, key, state, prompt, spent, held_until, ask, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)").run(p.id, key, state, key, cost, state === "merged" ? now + DAY : null, ask);
   const log = (key: string, moves: [string | null, string, string | null, number][]) => {
     for (const [from, to, reason, ago] of moves) db.query("INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, ?, ?, ?, 1)").run(p.id, key, now - ago, from, to, reason);
   };
   const path = (end: string, at: number, extra: [string | null, string, string | null, number][] = []): [string | null, string, string | null, number][] =>
     [[null, "queued", null, at + 9 * m], ["queued", "working", null, at + 8 * m], ...extra, ["working", "claimed", "s", at + 5 * m], ["claimed", "inspecting", null, at + 4 * m], ["inspecting", "pr", "u", at + 3 * m], ["pr", "merged", "s", at + 2 * m], ["merged", end, null, at]];
-  item("A-1", "kept", 2), log("A-1", [...path("kept", m), ["working", "working", "question answered after 5m", 7 * m]]);
+  item("A-1", "kept", 2), log("A-1", [...path("kept", m), ["working", "working", "question asked", 12 * m], ["working", "working", "question answered after 5m", 7 * m]]);
   item("B-1", "kept", 3), log("B-1", path("kept", m, [["working", "claimed", "s", 7.5 * m], ["claimed", "inspecting", null, 7 * m], ["inspecting", "working", "inspection failed: c1", 6 * m]]));
   item("C-1", "escaped", 1), log("C-1", path("escaped", m));
   item("D-1", "dropped", 4), log("D-1", [[null, "queued", null, 60 * m], ["queued", "working", null, 50 * m], ["working", "waiting-human", "30 turns", 40 * m], ["waiting-human", "dropped", "by the user", 30 * m]]);
   item("E-1", "merged", 1), log("E-1", path("merged", m).slice(0, -1));
   item("F-1", "kept", 9), log("F-1", path("kept", 30 * DAY)); // before the period
+  item("G-1", "waiting-human", 2), log("G-1", [[null, "queued", null, 30 * m], ["queued", "working", null, 25 * m], ["working", "waiting-human", "over $10", 20 * m]]); // parked now
   const [x] = await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
   const [lo, hi] = wilson(2, 3);
+  // fpy: of A, B, C, E merged then, A and E (B sent back by its inspection, C escaped); limited: D and G of the six that moved
   expect(x).toEqual({ project: p.id, days: 7, closed: { kept: 2, escaped: 1, closed: 0, dropped: 1 }, held: { k: 2, n: 3, lo, hi }, usdPerKept: 5,
-    fpy: { k: 1, n: 3 }, limited: { k: 1, n: 4 }, humanMin: 15, inWindow: 1 });
+    fpy: { k: 2, n: 4 }, limited: { k: 2, n: 6 }, humanMin: 5 + 10 + 20, inWindow: 1 });
   expect((await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id, days: 60 }))[0]!.closed.kept).toBe(3);
   await expect(c.call("factory.metrics", { days: 0 })).rejects.toThrow("days must be a number over 0");
+});
+
+test("human minutes are those within the period: a long wait clipped, a question still pending counted up to now", async () => {
+  const { c, p, home } = await line("hang");
+  const db = openDb(home).raw, now = Date.now(), m = 60_000;
+  const log = (key: string, moves: [string, number][]) => {
+    for (const [reason, ago] of moves) db.query("INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, 'working', 'working', ?, 1)").run(p.id, key, now - ago, reason);
+  };
+  db.query("INSERT INTO factory_items (project, key, state, prompt, created_at, updated_at) VALUES (?, 'A-1', 'kept', 'a', 0, 0)").run(p.id);
+  log("A-1", [["question asked", 10 * DAY], ["question answered after 14400m", 0]]); // 3 of its 10 days before the period
+  db.query("INSERT INTO factory_items (project, key, state, prompt, ask, created_at, updated_at) VALUES (?, 'B-1', 'working', 'b', '{}', 0, 0)").run(p.id);
+  log("B-1", [["question asked", 30 * m]]);
+  const [x] = await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
+  expect(x!.humanMin).toBe(7 * 24 * 60 + 30);
 });
