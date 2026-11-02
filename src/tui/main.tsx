@@ -422,7 +422,7 @@ function App({ client }: { client: Client }) {
   shared.hides = (k) => hist.current.k === k && hist.current.i >= 0;
   shared.onDraft = (k, text) => {
     const ta = inputRef.current;
-    if (!ta || cur?.key !== k || qRef.current.other) return; // "Other…" has the composer: leaving it shows the draft
+    if (!ta || cur?.key !== k) return;
     if (hist.current.k === k && hist.current.i >= 0) return void (hist.current.draft = text); // back from recall to it
     ta.setText(unbang(text));
     ta.gotoBufferEnd();
@@ -516,17 +516,13 @@ function App({ client }: { client: Client }) {
   const [pick, setPick] = useState(0);
   useEffect(() => setPick(0), [promptId]);
   // The question prompt, one question at a time: i its index, the answers so far, the highlight, what multi toggled,
-  // other: the composer types this one's answer ("Other…"); moved, at and done as the approval's. Rendered from the
+  // other: this one's answer is typed ("Other…", typed: it so far) in a field of its own, never the composer, whose
+  // draft is stored and shared and must not hold a secret; moved, at and done as the approval's. Rendered from the
   // ref (keys in one burst), set re-renders.
   const qId = questing ? quest.id : "";
-  const qRef = useRef({ id: "", key: "", i: 0, answers: [] as string[][], pick: 0, sel: [] as number[], other: false, moved: false, at: 0, done: false });
-  // A question gone while "Other…" had the composer (answered elsewhere, the agent stopped) gives the draft back.
-  const qGone = qRef.current.id !== qId || (!!qId && qRef.current.key !== cur?.key); // one question's id may recur in another chat
-  if (qGone && qRef.current.other) {
-    const k = qRef.current.key; // another chat selected loads its own draft
-    if (cur?.key === k) queueMicrotask(() => inputRef.current?.setText(unbang(drafts.current.get(k) ?? "")));
-  }
-  if (qGone) qRef.current = { id: qId, key: cur?.key ?? "", i: 0, answers: [], pick: 0, sel: [], other: false, moved: false, at: Date.now(), done: false };
+  const qRef = useRef({ id: "", key: "", i: 0, answers: [] as string[][], pick: 0, sel: [] as number[], other: false, typed: "", moved: false, at: 0, done: false });
+  if (qRef.current.id !== qId || (!!qId && qRef.current.key !== cur?.key)) // one question's id may recur in another chat
+    qRef.current = { id: qId, key: cur?.key ?? "", i: 0, answers: [], pick: 0, sel: [], other: false, typed: "", moved: false, at: Date.now(), done: false };
   const [, setQTick] = useState(0);
   const setQ = (o: Partial<typeof qRef.current>) => (Object.assign(qRef.current, o), setQTick((n) => n + 1));
 
@@ -1048,7 +1044,7 @@ function App({ client }: { client: Client }) {
   // one sending them all; esc declines (not an interrupt). As the approval's, only CONFIRM_DELAY after the last key.
   function questionKey(id: string, c: string, repeat: boolean): boolean {
     const q = qRef.current, qq = quest!.questions[q.i]!, n = qq.options.length + (qq.custom ? 1 : 0);
-    if (q.other) return id === "escape" ? (otherOff(), setQ({ at: Date.now() }), true) : id === "up" || id === "down"; // the composer has it: esc goes back to the list; ↑↓ recall no message into the answer
+    if (q.other) return id === "escape" && (setQ({ other: false, typed: "", at: Date.now() }), true); // the field has the rest: esc goes back to the list
     if (id === "up" || id === "down") return setQ({ moved: true, pick: (q.pick + (id === "up" ? n - 1 : 1)) % n }), true;
     if (!c && id !== "return" && id !== "escape") return false;
     const now = Date.now(), quiet = now - q.at >= CONFIRM_DELAY;
@@ -1057,23 +1053,21 @@ function App({ client }: { client: Client }) {
     if (id === "escape") return answerQ(null), true;
     if (c === " " && qq.multi && q.pick < qq.options.length) return setQ({ moved: true, sel: q.sel.includes(q.pick) ? q.sel.filter((j) => j !== q.pick) : [...q.sel, q.pick] }), true;
     if (id !== "return" || !q.moved) return true;
-    if (q.pick === qq.options.length) return setQ({ other: true }), inputRef.current?.setText(""), true;
+    if (q.pick === qq.options.length) return setQ({ other: true, typed: "" }), true;
     if (qq.multi && !q.sel.length) return true; // nothing ticked: no answer yet
     nextQ(qq.multi ? ticked(qq, q.sel) : [qq.options[q.pick]!.label]);
     return true;
   }
   const ticked = (qq: Question, sel: number[]) => qq.options.filter((_, j) => sel.includes(j)).map((o) => o.label);
-  // "Other…" types into the composer but never into the chat's draft (drafts are stored and shared, and the answer
-  // may be secret); leaving it puts the draft back.
-  function otherOff() {
-    if (!qRef.current.other) return;
-    qRef.current.other = false;
-    inputRef.current?.setText((cur && unbang(drafts.current.get(cur.key) ?? "")) || "");
+  // "Other…"'s enter: the typed answer (a multi one keeps its ticks); again before it is through, nothing.
+  function otherAnswer() {
+    const q = qRef.current, qq = quest?.questions[q.i], value = q.typed.trim();
+    if (!qq || !q.other || !value || q.done) return;
+    nextQ(qq.multi ? [...ticked(qq, q.sel), value] : [value]);
   }
   function nextQ(a: string[]) {
-    otherOff();
     const q = qRef.current, answers = [...q.answers, a];
-    if (answers.length < quest!.questions.length) return void setQ({ answers, i: q.i + 1, pick: 0, sel: [], other: false, moved: false, at: Date.now() });
+    if (answers.length < quest!.questions.length) return void setQ({ answers, i: q.i + 1, pick: 0, sel: [], other: false, typed: "", moved: false, at: Date.now() });
     answerQ(answers);
   }
   function answerQ(answers: string[][] | null) {
@@ -1781,14 +1775,14 @@ function App({ client }: { client: Client }) {
   const pickScript = (id: string) => void (popRef.current || (focusOn("scripts"), setScriptIdx(Number(id))));
   // ctrl+v: the clipboard's image, else its text (a terminal's own paste is a bracketed one, below).
   function pasteClip() {
-    const k = cur?.key, q = qRef.current, other = q.other;
+    const k = cur?.key, q = qRef.current;
     if (!k) return;
-    // "Other…" takes text only, and only while it still has the composer (the paste may land after the question went)
-    const still = () => selectedRow()?.key === k && qRef.current === q && q.other === other;
+    // "Other…": text only, into its field while it is still open (the paste may land after the question went)
+    if (q.other) return void run(clipText().then((s) => s && qRef.current === q && q.other && !q.done && setQ({ typed: q.typed + s })));
     run(clipImage().then(async (img) => {
-      if (img && !other) return attach(k, img);
+      if (img) return attach(k, img);
       const s = await clipText();
-      if (s && still()) inputRef.current?.insertText(s);
+      if (s && selectedRow()?.key === k) inputRef.current?.insertText(s);
     }));
   }
   // Text the composer would take whole that is only image paths (dragged files) attaches them instead. true: it did.
@@ -1811,7 +1805,7 @@ function App({ client }: { client: Client }) {
     mode.current.escAt = 0;
     // A paste on the approval prompt is not an answer, nor a draft: dropped, and the prompt waits again.
     if (prompt.current.id && !popRef.current) return (prompt.current.at = Date.now()), true;
-    if (qRef.current.id && !qRef.current.other && !popRef.current) return (qRef.current.at = Date.now()), true;
+    if (qRef.current.id && !popRef.current) return qRef.current.other ? false : ((qRef.current.at = Date.now()), true); // "Other…": its field's
     if (focusRef.current === "composer" && !popRef.current && attachPath(stripAnsiSequences(decodePasteBytes(e.bytes)))) return true;
     if (popRef.current || filter?.typing || focusRef.current === "composer") return false;
     compose(stripAnsiSequences(decodePasteBytes(e.bytes)));
@@ -1859,7 +1853,7 @@ function App({ client }: { client: Client }) {
   }
   function onText() {
     const ta = inputRef.current;
-    if (!ta || !cur || qRef.current.other) return; // "Other…"'s answer is not the draft
+    if (!ta || !cur) return;
     // a recalled message is not the draft: switching chats mid-recall keeps the draft
     const h = hist.current, recalling = h.k === cur.key && h.i >= 0 && ta.plainText === h.shown;
     if (h.i >= 0 && !recalling) h.i = -1;
@@ -1885,12 +1879,6 @@ function App({ client }: { client: Client }) {
   }
   function submit() {
     if (!cur) return;
-    // "Other…": the text is the question's answer, not a message.
-    if (questing) { // never a message while it asks (enter again before the answer is through)
-      const value = inputRef.current?.plainText.trim(), q = qRef.current, qq = quest!.questions[q.i]!;
-      if (!q.other || !value || q.done) return;
-      return nextQ(qq.multi ? [...ticked(qq, q.sel), value] : [value]); // a multi one keeps its ticks
-    }
     if (hist.current.i >= 0 && inputRef.current) (hist.current.i = -1, drafts.current.set(cur.key, inputRef.current.plainText)); // sending a recalled one
     const value = drafts.current.get(cur.key) ?? "";
     const k = cur.key, imgs = kept(value, attsRef.current.get(k) ?? []);
@@ -1994,7 +1982,7 @@ function App({ client }: { client: Client }) {
       const cost = (state.events.get(cur.key) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? e.costUsd ?? 0 : 0), 0);
       const qq = questing ? quest.questions[qRef.current.i] : undefined, q = qRef.current;
       const run = strip(asking || questing ? [] : runLines), hint = `  ${t("run.openKey")}`, aw = mainW - 4;
-      const pics = atts.get(cur.key) ?? [], picRows = (pics.length ? 1 : 0) + (lostHere.length ? 1 : 0) + (q.other ? 1 : 0) + run.lines.length + (run.more ? 1 : 0); // and the running strip's and the lost line
+      const pics = atts.get(cur.key) ?? [], picRows = (pics.length ? 1 : 0) + (lostHere.length ? 1 : 0) + run.lines.length + (run.more ? 1 : 0); // and the running strip's and the lost line
       // rows left above the composer (its bottom border) less the notes under the list
       const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 5 - (inRows + 1 + picRows) - (slashErr ? 1 : 0)));
       segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session), plan }, mainW - 6);
@@ -2007,13 +1995,18 @@ function App({ client }: { client: Client }) {
         <text height={1} flexShrink={0} wrapMode="none"><span fg={C.accent}>› </span>
           {(thePlan === undefined ? [t("tui.ask.yes"), t("tui.ask.always", { scope: scopeOf(pending) }), t("tui.ask.no")] : [t("ap.approve"), t("ap.deny"), t("ap.handoff")]).map((x, i) => <span key={i} fg={i === pick ? C.text : C.dim} bg={i === pick ? C.selBg : undefined}>{` ${i + 1} ${x} `}</span>)}
         </text>
-      </> : qq && !q.other ? <>
+      </> : qq && q.other ? <>
+        <text height={1} flexShrink={0} wrapMode="none" fg={C.accentText}>{cut(`? ${qq.text}${qq.secret ? `  ${t("q.secret")}` : ""}`, mainW - 4)}</text>
+        <box flexDirection="row" height={1} flexShrink={0}>
+          <text fg={C.accent} flexShrink={0}>{"› "}</text>
+          <input focused={focus === "composer"} value={q.typed} onInput={(v: string) => q.other && !q.done && setQ({ typed: v })} onSubmit={otherAnswer} placeholder={t("q.otherPlaceholder")} flexGrow={1} />
+        </box>
+      </> : qq ? <>
         <text height={1} flexShrink={0} wrapMode="none" fg={C.accentText}>{cut(`? ${qq.header ? `${qq.header}: ` : ""}${qq.text}${quest!.questions.length > 1 ? `  ${q.i + 1}/${quest!.questions.length}` : ""}`, mainW - 4)}</text>
         {[...qq.options.map((o) => `${qq.multi ? (q.sel.includes(qq.options.indexOf(o)) ? "[x] " : "[ ] ") : ""}${o.label}${o.description ? ` — ${o.description}` : ""}`), ...(qq.custom ? [t("q.other")] : [])].map((x, j) => (
           <text key={j} height={1} flexShrink={0} wrapMode="none"><span fg={C.accent}>{j === q.pick ? "› " : "  "}</span><span fg={j === q.pick ? C.text : C.dim} bg={j === q.pick ? C.selBg : undefined}>{cut(x, mainW - 6)}</span></text>
         ))}
       </> : <>
-        {qq && <text height={1} flexShrink={0} wrapMode="none" fg={C.accentText}>{cut(`? ${qq.text}${qq.secret ? `  ${t("q.secret")}` : ""}`, mainW - 4)}</text>}
         {run.lines.map((x, i) => (
           <Click key={i} click={() => openRun(x)}><text height={1} flexShrink={0} wrapMode="none">
             <span fg={x.kind === "script" ? C.ok : C.dim}>{x.text.slice(0, 2)}</span>
@@ -2030,8 +2023,8 @@ function App({ client }: { client: Client }) {
         </text>}
         <box flexDirection="row" height={inRows} flexShrink={0}>
           <text fg={bang ? C.shell : plan ? C.plan : typing ? C.accent : C.dim} flexShrink={0}>{bang ? "! " : plan ? "◇ " : "› "}</text>
-          <textarea key={cur.key} ref={inputRef} focused={typing} initialValue={qRef.current.other ? "" : unbang(drafts.current.get(cur.key) ?? "")} onContentChange={onText} onCursorChange={reslash} onSubmit={submit} flexGrow={1} wrapMode="char"
-            keyBindings={COMPOSER_KEYS} placeholder={bang ? t("tui.shellPlaceholder") : qq ? t("q.otherPlaceholder") : typing ? t(plan ? "tui.planPlaceholder" : "tui.messagePlaceholder", { agent: cur.session.agent }) : t("tui.composeHint")} placeholderColor={C.dim} textColor={C.text} focusedTextColor={C.text} />
+          <textarea key={cur.key} ref={inputRef} focused={typing} initialValue={unbang(drafts.current.get(cur.key) ?? "")} onContentChange={onText} onCursorChange={reslash} onSubmit={submit} flexGrow={1} wrapMode="char"
+            keyBindings={COMPOSER_KEYS} placeholder={bang ? t("tui.shellPlaceholder") : typing ? t(plan ? "tui.planPlaceholder" : "tui.messagePlaceholder", { agent: cur.session.agent }) : t("tui.composeHint")} placeholderColor={C.dim} textColor={C.text} focusedTextColor={C.text} />
         </box>
       </>;
       slash = slashList.length > 0 && <box position="absolute" left={2} right={2} bottom={inRows + 2 + picRows} zIndex={5} backgroundColor={C.bg} flexDirection="column">
