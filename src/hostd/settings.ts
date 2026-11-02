@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import { AGENT_EXE, AGENT_HOME, AGENTS, MAX_ROLE_BRIEF, TRACKER_SECRETS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode } from "../protocol.ts";
+import { AGENT_EXE, AGENT_HOME, AGENTS, FACTORY_KINDS, MAX_ROLE_BRIEF, TRACKER_SECRETS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
 import { cleanOrigin } from "./git.ts";
 import { runFile, which } from "./proc.ts";
@@ -149,6 +149,9 @@ const checkProjectShape = shape({
     agent: agentKind,
     inspector: (v, at) => void (v !== false && shape({ agent: agentKind, model: str })(v, at)),
     watch: shape({ silentMin: minutes, turnMin: minutes, repeats: count }),
+    // By document kind (code is the human's: its merge); a role's name as [roles] names one.
+    accept: shape(Object.fromEntries(["default", ...FACTORY_KINDS.filter((k) => k !== "code")].map((k) => [k, (v: unknown, at: string) =>
+      void ((typeof v !== "string" || !/^(human|role(\+report)?:[a-z][a-z0-9-]{0,39})$/.test(v)) && bad(at, `"human", "role:<name>" or "role+report:<name>"`))]))),
   }),
   // A role's chat is read-only by claude's plan mode and denied tools (protocol.ts roles); codex's would only be told.
   roles: (v, at) => {

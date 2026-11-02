@@ -514,8 +514,13 @@ export const MAX_ROLE_BRIEF = 4000, MAX_ASK = 4000, MAX_ASKS = 3; // a brief's a
 // decides, its limits capping the item's (min of both). None: every proposal waits for the human. weekUsd: the
 // spent of the items a rule passed in the last 7 days, plus the candidate's maxUsd, stays within it, else it waits;
 // false: no cap. A human's go is never capped.
+// accept: who accepts a document kind's result (FactoryAcceptor), by kind, else default, else the human; code is always
+// the human's (its merge). A role must be in [roles] (claude) when the document is delivered, else the human accepts.
 export interface FactoryAuto { from: "agent"; maxUsd?: number; maxTurns?: number }
-export interface FactorySettings { auto?: FactoryAuto[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number } }
+export interface FactorySettings { auto?: FactoryAuto[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number }; accept?: Partial<Record<"default" | Exclude<FactoryKind, "code">, FactoryAcceptor>> }
+// human; role:<name>: that role's read-only chat accepts or rejects (factory_accept_verdict); role+report:<name>: as
+// role:, and what it accepted waits in Needs you till the human has seen it (factory.accept seen).
+export type FactoryAcceptor = "human" | `role:${string}` | `role+report:${string}`;
 export const FACTORY_DEFAULTS = { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7, weekUsd: 20 as number | false };
 export const FACTORY_WATCH = { silentMin: 15, turnMin: 60, repeats: 5 };
 // queued → working → claimed (commits, clean tree) → inspecting (the inspector chat's factory_verdict; a fail goes
@@ -526,8 +531,9 @@ export const FACTORY_WATCH = { silentMin: 15, turnMin: 60, repeats: 5 };
 // line agent's factory.propose) waits in the gate: factory.gate's go (or an auto rule) queues it, defer parks it in
 // deferred (go later), kill drops it; neither proposed nor deferred holds a wip place or starts. A kind other than
 // code (FactoryKind) ends in a document, not a PR: working → claimed (its factory.result) → inspecting → delivered
-// (waits for its acceptor, the human: factory.accept) → accepted (off the line). delivered holds no wip place (the
-// work is done) and never enters the held window.
+// (waits for its acceptor: factory.accept, or a role's factory_accept_verdict) → accepted (off the line). delivered
+// holds no wip place (the work is done). Accepted by a role, it is held heldDays: escaped by factory.escape, or by the
+// role's own revert, within them.
 export type FactoryState = "proposed" | "deferred" | "queued" | "working" | "claimed" | "inspecting" | "pr" | "merged" | "kept" | "escaped" | "closed" | "waiting-human" | "dropped" | "delivered" | "accepted";
 // What the work makes: code (commits, a PR) or a markdown document (factory.result). Set by the human (enqueue, the
 // gate) before it starts, or suggested by a proposal.
@@ -563,10 +569,15 @@ export interface FactoryItem {
   // "human" (answered by factory.answer); unanswered: the role that gave no answer, the question now the human's.
   // question: the builder's, untrusted.
   asking: { to: string; question: string; ts: number; unanswered?: string } | null;
+  // dispute: the builder's open factory_dispute of a criterion the latest verdict failed (it stays working, its turns
+  // not judged meanwhile), for the human's factory.dispute; why and evidence: agents' text, untrusted.
+  dispute: { criterion: string; text: string; why: string; evidence: string; ts: number } | null;
   heldUntil: number | null; // merged: its window's end
   run: number; // 1, then one more each time the key is enqueued again
   // source: who put it in: the human (enqueue) or a line agent (propose; untrusted text, read, never run, till go).
-  // spawnedFrom: the proposing item's key. acceptor: who accepts its result; the human for now (the PR's merge).
+  // spawnedFrom: the proposing item's key. acceptor: who accepts its result (code: the human, the PR's merge), fixed
+  // once delivered, else as the settings say now. acceptedBy: who did ("human", "role:<name>"). report: accepted by a
+  // role+report acceptor, not yet seen by the human.
   // maxUsd, maxTurns: its own limits under the project's (an auto rule's), null: the project's.
   source: "human" | "agent";
   spawnedFrom: string | null;
@@ -576,7 +587,9 @@ export interface FactoryItem {
   // holds a wip place (reason: what it waits for, checked with the PR poll).
   blockedBy: string[];
   blocked: boolean;
-  acceptor: "human";
+  acceptor: FactoryAcceptor;
+  acceptedBy: string | null;
+  report: boolean;
   maxUsd: number | null;
   maxTurns: number | null;
   createdAt: number;
@@ -587,8 +600,8 @@ export interface FactoryItem {
 // merged then, those kept with no defect sent back, no wait for the human and one inspection round; limited: of
 // the runs that moved then, those parked on a limit; humanMin: minutes within the period that runs waited in
 // waiting-human or on their builder's questions, pending ones up to now; inWindow: merged now. All of these count
-// code runs alone; kinds (absent: none): each document kind with runs that moved then, accepted (runs accepted then), rejected (the human's
-// rejects then) and the ended runs' dollars over accepted.
+// code runs alone; kinds (absent: none): each document kind with runs that moved then, accepted (runs accepted then), rejected (the
+// acceptor's rejects then), escaped (accepted runs escaped then) and the ended runs' dollars over accepted.
 export interface FactoryMetrics {
   project: string;
   days: number;
@@ -599,7 +612,7 @@ export interface FactoryMetrics {
   limited: { k: number; n: number };
   humanMin: number;
   inWindow: number;
-  kinds?: { kind: FactoryKind; accepted: number; rejected: number; usdPerAccepted: number | null }[];
+  kinds?: { kind: FactoryKind; accepted: number; rejected: number; escaped: number; usdPerAccepted: number | null }[];
 }
 export interface FactoryLog { project: string; key: string; run: number; ts: number; from: FactoryState | null; to: FactoryState; reason: string | null }
 export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string };
@@ -973,8 +986,8 @@ export interface Methods {
   // inspecting item to waiting-human, its chats interrupted. escape: the key's newest run still in its held window to
   // escaped (the human saw it reverted or broken; it may be one the key was enqueued again over), reason required. metrics: by project, days default 7, from the line's own tables.
   // kind: default code. blockedBy (FactoryItem's): each on the line or a ticket of the mapped tracker, no cycle
-  // through the line's items (proposals too), else refused.
-  "factory.enqueue": [{ project: string; key: string; prompt: string; kind?: FactoryKind; blockedBy?: string[] }, FactoryItem];
+  // through the line's items (proposals too), else refused. acceptor: only "human" (an item's trust is only lowered).
+  "factory.enqueue": [{ project: string; key: string; prompt: string; kind?: FactoryKind; blockedBy?: string[]; acceptor?: "human" }, FactoryItem];
   "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; configured: Record<string, FactorySettings> }]; // configured: by project, its settings with the defaults
   "factory.halt": [{ project: string; on: boolean }, {}];
   "factory.resolve": [{ project: string; key: string; to: "queued" | "dropped" }, FactoryItem];
@@ -990,8 +1003,9 @@ export interface Methods {
   "factory.gate": [{ project: string; key: string; verdict: "go" | "clarify" | "defer" | "kill" | "research"; note?: string; kind?: FactoryKind; blockedBy?: string[] }, FactoryItem];
   // The acceptor's verdict on a delivered document: accept → accepted (its ticket, with the tracker on, gets the
   // document as a comment and goes to done); reject → back to working in the same chat with the note, an attempt (past
-  // retries: waiting-human). Refused while the line is halted. The human's; never an agent's.
-  "factory.accept": [{ project: string; key: string; verdict: "accept" | "reject"; note?: string }, FactoryItem];
+  // retries: waiting-human). Refused while the line is halted. seen: an accepted item's report (FactoryItem.report)
+  // seen. The human's; never an agent's: a role's is factory.accept_verdict.
+  "factory.accept": [{ project: string; key: string; verdict: "accept" | "reject" | "seen"; note?: string }, FactoryItem];
   // The MCP server's factory_verdict, token as tracker.call's: accepted only from the inspector chat of an item in
   // inspecting, once per round, naming each of its criteria once, with evidence on a pass; else an error (retry).
   "factory.verdict": [{ token: string; criteria: { id: string; pass: boolean; evidence: string }[]; notes?: string }, {}];
@@ -1012,6 +1026,17 @@ export interface Methods {
   "factory.role_answer": [{ token: string; text: string }, {}];
   // The human's answer to an item's question asked of the human (FactoryItem.asking). Never an agent's.
   "factory.answer": [{ project: string; key: string; text: string }, FactoryItem];
+  // The MCP server's factory_dispute, token as tracker.call's: only a working item's builder chat, of a criterion the
+  // latest verdict of its run failed, not one of its kind's two fixed ones, one open at a time, at most 2 a run; why
+  // 1 to MAX_ASK characters, untrusted, stored redacted (FactoryItem.dispute).
+  "factory.dispute_open": [{ token: string; criterion: string; why: string }, {}];
+  // The human's verdict on an open dispute: keep (the builder told, with the note) or drop (the criterion is out of
+  // this run's inspections from the next round on). Never an agent's.
+  "factory.dispute": [{ project: string; key: string; verdict: "keep" | "drop"; note?: string }, FactoryItem];
+  // The MCP server's factory_accept_verdict, token as tracker.call's: only the acceptor role's chat of a delivered item
+  // (accept: as factory.accept's accept or reject, by role:<name>); revert: the item it accepted, in its held window,
+  // to escaped. note: untrusted, stored redacted.
+  "factory.accept_verdict": [{ token: string; accept?: boolean; note?: string; revert?: boolean }, {}];
   // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or
   // unsafe project file runs nothing). Each runs as `<shell setting or $SHELL> -lc <command>` in its own
   // process group with env: hostd's + host/project/local env (secrets resolved, redacted from output) +
@@ -1042,7 +1067,7 @@ export type Method = keyof Methods;
 // All a client hostd started itself (an agent, its shell, a script; hostd/peer.ts) may call: its chat's MCP token
 // methods. Anything else speaks for the user (send, approve, deliver, enqueue, trust...), so an agent in bypass can
 // neither approve its own work nor talk to another chat as the user.
-export const AGENT_METHODS: readonly Method[] = ["session.peers", "session.message", "tracker.call", "factory.verdict", "factory.propose", "factory.result", "factory.ask", "factory.role_answer"];
+export const AGENT_METHODS: readonly Method[] = ["session.peers", "session.message", "tracker.call", "factory.verdict", "factory.propose", "factory.result", "factory.ask", "factory.role_answer", "factory.dispute_open", "factory.accept_verdict"];
 export type Params<M extends Method> = Methods[M][0];
 export type Result<M extends Method> = Methods[M][1];
 

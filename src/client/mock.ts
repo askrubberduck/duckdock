@@ -294,7 +294,7 @@ export function createMockClient(): Client {
   };
   {
     const at = Date.now() - 40 * 60_000, item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
-      ({ project: "p1", key, state, kind: "code", result: null, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: 1, watch: null, ask: null, asking: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, blockedBy: [], blocked: false, acceptor: "human", maxUsd: null, maxTurns: null, createdAt: at, updatedAt: at, ...o });
+      ({ project: "p1", key, state, kind: "code", result: null, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: 1, watch: null, ask: null, asking: null, dispute: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, blockedBy: [], blocked: false, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null, createdAt: at, updatedAt: at, ...o });
     fItems.push(item("ENG-160", "pr", { turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48" }), item("ENG-161", "waiting-human", { turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries" }), item("ENG-162", "queued", { blockedBy: ["ENG-157"] }), item("ENG-158", "merged", { turns: 9, costUsd: 2.4, run: 2, reason: "3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6", heldUntil: at + 7 * 86_400_000 }),
       item("ENG-163", "working", { turns: 3, costUsd: 0.6, session: "a3f9", ask: { id: "q1", ts: at, questions: [{ text: "Keep the old /login route as a redirect?", options: [{ label: "Yes" }, { label: "No" }], custom: true }] } }),
       item("ENG-157", "kept", { turns: 5, costUsd: 1.2, reason: null }),
@@ -305,7 +305,11 @@ export function createMockClient(): Client {
       // a dependent: queued till its blocker's commit is in main
       item("ENG-165", "queued", { blockedBy: ["ENG-160"], blocked: true, reason: "waits for ENG-160 (pr)" }),
       // a builder's question to the human (factory.ask), its role having given no answer
-      item("ENG-166", "working", { turns: 4, costUsd: 0.8, asking: { to: "human", question: "Should the export keep the v1 CSV columns, or may it drop `legacy_id`?", ts: at + 30 * 60_000, unanswered: "architect" } }));
+      item("ENG-166", "working", { turns: 4, costUsd: 0.8, asking: { to: "human", question: "Should the export keep the v1 CSV columns, or may it drop `legacy_id`?", ts: at + 30 * 60_000, unanswered: "architect" } }),
+      // a builder's dispute of a criterion its inspection failed (factory_dispute), for the human's keep or drop
+      item("ENG-167", "working", { turns: 5, costUsd: 1.1, attempts: 1, dispute: { criterion: "c2", text: "the export runs under 1 s for 10k rows", why: "The task fixes the CSV columns; speed is another ticket (ENG-150).", evidence: "timed 1.8 s on the fixture", ts: at + 35 * 60_000 } }),
+      // a document a role accepted under role+report: the human sees it
+      item("ENG-168", "accepted", { kind: "plan", turns: 3, costUsd: 0.7, acceptor: "role+report:architect", acceptedBy: "role:architect", report: true, heldUntil: at + 7 * 86_400_000, reason: "accepted by role:architect: covers the migration", prompt: "ENG-168: plan the v2 export", result: "## Plan\n\n1. Add the v2 writer beside v1.\n2. Switch the default after a release." }));
     for (const i of fItems) fLog.push({ project: "p1", key: i.key, run: 1, ts: at, from: null, to: i.state, reason: i.reason });
     fLog.push(...["asked architect: Keep the old /login route as a redirect, or drop it?", "answered by architect after 3m: Keep it one release as a 301; clients cache the old URL."].map((reason, n) => ({ project: "p1", key: "ENG-163", run: 1, ts: at + (n + 1) * 3 * 60_000, from: "working" as const, to: "working" as const, reason })),
       ...["asked architect: Should the export keep the v1 CSV columns?", "to human: role gave no answer"].map((reason, n) => ({ project: "p1", key: "ENG-166", run: 1, ts: at + (n + 1) * 15 * 60_000, from: "working" as const, to: "working" as const, reason })));
@@ -902,7 +906,7 @@ export function createMockClient(): Client {
       if (!handlers["settings.get"](host, { project: p.project }).effective.factory) throw new Error("this project has no factory settings");
       const old = fItems.find((i) => i.key === p.key);
       if (old && !["merged", "kept", "escaped", "closed", "dropped", "accepted"].includes(old.state)) throw new Error(`${p.key} is on the line already`);
-      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", kind: p.kind ?? "code", result: null, prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: (old?.run ?? 0) + 1, watch: null, ask: null, asking: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, blockedBy: p.blockedBy ?? [], blocked: !!p.blockedBy?.length, acceptor: "human", maxUsd: null, maxTurns: null, createdAt: Date.now(), updatedAt: Date.now() };
+      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", kind: p.kind ?? "code", result: null, prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: (old?.run ?? 0) + 1, watch: null, ask: null, asking: null, dispute: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, blockedBy: p.blockedBy ?? [], blocked: !!p.blockedBy?.length, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null, createdAt: Date.now(), updatedAt: Date.now() };
       fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i);
       fLog.push({ project: p.project, key: p.key, run: i.run, ts: Date.now(), from: null, to: "queued", reason: null });
       return i;
@@ -953,11 +957,30 @@ export function createMockClient(): Client {
       fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: `answered by human after ${Math.round((Date.now() - i.asking.ts) / 60_000)}m: ${p.text.trim().slice(0, 300)}` });
       return Object.assign(i, { asking: null, updatedAt: Date.now() });
     },
+    "factory.dispute_open": () => {
+      throw new Error("no line agents in the demo");
+    },
+    "factory.accept_verdict": () => {
+      throw new Error("no line agents in the demo");
+    },
+    "factory.dispute": (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key);
+      if (i?.state !== "working" || !i.dispute) throw new Error(`${p.key} has no open dispute`);
+      const note = p.note?.trim();
+      fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: `dispute ${p.verdict === "keep" ? "kept" : "dropped"} by the user${note ? `: ${note}` : ""}` });
+      if (p.verdict === "drop") fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: `criterion dropped: ${i.dispute.text}` });
+      return Object.assign(i, { dispute: null, updatedAt: Date.now() });
+    },
     "factory.accept": (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key);
+      if (p.verdict === "seen") {
+        if (i?.state !== "accepted" || !i.report) throw new Error(`${p.key} has no acceptance by a role to see`);
+        fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: "seen by the user" });
+        return Object.assign(i, { report: false });
+      }
       if (i?.state !== "delivered") throw new Error(`${p.key} is not delivered`);
       const note = p.note?.trim();
-      if (p.verdict === "accept") fMove(i, "accepted", note ? `by the user: ${note}` : "by the user");
+      if (p.verdict === "accept") (fMove(i, "accepted", note ? `by the user: ${note}` : "by the user"), (i.acceptedBy = "human"));
       else {
         fMove(i, "working", note ? `rejected: ${note}` : "rejected by the user");
         i.attempts++;

@@ -1328,7 +1328,8 @@ function App({ client }: { client: Client }) {
   // its text an agent's, shown to read): go or kill; a delivered document: accept or reject (the document is read in
   // its chat, or the app); any with a chat opens it. A document kind shows after the $. Enqueueing, which needs the
   // ticket's text read first, is the app's form or `duckdock factory enqueue`. A builder's open question shows as
-  // "asks <to>"; one to the human is answered in the app or by `duckdock factory answer`.
+  // "asks <to>"; one to the human is answered in the app or by `duckdock factory answer`. A builder's dispute of a
+  // criterion: keep or drop it, in the running item's choice; a document a role accepted under role+report: seen.
   const [fac, setFac] = useState<Record<string, Result<"factory.list">>>({});
   const facOpen = pop?.k === "menu" && pop.kind === "factory";
   useEffect(() => {
@@ -1352,17 +1353,25 @@ function App({ client }: { client: Client }) {
           const waiting = i.state === "waiting-human", pr = i.state === "pr", running = ["working", "claimed", "inspecting"].includes(i.state), gate = i.state === "proposed" || i.state === "deferred", delivered = i.state === "delivered";
           // Its question (answered in its chat) or watchdog note first: what needs the human now.
           // Its links (blocked: its reason names what it waits for); who waits for it is the app's card alone (a PR's URL fills the row).
-          const why = [i.ask && `? ${i.ask.questions[0]?.text ?? ""}`, i.asking && t("factory.asksTo", { to: i.asking.to === "human" ? t("factory.human") : i.asking.to }), i.watch, ...(i.blocked ? [] : i.blockedBy.map((k) => t("factory.after", { key: k }))),
-            i.spawnedFrom && t("factory.from", { key: i.spawnedFrom }), i.reason].filter(Boolean).join(" · ");
+          const role = (a: string) => a.replace(/^role(\+report)?:/, "");
+          const why = [i.ask && `? ${i.ask.questions[0]?.text ?? ""}`, i.dispute && t("factory.disputes", { id: i.dispute.criterion }), i.asking && t("factory.asksTo", { to: i.asking.to === "human" ? t("factory.human") : i.asking.to }),
+            delivered && i.acceptor !== "human" && t("factory.roleAccepts", { role: role(i.acceptor) }),
+            i.acceptedBy?.startsWith("role:") && t("factory.acceptedBy", { who: role(i.acceptedBy) }), i.watch, ...(i.blocked ? [] : i.blockedBy.map((k) => t("factory.after", { key: k }))),
+            i.spawnedFrom && t("factory.from", { key: i.spawnedFrom }), i.state === "accepted" && i.acceptedBy !== "human" ? null : i.reason].filter(Boolean).join(" · "); // a role's: who accepted it is the row, its note the choice's
           const verdict = (v: "go" | "kill") => () => run(call(host, "factory.gate", { project: id, key: i.key, verdict: v }));
-          const accept = (v: "accept" | "reject") => () => run(call(host, "factory.accept", { project: id, key: i.key, verdict: v }));
+          const accept = (v: "accept" | "reject" | "seen") => () => run(call(host, "factory.accept", { project: id, key: i.key, verdict: v }));
+          const dispute = (v: "keep" | "drop") => () => run(call(host, "factory.dispute", { project: id, key: i.key, verdict: v }));
           return { id: `${host}/${id}/${i.key}`, left: `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${t(`factory.state.${i.state}`).padEnd(10)} ${String(i.turns).padStart(3)} $${i.costUsd.toFixed(2)}${i.kind !== "code" ? ` ${t(`factory.kind.${i.kind}`)}` : ""}`, right: why,
-            fg: waiting || gate || delivered || i.ask || i.asking?.to === "human" || i.watch ? C.warn : i.state === "dropped" || i.state === "closed" || i.state === "kept" || i.state === "accepted" ? C.dim : i.state === "escaped" ? C.warn : undefined,
+            fg: waiting || gate || delivered || i.dispute || i.report || i.ask || i.asking?.to === "human" || i.watch ? C.warn : i.state === "dropped" || i.state === "closed" || i.state === "kept" || i.state === "accepted" ? C.dim : i.state === "escaped" ? C.warn : undefined,
             run: delivered ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.delivered")}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · a ${t("factory.accept")} · r ${t("factory.reject")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { a: accept("accept"), r: accept("reject"), ...(open && { o: open }) } })
+            : i.report ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.report", { role: role(i.acceptedBy ?? "") })}${i.reason ? ` (${i.reason})` : ""}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · s ${t("factory.seen")}`, opts: { s: accept("seen") } })
             : gate ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.prompt.split("\n")[0]} (${why})`, hint: `g ${t("factory.go")} · k ${t("factory.kill")}`, opts: { g: verdict("go"), k: verdict("kill") } })
-            : running ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${why || t(`factory.state.${i.state}`)}`, hint: `s ${t("factory.stop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
-              opts: { s: () => run(call(host, "factory.stop", { project: id, key: i.key })), ...(open && { o: open }) } })
+            : running ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${why || t(`factory.state.${i.state}`)}`,
+              // the criterion, the builder's why and the inspector's evidence: agents' text, fenced (shown, never rendered)
+              ...(i.dispute && { doc: [t("factory.dispute", { id: i.dispute.criterion, text: i.dispute.text }), "", "```", i.dispute.why, "```", "", t("factory.evidence"), "", "```", i.dispute.evidence, "```"].join("\n") }),
+              hint: `${i.dispute ? `↑↓ ${t("factory.scroll")} · k ${t("factory.keep")} · d ${t("factory.dropCriterion")} · ` : ""}s ${t("factory.stop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
+              opts: { ...(i.dispute && { k: dispute("keep"), d: dispute("drop") }), s: () => run(call(host, "factory.stop", { project: id, key: i.key })), ...(open && { o: open }) } })
             : !waiting && !pr ? open : () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.reason ?? t(`factory.state.${i.state}`)}`,
               hint: `${waiting ? `q ${t("factory.requeue")} · ` : ""}d ${t("factory.drop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { ...(waiting && { q: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "queued" })) }), d: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "dropped" })), ...(open && { o: open }) } }) };
