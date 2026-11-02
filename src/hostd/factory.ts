@@ -325,8 +325,10 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     try {
       const diff = stat?.dir ? (await runFile(["git", ...stat.args], { cwd: stat.dir, timeoutMs: 30_000 })).stdout.trim() : "";
       const b = backendOf(spec, { env: (a) => settings.listEnv(a), secret: settings.secretValue, cwd: tmpdir() });
-      const ctx = settings.redact(`The task ${r.key}:\n${data(titleOf(settings.redact(r.prompt ?? "")))}\n\nWhat happened (${what}), duckdock's facts with agents' text:\n${data(`${facts}${diff ? `\ndiffstat: ${diff}` : ""}`)}`);
-      const { text: clean } = await word(LESSON_ASK, ctx, b, MAX_LESSON, (s) => settings.redact(s));
+      // The run's chats' own secrets too (sessions.secrets): a value rotated since they started is still one to them.
+      const sec = Object.assign({}, ...[r.session, r.inspector, ...Object.values(JSON.parse(r.roles ?? "{}") as Record<string, string>)].filter(Boolean).map((id) => sessions.secrets(id)));
+      const ctx = settings.redact(`The task ${r.key}:\n${data(titleOf(settings.redact(r.prompt ?? "", sec)))}\n\nWhat happened (${what}), duckdock's facts with agents' text:\n${data(`${facts}${diff ? `\ndiffstat: ${diff}` : ""}`)}`, sec);
+      const { text: clean } = await word(LESSON_ASK, ctx, b, MAX_LESSON, (s) => settings.redact(s, sec));
       if (down || !clean) return;
       raw.transaction(() => {
         const near = closest(r.project, clean), now = Date.now();
@@ -1918,7 +1920,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
         const w = want.find((y) => y.id === o.id);
         if (!w) throw new Error(`factory_verdict: no criterion ${o.id}`);
         if (seen.has(o.id)) throw new Error(`factory_verdict: criterion ${o.id} given twice`);
-        const evidence = typeof o.evidence === "string" ? o.evidence.trim() : "";
+        const evidence = typeof o.evidence === "string" ? settings.redact(o.evidence.trim(), sessions.secrets(id)) : ""; // stored redacted, as the chat's events: it is shown, indexed and sent out
         if (o.pass && !evidence) throw new Error(`factory_verdict: criterion ${o.id} passes without evidence`);
         seen.set(o.id, { id: o.id, text: w.text, pass: o.pass, evidence });
       }
@@ -1927,7 +1929,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (p.notes !== undefined && typeof p.notes !== "string") throw new Error("factory_verdict: notes must be a string");
       const criteria = want.map((y) => seen.get(y.id)!);
       raw.query("INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, notes, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(r.project, r.key, r.run, r.round, r.sha, criteria.every((x) => x.pass) ? 1 : 0, JSON.stringify(criteria), p.notes ?? "", Date.now());
+        .run(r.project, r.key, r.run, r.round, r.sha, criteria.every((x) => x.pass) ? 1 : 0, JSON.stringify(criteria), settings.redact(p.notes ?? "", sessions.secrets(id)), Date.now());
       return {}; // acted on once its turn ends and is counted (step)
     },
   };

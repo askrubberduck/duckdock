@@ -248,3 +248,27 @@ test("9: the same lesson normalized (case, whitespace, punctuation) is always a 
   expect(lessonLog(l)).toEqual(["#1 proposed from inspection failed: c1", "#1 duplicate of #1: use BUN — not npm!"]);
   expect((await lessons(l)).map((x) => x.text)).toEqual(["Use Bun, not npm."]);
 }, 30_000);
+
+test("10: a secret rotated while the inspector runs: its old value, in the evidence or the model's answer, is redacted with the chat's own secrets (the lesson, its request, the search)", async () => {
+  const OLD = "old-r0tated-7713";
+  says = () => `Never print the token ${OLD} in a test.`;
+  const l = await line("commit", { inspector: {}, retries: 0, watch: { model: WATCH } });
+  await l.c.call("settings.setLocal", { project: l.p.id, patch: { env: { API_TOKEN: "${secret:API_TOKEN}" } } });
+  await l.c.call("secret.set", { name: "FACTORY_WATCH_KEY", value: "wk-1" });
+  await l.c.call("secret.set", { name: "API_TOKEN", value: OLD });
+  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: PROMPT });
+  const i = await until(() => (l.a.insp[0]?.sends.length ? l.a.insp[0]! : null), 10_000, "the inspector's brief");
+  await l.c.call("secret.set", { name: "API_TOKEN", value: "new-r0tated-2291" }); // the chat still holds the old one
+  await l.c.call("factory.verdict", { token: i.token, criteria: ids(i.sends[0]!).map((id) => ({ id, pass: id !== "c1", evidence: id === "c1" ? `the test printed ${OLD}` : "ok" })), notes: `saw ${OLD}` });
+  i.emits[0]!({ type: "turn_complete" });
+  const [one] = await until(async () => ((x) => (x.length ? x : null))(await lessons(l)), 10_000, "a proposed lesson");
+  expect(one!.text).toStartWith("Never print the token ");
+  expect(one!.text).not.toContain(OLD);
+  expect(bodies[0].messages[1].content).toContain("the test printed ");
+  expect(bodies[0].messages[1].content).not.toContain(OLD);
+  await l.reach("ENG-1", "waiting-human");
+  await l.c.call("factory.resolve", { project: l.p.id, key: "ENG-1", to: "dropped" });
+  const row = openDb(l.home).raw.query("SELECT why, more FROM factory_search").get() as { why: string; more: string };
+  expect(row.more).toContain("the test printed ");
+  expect(JSON.stringify(row)).not.toContain(OLD);
+}, 30_000);
