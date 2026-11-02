@@ -93,12 +93,12 @@ export function createTrackers<S>(o: {
         ...(a.blockedBy !== undefined && { blockedBy: a.blockedBy }), ...(a.relates !== undefined && { relates: a.relates }), ...(a.unlink !== undefined && { unlink: a.unlink }) };
       return run(p.op, args, trusted);
     },
-    // The factory line's own move (factory.ts), no chat's: the human's factory.enqueue is the consent, so it goes as
-    // trusted. Only the repo's mapped tracker (mapped); no tracker known here (none synced, no client offering): null.
+    // The factory line's own move (factory.ts), no chat's: a write, so a trusted project's only, like an agent's.
+    // Only the repo's mapped tracker (mapped); not trusted, or no tracker known here (none synced, no client offering): null.
     // ponytail: in relay mode a move made while no client is connected is skipped, not retried; sync mode has none.
     async move(projectId: string, key: string, state: "started" | "done"): Promise<unknown> {
       const origin = o.origin(projectId);
-      if (!origin || (!synced() && !offering.size)) return null;
+      if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null;
       return run("move", { key, state, origin, mapped: true }, true);
     },
   };

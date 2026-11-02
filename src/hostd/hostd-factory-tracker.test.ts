@@ -41,9 +41,11 @@ const NO_ISSUE = () => Response.json({ errorMessages: ["Issue does not exist or 
 // What reached the trackers: Linear's new state, Jira's transition.
 const moves = () => calls.flatMap((c) => (c.body?.variables?.input?.stateId ? [c.body.variables.input.stateId] : c.body?.transition ? [`jira:${c.body.transition.id}`] : []));
 
-async function rig(map: object | null, factory: object = {}, mode: Mode = "commit") {
+// trust: the project's trust mode; a move is a write, so a trusted project's only.
+async function rig(map: object | null, factory: object = {}, mode: Mode = "commit", trust: "trusted" | "ask" | "unsafe" = "trusted") {
   const l = await line(mode, factory);
   const p = l.p as Project;
+  if (trust !== "ask") await l.c.call("project.setTrust", { project: p.id, mode: trust });
   await l.c.call("secret.set", { name: "DUCKDOCK_LINEAR_KEY", value: "lin_api_x" });
   await l.c.call("secret.set", { name: "DUCKDOCK_JIRA_TOKEN", value: "jira_x" });
   await l.c.call("tracker.sync", { trackers: { linear: {}, jira: { site: "https://acme.atlassian.net", email: "e" }, ...(map && { repos: { [originKey(p.origin!)!]: map } }) } });
@@ -85,9 +87,10 @@ test("a tracker failure is a log note on the Factory screen; the item goes on to
   expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "working", "claimed", "pr"]);
 }, 30_000);
 
-test("nothing is sent: no mapping, a key not of the mapped team (hand-made), or the switch off", async () => {
-  for (const [map, key, factory] of [[null, "ENG-3", {}], [{ tracker: "linear", team: "ENG" }, "FIX-1", {}], [{ tracker: "linear" }, "ENG-4", { tracker: false }]] as const) {
-    const { c, p, reach, list } = await rig(map, factory);
+test("nothing is sent: no mapping, a key not of the mapped team (hand-made), the switch off, or a project not trusted", async () => {
+  const linear = { tracker: "linear" };
+  for (const [map, key, factory, trust] of [[null, "ENG-3", {}, "trusted"], [{ tracker: "linear", team: "ENG" }, "FIX-1", {}, "trusted"], [linear, "ENG-4", { tracker: false }, "trusted"], [linear, "ENG-5", {}, "ask"], [linear, "ENG-6", {}, "unsafe"]] as const) {
+    const { c, p, reach, list } = await rig(map, factory, "commit", trust);
     await c.call("factory.enqueue", { project: p.id, key, prompt: "x" });
     await reach(key, "pr");
     await Bun.sleep(300);
@@ -95,7 +98,7 @@ test("nothing is sent: no mapping, a key not of the mapped team (hand-made), or 
     expect((await list()).log.some((l) => l.reason?.startsWith("tracker:"))).toBe(false);
     await cleanup();
   }
-}, 60_000);
+}, 90_000);
 
 test("a mapping without team or project: a key the tracker has no issue for is no error either", async () => {
   const { c, p, reach, list } = await rig({ tracker: "jira" });
