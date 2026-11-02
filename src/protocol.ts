@@ -867,7 +867,8 @@ export interface Methods {
   // The factory line (FactoryItem). Enqueuing is the human's act of trust in the prompt (a ticket's text the user
   // read): no agent tool reaches these (factory.verdict below is the inspector's). enqueue: refused without the project's factory settings, outside git, and
   // while the key has an item still on the line (not merged, closed or dropped). list: the items, and the newest 500 log rows. halt: on, nothing
-  // starts and no PR is made; working chats finish their turn. resolve: a waiting-human item to queued (it is judged
+  // starts and no PR is made: no act is begun once it holds; one already under way (a turn, a message being
+  // delivered, a push, a gh call) finishes. resolve: a waiting-human item to queued (it is judged
   // again, in the same chat, with fresh limits) or dropped; a pr item to dropped.
   "factory.enqueue": [{ project: string; key: string; prompt: string }, FactoryItem];
   "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; configured: Record<string, FactorySettings> }]; // configured: by project, its settings with the defaults

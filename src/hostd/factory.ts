@@ -127,8 +127,14 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const at = { ...r };
     void track(r.project, r.key, state).catch((e) => void (!down && log(at, at.state, at.state, `tracker: ${(e as Error)?.message ?? e}`)));
   };
-  // After an await, before the act that follows it: still in the state it was judged in, and no halt since.
-  const still = (r: Row, state: FactoryState) => must(r.project, r.key).state === state && !halted(r.project);
+  // After an await, before the act that follows it: the item as step would judge it now. Moved or halted: no act (a
+  // later step sees it); over a limit: parked. An act already under way is not called back (protocol.ts factory.halt).
+  const still = (r: Row, state: FactoryState) => {
+    const now = must(r.project, r.key);
+    if (now.state !== state || halted(r.project)) return false;
+    const over = overOf(now, config(r.project));
+    return over ? (park(r, over), false) : true;
+  };
   // The item's limits as counted so far; stall only for the builder's turns.
   const overOf = (r: Row, c: ReturnType<typeof config>, stall?: number) =>
     !c ? "no factory settings (is the project file still trusted?)" : r.turns >= c.maxTurns ? `${c.maxTurns} turns` : r.cost_usd > c.maxUsd ? `over $${c.maxUsd}`
@@ -205,8 +211,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   }
 
   // Past its claim the line acts here alone (tick, each turn_end and a halt's end call it). Each call reads the item as
-  // stored now, its limits, the halt and its inspector chat, then does at most one outside act and returns; any later
-  // act re-checks after its await (still). What changed meanwhile is the next call's to see.
+  // stored now, its limits, the halt and its inspector chat, and acts on that; every act after an await is preceded
+  // by still(). What changed meanwhile is the next call's to see.
   async function step(at: Row) {
     const r = get(at.project, at.key);
     if (!r || (r.state !== "claimed" && r.state !== "inspecting")) return;
