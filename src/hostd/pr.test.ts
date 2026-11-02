@@ -485,6 +485,19 @@ test("pr.view: body and checks (runs and statuses: state, times, link), cached a
   await expect(call("pr.view", { project: p.id, number: -1 })).rejects.toThrow("number must be a positive integer");
 });
 
+test("pr.checkLog: the last 8 lines of gh run view --log-failed, by the check's job or run url; other urls refused", async () => {
+  const src = await repo();
+  const log = await fakeGh({ log: Array.from({ length: 12 }, (_, i) => `test\tRun tests\tline ${i + 1}`).join("\n") + "\n\n" });
+  const { call } = await hostd();
+  const p = await call<Project>("project.add", { path: src });
+  const r = await call<Result<"pr.checkLog">>("pr.checkLog", { project: p.id, url: "https://github.com/o/r/actions/runs/11/job/22" });
+  expect(r.tail.split("\n")).toEqual(Array.from({ length: 8 }, (_, i) => `test\tRun tests\tline ${i + 5}`));
+  expect(log().at(-1)).toEqual(["run", "view", "--job", "22", "-R", "o/r", "--log-failed"]);
+  await call("pr.checkLog", { project: p.id, url: "https://github.com/o/r/actions/runs/11" });
+  expect(log().at(-1)).toEqual(["run", "view", "11", "-R", "o/r", "--log-failed"]);
+  await expect(call("pr.checkLog", { project: p.id, url: "https://ci/1" })).rejects.toThrow("not a GitHub Actions check");
+});
+
 test("workspace.diff base: vs where HEAD left a stack's lower branch or the default branch; uncommitted work counts", async () => {
   const { src } = await withOrigin();
   await fakeGh(PR_VIEWS);

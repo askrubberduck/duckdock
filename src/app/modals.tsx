@@ -83,10 +83,11 @@ export const useHostSettings = (call: Client["call"], host: string | undefined, 
 export const defaultPerm = (hs: HostSettings | null, agent: AgentKind, unsafe: boolean): PermissionMode | null =>
   unsafe ? "ask" : hs ? hs.agents?.[agent]?.defaultPermission ?? "bypass" : null;
 // "" = omit permission; the chip names what that resolves to without sending it.
-// Bypass, picked or the default, says on hover what it means.
+// Bypass, picked or the default, shows in --warn and says on hover what it means.
 export function PermChip({ value, set, def, prefix }: { value: "" | PermissionMode; set: (v: "" | PermissionMode) => void; def: PermissionMode | null; prefix?: string }) {
+  const bypass = (value || def) === "bypass";
   return (
-    <Chip prefix={prefix} value={value} onChange={set} title={(value || def) === "bypass" ? t("chat.bypassTip") : undefined}
+    <Chip prefix={prefix} value={value} onChange={set} warn={bypass} title={bypass ? t("chat.bypassTip") : undefined}
       options={[{ value: "", label: def ? t("chat.permDefault", { mode: t(`perm.${def}`) }) : t("common.default") }, { value: "bypass", label: t("perm.bypass") }, { value: "ask", label: t("perm.ask") }]} />
   );
 }
@@ -508,13 +509,13 @@ export function AddHost({ client, overlay, setOverlay, aliases }: {
 }
 
 // The keymap: the commands with a key, then the keys that are no command.
-export function Keymap({ cmds, close }: { cmds: { id: string; key?: string; label: string }[]; close: () => void }) {
+export function Keymap({ cmds, close }: { cmds: { id: string; key?: string; bare?: string; label: string }[]; close: () => void }) {
   return (
     <Dialog className="keymap" onClose={close}>
         <h3>{t("keys.title")}<IconButton icon="x" label={`${t("settings.close")} (esc)`} onClick={close} /></h3>
         <dl>
-          {cmds.filter((c) => c.key).map((c) => <Fragment key={c.id}><dt><kbd>{kbd(c.key)}</kbd></dt><dd>{c.label}</dd></Fragment>)}
-          {([[`${MOD}1…9`, "keys.ws"], ["F2", "cmd.renameWs"], [`${SLOT_KEY}1…8`, "keys.slot"], [`${ALT}↑ ${ALT}↓`, "keys.switch"], [`${MOD}${ALT}↓`, "keys.nextApproval"], ["y n a", "keys.approve"], ["esc", "keys.back"], [`${MOD}F`, "keys.settingsSearch"], [`${MOD}S`, "keys.settingsSave"]] as const).map(([k, m]) => (
+          {cmds.filter((c) => c.key || c.bare).map((c) => <Fragment key={c.id}><dt><kbd>{kbd(c.key) ?? c.bare}</kbd></dt><dd>{c.label}</dd></Fragment>)}
+          {([[`${MOD}1…9`, "keys.ws"], [`${SLOT_KEY}1…8`, "keys.slot"], [`${ALT}↑ ${ALT}↓`, "keys.switch"], [`${MOD}${ALT}↓`, "keys.nextApproval"], ["y n a", "keys.approve"], ["esc", "keys.back"], [`${MOD}F`, "keys.settingsSearch"], [`${MOD}S`, "keys.settingsSave"]] as const).map(([k, m]) => (
             <Fragment key={k}><dt><kbd>{k}</kbd></dt><dd>{t(m)}</dd></Fragment>
           ))}
         </dl>

@@ -22,11 +22,11 @@ export const hostSt = (h: HostState) => {
   const l = hostLook(h);
   return { ...l, dot: `${l.role}${l.pulse ? " pulse" : ""}` };
 };
-const StatusDot = ({ released }: { released?: boolean }) => <span className="glyph"><span className={`dot ${released ? "hollow" : "none"}`} /></span>;
+const StatusDot = ({ released, idle }: { released?: boolean; idle?: boolean }) => <span className="glyph"><span className={`dot ${released ? "released" : idle ? "hollow idle" : "none"}`} /></span>;
 // A chat's mark (store.ts markOf), or the most urgent of a workspace's, project's or host's chats with n of them
-// unread; none: a faded dot (a released chat's hollow one).
+// unread; none: idle, a faint ring (a released chat's dashed one).
 export function MarkGlyph({ m, n = 0, released }: { m?: Mark; n?: number; released?: boolean }) {
-  if (!m) return <StatusDot released={released} />;
+  if (!m) return <StatusDot released={released} idle />;
   const tip = m === "unread" && n > 1 ? tn("mark.unreadN", n) : t(`mark.${m}`);
   return (
     <span className="glyph" role="img" title={tip} aria-label={tip}>

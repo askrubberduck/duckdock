@@ -292,7 +292,7 @@ export function createMockClient(): Client {
   };
   {
     const at = Date.now() - 40 * 60_000, item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
-      ({ project: "p1", key, state, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, reason: null, run: 1, createdAt: at, updatedAt: at, ...o });
+      ({ project: "p1", key, state, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: 1, createdAt: at, updatedAt: at, ...o });
     fItems.push(item("ENG-160", "pr", { turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48" }), item("ENG-161", "waiting-human", { turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries" }), item("ENG-162", "queued"), item("ENG-158", "merged", { turns: 9, costUsd: 2.4, run: 2, reason: "3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6" }));
     for (const i of fItems) fLog.push({ project: "p1", key: i.key, run: 1, ts: at, from: null, to: i.state, reason: i.reason });
   }
@@ -562,6 +562,7 @@ export function createMockClient(): Client {
     "host.info": () => ({ version: "mock", platform: process.platform, tools: { git: "2", tmux: "3", gh: "2.102.0", claude: "2", codex: "0.1", opencode: "opencode v2.0.32", antigravity: "1.4.8" } }),
     "host.shutdown": () => ({}),
     "host.system": (host) => ({ hostname: `${host}.mock`, os: "Mock OS 1.0", kernel: "1.0.0", arch: "arm64", cpus: 8, cpuModel: "Mock CPU", load: [0.42, 0.3, 0.2], memTotal: 16 * 2 ** 30, memAvailable: 6 * 2 ** 30, uptimeS: 86400, ips: [{ iface: "en0", address: "192.168.1.42" }], hostd: { version: "mock", pid: 4242, startedAt: Date.now() - 3600_000 } }),
+    "git.signing": () => ({ on: true, format: "ssh", key: "~/.ssh/id_ed25519.pub" }),
     "project.add": (host, p) => {
       const h = H(host);
       const path = expand(host, p.path);
@@ -863,6 +864,7 @@ export function createMockClient(): Client {
       Object.assign(x, { state: "merged", mergedAt: new Date().toISOString() });
       return {};
     },
+    "pr.checkLog": (host, p) => (proj(host, p.project), { tail: "test\tRun tests\t  FAIL  src/log.test.ts > adds a requestId to every line\ntest\tRun tests\t  AssertionError: expected undefined to be 'r-1'\ntest\tRun tests\t##[error]Process completed with exit code 1." }),
     "agent.models": (host, p) => modelsOf(host, p.agent),
     "agent.usage": (host, p) => (p.refresh && usage.delete(`${host}/${p.agent}`), usage.get(`${host}/${p.agent}`) ?? usageOf(host, p.agent)),
     "usage.report": (host, p) => usageReportOf(host, p, hostSettings.get(host)?.accounts),
@@ -886,7 +888,7 @@ export function createMockClient(): Client {
       if (!handlers["settings.get"](host, { project: p.project }).effective.factory) throw new Error("this project has no factory settings");
       const old = fItems.find((i) => i.key === p.key);
       if (old && !["merged", "closed", "dropped"].includes(old.state)) throw new Error(`${p.key} is on the line already`);
-      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, reason: null, run: (old?.run ?? 0) + 1, createdAt: Date.now(), updatedAt: Date.now() };
+      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: (old?.run ?? 0) + 1, createdAt: Date.now(), updatedAt: Date.now() };
       fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i);
       fLog.push({ project: p.project, key: p.key, run: i.run, ts: Date.now(), from: null, to: "queued", reason: null });
       return i;
@@ -896,6 +898,9 @@ export function createMockClient(): Client {
       if (!i || !(i.state === "waiting-human" || (i.state === "pr" && p.to === "dropped"))) throw new Error(`${p.key} is not waiting for you`);
       fMove(i, p.to, "by the user");
       return i;
+    },
+    "factory.verdict": () => {
+      throw new Error("no inspector chats in the demo");
     },
     // the Work board's $: ENG-142 over two branches, API-91 on server-1, one branch naming no ticket
     "usage.byBranch": (host) => (host === "local"

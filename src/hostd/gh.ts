@@ -44,6 +44,16 @@ export async function viewPr(cwd: string, n: number, env: Record<string, string>
   return { body: String(j.body ?? ""), checks: checkList(j.statusCheckRollup) };
 }
 
+// The last 8 lines of a failed Actions check's log; url: its detailsUrl, github.com/<owner>/<repo>/actions/runs/<run>[/job/<job>].
+export async function checkLog(cwd: string, url: string, env: Record<string, string>) {
+  const m = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/actions\/runs\/(\d+)(?:\/job\/(\d+))?/.exec(url);
+  if (!m) throw new Error("not a GitHub Actions check");
+  const out = await gh(cwd, ["run", "view", ...(m[3] ? ["--job", m[3]] : [m[2]!]), "-R", m[1]!, "--log-failed"], env);
+  const tail = out.split("\n").filter((l) => l.trim()).slice(-8).join("\n");
+  if (!tail) throw new Error("gh printed no failed log");
+  return tail;
+}
+
 const REVIEW: Record<string, PullRequest["review"]> = { APPROVED: "approved", CHANGES_REQUESTED: "changes", REVIEW_REQUIRED: "required" };
 const MERGE: Record<string, PullRequest["mergeable"]> = { CLEAN: "clean", HAS_HOOKS: "clean", UNSTABLE: "blocked", BLOCKED: "blocked", BEHIND: "blocked", DRAFT: "blocked", DIRTY: "conflict" };
 

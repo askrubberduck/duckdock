@@ -366,7 +366,7 @@ export interface MovedChat {
   permission: PermissionMode;
   title: string;
   createdAt: number;
-  opts: { model?: string; effort?: string; fast?: boolean; plan?: boolean; env?: Record<string, string>; handoffFrom?: string; factory?: boolean }; // factory: started by a factory line
+  opts: { model?: string; effort?: string; fast?: boolean; plan?: boolean; env?: Record<string, string>; handoffFrom?: string; factory?: boolean; inspector?: boolean }; // factory: started by a factory line; inspector: as its inspector
   movedFrom?: { host: string; session: string };
   events: SessionEvent[];
 }
@@ -490,19 +490,26 @@ export interface ProjectSettings {
   autoArchiveOnMerge?: boolean;
   plan?: boolean; // over the host's plan
   // The factory line (factory.*): absent, nothing can be enqueued. From the project file while trusted (an agent
-  // editing its limits stops the line), or local settings (outside the repo). wip: items working, claimed or waiting for the human at once in this project (a draft PR frees its place); maxTurns, maxUsd and
+  // editing its limits stops the line), or local settings (outside the repo). wip: items working, claimed, inspecting or waiting for the human at once in this project (a draft PR frees its place); maxTurns, maxUsd and
   // stallTurns (turns in a row that change no file) send an item to waiting-human; retries: defects (no commits,
   // uncommitted work) sent back to the chat before that.
   factory?: FactorySettings;
 }
 // tracker: hostd moves the item's ticket (its key) to started when its chat starts and to done when its PR is merged,
 // through the repo's mapped tracker (Trackers.repos); a failure is a log note, never a stop. Default on.
-export interface FactorySettings { wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean }
+// inspector: a claimed item is inspected before its PR by a second chat in its worktree; absent: on, its agent the
+// other family of the builder's (claude <-> codex). false: no inspection, claimed goes straight to pr.
+export interface FactorySettings { wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; inspector?: false | { agent?: AgentKind; model?: string } }
 export const FACTORY_DEFAULTS = { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 };
-// queued → working → claimed (commits, clean tree) → pr (a draft PR) → merged | closed (the PR's outcome, from
-// GitHub). Only hostd moves an item, by its artifacts; waiting-human leaves only by factory.resolve, and a pr item
-// may be dropped by it. merged, closed and dropped are off the line: the key can be enqueued again, as a new run.
-export type FactoryState = "queued" | "working" | "claimed" | "pr" | "merged" | "closed" | "waiting-human" | "dropped";
+// queued → working → claimed (commits, clean tree) → inspecting (the inspector chat's factory_verdict; a fail goes
+// back to working) → pr (a draft PR) → merged | closed (the PR's outcome, from GitHub). Only hostd moves an item, by
+// its artifacts; waiting-human leaves only by factory.resolve, and a pr item may be dropped by it. merged, closed and
+// dropped are off the line: the key can be enqueued again, as a new run.
+export type FactoryState = "queued" | "working" | "claimed" | "inspecting" | "pr" | "merged" | "closed" | "waiting-human" | "dropped";
+// One criterion's answer; text: the criterion, as hostd put it to the inspector.
+export interface FactoryCriterion { id: string; text: string; pass: boolean; evidence: string }
+// An inspection's answer for one round (each claimed → inspecting is one); sha: the HEAD it inspected.
+export interface FactoryVerdict { run: number; round: number; sha: string | null; pass: boolean; criteria: FactoryCriterion[]; notes: string; ts: number }
 export interface FactoryItem {
   project: string;
   key: string; // the ticket's; it names the workspace and branch
@@ -513,6 +520,8 @@ export interface FactoryItem {
   costUsd: number;
   workspace: string | null;
   session: string | null;
+  inspector: string | null; // its inspector chat
+  verdict?: FactoryVerdict; // this run's latest
   reason: string | null; // why it is where it is: a limit, a defect, the PR's URL, the landed SHA
   run: number; // 1, then one more each time the key is enqueued again
   createdAt: number;
@@ -592,6 +601,9 @@ export interface HostSystem {
   ips: { iface: string; address: string }[]; // non-loopback, IPv4 first
   hostd: { version: string; pid: number; startedAt: number };
 }
+// Commit signing as the host's git config sets it outside any repo: commit.gpgsign, gpg.format (default openpgp),
+// user.signingkey (null: git picks the key itself).
+export interface GitSigning { on: boolean; format: string; key: string | null }
 
 // JSON-RPC methods: name -> [params, result].
 export interface Methods {
@@ -821,6 +833,7 @@ export interface Methods {
   // refresh skips the cache (after an update). A failure returns error (short, no secrets) beside what was found.
   "tool.updates": [{ refresh?: boolean }, { latest: Partial<Record<Tool, string>>; fetchedAt: number; error?: string }];
   "host.system": [{}, HostSystem];
+  "git.signing": [{}, GitSigning];
   // What the agent CLI offers, asked with the env an agent of that project would start with (no model
   // call). A project whose file is not trusted is listed from the duckdock home with user-level agent
   // config only, so opening a picker runs none of its hooks, plugins or MCP servers. Cached 10 min per agent, binary, cwd and env; refresh skips the cache. A failure returns
@@ -847,6 +860,9 @@ export interface Methods {
   "pr.ready": [{ project: string; number: number }, Record<string, never>];
   // `gh pr merge --squash`: an open PR squash-merged (its branch kept). Drops the caches as pr.ready.
   "pr.merge": [{ project: string; number: number }, Record<string, never>];
+  // A failed GitHub Actions check's log tail: the last lines of `gh run view --log-failed`, by its check url
+  // (…/actions/runs/<run>[/job/<job>]). Any other url, or no failed log, throws.
+  "pr.checkLog": [{ project: string; url: string }, { tail: string }];
   "settings.get": [{ project?: string }, SettingsView];
   // JSON merge patch: null deletes a key. Returns the new host settings.
   "settings.setHost": [{ patch: unknown }, HostSettings];
@@ -875,14 +891,18 @@ export interface Methods {
   "session.peers": [{ token: string }, Peer[]];
   "session.message": [{ token: string; session: string; text: string }, { id: string; toTitle: string }];
   // The factory line (FactoryItem). Enqueuing is the human's act of trust in the prompt (a ticket's text the user
-  // read): no agent tool reaches these. enqueue: refused without the project's factory settings, outside git, and
+  // read): no agent tool reaches these (factory.verdict below is the inspector's). enqueue: refused without the project's factory settings, outside git, and
   // while the key has an item still on the line (not merged, closed or dropped). list: the items, and the newest 500 log rows. halt: on, nothing
-  // starts and no PR is made; working chats finish their turn. resolve: a waiting-human item to queued (it is judged
+  // starts and no PR is made: no act is begun once it holds; one already under way (a turn, a message being
+  // delivered, a push, a gh call) finishes. resolve: a waiting-human item to queued (it is judged
   // again, in the same chat, with fresh limits) or dropped; a pr item to dropped.
   "factory.enqueue": [{ project: string; key: string; prompt: string }, FactoryItem];
   "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; configured: Record<string, FactorySettings> }]; // configured: by project, its settings with the defaults
   "factory.halt": [{ project: string; on: boolean }, {}];
   "factory.resolve": [{ project: string; key: string; to: "queued" | "dropped" }, FactoryItem];
+  // The MCP server's factory_verdict, token as tracker.call's: accepted only from the inspector chat of an item in
+  // inspecting, once per round, naming each of its criteria once, with evidence on a pass; else an error (retry).
+  "factory.verdict": [{ token: string; criteria: { id: string; pass: boolean; evidence: string }[]; notes?: string }, {}];
   // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or
   // unsafe project file runs nothing). Each runs as `<shell setting or $SHELL> -lc <command>` in its own
   // process group with env: hostd's + host/project/local env (secrets resolved, redacted from output) +
@@ -913,7 +933,7 @@ export type Method = keyof Methods;
 // All a client hostd started itself (an agent, its shell, a script; hostd/peer.ts) may call: its chat's MCP token
 // methods. Anything else speaks for the user (send, approve, deliver, enqueue, trust...), so an agent in bypass can
 // neither approve its own work nor talk to another chat as the user.
-export const AGENT_METHODS: readonly Method[] = ["session.peers", "session.message", "tracker.call"];
+export const AGENT_METHODS: readonly Method[] = ["session.peers", "session.message", "tracker.call", "factory.verdict"];
 export type Params<M extends Method> = Methods[M][0];
 export type Result<M extends Method> = Methods[M][1];
 
