@@ -63,6 +63,21 @@ test("a carry-on whose agent fails to start at the provider waits again, not par
   expect(openDb(one.home).raw.query("SELECT waits FROM factory_items").get()).toEqual({ waits: 2 });
 }, 30_000);
 
+test("a carry-on whose agent fails to resume its session at the provider (resume: true) waits again, not parked", async () => {
+  const one = await held({ retries: 0 });
+  one.a.emits[0]!({ type: "exit", message: OVERLOADED });
+  await waiting(one.item);
+  one.c.close();
+  await one.s.stop();
+  openDb(one.home).raw.run("UPDATE factory_items SET wait_until = 1");
+  const c = await client((await start(one.home, async (o) => { throw Object.assign(new Error(`${o.resume}: 503 overloaded`), { resume: true }); })).path);
+  const item = async () => (await c.call<{ items: FactoryItem[] }>("factory.list", {})).items[0]!;
+  await until(async () => ((x) => (x.waitUntil! > Date.now() ? x : null))(await item()), 10_000, "the second wait");
+  await Bun.sleep(500); // the rejected send's catch has run
+  expect(await item()).toMatchObject({ state: "working" });
+  expect((await item()).reason).toContain("a1: 503 overloaded");
+}, 30_000);
+
 test("an inspector chat that fails at the provider (error status, no turn end) waits, then its round's prompt goes again to it", async () => {
   const { c, p, a, item, home } = await line("commit", { inspector: {} });
   await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "x" });

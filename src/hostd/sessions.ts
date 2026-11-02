@@ -540,11 +540,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         syncAgentId(s.id, a);
         return a;
       },
-      (e) => {
+      async (e) => {
         l.adapter = l.gen = undefined;
         mcp?.drop(s.id);
         const message = redact((e as Error).message, l.secrets);
-        if (resumed && (e as { resume?: unknown }).resume === true) void resumeFailed(s.id, s.agent, resumed, `agent start failed: ${message}`);
+        // Reported before the rejection: a caller (the factory's outage) reads the chat's error as it catches it.
+        if (resumed && (e as { resume?: unknown }).resume === true) await resumeFailed(s.id, s.agent, resumed, `agent start failed: ${message}`);
         else if (!quiet || must(s.id).status !== "idle") {
           append(s.id, { type: "error", message: `agent start failed: ${message}` });
           setStatus(s.id, "error");
