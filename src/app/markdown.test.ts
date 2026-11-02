@@ -94,7 +94,7 @@ test("deep nesting is capped instead of overflowing the stack", () => {
 
 test("entities in text decode as text, not in code", () => {
   const h = html("a &amp; b &lt;i&gt; &quot;q&quot; &#39;s&#39; &#x41;&#66;&nbsp;! &bogus; &#0; `&amp;`\n\n```\n&lt;\n```");
-  expect(h).toContain("a &amp; b &lt;i&gt; &quot;q&quot; &#x27;s&#x27; AB ! &amp;bogus; &amp;#0; <code>&amp;amp;</code>");
+  expect(h).toContain("a &amp; b &lt;i&gt; &quot;q&quot; &#x27;s&#x27; AB ! &amp;bogus; � <code>&amp;amp;</code>");
   expect(h).toContain("<pre><code>&amp;lt;</code></pre>");
   expect(h).not.toContain("<i>");
 });
