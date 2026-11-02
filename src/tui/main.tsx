@@ -521,11 +521,12 @@ function App({ client }: { client: Client }) {
   const qId = questing ? quest.id : "";
   const qRef = useRef({ id: "", key: "", i: 0, answers: [] as string[][], pick: 0, sel: [] as number[], other: false, moved: false, at: 0, done: false });
   // A question gone while "Other…" had the composer (answered elsewhere, the agent stopped) gives the draft back.
-  if (qRef.current.id !== qId && qRef.current.other) {
+  const qGone = qRef.current.id !== qId || (!!qId && qRef.current.key !== cur?.key); // one question's id may recur in another chat
+  if (qGone && qRef.current.other) {
     const k = qRef.current.key; // another chat selected loads its own draft
     if (cur?.key === k) queueMicrotask(() => inputRef.current?.setText(unbang(drafts.current.get(k) ?? "")));
   }
-  if (qRef.current.id !== qId) qRef.current = { id: qId, key: cur?.key ?? "", i: 0, answers: [], pick: 0, sel: [], other: false, moved: false, at: Date.now(), done: false };
+  if (qGone) qRef.current = { id: qId, key: cur?.key ?? "", i: 0, answers: [], pick: 0, sel: [], other: false, moved: false, at: Date.now(), done: false };
   const [, setQTick] = useState(0);
   const setQ = (o: Partial<typeof qRef.current>) => (Object.assign(qRef.current, o), setQTick((n) => n + 1));
 
@@ -1780,12 +1781,14 @@ function App({ client }: { client: Client }) {
   const pickScript = (id: string) => void (popRef.current || (focusOn("scripts"), setScriptIdx(Number(id))));
   // ctrl+v: the clipboard's image, else its text (a terminal's own paste is a bracketed one, below).
   function pasteClip() {
-    const k = cur?.key;
+    const k = cur?.key, q = qRef.current, other = q.other;
     if (!k) return;
+    // "Other…" takes text only, and only while it still has the composer (the paste may land after the question went)
+    const still = () => selectedRow()?.key === k && qRef.current === q && q.other === other;
     run(clipImage().then(async (img) => {
-      if (img) return attach(k, img);
+      if (img && !other) return attach(k, img);
       const s = await clipText();
-      if (s && selectedRow()?.key === k) inputRef.current?.insertText(s);
+      if (s && still()) inputRef.current?.insertText(s);
     }));
   }
   // Text the composer would take whole that is only image paths (dragged files) attaches them instead. true: it did.
@@ -1883,9 +1886,9 @@ function App({ client }: { client: Client }) {
   function submit() {
     if (!cur) return;
     // "Other…": the text is the question's answer, not a message.
-    if (questing && qRef.current.other) {
+    if (questing) { // never a message while it asks (enter again before the answer is through)
       const value = inputRef.current?.plainText.trim(), q = qRef.current, qq = quest!.questions[q.i]!;
-      if (!value || q.done) return;
+      if (!q.other || !value || q.done) return;
       return nextQ(qq.multi ? [...ticked(qq, q.sel), value] : [value]); // a multi one keeps its ticks
     }
     if (hist.current.i >= 0 && inputRef.current) (hist.current.i = -1, drafts.current.set(cur.key, inputRef.current.plainText)); // sending a recalled one
