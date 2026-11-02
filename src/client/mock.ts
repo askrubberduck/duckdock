@@ -1,6 +1,6 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
 import { FACTORY_DEFAULTS, originKey, PLAN_AGENTS, secretNames, VERSION } from "../protocol.ts";
-import type { Account, AgentEvent, FactoryAdmission, FactoryDecision, FactoryItem, FactoryLog, FactoryState, AgentKind, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
+import type { Account, AgentEvent, FactoryAdmission, FactoryDecision, FactoryItem, FactoryLesson, FactoryLog, FactoryState, AgentKind, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
 import { checkImages } from "../hostd/images.ts";
@@ -287,7 +287,7 @@ export function createMockClient(): Client {
   const turns = new Map<string, number>();
   const listeners = new Set<(u: ClientUpdate) => void>();
   // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
-  const fItems: FactoryItem[] = [], fLog: FactoryLog[] = [], fHalted = new Set<string>(), fPaused = new Set<string>(), fDecisions: FactoryDecision[] = [], fAdmission: Record<string, FactoryAdmission> = {};
+  const fItems: FactoryItem[] = [], fLog: FactoryLog[] = [], fHalted = new Set<string>(), fPaused = new Set<string>(), fDecisions: FactoryDecision[] = [], fAdmission: Record<string, FactoryAdmission> = {}, fLessons: FactoryLesson[] = [];
   const fMove = (i: FactoryItem, to: FactoryState, reason: string | null) => {
     fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to, reason });
     Object.assign(i, { state: to, reason, updatedAt: Date.now() });
@@ -325,6 +325,12 @@ export function createMockClient(): Client {
     // the product's revision of its kill, rejected by the human
     fDecisions.push({ ...dec({ key: "FP-0", subject: "gate", outcome: "rejected", matter: "Cache the session lookup", verdict: "go", reason: "ENG-164 left the cache out after all", revises: 1 }), id: 5, ts: at + 30_000, updatedAt: at + 30_000 });
     const model = "http:gpt-5-mini@https://api.openai.com/v1";
+    // the line's lessons: one active with its counts, two proposed for the human, one retired by its harm
+    const lesson = (id: number, state: FactoryLesson["state"], text: string, helped = 0, harmed = 0): FactoryLesson => ({ id, project: "p1", text, state, helped, harmed, source: { key: "ENG-157", run: 1 }, ts: at, updatedAt: at });
+    fLessons.push(lesson(1, "active", "Run the login e2e suite before committing a router change: unit tests miss redirects.", 3, 0),
+      lesson(2, "retired", "Mock the session store in router tests.", 0, 2),
+      lesson(3, "proposed", "Keep an old route as a 301 for one release before removing it: clients cache the old URL."),
+      lesson(4, "proposed", "Never touch the CSV export's columns."));
     fAdmission.p1 = { model, eval: { model, n: 10, agree: 9, at, weekly: false }, admitted: true, lost: false };
     fLog.push(...["asked architect: Keep the old /login route as a redirect, or drop it?", "answered by architect after 3m: Keep it one release as a 301; clients cache the old URL."].map((reason, n) => ({ project: "p1", key: "ENG-163", run: 1, ts: at + (n + 1) * 3 * 60_000, from: "working" as const, to: "working" as const, reason })),
       ...["asked architect: Should the export keep the v1 CSV columns?", "to human: role gave no answer"].map((reason, n) => ({ project: "p1", key: "ENG-166", run: 1, ts: at + (n + 1) * 15 * 60_000, from: "working" as const, to: "working" as const, reason })));
@@ -915,7 +921,7 @@ export function createMockClient(): Client {
       const ids = hosts.find((h) => h.name === host)!.projects.map((x) => x.id).filter((id) => !p.project || id === p.project); // ids are unique across hosts
       return { items: fItems.filter((i) => ids.includes(i.project)), log: fLog.filter((l) => ids.includes(l.project)), halted: [...fHalted].filter((id) => ids.includes(id)),
         paused: [...fPaused].filter((id) => ids.includes(id)), decisions: fDecisions.filter((d) => ids.includes(d.project) && d.pending),
-        admission: Object.fromEntries(Object.entries(fAdmission).filter(([id]) => ids.includes(id))),
+        admission: Object.fromEntries(Object.entries(fAdmission).filter(([id]) => ids.includes(id))), lessons: fLessons.filter((l) => ids.includes(l.project) && l.state === "proposed"),
         configured: Object.fromEntries(ids.map((id) => [id, handlers["settings.get"](host, { project: id }).effective.factory]).filter(([, f]) => f).map(([id, f]) => [id, { ...FACTORY_DEFAULTS, ...f as object }])) };
     },
     "factory.halt": (host, p) => (p.on ? fHalted.add(p.project) : fHalted.delete(p.project), {}),
@@ -1004,6 +1010,12 @@ export function createMockClient(): Client {
       a.eval = { model: a.model, n: 10, agree: 9, at: Date.now(), weekly: false };
       Object.assign(a, { admitted: true, lost: false });
       return a.eval;
+    },
+    "factory.lessons": (host, p) => fLessons.filter((l) => l.project === p.project).reverse(),
+    "factory.lesson": (host, p) => {
+      const l = fLessons.find((x) => x.id === p.id && x.project === p.project);
+      if (!l || l.state !== (p.verdict === "retire" ? "active" : "proposed")) throw new Error(`no lesson ${p.id} to ${p.verdict}`);
+      return Object.assign(l, { state: p.verdict === "approve" ? "active" : "retired", ...(p.text?.trim() && { text: p.text.trim() }), updatedAt: Date.now() });
     },
     "factory.dispute": (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key);

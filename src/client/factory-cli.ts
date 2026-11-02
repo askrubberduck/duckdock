@@ -1,6 +1,6 @@
 // `duckdock factory`: the factory line of one host (factory.* in protocol.ts). The prompt is the human's to read:
 // enqueue takes it as given, never fetched from a ticket here.
-import { FACTORY_KINDS, type FactoryDecision, type FactoryItem, type FactoryKind, type FactoryMetrics, type Method, type Params } from "../protocol.ts";
+import { FACTORY_KINDS, type FactoryDecision, type FactoryItem, type FactoryLesson, type FactoryKind, type FactoryMetrics, type Method, type Params } from "../protocol.ts";
 import { acceptanceOf } from "../tickets.ts";
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
@@ -16,6 +16,8 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] confirm <project> <decision-id> yes|no
        duckdock factory [--host H] resume <project>
        duckdock factory [--host H] watch-eval <project>
+       duckdock factory [--host H] lessons <project>
+       duckdock factory [--host H] lesson <project> <id> approve|reject|retire [text...]
        duckdock factory [--host H] report [project] [--days N]`;
 const fail = (m = USAGE): never => (console.error(m), process.exit(2));
 const share = (x: { k: number; n: number }) => `${x.k}/${x.n}`;
@@ -36,6 +38,9 @@ export const report = (name: string, m: FactoryMetrics) => [
 // A journal line: id, when, the item, the verdict and who, why, the watch, what came of it.
 export const decisionLine = (d: FactoryDecision) => [`#${d.id}`, new Date(d.ts).toISOString().slice(0, 16).replace("T", " "), d.key, d.subject, `${d.verdict ?? "…"} by ${d.by}${d.revises ? `, revising #${d.revises}` : ""}`, d.outcome + (d.pending ? " (yours)" : ""),
   [d.reason, d.watch && `watch ${d.watch.answer} ${Math.round(d.watch.p * 100)}% on ${d.watch.point}: ${d.watch.reason}`].filter(Boolean).join(" · ")].join("\t");
+
+// A lesson line: its number, state, counts, source and text.
+export const lessonLine = (l: FactoryLesson) => [`L${l.id}`, l.state, `+${l.helped} -${l.harmed}`, `${l.source.key}#${l.source.run}`, l.text].join("\t");
 
 export async function main(argv: string[]) {
   let host = "local";
@@ -95,6 +100,10 @@ export async function main(argv: string[]) {
   else if (cmd === "watch-eval" && !rest.length) {
     const e = await call("factory.watch_eval", { project: pid(project) });
     console.log(`${e.model}\t${e.agree}/${e.n} agree`);
+  }
+  else if (cmd === "lessons" && !rest.length) for (const l of await call("factory.lessons", { project: pid(project) })) console.log(lessonLine(l));
+  else if (cmd === "lesson" && rest.length >= 2 && /^\d+$/.test(rest[0]!) && (rest[1] === "approve" || rest[1] === "reject" || rest[1] === "retire")) {
+    console.log(lessonLine(await call("factory.lesson", { project: pid(project), id: Number(rest[0]), verdict: rest[1], ...(rest.length > 2 && { text: rest.slice(2).join(" ") }) })));
   }
   else if (cmd === "resolve" && rest.length === 2) console.log(row(await call("factory.resolve", { project: pid(project), key: rest[0]!, to: rest[1] as "queued" })));
   else fail();

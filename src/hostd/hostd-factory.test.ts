@@ -18,7 +18,8 @@ test("a chat that commits gets a draft PR; the log has the whole path", async ()
   await c.call("factory.enqueue", { project: p.id, key: "eng-1", prompt: "ENG-1: fix it\n\nthe body" });
   const it = await reach("ENG-1", "pr");
   expect(it.reason).toBe("https://github.com/o/r/pull/7");
-  expect(a.sends[0]).toStartWith("ENG-1: fix it");
+  expect(a.sends[0]).toStartWith("duckdock factory: do the task below in this worktree."); // the instruction first, the task after it (P10)
+  expect(a.sends[0]).toEndWith("---\nENG-1: fix it\n\nthe body");
   expect(ghCalls()).toEqual(["pr create --draft --fill --head duckdock/eng-1"]);
   expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "claimed", "pr"]);
   const ws = (await c.call<Session[]>("session.list"))[0]!.workspace;

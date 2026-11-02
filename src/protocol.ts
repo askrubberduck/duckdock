@@ -666,6 +666,14 @@ export interface FactoryMetrics {
   kinds?: { kind: FactoryKind; accepted: number; rejected: number; escaped: number; usdPerAccepted: number | null }[];
   watchUsd?: number; // the watch's dollars on decisions made then (absent: none)
 }
+// A lesson of a project's line (factory.lessons): worded by a decision model (the watch's, else the product's) from
+// hostd's facts of an inspection's fail or an escape; numbered, deduped, counted and retired by hostd alone; active only
+// once the human approves it (factory.lesson). id: never given again (L<id> in a builder's prompt). text: up to
+// MAX_LESSON characters, a model's from agents' evidence (the human may edit it): untrusted. helped, harmed: the kept or
+// accepted, the escaped runs whose builder named it ("lessons: L3, L7" in a commit, or a document's last message). A
+// retired one left the prompt: harmed > helped with harmed >= 2, the human's reject or retire. source: the run it came from.
+export interface FactoryLesson { id: number; project: string; text: string; state: "proposed" | "active" | "retired"; helped: number; harmed: number; source: { key: string; run: number }; ts: number; updatedAt: number }
+export const MAX_LESSON = 500, MAX_LESSONS = 15; // a lesson's characters; active ones in a builder's prompt, the newest
 export interface FactoryLog { project: string; key: string; run: number; ts: number; from: FactoryState | null; to: FactoryState; reason: string | null }
 export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string };
 export type SettingsSource = "duckdock" | "conductor" | "conductor.json" | null;
@@ -1040,7 +1048,7 @@ export interface Methods {
   // kind: default code. blockedBy (FactoryItem's): each on the line or a ticket of the mapped tracker, no cycle
   // through the line's items (proposals too), else refused. acceptor: only "human" (an item's trust is only lowered).
   "factory.enqueue": [{ project: string; key: string; prompt: string; kind?: FactoryKind; blockedBy?: string[]; acceptor?: "human" }, FactoryItem];
-  "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; paused: string[]; decisions: FactoryDecision[]; configured: Record<string, FactorySettings>; admission: Record<string, FactoryAdmission> }]; // configured: by project, its settings with the defaults; paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
+  "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; paused: string[]; decisions: FactoryDecision[]; configured: Record<string, FactorySettings>; admission: Record<string, FactoryAdmission>; lessons: FactoryLesson[] }]; // configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
   "factory.halt": [{ project: string; on: boolean }, {}];
   "factory.resolve": [{ project: string; key: string; to: "queued" | "dropped" }, FactoryItem];
   "factory.stop": [{ project: string; key: string }, FactoryItem];
@@ -1110,6 +1118,10 @@ export interface Methods {
   // The human runs the project's watch over the recorded set (FactoryWatchEval), its dollars the project's watch spend.
   // Never an agent's.
   "factory.watch_eval": [{ project: string }, FactoryWatchEval];
+  // The project's lessons (FactoryLesson), newest first. lesson: the human's verdict on one: approve a proposed one
+  // (text: the human's edit of it), reject it, or retire an active one. Never an agent's.
+  "factory.lessons": [{ project: string }, FactoryLesson[]];
+  "factory.lesson": [{ project: string; id: number; verdict: "approve" | "reject" | "retire"; text?: string }, FactoryLesson];
   // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or
   // unsafe project file runs nothing). Each runs as `<shell setting or $SHELL> -lc <command>` in its own
   // process group with env: hostd's + host/project/local env (secrets resolved, redacted from output) +

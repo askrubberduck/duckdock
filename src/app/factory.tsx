@@ -17,11 +17,13 @@
 // you (factory.confirm), a matter with the product meanwhile does not. Decisions: the journal (factory.decisions),
 // searched and by project. A project's autopass paused after blocks in a row shows so, with Resume (factory.resume).
 // A revision (factory.revise) links the decision it revises. A project's watch shows its admission (admitted k/n, or
-// shadow: the human confirms each decision); one a weekly run took waits in Needs you, to evaluate again.
+// shadow: the human confirms each decision); one a weekly run took waits in Needs you, to evaluate again. Lessons: a
+// project's (factory.lessons), active with their counts, proposed (a model's wording: untrusted, edited and approved or
+// rejected here, factory.lesson; they wait in Needs you too), retired.
 import { useEffect, useRef, useState } from "react";
 import { ago, state } from "../client/store.ts";
 import { acceptanceOf, draftOf, type Ticket, type TicketView } from "../tickets.ts";
-import { FACTORY_KINDS, WATCH_MODEL, type FactoryDecision, type FactoryItem, type FactoryKind, type FactoryMetrics, type FactorySettings, type FactoryState, type Result, type Session } from "../protocol.ts";
+import { FACTORY_KINDS, MAX_LESSON, WATCH_MODEL, type FactoryDecision, type FactoryItem, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactorySettings, type FactoryState, type Result, type Session } from "../protocol.ts";
 import { t } from "../i18n/index.ts";
 import { QuestionCard } from "./chat.tsx";
 import { links, Markdown } from "./markdown.tsx";
@@ -98,6 +100,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
   const needs = projects.flatMap((p) => p.items.filter((i) => i.state === "waiting-human" || (i.state === "delivered" && i.acceptor === "human") || i.report || (i.dispute && !i.dispute.product) || i.ask || (i.asking?.to === "human" && !i.asking.product) || i.watch).map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })));
   const ruling = projects.flatMap((p) => p.decisions.filter((d) => d.pending).map((d) => ({ p, d })));
   const lost = projects.filter((p) => p.admission?.lost);
+  const proposed = projects.flatMap((p) => (lists[p.host]?.lessons ?? []).filter((l) => l.project === p.id).map((l) => ({ p, l })));
   const gate = projects.flatMap((p) => p.items.filter((i) => i.state === "proposed" || i.state === "deferred").map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })));
 
   return (
@@ -110,7 +113,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
       <div className="wi-scroll">
         <EnqueueForm client={client} pre={pre} lists={lists} setUp={setUp} done={() => setTick((n) => n + 1)} />
         {err && <div className="err small" role="alert">{err}</div>}
-        {needs.length + ruling.length + lost.length > 0 && (
+        {needs.length + ruling.length + lost.length + proposed.length > 0 && (
           <div className="sec fac-needs">
             <h4>{t("factory.needs")}</h4>
             {lost.map((p) => (
@@ -118,6 +121,12 @@ export function Factory({ client, pre, close, openChat, setUp }: {
                 <div className="wsb-h"><b>{p.name}</b><span className="dim small">{p.host}</span>
                   <span className="small fac-why">{t("factory.admissionLost", { agree: p.admission!.eval?.agree ?? 0, n: p.admission!.eval?.n ?? 0, model: p.admission!.model })}</span></div>
                 <div className="fac-acts"><button className="sm primary" onClick={() => act(client.call(p.host, "factory.watch_eval", { project: p.id }))}>{t("factory.evalAgain")}</button></div>
+              </div>
+            ))}
+            {proposed.map(({ p, l }) => (
+              <div key={`${p.host}/L${l.id}`} data-lesson={l.id}>
+                <div className="wsb-h"><b className="mono">L{l.id}</b><span className="dim small">{p.name} · {p.host}</span><span className="small fac-why">{t("factory.lessonFrom", { key: l.source.key })}</span></div>
+                {lessonActs(client, p.host, l, act, notes[`${p.host}/L${l.id}`] ?? l.text, (v) => setNotes((n) => ({ ...n, [`${p.host}/L${l.id}`]: v })))}
               </div>
             ))}
             {ruling.map(({ p, d }) => (
@@ -254,6 +263,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
                 })}</tbody>
               </table>
             )}
+            {p.config && <Lessons client={client} host={p.host} project={p.id} tick={tick} act={act} />}
             {p.log.length > 0 && (
               <details className="fac-log">
                 <summary className="dim small">{t("factory.log")}</summary>
@@ -269,6 +279,50 @@ export function Factory({ client, pre, close, openChat, setUp }: {
         {projects.length > 0 && <Decisions client={client} projects={projects} tick={tick} />}
       </div>
     </section>
+  );
+}
+
+type Act = (p: Promise<unknown>) => Promise<unknown>;
+// A proposed lesson's text to edit, then Approve (the edit with it) or Reject (factory.lesson).
+function lessonActs(client: Client, host: string, l: FactoryLesson, act: Act, text: string, setText: (v: string) => void) {
+  const edited = text.trim() !== l.text && text.trim();
+  return (
+    <div className="fac-acts">
+      <input aria-label={t("factory.lessonText")} value={text} maxLength={MAX_LESSON} onChange={(e) => setText(e.target.value)} />
+      <button className="sm primary" disabled={!text.trim()} onClick={() => act(client.call(host, "factory.lesson", { project: l.project, id: l.id, verdict: "approve", ...(edited && { text: text.trim() }) }))}>{t("factory.approve")}</button>
+      <button className="sm" onClick={() => act(client.call(host, "factory.lesson", { project: l.project, id: l.id, verdict: "reject" }))}>{t("factory.reject")}</button>
+    </div>
+  );
+}
+
+// A project's lessons (factory.lessons), read while open: by state, each with its number and counts.
+export function Lessons({ client, host, project, tick, act }: { client: Client; host: string; project: string; tick: number; act: Act }) {
+  const [open, setOpen] = useState(false);
+  const [ls, setLs] = useState<FactoryLesson[]>([]);
+  const [texts, setTexts] = useState<Record<number, string>>({});
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void client.call(host, "factory.lessons", { project }).then((r) => live && setLs(r), () => {});
+    return () => void (live = false);
+  }, [open, tick, host, project]);
+  return (
+    <details className="fac-lessons" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary className="dim small">{t("factory.lessons")}</summary>
+      {open && !ls.length && <Empty>{t("factory.noLessons")}</Empty>}
+      {(["active", "proposed", "retired"] as const).map((st) => ls.some((l) => l.state === st) && (
+        <div key={st} data-lessons={st}>
+          <div className="dim small">{t(`factory.lessonState.${st}`)}</div>
+          {ls.filter((l) => l.state === st).map((l) => (
+            <div key={l.id} data-lesson={l.id} className={st === "retired" ? "dim small" : "small"}>
+              <b className="mono">L{l.id}</b> {st !== "proposed" && l.text} <span className="dim">{t("factory.lessonCounts", { helped: l.helped, harmed: l.harmed })}</span>
+              {st === "active" && <button className="sm" onClick={() => act(client.call(host, "factory.lesson", { project, id: l.id, verdict: "retire" }))}>{t("factory.retire")}</button>}
+              {st === "proposed" && lessonActs(client, host, l, act, texts[l.id] ?? l.text, (v) => setTexts((m) => ({ ...m, [l.id]: v })))}
+            </div>
+          ))}
+        </div>
+      ))}
+    </details>
   );
 }
 
