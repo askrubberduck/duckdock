@@ -784,10 +784,12 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       let n = ((raw.query("SELECT n FROM factory_seq WHERE project = ?").get(from.project) as Row | null)?.n ?? 0) + 1;
       while (get(from.project, `FP-${n}`)) n++; // a key put on by hand
       const key = `FP-${n}`, now = Date.now();
-      raw.query("INSERT OR REPLACE INTO factory_seq (project, n) VALUES (?, ?)").run(from.project, n);
-      raw.query("INSERT INTO factory_items (project, key, state, prompt, run, source, spawned_from, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, ?, ?)")
-        .run(from.project, key, prompt, from.key, now, now);
-      log({ project: from.project, key, run: 1 }, null, "proposed", by);
+      raw.transaction(() => { // one write: the run's count of proposals (the log row) never misses an item
+        raw.query("INSERT OR REPLACE INTO factory_seq (project, n) VALUES (?, ?)").run(from.project, n);
+        raw.query("INSERT INTO factory_items (project, key, state, prompt, run, source, spawned_from, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, ?, ?)")
+          .run(from.project, key, prompt, from.key, now, now);
+        log({ project: from.project, key, run: 1 }, null, "proposed", by);
+      })();
       autopass(must(from.project, key));
       return { key };
     },

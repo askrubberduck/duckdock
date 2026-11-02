@@ -176,6 +176,18 @@ test("the rename is one transaction: a failed log rename leaves the item and its
   expect(await item((await propose("b")).key)).toMatchObject({ state: "proposed", reason: "week cap ($2.5 of $5)" });
 }, 30_000);
 
+test("a proposal is one write: a failed log row leaves no item, so the run still gets only 3", async () => {
+  const { propose, list, home } = await builder();
+  const db = openDb(home);
+  db.raw.run("CREATE TRIGGER no_log BEFORE INSERT ON factory_log WHEN NEW.to_state = 'proposed' BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+  await expect(propose("a")).rejects.toThrow("disk full");
+  db.raw.run("DROP TRIGGER no_log");
+  expect((await list()).items.filter((i) => i.state === "proposed")).toEqual([]);
+  for (const x of ["b", "c", "d"]) await propose(x);
+  await expect(propose("e")).rejects.toThrow("this run has proposed 3 tasks already");
+  expect((await list()).items.filter((i) => i.state === "proposed").length).toBe(3);
+}, 30_000);
+
 test("a create cut short (a restart) is not made again: the item goes on as FP-<n>, told to check the tracker for a duplicate", async () => {
   const { c, p, propose, item, list, home } = await builder();
   await mapped(c, p);
