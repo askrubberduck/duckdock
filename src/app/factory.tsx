@@ -9,7 +9,10 @@
 // text shown to read, never run) with its source and why it did not pass by itself, and the human's verdict on it. A
 // document kind's delivered item waits in Needs you with its document (the agent's markdown, rendered as a chat's, never
 // run) for the human's accept or reject (factory.accept). A builder's question to the human (factory.ask, untrusted
-// text) waits there too, for the human's answer (factory.answer); one to a role shows in its row and the log.
+// text) waits there too, for the human's answer (factory.answer); one to a role shows in its row and the log. So does a
+// builder's dispute of a criterion (untrusted why, the inspector's evidence) for keep or drop (factory.dispute), and a
+// document a role accepted under role+report, till the human has seen it (factory.accept seen); one a role accepts
+// waits for the role, not the human.
 import { useEffect, useRef, useState } from "react";
 import { ago, state } from "../client/store.ts";
 import { acceptanceOf, draftOf, type Ticket, type TicketView } from "../tickets.ts";
@@ -37,7 +40,7 @@ const pct = (x: number) => Math.round(x * 100);
 const outcomes = (m: FactoryMetrics) => m.held
   ? t("factory.metrics", { days: m.days, k: m.held.k, n: m.held.n, lo: pct(m.held.lo), hi: pct(m.held.hi), usd: m.usdPerKept === null ? "—" : `$${m.usdPerKept.toFixed(2)}`, win: m.inWindow })
   : t("factory.metricsNone", { days: m.days, win: m.inWindow });
-const kindsLine = (m: FactoryMetrics) => (m.kinds ?? []).map((k) => t("factory.kindMetrics", { kind: t(`factory.kind.${k.kind}`), a: k.accepted, r: k.rejected, usd: k.usdPerAccepted === null ? "—" : `$${k.usdPerAccepted.toFixed(2)}` })).join(" · ");
+const kindsLine = (m: FactoryMetrics) => (m.kinds ?? []).map((k) => t("factory.kindMetrics", { kind: t(`factory.kind.${k.kind}`), a: k.accepted, r: k.rejected, e: k.escaped, usd: k.usdPerAccepted === null ? "—" : `$${k.usdPerAccepted.toFixed(2)}` })).join(" · ");
 // A document kind's badge; code, the default, has none.
 const Kind = ({ i }: { i: FactoryItem }) => (i.kind !== "code" ? <span className="badge fac-kind">{t(`factory.kind.${i.kind}`)}</span> : null);
 // Its links: what it waits for (or waited for), what it was spawned from, and which items wait for it.
@@ -50,7 +53,8 @@ const Links = ({ i, items }: { i: FactoryItem; items: FactoryItem[] }) => <>
 const keysOf = (s: string) => s.split(/[\s,]+/).filter(Boolean).map((k) => k.toUpperCase());
 const RUNNING = new Set<FactoryState>(["working", "claimed", "inspecting"]);
 const askee = (i: FactoryItem) => (i.asking?.to === "human" ? t("factory.human") : i.asking?.to ?? "");
-const whyNow = (i: FactoryItem) => [i.ask && t("factory.asks", { ago: ago(Date.now() - i.ask.ts) }), i.asking && `${t("factory.asksTo", { to: askee(i) })} · ${ago(Date.now() - i.asking.ts)}`, i.watch, i.state === "waiting-human" && i.reason].filter(Boolean).join(" · ");
+const roleOf = (a: string) => a.replace(/^role(\+report)?:/, "");
+const whyNow = (i: FactoryItem) => [i.ask && t("factory.asks", { ago: ago(Date.now() - i.ask.ts) }), i.dispute && t("factory.disputes", { id: i.dispute.criterion }), i.asking && `${t("factory.asksTo", { to: askee(i) })} · ${ago(Date.now() - i.asking.ts)}`, i.watch, i.state === "waiting-human" && i.reason].filter(Boolean).join(" · ");
 
 export function Factory({ client, pre, close, openChat, setUp }: {
   client: Client; pre?: Enqueue; close: () => void; openChat: (host: string, s: Session) => void; setUp: SetUp;
@@ -81,7 +85,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
   });
   const candidates = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ host: h.name, p })));
   const chatOf = (host: string, i: FactoryItem) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === i.session);
-  const needs = projects.flatMap((p) => p.items.filter((i) => i.state === "waiting-human" || i.state === "delivered" || i.ask || i.asking?.to === "human" || i.watch).map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })));
+  const needs = projects.flatMap((p) => p.items.filter((i) => i.state === "waiting-human" || (i.state === "delivered" && i.acceptor === "human") || i.report || i.dispute || i.ask || i.asking?.to === "human" || i.watch).map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })));
   const gate = projects.flatMap((p) => p.items.filter((i) => i.state === "proposed" || i.state === "deferred").map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })));
 
   return (
@@ -99,7 +103,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
             <h4>{t("factory.needs")}</h4>
             {needs.map(({ p, i, k }) => (
               <div key={k} data-need={i.key}>
-                <div className="wsb-h"><b className="mono">{i.key}</b><Kind i={i} /><span className="dim small">{p.name} · {p.host}</span><span className="small fac-why">{i.state === "delivered" ? t("factory.delivered") : whyNow(i)}</span></div>
+                <div className="wsb-h"><b className="mono">{i.key}</b><Kind i={i} /><span className="dim small">{p.name} · {p.host}</span><span className="small fac-why">{i.state === "delivered" ? t("factory.delivered") : i.report ? t("factory.report", { role: roleOf(i.acceptedBy ?? "") }) : whyNow(i)}</span></div>
                 {i.state === "delivered" && <>
                   <div className="dim small">{t("factory.doc")}</div>
                   <div className="fac-doc"><Markdown text={i.result ?? ""} /></div>
@@ -107,6 +111,23 @@ export function Factory({ client, pre, close, openChat, setUp }: {
                     <input aria-label={t("factory.rejectNote")} placeholder={t("factory.rejectNote")} value={notes[k] ?? ""} onChange={(e) => setNotes({ ...notes, [k]: e.target.value })} />
                     {(["accept", "reject"] as const).map((v) => (
                       <button key={v} className={v === "accept" ? "sm primary" : "sm"} onClick={() => act(client.call(p.host, "factory.accept", { project: p.id, key: i.key, verdict: v, ...(notes[k]?.trim() && { note: notes[k] }) }).then(() => setNotes((n) => ({ ...n, [k]: "" }))))}>{t(`factory.${v}`)}</button>
+                    ))}
+                  </div>
+                </>}
+                {i.report && <>
+                  <div className="dim small">{t("factory.doc")}</div>
+                  <div className="fac-doc"><Markdown text={i.result ?? ""} /></div>
+                  <div className="fac-acts"><button className="sm primary" onClick={() => act(client.call(p.host, "factory.accept", { project: p.id, key: i.key, verdict: "seen" }))}>{t("factory.seen")}</button></div>
+                </>}
+                {i.dispute && <>
+                  <div className="dim small">{t("factory.dispute", { id: i.dispute.criterion, text: i.dispute.text })}</div>
+                  <pre className="small">{i.dispute.why}</pre>
+                  <div className="dim small">{t("factory.evidence")}</div>
+                  <pre className="small">{i.dispute.evidence}</pre>
+                  <div className="fac-acts">
+                    <input aria-label={t("factory.disputeNote")} placeholder={t("factory.disputeNote")} value={notes[k] ?? ""} onChange={(e) => setNotes({ ...notes, [k]: e.target.value })} />
+                    {(["keep", "drop"] as const).map((v) => (
+                      <button key={v} className={v === "keep" ? "sm primary" : "sm"} onClick={() => act(client.call(p.host, "factory.dispute", { project: p.id, key: i.key, verdict: v, ...(notes[k]?.trim() && { note: notes[k] }) }).then(() => setNotes((n) => ({ ...n, [k]: "" }))))}>{t(v === "keep" ? "factory.keep" : "factory.dropCriterion")}</button>
                     ))}
                   </div>
                 </>}
@@ -178,7 +199,8 @@ export function Factory({ client, pre, close, openChat, setUp }: {
                       <td><span className={`badge fac-${i.state}${GH[i.state] ? ` gh-label ${GH[i.state]}` : ""}`}>{t(`factory.state.${i.state}`)}</span>{i.attempts ? <span className="dim small"> ↺{i.attempts}</span> : null}</td>
                       <td className="num">{i.turns}</td>
                       <td className="num">${i.costUsd.toFixed(2)}</td>
-                      <td className="fac-why">{link ? <button className="link" onClick={() => links.open(link)}>{link} <Icon name="arrowUpRight" size={12} /></button> : <span className="dim small">{[i.asking && t("factory.asksTo", { to: askee(i) }), i.reason].filter(Boolean).join(" · ")}</span>}</td>
+                      <td className="fac-why">{link ? <button className="link" onClick={() => links.open(link)}>{link} <Icon name="arrowUpRight" size={12} /></button> : <span className="dim small">{[i.dispute && t("factory.disputes", { id: i.dispute.criterion }), i.asking && t("factory.asksTo", { to: askee(i) }),
+                        i.state === "delivered" && i.acceptor !== "human" && t("factory.roleAccepts", { role: roleOf(i.acceptor) }), i.acceptedBy?.startsWith("role:") && t("factory.acceptedBy", { who: roleOf(i.acceptedBy) }), i.reason].filter(Boolean).join(" · ")}</span>}</td>
                       <td className="dim small">{ago(Date.now() - i.updatedAt)}</td>
                       <td><div className="fac-acts">
                         {chat && <button className="sm" onClick={() => openChat(p.host, chat)}>{t("work.openChat")}</button>}

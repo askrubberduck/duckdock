@@ -84,7 +84,7 @@ test("1: a research item's factory_result is inspected and delivered (no PR, no 
   expect(log.filter((l) => l.key === "ENG-1").map((l) => l.to)).toEqual(["queued", "working", "claimed", "inspecting", "delivered", "accepted"]);
   expect(ghCalls().filter((l) => l.startsWith("pr "))).toEqual([]);
   const [m] = await c2.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
-  expect(m!.kinds).toEqual([{ kind: "research", accepted: 1, rejected: 0, usdPerAccepted: 0.5 }]);
+  expect(m!.kinds).toEqual([{ kind: "research", accepted: 1, rejected: 0, escaped: 0, usdPerAccepted: 0.5 }]);
   expect([m!.closed, m!.inWindow]).toEqual([{ kept: 0, escaped: 0, closed: 0, dropped: 0 }, 0]); // code's: no held window
 }, 40_000);
 
@@ -122,7 +122,7 @@ test("3: factory_result is refused to a chat off the line, the inspector, an ite
   expect([env(token).DUCKDOCK_MCP_DOC, env(code).DUCKDOCK_MCP_DOC, env(i).DUCKDOCK_MCP_DOC]).toEqual(["1", undefined, undefined]);
   const { listed } = await import("../mcp.ts");
   const names = (...f: boolean[]) => listed(true, true, ...f).filter((t) => t.name.startsWith("factory")).map((t) => t.name);
-  expect([names(false, true, true), names(false, true), names(true, false, true)]).toEqual([["factory_propose", "factory_ask", "factory_result"], ["factory_propose", "factory_ask"], ["factory_verdict"]]);
+  expect([names(false, true, true), names(false, true), names(true, false, true)]).toEqual([["factory_propose", "factory_ask", "factory_dispute", "factory_result"], ["factory_propose", "factory_ask", "factory_dispute"], ["factory_verdict"]]);
   expect(AGENT_METHODS).toContain("factory.result");
 }, 30_000);
 
@@ -132,7 +132,7 @@ test("4: reject sends it back to the same chat with the note, as an attempt; pas
   await end(0);
   await judge(1);
   const d = await reach("ENG-1", "delivered");
-  await expect(c.call("factory.accept", { project: p.id, key: "ENG-1", verdict: "maybe" })).rejects.toThrow('verdict must be "accept" or "reject"');
+  await expect(c.call("factory.accept", { project: p.id, key: "ENG-1", verdict: "maybe" })).rejects.toThrow('verdict must be "accept", "reject" or "seen"');
   const r = await accept("reject", "cite the profile");
   expect(r).toMatchObject({ state: "working", attempts: 1, turns: d.turns, costUsd: d.costUsd, session: d.session, reason: "rejected: cite the profile", result: null });
   await until(() => (a.sends.length > 1 ? true : null), 10_000, "the note");
@@ -147,7 +147,7 @@ test("4: reject sends it back to the same chat with the note, as an attempt; pas
   expect(await accept("reject")).toMatchObject({ state: "waiting-human", reason: "rejected by the user", attempts: 2 });
   expect(a.sends).toHaveLength(3);
   const [m] = await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
-  expect(m!.kinds).toEqual([{ kind: "research", accepted: 0, rejected: 2, usdPerAccepted: null }]);
+  expect(m!.kinds).toEqual([{ kind: "research", accepted: 0, rejected: 2, escaped: 0, usdPerAccepted: null }]);
 }, 30_000);
 
 test("5: the gate's research verdict queues a research item from the proposal and defers it after that", async () => {

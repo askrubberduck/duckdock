@@ -66,7 +66,7 @@ test("a builder's proposals wait in the gate: no wip place, no chat; a fourth fr
   await until(() => a.tokens[2] ?? null, 10_000, "the side chat's agent");
   await expect(propose("e", a.tokens[2])).rejects.toThrow("this chat builds no item now");
   const { listed } = await import("../mcp.ts"); // the tool: in a builder chat alone
-  expect(listed(true, true, false, true).filter((t) => t.name.startsWith("factory")).map((t) => t.name)).toEqual(["factory_propose", "factory_ask"]);
+  expect(listed(true, true, false, true).filter((t) => t.name.startsWith("factory")).map((t) => t.name)).toEqual(["factory_propose", "factory_ask", "factory_dispute"]);
   expect(listed(true, true, true).some((t) => t.name === "factory_propose")).toBe(false);
 }, 30_000);
 

@@ -259,7 +259,7 @@ test("Needs you: a waiting and an asking item, each with why; the question is an
   const s = await testRender(<Host />, { width: 20, height: 2 });
   await act(async () => { await Bun.sleep(80); await s.renderOnce(); });
   const needs = all(el).filter((e) => e.props["data-need"]);
-  expect(needs.map((e) => e.props["data-need"])).toEqual(["ENG-161", "ENG-163", "ENG-164", "ENG-166"]);
+  expect(needs.map((e) => e.props["data-need"])).toEqual(["ENG-161", "ENG-163", "ENG-164", "ENG-166", "ENG-167", "ENG-168"]);
   const text = (e: ReactElement<any>) => renderToStaticMarkup(e);
   expect(text(needs[0]!)).toContain("no commits after 2 retries");
   expect(text(needs[1]!)).toContain("asks you · ");
@@ -397,5 +397,67 @@ test("a builder's question to the human waits in Needs you with an answer field 
   expect(sent).toEqual([["factory.answer", { project: "p1", key: "ENG-166", text: "Drop legacy_id." }]]);
   expect(need()).toBeUndefined(); // answered: it needs the human no more
   expect(renderToStaticMarkup(all(el).find((e) => e.type === "details")!)).toContain("answered by human after");
+  s.renderer.destroy();
+});
+
+test("a builder's dispute waits in Needs you with the criterion, its why and the evidence; Keep with a note, or Drop (factory.dispute)", async () => {
+  for (const v of ["keep", "drop"] as const) {
+    const mock = createMockClient();
+    state.hosts = mock.hosts();
+    const sent: [string, any][] = [];
+    const call = (h: string, m: string, a: any) => (m === "factory.dispute" && sent.push([m, a]), mock.call(h, m as never, a as never));
+    const client = { tickets: mockTickets(), call } as never;
+    let el: ReactNode;
+    function Host() {
+      el = Factory({ client, close() {}, openChat() {}, setUp() {} });
+      return <text>factory</text>;
+    }
+    const s = await testRender(<Host />, { width: 20, height: 2 });
+    const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+    await settle();
+    const need = () => all(el).find((e) => e.props["data-need"] === "ENG-167");
+    const html = renderToStaticMarkup(need()!);
+    expect(html).toContain("disputes c2");
+    expect(html).toContain("the export runs under 1 s for 10k rows");
+    expect(html).toContain("speed is another ticket");
+    expect(html).toContain("timed 1.8 s on the fixture");
+    expect(html).toContain("untrusted");
+    expect(renderToStaticMarkup(all(el).find((e) => e.props["data-key"] === "ENG-167")!)).toContain("disputes c2");
+    if (v === "keep") {
+      await act(async () => all(need()!.props.children).find((e) => e.type === "input")!.props.onChange({ target: { value: "It is in the ticket." } }));
+      await settle();
+    }
+    await act(async () => all(need()!.props.children).find((e) => e.type === "button" && e.props.children === (v === "keep" ? "Keep" : "Drop the criterion"))!.props.onClick());
+    await settle();
+    expect(sent).toEqual([["factory.dispute", { project: "p1", key: "ENG-167", verdict: v, ...(v === "keep" && { note: "It is in the ticket." }) }]]);
+    expect(need()).toBeUndefined();
+    expect(renderToStaticMarkup(all(el).find((e) => e.type === "details")!)).toContain(v === "keep" ? "dispute kept by the user: It is in the ticket." : "criterion dropped: the export runs under 1 s");
+    s.renderer.destroy();
+  }
+});
+
+test("a document a role accepted under role+report waits in Needs you with it till Seen; its row says who accepted it", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const sent: [string, any][] = [];
+  const call = (h: string, m: string, a: any) => (m === "factory.accept" && sent.push([m, a]), mock.call(h, m as never, a as never));
+  const client = { tickets: mockTickets(), call } as never;
+  let el: ReactNode;
+  function Host() {
+    el = Factory({ client, close() {}, openChat() {}, setUp() {} });
+    return <text>factory</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  await settle();
+  const need = () => all(el).find((e) => e.props["data-need"] === "ENG-168");
+  expect(renderToStaticMarkup(need()!)).toContain("Accepted by architect: take a look");
+  expect(all(need()!.props.children).some((e) => e.props.text?.includes("Add the v2 writer"))).toBe(true); // the document, as markdown
+  expect(renderToStaticMarkup(all(el).find((e) => e.props["data-key"] === "ENG-168")!)).toContain("accepted by architect");
+  await act(async () => all(need()!.props.children).find((e) => e.type === "button" && e.props.children === "Seen")!.props.onClick());
+  await settle();
+  expect(sent).toEqual([["factory.accept", { project: "p1", key: "ENG-168", verdict: "seen" }]]);
+  expect(need()).toBeUndefined();
+  expect(renderToStaticMarkup(all(el).find((e) => e.props["data-key"] === "ENG-168")!)).toContain("accepted by architect");
   s.renderer.destroy();
 });

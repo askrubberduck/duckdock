@@ -95,3 +95,14 @@ test.skipIf(!Bun.which("tmux"))("/factory: an asking item's row", async () => {
   await keys("Enter");
   await until("the asking row", (s) => /ENG-166\s+working\s+4 \$0\.80\s+asks you/.test(s));
 }, 30_000);
+
+// A builder's dispute and a role's acceptance under role+report: each row says so.
+test.skipIf(!Bun.which("tmux"))("/factory: a disputing item's row and a role-accepted one's", async () => {
+  launch();
+  await until("the workspaces", (s) => s.includes("Request logging"));
+  await keys("C-k");
+  tmux("send-keys", "-t", "tui", "-l", "factory");
+  await until("the palette row", (s) => s.includes("/factory"));
+  await keys("Enter");
+  await until("the dispute and report rows", (s) => /ENG-167\s+working\s+5 \$1\.10\s+disputes c2/.test(s) && /ENG-168\s+accepted\s+3 \$0\.70 plan\s+accepted by architect/.test(s));
+}, 30_000);
