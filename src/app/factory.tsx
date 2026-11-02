@@ -6,7 +6,7 @@
 // is set up in its settings (setUp: Settings, on its Factory section).
 import { useEffect, useRef, useState } from "react";
 import { ago, state } from "../client/store.ts";
-import { draftOf, type Ticket, type TicketView } from "../tickets.ts";
+import { acceptanceOf, draftOf, type Ticket, type TicketView } from "../tickets.ts";
 import type { FactoryItem, FactorySettings, FactoryState, Result, Session } from "../protocol.ts";
 import { t } from "../i18n/index.ts";
 import { links } from "./markdown.tsx";
@@ -184,12 +184,13 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
         <button type="button" className="sm" disabled={busy || !key.trim()} onClick={load}>{t("factory.load")}</button>
       </div>
       <textarea aria-label={t("factory.prompt")} placeholder={t("factory.promptHint")} rows={8} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+      {prompt.trim() && !acceptanceOf(prompt).length && <div className="dim small">{t("factory.noCriteria")}</div>}
       {kids.length > 0 && (
         <div className="fac-kids">
           <div className="small">{t("factory.kids", { n: kids.length })}</div>
           {kids.map((k) => (
             <details key={k.key}>
-              <summary><label className="check"><input type="checkbox" checked={k.on} onChange={(e) => setKids(kids.map((x) => (x.key === k.key ? { ...x, on: e.target.checked } : x)))} /> {k.key} {k.title}</label>{k.blockers.length > 0 && <span className="dim small"> · {t("ticket.blockedBy")} {k.blockers.join(", ")}</span>}</summary>
+              <summary><label className="check"><input type="checkbox" checked={k.on} onChange={(e) => setKids(kids.map((x) => (x.key === k.key ? { ...x, on: e.target.checked } : x)))} /> {k.key} {k.title}</label>{k.blockers.length > 0 && <span className="dim small"> · {t("ticket.blockedBy")} {k.blockers.join(", ")}</span>}{!acceptanceOf(k.prompt).length && <span className="dim small"> · {t("factory.noCriteriaShort")}</span>}</summary>
               <pre className="small">{k.prompt}</pre>
             </details>
           ))}

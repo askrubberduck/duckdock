@@ -1393,6 +1393,8 @@ export const en = {
   "factory.load": "Load ticket",
   "factory.prompt": "Prompt",
   "factory.promptHint": "What the agent gets. A ticket's text is untrusted: read it before it goes.",
+  "factory.noCriteria": "No “Acceptance criteria” list: the inspector will only judge the task as a whole.",
+  "factory.noCriteriaShort": "no criteria",
   "factory.enqueueBtn": "Enqueue",
   "factory.kids": "Its open tickets ({n}): each one's text under its row, read before it goes",
   "factory.enqueueKids": "Enqueue {n} tickets",

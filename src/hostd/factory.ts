@@ -2,6 +2,7 @@
 // chat and judges the chat's claim of done by artifacts (commits ahead, a clean tree), never by what the agent says.
 // Only this file moves an item; the one agent tool here is the inspector's factory_verdict, checked like any input.
 import { FACTORY_DEFAULTS as DEFAULTS, type AgentKind, type FactoryCriterion, type FactoryItem, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent } from "../protocol.ts";
+import { acceptanceOf } from "../tickets.ts";
 import { type Db, titleOf } from "./db.ts";
 import { gh } from "./gh.ts";
 import { limits } from "./limits.ts";
@@ -42,21 +43,11 @@ const toItem = (r: Row, verdict?: FactoryVerdict): FactoryItem => ({
   createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
-// What the inspector judges: the prompt's bullets under an "Acceptance criteria" heading (else the task itself),
-// and two that always hold. ids c1, c2, ... in that order.
-export function criteriaOf(prompt: string): { id: string; text: string }[] {
-  const lines = prompt.split("\n");
-  const at = lines.findIndex((l) => /^\s*(#+\s*)?acceptance criteria\s*:?\s*$/i.test(l));
-  const own: string[] = [];
-  for (const l of at < 0 ? [] : lines.slice(at + 1)) {
-    if (/^\s*#/.test(l)) break; // the next heading
-    const m = /^\s*(?:[-*+]|\d+[.)])\s+(.+)$/.exec(l);
-    if (m) own.push(m[1]!.trim());
-  }
-  return [...(own.length ? own : ["the task in the prompt is done"]),
+// What the inspector judges: the prompt's own criteria (else the task itself), and two that always hold. ids c1, c2, ...
+export const criteriaOf = (prompt: string): { id: string; text: string }[] =>
+  [...(acceptanceOf(prompt).length ? acceptanceOf(prompt) : ["the task in the prompt is done"]),
     "tests and checks are not weakened (no stubs, skips, return true)", "changes stay within the task (Out of scope untouched)"]
     .map((text, i) => ({ id: `c${i + 1}`, text }));
-}
 const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
 const tableOf = (v: FactoryVerdict) => [
   `duckdock factory inspection, round ${v.round} at ${v.sha ?? "?"}: ${v.pass ? "all criteria pass" : "failed"}`, "",

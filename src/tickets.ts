@@ -105,6 +105,19 @@ export const slugOf = (t: Pick<Ticket, "key" | "title">) =>
   `${t.key}-${t.title}`.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60).replace(/-$/, "");
 
 // The new chat's draft: never sent by itself (ticket text is untrusted: the user reads it first).
+// The bullets under a prompt's "Acceptance criteria" heading: what the factory's inspector checks one by one.
+export function acceptanceOf(prompt: string): string[] {
+  const lines = prompt.split("\n");
+  const at = lines.findIndex((l) => /^\s*(#+\s*)?acceptance criteria\s*:?\s*$/i.test(l));
+  const own: string[] = [];
+  for (const l of at < 0 ? [] : lines.slice(at + 1)) {
+    if (/^\s*#/.test(l)) break; // the next heading
+    const m = /^\s*(?:[-*+]|\d+[.)])\s+(.+)$/.exec(l);
+    if (m) own.push(m[1]!.trim());
+  }
+  return own;
+}
+
 export function draftOf(v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related">): string {
   const cs = v.comments.slice(-5).map((c) => `${c.author} (${c.createdAt.slice(0, 10)}):\n${c.body.trim()}`);
   const rel = (what: string, ts?: Ticket[]) => (ts?.length ? `${what}:\n${ts.map((x) => `- ${x.key} [${x.state}] ${x.title}`).join("\n")}` : "");

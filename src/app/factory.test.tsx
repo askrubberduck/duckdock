@@ -62,6 +62,10 @@ test("the factory on the mock: items by state; requeue a waiting one; halt; a ti
   // its host gone: the form keeps the project picked and enqueues nothing, never another project in its place
   const type = async (tag: string, value: string) => { await act(async () => all(form).find((e) => e.type === tag)!.props.onChange({ target: { value } })); await settle(); };
   await type("input", "ENG-151"), await type("textarea", "fix it");
+  const warned = () => renderToStaticMarkup(form as ReactElement).includes("the inspector will only judge the task as a whole");
+  expect(warned()).toBe(true); // no criteria of its own
+  await type("textarea", "fix it\n\n## Acceptance criteria\n- it is fixed");
+  expect(warned()).toBe(false);
   const submit = () => all(form).find((e) => e.type === "button" && e.props.type === "submit")!.props.disabled;
   expect(submit()).toBe(false);
   state.hosts = state.hosts.map((h) => (h.name === "local" ? { ...h, connected: false } : h));
