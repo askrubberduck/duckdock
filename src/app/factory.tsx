@@ -6,14 +6,16 @@
 // (protocol.ts factory.*): the form shows the ticket's text (draftOf) to read and edit before it goes. A project's line
 // is set up in its settings (setUp: Settings, on its Factory section). Each project's outcomes line (factory.metrics):
 // its held rate always with its interval, never a bare percentage. The Gate: each proposal (a line agent's, untrusted
-// text shown to read, never run) with its source and why it did not pass by itself, and the human's verdict on it.
+// text shown to read, never run) with its source and why it did not pass by itself, and the human's verdict on it. A
+// document kind's delivered item waits in Needs you with its document (the agent's markdown, rendered as a chat's, never
+// run) for the human's accept or reject (factory.accept).
 import { useEffect, useRef, useState } from "react";
 import { ago, state } from "../client/store.ts";
 import { acceptanceOf, draftOf, type Ticket, type TicketView } from "../tickets.ts";
-import type { FactoryItem, FactoryMetrics, FactorySettings, FactoryState, Result, Session } from "../protocol.ts";
+import { FACTORY_KINDS, type FactoryItem, type FactoryKind, type FactoryMetrics, type FactorySettings, type FactoryState, type Result, type Session } from "../protocol.ts";
 import { t } from "../i18n/index.ts";
 import { QuestionCard } from "./chat.tsx";
-import { links } from "./markdown.tsx";
+import { links, Markdown } from "./markdown.tsx";
 import { msg } from "./settings.tsx";
 import { Icon } from "./ui/icons.tsx";
 import { Empty, IconButton } from "./ui/ui.tsx";
@@ -34,6 +36,9 @@ const pct = (x: number) => Math.round(x * 100);
 const outcomes = (m: FactoryMetrics) => m.held
   ? t("factory.metrics", { days: m.days, k: m.held.k, n: m.held.n, lo: pct(m.held.lo), hi: pct(m.held.hi), usd: m.usdPerKept === null ? "—" : `$${m.usdPerKept.toFixed(2)}`, win: m.inWindow })
   : t("factory.metricsNone", { days: m.days, win: m.inWindow });
+const kindsLine = (m: FactoryMetrics) => (m.kinds ?? []).map((k) => t("factory.kindMetrics", { kind: t(`factory.kind.${k.kind}`), a: k.accepted, r: k.rejected, usd: k.usdPerAccepted === null ? "—" : `$${k.usdPerAccepted.toFixed(2)}` })).join(" · ");
+// A document kind's badge; code, the default, has none.
+const Kind = ({ i }: { i: FactoryItem }) => (i.kind !== "code" ? <span className="badge fac-kind">{t(`factory.kind.${i.kind}`)}</span> : null);
 const RUNNING = new Set<FactoryState>(["working", "claimed", "inspecting"]);
 const whyNow = (i: FactoryItem) => [i.ask && t("factory.asks", { ago: ago(Date.now() - i.ask.ts) }), i.watch, i.state === "waiting-human" && i.reason].filter(Boolean).join(" · ");
 
@@ -44,7 +49,8 @@ export function Factory({ client, pre, close, openChat, setUp }: {
   const [metrics, setMetrics] = useState<Record<string, FactoryMetrics[]>>({}); // by host
   const [err, setErr] = useState("");
   const [tick, setTick] = useState(0);
-  const [notes, setNotes] = useState<Record<string, string>>({}); // a gate item's note, by host/project/key
+  const [notes, setNotes] = useState<Record<string, string>>({}); // a gate or delivered item's note, by host/project/key
+  const [kinds, setKinds] = useState<Record<string, FactoryKind>>({}); // a gate item's kind as the human set it, by host/project/key
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name);
   // Each host's list as it comes (a slow host holds back no other); the next poll once all answered.
   useEffect(() => {
@@ -65,7 +71,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
   });
   const candidates = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ host: h.name, p })));
   const chatOf = (host: string, i: FactoryItem) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === i.session);
-  const needs = projects.flatMap((p) => p.items.filter((i) => i.state === "waiting-human" || i.ask || i.watch).map((i) => ({ p, i })));
+  const needs = projects.flatMap((p) => p.items.filter((i) => i.state === "waiting-human" || i.state === "delivered" || i.ask || i.watch).map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })));
   const gate = projects.flatMap((p) => p.items.filter((i) => i.state === "proposed" || i.state === "deferred").map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })));
 
   return (
@@ -81,9 +87,19 @@ export function Factory({ client, pre, close, openChat, setUp }: {
         {needs.length > 0 && (
           <div className="sec fac-needs">
             <h4>{t("factory.needs")}</h4>
-            {needs.map(({ p, i }) => (
-              <div key={`${p.host}/${p.id}/${i.key}`} data-need={i.key}>
-                <div className="wsb-h"><b className="mono">{i.key}</b><span className="dim small">{p.name} · {p.host}</span><span className="small fac-why">{whyNow(i)}</span></div>
+            {needs.map(({ p, i, k }) => (
+              <div key={k} data-need={i.key}>
+                <div className="wsb-h"><b className="mono">{i.key}</b><Kind i={i} /><span className="dim small">{p.name} · {p.host}</span><span className="small fac-why">{i.state === "delivered" ? t("factory.delivered") : whyNow(i)}</span></div>
+                {i.state === "delivered" && <>
+                  <div className="dim small">{t("factory.doc")}</div>
+                  <div className="fac-doc"><Markdown text={i.result ?? ""} /></div>
+                  <div className="fac-acts">
+                    <input aria-label={t("factory.rejectNote")} placeholder={t("factory.rejectNote")} value={notes[k] ?? ""} onChange={(e) => setNotes({ ...notes, [k]: e.target.value })} />
+                    {(["accept", "reject"] as const).map((v) => (
+                      <button key={v} className={v === "accept" ? "sm primary" : "sm"} onClick={() => act(client.call(p.host, "factory.accept", { project: p.id, key: i.key, verdict: v, ...(notes[k]?.trim() && { note: notes[k] }) }).then(() => setNotes((n) => ({ ...n, [k]: "" }))))}>{t(`factory.${v}`)}</button>
+                    ))}
+                  </div>
+                </>}
                 {i.ask && i.session && <QuestionCard key={`${i.session}/${i.ask.id}`} q={{ type: "question", id: i.ask.id, questions: i.ask.questions, session: i.session, seq: 0, ts: i.ask.ts }}
                   answer={(answers) => act(client.call(p.host, "session.answer", { session: i.session!, id: i.ask!.id, answers }))} />}
               </div>
@@ -96,12 +112,16 @@ export function Factory({ client, pre, close, openChat, setUp }: {
             <div className="dim small">{t("factory.untrusted")}</div>
             {gate.map(({ p, i, k }) => (
               <div key={k} data-gate={i.key}>
-                <div className="wsb-h"><b className="mono">{i.key}</b><span className={`badge fac-${i.state}`}>{t(`factory.state.${i.state}`)}</span>{i.spawnedFrom && <span className="dim small">{t("factory.from", { key: i.spawnedFrom })}</span>}<span className="dim small">{p.name} · {p.host}</span><span className="small fac-why">{i.reason ?? ""}</span></div>
+                <div className="wsb-h"><b className="mono">{i.key}</b><span className={`badge fac-${i.state}`}>{t(`factory.state.${i.state}`)}</span><Kind i={i} />{i.spawnedFrom && <span className="dim small">{t("factory.from", { key: i.spawnedFrom })}</span>}<span className="dim small">{p.name} · {p.host}</span><span className="small fac-why">{i.reason ?? ""}</span></div>
                 <pre className="small">{i.prompt}</pre>
                 <div className="fac-acts">
                   <input aria-label={t("factory.note")} placeholder={t("factory.note")} value={notes[k] ?? ""} onChange={(e) => setNotes({ ...notes, [k]: e.target.value })} />
-                  {(["go", "clarify", "defer", "kill"] as const).filter((v) => i.state === "proposed" || v === "go" || v === "kill").map((v) => (
-                    <button key={v} className={v === "go" ? "sm primary" : "sm"} onClick={() => act(client.call(p.host, "factory.gate", { project: p.id, key: i.key, verdict: v, ...(notes[k]?.trim() && { note: notes[k] }) }).then(() => setNotes((n) => ({ ...n, [k]: "" }))))}>{t(`factory.${v}`)}</button>
+                  <select aria-label={t("factory.kind")} value={kinds[k] ?? i.kind} onChange={(e) => setKinds({ ...kinds, [k]: e.target.value as FactoryKind })}>
+                    {FACTORY_KINDS.map((x) => <option key={x} value={x}>{t(`factory.kind.${x}`)}</option>)}
+                  </select>
+                  {(["go", "clarify", "defer", "research", "kill"] as const).filter((v) => i.state === "proposed" || v === "go" || v === "kill" || v === "research").map((v) => (
+                    <button key={v} className={v === "go" ? "sm primary" : "sm"} onClick={() => act(client.call(p.host, "factory.gate", { project: p.id, key: i.key, verdict: v, ...(notes[k]?.trim() && { note: notes[k] }),
+                      ...(v !== "research" && v !== "kill" && kinds[k] && kinds[k] !== i.kind && { kind: kinds[k] }) }).then(() => setNotes((n) => ({ ...n, [k]: "" }))))}>{t(`factory.${v}`)}</button>
                   ))}
                 </div>
               </div>
@@ -127,6 +147,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
               <IconButton icon="settings" label={t("factory.settings")} onClick={() => setUp(p.host, p.id)} />
             </div>
             {p.metrics && <div className="dim small fac-metrics">{outcomes(p.metrics)}</div>}
+            {p.metrics?.kinds?.length ? <div className="dim small fac-metrics">{kindsLine(p.metrics)}</div> : null}
             {p.config && !p.items.length && <Empty>{t("factory.lineEmpty")}</Empty>}
             {p.items.length > 0 && (
               <table className="table fac-items">
@@ -135,7 +156,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
                   const chat = chatOf(p.host, i), link = url(i.reason);
                   return (
                     <tr key={i.key} data-key={i.key} data-state={i.state}>
-                      <td><b className="mono">{i.key}</b>{i.run > 1 ? <span className="dim small"> #{i.run}</span> : null}</td>
+                      <td><b className="mono">{i.key}</b>{i.run > 1 ? <span className="dim small"> #{i.run}</span> : null} <Kind i={i} /></td>
                       <td><span className={`badge fac-${i.state}${GH[i.state] ? ` gh-label ${GH[i.state]}` : ""}`}>{t(`factory.state.${i.state}`)}</span>{i.attempts ? <span className="dim small"> ↺{i.attempts}</span> : null}</td>
                       <td className="num">{i.turns}</td>
                       <td className="num">${i.costUsd.toFixed(2)}</td>
@@ -181,6 +202,7 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
   const [proj, setProj] = useState(opts.find((x) => x.v === `${pre?.host}/${pre?.project}`)?.v ?? opts[0]?.v ?? "");
   const [key, setKey] = useState(pre?.key ?? "");
   const [prompt, setPrompt] = useState("");
+  const [kind, setKind] = useState<FactoryKind>("code");
   const [kids, setKids] = useState<{ key: string; title: string; prompt: string; on: boolean; blockers: string[] }[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -208,14 +230,14 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
   const enqueueKids = () => run(async () => {
     const at = asked.current, failed: string[] = [];
     for (const k of kids.filter((x) => x.on)) {
-      await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: k.key, prompt: k.prompt }).catch((e) => failed.push(`${k.key}: ${msg(e)}`));
+      await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: k.key, prompt: k.prompt, kind }).catch((e) => failed.push(`${k.key}: ${msg(e)}`));
     }
     if (asked.current === at) setKids(kids.filter((x) => !x.on || failed.some((f) => f.startsWith(`${x.key}:`))));
     if (failed.length) throw new Error(failed.join("; "));
     done();
   });
   const enqueue = () => run(async () => {
-    await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: key.trim().toUpperCase(), prompt });
+    await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: key.trim().toUpperCase(), prompt, kind });
     setKey(""), setPrompt(""), done();
   });
   useEffect(() => void (pre?.key && load()), []);
@@ -229,6 +251,9 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
         </select>
         <input className="mono" aria-label={t("factory.key")} placeholder="ENG-123" value={key} onChange={(e) => (setKey(e.target.value), changed())} />
         <button type="button" className="sm" disabled={busy || !key.trim()} onClick={load}>{t("factory.load")}</button>
+        <select aria-label={t("factory.kind")} value={kind} onChange={(e) => setKind(e.target.value as FactoryKind)}>
+          {FACTORY_KINDS.map((x) => <option key={x} value={x}>{t(`factory.kind.${x}`)}</option>)}
+        </select>
       </div>
       <textarea aria-label={t("factory.prompt")} placeholder={t("factory.promptHint")} rows={8} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
       {prompt.trim() && !acceptanceOf(prompt).length && <div className="dim small">{t("factory.noCriteria")}</div>}

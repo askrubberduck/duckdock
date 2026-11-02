@@ -1,14 +1,15 @@
 // `duckdock factory`: the factory line of one host (factory.* in protocol.ts). The prompt is the human's to read:
 // enqueue takes it as given, never fetched from a ticket here.
-import type { FactoryItem, FactoryMetrics, Method, Params } from "../protocol.ts";
+import { FACTORY_KINDS, type FactoryItem, type FactoryKind, type FactoryMetrics, type Method, type Params } from "../protocol.ts";
 import { acceptanceOf } from "../tickets.ts";
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
-       duckdock factory [--host H] enqueue <project> <KEY-1> <prompt...>
+       duckdock factory [--host H] enqueue [--kind ${FACTORY_KINDS.join("|")}] <project> <KEY-1> <prompt...>
        duckdock factory [--host H] halt <project> on|off
        duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped
        duckdock factory [--host H] escape <project> <KEY-1> <reason...>
-       duckdock factory [--host H] gate <project> <KEY-1> go|clarify|defer|kill [note...]
+       duckdock factory [--host H] gate <project> <KEY-1> go|clarify|defer|kill|research [note...]
+       duckdock factory [--host H] accept <project> <KEY-1> accept|reject [note...]
        duckdock factory [--host H] report [project] [--days N]`;
 const fail = (m = USAGE): never => (console.error(m), process.exit(2));
 const share = (x: { k: number; n: number }) => `${x.k}/${x.n}`;
@@ -22,11 +23,14 @@ export const report = (name: string, m: FactoryMetrics) => [
   `  on a limit ${share(m.limited)}`,
   `  human      ${m.humanMin} min`,
   `  in window  ${m.inWindow}`,
+  ...(m.kinds ?? []).map((k) => `  ${k.kind.padEnd(10)} ${k.accepted} accepted, ${k.rejected} rejected, ${k.usdPerAccepted === null ? "-" : `$${k.usdPerAccepted.toFixed(2)}`}/accepted`),
 ].join("\n");
 
 export async function main(argv: string[]) {
   let host = "local";
   if (argv[0] === "--host") [, host = fail(), ...argv] = argv;
+  const kinded = argv[0] === "enqueue" && argv[1] === "--kind", kind = kinded ? argv.splice(1, 2)[1] as FactoryKind : undefined;
+  if (kinded && !FACTORY_KINDS.includes(kind!)) fail();
   const [cmd, project, ...rest] = argv;
   const c = (await import("./conn.ts")).createClient([host]);
   const until = Date.now() + 15_000;
@@ -35,7 +39,7 @@ export async function main(argv: string[]) {
   const call = <M extends Method>(m: M, p: Params<M>) => c.call(host, m, p).catch((e: Error) => fail(e.message));
   const projects = await call("project.list", {});
   const pid = (name?: string) => !name ? fail() : (projects.find((p) => p.id === name || p.name === name) ?? fail(`no project ${name} on ${host}`)).id;
-  const row = (i: FactoryItem) => [i.run > 1 ? `${i.key}#${i.run}` : i.key, i.state, `${i.turns} turns`, `$${i.costUsd.toFixed(2)}`, i.reason ?? ""].join("\t");
+  const row = (i: FactoryItem) => [i.run > 1 ? `${i.key}#${i.run}` : i.key, i.state, i.kind, `${i.turns} turns`, `$${i.costUsd.toFixed(2)}`, i.reason ?? ""].join("\t");
 
   if (cmd === "list") {
     const r = await call("factory.list", project ? { project: pid(project) } : {});
@@ -46,12 +50,15 @@ export async function main(argv: string[]) {
   } else if (cmd === "enqueue" && rest.length >= 2) {
     const prompt = rest.slice(1).join(" ");
     if (!acceptanceOf(prompt).length) console.error('note: no "Acceptance criteria" list; the inspector judges the task as a whole');
-    console.log(row(await call("factory.enqueue", { project: pid(project), key: rest[0]!, prompt })));
+    console.log(row(await call("factory.enqueue", { project: pid(project), key: rest[0]!, prompt, ...(kind && { kind }) })));
   }
   else if (cmd === "halt" && (rest[0] === "on" || rest[0] === "off")) await call("factory.halt", { project: pid(project), on: rest[0] === "on" });
   else if (cmd === "escape" && rest.length >= 2) console.log(row(await call("factory.escape", { project: pid(project), key: rest[0]!, reason: rest.slice(1).join(" ") })));
-  else if (cmd === "gate" && rest.length >= 2 && ["go", "clarify", "defer", "kill"].includes(rest[1]!)) {
+  else if (cmd === "gate" && rest.length >= 2 && ["go", "clarify", "defer", "kill", "research"].includes(rest[1]!)) {
     console.log(row(await call("factory.gate", { project: pid(project), key: rest[0]!, verdict: rest[1] as "go", ...(rest.length > 2 && { note: rest.slice(2).join(" ") }) })));
+  }
+  else if (cmd === "accept" && rest.length >= 2 && (rest[1] === "accept" || rest[1] === "reject")) {
+    console.log(row(await call("factory.accept", { project: pid(project), key: rest[0]!, verdict: rest[1], ...(rest.length > 2 && { note: rest.slice(2).join(" ") }) })));
   }
   else if (cmd === "report") {
     const args = [project, ...rest].filter((x) => x !== undefined), at = args.indexOf("--days");

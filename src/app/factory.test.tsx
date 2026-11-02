@@ -222,7 +222,7 @@ test("Needs you: a waiting and an asking item, each with why; the question is an
   const s = await testRender(<Host />, { width: 20, height: 2 });
   await act(async () => { await Bun.sleep(80); await s.renderOnce(); });
   const needs = all(el).filter((e) => e.props["data-need"]);
-  expect(needs.map((e) => e.props["data-need"])).toEqual(["ENG-161", "ENG-163"]);
+  expect(needs.map((e) => e.props["data-need"])).toEqual(["ENG-161", "ENG-163", "ENG-164"]);
   const text = (e: ReactElement<any>) => renderToStaticMarkup(e);
   expect(text(needs[0]!)).toContain("no commits after 2 retries");
   expect(text(needs[1]!)).toContain("asks you · ");
@@ -271,7 +271,7 @@ test("the Gate: a proposal with its source, its text and why it waits; Go, Clari
   const html = renderToStaticMarkup(row()!);
   for (const x of ["from ENG-163", "no auto rule matches", "The /login fix needs the session store out of the router first.", "Read it before Go"]) expect(html + renderToStaticMarkup(el as ReactElement)).toContain(x);
   const buttons = () => all(row()!.props.children).filter((e) => e.type === "button");
-  expect(buttons().map((b) => b.props.children)).toEqual(["Go", "Clarify", "Defer", "Kill"]);
+  expect(buttons().map((b) => b.props.children)).toEqual(["Go", "Clarify", "Defer", "Research first", "Kill"]);
   const press = async (label: string) => (await act(async () => buttons().find((b) => b.props.children === label)!.props.onClick()), await settle());
   const gates = () => calls.filter(([m]) => m === "factory.gate").map(([, p]) => p);
   await press("Clarify"); // no note: refused, shown
@@ -281,10 +281,48 @@ test("the Gate: a proposal with its source, its text and why it waits; Go, Clari
   await press("Clarify");
   expect(renderToStaticMarkup(row()!)).toContain("clarify: which store?");
   await press("Defer");
-  expect(buttons().map((b) => b.props.children)).toEqual(["Go", "Kill"]); // deferred: go later, or kill
+  expect(buttons().map((b) => b.props.children)).toEqual(["Go", "Research first", "Kill"]); // deferred: go later, research first, or kill
   await press("Go");
   expect(gates()).toEqual([{ project: "p1", key: "FP-1", verdict: "clarify" }, { project: "p1", key: "FP-1", verdict: "clarify", note: "which store?" }, { project: "p1", key: "FP-1", verdict: "defer" }, { project: "p1", key: "FP-1", verdict: "go" }]);
   expect(row()).toBeUndefined(); // off the gate: queued
   expect(all(el).find((e) => e.props["data-key"] === "FP-1")!.props["data-state"]).toBe("queued");
+  s.renderer.destroy();
+});
+
+test("Needs you: a delivered document, rendered as markdown; Accept and Reject (with the note) call factory.accept; a kind badge and select", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const sent: [string, any][] = [];
+  const call = (h: string, m: string, a: any) => (m === "factory.accept" || m === "factory.enqueue" ? (sent.push([m, a]), Promise.resolve({})) : mock.call(h, m as never, a as never));
+  const client = { tickets: mockTickets(), call } as never;
+  let el: ReactNode, form: ReactNode;
+  function Host() {
+    el = Factory({ client, close() {}, openChat() {}, setUp() {} });
+    form = EnqueueForm({ client, lists: {}, setUp() {}, done() {} });
+    return <text>factory</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  await settle();
+  const need = () => all(el).find((e) => e.props["data-need"] === "ENG-164")!;
+  const html = renderToStaticMarkup(need());
+  expect(html).toContain("<strong>twice</strong>"); // markdown, as a chat renders it
+  expect(html).toContain("research");
+  expect(html).toContain("untrusted text");
+  expect(renderToStaticMarkup(all(el).find((e) => e.props["data-key"] === "ENG-164")!)).toContain("fac-kind");
+  const press = async (label: string) => (await act(async () => all(need().props.children).find((e) => e.type === "button" && e.props.children === label)!.props.onClick()), await settle());
+  await press("Accept");
+  await act(async () => all(need().props.children).find((e) => e.type === "input")!.props.onChange({ target: { value: "cite the profile" } }));
+  await settle();
+  await press("Reject");
+  expect(sent).toEqual([["factory.accept", { project: "p1", key: "ENG-164", verdict: "accept" }], ["factory.accept", { project: "p1", key: "ENG-164", verdict: "reject", note: "cite the profile" }]]);
+  // the form's kind goes with the enqueue
+  const change = async (f: (e: ReactElement<any>) => boolean, value: string) => { await act(async () => all(form).find(f)!.props.onChange({ target: { value } })); await settle(); };
+  await change((e) => e.props["aria-label"] === "Kind", "research");
+  await change((e) => e.type === "input", "ENG-170");
+  await change((e) => e.type === "textarea", "why slow?");
+  await act(async () => all(form).find((e) => e.type === "form")!.props.onSubmit({ preventDefault() {} }));
+  await settle();
+  expect(sent.at(-1)).toEqual(["factory.enqueue", { project: "p1", key: "ENG-170", prompt: "why slow?", kind: "research" }]);
   s.renderer.destroy();
 });

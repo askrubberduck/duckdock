@@ -293,12 +293,14 @@ export function createMockClient(): Client {
   };
   {
     const at = Date.now() - 40 * 60_000, item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
-      ({ project: "p1", key, state, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: 1, watch: null, ask: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, acceptor: "human", maxUsd: null, maxTurns: null, createdAt: at, updatedAt: at, ...o });
+      ({ project: "p1", key, state, kind: "code", result: null, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: 1, watch: null, ask: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, acceptor: "human", maxUsd: null, maxTurns: null, createdAt: at, updatedAt: at, ...o });
     fItems.push(item("ENG-160", "pr", { turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48" }), item("ENG-161", "waiting-human", { turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries" }), item("ENG-162", "queued"), item("ENG-158", "merged", { turns: 9, costUsd: 2.4, run: 2, reason: "3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6", heldUntil: at + 7 * 86_400_000 }),
       item("ENG-163", "working", { turns: 3, costUsd: 0.6, session: "a3f9", ask: { id: "q1", ts: at, questions: [{ text: "Keep the old /login route as a redirect?", options: [{ label: "Yes" }, { label: "No" }], custom: true }] } }),
       item("ENG-157", "kept", { turns: 5, costUsd: 1.2, reason: null }),
       // the gate: a builder's proposal, untrusted text for the human to read
-      item("FP-1", "proposed", { source: "agent", spawnedFrom: "ENG-163", reason: "no auto rule matches", prompt: "Extract the session store\n\nThe /login fix needs the session store out of the router first.\n\nAcceptance criteria:\n- the router no longer reads cookies" }));
+      item("FP-1", "proposed", { source: "agent", spawnedFrom: "ENG-163", reason: "no auto rule matches", prompt: "Extract the session store\n\nThe /login fix needs the session store out of the router first.\n\nAcceptance criteria:\n- the router no longer reads cookies" }),
+      // a research item's document, waiting for the human's acceptance
+      item("ENG-164", "delivered", { kind: "research", turns: 2, costUsd: 0.9, prompt: "ENG-164: why are logins slow?", result: "## Findings\n\n- The session lookup runs **twice** per request (`router.ts`).\n- p95 login: 840 ms, of it 610 ms in the lookup.\n\n## Recommendation\n\nCache the lookup per request." }));
     for (const i of fItems) fLog.push({ project: "p1", key: i.key, run: 1, ts: at, from: null, to: i.state, reason: i.reason });
   }
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u));
@@ -892,8 +894,8 @@ export function createMockClient(): Client {
     "factory.enqueue": (host, p) => {
       if (!handlers["settings.get"](host, { project: p.project }).effective.factory) throw new Error("this project has no factory settings");
       const old = fItems.find((i) => i.key === p.key);
-      if (old && !["merged", "kept", "escaped", "closed", "dropped"].includes(old.state)) throw new Error(`${p.key} is on the line already`);
-      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: (old?.run ?? 0) + 1, watch: null, ask: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, acceptor: "human", maxUsd: null, maxTurns: null, createdAt: Date.now(), updatedAt: Date.now() };
+      if (old && !["merged", "kept", "escaped", "closed", "dropped", "accepted"].includes(old.state)) throw new Error(`${p.key} is on the line already`);
+      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", kind: p.kind ?? "code", result: null, prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: (old?.run ?? 0) + 1, watch: null, ask: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, acceptor: "human", maxUsd: null, maxTurns: null, createdAt: Date.now(), updatedAt: Date.now() };
       fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i);
       fLog.push({ project: p.project, key: p.key, run: i.run, ts: Date.now(), from: null, to: "queued", reason: null });
       return i;
@@ -929,6 +931,20 @@ export function createMockClient(): Client {
     "factory.propose": () => {
       throw new Error("no line agents in the demo");
     },
+    "factory.result": () => {
+      throw new Error("no line agents in the demo");
+    },
+    "factory.accept": (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key);
+      if (i?.state !== "delivered") throw new Error(`${p.key} is not delivered`);
+      const note = p.note?.trim();
+      if (p.verdict === "accept") fMove(i, "accepted", note ? `by the user: ${note}` : "by the user");
+      else {
+        fMove(i, "working", note ? `rejected: ${note}` : "rejected by the user");
+        i.attempts++;
+      }
+      return i;
+    },
     "factory.gate": (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key);
       if (!i || (i.state !== "proposed" && i.state !== "deferred")) throw new Error(`${p.key} is not at the gate`);
@@ -937,6 +953,14 @@ export function createMockClient(): Client {
         if (!note) throw new Error("clarify needs a note: what to clarify");
         fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: `clarify: ${note}` });
         return Object.assign(i, { reason: `clarify: ${note}` });
+      }
+      if (p.kind) i.kind = p.kind;
+      if (p.verdict === "research") {
+        const key = `FP-${fItems.filter((x) => x.key.startsWith("FP-")).length + 1}`;
+        fItems.push({ ...i, key, state: "queued", kind: "research", source: "human", spawnedFrom: i.key, reason: null, prompt: `Research: ${i.prompt.split("\n")[0]}\n\n${i.prompt}`, createdAt: Date.now(), updatedAt: Date.now() });
+        fLog.push({ project: i.project, key, run: 1, ts: Date.now(), from: null, to: "queued", reason: `research for ${i.key}` });
+        if (i.state === "proposed") fMove(i, "deferred", `after ${key}`);
+        return i;
       }
       fMove(i, p.verdict === "go" ? "queued" : p.verdict === "defer" ? "deferred" : "dropped", note || "by the user");
       return i;

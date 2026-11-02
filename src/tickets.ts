@@ -438,6 +438,14 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
 
   const set = (c: Trackers) => (["linear", "jira"] as const).filter((x) => c[x]);
   const repo = (c: Trackers, origin?: string) => (origin && c.repos?.[originKey(origin) ?? ""]) || undefined;
+  // The factory line's ops (mapped): the repo's mapped tracker only, and a key of its team or project (a mapping without
+  // either can't tell a hand-made key). false: unmapped or a hand-made key, nothing to send.
+  const mappedFor = (c: Trackers, key: string, origin?: string) => {
+    const m = repo(c, origin), own = m && (m.tracker === "linear" ? m.team : m.project);
+    if (!m || (own && !key.startsWith(`${own.toUpperCase()}-`))) return false;
+    if (!c[m.tracker]) throw new Error(`${m.tracker} is mapped for this repo but not set up`);
+    return true;
+  };
 
   async function ownerOf(c: Trackers, key: string, origin: string | undefined): Promise<Tracker | undefined> {
     const listed: (TicketList | null)[] = await Promise.all([...cache].filter(([k]) => k.startsWith("l:")).map(([, v]) => v.p.catch(() => null)));
@@ -480,8 +488,10 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       const c = read(), owner = await ownerOf(c, key, origin);
       return once(`v:${owner ?? "*"}:${(origin && originKey(origin)) ?? ""}:${key}`, refresh, () => each(c, owner, (x) => view(c, x, key)));
     },
-    async comment(key: string, text: string, origin?: string): Promise<{}> {
+    // mapped (the factory line's): as move's; else null, nothing sent.
+    async comment(key: string, text: string, origin?: string, mapped?: boolean): Promise<{} | null> {
       const c = read();
+      if (mapped && !mappedFor(c, key, origin)) return null;
       await each(c, await ownerOf(c, key, origin), (x) => comment(c, x, key, text));
       for (const k of cache.keys()) if (k.startsWith("v:") && k.endsWith(`:${key}`)) cache.delete(k);
       return {};
@@ -497,11 +507,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     // sent. A mapping without either can't tell a hand-made key: the tracker's "not found" is null too.
     async move(key: string, to: "started" | "done", origin?: string, mapped?: boolean): Promise<{ state: string } | null> {
       const c = read();
-      if (mapped) {
-        const m = repo(c, origin), own = m && (m.tracker === "linear" ? m.team : m.project);
-        if (!m || (own && !key.startsWith(`${own.toUpperCase()}-`))) return null; // unmapped, or a hand-made key
-        if (!c[m.tracker]) throw new Error(`${m.tracker} is mapped for this repo but not set up`);
-      }
+      if (mapped && !mappedFor(c, key, origin)) return null;
       const r = await each(c, await ownerOf(c, key, origin), (x) => move(c, x, key, to))
         .catch((e: Error & { absent?: boolean }) => (mapped && (e.absent || /^(linear: no issue|jira: 404\b)/.test(e.message)) ? null : Promise.reject(e)));
       cache.clear(); // its listings changed too
@@ -563,7 +569,7 @@ export async function runOp(t: Tickets, op: TrackerOp, a: TrackerArgs): Promise<
     case "search": return t.list(origin, typeof a.query === "string" ? a.query : "", true);
     case "comment":
       if (typeof a.text !== "string" || !a.text.trim() || a.text.length > 30_000) throw new Error("text must be 1 to 30000 characters");
-      return t.comment(key(), a.text, origin);
+      return t.comment(key(), a.text, origin, a.mapped === true);
     case "move":
       if (a.state !== "started" && a.state !== "done") throw new Error("state must be started or done");
       return t.move(key(), a.state, origin, a.mapped === true);

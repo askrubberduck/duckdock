@@ -1637,6 +1637,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     caller, // factory.verdict's
     // The chat's pending asks, oldest first: a question's id and questions, or an approval's id and null (the factory's).
     // Redacted as its event was: a question may repeat an earlier secret answer.
+    secrets: (id: string) => lives.get(id)?.secrets ?? {}, // the chat's resolved ones, as its events are redacted with
     asks: (id: string) => { const l = lives.get(id); return [...(l?.asks ?? [])].map(([k, qs]): [string, Question[] | null] => [k, qs && redact(qs, l!.secrets)]); },
     list: () => db.list().map(withTasks),
     // Chats a hostd replace would cut short: a turn under way, or background work.
