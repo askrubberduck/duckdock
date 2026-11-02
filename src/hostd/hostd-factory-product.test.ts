@@ -42,6 +42,7 @@ async function product(factory: object = {}, watch: object | null = {}) {
   await l.c.call("settings.setLocal", { project: l.p.id, patch: { roles: ROLES } });
   await l.c.call("secret.set", { name: "FACTORY_WATCH_KEY", value: "wk-1" });
   await l.c.call("secret.set", { name: "API_TOKEN", value: SECRET });
+  if (watch) openDb(l.home).raw.run("INSERT INTO factory_watch_evals (project, model, n, agree, at) VALUES (?, ?, 10, 10, ?)", [l.p.id, WATCH, Date.now()]); // admitted (7b): it decides alone
   await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: "ENG-1: fix the login redirect" });
   await l.reach("ENG-1", "working");
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent");
@@ -257,7 +258,7 @@ test("7: factory_decide only from the product chat; the human's methods are no a
   for (const x of ["factory.confirm", "factory.decisions", "factory.resume"]) expect(AGENT_METHODS).not.toContain(x);
   const { listed } = await import("../mcp.ts");
   const names = (...f: boolean[]) => listed(true, true, ...f).map((t) => t.name).filter((n) => n.startsWith("factory") || n.startsWith("session"));
-  expect(names(false, false, false, false, true)).toEqual(["factory_decide"]); // the product's chat: no role tools, no chat tools
+  expect(names(false, false, false, false, true)).toEqual(["factory_decide", "factory_revise"]); // the product's chat: no role tools, no chat tools
   expect(names(false, false, false, true)).not.toContain("factory_decide");
   expect(names(false, true)).not.toContain("factory_decide");
   // its own tool unasked in its asking chat (plan mode: never bypass)

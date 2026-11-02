@@ -16,6 +16,8 @@
 // pending the human (no watch: to confirm; blocked or doubted by the watch, with its reason; escalated) waits in Needs
 // you (factory.confirm), a matter with the product meanwhile does not. Decisions: the journal (factory.decisions),
 // searched and by project. A project's autopass paused after blocks in a row shows so, with Resume (factory.resume).
+// A revision (factory.revise) links the decision it revises. A project's watch shows its admission (admitted k/n, or
+// shadow: the human confirms each decision); one a weekly run took waits in Needs you, to evaluate again.
 import { useEffect, useRef, useState } from "react";
 import { ago, state } from "../client/store.ts";
 import { acceptanceOf, draftOf, type Ticket, type TicketView } from "../tickets.ts";
@@ -89,12 +91,13 @@ export function Factory({ client, pre, close, openChat, setUp }: {
   const projects = shown.flatMap(([host, r]) => {
     const h = state.hosts.find((x) => x.name === host);
     const ids = [...new Set([...Object.keys(r.configured), ...r.items.map((i) => i.project), ...r.halted])];
-    return ids.map((id) => ({ host, id, metrics: metrics[host]?.find((m) => m.project === id), name: h?.projects.find((p) => p.id === id)?.name ?? id, halted: r.halted.includes(id), paused: (r.paused ?? []).includes(id), config: r.configured[id], items: r.items.filter((i) => i.project === id), log: r.log.filter((l) => l.project === id), decisions: (r.decisions ?? []).filter((d) => d.project === id) }));
+    return ids.map((id) => ({ host, id, metrics: metrics[host]?.find((m) => m.project === id), name: h?.projects.find((p) => p.id === id)?.name ?? id, halted: r.halted.includes(id), paused: (r.paused ?? []).includes(id), config: r.configured[id], items: r.items.filter((i) => i.project === id), log: r.log.filter((l) => l.project === id), decisions: (r.decisions ?? []).filter((d) => d.project === id), admission: r.admission?.[id] }));
   });
   const candidates = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ host: h.name, p })));
   const chatOf = (host: string, i: FactoryItem) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === i.session);
   const needs = projects.flatMap((p) => p.items.filter((i) => i.state === "waiting-human" || (i.state === "delivered" && i.acceptor === "human") || i.report || (i.dispute && !i.dispute.product) || i.ask || (i.asking?.to === "human" && !i.asking.product) || i.watch).map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })));
   const ruling = projects.flatMap((p) => p.decisions.filter((d) => d.pending).map((d) => ({ p, d })));
+  const lost = projects.filter((p) => p.admission?.lost);
   const gate = projects.flatMap((p) => p.items.filter((i) => i.state === "proposed" || i.state === "deferred").map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })));
 
   return (
@@ -107,13 +110,20 @@ export function Factory({ client, pre, close, openChat, setUp }: {
       <div className="wi-scroll">
         <EnqueueForm client={client} pre={pre} lists={lists} setUp={setUp} done={() => setTick((n) => n + 1)} />
         {err && <div className="err small" role="alert">{err}</div>}
-        {needs.length + ruling.length > 0 && (
+        {needs.length + ruling.length + lost.length > 0 && (
           <div className="sec fac-needs">
             <h4>{t("factory.needs")}</h4>
+            {lost.map((p) => (
+              <div key={`${p.host}/${p.id}`} data-admission={p.id}>
+                <div className="wsb-h"><b>{p.name}</b><span className="dim small">{p.host}</span>
+                  <span className="small fac-why">{t("factory.admissionLost", { agree: p.admission!.eval?.agree ?? 0, n: p.admission!.eval?.n ?? 0, model: p.admission!.model })}</span></div>
+                <div className="fac-acts"><button className="sm primary" onClick={() => act(client.call(p.host, "factory.watch_eval", { project: p.id }))}>{t("factory.evalAgain")}</button></div>
+              </div>
+            ))}
             {ruling.map(({ p, d }) => (
               <div key={`${p.host}/${d.id}`} data-decision={d.id}>
                 <div className="wsb-h"><b className="mono">{d.key}</b><span className="dim small">{p.name} · {p.host}</span>
-                  <span className="small fac-why">{t(`factory.ask.${d.outcome as "confirm" | "blocked" | "unsure" | "escalated"}`, { verdict: d.verdict ?? "", role: d.by.replace(/^product:/, "") })}</span></div>
+                  <span className="small fac-why">{t(`factory.ask.${d.outcome as "confirm" | "blocked" | "unsure" | "escalated"}`, { verdict: d.verdict ?? "", role: d.by.replace(/^product:/, "") })}{d.revises ? ` · ${t("factory.revises", { id: d.revises })}` : ""}</span></div>
                 <div className="small">{d.reason}</div>
                 {d.text && <pre className="small">{d.text}</pre>}
                 {d.watch && <div className="dim small">{watchLine(d)}</div>}
@@ -205,6 +215,8 @@ export function Factory({ client, pre, close, openChat, setUp }: {
               {p.halted && <span className="badge fac-halted">{t("factory.halted")}</span>}
               {p.config?.product && <span className="dim small">{t("factory.productIs", { role: p.config.product.role, watch: p.config.watch?.model ?? t("factory.noWatch") })}</span>}
               {sameFamily(p.config) && <span className="badge fac-halted">{t("factory.sameFamily")}</span>}
+              {p.admission && (p.admission.admitted ? <span className="dim small" data-admitted>{t("factory.admitted", { agree: p.admission.eval!.agree, n: p.admission.eval!.n })}</span>
+                : <span className="badge fac-halted" data-admitted={false}>{t("factory.shadow")}</span>)}
               {p.paused && <><span className="badge fac-halted">{t("factory.paused")}</span><button className="sm" onClick={() => act(client.call(p.host, "factory.resume", { project: p.id }))}>{t("factory.resumeAuto")}</button></>}
               <span className="grow" />
               <button className="sm" onClick={() => act(client.call(p.host, "factory.halt", { project: p.id, on: !p.halted }))}>{t(p.halted ? "factory.resume" : "factory.halt")}</button>
@@ -288,8 +300,9 @@ export function Decisions({ client, projects, tick }: { client: Client; projects
       </div>
       {open && !rows.length && <Empty>{t("factory.noDecisions")}</Empty>}
       {rows.map(({ host, d }) => (
-        <div key={`${host}/${d.id}`} data-journal={d.id} className="fac-dec">
+        <div key={`${host}/${d.id}`} id={`fac-dec-${host}-${d.id}`} data-journal={d.id} className="fac-dec">
           <div className="wsb-h"><b className="mono">{d.key}</b><span className="dim small">{nameOf(host, d.project)} #{d.id} · {new Date(d.ts).toLocaleString()} · {t(`factory.subject.${d.subject}`)}</span>
+            {d.revises && <a className="link small" href={`#fac-dec-${host}-${d.revises}`}>{t("factory.revises", { id: d.revises })}</a>}
             <span className={`badge fac-out-${d.outcome}`}>{t(`factory.outcome.${d.outcome}`)}</span></div>
           <div className="small"><b>{d.verdict ?? "…"}</b> <span className="dim">{d.by === "human" ? t("factory.human") : d.by.replace(/^product:/, "")}</span>{d.reason ? `: ${d.reason}` : ""}</div>
           {d.text && <pre className="small">{d.text}</pre>}

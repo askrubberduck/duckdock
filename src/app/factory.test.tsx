@@ -515,9 +515,9 @@ test("Decisions: the journal, read once open, newest first, with who, why and th
   await settle();
   expect(calls.map(([h]) => h).sort()).toEqual(["local", "server-1"]);
   const rows = () => all(el).filter((e) => e.props["data-journal"]).map((e) => renderToStaticMarkup(e));
-  expect(rows()).toHaveLength(4);
+  expect(rows()).toHaveLength(5);
   expect(rows()[0]).toContain("FP-3");
-  expect(rows().find((r) => r.includes(">FP-0<"))).toContain("watch: ok (97%) on a loop of spawned work");
+  expect(rows().find((r) => r.includes(">FP-0<") && r.includes("<b>kill</b>"))).toContain("watch: ok (97%) on a loop of spawned work");
   expect(rows().find((r) => r.includes(">ENG-150<"))).toContain("you");
   calls.length = 0;
   await act(async () => all(el).find((e) => e.type === "input")!.props.onChange({ target: { value: "duplicate" } }));
@@ -528,4 +528,48 @@ test("Decisions: the journal, read once open, newest first, with who, why and th
   expect(rows()).toEqual([]);
   expect(renderToStaticMarkup(el as ReactElement)).toContain("No decisions yet.");
   s.renderer.destroy();
+});
+
+test("the watch's admission on its project (admitted k/n, else shadow); one a weekly run took waits in Needs you; a revision links the decision it revises", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const calls: [string, any][] = [];
+  let lost = false;
+  const call = (h: string, m: string, p: any) => (calls.push([m, p]), m === "factory.list" && lost
+    ? mock.call(h, m as never, p as never).then((r: any) => ({ ...r, admission: h === "local" ? { p1: { ...r.admission.p1, admitted: false, lost: true, eval: { ...r.admission.p1.eval, agree: 7, weekly: true } } } : {} }))
+    : (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p));
+  const client = { tickets: mockTickets(), call } as never;
+  let el: ReactNode;
+  function Host() {
+    el = Factory({ client, close() {}, openChat() {}, setUp() {} });
+    return <text>factory</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  await settle();
+  const html = (e: ReactNode = el) => renderToStaticMarkup(e as ReactElement);
+  expect(html()).toContain("watch admitted 9/10");
+  expect(all(el).filter((e) => e.props["data-admission"])).toHaveLength(0);
+  lost = true;
+  await act(async () => all(el).find((e) => e.type === "button" && [e.props.children].flat().includes("Halt"))!.props.onClick()); // any act reads the list again
+  await settle();
+  expect(html()).toContain("shadow: not admitted");
+  const notice = all(el).find((e) => e.props["data-admission"] === "p1")!;
+  expect(html(notice)).toContain("the weekly run took the watch&#x27;s admission: 7/10 with you");
+  await act(async () => all(notice).find((e) => e.type === "button")!.props.onClick());
+  expect(calls.find(([m]) => m === "factory.watch_eval")![1]).toEqual({ project: "p1" });
+  s.renderer.destroy();
+  // the journal: the revision's link to the decision it revises
+  function Journal() {
+    el = Decisions({ client, projects: [{ host: "local", id: "p1", name: "demo" }], tick: 0 });
+    return <text>decisions</text>;
+  }
+  const j = await testRender(<Journal />, { width: 20, height: 2 });
+  await act(async () => all(el).find((e) => e.type === "details")!.props.onToggle({ target: { open: true } }));
+  await act(async () => { await Bun.sleep(300); await j.renderOnce(); });
+  const rev = all(el).find((e) => e.props["data-journal"] === 5)!, link = all(rev).find((e) => e.type === "a")!;
+  expect(link.props.href).toBe("#fac-dec-local-1");
+  expect(html(link)).toContain("revises #1");
+  expect(all(el).find((e) => e.props.id === "fac-dec-local-1")!.props["data-journal"]).toBe(1);
+  j.renderer.destroy();
 });

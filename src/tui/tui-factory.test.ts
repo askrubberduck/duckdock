@@ -11,7 +11,7 @@ test.skipIf(!Bun.which("tmux"))("/factory: the line by project; a waiting item q
   tmux("send-keys", "-t", "tui", "-l", "factory");
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
-  await until("the line", (s) => /── demo · local ──\s+Halt/.test(s) && /ENG-161\s+needs you\s+12 \$3\.10\s+no commits after 2 retries/.test(s) && s.includes("ENG-160") && s.includes("draft PR") && /ENG-158#2\s+merged/.test(s));
+  await until("the line", (s) => /── demo · local[^─]* ──\s+Halt/.test(s) && /ENG-161\s+needs you\s+12 \$3\.10\s+no commits after 2 retries/.test(s) && s.includes("ENG-160") && s.includes("draft PR") && /ENG-158#2\s+merged/.test(s));
   await keys("Down", "Down", "Enter"); // past the project's row and ENG-160
   await until("its question", (s) => s.includes("ENG-161: no commits after 2 retries") && s.includes("q Queue again · d Drop"));
   await Bun.sleep(700); // a letter right after it opened is ignored
@@ -129,4 +129,15 @@ test.skipIf(!Bun.which("tmux"))("/factory: a proposal's row with the product's d
   await keys("y");
   await open();
   await until("confirmed", (s) => s.includes("by the user (product:pm)")); // a go as the human's own
+}, 30_000);
+
+// The watch's admission on the project's row: admitted k/n (the demo's 9/10 eval).
+test.skipIf(!Bun.which("tmux"))("/factory: the project's row shows its watch's admission", async () => {
+  launch();
+  await until("the workspaces", (s) => s.includes("Request logging"));
+  await keys("C-k");
+  tmux("send-keys", "-t", "tui", "-l", "factory");
+  await until("the palette row", (s) => s.includes("/factory"));
+  await keys("Enter");
+  await until("the admission", (s) => /── demo · local · watch admitted 9\/10 ──\s+Halt/.test(s));
 }, 30_000);

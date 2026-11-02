@@ -15,6 +15,7 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] decisions [project] [search...]
        duckdock factory [--host H] confirm <project> <decision-id> yes|no
        duckdock factory [--host H] resume <project>
+       duckdock factory [--host H] watch-eval <project>
        duckdock factory [--host H] report [project] [--days N]`;
 const fail = (m = USAGE): never => (console.error(m), process.exit(2));
 const share = (x: { k: number; n: number }) => `${x.k}/${x.n}`;
@@ -33,7 +34,7 @@ export const report = (name: string, m: FactoryMetrics) => [
 ].join("\n");
 
 // A journal line: id, when, the item, the verdict and who, why, the watch, what came of it.
-export const decisionLine = (d: FactoryDecision) => [`#${d.id}`, new Date(d.ts).toISOString().slice(0, 16).replace("T", " "), d.key, d.subject, `${d.verdict ?? "…"} by ${d.by}`, d.outcome + (d.pending ? " (yours)" : ""),
+export const decisionLine = (d: FactoryDecision) => [`#${d.id}`, new Date(d.ts).toISOString().slice(0, 16).replace("T", " "), d.key, d.subject, `${d.verdict ?? "…"} by ${d.by}${d.revises ? `, revising #${d.revises}` : ""}`, d.outcome + (d.pending ? " (yours)" : ""),
   [d.reason, d.watch && `watch ${d.watch.answer} ${Math.round(d.watch.p * 100)}% on ${d.watch.point}: ${d.watch.reason}`].filter(Boolean).join(" · ")].join("\t");
 
 export async function main(argv: string[]) {
@@ -91,6 +92,10 @@ export async function main(argv: string[]) {
   }
   else if (cmd === "confirm" && rest.length === 2 && /^\d+$/.test(rest[0]!) && (rest[1] === "yes" || rest[1] === "no")) console.log(decisionLine(await call("factory.confirm", { project: pid(project), decision: Number(rest[0]), ok: rest[1] === "yes" })));
   else if (cmd === "resume" && !rest.length) await call("factory.resume", { project: pid(project) });
+  else if (cmd === "watch-eval" && !rest.length) {
+    const e = await call("factory.watch_eval", { project: pid(project) });
+    console.log(`${e.model}\t${e.agree}/${e.n} agree`);
+  }
   else if (cmd === "resolve" && rest.length === 2) console.log(row(await call("factory.resolve", { project: pid(project), key: rest[0]!, to: rest[1] as "queued" })));
   else fail();
   process.exit(0);

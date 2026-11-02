@@ -150,13 +150,15 @@ const checkProjectShape = shape({
     inspector: (v, at) => void (v !== false && shape({ agent: agentKind, model: str })(v, at)),
     watch: shape({ silentMin: minutes, turnMin: minutes, repeats: count, model: (v, at) => void ((typeof v !== "string" || !WATCH_MODEL.test(v)) && bad(at, `"claude:<model>" or "http:<model>@<baseUrl>"${String(v).startsWith("codex:") ? " (not codex: codex exec is an agent with shell and file tools)" : ""}`)),
       pass: (v, at) => void ((typeof v !== "number" || !(v > 0.5 && v <= 1)) && bad(at, "a number over 0.5, at most 1")), blocks: turns,
-      votes: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 15) && bad(at, "a whole number from 1 to 15")) }),
+      votes: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 15) && bad(at, "a whole number from 1 to 15")),
+      admit: (v, at) => void ((typeof v !== "number" || !(v > 0.5 && v <= 1)) && bad(at, "a number over 0.5, at most 1")),
+      admitN: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 50) && bad(at, "a whole number from 1 to 50")) }),
     // By document kind (code is the human's: its merge); a role's name as [roles] names one.
     accept: shape(Object.fromEntries(["default", ...FACTORY_KINDS.filter((k) => k !== "code")].map((k) => [k, (v: unknown, at: string) =>
       void ((typeof v !== "string" || !/^(human|role(\+report)?:[a-z][a-z0-9-]{0,39})$/.test(v)) && bad(at, `"human", "role:<name>" or "role+report:<name>"`))]))),
     product: (v, at) => {
       shape({ role: (r, a) => void ((typeof r !== "string" || !/^[a-z][a-z0-9-]{0,39}$/.test(r)) && bad(a, "a role's name")), gate: bool, disputes: bool, questions: bool,
-        goal: (g, a) => void ((typeof g !== "string" || g.length > MAX_ROLE_BRIEF) && bad(a, `a string of at most ${MAX_ROLE_BRIEF} characters`)) })(v, at);
+        revise: shape({ maxItems: turns, maxUsd: limitUsd }), goal: (g, a) => void ((typeof g !== "string" || g.length > MAX_ROLE_BRIEF) && bad(a, `a string of at most ${MAX_ROLE_BRIEF} characters`)) })(v, at);
       if ((v as Obj).role === undefined) bad(`${at}.role`, "set");
     },
   }),

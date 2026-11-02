@@ -525,9 +525,16 @@ export const MAX_ROLE_BRIEF = 4000, MAX_ASK = 4000, MAX_ASKS = 3; // a brief's a
 // the goal, never a transcript. pass: the probability an answer needs (all "ok": in effect; any "no": blocked, to the
 // human); blocks: blocked decisions in a row that pause the project's autopass (the human resumes it, factory.resume);
 // votes: runs whose share of answers is the probability when the backend gives no logprobs.
+// product.revise: how heavy a product's revision of its own decision (factory.revise) may be to skip the human
+// (FACTORY_REVISE): maxItems the items it touches (its item and those spawned from it, at any depth, on the line),
+// maxUsd their maxUsd summed. Under half of both: watched as any decision; over either: the human's (factory.confirm);
+// between: the watch is asked first whether it is safe without the human, a sure "ok" watches it as any decision.
+// watch.admit, admitN: the watch decides alone only once admitted (FactoryAdmission): the project's latest eval
+// (factory.watch_eval) on this very model, of at least admitN decisions, agreeing with the human on at least admit of
+// them. Not admitted: it still answers (shadow, journaled), and every decision is the human's to confirm.
 export interface FactoryAuto { from: "agent"; maxUsd?: number; maxTurns?: number }
-export interface FactoryProduct { role: string; goal?: string; gate?: boolean; disputes?: boolean; questions?: boolean }
-export interface FactorySettings { auto?: FactoryAuto[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number }; accept?: Partial<Record<"default" | Exclude<FactoryKind, "code">, FactoryAcceptor>>; product?: FactoryProduct }
+export interface FactoryProduct { role: string; goal?: string; gate?: boolean; disputes?: boolean; questions?: boolean; revise?: { maxItems?: number; maxUsd?: number } }
+export interface FactorySettings { auto?: FactoryAuto[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number; admit?: number; admitN?: number }; accept?: Partial<Record<"default" | Exclude<FactoryKind, "code">, FactoryAcceptor>>; product?: FactoryProduct }
 // claude:<model> (one SDK turn, tools []), http:<model>@<baseUrl> (an OpenAI-compatible /chat/completions, its key
 // the host secret FACTORY_WATCH_KEY). Never codex: codex exec runs an agent with shell and file tools, a read-only
 // sandbox only limits what they write; the watch must have none.
@@ -543,19 +550,28 @@ export type FactorySubject = keyof typeof DECIDE_VERDICTS;
 // applied (in effect), blocked (the watch said no), unsure (the watch was not sure), confirm (no watch, or the
 // autopass paused: the human's to confirm), confirmed, rejected (the human said no), escalated (the product left it
 // to the human, or gave none), void (the matter was settled meanwhile). pending: in Needs you, the human's now.
-// watchUsd: the watch's dollars on it (the project's watch spend).
+// watchUsd: the watch's dollars on it (the project's watch spend). revises: the decision of the product's it revises
+// (factory.revise; subject, key, run and matter are that one's), null for a decision on a matter put to it.
 export interface FactoryDecision {
   id: number; project: string; key: string; run: number; subject: FactorySubject; matter: string;
   verdict: string | null; reason: string | null; text: string | null; by: string;
   watch: { point: string; answer: string; p: number; reason: string; model: string } | null;
   outcome: "asked" | "watching" | "applied" | "blocked" | "unsure" | "confirm" | "confirmed" | "rejected" | "escalated" | "void";
-  pending: boolean; watchUsd: number; ts: number; updatedAt: number;
+  pending: boolean; watchUsd: number; ts: number; updatedAt: number; revises: number | null;
 }
+// One run of the watch over the recorded set (factory.watch_eval): the product's decisions the human answered
+// (confirmed, rejected, or blocked or doubted and then decided by the human), the latest 50, each asked as it was live
+// with the journal as it stood then; agree: those where the watch's all-sure-ok is the human's ok. weekly: hostd's own
+// run, once a week for an admitted model (a fall below the bar takes its admission).
+export interface FactoryWatchEval { model: string; n: number; agree: number; at: number; weekly: boolean }
+// A project's watch admission (factory.list), while it has watch.model: eval its latest; lost: a weekly run took it.
+export interface FactoryAdmission { model: string; eval: FactoryWatchEval | null; admitted: boolean; lost: boolean }
 // human; role:<name>: that role's read-only chat accepts or rejects (factory_accept_verdict); role+report:<name>: as
 // role:, and what it accepted waits in Needs you till the human has seen it (factory.accept seen).
 export type FactoryAcceptor = "human" | `role:${string}` | `role+report:${string}`;
 export const FACTORY_DEFAULTS = { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7, weekUsd: 20 as number | false };
-export const FACTORY_WATCH = { silentMin: 15, turnMin: 60, repeats: 5, pass: 0.9, blocks: 3, votes: 5 };
+export const FACTORY_WATCH = { silentMin: 15, turnMin: 60, repeats: 5, pass: 0.9, blocks: 3, votes: 5, admit: 0.9, admitN: 10 };
+export const FACTORY_REVISE = { maxItems: 2, maxUsd: 5 };
 // queued → working → claimed (commits, clean tree) → inspecting (the inspector chat's factory_verdict; a fail goes
 // back to working) → pr (a draft PR) → merged | closed (the PR's outcome, from GitHub) → (merged, in its held window)
 // kept | escaped (a revert of its landed SHA on the base branch within the window, or factory.escape). Only hostd
@@ -1023,7 +1039,7 @@ export interface Methods {
   // kind: default code. blockedBy (FactoryItem's): each on the line or a ticket of the mapped tracker, no cycle
   // through the line's items (proposals too), else refused. acceptor: only "human" (an item's trust is only lowered).
   "factory.enqueue": [{ project: string; key: string; prompt: string; kind?: FactoryKind; blockedBy?: string[]; acceptor?: "human" }, FactoryItem];
-  "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; paused: string[]; decisions: FactoryDecision[]; configured: Record<string, FactorySettings> }]; // configured: by project, its settings with the defaults; paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way
+  "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; paused: string[]; decisions: FactoryDecision[]; configured: Record<string, FactorySettings>; admission: Record<string, FactoryAdmission> }]; // configured: by project, its settings with the defaults; paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
   "factory.halt": [{ project: string; on: boolean }, {}];
   "factory.resolve": [{ project: string; key: string; to: "queued" | "dropped" }, FactoryItem];
   "factory.stop": [{ project: string; key: string }, FactoryItem];
@@ -1084,6 +1100,15 @@ export interface Methods {
   "factory.decisions": [{ project?: string; query?: string; limit?: number }, FactoryDecision[]];
   // The human resumes a project's autopass paused after watch.blocks blocked decisions in a row.
   "factory.resume": [{ project: string }, {}];
+  // The MCP server's factory_revise, token as tracker.call's: only a project's product chat, on a decision of the
+  // product's in effect in that project's journal, still the latest on its matter: a gate's kill or defer to go (its
+  // proposal back on the line), its go to kill before the task started; a dispute's keep to drop or back, before the
+  // next inspection round began. why: 1 to MAX_ASK characters, untrusted, stored redacted. Journaled with revises; how
+  // heavy it is (FactorySettings.product.revise) says whether the watch or the human decides.
+  "factory.revise": [{ token: string; decision: number; verdict: string; why: string }, {}];
+  // The human runs the project's watch over the recorded set (FactoryWatchEval), its dollars the project's watch spend.
+  // Never an agent's.
+  "factory.watch_eval": [{ project: string }, FactoryWatchEval];
   // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or
   // unsafe project file runs nothing). Each runs as `<shell setting or $SHELL> -lc <command>` in its own
   // process group with env: hostd's + host/project/local env (secrets resolved, redacted from output) +
@@ -1114,7 +1139,7 @@ export type Method = keyof Methods;
 // All a client hostd started itself (an agent, its shell, a script; hostd/peer.ts) may call: its chat's MCP token
 // methods. Anything else speaks for the user (send, approve, deliver, enqueue, trust...), so an agent in bypass can
 // neither approve its own work nor talk to another chat as the user.
-export const AGENT_METHODS: readonly Method[] = ["session.peers", "session.message", "tracker.call", "factory.verdict", "factory.propose", "factory.result", "factory.ask", "factory.role_answer", "factory.dispute_open", "factory.accept_verdict", "factory.decide"];
+export const AGENT_METHODS: readonly Method[] = ["session.peers", "session.message", "tracker.call", "factory.verdict", "factory.propose", "factory.result", "factory.ask", "factory.role_answer", "factory.dispute_open", "factory.accept_verdict", "factory.decide", "factory.revise"];
 export type Params<M extends Method> = Methods[M][0];
 export type Result<M extends Method> = Methods[M][1];
 
