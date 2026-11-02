@@ -14,7 +14,7 @@ const ROLES = { pm: { agent: "claude", brief: "You own the roadmap of logins." }
 const WATCH = "http:gpt-6-sol@http://watch.test/v1";
 
 // The watch's endpoint, as hostd-factory-product's: says(user message) names its answer and how sure.
-type Says = { answer: string; p?: number; reason?: string };
+type Says = { answer: string; p?: number; reason?: string; nolog?: boolean };
 // answer "500": the call fails. held: a request waits on it.
 let says: (user: string) => Says = () => ({ answer: "ok" }), bodies: any[] = [], held: Promise<void> | null = null;
 const real = globalThis.fetch;
@@ -24,9 +24,10 @@ beforeAll(() => {
     const body = JSON.parse(String(init!.body));
     bodies.push(body);
     if (held) await held;
-    if (says(body.messages[1].content).answer === "500") return new Response("down", { status: 500 });
     const a = says(body.messages[1].content), p = a.p ?? 0.97, other = a.answer === "ok" ? "no" : "ok";
+    if (a.answer === "500") return new Response("down", { status: 500 });
     const tokens = ['{"', "answer", '":"', a.answer, '","reason":"', a.reason ?? "fine", '"}'];
+    if (a.nolog) return Response.json({ choices: [{ message: { content: tokens.join("") } }], usage: { prompt_tokens: 1000, completion_tokens: 100 } });
     return Response.json({ choices: [{ message: { content: tokens.join("") }, logprobs: { content: tokens.map((token, i) => ({ token, logprob: 0, top_logprobs: i === 3 ? [{ token: a.answer, logprob: Math.log(p) }, { token: other, logprob: Math.log(1 - p) }] : [] })) } }],
       usage: { prompt_tokens: 1000, completion_tokens: 100 } }); // $0.003 a call
   }) as typeof fetch;
@@ -311,4 +312,43 @@ test("r1-6: an eval's dollars count as each answer comes: a run a stop cuts shor
   expect(r).toHaveLength(1);
   expect(r[0]!.done).toBe(0);
   expect(r[0]!.watch_usd).toBeCloseTo(5 * 0.003, 6); // beta's four points and alpha's first
+}, 30_000);
+
+// Gate round 2 (GPT-6.1).
+const C1 = "criterion c1: the task in the prompt is done\n\nwhy (the builder's): done in the proxy\n\nevidence (the inspector's): none";
+test("r2-1: the human's verdict on one criterion's dispute is no other criterion's: it clears and labels only decisions on its own", async () => {
+  const { c, p, db } = await product();
+  const ts = Date.now(), dec = (outcome: string, pending: number) => Number(db.query("INSERT INTO factory_decisions (project, key, run, subject, at, matter, verdict, reason, by, outcome, pending, journal, criterion, ts, updated_at) VALUES (?, 'ENG-1', 1, 'dispute', ?, ?, 'drop', 'not needed', 'product:pm', ?, ?, '(none yet)', 'c1', ?, ?)").run(p.id, ts, C1, outcome, pending, ts, ts).lastInsertRowid);
+  const waiting = dec("confirm", 1);
+  dec("blocked", 0); // the human never answered c1
+  db.run("UPDATE factory_items SET dispute = ? WHERE key = 'ENG-1'", [JSON.stringify({ criterion: "c2", text: "tests and checks are not weakened (no stubs, skips, return true)", why: "x", evidence: "y", ts })]);
+  await c.call("factory.dispute", { project: p.id, key: "ENG-1", verdict: "keep", note: "c2 stays" });
+  expect((db.query("SELECT pending FROM factory_decisions WHERE id = ?").get(waiting) as { pending: number }).pending).toBe(1);
+  expect(await c.call<FactoryWatchEval>("factory.watch_eval", { project: p.id })).toMatchObject({ n: 0 });
+}, 30_000);
+
+test("r2-2: a dispute decision in effect is revised while it is the latest on its criterion, whatever another criterion's say", async () => {
+  const { p, db, revise, latest, killed } = await product();
+  const k = await killed(1), ts = Date.now() - 1000;
+  const ins = (criterion: string, verdict: string, matter: string) => Number(db.query("INSERT INTO factory_decisions (project, key, run, subject, at, matter, verdict, reason, by, outcome, journal, criterion, ts, updated_at) VALUES (?, 'ENG-1', 1, 'dispute', ?, ?, ?, 'r', 'product:pm', 'applied', '(none yet)', ?, ?, ?)").run(p.id, ts, matter, verdict, criterion, ts, ts).lastInsertRowid);
+  const d0 = ins("c1", "drop", C1);
+  ins("c2", "keep", "criterion c2: tests and checks are not weakened (no stubs, skips, return true)\n\nwhy: x");
+  await revise(k.m, d0, "keep", "the redirect is the app's after all");
+  expect(await latest()).toMatchObject({ subject: "dispute", verdict: "keep", revises: d0 });
+}, 30_000);
+
+test("r2-3: the watch's dollars count per call, each vote; a stop between votes makes no more calls", async () => {
+  const { c, p, s, home, record } = await product({}, false);
+  record(["alpha"]);
+  let release!: () => void;
+  let n = 0; // the first call answered; the second held, then failed (no dollars to stop it short)
+  says = () => (n++ ? { answer: "500" } : ((held = new Promise((r) => (release = r))), { answer: "ok", nolog: true }));
+  const run = c.call("factory.watch_eval", { project: p.id }).catch(() => null);
+  await until(() => (bodies.length === 2 ? true : null), 10_000, "the second vote asked");
+  await s.stop();
+  release();
+  await run;
+  await Bun.sleep(500);
+  expect(bodies).toHaveLength(2);
+  expect((openDb(home).raw.query("SELECT watch_usd FROM factory_watch_evals").get() as { watch_usd: number }).watch_usd).toBeCloseTo(0.003, 6);
 }, 30_000);

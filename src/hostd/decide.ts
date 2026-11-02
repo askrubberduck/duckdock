@@ -48,14 +48,17 @@ export function answerTop(content: { token: string; top_logprobs?: Top }[]): Top
 // The answers' shares, of all runs.
 export const shares = (answers: string[], options: string[]) => Object.fromEntries(options.map((o) => [o, answers.filter((a) => a === o).length / Math.max(answers.length, 1)]));
 
-export async function decide(question: string, options: string[], context: string, b: Backend, votes = 5): Promise<Decision> {
+// o.pay: each call's dollars as it comes back; o.stopped: checked after each call, a stop ending the votes (thrown).
+export async function decide(question: string, options: string[], context: string, b: Backend, votes = 5, o: { pay?: (usd: number) => void; stopped?: () => boolean } = {}): Promise<Decision> {
   const opts = [...new Set([...options, UNCLEAR])];
   const user = `${context}\n\n${question}\n\nAnswer with one JSON object and nothing else: {"answer": one of ${opts.map((o) => JSON.stringify(o)).join(", ")}, "reason": "one or two sentences"}.`;
   const runs: { answer: string; reason: string }[] = [];
   let usd = 0;
   for (let i = 0; i < Math.max(1, votes); i++) {
     const r = await b.call(SYSTEM, user, opts).catch(() => null); // a failed call: an unclear vote
+    if (o.stopped?.()) throw new Error("stopped");
     usd += r?.usd ?? 0;
+    if (r?.usd) o.pay?.(r.usd);
     const a = r ? parse(r.text, opts) : { answer: UNCLEAR, reason: "the call failed" };
     if (i === 0 && r?.top) {
       const q = fromTop(r.top, opts)[a.answer] ?? 0;
