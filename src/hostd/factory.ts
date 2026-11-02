@@ -84,9 +84,10 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // sha: the candidate, claimed and then inspected; it is what gets pushed. The inspection's facts: its chat, the
   // round (one per claimed → inspecting), dirty and base at its start, the criteria, and this round's messages sent
   // to the inspector and turns of it counted (fewer turns than messages on an idle chat: a turn a restart cut short).
+  // comment: the verdict table its PR is still owed (posted by step, never under a halt).
   const cols = (raw.query("PRAGMA table_info(factory_items)").all() as Row[]).map((c) => c.name);
   for (const [c, d] of [["sha", "TEXT"], ["inspector", "TEXT"], ["round", "INTEGER NOT NULL DEFAULT 0"], ["dirty", "INTEGER"], ["base", "TEXT"],
-    ["criteria", "TEXT"], ["inspect_sent", "INTEGER NOT NULL DEFAULT 0"], ["inspect_turns", "INTEGER NOT NULL DEFAULT 0"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
+    ["criteria", "TEXT"], ["inspect_sent", "INTEGER NOT NULL DEFAULT 0"], ["inspect_turns", "INTEGER NOT NULL DEFAULT 0"], ["comment", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
   const log = (r: Row, from: string | null, to: string, reason: string | null) =>
     raw.query("INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, ?, ?, ?, ?)").run(r.project, r.key, Date.now(), from, to, reason, r.run);
   // A chat the line starts is marked in its own row (sessions.create's factory), for good: replaced or orphaned, it
@@ -215,6 +216,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // by still(). What changed meanwhile is the next call's to see.
   async function step(at: Row) {
     const r = get(at.project, at.key);
+    if (r?.state === "pr" && r.comment && !halted(r.project)) return comment(r);
     if (!r || (r.state !== "claimed" && r.state !== "inspecting")) return;
     const c = config(r.project);
     const over = overOf(r, c);
@@ -295,8 +297,14 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (push.code !== 0) throw new Error(`git push: ${settings.redact(push.stderr.trim() || `exit ${push.code}`, h.secrets)}`);
     if (!still(r, from)) return;
     const out = await gh(w.dir, ["pr", "create", "--draft", "--fill", "--head", w.branch], h.env).catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets))));
-    move(r, "pr", out.trim().split("\n").findLast(Boolean) ?? null);
-    if (v) await gh(w.dir, ["pr", "comment", r.reason, "--body", tableOf(v)], h.env)
+    move(r, "pr", out.trim().split("\n").findLast(Boolean) ?? null, { comment: v ? tableOf(v) : null });
+    if (v) again(r); // a new act: the halt is looked at again first
+  }
+  // A gh failure is a log note; the PR stands without its table.
+  async function comment(r: Row) {
+    const h = settings.hostEnv(), body: string = r.comment;
+    set(r, { comment: null }); // once: a failure is not retried
+    await gh(db.workspace(r.workspace)!.dir, ["pr", "comment", r.reason, "--body", body], h.env)
       .catch((e) => log(r, "pr", "pr", `pr comment: ${settings.redact(String(e?.message ?? e), h.secrets)}`));
   }
 
@@ -362,6 +370,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   function tick() {
     if (down) return;
     const items = raw.query("SELECT * FROM factory_items WHERE state IN ('queued', 'working', 'claimed', 'inspecting', 'waiting-human') ORDER BY created_at").all() as Row[];
+    for (const r of raw.query("SELECT * FROM factory_items WHERE state = 'pr' AND comment IS NOT NULL").all() as Row[]) void serial(r, () => step(r));
     for (const r of items) {
       if (r.state === "claimed" || r.state === "inspecting") void serial(r, () => step(r));
       else if (r.state === "working" && !r.session) void start(r); // a restart between worktree and chat

@@ -232,11 +232,12 @@ test("a restart after the inspector's second turn without a verdict: the human, 
 
 let unhold = () => {};
 afterEach(() => unhold());
-// Holds every push open until release, before git resolves what it pushes: a git on PATH that waits, then runs git.
-function holdPush() {
-  const bin = mkdtempSync(join(tmpdir(), "duckdock-git-")), mark = join(bin, "pushing"), go = join(bin, "go"), path = process.env.PATH;
-  writeFileSync(join(bin, "git"), `#!/bin/sh\nif [ "$1" = push ]; then touch "${mark}"; while [ ! -f "${go}" ]; do sleep 0.05; done; fi\nexec "${Bun.which("git")}" "$@"\n`);
-  chmodSync(join(bin, "git"), 0o755);
+// Holds every `cmd sub…` (git push, gh pr create) open until release, before it does anything: a cmd on PATH that waits,
+// then runs the one it shadows.
+function holdPush(cmd = "git", sub = "push") {
+  const bin = mkdtempSync(join(tmpdir(), "duckdock-hold-")), mark = join(bin, "pushing"), go = join(bin, "go"), path = process.env.PATH;
+  writeFileSync(join(bin, cmd), `#!/bin/sh\ncase "$*" in "${sub}"*) touch "${mark}"; while [ ! -f "${go}" ]; do sleep 0.05; done;; esac\nexec "${Bun.which(cmd, { PATH: path })}" "$@"\n`);
+  chmodSync(join(bin, cmd), 0o755);
   process.env.PATH = `${bin}:${path}`;
   unhold = () => void ((process.env.PATH = path), rmSync(bin, { recursive: true, force: true }), (unhold = () => {}));
   return { pushing: () => until(() => (existsSync(mark) ? true : null), 10_000, "the push"), release: () => writeFileSync(go, "") };
@@ -337,4 +338,23 @@ test("a limit lowered during the push holds: no PR, the item waits for the human
   hold.release();
   expect((await reach("ENG-18", "waiting-human")).reason).toBe(`${turns} turns`);
   expect(prs()).toEqual([]);
+}, 20_000);
+
+test("a halt while the PR is made holds its comment: posted only once the halt ends", async () => {
+  ghReset();
+  const { c, p, a, reach, item } = await line("commit", ON);
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-19", prompt: "x" });
+  await inspecting(item, "ENG-19");
+  const i = await inspector(a.insp);
+  const hold = holdPush("gh", "pr create"); // only now: the line's own gh calls before it run free
+  await answer(c, i);
+  end(i);
+  await hold.pushing();
+  await c.call("factory.halt", { project: p.id, on: true });
+  hold.release();
+  await reach("ENG-19", "pr");
+  await Bun.sleep(2500); // a tick past it
+  expect(prs().filter((l) => l.startsWith("pr comment"))).toEqual([]);
+  await c.call("factory.halt", { project: p.id, on: false });
+  await until(() => (prs().some((l) => l.startsWith("pr comment")) ? true : null), 10_000, "the comment");
 }, 20_000);
