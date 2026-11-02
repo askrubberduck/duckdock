@@ -1634,6 +1634,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
   const api = {
     caller, // factory.verdict's
+    // The chat's pending asks, oldest first: a question's id and questions, or an approval's id and null (the factory's).
+    asks: (id: string) => [...(lives.get(id)?.asks ?? [])],
     list: () => db.list().map(withTasks),
     // Chats a hostd replace would cut short: a turn under way, or background work.
     busy: () => db.list().filter((s) => s.status === "working" || s.status === "needs-approval" || bgCount(lives.get(s.id))).length,

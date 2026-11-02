@@ -62,6 +62,34 @@ test("the builder's question keeps the item working, shows as ask; the answer cl
   expect((await list()).log.map((l) => l.to)).toContain("claimed");
 }, 20_000);
 
+test("two pending questions: ask shows the oldest; answering the newer keeps it and the item working", async () => {
+  const { a, c, item, list, it } = await held();
+  const q = (id: string) => ({ type: "question" as const, id, questions: [{ text: id, options: [{ label: "y" }] }] });
+  a.emits[0]!(q("q1"));
+  a.emits[0]!(q("q2"));
+  await until(async () => ((await item("ENG-1")).ask?.id === "q1" ? true : null), 10_000, "the oldest ask");
+  await c.call("session.answer", { session: it.session, id: "q2", answers: [["y"]] });
+  await Bun.sleep(2500);
+  expect(await item("ENG-1")).toMatchObject({ state: "working", ask: { id: "q1" } });
+  await c.call("session.answer", { session: it.session, id: "q1", answers: null });
+  await until(async () => ((await item("ENG-1")).ask === null ? true : null), 10_000, "no ask");
+  expect((await list()).log.filter((l) => l.reason?.startsWith("question ")).map((l) => l.reason)).toEqual(["question answered after 0m", "question declined after 0m"]);
+  expect((await item("ENG-1")).state).toBe("working");
+}, 20_000);
+
+test("stopped while its worktree is made: no chat, no prompt; queued again, it gets both", async () => {
+  const { a, c, p, item } = await line("held");
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "do it" });
+  // as soon as start has moved it: it is then in workspaceCreate
+  const it = await until(() => c.call<FactoryItem>("factory.stop", { project: p.id, key: "ENG-1" }).catch((e) => (String(e.message).includes("is queued") ? null : Promise.reject(e))), 10_000, "working");
+  expect([it.state, it.workspace, it.session]).toEqual(["waiting-human", null, null]);
+  await Bun.sleep(2500);
+  expect([a.sends.length, (await c.call<Session[]>("session.list")).length, (await item("ENG-1")).state]).toEqual([0, 0, "waiting-human"]);
+  await c.call("factory.resolve", { project: p.id, key: "ENG-1", to: "queued" });
+  await until(() => (a.sends.length ? true : null), 10_000, "its prompt");
+  expect(a.sends[0]).toStartWith("do it");
+}, 20_000);
+
 test("an approval request still parks, a question pending or not", async () => {
   const { a, item, reach } = await held();
   a.emits[0]!({ type: "question", id: "q1", questions: [{ text: "?", options: [{ label: "y" }] }] });
