@@ -1350,7 +1350,9 @@ function App({ client }: { client: Client }) {
           const open = chat ? () => tabTo(key(host, chat.id)) : undefined;
           const waiting = i.state === "waiting-human", pr = i.state === "pr", running = ["working", "claimed", "inspecting"].includes(i.state), gate = i.state === "proposed" || i.state === "deferred", delivered = i.state === "delivered";
           // Its question (answered in its chat) or watchdog note first: what needs the human now.
-          const why = [i.ask && `? ${i.ask.questions[0]?.text ?? ""}`, i.watch, i.spawnedFrom && t("factory.from", { key: i.spawnedFrom }), i.reason].filter(Boolean).join(" · ");
+          // Its links (blocked: its reason names what it waits for); who waits for it is the app's card alone (a PR's URL fills the row).
+          const why = [i.ask && `? ${i.ask.questions[0]?.text ?? ""}`, i.watch, ...(i.blocked ? [] : i.blockedBy.map((k) => t("factory.after", { key: k }))),
+            i.spawnedFrom && t("factory.from", { key: i.spawnedFrom }), i.reason].filter(Boolean).join(" · ");
           const verdict = (v: "go" | "kill") => () => run(call(host, "factory.gate", { project: id, key: i.key, verdict: v }));
           const accept = (v: "accept" | "reject") => () => run(call(host, "factory.accept", { project: id, key: i.key, verdict: v }));
           return { id: `${host}/${id}/${i.key}`, left: `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${t(`factory.state.${i.state}`).padEnd(10)} ${String(i.turns).padStart(3)} $${i.costUsd.toFixed(2)}${i.kind !== "code" ? ` ${t(`factory.kind.${i.kind}`)}` : ""}`, right: why,

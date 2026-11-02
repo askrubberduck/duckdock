@@ -558,6 +558,12 @@ export interface FactoryItem {
   // maxUsd, maxTurns: its own limits under the project's (an auto rule's), null: the project's.
   source: "human" | "agent";
   spawnedFrom: string | null;
+  // blockedBy: keys it waits for, each cleared by fact: a code item's landed SHA in origin/<the base it starts from>, a
+  // document's accepted, a key off the line its ticket done in the repo's mapped tracker; an escaped, closed or dropped
+  // one never clears (the item goes to waiting-human). blocked: queued and not all cleared yet: it neither starts nor
+  // holds a wip place (reason: what it waits for, checked with the PR poll).
+  blockedBy: string[];
+  blocked: boolean;
   acceptor: "human";
   maxUsd: number | null;
   maxTurns: number | null;
@@ -954,8 +960,9 @@ export interface Methods {
   // again, in the same chat, with fresh limits) or dropped; a pr item to dropped. stop: a working, claimed or
   // inspecting item to waiting-human, its chats interrupted. escape: the key's newest run still in its held window to
   // escaped (the human saw it reverted or broken; it may be one the key was enqueued again over), reason required. metrics: by project, days default 7, from the line's own tables.
-  // kind: default code.
-  "factory.enqueue": [{ project: string; key: string; prompt: string; kind?: FactoryKind }, FactoryItem];
+  // kind: default code. blockedBy (FactoryItem's): each on the line or a ticket of the mapped tracker, no cycle
+  // through the line's items (proposals too), else refused.
+  "factory.enqueue": [{ project: string; key: string; prompt: string; kind?: FactoryKind; blockedBy?: string[] }, FactoryItem];
   "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; configured: Record<string, FactorySettings> }]; // configured: by project, its settings with the defaults
   "factory.halt": [{ project: string; on: boolean }, {}];
   "factory.resolve": [{ project: string; key: string; to: "queued" | "dropped" }, FactoryItem];
@@ -966,8 +973,9 @@ export interface Methods {
   // mapped tracker first, and its key; none or a failure: it goes as FP-<n>), clarify leaves it proposed with the
   // note (required), defer to deferred, kill to dropped. research: a new research item FP-<n> (spawnedFrom: this one;
   // its prompt asks to look into this one's text first) queued at once, this one deferred (reason "after FP-<n>").
-  // kind: the item's kind from now on (not with research or kill). The human's; never an agent's.
-  "factory.gate": [{ project: string; key: string; verdict: "go" | "clarify" | "defer" | "kill" | "research"; note?: string; kind?: FactoryKind }, FactoryItem];
+  // kind: the item's kind from now on (not with research or kill). blockedBy: with go only, as enqueue's. The human's;
+  // never an agent's.
+  "factory.gate": [{ project: string; key: string; verdict: "go" | "clarify" | "defer" | "kill" | "research"; note?: string; kind?: FactoryKind; blockedBy?: string[] }, FactoryItem];
   // The acceptor's verdict on a delivered document: accept → accepted (its ticket, with the tracker on, gets the
   // document as a comment and goes to done); reject → back to working in the same chat with the note, an attempt (past
   // retries: waiting-human). Refused while the line is halted. The human's; never an agent's.

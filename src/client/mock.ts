@@ -150,12 +150,13 @@ export const mockTickets = (): Tickets => ({
     const x = MOCK_TICKETS.find((t) => t.key === key);
     if (!x) throw new Error(`linear: no issue ${key}`);
     const body = `Users who sign in from a deep link land on \`/login\` again.\n\n- Repro: open \`/settings\` signed out\n- Expected: back to \`/settings\` after sign-in`;
-    return { ticket: x, body, comments: [{ author: "Dana", body: "Seen on Safari too.", createdAt: ago(30) }, { author: "Me", body: "Looks like the `next` param is dropped.", createdAt: ago(3) }], fetchedAt: Date.now() };
+    return { ticket: x, body, comments: [{ author: "Dana", body: "Seen on Safari too.", createdAt: ago(30) }, { author: "Me", body: "Looks like the `next` param is dropped.", createdAt: ago(3) }], ...(key === "ENG-151" && { blockedBy: [MOCK_TICKETS[0]!] }), fetchedAt: Date.now() };
   },
   test: async () => ({ user: "Me (mock)" }),
   comment: async () => ({}),
   link: async () => ({}),
   move: async (_key: string, to: "started" | "done") => ({ state: to === "done" ? "Done" : "In Progress" }),
+  mapped: () => true,
   create: async (items) => ({ created: items.map((x, i) => ({ ref: x.ref, key: `ENG-${200 + i}`, url: `https://linear.app/acme/issue/eng-${200 + i}` })) }),
   clear() {},
 });
@@ -293,14 +294,16 @@ export function createMockClient(): Client {
   };
   {
     const at = Date.now() - 40 * 60_000, item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
-      ({ project: "p1", key, state, kind: "code", result: null, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: 1, watch: null, ask: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, acceptor: "human", maxUsd: null, maxTurns: null, createdAt: at, updatedAt: at, ...o });
-    fItems.push(item("ENG-160", "pr", { turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48" }), item("ENG-161", "waiting-human", { turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries" }), item("ENG-162", "queued"), item("ENG-158", "merged", { turns: 9, costUsd: 2.4, run: 2, reason: "3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6", heldUntil: at + 7 * 86_400_000 }),
+      ({ project: "p1", key, state, kind: "code", result: null, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: 1, watch: null, ask: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, blockedBy: [], blocked: false, acceptor: "human", maxUsd: null, maxTurns: null, createdAt: at, updatedAt: at, ...o });
+    fItems.push(item("ENG-160", "pr", { turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48" }), item("ENG-161", "waiting-human", { turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries" }), item("ENG-162", "queued", { blockedBy: ["ENG-157"] }), item("ENG-158", "merged", { turns: 9, costUsd: 2.4, run: 2, reason: "3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6", heldUntil: at + 7 * 86_400_000 }),
       item("ENG-163", "working", { turns: 3, costUsd: 0.6, session: "a3f9", ask: { id: "q1", ts: at, questions: [{ text: "Keep the old /login route as a redirect?", options: [{ label: "Yes" }, { label: "No" }], custom: true }] } }),
       item("ENG-157", "kept", { turns: 5, costUsd: 1.2, reason: null }),
       // the gate: a builder's proposal, untrusted text for the human to read
       item("FP-1", "proposed", { source: "agent", spawnedFrom: "ENG-163", reason: "no auto rule matches", prompt: "Extract the session store\n\nThe /login fix needs the session store out of the router first.\n\nAcceptance criteria:\n- the router no longer reads cookies" }),
       // a research item's document, waiting for the human's acceptance
-      item("ENG-164", "delivered", { kind: "research", turns: 2, costUsd: 0.9, prompt: "ENG-164: why are logins slow?", result: "## Findings\n\n- The session lookup runs **twice** per request (`router.ts`).\n- p95 login: 840 ms, of it 610 ms in the lookup.\n\n## Recommendation\n\nCache the lookup per request." }));
+      item("ENG-164", "delivered", { kind: "research", turns: 2, costUsd: 0.9, prompt: "ENG-164: why are logins slow?", result: "## Findings\n\n- The session lookup runs **twice** per request (`router.ts`).\n- p95 login: 840 ms, of it 610 ms in the lookup.\n\n## Recommendation\n\nCache the lookup per request." }),
+      // a dependent: queued till its blocker's commit is in main
+      item("ENG-165", "queued", { blockedBy: ["ENG-160"], blocked: true, reason: "waits for ENG-160 (pr)" }));
     for (const i of fItems) fLog.push({ project: "p1", key: i.key, run: 1, ts: at, from: null, to: i.state, reason: i.reason });
   }
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u));
@@ -895,7 +898,7 @@ export function createMockClient(): Client {
       if (!handlers["settings.get"](host, { project: p.project }).effective.factory) throw new Error("this project has no factory settings");
       const old = fItems.find((i) => i.key === p.key);
       if (old && !["merged", "kept", "escaped", "closed", "dropped", "accepted"].includes(old.state)) throw new Error(`${p.key} is on the line already`);
-      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", kind: p.kind ?? "code", result: null, prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: (old?.run ?? 0) + 1, watch: null, ask: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, acceptor: "human", maxUsd: null, maxTurns: null, createdAt: Date.now(), updatedAt: Date.now() };
+      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", kind: p.kind ?? "code", result: null, prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: (old?.run ?? 0) + 1, watch: null, ask: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, blockedBy: p.blockedBy ?? [], blocked: !!p.blockedBy?.length, acceptor: "human", maxUsd: null, maxTurns: null, createdAt: Date.now(), updatedAt: Date.now() };
       fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i);
       fLog.push({ project: p.project, key: p.key, run: i.run, ts: Date.now(), from: null, to: "queued", reason: null });
       return i;
@@ -963,6 +966,7 @@ export function createMockClient(): Client {
         return i;
       }
       fMove(i, p.verdict === "go" ? "queued" : p.verdict === "defer" ? "deferred" : "dropped", note || "by the user");
+      if (p.verdict === "go" && p.blockedBy?.length) Object.assign(i, { blockedBy: p.blockedBy, blocked: true });
       return i;
     },
     // the Work board's $: ENG-142 over two branches, API-91 on server-1, one branch naming no ticket

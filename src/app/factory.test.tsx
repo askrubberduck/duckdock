@@ -146,6 +146,43 @@ test("an epic loads with its open tickets: the checked ones go on the line at on
   s.renderer.destroy();
 });
 
+test("links: an epic's tickets go on with their blockers, a single one with its After keys; rows show what each waits for, came from and holds up", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const client = { tickets: mockTickets(), call: mock.call } as never;
+  let el: ReactNode, form: ReactNode;
+  function Host() {
+    const [, bump] = useState(0);
+    el = Factory({ client, close() {}, openChat() {}, setUp() {} });
+    form = EnqueueForm({ client, pre: { host: "local", project: "p1", key: "ENG-150" }, lists: {}, setUp() {}, done: () => bump((n) => n + 1) });
+    return <text>form</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  await settle();
+  const kidsBtn = all(form).find((e) => e.type === "button" && String([e.props.children].flat().join("")).startsWith("Enqueue 2"))!;
+  await act(async () => kidsBtn.props.onClick());
+  await settle();
+  const items = async () => (await mock.call("local", "factory.list", { project: "p1" })).items;
+  expect((await items()).filter((i) => i.key === "ENG-142" || i.key === "ENG-151").map((i) => [i.key, i.blockedBy])).toEqual([["ENG-142", []], ["ENG-151", ["ENG-142"]]]);
+  const field = (label: string) => all(form).find((e) => e.props["aria-label"] === label)!;
+  await act(async () => field("Ticket key").props.onChange({ target: { value: "ENG-170" } }));
+  await act(async () => field("Prompt").props.onChange({ target: { value: "fix it" } }));
+  await act(async () => field("After").props.onChange({ target: { value: "eng-160, ENG-151" } }));
+  await settle();
+  await act(async () => all(form).find((e) => e.type === "form")!.props.onSubmit({ preventDefault() {} }));
+  await settle();
+  expect((await items()).find((i) => i.key === "ENG-170")?.blockedBy).toEqual(["ENG-160", "ENG-151"]);
+  await act(async () => void (await Bun.sleep(3100))); // the screen's next poll
+  await settle();
+  const chips = (k: string) => [...renderToStaticMarkup(all(el).find((e) => e.props["data-key"] === k)!).matchAll(/data-link="(\w+)">([^<]*)</g)].map((m) => `${m[1]} ${m[2]}`);
+  expect(chips("ENG-165")).toEqual(["blocker waits for ENG-160"]);
+  expect(chips("ENG-160")).toEqual(["waiter ENG-165 waits for it", "waiter ENG-170 waits for it"]);
+  expect(chips("FP-1")).toEqual(["from from ENG-163"]);
+  expect(chips("ENG-162")).toEqual(["blocker after ENG-157"]); // cleared
+  s.renderer.destroy();
+}, 15_000);
+
 test("the project switched while an epic loads: the late answer for the old one shows no rows and Enqueue sends nothing", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();

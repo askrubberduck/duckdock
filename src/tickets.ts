@@ -542,6 +542,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       return { user: (await jira(c, "/rest/api/3/myself")).displayName };
     },
     clear: () => cache.clear(), // the config changed
+    mapped: (key: string, origin?: string) => mappedFor(read(), key, origin), // the factory line's ops: key is the repo's mapped tracker's
   };
 }
 export type Tickets = ReturnType<typeof createTickets>;
@@ -565,7 +566,7 @@ export async function runOp(t: Tickets, op: TrackerOp, a: TrackerArgs): Promise<
   };
   const origin = typeof a.origin === "string" ? a.origin : undefined;
   switch (op) {
-    case "get": return t.view(key(), origin, true);
+    case "get": return a.mapped === true && !t.mapped(key(), origin) ? null : t.view(key(), origin, true); // mapped: as move's
     case "search": return t.list(origin, typeof a.query === "string" ? a.query : "", true);
     case "comment":
       if (typeof a.text !== "string" || !a.text.trim() || a.text.length > 30_000) throw new Error("text must be 1 to 30000 characters");

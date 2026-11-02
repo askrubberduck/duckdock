@@ -4,7 +4,7 @@ import { FACTORY_KINDS, type FactoryItem, type FactoryKind, type FactoryMetrics,
 import { acceptanceOf } from "../tickets.ts";
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
-       duckdock factory [--host H] enqueue [--kind ${FACTORY_KINDS.join("|")}] <project> <KEY-1> <prompt...>
+       duckdock factory [--host H] enqueue [--kind ${FACTORY_KINDS.join("|")}] [--after KEY-2,KEY-3] <project> <KEY-1> <prompt...>
        duckdock factory [--host H] halt <project> on|off
        duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped
        duckdock factory [--host H] escape <project> <KEY-1> <reason...>
@@ -29,8 +29,12 @@ export const report = (name: string, m: FactoryMetrics) => [
 export async function main(argv: string[]) {
   let host = "local";
   if (argv[0] === "--host") [, host = fail(), ...argv] = argv;
-  const kinded = argv[0] === "enqueue" && argv[1] === "--kind", kind = kinded ? argv.splice(1, 2)[1] as FactoryKind : undefined;
-  if (kinded && !FACTORY_KINDS.includes(kind!)) fail();
+  let kind: FactoryKind | undefined, after: string[] | undefined;
+  while (argv[0] === "enqueue" && (argv[1] === "--kind" || argv[1] === "--after")) {
+    const [, flag, v = fail()] = argv.splice(0, 3, "enqueue");
+    if (flag === "--kind") kind = FACTORY_KINDS.includes(v as FactoryKind) ? v as FactoryKind : fail();
+    else after = v.split(",").map((k) => k.trim()).filter(Boolean);
+  }
   const [cmd, project, ...rest] = argv;
   const c = (await import("./conn.ts")).createClient([host]);
   const until = Date.now() + 15_000;
@@ -50,7 +54,7 @@ export async function main(argv: string[]) {
   } else if (cmd === "enqueue" && rest.length >= 2) {
     const prompt = rest.slice(1).join(" ");
     if (!acceptanceOf(prompt).length) console.error('note: no "Acceptance criteria" list; the inspector judges the task as a whole');
-    console.log(row(await call("factory.enqueue", { project: pid(project), key: rest[0]!, prompt, ...(kind && { kind }) })));
+    console.log(row(await call("factory.enqueue", { project: pid(project), key: rest[0]!, prompt, ...(kind && { kind }), ...(after?.length && { blockedBy: after }) })));
   }
   else if (cmd === "halt" && (rest[0] === "on" || rest[0] === "off")) await call("factory.halt", { project: pid(project), on: rest[0] === "on" });
   else if (cmd === "escape" && rest.length >= 2) console.log(row(await call("factory.escape", { project: pid(project), key: rest[0]!, reason: rest.slice(1).join(" ") })));
