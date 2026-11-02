@@ -110,3 +110,23 @@ test.skipIf(!Bun.which("tmux"))("/factory: a disputing item's row and a role-acc
   await until("the dispute's facts", (s) => s.includes("The builder disputes c2") && s.includes("the export runs under 1 s for 10k rows") && s.includes("untrusted")
     && s.includes("speed is another ticket") && s.includes("timed 1.8 s on the fixture") && s.includes("k Keep · d Drop the criterion"));
 }, 30_000);
+
+// The product's decision on a proposal: its row's reason says so (a blocked one names the watch); y confirms it (factory.confirm).
+test.skipIf(!Bun.which("tmux"))("/factory: a proposal's row with the product's decision; y confirms it", async () => {
+  launch();
+  await until("the workspaces", (s) => s.includes("Request logging"));
+  const open = async () => {
+    await keys("C-k");
+    tmux("send-keys", "-t", "tui", "-l", "factory");
+    await until("the palette row", (s) => s.includes("/factory"));
+    await keys("Enter");
+  };
+  await open();
+  await until("the decisions", (s) => /FP-2\s+proposed\s+0 \$0\.00\s+from ENG-163 · product suggests go/.test(s) && s.includes("product go blocked by the watch (journal)"));
+  await keys(...Array(13).fill("Down"), "Enter"); // past the project's row and twelve items
+  await until("its verdicts", (s) => s.includes("FP-2: Extract the cookie parser") && s.includes("y Confirm · n No · g Go · k Kill"));
+  await Bun.sleep(700); // a letter right after it opened is ignored
+  await keys("y");
+  await open();
+  await until("confirmed", (s) => s.includes("by the user (product:pm)")); // a go as the human's own
+}, 30_000);

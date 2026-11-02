@@ -21,6 +21,7 @@ export function createTrackers<S>(o: {
   builder?: (session: string) => boolean; // a factory line's builder chat: its MCP server lists factory_propose
   doc?: (session: string) => boolean; // a builder of a document kind: also factory_result
   role?: (session: string) => boolean; // a factory line's role chat: factory_answer
+  product?: (session: string) => boolean; // a project's product chat: factory_decide alone
   ask: (s: S, p: { id: string; op: (typeof TRACKER_OPS)[number]; args: TrackerArgs; trusted: boolean }) => void;
   fetch?: Fetch;
 }) {
@@ -58,7 +59,7 @@ export function createTrackers<S>(o: {
       const [command, ...args] = self();
       const build = process.env.DUCKDOCK_BUILD; // from source: main.ts skips its git stamp
       const tickets = !!synced() || offering.size > 0;
-      return { command: command!, args: [...args, "mcp"], env: { DUCKDOCK_HOME: o.home, DUCKDOCK_MCP_TOKEN: token, ...(tickets && { DUCKDOCK_MCP_TICKETS: "1" }), ...(write && { DUCKDOCK_MCP_WRITE: "1" }), ...(o.inspector?.(session) && { DUCKDOCK_MCP_INSPECTOR: "1" }), ...(o.builder?.(session) && { DUCKDOCK_MCP_BUILDER: "1" }), ...(o.doc?.(session) && { DUCKDOCK_MCP_DOC: "1" }), ...(o.role?.(session) && { DUCKDOCK_MCP_ROLE: "1" }), ...(build && { DUCKDOCK_BUILD: build }) } };
+      return { command: command!, args: [...args, "mcp"], env: { DUCKDOCK_HOME: o.home, DUCKDOCK_MCP_TOKEN: token, ...(tickets && { DUCKDOCK_MCP_TICKETS: "1" }), ...(write && { DUCKDOCK_MCP_WRITE: "1" }), ...(o.inspector?.(session) && { DUCKDOCK_MCP_INSPECTOR: "1" }), ...(o.builder?.(session) && { DUCKDOCK_MCP_BUILDER: "1" }), ...(o.doc?.(session) && { DUCKDOCK_MCP_DOC: "1" }), ...(o.role?.(session) && { DUCKDOCK_MCP_ROLE: "1" }), ...(o.product?.(session) && { DUCKDOCK_MCP_PRODUCT: "1" }), ...(build && { DUCKDOCK_BUILD: build }) } };
     },
     drop, // the chat's agent stopped: its token is void
     who: (token: unknown) => (typeof token === "string" ? tokens.get(token) : undefined), // the chat whose agent holds it

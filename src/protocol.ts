@@ -366,7 +366,7 @@ export interface MovedChat {
   permission: PermissionMode;
   title: string;
   createdAt: number;
-  opts: { model?: string; effort?: string; fast?: boolean; plan?: boolean; env?: Record<string, string>; handoffFrom?: string; factory?: boolean; inspector?: boolean; role?: string }; // factory: started by a factory line; inspector: as its inspector; role: as its role of that name
+  opts: { model?: string; effort?: string; fast?: boolean; plan?: boolean; env?: Record<string, string>; handoffFrom?: string; factory?: boolean; inspector?: boolean; role?: string; product?: boolean }; // factory: started by a factory line; inspector: as its inspector; role: as its role of that name; product: as the project's product (a role's chat of the project, not of an item)
   movedFrom?: { host: string; session: string };
   events: SessionEvent[];
 }
@@ -516,13 +516,46 @@ export const MAX_ROLE_BRIEF = 4000, MAX_ASK = 4000, MAX_ASKS = 3; // a brief's a
 // false: no cap. A human's go is never capped.
 // accept: who accepts a document kind's result (FactoryAcceptor), by kind, else default, else the human; code is always
 // the human's (its merge). A role must be in [roles] (claude) when the document is delivered, else the human accepts.
+// product: the project's product, a role of [roles], in one read-only chat of the project (its worktree workspace
+// factory-product): what waits for the human goes to it first, by flag (each default on): gate (a proposal no auto rule
+// let go), disputes, questions (a builder's to the human). Its verdict (factory.decide) is journaled (FactoryDecision)
+// and takes effect as the human's would, only past the watch: none (watch.model unset), the human confirms each
+// (factory.confirm). goal: the project's, in the product's brief and the watch's context.
+// watch.model: the watch, a decision model apart from the product (WATCH_MODEL): it sees the decision, the journal and
+// the goal, never a transcript. pass: the probability an answer needs (all "ok": in effect; any "no": blocked, to the
+// human); blocks: blocked decisions in a row that pause the project's autopass (the human resumes it, factory.resume);
+// votes: runs whose share of answers is the probability when the backend gives no logprobs.
 export interface FactoryAuto { from: "agent"; maxUsd?: number; maxTurns?: number }
-export interface FactorySettings { auto?: FactoryAuto[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number }; accept?: Partial<Record<"default" | Exclude<FactoryKind, "code">, FactoryAcceptor>> }
+export interface FactoryProduct { role: string; goal?: string; gate?: boolean; disputes?: boolean; questions?: boolean }
+export interface FactorySettings { auto?: FactoryAuto[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number }; accept?: Partial<Record<"default" | Exclude<FactoryKind, "code">, FactoryAcceptor>>; product?: FactoryProduct }
+// claude:<model> (one SDK turn, tools []), http:<model>@<baseUrl> (an OpenAI-compatible /chat/completions, its key
+// the host secret FACTORY_WATCH_KEY). Never codex: codex exec runs an agent with shell and file tools, a read-only
+// sandbox only limits what they write; the watch must have none.
+export const WATCH_MODEL = /^(?:(claude):([\w.:\[\]-]+)|http:([^@\s]+)@(https?:\/\/\S+))$/;
+export const WATCH_KEY = "FACTORY_WATCH_KEY";
+// A product's verdicts, by what it decides on; escalate leaves the matter to the human.
+export const DECIDE_VERDICTS = { gate: ["go", "clarify", "defer", "kill", "research", "escalate"], dispute: ["keep", "drop", "escalate"], question: ["answer", "escalate"] } as const;
+export type FactorySubject = keyof typeof DECIDE_VERDICTS;
+// One decision of the product, journaled (factory.decisions). key, run: the item it is on; matter: what it was asked
+// (the proposal, the criterion and why, the question: agents' text, untrusted); verdict, reason, text (a question's
+// answer): the product's, untrusted, null till it decides. watch: the watch's answer on its first point not in order
+// with p ≥ pass (or its last: all in order), null unwatched. outcome: asked (the product's to decide), watching,
+// applied (in effect), blocked (the watch said no), unsure (the watch was not sure), confirm (no watch, or the
+// autopass paused: the human's to confirm), confirmed, rejected (the human said no), escalated (the product left it
+// to the human, or gave none), void (the matter was settled meanwhile). pending: in Needs you, the human's now.
+// watchUsd: the watch's dollars on it (the project's watch spend).
+export interface FactoryDecision {
+  id: number; project: string; key: string; run: number; subject: FactorySubject; matter: string;
+  verdict: string | null; reason: string | null; text: string | null; by: string;
+  watch: { point: string; answer: string; p: number; reason: string; model: string } | null;
+  outcome: "asked" | "watching" | "applied" | "blocked" | "unsure" | "confirm" | "confirmed" | "rejected" | "escalated" | "void";
+  pending: boolean; watchUsd: number; ts: number; updatedAt: number;
+}
 // human; role:<name>: that role's read-only chat accepts or rejects (factory_accept_verdict); role+report:<name>: as
 // role:, and what it accepted waits in Needs you till the human has seen it (factory.accept seen).
 export type FactoryAcceptor = "human" | `role:${string}` | `role+report:${string}`;
 export const FACTORY_DEFAULTS = { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7, weekUsd: 20 as number | false };
-export const FACTORY_WATCH = { silentMin: 15, turnMin: 60, repeats: 5 };
+export const FACTORY_WATCH = { silentMin: 15, turnMin: 60, repeats: 5, pass: 0.9, blocks: 3, votes: 5 };
 // queued → working → claimed (commits, clean tree) → inspecting (the inspector chat's factory_verdict; a fail goes
 // back to working) → pr (a draft PR) → merged | closed (the PR's outcome, from GitHub) → (merged, in its held window)
 // kept | escaped (a revert of its landed SHA on the base branch within the window, or factory.escape). Only hostd
@@ -568,10 +601,11 @@ export interface FactoryItem {
   // asking: the builder's open factory.ask (it stays working, its turns not judged meanwhile); to: a role's name or
   // "human" (answered by factory.answer); unanswered: the role that gave no answer, the question now the human's.
   // question: the builder's, untrusted.
-  asking: { to: string; question: string; ts: number; unanswered?: string } | null;
+  // product: with the product first (factory.decide), not yet the human's.
+  asking: { to: string; question: string; ts: number; unanswered?: string; product?: boolean } | null;
   // dispute: the builder's open factory_dispute of a criterion the latest verdict failed (it stays working, its turns
   // not judged meanwhile), for the human's factory.dispute; why and evidence: agents' text, untrusted.
-  dispute: { criterion: string; text: string; why: string; evidence: string; ts: number } | null;
+  dispute: { criterion: string; text: string; why: string; evidence: string; ts: number; product?: boolean } | null;
   heldUntil: number | null; // merged: its window's end
   run: number; // 1, then one more each time the key is enqueued again
   // source: who put it in: the human (enqueue) or a line agent (propose; untrusted text, read, never run, till go).
@@ -613,6 +647,7 @@ export interface FactoryMetrics {
   humanMin: number;
   inWindow: number;
   kinds?: { kind: FactoryKind; accepted: number; rejected: number; escaped: number; usdPerAccepted: number | null }[];
+  watchUsd?: number; // the watch's dollars on decisions made then (absent: none)
 }
 export interface FactoryLog { project: string; key: string; run: number; ts: number; from: FactoryState | null; to: FactoryState; reason: string | null }
 export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string };
@@ -988,7 +1023,7 @@ export interface Methods {
   // kind: default code. blockedBy (FactoryItem's): each on the line or a ticket of the mapped tracker, no cycle
   // through the line's items (proposals too), else refused. acceptor: only "human" (an item's trust is only lowered).
   "factory.enqueue": [{ project: string; key: string; prompt: string; kind?: FactoryKind; blockedBy?: string[]; acceptor?: "human" }, FactoryItem];
-  "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; configured: Record<string, FactorySettings> }]; // configured: by project, its settings with the defaults
+  "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; paused: string[]; decisions: FactoryDecision[]; configured: Record<string, FactorySettings> }]; // configured: by project, its settings with the defaults; paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way
   "factory.halt": [{ project: string; on: boolean }, {}];
   "factory.resolve": [{ project: string; key: string; to: "queued" | "dropped" }, FactoryItem];
   "factory.stop": [{ project: string; key: string }, FactoryItem];
@@ -1037,6 +1072,18 @@ export interface Methods {
   // (accept: as factory.accept's accept or reject, by role:<name>); revert: the item it accepted, in its held window,
   // to escaped. note: untrusted, stored redacted.
   "factory.accept_verdict": [{ token: string; accept?: boolean; note?: string; revert?: boolean }, {}];
+  // The MCP server's factory_decide, token as tracker.call's: only the project's product chat, on a matter put to it
+  // (subject: its item's key) and not decided yet; verdict one of DECIDE_VERDICTS for it, reason 1 to MAX_ASK
+  // characters, text (a question's answer) 1 to MAX_FACTORY_RESULT; all untrusted, stored redacted. It takes effect
+  // past the watch, else waits for the human (FactoryDecision.outcome).
+  "factory.decide": [{ token: string; subject: string; verdict: string; reason: string; text?: string }, {}];
+  // The human on a pending decision: ok puts it in effect as the human's own verdict (confirmed); not ok leaves the
+  // matter to the human (rejected). Never an agent's.
+  "factory.confirm": [{ project: string; decision: number; ok: boolean }, FactoryDecision];
+  // The journal, newest first: query matches key, verdict, reason, matter (case-insensitive); limit default 200.
+  "factory.decisions": [{ project?: string; query?: string; limit?: number }, FactoryDecision[]];
+  // The human resumes a project's autopass paused after watch.blocks blocked decisions in a row.
+  "factory.resume": [{ project: string }, {}];
   // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or
   // unsafe project file runs nothing). Each runs as `<shell setting or $SHELL> -lc <command>` in its own
   // process group with env: hostd's + host/project/local env (secrets resolved, redacted from output) +
@@ -1067,7 +1114,7 @@ export type Method = keyof Methods;
 // All a client hostd started itself (an agent, its shell, a script; hostd/peer.ts) may call: its chat's MCP token
 // methods. Anything else speaks for the user (send, approve, deliver, enqueue, trust...), so an agent in bypass can
 // neither approve its own work nor talk to another chat as the user.
-export const AGENT_METHODS: readonly Method[] = ["session.peers", "session.message", "tracker.call", "factory.verdict", "factory.propose", "factory.result", "factory.ask", "factory.role_answer", "factory.dispute_open", "factory.accept_verdict"];
+export const AGENT_METHODS: readonly Method[] = ["session.peers", "session.message", "tracker.call", "factory.verdict", "factory.propose", "factory.result", "factory.ask", "factory.role_answer", "factory.dispute_open", "factory.accept_verdict", "factory.decide"];
 export type Params<M extends Method> = Methods[M][0];
 export type Result<M extends Method> = Methods[M][1];
 

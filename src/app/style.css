@@ -777,6 +777,10 @@ details.plan:not([open]) > summary::after { content: " ▸"; }
 .fac-kids { display: grid; gap: var(--sp-1); justify-items: start; }
 .fac-kids pre { margin: var(--sp-1) 0 0 var(--sp-5); max-height: 240px; overflow: auto; white-space: pre-wrap; font-family: var(--font-mono); }
 .badge.fac-waiting-human, .badge.fac-halted, .badge.fac-delivered { background: var(--warn-soft); }
+.fac-decisions > summary h4 { display: inline; }
+.fac-dec { display: grid; gap: var(--sp-1); padding: var(--sp-1) 0; border-top: 1px solid var(--border); }
+.fac-dec pre, .fac-needs pre { margin: 0; white-space: pre-wrap; }
+.badge.fac-out-blocked, .badge.fac-out-unsure, .badge.fac-out-confirm, .badge.fac-out-escalated { background: var(--warn-soft); }
 .wsb { display: grid; gap: var(--sp-0-5); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--border); }
 .wsb-h { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-md); font-size: var(--text-xs); }
 .chat-row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 30px; padding: 0 var(--sp-2); font-size: var(--text-xs); text-align: left; }

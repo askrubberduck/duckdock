@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { state } from "../client/store.ts";
 import { QuestionCard } from "./chat.tsx";
-import { EnqueueForm, Factory } from "./factory.tsx";
+import { Decisions, EnqueueForm, Factory } from "./factory.tsx";
 
 // As work.test: the screen's hooks in OpenTUI's test renderer, its tree read and pressed without a DOM.
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
@@ -459,5 +459,73 @@ test("a document a role accepted under role+report waits in Needs you with it ti
   expect(sent).toEqual([["factory.accept", { project: "p1", key: "ENG-168", verdict: "seen" }]]);
   expect(need()).toBeUndefined();
   expect(renderToStaticMarkup(all(el).find((e) => e.props["data-key"] === "ENG-168")!)).toContain("accepted by architect");
+  s.renderer.destroy();
+});
+
+test("the product: its decision to confirm and one the watch blocked wait in Needs you (factory.confirm); a paused autopass resumes", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const calls: [string, any][] = [];
+  const call = (h: string, m: string, p: any) => (calls.push([m, p]), m === "factory.list"
+    ? mock.call(h, m as never, p as never).then((r: any) => ({ ...r, paused: h === "local" ? ["p1"] : [] }))
+    : (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p));
+  const client = { tickets: mockTickets(), call } as never;
+  let el: ReactNode;
+  function Host() {
+    el = Factory({ client, close() {}, openChat() {}, setUp() {} });
+    return <text>factory</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  await settle();
+  const html = (e: ReactNode = el) => renderToStaticMarkup(e as ReactElement);
+  const rows = () => all(el).filter((e) => e.props["data-decision"]);
+  expect(rows().map((e) => html(e))).toEqual([expect.stringContaining("pm suggests go: confirm?"), expect.stringContaining("the watch blocked pm&#x27;s go")]);
+  expect(html(rows()[1])).toContain("watch: no (96%) on the journal: FP-0, the same task, was killed as done in ENG-164");
+  const press = async (scope: ReactNode, label: string) => (await act(async () => all(scope).find((e) => e.type === "button" && [e.props.children].flat().includes(label))!.props.onClick()), await settle());
+  await press(rows()[0], "Confirm");
+  expect(calls.find(([m]) => m === "factory.confirm")![1]).toEqual({ project: "p1", decision: 3, ok: true });
+  expect(all(el).find((e) => e.props["data-key"] === "FP-2")!.props["data-state"]).toBe("queued");
+  expect(rows()).toHaveLength(1); // confirmed: off Needs you
+  await press(rows()[0], "No");
+  expect(rows()).toHaveLength(0);
+  // the paused autopass: its badge and Resume
+  expect(html()).toContain("autopass paused");
+  await press(el, "Resume autopass");
+  expect(calls.some(([m, p]) => m === "factory.resume" && p.project === "p1")).toBe(true);
+  s.renderer.destroy();
+});
+
+test("Decisions: the journal, read once open, newest first, with who, why and the watch; the search and the project filter go to factory.decisions", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const calls: any[] = [];
+  const call = (h: string, m: string, p: any) => (m === "factory.decisions" && calls.push([h, p]), (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p));
+  const client = { tickets: mockTickets(), call } as never;
+  let el: ReactNode;
+  function Host() {
+    el = Decisions({ client, projects: [{ host: "local", id: "p1", name: "demo" }, { host: "server-1", id: "p2", name: "app" }], tick: 0 });
+    return <text>decisions</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(300); await s.renderOnce(); });
+  await settle();
+  expect(calls).toEqual([]); // closed: nothing read
+  await act(async () => all(el).find((e) => e.type === "details")!.props.onToggle({ target: { open: true } }));
+  await settle();
+  expect(calls.map(([h]) => h).sort()).toEqual(["local", "server-1"]);
+  const rows = () => all(el).filter((e) => e.props["data-journal"]).map((e) => renderToStaticMarkup(e));
+  expect(rows()).toHaveLength(4);
+  expect(rows()[0]).toContain("FP-3");
+  expect(rows().find((r) => r.includes(">FP-0<"))).toContain("watch: ok (97%) on a loop of spawned work");
+  expect(rows().find((r) => r.includes(">ENG-150<"))).toContain("you");
+  calls.length = 0;
+  await act(async () => all(el).find((e) => e.type === "input")!.props.onChange({ target: { value: "duplicate" } }));
+  await act(async () => all(el).find((e) => e.type === "select")!.props.onChange({ target: { value: "local/p1" } }));
+  await settle();
+  expect(calls.at(-1)).toEqual(["local", { query: "duplicate", project: "p1" }]);
+  expect(calls.every(([h]) => h === "local")).toBe(true);
+  expect(rows()).toEqual([]);
+  expect(renderToStaticMarkup(el as ReactElement)).toContain("No decisions yet.");
   s.renderer.destroy();
 });

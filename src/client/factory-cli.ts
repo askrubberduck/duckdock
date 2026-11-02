@@ -1,6 +1,6 @@
 // `duckdock factory`: the factory line of one host (factory.* in protocol.ts). The prompt is the human's to read:
 // enqueue takes it as given, never fetched from a ticket here.
-import { FACTORY_KINDS, type FactoryItem, type FactoryKind, type FactoryMetrics, type Method, type Params } from "../protocol.ts";
+import { FACTORY_KINDS, type FactoryDecision, type FactoryItem, type FactoryKind, type FactoryMetrics, type Method, type Params } from "../protocol.ts";
 import { acceptanceOf } from "../tickets.ts";
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
@@ -12,6 +12,9 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] accept <project> <KEY-1> accept|reject|seen [note...]
        duckdock factory [--host H] dispute <project> <KEY-1> keep|drop [note...]
        duckdock factory [--host H] answer <project> <KEY-1> <text...>
+       duckdock factory [--host H] decisions [project] [search...]
+       duckdock factory [--host H] confirm <project> <decision-id> yes|no
+       duckdock factory [--host H] resume <project>
        duckdock factory [--host H] report [project] [--days N]`;
 const fail = (m = USAGE): never => (console.error(m), process.exit(2));
 const share = (x: { k: number; n: number }) => `${x.k}/${x.n}`;
@@ -25,8 +28,13 @@ export const report = (name: string, m: FactoryMetrics) => [
   `  on a limit ${share(m.limited)}`,
   `  human      ${m.humanMin} min`,
   `  in window  ${m.inWindow}`,
+  ...(m.watchUsd ? [`  watch      $${m.watchUsd.toFixed(3)}`] : []),
   ...(m.kinds ?? []).map((k) => `  ${k.kind.padEnd(10)} ${k.accepted} accepted, ${k.rejected} rejected, ${k.escaped} escaped, ${k.usdPerAccepted === null ? "-" : `$${k.usdPerAccepted.toFixed(2)}`}/accepted`),
 ].join("\n");
+
+// A journal line: id, when, the item, the verdict and who, why, the watch, what came of it.
+export const decisionLine = (d: FactoryDecision) => [`#${d.id}`, new Date(d.ts).toISOString().slice(0, 16).replace("T", " "), d.key, d.subject, `${d.verdict ?? "…"} by ${d.by}`, d.outcome + (d.pending ? " (yours)" : ""),
+  [d.reason, d.watch && `watch ${d.watch.answer} ${Math.round(d.watch.p * 100)}% on ${d.watch.point}: ${d.watch.reason}`].filter(Boolean).join(" · ")].join("\t");
 
 export async function main(argv: string[]) {
   let host = "local";
@@ -46,7 +54,7 @@ export async function main(argv: string[]) {
   const call = <M extends Method>(m: M, p: Params<M>) => c.call(host, m, p).catch((e: Error) => fail(e.message));
   const projects = await call("project.list", {});
   const pid = (name?: string) => !name ? fail() : (projects.find((p) => p.id === name || p.name === name) ?? fail(`no project ${name} on ${host}`)).id;
-  const row = (i: FactoryItem) => [i.run > 1 ? `${i.key}#${i.run}` : i.key, i.state, i.kind, `${i.turns} turns`, `$${i.costUsd.toFixed(2)}`, [i.dispute && `disputes ${i.dispute.criterion}`, i.asking && `asks ${i.asking.to}`, i.report && `seen? ${i.acceptedBy}`, i.reason].filter(Boolean).join(" · ")].join("\t");
+  const row = (i: FactoryItem) => [i.run > 1 ? `${i.key}#${i.run}` : i.key, i.state, i.kind, `${i.turns} turns`, `$${i.costUsd.toFixed(2)}`, [i.dispute && `disputes ${i.dispute.criterion}${i.dispute.product ? " (with the product)" : ""}`, i.asking && `asks ${i.asking.to}${i.asking.product ? " (with the product)" : ""}`, i.report && `seen? ${i.acceptedBy}`, i.reason].filter(Boolean).join(" · ")].join("\t");
 
   if (cmd === "list") {
     const r = await call("factory.list", project ? { project: pid(project) } : {});
@@ -77,6 +85,12 @@ export async function main(argv: string[]) {
     if (args.length > 1 || (days !== undefined && !(days > 0))) fail();
     for (const m of await call("factory.metrics", { ...(args[0] && { project: pid(args[0]) }), ...(days && { days }) })) console.log(report(projects.find((p) => p.id === m.project)?.name ?? m.project, m));
   }
+  else if (cmd === "decisions") {
+    const q = project && projects.some((p) => p.id === project || p.name === project) ? { project: pid(project), words: rest } : { project: undefined, words: [project, ...rest].filter((x) => x !== undefined) };
+    for (const d of await call("factory.decisions", { ...(q.project && { project: q.project }), ...(q.words.length && { query: q.words.join(" ") }) })) console.log(decisionLine(d));
+  }
+  else if (cmd === "confirm" && rest.length === 2 && /^\d+$/.test(rest[0]!) && (rest[1] === "yes" || rest[1] === "no")) console.log(decisionLine(await call("factory.confirm", { project: pid(project), decision: Number(rest[0]), ok: rest[1] === "yes" })));
+  else if (cmd === "resume" && !rest.length) await call("factory.resume", { project: pid(project) });
   else if (cmd === "resolve" && rest.length === 2) console.log(row(await call("factory.resolve", { project: pid(project), key: rest[0]!, to: rest[1] as "queued" })));
   else fail();
   process.exit(0);
