@@ -252,7 +252,10 @@ test("a plan's approval is a message, not JSON; its strip has approve, deny and 
   }));
   expect(chat()).toContain("<strong>edit</strong>");
   expect(chat()).not.toContain("&quot;plan&quot;");
-  expect(chat({ type: "approval_resolved", id: "p", decision: "deny" })).toContain("plan not approved");
+  expect(chat()).toContain("◇ Plan · 1 step");
+  expect(chat()).toMatch(/<details class="plan" open/);
+  expect(chat({ type: "approval_resolved", id: "p", decision: "deny" })).toContain("◇ Plan denied");
+  expect(chat({ type: "approval_resolved", id: "p", decision: "allow" })).toMatch(/<details class="plan"><summary>◇ Plan approved · 1 step</);
   const html = renderToString(createElement(ApprovalStrip, { ask: { ...ask, session: "s", seq: 1, ts: 0 }, approve: () => {}, plan: () => {} }));
   expect(html).toContain("Approve the plan?");
   for (const b of [">Approve<", ">Deny<", ">Hand off<svg"]) expect(html).toContain(b); // Hand off's chevron is an icon

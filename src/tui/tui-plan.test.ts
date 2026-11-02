@@ -8,7 +8,7 @@ async function plan() {
   await fresh();
   tmux("send-keys", "-t", "tui", "-l", "plan logging");
   await keys("Enter");
-  const s = await until("the plan prompt", (s) => s.includes("1 Approve") && s.includes("3 Hand off") && s.includes("1. Wrap fetch in src/app.ts")); // the plan drawn too
+  const s = await until("the plan prompt", (s) => s.includes("1 Approve") && s.includes("3 Hand off") && s.includes("1. Wrap fetch in src/app.ts") && s.includes("◇ Plan · 1 step")); // the plan drawn too, a block of its own
   await Bun.sleep(400); // CONFIRM_DELAY
   return s;
 }
@@ -18,7 +18,7 @@ test.skipIf(!Bun.which("tmux"))("a plan is its markdown, not JSON; 2 denies it, 
   expect(s).not.toContain("**Wrap**");
   expect(s).not.toContain('"plan"');
   await keys("2");
-  await until("denied", (s) => s.includes("⎿  denied"));
+  await until("denied: the block folds to its head", (s) => s.includes("◇ Plan denied ▸") && !s.includes("1. Wrap fetch") && !s.includes("⎿  denied"));
   await until("the turn over", (s) => s.includes("OK, leaving the build dir alone."));
   tmux("send-keys", "-t", "tui", "-l", "plan again");
   await keys("Enter");

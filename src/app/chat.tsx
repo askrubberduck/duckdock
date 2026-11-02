@@ -5,7 +5,7 @@ import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMem
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, outputOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { useCleared } from "../client/cleared.ts";
 import { agentNow, agentUses, agentWho, exitCode, liveLines, nowStep, omittedOf, runEnd, type StepKind, stepOf, thinkStep, withWho } from "../client/steps.ts";
-import { askChanges, askNetwork, askWhat, type Change, type PlanAct, planOf, readLines, toolLabel } from "../client/tools.ts";
+import { askChanges, askNetwork, askWhat, type Change, type PlanAct, planHead, planOf, readLines, toolLabel } from "../client/tools.ts";
 import { fmtTime, fullTime, turnFoot } from "../client/look.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { type AgentKind, type ApprovalDecision, type SessionEvent, type SessionStatus } from "../protocol.ts";
@@ -532,10 +532,11 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
     case "tool": {
       const plan = planItem(i);
       if (plan) return (
-        <>
+        <details className={`plan${i.decision === "deny" ? " denied" : ""}`} open={!i.decision}>
+          <summary>{planHead(plan, i.decision)}</summary>
           <Markdown text={plan} />
-          <div className="who dim small">{i.decision && t(i.decision === "deny" ? "ap.planDenied" : "ap.planApproved")}<CopyBtn text={plan} /></div>
-        </>
+          <div className="who dim small"><CopyBtn text={plan} /></div>
+        </details>
       );
       return pending && approve && i.ask && !i.decision && i.ask.id !== strip ? <Approval x={i} approve={approve} /> : <ToolRow x={i} running={running} />;
     }

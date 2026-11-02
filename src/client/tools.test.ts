@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { answerPlan, changeOf, planOf, readLines, toolArg, toolLabel } from "./tools.ts";
+import { answerPlan, changeOf, planOf, planSteps, readLines, toolArg, toolLabel } from "./tools.ts";
 import type { Session } from "../protocol.ts";
 
 test("a plan hand-off starts the new chat as the source's, then denies and stops the source; a cut plan is no plan", async () => {
@@ -76,4 +76,10 @@ test("Read counts numbered lines", () => {
   expect(readLines("     1→a\n     2→b\n<system-reminder>x</system-reminder>")).toBe(2);
   expect(readLines("plain\ntext\n")).toBe(2);
   expect(readLines("")).toBe(0);
+});
+
+test("a plan's steps are its top-level numbered items, else its top-level bullets", () => {
+  expect(planSteps("## Plan\n\n1. a\n   - detail\n2) b\n10. c")).toBe(3);
+  expect(planSteps("- a\n  - nested\n* b")).toBe(2);
+  expect(planSteps("Just do it.")).toBe(0);
 });

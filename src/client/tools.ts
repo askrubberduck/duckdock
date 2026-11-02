@@ -1,5 +1,6 @@
 // Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
 import type { ApprovalDecision, Hunk, Session } from "../protocol.ts";
+import { t, tn } from "../i18n/index.ts";
 import { summary } from "./store.ts";
 import type { Client } from "./types.ts";
 
@@ -169,6 +170,14 @@ export function askWhat(input: unknown) {
 
 // claude's ExitPlanMode ask: its plan, markdown. One cut for transport (hidden) is no plan to act on: a plain ask.
 export const planOf = (a?: { tool: string; input: unknown; hidden?: number }) => (a?.tool === "ExitPlanMode" && !a.hidden ? str((a.input as { plan?: unknown } | null)?.plan) : undefined);
+// A plan's steps: its top-level numbered items, else its top-level bullets.
+export const planSteps = (plan: string) => plan.match(/^\d+[.)]\s/gm)?.length ?? plan.match(/^[-*+]\s/gm)?.length ?? 0;
+// A plan block's head: "◇ Plan · 3 steps", once answered "◇ Plan approved · 3 steps" or "◇ Plan denied".
+export function planHead(plan: string, decision?: ApprovalDecision) {
+  if (decision === "deny") return `◇ ${t("ap.planDenied")}`;
+  const n = planSteps(plan);
+  return `◇ ${t(decision ? "ap.planApproved" : "ap.planTitle")}${n ? ` · ${tn("count.steps", n)}` : ""}`;
+}
 export type PlanAct = "approve" | "deny" | "toChat" | "toWorkspace";
 // A plan's answer with the user's text ("": none). approve, then the text as the next message; deny with it as the
 // reason; a hand-off starts a chat implementing the plan, here or in a worktree of this one's tree, the text its own
