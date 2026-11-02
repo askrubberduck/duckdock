@@ -15,7 +15,7 @@ import { selAt, anchorOf, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, d
 import { procStats } from "../hostd/proc.ts";
 import { useCleared } from "../client/cleared.ts";
 import { liveEvents } from "../hostd/handoff.ts";
-import { C, chatNear, Click, Duck, Entry, FileLine, Omitted, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
+import { C, chatNear, Click, QChip, Duck, Entry, FileLine, Omitted, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { defaultPick, diffBases, duration, prOf } from "../client/prs.ts";
 import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type ChangedFile } from "../client/changes.ts";
 import { answerPlan, planOf, toolLabel, type PlanAct } from "../client/tools.ts";
@@ -1041,20 +1041,25 @@ function App({ client }: { client: Client }) {
     return true;
   }
   // The question prompt's keys: ↑↓ move, space toggles (multi), enter after ↑↓ (or space) picks and goes on, the last
-  // one sending them all; esc declines (not an interrupt). As the approval's, only CONFIRM_DELAY after the last key.
+  // one sending them all; a digit is its row's ↑↓ and enter at once (a toggle when multi); esc declines (not an
+  // interrupt). As the approval's, only CONFIRM_DELAY after the last key.
   function questionKey(id: string, c: string, repeat: boolean): boolean {
     const q = qRef.current, qq = quest!.questions[q.i]!, n = qq.options.length + (qq.custom ? 1 : 0);
     if (id === "up" || id === "down") return setQ({ moved: true, pick: (q.pick + (id === "up" ? n - 1 : 1)) % n }), true;
     if (!c && id !== "return" && id !== "escape") return false;
     const now = Date.now(), quiet = now - q.at >= CONFIRM_DELAY;
-    if (c !== " ") q.at = now; // a toggle needs the wait but restarts none: enter right after it confirms
+    if (c !== " " && !(qq.multi && /^[1-9]$/.test(c))) q.at = now; // a toggle needs the wait but restarts none: enter right after it confirms
     if (repeat || !quiet || q.done) return true;
     if (id === "escape") return answerQ(null), true;
-    if (c === " " && qq.multi && q.pick < qq.options.length) return setQ({ moved: true, sel: q.sel.includes(q.pick) ? q.sel.filter((j) => j !== q.pick) : [...q.sel, q.pick] }), true;
-    if (id !== "return" || !q.moved) return true;
-    if (q.pick === qq.options.length) return setQ({ other: true, typed: "" }), focusOn("composer"), true;
+    const toggle = (j: number) => setQ({ moved: true, pick: j, sel: q.sel.includes(j) ? q.sel.filter((x) => x !== j) : [...q.sel, j] });
+    if (c === " " && qq.multi && q.pick < qq.options.length) return toggle(q.pick), true;
+    const d = /^[1-9]$/.test(c) && +c <= n ? +c - 1 : -1;
+    if (d >= 0 && qq.multi && d < qq.options.length) return toggle(d), true;
+    if (d < 0 && (id !== "return" || !q.moved)) return true;
+    const pick = d < 0 ? q.pick : d;
+    if (pick === qq.options.length) return setQ({ other: true, typed: "", pick }), focusOn("composer"), true;
     if (qq.multi && !q.sel.length) return true; // nothing ticked: no answer yet
-    nextQ(qq.multi ? ticked(qq, q.sel) : [qq.options[q.pick]!.label]);
+    nextQ(qq.multi ? ticked(qq, q.sel) : [qq.options[pick]!.label]);
     return true;
   }
   const ticked = (qq: Question, sel: number[]) => qq.options.filter((_, j) => sel.includes(j)).map((o) => o.label);
@@ -1990,6 +1995,11 @@ function App({ client }: { client: Client }) {
       const typing = !pop && focus === "composer";
       const cost = (state.events.get(cur.key) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? e.costUsd ?? 0 : 0), 0);
       const qq = questing ? quest.questions[qRef.current.i] : undefined, q = qRef.current;
+      // a question's head: its header chip, its text, then where it stands among them (✓ answered, ● this one, ○ to come)
+      const steps = quest && quest.questions.length > 1 ? quest.questions.map((_, j) => (j < q.i ? "✓" : j === q.i ? "●" : "○")) : [];
+      const qHead = qq && <text height={1} flexShrink={0} wrapMode="none" fg={C.bright}><QChip q={qq} /><b>{cut(qq.text, mainW - 6 - (qq.header ? qq.header.length + 3 : 0) - steps.length * 2 - 2)}</b>
+        {qq.secret && q.other && <span fg={C.dim}>{`  ${t("q.secret")}`}</span>}{steps.length > 0 && "  "}
+        {steps.map((x, j) => <span key={j} fg={x === "✓" ? C.ok : x === "●" ? C.accent : C.dim}>{` ${x}`}</span>)}</text>;
       const run = strip(asking || questing ? [] : runLines), hint = `  ${t("run.openKey")}`, aw = mainW - 4;
       const pics = atts.get(cur.key) ?? [], picRows = (pics.length ? 1 : 0) + (lostHere.length ? 1 : 0) + run.lines.length + (run.more ? 1 : 0); // and the running strip's and the lost line
       // rows left above the composer (its bottom border) less the notes under the list
@@ -2005,16 +2015,18 @@ function App({ client }: { client: Client }) {
           {(thePlan === undefined ? [t("tui.ask.yes"), t("tui.ask.always", { scope: scopeOf(pending) }), t("tui.ask.no")] : [t("ap.approve"), t("ap.deny"), t("ap.handoff")]).map((x, i) => <span key={i} fg={i === pick ? C.text : C.dim} bg={i === pick ? C.selBg : undefined}>{` ${i + 1} ${x} `}</span>)}
         </text>
       </> : qq && q.other ? <>
-        <text height={1} flexShrink={0} wrapMode="none" fg={C.accentText}>{cut(`? ${qq.text}${qq.secret ? `  ${t("q.secret")}` : ""}`, mainW - 4)}</text>
+        {qHead}
         <box flexDirection="row" height={1} flexShrink={0}>
           <text fg={C.accent} flexShrink={0}>{"› "}</text>
           <input focused={!pop} value={q.typed} onInput={(v: string) => q.other && !q.done && setQ({ typed: v })} onSubmit={otherAnswer} placeholder={t("q.otherPlaceholder")} flexGrow={1} />
         </box>
       </> : qq ? <>
-        <text height={1} flexShrink={0} wrapMode="none" fg={C.accentText}>{cut(`? ${qq.header ? `${qq.header}: ` : ""}${qq.text}${quest!.questions.length > 1 ? `  ${q.i + 1}/${quest!.questions.length}` : ""}`, mainW - 4)}</text>
-        {[...qq.options.map((o) => `${qq.multi ? (q.sel.includes(qq.options.indexOf(o)) ? "[x] " : "[ ] ") : ""}${o.label}${o.description ? ` — ${o.description}` : ""}`), ...(qq.custom ? [t("q.other")] : [])].map((x, j) => (
-          <text key={j} height={1} flexShrink={0} wrapMode="none"><span fg={C.accent}>{j === q.pick ? "› " : "  "}</span><span fg={j === q.pick ? C.text : C.dim} bg={j === q.pick ? C.selBg : undefined}>{cut(x, mainW - 6)}</span></text>
-        ))}
+        {qHead}
+        {[...qq.options, ...(qq.custom ? [{ label: t("q.other"), description: t("q.otherHint") }] : [])].map((o, j) => {
+          const on = j === q.pick, mark = qq.multi && j < qq.options.length ? (q.sel.includes(j) ? "☑" : "☐") : `${j + 1}`, room = mainW - 8 - o.label.length;
+          return <text key={j} height={1} flexShrink={0} wrapMode="none"><span fg={C.accent}>{on ? "› " : "  "}</span><span fg={mark === "☑" ? C.accent : C.dim}>{mark} </span>
+            <span fg={on ? C.bright : C.text} bg={on ? C.selBg : undefined}>{on ? <b>{` ${o.label} `}</b> : o.label}</span>{o.description && room > 3 && <span fg={C.dim}>{cut(`  ${o.description}`, room)}</span>}</text>;
+        })}
       </> : <>
         {run.lines.map((x, i) => (
           <Click key={i} click={() => openRun(x)}><text height={1} flexShrink={0} wrapMode="none">
