@@ -87,15 +87,50 @@ test("an origin it cannot fetch decides nothing: merged past its window, noted o
   await reach("ENG-1", "kept");
 }, 30_000);
 
-test("a key held in its window is not enqueued again; a kept one is, and its run's outcome and dollars stay in the metrics", async () => {
+test("a kept key enqueued again keeps its run's outcome and dollars in the metrics", async () => {
   const { c, p, end, reach } = await merged();
-  await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "y" })).rejects.toThrow(/^ENG-1 is held till \d{4}-\d\d-\d\d; escape it or wait$/);
   end(Date.now() - 1000);
   await reach("ENG-1", "kept");
   await c.call("factory.halt", { project: p.id, on: true }); // the new run waits
   await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "y" });
   const [x] = await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
   expect([x!.closed.kept, x!.usdPerKept]).toEqual([1, 0.5]);
+}, 30_000);
+
+test("a merged key enqueued again: its held run is still watched, and a revert escapes that run, not the new one", async () => {
+  const { c, p, revert, list } = await merged();
+  await c.call("factory.halt", { project: p.id, on: true }); // the new run waits
+  expect((await c.call<FactoryItem>("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "y" })).run).toBe(2);
+  const sha = await revert();
+  await until(async () => ((await list()).log.find((l) => l.to === "escaped") ?? null), 10_000, "run 1 escaped");
+  expect((await list()).log.find((l) => l.to === "escaped")).toMatchObject({ run: 1, from: "merged", reason: `revert ${sha}` });
+  expect((await list()).items[0]).toMatchObject({ run: 2, state: "queued" });
+  expect((await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id }))[0]).toMatchObject({ closed: { escaped: 1 }, inWindow: 0 });
+}, 30_000);
+
+test("factory.escape on a key enqueued again over its held run escapes that run; the new one goes on", async () => {
+  const { c, p, list } = await merged({}, "");
+  await c.call("factory.halt", { project: p.id, on: true });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "y" });
+  const it = await c.call<FactoryItem>("factory.escape", { project: p.id, key: "ENG-1", reason: "broke the login" });
+  expect([it.run, it.state]).toEqual([2, "queued"]);
+  expect((await list()).log.at(-1)).toMatchObject({ run: 1, from: "merged", to: "escaped", reason: "broke the login" });
+  await expect(c.call("factory.escape", { project: p.id, key: "ENG-1", reason: "again" })).rejects.toThrow("ENG-1 is queued; only a merged run");
+}, 30_000);
+
+test("a merge's revert (git revert -m: \"…, reversing\") escapes too", async () => {
+  const { reach, revert, sha } = await merged();
+  const at = await revert(new Date(), "main", `Revert "Merge x"\n\nThis reverts commit ${sha}, reversing\nchanges made to ${"c".repeat(40)}.`);
+  expect((await reach("ENG-1", "escaped")).reason).toBe(`revert ${at}`);
+}, 30_000);
+
+test("a revert committed before the merge is not this merge's revert", async () => {
+  const { revert, end, reach, item } = await merged({}, undefined, { baseRefName: "main", mergedAt: new Date().toISOString() });
+  await revert(new Date(Date.now() - DAY));
+  await Bun.sleep(1000); // polls past it
+  expect((await item("ENG-1")).state).toBe("merged");
+  end(Date.now() - 1000);
+  await reach("ENG-1", "kept");
 }, 30_000);
 
 test("rows from before the window and spend columns: a merged one gets its window from its update, its dollars count", async () => {
@@ -130,7 +165,7 @@ test("factory.escape: the user's, merged to escaped with a reason; refused other
   await expect(c.call("factory.escape", { project: p.id, key: "ENG-1", reason: " " })).rejects.toThrow("reason must be a non-empty string");
   const it = await c.call<FactoryItem>("factory.escape", { project: p.id, key: "eng-1", reason: "broke the login" });
   expect([it.state, it.reason]).toEqual(["escaped", "broke the login"]);
-  await expect(c.call("factory.escape", { project: p.id, key: "ENG-1", reason: "again" })).rejects.toThrow("ENG-1 is escaped; only a merged item");
+  await expect(c.call("factory.escape", { project: p.id, key: "ENG-1", reason: "again" })).rejects.toThrow("ENG-1 is escaped; only a merged run");
   end(1);
   await Bun.sleep(600);
   expect((await reach("ENG-1", "escaped")).state).toBe("escaped"); // off the window: never kept after
@@ -164,9 +199,9 @@ test("metrics from the line's tables: held rate with its interval, $/kept, first
   item("G-1", "waiting-human", 2), log("G-1", [[null, "queued", null, 30 * m], ["queued", "working", null, 25 * m], ["working", "waiting-human", "over $10", 20 * m]]); // parked now
   const [x] = await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
   const [lo, hi] = wilson(2, 3);
-  // fpy: of A, B, C, E merged then, A and E (B sent back by its inspection, C escaped); limited: D and G of the six that moved
+  // fpy: of A, B, C, E merged then, A kept clean (B sent back by its inspection, C escaped, E still held); limited: D and G of the six that moved
   expect(x).toEqual({ project: p.id, days: 7, closed: { kept: 2, escaped: 1, closed: 0, dropped: 1 }, held: { k: 2, n: 3, lo, hi }, usdPerKept: 5,
-    fpy: { k: 2, n: 4 }, limited: { k: 2, n: 6 }, humanMin: 5 + 10 + 20, inWindow: 1 });
+    fpy: { k: 1, n: 4 }, limited: { k: 2, n: 6 }, humanMin: 5 + 10 + 20, inWindow: 1 });
   expect((await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id, days: 60 }))[0]!.closed.kept).toBe(3);
   await expect(c.call("factory.metrics", { days: 0 })).rejects.toThrow("days must be a number over 0");
 });

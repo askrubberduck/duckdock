@@ -540,7 +540,7 @@ export interface FactoryItem {
 }
 // A project's outcomes over the last days (factory.metrics), by run (each enqueue of a key is one). closed: runs that
 // reached their end then; held: kept of kept + escaped, its Wilson 95% interval (null with none); fpy: of the runs
-// merged then, those not escaped with no defect sent back, no wait for the human and one inspection round; limited: of
+// merged then, those kept with no defect sent back, no wait for the human and one inspection round; limited: of
 // the runs that moved then, those parked on a limit; humanMin: minutes within the period that runs waited in
 // waiting-human or on their builder's questions, pending ones up to now; inWindow: merged now.
 export interface FactoryMetrics {
@@ -923,8 +923,8 @@ export interface Methods {
   // starts and no PR is made: no act is begun once it holds; one already under way (a turn, a message being
   // delivered, a push, a gh call) finishes. resolve: a waiting-human item to queued (it is judged
   // again, in the same chat, with fresh limits) or dropped; a pr item to dropped. stop: a working, claimed or
-  // inspecting item to waiting-human, its chats interrupted. escape: a merged item to escaped (the human saw it
-  // reverted or broken), reason required. metrics: by project, days default 7, from the line's own tables.
+  // inspecting item to waiting-human, its chats interrupted. escape: the key's newest run still in its held window to
+  // escaped (the human saw it reverted or broken; it may be one the key was enqueued again over), reason required. metrics: by project, days default 7, from the line's own tables.
   "factory.enqueue": [{ project: string; key: string; prompt: string }, FactoryItem];
   "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; configured: Record<string, FactorySettings> }]; // configured: by project, its settings with the defaults
   "factory.halt": [{ project: string; on: boolean }, {}];
