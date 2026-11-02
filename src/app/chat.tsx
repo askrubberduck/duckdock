@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The chat feed: events grouped into turns (user bubble, one agent head, tool rows, footer), runs of
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
-import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, type KeyboardEvent, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, outputOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { useCleared } from "../client/cleared.ts";
 import { agentNow, agentUses, agentWho, exitCode, liveLines, nowStep, omittedOf, runEnd, type StepKind, stepOf, thinkStep, withWho } from "../client/steps.ts";
@@ -315,37 +315,94 @@ export function ApprovalStrip({ ask, approve, plan, waiting }: { ask: Ask; appro
   );
 }
 
-// The open chat's pending question, above its composer as an approval's strip: per question its options (radios, or
-// checkboxes when multi) and, when custom, a typed answer (masked when secret) that stands in for them. Answer sends
-// them all, Decline none.
+// The open chat's pending question, above its composer as an approval's strip: one question at a time under its
+// header steps, its options as rows (a radio, or a checkbox when multi) and, when custom, a typed answer (masked when
+// secret) that stands in for a single pick. 1–9 picks, Enter goes on (the last sends them all), Esc declines.
 export function QuestionCard({ q, answer }: { q: Ev<"question">; answer: (answers: string[][] | null) => void }) {
   const off = useContext(HostDown);
-  const [picked, setPicked] = useState<string[][]>(() => q.questions.map(() => []));
+  const [i, setI] = useState(0);
+  // a step's change unmounts the focused option: its first option takes the focus so the keys go on (not on mount: the
+  // composer keeps it)
+  const card = useRef<HTMLDivElement>(null), shown = useRef(i);
+  useEffect(() => {
+    if (shown.current !== i) card.current?.querySelector<HTMLElement>("button.q-opt, .q-other input")?.focus();
+    shown.current = i;
+  }, [i]);
+  const [picked, setPicked] = useState<number[][]>(() => q.questions.map(() => []));
   const [typed, setTyped] = useState<string[]>(() => q.questions.map(() => ""));
-  const set = <T,>(xs: T[], j: number, v: T) => xs.map((x, i) => (i === j ? v : x));
-  // A multi question takes its ticks and the typed one; a single one the typed answer over its pick.
+  const set = <T,>(xs: T[], j: number, v: T) => xs.map((x, k) => (k === j ? v : x));
   const own = (j: number) => typed[j]!.trim();
-  const answers = q.questions.map((x, j) => (x.multi ? [...picked[j]!, ...(own(j) ? [own(j)] : [])] : own(j) ? [own(j)] : picked[j]!));
-  const ready = answers.every((a) => a.length);
+  const answers = q.questions.map((x, j) => {
+    const ticks = picked[j]!.map((k) => x.options[k]!.label);
+    return x.multi ? [...ticks, ...(own(j) ? [own(j)] : [])] : own(j) ? [own(j)] : ticks;
+  });
+  const x = q.questions[i]!, last = i === q.questions.length - 1, ready = answers[i]!.length > 0;
+  const pick = (k: number) => {
+    if (off || k >= x.options.length) return;
+    const p = picked[i]!;
+    setPicked(set(picked, i, x.multi ? (p.includes(k) ? p.filter((y) => y !== k) : [...p, k]) : [k]));
+    if (!x.multi) setTyped(set(typed, i, ""));
+  };
+  const next = () => (!ready || off ? undefined : last ? answer(answers) : setI(i + 1));
+  const onKey = (e: KeyboardEvent) => {
+    const field = (e.target as HTMLElement).tagName === "INPUT";
+    if (e.key === "Escape") return e.preventDefault(), answer(null);
+    if (e.key === "Enter" && (field || (e.target as HTMLElement).classList.contains("q-opt"))) return e.preventDefault(), next();
+    if (!field && /^[1-9]$/.test(e.key)) e.preventDefault(), pick(+e.key - 1);
+  };
   return (
-    <div className="ask strip" role="region" aria-label={q.questions[0]?.text}>
-      {q.questions.map((x, j) => (
-        <fieldset key={j} className="q" disabled={off}>
-          <div className="ask-q">{x.header && <span className="dim">{x.header}: </span>}{x.text}</div>
-          {x.options.map((o) => (
-            <label key={o.label} className="q-opt">
-              <input type={x.multi ? "checkbox" : "radio"} name={`${q.id}/${j}`} checked={(x.multi || !own(j)) && picked[j]!.includes(o.label)}
-                onChange={(e) => (x.multi || setTyped(set(typed, j, "")), setPicked(set(picked, j, x.multi ? (e.target.checked ? [...picked[j]!, o.label] : picked[j]!.filter((l) => l !== o.label)) : [o.label])))} />
-              <span>{o.label}{o.description && <span className="dim small"> — {o.description}</span>}</span>
-            </label>
-          ))}
-          {x.custom && <input type={x.secret ? "password" : "text"} placeholder={t("q.otherPlaceholder")} value={typed[j]} onChange={(e) => setTyped(set(typed, j, e.target.value))} />}
-        </fieldset>
-      ))}
-      <div className="actions">
-        <button className="primary sm" disabled={off || !ready} onClick={() => answer(answers)}>{t("q.submit")}</button>
-        <button className="sm" disabled={off} onClick={() => answer(null)}>{t("q.decline")}</button>
+    <div ref={card} className="ask strip q-card" role="region" aria-label={x.text} onKeyDown={onKey}>
+      <div className="ask-q">
+        <span className="grow">{tn("q.asked", q.questions.length)}</span>
+        {q.questions.length > 1 && <span className="q-steps">{q.questions.map((y, j) => (
+          <button key={j} className={`q-step${answers[j]!.length ? " done" : ""}`} aria-current={j === i ? "step" : undefined} onClick={() => setI(j)}>
+            {answers[j]!.length > 0 && j !== i && <Icon name="check" size={10} />}{y.header || j + 1}</button>
+        ))}</span>}
       </div>
+      <div className="q-text">{x.text}</div>
+      <div className="q-opts" role={x.multi ? "group" : "radiogroup"} aria-label={x.text} data-multi={x.multi || undefined}>
+        {x.options.map((o, k) => {
+          const on = picked[i]!.includes(k) && (x.multi || !own(i));
+          return (
+            <button key={o.label} className="q-opt" role={x.multi ? "checkbox" : "radio"} aria-checked={on} disabled={off} onClick={() => pick(k)}>
+              <span className="q-mark">{x.multi && on && <Icon name="check" size={10} />}</span>
+              <span className="q-body"><b>{o.label}</b>{o.description && <span>{o.description}</span>}</span>
+              {k < 9 && <kbd>{k + 1}</kbd>}
+            </button>
+          );
+        })}
+        {x.custom && <label className="q-opt q-other" aria-checked={!!own(i)}>
+          <span className="q-mark" />
+          <input key={i} type={x.secret ? "password" : "text"} placeholder={t("q.otherPlaceholder")} value={typed[i]} disabled={off} autoComplete="off"
+            onChange={(e) => (setTyped(set(typed, i, e.target.value)), x.multi || setPicked(set(picked, i, [])))} />
+        </label>}
+      </div>
+      <div className="ask-foot">
+        <div className="actions">
+          <button className="primary sm" disabled={off || !ready} onClick={next}>{t(last ? "q.submit" : "q.next")}<kbd>↵</kbd></button>
+          {i > 0 && <button className="sm" onClick={() => setI(i - 1)}>{t("q.back")}</button>}
+          <button className="ghost sm" disabled={off} onClick={() => answer(null)}>{t("q.decline")}<kbd>esc</kbd></button>
+        </div>
+        <span className="dim small">{t(x.multi ? "q.multiHint" : "q.hint")}</span>
+      </div>
+    </div>
+  );
+}
+
+// The agent's questions in the feed: each under its header chip and, once answered, its answer (a rule at the left, as
+// a plan's; accent while it waits).
+function QuestionBlock({ e, end }: { e: Ev<"question">; end?: Ev<"answered"> }) {
+  const ans = end?.answers;
+  return (
+    <div className={`qa${end ? " done" : ""}`}>
+      <div className="qa-h">{!end ? <>{tn("q.asked", e.questions.length)}<span className="dim small">{t("q.below")}</span></>
+        : <><Icon name={ans ? "check" : "x"} size={12} />{t(ans ? "q.answered" : "q.declined")}</>}</div>
+      <dl>{e.questions.map((x, j) => (
+        <div key={j}>
+          <dt>{x.header && <span className="q-chip">{x.header}</span>}<span>{x.text}</span></dt>
+          {ans && <dd>{x.secret ? "••••••" : ans[j]?.join(", ")}</dd>}
+        </div>
+      ))}</dl>
     </div>
   );
 }
@@ -525,10 +582,7 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
     case "msg":
       return <MsgRow i={i} link={link} />;
     case "q": // pending: QuestionCard answers it
-      return <>{i.e.questions.map((x, j) => (
-        <div key={j} className="handoff-row small"><Icon name="info" size={12} /><span>{x.header ? `${x.header}: ` : ""}{x.text}</span>
-          {i.end && <span className="dim">→ {i.end.answers ? i.end.answers[j]?.join(", ") : t("q.declined")}</span>}</div>
-      ))}</>;
+      return <QuestionBlock e={i.e} end={i.end} />;
     case "tool": {
       const plan = planItem(i);
       if (plan) return (

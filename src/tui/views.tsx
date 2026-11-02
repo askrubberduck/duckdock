@@ -1,7 +1,7 @@
 import { getLinkId, MouseButton, TargetChannel, type MouseEvent, type OptimizedBuffer, type SyntaxStyle } from "@opentui/core";
 import { useRenderer, type BoxProps } from "@opentui/react";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
-import { VERSION, type Project, type PullRequest, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
+import { VERSION, type Project, type PullRequest, type Question, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
@@ -260,10 +260,11 @@ export const chatNear = (near: string, id: string) => state.hosts.find((h) => h.
 // events in it, so a memo'd entry redraws only when one joined it; the tree is rebuilt per events change.
 // of: on a background Agent's second result (its end, after the placeholder), the call; it is an entry of its own.
 // end: a shell's shell_end. ms: on a turn_end, the turn's duration since its turn_start.
-// step: an Agent call's latest progress event. ans: a plan's answer (its block folds; no ⎿ line of its own).
-export interface Node { ans?: Extract<SessionEvent, { type: "approval_resolved" }>; e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; end?: Extract<SessionEvent, { type: "shell_end" }>; kids: Node[]; size: number; up?: Node; of?: Node; ms?: number; step?: Extract<SessionEvent, { type: "progress" }> }
+// step: an Agent call's latest progress event. ans: a plan's answer (its block folds; no ⎿ line of its own); qa: a
+// question's answers, shown under each question.
+export interface Node { ans?: Extract<SessionEvent, { type: "approval_resolved" }>; qa?: Extract<SessionEvent, { type: "answered" }>; e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; end?: Extract<SessionEvent, { type: "shell_end" }>; kids: Node[]; size: number; up?: Node; of?: Node; ms?: number; step?: Extract<SessionEvent, { type: "progress" }> }
 export function tree(es: SessionEvent[]): Node[] {
-  const top: Node[] = [], calls = new Map<string, Node>(), shells = new Map<string, Node>(), plans = new Map<string, Node>();
+  const top: Node[] = [], calls = new Map<string, Node>(), shells = new Map<string, Node>(), plans = new Map<string, Node>(), asked = new Map<string, Node>();
   const bump = (n?: Node) => { for (; n; n = n.up) n.size++; };
   let start: number | undefined;
   for (const e of es) {
@@ -276,6 +277,11 @@ export function tree(es: SessionEvent[]): Node[] {
     if (e.type === "approval_resolved" && plans.has(e.id)) {
       const p = plans.get(e.id)!;
       (p.ans = e), bump(p);
+      continue;
+    }
+    if (e.type === "answered" && asked.has(e.id)) {
+      const q = asked.get(e.id)!;
+      (q.qa = e), bump(q);
       continue;
     }
     if (e.type === "progress") {
@@ -291,6 +297,7 @@ export function tree(es: SessionEvent[]): Node[] {
     if (e.type === "tool_call") calls.set(e.id, n);
     if (e.type === "shell") shells.set(e.id, n);
     if (e.type === "approval_request" && planOf(e) !== undefined) plans.set(e.id, n);
+    if (e.type === "question") asked.set(e.id, n);
     (up ? up.kids : top).push(n);
     bump(up);
   }
@@ -383,6 +390,8 @@ function Asked({ tool, input, hidden }: { tool: string; input: unknown; hidden?:
   );
 }
 
+// A question's header as a chip before its text (none without one).
+export const QChip = ({ q, dim }: { q: Question; dim?: boolean }) => (q.header ? <><span fg={dim ? C.dim : C.accentText} bg={C.userBg}>{` ${q.header} `}</span> </> : null);
 const SHELL = 20; // a shell's output lines shown while not open
 const LIVE = 5; // a running command's last output lines shown under its row
 // A running command's spinner and age, at its row's right (hostd's clock may be ahead: never later than now).
@@ -529,12 +538,21 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
     }
     case "approval_resolved":
       return <text fg={C.dim}>  ⎿  {t(`decision.${e.decision}`)}</text>;
-    case "question": // pending: its options too (the prompt under it answers)
-      return <box flexDirection="column" marginTop={1} flexShrink={0}>{e.questions.map((q, i) => <box key={i} flexDirection="column" flexShrink={0}>
-        <text fg={pending ? C.accentText : C.dim}>? {q.header ? `${q.header}: ` : ""}{q.text}</text>
-        {pending && q.options.map((o, j) => <text key={j} fg={C.dim}>{`    ${q.multi ? "□" : "○"} ${o.label}${o.description ? ` — ${o.description}` : ""}`}</text>)}
-      </box>)}</box>;
-    case "answered":
+    case "question": { // a block with a rule, as a plan's: each question under its header chip, then its answer; its options are in the prompt
+      const a = n.qa, done = !!a || !pending, ans = a?.answers;
+      return (
+        <box flexDirection="column" marginTop={1} flexShrink={0} border={["left"]} borderColor={done ? C.dim : C.accent} paddingLeft={1}>
+          <text fg={done ? C.dim : C.accentText} wrapMode="none">{!done ? <b>? {tn("q.asked", e.questions.length)}</b>
+            : a && !ans ? `✕ ${t("q.declined")}` : a ? <><span fg={C.ok}>✓</span> {t("q.answered")}</> : `? ${tn("q.asked", e.questions.length)}`}
+            {!done && <span fg={C.dim}>{`  ${t("q.below")}`}</span>}</text>
+          {e.questions.map((q, i) => <box key={i} flexDirection="column" flexShrink={0}>
+            <text fg={done ? C.dim : C.text}><QChip q={q} dim={done} />{q.text}</text>
+            {ans && <text fg={C.dim}>{"  ⎿  "}<span fg={C.bright}>{q.secret ? "••••••" : ans[i]?.join(", ")}</span></text>}
+          </box>)}
+        </box>
+      );
+    }
+    case "answered": // its question's gone from the log; else it shows under the question
       return <text fg={C.dim}>  ⎿  {e.answers ? e.answers.map((a) => a.join(", ")).join(" · ") : t("q.declined")}</text>;
     case "turn_start":
       return null;
