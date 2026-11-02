@@ -1,0 +1,5 @@
+# Test fixtures, not credentials.
+1552c07fc383dd806eb4c7049a085ed2bc19ce2c:src/hostd/hostd-turns.test.ts:generic-api-key:260
+51b728c056a09a732e338dca40906ae59e6387d2:src/serve/serve.test.ts:generic-api-key:314
+a62db50dcf8fb85ffcd566613b1a3ba09cde2628:src/hostd/hostd.test.ts:generic-api-key:2431
+3d6a96e5fd60215c6e03a5f92aa953b8e9c98977:src/serve/serve.test.ts:generic-api-key:50
