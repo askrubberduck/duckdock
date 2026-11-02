@@ -104,6 +104,7 @@ const accounts: Check = (v, at) => {
   }
 };
 const checkHostShape = shape({ agents: shape(Object.fromEntries(AGENTS.map((a) => [a, agent]))), env, branchPrefix, shell: str, accounts, plan: bool });
+const agentKind: Check = (v, at) => void (!AGENTS.includes(v as AgentKind) && bad(at, AGENTS.join(", ")));
 const checkProjectShape = shape({
   scripts: shape({
     setup: str,
@@ -132,7 +133,8 @@ const checkProjectShape = shape({
   factory: shape({
     wip: count, maxTurns: count, retries: count, stallTurns: count, model: str, tracker: bool,
     maxUsd: (v, at) => void ((typeof v !== "number" || !(v >= 0)) && bad(at, "a number, 0 or more")),
-    agent: (v, at) => void (!AGENTS.includes(v as AgentKind) && bad(at, AGENTS.join(", "))),
+    agent: agentKind,
+    inspector: (v, at) => void (v !== false && shape({ agent: agentKind, model: str })(v, at)),
   }),
 });
 // An agent's home dir is passed as is to its chats, its sign-in check and its login, none of which expands

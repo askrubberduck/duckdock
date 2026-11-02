@@ -283,11 +283,20 @@ export function fakeGh() {
 }
 
 // Each send is one turn: commit writes and commits a file, dirty only writes it, noop changes nothing, hang never ends,
-// held hands the test its emit, to end the turn or ask.
+// held hands the test its emit, to end the turn or ask. An inspector chat (its MCP env says so) is always held, apart:
+// insp has one entry per inspector agent started, in order.
 export type Mode = "commit" | "dirty" | "noop" | "hang" | "held";
+export type Inspector = { cwd: string; token: string; sends: string[]; emits: ((e: AdapterEvent) => void)[] };
 export function agent(mode: Mode) {
   const sends: string[] = [], tokens: string[] = [], emits: ((e: AdapterEvent) => void)[] = [];
-  const factory: AdapterFactory = async ({ cwd, emit, mcp }) => (mcp && tokens.push(mcp.env.DUCKDOCK_MCP_TOKEN!), {
+  const insp: Inspector[] = [];
+  const factory: AdapterFactory = async ({ cwd, emit, mcp, resume }) => mcp?.env.DUCKDOCK_MCP_INSPECTOR ? ((me: Inspector) => (insp.push(me), {
+    agentSessionId: resume ?? "i1",
+    send: (text: string) => void (me.sends.push(text), me.emits.push(emit)),
+    interrupt: async () => {},
+    approve: () => {},
+    stop: async () => {},
+  }))({ cwd, token: mcp.env.DUCKDOCK_MCP_TOKEN!, sends: [], emits: [] }) : (mcp && tokens.push(mcp.env.DUCKDOCK_MCP_TOKEN!), {
     agentSessionId: "a1",
     send(text) {
       sends.push(text);
@@ -306,7 +315,7 @@ export function agent(mode: Mode) {
     approve: () => {},
     stop: async () => {},
   });
-  return { factory, sends, tokens, emits };
+  return { factory, sends, tokens, emits, insp };
 }
 
 export async function line(mode: Mode, factory: object = {}, home?: string) {
@@ -316,7 +325,7 @@ export async function line(mode: Mode, factory: object = {}, home?: string) {
   const c = await client(s.path);
   const { src } = await moveRig();
   const p = await c.call<Project>("project.add", { path: src });
-  await c.call("settings.setLocal", { project: p.id, patch: { factory: { stallTurns: 10, ...factory } } });
+  await c.call("settings.setLocal", { project: p.id, patch: { factory: { stallTurns: 10, inspector: false, ...factory } } }); // inspection: the test's to turn on
   const list = () => c.call<{ items: FactoryItem[]; log: FactoryLog[]; halted: string[] }>("factory.list", { project: p.id });
   const item = async (key: string) => (await list()).items.find((x) => x.key === key)!;
   const reach = (key: string, state: string) => until(async () => ((await item(key))?.state === state ? item(key) : null), 10_000, `${key} ${state}`);
