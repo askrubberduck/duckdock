@@ -148,7 +148,7 @@ const checkProjectShape = shape({
     maxUsd: limitUsd,
     agent: agentKind,
     inspector: (v, at) => void (v !== false && shape({ agent: agentKind, model: str })(v, at)),
-    watch: shape({ silentMin: minutes, turnMin: minutes, repeats: count, model: (v, at) => void ((typeof v !== "string" || !WATCH_MODEL.test(v)) && bad(at, `"claude:<model>", "codex:<model>" or "http:<model>@<baseUrl>"`)),
+    watch: shape({ silentMin: minutes, turnMin: minutes, repeats: count, model: (v, at) => void ((typeof v !== "string" || !WATCH_MODEL.test(v)) && bad(at, `"claude:<model>" or "http:<model>@<baseUrl>"${String(v).startsWith("codex:") ? " (not codex: codex exec is an agent with shell and file tools)" : ""}`)),
       pass: (v, at) => void ((typeof v !== "number" || !(v > 0.5 && v <= 1)) && bad(at, "a number over 0.5, at most 1")), blocks: turns,
       votes: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 15) && bad(at, "a whole number from 1 to 15")) }),
     // By document kind (code is the human's: its merge); a role's name as [roles] names one.

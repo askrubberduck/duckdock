@@ -2,7 +2,7 @@
 // fetch faked; no model is called.
 import { afterEach, expect, test } from "bun:test";
 import { oneShotOptions } from "../adapters/claude.ts";
-import { answerTop, backendOf, codexArgs, decide, httpBody, parse, UNCLEAR, type Backend } from "./decide.ts";
+import { answerTop, backendOf, decide, httpBody, parse, UNCLEAR, type Backend } from "./decide.ts";
 
 const real = globalThis.fetch;
 afterEach(() => void (globalThis.fetch = real));
@@ -54,14 +54,11 @@ test("http: one call with logprobs gives p from the answer's first token; withou
   expect(() => backendOf("gpt-4", env)).toThrow("not claude:<model>");
 });
 
-test("no backend gives the model a tool: claude one turn with tools [] and no settings, codex read-only in its own dir, http a bare completion", () => {
+test("no backend gives the model a tool: claude one turn with tools [] and no settings, http a bare completion; codex (an agent with tools) is none", () => {
   const o = oneShotOptions({ system: "s", model: "claude-haiku-5-5", exe: "/bin/claude", cwd: "/tmp", abortController: new AbortController() });
   expect(o).toMatchObject({ tools: [], maxTurns: 1, settingSources: [], persistSession: false, systemPrompt: "s" });
   expect(o.mcpServers).toBeUndefined();
   expect(o.permissionMode).toBeUndefined();
-  const a = codexArgs("gpt-6-sol", "/tmp/w");
-  expect(a.slice(0, 3)).toEqual(["exec", "--sandbox", "read-only"]);
-  expect(a).toEqual(expect.arrayContaining(["--ignore-user-config", "--ignore-rules", "--ephemeral", "-C", "/tmp/w", 'approval_policy="never"']));
-  expect(a.some((x) => x.includes("dangerously") || x === "workspace-write")).toBe(false);
+  expect(() => backendOf("codex:gpt-6-sol", env)).toThrow("not claude:<model> or http:<model>@<baseUrl>");
   expect(Object.keys(httpBody("m", "s", "u")).sort()).toEqual(["logprobs", "max_tokens", "messages", "model", "top_logprobs"]);
 });

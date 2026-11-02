@@ -266,6 +266,7 @@ test("7: factory_decide only from the product chat; the human's methods are no a
   // trust: the project file's [factory.product] holds while its hash does
   await expect(c.call("settings.setLocal", { project: p.id, patch: { factory: { product: { role: null } } } })).rejects.toThrow("local.factory.product.role must be set");
   await expect(c.call("settings.setLocal", { project: p.id, patch: { factory: { watch: { model: "gpt" } } } })).rejects.toThrow("local.factory.watch.model must be");
+  await expect(c.call("settings.setLocal", { project: p.id, patch: { factory: { watch: { model: "codex:gpt-6-sol" } } } })).rejects.toThrow("not codex: codex exec is an agent with shell and file tools");
   const c2 = await client((await start(await temp())).path);
   const { src } = await moveRig();
   mkdirSync(join(src, ".duckdock"));
@@ -275,4 +276,70 @@ test("7: factory_decide only from the product chat; the human's methods are no a
   expect((await c2.call<{ configured: Record<string, any> }>("factory.list", { project: q.id })).configured[q.id].product).toEqual({ role: "pm" });
   writeFileSync(join(src, ".duckdock/settings.toml"), '[factory]\nwip = 1\n[factory.product]\nrole = "pm"\ngoal = "anything goes"\n[roles.pm]\nagent = "claude"\nbrief = "b"\n');
   expect((await c2.call<{ configured: Record<string, any> }>("factory.list", { project: q.id })).configured[q.id]).toBeUndefined();
+}, 30_000);
+
+// Gate round 1 (GPT-6.1).
+test("r1-1: a point's p just under pass is not sure: compared raw, never rounded; nothing in effect without all four points sure-ok", async () => {
+  const { propose, pm, decide, decisions, item } = await product();
+  says = () => ({ answer: "ok", p: 0.8996 });
+  await propose("a");
+  await decide(await pm(), "FP-1", "go", "fine");
+  const d = await until(async () => ((await decisions())[0]?.outcome === "unsure" ? (await decisions())[0] : null), 10_000, "unsure");
+  expect(d!.watch).toMatchObject({ point: "journal", answer: "ok", p: 0.9 }); // shown rounded
+  expect(bodies).toHaveLength(1);
+  expect((await item("FP-1")).state).toBe("proposed");
+}, 30_000);
+
+test("r1-3: factory_decide takes only the matter last sent to this chat, its turn open, not one still queued for it", async () => {
+  const { propose, pm, decide, item } = await product();
+  await propose("a");
+  const m = await pm();
+  await propose("b"); // FP-2: asked, not sent yet
+  await expect(decide(m, "FP-2", "kill", "not now")).rejects.toThrow("no matter on FP-2 waits for your decision now");
+  expect((await item("FP-2")).state).toBe("proposed");
+  await decide(m, "FP-1", "go", "fine");
+  await until(async () => ((await item("FP-1")).state === "queued" ? true : null), 10_000, "FP-1 queued");
+}, 30_000);
+
+test("r1-4: the pause is read again after the watch's awaits: paused meanwhile, the decision waits for the human's confirm", async () => {
+  const { p, home, propose, pm, decide, item, list } = await product();
+  await propose("a");
+  let release!: () => void;
+  held = new Promise((r) => (release = r));
+  await decide(await pm(), "FP-1", "go", "fine");
+  await until(() => (bodies.length ? true : null), 10_000, "the watch asked");
+  openDb(home).setSettings(`factory:${p.id}`, { paused: true, blocks: 3 });
+  release();
+  const d = await until(async () => (await list()).decisions.find((x: FactoryDecision) => x.outcome === "confirm") ?? null, 10_000, "a confirm");
+  expect(d.pending).toBe(true);
+  expect(await item("FP-1")).toMatchObject({ state: "proposed", reason: "product suggests go (autopass paused)" });
+}, 30_000);
+
+test("r1-5: the week cap holds every work a product's decision makes (research too), and that work's spend counts", async () => {
+  const { c, p, home, propose, pm, decide, item, list } = await product({ weekUsd: 0 });
+  await propose("a");
+  const m = await pm();
+  await decide(m, "FP-1", "research", "look first");
+  await until(async () => ((await list()).decisions[0]?.outcome === "confirm" ? true : null), 10_000, "capped");
+  expect((await item("FP-1")).reason).toBe("product suggests research over the week cap ($0 of $0)");
+  expect((await list()).items.map((x) => x.key)).toEqual(["ENG-1", "FP-1"]);
+  m.emits.at(-1)!({ type: "turn_complete" });
+  await c.call("settings.setLocal", { project: p.id, patch: { factory: { weekUsd: 100 } } });
+  await propose("b");
+  await decide(await pm(2), "FP-2", "research", "look first");
+  await until(async () => ((await item("FP-3"))?.state === "queued" ? true : null), 10_000, "the research queued");
+  openDb(home).raw.run("UPDATE factory_items SET spent = 5 WHERE key = 'FP-3'");
+  m.emits.at(-1)!({ type: "turn_complete" });
+  await propose("c");
+  await decide(await pm(3), "FP-4", "go", "fine");
+  await until(() => (bodies.some((b) => b.body.messages[1].content.includes("$5 spent in the last 7 days")) ? true : null), 10_000, "the research's $ in the week");
+}, 40_000);
+
+test("r1-6: the whole watch context is redacted before it leaves hostd, the goal too", async () => {
+  const { propose, pm, decide } = await product({ product: { role: "pm", goal: `Logins behind ${SECRET}` } });
+  await propose("a");
+  await decide(await pm(), "FP-1", "go", "fine");
+  await until(() => (bodies.length === 4 ? true : null), 10_000, "the watch");
+  for (const b of bodies) expect(JSON.stringify(b.body)).not.toContain(SECRET);
+  expect(bodies[0].body.messages[1].content).toContain("Logins behind");
 }, 30_000);

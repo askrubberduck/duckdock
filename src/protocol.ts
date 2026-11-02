@@ -528,9 +528,10 @@ export const MAX_ROLE_BRIEF = 4000, MAX_ASK = 4000, MAX_ASKS = 3; // a brief's a
 export interface FactoryAuto { from: "agent"; maxUsd?: number; maxTurns?: number }
 export interface FactoryProduct { role: string; goal?: string; gate?: boolean; disputes?: boolean; questions?: boolean }
 export interface FactorySettings { auto?: FactoryAuto[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number }; accept?: Partial<Record<"default" | Exclude<FactoryKind, "code">, FactoryAcceptor>>; product?: FactoryProduct }
-// claude:<model> (one SDK turn, no tools), codex:<model> (codex exec, read-only sandbox), http:<model>@<baseUrl> (an
-// OpenAI-compatible /chat/completions, its key the host secret FACTORY_WATCH_KEY).
-export const WATCH_MODEL = /^(?:(claude|codex):([\w.:\[\]-]+)|http:([^@\s]+)@(https?:\/\/\S+))$/;
+// claude:<model> (one SDK turn, tools []), http:<model>@<baseUrl> (an OpenAI-compatible /chat/completions, its key
+// the host secret FACTORY_WATCH_KEY). Never codex: codex exec runs an agent with shell and file tools, a read-only
+// sandbox only limits what they write; the watch must have none.
+export const WATCH_MODEL = /^(?:(claude):([\w.:\[\]-]+)|http:([^@\s]+)@(https?:\/\/\S+))$/;
 export const WATCH_KEY = "FACTORY_WATCH_KEY";
 // A product's verdicts, by what it decides on; escalate leaves the matter to the human.
 export const DECIDE_VERDICTS = { gate: ["go", "clarify", "defer", "kill", "research", "escalate"], dispute: ["keep", "drop", "escalate"], question: ["answer", "escalate"] } as const;

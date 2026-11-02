@@ -1,14 +1,10 @@
 // decide(): a decision model's answer to one question among fixed options, and how sure it is (the factory's watch,
 // protocol.ts FactorySettings.watch). The answer must be {"answer": <an option>, "reason": <text>}; anything else is
 // unclear, always an option. The probability: the backend's logprobs of the answer's first token, else the share of
-// votes runs. No backend gives the model a tool: claude one SDK turn with tools [], codex exec in a read-only sandbox
-// in an empty dir, http a bare chat completion.
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+// votes runs. No backend gives the model a tool: claude one SDK turn with tools [], http a bare chat completion. No
+// codex: codex exec is an agent, its shell and file tools there whatever the sandbox.
 import { WATCH_KEY, WATCH_MODEL } from "../protocol.ts";
 import { priceOf } from "./prices.ts";
-import { runFile } from "./proc.ts";
 
 export const UNCLEAR = "unclear";
 export type Top = { token: string; logprob: number }[];
@@ -68,31 +64,15 @@ export async function decide(question: string, options: string[], context: strin
   return { answer, p: s[answer]!, reason: runs.find((x) => x.answer === answer)!.reason, usd, calls: runs.length };
 }
 
-// codex exec's: read-only, nothing of the user's config or rules, never asking, in dir (empty), its answer to schema.
-export const codexArgs = (model: string, dir: string) => ["exec", "--sandbox", "read-only", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
-  "-c", 'approval_policy="never"', "--json", "-m", model, "-C", dir, "--output-schema", join(dir, "schema.json"), "-o", join(dir, "out.txt"), "-"];
 export const httpBody = (model: string, system: string, user: string) => ({ model, messages: [{ role: "system", content: system }, { role: "user", content: user }], logprobs: true, top_logprobs: 5, max_tokens: 400 });
 
 // spec: protocol.ts WATCH_MODEL. env: the host layers' env and binary of an agent (never a repo's); secret: a host secret.
-export function backendOf(spec: string, o: { env: (a: "claude" | "codex") => { env: Record<string, string>; binary?: string }; secret: (name: string) => string | undefined; cwd: string }): Backend {
+export function backendOf(spec: string, o: { env: (a: "claude") => { env: Record<string, string>; binary?: string }; secret: (name: string) => string | undefined; cwd: string }): Backend {
   const m = WATCH_MODEL.exec(spec);
-  if (!m) throw new Error(`watch.model ${spec}: not claude:<model>, codex:<model> or http:<model>@<baseUrl>`);
+  if (!m) throw new Error(`watch.model ${spec}: not claude:<model> or http:<model>@<baseUrl>`);
   if (m[1] === "claude") return { model: m[2]!, call: async (system, user) => {
     const { oneShot } = await import("../adapters/claude.ts");
     return oneShot({ ...o.env("claude"), text: user, system, model: m[2]!, cwd: o.cwd, signal: AbortSignal.timeout(120_000) });
-  } };
-  if (m[1] === "codex") return { model: m[2]!, call: async (system, user, options) => {
-    const dir = await mkdtemp(join(tmpdir(), "duckdock-watch-")), e = o.env("codex");
-    try {
-      await writeFile(join(dir, "schema.json"), JSON.stringify({ type: "object", additionalProperties: false, required: ["answer", "reason"], properties: { answer: { type: "string", enum: options }, reason: { type: "string" } } }));
-      const r = await runFile([e.binary ?? "codex", ...codexArgs(m[2]!, dir)], { cwd: dir, env: e.env, stdin: `${system}\n\n${user}`, timeoutMs: 180_000 });
-      if (r.code !== 0) throw new Error(`codex exec: exit ${r.code}`);
-      const u = r.stdout.split("\n").map((l) => { try { return JSON.parse(l); } catch { return null; } }).findLast((x) => x?.type === "turn.completed")?.usage ?? {};
-      const tokens = { in: (u.input_tokens ?? 0) - (u.cached_input_tokens ?? 0), out: u.output_tokens ?? 0, cacheRead: u.cached_input_tokens ?? 0, cacheWrite: 0 };
-      return { text: await readFile(join(dir, "out.txt"), "utf8"), usd: priceOf(m[2]!, tokens) ?? 0 };
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
   } };
   const [model, base] = [m[3]!, m[4]!.replace(/\/+$/, "")];
   return { model, call: async (system, user) => {
