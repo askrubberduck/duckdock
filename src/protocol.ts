@@ -463,7 +463,7 @@ export const TRACKER_WRITES: readonly TrackerOp[] = ["comment", "move", "create"
 // create's items, parents first: parent is an earlier item's ref or an existing ticket's key. epic: Jira's epic issue
 // type; in Linear any parent is the epic (sub-issues). blockedBy, relates: refs of this call (any position) or keys.
 export interface TicketDraft { ref: string; title: string; body: string; epic?: boolean; parent?: string; blockedBy?: string[]; relates?: string[] }
-// mapped: move only through the repo's mapped tracker, else nothing (the factory line's moves). link: blockedBy and
+// mapped: move and comment only through the repo's mapped tracker, else nothing (the factory line's). link: blockedBy and
 // relates add native relations to key; unlink drops every blocks/relates link between key and those, either direction.
 export interface TrackerArgs { key?: string; query?: string; text?: string; state?: "started" | "done"; origin?: string; items?: TicketDraft[]; mapped?: true; blockedBy?: string[]; relates?: string[]; unlink?: string[] }
 // The MCP server's tools that only read; the others write (comment, move, create, link) and need the chat's approval.

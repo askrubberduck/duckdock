@@ -103,11 +103,11 @@ export function createTrackers<S>(o: {
       if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null;
       return run("move", { key, state, origin, mapped: true }, true);
     },
-    // The factory line's comment on its item's ticket (an accepted document), as move.
+    // The factory line's comment on its item's ticket (an accepted document), as move: in the mapped tracker only.
     async comment(projectId: string, key: string, text: string): Promise<unknown> {
       const origin = o.origin(projectId);
       if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null;
-      return run("comment", { key, text, origin }, true);
+      return run("comment", { key, text, origin, mapped: true }, true);
     },
     // The factory gate's ticket for a proposal the human (or the owner's rule) let go, as move: in the mapped tracker only.
     async create(projectId: string, items: TicketDraft[]): Promise<{ created: { key: string }[]; error?: string } | null> {

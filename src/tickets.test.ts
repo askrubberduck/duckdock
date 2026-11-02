@@ -430,3 +430,15 @@ test("Linear link: existing relations skipped, others by id, unlink deletes rela
     { input: { issueId: "id-ENG-5", relatedIssueId: "id-self", type: "blocks" } }, { id: "r1" }, { id: "r2" },
   ]);
 });
+
+// The factory line's comment (runOp, as a relaying client runs it too): the repo's mapped tracker and team only.
+test("a mapped comment: nothing sent unmapped or to another team's key; the mapped team's key gets it", async () => {
+  const origin = "git@github.com:acme/app.git";
+  const { f, calls } = fake((_, b) => ({ data: b.query.includes("commentCreate") ? { commentCreate: { success: true } } : { issue: { id: "u1" } } }));
+  for (const [repos, sent] of [[undefined, 0], [{ tracker: "linear", team: "OPS" }, 0], [{ tracker: "linear", team: "ENG" }, 2]] as const) {
+    calls.length = 0;
+    const t = createTickets(() => ({ linear: { apiKey: LIN }, ...(repos && { repos: { [originKey(origin)!]: repos } }) }) as Trackers, f);
+    await runOp(t, "comment", { key: "ENG-1", text: "the document", origin, mapped: true });
+    expect(calls.length).toBe(sent);
+  }
+});

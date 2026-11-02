@@ -861,25 +861,27 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (halted(r.project)) throw new Error(`the line is halted: ${r.key} waits for it to run again`);
       const c = config(r.project), text = resultOf(r) ?? "";
       if (p.verdict === "accept") {
-        move(r, "accepted", note ? `by the user: ${note}` : "by the user");
+        raw.transaction(() => move(r, "accepted", note ? `by the user: ${note}` : "by the user"))(); // its log row and its state, as one
         // The ticket goes to done only once it has the document: a failed comment is a log note, the ticket stays.
         if (c && c.tracker !== false) {
           const at = { ...r }, cut = "\n\n(cut here: the whole document is on the line)";
-          const full = `duckdock factory: ${r.key}'s result, accepted${note ? ` (${note})` : ""}\n\n${text}`; // text: redacted (resultOf)
+          const full = settings.redactStored(`duckdock factory: ${r.key}'s result, accepted${note ? ` (${note})` : ""}\n\n${text}`); // the note too, before the cap
           const body = full.length > COMMENT_MAX ? full.slice(0, COMMENT_MAX - cut.length) + cut : full;
           void tell(r.project, r.key, body).then(() => !down && ticket(at, "done"), (e) => void (!down && log(at, at.state, at.state, `tracker: ${(e as Error)?.message ?? e}`)));
         }
       } else {
         const what = note ? `rejected: ${note}` : "rejected by the user";
-        const s = chat(r);
-        set(r, { doc: null }); // rejected: never delivered again unrevised, whatever comes next
-        if (!c) park(r, "no factory settings (is the project file still trusted?)");
-        else if (r.attempts >= c.retries) move(r, "waiting-human", what);
-        else if (!s) gone(r);
-        else {
-          move(r, "working", what, { attempts: r.attempts + 1, stall: 0 });
-          await send(r, s.id, `duckdock factory: your document was not accepted${note ? `: ${note}` : "."}\n\nRevise it and hand it in again with the factory_result tool, then stop.`);
-        }
+        const s = chat(r), back = !!c && r.attempts < c.retries && !!s;
+        // The document dropped (never delivered again unrevised) and the move, as one: a crash between them would
+        // leave it delivered with no document.
+        raw.transaction(() => {
+          set(r, { doc: null });
+          if (!c) park(r, "no factory settings (is the project file still trusted?)");
+          else if (r.attempts >= c.retries) move(r, "waiting-human", what);
+          else if (!s) gone(r);
+          else move(r, "working", what, { attempts: r.attempts + 1, stall: 0 });
+        })();
+        if (back) await send(r, s!.id, `duckdock factory: your document was not accepted${note ? `: ${note}` : "."}\n\nRevise it and hand it in again with the factory_result tool, then stop.`);
       }
       const now = must(r.project, r.key);
       return toItem(now, verdictOf(now), resultOf(now));

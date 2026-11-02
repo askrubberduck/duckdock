@@ -46,10 +46,10 @@ async function doc(factory: object = {}, kind = "research") {
     return i;
   };
   // The repo mapped to Linear, synced here, the project trusted.
-  const mapped = async () => {
+  const mapped = async (map: object | null = { tracker: "linear", team: "ENG" }) => {
     await l.c.call("project.setTrust", { project: l.p.id, mode: "trusted" });
     await l.c.call("secret.set", { name: "DUCKDOCK_LINEAR_KEY", value: "lin_api_x" });
-    await l.c.call("tracker.sync", { trackers: { linear: {}, repos: { [originKey(l.p.origin!)!]: { tracker: "linear", team: "ENG" } } } });
+    await l.c.call("tracker.sync", { trackers: { linear: {}, ...(map && { repos: { [originKey(l.p.origin!)!]: map } }) } });
   };
   return { ...l, envs, token, turn, end, hand, accept, judge, mapped };
 }
@@ -288,3 +288,48 @@ test("the comment is capped whole (header, note, document); a failed comment lea
     expect(calls.some((x) => x.variables?.input?.stateId === "st-done")).toBe(false);
   }
 }, 40_000);
+
+test("accept sends the comment through the repo's mapping alone: unmapped, or another team's key, nothing goes", async () => {
+  for (const map of [null, { tracker: "linear", team: "OPS" }]) {
+    const { hand, end, judge, reach, accept, mapped } = await doc();
+    await mapped(map);
+    await hand(DOC);
+    await end(0);
+    await judge(1);
+    await reach("ENG-1", "delivered");
+    calls = [];
+    await accept("accept");
+    await Bun.sleep(500);
+    expect(calls).toEqual([]);
+    await cleanup();
+  }
+}, 40_000);
+
+test("the acceptor's note is redacted in the comment too", async () => {
+  const { c, hand, end, judge, reach, accept, mapped } = await doc();
+  await mapped();
+  await c.call("secret.set", { name: "NOTE_TOKEN", value: "note-s3cr3t-5150" });
+  await hand(DOC);
+  await end(0);
+  await judge(1);
+  await reach("ENG-1", "delivered");
+  await accept("accept", "rotate note-s3cr3t-5150 after");
+  await until(() => (calls.some((x) => x.query.includes("commentCreate")) ? true : null), 10_000, "the comment");
+  const body: string = calls.find((x) => x.query.includes("commentCreate")).variables.input.body;
+  expect(body).toContain("rotate ");
+  expect(body).not.toContain("note-s3cr3t-5150");
+}, 30_000);
+
+test("reject drops the document and moves the item as one write: a failed move leaves it delivered, its document kept", async () => {
+  const { hand, end, judge, reach, accept, item, home } = await doc();
+  await hand(DOC);
+  await end(0);
+  await judge(1);
+  await reach("ENG-1", "delivered");
+  const db = openDb(home);
+  db.raw.run("CREATE TRIGGER no_move BEFORE UPDATE OF state ON factory_items WHEN NEW.state IS NOT OLD.state BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+  await expect(accept("reject", "x")).rejects.toThrow("disk full");
+  expect(await item("ENG-1")).toMatchObject({ state: "delivered", result: DOC });
+  db.raw.run("DROP TRIGGER no_move");
+  expect(await accept("accept")).toMatchObject({ state: "accepted", result: DOC });
+}, 30_000);
