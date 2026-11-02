@@ -143,7 +143,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // here (state, reason: its landed SHA, and the window's columns, as factory_items').
   raw.run(`CREATE TABLE IF NOT EXISTS factory_runs (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, state TEXT NOT NULL, spent REAL NOT NULL,
     ts INTEGER NOT NULL, reason TEXT, workspace TEXT, pr_base TEXT, merged_at INTEGER, held_until INTEGER, session TEXT, inspector TEXT, kind TEXT NOT NULL DEFAULT 'code')`);
-  for (const [c, d] of [["kind", "TEXT NOT NULL DEFAULT 'code'"], ["roles", "TEXT"]]) if (!(raw.query("PRAGMA table_info(factory_runs)").all() as Row[]).some((x) => x.name === c)) raw.run(`ALTER TABLE factory_runs ADD COLUMN ${c} ${d}`);
+  for (const [c, d] of [["kind", "TEXT NOT NULL DEFAULT 'code'"], ["roles", "TEXT"], ["accepted_by", "TEXT"]]) if (!(raw.query("PRAGMA table_info(factory_runs)").all() as Row[]).some((x) => x.name === c)) raw.run(`ALTER TABLE factory_runs ADD COLUMN ${c} ${d}`);
   // Append-only: each document a builder handed in (factory_result); round: the inspection rounds before it.
   raw.run("CREATE TABLE IF NOT EXISTS factory_results (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, round INTEGER NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL)");
   // doc's, never a later row; redacted again with today's secrets (a value stored before it was one).
@@ -467,6 +467,14 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     for (const r of raw.query("SELECT * FROM factory_items WHERE EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?)").all(id) as Row[]) {
       const name = Object.keys(JSON.parse(r.roles)).find((n) => roleOf(r, n)?.id === id);
       if (name) return { r, name };
+    }
+    return null;
+  };
+  // A run its key was enqueued again over (factory_runs) that this chat, still its role's there, accepted.
+  const acceptedRun = (id: string) => {
+    for (const r of raw.query("SELECT * FROM factory_runs WHERE state = 'accepted' AND accepted_by IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?) ORDER BY ts DESC").all(id) as Row[]) {
+      const name = Object.keys(JSON.parse(r.roles)).find((n) => roleOf(r, n)?.id === id);
+      if (name && r.accepted_by === `role:${name}`) return { r, name };
     }
     return null;
   };
@@ -807,7 +815,11 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // document's held run only escapes.
   const decide = (r: Row, to: "kept" | "escaped", reason: string | null) => {
     const now = get(r.project, r.key);
-    if (now && now.run === r.run) return void ((now.state === "merged" || (now.state === "accepted" && to === "escaped")) && move(now, to, reason));
+    if (now && now.run === r.run) {
+      if (now.state !== "merged" && !(now.state === "accepted" && to === "escaped")) return;
+      if (now.report) log(now, now.state, now.state, "report closed (escaped)"); // nothing left to see
+      return void move(now, to, reason, now.report ? { report: 0 } : {});
+    }
     if (raw.query("UPDATE factory_runs SET state = ? WHERE project = ? AND key = ? AND run = ? AND state = ?").run(to, r.project, r.key, r.run, r.state).changes) log(r, r.state, to, reason);
   };
   // git revert's trailer, a line of the body naming the landed SHA itself (a merge's: "…, reversing"): not a subject
@@ -1013,12 +1025,13 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       cycleOf(proj.id, key, blockers);
       const old = get(proj.id, key);
       if (old && !DONE.has(old.state)) throw new Error(`${key} is already on the line (${old.state})`);
+      if (old?.report) throw new Error(`${key} waits for you to see its acceptance by ${String(old.accepted_by).replace(/^role:/, "")}`); // its report is on the item alone
       const same = sameAs(proj.id, p.prompt);
       if (same) throw new Error(`the same task is ${same.key} (${same.state})`);
       const now = Date.now();
       const run = (old?.run ?? 0) + 1; // the earlier runs' log rows stay, under their run
-      if (old) raw.query("INSERT INTO factory_runs (project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until, session, inspector, kind, roles) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(old.project, old.key, old.run, old.state, old.spent, now, old.reason, old.workspace, old.pr_base, old.merged_at, old.held_until, old.session, old.inspector, old.kind, old.roles);
+      if (old) raw.query("INSERT INTO factory_runs (project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until, session, inspector, kind, roles, accepted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(old.project, old.key, old.run, old.state, old.spent, now, old.reason, old.workspace, old.pr_base, old.merged_at, old.held_until, old.session, old.inspector, old.kind, old.roles, old.accepted_by);
       raw.query("INSERT OR REPLACE INTO factory_items (project, key, state, prompt, run, kind, blocked_by, blocked, reason, lowered, created_at, updated_at) VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(proj.id, key, p.prompt, run, kind, blockers.length ? JSON.stringify(blockers) : null, blockers.length ? 1 : 0, blockers.length ? `waits for ${blockers.join(", ")}` : null, p.acceptor ? 1 : 0, now, now);
       log({ project: proj.id, key, run }, null, "queued", null);
@@ -1235,9 +1248,10 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (p.note !== undefined && (typeof p.note !== "string" || p.note.length > MAX_ASK)) throw new Error(`factory_accept_verdict: note must be up to ${MAX_ASK} characters`);
       const note = p.note?.trim() ? settings.redact(p.note.trim(), sessions.secrets(id)) : null;
       if (p.revert === true) {
-        if (!o || o.r.state !== "accepted" || o.r.accepted_by !== `role:${o.name}`) throw new Error("factory_accept_verdict: this chat accepted nothing to revert");
-        if (!(o.r.held_until > Date.now())) throw new Error(`factory_accept_verdict: ${o.r.key} is past its held window`);
-        decide(o.r, "escaped", `reverted by role:${o.name}${note ? `: ${gist(note)}` : ""}`);
+        const h = o && o.r.state === "accepted" && o.r.accepted_by === `role:${o.name}` ? o : acceptedRun(id);
+        if (!h) throw new Error("factory_accept_verdict: this chat accepted nothing to revert");
+        if (!(h.r.held_until > Date.now())) throw new Error(`factory_accept_verdict: ${h.r.key} is past its held window`);
+        decide(h.r, "escaped", `reverted by role:${h.name}${note ? `: ${gist(note)}` : ""}`);
         return {};
       }
       if (!o || accepting(o.r) !== o.name) throw new Error("factory_accept_verdict: this chat has no document to accept");

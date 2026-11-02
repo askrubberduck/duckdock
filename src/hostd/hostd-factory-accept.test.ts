@@ -277,3 +277,36 @@ test("6: factory_dispute and factory_accept_verdict only from their own chats an
   expect(events).toHaveLength(1);
   void a, p, deliver;
 }, 60_000);
+
+test("3b: role+report: the key is not enqueued again till the human has seen it; an escape closes the report", async () => {
+  const { c, p, item, deliver, role, verdict, reasons } = await on({ accept: { default: "role+report:architect" } }, { kind: "plan", prompt: "ENG-1: plan the v2 export" });
+  await deliver(0, 1);
+  const r = await role();
+  await verdict(r.token, { accept: true });
+  expect((await item("ENG-1")).report).toBe(true);
+  await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "ENG-1: plan it again", kind: "plan" })).rejects.toThrow("ENG-1 waits for you to see its acceptance by architect");
+  await c.call("factory.escape", { project: p.id, key: "ENG-1", reason: "the plan skips the migration" });
+  expect(await item("ENG-1")).toMatchObject({ state: "escaped", report: false });
+  expect(await reasons()).toContain("report closed (escaped)");
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "ENG-1: plan it again", kind: "plan" });
+}, 30_000);
+
+test("4c: the accepting role reverts its run in the window after the key was enqueued again; the escape lands on that run", async () => {
+  const { c, p, home, item, deliver, role, verdict, reasons } = await on({ accept: { research: "role:architect" } }, { kind: "research", prompt: "ENG-1: why are logins slow?" });
+  await deliver(0, 1);
+  const r = await role();
+  await verdict(r.token, { accept: true });
+  r.emits.at(-1)!({ type: "turn_complete" });
+  await c.call("factory.halt", { project: p.id, on: true });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "ENG-1: why are logins slow, again?", kind: "research" });
+  const db = openDb(home), run1 = () => db.raw.query("SELECT state, accepted_by FROM factory_runs WHERE key = 'ENG-1' AND run = 1").get() as { state: string; accepted_by: string };
+  expect(run1()).toEqual({ state: "accepted", accepted_by: "role:architect" });
+  db.raw.query("UPDATE factory_runs SET held_until = ?").run(Date.now() - 1000);
+  await expect(verdict(r.token, { revert: true })).rejects.toThrow("past its held window");
+  db.raw.query("UPDATE factory_runs SET held_until = ?").run(Date.now() + 86_400_000);
+  await verdict(r.token, { revert: true, note: "stale data" });
+  expect(run1().state).toBe("escaped");
+  expect(await item("ENG-1")).toMatchObject({ state: "queued", run: 2 });
+  expect(await reasons()).toContain("reverted by role:architect: stale data");
+  await expect(verdict(r.token, { revert: true })).rejects.toThrow("accepted nothing to revert");
+}, 30_000);

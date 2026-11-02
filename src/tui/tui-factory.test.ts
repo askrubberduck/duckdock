@@ -105,4 +105,8 @@ test.skipIf(!Bun.which("tmux"))("/factory: a disputing item's row and a role-acc
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
   await until("the dispute and report rows", (s) => /ENG-167\s+working\s+5 \$1\.10\s+disputes c2/.test(s) && /ENG-168\s+accepted\s+3 \$0\.70 plan\s+accepted by architect/.test(s));
+  // the dispute's choice: its criterion, the builder's why and the inspector's evidence, before keep or drop
+  await keys(...Array(11).fill("Down"), "Enter"); // past the project's row and ten items
+  await until("the dispute's facts", (s) => s.includes("The builder disputes c2") && s.includes("the export runs under 1 s for 10k rows") && s.includes("untrusted")
+    && s.includes("speed is another ticket") && s.includes("timed 1.8 s on the fixture") && s.includes("k Keep · d Drop the criterion"));
 }, 30_000);
