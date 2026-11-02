@@ -366,7 +366,7 @@ export interface MovedChat {
   permission: PermissionMode;
   title: string;
   createdAt: number;
-  opts: { model?: string; effort?: string; fast?: boolean; plan?: boolean; env?: Record<string, string>; handoffFrom?: string; factory?: boolean; inspector?: boolean }; // factory: started by a factory line; inspector: as its inspector
+  opts: { model?: string; effort?: string; fast?: boolean; plan?: boolean; env?: Record<string, string>; handoffFrom?: string; factory?: boolean; inspector?: boolean; role?: string }; // factory: started by a factory line; inspector: as its inspector; role: as its role of that name
   movedFrom?: { host: string; session: string };
   events: SessionEvent[];
 }
@@ -494,7 +494,12 @@ export interface ProjectSettings {
   // stallTurns (turns in a row that change no file) send an item to waiting-human; retries: defects (no commits,
   // uncommitted work, no result document) sent back to the chat before that; stallTurns counts code items only.
   factory?: FactorySettings;
+  // The line's roles (factory.ask): by name, who answers a builder's question to it. Read-only chats (plan mode, so
+  // claude or codex) in the item's worktree; brief: who the role is and what it answers for. Gated as factory is.
+  roles?: Record<string, FactoryRole>;
 }
+export interface FactoryRole { agent: AgentKind; model?: string; brief: string }
+export const MAX_ROLE_BRIEF = 4000, MAX_ASK = 4000, MAX_ASKS = 3; // a brief's and a question's characters; questions an attempt
 // tracker: hostd moves the item's ticket (its key) to started when its chat starts and to done when its PR is merged,
 // through the repo's mapped tracker (Trackers.repos); a failure is a log note, never a stop. Default on.
 // inspector: a claimed item is inspected before its PR by a second chat in its worktree; absent: on, its agent the
@@ -551,6 +556,10 @@ export interface FactoryItem {
   watch: string | null;
   ask: { id: string; questions: Question[]; ts: number } | null;
   waitUntil: number | null;
+  // asking: the builder's open factory.ask (it stays working, its turns not judged meanwhile); to: a role's name or
+  // "human" (answered by factory.answer); unanswered: the role that gave no answer, the question now the human's.
+  // question: the builder's, untrusted.
+  asking: { to: string; question: string; ts: number; unanswered?: string } | null;
   heldUntil: number | null; // merged: its window's end
   run: number; // 1, then one more each time the key is enqueued again
   // source: who put it in: the human (enqueue) or a line agent (propose; untrusted text, read, never run, till go).
@@ -991,6 +1000,15 @@ export interface Methods {
   // kind; text: markdown, 1 to MAX_FACTORY_RESULT characters, untrusted, stored redacted (as the chat's events). Each
   // replaces the stint's document: that one is judged, shown and, accepted, sent to the ticket.
   "factory.result": [{ token: string; text: string }, {}];
+  // The MCP server's factory_ask, token as tracker.call's: only a working item's builder chat, one open at a time, at
+  // most MAX_ASKS an attempt, question 1 to MAX_ASK characters. to: a role of [roles], else (or "human") the human.
+  // The answer comes as the builder's next message, once its turn is over.
+  "factory.ask": [{ token: string; to: string; question: string }, {}];
+  // The MCP server's factory_answer, token as tracker.call's: only the asked role's chat of that item, while its
+  // question is open; text untrusted, stored redacted, sent to the builder framed as the role's.
+  "factory.role_answer": [{ token: string; text: string }, {}];
+  // The human's answer to an item's question asked of the human (FactoryItem.asking). Never an agent's.
+  "factory.answer": [{ project: string; key: string; text: string }, FactoryItem];
   // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or
   // unsafe project file runs nothing). Each runs as `<shell setting or $SHELL> -lc <command>` in its own
   // process group with env: hostd's + host/project/local env (secrets resolved, redacted from output) +
@@ -1021,7 +1039,7 @@ export type Method = keyof Methods;
 // All a client hostd started itself (an agent, its shell, a script; hostd/peer.ts) may call: its chat's MCP token
 // methods. Anything else speaks for the user (send, approve, deliver, enqueue, trust...), so an agent in bypass can
 // neither approve its own work nor talk to another chat as the user.
-export const AGENT_METHODS: readonly Method[] = ["session.peers", "session.message", "tracker.call", "factory.verdict", "factory.propose", "factory.result"];
+export const AGENT_METHODS: readonly Method[] = ["session.peers", "session.message", "tracker.call", "factory.verdict", "factory.propose", "factory.result", "factory.ask", "factory.role_answer"];
 export type Params<M extends Method> = Methods[M][0];
 export type Result<M extends Method> = Methods[M][1];
 

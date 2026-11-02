@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import { AGENT_EXE, AGENT_HOME, AGENTS, TRACKER_SECRETS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode } from "../protocol.ts";
+import { AGENT_EXE, AGENT_HOME, AGENTS, MAX_ROLE_BRIEF, PLAN_AGENTS, TRACKER_SECRETS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
 import { cleanOrigin } from "./git.ts";
 import { runFile, which } from "./proc.ts";
@@ -150,6 +150,18 @@ const checkProjectShape = shape({
     inspector: (v, at) => void (v !== false && shape({ agent: agentKind, model: str })(v, at)),
     watch: shape({ silentMin: minutes, turnMin: minutes, repeats: count }),
   }),
+  // A role's chat is read-only by plan mode: an agent without one could write.
+  roles: (v, at) => {
+    if (!isObj(v)) bad(at, "a table of roles");
+    for (const [k, x] of Object.entries(v as Obj)) {
+      keep(v as Obj, k, () => {
+        if (!/^[a-z][a-z0-9-]{0,39}$/.test(k) || k === "human") throw new Error(`${at}.${k}: a role is named in lower case letters, digits and -, not "human"`);
+        shape({ agent: (a, w) => void (!PLAN_AGENTS.includes(a as AgentKind) && bad(w, PLAN_AGENTS.join(" or "))), model: str,
+          brief: (b, w) => void ((typeof b !== "string" || !b.trim() || b.length > MAX_ROLE_BRIEF) && bad(w, `a string of 1 to ${MAX_ROLE_BRIEF} characters`)) })(x, `${at}.${k}`);
+        for (const f of ["agent", "brief"]) if ((x as Obj)[f] === undefined) bad(`${at}.${k}.${f}`, "set");
+      });
+    }
+  },
 });
 // An agent's home dir is passed as is to its chats, its sign-in check and its login, none of which expands
 // anything: only a literal absolute path works in all three.
