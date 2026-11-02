@@ -124,7 +124,8 @@ interface Live {
   // Cleared once done; a send waits for it, so its turn starts after the last one ended.
   ending?: Promise<void>;
   last?: number; // when the adapter last started, heard or was asked something, for the idle stop
-  secrets?: Record<string, string>; // resolved secret values the adapter was started with, by name
+  secrets?: Record<string, string>; // resolved secret values the adapter was started with, by name, and answers
+  answers?: Record<string, string>; // secret answers given in this chat: kept in secrets across adapter restarts
   trusted?: boolean; // the project's trust the adapter was started with (its own settings, hooks and plugins loaded)
   account?: Promise<Account>; // whose account the adapter runs on, resolved from its env at start
   started?: number; // the current turn's start
@@ -505,7 +506,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     // async: a settings failure (missing secret, broken project file) takes the start-failed path.
     const p = (async () => {
       const { secrets, ...start } = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id));
-      l.secrets = secrets; // before the factory runs: its errors are redacted too
+      l.secrets = { ...secrets, ...l.answers }; // before the factory runs: its errors are redacted too
       l.trusted = start.trusted;
       // The env the agent process gets (the adapters spread hostd's own under it).
       const acc = (l.account = resolveAccount(s.agent, { ...process.env, ...start.env } as Record<string, string>));
@@ -1800,7 +1801,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       // A running agent's secrets are those in its env; else the ones it will start with, resolved before the message
       // is stored (one that can't be fails the send here, as adapterFor would).
       await retrust(s); // trust changed since the agent started (revoked, or the file edited)
-      if (!l.adapter) l.secrets = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)).secrets;
+      if (!l.adapter) l.secrets = { ...settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)).secrets, ...l.answers };
       // Images are kept as sent (not redacted); the text is, by append.
       const { refs, images: imgs } = images.store(s.id, pics);
       append(s.id, { type: "user", text: p.text, ...(refs.length && { images: refs }), ...(relay && { relay }) });
@@ -1944,9 +1945,13 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
           const typed = a.filter((x) => !q.options.some((o) => o.label === x)).length; // multi: its options and one typed answer
           if (typed > (q.custom ? 1 : 0) || new Set(a).size < a.length) throw bad(`[${i}] must be among the question's options${q.custom ? ", or one typed answer" : ""}, each once`);
         });
-        // A secret answer the agent repeats (its text, a command's output) is redacted like a configured secret.
-        // ponytail: for this adapter's life only; a restart re-reads the configured secrets and forgets it.
-        for (const x of qs.flatMap((q, i) => (q.secret ? p.answers![i]! : []))) l.secrets = { ...l.secrets, [`ANSWER_${Object.keys(l.secrets ?? {}).length}`]: x };
+        // A secret answer the agent repeats (its text, a command's output) is redacted like a configured secret, for as
+        // long as hostd keeps the chat live: an adapter's idle stop and resume keep it.
+        // ponytail: in memory only; a hostd restart forgets it.
+        for (const x of qs.flatMap((q, i) => (q.secret ? p.answers![i]! : []))) {
+          l.answers = { ...l.answers, [`ANSWER_${Object.keys(l.answers ?? {}).length}`]: x };
+          l.secrets = { ...l.secrets, ...l.answers };
+        }
       }
       l.asks.delete(p.id);
       append(p.session, { type: "answered", id: p.id, answers: p.answers && maskAnswers(qs, p.answers) });

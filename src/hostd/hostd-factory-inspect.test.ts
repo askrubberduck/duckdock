@@ -219,6 +219,20 @@ test("a restart cuts the inspector's verdict turn short: its cost is unknown, so
   expect(prs()).toEqual([]);
 }, 30_000);
 
+test("a claimed tree that is dirty is never inspected: its HEAD would not name what the inspector read", async () => {
+  ghReset();
+  const one = await line("commit", ON);
+  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-13", prompt: "x" });
+  await inspecting(one.item, "ENG-13");
+  const i = await inspector(one.a.insp);
+  const two = await restart(one, (db) => {
+    db.raw.run("UPDATE factory_items SET state = 'claimed', inspector = NULL"); // as a claim a change landed after
+    writeFileSync(join(i.cwd, "late.txt"), "x\n");
+  });
+  expect((await two.reach("waiting-human")).reason).toBe("1 uncommitted change(s) after the claim");
+  expect([two.a.insp.flatMap((x) => x.sends), prs()]).toEqual([[], []]);
+}, 30_000);
+
 test("a restart after the inspector's second turn without a verdict: the human, never a third turn", async () => {
   const one = await line("commit", ON);
   await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-12", prompt: "x" });

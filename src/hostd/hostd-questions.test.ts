@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import type { SessionEvent } from "../protocol.ts";
 import { transcript } from "./handoff.ts";
+import { idleLimits } from "./sessions.ts";
 import { cleanup, temp, start, client, waitStatus, chat, types, manual, until } from "./hostd-harness.ts";
 
 afterEach(cleanup);
@@ -68,6 +69,31 @@ test("a secret answer the agent repeats is redacted from what it says next", asy
   await waitStatus(c, s.id, "idle");
   const es = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
   expect(JSON.stringify(es)).not.toContain("correct-horse-battery");
+});
+
+test("a secret answer stays redacted after the agent's idle stop and resume", async () => {
+  const saved = { ...idleLimits };
+  Object.assign(idleLimits, { idleMs: 100, sweepMs: 20 });
+  try {
+    const m = manual();
+    const c = await client((await start(await temp(), m.factory)).path);
+    const s = await chat(c, await temp(), "folder");
+    await c.call("session.send", { session: s.id, text: "hi" });
+    m.emit({ type: "question", id: "q1", questions: [{ text: "pin?", options: [], custom: true, secret: true }] });
+    await waitStatus(c, s.id, "needs-approval");
+    await c.call("session.answer", { session: s.id, id: "q1", answers: [["4821-7753"]] });
+    m.emit({ type: "turn_complete" });
+    await waitStatus(c, s.id, "idle");
+    await Bun.sleep(300); // the idle stop
+    await c.call("session.send", { session: s.id, text: "again" });
+    expect(m.seen.starts.length).toBe(2); // a new adapter, resumed
+    m.emit({ type: "assistant_text", text: "your pin was 4821-7753" });
+    m.emit({ type: "turn_complete" });
+    await waitStatus(c, s.id, "idle");
+    expect(JSON.stringify(await c.call("session.events", { session: s.id, since: 0 }))).not.toContain("4821-7753");
+  } finally {
+    Object.assign(idleLimits, saved);
+  }
 });
 
 test("a secret answer is redacted from tool output already streaming", async () => {

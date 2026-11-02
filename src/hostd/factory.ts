@@ -227,6 +227,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (c!.inspector === false) return pr(r);
       const st = await sessions.workspaceStatus({ id: r.workspace });
       if (!still(r, "claimed")) return;
+      // Only a clean tree is inspected: HEAD then names its content, which a count of dirty paths never would.
+      if (st.dirty) return park(r, `${st.dirty} uncommitted change(s) after the claim`);
       move(r, "inspecting", null, { round: r.round + 1, sha: st.head?.sha ?? null, dirty: st.dirty ?? 0, base: st.baseSha ?? st.baseBranch,
         criteria: JSON.stringify(criteriaOf(r.prompt)), inspect_sent: 0, inspect_turns: 0 });
       return again(r);
@@ -276,7 +278,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   async function settle(r: Row, v: FactoryVerdict) {
     const st = await sessions.workspaceStatus({ id: r.workspace });
     if (!still(r, "inspecting")) return;
-    if ((st.head?.sha ?? null) !== v.sha || (st.dirty ?? 0) !== r.dirty) return park(r, "worktree changed during inspection");
+    if ((st.head?.sha ?? null) !== v.sha || st.dirty) return park(r, "worktree changed during inspection");
     if (v.pass) return pr(r, v);
     const failed = v.criteria.filter((x) => !x.pass);
     const what = `inspection failed: ${failed.map((x) => x.id).join(", ")}`;
