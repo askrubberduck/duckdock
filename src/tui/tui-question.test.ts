@@ -28,7 +28,9 @@ test.skipIf(!Bun.which("tmux"))("↑↓ enter picks, space toggles, Other… tak
   await Bun.sleep(400);
   await keys("Enter");
   await until("an empty composer for the answer", (s) => s.includes("enter answer  esc back to the options") && !s.includes("secret-ish"));
-  tmux("send-keys", "-t", "tui", "-l", "out");
+  tmux("send-keys", "-t", "tui", "-l", "ot");
+  await keys("Left", "Left", "Right"); // the field's cursor, not the chat tabs
+  tmux("send-keys", "-t", "tui", "-l", "u");
   await keys("Enter");
   const s = await until("the answers", (s) => s.includes("⎿  release · lint, test · out") && s.includes("Going with release; lint, test; out."));
   expect(s).not.toContain("❯ out"); // not sent as a message

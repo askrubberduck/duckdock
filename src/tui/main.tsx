@@ -903,7 +903,7 @@ function App({ client }: { client: Client }) {
   useEffect(() => (setSlashShut(null), reslash()), [!!formSlash]);
   const desc = (id: string) => ((b) => t(b.desc ?? b.label))(KEYS.find((b) => b.id === id)!);
   const own = () => Object.entries(SLASH).map(([name, id]) => ({ name, description: desc(id) }));
-  const slashList = (slashing && (formSlash || (!pop && focus === "composer" && !asking)) && slashShut !== slashQ
+  const slashList = (slashing && (formSlash || (!pop && focus === "composer" && !asking && !questing)) && slashShut !== slashQ
     && slashMatches([...(slashMid || formSlash ? [] : [...builtins(), ...own()]), ...cmds], `/${slashQ}`)) || [];
   // The command menu (the composer's and the new-chat form's), w columns wide: a rule with the pick's place, then a
   // window of max rows around the pick; the names in a column, the typed part and the pick in accent, `›` marking it.
@@ -1044,7 +1044,6 @@ function App({ client }: { client: Client }) {
   // one sending them all; esc declines (not an interrupt). As the approval's, only CONFIRM_DELAY after the last key.
   function questionKey(id: string, c: string, repeat: boolean): boolean {
     const q = qRef.current, qq = quest!.questions[q.i]!, n = qq.options.length + (qq.custom ? 1 : 0);
-    if (q.other) return id === "escape" && (setQ({ other: false, typed: "", at: Date.now() }), true); // the field has the rest: esc goes back to the list
     if (id === "up" || id === "down") return setQ({ moved: true, pick: (q.pick + (id === "up" ? n - 1 : 1)) % n }), true;
     if (!c && id !== "return" && id !== "escape") return false;
     const now = Date.now(), quiet = now - q.at >= CONFIRM_DELAY;
@@ -1053,7 +1052,7 @@ function App({ client }: { client: Client }) {
     if (id === "escape") return answerQ(null), true;
     if (c === " " && qq.multi && q.pick < qq.options.length) return setQ({ moved: true, sel: q.sel.includes(q.pick) ? q.sel.filter((j) => j !== q.pick) : [...q.sel, q.pick] }), true;
     if (id !== "return" || !q.moved) return true;
-    if (q.pick === qq.options.length) return setQ({ other: true, typed: "" }), true;
+    if (q.pick === qq.options.length) return setQ({ other: true, typed: "" }), focusOn("composer"), true;
     if (qq.multi && !q.sel.length) return true; // nothing ticked: no answer yet
     nextQ(qq.multi ? ticked(qq, q.sel) : [qq.options[q.pick]!.label]);
     return true;
@@ -1672,6 +1671,12 @@ function App({ client }: { client: Client }) {
   function handle(id: string, k: KeyEvent): boolean {
     const c = printable(k), focus = focusRef.current;
     if (id !== "escape") mode.current.escAt = 0; // esc esc: two in a row, nothing between
+    // "Other…" is modal: its field takes every key (no verb, no draft) but esc (back to the options), ^v and quitting.
+    if (questing && qRef.current.other && !popRef.current) {
+      if (id === "escape") return setQ({ other: false, typed: "", at: Date.now() }), true;
+      if (id === "ctrl+v") return pasteClip(), true;
+      if (id !== "ctrl+c" && id !== "ctrl+q") return false;
+    }
     if (!popRef.current && !filter?.typing) {
       // The prompt's keys only while its composer has focus (live: tab may have left it earlier in this burst).
       if (asking && focus === "composer" && promptKey(id, c, !!k.repeated || k.eventType === "repeat")) return true;
@@ -1999,7 +2004,7 @@ function App({ client }: { client: Client }) {
         <text height={1} flexShrink={0} wrapMode="none" fg={C.accentText}>{cut(`? ${qq.text}${qq.secret ? `  ${t("q.secret")}` : ""}`, mainW - 4)}</text>
         <box flexDirection="row" height={1} flexShrink={0}>
           <text fg={C.accent} flexShrink={0}>{"› "}</text>
-          <input focused={focus === "composer"} value={q.typed} onInput={(v: string) => q.other && !q.done && setQ({ typed: v })} onSubmit={otherAnswer} placeholder={t("q.otherPlaceholder")} flexGrow={1} />
+          <input focused={!pop} value={q.typed} onInput={(v: string) => q.other && !q.done && setQ({ typed: v })} onSubmit={otherAnswer} placeholder={t("q.otherPlaceholder")} flexGrow={1} />
         </box>
       </> : qq ? <>
         <text height={1} flexShrink={0} wrapMode="none" fg={C.accentText}>{cut(`? ${qq.header ? `${qq.header}: ` : ""}${qq.text}${quest!.questions.length > 1 ? `  ${q.i + 1}/${quest!.questions.length}` : ""}`, mainW - 4)}</text>
