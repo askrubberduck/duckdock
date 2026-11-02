@@ -5,7 +5,7 @@
 // document kind's done is its builder's factory_result (stored, judged by the inspector, accepted by the human).
 import { FACTORY_DEFAULTS as DEFAULTS, FACTORY_KINDS, FACTORY_WATCH, MAX_FACTORY_RESULT, type AgentKind, type FactoryKind, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type TicketDraft } from "../protocol.ts";
 import { wilson } from "../stats.ts";
-import { acceptanceOf } from "../tickets.ts";
+import { acceptanceOf, type TicketView } from "../tickets.ts";
 import { type Db, titleOf } from "./db.ts";
 import { gh } from "./gh.ts";
 import { limits } from "./limits.ts";
@@ -65,7 +65,7 @@ const toItem = (r: Row, verdict?: FactoryVerdict, result: string | null = null):
   project: r.project, key: r.key, state: r.state, kind: r.kind, result, prompt: r.prompt, attempts: r.attempts, turns: r.turns, costUsd: r.cost_usd,
   workspace: r.workspace, session: r.session, inspector: r.inspector ?? null, ...(verdict && { verdict }), reason: r.reason, run: r.run,
   watch: r.watch ?? null, ask: r.ask ? JSON.parse(r.ask) : null, waitUntil: r.wait_until ?? null, heldUntil: r.held_until ?? null,
-  source: r.source, spawnedFrom: r.spawned_from ?? null, acceptor: r.acceptor, maxUsd: r.max_usd ?? null, maxTurns: r.max_turns ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
+  source: r.source, spawnedFrom: r.spawned_from ?? null, blockedBy: r.blocked_by ? JSON.parse(r.blocked_by) : [], blocked: !!r.blocked, acceptor: r.acceptor, maxUsd: r.max_usd ?? null, maxTurns: r.max_turns ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
 // What the inspector judges: the prompt's own criteria (else the task itself), and two that always hold for its kind.
@@ -85,9 +85,11 @@ const tableOf = (v: FactoryVerdict) => [
 
 // track: moves the ticket, through the trackers (trackers.ts move); null when nothing was sent. fileTicket: creates one
 // (trackers.ts create), null when the repo has no tracker here. tell: comments on it (trackers.ts comment), as track.
+// ticketOf: a blocker's ticket off the line (trackers.ts get), null when no mapped tracker has it here.
 export function createFactory(db: Db, sessions: Sessions, settings: Settings, track: (project: string, key: string, state: "started" | "done") => Promise<unknown>,
   fileTicket: (project: string, items: TicketDraft[]) => Promise<{ created: { key: string }[]; error?: string } | null> = async () => null,
-  tell: (project: string, key: string, text: string) => Promise<unknown> = async () => null) {
+  tell: (project: string, key: string, text: string) => Promise<unknown> = async () => null,
+  ticketOf: (project: string, key: string) => Promise<TicketView | null> = async () => null) {
   const raw = db.raw;
   raw.run(`CREATE TABLE IF NOT EXISTS factory_items (
     project TEXT NOT NULL, key TEXT NOT NULL, state TEXT NOT NULL, prompt TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
@@ -110,12 +112,13 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // dollars, as cost_usd but never reset by a resolve. pr_base: the base branch its PR merged into (GitHub's); merged_at:
   // GitHub's merge time, the held window's start. source, spawned_from, acceptor, max_usd, max_turns: FactoryItem's
   // (source, spawnedFrom, ...). file: a proposal let go, its ticket still to be made before it starts. kind: FactoryItem's;
-  // doc: a document kind's factory_results row handed in this working stint (none: not done yet).
+  // doc: a document kind's factory_results row handed in this working stint (none: not done yet). blocked_by: blockedBy,
+  // a JSON list; blocked: blocked.
   const cols = (raw.query("PRAGMA table_info(factory_items)").all() as Row[]).map((c) => c.name);
   for (const [c, d] of [["sha", "TEXT"], ["inspector", "TEXT"], ["round", "INTEGER NOT NULL DEFAULT 0"], ["dirty", "INTEGER"], ["base", "TEXT"],
     ["criteria", "TEXT"], ["inspect_sent", "INTEGER NOT NULL DEFAULT 0"], ["inspect_turns", "INTEGER NOT NULL DEFAULT 0"], ["comment", "TEXT"],
     ["watch", "TEXT"], ["ask", "TEXT"], ["wait_until", "INTEGER"], ["waits", "INTEGER NOT NULL DEFAULT 0"], ["held_until", "INTEGER"], ["spent", "REAL NOT NULL DEFAULT 0"], ["pr_base", "TEXT"], ["merged_at", "INTEGER"],
-    ["source", "TEXT NOT NULL DEFAULT 'human'"], ["spawned_from", "TEXT"], ["acceptor", "TEXT NOT NULL DEFAULT 'human'"], ["max_usd", "REAL"], ["max_turns", "INTEGER"], ["file", "INTEGER NOT NULL DEFAULT 0"], ["kind", "TEXT NOT NULL DEFAULT 'code'"], ["doc", "INTEGER"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
+    ["source", "TEXT NOT NULL DEFAULT 'human'"], ["spawned_from", "TEXT"], ["acceptor", "TEXT NOT NULL DEFAULT 'human'"], ["max_usd", "REAL"], ["max_turns", "INTEGER"], ["file", "INTEGER NOT NULL DEFAULT 0"], ["kind", "TEXT NOT NULL DEFAULT 'code'"], ["doc", "INTEGER"], ["blocked_by", "TEXT"], ["blocked", "INTEGER NOT NULL DEFAULT 0"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
   // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
   // here (state, reason: its landed SHA, and the window's columns, as factory_items').
   raw.run(`CREATE TABLE IF NOT EXISTS factory_runs (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, state TEXT NOT NULL, spent REAL NOT NULL,
@@ -566,6 +569,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (key && !get(r.project, key)) {
       raw.transaction(() => {
         for (const t of ["factory_items", "factory_log", "factory_verdicts", "factory_results"]) raw.query(`UPDATE ${t} SET key = ? WHERE project = ? AND key = ? AND run = ?`).run(key, r.project, r.key, r.run);
+        raw.query("UPDATE factory_items SET blocked_by = replace(blocked_by, ?, ?) WHERE project = ? AND blocked_by IS NOT NULL").run(JSON.stringify(r.key), JSON.stringify(key), r.project); // who waits for it waits for its new key
         raw.query("UPDATE factory_items SET file = 0 WHERE project = ? AND key = ?").run(r.project, key);
         log({ ...now, key }, "queued", "queued", `ticket for ${r.key}`);
       })();
@@ -589,7 +593,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       else if (r.state === "working" && !r.session) void start(r); // a restart between worktree and chat
       else if (r.state === "working" && r.wait_until && r.wait_until <= Date.now()) void resume(r);
       else if (r.state === "queued" && r.file) void file(r);
-      else if (r.state === "queued") {
+      else if (r.state === "queued" && !r.blocked) { // a blocked one waits for prPoll's blocks, holding no place
         const c = config(r.project);
         // Finished before started: one waiting for the human holds its place too, while it has a chat.
         const running = items.filter((x) => x.project === r.project && x.state !== "queued" && (x.state !== "waiting-human" || x.session)).length;
@@ -619,7 +623,13 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // git revert's trailer, a line of the body naming the landed SHA itself (a merge's: "…, reversing"): not a subject
   // quoting it.
   const reverts = (body: string[], sha: string) => body.some((l) => l.trim() === `This reverts commit ${sha}.` || l.trim().startsWith(`This reverts commit ${sha}, reversing`));
-  async function held(r: Row, heads: Map<string, Promise<string>>, fetched: Map<string, Promise<{ code: number | null; stderr: string }>>) {
+  type Fetched = Map<string, Promise<{ code: number | null; stderr: string }>>;
+  // A project's origin fetched, and its default branch read, once a poll (fetched, heads: by dir).
+  const fetchOf = (dir: string, fetched: Fetched, env: Record<string, string>) =>
+    fetched.get(dir) ?? fetched.set(dir, runFile(["git", "fetch", "--quiet", "origin"], { cwd: dir, env, timeoutMs: 60_000 })).get(dir)!;
+  const headOf = (dir: string, heads: Map<string, Promise<string>>, env: Record<string, string>) => heads.get(dir) ?? heads.set(dir,
+    runFile(["git", "ls-remote", "--symref", "origin", "HEAD"], { cwd: dir, env, timeoutMs: 60_000 }).then((o) => /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(o.stdout)?.[1] ?? "HEAD")).get(dir)!;
+  async function held(r: Row, heads: Map<string, Promise<string>>, fetched: Fetched) {
     const dir = db.project(r.project)?.path;
     if (!dir) return;
     if (/^[0-9a-f]{40}$/.test(r.reason ?? "")) {
@@ -629,12 +639,10 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
         if (!noted.has(runKey(r))) log(r, "merged", "merged", `held check: ${what}: ${settings.redact(o.stderr.trim() || `exit ${o.code}`, h.secrets).slice(0, 300)}`);
         noted.add(runKey(r));
       };
-      if (!fetched.has(dir)) fetched.set(dir, runFile(["git", "fetch", "--quiet", "origin"], { cwd: dir, env, timeoutMs: 60_000 }));
-      const f = await fetched.get(dir)!;
+      const f = await fetchOf(dir, fetched, env);
       if (f.code !== 0) return failed("git fetch", f);
       // The PR's own base; else (merged before it was kept) its workspace's, else origin's default branch.
-      const head = () => runFile(["git", "ls-remote", "--symref", "origin", "HEAD"], { cwd: dir, env, timeoutMs: 60_000 }).then((o) => /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(o.stdout)?.[1] ?? "HEAD");
-      const base = r.pr_base ?? db.workspace(r.workspace)?.baseBranch ?? (await (heads.get(dir) ?? heads.set(dir, head()).get(dir)!));
+      const base = r.pr_base ?? db.workspace(r.workspace)?.baseBranch ?? (await headOf(dir, heads, env));
       // Committed within the window: from the merge (a revert of it cannot come before) to its end.
       // Dates filtered here: git's --since stops the walk at the first older commit, and dates need not be in order.
       const out = await runFile(["git", "log", `origin/${base}`, "--format=%H %ct%n%b%x00", "--fixed-strings", `--grep=This reverts commit ${r.reason}`], { cwd: dir, env, timeoutMs: 60_000 });
@@ -645,9 +653,49 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     }
     if (r.held_until <= Date.now()) decide(r, "kept", null); // held_until: never null once migrated
   }
+  // A queued item's blockers as they are now (protocol.ts FactoryItem.blockedBy): all cleared, it may start; one that
+  // never will, it needs the human; else reason says what it waits for. A git or tracker failure: not cleared, the next
+  // poll looks again.
+  async function blocks(r: Row, heads: Map<string, Promise<string>>, fetched: Fetched) {
+    const dir = db.project(r.project)?.path, keys: string[] = JSON.parse(r.blocked_by ?? "[]"), why = new Map<string, string>();
+    const h = settings.hostEnv(), env = { ...h.env, GIT_TERMINAL_PROMPT: "0" };
+    let dead: string | undefined;
+    for (const k of keys) {
+      const b = get(r.project, k);
+      if (!b) {
+        const t = await ticketOf(r.project, k).then((v) => (!v ? "not in the tracker" : v.ticket.category === "done" ? null : `${v.ticket.state || v.ticket.category} in the tracker`),
+          (e) => `tracker: ${settings.redact(String((e as Error)?.message ?? e), h.secrets).slice(0, 200)}`);
+        if (t) why.set(k, t);
+      } else if (b.state === "escaped" || b.state === "closed" || b.state === "dropped") dead ??= `blocker ${k} ${b.state}`;
+      else if (isDoc(b) ? b.state !== "accepted" : b.state !== "merged" && b.state !== "kept") why.set(k, b.state);
+      else if (!isDoc(b)) {
+        // Its landed SHA (the merge's log row: kept has none on the item) in the branch the dependent starts from
+        // (the project's, else origin's default), as origin has it now.
+        const sha = (raw.query("SELECT reason FROM factory_log WHERE project = ? AND key = ? AND run = ? AND from_state = 'pr' AND to_state = 'merged' ORDER BY rowid DESC LIMIT 1").get(b.project, b.key, b.run) as Row | null)?.reason;
+        if (!dir || !/^[0-9a-f]{40}$/.test(sha ?? "")) { why.set(k, `${b.state}, no landed SHA`); continue; }
+        if ((await fetchOf(dir, fetched, env)).code !== 0) { why.set(k, `${b.state}, origin not fetched`); continue; }
+        const git = (args: string[]) => runFile(["git", ...args], { cwd: dir, env, timeoutMs: 60_000 });
+        const here = (await git(["symbolic-ref", "--short", "-q", "HEAD"])).stdout.trim();
+        const base = here && (await git(["rev-parse", "-q", "--verify", `refs/remotes/origin/${here}`])).code === 0 ? here : await headOf(dir, heads, env);
+        if ((await git(["merge-base", "--is-ancestor", sha!, `origin/${base}`])).code !== 0) why.set(k, `${b.state}, not in origin/${base}`);
+      }
+    }
+    const now = get(r.project, r.key);
+    if (down || !now || now.run !== r.run || now.state !== "queued" || !now.blocked || now.blocked_by !== r.blocked_by) return;
+    if (dead) return park(now, dead);
+    if (!why.size) return (log(now, "queued", "queued", `blockers cleared: ${keys.join(", ")}`), set(now, { blocked: 0, reason: null }), void setTimeout(tick));
+    const reason = `waits for ${[...why].map(([k, w]) => `${k} (${w})`).join(", ")}`;
+    if (reason !== now.reason) raw.query("UPDATE factory_items SET reason = ? WHERE project = ? AND key = ?").run(reason, now.project, now.key); // no updated_at: the item did not move
+  }
   function prPoll() {
     if (down) return;
-    const fetched = new Map<string, Promise<{ code: number | null; stderr: string }>>(), heads = new Map<string, Promise<string>>(); // a project's origin, once a poll
+    const fetched: Fetched = new Map(), heads = new Map<string, Promise<string>>(); // a project's origin, once a poll
+    for (const r of raw.query("SELECT * FROM factory_items WHERE state = 'queued' AND blocked = 1").all() as Row[]) {
+      const k = `blocks\n${runKey(r)}`;
+      if (checking.has(k)) continue;
+      checking.add(k);
+      void blocks(r, heads, fetched).catch(() => {}).finally(() => checking.delete(k)); // a failure: the next poll
+    }
     for (const r of [...raw.query("SELECT * FROM factory_items WHERE state = 'merged' AND held_until IS NOT NULL").all() as Row[],
       ...raw.query("SELECT * FROM factory_runs WHERE state = 'merged' AND held_until IS NOT NULL").all() as Row[]]) {
       if (checking.has(runKey(r))) continue;
@@ -687,6 +735,33 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
 
   // Lines only tell items apart by key: one task put on twice under two keys (a proposal's too) would run twice.
   const norm = (s: string) => s.trim().replace(/\s+/g, " ");
+  // A new item's blockers (protocol.ts factory.enqueue): ticket keys, each on the line or a ticket of the mapped tracker
+  // (a tracker failure refuses: it cannot be told apart). The cycle is cycleOf's, after the awaits.
+  async function blockersOf(project: string, key: string, v: unknown): Promise<string[]> {
+    if (v === undefined) return [];
+    if (!Array.isArray(v) || v.length > 30 || v.some((x) => typeof x !== "string" || !KEY.test(x))) throw new Error("blockedBy must be up to 30 ticket keys");
+    const ks = [...new Set((v as string[]).map((x) => x.toUpperCase()))];
+    if (ks.includes(key)) throw new Error(`${key} cannot wait for itself`);
+    for (const k of ks) {
+      if (get(project, k)) continue;
+      const t = await ticketOf(project, k).catch((e) => Promise.reject(new Error(`blocker ${k}: ${(e as Error)?.message ?? e}`)));
+      if (!t) throw new Error(`blocker ${k} is neither on the line nor in the tracker`);
+    }
+    return ks;
+  }
+  // The line's waits from ks on, at any depth (a proposal's too), of items still blocked (a cleared one waits no more):
+  // one back to key is a cycle.
+  const cycleOf = (project: string, key: string, ks: string[]) => {
+    const seen = new Set<string>(), todo = ks.map((k) => [k]);
+    for (let path; (path = todo.shift()); ) {
+      const k = path.at(-1)!;
+      if (k === key) throw new Error(`blockedBy makes a cycle: ${[key, ...path].join(" → ")}`);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const r = get(project, k);
+      if (r?.blocked) for (const n of JSON.parse(r.blocked_by) as string[]) todo.push([...path, n]);
+    }
+  };
   const sameAs = (project: string, prompt: string) => (raw.query(`SELECT key, state, prompt FROM factory_items WHERE project = ? AND state NOT IN (${[...DONE].map((s) => `'${s}'`).join(", ")})`).all(project) as Row[])
     .find((r) => norm(r.prompt) === norm(prompt));
 
@@ -701,7 +776,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       clearInterval(timer);
       clearInterval(prTimer);
     },
-    enqueue(p: Params<"factory.enqueue">): FactoryItem {
+    async enqueue(p: Params<"factory.enqueue">): Promise<FactoryItem> {
       const proj = db.project(p.project);
       if (!proj) throw new Error(`no project ${p.project}`);
       if (!proj.git) throw new Error(`project ${proj.name} is not a git repo`);
@@ -710,6 +785,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (!config(proj.id)) throw new Error(`project ${proj.name} has no factory settings ([factory] in its settings)`);
       const kind = kindOf(p.kind ?? "code");
       const key = p.key.toUpperCase();
+      const blockers = await blockersOf(proj.id, key, p.blockedBy);
+      cycleOf(proj.id, key, blockers);
       const old = get(proj.id, key);
       if (old && !DONE.has(old.state)) throw new Error(`${key} is already on the line (${old.state})`);
       const same = sameAs(proj.id, p.prompt);
@@ -718,7 +795,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       const run = (old?.run ?? 0) + 1; // the earlier runs' log rows stay, under their run
       if (old) raw.query("INSERT INTO factory_runs (project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until, session, inspector, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(old.project, old.key, old.run, old.state, old.spent, now, old.reason, old.workspace, old.pr_base, old.merged_at, old.held_until, old.session, old.inspector, old.kind);
-      raw.query("INSERT OR REPLACE INTO factory_items (project, key, state, prompt, run, kind, created_at, updated_at) VALUES (?, ?, 'queued', ?, ?, ?, ?, ?)").run(proj.id, key, p.prompt, run, kind, now, now);
+      raw.query("INSERT OR REPLACE INTO factory_items (project, key, state, prompt, run, kind, blocked_by, blocked, reason, created_at, updated_at) VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(proj.id, key, p.prompt, run, kind, blockers.length ? JSON.stringify(blockers) : null, blockers.length ? 1 : 0, blockers.length ? `waits for ${blockers.join(", ")}` : null, now, now);
       log({ project: proj.id, key, run }, null, "queued", null);
       setTimeout(tick);
       return toItem(must(proj.id, key));
@@ -888,14 +966,19 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     },
     // The human's verdict at the gate: go (never capped), clarify (a note, it stays), defer, kill, research (a research
     // item first, queued: the human's go; this one deferred after it). kind: the human's, set with the verdict.
-    gate(p: Params<"factory.gate">): FactoryItem {
+    async gate(p: Params<"factory.gate">): Promise<FactoryItem> {
+      if (p.blockedBy !== undefined && p.verdict !== "go") throw new Error(`blockedBy goes with go, not ${p.verdict}`);
+      const blockers = await blockersOf(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "", p.blockedBy);
       const r = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
       if (p.note !== undefined && typeof p.note !== "string") throw new Error("note must be a string");
       const note = p.note?.trim() || null;
       if (r.state !== "proposed" && r.state !== "deferred") throw new Error(`${r.key} is ${r.state}; only a proposed or deferred item is at the gate`);
       const kind = p.kind === undefined ? null : kindOf(p.kind);
       if (kind && (p.verdict === "research" || p.verdict === "kill")) throw new Error(`kind goes with go, clarify or defer, not ${p.verdict}`);
-      if (p.verdict === "go") go(r, note ? `by the user: ${note}` : "by the user");
+      if (p.verdict === "go") {
+        cycleOf(r.project, r.key, blockers);
+        go(r, note ? `by the user: ${note}` : "by the user", blockers.length ? { blocked_by: JSON.stringify(blockers), blocked: 1 } : {});
+      }
       else if (p.verdict === "research") {
         // Its own criteria (criteriaOf reads the first list); the task, quoted, is context: its criteria are not this one's.
         const prompt = `Research: ${titleOf(r.prompt)}\n\nLook into the task quoted below before it is done: what doing it takes, not doing it.${note ? `\n\n${note}` : ""}\n\n`

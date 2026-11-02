@@ -39,6 +39,14 @@ const outcomes = (m: FactoryMetrics) => m.held
 const kindsLine = (m: FactoryMetrics) => (m.kinds ?? []).map((k) => t("factory.kindMetrics", { kind: t(`factory.kind.${k.kind}`), a: k.accepted, r: k.rejected, usd: k.usdPerAccepted === null ? "—" : `$${k.usdPerAccepted.toFixed(2)}` })).join(" · ");
 // A document kind's badge; code, the default, has none.
 const Kind = ({ i }: { i: FactoryItem }) => (i.kind !== "code" ? <span className="badge fac-kind">{t(`factory.kind.${i.kind}`)}</span> : null);
+// Its links: what it waits for (or waited for), what it was spawned from, and which items wait for it.
+const Links = ({ i, items }: { i: FactoryItem; items: FactoryItem[] }) => <>
+  {i.blockedBy.map((k) => <span key={`b${k}`} className="badge fac-link" data-link="blocker">{t(i.blocked ? "factory.waits" : "factory.after", { key: k })}</span>)}
+  {i.spawnedFrom && <span className="badge fac-link" data-link="from">{t("factory.from", { key: i.spawnedFrom })}</span>}
+  {items.filter((x) => x.blocked && x.blockedBy.includes(i.key)).map((x) => <span key={`w${x.key}`} className="badge fac-link" data-link="waiter">{t("factory.blocks", { key: x.key })}</span>)}
+</>;
+// "ENG-1, eng-2 ENG-3": the keys, upper case.
+const keysOf = (s: string) => s.split(/[\s,]+/).filter(Boolean).map((k) => k.toUpperCase());
 const RUNNING = new Set<FactoryState>(["working", "claimed", "inspecting"]);
 const whyNow = (i: FactoryItem) => [i.ask && t("factory.asks", { ago: ago(Date.now() - i.ask.ts) }), i.watch, i.state === "waiting-human" && i.reason].filter(Boolean).join(" · ");
 
@@ -156,7 +164,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
                   const chat = chatOf(p.host, i), link = url(i.reason);
                   return (
                     <tr key={i.key} data-key={i.key} data-state={i.state}>
-                      <td><b className="mono">{i.key}</b>{i.run > 1 ? <span className="dim small"> #{i.run}</span> : null} <Kind i={i} /></td>
+                      <td><b className="mono">{i.key}</b>{i.run > 1 ? <span className="dim small"> #{i.run}</span> : null} <Kind i={i} /><Links i={i} items={p.items} /></td>
                       <td><span className={`badge fac-${i.state}${GH[i.state] ? ` gh-label ${GH[i.state]}` : ""}`}>{t(`factory.state.${i.state}`)}</span>{i.attempts ? <span className="dim small"> ↺{i.attempts}</span> : null}</td>
                       <td className="num">{i.turns}</td>
                       <td className="num">${i.costUsd.toFixed(2)}</td>
@@ -202,6 +210,7 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
   const [proj, setProj] = useState(opts.find((x) => x.v === `${pre?.host}/${pre?.project}`)?.v ?? opts[0]?.v ?? "");
   const [key, setKey] = useState(pre?.key ?? "");
   const [prompt, setPrompt] = useState("");
+  const [after, setAfter] = useState(""); // a single item's blockers, keys
   const [kind, setKind] = useState<FactoryKind>("code");
   const [kids, setKids] = useState<{ key: string; title: string; prompt: string; on: boolean; blockers: string[] }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -230,15 +239,15 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
   const enqueueKids = () => run(async () => {
     const at = asked.current, failed: string[] = [];
     for (const k of kids.filter((x) => x.on)) {
-      await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: k.key, prompt: k.prompt, kind }).catch((e) => failed.push(`${k.key}: ${msg(e)}`));
+      await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: k.key, prompt: k.prompt, kind, ...(k.blockers.length && { blockedBy: k.blockers }) }).catch((e) => failed.push(`${k.key}: ${msg(e)}`));
     }
     if (asked.current === at) setKids(kids.filter((x) => !x.on || failed.some((f) => f.startsWith(`${x.key}:`))));
     if (failed.length) throw new Error(failed.join("; "));
     done();
   });
   const enqueue = () => run(async () => {
-    await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: key.trim().toUpperCase(), prompt, kind });
-    setKey(""), setPrompt(""), done();
+    await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: key.trim().toUpperCase(), prompt, kind, ...(keysOf(after).length && { blockedBy: keysOf(after) }) });
+    setKey(""), setPrompt(""), setAfter(""), done();
   });
   useEffect(() => void (pre?.key && load()), []);
   return (
@@ -251,6 +260,7 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
         </select>
         <input className="mono" aria-label={t("factory.key")} placeholder="ENG-123" value={key} onChange={(e) => (setKey(e.target.value), changed())} />
         <button type="button" className="sm" disabled={busy || !key.trim()} onClick={load}>{t("factory.load")}</button>
+        <input className="mono" aria-label={t("factory.afterField")} placeholder={t("factory.afterHint")} value={after} onChange={(e) => setAfter(e.target.value)} />
         <select aria-label={t("factory.kind")} value={kind} onChange={(e) => setKind(e.target.value as FactoryKind)}>
           {FACTORY_KINDS.map((x) => <option key={x} value={x}>{t(`factory.kind.${x}`)}</option>)}
         </select>
