@@ -494,11 +494,14 @@ export interface ProjectSettings {
   // stallTurns (turns in a row that change no file) send an item to waiting-human; retries: defects (no commits,
   // uncommitted work, no result document) sent back to the chat before that; stallTurns counts code items only.
   factory?: FactorySettings;
-  // The line's roles (factory.ask): by name, who answers a builder's question to it. Read-only chats (plan mode, so
-  // claude or codex) in the item's worktree; brief: who the role is and what it answers for. Gated as factory is.
+  // The line's roles (factory.ask): by name, who answers a builder's question to it. Read-only chats in the item's
+  // worktree: claude alone, in plan mode, asking (never bypass), without ROLE_DENIED_TOOLS. Not codex: its plan mode
+  // is only instructions to the model, and its sandbox and approvals would let a role write, commit and push in the
+  // builder's worktree. brief: who the role is and what it answers for. Gated as factory is.
   roles?: Record<string, FactoryRole>;
 }
-export interface FactoryRole { agent: AgentKind; model?: string; brief: string }
+export interface FactoryRole { agent: "claude"; model?: string; brief: string }
+export const ROLE_DENIED_TOOLS = ["Bash", "Edit", "Write", "NotebookEdit"]; // claude's write tools, never a role's: plan mode only asks before them
 export const MAX_ROLE_BRIEF = 4000, MAX_ASK = 4000, MAX_ASKS = 3; // a brief's and a question's characters; questions an attempt
 // tracker: hostd moves the item's ticket (its key) to started when its chat starts and to done when its PR is merged,
 // through the repo's mapped tracker (Trackers.repos); a failure is a log note, never a stop. Default on.
@@ -1110,6 +1113,7 @@ export interface AdapterStart {
   effort?: string;
   fast?: boolean;
   plan?: boolean;
+  disallowedTools?: string[]; // tools the agent never gets (claude): a factory role chat's writes
   instructions?: string; // project prompt
   trusted?: boolean; // the project file is trusted: the agent may load the project's own settings and hooks
   costUsd?: number; // the chat's stored cost, for an agent whose cost total resumes from its transcript

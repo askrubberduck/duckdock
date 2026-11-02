@@ -2,19 +2,19 @@
 // chat in its worktree, or to the human; the answer comes as its next message, its turn's end meanwhile unjudged.
 // Scripted agents (held: the test ends each turn; a role chat is apart, as an inspector).
 import { afterEach, expect, test } from "bun:test";
-import type { AdapterFactory, FactoryMetrics, Session, Workspace } from "../protocol.ts";
+import type { AdapterFactory, AdapterStart, FactoryMetrics, Session, Workspace } from "../protocol.ts";
 import { openDb } from "./db.ts";
 import { agent, cleanup, client, commit, line, start, until } from "./hostd-harness.ts";
 import { git } from "./git.ts";
 
 afterEach(cleanup);
 
-const ARCHITECT = { architect: { agent: "codex", brief: "You own the module boundaries." } };
+const ARCHITECT = { architect: { agent: "claude", brief: "You own the module boundaries." } };
 
 // ENG-1 working, its builder's first turn under way, its token in hand; envs: each agent start's MCP env.
 async function asking(factory: object = {}, roles: object | null = ARCHITECT) {
-  const envs: Record<string, string>[] = [];
-  const l = await line("held", factory, undefined, (f): AdapterFactory => async (o) => (envs.push(o.mcp?.env ?? {}), f(o)));
+  const envs: Record<string, string>[] = [], starts: AdapterStart[] = [];
+  const l = await line("held", factory, undefined, (f): AdapterFactory => async (o) => (envs.push(o.mcp?.env ?? {}), starts.push(o), f(o)));
   if (roles) await l.c.call("settings.setLocal", { project: l.p.id, patch: { roles } });
   await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: "ENG-1: split the router" });
   await l.reach("ENG-1", "working");
@@ -25,7 +25,7 @@ async function asking(factory: object = {}, roles: object | null = ARCHITECT) {
   const role = (n = 0, sends = 1) => until(() => ((l.a.roles[n]?.sends.length ?? 0) >= sends ? l.a.roles[n]! : null), 10_000, `role message ${sends}`);
   const sent = (n: number) => until(() => l.a.sends[n] ?? null, 10_000, `builder message ${n + 1}`);
   const reasons = async () => (await l.list()).log.map((x) => x.reason ?? "");
-  return { ...l, envs, token, turn, end, ask, role, sent, reasons };
+  return { ...l, envs, starts, token, turn, end, ask, role, sent, reasons };
 }
 
 test("1: a role answers with factory_answer; the builder gets it next, its waiting turn unjudged; the role's turns and $ are the item's", async () => {
@@ -145,7 +145,7 @@ test("4: four questions an attempt, one open at a time; factory_ask from a role,
 }, 40_000);
 
 test("5: the role's chat is read-only (plan mode) in the item's worktree, briefed with hostd's facts and never the builder's transcript", async () => {
-  const { c, a, envs, item, ask, role, turn } = await asking();
+  const { c, a, envs, starts, item, ask, role, turn } = await asking();
   (await turn(0))({ type: "assistant_text", text: "builder-thinking-7731: I will rewrite the router" });
   await ask("architect", "Is the router split right?");
   const r = await role();
@@ -155,7 +155,10 @@ test("5: the role's chat is read-only (plan mode) in the item's worktree, briefe
   expect(r.sends[0]).toContain("Read only: change no file");
   const it = await item("ENG-1");
   const s = (await c.call<Session[]>("session.list")).find((x) => x.id !== it.session)!;
-  expect([s.plan, s.agent, s.workspace.id]).toEqual([true, "codex", it.workspace!]);
+  expect([s.plan, s.agent, s.permission, s.workspace.id]).toEqual([true, "claude", "ask", it.workspace!]);
+  const st = starts.find((x) => x.mcp?.env.DUCKDOCK_MCP_TOKEN === r.token)!;
+  expect([st.plan, st.permission, st.disallowedTools]).toEqual([true, "ask", ["Bash", "Edit", "Write", "NotebookEdit"]]);
+  expect(starts.find((x) => x.mcp?.env.DUCKDOCK_MCP_TOKEN === a.tokens[0])!.disallowedTools).toBeUndefined();
   expect(r.cwd).toBe((await c.call<Session[]>("session.list")).find((x) => x.id === it.session)!.workspace.dir);
   const env = envs.find((e) => e.DUCKDOCK_MCP_TOKEN === r.token)!;
   expect([env.DUCKDOCK_MCP_ROLE, env.DUCKDOCK_MCP_BUILDER, env.DUCKDOCK_MCP_INSPECTOR]).toEqual(["1", undefined, undefined] as (string | undefined)[]);
@@ -194,8 +197,19 @@ test("[roles]: a plan-mode agent and a brief of at most 4000 characters, under a
   const { checkProject } = await import("./settings.ts");
   const roles = (r: object) => () => checkProject({ roles: r }, "local");
   expect(roles(ARCHITECT)).not.toThrow();
-  expect(roles({ architect: { agent: "opencode", brief: "b" } })).toThrow("must be claude or codex");
-  expect(roles({ architect: { agent: "codex" } })).toThrow("roles.architect.brief must be set");
-  expect(roles({ architect: { agent: "codex", brief: "x".repeat(4001) } })).toThrow("1 to 4000 characters");
-  expect(roles({ human: { agent: "codex", brief: "b" } })).toThrow('not "human"');
+  expect(roles({ architect: { agent: "codex", brief: "b" } })).toThrow('roles.architect.agent must be "claude" (a codex role could write');
+  expect(roles({ architect: { agent: "opencode", brief: "b" } })).toThrow('must be "claude"');
+  expect(roles({ architect: { agent: "claude" } })).toThrow("roles.architect.brief must be set");
+  expect(roles({ architect: { agent: "claude", brief: "x".repeat(4001) } })).toThrow("1 to 4000 characters");
+  expect(roles({ human: { agent: "claude", brief: "b" } })).toThrow('not "human"');
 });
+
+test("a role row naming codex past the settings check gets no chat: its question goes to the human", async () => {
+  const { c, p, a, home, item, ask, reasons } = await asking();
+  openDb(home).setSettings(`local:${p.id}`, { factory: { stallTurns: 10, inspector: false }, roles: { architect: { agent: "codex", brief: "b" } } });
+  await ask("architect", "Which store?");
+  await until(async () => ((await item("ENG-1")).asking?.to === "human" ? true : null), 10_000, "to the human");
+  expect(await reasons()).toContain("to human: the role's agent is not claude (only claude's is read-only)");
+  await Bun.sleep(300);
+  expect([a.roles.length, (await c.call<Session[]>("session.list")).length]).toEqual([0, 1]);
+}, 20_000);

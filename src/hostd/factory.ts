@@ -593,11 +593,12 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (q.to === "human") return;
     const role = rolesOf(r.project)[q.to];
     if (!role) return toHuman(r, "the role is gone from [roles]");
+    if (role.agent !== "claude") return toHuman(r, "the role's agent is not claude (only claude's is read-only)"); // settings refuse it; a row past them still gets no chat
     let s = roleOf(r, q.to);
     if (s && s.status !== "idle" && s.status !== "error") return; // its turn's end comes back here
     const asked = () => still(r, "working") && must(r.project, r.key).asking === r.asking;
     if (!s || s.status === "error") {
-      s = await sessions.create({ workspace: r.workspace, agent: role.agent, permission: "bypass", plan: true, ...(role.model && { model: role.model }) }, undefined, { factory: true, role: q.to });
+      s = await sessions.create({ workspace: r.workspace, agent: "claude", permission: "ask", plan: true, ...(role.model && { model: role.model }) }, undefined, { factory: true, role: q.to });
       set(r, { roles: JSON.stringify({ ...JSON.parse(must(r.project, r.key).roles ?? "{}"), [q.to]: s.id }) });
       if (!asked()) return;
     }

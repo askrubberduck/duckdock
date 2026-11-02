@@ -32,6 +32,7 @@ import {
   MAX_MESSAGE,
   MAX_PENDING,
   PLAN_AGENTS,
+  ROLE_DENIED_TOOLS,
   type Workspace,
   type WorkspaceStatus,
   type DiffAt,
@@ -514,6 +515,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const server = mcp?.spec(s.id, start.trusted);
       return factory(s.agent)({
         ...(server && { mcp: server }),
+        ...(db.sessionOpts(s.id).role && { disallowedTools: ROLE_DENIED_TOOLS }), // a factory role: read-only
         cwd: s.workspace.dir,
         permission: s.permission,
         resume: resumed ?? undefined,
