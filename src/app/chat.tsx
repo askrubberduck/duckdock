@@ -14,6 +14,7 @@ import { Markdown } from "./markdown.tsx";
 import { prefs } from "./settings.tsx";
 import { copy } from "./tauri.ts";
 import { Icon, type IconName } from "./ui/icons.tsx";
+import { imeKey } from "./keys.ts";
 import { MenuButton } from "./ui/menu.tsx";
 import { IconButton, Stat } from "./ui/ui.tsx";
 
@@ -343,8 +344,11 @@ export function QuestionCard({ q, answer }: { q: Ev<"question">; answer: (answer
     setPicked(set(picked, i, x.multi ? (p.includes(k) ? p.filter((y) => y !== k) : [...p, k]) : [k]));
     if (!x.multi) setTyped(set(typed, i, ""));
   };
-  const next = () => (!ready || off ? undefined : last ? answer(answers) : setI(i + 1));
+  // the last step sends only when every question has an answer (the steps let it be reached first), else goes to the gap
+  const gap = answers.findIndex((a) => !a.length);
+  const next = () => (!ready || off ? undefined : !last ? setI(i + 1) : gap < 0 ? answer(answers) : setI(gap));
   const onKey = (e: KeyboardEvent) => {
+    if (imeKey(e.nativeEvent)) return; // Enter/Escape confirm or cancel the IME
     const field = (e.target as HTMLElement).tagName === "INPUT";
     if (e.key === "Escape") return e.preventDefault(), answer(null);
     if (e.key === "Enter" && (field || (e.target as HTMLElement).classList.contains("q-opt"))) return e.preventDefault(), next();

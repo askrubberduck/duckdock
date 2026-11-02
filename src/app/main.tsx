@@ -1349,7 +1349,7 @@ function App({ client }: { client: Client }) {
             <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Deliver.Provider value={{ keyed: held?.id, act: (id, deliver) => void run(call(cur.host.name, "session.deliver", { session: cur.session.id, id, deliver })) }}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
               link={chatLink} from={cur.session.handoffFrom} fork={forkAt(cur)} retry={retry || undefined} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} /></Deliver.Provider></OpenEvent.Provider></LinkHost.Provider>
             {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} plan={planAct} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}
-            {quest && <QuestionCard key={quest.id} q={quest} answer={(answers) => cur.host.connected && run(call(cur.host.name, "session.answer", { session: cur.session.id, id: quest.id, answers }))} />}</HostDown.Provider>
+            {quest && <QuestionCard key={`${cur.key}/${quest.id}`} q={quest} answer={(answers) => cur.host.connected && run(call(cur.host.name, "session.answer", { session: cur.session.id, id: quest.id, answers }))} />}</HostDown.Provider>
             {composerEl}
           </>
         ) : (

@@ -74,7 +74,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
             {needs.map(({ p, i }) => (
               <div key={`${p.host}/${p.id}/${i.key}`} data-need={i.key}>
                 <div className="wsb-h"><b className="mono">{i.key}</b><span className="dim small">{p.name} · {p.host}</span><span className="small fac-why">{whyNow(i)}</span></div>
-                {i.ask && i.session && <QuestionCard key={i.ask.id} q={{ type: "question", id: i.ask.id, questions: i.ask.questions, session: i.session, seq: 0, ts: i.ask.ts }}
+                {i.ask && i.session && <QuestionCard key={`${i.session}/${i.ask.id}`} q={{ type: "question", id: i.ask.id, questions: i.ask.questions, session: i.session, seq: 0, ts: i.ask.ts }}
                   answer={(answers) => act(client.call(p.host, "session.answer", { session: i.session!, id: i.ask!.id, answers }))} />}
               </div>
             ))}
