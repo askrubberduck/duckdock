@@ -1,7 +1,8 @@
 // The factory line (protocol.ts factory.*): a human enqueues a ticket's prompt; hostd runs it in its own worktree
 // chat and judges the chat's claim of done by artifacts (commits ahead, a clean tree), never by what the agent says.
-// Only this file moves an item; the one agent tool here is the inspector's factory_verdict, checked like any input.
-import { FACTORY_DEFAULTS as DEFAULTS, FACTORY_WATCH, type AgentKind, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent } from "../protocol.ts";
+// Only this file moves an item; its agent tools, the inspector's factory_verdict and the builder's factory_propose,
+// are checked like any input. A proposal waits in the gate (proposed) for the human's go, or the owner's rule's.
+import { FACTORY_DEFAULTS as DEFAULTS, FACTORY_WATCH, type AgentKind, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type TicketDraft } from "../protocol.ts";
 import { wilson } from "../stats.ts";
 import { acceptanceOf } from "../tickets.ts";
 import { type Db, titleOf } from "./db.ts";
@@ -14,6 +15,8 @@ import type { Settings } from "./settings.ts";
 
 // Every move an item can make; anything else is refused (a bug, not an input).
 const MOVES: Record<FactoryState, FactoryState[]> = {
+  proposed: ["queued", "deferred", "dropped"],
+  deferred: ["queued", "dropped"],
   queued: ["working", "waiting-human"],
   working: ["claimed", "waiting-human"],
   claimed: ["inspecting", "pr", "waiting-human"],
@@ -33,6 +36,8 @@ const LIMIT = /^\d+ turns$|^over \$|turns without a file change$/; // overOf's r
 export const canMove = (from: FactoryState, to: FactoryState) => MOVES[from].includes(to);
 
 const KEY = /^[A-Za-z][A-Za-z0-9]+-\d+$/;
+const FP = /^FP-\d+$/; // a proposal's own key, till its ticket names it
+const PROPOSALS = 3; // a run's at most
 const INSTRUCTION = "\n\n---\nduckdock factory: do the task above in this worktree. Commit your work on this branch with a clear message, leave no uncommitted changes, then stop. Do not push and do not open a PR: duckdock does that once it sees your commits.";
 
 const REMIND = "duckdock factory: no verdict yet. Answer with the factory_verdict tool now: every criterion id once, with evidence for each pass.";
@@ -48,7 +53,8 @@ type Row = Record<string, any>;
 const toItem = (r: Row, verdict?: FactoryVerdict): FactoryItem => ({
   project: r.project, key: r.key, state: r.state, prompt: r.prompt, attempts: r.attempts, turns: r.turns, costUsd: r.cost_usd,
   workspace: r.workspace, session: r.session, inspector: r.inspector ?? null, ...(verdict && { verdict }), reason: r.reason, run: r.run,
-  watch: r.watch ?? null, ask: r.ask ? JSON.parse(r.ask) : null, waitUntil: r.wait_until ?? null, heldUntil: r.held_until ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
+  watch: r.watch ?? null, ask: r.ask ? JSON.parse(r.ask) : null, waitUntil: r.wait_until ?? null, heldUntil: r.held_until ?? null,
+  source: r.source, spawnedFrom: r.spawned_from ?? null, acceptor: r.acceptor, maxUsd: r.max_usd ?? null, maxTurns: r.max_turns ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
 // What the inspector judges: the prompt's own criteria (else the task itself), and two that always hold. ids c1, c2, ...
@@ -64,8 +70,10 @@ const tableOf = (v: FactoryVerdict) => [
   ...(v.notes.trim() ? ["", v.notes.trim()] : []),
 ].join("\n");
 
-// track: moves the ticket, through the trackers (trackers.ts move); null when nothing was sent.
-export function createFactory(db: Db, sessions: Sessions, settings: Settings, track: (project: string, key: string, state: "started" | "done") => Promise<unknown>) {
+// track: moves the ticket, through the trackers (trackers.ts move); null when nothing was sent. fileTicket: creates one
+// (trackers.ts create), null when the repo has no tracker here.
+export function createFactory(db: Db, sessions: Sessions, settings: Settings, track: (project: string, key: string, state: "started" | "done") => Promise<unknown>,
+  fileTicket: (project: string, items: TicketDraft[]) => Promise<{ created: { key: string }[]; error?: string } | null> = async () => null) {
   const raw = db.raw;
   raw.run(`CREATE TABLE IF NOT EXISTS factory_items (
     project TEXT NOT NULL, key TEXT NOT NULL, state TEXT NOT NULL, prompt TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
@@ -86,15 +94,18 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // comment: the verdict table its PR is still owed (posted by step, never under a halt). watch, ask, wait_until:
   // FactoryItem's; waits: provider outages in a row (the next wait's backoff). held_until: heldUntil. spent: the run's
   // dollars, as cost_usd but never reset by a resolve. pr_base: the base branch its PR merged into (GitHub's); merged_at:
-  // GitHub's merge time, the held window's start.
+  // GitHub's merge time, the held window's start. source, spawned_from, acceptor, max_usd, max_turns: FactoryItem's
+  // (source, spawnedFrom, ...). file: a proposal let go, its ticket still to be made before it starts.
   const cols = (raw.query("PRAGMA table_info(factory_items)").all() as Row[]).map((c) => c.name);
   for (const [c, d] of [["sha", "TEXT"], ["inspector", "TEXT"], ["round", "INTEGER NOT NULL DEFAULT 0"], ["dirty", "INTEGER"], ["base", "TEXT"],
     ["criteria", "TEXT"], ["inspect_sent", "INTEGER NOT NULL DEFAULT 0"], ["inspect_turns", "INTEGER NOT NULL DEFAULT 0"], ["comment", "TEXT"],
-    ["watch", "TEXT"], ["ask", "TEXT"], ["wait_until", "INTEGER"], ["waits", "INTEGER NOT NULL DEFAULT 0"], ["held_until", "INTEGER"], ["spent", "REAL NOT NULL DEFAULT 0"], ["pr_base", "TEXT"], ["merged_at", "INTEGER"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
+    ["watch", "TEXT"], ["ask", "TEXT"], ["wait_until", "INTEGER"], ["waits", "INTEGER NOT NULL DEFAULT 0"], ["held_until", "INTEGER"], ["spent", "REAL NOT NULL DEFAULT 0"], ["pr_base", "TEXT"], ["merged_at", "INTEGER"],
+    ["source", "TEXT NOT NULL DEFAULT 'human'"], ["spawned_from", "TEXT"], ["acceptor", "TEXT NOT NULL DEFAULT 'human'"], ["max_usd", "REAL"], ["max_turns", "INTEGER"], ["file", "INTEGER NOT NULL DEFAULT 0"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
   // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
   // here (state, reason: its landed SHA, and the window's columns, as factory_items').
   raw.run(`CREATE TABLE IF NOT EXISTS factory_runs (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, state TEXT NOT NULL, spent REAL NOT NULL,
     ts INTEGER NOT NULL, reason TEXT, workspace TEXT, pr_base TEXT, merged_at INTEGER, held_until INTEGER, session TEXT, inspector TEXT)`);
+  raw.run("CREATE TABLE IF NOT EXISTS factory_seq (project TEXT PRIMARY KEY, n INTEGER NOT NULL)"); // FP-<n>'s last n: a key renamed by its ticket is never given again
   const log = (r: Row, from: string | null, to: string, reason: string | null) =>
     raw.query("INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, ?, ?, ?, ?)").run(r.project, r.key, Date.now(), from, to, reason, r.run);
   // A pending question dies with its adapter, hostd starting: its wait ends now (metrics' human minutes).
@@ -151,10 +162,12 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const over = overOf(now, config(r.project));
     return over ? (park(r, over), false) : true;
   };
-  // The item's limits as counted so far; stall only for the builder's turns.
-  const overOf = (r: Row, c: ReturnType<typeof config>, stall?: number) =>
-    !c ? "no factory settings (is the project file still trusted?)" : r.turns >= c.maxTurns ? `${c.maxTurns} turns` : r.cost_usd > c.maxUsd ? `over $${c.maxUsd}`
-      : stall !== undefined && stall >= c.stallTurns ? `${stall} turns without a file change` : null;
+  // The item's limits as counted so far (its own, a rule's, under the project's); stall only for the builder's turns.
+  const overOf = (r: Row, c: ReturnType<typeof config>, stall?: number) => {
+    if (!c) return "no factory settings (is the project file still trusted?)";
+    const turns = Math.min(c.maxTurns, r.max_turns ?? Infinity), usd = Math.min(c.maxUsd, r.max_usd ?? Infinity);
+    return r.turns >= turns ? `${turns} turns` : r.cost_usd > usd ? `over $${usd}` : stall !== undefined && stall >= c.stallTurns ? `${stall} turns without a file change` : null;
+  };
   const park = (r: Row, reason: string) => void (canMove(must(r.project, r.key).state, "waiting-human") && move(r, "waiting-human", reason));
 
   // One judgment or start per item at a time; a trigger meanwhile is dropped (the next turn_end judges again).
@@ -486,6 +499,43 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     await send(r, s.id, `duckdock factory: your last turn failed at the provider (${why}). Carry on with the task.`);
   });
 
+  // The gate's go, the human's or a rule's: queued, its ticket owed first if it is still FP-<n>.
+  const go = (r: Row, reason: string, f: Record<string, unknown> = {}) => (move(r, "queued", reason, { ...f, file: FP.test(r.key) ? 1 : 0 }), setTimeout(tick));
+  // The spent of the runs a rule let go in the last 7 days (the log's go by rule rows; a key renamed by its ticket
+  // took its log rows along).
+  const weekSpent = (project: string) => (raw.query("SELECT DISTINCT key, run FROM factory_log WHERE project = ? AND ts >= ? AND from_state = 'proposed' AND to_state = 'queued' AND reason LIKE 'go by rule %'")
+    .all(project, Date.now() - 7 * 86_400_000) as Row[]).reduce((t, l) => t + ((raw.query("SELECT spent FROM factory_items WHERE project = ?1 AND key = ?2 AND run = ?3 UNION ALL SELECT spent FROM factory_runs WHERE project = ?1 AND key = ?2 AND run = ?3")
+      .get(project, l.key, l.run) as Row | null)?.spent ?? 0), 0);
+  // The owner's rule: the first whose from matches lets a proposal go, its limits the item's, within the week's cap;
+  // else reason says why it waits for the human.
+  const autopass = (r: Row) => {
+    const c = config(r.project), i = c?.auto?.findIndex((a) => a.from === r.source) ?? -1;
+    if (!c || i < 0) return set(r, { reason: "no auto rule matches" });
+    const a = c.auto![i]!, maxUsd = Math.min(c.maxUsd, a.maxUsd ?? Infinity), spent = c.weekUsd === false ? 0 : weekSpent(r.project);
+    if (c.weekUsd !== false && spent + maxUsd > c.weekUsd) return set(r, { reason: `week cap ($${+spent.toFixed(2)} of $${c.weekUsd})` });
+    go(r, `go by rule ${i + 1}`, { max_usd: maxUsd, max_turns: Math.min(c.maxTurns, a.maxTurns ?? Infinity) });
+  };
+  // A proposal let go: its ticket in the repo's mapped tracker (relates to its source's, a ticket's key), and the item
+  // goes on under its key, its log rows along; none, a failure (a log note): as FP-<n>.
+  // ponytail: a hostd stopped between the create and the rename files it again; a pending-ticket marker if that bites.
+  const file = (r: Row) => serial(r, async () => {
+    const c = config(r.project);
+    if (!c || halted(r.project)) return;
+    const [title = "", ...body] = r.prompt.split("\n\n"), from = r.spawned_from && !FP.test(r.spawned_from) ? [r.spawned_from] : [];
+    const out = c.tracker === false ? null : await fileTicket(r.project, [{ ref: "p", title, body: body.join("\n\n"), ...(from.length && { relates: from }) }])
+      .catch((e) => ({ created: [], error: String((e as Error)?.message ?? e) }));
+    const now = get(r.project, r.key);
+    if (down || !now || now.run !== r.run || now.state !== "queued") return;
+    if (out?.error) log(now, now.state, now.state, `tracker: ${out.error}`);
+    const key = out?.created[0]?.key?.toUpperCase();
+    if (key && !get(r.project, key)) {
+      raw.query("UPDATE factory_items SET key = ?, file = 0 WHERE project = ? AND key = ?").run(key, r.project, r.key);
+      raw.query("UPDATE factory_log SET key = ? WHERE project = ? AND key = ? AND run = ?").run(key, r.project, r.key, r.run);
+      log({ ...now, key }, "queued", "queued", `ticket for ${r.key}`);
+    } else set(now, { file: 0 });
+    setTimeout(tick);
+  });
+
   // Queued items start while their project has room (wip); claimed and inspecting ones step (after a halt, a restart).
   function tick() {
     if (down) return;
@@ -501,6 +551,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (r.state === "claimed" || r.state === "inspecting") void serial(r, () => step(r));
       else if (r.state === "working" && !r.session) void start(r); // a restart between worktree and chat
       else if (r.state === "working" && r.wait_until && r.wait_until <= Date.now()) void resume(r);
+      else if (r.state === "queued" && r.file) void file(r);
       else if (r.state === "queued") {
         const c = config(r.project);
         // Finished before started: one waiting for the human holds its place too, while it has a chat.
@@ -589,6 +640,11 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   timer.unref();
   setTimeout(tick);
 
+  // Lines only tell items apart by key: one task put on twice under two keys (a proposal's too) would run twice.
+  const norm = (s: string) => s.trim().replace(/\s+/g, " ");
+  const sameAs = (project: string, prompt: string) => (raw.query(`SELECT key, state, prompt FROM factory_items WHERE project = ? AND state NOT IN (${[...DONE].map((s) => `'${s}'`).join(", ")})`).all(project) as Row[])
+    .find((r) => norm(r.prompt) === norm(prompt));
+
   return {
     holds: (session: string) => db.sessionOpts(session).factory === true, // a chat the line started
     onEvent,
@@ -609,9 +665,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       const key = p.key.toUpperCase();
       const old = get(proj.id, key);
       if (old && !DONE.has(old.state)) throw new Error(`${key} is already on the line (${old.state})`);
-      // Lines only tell items apart by key: one task put on twice under two keys would run twice.
-      const norm = (s: string) => s.trim().replace(/\s+/g, " ");
-      const same = (raw.query("SELECT key, state, prompt FROM factory_items WHERE project = ? AND state NOT IN ('merged', 'kept', 'escaped', 'closed', 'dropped')").all(proj.id) as Row[]).find((r) => norm(r.prompt) === norm(p.prompt));
+      const same = sameAs(proj.id, p.prompt);
       if (same) throw new Error(`the same task is ${same.key} (${same.state})`);
       const now = Date.now();
       const run = (old?.run ?? 0) + 1; // the earlier runs' log rows stay, under their run
@@ -668,7 +722,12 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
         const rows = new Map([...raw.query("SELECT * FROM factory_runs WHERE project = ?").all(project) as Row[], ...raw.query("SELECT * FROM factory_items WHERE project = ?").all(project) as Row[]]
           .map((r) => [`${r.key}\n${r.run}`, r]));
         // Moves only, for what a state count says: a note (from = to: a watch, a provider wait, a held check) is none.
-        const all = [...runs].map(([k, ls]) => ((real) => ({ k, ls, real, end: real.findLast((l) => (ENDS as readonly string[]).includes(l.to_state)) }))(ls.filter((l) => l.from_state !== l.to_state)));
+        // A proposal is a run from its go on (queued): before it, it never was on the line.
+        const all = [...runs].flatMap(([k, ls]) => {
+          const moves = ls.filter((l) => l.from_state !== l.to_state), go = moves[0]?.to_state === "proposed" ? moves.findIndex((l) => l.to_state === "queued") : 0;
+          const real = moves.slice(go);
+          return go < 0 ? [] : [{ k, ls, real, end: real.findLast((l) => (ENDS as readonly string[]).includes(l.to_state)) }];
+        });
         const ended = all.filter((x) => x.end && x.end.ts >= since), n = (s: string) => ended.filter((x) => x.end!.to_state === s);
         const kept = n("kept"), escaped = n("escaped");
         const clean = (x: (typeof all)[number]) => !x.ls.some((l) => l.reason?.startsWith("retry:")) // a defect sent back: a note
@@ -697,6 +756,46 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
           inWindow: [...rows.values()].filter((r) => r.state === "merged").length,
         };
       });
+    },
+    // A builder's task for the gate: only a working item's own chat, at most PROPOSALS a run (counted from the log). The
+    // text is untrusted: stored to be read, never acted on before a go. Then the owner's rules (autopass).
+    propose(p: Params<"factory.propose">): Result<"factory.propose"> {
+      const from = bySession(sessions.caller(p.token));
+      if (!from) throw new Error("factory_propose: this chat builds no item now");
+      if (typeof p.title !== "string" || !p.title.trim() || p.title.includes("\n") || p.title.length > 200) throw new Error("factory_propose: title must be one line of 1 to 200 characters");
+      if (typeof p.prompt !== "string" || !p.prompt.trim() || p.prompt.length > 30_000) throw new Error("factory_propose: prompt must be 1 to 30000 characters");
+      const by = `from ${from.key} run ${from.run}`;
+      if ((raw.query("SELECT count(*) AS n FROM factory_log WHERE project = ? AND from_state IS NULL AND to_state = 'proposed' AND reason = ?").get(from.project, by) as Row).n >= PROPOSALS) {
+        throw new Error(`factory_propose: this run has proposed ${PROPOSALS} tasks already`);
+      }
+      const prompt = `${p.title.trim()}\n\n${p.prompt.trim()}`, same = sameAs(from.project, prompt);
+      if (same) throw new Error(`factory_propose: the same task is ${same.key} (${same.state})`);
+      let n = ((raw.query("SELECT n FROM factory_seq WHERE project = ?").get(from.project) as Row | null)?.n ?? 0) + 1;
+      while (get(from.project, `FP-${n}`)) n++; // a key put on by hand
+      const key = `FP-${n}`, now = Date.now();
+      raw.query("INSERT OR REPLACE INTO factory_seq (project, n) VALUES (?, ?)").run(from.project, n);
+      raw.query("INSERT INTO factory_items (project, key, state, prompt, run, source, spawned_from, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, ?, ?)")
+        .run(from.project, key, prompt, from.key, now, now);
+      log({ project: from.project, key, run: 1 }, null, "proposed", by);
+      autopass(must(from.project, key));
+      return { key };
+    },
+    // The human's verdict at the gate: go (never capped), clarify (a note, it stays), defer, kill.
+    gate(p: Params<"factory.gate">): FactoryItem {
+      const r = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
+      if (p.note !== undefined && typeof p.note !== "string") throw new Error("note must be a string");
+      const note = p.note?.trim() || null;
+      if (r.state !== "proposed" && r.state !== "deferred") throw new Error(`${r.key} is ${r.state}; only a proposed or deferred item is at the gate`);
+      if (p.verdict === "go") go(r, note ? `by the user: ${note}` : "by the user");
+      else if (p.verdict === "defer") move(r, "deferred", note ?? "deferred by the user");
+      else if (p.verdict === "kill") move(r, "dropped", note ?? "killed by the user");
+      else if (p.verdict === "clarify") {
+        if (r.state !== "proposed") throw new Error(`${r.key} is deferred; go it first`);
+        if (!note) throw new Error("clarify needs a note: what to clarify");
+        log(r, r.state, r.state, `clarify: ${note}`);
+        set(r, { reason: `clarify: ${note}` });
+      } else throw new Error(`verdict must be "go", "clarify", "defer" or "kill"`);
+      return toItem(must(r.project, r.key));
     },
     // Parked first: the interrupted turns' ends find no working item to judge.
     async stopItem(p: Params<"factory.stop">): Promise<FactoryItem> {

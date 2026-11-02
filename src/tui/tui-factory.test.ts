@@ -33,3 +33,23 @@ test.skipIf(!Bun.which("tmux"))("/factory: the line by project; a waiting item q
   await keys("Enter");
   await until("stopped", (s) => /ENG-163\s+needs you\s+3 .*stopped by the user/.test(s));
 }, 30_000);
+
+// The gate: a proposal's row shows its source and why it waits; g on it lets it go.
+test.skipIf(!Bun.which("tmux"))("/factory: a proposed item's row; g lets it go", async () => {
+  launch();
+  await until("the workspaces", (s) => s.includes("Request logging"));
+  const open = async () => {
+    await keys("C-k");
+    tmux("send-keys", "-t", "tui", "-l", "factory");
+    await until("the palette row", (s) => s.includes("/factory"));
+    await keys("Enter");
+  };
+  await open();
+  await until("the proposal", (s) => /FP-1\s+proposed\s+0 \$0\.00\s+from ENG-163 · no auto rule matches/.test(s));
+  await keys("Down", "Down", "Down", "Down", "Down", "Down", "Down", "Enter"); // past the project's row and six items
+  await until("its verdicts", (s) => s.includes("FP-1: Extract the session store") && s.includes("g Go · k Kill"));
+  await Bun.sleep(700); // a letter right after it opened is ignored
+  await keys("g");
+  await open();
+  await until("queued", (s) => /FP-1\s+queued\s+0 \$0\.00/.test(s));
+}, 30_000);

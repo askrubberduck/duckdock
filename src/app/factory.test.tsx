@@ -253,3 +253,38 @@ test("the outcomes line: no kept yet, no dollars per kept (never $0.00)", async 
   expect(renderToStaticMarkup(el as ReactElement)).toContain("7d: held 0/1 [0–79%] · —/kept · 0 in window");
   s.renderer.destroy();
 });
+
+test("the Gate: a proposal with its source, its text and why it waits; Go, Clarify, Defer and Kill call factory.gate", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const calls: [string, any][] = [];
+  const client = { tickets: mockTickets(), call: (h: string, m: string, p: any) => (calls.push([m, p]), (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)) } as never;
+  let el: ReactNode;
+  function Host() {
+    el = Factory({ client, close() {}, openChat() {}, setUp() {} });
+    return <text>factory</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  await settle();
+  const row = () => all(el).find((e) => e.props["data-gate"] === "FP-1");
+  const html = renderToStaticMarkup(row()!);
+  for (const x of ["from ENG-163", "no auto rule matches", "The /login fix needs the session store out of the router first.", "Read it before Go"]) expect(html + renderToStaticMarkup(el as ReactElement)).toContain(x);
+  const buttons = () => all(row()!.props.children).filter((e) => e.type === "button");
+  expect(buttons().map((b) => b.props.children)).toEqual(["Go", "Clarify", "Defer", "Kill"]);
+  const press = async (label: string) => (await act(async () => buttons().find((b) => b.props.children === label)!.props.onClick()), await settle());
+  const gates = () => calls.filter(([m]) => m === "factory.gate").map(([, p]) => p);
+  await press("Clarify"); // no note: refused, shown
+  expect(renderToStaticMarkup(el as ReactElement)).toContain("clarify needs a note");
+  await act(async () => all(row()!.props.children).find((e) => e.type === "input")!.props.onChange({ target: { value: "which store?" } }));
+  await settle();
+  await press("Clarify");
+  expect(renderToStaticMarkup(row()!)).toContain("clarify: which store?");
+  await press("Defer");
+  expect(buttons().map((b) => b.props.children)).toEqual(["Go", "Kill"]); // deferred: go later, or kill
+  await press("Go");
+  expect(gates()).toEqual([{ project: "p1", key: "FP-1", verdict: "clarify" }, { project: "p1", key: "FP-1", verdict: "clarify", note: "which store?" }, { project: "p1", key: "FP-1", verdict: "defer" }, { project: "p1", key: "FP-1", verdict: "go" }]);
+  expect(row()).toBeUndefined(); // off the gate: queued
+  expect(all(el).find((e) => e.props["data-key"] === "FP-1")!.props["data-state"]).toBe("queued");
+  s.renderer.destroy();
+});

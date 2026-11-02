@@ -2,7 +2,7 @@
 // hostd serves it with the trackers a client synced here, else relays it as tracker.ask to the last client that
 // offered (it holds the tokens). Tokens of trackers never pass through here in relay mode, and never leave in sync mode.
 import { randomBytes, randomUUID } from "node:crypto";
-import { TRACKER_OPS, TRACKER_WRITES, type AdapterStart, type Params, type Session, type TrackerArgs } from "../protocol.ts";
+import { TRACKER_OPS, TRACKER_WRITES, type AdapterStart, type Params, type Session, type TicketDraft, type TrackerArgs } from "../protocol.ts";
 import { createTickets, keyOf, runOp } from "../tickets.ts";
 import { self } from "./bridge.ts";
 import type { Settings } from "./settings.ts";
@@ -18,6 +18,7 @@ export function createTrackers<S>(o: {
   origin: (projectId: string) => string | null | undefined;
   factory?: (session: string) => boolean; // a factory line's chat: bypass, no human approves its tool calls
   inspector?: (session: string) => boolean; // a factory line's inspector chat: its MCP server lists factory_verdict
+  builder?: (session: string) => boolean; // a factory line's builder chat: its MCP server lists factory_propose
   ask: (s: S, p: { id: string; op: (typeof TRACKER_OPS)[number]; args: TrackerArgs; trusted: boolean }) => void;
   fetch?: Fetch;
 }) {
@@ -55,7 +56,7 @@ export function createTrackers<S>(o: {
       const [command, ...args] = self();
       const build = process.env.DUCKDOCK_BUILD; // from source: main.ts skips its git stamp
       const tickets = !!synced() || offering.size > 0;
-      return { command: command!, args: [...args, "mcp"], env: { DUCKDOCK_HOME: o.home, DUCKDOCK_MCP_TOKEN: token, ...(tickets && { DUCKDOCK_MCP_TICKETS: "1" }), ...(write && { DUCKDOCK_MCP_WRITE: "1" }), ...(o.inspector?.(session) && { DUCKDOCK_MCP_INSPECTOR: "1" }), ...(build && { DUCKDOCK_BUILD: build }) } };
+      return { command: command!, args: [...args, "mcp"], env: { DUCKDOCK_HOME: o.home, DUCKDOCK_MCP_TOKEN: token, ...(tickets && { DUCKDOCK_MCP_TICKETS: "1" }), ...(write && { DUCKDOCK_MCP_WRITE: "1" }), ...(o.inspector?.(session) && { DUCKDOCK_MCP_INSPECTOR: "1" }), ...(o.builder?.(session) && { DUCKDOCK_MCP_BUILDER: "1" }), ...(build && { DUCKDOCK_BUILD: build }) } };
     },
     drop, // the chat's agent stopped: its token is void
     who: (token: unknown) => (typeof token === "string" ? tokens.get(token) : undefined), // the chat whose agent holds it
@@ -100,6 +101,12 @@ export function createTrackers<S>(o: {
       const origin = o.origin(projectId);
       if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null;
       return run("move", { key, state, origin, mapped: true }, true);
+    },
+    // The factory gate's ticket for a proposal the human (or the owner's rule) let go, as move: in the mapped tracker only.
+    async create(projectId: string, items: TicketDraft[]): Promise<{ created: { key: string }[]; error?: string } | null> {
+      const origin = o.origin(projectId);
+      if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null;
+      return run("create", { items, origin, mapped: true }, true) as Promise<{ created: { key: string }[]; error?: string }>;
     },
   };
 }

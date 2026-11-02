@@ -501,15 +501,22 @@ export interface ProjectSettings {
 // other family of the builder's (claude <-> codex). false: no inspection, claimed goes straight to pr.
 // watch: the watchdog's thresholds (FACTORY_WATCH), in minutes and calls; past one an item gets a note, nothing more.
 // heldDays: a merged item's window (calendar days): kept once it passes without a revert of its landed SHA.
-export interface FactorySettings { heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number } }
-export const FACTORY_DEFAULTS = { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7 };
+// auto: the owner's rules for a proposal (factory.propose) to pass the gate by itself; the first whose from matches
+// decides, its limits capping the item's (min of both). None: every proposal waits for the human. weekUsd: the
+// spent of the items a rule passed in the last 7 days, plus the candidate's maxUsd, stays within it, else it waits;
+// false: no cap. A human's go is never capped.
+export interface FactoryAuto { from: "agent"; maxUsd?: number; maxTurns?: number }
+export interface FactorySettings { auto?: FactoryAuto[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number } }
+export const FACTORY_DEFAULTS = { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7, weekUsd: 20 as number | false };
 export const FACTORY_WATCH = { silentMin: 15, turnMin: 60, repeats: 5 };
 // queued → working → claimed (commits, clean tree) → inspecting (the inspector chat's factory_verdict; a fail goes
 // back to working) → pr (a draft PR) → merged | closed (the PR's outcome, from GitHub) → (merged, in its held window)
 // kept | escaped (a revert of its landed SHA on the base branch within the window, or factory.escape). Only hostd
 // moves an item, by its artifacts; waiting-human leaves only by factory.resolve, and a pr item may be dropped by it.
-// merged and after it, closed and dropped are off the line: the key can be enqueued again, as a new run.
-export type FactoryState = "queued" | "working" | "claimed" | "inspecting" | "pr" | "merged" | "kept" | "escaped" | "closed" | "waiting-human" | "dropped";
+// merged and after it, closed and dropped are off the line: the key can be enqueued again, as a new run. proposed (a
+// line agent's factory.propose) waits in the gate: factory.gate's go (or an auto rule) queues it, defer parks it in
+// deferred (go later), kill drops it; neither proposed nor deferred holds a wip place or starts.
+export type FactoryState = "proposed" | "deferred" | "queued" | "working" | "claimed" | "inspecting" | "pr" | "merged" | "kept" | "escaped" | "closed" | "waiting-human" | "dropped";
 // One criterion's answer; text: the criterion, as hostd put it to the inspector.
 export interface FactoryCriterion { id: string; text: string; pass: boolean; evidence: string }
 // An inspection's answer for one round (each claimed → inspecting is one); sha: the HEAD it inspected.
@@ -535,6 +542,14 @@ export interface FactoryItem {
   waitUntil: number | null;
   heldUntil: number | null; // merged: its window's end
   run: number; // 1, then one more each time the key is enqueued again
+  // source: who put it in: the human (enqueue) or a line agent (propose; untrusted text, read, never run, till go).
+  // spawnedFrom: the proposing item's key. acceptor: who accepts its result; the human for now (the PR's merge).
+  // maxUsd, maxTurns: its own limits under the project's (an auto rule's), null: the project's.
+  source: "human" | "agent";
+  spawnedFrom: string | null;
+  acceptor: "human";
+  maxUsd: number | null;
+  maxTurns: number | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -918,7 +933,7 @@ export interface Methods {
   "session.peers": [{ token: string }, Peer[]];
   "session.message": [{ token: string; session: string; text: string }, { id: string; toTitle: string }];
   // The factory line (FactoryItem). Enqueuing is the human's act of trust in the prompt (a ticket's text the user
-  // read): no agent tool reaches these (factory.verdict below is the inspector's). enqueue: refused without the project's factory settings, outside git, and
+  // read): no agent tool reaches these (factory.verdict below is the inspector's, factory.propose the builder's: to the gate). enqueue: refused without the project's factory settings, outside git, and
   // while the key has an item still on the line (not merged, closed or dropped). list: the items, and the newest 500 log rows. halt: on, nothing
   // starts and no PR is made: no act is begun once it holds; one already under way (a turn, a message being
   // delivered, a push, a gh call) finishes. resolve: a waiting-human item to queued (it is judged
@@ -932,9 +947,16 @@ export interface Methods {
   "factory.stop": [{ project: string; key: string }, FactoryItem];
   "factory.escape": [{ project: string; key: string; reason: string }, FactoryItem];
   "factory.metrics": [{ project?: string; days?: number }, FactoryMetrics[]];
+  // The gate's verdict on a proposed (or deferred) item: go queues it (an agent's FP-<n> gets a ticket in the repo's
+  // mapped tracker first, and its key; none or a failure: it goes as FP-<n>), clarify leaves it proposed with the
+  // note (required), defer to deferred, kill to dropped. The human's; never an agent's.
+  "factory.gate": [{ project: string; key: string; verdict: "go" | "clarify" | "defer" | "kill"; note?: string }, FactoryItem];
   // The MCP server's factory_verdict, token as tracker.call's: accepted only from the inspector chat of an item in
   // inspecting, once per round, naming each of its criteria once, with evidence on a pass; else an error (retry).
   "factory.verdict": [{ token: string; criteria: { id: string; pass: boolean; evidence: string }[]; notes?: string }, {}];
+  // The MCP server's factory_propose, token as tracker.call's: only a working item's builder chat, at most 3 a run; a
+  // new item FP-<n> in proposed (or queued by an auto rule), its text untrusted. key: the new item's.
+  "factory.propose": [{ token: string; title: string; prompt: string }, { key: string }];
   // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or
   // unsafe project file runs nothing). Each runs as `<shell setting or $SHELL> -lc <command>` in its own
   // process group with env: hostd's + host/project/local env (secrets resolved, redacted from output) +
@@ -965,7 +987,7 @@ export type Method = keyof Methods;
 // All a client hostd started itself (an agent, its shell, a script; hostd/peer.ts) may call: its chat's MCP token
 // methods. Anything else speaks for the user (send, approve, deliver, enqueue, trust...), so an agent in bypass can
 // neither approve its own work nor talk to another chat as the user.
-export const AGENT_METHODS: readonly Method[] = ["session.peers", "session.message", "tracker.call", "factory.verdict"];
+export const AGENT_METHODS: readonly Method[] = ["session.peers", "session.message", "tracker.call", "factory.verdict", "factory.propose"];
 export type Params<M extends Method> = Methods[M][0];
 export type Result<M extends Method> = Methods[M][1];
 

@@ -8,6 +8,7 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] halt <project> on|off
        duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped
        duckdock factory [--host H] escape <project> <KEY-1> <reason...>
+       duckdock factory [--host H] gate <project> <KEY-1> go|clarify|defer|kill [note...]
        duckdock factory [--host H] report [project] [--days N]`;
 const fail = (m = USAGE): never => (console.error(m), process.exit(2));
 const share = (x: { k: number; n: number }) => `${x.k}/${x.n}`;
@@ -49,6 +50,9 @@ export async function main(argv: string[]) {
   }
   else if (cmd === "halt" && (rest[0] === "on" || rest[0] === "off")) await call("factory.halt", { project: pid(project), on: rest[0] === "on" });
   else if (cmd === "escape" && rest.length >= 2) console.log(row(await call("factory.escape", { project: pid(project), key: rest[0]!, reason: rest.slice(1).join(" ") })));
+  else if (cmd === "gate" && rest.length >= 2 && ["go", "clarify", "defer", "kill"].includes(rest[1]!)) {
+    console.log(row(await call("factory.gate", { project: pid(project), key: rest[0]!, verdict: rest[1] as "go", ...(rest.length > 2 && { note: rest.slice(2).join(" ") }) })));
+  }
   else if (cmd === "report") {
     const args = [project, ...rest].filter((x) => x !== undefined), at = args.indexOf("--days");
     const days = at < 0 ? undefined : Number(args.splice(at, 2)[1]);

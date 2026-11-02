@@ -333,7 +333,7 @@ export function factoryNext(cur: ProjectSettings, eff: FactorySettings | undefin
 }
 const LIMITS = ["maxTurns", "maxUsd", "stallTurns", "retries", "heldDays"] as const;
 function FactorySec({ on, setOn, fac, setFac, locked }: { on: boolean; setOn: (on: boolean) => void; fac: Fac; setFac: (f: Fac) => void; locked: boolean }) {
-  const num = (k: keyof typeof FACTORY_DEFAULTS, min: number) => (
+  const num = (k: Exclude<keyof typeof FACTORY_DEFAULTS, "weekUsd">, min: number) => (
     <label key={k} className="field">
       <span>{t(`settings.project.factory.${k}`)}</span>
       <input name={`factory-${k}`} type="number" min={min} step={k === "maxUsd" ? 0.5 : 1} value={fac[k]}

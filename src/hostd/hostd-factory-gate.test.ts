@@ -1,0 +1,159 @@
+// The factory gate (factory.ts propose, gate, autopass): a line builder's proposal waits for the human's go, or the
+// owner's rule's, within the week's cap; a go gets its ticket in the mapped tracker. Scripted agents, a fake gh.
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import { AGENT_METHODS, originKey, type FactoryItem, type FactoryMetrics, type Session, type Workspace } from "../protocol.ts";
+import { openDb } from "./db.ts";
+import { cleanup, fakeGh, line, until, type Mode } from "./hostd-harness.ts";
+
+afterEach(cleanup);
+fakeGh();
+
+// Linear as recorded: the started move (issue, issueUpdate), a create (teams, issueCreate) and its relation.
+let calls: any[] = [], fail: Response | null = null;
+const real = globalThis.fetch;
+beforeAll(() => {
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    if (!url.includes("linear.app")) return real(url, init);
+    const body = JSON.parse(String(init!.body)), q: string = body.query;
+    calls.push(body);
+    if (fail && q.includes("issueCreate")) return fail.clone();
+    return Response.json({ data: q.includes("teams(") ? { teams: { nodes: [{ id: "team-1" }] } }
+      : q.includes("issueCreate") ? { issueCreate: { success: true, issue: { id: "uuid-42", identifier: "ENG-42", url: "https://linear.app/x/issue/ENG-42" } } }
+      : q.includes("issueRelationCreate") ? { issueRelationCreate: { success: true } }
+      : q.includes("issueUpdate") ? { issueUpdate: { success: true } }
+      : { issue: { id: `uuid-${body.variables.id}`, team: { states: { nodes: [{ id: "st-progress", name: "In Progress", type: "started", position: 1 }] } } } } });
+  }) as typeof fetch;
+});
+afterAll(() => void (globalThis.fetch = real));
+afterEach(() => void ((calls = []), (fail = null)));
+
+// ENG-1 working on the line, its builder's token in hand.
+async function builder(factory: object = {}, mode: Mode = "hang") {
+  const l = await line(mode, factory);
+  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: "ENG-1: fix it" });
+  await l.reach("ENG-1", "working");
+  const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent");
+  const propose = (title: string, t = token) => l.c.call<{ key: string }>("factory.propose", { token: t, title, prompt: `do ${title}` });
+  return { ...l, token, propose };
+}
+const tick = () => Bun.sleep(2500);
+
+test("a builder's proposals wait in the gate: no wip place, no chat; a fourth from the run, another chat or the inspector is refused", async () => {
+  const { c, p, propose, list, reach, a } = await builder({ wip: 2 });
+  expect([(await propose("a")).key, (await propose("b")).key, (await propose("c")).key]).toEqual(["FP-1", "FP-2", "FP-3"]);
+  await expect(propose("d")).rejects.toThrow("this run has proposed 3 tasks already");
+  const fp = (await list()).items.find((i) => i.key === "FP-1")!;
+  expect(fp).toMatchObject({ state: "proposed", spawnedFrom: "ENG-1", source: "agent", acceptor: "human", reason: "no auto rule matches", prompt: "a\n\ndo a" });
+  expect((await list()).log.find((l) => l.key === "FP-1")).toMatchObject({ from: null, to: "proposed", reason: "from ENG-1 run 1" });
+  // wip 2: ENG-2 starts beside ENG-1, the three proposals hold no place
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-2", prompt: "ENG-2: other" });
+  await reach("ENG-2", "working");
+  await tick();
+  expect((await list()).items.map((i) => `${i.key} ${i.state}`)).toEqual(["ENG-1 working", "FP-1 proposed", "FP-2 proposed", "FP-3 proposed", "ENG-2 working"]);
+  expect(await c.call<Session[]>("session.list")).toHaveLength(2);
+  // a chat off the line
+  const w = await c.call<Workspace>("workspace.create", { project: p.id, mode: "worktree", name: "side" });
+  const side = await c.call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "bypass" });
+  await c.call("session.send", { session: side.id, text: "hi" });
+  await until(() => a.tokens[2] ?? null, 10_000, "the side chat's agent");
+  await expect(propose("e", a.tokens[2])).rejects.toThrow("this chat builds no item now");
+  const { listed } = await import("../mcp.ts"); // the tool: in a builder chat alone
+  expect(listed(true, true, false, true).filter((t) => t.name.startsWith("factory")).map((t) => t.name)).toEqual(["factory_propose"]);
+  expect(listed(true, true, true).some((t) => t.name === "factory_propose")).toBe(false);
+}, 30_000);
+
+test("the inspector cannot propose, nor the builder once its item left working", async () => {
+  const { c, p, reach, a, list } = await line("commit", { inspector: {} });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "ENG-1: fix it" });
+  await reach("ENG-1", "inspecting");
+  const i = await until(() => a.insp[0]?.token ?? null, 10_000, "the inspector");
+  await expect(c.call("factory.propose", { token: i, title: "x", prompt: "y" })).rejects.toThrow("this chat builds no item now");
+  await expect(c.call("factory.propose", { token: a.tokens[0], title: "x", prompt: "y" })).rejects.toThrow("this chat builds no item now");
+  expect((await list()).items).toHaveLength(1);
+}, 20_000);
+
+test("factory.gate: go queues, clarify keeps it with the note, defer parks it, kill drops it; the human's alone", async () => {
+  expect(AGENT_METHODS).not.toContain("factory.gate");
+  expect(AGENT_METHODS).toContain("factory.propose");
+  const { c, p, propose, item, list } = await builder();
+  await propose("a");
+  await expect(propose("a")).rejects.toThrow("the same task is FP-1 (proposed)"); // not counted for the run
+  await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-9", prompt: "a\n\ndo a" })).rejects.toThrow("the same task is FP-1 (proposed)");
+  await expect(c.call("factory.enqueue", { project: p.id, key: "fp-1", prompt: "z" })).rejects.toThrow("FP-1 is already on the line (proposed)");
+  for (const x of ["b", "c"]) await propose(x);
+  const gate = (key: string, verdict: string, note?: string) => c.call<FactoryItem>("factory.gate", { project: p.id, key, verdict, ...(note && { note }) });
+  expect(await gate("fp-1", "go")).toMatchObject({ key: "FP-1", state: "queued", reason: "by the user" });
+  await expect(gate("FP-1", "go")).rejects.toThrow("FP-1 is queued; only a proposed or deferred item is at the gate");
+  await expect(gate("FP-2", "clarify")).rejects.toThrow("clarify needs a note");
+  expect(await gate("FP-2", "clarify", "which store?")).toMatchObject({ state: "proposed", reason: "clarify: which store?" });
+  expect(await gate("FP-3", "defer")).toMatchObject({ state: "deferred" });
+  await expect(gate("FP-3", "clarify", "x")).rejects.toThrow("FP-3 is deferred");
+  expect(await gate("FP-3", "kill", "not now")).toMatchObject({ state: "dropped", reason: "not now" });
+  await expect(gate("ENG-1", "kill")).rejects.toThrow("ENG-1 is working");
+  await expect(gate("FP-2", "maybe")).rejects.toThrow('verdict must be "go"');
+  expect((await list()).log.filter((l) => l.key !== "ENG-1").map((l) => `${l.key} ${l.from} ${l.to}`)).toEqual([
+    "FP-1 null proposed", "FP-2 null proposed", "FP-3 null proposed", "FP-1 proposed queued", "FP-2 proposed proposed", "FP-3 proposed deferred", "FP-3 deferred dropped"]);
+  // no tracker for this repo: it goes on as FP-1, waiting for ENG-1's wip place
+  await tick();
+  expect(await item("FP-1")).toMatchObject({ state: "queued" });
+  // runs from their go on: FP-3, killed at the gate, never was one; FP-1 is
+  const [m] = await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
+  expect([m!.closed.dropped, m!.limited.n]).toEqual([0, 2]);
+}, 30_000);
+
+test("an auto rule lets a proposal go (go by rule), its limits under the project's; without rules none does", async () => {
+  const { c, p, propose, list, reach, a, item } = await builder({ wip: 2, retries: 9, auto: [{ from: "agent", maxUsd: 3, maxTurns: 1 }] }, "held");
+  expect(await item((await propose("a")).key)).toMatchObject({ maxUsd: 3, maxTurns: 1, reason: "go by rule 1" });
+  expect((await list()).log.find((l) => l.key === "FP-1" && l.to === "queued")!.reason).toBe("go by rule 1");
+  // it runs; its first turn is its rule's last (the project's is 30)
+  await reach("FP-1", "working");
+  const emit = await until(() => a.emits[1] ?? null, 10_000, "its chat's turn");
+  emit({ type: "turn_complete", costUsd: 0.1 });
+  expect((await reach("FP-1", "waiting-human")).reason).toBe("1 turns");
+  await c.call("settings.setLocal", { project: p.id, patch: { factory: { auto: [] } } });
+  expect(await item((await propose("b")).key)).toMatchObject({ state: "proposed", reason: "no auto rule matches", maxUsd: null });
+}, 30_000);
+
+test("the week cap: the rule's spent of 7 days plus the candidate's maxUsd; a human's go passes it", async () => {
+  const { c, p, propose, item, home } = await builder({ weekUsd: 5, auto: [{ from: "agent", maxUsd: 3 }] });
+  expect(await item((await propose("a")).key)).toMatchObject({ state: "queued" });
+  const db = openDb(home);
+  db.raw.run("UPDATE factory_items SET spent = 2.5 WHERE key = 'FP-1'");
+  expect(await item((await propose("b")).key)).toMatchObject({ state: "proposed", reason: "week cap ($2.5 of $5)" });
+  expect(await c.call<FactoryItem>("factory.gate", { project: p.id, key: "FP-2", verdict: "go" })).toMatchObject({ state: "queued" });
+  db.raw.run("UPDATE factory_items SET spent = 9 WHERE key = 'FP-2'"); // a human's go is not the rule's spent
+  db.raw.run(`UPDATE factory_log SET ts = ts - ${8 * 86_400_000} WHERE key = 'FP-1'`); // out of the window
+  expect(await item((await propose("c")).key)).toMatchObject({ state: "queued", reason: "go by rule 1" });
+}, 30_000);
+
+test("weekUsd = false: no cap", async () => {
+  const { c, p, propose, item } = await builder({ weekUsd: 0, auto: [{ from: "agent", maxUsd: 3 }] });
+  expect(await item((await propose("a")).key)).toMatchObject({ state: "proposed", reason: "week cap ($0 of $0)" });
+  await expect(c.call("settings.setLocal", { project: p.id, patch: { factory: { weekUsd: true } } })).rejects.toThrow("local.factory.weekUsd must be a number");
+  await expect(c.call("settings.setLocal", { project: p.id, patch: { factory: { auto: [{ from: "human" }] } } })).rejects.toThrow('local.factory.auto[0].from must be "agent"');
+  await expect(c.call("settings.setLocal", { project: p.id, patch: { factory: { auto: [{ maxUsd: 1 }] } } })).rejects.toThrow('local.factory.auto[0].from must be "agent"');
+  await c.call("settings.setLocal", { project: p.id, patch: { factory: { weekUsd: false } } });
+  expect(await item((await propose("b")).key)).toMatchObject({ state: "queued", reason: "go by rule 1" });
+}, 20_000);
+
+test("go with the repo's tracker: a ticket (relates to its source's), the item on the line under its key; a failure: as FP-<n>", async () => {
+  const { c, p, propose, list, item } = await builder();
+  await c.call("project.setTrust", { project: p.id, mode: "trusted" });
+  await c.call("secret.set", { name: "DUCKDOCK_LINEAR_KEY", value: "lin_api_x" });
+  await c.call("tracker.sync", { trackers: { linear: {}, repos: { [originKey(p.origin!)!]: { tracker: "linear", team: "ENG" } } } });
+  await propose("Extract the store");
+  await propose("b");
+  await c.call("factory.gate", { project: p.id, key: "FP-1", verdict: "go" });
+  const it = await until(async () => (await item("ENG-42")) ?? null, 10_000, "under the ticket's key");
+  expect(it).toMatchObject({ state: "queued", spawnedFrom: "ENG-1", source: "agent", prompt: "Extract the store\n\ndo Extract the store" });
+  expect(await item("FP-1")).toBeUndefined();
+  const made = calls.find((x) => x.query.includes("issueCreate"));
+  expect(made.variables.input).toMatchObject({ teamId: "team-1", title: "Extract the store", description: "do Extract the store" });
+  expect(calls.find((x) => x.query.includes("issueRelationCreate")).variables.input).toEqual({ issueId: "uuid-42", relatedIssueId: "uuid-ENG-1", type: "related" });
+  expect((await list()).log.filter((l) => l.key === "ENG-42").map((l) => `${l.from} ${l.to} ${l.reason}`)).toEqual(["null proposed from ENG-1 run 1", "proposed queued by the user", "queued queued ticket for FP-1"]);
+  fail = new Response("{}", { status: 503 });
+  await c.call("factory.gate", { project: p.id, key: "FP-2", verdict: "go" });
+  await until(async () => (await list()).log.find((l) => l.key === "FP-2" && l.reason?.startsWith("tracker:")) ?? null, 10_000, "the tracker note");
+  await tick();
+  expect(await item("FP-2")).toMatchObject({ state: "queued" });
+}, 30_000);
