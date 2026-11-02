@@ -7,7 +7,7 @@ import { moveWorkspace } from "../client/move.ts";
 import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from "../client/hostlogin.ts";
 import { installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
 import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { isV1, VERSION, AGENTS, MAX_IMAGES, PLAN_AGENTS, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type HostSystem, type DiffCommit, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
+import { isV1, VERSION, AGENTS, MAX_IMAGES, PLAN_AGENTS, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type Question, type HostSystem, type DiffCommit, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
 import { ago, ANSI, canInterrupt, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, outputOf, pendingApproval, pendingQuestion, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, waitingAfter, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, modelLabel, nextEffort, resetText, same, seedLoadout, switchBy, usageNote, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
@@ -520,6 +520,11 @@ function App({ client }: { client: Client }) {
   // ref (keys in one burst), set re-renders.
   const qId = questing ? quest.id : "";
   const qRef = useRef({ id: "", key: "", i: 0, answers: [] as string[][], pick: 0, sel: [] as number[], other: false, moved: false, at: 0, done: false });
+  // A question gone while "Other…" had the composer (answered elsewhere, the agent stopped) gives the draft back.
+  if (qRef.current.id !== qId && qRef.current.other) {
+    const k = qRef.current.key; // another chat selected loads its own draft
+    if (cur?.key === k) queueMicrotask(() => inputRef.current?.setText(unbang(drafts.current.get(k) ?? "")));
+  }
   if (qRef.current.id !== qId) qRef.current = { id: qId, key: cur?.key ?? "", i: 0, answers: [], pick: 0, sel: [], other: false, moved: false, at: Date.now(), done: false };
   const [, setQTick] = useState(0);
   const setQ = (o: Partial<typeof qRef.current>) => (Object.assign(qRef.current, o), setQTick((n) => n + 1));
@@ -1042,7 +1047,7 @@ function App({ client }: { client: Client }) {
   // one sending them all; esc declines (not an interrupt). As the approval's, only CONFIRM_DELAY after the last key.
   function questionKey(id: string, c: string, repeat: boolean): boolean {
     const q = qRef.current, qq = quest!.questions[q.i]!, n = qq.options.length + (qq.custom ? 1 : 0);
-    if (q.other) return id === "escape" && (setQ({ other: false, at: Date.now() }), true); // the composer has it: esc goes back to the list
+    if (q.other) return id === "escape" && (otherOff(), setQ({ at: Date.now() }), true); // the composer has it: esc goes back to the list
     if (id === "up" || id === "down") return setQ({ moved: true, pick: (q.pick + (id === "up" ? n - 1 : 1)) % n }), true;
     if (!c && id !== "return" && id !== "escape") return false;
     const now = Date.now(), quiet = now - q.at >= CONFIRM_DELAY;
@@ -1051,11 +1056,21 @@ function App({ client }: { client: Client }) {
     if (id === "escape") return answerQ(null), true;
     if (c === " " && qq.multi && q.pick < qq.options.length) return setQ({ moved: true, sel: q.sel.includes(q.pick) ? q.sel.filter((j) => j !== q.pick) : [...q.sel, q.pick] }), true;
     if (id !== "return" || !q.moved) return true;
-    if (q.pick === qq.options.length) return setQ({ other: true }), true;
-    nextQ(qq.multi ? qq.options.filter((_, j) => q.sel.includes(j)).map((o) => o.label) : [qq.options[q.pick]!.label]);
+    if (q.pick === qq.options.length) return setQ({ other: true }), inputRef.current?.setText(""), true;
+    if (qq.multi && !q.sel.length) return true; // nothing ticked: no answer yet
+    nextQ(qq.multi ? ticked(qq, q.sel) : [qq.options[q.pick]!.label]);
     return true;
   }
+  const ticked = (qq: Question, sel: number[]) => qq.options.filter((_, j) => sel.includes(j)).map((o) => o.label);
+  // "Other…" types into the composer but never into the chat's draft (drafts are stored and shared, and the answer
+  // may be secret); leaving it puts the draft back.
+  function otherOff() {
+    if (!qRef.current.other) return;
+    qRef.current.other = false;
+    inputRef.current?.setText((cur && unbang(drafts.current.get(cur.key) ?? "")) || "");
+  }
   function nextQ(a: string[]) {
+    otherOff();
     const q = qRef.current, answers = [...q.answers, a];
     if (answers.length < quest!.questions.length) return void setQ({ answers, i: q.i + 1, pick: 0, sel: [], other: false, moved: false, at: Date.now() });
     answerQ(answers);
@@ -1841,7 +1856,7 @@ function App({ client }: { client: Client }) {
   }
   function onText() {
     const ta = inputRef.current;
-    if (!ta || !cur) return;
+    if (!ta || !cur || qRef.current.other) return; // "Other…"'s answer is not the draft
     // a recalled message is not the draft: switching chats mid-recall keeps the draft
     const h = hist.current, recalling = h.k === cur.key && h.i >= 0 && ta.plainText === h.shown;
     if (h.i >= 0 && !recalling) h.i = -1;
@@ -1869,11 +1884,9 @@ function App({ client }: { client: Client }) {
     if (!cur) return;
     // "Other…": the text is the question's answer, not a message.
     if (questing && qRef.current.other) {
-      const value = drafts.current.get(cur.key)?.trim();
-      if (!value || qRef.current.done) return;
-      drafts.current.delete(cur.key);
-      inputRef.current?.setText("");
-      return nextQ([value]);
+      const value = inputRef.current?.plainText.trim(), q = qRef.current, qq = quest!.questions[q.i]!;
+      if (!value || q.done) return;
+      return nextQ(qq.multi ? [...ticked(qq, q.sel), value] : [value]); // a multi one keeps its ticks
     }
     if (hist.current.i >= 0 && inputRef.current) (hist.current.i = -1, drafts.current.set(cur.key, inputRef.current.plainText)); // sending a recalled one
     const value = drafts.current.get(cur.key) ?? "";

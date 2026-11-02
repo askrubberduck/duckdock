@@ -405,6 +405,11 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       }
     }
     if (e.type === "question") {
+      // One no client could answer (an all-hidden form, no options and no typed answer) is declined, not shown.
+      if (!e.questions.length || e.questions.some((q) => !q.options.length && !q.custom)) {
+        void l.adapter?.then((a) => a.answer?.(e.id, null));
+        return append(id, { type: "error", message: "the agent asked a question with nothing to answer: declined" });
+      }
       const n = Buffer.byteLength(JSON.stringify(redact(e, l.secrets))) + 100;
       if (n > eventBytes()) {
         void l.adapter?.then((a) => a.answer?.(e.id, null));
@@ -1931,13 +1936,16 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const bad = (m: string) => new Error(`answers ${m}`);
       if (p.answers !== null) {
         if (!Array.isArray(p.answers) || p.answers.length !== qs.length) throw bad(`must be null or one array per question (${qs.length})`);
-        p.answers.forEach((a, i) => {
-          const q = qs[i]!;
-          if (!Array.isArray(a) || !a.every((x) => typeof x === "string" && x.length <= MAX_SEND)) throw bad(`[${i}] must be an array of strings of at most ${MAX_SEND} characters`);
-          const max = q.multi ? q.options.length + 1 : 1; // multi: its options and one typed answer
-          if (a.length > max) throw bad(`[${i}] must hold ${max} at most`);
-          if (!q.custom && !a.every((x) => q.options.some((o) => o.label === x))) throw bad(`[${i}] must be among the question's options`);
+        qs.forEach((q, i) => { // over the questions, not the answers: a sparse array's holes are checked too
+          const a = p.answers![i];
+          if (!Array.isArray(a) || !a.every((x) => typeof x === "string" && x.length > 0 && x.length <= MAX_SEND)) throw bad(`[${i}] must be an array of non-empty strings of at most ${MAX_SEND} characters`);
+          if (!a.length || (!q.multi && a.length > 1)) throw bad(`[${i}] must hold ${q.multi ? "one answer at least" : "one answer"}`);
+          const typed = a.filter((x) => !q.options.some((o) => o.label === x)).length; // multi: its options and one typed answer
+          if (typed > (q.custom ? 1 : 0) || new Set(a).size < a.length) throw bad(`[${i}] must be among the question's options${q.custom ? ", or one typed answer" : ""}, each once`);
         });
+        // A secret answer the agent repeats (its text, a command's output) is redacted like a configured secret.
+        // ponytail: for this adapter's life only; a restart re-reads the configured secrets and forgets it.
+        for (const x of qs.flatMap((q, i) => (q.secret ? p.answers![i]! : []))) l.secrets = { ...l.secrets, [`ANSWER_${Object.keys(l.secrets ?? {}).length}`]: x };
       }
       l.asks.delete(p.id);
       append(p.session, { type: "answered", id: p.id, answers: p.answers && maskAnswers(qs, p.answers) });

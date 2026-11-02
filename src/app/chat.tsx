@@ -323,8 +323,10 @@ export function QuestionCard({ q, answer }: { q: Ev<"question">; answer: (answer
   const [picked, setPicked] = useState<string[][]>(() => q.questions.map(() => []));
   const [typed, setTyped] = useState<string[]>(() => q.questions.map(() => ""));
   const set = <T,>(xs: T[], j: number, v: T) => xs.map((x, i) => (i === j ? v : x));
-  const answers = q.questions.map((_, j) => (typed[j]!.trim() ? [typed[j]!.trim()] : picked[j]!));
-  const ready = q.questions.every((x, j) => x.multi || answers[j]!.length);
+  // A multi question takes its ticks and the typed one; a single one the typed answer over its pick.
+  const own = (j: number) => typed[j]!.trim();
+  const answers = q.questions.map((x, j) => (x.multi ? [...picked[j]!, ...(own(j) ? [own(j)] : [])] : own(j) ? [own(j)] : picked[j]!));
+  const ready = answers.every((a) => a.length);
   return (
     <div className="ask strip" role="region" aria-label={q.questions[0]?.text}>
       {q.questions.map((x, j) => (
@@ -332,8 +334,8 @@ export function QuestionCard({ q, answer }: { q: Ev<"question">; answer: (answer
           <div className="ask-q">{x.header && <span className="dim">{x.header}: </span>}{x.text}</div>
           {x.options.map((o) => (
             <label key={o.label} className="q-opt">
-              <input type={x.multi ? "checkbox" : "radio"} name={`${q.id}/${j}`} checked={!typed[j] && picked[j]!.includes(o.label)}
-                onChange={(e) => (setTyped(set(typed, j, "")), setPicked(set(picked, j, x.multi ? (e.target.checked ? [...picked[j]!, o.label] : picked[j]!.filter((l) => l !== o.label)) : [o.label])))} />
+              <input type={x.multi ? "checkbox" : "radio"} name={`${q.id}/${j}`} checked={(x.multi || !own(j)) && picked[j]!.includes(o.label)}
+                onChange={(e) => (x.multi || setTyped(set(typed, j, "")), setPicked(set(picked, j, x.multi ? (e.target.checked ? [...picked[j]!, o.label] : picked[j]!.filter((l) => l !== o.label)) : [o.label])))} />
               <span>{o.label}{o.description && <span className="dim small"> — {o.description}</span>}</span>
             </label>
           ))}

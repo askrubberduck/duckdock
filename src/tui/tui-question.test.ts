@@ -22,10 +22,17 @@ test.skipIf(!Bun.which("tmux"))("↑↓ enter picks, space toggles, Other… tak
   await Bun.sleep(400);
   await keys("Up", "Enter");
   await until("the composer for the answer", (s) => s.includes("enter answer  esc back to the options"));
+  tmux("send-keys", "-t", "tui", "-l", "secret-ish");
+  await keys("Escape"); // back to the options: what was typed is gone, not left as the chat's draft
+  await until("the options again", (s) => s.includes("Other…") && !s.includes("secret-ish"));
+  await Bun.sleep(400);
+  await keys("Enter");
+  await until("an empty composer for the answer", (s) => s.includes("enter answer  esc back to the options") && !s.includes("secret-ish"));
   tmux("send-keys", "-t", "tui", "-l", "out");
   await keys("Enter");
   const s = await until("the answers", (s) => s.includes("⎿  release · lint, test · out") && s.includes("Going with release; lint, test; out."));
   expect(s).not.toContain("❯ out"); // not sent as a message
+  await until("the composer back, empty", (s) => s.includes("› message (enter to send)"));
 }, 30_000);
 
 test.skipIf(!Bun.which("tmux"))("esc declines the questions (it does not interrupt)", async () => {

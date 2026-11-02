@@ -373,8 +373,9 @@ export function pendingApproval(k: Key) {
   const resolved = new Set(turn.flatMap((e) => (e.type === "approval_resolved" ? [e.id] : [])));
   return turn.findLast((e): e is Extract<SessionEvent, { type: "approval_request" }> => e.type === "approval_request" && !resolved.has(e.id));
 }
-// The same for the agent's questions (answered resolves one).
+// The same for the agent's questions (answered resolves one); none once the chat stopped waiting (the agent exited).
 export function pendingQuestion(k: Key) {
+  if (rows().find((r) => r.key === k)?.session.status !== "needs-approval") return undefined;
   const evs = state.events.get(k) ?? [];
   const turn = evs.slice(evs.findLastIndex((e) => e.type === "turn_end") + 1);
   const answered = new Set(turn.flatMap((e) => (e.type === "answered" ? [e.id] : [])));

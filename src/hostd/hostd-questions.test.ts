@@ -25,13 +25,16 @@ test("answers not fitting the questions are refused; the question stays pending"
   const c = await client((await start(await temp(), m.factory)).path);
   const s = await chat(c, await temp(), "folder");
   await c.call("session.send", { session: s.id, text: "hi" });
-  m.emit({ type: "question", id: "q1", questions: [{ text: "pick", options: [{ label: "a" }, { label: "b" }] }, { text: "why", options: [], custom: true }] });
+  m.emit({ type: "question", id: "q0", questions: [] }); // nothing to answer: declined, not shown
+  m.emit({ type: "question", id: "q9", questions: [{ text: "?", options: [] }] });
+  m.emit({ type: "question", id: "q1", questions: [{ text: "pick", options: [{ label: "a" }, { label: "b" }] }, { text: "why", options: [{ label: "x" }], custom: true, multi: true }] });
   await waitStatus(c, s.id, "needs-approval");
-  for (const answers of [[["a"]], [["a", "b"], []], [["c"], []], [["a"], [1]], "x"]) {
+  expect(m.seen.answered).toEqual([["q0", null], ["q9", null]]);
+  for (const answers of [[["a"]], [["a", "b"], ["x"]], [["c"], ["x"]], [["a"], [1]], "x", [[], ["x"]], [["a"], []], [["a"], ["p", "q"]], [["a"], ["x", "x"]], [["a"], [""]], [, ["x"]]]) {
     await expect(c.call("session.answer", { session: s.id, id: "q1", answers })).rejects.toThrow(/answers/);
   }
-  await c.call("session.answer", { session: s.id, id: "q1", answers: [["b"], ["because"]] });
-  expect(m.seen.answered).toEqual([["q1", [["b"], ["because"]]]]);
+  await c.call("session.answer", { session: s.id, id: "q1", answers: [["b"], ["x", "because"]] });
+  expect(m.seen.answered.at(-1)).toEqual(["q1", [["b"], ["x", "because"]]]);
 });
 
 test("an interrupt declines a pending question; answering it afterwards is refused", async () => {
@@ -46,12 +49,23 @@ test("an interrupt declines a pending question; answering it afterwards is refus
 
 test("the handoff transcript gives the question and its answers", () => {
   const t = transcript([
-    { type: "question", id: "q", questions: [{ text: "Which color?\nmore", options: [] }] },
+    { type: "question", id: "q", questions: [{ text: "Which color?\nmore", options: [] }, { text: "Size?", options: [] }] },
     { type: "answered", id: "q", answers: [["red"], ["S", "M"], ["•••"]] },
     { type: "question", id: "q2", questions: [{ text: "Again?", options: [] }] },
     { type: "answered", id: "q2", answers: null },
   ]);
-  expect(t).toContain("[question: Which color?]");
+  expect(t).toContain("[question: Which color?; Size?]");
   expect(t).toContain("[answered: red; S, M; •••]");
   expect(t).toContain("[answered: declined]");
+});
+
+test("a secret answer the agent repeats is redacted from what it says next", async () => {
+  const c = await client((await start(await temp())).path);
+  const s = await chat(c, await temp(), "folder");
+  await c.call("session.send", { session: s.id, text: "?" });
+  await waitStatus(c, s.id, "needs-approval");
+  await c.call("session.answer", { session: s.id, id: "t1", answers: [["red"], ["S"], ["correct-horse-battery"]] });
+  await waitStatus(c, s.id, "idle");
+  const es = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
+  expect(JSON.stringify(es)).not.toContain("correct-horse-battery");
 });
