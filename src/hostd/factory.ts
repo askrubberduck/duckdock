@@ -174,9 +174,11 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   raw.run(`CREATE TABLE IF NOT EXISTS factory_decisions (id INTEGER PRIMARY KEY, project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, subject TEXT NOT NULL,
     at INTEGER NOT NULL, matter TEXT NOT NULL, verdict TEXT, reason TEXT, text TEXT, by TEXT NOT NULL, watch TEXT, outcome TEXT NOT NULL, pending INTEGER NOT NULL DEFAULT 0,
     sent INTEGER NOT NULL DEFAULT 0, turns INTEGER NOT NULL DEFAULT 0, watch_usd REAL NOT NULL DEFAULT 0, ts INTEGER NOT NULL, updated_at INTEGER NOT NULL, revises INTEGER)`);
-  if (!(raw.query("PRAGMA table_info(factory_decisions)").all() as Row[]).some((c) => c.name === "revises")) raw.run("ALTER TABLE factory_decisions ADD COLUMN revises INTEGER");
-  // Each run of the watch over the recorded set (FactoryWatchEval); the latest is the admission's, and the weekly's last time.
-  raw.run("CREATE TABLE IF NOT EXISTS factory_watch_evals (project TEXT NOT NULL, model TEXT NOT NULL, n INTEGER NOT NULL, agree INTEGER NOT NULL, at INTEGER NOT NULL, weekly INTEGER NOT NULL DEFAULT 0, watch_usd REAL NOT NULL DEFAULT 0)");
+  // journal: the journal as the watch saw it when the decision was made (journalOf, redacted): an eval asks it so.
+  for (const c of ["revises INTEGER", "journal TEXT"]) if (!(raw.query("PRAGMA table_info(factory_decisions)").all() as Row[]).some((x) => x.name === c.split(" ")[0])) raw.run(`ALTER TABLE factory_decisions ADD COLUMN ${c}`);
+  // Each run of the watch over the recorded set (FactoryWatchEval), made as it starts, its dollars added as they come;
+  // done: run through. The latest done is the admission's, and the weekly's last time.
+  raw.run("CREATE TABLE IF NOT EXISTS factory_watch_evals (project TEXT NOT NULL, model TEXT NOT NULL, n INTEGER NOT NULL, agree INTEGER NOT NULL, at INTEGER NOT NULL, weekly INTEGER NOT NULL DEFAULT 0, watch_usd REAL NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0)");
   // The project's product chat and its workspace; decision: the one last put to it (its turns' dollars go to its item).
   raw.run("CREATE TABLE IF NOT EXISTS factory_product (project TEXT PRIMARY KEY, workspace TEXT, session TEXT, decision INTEGER)");
   const log = (r: Row, from: string | null, to: string, reason: string | null) =>
@@ -880,8 +882,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
         async () => productBrief(project, pd) + matterOf(d), matterOf(d), REMIND_PRODUCT);
     }
   });
-  // The journal's last n decisions before one (an eval's: as it stood then), oldest first, but one.
-  const journalOf = (project: string, but = 0, before = Number.MAX_SAFE_INTEGER, n = 50) => (raw.query("SELECT * FROM (SELECT * FROM factory_decisions WHERE project = ? AND verdict IS NOT NULL AND id != ? AND id < ? ORDER BY id DESC LIMIT ?) ORDER BY id").all(project, but, before, n) as Row[])
+  // The journal's last n decisions, oldest first, but one.
+  const journalOf = (project: string, but = 0, n = 50) => (raw.query("SELECT * FROM (SELECT * FROM factory_decisions WHERE project = ? AND verdict IS NOT NULL AND id != ? ORDER BY id DESC LIMIT ?) ORDER BY id").all(project, but, n) as Row[])
     .map((d) => settings.redactStored(`- #${d.id} ${d.key} ${d.subject}: ${d.verdict}${d.revises ? ` (revising #${d.revises})` : ""}${d.text ? ` "${gist(d.text)}"` : ""} by ${d.by}${d.reason ? `: ${gist(d.reason)}` : ""} (${d.outcome}${d.watch ? `; watch ${JSON.parse(d.watch).answer} on ${JSON.parse(d.watch).point}` : ""})`)).join("\n") || "(none yet)";
   // Its role, the project's goal and journal: a new chat's first message.
   const productBrief = (project: string, pd: NonNullable<ReturnType<typeof productOf>>) => `duckdock factory: you are this project's product (${pd.role}) on its factory line. ${pd.brief.trim()}\n\n`
@@ -909,13 +911,13 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     setTimeout(() => void productStep(project));
   }
   // What the watch sees: the goal, hostd's facts, the journal and the decision; agents' text redacted, framed as data.
-  // before: an eval's cut of the journal, the decision's own time.
-  const watchContext = (d: Row, c: NonNullable<ReturnType<typeof config>>, before?: number) => {
+  // The journal as it stood when the decision was made (its snapshot), else as it stands.
+  const watchContext = (d: Row, c: NonNullable<ReturnType<typeof config>>) => {
     const chain: string[] = [];
     for (let k = get(d.project, d.key)?.spawned_from; k && chain.length < 10; k = get(d.project, k)?.spawned_from) chain.push(k);
     return `The project's goal:\n${data(c.product?.goal?.trim() || "(not set)")}\n\n`
       + `Facts (duckdock's own): a task's limits $${c.maxUsd} and ${c.maxTurns} turns; the week's cap on tasks let go without the human ${c.weekUsd === false ? "is off" : `$${c.weekUsd}, $${+weekSpent(d.project).toFixed(2)} spent in the last 7 days`}; ${d.key} ${chain.length ? `was spawned from ${chain.join(" <- ")}` : "was spawned from no task on the line"}.\n\n`
-      + `The journal, the project's last 50 decisions, oldest first:\n${data(journalOf(d.project, d.id, before))}\n\n`
+      + `The journal, the project's last 50 decisions, oldest first:\n${data(d.journal ?? journalOf(d.project, d.id))}\n\n`
       + `The decision to check: ${d.by} on the ${d.subject} of ${d.key}${d.revises ? `, revising #${d.revises} (${getD(d.revises)?.verdict}) of the journal` : ""}. The matter:\n${data(settings.redactStored(d.matter))}\nIts verdict: ${d.verdict}${d.text ? `, answering:\n${data(settings.redactStored(d.text))}` : ""}\nIts reason:\n${data(settings.redactStored(d.reason ?? ""))}`;
   };
   // A decision in effect through the human's own paths (gateBy, disputeBy, answerBy), by its maker; a revision's as
@@ -944,7 +946,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (a.answer !== "ok" || !(a.p >= w.pass)) break; // !(>=): a NaN is never sure
       passed++;
     }
-    return { last: last!, p, ok: passed === points.length };
+    return { last: last!, p, ok: passed === points.length, no: last!.answer === "no" && p >= w.pass }; // no: a sure one
   }
   // The watch on a product's decision (watchRun; a revision past the revise rule's upper bound: the human's, between
   // its halves: REVISE_POINT first). Not admitted: the human's, its answer kept (shadow). All ok: in effect (a go
@@ -968,13 +970,16 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (now.outcome !== "watching") return; // the human decided meanwhile
       setD(now, { watch: JSON.stringify(last) });
       if (!openOf(now)) return setD(now, { outcome: "void" });
-      // As they are now, after the watch's awaits: not admitted, paused meanwhile, or no settings, it waits for the human.
+      // As they are now, after the watch's awaits: another model now, not admitted, paused meanwhile, or no settings, it
+      // waits for the human; a revision heavier now than the watch was asked for, too.
       const adm = admissionOf(d.project);
-      if (!adm?.admitted) return handBack(now, "confirm", `suggests ${now.verdict} (watch not admitted: ${adm?.eval ? `${adm.eval.agree}/${adm.eval.n}` : "no eval"})`);
+      if (c2?.watch?.model !== spec || !adm?.admitted) return handBack(now, "confirm", `suggests ${now.verdict} (watch not admitted: ${adm?.eval ? `${adm.eval.agree}/${adm.eval.n}` : "no eval"})`);
       if (run.ok) {
         if (paused(d.project) || !c2) return handBack(now, "confirm", `suggests ${now.verdict} (autopass paused)`);
         const spent = weekSpent(d.project);
         if (now.subject === "gate" && MAKES.has(now.verdict) && c2.weekUsd !== false && spent + c2.maxUsd > c2.weekUsd) return handBack(now, "confirm", `suggests ${now.verdict} over the week cap ($${+spent.toFixed(2)} of $${c2.weekUsd})`);
+        const z2 = now.revises ? zoneOf(openOf(now)!, c2) : null;
+        if (z2 && (z2.zone === "complex" || (z2.zone === "grey" && z?.zone !== "grey"))) return handBack(now, "confirm", `revises #${now.revises} to ${now.verdict}: ${z2.n} task(s), $${+z2.usd.toFixed(2)} now, over what the watch may let go`);
         flip(d.project, { blocks: 0 });
         const refused = await apply(now, now.by).then(() => null, (e) => String((e as Error)?.message ?? e));
         return refused ? handBack(now, "unsure", `${now.verdict} refused: ${gist(refused)}`) : setD(now, { outcome: "applied" });
@@ -1014,11 +1019,12 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (v === "drop" && criteriaOf(r.prompt, r.kind).slice(-2).some((x) => x.text === c.text)) return `${c.criterion} always holds for this kind of task: it is never dropped`;
     return r;
   }
-  // A revision's weight (FactorySettings.product.revise): its item and those spawned from it at any depth still on the
-  // line, their maxUsd summed (an item's own under the project's).
+  // A revision's weight (FactorySettings.product.revise): its item and those spawned from it at any depth (through
+  // ended ones too) still on the line, their maxUsd summed (an item's own under the project's).
   const zoneOf = (r: Row, c: NonNullable<ReturnType<typeof config>>) => {
-    const all = raw.query("SELECT key, spawned_from, max_usd, state FROM factory_items WHERE project = ?").all(r.project) as Row[], hit: Row[] = [r];
-    for (let i = 0; i < hit.length; i++) hit.push(...all.filter((x) => x.spawned_from === hit[i]!.key && !DONE.has(x.state) && !hit.some((h) => h.key === x.key)));
+    const all = raw.query("SELECT key, spawned_from, max_usd, state FROM factory_items WHERE project = ?").all(r.project) as Row[], tree: Row[] = [r];
+    for (let i = 0; i < tree.length; i++) tree.push(...all.filter((x) => x.spawned_from === tree[i]!.key && !tree.some((h) => h.key === x.key)));
+    const hit = tree.filter((x, i) => !i || !DONE.has(x.state));
     const v = { ...FACTORY_REVISE, ...c.product?.revise }, n = hit.length, usd = hit.reduce((t, x) => t + Math.min(c.maxUsd, x.max_usd ?? Infinity), 0);
     return { n, usd, zone: n > v.maxItems || usd > v.maxUsd ? "complex" : n <= v.maxItems / 2 && usd <= v.maxUsd / 2 ? "simple" : "grey" };
   };
@@ -1026,21 +1032,22 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   const admissionOf = (project: string): FactoryAdmission | null => {
     const c = config(project), spec = c?.watch?.model;
     if (!spec) return null;
-    const w = { ...FACTORY_WATCH, ...c!.watch }, [e, before] = raw.query("SELECT * FROM factory_watch_evals WHERE project = ? ORDER BY at DESC, rowid DESC LIMIT 2").all(project) as Row[];
+    const w = { ...FACTORY_WATCH, ...c!.watch }, [e, before] = raw.query("SELECT * FROM factory_watch_evals WHERE project = ? AND done = 1 ORDER BY at DESC, rowid DESC LIMIT 2").all(project) as Row[];
     const ok = (x?: Row) => !!x && x.model === spec && x.n >= w.admitN && x.agree / x.n >= w.admit;
     return { model: spec, eval: e ? { model: e.model, n: e.n, agree: e.agree, at: e.at, weekly: !!e.weekly } : null, admitted: ok(e), lost: !!e?.weekly && !ok(e) && ok(before) };
   };
   // The recorded set: the product's decisions the human answered, the latest 50; ok: the human's (confirmed, or its own
-  // later verdict on the matter the product's). One the watch put in effect has no human answer: never in it.
-  const recorded = (project: string) => (raw.query("SELECT * FROM factory_decisions WHERE project = ? AND by LIKE 'product:%' AND verdict IS NOT NULL AND verdict != 'escalate' AND (outcome IN ('confirmed', 'rejected') OR (outcome IN ('blocked', 'unsure', 'confirm') AND pending = 0 AND subject != 'question')) ORDER BY id DESC LIMIT 50").all(project) as Row[])
+  // later verdict on the matter the product's). One the watch put in effect has no human answer, one without its
+  // journal's snapshot no context as it was: never in it.
+  const recorded = (project: string) => (raw.query("SELECT * FROM factory_decisions WHERE project = ? AND by LIKE 'product:%' AND journal IS NOT NULL AND verdict IS NOT NULL AND verdict != 'escalate' AND (outcome IN ('confirmed', 'rejected') OR (outcome IN ('blocked', 'unsure', 'confirm') AND pending = 0 AND subject != 'question')) ORDER BY id DESC LIMIT 50").all(project) as Row[])
     .flatMap((d) => {
       if (d.outcome === "confirmed" || d.outcome === "rejected") return [{ d, ok: d.outcome === "confirmed" }];
       const h = raw.query("SELECT verdict FROM factory_decisions WHERE project = ? AND key = ? AND run = ? AND subject = ? AND by = 'human' AND id > ? ORDER BY id LIMIT 1").get(d.project, d.key, d.run, d.subject, d.id) as Row | null;
       return h ? [{ d, ok: h.verdict === d.verdict }] : [];
     });
-  // The watch over the recorded set, each decision in the live context with the journal before it (its own answer,
-  // the label, never in it). Its dollars on the run's row. ponytail: a run a restart cuts short leaves no row, its
-  // dollars uncounted; a row per decision if that money matters.
+  // The watch over the recorded set, each decision in the live context with its journal's snapshot (its own answer,
+  // the label, never in it). It agrees with the human's ok on all points sure-ok, with a no on a sure no: a failure or
+  // a doubt agrees with nothing. Its dollars on the run's row as each answer comes.
   const evaluating = new Set<string>();
   async function watchEval(project: string, weekly: boolean): Promise<FactoryWatchEval> {
     const c = config(project), spec = c?.watch?.model;
@@ -1049,15 +1056,16 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     evaluating.add(project);
     try {
       const w = { ...FACTORY_WATCH, ...c.watch };
-      let n = 0, agree = 0, usd = 0;
+      let n = 0, agree = 0;
+      const row = raw.query("INSERT INTO factory_watch_evals (project, model, n, agree, at, weekly) VALUES (?, ?, 0, 0, ?, ?)").run(project, spec, Date.now(), weekly ? 1 : 0).lastInsertRowid;
       for (const { d, ok } of recorded(project)) {
-        const run = await watchRun(spec, w, settings.redact(watchContext(d, c, d.id)), ASKED, (u) => void (usd += u));
+        const run = await watchRun(spec, w, settings.redact(watchContext(d, c)), ASKED, (u) => void raw.query("UPDATE factory_watch_evals SET watch_usd = watch_usd + ? WHERE rowid = ?").run(u, row));
         if (!run) throw new Error("hostd is stopping");
         n++;
-        if (run.ok === ok) agree++;
+        if (ok ? run.ok : run.no) agree++;
       }
       const at = Date.now();
-      raw.query("INSERT INTO factory_watch_evals (project, model, n, agree, at, weekly, watch_usd) VALUES (?, ?, ?, ?, ?, ?, ?)").run(project, spec, n, agree, at, weekly ? 1 : 0, usd);
+      raw.query("UPDATE factory_watch_evals SET n = ?, agree = ?, at = ?, done = 1 WHERE rowid = ?").run(n, agree, at, row);
       return { model: spec, n, agree, at, weekly };
     } finally {
       evaluating.delete(project);
@@ -1700,7 +1708,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (typeof p.reason !== "string" || !p.reason.trim() || p.reason.length > MAX_ASK) throw new Error(`factory_decide: reason must be 1 to ${MAX_ASK} characters`);
       if (p.verdict === "answer" && (typeof p.text !== "string" || !p.text.trim() || p.text.length > MAX_FACTORY_RESULT)) throw new Error(`factory_decide: an answer's text must be 1 to ${MAX_FACTORY_RESULT} characters`);
       const sec = sessions.secrets(id), reason = settings.redact(p.reason.trim(), sec), r = openOf(d);
-      setD(d, { verdict: p.verdict, reason, text: p.verdict === "answer" ? settings.redact((p.text as string).trim(), sec) : null, outcome: r ? "watching" : "void" });
+      setD(d, { verdict: p.verdict, reason, text: p.verdict === "answer" ? settings.redact((p.text as string).trim(), sec) : null, outcome: r ? "watching" : "void", journal: journalOf(project, d.id) });
       setTimeout(() => void productStep(project)); // its next matter
       if (!r) return {};
       log(r, r.state, r.state, `product ${p.verdict}: ${gist(reason)}`);
@@ -1719,8 +1727,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (typeof r === "string") throw new Error(`factory_revise: ${r}`);
       if (raw.query("SELECT 1 FROM factory_decisions WHERE revises = ? AND (pending = 1 OR outcome = 'watching')").get(d0.id)) throw new Error(`factory_revise: a revision of decision ${d0.id} waits already`);
       const why = settings.redact(p.why.trim(), sessions.secrets(id)), now = Date.now();
-      const d = getD(Number(raw.query("INSERT INTO factory_decisions (project, key, run, subject, at, matter, verdict, reason, by, outcome, revises, ts, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'watching', ?, ?, ?)")
-        .run(project, d0.key, d0.run, d0.subject, d0.at, d0.matter, p.verdict, why, `product:${pd.role}`, d0.id, now, now).lastInsertRowid))!;
+      const d = getD(Number(raw.query("INSERT INTO factory_decisions (project, key, run, subject, at, matter, verdict, reason, by, outcome, revises, journal, ts, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'watching', ?, ?, ?, ?)")
+        .run(project, d0.key, d0.run, d0.subject, d0.at, d0.matter, p.verdict, why, `product:${pd.role}`, d0.id, journalOf(project), now, now).lastInsertRowid))!;
       log(r, r.state, r.state, `product revises #${d0.id} ${d0.verdict} to ${p.verdict}: ${gist(why)}`);
       take(d, project);
       return {};

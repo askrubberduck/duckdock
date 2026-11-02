@@ -561,7 +561,8 @@ export interface FactoryDecision {
 }
 // One run of the watch over the recorded set (factory.watch_eval): the product's decisions the human answered
 // (confirmed, rejected, or blocked or doubted and then decided by the human), the latest 50, each asked as it was live
-// with the journal as it stood then; agree: those where the watch's all-sure-ok is the human's ok. weekly: hostd's own
+// with the journal as it stood then; agree: those where the watch was sure of the human's answer (four sure oks for an ok, a
+// sure no for a no; a failure or a doubt agrees with nothing). weekly: hostd's own
 // run, once a week for an admitted model (a fall below the bar takes its admission).
 export interface FactoryWatchEval { model: string; n: number; agree: number; at: number; weekly: boolean }
 // A project's watch admission (factory.list), while it has watch.model: eval its latest; lost: a weekly run took it.
