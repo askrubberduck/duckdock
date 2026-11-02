@@ -966,8 +966,13 @@ function App({ client }: { client: Client }) {
     ];
   });
   // A host's chats outside archived workspaces (the summary menu's) by mark, most urgent first: the status bar's counts.
+  // bg counts as working: MarkGlyph draws both as the same spinner, so two counts would read as one state split in two.
   const markCounts = (h: HostState) => MARKS.flatMap((m) => {
-    const n = h.sessions.filter((s) => !h.workspaces.find((w) => w.id === s.workspace.id)?.archivedAt && chatMark(h.name, s) === m).length;
+    if (m === "bg") return [];
+    const n = h.sessions.filter((s) => {
+      const c = chatMark(h.name, s);
+      return !h.workspaces.find((w) => w.id === s.workspace.id)?.archivedAt && (c === m || (m === "working" && c === "bg"));
+    }).length;
     return n ? [{ m, n }] : [];
   });
   // One line per other host with chats waiting: a click switches there and opens the first (an asking one first).
