@@ -1393,6 +1393,8 @@ export const ru: Record<keyof typeof en, string> = {
   "factory.load": "Загрузить тикет",
   "factory.prompt": "Промпт",
   "factory.promptHint": "Что получит агент. Текст тикета недоверенный: прочитайте перед отправкой.",
+  "factory.noCriteria": "Нет списка «Acceptance criteria»: инспектор проверит только задачу целиком.",
+  "factory.noCriteriaShort": "нет критериев",
   "factory.enqueueBtn": "В очередь",
   "factory.kids": "Его открытые тикеты ({n}): текст каждого под строкой, прочитайте перед отправкой",
   "factory.enqueueKids": "В очередь: {n}",

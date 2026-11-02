@@ -1,6 +1,7 @@
 // `duckdock factory`: the factory line of one host (factory.* in protocol.ts). The prompt is the human's to read:
 // enqueue takes it as given, never fetched from a ticket here.
 import type { FactoryItem, Method, Params } from "../protocol.ts";
+import { acceptanceOf } from "../tickets.ts";
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] enqueue <project> <KEY-1> <prompt...>
@@ -27,7 +28,11 @@ export async function main(argv: string[]) {
       console.log(`${p.name}${r.halted.includes(p.id) ? " (halted)" : ""}`);
       for (const i of r.items.filter((i) => i.project === p.id)) console.log(`  ${row(i)}`);
     }
-  } else if (cmd === "enqueue" && rest.length >= 2) console.log(row(await call("factory.enqueue", { project: pid(project), key: rest[0]!, prompt: rest.slice(1).join(" ") })));
+  } else if (cmd === "enqueue" && rest.length >= 2) {
+    const prompt = rest.slice(1).join(" ");
+    if (!acceptanceOf(prompt).length) console.error('note: no "Acceptance criteria" list; the inspector judges the task as a whole');
+    console.log(row(await call("factory.enqueue", { project: pid(project), key: rest[0]!, prompt })));
+  }
   else if (cmd === "halt" && (rest[0] === "on" || rest[0] === "off")) await call("factory.halt", { project: pid(project), on: rest[0] === "on" });
   else if (cmd === "resolve" && rest.length === 2) console.log(row(await call("factory.resolve", { project: pid(project), key: rest[0]!, to: rest[1] as "queued" })));
   else fail();
