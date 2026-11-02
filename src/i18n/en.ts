@@ -1364,6 +1364,7 @@ export const en = {
   "factory.state.queued": "queued",
   "factory.state.working": "working",
   "factory.state.claimed": "claimed",
+  "factory.state.inspecting": "inspecting",
   "factory.state.pr": "draft PR",
   "factory.state.merged": "merged",
   "factory.state.closed": "PR closed",

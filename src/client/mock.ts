@@ -291,7 +291,7 @@ export function createMockClient(): Client {
   };
   {
     const at = Date.now() - 40 * 60_000, item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
-      ({ project: "p1", key, state, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, reason: null, run: 1, createdAt: at, updatedAt: at, ...o });
+      ({ project: "p1", key, state, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: 1, createdAt: at, updatedAt: at, ...o });
     fItems.push(item("ENG-160", "pr", { turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48" }), item("ENG-161", "waiting-human", { turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries" }), item("ENG-162", "queued"), item("ENG-158", "merged", { turns: 9, costUsd: 2.4, run: 2, reason: "3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6" }));
     for (const i of fItems) fLog.push({ project: "p1", key: i.key, run: 1, ts: at, from: null, to: i.state, reason: i.reason });
   }
@@ -878,7 +878,7 @@ export function createMockClient(): Client {
       if (!handlers["settings.get"](host, { project: p.project }).effective.factory) throw new Error("this project has no factory settings");
       const old = fItems.find((i) => i.key === p.key);
       if (old && !["merged", "closed", "dropped"].includes(old.state)) throw new Error(`${p.key} is on the line already`);
-      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, reason: null, run: (old?.run ?? 0) + 1, createdAt: Date.now(), updatedAt: Date.now() };
+      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: (old?.run ?? 0) + 1, createdAt: Date.now(), updatedAt: Date.now() };
       fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i);
       fLog.push({ project: p.project, key: p.key, run: i.run, ts: Date.now(), from: null, to: "queued", reason: null });
       return i;
@@ -888,6 +888,9 @@ export function createMockClient(): Client {
       if (!i || !(i.state === "waiting-human" || (i.state === "pr" && p.to === "dropped"))) throw new Error(`${p.key} is not waiting for you`);
       fMove(i, p.to, "by the user");
       return i;
+    },
+    "factory.verdict": () => {
+      throw new Error("no inspector chats in the demo");
     },
     // the Work board's $: ENG-142 over two branches, API-91 on server-1, one branch naming no ticket
     "usage.byBranch": (host) => (host === "local"

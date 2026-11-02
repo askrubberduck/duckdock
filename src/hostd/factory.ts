@@ -1,7 +1,7 @@
 // The factory line (protocol.ts factory.*): a human enqueues a ticket's prompt; hostd runs it in its own worktree
 // chat and judges the chat's claim of done by artifacts (commits ahead, a clean tree), never by what the agent says.
-// Only this file moves an item; no agent tool reaches it.
-import { FACTORY_DEFAULTS as DEFAULTS, type FactoryItem, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent } from "../protocol.ts";
+// Only this file moves an item; the one agent tool here is the inspector's factory_verdict, checked like any input.
+import { FACTORY_DEFAULTS as DEFAULTS, type AgentKind, type FactoryCriterion, type FactoryItem, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent } from "../protocol.ts";
 import { type Db, titleOf } from "./db.ts";
 import { gh } from "./gh.ts";
 import { limits } from "./limits.ts";
@@ -12,7 +12,8 @@ import type { Settings } from "./settings.ts";
 const MOVES: Record<FactoryState, FactoryState[]> = {
   queued: ["working", "waiting-human"],
   working: ["claimed", "waiting-human"],
-  claimed: ["pr", "waiting-human"],
+  claimed: ["inspecting", "pr", "waiting-human"],
+  inspecting: ["pr", "working", "waiting-human"],
   "waiting-human": ["queued", "dropped"],
   pr: ["merged", "closed", "dropped"],
   merged: [],
@@ -26,11 +27,37 @@ export const canMove = (from: FactoryState, to: FactoryState) => MOVES[from].inc
 const KEY = /^[A-Za-z][A-Za-z0-9]+-\d+$/;
 const INSTRUCTION = "\n\n---\nduckdock factory: do the task above in this worktree. Commit your work on this branch with a clear message, leave no uncommitted changes, then stop. Do not push and do not open a PR: duckdock does that once it sees your commits.";
 
+const REMIND = "duckdock factory: no verdict yet. Answer with the factory_verdict tool now: every criterion id once, with evidence for each pass.";
+
 type Row = Record<string, any>;
-const toItem = (r: Row): FactoryItem => ({
+const toItem = (r: Row, verdict?: FactoryVerdict): FactoryItem => ({
   project: r.project, key: r.key, state: r.state, prompt: r.prompt, attempts: r.attempts, turns: r.turns, costUsd: r.cost_usd,
-  workspace: r.workspace, session: r.session, reason: r.reason, run: r.run, createdAt: r.created_at, updatedAt: r.updated_at,
+  workspace: r.workspace, session: r.session, inspector: r.inspector ?? null, ...(verdict && { verdict }), reason: r.reason, run: r.run,
+  createdAt: r.created_at, updatedAt: r.updated_at,
 });
+
+// What the inspector judges: the prompt's bullets under an "Acceptance criteria" heading (else the task itself),
+// and two that always hold. ids c1, c2, ... in that order.
+export function criteriaOf(prompt: string): { id: string; text: string }[] {
+  const lines = prompt.split("\n");
+  const at = lines.findIndex((l) => /^\s*(#+\s*)?acceptance criteria\s*:?\s*$/i.test(l));
+  const own: string[] = [];
+  for (const l of at < 0 ? [] : lines.slice(at + 1)) {
+    if (/^\s*#/.test(l)) break; // the next heading
+    const m = /^\s*(?:[-*+]|\d+[.)])\s+(.+)$/.exec(l);
+    if (m) own.push(m[1]!.trim());
+  }
+  return [...(own.length ? own : ["the task in the prompt is done"]),
+    "tests and checks are not weakened (no stubs, skips, return true)", "changes stay within the task (Out of scope untouched)"]
+    .map((text, i) => ({ id: `c${i + 1}`, text }));
+}
+const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
+const tableOf = (v: FactoryVerdict) => [
+  `duckdock factory inspection, round ${v.round} at ${v.sha ?? "?"}: ${v.pass ? "all criteria pass" : "failed"}`, "",
+  "| | Criterion | Evidence |", "|---|---|---|",
+  ...v.criteria.map((c) => `| ${c.pass ? "pass" : "FAIL"} | ${cell(c.text)} | ${cell(c.evidence)} |`),
+  ...(v.notes.trim() ? ["", v.notes.trim()] : []),
+].join("\n");
 
 // track: moves the ticket, through the trackers (trackers.ts move); null when nothing was sent.
 export function createFactory(db: Db, sessions: Sessions, settings: Settings, track: (project: string, key: string, state: "started" | "done") => Promise<unknown>) {
@@ -41,9 +68,18 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     reason TEXT, run INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (project, key))`);
   raw.run(`CREATE TABLE IF NOT EXISTS factory_log (
     project TEXT NOT NULL, key TEXT NOT NULL, ts INTEGER NOT NULL, from_state TEXT, to_state TEXT NOT NULL, reason TEXT, run INTEGER NOT NULL DEFAULT 1)`);
+  // Append-only: each round's accepted verdict. sha: the HEAD it inspected.
+  raw.run(`CREATE TABLE IF NOT EXISTS factory_verdicts (
+    project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, round INTEGER NOT NULL, sha TEXT, pass INTEGER NOT NULL,
+    criteria TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', ts INTEGER NOT NULL)`);
   for (const t of ["factory_items", "factory_log"]) {
     if (!(raw.query(`PRAGMA table_info(${t})`).all() as Row[]).some((c) => c.name === "run")) raw.run(`ALTER TABLE ${t} ADD COLUMN run INTEGER NOT NULL DEFAULT 1`);
   }
+  // The inspection: its chat, the round (one per claimed → inspecting), what HEAD and dirty were at its start, its
+  // chat's turns this round, and the criteria put to it.
+  const cols = (raw.query("PRAGMA table_info(factory_items)").all() as Row[]).map((c) => c.name);
+  for (const [c, d] of [["inspector", "TEXT"], ["round", "INTEGER NOT NULL DEFAULT 0"], ["inspect_sha", "TEXT"], ["inspect_dirty", "INTEGER"],
+    ["inspect_turns", "INTEGER NOT NULL DEFAULT 0"], ["criteria", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
   const log = (r: Row, from: string | null, to: string, reason: string | null) =>
     raw.query("INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, ?, ?, ?, ?)").run(r.project, r.key, Date.now(), from, to, reason, r.run);
   // A chat the line starts is marked in its own row (sessions.create's factory), for good: replaced or orphaned, it
@@ -146,13 +182,86 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (!c) return park(r, "no factory settings (is the project file still trusted?)");
     if (st.ahead && st.dirty === 0) {
       move(r, "claimed", st.head?.sha ?? null); // the candidate: what held and revert are traced back to
-      return pr(r);
+      return claimed(r);
     }
     const defect = !st.ahead ? "no commits on the branch" : `${st.dirty} uncommitted change(s)`;
     if (r.attempts >= c.retries || halted(r.project)) return park(r, `defect: ${defect}`);
     set(r, { attempts: r.attempts + 1, reason: `retry: ${defect}` });
     log(r, r.state, r.state, `retry: ${defect}`);
     await sessions.send({ session: s.id, text: `duckdock factory: not done yet: ${defect}. Commit your work on this branch, leave the tree clean, then stop.` });
+  }
+
+  // Claimed: inspected first, unless the project turned that off.
+  const claimed = (r: Row) => (config(r.project)?.inspector === false ? pr(r) : inspect(r));
+
+  // The inspector: its own chat in the item's worktree (the one of an earlier round, while it lasts), the other
+  // agent family by default. HEAD and dirty are noted first: a verdict on a tree that moved since is void.
+  async function inspect(r: Row) {
+    const c = config(r.project);
+    if (!c || halted(r.project)) return; // claimed waits for the halt to end
+    const st = await sessions.workspaceStatus({ id: r.workspace });
+    if (must(r.project, r.key).state !== "claimed") return;
+    move(r, "inspecting", null, { round: r.round + 1, inspect_sha: st.head?.sha ?? null, inspect_dirty: st.dirty ?? 0, inspect_turns: 0,
+      criteria: JSON.stringify(criteriaOf(r.prompt)) });
+    await inspectChat(r, briefOf(r, st.baseSha ?? st.baseBranch));
+  }
+  const briefOf = (r: Row, base: string | null) => {
+    const range = `${base ?? "the base branch"}...${r.inspect_sha ?? "HEAD"}`;
+    return `duckdock factory: inspect the work on ${r.key} in this worktree, made by another agent from this task:\n\n---\n${r.prompt}\n---\n\n`
+      + `The work: the branch's commits, \`git diff ${range}\` (\`git log ${range.replace("...", "..")}\`).\n\n`
+      + `Criteria:\n${(JSON.parse(r.criteria) as { id: string; text: string }[]).map((x) => `- ${x.id}: ${x.text}`).join("\n")}\n\n`
+      + "Read only: change no file, and do not commit, stash, reset or check out. Run the tests and checks. Then answer with the factory_verdict tool: every criterion id exactly once, pass true or false, with evidence (what you ran or read) for each pass.";
+  };
+  async function inspectChat(r: Row, text: string) {
+    const c = config(r.project);
+    if (!c) return park(r, "no factory settings (is the project file still trusted?)");
+    const was = inspectorOf(r);
+    if (!was || was.status === "error") {
+      const builder: AgentKind = chat(r)?.agent ?? c.agent ?? "claude";
+      const i = c.inspector || {};
+      const s = await sessions.create({ workspace: r.workspace, agent: i.agent ?? (builder === "claude" ? "codex" : "claude"), permission: "bypass", plan: false, ...(i.model && { model: i.model }) },
+        undefined, { factory: true, inspector: true });
+      set(r, { inspector: s.id });
+    }
+    await sessions.send({ session: r.inspector, text });
+  }
+  const inspectorOf = (r: Row) => {
+    const s = r.inspector ? db.get(r.inspector) : null;
+    return s && s.workspace.id === r.workspace && db.sessionOpts(s.id).inspector ? s : null;
+  };
+  const verdictOf = (r: Row, round?: number): FactoryVerdict | undefined => {
+    const v = raw.query(`SELECT * FROM factory_verdicts WHERE project = ? AND key = ? AND run = ? ${round === undefined ? "" : "AND round = ?"} ORDER BY rowid DESC LIMIT 1`)
+      .get(...([r.project, r.key, r.run, ...(round === undefined ? [] : [round])] as any[])) as Row | null;
+    return v ? { run: v.run, round: v.round, sha: v.sha, pass: !!v.pass, criteria: JSON.parse(v.criteria), notes: v.notes, ts: v.ts } : undefined;
+  };
+
+  // This round's verdict, acted on: void if the worktree moved since the inspection began; a pass gets the PR (once
+  // no halt holds it), a fail goes back to the builder with what failed.
+  async function settle(r: Row) {
+    const v = verdictOf(r, r.round);
+    if (!v || r.state !== "inspecting") return;
+    const st = await sessions.workspaceStatus({ id: r.workspace });
+    if (must(r.project, r.key).state !== "inspecting") return;
+    if ((st.head?.sha ?? null) !== v.sha || (st.dirty ?? 0) !== r.inspect_dirty) return park(r, "worktree changed during inspection");
+    const c = config(r.project);
+    if (!c) return park(r, "no factory settings (is the project file still trusted?)");
+    if (halted(r.project)) return; // stored: tick acts on it once the halt ends
+    if (v.pass) {
+      await pr(r);
+      if (must(r.project, r.key).state !== "pr") return;
+      const h = settings.hostEnv();
+      const w = db.workspace(r.workspace)!;
+      await gh(w.dir, ["pr", "comment", r.reason, "--body", tableOf(v)], h.env)
+        .catch((e) => log(r, "pr", "pr", `pr comment: ${settings.redact(String(e?.message ?? e), h.secrets)}`));
+      return;
+    }
+    const failed = v.criteria.filter((x) => !x.pass);
+    const what = `inspection failed: ${failed.map((x) => x.id).join(", ")}`;
+    if (r.attempts >= c.retries) return park(r, what);
+    const s = chat(r);
+    if (!s) return gone(r);
+    move(r, "working", what, { attempts: r.attempts + 1, stall: 0 });
+    await sessions.send({ session: s.id, text: `duckdock factory: an inspection of your work found these criteria not met:\n\n${failed.map((x) => `- ${x.id}: ${x.text}\n  ${x.evidence || "(no evidence given)"}`).join("\n")}${v.notes.trim() ? `\n\nThe inspector's notes: ${v.notes.trim()}` : ""}\n\nFix them on this branch, commit, leave the tree clean, then stop.` });
   }
 
   async function pr(r: Row) {
@@ -177,6 +286,10 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (r.state === "working") gone(r);
       else set(r, { session: null });
     }
+    for (const r of raw.query("SELECT * FROM factory_items WHERE inspector = ?").all(id) as Row[]) {
+      set(r, { inspector: null });
+      if (r.state === "inspecting" && !verdictOf(r, r.round)) park(r, "its inspector chat was removed");
+    }
     setTimeout(tick); // a wip place may be free
   }
 
@@ -184,9 +297,30 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   const bySession = (id: string) =>
     (raw.query("SELECT * FROM factory_items WHERE session = ? AND state = 'working'").all(id) as Row[]).find((r) => chat(r)) ?? null;
 
+  // all: whatever its state (its turns count on the item even after it moved on).
+  const byInspector = (id: string, all = false) =>
+    (raw.query(`SELECT * FROM factory_items WHERE inspector = ? ${all ? "" : "AND state = 'inspecting'"}`).all(id) as Row[]).find((r) => inspectorOf(r)) ?? null;
+
+  // The inspector's turn: counted on the item (not for stalls); one without a verdict gets a reminder, a second the human.
+  function onInspectorTurn(r: Row, e: Extract<SessionEvent, { type: "turn_end" }>) {
+    set(r, { turns: r.turns + 1, cost_usd: r.cost_usd + (e.costUsd ?? 0), ...(r.state === "inspecting" && { inspect_turns: r.inspect_turns + 1 }) });
+    const c = config(r.project);
+    const over = !c ? "no factory settings (is the project file still trusted?)" : r.turns >= c.maxTurns ? `${c.maxTurns} turns` : r.cost_usd > c.maxUsd ? `over $${c.maxUsd}` : null;
+    if (over) return park(r, over);
+    setTimeout(() => void serial(r, async () => {
+      if (must(r.project, r.key).state !== "inspecting" || verdictOf(r, r.round)) return;
+      if (r.inspect_turns >= 2) return park(r, "the inspector gave no verdict");
+      const s = inspectorOf(r);
+      if (!s) return park(r, "its inspector chat was removed");
+      await sessions.send({ session: s.id, text: REMIND });
+    }));
+  }
+
   // After each turn: the limits, then the artifacts.
   function onEvent(e: SessionEvent) {
     if (e.type !== "turn_end" || down) return;
+    const q = byInspector(e.session, true);
+    if (q) return onInspectorTurn(q, e);
     const r = bySession(e.session);
     if (!r) return;
     const stall = e.diffstat?.length ? 0 : r.stall + 1;
@@ -206,14 +340,23 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if ((s.status !== "error" && s.status !== "needs-approval") || down) return;
     const r = bySession(s.id);
     if (r) park(r, `chat ${s.status}`);
+    const q = byInspector(s.id);
+    if (q && !verdictOf(q, q.round)) park(q, `inspector chat ${s.status}`);
   }
 
-  // Queued items start while their project has room (wip); claimed ones left by a halt get their PR.
+  // Queued items start while their project has room (wip); claimed ones left by a halt are inspected or get their PR;
+  // a verdict a halt held is acted on.
   function tick() {
     if (down) return;
-    const items = raw.query("SELECT * FROM factory_items WHERE state IN ('queued', 'working', 'claimed', 'waiting-human') ORDER BY created_at").all() as Row[];
+    const items = raw.query("SELECT * FROM factory_items WHERE state IN ('queued', 'working', 'claimed', 'inspecting', 'waiting-human') ORDER BY created_at").all() as Row[];
     for (const r of items) {
-      if (r.state === "claimed") void serial(r, () => pr(r));
+      if (r.state === "claimed") void serial(r, () => claimed(r));
+      else if (r.state === "inspecting" && verdictOf(r, r.round)) {
+        if (!halted(r.project)) void serial(r, () => settle(r)); // held by a halt, or a restart
+      }
+      else if (r.state === "inspecting" && !r.inspector) {
+        void serial(r, async () => inspectChat(r, briefOf(r, (await sessions.workspaceStatus({ id: r.workspace })).baseSha))); // a restart before its chat
+      }
       else if (r.state === "working" && !r.session) void start(r); // a restart between worktree and chat
       else if (r.state === "queued") {
         const c = config(r.project);
@@ -242,8 +385,17 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   prTimer.unref();
   setTimeout(prPoll); // a restart: no wait of a whole interval
 
-  // A restart left working chats idle (sessions marks them so): judged as they are.
+  // A restart left working chats idle (sessions marks them so): judged as they are; an inspector without its verdict
+  // is reminded in its own chat.
   for (const r of raw.query("SELECT * FROM factory_items WHERE state = 'working' AND session IS NOT NULL").all() as Row[]) void serial(r, () => judgeNow(r));
+  for (const r of raw.query("SELECT * FROM factory_items WHERE state = 'inspecting' AND inspector IS NOT NULL").all() as Row[]) {
+    if (verdictOf(r, r.round)) continue; // tick settles it
+    void serial(r, async () => {
+      const s = inspectorOf(r);
+      if (!s) return park(r, "its inspector chat was removed");
+      await sessions.send({ session: s.id, text: REMIND });
+    });
+  }
   const timer = setInterval(tick, 2000);
   timer.unref();
   setTimeout(tick);
@@ -281,7 +433,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     },
     list(p: Params<"factory.list">): Result<"factory.list"> {
       const w = p.project === undefined ? ["", []] as const : ["WHERE project = ?", [p.project]] as const;
-      const items = (raw.query(`SELECT * FROM factory_items ${w[0]} ORDER BY created_at`).all(...w[1]) as Row[]).map(toItem);
+      const items = (raw.query(`SELECT * FROM factory_items ${w[0]} ORDER BY created_at`).all(...w[1]) as Row[]).map((r) => toItem(r, verdictOf(r)));
       const log = (raw.query(`SELECT * FROM (SELECT rowid, * FROM factory_log ${w[0]} ORDER BY rowid DESC LIMIT 500) ORDER BY rowid`).all(...w[1]) as Row[])
         .map((r) => ({ project: r.project, key: r.key, ts: r.ts, from: r.from_state, to: r.to_state, reason: r.reason, run: r.run }));
       const ps = db.projects();
@@ -301,6 +453,35 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       move(r, p.to, "by the user", p.to === "queued" ? { attempts: 0, turns: 0, cost_usd: 0, stall: 0, ...(!chat(r) && { session: null }) } : {});
       if (p.to === "queued") setTimeout(tick);
       return toItem(r);
+    },
+    // The inspector's answer: only its own item's, while inspecting, once a round. Checked whole before it is
+    // stored; an error goes back to the tool, which may call again.
+    async verdict(p: Params<"factory.verdict">) {
+      const id = sessions.caller(p.token);
+      const r = byInspector(id);
+      if (!r) throw new Error("factory_verdict: this chat inspects no item now");
+      if (verdictOf(r, r.round)) throw new Error("factory_verdict: this round already has its verdict");
+      const want: { id: string; text: string }[] = JSON.parse(r.criteria ?? "[]");
+      if (!Array.isArray(p.criteria)) throw new Error("factory_verdict: criteria must be a list");
+      const seen = new Map<string, FactoryCriterion>();
+      for (const x of p.criteria as unknown[]) {
+        const o = x as Record<string, unknown>;
+        if (!o || typeof o !== "object" || typeof o.id !== "string" || typeof o.pass !== "boolean") throw new Error("factory_verdict: each criterion is { id, pass, evidence }");
+        const w = want.find((y) => y.id === o.id);
+        if (!w) throw new Error(`factory_verdict: no criterion ${o.id}`);
+        if (seen.has(o.id)) throw new Error(`factory_verdict: criterion ${o.id} given twice`);
+        const evidence = typeof o.evidence === "string" ? o.evidence.trim() : "";
+        if (o.pass && !evidence) throw new Error(`factory_verdict: criterion ${o.id} passes without evidence`);
+        seen.set(o.id, { id: o.id, text: w.text, pass: o.pass, evidence });
+      }
+      const missing = want.filter((y) => !seen.has(y.id)).map((y) => y.id);
+      if (missing.length) throw new Error(`factory_verdict: missing criteria ${missing.join(", ")}`);
+      if (p.notes !== undefined && typeof p.notes !== "string") throw new Error("factory_verdict: notes must be a string");
+      const criteria = want.map((y) => seen.get(y.id)!);
+      raw.query("INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, notes, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(r.project, r.key, r.run, r.round, r.inspect_sha, criteria.every((x) => x.pass) ? 1 : 0, JSON.stringify(criteria), p.notes ?? "", Date.now());
+      void serial(r, () => settle(r)); // busy now: tick settles it
+      return {};
     },
   };
 }

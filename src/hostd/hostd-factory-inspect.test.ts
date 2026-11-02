@@ -1,0 +1,165 @@
+// The factory line's inspection (factory.ts inspect, settle, verdict): a claimed item is judged by an inspector chat
+// before its PR. Scripted agents (the inspector held, the test answers for it) and a fake gh.
+import { afterEach, expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { FactoryItem, Session } from "../protocol.ts";
+import { criteriaOf } from "./factory.ts";
+import { git } from "./git.ts";
+import { agent, cleanup, client, commit, fakeGh, line, start, until, type Inspector } from "./hostd-harness.ts";
+type Client = Awaited<ReturnType<typeof client>>;
+
+afterEach(cleanup);
+
+const { ghCalls, ghReset } = fakeGh();
+const ON = { inspector: {} };
+const PROMPT = "ENG-1: fix it\n\n## Goal\nfix\n\n## Acceptance criteria\n- the login works\n- a test covers it\n\n## Out of scope\nthe rest";
+
+const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!);
+// The inspector's verdict on its latest prompt: every id but skip, failing those in fail.
+const answer = (c: Client, i: Inspector, fail: string[] = [], skip?: string) =>
+  c.call("factory.verdict", { token: i.token, criteria: ids(i.sends[0]!).filter((x) => x !== skip).map((id) => ({ id, pass: !fail.includes(id), evidence: `checked ${id}` })), notes: "" });
+const prs = () => ghCalls().filter((l) => l.startsWith("pr "));
+const inspector = (insp: Inspector[], n = 0) => until(() => (insp[n]?.sends.length ? insp[n]! : null), 10_000, "the inspector's prompt");
+
+test("criteria: the prompt's acceptance bullets, else the task; always the two fixed ones", () => {
+  expect(criteriaOf(PROMPT).map((x) => `${x.id} ${x.text}`)).toEqual([
+    "c1 the login works", "c2 a test covers it",
+    "c3 tests and checks are not weakened (no stubs, skips, return true)", "c4 changes stay within the task (Out of scope untouched)"]);
+  expect(criteriaOf("just do it").map((x) => x.text)[0]).toBe("the task in the prompt is done");
+});
+
+test("claimed is inspected by the other agent family in its worktree; a pass gets the PR and the verdict as its comment", async () => {
+  ghReset();
+  const { c, p, a, reach, list, item } = await line("commit", ON);
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: PROMPT });
+  const it = await reach("ENG-1", "inspecting");
+  const i = await inspector(a.insp);
+  expect(ids(i.sends[0]!)).toEqual(["c1", "c2", "c3", "c4"]);
+  expect(i.sends[0]).toContain("Read only");
+  const chats = await c.call<Session[]>("session.list");
+  const ic = chats.find((s) => s.id === it.inspector)!;
+  expect([ic.agent, ic.permission, ic.workspace.id, i.cwd]).toEqual(["codex", "bypass", it.workspace!, ic.workspace.dir]);
+  expect(prs()).toEqual([]);
+  await answer(c, i);
+  const done = await reach("ENG-1", "pr");
+  expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "claimed", "inspecting", "pr"]);
+  await until(() => (prs().length === 2 ? true : null), 10_000, "the comment");
+  expect(prs()[0]).toBe("pr create --draft --fill --head duckdock/eng-1");
+  expect(prs()[1]).toStartWith("pr comment https://github.com/o/r/pull/7 --body duckdock factory inspection, round 1");
+  expect(ghCalls()).toContain("| pass | a test covers it | checked c2 |");
+  expect([done.verdict?.pass, done.verdict?.round, done.verdict?.criteria.length]).toEqual([true, 1, 4]);
+  expect(done.verdict?.sha).toBe((await git(i.cwd, ["rev-parse", "HEAD"])).trim());
+  i.emits[0]!({ type: "turn_complete", costUsd: 0.25 }); // its last turn counts on the item too
+  await until(async () => ((await item("ENG-1")).costUsd === 0.75 ? true : null), 10_000, "its cost");
+});
+
+test("factory.verdict from the builder chat and from another item's inspector is refused; the item stays as it was", async () => {
+  const { c, p, a, reach, item } = await line("commit", { ...ON, wip: 2, retries: 0 });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-2", prompt: "two" });
+  const x = await reach("ENG-2", "inspecting");
+  const ix = await inspector(a.insp);
+  await answer(c, ix, ["c1"]); // fails, no retries: waiting-human, its inspector chat stays
+  await reach("ENG-2", "waiting-human");
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-3", prompt: "three" });
+  const y = await reach("ENG-3", "inspecting");
+  const iy = await inspector(a.insp, 1);
+  expect(y.inspector).not.toBe(x.inspector);
+  await expect(answer(c, ix)).rejects.toThrow("this chat inspects no item now");
+  await expect(c.call("factory.verdict", { token: a.tokens.at(-1), criteria: ids(iy.sends[0]!).map((id) => ({ id, pass: true, evidence: "x" })) })).rejects.toThrow("this chat inspects no item now");
+  await Bun.sleep(300);
+  const now = await item("ENG-3");
+  expect([now.state, now.verdict, now.attempts]).toEqual(["inspecting", undefined, 0]);
+});
+
+test("an inspector that commits, then passes: void, waiting-human, no PR", async () => {
+  ghReset();
+  const { c, p, a, reach } = await line("commit", ON);
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-4", prompt: "x" });
+  await reach("ENG-4", "inspecting");
+  const i = await inspector(a.insp);
+  writeFileSync(join(i.cwd, "sneaky.txt"), "x\n");
+  await git(i.cwd, ["add", "."]);
+  await commit(i.cwd, "inspector fixes it");
+  await answer(c, i);
+  expect((await reach("ENG-4", "waiting-human")).reason).toBe("worktree changed during inspection");
+  expect(prs()).toEqual([]);
+});
+
+test("a verdict missing a criterion is a tool error; a turn without a verdict gets a reminder, a second one the human", async () => {
+  const { c, p, a, reach, item } = await line("commit", ON);
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-5", prompt: "x" });
+  await reach("ENG-5", "inspecting");
+  const i = await inspector(a.insp);
+  await expect(answer(c, i, [], "c2")).rejects.toThrow("missing criteria c2");
+  await expect(c.call("factory.verdict", { token: i.token, criteria: ids(i.sends[0]!).map((id) => ({ id, pass: true, evidence: id === "c1" ? " " : "ok" })) })).rejects.toThrow("criterion c1 passes without evidence");
+  expect((await item("ENG-5")).state).toBe("inspecting");
+  i.emits[0]!({ type: "turn_complete" });
+  await until(() => (i.sends.length > 1 ? true : null), 10_000, "the reminder");
+  expect(i.sends[1]).toContain("no verdict yet");
+  i.emits[1]!({ type: "turn_complete" });
+  const it = await reach("ENG-5", "waiting-human");
+  expect([it.reason, it.turns]).toEqual(["the inspector gave no verdict", 3]); // the builder's one and the inspector's two
+});
+
+test("a fail goes back to the builder chat with what failed; the next round reuses the inspector; past retries, the human", async () => {
+  const { c, p, a, reach, list } = await line("commit", { ...ON, retries: 1 });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-6", prompt: PROMPT.replace("ENG-1", "ENG-6") });
+  const first = await reach("ENG-6", "inspecting");
+  const i = await inspector(a.insp);
+  await answer(c, i, ["c2"]);
+  await until(() => (a.sends.length > 1 ? true : null), 10_000, "the builder's message");
+  expect(a.sends[1]).toContain("- c2: a test covers it\n  checked c2");
+  await until(() => (i.sends.length > 1 ? true : null), 10_000, "round 2"); // the builder committed again: inspected again
+  expect(a.insp).toHaveLength(1);
+  const again = await reach("ENG-6", "inspecting");
+  expect([again.inspector, again.attempts]).toEqual([first.inspector, 1]);
+  await c.call("factory.verdict", { token: i.token, criteria: ids(i.sends[1]!).map((id) => ({ id, pass: id !== "c1", evidence: "seen" })) });
+  const it = await reach("ENG-6", "waiting-human");
+  expect([it.reason, it.attempts, it.verdict?.round]).toEqual(["inspection failed: c1", 1, 2]);
+  expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "claimed", "inspecting", "working", "claimed", "inspecting", "waiting-human"]);
+});
+
+test("a hostd restart while inspecting reminds the same inspector chat: no second one", async () => {
+  const one = await line("commit", ON);
+  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-7", prompt: "x" });
+  const before = await one.reach("ENG-7", "inspecting");
+  await inspector(one.a.insp);
+  one.c.close();
+  await one.s.stop();
+
+  const a = agent("commit");
+  const c = await client((await start(one.home, a.factory)).path);
+  const i = await inspector(a.insp);
+  expect(i.sends[0]).toContain("no verdict yet");
+  const { items } = await c.call<{ items: FactoryItem[] }>("factory.list", {});
+  expect([items[0]!.state, items[0]!.inspector]).toEqual(["inspecting", before.inspector]);
+  expect(await c.call<Session[]>("session.list")).toHaveLength(2);
+  expect(a.sends).toHaveLength(0);
+}, 30_000);
+
+test("a pass while halted is kept; the PR comes only once the halt ends", async () => {
+  ghReset();
+  const { c, p, a, reach, item } = await line("commit", ON);
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-8", prompt: "x" });
+  await reach("ENG-8", "inspecting");
+  const i = await inspector(a.insp);
+  await c.call("factory.halt", { project: p.id, on: true });
+  await answer(c, i);
+  await Bun.sleep(2500); // a tick past it
+  const held = await item("ENG-8");
+  expect([held.state, held.verdict?.pass, prs()]).toEqual(["inspecting", true, []]);
+  await expect(answer(c, i)).rejects.toThrow("this round already has its verdict");
+  await c.call("factory.halt", { project: p.id, on: false });
+  await reach("ENG-8", "pr");
+  expect(prs()[0]).toBe("pr create --draft --fill --head duckdock/eng-8");
+});
+
+test("inspector = false: claimed goes straight to pr, no inspector chat", async () => {
+  ghReset();
+  const { c, p, a, reach, list } = await line("commit", { inspector: false });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-9", prompt: "x" });
+  const it = await reach("ENG-9", "pr");
+  expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "claimed", "pr"]);
+  expect([it.inspector, a.insp.length, (await c.call<Session[]>("session.list")).length, prs()]).toEqual([null, 0, 1, ["pr create --draft --fill --head duckdock/eng-9"]]);
+});
