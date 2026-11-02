@@ -320,10 +320,11 @@ export function agent(mode: Mode) {
   return { factory, sends, tokens, emits, insp, answers, interrupts: () => interrupts };
 }
 
-export async function line(mode: Mode, factory: object = {}, home?: string) {
+// wrap: the test's hand on the agent (a slow stop, a failing start).
+export async function line(mode: Mode, factory: object = {}, home?: string, wrap = (f: AdapterFactory) => f) {
   home ??= await temp();
   const a = agent(mode);
-  const s = await start(home, a.factory);
+  const s = await start(home, wrap(a.factory));
   const c = await client(s.path);
   const { src } = await moveRig();
   const p = await c.call<Project>("project.add", { path: src });

@@ -48,6 +48,37 @@ test("a chat that fails at the provider (error status, no turn end) waits, then 
   expect((await item("ENG-1")).state).toBe("working");
 }, 20_000);
 
+test("a carry-on whose agent fails to start at the provider waits again, not parked", async () => {
+  const one = await held({ retries: 0 });
+  one.a.emits[0]!({ type: "exit", message: OVERLOADED });
+  await waiting(one.item);
+  one.c.close();
+  await one.s.stop();
+  openDb(one.home).raw.run("UPDATE factory_items SET wait_until = 1");
+  const c = await client((await start(one.home, async () => { throw new Error(OVERLOADED); })).path);
+  const item = async () => (await c.call<{ items: FactoryItem[] }>("factory.list", {})).items[0]!;
+  const w = await until(async () => ((x) => (x.waitUntil! > Date.now() ? x : null))(await item()), 10_000, "the second wait");
+  await Bun.sleep(500); // the rejected send's catch has run
+  expect(await item()).toMatchObject({ state: "working", waitUntil: w.waitUntil, reason: `provider: agent start failed: ${OVERLOADED}; waiting` });
+  expect(openDb(one.home).raw.query("SELECT waits FROM factory_items").get()).toEqual({ waits: 2 });
+}, 30_000);
+
+test("an inspector chat that fails at the provider (error status, no turn end) waits, then its round's prompt goes again to it", async () => {
+  const { c, p, a, item, home } = await line("commit", { inspector: {} });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "x" });
+  const i = await until(() => (a.insp[0]?.sends.length ? a.insp[0] : null), 10_000, "the inspector's prompt");
+  const id = (await item("ENG-1")).inspector;
+  i.emits[0]!({ type: "exit", message: "codex: 503 overloaded" });
+  const w = await waiting(item);
+  expect([w.state, w.inspector, w.reason]).toEqual(["inspecting", id, "provider: codex: 503 overloaded; waiting"]);
+  await Bun.sleep(2500);
+  expect([a.insp.length, (await item("ENG-1")).state]).toEqual([1, "inspecting"]);
+  openDb(home).raw.run("UPDATE factory_items SET wait_until = 1");
+  const j = await until(() => (a.insp[1]?.sends.length ? a.insp[1] : null), 10_000, "the prompt again");
+  expect(j.sends[0]).toBe(i.sends[0]!);
+  expect(await item("ENG-1")).toMatchObject({ state: "inspecting", inspector: id, waitUntil: null });
+}, 20_000);
+
 test("a provider error the agent went on past is no outage: the turn is judged", async () => {
   const { a, c, reach } = await held();
   a.emits[0]!({ type: "error", message: OVERLOADED });

@@ -77,6 +77,17 @@ test("two pending questions: ask shows the oldest; answering the newer keeps it 
   expect((await item("ENG-1")).state).toBe("working");
 }, 20_000);
 
+test("a secret answer repeated in a later question is redacted in the item's ask", async () => {
+  const { a, c, item, it } = await held();
+  a.emits[0]!({ type: "question", id: "q1", questions: [{ text: "token?", options: [], custom: true, secret: true }] });
+  await until(async () => ((await item("ENG-1")).ask?.id === "q1" ? true : null), 10_000, "the ask");
+  await c.call("session.answer", { session: it.session, id: "q1", answers: [["correct-horse-battery"]] });
+  a.emits[0]!({ type: "question", id: "q2", questions: [{ text: "is correct-horse-battery right?", options: [{ label: "y" }] }] });
+  const asked = await until(async () => ((x) => (x.ask?.id === "q2" ? x : null))(await item("ENG-1")), 10_000, "the second ask");
+  expect(asked.ask!.questions[0]!.text).toContain("${secret:");
+  expect(JSON.stringify(await c.call("factory.list", {}))).not.toContain("correct-horse-battery");
+}, 20_000);
+
 test("stopped while its worktree is made: no chat, no prompt; queued again, it gets both", async () => {
   const { a, c, p, item } = await line("held");
   await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "do it" });

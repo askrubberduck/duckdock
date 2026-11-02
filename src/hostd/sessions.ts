@@ -1635,7 +1635,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   const api = {
     caller, // factory.verdict's
     // The chat's pending asks, oldest first: a question's id and questions, or an approval's id and null (the factory's).
-    asks: (id: string) => [...(lives.get(id)?.asks ?? [])],
+    // Redacted as its event was: a question may repeat an earlier secret answer.
+    asks: (id: string) => { const l = lives.get(id); return [...(l?.asks ?? [])].map(([k, qs]): [string, Question[] | null] => [k, qs && redact(qs, l!.secrets)]); },
     list: () => db.list().map(withTasks),
     // Chats a hostd replace would cut short: a turn under way, or background work.
     busy: () => db.list().filter((s) => s.status === "working" || s.status === "needs-approval" || bgCount(lives.get(s.id))).length,
@@ -1774,8 +1775,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return must(id);
     },
 
-    // relay: hostd's own delivery of a message event (deliver), never a client's.
-    async send(p: Params<"session.send">, relay?: string) {
+    // relay: hostd's own delivery of a message event (deliver), never a client's. still: the factory's fence, asked
+    // after the awaits below, right before the message is stored; false drops it.
+    async send(p: Params<"session.send">, relay?: string, still?: () => boolean) {
       await lives.get(p.session)?.ending; // lives.get: no entry for an id liveSession has not checked
       const s = liveSession(p.session);
       liveWs(s.workspace.id);
@@ -1804,6 +1806,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       // is stored (one that can't be fails the send here, as adapterFor would).
       await retrust(s); // trust changed since the agent started (revoked, or the file edited)
       if (!l.adapter) l.secrets = { ...settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)).secrets, ...l.answers };
+      if (still && !still()) return {};
       // Images are kept as sent (not redacted); the text is, by append.
       const { refs, images: imgs } = images.store(s.id, pics);
       append(s.id, { type: "user", text: p.text, ...(refs.length && { images: refs }), ...(relay && { relay }) });
