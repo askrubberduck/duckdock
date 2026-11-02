@@ -885,7 +885,7 @@ function App({ client }: { client: Client }) {
       }
       // settings guards its draft; a form waits for its submit; the report's rename field cancels only itself
       if (e.key === "Escape" && ov?.k === "work" && ov.item) return setOverlay({ k: "work" }); // an item: back to the board
-      if (e.key === "Escape" && ov && ov.k !== "settings" && !(ov.k === "host" && ov.busy) && !document.querySelector(".modal[aria-busy=true]") && !t.closest?.(".report-table input")) return setOverlay(null);
+      if (e.key === "Escape" && ov && ov.k !== "settings" && !(ov.k === "host" && ov.busy) && !document.querySelector(".modal[aria-busy=true]") && !t.closest?.(".report-table input, .q-card")) return setOverlay(null); // a question card's Esc declines it
       if (ov || inTerm) return;
       if (e.key === "F2" && !editable && !cmd("rename").off) return (e.preventDefault(), cmd("rename").run());
       if (e.key === "Escape" && view !== "chat" && !(view === "changes" && editable)) return toChat(); // a comment box's Esc is its own
