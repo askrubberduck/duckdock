@@ -81,10 +81,10 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (!(raw.query(`PRAGMA table_info(${t})`).all() as Row[]).some((c) => c.name === "run")) raw.run(`ALTER TABLE ${t} ADD COLUMN run INTEGER NOT NULL DEFAULT 1`);
   }
   // The inspection: its chat, the round (one per claimed → inspecting), what HEAD and dirty were at its start, its
-  // chat's turns this round, and the criteria put to it.
+  // chat's turns this round, whether the turn that gave its verdict has ended and been counted, and the criteria.
   const cols = (raw.query("PRAGMA table_info(factory_items)").all() as Row[]).map((c) => c.name);
   for (const [c, d] of [["inspector", "TEXT"], ["round", "INTEGER NOT NULL DEFAULT 0"], ["inspect_sha", "TEXT"], ["inspect_dirty", "INTEGER"],
-    ["inspect_turns", "INTEGER NOT NULL DEFAULT 0"], ["criteria", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
+    ["inspect_turns", "INTEGER NOT NULL DEFAULT 0"], ["inspect_done", "INTEGER NOT NULL DEFAULT 0"], ["criteria", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
   const log = (r: Row, from: string | null, to: string, reason: string | null) =>
     raw.query("INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, ?, ?, ?, ?)").run(r.project, r.key, Date.now(), from, to, reason, r.run);
   // A chat the line starts is marked in its own row (sessions.create's factory), for good: replaced or orphaned, it
@@ -206,7 +206,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (!c || halted(r.project)) return; // claimed waits for the halt to end
     const st = await sessions.workspaceStatus({ id: r.workspace });
     if (must(r.project, r.key).state !== "claimed") return;
-    move(r, "inspecting", null, { round: r.round + 1, inspect_sha: st.head?.sha ?? null, inspect_dirty: st.dirty ?? 0, inspect_turns: 0,
+    move(r, "inspecting", null, { round: r.round + 1, inspect_sha: st.head?.sha ?? null, inspect_dirty: st.dirty ?? 0, inspect_turns: 0, inspect_done: 0,
       criteria: JSON.stringify(criteriaOf(r.prompt)) });
     await inspectChat(r, briefOf(r, st.baseSha ?? st.baseBranch));
   }
@@ -309,7 +309,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // The inspector's turn: counted on the item (not for stalls). Its verdict is acted on only now, with the turn over
   // and its cost counted; one without a verdict gets a reminder, a second the human.
   function onInspectorTurn(r: Row, e: Extract<SessionEvent, { type: "turn_end" }>) {
-    set(r, { turns: r.turns + 1, cost_usd: r.cost_usd + costOf(e), ...(r.state === "inspecting" && { inspect_turns: r.inspect_turns + 1 }) });
+    set(r, { turns: r.turns + 1, cost_usd: r.cost_usd + costOf(e),
+      ...(r.state === "inspecting" && { inspect_turns: r.inspect_turns + 1, ...(verdictOf(r, r.round) && { inspect_done: 1 }) }) });
     const c = config(r.project);
     const over = !c ? "no factory settings (is the project file still trusted?)" : r.turns >= c.maxTurns ? `${c.maxTurns} turns` : r.cost_usd > c.maxUsd ? `over $${c.maxUsd}` : null;
     if (over) return park(r, over);
@@ -359,7 +360,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     for (const r of items) {
       if (r.state === "claimed") void serial(r, () => claimed(r));
       else if (r.state === "inspecting" && verdictOf(r, r.round)) {
-        if (!halted(r.project) && inspectorOf(r)?.status === "idle") void serial(r, () => settle(r)); // held by a halt, or a restart
+        if (!halted(r.project) && r.inspect_done) void serial(r, () => settle(r)); // held by a halt, or a restart
       }
       else if (r.state === "inspecting" && !r.inspector) {
         void serial(r, async () => inspectChat(r, briefOf(r, (await sessions.workspaceStatus({ id: r.workspace })).baseSha))); // a restart before its chat
@@ -395,8 +396,16 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // A restart left working chats idle (sessions marks them so): judged as they are; an inspector without its verdict
   // is reminded in its own chat.
   for (const r of raw.query("SELECT * FROM factory_items WHERE state = 'working' AND session IS NOT NULL").all() as Row[]) void serial(r, () => judgeNow(r));
+  // A verdict whose turn the restart cut short: that turn's cost is unknown, so the human decides.
   for (const r of raw.query("SELECT * FROM factory_items WHERE state = 'inspecting' AND inspector IS NOT NULL").all() as Row[]) {
-    if (verdictOf(r, r.round)) continue; // tick settles it
+    if (verdictOf(r, r.round)) {
+      if (!r.inspect_done) park(r, "hostd restarted before the inspector's verdict turn ended");
+      continue; // done: tick settles it
+    }
+    if (r.inspect_turns >= 2) {
+      park(r, "the inspector gave no verdict");
+      continue;
+    }
     void serial(r, async () => {
       const s = inspectorOf(r);
       if (!s) return park(r, "its inspector chat was removed");

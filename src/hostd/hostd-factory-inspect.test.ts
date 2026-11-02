@@ -4,6 +4,7 @@ import { afterEach, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FactoryItem, Session } from "../protocol.ts";
+import { openDb } from "./db.ts";
 import { criteriaOf } from "./factory.ts";
 import { git } from "./git.ts";
 import { agent, cleanup, client, commit, fakeGh, line, start, until, type Inspector } from "./hostd-harness.ts";
@@ -190,3 +191,37 @@ test("an agent process may call factory.verdict: it is one of the MCP token meth
   const { AGENT_METHODS } = await import("../protocol.ts");
   expect(AGENT_METHODS).toContain("factory.verdict");
 });
+
+// Stops one's hostd mid-inspection, lets edit change its db, starts another on the same home.
+async function restart(one: Awaited<ReturnType<typeof line>>, edit: (db: ReturnType<typeof openDb>) => void = () => {}) {
+  one.c.close();
+  await one.s.stop();
+  edit(openDb(one.home));
+  const a = agent("commit");
+  const c = await client((await start(one.home, a.factory)).path);
+  const item = async () => (await c.call<{ items: FactoryItem[] }>("factory.list", {})).items[0]!;
+  const reach = (state: string) => until(async () => ((await item()).state === state ? item() : null), 10_000, state);
+  return { a, c, reach };
+}
+
+test("a restart cuts the inspector's verdict turn short: its cost is unknown, so no PR; the human decides", async () => {
+  ghReset();
+  const one = await line("commit", ON);
+  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-11", prompt: "x" });
+  await one.reach("ENG-11", "inspecting");
+  await answer(one.c, await inspector(one.a.insp)); // its turn never ends
+  const two = await restart(one);
+  expect((await two.reach("waiting-human")).reason).toBe("hostd restarted before the inspector's verdict turn ended");
+  expect(prs()).toEqual([]);
+}, 30_000);
+
+test("a restart after the inspector's second turn without a verdict: the human, never a third turn", async () => {
+  const one = await line("commit", ON);
+  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-12", prompt: "x" });
+  await one.reach("ENG-12", "inspecting");
+  await inspector(one.a.insp);
+  const two = await restart(one, (db) => db.raw.run("UPDATE factory_items SET inspect_turns = 2")); // stopped before it was parked
+  expect((await two.reach("waiting-human")).reason).toBe("the inspector gave no verdict");
+  await Bun.sleep(300);
+  expect(two.a.insp.flatMap((i) => i.sends)).toEqual([]);
+}, 30_000);
