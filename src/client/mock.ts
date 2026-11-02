@@ -5,6 +5,7 @@ import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, tru
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
 import { checkImages } from "../hostd/images.ts";
 import { periodOf } from "../hostd/usage.ts";
+import { wilson } from "../stats.ts";
 import { createHash } from "node:crypto";
 import { defaultNamed, DUCKS } from "../hostd/db.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
@@ -292,9 +293,10 @@ export function createMockClient(): Client {
   };
   {
     const at = Date.now() - 40 * 60_000, item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
-      ({ project: "p1", key, state, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: 1, watch: null, ask: null, waitUntil: null, createdAt: at, updatedAt: at, ...o });
-    fItems.push(item("ENG-160", "pr", { turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48" }), item("ENG-161", "waiting-human", { turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries" }), item("ENG-162", "queued"), item("ENG-158", "merged", { turns: 9, costUsd: 2.4, run: 2, reason: "3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6" }),
-      item("ENG-163", "working", { turns: 3, costUsd: 0.6, session: "a3f9", ask: { id: "q1", ts: at, questions: [{ text: "Keep the old /login route as a redirect?", options: [{ label: "Yes" }, { label: "No" }], custom: true }] } }));
+      ({ project: "p1", key, state, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: 1, watch: null, ask: null, waitUntil: null, heldUntil: null, createdAt: at, updatedAt: at, ...o });
+    fItems.push(item("ENG-160", "pr", { turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48" }), item("ENG-161", "waiting-human", { turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries" }), item("ENG-162", "queued"), item("ENG-158", "merged", { turns: 9, costUsd: 2.4, run: 2, reason: "3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6", heldUntil: at + 7 * 86_400_000 }),
+      item("ENG-163", "working", { turns: 3, costUsd: 0.6, session: "a3f9", ask: { id: "q1", ts: at, questions: [{ text: "Keep the old /login route as a redirect?", options: [{ label: "Yes" }, { label: "No" }], custom: true }] } }),
+      item("ENG-157", "kept", { turns: 5, costUsd: 1.2, reason: null }));
     for (const i of fItems) fLog.push({ project: "p1", key: i.key, run: 1, ts: at, from: null, to: i.state, reason: i.reason });
   }
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u));
@@ -888,8 +890,8 @@ export function createMockClient(): Client {
     "factory.enqueue": (host, p) => {
       if (!handlers["settings.get"](host, { project: p.project }).effective.factory) throw new Error("this project has no factory settings");
       const old = fItems.find((i) => i.key === p.key);
-      if (old && !["merged", "closed", "dropped"].includes(old.state)) throw new Error(`${p.key} is on the line already`);
-      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: (old?.run ?? 0) + 1, watch: null, ask: null, waitUntil: null, createdAt: Date.now(), updatedAt: Date.now() };
+      if (old && !["merged", "kept", "escaped", "closed", "dropped"].includes(old.state)) throw new Error(`${p.key} is on the line already`);
+      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: (old?.run ?? 0) + 1, watch: null, ask: null, waitUntil: null, heldUntil: null, createdAt: Date.now(), updatedAt: Date.now() };
       fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i);
       fLog.push({ project: p.project, key: p.key, run: i.run, ts: Date.now(), from: null, to: "queued", reason: null });
       return i;
@@ -906,6 +908,19 @@ export function createMockClient(): Client {
       fMove(i, "waiting-human", "stopped by the user");
       return Object.assign(i, { ask: null });
     },
+    "factory.escape": (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key);
+      if (i?.state !== "merged") throw new Error(`${p.key} is not merged`);
+      fMove(i, "escaped", p.reason);
+      return i;
+    },
+    // Only what the items show: the demo has no history to count from.
+    "factory.metrics": (host, p) => [...new Set(handlers["factory.list"](host, p).items.map((i) => i.project))].map((project) => {
+      const its = fItems.filter((i) => i.project === project), n = (s: FactoryState) => its.filter((i) => i.state === s).length;
+      const k = n("kept"), all = k + n("escaped"), [lo, hi] = wilson(k, all);
+      return { project, days: p.days ?? 7, closed: { kept: k, escaped: n("escaped"), closed: n("closed"), dropped: n("dropped") }, held: all ? { k, n: all, lo, hi } : null,
+        usdPerKept: k ? its.filter((i) => i.state === "kept" || i.state === "escaped").reduce((t, i) => t + i.costUsd, 0) / k : null, fpy: { k, n: all }, limited: { k: 0, n: all }, humanMin: 0, inWindow: n("merged") };
+    }),
     "factory.verdict": () => {
       throw new Error("no inspector chats in the demo");
     },

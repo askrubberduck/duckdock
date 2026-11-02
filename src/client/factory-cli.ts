@@ -1,13 +1,27 @@
 // `duckdock factory`: the factory line of one host (factory.* in protocol.ts). The prompt is the human's to read:
 // enqueue takes it as given, never fetched from a ticket here.
-import type { FactoryItem, Method, Params } from "../protocol.ts";
+import type { FactoryItem, FactoryMetrics, Method, Params } from "../protocol.ts";
 import { acceptanceOf } from "../tickets.ts";
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] enqueue <project> <KEY-1> <prompt...>
        duckdock factory [--host H] halt <project> on|off
-       duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped`;
+       duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped
+       duckdock factory [--host H] escape <project> <KEY-1> <reason...>
+       duckdock factory [--host H] report [project] [--days N]`;
 const fail = (m = USAGE): never => (console.error(m), process.exit(2));
+const share = (x: { k: number; n: number }) => `${x.k}/${x.n}`;
+// The held rate with its interval: a small sample shows as wide as it is.
+export const report = (name: string, m: FactoryMetrics) => [
+  `${name}, last ${m.days} days`,
+  `  closed     ${m.closed.kept} kept, ${m.closed.escaped} escaped, ${m.closed.closed} PR closed, ${m.closed.dropped} dropped`,
+  `  held       ${m.held ? `${share(m.held)} [${Math.round(m.held.lo * 100)}–${Math.round(m.held.hi * 100)}% at 95%]` : "none yet"}`,
+  `  $/kept     ${m.usdPerKept === null ? "-" : `$${m.usdPerKept.toFixed(2)}`}`,
+  `  first pass ${share(m.fpy)}`,
+  `  on a limit ${share(m.limited)}`,
+  `  human      ${m.humanMin} min`,
+  `  in window  ${m.inWindow}`,
+].join("\n");
 
 export async function main(argv: string[]) {
   let host = "local";
@@ -34,6 +48,13 @@ export async function main(argv: string[]) {
     console.log(row(await call("factory.enqueue", { project: pid(project), key: rest[0]!, prompt })));
   }
   else if (cmd === "halt" && (rest[0] === "on" || rest[0] === "off")) await call("factory.halt", { project: pid(project), on: rest[0] === "on" });
+  else if (cmd === "escape" && rest.length >= 2) console.log(row(await call("factory.escape", { project: pid(project), key: rest[0]!, reason: rest.slice(1).join(" ") })));
+  else if (cmd === "report") {
+    const args = [project, ...rest].filter((x) => x !== undefined), at = args.indexOf("--days");
+    const days = at < 0 ? undefined : Number(args.splice(at, 2)[1]);
+    if (args.length > 1 || (days !== undefined && !(days > 0))) fail();
+    for (const m of await call("factory.metrics", { ...(args[0] && { project: pid(args[0]) }), ...(days && { days }) })) console.log(report(projects.find((p) => p.id === m.project)?.name ?? m.project, m));
+  }
   else if (cmd === "resolve" && rest.length === 2) console.log(row(await call("factory.resolve", { project: pid(project), key: rest[0]!, to: rest[1] as "queued" })));
   else fail();
   process.exit(0);

@@ -15,7 +15,7 @@ test("diffPatch + prune: the patch merges the old settings into the edited ones"
 
 test("the factory section: on writes the whole table with the defaults, off writes null, an edit only itself", () => {
   const on = patch({}, { factory: factoryNext({}, undefined, true, facOf()) });
-  expect(on).toEqual({ factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, tracker: true } });
+  expect(on).toEqual({ factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7, tracker: true } });
   const cur = { factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 } };
   expect(patch(cur, { factory: factoryNext(cur, cur.factory, false, facOf(cur.factory)) })).toEqual({ factory: null });
   expect(patch(cur, { factory: factoryNext(cur, cur.factory, true, { ...facOf(cur.factory), wip: 2, agent: "codex" }) })).toEqual({ factory: { wip: 2, agent: "codex" } });

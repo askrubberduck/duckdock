@@ -38,6 +38,8 @@ test("the factory on the mock: items by state; requeue a waiting one; halt; a ti
   expect(["ENG-160", "ENG-161", "ENG-162", "ENG-158"].map(stateOf)).toEqual(["pr", "waiting-human", "queued", "merged"]);
   expect(renderToStaticMarkup(el as ReactElement)).toContain(">merged</span>");
   expect(renderToStaticMarkup(el as ReactElement)).toContain("https://github.com/me/demo/pull/48");
+  expect(renderToStaticMarkup(el as ReactElement)).toContain("7d: held 1/1 [21–100%] · $1.20/kept · 1 in window"); // a sample of one: as wide as it is
+  expect(stateOf("ENG-157")).toBe("kept");
 
   await press("Queue again", "ENG-161");
   expect(stateOf("ENG-161")).toBe("queued");

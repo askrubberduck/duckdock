@@ -500,14 +500,16 @@ export interface ProjectSettings {
 // inspector: a claimed item is inspected before its PR by a second chat in its worktree; absent: on, its agent the
 // other family of the builder's (claude <-> codex). false: no inspection, claimed goes straight to pr.
 // watch: the watchdog's thresholds (FACTORY_WATCH), in minutes and calls; past one an item gets a note, nothing more.
-export interface FactorySettings { wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number } }
-export const FACTORY_DEFAULTS = { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 };
+// heldDays: a merged item's window (calendar days): kept once it passes without a revert of its landed SHA.
+export interface FactorySettings { heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number } }
+export const FACTORY_DEFAULTS = { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7 };
 export const FACTORY_WATCH = { silentMin: 15, turnMin: 60, repeats: 5 };
 // queued → working → claimed (commits, clean tree) → inspecting (the inspector chat's factory_verdict; a fail goes
-// back to working) → pr (a draft PR) → merged | closed (the PR's outcome, from GitHub). Only hostd moves an item, by
-// its artifacts; waiting-human leaves only by factory.resolve, and a pr item may be dropped by it. merged, closed and
-// dropped are off the line: the key can be enqueued again, as a new run.
-export type FactoryState = "queued" | "working" | "claimed" | "inspecting" | "pr" | "merged" | "closed" | "waiting-human" | "dropped";
+// back to working) → pr (a draft PR) → merged | closed (the PR's outcome, from GitHub) → (merged, in its held window)
+// kept | escaped (a revert of its landed SHA on the base branch within the window, or factory.escape). Only hostd
+// moves an item, by its artifacts; waiting-human leaves only by factory.resolve, and a pr item may be dropped by it.
+// merged and after it, closed and dropped are off the line: the key can be enqueued again, as a new run.
+export type FactoryState = "queued" | "working" | "claimed" | "inspecting" | "pr" | "merged" | "kept" | "escaped" | "closed" | "waiting-human" | "dropped";
 // One criterion's answer; text: the criterion, as hostd put it to the inspector.
 export interface FactoryCriterion { id: string; text: string; pass: boolean; evidence: string }
 // An inspection's answer for one round (each claimed → inspecting is one); sha: the HEAD it inspected.
@@ -531,9 +533,25 @@ export interface FactoryItem {
   watch: string | null;
   ask: { id: string; questions: Question[]; ts: number } | null;
   waitUntil: number | null;
+  heldUntil: number | null; // merged: its window's end
   run: number; // 1, then one more each time the key is enqueued again
   createdAt: number;
   updatedAt: number;
+}
+// A project's outcomes over the last days (factory.metrics), by when each item reached them. closed: items off the line
+// then; held: kept of kept + escaped, its Wilson 95% interval (null with none); fpy: kept with no defect sent back, no
+// wait for the human and one inspection round, of kept + escaped; limited: of closed, those parked on a limit;
+// humanMin: minutes items waited in waiting-human and on their questions then; inWindow: merged now.
+export interface FactoryMetrics {
+  project: string;
+  days: number;
+  closed: { kept: number; escaped: number; closed: number; dropped: number };
+  held: { k: number; n: number; lo: number; hi: number } | null;
+  usdPerKept: number | null; // the closed runs' dollars (all of each run's, resolves included) over kept; a key's earlier runs: their dollars are not kept
+  fpy: { k: number; n: number };
+  limited: { k: number; n: number };
+  humanMin: number;
+  inWindow: number;
 }
 export interface FactoryLog { project: string; key: string; run: number; ts: number; from: FactoryState | null; to: FactoryState; reason: string | null }
 export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string };
@@ -904,12 +922,15 @@ export interface Methods {
   // starts and no PR is made: no act is begun once it holds; one already under way (a turn, a message being
   // delivered, a push, a gh call) finishes. resolve: a waiting-human item to queued (it is judged
   // again, in the same chat, with fresh limits) or dropped; a pr item to dropped. stop: a working, claimed or
-  // inspecting item to waiting-human, its chats interrupted.
+  // inspecting item to waiting-human, its chats interrupted. escape: a merged item to escaped (the human saw it
+  // reverted or broken), reason required. metrics: by project, days default 7, from the line's own tables.
   "factory.enqueue": [{ project: string; key: string; prompt: string }, FactoryItem];
   "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; configured: Record<string, FactorySettings> }]; // configured: by project, its settings with the defaults
   "factory.halt": [{ project: string; on: boolean }, {}];
   "factory.resolve": [{ project: string; key: string; to: "queued" | "dropped" }, FactoryItem];
   "factory.stop": [{ project: string; key: string }, FactoryItem];
+  "factory.escape": [{ project: string; key: string; reason: string }, FactoryItem];
+  "factory.metrics": [{ project?: string; days?: number }, FactoryMetrics[]];
   // The MCP server's factory_verdict, token as tracker.call's: accepted only from the inspector chat of an item in
   // inspecting, once per round, naming each of its criteria once, with evidence on a pass; else an error (retry).
   "factory.verdict": [{ token: string; criteria: { id: string; pass: boolean; evidence: string }[]; notes?: string }, {}];

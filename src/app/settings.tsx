@@ -331,7 +331,7 @@ export function factoryNext(cur: ProjectSettings, eff: FactorySettings | undefin
   const was = facOf(eff);
   return { ...cur.factory, ...Object.fromEntries(Object.entries(fac).filter(([k, v]) => v !== was[k as keyof Fac])) };
 }
-const LIMITS = ["maxTurns", "maxUsd", "stallTurns", "retries"] as const;
+const LIMITS = ["maxTurns", "maxUsd", "stallTurns", "retries", "heldDays"] as const;
 function FactorySec({ on, setOn, fac, setFac, locked }: { on: boolean; setOn: (on: boolean) => void; fac: Fac; setFac: (f: Fac) => void; locked: boolean }) {
   const num = (k: keyof typeof FACTORY_DEFAULTS, min: number) => (
     <label key={k} className="field">

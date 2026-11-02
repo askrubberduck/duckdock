@@ -660,6 +660,8 @@ export async function startServer(
     "factory.halt": line.halt,
     "factory.resolve": line.resolve,
     "factory.stop": line.stopItem,
+    "factory.escape": line.escape,
+    "factory.metrics": line.metrics,
     "factory.verdict": line.verdict,
     "script.run": sessions.runScript,
     "script.stop": scripts.stop,
