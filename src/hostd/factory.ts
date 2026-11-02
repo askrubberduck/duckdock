@@ -248,8 +248,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     }
     if (v) return settle(r, v);
     if (r.inspect_sent && r.inspect_turns >= 2) return park(r, "the inspector gave no verdict");
-    await sessions.send({ session: s.id, text: r.inspect_sent ? REMIND : briefOf(r) });
-    set(r, { inspect_sent: r.inspect_sent + 1 });
+    const text = r.inspect_sent ? REMIND : briefOf(r);
+    set(r, { inspect_sent: r.inspect_sent + 1 }); // first: a verdict is taken only while a sent turn is unfinished
+    await sessions.send({ session: s.id, text });
   }
   const again = (r: Row) => void setTimeout(() => void serial(r, () => step(r))); // once this call has let go of the item
 
@@ -469,6 +470,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       const r = byInspector(id);
       if (!r) throw new Error("factory_verdict: this chat inspects no item now");
       if (verdictOf(r, r.round)) throw new Error("factory_verdict: this round already has its verdict");
+      // Only within a turn this round sent it: a call held from an earlier round, or after its turn, judges nothing.
+      if (r.inspect_turns >= r.inspect_sent) throw new Error("factory_verdict: no inspection turn of this round is under way");
       const want: { id: string; text: string }[] = JSON.parse(r.criteria ?? "[]");
       if (!Array.isArray(p.criteria)) throw new Error("factory_verdict: criteria must be a list");
       const seen = new Map<string, FactoryCriterion>();

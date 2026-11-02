@@ -358,3 +358,16 @@ test("a halt while the PR is made holds its comment: posted only once the halt e
   await c.call("factory.halt", { project: p.id, on: false });
   await until(() => (prs().some((l) => l.startsWith("pr comment")) ? true : null), 10_000, "the comment");
 }, 20_000);
+
+test("a verdict outside an inspection turn of the round is refused: one held from an earlier round judges nothing", async () => {
+  const { c, p, a, item, home } = await line("commit", ON);
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-20", prompt: "x" });
+  await inspecting(item, "ENG-20");
+  const i = await inspector(a.insp);
+  await c.call("factory.halt", { project: p.id, on: true }); // nothing new is sent meanwhile
+  openDb(home).raw.run("UPDATE factory_items SET inspect_sent = 0"); // a new round, its prompt not yet sent
+  await expect(answer(c, i)).rejects.toThrow("no inspection turn of this round is under way");
+  openDb(home).raw.run("UPDATE factory_items SET inspect_sent = 1, inspect_turns = 1"); // its turn over and counted
+  await expect(answer(c, i)).rejects.toThrow("no inspection turn of this round is under way");
+  expect((await item("ENG-20")).verdict).toBeUndefined();
+});
