@@ -276,7 +276,8 @@ export async function startServer(
     inspector: (id) => db.sessionOpts(id).inspector === true,
     builder: (id) => db.sessionOpts(id).factory === true && !db.sessionOpts(id).inspector && !db.sessionOpts(id).role,
     doc: (id) => !!line?.documents(id),
-    role: (id) => db.sessionOpts(id).factory === true && !!db.sessionOpts(id).role,
+    role: (id) => db.sessionOpts(id).factory === true && !!db.sessionOpts(id).role && !db.sessionOpts(id).product,
+    product: (id) => db.sessionOpts(id).factory === true && db.sessionOpts(id).product === true,
   });
   // Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME) as hostd's env, the host settings and
   // each project's local settings set it; unset, the default under $HOME. A ${secret:…} one is no path.
@@ -676,6 +677,10 @@ export async function startServer(
     "factory.dispute_open": line.disputeOpen,
     "factory.dispute": line.dispute,
     "factory.accept_verdict": line.acceptVerdict,
+    "factory.decide": line.decide,
+    "factory.confirm": line.confirm,
+    "factory.decisions": line.decisions,
+    "factory.resume": line.resume,
     "script.run": sessions.runScript,
     "script.stop": scripts.stop,
     "script.list": scripts.list,

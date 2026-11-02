@@ -1344,8 +1344,8 @@ function App({ client }: { client: Client }) {
     const rows = Object.entries(fac).filter(([h]) => connectedHosts().includes(h)).flatMap(([host, r]) => {
       const ids = [...new Set([...Object.keys(r.configured), ...r.items.map((i) => i.project), ...r.halted])];
       return ids.flatMap((id): Item[] => {
-        const halted = r.halted.includes(id), name = findProject(host, id)?.name ?? id;
-        const head: Item = { id: `${host}/${id}`, left: `── ${name} · ${host}${halted ? ` · ${t("factory.halted")}` : ""} ──`, right: t(halted ? "factory.resume" : "factory.halt"), fg: halted ? C.warn : C.text, keep: true,
+        const halted = r.halted.includes(id), paused = (r.paused ?? []).includes(id), name = findProject(host, id)?.name ?? id;
+        const head: Item = { id: `${host}/${id}`, left: `── ${name} · ${host}${halted ? ` · ${t("factory.halted")}` : ""}${paused ? ` · ${t("factory.paused")}` : ""} ──`, right: t(halted ? "factory.resume" : "factory.halt"), fg: halted ? C.warn : C.text, keep: true,
           run: () => run(call(host, "factory.halt", { project: id, on: !halted }).then(() => call(host, "factory.list", {})).then((x) => setFac((m) => ({ ...m, [host]: x })))) };
         return [head, ...r.items.filter((i) => i.project === id).map((i): Item => {
           const chat = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session);
@@ -1354,7 +1354,11 @@ function App({ client }: { client: Client }) {
           // Its question (answered in its chat) or watchdog note first: what needs the human now.
           // Its links (blocked: its reason names what it waits for); who waits for it is the app's card alone (a PR's URL fills the row).
           const role = (a: string) => a.replace(/^role(\+report)?:/, "");
-          const why = [i.ask && `? ${i.ask.questions[0]?.text ?? ""}`, i.dispute && t("factory.disputes", { id: i.dispute.criterion }), i.asking && t("factory.asksTo", { to: i.asking.to === "human" ? t("factory.human") : i.asking.to }),
+          // The product's decision on it: with the product (or under watch), or the human's to confirm (y / n on a gate row).
+          const d = (r.decisions ?? []).find((x) => x.project === id && x.key === i.key), ruling = d?.pending && d.outcome !== "escalated" ? d : undefined;
+          const product = d && !d.pending && t(`factory.outcome.${d.outcome}`); // pending: its reason says so
+          const confirm = (ok: boolean) => () => run(call(host, "factory.confirm", { project: id, decision: ruling!.id, ok }));
+          const why = [product, i.ask && `? ${i.ask.questions[0]?.text ?? ""}`, i.dispute && t("factory.disputes", { id: i.dispute.criterion }), i.asking && t("factory.asksTo", { to: i.asking.to === "human" ? t("factory.human") : i.asking.to }),
             delivered && i.acceptor !== "human" && t("factory.roleAccepts", { role: role(i.acceptor) }),
             i.acceptedBy?.startsWith("role:") && t("factory.acceptedBy", { who: role(i.acceptedBy) }), i.watch, ...(i.blocked ? [] : i.blockedBy.map((k) => t("factory.after", { key: k }))),
             i.spawnedFrom && t("factory.from", { key: i.spawnedFrom }), i.state === "accepted" && i.acceptedBy !== "human" ? null : i.reason].filter(Boolean).join(" · "); // a role's: who accepted it is the row, its note the choice's
@@ -1366,7 +1370,8 @@ function App({ client }: { client: Client }) {
             run: delivered ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.delivered")}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · a ${t("factory.accept")} · r ${t("factory.reject")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { a: accept("accept"), r: accept("reject"), ...(open && { o: open }) } })
             : i.report ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.report", { role: role(i.acceptedBy ?? "") })}${i.reason ? ` (${i.reason})` : ""}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · s ${t("factory.seen")}`, opts: { s: accept("seen") } })
-            : gate ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.prompt.split("\n")[0]} (${why})`, hint: `g ${t("factory.go")} · k ${t("factory.kill")}`, opts: { g: verdict("go"), k: verdict("kill") } })
+            : gate ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.prompt.split("\n")[0]} (${why})`, hint: `${ruling ? `y ${t("factory.confirm")} · n ${t("factory.rejectDecision")} · ` : ""}g ${t("factory.go")} · k ${t("factory.kill")}`,
+              opts: { g: verdict("go"), k: verdict("kill"), ...(ruling && { y: confirm(true), n: confirm(false) }) } })
             : running ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${why || t(`factory.state.${i.state}`)}`,
               // the criterion, the builder's why and the inspector's evidence: agents' text, fenced (shown, never rendered)
               ...(i.dispute && { doc: [t("factory.dispute", { id: i.dispute.criterion, text: i.dispute.text }), "", "```", i.dispute.why, "```", "", t("factory.evidence"), "", "```", i.dispute.evidence, "```"].join("\n") }),

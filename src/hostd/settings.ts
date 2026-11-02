@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import { AGENT_EXE, AGENT_HOME, AGENTS, FACTORY_KINDS, MAX_ROLE_BRIEF, TRACKER_SECRETS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode } from "../protocol.ts";
+import { AGENT_EXE, AGENT_HOME, AGENTS, FACTORY_KINDS, MAX_ROLE_BRIEF, TRACKER_SECRETS, WATCH_MODEL, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
 import { cleanOrigin } from "./git.ts";
 import { runFile, which } from "./proc.ts";
@@ -148,10 +148,17 @@ const checkProjectShape = shape({
     maxUsd: limitUsd,
     agent: agentKind,
     inspector: (v, at) => void (v !== false && shape({ agent: agentKind, model: str })(v, at)),
-    watch: shape({ silentMin: minutes, turnMin: minutes, repeats: count }),
+    watch: shape({ silentMin: minutes, turnMin: minutes, repeats: count, model: (v, at) => void ((typeof v !== "string" || !WATCH_MODEL.test(v)) && bad(at, `"claude:<model>", "codex:<model>" or "http:<model>@<baseUrl>"`)),
+      pass: (v, at) => void ((typeof v !== "number" || !(v > 0.5 && v <= 1)) && bad(at, "a number over 0.5, at most 1")), blocks: turns,
+      votes: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 15) && bad(at, "a whole number from 1 to 15")) }),
     // By document kind (code is the human's: its merge); a role's name as [roles] names one.
     accept: shape(Object.fromEntries(["default", ...FACTORY_KINDS.filter((k) => k !== "code")].map((k) => [k, (v: unknown, at: string) =>
       void ((typeof v !== "string" || !/^(human|role(\+report)?:[a-z][a-z0-9-]{0,39})$/.test(v)) && bad(at, `"human", "role:<name>" or "role+report:<name>"`))]))),
+    product: (v, at) => {
+      shape({ role: (r, a) => void ((typeof r !== "string" || !/^[a-z][a-z0-9-]{0,39}$/.test(r)) && bad(a, "a role's name")), gate: bool, disputes: bool, questions: bool,
+        goal: (g, a) => void ((typeof g !== "string" || g.length > MAX_ROLE_BRIEF) && bad(a, `a string of at most ${MAX_ROLE_BRIEF} characters`)) })(v, at);
+      if ((v as Obj).role === undefined) bad(`${at}.role`, "set");
+    },
   }),
   // A role's chat is read-only by claude's plan mode and denied tools (protocol.ts roles); codex's would only be told.
   roles: (v, at) => {
@@ -491,6 +498,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     secretSet: secrets.set,
     secretDelete: secrets.delete,
     secretList: secrets.list,
+    secretValue: (name: string): string | undefined => secrets.values()[name], // host-side callers' own (the factory watch's key); never sent
     redact: redactAll,
     redactStored: redactStoredAll,
     // What redactAll matches (redact.ts safeAt).

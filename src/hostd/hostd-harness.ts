@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
-import type { AdapterEvent, AdapterFactory, AdapterStart, ApprovalDecision, FactoryItem, FactoryLog, Project, Session, SessionEvent, Workspace } from "../protocol.ts";
+import type { AdapterEvent, AdapterFactory, AdapterStart, ApprovalDecision, Project, Result, Session, SessionEvent, Workspace } from "../protocol.ts";
 import { type Call } from "../client/move.ts";
 import { git } from "./git.ts";
 import { limits } from "./limits.ts";
@@ -284,15 +284,16 @@ export function fakeGh() {
 
 // Each send is one turn: commit writes and commits a file, dirty only writes it, noop changes nothing, hang never ends,
 // held hands the test its emit, to end the turn or ask. An inspector chat (its MCP env says so) is always held, apart:
-// insp has one entry per inspector agent started, in order; roles likewise, per role chat's agent (DUCKDOCK_MCP_ROLE).
+// insp has one entry per inspector agent started, in order; roles likewise, per role chat's agent (DUCKDOCK_MCP_ROLE),
+// products per product chat's (DUCKDOCK_MCP_PRODUCT).
 // answers, interrupts: what the builder was told.
 export type Mode = "commit" | "dirty" | "noop" | "hang" | "held";
 export type Inspector = { cwd: string; token: string; sends: string[]; emits: ((e: AdapterEvent) => void)[] };
 export function agent(mode: Mode) {
   const sends: string[] = [], tokens: string[] = [], emits: ((e: AdapterEvent) => void)[] = [], answers: [string, string[][] | null][] = [];
   let interrupts = 0;
-  const insp: Inspector[] = [], roles: Inspector[] = [];
-  const factory: AdapterFactory = async ({ cwd, emit, mcp, resume }) => mcp?.env.DUCKDOCK_MCP_INSPECTOR || mcp?.env.DUCKDOCK_MCP_ROLE ? ((me: Inspector) => ((mcp.env.DUCKDOCK_MCP_ROLE ? roles : insp).push(me), {
+  const insp: Inspector[] = [], roles: Inspector[] = [], products: Inspector[] = [];
+  const factory: AdapterFactory = async ({ cwd, emit, mcp, resume }) => mcp?.env.DUCKDOCK_MCP_INSPECTOR || mcp?.env.DUCKDOCK_MCP_ROLE || mcp?.env.DUCKDOCK_MCP_PRODUCT ? ((me: Inspector) => ((mcp.env.DUCKDOCK_MCP_PRODUCT ? products : mcp.env.DUCKDOCK_MCP_ROLE ? roles : insp).push(me), {
     agentSessionId: resume ?? "i1",
     send: (text: string) => void (me.sends.push(text), me.emits.push(emit)),
     interrupt: async () => {},
@@ -318,7 +319,7 @@ export function agent(mode: Mode) {
     answer: (id, a) => void answers.push([id, a]),
     stop: async () => {},
   });
-  return { factory, sends, tokens, emits, insp, roles, answers, interrupts: () => interrupts };
+  return { factory, sends, tokens, emits, insp, roles, products, answers, interrupts: () => interrupts };
 }
 
 // wrap: the test's hand on the agent (a slow stop, a failing start).
@@ -330,7 +331,7 @@ export async function line(mode: Mode, factory: object = {}, home?: string, wrap
   const { src } = await moveRig();
   const p = await c.call<Project>("project.add", { path: src });
   await c.call("settings.setLocal", { project: p.id, patch: { factory: { stallTurns: 10, inspector: false, ...factory } } }); // inspection: the test's to turn on
-  const list = () => c.call<{ items: FactoryItem[]; log: FactoryLog[]; halted: string[] }>("factory.list", { project: p.id });
+  const list = () => c.call<Result<"factory.list">>("factory.list", { project: p.id });
   const item = async (key: string) => (await list()).items.find((x) => x.key === key)!;
   const reach = (key: string, state: string) => until(async () => ((await item(key))?.state === state ? item(key) : null), 10_000, `${key} ${state}`);
   return { home, c, p, s, a, list, item, reach, src };
