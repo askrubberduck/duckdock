@@ -19,6 +19,8 @@ const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) =>
 // The inspector's verdict on its latest prompt: every id but skip, failing those in fail.
 const answer = (c: Client, i: Inspector, fail: string[] = [], skip?: string) =>
   c.call("factory.verdict", { token: i.token, criteria: ids(i.sends[0]!).filter((x) => x !== skip).map((id) => ({ id, pass: !fail.includes(id), evidence: `checked ${id}` })), notes: "" });
+// Ends the inspector's latest turn: only then is its verdict acted on.
+const end = (i: Inspector, e: object = {}) => i.emits.at(-1)!({ type: "turn_complete", ...e });
 const prs = () => ghCalls().filter((l) => l.startsWith("pr "));
 const inspector = (insp: Inspector[], n = 0) => until(() => (insp[n]?.sends.length ? insp[n]! : null), 10_000, "the inspector's prompt");
 
@@ -42,7 +44,11 @@ test("claimed is inspected by the other agent family in its worktree; a pass get
   expect([ic.agent, ic.permission, ic.workspace.id, i.cwd]).toEqual(["codex", "bypass", it.workspace!, ic.workspace.dir]);
   expect(prs()).toEqual([]);
   await answer(c, i);
+  await Bun.sleep(300);
+  expect([(await item("ENG-1")).state, prs()]).toEqual(["inspecting", []]); // mid-turn: nothing yet
+  end(i, { usage: [{ model: "gpt-5.6-luna", tokens: { in: 1_250_000, out: 0, cacheRead: 0, cacheWrite: 0 } }] }); // codex: tokens, no dollars
   const done = await reach("ENG-1", "pr");
+  expect(done.costUsd).toBe(0.75); // the builder's $0.5 and the inspector's tokens priced
   expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "claimed", "inspecting", "pr"]);
   await until(() => (prs().length === 2 ? true : null), 10_000, "the comment");
   expect(prs()[0]).toBe("pr create --draft --fill --head duckdock/eng-1");
@@ -50,8 +56,6 @@ test("claimed is inspected by the other agent family in its worktree; a pass get
   expect(ghCalls()).toContain("| pass | a test covers it | checked c2 |");
   expect([done.verdict?.pass, done.verdict?.round, done.verdict?.criteria.length]).toEqual([true, 1, 4]);
   expect(done.verdict?.sha).toBe((await git(i.cwd, ["rev-parse", "HEAD"])).trim());
-  i.emits[0]!({ type: "turn_complete", costUsd: 0.25 }); // its last turn counts on the item too
-  await until(async () => ((await item("ENG-1")).costUsd === 0.75 ? true : null), 10_000, "its cost");
 });
 
 test("factory.verdict from the builder chat and from another item's inspector is refused; the item stays as it was", async () => {
@@ -60,6 +64,7 @@ test("factory.verdict from the builder chat and from another item's inspector is
   const x = await reach("ENG-2", "inspecting");
   const ix = await inspector(a.insp);
   await answer(c, ix, ["c1"]); // fails, no retries: waiting-human, its inspector chat stays
+  end(ix);
   await reach("ENG-2", "waiting-human");
   await c.call("factory.enqueue", { project: p.id, key: "ENG-3", prompt: "three" });
   const y = await reach("ENG-3", "inspecting");
@@ -82,6 +87,7 @@ test("an inspector that commits, then passes: void, waiting-human, no PR", async
   await git(i.cwd, ["add", "."]);
   await commit(i.cwd, "inspector fixes it");
   await answer(c, i);
+  end(i);
   expect((await reach("ENG-4", "waiting-human")).reason).toBe("worktree changed during inspection");
   expect(prs()).toEqual([]);
 });
@@ -108,6 +114,7 @@ test("a fail goes back to the builder chat with what failed; the next round reus
   const first = await reach("ENG-6", "inspecting");
   const i = await inspector(a.insp);
   await answer(c, i, ["c2"]);
+  end(i);
   await until(() => (a.sends.length > 1 ? true : null), 10_000, "the builder's message");
   expect(a.sends[1]).toContain("- c2: a test covers it\n  checked c2");
   await until(() => (i.sends.length > 1 ? true : null), 10_000, "round 2"); // the builder committed again: inspected again
@@ -115,6 +122,7 @@ test("a fail goes back to the builder chat with what failed; the next round reus
   const again = await reach("ENG-6", "inspecting");
   expect([again.inspector, again.attempts]).toEqual([first.inspector, 1]);
   await c.call("factory.verdict", { token: i.token, criteria: ids(i.sends[1]!).map((id) => ({ id, pass: id !== "c1", evidence: "seen" })) });
+  end(i);
   const it = await reach("ENG-6", "waiting-human");
   expect([it.reason, it.attempts, it.verdict?.round]).toEqual(["inspection failed: c1", 1, 2]);
   expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "claimed", "inspecting", "working", "claimed", "inspecting", "waiting-human"]);
@@ -146,6 +154,7 @@ test("a pass while halted is kept; the PR comes only once the halt ends", async 
   const i = await inspector(a.insp);
   await c.call("factory.halt", { project: p.id, on: true });
   await answer(c, i);
+  end(i);
   await Bun.sleep(2500); // a tick past it
   const held = await item("ENG-8");
   expect([held.state, held.verdict?.pass, prs()]).toEqual(["inspecting", true, []]);
@@ -162,4 +171,22 @@ test("inspector = false: claimed goes straight to pr, no inspector chat", async 
   const it = await reach("ENG-9", "pr");
   expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "claimed", "pr"]);
   expect([it.inspector, a.insp.length, (await c.call<Session[]>("session.list")).length, prs()]).toEqual([null, 0, 1, ["pr create --draft --fill --head duckdock/eng-9"]]);
+});
+
+test("a kept pass does not outlive its inspector chat: removed, the item waits for the human", async () => {
+  const { c, p, a, reach } = await line("commit", ON);
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-10", prompt: "x" });
+  const it = await reach("ENG-10", "inspecting");
+  const i = await inspector(a.insp);
+  await c.call("factory.halt", { project: p.id, on: true });
+  await answer(c, i);
+  end(i);
+  await until(async () => ((await c.call<Session[]>("session.list")).find((s) => s.id === it.inspector)?.status === "idle" ? true : null), 10_000, "its turn over");
+  await c.call("session.remove", { session: it.inspector });
+  expect((await reach("ENG-10", "waiting-human")).reason).toBe("its inspector chat was removed");
+});
+
+test("an agent process may call factory.verdict: it is one of the MCP token methods", async () => {
+  const { AGENT_METHODS } = await import("../protocol.ts");
+  expect(AGENT_METHODS).toContain("factory.verdict");
 });
