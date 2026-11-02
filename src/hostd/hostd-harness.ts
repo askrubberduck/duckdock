@@ -219,12 +219,12 @@ export const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk
 
 // An adapter the test drives: it emits what the test says and records what hostd asked of it.
 export function manual() {
-  const seen = { starts: [] as AdapterStart[], sends: [] as string[], approved: [] as [string, ApprovalDecision][] };
+  const seen = { starts: [] as AdapterStart[], sends: [] as string[], approved: [] as [string, ApprovalDecision][], answered: [] as [string, string[][] | null][] };
   let emit: (e: AdapterEvent) => void = () => {};
   const factory: AdapterFactory = async (o) => {
     seen.starts.push(o);
     emit = o.emit;
-    return { agentSessionId: o.resume ?? M1, send: (t) => void seen.sends.push(t), interrupt: async () => {}, approve: (id, d) => void seen.approved.push([id, d]), stop: async () => {} };
+    return { agentSessionId: o.resume ?? M1, send: (t) => void seen.sends.push(t), interrupt: async () => {}, approve: (id, d) => void seen.approved.push([id, d]), answer: (id, a) => void seen.answered.push([id, a]), stop: async () => {} };
   };
   return { factory, seen, emit: (e: AdapterEvent) => emit(e) };
 }

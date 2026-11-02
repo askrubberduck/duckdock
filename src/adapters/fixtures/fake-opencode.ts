@@ -1,7 +1,8 @@
 // Stand-in for `opencode serve` (v2): checks Basic auth and replays streams recorded from a real 2.0.32 serve
 // (opencode-v2-*.jsonl) over SSE, under its own session id. A session created with ask rules gets the recorded ask
 // turn, which waits at permission.asked for a reply (a "reject" plays the recorded rejection). The prompt "loop" sends
-// one malformed event, then automatic compactions until interrupted. "seq"/"par": one shell call that asks twice
+// one malformed event, then automatic compactions until interrupted. "question": the recorded question turn (2.2.5),
+// which waits at form.created for a reply (a cancel plays the recorded dismissal). "seq"/"par": one shell call that asks twice
 // (external_directory, then shell), one ask at a time or both at once; "twice": two shell calls asking for echo. Each request is appended to $FAKE_OPENCODE_LOG.
 // A session update with a title echoes session.renamed.
 // FAKE_OPENCODE_SESSIONS: a json file of { info, messages } by session id, which GET /api/session/:id and its message
@@ -15,7 +16,7 @@ const read = async (name: string) => {
   const sid = ls.map((l) => JSON.parse(l)).find((e) => e.type === "session.execution.started")?.data.sessionID;
   return ls.filter((l) => JSON.parse(l).type !== "server.connected").map((l) => (sid ? l.replaceAll(sid, SID) : l));
 };
-const turns = { bypass: await read("bypass"), ask: await read("ask"), reject: await read("reject"), command: await read("command"), compact: await read("compact") };
+const turns = { bypass: await read("bypass"), ask: await read("ask"), reject: await read("reject"), command: await read("command"), compact: await read("compact"), question: await read("question"), dismissed: await read("question-reject") };
 const stored: Record<string, { info: object; messages: object[] }> = process.env.FAKE_OPENCODE_SESSIONS ? await Bun.file(process.env.FAKE_OPENCODE_SESSIONS).json() : {};
 const fixture = (n: string) => new Response(Bun.file(join(import.meta.dir, n)));
 
@@ -51,9 +52,11 @@ const event = (type: string, data: object) => send(JSON.stringify({ type, data: 
 async function replay(lines: string[]) {
   for (const l of lines) {
     send(l);
-    if (JSON.parse(l).type !== "permission.asked") continue;
+    const type = JSON.parse(l).type, rest = (t: string[]) => t.slice(t.findIndex((x) => JSON.parse(x).type === type) + 1);
+    if (type !== "permission.asked" && type !== "form.created") continue;
     const reply = await new Promise<string>((r) => (replied = r));
-    if (reply === "reject") return replay(turns.reject.slice(turns.reject.findIndex((x) => JSON.parse(x).type === "permission.asked") + 1));
+    if (reply === "reject") return replay(rest(turns.reject));
+    if (reply === "cancel") return replay(rest(turns.dismissed));
   }
 }
 
@@ -105,7 +108,7 @@ const server = Bun.serve({
         send("{bad json");
         event("session.execution.started", {});
         for (let i = 0; i < 5; i++) event("session.compaction.started", { reason: "auto" });
-      } else setTimeout(() => replay(turns[mode]), 10);
+      } else setTimeout(() => replay(body.text === "question" ? turns.question : turns[mode]), 10);
       return Response.json({ data: { id: "msg_fake", type: "user" } });
     }
     if (pathname === `/api/session/${SID}/compact`) {
@@ -115,6 +118,10 @@ const server = Bun.serve({
     if (pathname === `/api/session/${SID}/interrupt`) {
       event("session.execution.interrupted", { reason: "user" });
       return Response.json({ interrupted: true });
+    }
+    if (pathname.startsWith(`/api/session/${SID}/form/`)) {
+      replied(req.method === "DELETE" ? "cancel" : "reply");
+      return new Response(null, { status: 204 });
     }
     if (pathname.startsWith(`/api/session/${SID}/permission/`)) {
       const id = pathname.split("/")[5]!;

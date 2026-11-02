@@ -1,3 +1,5 @@
+import type { Question } from "../protocol.ts";
+
 // Secret values become ${secret:NAME} in everything hostd stores or sends. One pass over the raw text: every
 // occurrence of every secret line found first, overlapping or adjacent ones merged into one run, each run replaced
 // once. Replacing one secret before finding the next would break the match of one overlapping it.
@@ -191,3 +193,6 @@ export function safeAt(raw: string, lines: [string, string][], p: number, dir: "
   if (b) p = dir === "back" ? b[0] : b[1];
   return inPair(raw, p) ? p + (dir === "back" ? -1 : 1) : p;
 }
+
+// A question's answers as stored: a secret question's typed answer hidden.
+export const maskAnswers = (qs: Question[], answers: string[][]) => answers.map((a, i) => (qs[i]?.secret ? a.map(() => "•••") : a));

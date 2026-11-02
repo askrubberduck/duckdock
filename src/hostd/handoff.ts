@@ -47,6 +47,10 @@ function line(e: AgentEvent): string | null {
       return `[approval asked: ${e.tool} ${cut(firstLine(keyArg(e.input)), 200)}]`;
     case "approval_resolved":
       return `[approval: ${e.decision}]`;
+    case "question":
+      return `[question: ${cut(e.questions.map((q) => firstLine(q.text)).join("; "), 200)}]`;
+    case "answered":
+      return `[answered: ${e.answers ? cut(firstLine(e.answers.map((a) => a.join(", ")).join("; ")), 200) : "declined"}]`;
     case "turn_start":
       return `--- turn ${e.turn} ---`;
     case "turn_end":

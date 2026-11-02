@@ -14,7 +14,7 @@ export const eventBytes = () => limits.outBytes / 4;
 // still over it with its heavy payload left out, its type and the fields that tie it to the rest (ids, turn, success,
 // cost) kept and `omitted` saying what went; only one still over it after that as an error saying so. An approval is
 // never cut: its patterns and paths are what allowing grants (sessions.ts refuses one too large to show), so one over
-// it can only be that error.
+// it can only be that error; a question too (sessions.ts declines one too large).
 export const HEAVY: Partial<Record<SessionEvent["type"], string[]>> = {
   user: ["text", "images"], assistant_text: ["text"], thinking: ["text"], progress: ["text"], tool_call: ["input"],
   tool_result: ["patch", "output"], turn_end: ["diffstat"], error: ["message"], shell: ["command"], shell_end: ["output"],
@@ -24,7 +24,7 @@ const mb = (n: number) => `${(n / (1 << 20)).toFixed(1)} MB`;
 export function fit(e: SessionEvent): SessionEvent {
   const max = eventBytes(), n = size(e);
   if (n <= max) return e;
-  if (e.type === "approval_request") return tooLarge(e, n);
+  if (e.type === "approval_request" || e.type === "question") return tooLarge(e, n);
   const keep = max >> 4; // characters: up to 6 bytes each in JSON, room for a few such strings
   const cut = (v: unknown): unknown =>
     typeof v === "string" ? (v.length > keep ? `${v.slice(0, keep)}…` : v)

@@ -2,7 +2,7 @@
 // The app's sidebar: the host switcher, Needs you, pins, groups and the current host's projects > workspaces; and the
 // marks and rows it draws, which main.tsx's tabs, palette and crumb share.
 import { useState } from "react";
-import { ago, chatMark, key, lastActive, MARKS, marksOf, pendingApproval, setupText, state, summary, ticketOf, wsActive, wsLabel, type Mark } from "../client/store.ts";
+import { ago, chatMark, key, lastActive, MARKS, marksOf, pendingApproval, pendingQuestion, setupText, state, summary, ticketOf, wsActive, wsLabel, type Mark } from "../client/store.ts";
 import type { HostState } from "../client/types.ts";
 import type { Project, PullRequest, Session, Workspace } from "../protocol.ts";
 import { t, tn } from "../i18n/index.ts";
@@ -257,11 +257,11 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
           <div className="needs">
             <div className="needs-head">{t("side.needsYou")}{needs.length > 0 && <span className="dim">{needs.length}</span>}</div>
             {listed.shown.map(({ h, p, w, s, m }) => {
-              const ask = m === "input" && pendingApproval(key(h.name, s.id));
+              const ask = m === "input" && pendingApproval(key(h.name, s.id)), q = m === "input" && !ask && pendingQuestion(key(h.name, s.id));
               return (
                 <div key={key(h.name, s.id)} className={`row need mk-${m}`} onClick={() => pickChat(h.name, s)} {...pressKeys(() => pickChat(h.name, s))} title={`${h.name} · ${s.title || s.id}`}>
                   {m === "input" ? <span className="glyph" /> : <MarkGlyph m={m} />}
-                  <span className="name"><span>{p.name} / {byBranch(p, w) ? <b className="mono">{w.branch}</b> : <b>{wsLabel(w)}</b>}</span><span className="why">{ask ? `${ask.tool} ${summary(ask.input)}` : t(`mark.${m}`)}</span></span>
+                  <span className="name"><span>{p.name} / {byBranch(p, w) ? <b className="mono">{w.branch}</b> : <b>{wsLabel(w)}</b>}</span><span className="why">{ask ? `${ask.tool} ${summary(ask.input)}` : q ? q.questions[0]?.text : t(`mark.${m}`)}</span></span>
                   <span className="small age">{ago(Date.now() - lastActive(h.name, s))}</span>
                 </div>
               );

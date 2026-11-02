@@ -1,0 +1,1 @@
+{"tool": "AskUserQuestion", "input": {"questions": [{"question": "Which color do you prefer?", "header": "Color", "options": [{"label": "Red", "description": "Choose red"}, {"label": "Blue", "description": "Choose blue"}], "multiSelect": false}]}, "toolUseID": "toolu_01Eyd7bV5ajVhLYB3pKyFC45"}

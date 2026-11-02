@@ -13,6 +13,7 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
   let n = 0;
   let queue = Promise.resolve();
   const pending = new Map<string, (d: ApprovalDecision, message?: string) => void>();
+  const questions = new Map<string, (a: string[][] | null) => void>();
   let sid = resume ?? `fake-${crypto.randomUUID()}`;
 
   async function turn(text: string) {
@@ -24,6 +25,18 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
       return emit({ type: "turn_complete", costUsd: 0 });
     }
     if (text === "!exit") return emit({ type: "exit", message: "fake died" });
+    // "?…": a question of three (one choice; several or a typed one; a secret typed one), its answers echoed
+    if (text.startsWith("?")) {
+      const answers = new Promise<string[][] | null>((r) => questions.set(id, r));
+      emit({ type: "question", id, questions: [
+        { header: "Color", text: "Which color?", options: [{ label: "red" }, { label: "blue" }] },
+        { text: "Which sizes?", options: [{ label: "S" }, { label: "M" }, { label: "L" }], multi: true, custom: true },
+        { text: "Token?", options: [], custom: true, secret: true },
+      ] });
+      const a = await answers;
+      emit({ type: "assistant_text", text: a ? JSON.stringify(a) : "declined" });
+      return emit({ type: "turn_complete" });
+    }
     if (text === "!error") emit({ type: "error", message: "fake hiccup" });
     // "!bg <file>": a background task writing to file, running until stopTask; "!bgagent <file>": an agent's.
     if (text.startsWith("!bgagent ")) emit({ type: "task", task: { id: `bg${n}`, kind: "agent", description: "fake agent", status: "running", startedAt: 1 }, outputFile: text.slice(9) });
@@ -85,10 +98,16 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
     async interrupt() {
       for (const r of pending.values()) r("deny");
       pending.clear();
+      for (const r of questions.values()) r(null);
+      questions.clear();
     },
     approve(id, decision, message) {
       pending.get(id)?.(decision, message);
       pending.delete(id);
+    },
+    answer(id, answers) {
+      questions.get(id)?.(answers);
+      questions.delete(id);
     },
     compact() {
       queue = queue.then(() => {

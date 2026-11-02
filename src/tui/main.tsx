@@ -7,8 +7,8 @@ import { moveWorkspace } from "../client/move.ts";
 import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from "../client/hostlogin.ts";
 import { installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
 import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { isV1, VERSION, AGENTS, MAX_IMAGES, PLAN_AGENTS, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type HostSystem, type DiffCommit, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
-import { ago, ANSI, canInterrupt, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, outputOf, pendingApproval, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, waitingAfter, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
+import { isV1, VERSION, AGENTS, MAX_IMAGES, PLAN_AGENTS, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type Question, type HostSystem, type DiffCommit, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
+import { ago, ANSI, canInterrupt, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, outputOf, pendingApproval, pendingQuestion, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, waitingAfter, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, modelLabel, nextEffort, resetText, same, seedLoadout, switchBy, usageNote, windowLabel, type Slot } from "../client/models.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
 import { selAt, anchorOf, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, ESC_AGAIN, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, parentDir, pathParts, neighbour, newBelow, question, restoreTop, route, scrollPct, SLASH, SEP, shortModel, sideCols, shortVer, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type View, width } from "./keys.ts";
@@ -261,6 +261,7 @@ function App({ client }: { client: Client }) {
   // Tabs but none open (its chat was removed, here or elsewhere): open one, as on coming back.
   useEffect(() => void (!cur && wsCur && chats.length && pickWs(wsCur)), [cur?.key, wsCur, chats.join()]);
   const pending = cur && pendingApproval(cur.key);
+  const quest = cur && !pending ? pendingQuestion(cur.key) : undefined;
   const thePlan = planOf(pending);
   const evs = cur && state.events.get(cur.key);
   const started = evs?.findLast((e) => e.type === "turn_start"); // the running turn's, while status is working
@@ -497,7 +498,8 @@ function App({ client }: { client: Client }) {
   // Its prompt answers it only while the main view shows the chat it waits in, not under the workspaces panel (a: add project).
   const asking = !!pending && ((view === "chats" && focus !== "ws") || !at);
   // Chats waiting for approval, less the one whose prompt is on screen: the approval line over the status line.
-  const waiting = rows().filter((x) => x.session.status === "needs-approval" && !(asking && x.key === cur?.key));
+  const questing = !!quest && ((view === "chats" && focus !== "ws") || !at); // its question, the same way
+  const waiting = rows().filter((x) => x.session.status === "needs-approval" && !((asking || questing) && x.key === cur?.key));
   // !: the approval on the notice line, in full: its line, and one with what the question leaves out.
   const apRow = pop?.k === "approve" ? rows().find((x) => x.key === pop.key) : undefined;
   const apReq = apRow && pendingApproval(apRow.key);
@@ -513,6 +515,16 @@ function App({ client }: { client: Client }) {
   if (prompt.current.id !== promptId) (prompt.current = { id: promptId, key: cur?.key ?? "", at: Date.now(), moved: false, done: false }), (pickRef.current = 0);
   const [pick, setPick] = useState(0);
   useEffect(() => setPick(0), [promptId]);
+  // The question prompt, one question at a time: i its index, the answers so far, the highlight, what multi toggled,
+  // other: this one's answer is typed ("Other…", typed: it so far) in a field of its own, never the composer, whose
+  // draft is stored and shared and must not hold a secret; moved, at and done as the approval's. Rendered from the
+  // ref (keys in one burst), set re-renders.
+  const qId = questing ? quest.id : "";
+  const qRef = useRef({ id: "", key: "", i: 0, answers: [] as string[][], pick: 0, sel: [] as number[], other: false, typed: "", moved: false, at: 0, done: false });
+  if (qRef.current.id !== qId || (!!qId && qRef.current.key !== cur?.key)) // one question's id may recur in another chat
+    qRef.current = { id: qId, key: cur?.key ?? "", i: 0, answers: [], pick: 0, sel: [], other: false, typed: "", moved: false, at: Date.now(), done: false };
+  const [, setQTick] = useState(0);
+  const setQ = (o: Partial<typeof qRef.current>) => (Object.assign(qRef.current, o), setQTick((n) => n + 1));
 
   // workspace.status (ahead/behind, dirty, chat costs) of the selected workspace, for the changes title (also
   // collapsed) and the workspace view; again with each diff load.
@@ -891,7 +903,7 @@ function App({ client }: { client: Client }) {
   useEffect(() => (setSlashShut(null), reslash()), [!!formSlash]);
   const desc = (id: string) => ((b) => t(b.desc ?? b.label))(KEYS.find((b) => b.id === id)!);
   const own = () => Object.entries(SLASH).map(([name, id]) => ({ name, description: desc(id) }));
-  const slashList = (slashing && (formSlash || (!pop && focus === "composer" && !asking)) && slashShut !== slashQ
+  const slashList = (slashing && (formSlash || (!pop && focus === "composer" && !asking && !questing)) && slashShut !== slashQ
     && slashMatches([...(slashMid || formSlash ? [] : [...builtins(), ...own()]), ...cmds], `/${slashQ}`)) || [];
   // The command menu (the composer's and the new-chat form's), w columns wide: a rule with the pick's place, then a
   // window of max rows around the pick; the names in a column, the typed part and the pick in accent, `›` marking it.
@@ -1027,6 +1039,42 @@ function App({ client }: { client: Client }) {
     if (ANSWERS[i] === "always") askAlways(scopeOf(pendingApproval(r.key)!), go);
     else run(go()); // the prompt stays until hostd resolves it (done): a second key does nothing
     return true;
+  }
+  // The question prompt's keys: ↑↓ move, space toggles (multi), enter after ↑↓ (or space) picks and goes on, the last
+  // one sending them all; esc declines (not an interrupt). As the approval's, only CONFIRM_DELAY after the last key.
+  function questionKey(id: string, c: string, repeat: boolean): boolean {
+    const q = qRef.current, qq = quest!.questions[q.i]!, n = qq.options.length + (qq.custom ? 1 : 0);
+    if (id === "up" || id === "down") return setQ({ moved: true, pick: (q.pick + (id === "up" ? n - 1 : 1)) % n }), true;
+    if (!c && id !== "return" && id !== "escape") return false;
+    const now = Date.now(), quiet = now - q.at >= CONFIRM_DELAY;
+    if (c !== " ") q.at = now; // a toggle needs the wait but restarts none: enter right after it confirms
+    if (repeat || !quiet || q.done) return true;
+    if (id === "escape") return answerQ(null), true;
+    if (c === " " && qq.multi && q.pick < qq.options.length) return setQ({ moved: true, sel: q.sel.includes(q.pick) ? q.sel.filter((j) => j !== q.pick) : [...q.sel, q.pick] }), true;
+    if (id !== "return" || !q.moved) return true;
+    if (q.pick === qq.options.length) return setQ({ other: true, typed: "" }), focusOn("composer"), true;
+    if (qq.multi && !q.sel.length) return true; // nothing ticked: no answer yet
+    nextQ(qq.multi ? ticked(qq, q.sel) : [qq.options[q.pick]!.label]);
+    return true;
+  }
+  const ticked = (qq: Question, sel: number[]) => qq.options.filter((_, j) => sel.includes(j)).map((o) => o.label);
+  // "Other…"'s enter: the typed answer (a multi one keeps its ticks); again before it is through, nothing.
+  function otherAnswer() {
+    const q = qRef.current, qq = quest?.questions[q.i], value = q.typed.trim();
+    if (!qq || !q.other || !value || q.done) return;
+    nextQ(qq.multi ? [...ticked(qq, q.sel), value] : [value]);
+  }
+  function nextQ(a: string[]) {
+    const q = qRef.current, answers = [...q.answers, a];
+    if (answers.length < quest!.questions.length) return void setQ({ answers, i: q.i + 1, pick: 0, sel: [], other: false, typed: "", moved: false, at: Date.now() });
+    answerQ(answers);
+  }
+  function answerQ(answers: string[][] | null) {
+    // Live state, as the approval's: the burst may have left the chat.
+    const q = qRef.current, r = selectedRow();
+    if (focusRef.current !== "composer" || popRef.current || r?.key !== q.key || pendingQuestion(r.key)?.id !== q.id) return;
+    q.done = true;
+    run(call(r.host.name, "session.answer", { session: r.session.id, id: q.id, answers }).catch((e) => ((q.done = false), Promise.reject(e))));
   }
   // !: the approvals waiting anywhere, round from the selected chat (store.ts waitingAfter), less those answered here
   // (hostd's resolve is on its way).
@@ -1398,6 +1446,8 @@ function App({ client }: { client: Client }) {
     approvals: (id) => {
       const l = pendList();
       if (l.length) return approveAt(l[0]);
+      const qw = waitingAfter(state.selected).find((x) => pendingQuestion(x.key)); // a question is answered in its chat
+      if (qw) return pickChat(qw.key), focusOn("composer");
       return id === "!" ? compose("!") : notify(t("tui.ap.none"));
     },
     fold: () => ((f) => (f ? toggleFold(f.path) : false))(files?.find((x) => x.path === filePathRef.current) ?? files?.[order[0]!]),
@@ -1621,11 +1671,18 @@ function App({ client }: { client: Client }) {
   function handle(id: string, k: KeyEvent): boolean {
     const c = printable(k), focus = focusRef.current;
     if (id !== "escape") mode.current.escAt = 0; // esc esc: two in a row, nothing between
+    // "Other…" is modal: its field takes every key (no verb, no draft) but esc (back to the options), ^v and quitting.
+    if (questing && qRef.current.other && !popRef.current) {
+      if (id === "escape") return setQ({ other: false, typed: "", at: Date.now() }), true;
+      if (id === "ctrl+v") return pasteClip(), true;
+      if (id !== "ctrl+c" && id !== "ctrl+q") return false;
+    }
     if (!popRef.current && !filter?.typing) {
       // The prompt's keys only while its composer has focus (live: tab may have left it earlier in this burst).
       if (asking && focus === "composer" && promptKey(id, c, !!k.repeated || k.eventType === "repeat")) return true;
+      if (questing && focus === "composer" && questionKey(id, c, !!k.repeated || k.eventType === "repeat")) return true;
       // ? on an empty composer: the keys (as in Claude Code); a list's ? is its binding's.
-      if (c === "?" && focus === "composer" && !inputRef.current?.plainText && !(cur && drafts.current.get(cur.key))) return ACT.help!(), true;
+      if (c === "?" && focus === "composer" && !questing && !inputRef.current?.plainText && !(cur && drafts.current.get(cur.key))) return ACT.help!(), true;
     }
     // esc and tab in the composer are its slash popup's first (close, complete).
     if ((id === "escape" || id === "tab") && focus === "composer" && !popRef.current && slashList.length) return slashKey(id);
@@ -1651,7 +1708,7 @@ function App({ client }: { client: Client }) {
     }
     if (r === "paste") return pasteClip(), true;
     if (r === "interrupt") return ACT.interrupt!(), true;
-    if (r === "compose") return pending ? focusOn("composer") : compose(c), true; // its prompt: typing is not an answer
+    if (r === "compose") return pending || (quest && !qRef.current.other) ? focusOn("composer") : compose(c), true; // its prompt: typing is not an answer
     if (r === "input") {
       // ⌫ right after a placeholder takes it whole, and so its image
       const ta = inputRef.current, o = ta?.cursorOffset ?? 0;
@@ -1723,8 +1780,10 @@ function App({ client }: { client: Client }) {
   const pickScript = (id: string) => void (popRef.current || (focusOn("scripts"), setScriptIdx(Number(id))));
   // ctrl+v: the clipboard's image, else its text (a terminal's own paste is a bracketed one, below).
   function pasteClip() {
-    const k = cur?.key;
+    const k = cur?.key, q = qRef.current;
     if (!k) return;
+    // "Other…": text only, into its field while it is still open (the paste may land after the question went)
+    if (q.other) return void run(clipText().then((s) => s && qRef.current === q && q.other && !q.done && setQ({ typed: q.typed + s })));
     run(clipImage().then(async (img) => {
       if (img) return attach(k, img);
       const s = await clipText();
@@ -1751,6 +1810,7 @@ function App({ client }: { client: Client }) {
     mode.current.escAt = 0;
     // A paste on the approval prompt is not an answer, nor a draft: dropped, and the prompt waits again.
     if (prompt.current.id && !popRef.current) return (prompt.current.at = Date.now()), true;
+    if (qRef.current.id && !popRef.current) return qRef.current.other ? false : ((qRef.current.at = Date.now()), true); // "Other…": its field's
     if (focusRef.current === "composer" && !popRef.current && attachPath(stripAnsiSequences(decodePasteBytes(e.bytes)))) return true;
     if (popRef.current || filter?.typing || focusRef.current === "composer") return false;
     compose(stripAnsiSequences(decodePasteBytes(e.bytes)));
@@ -1915,7 +1975,7 @@ function App({ client }: { client: Client }) {
         {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
         {cur?.session.remote && <RemoteLine url={cur.session.remote} />}
         {cleared.hidden > 0 && <Click flexShrink={0} click={cleared.show}><text fg={C.dim} wrapMode="none">▸ {tn("chat.earlier", cleared.hidden)}</text></Click>}
-        {nodes.map((n) => <box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}><Entry n={n} pending={n.e === pending || unsent.includes(n.e)} open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))} syntax={syntax} width={mainW - 5} toggle={toggleStep} live={cur && (n.e.type === "tool_call" || n.e.type === "shell") ? outputOf(cur.key, n.e.id) : undefined} /><Omitted n={n} dump={dump} /></box>)}
+        {nodes.map((n) => <box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}><Entry n={n} pending={n.e === pending || n.e === quest || unsent.includes(n.e)} open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))} syntax={syntax} width={mainW - 5} toggle={toggleStep} live={cur && (n.e.type === "tool_call" || n.e.type === "shell") ? outputOf(cur.key, n.e.id) : undefined} /><Omitted n={n} dump={dump} /></box>)}
         {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} step={evs && nowStep(evs)} width={mainW - 5} />}
       </scrollbox>
     );
@@ -1925,7 +1985,8 @@ function App({ client }: { client: Client }) {
     if (cur) {
       const typing = !pop && focus === "composer";
       const cost = (state.events.get(cur.key) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? e.costUsd ?? 0 : 0), 0);
-      const run = strip(asking ? [] : runLines), hint = `  ${t("run.openKey")}`, aw = mainW - 4;
+      const qq = questing ? quest.questions[qRef.current.i] : undefined, q = qRef.current;
+      const run = strip(asking || questing ? [] : runLines), hint = `  ${t("run.openKey")}`, aw = mainW - 4;
       const pics = atts.get(cur.key) ?? [], picRows = (pics.length ? 1 : 0) + (lostHere.length ? 1 : 0) + run.lines.length + (run.more ? 1 : 0); // and the running strip's and the lost line
       // rows left above the composer (its bottom border) less the notes under the list
       const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 5 - (inRows + 1 + picRows) - (slashErr ? 1 : 0)));
@@ -1939,6 +2000,17 @@ function App({ client }: { client: Client }) {
         <text height={1} flexShrink={0} wrapMode="none"><span fg={C.accent}>› </span>
           {(thePlan === undefined ? [t("tui.ask.yes"), t("tui.ask.always", { scope: scopeOf(pending) }), t("tui.ask.no")] : [t("ap.approve"), t("ap.deny"), t("ap.handoff")]).map((x, i) => <span key={i} fg={i === pick ? C.text : C.dim} bg={i === pick ? C.selBg : undefined}>{` ${i + 1} ${x} `}</span>)}
         </text>
+      </> : qq && q.other ? <>
+        <text height={1} flexShrink={0} wrapMode="none" fg={C.accentText}>{cut(`? ${qq.text}${qq.secret ? `  ${t("q.secret")}` : ""}`, mainW - 4)}</text>
+        <box flexDirection="row" height={1} flexShrink={0}>
+          <text fg={C.accent} flexShrink={0}>{"› "}</text>
+          <input focused={!pop} value={q.typed} onInput={(v: string) => q.other && !q.done && setQ({ typed: v })} onSubmit={otherAnswer} placeholder={t("q.otherPlaceholder")} flexGrow={1} />
+        </box>
+      </> : qq ? <>
+        <text height={1} flexShrink={0} wrapMode="none" fg={C.accentText}>{cut(`? ${qq.header ? `${qq.header}: ` : ""}${qq.text}${quest!.questions.length > 1 ? `  ${q.i + 1}/${quest!.questions.length}` : ""}`, mainW - 4)}</text>
+        {[...qq.options.map((o) => `${qq.multi ? (q.sel.includes(qq.options.indexOf(o)) ? "[x] " : "[ ] ") : ""}${o.label}${o.description ? ` — ${o.description}` : ""}`), ...(qq.custom ? [t("q.other")] : [])].map((x, j) => (
+          <text key={j} height={1} flexShrink={0} wrapMode="none"><span fg={C.accent}>{j === q.pick ? "› " : "  "}</span><span fg={j === q.pick ? C.text : C.dim} bg={j === q.pick ? C.selBg : undefined}>{cut(x, mainW - 6)}</span></text>
+        ))}
       </> : <>
         {run.lines.map((x, i) => (
           <Click key={i} click={() => openRun(x)}><text height={1} flexShrink={0} wrapMode="none">
@@ -2123,16 +2195,16 @@ function App({ client }: { client: Client }) {
 
   // Approval line over the status line: the chat on screen under the workspaces panel (enter answers it), else the
   // first chat waiting, the selected one too when the main view shows something else; the open chat's own is its prompt.
-  const here = !asking && view === "chats" && !!pending && !!cur;
+  const here = !asking && !questing && view === "chats" && !!(pending || quest) && !!cur;
   const other = here ? cur : waiting[0];
-  const otherAsk = other && pendingApproval(other.key);
-  const askLine = other ? asks({ agent: other.session.agent, tool: otherAsk?.tool ?? "", input: otherAsk?.input, chat: other.session.title || other.session.id, more: waiting.length - 1, here, key: focus === "composer" ? "M-!" : "!" }) : "";
+  const otherAsk = other && pendingApproval(other.key), otherQ = other && !otherAsk ? pendingQuestion(other.key) : undefined;
+  const askLine = other ? asks({ agent: other.session.agent, tool: otherAsk?.tool ?? "", input: otherAsk?.input, text: otherQ?.questions[0]?.text.split("\n")[0], chat: other.session.title || other.session.id, more: waiting.length - 1, here, key: focus === "composer" ? "M-!" : "!" }) : "";
   // Status line: the notice, then the focused context's keys (in command mode, its verbs), cut to fit.
   const note = noticeShown(state.notices);
   const left = note.n ? `${label(note.n)}${note.more ? ` +${note.more}` : ""}` : "";
   const shown = (b: Binding) => b.footer && live(b);
   // An open popup's keys are in its frame; the approval's (no popup) here.
-  const keys = pop && pop.k !== "approve" ? "" : keysHint ?? (filter?.typing ? t("tui.filterKeys") : asking ? t(thePlan === undefined ? "tui.promptKeys" : "tui.planKeys") : focus === "composer" && slashList.length ? t("tui.slashKeys")
+  const keys = pop && pop.k !== "approve" ? "" : keysHint ?? (filter?.typing ? t("tui.filterKeys") : asking ? t(thePlan === undefined ? "tui.promptKeys" : "tui.planKeys") : questing ? t(qRef.current.other ? "q.otherKeys" : quest.questions[qRef.current.i]?.multi ? "q.multiKeys" : "q.keys") : focus === "composer" && slashList.length ? t("tui.slashKeys")
     : fit([...KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)), ...KEYS.filter((b) => !!also && !b.ctx.includes(ctx) && b.ctx.includes(also) && shown(b))]
       .map((b) => `${keyText(b)} ${t(b.label)}`), cols - width(left) - 3, `? ${t("tui.k.help")}`));
 

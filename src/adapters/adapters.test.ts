@@ -351,11 +351,8 @@ test("opencode v2: another session's events, a re-sent tool end and step costs",
 });
 
 test("opencode rules and replies", () => {
-  expect(opencodeRules("bypass")).toEqual([
-    { action: "*", resource: "*", effect: "allow" },
-    { action: "question", resource: "*", effect: "deny" },
-  ]);
-  expect(opencodeRules("ask").map((r) => `${r.action}:${r.effect}`)).toEqual(["*:ask", "read:allow", "glob:allow", "grep:allow", "skill:allow", "duckdock_ticket_get:allow", "duckdock_ticket_search:allow", "duckdock_session_list:allow", "duckdock_session_message:allow", "subagent:deny", "question:deny"]);
+  expect(opencodeRules("bypass")).toEqual([{ action: "*", resource: "*", effect: "allow" }]);
+  expect(opencodeRules("ask").map((r) => `${r.action}:${r.effect}`)).toEqual(["*:ask", "read:allow", "glob:allow", "grep:allow", "skill:allow", "question:allow", "duckdock_ticket_get:allow", "duckdock_ticket_search:allow", "duckdock_session_list:allow", "duckdock_session_message:allow", "subagent:deny"]);
   // "always" is never sent: opencode would keep it for the project; duckdock grants it to the session itself
   expect((["allow", "always", "deny"] as const).map(replyOf)).toEqual(["once", "once", "reject"]);
 });
@@ -898,11 +895,11 @@ test("images: claude base64 blocks then the text; codex local files; opencode da
   expect(opencodeFiles()).toEqual([]);
 });
 
-test("claude options: an untrusted project loads only the user's settings; AskUserQuestion is off", () => {
+test("claude options: an untrusted project loads only the user's settings; AskUserQuestion is on", () => {
   const o: AdapterStart = { cwd: "/x", permission: "ask", emit: () => {}, beforeTool: async () => {} };
   expect(claudeOptions(o, "claude", new Map()).settingSources).toEqual(["user"]);
   expect(claudeOptions({ ...o, trusted: true }, "claude", new Map()).settingSources).toEqual(["user", "project", "local"]);
-  expect(claudeOptions(o, "claude", new Map()).disallowedTools).toEqual(["AskUserQuestion"]);
+  expect(claudeOptions(o, "claude", new Map()).disallowedTools).toBeUndefined();
 });
 
 test("duckdock's MCP server: beside the user's own in each agent's start; its writes are asked, its reads not", async () => {
@@ -1010,16 +1007,18 @@ async function fakeCodex(o: Partial<AdapterStart>, env: Record<string, string> =
   }
 }
 
-test("codex: an elicitation not duckdock's own form-mode tool approval is refused, also in bypass", async () => {
+test("codex: another server's form elicitation is a question, also in bypass; a url one is refused", async () => {
   const dir = await temp("dd-codex-");
   const { a, log, done } = await fakeCodex({ permission: "bypass" }, { FAKE_CODEX_TURN: "codex-elicit.jsonl", FAKE_CODEX_LOG: join(dir, "log") });
   a.send("hi");
   await done;
-  await Bun.sleep(100);
+  const q = await until(() => log.find((e) => e.type === "question"));
+  expect(q).toEqual({ type: "question", id: expect.any(String), questions: [{ text: 'Allow the user-owned MCP server to run tool "wipe"?', options: [{ label: "Accept" }] }] });
+  a.answer!(q.id, null);
+  const replies = async () => (await Bun.file(join(dir, "log")).text()).trim().split("\n").map((l) => JSON.parse(l)).filter((r) => r.id === "e1" || r.id === "e2");
+  const got = await until(async () => { const r = await replies(); return r.length === 2 && r; });
   await a.stop();
-  const replies = (await Bun.file(join(dir, "log")).text()).trim().split("\n").map((l) => JSON.parse(l)).filter((r) => r.id === "e1" || r.id === "e2");
-  const refused = { code: -32601, message: "duckdock: unsupported request mcpServer/elicitation/request" };
-  expect(replies).toEqual([{ id: "e1", error: refused }, { id: "e2", error: refused }]);
+  expect(got).toEqual([{ id: "e2", error: { code: -32601, message: "duckdock: unsupported request mcpServer/elicitation/request" } }, { id: "e1", result: { action: "decline", content: null, _meta: null } }]);
   expect(log.some((e) => e.type === "approval_request")).toBe(false);
 });
 

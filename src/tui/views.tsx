@@ -515,6 +515,13 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
     }
     case "approval_resolved":
       return <text fg={C.dim}>  ⎿  {t(`decision.${e.decision}`)}</text>;
+    case "question": // pending: its options too (the prompt under it answers)
+      return <box flexDirection="column" marginTop={1} flexShrink={0}>{e.questions.map((q, i) => <box key={i} flexDirection="column" flexShrink={0}>
+        <text fg={pending ? C.accentText : C.dim}>? {q.header ? `${q.header}: ` : ""}{q.text}</text>
+        {pending && q.options.map((o, j) => <text key={j} fg={C.dim}>{`    ${q.multi ? "□" : "○"} ${o.label}${o.description ? ` — ${o.description}` : ""}`}</text>)}
+      </box>)}</box>;
+    case "answered":
+      return <text fg={C.dim}>  ⎿  {e.answers ? e.answers.map((a) => a.join(", ")).join(" · ") : t("q.declined")}</text>;
     case "turn_start":
       return null;
     case "turn_end": {

@@ -187,7 +187,7 @@ export function marksOf(host: string, ss: Session[]) {
   const unread = ms.filter((m) => m === "unread").length;
   return { mark: MARKS.find((m) => ms.includes(m)), unread, waiting: unread + ms.filter((m) => m === "input").length };
 }
-const REPLY = new Set(["assistant_text", "approval_request", "turn_end", "error", "message"]); // message: another chat's, waiting for the user
+const REPLY = new Set(["assistant_text", "approval_request", "question", "turn_end", "error", "message"]); // message: another chat's, waiting for the user
 const replies = new Map<Key, number>(); // each chat's last reply seq, kept by append: survives evict()
 const lastReply = (k: Key) => replies.get(k) ?? state.events.get(k)?.findLast((e) => REPLY.has(e.type))?.seq ?? 0;
 export const isUnread = (k: Key) => lastReply(k) > (state.seen.get(k) ?? 0);
@@ -372,6 +372,14 @@ export function pendingApproval(k: Key) {
   const turn = evs.slice(evs.findLastIndex((e) => e.type === "turn_end") + 1);
   const resolved = new Set(turn.flatMap((e) => (e.type === "approval_resolved" ? [e.id] : [])));
   return turn.findLast((e): e is Extract<SessionEvent, { type: "approval_request" }> => e.type === "approval_request" && !resolved.has(e.id));
+}
+// The same for the agent's questions (answered resolves one); none once the chat stopped waiting (the agent exited).
+export function pendingQuestion(k: Key) {
+  if (rows().find((r) => r.key === k)?.session.status !== "needs-approval") return undefined;
+  const evs = state.events.get(k) ?? [];
+  const turn = evs.slice(evs.findLastIndex((e) => e.type === "turn_end") + 1);
+  const answered = new Set(turn.flatMap((e) => (e.type === "answered" ? [e.id] : [])));
+  return turn.findLast((e): e is Extract<SessionEvent, { type: "question" }> => e.type === "question" && !answered.has(e.id));
 }
 
 // The UI asks when a project opens or a workspace is picked, each 60 s while it has focus, and on refresh (which

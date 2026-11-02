@@ -1,7 +1,9 @@
 import { getSessionInfo, query, renameSession, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type Options, type PermissionMode as SdkPermissionMode, type PermissionResult, type PermissionUpdate, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
+import type { AskUserQuestionInput } from "@anthropic-ai/claude-agent-sdk/sdk-tools";
 import { which } from "../hostd/proc.ts";
+import { schemaContent, schemaQuestions } from "./questions.ts";
 import { claudeAcc } from "./turn-usage.ts";
-import { MCP_READ_TOOLS, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type BgTask, type Hunk, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type SlashCommand, type UsageWindow } from "../protocol.ts";
+import { MCP_READ_TOOLS, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type BgTask, type Hunk, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type Question, type SlashCommand, type UsageWindow } from "../protocol.ts";
 
 // Whole: hostd cuts it to TEXT_CAP after redacting.
 const stringify = (content: unknown): string =>
@@ -294,8 +296,18 @@ export async function shortTitle(o: { text: string; binary?: string; env?: Recor
 
 const workMode = (p: PermissionMode): SdkPermissionMode => (p === "bypass" ? "bypassPermissions" : "default");
 
-// query()'s options for an agent session. pending: approval resolvers by id, which approve() answers.
-export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<string, (d: ApprovalDecision, message?: string) => void>): Options {
+// query()'s options for an agent session. pending: approval resolvers by id, which approve() answers; asked: question
+// resolvers by id, which answer() answers (null: declined, as an abort).
+export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<string, (d: ApprovalDecision, message?: string) => void>,
+  asked = new Map<string, (a: string[][] | null) => void>()): Options {
+  const ask = (id: string, questions: Question[], signal: AbortSignal) => {
+    const answer = new Promise<string[][] | null>((r) => {
+      asked.set(id, (a) => (asked.delete(id), r(a)));
+      signal.addEventListener("abort", () => asked.get(id)?.(null), { once: true });
+    });
+    opts.emit({ type: "question", id, questions });
+    return answer;
+  };
   return {
     pathToClaudeCodeExecutable: exe,
     cwd: opts.cwd,
@@ -306,20 +318,27 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
     ...(opts.fast && { settings: { fastMode: true } }),
     // An untrusted repo's own settings carry hooks and allow rules: only the user's (as agent.models' listing).
     settingSources: opts.trusted ? ["user", "project", "local"] : ["user"],
-    disallowedTools: ["AskUserQuestion"], // no client answers it: it would read as answered with nothing
     // duckdock's MCP server beside the user's own (theirs still load); its writes go through canUseTool.
     ...(opts.mcp && { mcpServers: { duckdock: { type: "stdio", command: opts.mcp.command, args: opts.mcp.args, env: opts.mcp.env } } }),
     perTaskStopAffordance: true, // session.stopTask: an interrupt ends the turn, background tasks keep running
     systemPrompt: { type: "preset", preset: "claude_code", append: opts.instructions },
     permissionMode: opts.plan ? "plan" : workMode(opts.permission),
     ...(opts.permission === "bypass" && { allowDangerouslySkipPermissions: true }),
-    // Asked in default and plan mode only: a bypass chat's asks are those of its plan mode.
+    // Asked in default and plan mode only: a bypass chat's asks are those of its plan mode. AskUserQuestion comes
+    // here in bypass too (CLI 2.1, despite the SDK's warning that bypass shadows this callback).
     // suppressAlwaysAllowRule: the rule "always" would write grants more than this ask, so none is offered
     // and an "always" answer counts as allow.
     canUseTool: async (tool, toolInput, { suggestions, suppressAlwaysAllowRule, toolUseID, signal }): Promise<PermissionResult> => {
       // duckdock's ticket reads, unasked (not allowedTools: the SDK warns that it shadows this callback)
       if (opts.mcp && MCP_READ_TOOLS.some((t) => tool === `mcp__duckdock__${t}`)) return { behavior: "allow", updatedInput: toolInput };
       const id = toolUseID ?? crypto.randomUUID();
+      // The CLI adds "Other" itself, so any typed answer goes; a multi-select's answers are comma-separated.
+      if (tool === "AskUserQuestion") {
+        const qs = (toolInput as unknown as AskUserQuestionInput).questions;
+        const a = await ask(id, qs.map((q) => ({ header: q.header, text: q.question, options: q.options.map((o) => ({ label: o.label, description: o.description })), multi: q.multiSelect, custom: true })), signal);
+        if (!a) return { behavior: "deny", message: "The user declined to answer" };
+        return { behavior: "allow", updatedInput: { ...toolInput, answers: Object.fromEntries(qs.map((q, i) => [q.question, (a[i] ?? []).join(", ")])) } };
+      }
       // The plan's approval: plan mode ends into the chat's own permission, not a mode the CLI suggests.
       const exit = tool === "ExitPlanMode";
       const grant = suppressAlwaysAllowRule || exit ? undefined : suggestions?.length ? suggestions : undefined;
@@ -334,6 +353,12 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
         return { behavior: "deny", message: exit ? (m ? `The user did not approve the plan: ${m}` : "The user did not approve the plan; stay in plan mode and revise it with them") : m ? `Denied by user: ${m}` : "Denied by user" };
       if (exit) return { behavior: "allow", updatedInput: toolInput, updatedPermissions: [{ type: "setMode", mode: workMode(opts.permission), destination: "session" }] };
       return { behavior: "allow", updatedInput: toolInput, ...(d === "always" && grant && { updatedPermissions: grant }) };
+    },
+    // An MCP server's form as questions; a url one (a browser sign-in) is declined.
+    onElicitation: async (r, { signal }) => {
+      if (r.mode === "url") return { action: "decline" };
+      const a = await ask(crypto.randomUUID(), schemaQuestions(r.requestedSchema, r.message), signal);
+      return a ? { action: "accept", content: schemaContent(r.requestedSchema, a) as Record<string, string> } : { action: "decline" };
     },
     hooks: {
       PreToolUse: [
@@ -370,9 +395,10 @@ export const claude: AdapterFactory = async (opts) => {
   };
 
   const pending = new Map<string, (d: ApprovalDecision, message?: string) => void>();
+  const asked = new Map<string, (a: string[][] | null) => void>();
   let agentSessionId: string | null = opts.resume ?? null;
 
-  const q = query({ prompt: input(), options: claudeOptions(opts, exe, pending) });
+  const q = query({ prompt: input(), options: claudeOptions(opts, exe, pending, asked) });
   let plan = !!opts.plan; // the mode as the CLI last said, or configure set it
 
   const cost: Parameters<typeof mapClaudeMessage>[1] = { total: opts.resume ? (opts.costUsd ?? 0) : 0 };
@@ -442,6 +468,9 @@ export const claude: AdapterFactory = async (opts) => {
     approve(id, decision, message) {
       pending.get(id)?.(decision, message);
       pending.delete(id);
+    },
+    answer(id, answers) {
+      asked.get(id)?.(answers);
     },
     // A slash command the SDK takes as input; it ends with a compact_boundary and a result.
     compact() {
