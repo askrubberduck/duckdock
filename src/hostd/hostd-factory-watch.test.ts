@@ -1,0 +1,153 @@
+// The factory line's watchdog and Needs you (factory.ts watchOf, ask, outage, factory.stop): on scripted agents.
+import { afterEach, expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { AGENT_METHODS, type FactoryItem, type Session } from "../protocol.ts";
+import { openDb } from "./db.ts";
+import { git } from "./git.ts";
+import { agent, cleanup, client, commit, fakeGh, line, start, until } from "./hostd-harness.ts";
+
+afterEach(cleanup);
+
+const { ghReset } = fakeGh();
+const OVERLOADED = "claude: API Error: 529 overloaded";
+
+// The item's chat started and its first turn under way (held: the test ends it).
+const held = async (o: object = {}, key = "ENG-1") => {
+  const l = await line("held", o);
+  await l.c.call("factory.enqueue", { project: l.p.id, key, prompt: "x" });
+  await until(() => (l.a.emits.length ? true : null), 10_000, "its prompt");
+  return { ...l, it: await l.item(key) };
+};
+const watched = (item: (k: string) => Promise<FactoryItem>, f: (w: string | null) => boolean) =>
+  until(async () => ((x) => (f(x.watch) ? x : null))(await item("ENG-1")), 10_000, "the watch note");
+
+test("a silent chat gets a note, logged once, cleared by its next event; the item stays working", async () => {
+  const { a, item, list } = await held({ watch: { silentMin: 0.05, repeats: 99 } }); // 3 s
+  const it = await watched(item, (w) => !!w?.startsWith("silent "));
+  expect(it.state).toBe("working");
+  await Bun.sleep(2500); // a tick past it: no second log row
+  const notes = () => list().then((x) => x.log.filter((l) => l.reason?.startsWith("watch: ")));
+  expect((await notes()).map((l) => [l.from, l.to, l.reason])).toEqual([["working", "working", "watch: silent 0m"]]);
+  a.emits[0]!({ type: "assistant_text", text: "still here" });
+  expect((await watched(item, (w) => w === null)).state).toBe("working");
+}, 20_000);
+
+test("the same tool call again and again gets a repeats note", async () => {
+  const { a, item, list } = await held({ watch: { repeats: 3 } });
+  for (let i = 0; i < 3; i++) a.emits[0]!({ type: "tool_call", id: `t${i}`, name: "Bash", input: { command: "ls" } });
+  expect((await watched(item, (w) => w !== null)).watch).toBe("repeats Bash ×3");
+  expect((await list()).log.at(-1)!.reason).toBe("watch: repeats Bash ×3");
+});
+
+test("the builder's question keeps the item working, shows as ask; the answer clears it, is logged, and the item goes on", async () => {
+  ghReset();
+  const { a, c, item, list, reach, it } = await held();
+  const questions = [{ text: "Which DB?", options: [{ label: "sqlite" }, { label: "postgres" }] }];
+  a.emits[0]!({ type: "question", id: "q1", questions });
+  const asked = await until(async () => ((x) => (x.ask ? x : null))(await item("ENG-1")), 10_000, "the ask");
+  expect(asked.ask).toMatchObject({ id: "q1", questions });
+  await Bun.sleep(2500); // a tick past it
+  expect((await item("ENG-1")).state).toBe("working");
+  await c.call("session.answer", { session: it.session, id: "q1", answers: [["sqlite"]] });
+  expect(a.answers).toEqual([["q1", [["sqlite"]]]]);
+  await until(async () => ((await item("ENG-1")).ask === null ? true : null), 10_000, "the ask cleared");
+  expect((await list()).log.at(-1)).toMatchObject({ from: "working", to: "working", reason: "question answered after 0m" });
+  const ws = (await c.call<Session[]>("session.list"))[0]!.workspace;
+  writeFileSync(join(ws.dir, "db.txt"), "sqlite\n");
+  await git(ws.dir, ["add", "."]);
+  await commit(ws.dir, "sqlite");
+  a.emits[0]!({ type: "turn_complete" });
+  await reach("ENG-1", "pr");
+  expect((await list()).log.map((l) => l.to)).toContain("claimed");
+}, 20_000);
+
+test("two pending questions: ask shows the oldest; answering the newer keeps it and the item working", async () => {
+  const { a, c, item, list, it } = await held();
+  const q = (id: string) => ({ type: "question" as const, id, questions: [{ text: id, options: [{ label: "y" }] }] });
+  a.emits[0]!(q("q1"));
+  a.emits[0]!(q("q2"));
+  await until(async () => ((await item("ENG-1")).ask?.id === "q1" ? true : null), 10_000, "the oldest ask");
+  await c.call("session.answer", { session: it.session, id: "q2", answers: [["y"]] });
+  await Bun.sleep(2500);
+  expect(await item("ENG-1")).toMatchObject({ state: "working", ask: { id: "q1" } });
+  await c.call("session.answer", { session: it.session, id: "q1", answers: null });
+  await until(async () => ((await item("ENG-1")).ask === null ? true : null), 10_000, "no ask");
+  expect((await list()).log.filter((l) => l.reason?.startsWith("question ")).map((l) => l.reason)).toEqual(["question answered after 0m", "question declined after 0m"]);
+  expect((await item("ENG-1")).state).toBe("working");
+}, 20_000);
+
+test("stopped while its worktree is made: no chat, no prompt; queued again, it gets both", async () => {
+  const { a, c, p, item } = await line("held");
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "do it" });
+  // as soon as start has moved it: it is then in workspaceCreate
+  const it = await until(() => c.call<FactoryItem>("factory.stop", { project: p.id, key: "ENG-1" }).catch((e) => (String(e.message).includes("is queued") ? null : Promise.reject(e))), 10_000, "working");
+  expect([it.state, it.workspace, it.session]).toEqual(["waiting-human", null, null]);
+  await Bun.sleep(2500);
+  expect([a.sends.length, (await c.call<Session[]>("session.list")).length, (await item("ENG-1")).state]).toEqual([0, 0, "waiting-human"]);
+  await c.call("factory.resolve", { project: p.id, key: "ENG-1", to: "queued" });
+  await until(() => (a.sends.length ? true : null), 10_000, "its prompt");
+  expect(a.sends[0]).toStartWith("do it");
+}, 20_000);
+
+test("an approval request still parks, a question pending or not", async () => {
+  const { a, item, reach } = await held();
+  a.emits[0]!({ type: "question", id: "q1", questions: [{ text: "?", options: [{ label: "y" }] }] });
+  await until(async () => ((await item("ENG-1")).ask ? true : null), 10_000, "the ask");
+  a.emits[0]!({ type: "approval_request", id: "p1", tool: "Bash", input: {} });
+  expect((await reach("ENG-1", "waiting-human")).reason).toBe("chat needs-approval");
+});
+
+test("a turn failed at the provider: only its cost counts, the item waits (a restart too), then its chat is told to carry on", async () => {
+  const one = await held({ retries: 0, stallTurns: 1 });
+  one.a.emits[0]!({ type: "error", message: OVERLOADED });
+  one.a.emits[0]!({ type: "turn_complete", costUsd: 0.5 });
+  const w = await until(async () => ((x) => (x.waitUntil ? x : null))(await one.item("ENG-1")), 10_000, "the wait");
+  expect([w.state, w.turns, w.attempts, w.costUsd, w.reason]).toEqual(["working", 0, 0, 0.5, `provider: ${OVERLOADED}; waiting`]);
+  expect(w.waitUntil! - Date.now()).toBeGreaterThan(4 * 60_000);
+  expect(openDb(one.home).raw.query("SELECT stall, waits FROM factory_items").get()).toEqual({ stall: 0, waits: 1 });
+  await Bun.sleep(2500); // a tick past it: not judged (retries 0 would park it), nothing sent
+  expect([(await one.item("ENG-1")).state, one.a.sends.length]).toEqual(["working", 1]);
+  one.c.close();
+  await one.s.stop();
+
+  const a = agent("held");
+  const c = await client((await start(one.home, a.factory)).path);
+  const item = async () => (await c.call<{ items: FactoryItem[] }>("factory.list", {})).items[0]!;
+  await Bun.sleep(2500);
+  expect([(await item()).state, (await item()).waitUntil, a.sends.length]).toEqual(["working", w.waitUntil, 0]);
+  openDb(one.home).raw.run("UPDATE factory_items SET wait_until = 1"); // the wait over
+  await until(() => (a.sends.length ? true : null), 10_000, "the carry-on");
+  expect(a.sends[0]).toBe(`duckdock factory: your last turn failed at the provider (${OVERLOADED}). Carry on with the task.`);
+  expect([(await item()).state, (await item()).waitUntil]).toEqual(["working", null]);
+}, 30_000);
+
+test("factory.stop parks a working item and interrupts its chat; the interrupted turn's end moves nothing; no agent may call it", async () => {
+  expect(AGENT_METHODS).not.toContain("factory.stop");
+  const { a, c, p, item, list } = await held();
+  await expect(c.call("factory.stop", { project: p.id, key: "ENG-2" })).rejects.toThrow("no factory item ENG-2");
+  const it = await c.call<FactoryItem>("factory.stop", { project: p.id, key: "eng-1" });
+  expect([it.state, it.reason, a.interrupts()]).toEqual(["waiting-human", "stopped by the user", 1]);
+  a.emits[0]!({ type: "turn_complete" });
+  await Bun.sleep(2500);
+  expect(await item("ENG-1")).toMatchObject({ state: "waiting-human", reason: "stopped by the user", turns: 0, attempts: 0 });
+  expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "waiting-human"]);
+  await expect(c.call("factory.stop", { project: p.id, key: "ENG-1" })).rejects.toThrow("only a working, claimed or inspecting item is stopped");
+}, 20_000);
+
+test("an inspector turn failed at the provider: not counted, the round's prompt sent again once the wait is over", async () => {
+  const { c, p, a, item, home } = await line("commit", { inspector: {} });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "x" });
+  const i = await until(() => (a.insp[0]?.sends.length ? a.insp[0] : null), 10_000, "the inspector's prompt");
+  const turns = (await item("ENG-1")).turns;
+  i.emits[0]!({ type: "error", message: "codex: rate limit reached" });
+  i.emits[0]!({ type: "turn_complete", costUsd: 0.25 });
+  const w = await until(async () => ((x) => (x.waitUntil ? x : null))(await item("ENG-1")), 10_000, "the wait");
+  expect([w.state, w.turns]).toEqual(["inspecting", turns]);
+  await Bun.sleep(2500);
+  expect(i.sends).toHaveLength(1);
+  openDb(home).raw.run("UPDATE factory_items SET wait_until = 1");
+  await until(() => (i.sends.length > 1 ? true : null), 10_000, "the prompt again");
+  expect(i.sends[1]).toBe(i.sends[0]!);
+  expect((await item("ENG-1")).waitUntil).toBeNull();
+}, 20_000);

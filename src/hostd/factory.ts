@@ -1,7 +1,7 @@
 // The factory line (protocol.ts factory.*): a human enqueues a ticket's prompt; hostd runs it in its own worktree
 // chat and judges the chat's claim of done by artifacts (commits ahead, a clean tree), never by what the agent says.
 // Only this file moves an item; the one agent tool here is the inspector's factory_verdict, checked like any input.
-import { FACTORY_DEFAULTS as DEFAULTS, type AgentKind, type FactoryCriterion, type FactoryItem, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent } from "../protocol.ts";
+import { FACTORY_DEFAULTS as DEFAULTS, FACTORY_WATCH, type AgentKind, type FactoryCriterion, type FactoryItem, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent } from "../protocol.ts";
 import { acceptanceOf } from "../tickets.ts";
 import { type Db, titleOf } from "./db.ts";
 import { gh } from "./gh.ts";
@@ -32,6 +32,9 @@ const INSTRUCTION = "\n\n---\nduckdock factory: do the task above in this worktr
 
 const REMIND = "duckdock factory: no verdict yet. Answer with the factory_verdict tool now: every criterion id once, with evidence for each pass.";
 
+// A turn that ended on one of these failed at the provider, not at the task: it waits, and costs no attempt.
+const OUTAGE = /rate.?limit|overloaded|capacity|quota|credit|usage limit|\b(429|529|503)\b/i;
+
 // A turn's dollars: the agent's own figure, else its tokens priced (codex reports tokens only).
 const costOf = (e: Extract<SessionEvent, { type: "turn_end" }>) =>
   e.costUsd ?? (e.usage ?? []).reduce((n, u) => n + (u.costUsd ?? priceOf(u.model, u.tokens) ?? 0), 0);
@@ -40,7 +43,7 @@ type Row = Record<string, any>;
 const toItem = (r: Row, verdict?: FactoryVerdict): FactoryItem => ({
   project: r.project, key: r.key, state: r.state, prompt: r.prompt, attempts: r.attempts, turns: r.turns, costUsd: r.cost_usd,
   workspace: r.workspace, session: r.session, inspector: r.inspector ?? null, ...(verdict && { verdict }), reason: r.reason, run: r.run,
-  createdAt: r.created_at, updatedAt: r.updated_at,
+  watch: r.watch ?? null, ask: r.ask ? JSON.parse(r.ask) : null, waitUntil: r.wait_until ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
 // What the inspector judges: the prompt's own criteria (else the task itself), and two that always hold. ids c1, c2, ...
@@ -75,10 +78,13 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // sha: the candidate, claimed and then inspected; it is what gets pushed. The inspection's facts: its chat, the
   // round (one per claimed → inspecting), dirty and base at its start, the criteria, and this round's messages sent
   // to the inspector and turns of it counted (fewer turns than messages on an idle chat: a turn a restart cut short).
-  // comment: the verdict table its PR is still owed (posted by step, never under a halt).
+  // comment: the verdict table its PR is still owed (posted by step, never under a halt). watch, ask, wait_until:
+  // FactoryItem's; waits: provider outages in a row (the next wait's backoff).
   const cols = (raw.query("PRAGMA table_info(factory_items)").all() as Row[]).map((c) => c.name);
   for (const [c, d] of [["sha", "TEXT"], ["inspector", "TEXT"], ["round", "INTEGER NOT NULL DEFAULT 0"], ["dirty", "INTEGER"], ["base", "TEXT"],
-    ["criteria", "TEXT"], ["inspect_sent", "INTEGER NOT NULL DEFAULT 0"], ["inspect_turns", "INTEGER NOT NULL DEFAULT 0"], ["comment", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
+    ["criteria", "TEXT"], ["inspect_sent", "INTEGER NOT NULL DEFAULT 0"], ["inspect_turns", "INTEGER NOT NULL DEFAULT 0"], ["comment", "TEXT"],
+    ["watch", "TEXT"], ["ask", "TEXT"], ["wait_until", "INTEGER"], ["waits", "INTEGER NOT NULL DEFAULT 0"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
+  raw.run("UPDATE factory_items SET ask = NULL"); // a pending question dies with its adapter: hostd is starting
   const log = (r: Row, from: string | null, to: string, reason: string | null) =>
     raw.query("INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, ?, ?, ?, ?)").run(r.project, r.key, Date.now(), from, to, reason, r.run);
   // A chat the line starts is marked in its own row (sessions.create's factory), for good: replaced or orphaned, it
@@ -164,18 +170,20 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     }
     const was = chat(r);
     if (r.session && (!was || was.status === "error")) set(r, { session: null }); // failed or gone: a new chat, in the same worktree
+    // Stopped (factory.stop) during an await: what was made is kept, and nothing more is done.
+    const on = () => must(r.project, r.key).state === "working";
     if (!r.workspace) {
       const label = titleOf(r.prompt).replace(new RegExp(`^${r.key}:\\s*`), ""); // the prompt's first line: KEY: title (tickets.ts draftOf)
       const w = await sessions.workspaceCreate({ project: r.project, mode: "worktree", name: r.key.toLowerCase() + (r.run > 1 ? `-${r.run}` : ""), ...(label && { label }) }); // a run's own branch: an earlier run's may live on
       set(r, { workspace: w.id });
+      if (!on()) return;
     }
     if (!r.session) {
       const s = await sessions.create({ workspace: r.workspace, agent: c.agent ?? "claude", permission: "bypass", plan: false, ...(c.model && { model: c.model }) }, undefined, { factory: true });
       set(r, { session: s.id });
-      await sessions.send({ session: s.id, text: r.prompt + INSTRUCTION });
-      return;
+      if (!on()) return;
     }
-    await judgeNow(r); // back from waiting-human, or a restart: its chat is idle with whatever it left
+    await judgeNow(r); // a new chat, back from waiting-human, or a restart: its chat is idle with whatever it left
   });
 
   // The item's chat, only while it is the one the line started: a removed chat's id can come back as another chat.
@@ -187,7 +195,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   async function judgeNow(r: Row) {
     const s = chat(r);
     if (!s) return gone(r);
-    if (s.status !== "idle") return; // a queued message runs: its turn_end judges
+    if (s.status !== "idle" || r.wait_until) return; // a queued message runs: its turn_end judges; a wait, over or not: resume's
+    // Its prompt not sent yet (a new chat; one kept from a stop or a restart before it went): nothing to judge.
+    if (!db.lastEvent(s.id, "user")) return void await sessions.send({ session: s.id, text: r.prompt + INSTRUCTION });
     const st = await sessions.workspaceStatus({ id: r.workspace });
     if (!chat(r) || must(r.project, r.key).state !== "working") return; // removed or parked meanwhile
     const c = config(r.project);
@@ -233,7 +243,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       set(r, { inspector: n.id });
       return again(r);
     }
-    if (s.status !== "idle") return; // a turn runs: its turn_end calls again
+    if (s.status !== "idle" || r.wait_until > Date.now()) return; // a turn runs: its turn_end calls again
     const v = verdictOf(r, r.round);
     if (r.inspect_turns < r.inspect_sent) { // a turn a restart cut short: no turn_end, its cost unknown
       if (v) return park(r, "hostd restarted before the inspector's verdict turn ended");
@@ -242,7 +252,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (v) return settle(r, v);
     if (r.inspect_sent && r.inspect_turns >= 2) return park(r, "the inspector gave no verdict");
     const text = r.inspect_sent ? REMIND : briefOf(r);
-    set(r, { inspect_sent: r.inspect_sent + 1 }); // first: a verdict is taken only while a sent turn is unfinished
+    set(r, { inspect_sent: r.inspect_sent + 1, wait_until: null }); // first: a verdict is taken only while a sent turn is unfinished
     await sessions.send({ session: s.id, text });
   }
   const again = (r: Row) => void setTimeout(() => void serial(r, () => step(r))); // once this call has let go of the item
@@ -311,6 +321,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // Only a working item needs the human; any other lets go of the ref (start makes a new chat).
   function onRemoved(id: string) {
     if (down) return;
+    acts.delete(id);
+    marks.delete(id); // its id may come back as another chat
     for (const r of raw.query("SELECT * FROM factory_items WHERE session = ?").all(id) as Row[]) {
       if (r.state === "working") gone(r);
       else set(r, { session: null });
@@ -330,36 +342,104 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   const byInspector = (id: string, all = false) =>
     (raw.query(`SELECT * FROM factory_items WHERE inspector = ? ${all ? "" : "AND state = 'inspecting'"}`).all(id) as Row[]).find((r) => inspectorOf(r)) ?? null;
 
-  // The inspector's turn, counted on the item (not for stalls); then step acts on what it left.
+  // The provider's error that ended this turn (cost: its dollars) or the chat (error status, cost 0), if that is what
+  // ended it: its cost counts, nothing else; the item waits 5, 10, ... 60 minutes (waits: in a row), and nothing
+  // judges it meanwhile.
+  const outage = (r: Row, id: string, cost: number, f: Record<string, unknown> = {}) => {
+    const err = acts.get(id)?.err;
+    if (!err || !OUTAGE.test(err)) return false;
+    const reason = `provider: ${err.slice(0, 300)}; waiting`;
+    set(r, { ...f, cost_usd: r.cost_usd + cost, wait_until: Date.now() + Math.min(5 * 2 ** r.waits, 60) * 60_000, waits: r.waits + 1, reason });
+    log(r, r.state, r.state, reason);
+    const over = overOf(r, config(r.project));
+    if (over) park(r, over);
+    return true;
+  };
+
+  // The inspector's turn, counted on the item (not for stalls); then step acts on what it left. An outage's turn
+  // is sent again (inspect_sent back by one), once the wait is over.
   function onInspectorTurn(r: Row, e: Extract<SessionEvent, { type: "turn_end" }>) {
-    set(r, { turns: r.turns + 1, cost_usd: r.cost_usd + costOf(e), ...(r.state === "inspecting" && { inspect_turns: r.inspect_turns + 1 }) });
+    if (r.state === "inspecting" && !verdictOf(r, r.round) && outage(r, e.session, costOf(e), { inspect_sent: Math.max(r.inspect_sent - 1, r.inspect_turns) })) return;
+    set(r, { turns: r.turns + 1, cost_usd: r.cost_usd + costOf(e), waits: 0, ...(r.state === "inspecting" && { inspect_turns: r.inspect_turns + 1 }) });
     const over = overOf(r, config(r.project));
     if (over) return park(r, over);
     again(r); // after the turn's own end: hostd sets the chat idle right after this event
   }
 
+  // Each line chat's last activity, its turn's start, and its run of identical tool calls (the watchdog's; in memory:
+  // a restart starts them over). err: the turn's last error, till the agent goes on past it (outage). asked: when
+  // each of the turn's questions was asked.
+  type Act = { at: number; turn: number | null; call: string; tool: string; n: number; err?: string; asked: Map<string, number> };
+  const acts = new Map<string, Act>();
+  // A chat's factory mark is set as it is made and never changes: looked up once, not on every event.
+  const marks = new Map<string, boolean>();
+  const ours = (id: string) => marks.get(id) ?? (marks.set(id, !!db.sessionOpts(id).factory), marks.get(id)!);
+  const own = (id: string) => (raw.query("SELECT * FROM factory_items WHERE session = ?").all(id) as Row[]).filter((r) => chat(r));
+
   // After each turn: the limits, then the artifacts.
   function onEvent(e: SessionEvent) {
-    if (e.type !== "turn_end" || down) return;
+    if (down || !ours(e.session)) return;
+    const now = Date.now(), a: Act = acts.get(e.session) ?? { at: now, turn: null, call: "", tool: "", n: 0, asked: new Map() };
+    acts.set(e.session, a);
+    a.at = now;
+    if (e.type === "turn_start") Object.assign(a, { turn: now, call: "", n: 0, err: undefined, asked: new Map() });
+    else if (e.type === "error") a.err = e.message;
+    else if (e.type === "assistant_text") a.err = undefined;
+    else if (e.type === "tool_call") {
+      const k = `${e.name}\n${JSON.stringify(e.input)}`;
+      Object.assign(a, k === a.call ? { n: a.n + 1 } : { call: k, tool: e.name, n: 1 }, { err: undefined });
+    } else if (e.type === "question") a.asked.set(e.id, now);
+    else if (e.type === "answered" && a.asked.has(e.id)) {
+      for (const r of own(e.session)) log(r, r.state, r.state, `question ${e.answers ? "answered" : "declined"} after ${Math.round((now - a.asked.get(e.id)!) / 60_000)}m`);
+      a.asked.delete(e.id);
+    }
+    if (e.type !== "turn_end") return;
+    a.turn = null;
     const q = byInspector(e.session, true);
     if (q) return onInspectorTurn(q, e);
     const r = bySession(e.session);
-    if (!r) return;
+    if (!r || outage(r, e.session, costOf(e))) return;
     const stall = e.diffstat?.length ? 0 : r.stall + 1;
-    set(r, { turns: r.turns + 1, cost_usd: r.cost_usd + costOf(e), stall });
+    set(r, { turns: r.turns + 1, cost_usd: r.cost_usd + costOf(e), stall, waits: 0, wait_until: null });
     const over = overOf(r, config(r.project), stall);
     if (over) return park(r, over);
     // After the turn's own end: hostd sets the chat idle right after this event.
     setTimeout(() => void serial(r, () => judgeNow(r)));
   }
-  // A chat that fails or asks for approval needs the human.
+  // The builder's ask: its oldest pending question, as sessions holds it (each change of them comes with a status).
+  // A chat that fails or asks for approval needs the human; one waiting on questions alone does not, nor one failed
+  // at the provider (outage).
   function onSession(s: Session) {
-    if ((s.status !== "error" && s.status !== "needs-approval") || down) return;
+    if (down || !ours(s.id)) return;
+    const pending = sessions.asks(s.id), first = pending.find(([, qs]) => qs);
+    for (const r of own(s.id)) {
+      if ((r.ask && JSON.parse(r.ask).id) !== first?.[0]) set(r, { ask: first ? JSON.stringify({ id: first[0], questions: first[1], ts: acts.get(s.id)?.asked.get(first[0]) ?? Date.now() }) : null });
+    }
+    if (s.status !== "error" && s.status !== "needs-approval") return;
     const r = bySession(s.id);
-    if (r) park(r, `chat ${s.status}`);
+    if (r && (s.status === "error" ? !outage(r, s.id, 0) : pending.some(([, qs]) => !qs))) park(r, `chat ${s.status}`);
     const q = byInspector(s.id);
     if (q) park(q, `inspector chat ${s.status}`);
   }
+
+  // The watchdog's note on an item's running chat, past a threshold; null once it is not.
+  const watchOf = (r: Row) => {
+    const s = r.state === "working" ? chat(r) : r.state === "inspecting" ? inspectorOf(r) : null, a = s && acts.get(s.id), c = config(r.project);
+    if (!s || s.status !== "working" || !a || !c) return null;
+    const w = { ...FACTORY_WATCH, ...c.watch }, now = Date.now(), min = (t: number) => `${Math.floor((now - t) / 60_000)}m`;
+    return a.n >= w.repeats ? `repeats ${a.tool} ×${a.n}` : now - a.at >= w.silentMin * 60_000 ? `silent ${min(a.at)}`
+      : a.turn && now - a.turn >= w.turnMin * 60_000 ? `turn ${min(a.turn)}` : null;
+  };
+  // Its waiting builder told to carry on, once the wait is over and its chat idle or failed (a send to a failed chat
+  // starts its agent again); a turn still running ends and is judged as usual.
+  const resume = (r: Row) => serial(r, async () => {
+    const s = chat(r);
+    if (!s) return gone(r);
+    if ((s.status !== "idle" && s.status !== "error") || must(r.project, r.key).state !== "working" || halted(r.project)) return;
+    const why = String(r.reason ?? "").replace(/^provider: |; waiting$/g, "");
+    set(r, { wait_until: null });
+    await sessions.send({ session: s.id, text: `duckdock factory: your last turn failed at the provider (${why}). Carry on with the task.` });
+  });
 
   // Queued items start while their project has room (wip); claimed and inspecting ones step (after a halt, a restart).
   function tick() {
@@ -367,8 +447,15 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const items = raw.query("SELECT * FROM factory_items WHERE state IN ('queued', 'working', 'claimed', 'inspecting', 'waiting-human') ORDER BY created_at").all() as Row[];
     for (const r of raw.query("SELECT * FROM factory_items WHERE state = 'pr' AND comment IS NOT NULL").all() as Row[]) void serial(r, () => step(r));
     for (const r of items) {
+      // Only a new kind of note is logged: a growing count or minutes just rewrite it.
+      const note = watchOf(r), kind = (x: string | null) => x?.split(" ")[0];
+      if (note !== r.watch) {
+        if (note && kind(note) !== kind(r.watch)) log(r, r.state, r.state, `watch: ${note}`);
+        raw.query("UPDATE factory_items SET watch = ? WHERE project = ? AND key = ?").run(note, r.project, r.key); // no updated_at: the item did not move
+      }
       if (r.state === "claimed" || r.state === "inspecting") void serial(r, () => step(r));
       else if (r.state === "working" && !r.session) void start(r); // a restart between worktree and chat
+      else if (r.state === "working" && r.wait_until && r.wait_until <= Date.now()) void resume(r);
       else if (r.state === "queued") {
         const c = config(r.project);
         // Finished before started: one waiting for the human holds its place too, while it has a chat.
@@ -452,9 +539,18 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (p.to !== "queued" && p.to !== "dropped") throw new Error(`to must be "queued" or "dropped"`);
       // pr: only dropped (its PR taken over outside the line); merged and closed come from GitHub alone.
       if (r.state !== "waiting-human" && !(r.state === "pr" && p.to === "dropped")) throw new Error(`${r.key} is ${r.state}; only a waiting-human item is resolved, or a pr one dropped`);
-      move(r, p.to, "by the user", p.to === "queued" ? { attempts: 0, turns: 0, cost_usd: 0, stall: 0, ...(!chat(r) && { session: null }) } : {});
+      move(r, p.to, "by the user", p.to === "queued" ? { attempts: 0, turns: 0, cost_usd: 0, stall: 0, wait_until: null, waits: 0, ...(!chat(r) && { session: null }) } : {});
       if (p.to === "queued") setTimeout(tick);
       return toItem(r);
+    },
+    // Parked first: the interrupted turns' ends find no working item to judge.
+    async stopItem(p: Params<"factory.stop">): Promise<FactoryItem> {
+      const r = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
+      if (r.state !== "working" && r.state !== "claimed" && r.state !== "inspecting") throw new Error(`${r.key} is ${r.state}; only a working, claimed or inspecting item is stopped`);
+      const chats = [chat(r), inspectorOf(r)].filter((s) => s && (s.status === "working" || s.status === "needs-approval"));
+      move(r, "waiting-human", "stopped by the user", { wait_until: null });
+      for (const s of chats) await sessions.interrupt({ session: s!.id });
+      return toItem(must(r.project, r.key));
     },
     // The inspector's answer: only its own item's, while inspecting, once a round. Checked whole before it is
     // stored; an error goes back to the tool, which may call again.

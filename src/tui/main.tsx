@@ -1317,7 +1317,7 @@ function App({ client }: { client: Client }) {
   };
 
   // /factory: every connected host's line (factory.list, again every 3 s while open), by project: its andon, then its
-  // items. A waiting item asks the human: queue again or drop; any with a chat opens it. Enqueueing, which needs the
+  // items. A waiting item asks the human: queue again or drop; a running one: stop; any with a chat opens it. Enqueueing, which needs the
   // ticket's text read first, is the app's form or `duckdock factory enqueue`.
   const [fac, setFac] = useState<Record<string, Result<"factory.list">>>({});
   const facOpen = pop?.k === "menu" && pop.kind === "factory";
@@ -1339,10 +1339,14 @@ function App({ client }: { client: Client }) {
         return [head, ...r.items.filter((i) => i.project === id).map((i): Item => {
           const chat = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session);
           const open = chat ? () => tabTo(key(host, chat.id)) : undefined;
-          const waiting = i.state === "waiting-human", pr = i.state === "pr";
-          return { id: `${host}/${id}/${i.key}`, left: `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${t(`factory.state.${i.state}`).padEnd(10)} ${String(i.turns).padStart(3)} $${i.costUsd.toFixed(2)}`, right: i.reason ?? "",
-            fg: waiting ? C.warn : i.state === "dropped" || i.state === "closed" ? C.dim : undefined,
-            run: !waiting && !pr ? open : () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.reason ?? t(`factory.state.${i.state}`)}`,
+          const waiting = i.state === "waiting-human", pr = i.state === "pr", running = ["working", "claimed", "inspecting"].includes(i.state);
+          // Its question (answered in its chat) or watchdog note first: what needs the human now.
+          const why = [i.ask && `? ${i.ask.questions[0]?.text ?? ""}`, i.watch, i.reason].filter(Boolean).join(" · ");
+          return { id: `${host}/${id}/${i.key}`, left: `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${t(`factory.state.${i.state}`).padEnd(10)} ${String(i.turns).padStart(3)} $${i.costUsd.toFixed(2)}`, right: why,
+            fg: waiting || i.ask || i.watch ? C.warn : i.state === "dropped" || i.state === "closed" ? C.dim : undefined,
+            run: running ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${why || t(`factory.state.${i.state}`)}`, hint: `s ${t("factory.stop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
+              opts: { s: () => run(call(host, "factory.stop", { project: id, key: i.key })), ...(open && { o: open }) } })
+            : !waiting && !pr ? open : () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.reason ?? t(`factory.state.${i.state}`)}`,
               hint: `${waiting ? `q ${t("factory.requeue")} · ` : ""}d ${t("factory.drop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { ...(waiting && { q: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "queued" })) }), d: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "dropped" })), ...(open && { o: open }) } }) };
         })];
