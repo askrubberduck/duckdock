@@ -440,16 +440,17 @@ export interface SyncedTrackers {
 // Linear's API key and Jira's API token on a host, as secrets (sync mode).
 export const TRACKER_SECRETS = { linear: "DUCKDOCK_LINEAR_KEY", jira: "DUCKDOCK_JIRA_TOKEN" } as const;
 // What an agent's duckdock MCP server (`duckdock mcp`) asks of a tracker: read a ticket, search mine, comment, move to
-// started or done, create tickets. key: absent, the ticket the workspace branch names. origin: the project's (set by hostd).
-export const TRACKER_OPS = ["get", "search", "comment", "move", "create"] as const;
+// started or done, create tickets, link them. key: absent, the ticket the workspace branch names. origin: the project's (set by hostd).
+export const TRACKER_OPS = ["get", "search", "comment", "move", "create", "link"] as const;
 export type TrackerOp = (typeof TRACKER_OPS)[number];
-export const TRACKER_WRITES: readonly TrackerOp[] = ["comment", "move", "create"];
+export const TRACKER_WRITES: readonly TrackerOp[] = ["comment", "move", "create", "link"];
 // create's items, parents first: parent is an earlier item's ref or an existing ticket's key. epic: Jira's epic issue
-// type; in Linear any parent is the epic (sub-issues).
-export interface TicketDraft { ref: string; title: string; body: string; epic?: boolean; parent?: string }
-// mapped: move only through the repo's mapped tracker, else nothing (the factory line's moves).
-export interface TrackerArgs { key?: string; query?: string; text?: string; state?: "started" | "done"; origin?: string; items?: TicketDraft[]; mapped?: true }
-// The MCP server's tools that only read; the others write (comment, move) and need the chat's approval.
+// type; in Linear any parent is the epic (sub-issues). blockedBy, relates: refs of this call (any position) or keys.
+export interface TicketDraft { ref: string; title: string; body: string; epic?: boolean; parent?: string; blockedBy?: string[]; relates?: string[] }
+// mapped: move only through the repo's mapped tracker, else nothing (the factory line's moves). link: blockedBy and
+// relates add native relations to key; unlink drops every blocks/relates link between key and those, either direction.
+export interface TrackerArgs { key?: string; query?: string; text?: string; state?: "started" | "done"; origin?: string; items?: TicketDraft[]; mapped?: true; blockedBy?: string[]; relates?: string[]; unlink?: string[] }
+// The MCP server's tools that only read; the others write (comment, move, create, link) and need the chat's approval.
 // session_message counts as one: the user approves it in the receiving chat (session.deliver), not the agent's prompt.
 export const MCP_READ_TOOLS = ["ticket_get", "ticket_search", "session_list", "session_message"] as const;
 // session.peers: another chat of this host, as an agent sees it.

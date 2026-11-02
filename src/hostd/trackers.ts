@@ -89,7 +89,8 @@ export function createTrackers<S>(o: {
       const key = p.op === "create" ? undefined : a.key ?? keyOf(s.workspace.branch);
       if (p.op !== "search" && p.op !== "create" && !key) throw new Error("no ticket key given, and the workspace branch names none");
       const origin = o.origin(s.workspace.projectId);
-      const args: TrackerArgs = { ...(key && { key }), ...(origin && { origin }), ...(a.query !== undefined && { query: a.query }), ...(a.text !== undefined && { text: a.text }), ...(a.state !== undefined && { state: a.state }), ...(a.items !== undefined && { items: a.items }) };
+      const args: TrackerArgs = { ...(key && { key }), ...(origin && { origin }), ...(a.query !== undefined && { query: a.query }), ...(a.text !== undefined && { text: a.text }), ...(a.state !== undefined && { state: a.state }), ...(a.items !== undefined && { items: a.items }),
+        ...(a.blockedBy !== undefined && { blockedBy: a.blockedBy }), ...(a.relates !== undefined && { relates: a.relates }), ...(a.unlink !== undefined && { unlink: a.unlink }) };
       return run(p.op, args, trusted);
     },
     // The factory line's own move (factory.ts), no chat's: the human's factory.enqueue is the consent, so it goes as

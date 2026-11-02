@@ -11,16 +11,21 @@ import { draftOf, type TicketList, type TicketView } from "./tickets.ts";
 
 const VERSIONS = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
 const KEY = { type: "string", description: "Ticket key like ENG-123; default: the ticket this workspace's branch names" };
+const KEYS = (what: string) => ({ type: "array", maxItems: 30, items: { type: "string" }, description: what });
 const TOOLS = [
   { name: "ticket_get", op: "get", description: "Read a Linear or Jira ticket: title, status, description, latest comments.", inputSchema: { type: "object", properties: { key: KEY } } },
   { name: "ticket_search", op: "search", description: "List open tickets: mine, or as this repo's tracker mapping scopes them; optionally only those whose key or title contains query.", inputSchema: { type: "object", properties: { query: { type: "string" } } } },
   { name: "ticket_comment", op: "comment", description: "Post a comment on a ticket (plain text). Asks the user first.", inputSchema: { type: "object", properties: { key: KEY, text: { type: "string" } }, required: ["text"] } },
-  { name: "ticket_create", op: "create", description: "Create tickets in one call, the user approves the whole list: an epic and its work items, or items under an existing ticket. Parents come first; parent is an earlier item's ref or an existing ticket key. epic: true makes it an epic (Jira's epic type; in Linear any parent is one).", inputSchema: {
+  { name: "ticket_create", op: "create", description: "Create tickets in one call, the user approves the whole list: an epic and its work items, or items under an existing ticket. Parents come first; parent is an earlier item's ref or an existing ticket key. epic: true makes it an epic (Jira's epic type; in Linear any parent is one). blockedBy and relates set native tracker links to other items (refs, any position) or existing ticket keys.", inputSchema: {
     type: "object", required: ["items"], properties: { items: { type: "array", minItems: 1, maxItems: 30, items: { type: "object", required: ["ref", "title", "body"], properties: {
       ref: { type: "string", description: "This call's own name for the item, for parent links" }, title: { type: "string" }, body: { type: "string", description: "Markdown" },
-      epic: { type: "boolean" }, parent: { type: "string" } } } } },
+      epic: { type: "boolean" }, parent: { type: "string" },
+      blockedBy: KEYS("Refs or keys of the tickets that must be done first"), relates: KEYS("Refs or keys of related tickets") } } } },
   } },
   { name: "ticket_move", op: "move", description: "Move a ticket to the tracker's first status of a kind: started (in progress) or done. Asks the user first.", inputSchema: { type: "object", properties: { key: KEY, state: { type: "string", enum: ["started", "done"] } }, required: ["state"] } },
+  { name: "ticket_link", op: "link", description: "Add or remove a ticket's native tracker links: blocked by, relates to. One already there is skipped. unlink removes every blocks or relates link between the ticket and those keys. Asks the user first.", inputSchema: {
+    type: "object", properties: { key: KEY, blockedBy: KEYS("Keys of the tickets that block it"), relates: KEYS("Keys of related tickets"), unlink: KEYS("Keys to unlink from it") },
+  } },
 ] as const;
 const CHAT_TOOLS = [
   { name: "session_list", description: "List the other chats on this duckdock host: id, title, workspace, branch, status.", inputSchema: { type: "object", properties: {} } },
@@ -61,6 +66,7 @@ export function textOf(op: TrackerOp, r: any): string {
     return [...created.map((x) => `${x.ref}: ${x.key} ${x.url}`), ...(error ? [`Stopped there: ${error}`] : [])].join("\n");
   }
   if (op === "move") return `Moved to ${r?.state ?? "the new status"}.`;
+  if (op === "link") return "Links updated.";
   return "Comment posted.";
 }
 

@@ -6,7 +6,7 @@
 // is set up in its settings (setUp: Settings, on its Factory section).
 import { useEffect, useRef, useState } from "react";
 import { ago, state } from "../client/store.ts";
-import { draftOf } from "../tickets.ts";
+import { draftOf, type Ticket, type TicketView } from "../tickets.ts";
 import type { FactoryItem, FactorySettings, FactoryState, Result, Session } from "../protocol.ts";
 import { t } from "../i18n/index.ts";
 import { links } from "./markdown.tsx";
@@ -134,7 +134,7 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
   const [proj, setProj] = useState(opts.find((x) => x.v === `${pre?.host}/${pre?.project}`)?.v ?? opts[0]?.v ?? "");
   const [key, setKey] = useState(pre?.key ?? "");
   const [prompt, setPrompt] = useState("");
-  const [kids, setKids] = useState<{ key: string; title: string; prompt: string; on: boolean }[]>([]);
+  const [kids, setKids] = useState<{ key: string; title: string; prompt: string; on: boolean; blockers: string[] }[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   // The project stays as picked: its host gone, nothing can be enqueued (never another project in its place). None
@@ -149,10 +149,12 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
   const run = (f: () => Promise<unknown>) => (setBusy(true), f().then(() => setErr(""), (e) => setErr(msg(e))).finally(() => setBusy(false)));
   const load = () => run(async () => {
     const at = asked.current, origin = o?.p.origin ?? undefined, v = await client.tickets.view(key.trim().toUpperCase(), origin);
-    const open = (v.children ?? []).filter((x) => x.category === "todo" || x.category === "started");
-    const ks = await Promise.all(open.map(async (x) => ({
-      key: x.key, title: x.title, on: true, prompt: draftOf(await client.tickets.view(x.key, origin).catch(() => ({ ticket: x, body: "", comments: [] }))),
-    })));
+    const live = (x: Ticket) => x.category === "todo" || x.category === "started";
+    const open = (v.children ?? []).filter(live);
+    const ks = await Promise.all(open.map(async (x) => {
+      const kv: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy"> = await client.tickets.view(x.key, origin).catch(() => ({ ticket: x, body: "", comments: [] }));
+      return { key: x.key, title: x.title, on: true, prompt: draftOf(kv), blockers: (kv.blockedBy ?? []).filter(live).map((b) => b.key) };
+    }));
     if (asked.current === at) (setPrompt(draftOf(v)), setKids(ks));
   });
   // One by one; one refused (already on the line) keeps its row, with why, the rest go.
@@ -187,7 +189,7 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
           <div className="small">{t("factory.kids", { n: kids.length })}</div>
           {kids.map((k) => (
             <details key={k.key}>
-              <summary><label className="check"><input type="checkbox" checked={k.on} onChange={(e) => setKids(kids.map((x) => (x.key === k.key ? { ...x, on: e.target.checked } : x)))} /> {k.key} {k.title}</label></summary>
+              <summary><label className="check"><input type="checkbox" checked={k.on} onChange={(e) => setKids(kids.map((x) => (x.key === k.key ? { ...x, on: e.target.checked } : x)))} /> {k.key} {k.title}</label>{k.blockers.length > 0 && <span className="dim small"> · {t("ticket.blockedBy")} {k.blockers.join(", ")}</span>}</summary>
               <pre className="small">{k.prompt}</pre>
             </details>
           ))}

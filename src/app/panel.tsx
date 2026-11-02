@@ -218,6 +218,12 @@ function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promi
         <span className="grow dim small">{x.state} · {x.assignee ?? t("ticket.unassigned")}</span>
         <button className="sm" onClick={() => links.open(x.url)}>{t("ticket.open")} <Icon name="arrowUpRight" size={12} /></button>
       </div>
+      {(["blockedBy", "blocks", "related"] as const).map((k) => v[k] && (
+        <div key={k} className="pr-line small">
+          <span className="dim">{t(`ticket.${k}`)}</span>
+          {v[k].map((r) => <button key={r.key} className="link" onClick={() => links.open(r.url)}><TicketBadge x={r} /> {r.title}</button>)}
+        </div>
+      ))}
       {v.body ? <div className="pr-body"><Markdown text={v.body} /></div> : <div className="dim small">{t("ticket.noBody")}</div>}
       <section>
         <h4>{t("ticket.comments")}</h4>
