@@ -336,8 +336,8 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
     // and an "always" answer counts as allow.
     canUseTool: async (tool, toolInput, { suggestions, suppressAlwaysAllowRule, toolUseID, signal }): Promise<PermissionResult> => {
       // duckdock's ticket reads, unasked (not allowedTools: the SDK warns that it shadows this callback)
-      // and a factory role's answer and acceptance verdict, a product's decision (its chat asks: plan mode, never bypass; hostd takes it from that chat alone)
-      if (opts.mcp && [...MCP_READ_TOOLS, "factory_answer", "factory_accept_verdict", "factory_decide"].some((t) => tool === `mcp__duckdock__${t}`)) return { behavior: "allow", updatedInput: toolInput };
+      // and a factory role's answer and acceptance verdict, a product's decision and revision (its chat asks: plan mode, never bypass; hostd takes it from that chat alone)
+      if (opts.mcp && [...MCP_READ_TOOLS, "factory_answer", "factory_accept_verdict", "factory_decide", "factory_revise"].some((t) => tool === `mcp__duckdock__${t}`)) return { behavior: "allow", updatedInput: toolInput };
       const id = toolUseID ?? crypto.randomUUID();
       // The CLI adds "Other" itself, so any typed answer goes; a multi-select's answers are comma-separated.
       if (tool === "AskUserQuestion") {

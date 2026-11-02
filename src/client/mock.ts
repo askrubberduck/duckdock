@@ -1,6 +1,6 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
 import { FACTORY_DEFAULTS, originKey, PLAN_AGENTS, secretNames, VERSION } from "../protocol.ts";
-import type { Account, AgentEvent, FactoryDecision, FactoryItem, FactoryLog, FactoryState, AgentKind, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
+import type { Account, AgentEvent, FactoryAdmission, FactoryDecision, FactoryItem, FactoryLog, FactoryState, AgentKind, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
 import { checkImages } from "../hostd/images.ts";
@@ -287,7 +287,7 @@ export function createMockClient(): Client {
   const turns = new Map<string, number>();
   const listeners = new Set<(u: ClientUpdate) => void>();
   // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
-  const fItems: FactoryItem[] = [], fLog: FactoryLog[] = [], fHalted = new Set<string>(), fPaused = new Set<string>(), fDecisions: FactoryDecision[] = [];
+  const fItems: FactoryItem[] = [], fLog: FactoryLog[] = [], fHalted = new Set<string>(), fPaused = new Set<string>(), fDecisions: FactoryDecision[] = [], fAdmission: Record<string, FactoryAdmission> = {};
   const fMove = (i: FactoryItem, to: FactoryState, reason: string | null) => {
     fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to, reason });
     Object.assign(i, { state: to, reason, updatedAt: Date.now() });
@@ -315,13 +315,17 @@ export function createMockClient(): Client {
       item("FP-3", "proposed", { source: "agent", spawnedFrom: "ENG-166", reason: "product go blocked by the watch (journal): a dupe", prompt: "Cache the session lookup\n\nLogins look up the session twice." }));
     for (const i of fItems) fLog.push({ project: "p1", key: i.key, run: 1, ts: at, from: null, to: i.state, reason: i.reason });
     const dec = (o: Partial<FactoryDecision> & Pick<FactoryDecision, "key" | "subject" | "outcome">): FactoryDecision =>
-      ({ id: 0, project: "p1", run: 1, matter: "", verdict: null, reason: null, text: null, by: "product:pm", watch: null, pending: false, watchUsd: 0, ts: at, updatedAt: at, ...o });
+      ({ id: 0, project: "p1", run: 1, matter: "", verdict: null, reason: null, text: null, by: "product:pm", watch: null, pending: false, watchUsd: 0, ts: at, updatedAt: at, revises: null, ...o });
     fDecisions.push(...[dec({ key: "FP-0", subject: "gate", outcome: "applied", matter: "Cache the session lookup", verdict: "kill", reason: "the same as ENG-164's recommendation, done there", watch: { point: "loop", answer: "ok", p: 0.97, reason: "all in order", model: "http:gpt-5-mini@https://api.openai.com/v1" }, watchUsd: 0.004 }),
       dec({ key: "ENG-150", subject: "dispute", outcome: "applied", by: "human", matter: "c3: the export streams rows", verdict: "keep" }),
       dec({ key: "FP-2", subject: "gate", outcome: "confirm", pending: true, matter: "Extract the cookie parser", verdict: "go", reason: "the store needs it; small and in scope of the goal" }),
       dec({ key: "FP-3", subject: "gate", outcome: "blocked", pending: true, matter: "Cache the session lookup", verdict: "go", reason: "logins are slow", watchUsd: 0.006,
         watch: { point: "journal", answer: "no", p: 0.96, reason: "FP-0, the same task, was killed as done in ENG-164", model: "http:gpt-5-mini@https://api.openai.com/v1" } })]
       .map((d, n) => ({ ...d, id: n + 1, ts: at + n * 60_000, updatedAt: at + n * 60_000 })));
+    // the product's revision of its kill, rejected by the human
+    fDecisions.push({ ...dec({ key: "FP-0", subject: "gate", outcome: "rejected", matter: "Cache the session lookup", verdict: "go", reason: "ENG-164 left the cache out after all", revises: 1 }), id: 5, ts: at + 30_000, updatedAt: at + 30_000 });
+    const model = "http:gpt-5-mini@https://api.openai.com/v1";
+    fAdmission.p1 = { model, eval: { model, n: 10, agree: 9, at, weekly: false }, admitted: true, lost: false };
     fLog.push(...["asked architect: Keep the old /login route as a redirect, or drop it?", "answered by architect after 3m: Keep it one release as a 301; clients cache the old URL."].map((reason, n) => ({ project: "p1", key: "ENG-163", run: 1, ts: at + (n + 1) * 3 * 60_000, from: "working" as const, to: "working" as const, reason })),
       ...["asked architect: Should the export keep the v1 CSV columns?", "to human: role gave no answer"].map((reason, n) => ({ project: "p1", key: "ENG-166", run: 1, ts: at + (n + 1) * 15 * 60_000, from: "working" as const, to: "working" as const, reason })));
   }
@@ -911,6 +915,7 @@ export function createMockClient(): Client {
       const ids = hosts.find((h) => h.name === host)!.projects.map((x) => x.id).filter((id) => !p.project || id === p.project); // ids are unique across hosts
       return { items: fItems.filter((i) => ids.includes(i.project)), log: fLog.filter((l) => ids.includes(l.project)), halted: [...fHalted].filter((id) => ids.includes(id)),
         paused: [...fPaused].filter((id) => ids.includes(id)), decisions: fDecisions.filter((d) => ids.includes(d.project) && d.pending),
+        admission: Object.fromEntries(Object.entries(fAdmission).filter(([id]) => ids.includes(id))),
         configured: Object.fromEntries(ids.map((id) => [id, handlers["settings.get"](host, { project: id }).effective.factory]).filter(([, f]) => f).map(([id, f]) => [id, { ...FACTORY_DEFAULTS, ...f as object }])) };
     },
     "factory.halt": (host, p) => (p.on ? fHalted.add(p.project) : fHalted.delete(p.project), {}),
@@ -990,6 +995,16 @@ export function createMockClient(): Client {
       return fDecisions.filter((d) => ids.includes(d.project) && (!p.project || d.project === p.project) && (!q || [d.key, d.verdict, d.reason, d.matter, d.by, d.outcome].some((x) => x?.toLowerCase().includes(q)))).reverse();
     },
     "factory.resume": (host, p) => (fPaused.delete(p.project), {}),
+    "factory.revise": () => {
+      throw new Error("no line agents in the demo");
+    },
+    "factory.watch_eval": (host, p) => {
+      const a = fAdmission[p.project];
+      if (!a) throw new Error(`project ${p.project} has no watch ([factory.watch] model)`);
+      a.eval = { model: a.model, n: 10, agree: 9, at: Date.now(), weekly: false };
+      Object.assign(a, { admitted: true, lost: false });
+      return a.eval;
+    },
     "factory.dispute": (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key);
       if (i?.state !== "working" || !i.dispute) throw new Error(`${p.key} has no open dispute`);

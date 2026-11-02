@@ -1344,8 +1344,10 @@ function App({ client }: { client: Client }) {
     const rows = Object.entries(fac).filter(([h]) => connectedHosts().includes(h)).flatMap(([host, r]) => {
       const ids = [...new Set([...Object.keys(r.configured), ...r.items.map((i) => i.project), ...r.halted])];
       return ids.flatMap((id): Item[] => {
-        const halted = r.halted.includes(id), paused = (r.paused ?? []).includes(id), name = findProject(host, id)?.name ?? id;
-        const head: Item = { id: `${host}/${id}`, left: `── ${name} · ${host}${halted ? ` · ${t("factory.halted")}` : ""}${paused ? ` · ${t("factory.paused")}` : ""} ──`, right: t(halted ? "factory.resume" : "factory.halt"), fg: halted ? C.warn : C.text, keep: true,
+        const halted = r.halted.includes(id), paused = (r.paused ?? []).includes(id), name = findProject(host, id)?.name ?? id, a = r.admission?.[id];
+        // The watch's admission: admitted k/n, else shadow (each decision the human's), and lost to a weekly run.
+        const adm = !a ? "" : ` · ${a.admitted ? t("factory.admitted", { agree: a.eval!.agree, n: a.eval!.n }) : `${t("factory.shadow")}${a.lost ? ` (${t("factory.lost")})` : ""}`}`;
+        const head: Item = { id: `${host}/${id}`, left: `── ${name} · ${host}${halted ? ` · ${t("factory.halted")}` : ""}${paused ? ` · ${t("factory.paused")}` : ""}${adm} ──`, right: t(halted ? "factory.resume" : "factory.halt"), fg: halted ? C.warn : C.text, keep: true,
           run: () => run(call(host, "factory.halt", { project: id, on: !halted }).then(() => call(host, "factory.list", {})).then((x) => setFac((m) => ({ ...m, [host]: x })))) };
         return [head, ...r.items.filter((i) => i.project === id).map((i): Item => {
           const chat = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session);

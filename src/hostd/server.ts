@@ -681,6 +681,8 @@ export async function startServer(
     "factory.confirm": line.confirm,
     "factory.decisions": line.decisions,
     "factory.resume": line.resume,
+    "factory.revise": line.revise,
+    "factory.watch_eval": line.watchEval,
     "script.run": sessions.runScript,
     "script.stop": scripts.stop,
     "script.list": scripts.list,
