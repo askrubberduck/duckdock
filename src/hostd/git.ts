@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
-import type { DiffCommit, DiffStat } from "../protocol.ts";
+import type { DiffCommit, DiffStat, GitSigning } from "../protocol.ts";
 export { originKey } from "../protocol.ts";
 import { limits } from "./limits.ts";
 import { runFile } from "./proc.ts";
@@ -14,6 +15,12 @@ export async function git(dir: string, args: string[], env: Record<string, strin
 }
 
 export const tryGit = (dir: string, args: string[]) => git(dir, args).then((s) => s.trim(), () => null);
+
+// git.signing: read from the home dir (system and global config). env: tests point GIT_CONFIG_GLOBAL elsewhere.
+export async function gitSigning(env: Record<string, string> = {}): Promise<GitSigning> {
+  const get = (...k: string[]) => git(homedir(), ["config", ...k], env).then((s) => s.trim() || null, () => null);
+  return { on: (await get("--type=bool", "--get", "commit.gpgsign")) === "true", format: (await get("--get", "gpg.format")) ?? "openpgp", key: await get("--get", "user.signingkey") };
+}
 
 export const head = (dir: string) => tryGit(dir, ["rev-parse", "-q", "--verify", "HEAD"]);
 export const toplevel = (dir: string) => tryGit(dir, ["rev-parse", "--show-toplevel"]);

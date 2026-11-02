@@ -1,5 +1,6 @@
 import type { Socket } from "bun";
 import { hostSystem } from "./system.ts";
+import { gitSigning } from "./git.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -10,7 +11,7 @@ import { isV1, NEEDS_V2, AGENT_EXE, AGENT_HOME, AGENTS, type AdapterEvent, type 
 import { createBlobs } from "./blob.ts";
 import { createFactory } from "./factory.ts";
 import { ensureHome, openDb } from "./db.ts";
-import { gh, listPrs, viewPr } from "./gh.ts";
+import { checkLog, gh, listPrs, viewPr } from "./gh.ts";
 import { reloadPath, runFile, which } from "./proc.ts";
 import { capRedacted } from "./redact.ts";
 import { createRemote, type Remote } from "./remote.ts";
@@ -495,6 +496,14 @@ export async function startServer(
     viewRuns.delete(`${proj.id}#${n}`);
     return {};
   };
+  async function prCheckLog(p: Params<"pr.checkLog">) {
+    const proj = db.project(p.project);
+    if (!proj) throw new Error(`no project ${p.project}`);
+    if (typeof p.url !== "string") throw new Error("url must be a string");
+    const h = settings.hostEnv();
+    const tail = await checkLog(proj.path, p.url, h.env).catch((e) => Promise.reject(new Error(failure(e, h.secrets))));
+    return { tail: redact(tail, h.secrets) };
+  }
 
   // autoArchiveOnMerge with no client listing PRs: the same cached listing every prPollMs. gh missing or
   // logged out ends the tick; an error is logged when it changes, not on every tick.
@@ -616,6 +625,7 @@ export async function startServer(
     },
     "tool.updates": updates,
     "host.system": hostSystem,
+    "git.signing": () => gitSigning(),
     "agent.models": agentModels,
     "agent.commands": agentCommands,
     "agent.usage": agentUsage,
@@ -629,6 +639,7 @@ export async function startServer(
     "pr.view": prView,
     "pr.ready": prAct("ready"),
     "pr.merge": prAct("merge", "--squash"),
+    "pr.checkLog": prCheckLog,
     "settings.get": settings.get,
     "settings.setHost": settings.setHost,
     "settings.setLocal": settings.setLocal,

@@ -8,13 +8,13 @@ import type { Client, HostState } from "../client/types.ts";
 import { locale, t, usd, type MsgKey } from "../i18n/index.ts";
 import { isV1, AGENT_HOME, AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session, type SessionEvent, type ToolStatus, type UsageWindow } from "../protocol.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
-import { load, loadout, peek, setLoadout, slotsFor } from "./models.tsx";
+import { load, peek, slotsFor } from "./models.tsx";
 import { creditsText, resetText, usageNote, windowLabel, type Slot } from "../client/models.ts";
 import type { Installable } from "../client/install.ts";
 import { loginCmd, type LoginKind } from "../client/native.ts";
 import { AutoField, Dirty, Err, KV, Mark, msg, objOf, patch, remember, rowsOf, Sec, useHostSettings, useLoad, useSave, useStatus, empty, type Rows } from "./settings.tsx";
 import { AgentGlyph, Chev, Icon, type IconName } from "./ui/icons.tsx";
-import { Chip, MenuButton, Popover, Seg, type MenuItems } from "./ui/menu.tsx";
+import { MenuButton, Popover, Seg, type MenuItems } from "./ui/menu.tsx";
 import { Confirm, ConfirmDialog, IconButton, Switch } from "./ui/ui.tsx";
 
 // API-key sign-in: the env name the agent reads and the hostd secret that holds the key. codex: app-server
@@ -314,12 +314,10 @@ const ADV: Record<AgentKind, { base?: string; keys: string[] }> = {
   antigravity: { keys: [] },
 };
 
-// A new chat's model: the loadout's slot wins, then the host override, then the CLI's own default.
+// A new chat's model, by name: the loadout's slot wins, then the host's setting, then the CLI's own default.
 export function defaultModel(list: ReturnType<typeof peek>, slot: Slot | undefined, cur: AgentSettings) {
   const id = slot?.model ?? cur.model ?? list?.models.find((m) => m.isDefault)?.id;
-  const m = id ? list?.models.find((x) => x.id === id) : undefined;
-  const src: "loadout" | "host" | "cli" = slot ? "loadout" : cur.model ? "host" : "cli";
-  return { src, name: m?.name ?? id, effort: slot ? slot.effort : cur.effort, efforts: m?.efforts ?? [] };
+  return list?.models.find((x) => x.id === id)?.name ?? id;
 }
 
 type Row = AgentKind | "gh";
@@ -358,9 +356,9 @@ function MiniUsage({ u }: { u: AgentUsage | null }) {
   );
 }
 
-function AgentBody({ client, h, a, hs, st, setHost, recheck, reloadSettings, login, install, editModels, file, usage }: {
+function AgentBody({ client, h, a, hs, st, setHost, recheck, reloadSettings, login, install, file, usage }: {
   client: Client; h: HostState; a: AgentKind; hs: HostSettings; st: HostStatus | null; setHost: (p: unknown) => Promise<unknown>; recheck: () => void; reloadSettings: () => void;
-  login: (device?: boolean) => void; install: (t: Installable, up?: { via?: ToolStatus["via"] }) => void; editModels: () => void; file?: ReactNode; usage: UsageOf;
+  login: (device?: boolean) => void; install: (t: Installable, up?: { via?: ToolStatus["via"] }) => void; file?: ReactNode; usage: UsageOf;
 }) {
   const host = h.name;
   const cur: AgentSettings = hs.agents?.[a] ?? {};
@@ -399,11 +397,6 @@ function AgentBody({ client, h, a, hs, st, setHost, recheck, reloadSettings, log
     });
   const envSet = (k: string, sv = adv) => (v: string) => sv.go(() => setHost({ agents: { [a]: { env: { [k]: v || null } } } }).then(() => inDraft(k, v || null)));
   const toCli = () => (setWant("cli"), api && key(API_KEY[a]!.env, API_KEY[a]!.secret)(undefined, false));
-  const slot = slotsFor(a)[0];
-  const m = defaultModel(peek(host, a), slot, cur);
-  const setEffort = (v: string) => m.src === "loadout"
-    ? setLoadout(loadout().map((x) => (x === slot ? { ...x, effort: v || undefined } : x)))
-    : void s.go(() => setHost({ agents: { [a]: { effort: v || null } } }));
   const envRows = draft ?? rowsOf(cur.env);
   const envPatch = patch(cur.env, objOf(envRows));
   const cmd = loginCmd(a, tool?.path).join(" ");
@@ -458,19 +451,6 @@ function AgentBody({ client, h, a, hs, st, setHost, recheck, reloadSettings, log
       <Usage usage={usage} a={a} connected={h.connected && !!tool} api={api}
         off={!h.connected ? t("usage.offline", { host }) : st && !tool ? t("agents.notInstalled", { agent: a }) : undefined} />
       <Sec id="defaults" title={t("agents.defaults")} head={<><span className="grow" /><Mark s={s} /></>}>
-        <div className="field">
-          <span>{t("agents.defaultModel")}</span>
-          <span className="chips model-line">
-            <span>{m.name ?? t("settings.agents.agentDefault")}</span>
-            <span className="badge model-src" title={t(`agents.srcTip.${m.src}`)}>{t(`agents.src.${m.src}`)}</span>
-            {m.efforts.length > 0 && (
-              <Chip name={`${a}-effort`} prefix={t("models.effort")} value={m.effort ?? ""} onChange={setEffort}
-                options={[{ value: "", label: t("common.default") }, ...m.efforts.map((x) => ({ value: x, label: x }))]} />
-            )}
-            <button className="link" onClick={editModels}>{t("agents.editLoadout")}</button>
-            {(cur.model || cur.effort) && <button className="link" onClick={() => s.go(() => setHost({ agents: { [a]: { model: null, effort: null } } }))}>{t("agents.clearOverride")}</button>}
-          </span>
-        </div>
         <div className="field">
           <span>{t("settings.agents.defaultPermission")}</span>
           {/* unset is bypass: one option for both, a saved "bypass" stays until ask is picked */}
@@ -530,9 +510,9 @@ const Info = ({ info }: { info: [string, string][] }) => (
 );
 
 // Settings › Agents: Installed (one row per agent, and gh) and Available (not installed: Install). open: the expanded row.
-export function AgentsPage({ client, h, agent, setAgent, login, install, openFile, fileItems, editModels }: {
+export function AgentsPage({ client, h, agent, setAgent, login, install, openFile, fileItems }: {
   client: Client; h: HostState; agent: Row | null; setAgent: (a: Row | null) => void; login: (a: LoginKind, device?: boolean) => void; install: (t: Installable, up?: { via?: ToolStatus["via"] }) => void;
-  openFile: (path: string) => void; fileItems: (path: string) => MenuItems; editModels: () => void;
+  openFile: (path: string) => void; fileItems: (path: string) => MenuItems;
 }) {
   useSyncExternalStore(subscribe, getVersion);
   const host = h.name;
@@ -559,7 +539,7 @@ export function AgentsPage({ client, h, agent, setAgent, login, install, openFil
     </div>
   ) : (
     <AgentRow key={x} a={x} open={agent === x} toggle={toggle(x)} client={client} h={h} hs={hs} st={st} loading={loading} setHost={setHost} recheck={recheck}
-      reloadSettings={reload} login={(device) => login(x, device)} install={install} editModels={editModels} file={fileOf(x)} />
+      reloadSettings={reload} login={(device) => login(x, device)} install={install} file={fileOf(x)} />
   );
   return (
     <>
@@ -593,10 +573,9 @@ export function AgentsPage({ client, h, agent, setAgent, login, install, openFil
 function AgentRow({ a, open, toggle, loading, ...p }: Omit<Parameters<typeof AgentBody>[0], "a" | "usage"> & { a: AgentKind; open: boolean; toggle: () => void; loading: boolean }) {
   const { client, h, st, hs } = p;
   const usage = useUsage(client, h.name, a, open && h.connected && !!st?.tools[a]);
-  const m = defaultModel(peek(h.name, a), slotsFor(a)[0], hs.agents?.[a] ?? {});
   return (
     <div className={`agent-row${open ? " open" : ""}`} data-agent={a}>
-      <RowHead id={a} chip={chipOf(st, h.connected, st?.tools[a], st?.agents[a])} version={st?.tools[a]?.version} model={m.name} open={open} toggle={toggle}
+      <RowHead id={a} chip={chipOf(st, h.connected, st?.tools[a], st?.agents[a])} version={st?.tools[a]?.version} model={defaultModel(peek(h.name, a), slotsFor(a)[0], hs.agents?.[a] ?? {})} open={open} toggle={toggle}
         usage={<MiniUsage u={usage[0]} />} />
       {open && <div className="agent-body">
         {loading ? <div className="dim">{t("common.loading")}</div> : <AgentBody key={`${h.name}/${a}`} a={a} usage={usage} {...p} />}

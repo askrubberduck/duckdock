@@ -26,8 +26,10 @@ const tok = (name: string) => {
 };
 const mix = (a: string, p: number, b: string) => // a at p over b
   "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * p + parseInt(b.slice(i, i + 2), 16) * (1 - p)).toString(16).padStart(2, "0")).join("");
+// dim and faint are the TUI's own steps, darker than the app's --fg-muted/--fg-faint; links are the accent.
+// Terminal-only, no app counterpart: bright, diffAdd, diffDel.
 export const C = {
-  text: tok("--fg"), dim: tok("--fg-muted"), faint: tok("--fg-faint"), accent: tok("--accent"), accentText: tok("--accent-text"), link: tok("--accent-text"),
+  text: tok("--fg"), dim: "#a1a1aa", faint: "#6e6e76", accent: tok("--accent"), accentText: tok("--accent-text"), link: tok("--accent"),
   warn: tok("--warn"), err: tok("--err"), ok: tok("--ok"), shell: tok("--tag-5"), plan: tok("--tag-1"), bg: tok("--bg"), bright: tok("--ansi-15"),
   // GitHub's PR and check colours (look.ts GhRole): glyphs in the plain one, words in ghOn on the -emphasis fill
   "gh-success": tok("--gh-success"), "gh-success-emphasis": tok("--gh-success-emphasis"), "gh-danger": tok("--gh-danger"), "gh-danger-emphasis": tok("--gh-danger-emphasis"),

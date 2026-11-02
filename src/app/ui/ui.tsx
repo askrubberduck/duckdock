@@ -150,11 +150,11 @@ export function Confirm({ label, act, danger }: { label: string; act: () => unkn
 export const Tabs = ({ children }: { children: ReactNode }) => (
   <div className="tabs" role="tablist" onWheel={(e) => !e.deltaX && (e.currentTarget.scrollLeft += e.deltaY)}>{children}</div>
 );
-// One tab; close: a close button after it (its own focus stop), the tab and it underlined as one.
-export function Tab({ on, close, closeLabel = t("tab.close"), className = "", children, ...rest }: { on: boolean; close?: () => void; closeLabel?: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
-  const cls = `tab${on ? " on" : ""}${className && ` ${className}`}`;
-  const b = <button type="button" role="tab" aria-selected={on} className={close ? undefined : cls} {...rest}>{children}</button>;
-  return close ? <span className={cls}>{b}<IconButton icon="x" className="rm" label={closeLabel} onClick={close} /></span> : b;
+// One tab; close: a close button after it (its own focus stop), the tab and it underlined as one; extra: controls before the close.
+export function Tab({ on, close, closeLabel = t("tab.close"), extra, className = "", children, ...rest }: { on: boolean; close?: () => void; closeLabel?: string; extra?: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  const cls = `tab${on ? " on" : ""}${className && ` ${className}`}`, wrap = close || extra;
+  const b = <button type="button" role="tab" aria-selected={on} className={wrap ? undefined : cls} {...rest}>{children}</button>;
+  return wrap ? <span className={cls}>{b}{extra}{close && <IconButton icon="x" className="rm" label={closeLabel} onClick={close} />}</span> : b;
 }
 
 // The one on/off control.

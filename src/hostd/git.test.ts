@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { diffWorking, head } from "./git.ts";
+import { diffWorking, gitSigning, head } from "./git.ts";
 import { limits } from "./limits.ts";
 
 const temps: string[] = [];
@@ -72,4 +72,14 @@ test("diff: a file past diffFileBytes, and files past diffBytes, are sent as the
   } finally {
     Object.assign(limits, saved);
   }
+});
+
+test("git.signing: commit.gpgsign, gpg.format and user.signingkey from the host's config", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dd-sign-"));
+  temps.push(dir);
+  const cfg = join(dir, "gitconfig"), env = { GIT_CONFIG_GLOBAL: cfg, GIT_CONFIG_NOSYSTEM: "1" };
+  writeFileSync(cfg, "");
+  expect(await gitSigning(env)).toEqual({ on: false, format: "openpgp", key: null });
+  writeFileSync(cfg, "[commit]\n\tgpgsign = yes\n[gpg]\n\tformat = ssh\n[user]\n\tsigningkey = ~/.ssh/id_ed25519.pub\n");
+  expect(await gitSigning(env)).toEqual({ on: true, format: "ssh", key: "~/.ssh/id_ed25519.pub" });
 });

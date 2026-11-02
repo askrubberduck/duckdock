@@ -7,10 +7,23 @@ test("a plan hand-off starts the new chat as the source's, then denies and stops
   const call = (async (_h: string, m: string, p: any) => (calls.push([m, p]), m === "workspace.create" ? { id: "w2" } : { id: "s2" })) as any;
   const s = { id: "s1", agent: "claude", permission: "ask", model: "opus", workspace: { id: "w1", projectId: "p" } } as unknown as Session;
   await answerPlan(call, "h", s, "a", "1. do it", "toWorkspace", "use sqlite");
-  expect(calls.map(([m]) => m)).toEqual(["workspace.create", "session.create", "session.approve", "session.interrupt"]);
+  expect(calls.map(([m]) => m)).toEqual(["workspace.create", "session.create", "session.send", "session.approve", "session.interrupt"]);
   expect(calls[0]![1]).toMatchObject({ from: "w1", mode: "worktree" });
-  expect(calls[1]![1]).toMatchObject({ workspace: "w2", permission: "ask", plan: false, prompt: "Implement this plan:\n\n1. do it\n\nuse sqlite" });
+  expect(calls[1]![1]).toMatchObject({ workspace: "w2", permission: "ask", plan: false, prompt: "Implement this plan:\n\n1. do it" });
+  expect(calls[2]![1]).toEqual({ session: "s2", text: "use sqlite" });
   expect(planOf({ tool: "ExitPlanMode", input: { plan: "x" }, hidden: 9 })).toBeUndefined();
+});
+
+test("a plan answer's text is the user's message: approve sends it after, deny carries it (hostd shows it as a user bubble)", async () => {
+  const calls: [string, any][] = [];
+  const call = (async (_h: string, m: string, p: any) => (calls.push([m, p]), {})) as any;
+  const s = { id: "s1" } as unknown as Session;
+  await answerPlan(call, "h", s, "a", "plan", "approve", "use sqlite");
+  await answerPlan(call, "h", s, "b", "plan", "deny", "no, postgres");
+  expect(calls).toEqual([
+    ["session.approve", { session: "s1", id: "a", decision: "allow" }], ["session.send", { session: "s1", text: "use sqlite" }],
+    ["session.approve", { session: "s1", id: "b", decision: "deny", message: "no, postgres" }],
+  ]);
 });
 
 const show = (ls: { k: string; n: number; s: string }[]) => ls.map((l) => `${l.n || ""}${l.k}${l.s}`);

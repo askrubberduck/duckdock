@@ -2,7 +2,7 @@
 // Right panel for the selected workspace: a PR header (stack position, number, state, Ready for review), then
 // Changes (the list, changes.tsx; a file opens in the main view, diff.tsx), PR (details, checks), Ticket (the branch's, tickets.ts), Files, Status; the scripts are in the dock (dock.tsx). Refetches when `tick`
 // moves (manual refresh, a turn_end or a script exit in this workspace, or a script run).
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import type { ChangedFile } from "../client/changes.ts";
 import { ago, notify, wsLabel } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
@@ -241,13 +241,26 @@ function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promi
 
 const STATE_ICON: Record<PrCheck["state"], IconName | "spin"> = { pass: "check", fail: "circleX", pending: "spin", skipped: "minus" }; // coloured by look.ts CHECK_ROLE
 
+// A failed check's message to the agent, its failed log's tail fenced below when there is one.
+export const checkMsg = (name: string, n: number, tail: string) =>
+  tail ? `${t("pr.fixCheck", { name, n })}\n\n\`\`\`\n${tail}\n\`\`\`` : t("pr.fixCheckNoLog", { name, n });
+
 // The workspace's PR: title and body, its git state, CI checks, and the stack around it. A stack row switches this
-// workspace to that PR, or opens the workspace that has it.
-function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, archive, ready, merge }: {
+// workspace to that PR, or opens the workspace that has it. fix: sends a message to the open chat (none open: no
+// Send to agent under a failed check).
+function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, archive, ready, merge, fix }: {
   client: Client; host: string; ws: Workspace; tick: number; pr: PullRequest; stack: PullRequest[] | null; others: Workspace[];
-  switchTo: (pr: PullRequest) => void; jump: (w: Workspace) => void; archive: () => void; ready: () => void; merge: () => void;
+  switchTo: (pr: PullRequest) => void; jump: (w: Workspace) => void; archive: () => void; ready: () => void; merge: () => void; fix?: (text: string) => Promise<unknown>;
 }) {
   const [fresh, setFresh] = useState(0);
+  const [sending, setSending] = useState<string | null>(null);
+  const sendCheck = (c: PrCheck) => {
+    if (!fix) return;
+    setSending(c.name);
+    void client.call(host, "pr.checkLog", { project: ws.projectId, url: c.url ?? "" }).then((r) => ({ tail: r.tail, why: "" }), (e) => ({ tail: "", why: msg(e) }))
+      .then(({ tail, why }) => fix(checkMsg(c.name, pr.number, tail)).then(() => notify(tail ? t("pr.fixSent") : t("pr.fixSentNoLog", { why }), "ok")))
+      .catch((e) => notify(msg(e), "error")).finally(() => setSending(null));
+  };
   const [v, err] = useLoad<Result<"pr.view">>(() => client.call(host, "pr.view", { project: ws.projectId, number: pr.number, ...(fresh && { refresh: true }) }), [host, ws.projectId, pr.number, tick, fresh]);
   const holder = (p: PullRequest) => others.find((w) => w.id !== ws.id && !w.archivedAt && prOf([p], w.branch, w.createdAt));
   const ps = prState(pr);
@@ -284,12 +297,15 @@ function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, arc
             {checks.map((c, i) => {
               const icon = STATE_ICON[c.state];
               return (
-                <div key={i} className={`row check${c.url ? "" : " off"}`} role={c.url ? "link" : undefined} tabIndex={c.url ? 0 : -1} title={c.url ? t("pr.openCheck") : undefined}
-                  onClick={() => c.url && links.open(c.url)} onKeyDown={(e) => e.key === "Enter" && c.url && links.open(c.url)}>
-                  <span className={`state ${CHECK_ROLE[c.state]}`}>{icon === "spin" ? <span className="spin" /> : <Icon name={icon} size={14} />}</span>
-                  <span className="name">{c.name}</span>
-                  <span className="dim small">{c.state === "skipped" ? t("pr.skipped") : duration(c)}</span>
-                </div>
+                <Fragment key={i}>
+                  <div className={`row check${c.url ? "" : " off"}`} role={c.url ? "link" : undefined} tabIndex={c.url ? 0 : -1} title={c.url ? t("pr.openCheck") : undefined}
+                    onClick={() => c.url && links.open(c.url)} onKeyDown={(e) => e.key === "Enter" && c.url && links.open(c.url)}>
+                    <span className={`state ${CHECK_ROLE[c.state]}`}>{icon === "spin" ? <span className="spin" /> : <Icon name={icon} size={14} />}</span>
+                    <span className="name">{c.name}</span>
+                    <span className="dim small">{c.state === "skipped" ? t("pr.skipped") : duration(c)}</span>
+                  </div>
+                  {c.state === "fail" && fix && <div className="pr-line check-note"><button className="sm" disabled={sending !== null} onClick={() => sendCheck(c)}>{t("pr.sendToAgent")}</button></div>}
+                </Fragment>
               );
             })}
           </div>
@@ -347,7 +363,7 @@ export function Panel({ client, host, ws, tick, tab, setTab, refresh, editor, pr
   setTab: (t: PanelTab) => void;
   refresh: () => void;
   editor: (file?: string) => void;
-  pr: { list?: Result<"pr.list"> } & Pick<Parameters<typeof PrView>[0], "others" | "switchTo" | "jump" | "archive">;
+  pr: { list?: Result<"pr.list"> } & Pick<Parameters<typeof PrView>[0], "others" | "switchTo" | "jump" | "archive" | "fix">;
   ticket?: Parameters<typeof TicketView>[0]["ticket"]; // the branch names a ticket and a tracker is set up
   work?: { key: string; open: () => void }; // the branch names a ticket: its Work item, linked atop the PR and Ticket tabs
   confirm: Confirm;

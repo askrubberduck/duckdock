@@ -137,12 +137,12 @@ export function MenuButton({ items, children, className, title, label, disabled 
 interface Choice<V extends string> { value: V; label: string; hint?: string; disabled?: boolean; title?: string }
 
 // Current value + ▾, picks from a radio menu. name: also a hidden form field.
-export function Chip<V extends string>({ value, options, onChange, prefix, name, title }: { value: V; options: Choice<V>[]; onChange: (v: V) => void; prefix?: string; name?: string; title?: string }) {
+export function Chip<V extends string>({ value, options, onChange, prefix, name, title, warn }: { value: V; options: Choice<V>[]; onChange: (v: V) => void; prefix?: string; name?: string; title?: string; warn?: boolean }) {
   const label = options.find((o) => o.value === value)?.label ?? value;
   return (
     <>
       {name && <input type="hidden" name={name} value={value} />}
-      <MenuButton className="chip" title={title} items={() => options.map((o) => ({ label: o.label, hint: o.hint, disabled: o.disabled, checked: o.value === value, act: () => onChange(o.value) }))}>
+      <MenuButton className={warn ? "chip warn" : "chip"} title={title} items={() => options.map((o) => ({ label: o.label, hint: o.hint, disabled: o.disabled, checked: o.value === value, act: () => onChange(o.value) }))}>
         {prefix && <span className="dim">{prefix}</span>}{label}<Icon name="chevronDown" size={12} />
       </MenuButton>
     </>
