@@ -10,6 +10,7 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] escape <project> <KEY-1> <reason...>
        duckdock factory [--host H] gate <project> <KEY-1> go|clarify|defer|kill|research [note...]
        duckdock factory [--host H] accept <project> <KEY-1> accept|reject [note...]
+       duckdock factory [--host H] answer <project> <KEY-1> <text...>
        duckdock factory [--host H] report [project] [--days N]`;
 const fail = (m = USAGE): never => (console.error(m), process.exit(2));
 const share = (x: { k: number; n: number }) => `${x.k}/${x.n}`;
@@ -43,7 +44,7 @@ export async function main(argv: string[]) {
   const call = <M extends Method>(m: M, p: Params<M>) => c.call(host, m, p).catch((e: Error) => fail(e.message));
   const projects = await call("project.list", {});
   const pid = (name?: string) => !name ? fail() : (projects.find((p) => p.id === name || p.name === name) ?? fail(`no project ${name} on ${host}`)).id;
-  const row = (i: FactoryItem) => [i.run > 1 ? `${i.key}#${i.run}` : i.key, i.state, i.kind, `${i.turns} turns`, `$${i.costUsd.toFixed(2)}`, i.reason ?? ""].join("\t");
+  const row = (i: FactoryItem) => [i.run > 1 ? `${i.key}#${i.run}` : i.key, i.state, i.kind, `${i.turns} turns`, `$${i.costUsd.toFixed(2)}`, [i.asking && `asks ${i.asking.to}`, i.reason].filter(Boolean).join(" · ")].join("\t");
 
   if (cmd === "list") {
     const r = await call("factory.list", project ? { project: pid(project) } : {});
@@ -64,6 +65,7 @@ export async function main(argv: string[]) {
   else if (cmd === "accept" && rest.length >= 2 && (rest[1] === "accept" || rest[1] === "reject")) {
     console.log(row(await call("factory.accept", { project: pid(project), key: rest[0]!, verdict: rest[1], ...(rest.length > 2 && { note: rest.slice(2).join(" ") }) })));
   }
+  else if (cmd === "answer" && rest.length >= 2) console.log(row(await call("factory.answer", { project: pid(project), key: rest[0]!, text: rest.slice(1).join(" ") })));
   else if (cmd === "report") {
     const args = [project, ...rest].filter((x) => x !== undefined), at = args.indexOf("--days");
     const days = at < 0 ? undefined : Number(args.splice(at, 2)[1]);

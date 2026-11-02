@@ -8,7 +8,8 @@
 // its held rate always with its interval, never a bare percentage. The Gate: each proposal (a line agent's, untrusted
 // text shown to read, never run) with its source and why it did not pass by itself, and the human's verdict on it. A
 // document kind's delivered item waits in Needs you with its document (the agent's markdown, rendered as a chat's, never
-// run) for the human's accept or reject (factory.accept).
+// run) for the human's accept or reject (factory.accept). A builder's question to the human (factory.ask, untrusted
+// text) waits there too, for the human's answer (factory.answer); one to a role shows in its row and the log.
 import { useEffect, useRef, useState } from "react";
 import { ago, state } from "../client/store.ts";
 import { acceptanceOf, draftOf, type Ticket, type TicketView } from "../tickets.ts";
@@ -48,7 +49,8 @@ const Links = ({ i, items }: { i: FactoryItem; items: FactoryItem[] }) => <>
 // "ENG-1, eng-2 ENG-3": the keys, upper case.
 const keysOf = (s: string) => s.split(/[\s,]+/).filter(Boolean).map((k) => k.toUpperCase());
 const RUNNING = new Set<FactoryState>(["working", "claimed", "inspecting"]);
-const whyNow = (i: FactoryItem) => [i.ask && t("factory.asks", { ago: ago(Date.now() - i.ask.ts) }), i.watch, i.state === "waiting-human" && i.reason].filter(Boolean).join(" · ");
+const askee = (i: FactoryItem) => (i.asking?.to === "human" ? t("factory.human") : i.asking?.to ?? "");
+const whyNow = (i: FactoryItem) => [i.ask && t("factory.asks", { ago: ago(Date.now() - i.ask.ts) }), i.asking && `${t("factory.asksTo", { to: askee(i) })} · ${ago(Date.now() - i.asking.ts)}`, i.watch, i.state === "waiting-human" && i.reason].filter(Boolean).join(" · ");
 
 export function Factory({ client, pre, close, openChat, setUp }: {
   client: Client; pre?: Enqueue; close: () => void; openChat: (host: string, s: Session) => void; setUp: SetUp;
@@ -79,7 +81,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
   });
   const candidates = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ host: h.name, p })));
   const chatOf = (host: string, i: FactoryItem) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === i.session);
-  const needs = projects.flatMap((p) => p.items.filter((i) => i.state === "waiting-human" || i.state === "delivered" || i.ask || i.watch).map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })));
+  const needs = projects.flatMap((p) => p.items.filter((i) => i.state === "waiting-human" || i.state === "delivered" || i.ask || i.asking?.to === "human" || i.watch).map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })));
   const gate = projects.flatMap((p) => p.items.filter((i) => i.state === "proposed" || i.state === "deferred").map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })));
 
   return (
@@ -106,6 +108,14 @@ export function Factory({ client, pre, close, openChat, setUp }: {
                     {(["accept", "reject"] as const).map((v) => (
                       <button key={v} className={v === "accept" ? "sm primary" : "sm"} onClick={() => act(client.call(p.host, "factory.accept", { project: p.id, key: i.key, verdict: v, ...(notes[k]?.trim() && { note: notes[k] }) }).then(() => setNotes((n) => ({ ...n, [k]: "" }))))}>{t(`factory.${v}`)}</button>
                     ))}
+                  </div>
+                </>}
+                {i.asking?.to === "human" && <>
+                  <div className="dim small">{t("factory.question")}{i.asking.unanswered ? ` ${t("factory.unanswered", { role: i.asking.unanswered })}.` : ""}</div>
+                  <pre className="small">{i.asking.question}</pre>
+                  <div className="fac-acts">
+                    <input aria-label={t("factory.answerField")} placeholder={t("factory.answerField")} value={notes[k] ?? ""} onChange={(e) => setNotes({ ...notes, [k]: e.target.value })} />
+                    <button className="sm primary" disabled={!notes[k]?.trim()} onClick={() => act(client.call(p.host, "factory.answer", { project: p.id, key: i.key, text: notes[k]! }).then(() => setNotes((n) => ({ ...n, [k]: "" }))))}>{t("factory.answer")}</button>
                   </div>
                 </>}
                 {i.ask && i.session && <QuestionCard key={`${i.session}/${i.ask.id}`} q={{ type: "question", id: i.ask.id, questions: i.ask.questions, session: i.session, seq: 0, ts: i.ask.ts }}
@@ -168,7 +178,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
                       <td><span className={`badge fac-${i.state}${GH[i.state] ? ` gh-label ${GH[i.state]}` : ""}`}>{t(`factory.state.${i.state}`)}</span>{i.attempts ? <span className="dim small"> ↺{i.attempts}</span> : null}</td>
                       <td className="num">{i.turns}</td>
                       <td className="num">${i.costUsd.toFixed(2)}</td>
-                      <td className="fac-why">{link ? <button className="link" onClick={() => links.open(link)}>{link} <Icon name="arrowUpRight" size={12} /></button> : <span className="dim small">{i.reason ?? ""}</span>}</td>
+                      <td className="fac-why">{link ? <button className="link" onClick={() => links.open(link)}>{link} <Icon name="arrowUpRight" size={12} /></button> : <span className="dim small">{[i.asking && t("factory.asksTo", { to: askee(i) }), i.reason].filter(Boolean).join(" · ")}</span>}</td>
                       <td className="dim small">{ago(Date.now() - i.updatedAt)}</td>
                       <td><div className="fac-acts">
                         {chat && <button className="sm" onClick={() => openChat(p.host, chat)}>{t("work.openChat")}</button>}

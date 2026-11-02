@@ -122,7 +122,7 @@ test("3: factory_result is refused to a chat off the line, the inspector, an ite
   expect([env(token).DUCKDOCK_MCP_DOC, env(code).DUCKDOCK_MCP_DOC, env(i).DUCKDOCK_MCP_DOC]).toEqual(["1", undefined, undefined]);
   const { listed } = await import("../mcp.ts");
   const names = (...f: boolean[]) => listed(true, true, ...f).filter((t) => t.name.startsWith("factory")).map((t) => t.name);
-  expect([names(false, true, true), names(false, true), names(true, false, true)]).toEqual([["factory_propose", "factory_result"], ["factory_propose"], ["factory_verdict"]]);
+  expect([names(false, true, true), names(false, true), names(true, false, true)]).toEqual([["factory_propose", "factory_ask", "factory_result"], ["factory_propose", "factory_ask"], ["factory_verdict"]]);
   expect(AGENT_METHODS).toContain("factory.result");
 }, 30_000);
 

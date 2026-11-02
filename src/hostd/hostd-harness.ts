@@ -284,14 +284,15 @@ export function fakeGh() {
 
 // Each send is one turn: commit writes and commits a file, dirty only writes it, noop changes nothing, hang never ends,
 // held hands the test its emit, to end the turn or ask. An inspector chat (its MCP env says so) is always held, apart:
-// insp has one entry per inspector agent started, in order. answers, interrupts: what the builder was told.
+// insp has one entry per inspector agent started, in order; roles likewise, per role chat's agent (DUCKDOCK_MCP_ROLE).
+// answers, interrupts: what the builder was told.
 export type Mode = "commit" | "dirty" | "noop" | "hang" | "held";
 export type Inspector = { cwd: string; token: string; sends: string[]; emits: ((e: AdapterEvent) => void)[] };
 export function agent(mode: Mode) {
   const sends: string[] = [], tokens: string[] = [], emits: ((e: AdapterEvent) => void)[] = [], answers: [string, string[][] | null][] = [];
   let interrupts = 0;
-  const insp: Inspector[] = [];
-  const factory: AdapterFactory = async ({ cwd, emit, mcp, resume }) => mcp?.env.DUCKDOCK_MCP_INSPECTOR ? ((me: Inspector) => (insp.push(me), {
+  const insp: Inspector[] = [], roles: Inspector[] = [];
+  const factory: AdapterFactory = async ({ cwd, emit, mcp, resume }) => mcp?.env.DUCKDOCK_MCP_INSPECTOR || mcp?.env.DUCKDOCK_MCP_ROLE ? ((me: Inspector) => ((mcp.env.DUCKDOCK_MCP_ROLE ? roles : insp).push(me), {
     agentSessionId: resume ?? "i1",
     send: (text: string) => void (me.sends.push(text), me.emits.push(emit)),
     interrupt: async () => {},
@@ -317,7 +318,7 @@ export function agent(mode: Mode) {
     answer: (id, a) => void answers.push([id, a]),
     stop: async () => {},
   });
-  return { factory, sends, tokens, emits, insp, answers, interrupts: () => interrupts };
+  return { factory, sends, tokens, emits, insp, roles, answers, interrupts: () => interrupts };
 }
 
 // wrap: the test's hand on the agent (a slow stop, a failing start).

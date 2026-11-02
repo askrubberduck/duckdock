@@ -259,7 +259,7 @@ test("Needs you: a waiting and an asking item, each with why; the question is an
   const s = await testRender(<Host />, { width: 20, height: 2 });
   await act(async () => { await Bun.sleep(80); await s.renderOnce(); });
   const needs = all(el).filter((e) => e.props["data-need"]);
-  expect(needs.map((e) => e.props["data-need"])).toEqual(["ENG-161", "ENG-163", "ENG-164"]);
+  expect(needs.map((e) => e.props["data-need"])).toEqual(["ENG-161", "ENG-163", "ENG-164", "ENG-166"]);
   const text = (e: ReactElement<any>) => renderToStaticMarkup(e);
   expect(text(needs[0]!)).toContain("no commits after 2 retries");
   expect(text(needs[1]!)).toContain("asks you · ");
@@ -361,5 +361,41 @@ test("Needs you: a delivered document, rendered as markdown; Accept and Reject (
   await act(async () => all(form).find((e) => e.type === "form")!.props.onSubmit({ preventDefault() {} }));
   await settle();
   expect(sent.at(-1)).toEqual(["factory.enqueue", { project: "p1", key: "ENG-170", prompt: "why slow?", kind: "research" }]);
+  s.renderer.destroy();
+});
+
+test("a builder's question to the human waits in Needs you with an answer field (factory.answer); a role's Q and A are in the log", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const sent: [string, any][] = [];
+  const call = (h: string, m: string, a: any) => (m === "factory.answer" && sent.push([m, a]), mock.call(h, m as never, a as never));
+  const client = { tickets: mockTickets(), call } as never;
+  let el: ReactNode;
+  function Host() {
+    el = Factory({ client, close() {}, openChat() {}, setUp() {} });
+    return <text>factory</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  await settle();
+  const need = () => all(el).find((e) => e.props["data-need"] === "ENG-166");
+  const html = renderToStaticMarkup(need()!);
+  expect(html).toContain("asks you · ");
+  expect(html).toContain("Should the export keep the v1 CSV columns");
+  expect(html).toContain("untrusted text");
+  expect(html).toContain("architect gave no answer");
+  expect(renderToStaticMarkup(all(el).find((e) => e.props["data-key"] === "ENG-166")!)).toContain("asks you");
+  const log = renderToStaticMarkup(all(el).find((e) => e.type === "details")!);
+  expect(log).toContain("asked architect: Keep the old /login route");
+  expect(log).toContain("answered by architect after 3m: Keep it one release");
+  const button = () => all(need()!.props.children).find((e) => e.type === "button" && e.props.children === "Answer")!;
+  expect(button().props.disabled).toBe(true);
+  await act(async () => all(need()!.props.children).find((e) => e.type === "input")!.props.onChange({ target: { value: "Drop legacy_id." } }));
+  await settle();
+  await act(async () => button().props.onClick());
+  await settle();
+  expect(sent).toEqual([["factory.answer", { project: "p1", key: "ENG-166", text: "Drop legacy_id." }]]);
+  expect(need()).toBeUndefined(); // answered: it needs the human no more
+  expect(renderToStaticMarkup(all(el).find((e) => e.type === "details")!)).toContain("answered by human after");
   s.renderer.destroy();
 });

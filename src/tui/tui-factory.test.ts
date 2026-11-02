@@ -84,3 +84,14 @@ test.skipIf(!Bun.which("tmux"))("/factory: a blocked item's row, and one after i
   await keys("Enter");
   await until("the links", (s) => /ENG-162\s+queued\s+0 \$0\.00\s+after ENG-157/.test(s) && /ENG-165\s+queued\s+0 \$0\.00\s+waits for ENG-160 \(pr\)/.test(s));
 }, 30_000);
+
+// A builder's question: its row says whom it asks.
+test.skipIf(!Bun.which("tmux"))("/factory: an asking item's row", async () => {
+  launch();
+  await until("the workspaces", (s) => s.includes("Request logging"));
+  await keys("C-k");
+  tmux("send-keys", "-t", "tui", "-l", "factory");
+  await until("the palette row", (s) => s.includes("/factory"));
+  await keys("Enter");
+  await until("the asking row", (s) => /ENG-166\s+working\s+4 \$0\.80\s+asks you/.test(s));
+}, 30_000);

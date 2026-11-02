@@ -326,6 +326,7 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
     perTaskStopAffordance: true, // session.stopTask: an interrupt ends the turn, background tasks keep running
     systemPrompt: { type: "preset", preset: "claude_code", append: opts.instructions },
     permissionMode: opts.plan ? "plan" : workMode(opts.permission),
+    ...(opts.disallowedTools && { disallowedTools: opts.disallowedTools }),
     ...(opts.permission === "bypass" && { allowDangerouslySkipPermissions: true }),
     // Asked in default and plan mode only: a bypass chat's asks are those of its plan mode. AskUserQuestion comes
     // here in bypass too (CLI 2.1, despite the SDK's warning that bypass shadows this callback).
@@ -333,7 +334,8 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
     // and an "always" answer counts as allow.
     canUseTool: async (tool, toolInput, { suggestions, suppressAlwaysAllowRule, toolUseID, signal }): Promise<PermissionResult> => {
       // duckdock's ticket reads, unasked (not allowedTools: the SDK warns that it shadows this callback)
-      if (opts.mcp && MCP_READ_TOOLS.some((t) => tool === `mcp__duckdock__${t}`)) return { behavior: "allow", updatedInput: toolInput };
+      // and a factory role's answer (its chat asks: plan mode, never bypass; hostd takes it from that chat alone)
+      if (opts.mcp && [...MCP_READ_TOOLS, "factory_answer"].some((t) => tool === `mcp__duckdock__${t}`)) return { behavior: "allow", updatedInput: toolInput };
       const id = toolUseID ?? crypto.randomUUID();
       // The CLI adds "Other" itself, so any typed answer goes; a multi-select's answers are comma-separated.
       if (tool === "AskUserQuestion") {

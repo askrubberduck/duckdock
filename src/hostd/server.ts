@@ -274,8 +274,9 @@ export async function startServer(
     ask: (s, p) => send(s, { method: "tracker.ask", params: p }),
     factory: (id) => !!line?.holds(id),
     inspector: (id) => db.sessionOpts(id).inspector === true,
-    builder: (id) => db.sessionOpts(id).factory === true && !db.sessionOpts(id).inspector,
+    builder: (id) => db.sessionOpts(id).factory === true && !db.sessionOpts(id).inspector && !db.sessionOpts(id).role,
     doc: (id) => !!line?.documents(id),
+    role: (id) => db.sessionOpts(id).factory === true && !!db.sessionOpts(id).role,
   });
   // Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME) as hostd's env, the host settings and
   // each project's local settings set it; unset, the default under $HOME. A ${secret:…} one is no path.
@@ -669,6 +670,9 @@ export async function startServer(
     "factory.gate": line.gate,
     "factory.result": line.result,
     "factory.accept": line.accept,
+    "factory.ask": line.ask,
+    "factory.role_answer": line.roleAnswer,
+    "factory.answer": line.answer,
     "script.run": sessions.runScript,
     "script.stop": scripts.stop,
     "script.list": scripts.list,

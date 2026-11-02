@@ -32,6 +32,7 @@ import {
   MAX_MESSAGE,
   MAX_PENDING,
   PLAN_AGENTS,
+  ROLE_DENIED_TOOLS,
   type Workspace,
   type WorkspaceStatus,
   type DiffAt,
@@ -514,6 +515,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const server = mcp?.spec(s.id, start.trusted);
       return factory(s.agent)({
         ...(server && { mcp: server }),
+        ...(db.sessionOpts(s.id).role && { disallowedTools: ROLE_DENIED_TOOLS }), // a factory role: read-only
         cwd: s.workspace.dir,
         permission: s.permission,
         resume: resumed ?? undefined,
@@ -1615,6 +1617,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if (!id || !db.has(id)) throw new Error("invalid token");
     return id;
   };
+  // A factory line's chat talks to the line alone (its MCP server lists no chat tools either).
+  const chatCaller = (token: unknown) => {
+    const id = caller(token);
+    if (db.sessionOpts(id).factory) throw new Error("a factory line's chat has no chat tools");
+    return id;
+  };
   // message id -> its chat, while a deliver sends it: a second deliver, and that chat's rewind and fork, are refused meanwhile
   const delivering = new Map<string, string>();
   const notDelivering = (s: Session) => {
@@ -1646,7 +1654,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     // check: as configure's. link: session.handoff's and fork's; factory: the line's, kept in the chat's own row (its
     // tracker writes are refused, trackers.ts), so it goes with the chat and its id reused later is a new chat.
     async create(p: Params<"session.create">, check: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) => void = () => {},
-      link?: { handoffFrom?: string; title?: string; factory?: boolean; inspector?: boolean }) {
+      link?: { handoffFrom?: string; title?: string; factory?: boolean; inspector?: boolean; role?: string }) {
       const w = liveWs(p.workspace);
       const { plan, ...opts } = checkSessionOpts(p);
       if (plan && !PLAN_AGENTS.includes(p.agent)) throw new Error(`${p.agent} has no plan mode`);
@@ -1656,7 +1664,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (checkImages(p.images).length && p.prompt?.startsWith("/")) throw new Error("a slash command takes no images"); // as send would, after the chat was made
       const id = newId();
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? "bypass";
-      insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, { ...opts, ...(link?.handoffFrom && { handoffFrom: link.handoffFrom }), ...(link?.factory && { factory: true }), ...(link?.inspector && { inspector: true }) }); // send titles it
+      insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, { ...opts, ...(link?.handoffFrom && { handoffFrom: link.handoffFrom }), ...(link?.factory && { factory: true }), ...(link?.inspector && { inspector: true }), ...(link?.role && { role: link.role }) }); // send titles it
       // A fork's or handoff's chat comes titled, so send's retitle skips it: it labels the workspace as retitle would,
       // unless its source was untitled (still named as its workspace).
       const from = link?.handoffFrom ? db.get(link.handoffFrom) : undefined;
@@ -1968,12 +1976,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     },
 
     peers(p: Params<"session.peers">): Peer[] {
-      const me = caller(p.token);
+      const me = chatCaller(p.token);
       return db.list().filter((s) => s.id !== me && !s.workspace.archivedAt).map((s) => ({ id: s.id, title: s.title, workspace: s.workspace.label ?? s.workspace.name, branch: s.workspace.branch, status: s.status }));
     },
     // Nothing reaches the receiving agent here: the message waits for its user (deliver).
     message(p: Params<"session.message">) {
-      const from = must(caller(p.token));
+      const from = must(chatCaller(p.token));
       if (typeof p.text !== "string" || !p.text.trim()) throw new Error("text must be a non-empty string");
       if (p.text.length > MAX_MESSAGE) throw new Error(`message too long (${p.text.length} characters, at most ${MAX_MESSAGE})`);
       const to = peer(p.session);
