@@ -9,7 +9,7 @@ afterEach(cleanup);
 fakeGh();
 
 // Linear as recorded: the started move (issue, issueUpdate), a create (teams, issueCreate) and its relation.
-let calls: any[] = [], fail: Response | null = null;
+let calls: any[] = [], fail: Response | null = null, held: Promise<void> | null = null;
 const real = globalThis.fetch;
 beforeAll(() => {
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
@@ -17,6 +17,7 @@ beforeAll(() => {
     const body = JSON.parse(String(init!.body)), q: string = body.query;
     calls.push(body);
     if (fail && q.includes("issueCreate")) return fail.clone();
+    if (held && q.includes("issueCreate")) await held;
     return Response.json({ data: q.includes("teams(") ? { teams: { nodes: [{ id: "team-1" }] } }
       : q.includes("issueCreate") ? { issueCreate: { success: true, issue: { id: "uuid-42", identifier: "ENG-42", url: "https://linear.app/x/issue/ENG-42" } } }
       : q.includes("issueRelationCreate") ? { issueRelationCreate: { success: true } }
@@ -25,7 +26,14 @@ beforeAll(() => {
   }) as typeof fetch;
 });
 afterAll(() => void (globalThis.fetch = real));
-afterEach(() => void ((calls = []), (fail = null)));
+afterEach(() => void ((calls = []), (fail = null), (held = null)));
+const creates = () => calls.filter((x) => x.query.includes("issueCreate")).length;
+// The repo mapped to Linear's ENG, synced here; the project trusted (a create is a write).
+async function mapped(c: Awaited<ReturnType<typeof line>>["c"], p: Awaited<ReturnType<typeof line>>["p"]) {
+  await c.call("project.setTrust", { project: p.id, mode: "trusted" });
+  await c.call("secret.set", { name: "DUCKDOCK_LINEAR_KEY", value: "lin_api_x" });
+  await c.call("tracker.sync", { trackers: { linear: {}, repos: { [originKey(p.origin!)!]: { tracker: "linear", team: "ENG" } } } });
+}
 
 // ENG-1 working on the line, its builder's token in hand.
 async function builder(factory: object = {}, mode: Mode = "hang") {
@@ -49,7 +57,7 @@ test("a builder's proposals wait in the gate: no wip place, no chat; a fourth fr
   await c.call("factory.enqueue", { project: p.id, key: "ENG-2", prompt: "ENG-2: other" });
   await reach("ENG-2", "working");
   await tick();
-  expect((await list()).items.map((i) => `${i.key} ${i.state}`)).toEqual(["ENG-1 working", "FP-1 proposed", "FP-2 proposed", "FP-3 proposed", "ENG-2 working"]);
+  expect((await list()).items.map((i) => `${i.key} ${i.state}`).sort()).toEqual(["ENG-1 working", "ENG-2 working", "FP-1 proposed", "FP-2 proposed", "FP-3 proposed"]); // created in one ms: no order
   expect(await c.call<Session[]>("session.list")).toHaveLength(2);
   // a chat off the line
   const w = await c.call<Workspace>("workspace.create", { project: p.id, mode: "worktree", name: "side" });
@@ -138,9 +146,7 @@ test("weekUsd = false: no cap", async () => {
 
 test("go with the repo's tracker: a ticket (relates to its source's), the item on the line under its key; a failure: as FP-<n>", async () => {
   const { c, p, propose, list, item } = await builder();
-  await c.call("project.setTrust", { project: p.id, mode: "trusted" });
-  await c.call("secret.set", { name: "DUCKDOCK_LINEAR_KEY", value: "lin_api_x" });
-  await c.call("tracker.sync", { trackers: { linear: {}, repos: { [originKey(p.origin!)!]: { tracker: "linear", team: "ENG" } } } });
+  await mapped(c, p);
   await propose("Extract the store");
   await propose("b");
   await c.call("factory.gate", { project: p.id, key: "FP-1", verdict: "go" });
@@ -157,3 +163,54 @@ test("go with the repo's tracker: a ticket (relates to its source's), the item o
   await tick();
   expect(await item("FP-2")).toMatchObject({ state: "queued" });
 }, 30_000);
+
+test("the rename is one transaction: a failed log rename leaves the item and its go by rule under FP-1, the week cap counting it", async () => {
+  const { c, p, propose, item, home } = await builder({ weekUsd: 5, auto: [{ from: "agent", maxUsd: 3 }] });
+  await mapped(c, p);
+  const db = openDb(home);
+  db.raw.run("CREATE TRIGGER no_rename BEFORE UPDATE OF key ON factory_log BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+  await propose("a");
+  expect((await reachState(item, "FP-1", "waiting-human")).reason).toContain("disk full");
+  expect(await item("ENG-42")).toBeUndefined();
+  db.raw.run("UPDATE factory_items SET spent = 2.5 WHERE key != 'ENG-1'");
+  expect(await item((await propose("b")).key)).toMatchObject({ state: "proposed", reason: "week cap ($2.5 of $5)" });
+}, 30_000);
+
+test("a create cut short (a restart) is not made again: the item goes on as FP-<n>, told to check the tracker for a duplicate", async () => {
+  const { c, p, propose, item, list, home } = await builder();
+  await mapped(c, p);
+  let release = () => {};
+  held = new Promise((r) => (release = r));
+  await propose("a");
+  await propose("b");
+  await c.call("factory.gate", { project: p.id, key: "FP-1", verdict: "go" });
+  await until(() => creates() === 1 || null, 10_000, "FP-1's create out");
+  const db = openDb(home), fileOf = (k: string) => (db.raw.query("SELECT file FROM factory_items WHERE key = ?").get(k) as { file: number }).file;
+  expect(fileOf("FP-1")).toBe(2); // marked before the call
+  db.raw.run("UPDATE factory_items SET state = 'queued', file = 2 WHERE key = 'FP-2'"); // as a restart finds one whose create was out
+  const note = "ticket create interrupted: check the tracker for a duplicate";
+  await until(async () => (await list()).log.find((l) => l.key === "FP-2" && l.reason === note) ?? null, 10_000, "its note");
+  expect(await item("FP-2")).toMatchObject({ state: "queued", reason: note });
+  expect(fileOf("FP-2")).toBe(0);
+  expect(creates()).toBe(1);
+  release();
+  await until(async () => (await item("ENG-42")) ?? null, 10_000, "FP-1 under its ticket");
+}, 30_000);
+
+test("limits hold before the first send: 0 is refused in [factory] and in a rule; one already over parks the item unsent", async () => {
+  for (const [f, err] of [[{ maxTurns: 0 }, "maxTurns must be a whole number, 1 or more"], [{ maxUsd: 0 }, "maxUsd must be a number over 0"],
+    [{ auto: [{ from: "agent", maxTurns: 0 }] }, "auto[0].maxTurns must be a whole number, 1 or more"], [{ auto: [{ from: "agent", maxUsd: 0 }] }, "auto[0].maxUsd must be a number over 0"]] as const) {
+    await expect(line("hang", f)).rejects.toThrow(`local.factory.${err}`);
+  }
+  const { c, p, reach, a, home } = await line("hang");
+  await c.call("factory.halt", { project: p.id, on: true });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "x" });
+  openDb(home).raw.run("UPDATE factory_items SET max_turns = 0"); // a row from before the check
+  await c.call("factory.halt", { project: p.id, on: false });
+  expect((await reach("ENG-1", "waiting-human")).reason).toBe("0 turns");
+  await tick();
+  expect(a.sends).toEqual([]);
+}, 30_000);
+
+const reachState = (item: (k: string) => Promise<FactoryItem>, key: string, state: string) =>
+  until(async () => ((x) => (x?.state === state ? x : null))(await item(key)), 10_000, `${key} ${state}`);

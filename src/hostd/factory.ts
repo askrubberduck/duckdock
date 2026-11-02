@@ -38,6 +38,7 @@ export const canMove = (from: FactoryState, to: FactoryState) => MOVES[from].inc
 const KEY = /^[A-Za-z][A-Za-z0-9]+-\d+$/;
 const FP = /^FP-\d+$/; // a proposal's own key, till its ticket names it
 const PROPOSALS = 3; // a run's at most
+const INTERRUPTED = "ticket create interrupted: check the tracker for a duplicate";
 const INSTRUCTION = "\n\n---\nduckdock factory: do the task above in this worktree. Commit your work on this branch with a clear message, leave no uncommitted changes, then stop. Do not push and do not open a PR: duckdock does that once it sees your commits.";
 
 const REMIND = "duckdock factory: no verdict yet. Answer with the factory_verdict tool now: every criterion id once, with evidence for each pass.";
@@ -204,9 +205,11 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (r.state === "queued") {
       // Started once a run: back from waiting-human, its ticket already is (and Jira may have no transition to it).
       const again = raw.query("SELECT 1 FROM factory_log WHERE project = ? AND key = ? AND run = ? AND to_state = 'working'").get(r.project, r.key, r.run);
-      move(r, "working", null);
+      move(r, "working", r.reason === INTERRUPTED ? INTERRUPTED : null);
       if (!again) ticket(r, "started");
     }
+    const over = overOf(must(r.project, r.key), c); // before its prompt goes: a limit of 0 turns allows none
+    if (over) return park(r, over);
     const was = chat(r);
     if (r.session && (!was || was.status === "error")) set(r, { session: null }); // failed or gone: a new chat, in the same worktree
     // Stopped (factory.stop) during an await: what was made is kept, and nothing more is done.
@@ -516,11 +519,17 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     go(r, `go by rule ${i + 1}`, { max_usd: maxUsd, max_turns: Math.min(c.maxTurns, a.maxTurns ?? Infinity) });
   };
   // A proposal let go: its ticket in the repo's mapped tracker (relates to its source's, a ticket's key), and the item
-  // goes on under its key, its log rows along; none, a failure (a log note): as FP-<n>.
-  // ponytail: a hostd stopped between the create and the rename files it again; a pending-ticket marker if that bites.
+  // goes on under its key, its log rows along (one transaction: the week cap's rows follow it); none, a failure (a log
+  // note): as FP-<n>. file = 2 while the create is out: found so here (serial: never this hostd's own call), a restart
+  // cut it short, and it is not made again blind: it goes on as FP-<n>, the human told to look for a duplicate.
   const file = (r: Row) => serial(r, async () => {
     const c = config(r.project);
     if (!c || halted(r.project)) return;
+    if (must(r.project, r.key).file === 2) {
+      log(r, r.state, r.state, INTERRUPTED);
+      return (set(r, { file: 0, reason: INTERRUPTED }), setTimeout(tick));
+    }
+    if (c.tracker !== false) set(r, { file: 2 });
     const [title = "", ...body] = r.prompt.split("\n\n"), from = r.spawned_from && !FP.test(r.spawned_from) ? [r.spawned_from] : [];
     const out = c.tracker === false ? null : await fileTicket(r.project, [{ ref: "p", title, body: body.join("\n\n"), ...(from.length && { relates: from }) }])
       .catch((e) => ({ created: [], error: String((e as Error)?.message ?? e) }));
@@ -529,9 +538,11 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (out?.error) log(now, now.state, now.state, `tracker: ${out.error}`);
     const key = out?.created[0]?.key?.toUpperCase();
     if (key && !get(r.project, key)) {
-      raw.query("UPDATE factory_items SET key = ?, file = 0 WHERE project = ? AND key = ?").run(key, r.project, r.key);
-      raw.query("UPDATE factory_log SET key = ? WHERE project = ? AND key = ? AND run = ?").run(key, r.project, r.key, r.run);
-      log({ ...now, key }, "queued", "queued", `ticket for ${r.key}`);
+      raw.transaction(() => {
+        for (const t of ["factory_items", "factory_log", "factory_verdicts"]) raw.query(`UPDATE ${t} SET key = ? WHERE project = ? AND key = ? AND run = ?`).run(key, r.project, r.key, r.run);
+        raw.query("UPDATE factory_items SET file = 0 WHERE project = ? AND key = ?").run(r.project, key);
+        log({ ...now, key }, "queued", "queued", `ticket for ${r.key}`);
+      })();
     } else set(now, { file: 0 });
     setTimeout(tick);
   });
