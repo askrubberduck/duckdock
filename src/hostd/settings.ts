@@ -55,6 +55,7 @@ const bad = (at: string, what: string): never => {
 };
 const str: Check = (v, at) => void (typeof v !== "string" && bad(at, "a string"));
 const bool: Check = (v, at) => void (typeof v !== "boolean" && bad(at, "true or false"));
+const minutes: Check = (v, at) => void ((typeof v !== "number" || !(v > 0)) && bad(at, "a number of minutes over 0"));
 const count: Check = (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 0) && bad(at, "a whole number, 0 or more"));
 const env: Check = (v, at) => {
   if (!isObj(v)) bad(at, "a table of strings");
@@ -135,6 +136,7 @@ const checkProjectShape = shape({
     maxUsd: (v, at) => void ((typeof v !== "number" || !(v >= 0)) && bad(at, "a number, 0 or more")),
     agent: agentKind,
     inspector: (v, at) => void (v !== false && shape({ agent: agentKind, model: str })(v, at)),
+    watch: shape({ silentMin: minutes, turnMin: minutes, repeats: count }),
   }),
 });
 // An agent's home dir is passed as is to its chats, its sign-in check and its login, none of which expands

@@ -21,4 +21,15 @@ test.skipIf(!Bun.which("tmux"))("/factory: the line by project; a waiting item q
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
   await until("queued", (s) => /ENG-161\s+queued\s+12 \$3\.10\s+by the user/.test(s));
+  // a running item shows its question; s stops it
+  await until("its ask", (s) => /ENG-163\s+working\s+3 .*\? Keep the old \/login/.test(s));
+  await keys("Down", "Down", "Down", "Down", "Down", "Enter");
+  await until("its stop", (s) => s.includes("ENG-163: ? Keep the old") && s.includes("s Stop"));
+  await Bun.sleep(700);
+  await keys("s");
+  await keys("C-k");
+  tmux("send-keys", "-t", "tui", "-l", "factory");
+  await until("the palette row", (s) => s.includes("/factory"));
+  await keys("Enter");
+  await until("stopped", (s) => /ENG-163\s+needs you\s+3 .*stopped by the user/.test(s));
 }, 30_000);

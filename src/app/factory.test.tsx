@@ -4,6 +4,7 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { state } from "../client/store.ts";
+import { QuestionCard } from "./chat.tsx";
 import { EnqueueForm, Factory } from "./factory.tsx";
 
 // As work.test: the screen's hooks in OpenTUI's test renderer, its tree read and pressed without a DOM.
@@ -202,5 +203,33 @@ test("the project switched while an epic's tickets go on the line: one refused d
   expect(all(form).some((e) => e.type === "input" && e.props.type === "checkbox")).toBe(false);
   expect(kidsBtn()).toBeUndefined();
   expect(sent).toEqual(["local/p1/ENG-142", "local/p1/ENG-151"]);
+  s.renderer.destroy();
+});
+
+test("Needs you: a waiting and an asking item, each with why; the question is answered through session.answer; Stop on a running one", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const sent: unknown[] = [];
+  const call = (h: string, m: string, a: any) => (m === "session.answer" || m === "factory.stop" ? (sent.push([m, a]), Promise.resolve({})) : mock.call(h, m as never, a as never));
+  const client = { tickets: mockTickets(), call } as never;
+  let el: ReactNode;
+  function Host() {
+    el = Factory({ client, close() {}, openChat() {}, setUp() {} });
+    return <text>factory</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  await act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  const needs = all(el).filter((e) => e.props["data-need"]);
+  expect(needs.map((e) => e.props["data-need"])).toEqual(["ENG-161", "ENG-163"]);
+  const text = (e: ReactElement<any>) => renderToStaticMarkup(e);
+  expect(text(needs[0]!)).toContain("no commits after 2 retries");
+  expect(text(needs[1]!)).toContain("asks you · ");
+  const card = all(needs[1]!.props.children).find((e) => e.type === QuestionCard)!;
+  expect(card.props.q.questions[0].text).toBe("Keep the old /login route as a redirect?");
+  await act(async () => card.props.answer([["Yes"]]));
+  const stop = all(all(el).find((e) => e.props["data-key"] === "ENG-163")!.props.children).find((e) => e.type === "button" && e.props.children === "Stop")!;
+  await act(async () => stop.props.onClick());
+  expect(sent).toEqual([["session.answer", { session: "a3f9", id: "q1", answers: [["Yes"]] }], ["factory.stop", { project: "p1", key: "ENG-163" }]]);
+  expect(all(all(el).find((e) => e.props["data-key"] === "ENG-161")!.props.children).some((e) => e.type === "button" && e.props.children === "Stop")).toBe(false);
   s.renderer.destroy();
 });

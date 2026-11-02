@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 // The Factory screen (overlay "factory"): every connected host's factory line (factory.list, polled while open), by
 // project: its items with their state, turns, $ and why they are where they are, the andon (factory.halt), the human's
-// answers to a waiting item (factory.resolve), and the log. Enqueueing is the human's act of trust in the prompt
+// answers to a waiting item (factory.resolve), and the log. Needs you, on top: each item waiting for the human, asking
+// (its builder's question, answered here through session.answer) or with a watchdog note, with why. Enqueueing is the human's act of trust in the prompt
 // (protocol.ts factory.*): the form shows the ticket's text (draftOf) to read and edit before it goes. A project's line
 // is set up in its settings (setUp: Settings, on its Factory section).
 import { useEffect, useRef, useState } from "react";
@@ -9,6 +10,7 @@ import { ago, state } from "../client/store.ts";
 import { acceptanceOf, draftOf, type Ticket, type TicketView } from "../tickets.ts";
 import type { FactoryItem, FactorySettings, FactoryState, Result, Session } from "../protocol.ts";
 import { t } from "../i18n/index.ts";
+import { QuestionCard } from "./chat.tsx";
 import { links } from "./markdown.tsx";
 import { msg } from "./settings.tsx";
 import { Icon } from "./ui/icons.tsx";
@@ -26,6 +28,8 @@ const summary = (c: FactorySettings) => t("factory.summary", { wip: c.wip!, turn
 
 // The PR states in GitHub's label colours (look.ts prRole).
 const GH: Partial<Record<FactoryState, string>> = { pr: "gh-neutral", merged: "gh-done", closed: "gh-danger" };
+const RUNNING = new Set<FactoryState>(["working", "claimed", "inspecting"]);
+const whyNow = (i: FactoryItem) => [i.ask && t("factory.asks", { ago: ago(Date.now() - i.ask.ts) }), i.watch, i.state === "waiting-human" && i.reason].filter(Boolean).join(" · ");
 
 export function Factory({ client, pre, close, openChat, setUp }: {
   client: Client; pre?: Enqueue; close: () => void; openChat: (host: string, s: Session) => void; setUp: SetUp;
@@ -52,6 +56,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
   });
   const candidates = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ host: h.name, p })));
   const chatOf = (host: string, i: FactoryItem) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === i.session);
+  const needs = projects.flatMap((p) => p.items.filter((i) => i.state === "waiting-human" || i.ask || i.watch).map((i) => ({ p, i })));
 
   return (
     <section className="work factory" aria-label={t("factory.title")}>
@@ -63,6 +68,18 @@ export function Factory({ client, pre, close, openChat, setUp }: {
       <div className="wi-scroll">
         <EnqueueForm client={client} pre={pre} lists={lists} setUp={setUp} done={() => setTick((n) => n + 1)} />
         {err && <div className="err small" role="alert">{err}</div>}
+        {needs.length > 0 && (
+          <div className="sec fac-needs">
+            <h4>{t("factory.needs")}</h4>
+            {needs.map(({ p, i }) => (
+              <div key={`${p.host}/${p.id}/${i.key}`} data-need={i.key}>
+                <div className="wsb-h"><b className="mono">{i.key}</b><span className="dim small">{p.name} · {p.host}</span><span className="small fac-why">{whyNow(i)}</span></div>
+                {i.ask && i.session && <QuestionCard key={i.ask.id} q={{ type: "question", id: i.ask.id, questions: i.ask.questions, session: i.session, seq: 0, ts: i.ask.ts }}
+                  answer={(answers) => act(client.call(p.host, "session.answer", { session: i.session!, id: i.ask!.id, answers }))} />}
+              </div>
+            ))}
+          </div>
+        )}
         {shown.length > 0 && !projects.some((p) => p.config) && (
           <div className="sec fac-setup">
             <Empty>{t("factory.empty")}</Empty>
@@ -101,6 +118,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
                           <button className="sm primary" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "queued" }))}>{t("factory.requeue")}</button>
                           <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "dropped" }))}>{t("factory.drop")}</button>
                         </>}
+                        {RUNNING.has(i.state) && <button className="sm" onClick={() => act(client.call(p.host, "factory.stop", { project: p.id, key: i.key }))}>{t("factory.stop")}</button>}
                         {i.state === "pr" && <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "dropped" }))}>{t("factory.drop")}</button>}
                       </div></td>
                     </tr>

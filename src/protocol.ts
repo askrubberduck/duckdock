@@ -499,8 +499,10 @@ export interface ProjectSettings {
 // through the repo's mapped tracker (Trackers.repos); a failure is a log note, never a stop. Default on.
 // inspector: a claimed item is inspected before its PR by a second chat in its worktree; absent: on, its agent the
 // other family of the builder's (claude <-> codex). false: no inspection, claimed goes straight to pr.
-export interface FactorySettings { wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; inspector?: false | { agent?: AgentKind; model?: string } }
+// watch: the watchdog's thresholds (FACTORY_WATCH), in minutes and calls; past one an item gets a note, nothing more.
+export interface FactorySettings { wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number } }
 export const FACTORY_DEFAULTS = { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 };
+export const FACTORY_WATCH = { silentMin: 15, turnMin: 60, repeats: 5 };
 // queued → working → claimed (commits, clean tree) → inspecting (the inspector chat's factory_verdict; a fail goes
 // back to working) → pr (a draft PR) → merged | closed (the PR's outcome, from GitHub). Only hostd moves an item, by
 // its artifacts; waiting-human leaves only by factory.resolve, and a pr item may be dropped by it. merged, closed and
@@ -523,6 +525,12 @@ export interface FactoryItem {
   inspector: string | null; // its inspector chat
   verdict?: FactoryVerdict; // this run's latest
   reason: string | null; // why it is where it is: a limit, a defect, the PR's URL, the landed SHA
+  // watch: the watchdog's note on its running chat ("silent 15m", "turn 60m", "repeats Bash ×5"). ask: the builder's
+  // pending question (answered by session.answer; it does not park the item). waitUntil: a turn failed at the
+  // provider (rate limit, overload): nothing is judged before it, then the chat is told to carry on.
+  watch: string | null;
+  ask: { id: string; questions: Question[]; ts: number } | null;
+  waitUntil: number | null;
   run: number; // 1, then one more each time the key is enqueued again
   createdAt: number;
   updatedAt: number;
@@ -895,11 +903,13 @@ export interface Methods {
   // while the key has an item still on the line (not merged, closed or dropped). list: the items, and the newest 500 log rows. halt: on, nothing
   // starts and no PR is made: no act is begun once it holds; one already under way (a turn, a message being
   // delivered, a push, a gh call) finishes. resolve: a waiting-human item to queued (it is judged
-  // again, in the same chat, with fresh limits) or dropped; a pr item to dropped.
+  // again, in the same chat, with fresh limits) or dropped; a pr item to dropped. stop: a working, claimed or
+  // inspecting item to waiting-human, its chats interrupted.
   "factory.enqueue": [{ project: string; key: string; prompt: string }, FactoryItem];
   "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; configured: Record<string, FactorySettings> }]; // configured: by project, its settings with the defaults
   "factory.halt": [{ project: string; on: boolean }, {}];
   "factory.resolve": [{ project: string; key: string; to: "queued" | "dropped" }, FactoryItem];
+  "factory.stop": [{ project: string; key: string }, FactoryItem];
   // The MCP server's factory_verdict, token as tracker.call's: accepted only from the inspector chat of an item in
   // inspecting, once per round, naming each of its criteria once, with evidence on a pass; else an error (retry).
   "factory.verdict": [{ token: string; criteria: { id: string; pass: boolean; evidence: string }[]; notes?: string }, {}];
