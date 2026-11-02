@@ -933,7 +933,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
         raw.query("UPDATE factory_decisions SET watch_usd = watch_usd + ? WHERE id = ?").run(a.usd, id);
         last = { point, answer: a.answer, p: Math.round(a.p * 1000) / 1000, reason: settings.redact(a.reason), model: spec };
         p = a.p;
-        if (a.answer !== "ok" || a.p < w.pass) break;
+        if (a.answer !== "ok" || !(a.p >= w.pass)) break; // !(>=): a NaN is never sure
         passed++;
       }
       const now = getD(id)!, c2 = config(d.project);
@@ -949,7 +949,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
         const refused = await apply(now, now.by).then(() => null, (e) => String((e as Error)?.message ?? e));
         return refused ? handBack(now, "unsure", `${now.verdict} refused: ${gist(refused)}`) : setD(now, { outcome: "applied" });
       }
-      if (last!.answer !== "no" || p < w.pass) return handBack(now, "unsure", `${now.verdict}: the watch is not sure (${last!.point})`);
+      if (last!.answer !== "no" || !(p >= w.pass)) return handBack(now, "unsure", `${now.verdict}: the watch is not sure (${last!.point})`);
       const n = (switches(d.project).blocks ?? 0) + 1, r = openOf(now)!;
       flip(d.project, { blocks: n, ...(n >= w.blocks && { paused: true }) });
       handBack(now, "blocked", `${now.verdict} blocked by the watch (${last!.point}): ${gist(last!.reason)}`);

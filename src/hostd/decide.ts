@@ -30,7 +30,7 @@ export function fromTop(top: Top, options: string[]) {
   const p: Record<string, number> = Object.fromEntries(options.map((o) => [o, 0]));
   for (const t of top) {
     const k = t.token.replace(/^[\s"]+/, "").toLowerCase(), hit = k ? options.filter((o) => o.toLowerCase().startsWith(k)) : [];
-    if (hit.length === 1) p[hit[0]!]! += Math.exp(t.logprob);
+    if (hit.length === 1 && Number.isFinite(t.logprob) && t.logprob <= 0) p[hit[0]!]! += Math.exp(t.logprob); // a malformed one is no evidence
   }
   return p;
 }
@@ -57,7 +57,10 @@ export async function decide(question: string, options: string[], context: strin
     const r = await b.call(SYSTEM, user, opts).catch(() => null); // a failed call: an unclear vote
     usd += r?.usd ?? 0;
     const a = r ? parse(r.text, opts) : { answer: UNCLEAR, reason: "the call failed" };
-    if (i === 0 && r?.top) return { ...a, p: fromTop(r.top, opts)[a.answer] ?? 0, usd, calls: 1 };
+    if (i === 0 && r?.top) {
+      const q = fromTop(r.top, opts)[a.answer] ?? 0;
+      return Number.isFinite(q) && q >= 0 && q <= 1 ? { ...a, p: q, usd, calls: 1 } : { answer: UNCLEAR, reason: "malformed logprobs", p: 0, usd, calls: 1 };
+    }
     runs.push(a);
   }
   const s = shares(runs.map((x) => x.answer), opts), answer = opts.reduce((m, o) => (s[o]! > s[m]! ? o : m), opts[0]!);

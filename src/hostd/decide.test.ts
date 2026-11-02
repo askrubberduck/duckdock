@@ -2,7 +2,7 @@
 // fetch faked; no model is called.
 import { afterEach, expect, test } from "bun:test";
 import { oneShotOptions } from "../adapters/claude.ts";
-import { answerTop, backendOf, decide, httpBody, parse, UNCLEAR, type Backend } from "./decide.ts";
+import { answerTop, backendOf, decide, httpBody, parse, UNCLEAR, type Backend, fromTop } from "./decide.ts";
 
 const real = globalThis.fetch;
 afterEach(() => void (globalThis.fetch = real));
@@ -61,4 +61,10 @@ test("no backend gives the model a tool: claude one turn with tools [] and no se
   expect(o.permissionMode).toBeUndefined();
   expect(() => backendOf("codex:gpt-6-sol", env)).toThrow("not claude:<model> or http:<model>@<baseUrl>");
   expect(Object.keys(httpBody("m", "s", "u")).sort()).toEqual(["logprobs", "max_tokens", "messages", "model", "top_logprobs"]);
+});
+
+test("malformed logprobs are no evidence: a missing or positive logprob gives no probability, never a sure answer", () => {
+  expect(fromTop([{ token: "ok" } as never], ["ok", "no"]).ok).toBe(0);
+  expect(fromTop([{ token: "ok", logprob: 3 }], ["ok", "no"]).ok).toBe(0);
+  expect(fromTop([{ token: "ok", logprob: Math.log(0.95) }], ["ok", "no"]).ok).toBeCloseTo(0.95);
 });
