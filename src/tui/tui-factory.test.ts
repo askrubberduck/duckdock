@@ -53,3 +53,23 @@ test.skipIf(!Bun.which("tmux"))("/factory: a proposed item's row; g lets it go",
   await open();
   await until("queued", (s) => /FP-1\s+queued\s+0 \$0\.00/.test(s));
 }, 30_000);
+
+// A delivered document: its row shows its kind; a accepts it.
+test.skipIf(!Bun.which("tmux"))("/factory: a delivered research item's row; a accepts it", async () => {
+  launch();
+  await until("the workspaces", (s) => s.includes("Request logging"));
+  const open = async () => {
+    await keys("C-k");
+    tmux("send-keys", "-t", "tui", "-l", "factory");
+    await until("the palette row", (s) => s.includes("/factory"));
+    await keys("Enter");
+  };
+  await open();
+  await until("the document", (s) => /ENG-164\s+delivered\s+2 \$0\.90 research/.test(s));
+  await keys("Down", "Down", "Down", "Down", "Down", "Down", "Down", "Down", "Enter"); // past the project's row and seven items
+  await until("its verdicts", (s) => s.includes("ENG-164: Document delivered") && s.includes("a Accept · r Reject"));
+  await Bun.sleep(700); // a letter right after it opened is ignored
+  await keys("a");
+  await open();
+  await until("accepted", (s) => /ENG-164\s+accepted\s+2 \$0\.90 research/.test(s));
+}, 30_000);

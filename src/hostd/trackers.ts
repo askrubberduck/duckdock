@@ -19,6 +19,7 @@ export function createTrackers<S>(o: {
   factory?: (session: string) => boolean; // a factory line's chat: bypass, no human approves its tool calls
   inspector?: (session: string) => boolean; // a factory line's inspector chat: its MCP server lists factory_verdict
   builder?: (session: string) => boolean; // a factory line's builder chat: its MCP server lists factory_propose
+  doc?: (session: string) => boolean; // a builder of a document kind: also factory_result
   ask: (s: S, p: { id: string; op: (typeof TRACKER_OPS)[number]; args: TrackerArgs; trusted: boolean }) => void;
   fetch?: Fetch;
 }) {
@@ -56,7 +57,7 @@ export function createTrackers<S>(o: {
       const [command, ...args] = self();
       const build = process.env.DUCKDOCK_BUILD; // from source: main.ts skips its git stamp
       const tickets = !!synced() || offering.size > 0;
-      return { command: command!, args: [...args, "mcp"], env: { DUCKDOCK_HOME: o.home, DUCKDOCK_MCP_TOKEN: token, ...(tickets && { DUCKDOCK_MCP_TICKETS: "1" }), ...(write && { DUCKDOCK_MCP_WRITE: "1" }), ...(o.inspector?.(session) && { DUCKDOCK_MCP_INSPECTOR: "1" }), ...(o.builder?.(session) && { DUCKDOCK_MCP_BUILDER: "1" }), ...(build && { DUCKDOCK_BUILD: build }) } };
+      return { command: command!, args: [...args, "mcp"], env: { DUCKDOCK_HOME: o.home, DUCKDOCK_MCP_TOKEN: token, ...(tickets && { DUCKDOCK_MCP_TICKETS: "1" }), ...(write && { DUCKDOCK_MCP_WRITE: "1" }), ...(o.inspector?.(session) && { DUCKDOCK_MCP_INSPECTOR: "1" }), ...(o.builder?.(session) && { DUCKDOCK_MCP_BUILDER: "1" }), ...(o.doc?.(session) && { DUCKDOCK_MCP_DOC: "1" }), ...(build && { DUCKDOCK_BUILD: build }) } };
     },
     drop, // the chat's agent stopped: its token is void
     who: (token: unknown) => (typeof token === "string" ? tokens.get(token) : undefined), // the chat whose agent holds it
@@ -101,6 +102,12 @@ export function createTrackers<S>(o: {
       const origin = o.origin(projectId);
       if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null;
       return run("move", { key, state, origin, mapped: true }, true);
+    },
+    // The factory line's comment on its item's ticket (an accepted document), as move.
+    async comment(projectId: string, key: string, text: string): Promise<unknown> {
+      const origin = o.origin(projectId);
+      if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null;
+      return run("comment", { key, text, origin }, true);
     },
     // The factory gate's ticket for a proposal the human (or the owner's rule) let go, as move: in the mapped tracker only.
     async create(projectId: string, items: TicketDraft[]): Promise<{ created: { key: string }[]; error?: string } | null> {

@@ -275,6 +275,7 @@ export async function startServer(
     factory: (id) => !!line?.holds(id),
     inspector: (id) => db.sessionOpts(id).inspector === true,
     builder: (id) => db.sessionOpts(id).factory === true && !db.sessionOpts(id).inspector,
+    doc: (id) => !!line?.documents(id),
   });
   // Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME) as hostd's env, the host settings and
   // each project's local settings set it; unset, the default under $HOME. A ${secret:…} one is no path.
@@ -303,7 +304,7 @@ export async function startServer(
   const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts, blobs, (agent, e) => liveUsage(agent, e), trackers);
   remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) });
   remote.resume();
-  line = createFactory(db, sessions, settings, trackers.move, trackers.create);
+  line = createFactory(db, sessions, settings, trackers.move, trackers.create, trackers.comment);
   void scanner.run();
 
   // Runs f, aborting it when it takes longer than modelsTimeout.
@@ -666,6 +667,8 @@ export async function startServer(
     "factory.verdict": line.verdict,
     "factory.propose": line.propose,
     "factory.gate": line.gate,
+    "factory.result": line.result,
+    "factory.accept": line.accept,
     "script.run": sessions.runScript,
     "script.stop": scripts.stop,
     "script.list": scripts.list,
