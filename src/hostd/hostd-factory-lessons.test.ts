@@ -43,11 +43,11 @@ const seed = (l: Line, id: number, state: string, text: string) => openDb(l.home
 // The builder's first message of the item whose task contains text.
 const first = (l: Line, text: string) => until(() => l.a.sends.find((s) => s.includes(text)) ?? null, 10_000, `the first message of "${text}"`);
 // Two rounds of fail through the inspector chat, the same criterion (commit: the builder commits each time it is told).
-async function failing(factory: object) {
+async function failing(factory: object, prompt = PROMPT) {
   const l = await line("commit", { inspector: {}, retries: 2, ...factory });
   await l.c.call("secret.set", { name: "FACTORY_WATCH_KEY", value: "wk-1" });
   await l.c.call("secret.set", { name: "API_TOKEN", value: SECRET });
-  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: PROMPT });
+  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt });
   const i = await until(() => (l.a.insp[0]?.sends.length ? l.a.insp[0]! : null), 10_000, "the inspector's brief");
   await verdict(l, i, "c1", `the redirect test fails, token ${SECRET}`);
   return { ...l, i };
@@ -121,7 +121,12 @@ test("3: kept with \"lessons: L12\" in a commit helps L12 alone (never L1); esca
   await l.c.call("secret.set", { name: "FACTORY_WATCH_KEY", value: "wk-1" });
   seed(l, 1, "active", "Run the e2e suite.");
   seed(l, 12, "active", "Keep old routes as 301s.");
+  // what the claim's own write holds (a restart after it loses nothing): the ids, already
+  const db = openDb(l.home).raw;
+  db.run("CREATE TABLE probe (lessons TEXT)");
+  db.run("CREATE TRIGGER probe_claim AFTER UPDATE OF state ON factory_items WHEN NEW.state = 'claimed' BEGIN INSERT INTO probe VALUES (NEW.lessons); END");
   await merged(l, "ENG-1", "fix 1\n\nLessons: L12");
+  expect(db.query("SELECT lessons FROM probe").all()).toEqual([{ lessons: "[12]" }]);
   openDb(l.home).raw.run("UPDATE factory_items SET held_until = 1 WHERE key = 'ENG-1'");
   await l.reach("ENG-1", "kept");
   expect(await counts(l)).toEqual({ L12: "active +1 -0", L1: "active +0 -0" });
@@ -188,4 +193,58 @@ test("6: no agent approves a lesson (factory.lesson is the human's); with neithe
   await until(() => (l.i.sends.length > 1 ? true : null), 10_000, "the second round"); // the fail settled, the builder told
   await Bun.sleep(500);
   expect([await lessons(l), bodies]).toEqual([[], []]);
+}, 30_000);
+
+test("7: a secret on a cut's edge leaves no part of it: in the model's lesson, the task's title it is given, a similar past task's title", async () => {
+  says = () => `Run the e2e suite. ${"y".repeat(475)} ${SECRET}`; // the secret from character 495: the cut at 500 halves it
+  const title = `ENG-1: fix the login redirect ${"z".repeat(24)} ${SECRET}`; // from character 55: a title's cut at 60 halves it
+  const l = await failing({ watch: { model: WATCH }, retries: 0, wip: 2 }, `${title}\n\n## Acceptance criteria\n- the login works`);
+  const [one] = await until(async () => ((x) => (x.length ? x : null))(await lessons(l)), 10_000, "a proposed lesson");
+  expect(one!.text).not.toContain("tok-");
+  expect(bodies[0].messages[1].content).toContain("ENG-1: fix the login redirect zzz");
+  expect(bodies[0].messages[1].content).not.toContain("tok-");
+  await l.reach("ENG-1", "waiting-human");
+  await l.c.call("factory.resolve", { project: l.p.id, key: "ENG-1", to: "dropped" });
+  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-3", prompt: "ENG-3: fix the login redirect again" });
+  const m = await first(l, "ENG-3: fix the login redirect again");
+  expect(m).toContain("- ENG-1 (ENG-1: fix the login redirect zzz");
+  expect(m.slice(m.indexOf("similar past tasks"))).not.toContain("tok-");
+  await l.reach("ENG-3", "inspecting"); // its builder's commit done before the repo goes
+}, 40_000);
+
+test("8: a past task is found by its journal's reasons and by its failed inspection's evidence and notes", async () => {
+  // a reason only the journal has: the builder's question to the human
+  const l = await line("held");
+  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: "ENG-1: repair the sign-in" });
+  const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent");
+  await l.c.call("factory.ask", { token, to: "human", question: "Which keycloak realm?" });
+  await l.c.call("factory.stop", { project: l.p.id, key: "ENG-1" });
+  await l.c.call("factory.resolve", { project: l.p.id, key: "ENG-1", to: "dropped" });
+  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-2", prompt: "ENG-2: keycloak setup" });
+  expect(await first(l, "ENG-2: keycloak setup")).toContain("- ENG-1 (ENG-1: repair the sign-in) — dropped — by the user");
+  // the inspector's evidence and notes
+  const f = await line("commit", { inspector: {}, retries: 0, wip: 3 });
+  await f.c.call("factory.enqueue", { project: f.p.id, key: "ENG-1", prompt: "ENG-1: repair the sign-in" });
+  const i = await until(() => (f.a.insp[0]?.sends.length ? f.a.insp[0]! : null), 10_000, "the inspector's brief");
+  await f.c.call("factory.verdict", { token: i.token, criteria: ids(i.sends[0]!).map((id) => ({ id, pass: id !== "c1", evidence: id === "c1" ? "the SAML assertion is rejected" : "ok" })), notes: "kerberos tickets expire early" });
+  i.emits[0]!({ type: "turn_complete" });
+  await f.reach("ENG-1", "waiting-human");
+  await f.c.call("factory.resolve", { project: f.p.id, key: "ENG-1", to: "dropped" });
+  for (const [key, prompt] of [["ENG-2", "ENG-2: SAML signing"], ["ENG-3", "ENG-3: kerberos renewal"]]) {
+    await f.c.call("factory.enqueue", { project: f.p.id, key, prompt });
+    expect(await first(f, prompt!)).toContain("- ENG-1 (ENG-1: repair the sign-in) — dropped — by the user");
+    await f.reach(key!, "inspecting");
+  }
+}, 40_000);
+
+test("9: the same lesson normalized (case, whitespace, punctuation) is always a duplicate, even with no word long enough to compare", async () => {
+  says = () => "Use Bun, not npm.";
+  const l = await failing({ watch: { model: WATCH }, retries: 1 });
+  await until(async () => ((await lessons(l)).length ? true : null), 10_000, "a proposed lesson");
+  says = () => "use  BUN — not npm!";
+  await until(() => (l.i.sends.length > 1 ? true : null), 10_000, "the second round");
+  await verdict(l, l.i, "c1", "npm again");
+  await until(() => (lessonLog(l).length > 1 ? true : null), 10_000, "the duplicate's log row");
+  expect(lessonLog(l)).toEqual(["#1 proposed from inspection failed: c1", "#1 duplicate of #1: use BUN — not npm!"]);
+  expect((await lessons(l)).map((x) => x.text)).toEqual(["Use Bun, not npm."]);
 }, 30_000);
