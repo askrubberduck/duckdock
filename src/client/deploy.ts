@@ -47,12 +47,13 @@ export async function deploy(alias: string, log: (s: string) => void = console.l
   const uname = await run([...ssh(), alias, "uname", "-sm"], 30_000);
   const target = TARGETS[uname];
   if (!target) throw new Error(`${alias}: unsupported platform "${uname}"`);
-  const name = `duckdock-${target}`;
   const exeDir = dirname(process.execPath); // .app: sidecar in Contents/MacOS, host builds in Contents/Resources; .deb: /usr/bin, /usr/lib/duckdock
-  // A compiled duckdock deploys itself to hosts of its own platform (the .app ships only its sidecar for darwin).
+  const builds = (name: string) => [join(exeDir, name), join(exeDir, "../Resources", name), join(exeDir, "../lib/duckdock", name), join(import.meta.dir, "../../dist", name)].flatMap((p) => [p, p + ".gz"]);
+  // No host build next to it (brew, `bun run build`): a compiled duckdock deploys itself to hosts of its own platform.
   const self = Bun.main.includes("$bunfs") && target === `${process.platform}-${process.arch}` ? [process.execPath] : [];
-  const bin = [...self, ...[join(exeDir, name), join(exeDir, "../Resources", name), join(exeDir, "../lib/duckdock", name), join(import.meta.dir, "../../dist", name)].flatMap((p) => [p, p + ".gz"])].find(existsSync);
-  if (!bin) throw new Error(`no ${name} build found; run \`bun run dist\``);
+  // The host build (src/hostd/entry.ts, no TUI) first: ~25 MB smaller than the full one.
+  const bin = [...builds(`duckdock-host-${target}`), ...self, ...builds(`duckdock-${target}`)].find(existsSync);
+  if (!bin) throw new Error(`no duckdock-host-${target} build found; run \`bun run dist\``);
   log(`${alias}: deploying ${bin}`);
   const upload = 60_000 + Bun.file(bin).size / 50; // at least ~50 KB/s, plus a minute
   const tmp = `${REMOTE_BIN}.tmp.$$`; // the remote shell's pid: two clients deploying at once don't share it

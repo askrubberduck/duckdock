@@ -20,8 +20,9 @@
     "icon": ["icons/icon.icns", "icons/icon.png"],
     "externalBin": ["binaries/duckdock"],
     "resources": {
-      "../../dist/duckdock-linux-x64.gz": "duckdock-linux-x64.gz",
-      "../../dist/duckdock-linux-arm64.gz": "duckdock-linux-arm64.gz"
+      "../../dist/duckdock-host-linux-x64.gz": "duckdock-host-linux-x64.gz",
+      "../../dist/duckdock-host-linux-arm64.gz": "duckdock-host-linux-arm64.gz",
+      "../../dist/duckdock-host-darwin-arm64.gz": "duckdock-host-darwin-arm64.gz"
     }
   }
 }
