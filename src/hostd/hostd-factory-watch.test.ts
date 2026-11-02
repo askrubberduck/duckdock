@@ -98,7 +98,7 @@ test("stopped while its worktree is made: no chat, no prompt; queued again, it g
   expect([a.sends.length, (await c.call<Session[]>("session.list")).length, (await item("ENG-1")).state]).toEqual([0, 0, "waiting-human"]);
   await c.call("factory.resolve", { project: p.id, key: "ENG-1", to: "queued" });
   await until(() => (a.sends.length ? true : null), 10_000, "its prompt");
-  expect(a.sends[0]).toStartWith("do it");
+  expect(a.sends[0]).toEndWith("---\ndo it"); // the task after the instruction (P10)
 }, 20_000);
 
 test("an approval request still parks, a question pending or not", async () => {

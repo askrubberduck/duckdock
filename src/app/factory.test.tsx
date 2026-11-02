@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { state } from "../client/store.ts";
 import { QuestionCard } from "./chat.tsx";
-import { Decisions, EnqueueForm, Factory } from "./factory.tsx";
+import { Decisions, EnqueueForm, Factory, Lessons } from "./factory.tsx";
 
 // As work.test: the screen's hooks in OpenTUI's test renderer, its tree read and pressed without a DOM.
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
@@ -572,4 +572,45 @@ test("the watch's admission on its project (admitted k/n, else shadow); one a we
   expect(html(link)).toContain("revises #1");
   expect(all(el).find((e) => e.props.id === "fac-dec-local-1")!.props["data-journal"]).toBe(1);
   j.renderer.destroy();
+});
+
+test("lessons: a proposed one waits in Needs you, edited and approved or rejected (factory.lesson); the project's Lessons show them by state with their counts", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const calls: [string, any][] = [];
+  const call = (h: string, m: string, p: any) => (calls.push([m, p]), (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p));
+  const client = { tickets: mockTickets(), call } as never;
+  let el: ReactNode, sec: ReactNode;
+  function Host() {
+    el = Factory({ client, close() {}, openChat() {}, setUp() {} });
+    sec = Lessons({ client, host: "local", project: "p1", tick: 0, act: (p) => p });
+    return <text>factory</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  await settle();
+  const html = (e: ReactNode = el) => renderToStaticMarkup(e as ReactElement);
+  const need = (id: number) => all(el).find((e) => e.props["data-lesson"] === id && all(e.props.children).some((x) => x.type === "input"));
+  const press = async (scope: ReactNode, label: string) => (await act(async () => all(scope).find((e) => e.type === "button" && [e.props.children].flat().includes(label))!.props.onClick()), await settle());
+  expect(html(need(3))).toContain("lesson proposed from ENG-157: a model&#x27;s wording of agents&#x27; evidence, untrusted");
+  // the text edited, then Approve: the edit goes with it
+  const field = () => all(need(3)).find((e) => e.type === "input")!;
+  expect(field().props.value).toBe("Keep an old route as a 301 for one release before removing it: clients cache the old URL.");
+  await act(async () => field().props.onChange({ target: { value: "Keep an old route as a 301 for one release." } }));
+  await settle();
+  await press(need(3), "Approve");
+  expect(calls.find(([m]) => m === "factory.lesson")![1]).toEqual({ project: "p1", id: 3, verdict: "approve", text: "Keep an old route as a 301 for one release." });
+  await press(need(4), "Reject");
+  expect(calls.filter(([m]) => m === "factory.lesson").at(-1)![1]).toEqual({ project: "p1", id: 4, verdict: "reject" });
+  expect([need(3), need(4)]).toEqual([undefined, undefined]); // off Needs you
+  // the project's Lessons, read once open
+  expect(calls.some(([m]) => m === "factory.lessons")).toBe(false);
+  await act(async () => all(sec).find((e) => e.type === "details")!.props.onToggle({ target: { open: true } }));
+  await settle();
+  const group = (st: string) => html(all(sec).find((e) => e.props["data-lessons"] === st));
+  expect(group("active")).toContain("L1</b> Run the login e2e suite before committing a router change: unit tests miss redirects. <span class=\"dim\">helped 3 · harmed 0</span>");
+  expect(group("active")).toContain("L3</b> Keep an old route as a 301 for one release.");
+  expect(group("retired")).toContain("L2</b> Mock the session store in router tests.");
+  expect(group("retired")).toContain("L4</b> Never touch the CSV export&#x27;s columns.");
+  s.renderer.destroy();
 });
