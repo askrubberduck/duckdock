@@ -112,6 +112,17 @@ export interface ImageInput { mime: ImageMime; data: string }
 export interface ImageRef { id: string; mime: ImageMime; bytes: number }
 
 // Events in a session log. hostd adds session/seq/ts when it appends.
+// multi: several options may be chosen; custom: a typed answer is accepted ("Other…"); secret: the typed answer is
+// masked as it is typed and in the transcript.
+export interface Question {
+  header?: string;
+  text: string;
+  options: { label: string; description?: string }[];
+  multi?: boolean;
+  custom?: boolean;
+  secret?: boolean;
+}
+
 // parent: the tool call (claude's Agent) whose subagent produced the event; absent on the main thread.
 export type AgentEvent =
   | { type: "user"; text: string; images?: ImageRef[]; relay?: string } // relay: a delivered message event's id (its framed text), not the user's words
@@ -127,6 +138,11 @@ export type AgentEvent =
   // of input cut to ASK_CAP, which the approval grants too; clients say so.
   | { type: "approval_request"; id: string; tool: string; input: unknown; always?: string; hidden?: number }
   | { type: "approval_resolved"; id: string; decision: ApprovalDecision }
+  // The agent asks the user (claude's AskUserQuestion and MCP elicitations, codex's requestUserInput, opencode's
+  // question); the chat is needs-approval until answered. answers: per question, the chosen labels or the typed text
+  // (custom); a secret question's answer is stored as "•••". null: declined.
+  | { type: "question"; id: string; questions: Question[] }
+  | { type: "answered"; id: string; answers: string[][] | null }
   | { type: "turn_start"; turn: number }
   | { type: "turn_end"; turn: number; costUsd?: number; diffstat?: DiffStat[]; model?: string; usage?: TurnUsage[]; account?: string } // model: as the agent reported it
   | { type: "status"; status: SessionStatus }
@@ -757,6 +773,9 @@ export interface Methods {
   "session.interrupt": [{ session: string }, {}];
   // message: the user's words with the answer, to the agent with it (claude) and appended to the chat as a user event.
   "session.approve": [{ session: string; id: string; decision: ApprovalDecision; message?: string }, {}];
+  // Answers a pending question event: one array per question (labels among its options, or typed text when custom;
+  // one at most unless multi); null declines. Refused when not pending or not fitting the questions.
+  "session.answer": [{ session: string; id: string; answers: string[][] | null }, {}];
   // A pending message event of the chat resolved by its user: deliver sends its text, framed as relayed and untrusted,
   // as session.send would (after a working chat's turn); else it is discarded. Refused once resolved. id absent: the
   // chat's oldest one waiting (a client may hold only its newest events).
@@ -930,7 +949,7 @@ export type RpcMessage = RpcRequest | RpcResponse | RpcNotification;
 // What adapters emit. hostd owns turn numbering, checkpoints and status, so an adapter only
 // reports that the agent finished its turn.
 export type AdapterEvent =
-  | Extract<AgentEvent, { type: "assistant_text" | "thinking" | "tool_call" | "tool_result" | "progress" | "approval_request" | "error" | "cleared" }>
+  | Extract<AgentEvent, { type: "assistant_text" | "thinking" | "tool_call" | "tool_result" | "progress" | "approval_request" | "question" | "error" | "cleared" }>
   | { type: "turn_complete"; costUsd?: number; model?: string; usage?: TurnUsage[] }
   // A running tool call's output as it comes, raw (codex's commandExecution); hostd sends it on as Notifications.output.
   | { type: "output"; id: string; chunk: string }
@@ -987,6 +1006,8 @@ export interface Adapter {
   send(text: string, images?: AdapterImage[]): void;
   interrupt(): Promise<void>;
   approve(id: string, decision: ApprovalDecision, message?: string): void;
+  // Answers a question event it emitted (null: declined); absent on adapters that never ask.
+  answer?(id: string, answers: string[][] | null): void;
   // The resolved model/effort/fast for the next turns (undefined: the agent's own default; fast, plan: off).
   configure?(c: { model?: string; effort?: string; fast?: boolean; plan?: boolean }): Promise<void>;
   // Starts a compaction, reported like a turn: it ends with turn_complete.

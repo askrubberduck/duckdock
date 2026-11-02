@@ -232,6 +232,8 @@ details.tool > .group-body { font: var(--text-md)/var(--lh-md) var(--font-sans);
 .ask.strip .ask-q { display: flex; gap: var(--sp-2); align-items: baseline; }
 .ask .log.diff { margin: 0; max-height: 300px; }
 .ask-path { color: var(--fg-muted); }
+.ask fieldset.q { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.q-opt { display: flex; gap: var(--sp-2); align-items: baseline; }
 .ask-foot { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); align-items: center; }
 .ask .actions button { white-space: nowrap; }
 .ask-grant { color: var(--accent-text); font-weight: 600; }

@@ -301,6 +301,7 @@ export function createRemote(db: Db, chat: Chat) {
           return save(e.session, m);
         case "approval_request":
           return ask(m, h, e);
+        // question and answered are not forwarded: claude.ai is answered in duckdock only
         case "approval_resolved":
           m.always.delete(e.id);
           if (!m.answered.delete(e.id)) h.sendControlCancelRequest(e.id); // answered here: claude.ai drops its prompt

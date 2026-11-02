@@ -6,7 +6,7 @@
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { ago, byActivity, canInterrupt, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, loadTickets, loadUpdates, MARKS, marksOf, notify, pendingApproval, recall, rows, select, selectedRow, state, subscribe, wsLabel, waitingAfter, type Key } from "../client/store.ts";
+import { ago, byActivity, canInterrupt, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, loadTickets, loadUpdates, MARKS, marksOf, notify, pendingApproval, pendingQuestion, recall, rows, select, selectedRow, state, subscribe, wsLabel, waitingAfter, type Key } from "../client/store.ts";
 import { diffBases, prOf, stackOf } from "../client/prs.ts";
 import type { ChangedFile } from "../client/changes.ts";
 import { decomposeDraft, draftOf, keyOf as ticketKey, type Ticket } from "../tickets.ts";
@@ -18,7 +18,7 @@ import { AGENTS, PLAN_AGENTS, type AgentKind, type ApprovalDecision, type Permis
 import { t, tn } from "../i18n/index.ts";
 import { ContextChip, RunningStrip } from "./agents.tsx";
 import { AddMenu, Pending, useAttachments } from "./attach.tsx";
-import { ApprovalStrip, Chat, Deliver, type ForkAt, HostDown, OpenEvent } from "./chat.tsx";
+import { ApprovalStrip, Chat, QuestionCard, Deliver, type ForkAt, HostDown, OpenEvent } from "./chat.tsx";
 import { pagerCmd } from "../client/steps.ts";
 import { answerPlan, type PlanAct, planOf } from "../client/tools.ts";
 import { canSeed, fastOf, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, type Slot, switchBy, syncLoadout, useAvailability } from "./models.tsx";
@@ -57,9 +57,9 @@ if (tauri) {
 
 // Desktop notification for live approval requests / turn ends / errors the user isn't looking at, as
 // enabled in app prefs (no-op in a browser).
-type Attention = "approval_request" | "turn_end" | "error" | "message";
+type Attention = "approval_request" | "question" | "turn_end" | "error" | "message";
 // message: another chat's waits for the user's Deliver, as an approval does
-const NOTIFY: Record<Attention, Exclude<keyof Prefs["notify"], "script">> = { approval_request: "approval", turn_end: "turn", error: "error", message: "approval" };
+const NOTIFY: Record<Attention, Exclude<keyof Prefs["notify"], "script">> = { approval_request: "approval", question: "approval", turn_end: "turn", error: "error", message: "approval" };
 function onAttention(row: Row, kind: Attention) {
   const pref = NOTIFY[kind];
   if (!prefs().notify[pref]) return;
@@ -252,6 +252,7 @@ function App({ client }: { client: Client }) {
     k && setDrafts((m) => putDraft(m, k, typeof v === "function" ? v(m.get(k) ?? "") : v));
   const setText = (v: string | ((was: string) => string)) => setDraft(draftFor, v);
   const pending = cur && pendingApproval(cur.key);
+  const quest = cur && !pending ? pendingQuestion(cur.key) : undefined;
   const events = cur ? state.events.get(cur.key) ?? [] : [];
   // With no approval pending, the latest message from another chat still held: y delivers it, n discards it.
   // length: the store may append in place.
@@ -376,7 +377,7 @@ function App({ client }: { client: Client }) {
       if (u.type !== "event") return;
       const k = key(u.host, u.event.session);
       if (u.event.type === "turn_start") return setNoted((x) => (x === k ? null : x)); // the turn that runs the new model
-      if (u.event.type !== "approval_request" && u.event.type !== "turn_end" && u.event.type !== "error" && u.event.type !== "message") return;
+      if (u.event.type !== "approval_request" && u.event.type !== "question" && u.event.type !== "turn_end" && u.event.type !== "error" && u.event.type !== "message") return;
       const row = rows().find((r) => r.key === k);
       if (u.event.type === "turn_end" && row && key(u.host, row.session.workspace.id) === wsRef.current) setTick((n) => n + 1);
       if (row && (k !== state.selected || !document.hasFocus())) onAttention(row, u.event.type);
@@ -1333,7 +1334,8 @@ function App({ client }: { client: Client }) {
           <>
             <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Deliver.Provider value={{ keyed: held?.id, act: (id, deliver) => void run(call(cur.host.name, "session.deliver", { session: cur.session.id, id, deliver })) }}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
               link={chatLink} from={cur.session.handoffFrom} fork={forkAt(cur)} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} /></Deliver.Provider></OpenEvent.Provider></LinkHost.Provider>
-            {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} plan={planAct} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}</HostDown.Provider>
+            {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} plan={planAct} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}
+            {quest && <QuestionCard key={quest.id} q={quest} answer={(answers) => cur.host.connected && run(call(cur.host.name, "session.answer", { session: cur.session.id, id: quest.id, answers }))} />}</HostDown.Provider>
             {composerEl}
           </>
         ) : (

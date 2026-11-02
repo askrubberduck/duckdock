@@ -32,6 +32,7 @@ export type Item =
   | { k: "done"; seq: number; e: Ev<"tool_result">; call: Ev<"tool_call"> } // a background agent's or command's end
   | { k: "shell"; seq: number; e: Ev<"shell">; end?: Ev<"shell_end"> } // session.shell, with its end once it came
   | { k: "msg"; seq: number; e: Ev<"message"> | Ev<"message_sent">; end?: Ev<"message_resolved"> } // another chat's message, with its resolution once it came
+  | { k: "q"; seq: number; e: Ev<"question">; end?: Ev<"answered"> } // the agent's questions, with their answers once they came
   | Tool;
 export interface Group { k: "group"; seq: number; items: Item[]; tools: number; msgs: number; failed: number; names: string[]; add: number; del: number }
 export interface Turn { seq: number; n?: number; start: number; last: number; started: boolean; end?: Ev<"turn_end">; cut?: boolean; items: Item[] }
@@ -48,6 +49,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   const calls = new Map<string, Ev<"tool_call">>(); // every turn's calls: a background Agent or Bash ends later, maybe turns later
   const shells = new Map<string, Extract<Item, { k: "shell" }>>(); // by id: an end may come turns later
   const msgs = new Map<string, Extract<Item, { k: "msg" }>>(); // as shells
+  const qs = new Map<string, Extract<Item, { k: "q" }>>(); // as shells
   // A subagent outlives the turn that started it (a background one, a codex child): its steps go under its call by
   // these, kept across turns, and never open a turn. rows: Agent calls; subs: the calls made inside them.
   const rows = new Map<string, Tool>(), subs = new Map<string, Tool>();
@@ -94,6 +96,11 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       if (x) x.end = e;
       continue;
     }
+    if (e.type === "answered") {
+      const x = qs.get(e.id);
+      if (x) x.end = e;
+      continue;
+    }
     const live = cur && !cur.end;
     if (e.type === "turn_start") {
       if (live && !cur!.started && cur!.items.every((i) => i.k === "user")) Object.assign(cur!, { started: true, n: e.turn, start: e.ts });
@@ -119,6 +126,10 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       else if (e.type === "shell") {
         const x = { k: "shell" as const, seq: e.seq, e };
         shells.set(e.id, x);
+        c.items.push(x);
+      } else if (e.type === "question") {
+        const x = { k: "q" as const, seq: e.seq, e };
+        qs.set(e.id, x);
         c.items.push(x);
       } else if (e.type === "message" || e.type === "message_sent") {
         const x = { k: "msg" as const, seq: e.seq, e };
@@ -157,7 +168,7 @@ const planItem = (i: Item) => (i.k === "tool" ? planOf(i.ask ?? (i.call && { too
 export function collapse(turn: Turn): (Item | Group)[] {
   const lastText = turn.items.findLast((i) => i.k === "text");
   const lastTool = turn.end ? undefined : turn.items.findLast((i) => i.k === "tool");
-  const keep = (i: Item) => i.k === "user" || i.k === "shell" || i.k === "msg" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i === lastText || i === lastTool || !!planItem(i) || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
+  const keep = (i: Item) => i.k === "user" || i.k === "shell" || i.k === "msg" || i.k === "q" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i === lastText || i === lastTool || !!planItem(i) || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
   const out: (Item | Group)[] = [];
   let run: Item[] = [];
   const flush = () => {
@@ -299,6 +310,39 @@ export function ApprovalStrip({ ask, approve, plan, waiting }: { ask: Ask; appro
       <div className="ask-foot">
         {isPlan ? <PlanButtons plan={plan} /> : <AskButtons ask={ask} approve={approve} keys />}
         <span className="dim small">{t(isPlan ? "ap.planHint" : "ap.keysHint")}</span>
+      </div>
+    </div>
+  );
+}
+
+// The open chat's pending question, above its composer as an approval's strip: per question its options (radios, or
+// checkboxes when multi) and, when custom, a typed answer (masked when secret) that stands in for them. Answer sends
+// them all, Decline none.
+export function QuestionCard({ q, answer }: { q: Ev<"question">; answer: (answers: string[][] | null) => void }) {
+  const off = useContext(HostDown);
+  const [picked, setPicked] = useState<string[][]>(() => q.questions.map(() => []));
+  const [typed, setTyped] = useState<string[]>(() => q.questions.map(() => ""));
+  const set = <T,>(xs: T[], j: number, v: T) => xs.map((x, i) => (i === j ? v : x));
+  const answers = q.questions.map((_, j) => (typed[j]!.trim() ? [typed[j]!.trim()] : picked[j]!));
+  const ready = q.questions.every((x, j) => x.multi || answers[j]!.length);
+  return (
+    <div className="ask strip" role="region" aria-label={q.questions[0]?.text}>
+      {q.questions.map((x, j) => (
+        <fieldset key={j} className="q" disabled={off}>
+          <div className="ask-q">{x.header && <span className="dim">{x.header}: </span>}{x.text}</div>
+          {x.options.map((o) => (
+            <label key={o.label} className="q-opt">
+              <input type={x.multi ? "checkbox" : "radio"} name={`${q.id}/${j}`} checked={!typed[j] && picked[j]!.includes(o.label)}
+                onChange={(e) => (setTyped(set(typed, j, "")), setPicked(set(picked, j, x.multi ? (e.target.checked ? [...picked[j]!, o.label] : picked[j]!.filter((l) => l !== o.label)) : [o.label])))} />
+              <span>{o.label}{o.description && <span className="dim small"> — {o.description}</span>}</span>
+            </label>
+          ))}
+          {x.custom && <input type={x.secret ? "password" : "text"} placeholder={t("q.otherPlaceholder")} value={typed[j]} onChange={(e) => setTyped(set(typed, j, e.target.value))} />}
+        </fieldset>
+      ))}
+      <div className="actions">
+        <button className="primary sm" disabled={off || !ready} onClick={() => answer(answers)}>{t("q.submit")}</button>
+        <button className="sm" disabled={off} onClick={() => answer(null)}>{t("q.decline")}</button>
       </div>
     </div>
   );
@@ -478,6 +522,11 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
       return <ShellRow i={i} />;
     case "msg":
       return <MsgRow i={i} link={link} />;
+    case "q": // pending: QuestionCard answers it
+      return <>{i.e.questions.map((x, j) => (
+        <div key={j} className="handoff-row small"><Icon name="info" size={12} /><span>{x.header ? `${x.header}: ` : ""}{x.text}</span>
+          {i.end && <span className="dim">→ {i.end.answers ? i.end.answers[j]?.join(", ") : t("q.declined")}</span>}</div>
+      ))}</>;
     case "tool": {
       const plan = planItem(i);
       if (plan) return (

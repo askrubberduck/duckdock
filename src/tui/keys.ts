@@ -224,8 +224,8 @@ export function question(o: { agent: string; tool: string; input: unknown }): st
   const agent = o.agent.charAt(0).toUpperCase() + o.agent.slice(1), what = summary(o.input);
   return o.tool === "Bash" ? t("tui.ask.run", { agent, what }) : t("tui.ask.use", { agent, tool: toolLabel(o.tool), what });
 }
-export function asks(o: { agent: string; tool: string; input: unknown; chat?: string; more?: number; here?: boolean; key?: string }): string {
-  const q = question(o);
+export function asks(o: { agent: string; tool: string; input: unknown; text?: string; chat?: string; more?: number; here?: boolean; key?: string }): string {
+  const q = o.text ?? question(o); // text: an agent's question's
   if (o.chat) return `${MARK_LOOK.input.glyph} ${o.chat}: ${q} — ${o.here ? t("tui.ask.enter") : t("tui.ask.jump", { key: o.key ?? "!" })}${o.more ? ` (+${o.more})` : ""}`;
   return `${MARK_LOOK.input.glyph} ${q}`;
 }

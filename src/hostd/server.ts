@@ -582,6 +582,7 @@ export async function startServer(
     "session.shell": sessions.shell,
     "session.interrupt": sessions.interrupt,
     "session.approve": sessions.approve,
+    "session.answer": sessions.answer,
     "session.deliver": sessions.deliver,
     "session.compact": sessions.compact,
     "session.commands": sessions.commands,

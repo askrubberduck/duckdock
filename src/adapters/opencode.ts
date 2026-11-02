@@ -1,6 +1,6 @@
 // One `opencode serve` (v2) per session, bound to loopback with a random Basic-auth password; JSON under /api + SSE.
 import { exitOf, runFile } from "../hostd/proc.ts";
-import { isV1, MCP_READ_TOOLS, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type SlashCommand, type TokenCounts } from "../protocol.ts";
+import { isV1, MCP_READ_TOOLS, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type Question, type SlashCommand, type TokenCounts } from "../protocol.ts";
 
 
 
@@ -9,9 +9,29 @@ import { isV1, MCP_READ_TOOLS, NEEDS_V2, type Adapter, type AdapterEvent, type A
 export interface OpencodeRule { action: string; resource: string; effect: "allow" | "ask" | "deny" }
 export function opencodeRules(p: PermissionMode): OpencodeRule[] {
   const r = (action: string, effect: OpencodeRule["effect"]): OpencodeRule => ({ action, resource: "*", effect });
-  if (p === "bypass") return [r("*", "allow"), r("question", "deny")];
+  if (p === "bypass") return [r("*", "allow")];
   // duckdock_<tool>: how opencode names the duckdock MCP server's tools as permission actions (every MCP call asks).
-  return [r("*", "ask"), ...["read", "glob", "grep", "skill", ...MCP_READ_TOOLS.map((t) => `duckdock_${t}`)].map((x) => r(x, "allow")), r("subagent", "deny"), r("question", "deny")];
+  // question: the question tool's own form is the ask.
+  return [r("*", "ask"), ...["read", "glob", "grep", "skill", "question", ...MCP_READ_TOOLS.map((t) => `duckdock_${t}`)].map((x) => r(x, "allow")), r("subagent", "deny")];
+}
+// A form (form.created; its question tool's, 2.2.5) as questions, its hidden fields left out; `when` conditions are not
+// followed (every field is asked). formAnswer: the answers as its reply's answer, by field key; unanswered left out.
+type FormField = { key: string; type: string; title?: string; description?: string; hidden?: boolean; custom?: boolean; options?: { value: string; label: string; description?: string }[] };
+const shown = (f: { fields: FormField[] }) => f.fields.filter((x) => !x.hidden);
+const YES_NO: NonNullable<FormField["options"]> = [{ value: "true", label: "Yes" }, { value: "false", label: "No" }];
+export const formQuestions = (f: { fields: FormField[] }): Question[] =>
+  shown(f).map((x) => {
+    const options = x.type === "boolean" ? YES_NO : x.options ?? [];
+    return { ...(x.title && { header: x.title }), text: x.description ?? x.title ?? x.key, options: options.map((o) => ({ label: o.label, ...(o.description && { description: o.description }) })),
+      ...(x.type === "multiselect" && { multi: true }), ...((x.custom || !options.length) && { custom: true }) };
+  });
+export function formAnswer(f: { fields: FormField[] }, answers: string[][]): Record<string, unknown> {
+  return Object.fromEntries(shown(f).flatMap((x, i) => {
+    const a = answers[i] ?? [];
+    if (!a.length) return [];
+    const v = (s: string) => (x.type === "boolean" ? s === "Yes" : x.type === "number" || x.type === "integer" ? Number(s) : x.options?.find((o) => o.label === s)?.value ?? s);
+    return [[x.key, x.type === "multiselect" ? a.map(v) : v(a[0]!)]];
+  }));
 }
 // duckdock's MCP server as a config layer (OPENCODE_CONFIG_CONTENT, merged over the user's config files), added to
 // one the env already has; one that is not JSON is left alone, without it.
@@ -355,8 +375,18 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   };
   const fail = (e: Error) => opts.emit({ type: "error", message: `opencode: ${e.message}` });
   const reply = (q: any, decision: "once" | "reject") => api("POST", `/api/session/${st.sid}/permission/${q.id}/reply`, { decision }).catch(fail);
+  const forms = new Map<string, { fields: FormField[] }>(); // asked forms by id
+  const cancelForm = (id: string) => api("DELETE", `/api/session/${st.sid}/form/${id}`).catch(fail);
 
   function onEvent(ev: any) {
+    // Asked in bypass too: no permission prompt. A field duckdock cannot show (external: a url to open) cancels it.
+    if (ev.type === "form.created") {
+      const f = ev.data.form;
+      if (f.sessionID !== st.sid) return;
+      if (f.fields.some((x: FormField) => x.type === "external")) return void cancelForm(f.id);
+      forms.set(f.id, f);
+      return opts.emit({ type: "question", id: f.id, questions: formQuestions(f) });
+    }
     if (ev.type === "permission.asked") {
       const q = ev.data;
       if (q.sessionID !== st.sid) return;
@@ -485,7 +515,13 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     async interrupt() {
       cancel.abort();
       cancel = new AbortController();
+      await Promise.all([...forms.keys()].map((id) => (forms.delete(id), cancelForm(id))));
       if (st.busy) await api("POST", `/api/session/${st.sid}/interrupt`);
+    },
+    answer(id, answers) {
+      const f = forms.get(id);
+      forms.delete(id);
+      if (f) void (answers ? api("POST", `/api/session/${st.sid}/form/${id}/reply`, { answer: formAnswer(f, answers) }).catch(fail) : cancelForm(id));
     },
     approve(id, decision) {
       const q = pending.get(id);

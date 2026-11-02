@@ -21,6 +21,7 @@ import {
   type Params,
   type Peer,
   type PullRequest,
+  type Question,
   type Result,
   type Session,
   type SessionEvent,
@@ -46,7 +47,7 @@ import { checkBranch, checkpoint, cleanOrigin, commitsOf, diffCommit, diffRange,
 import { mergedPr, resolveTarget } from "./gh.ts";
 import { exitOf, runFile } from "./proc.ts";
 import { eventBytes } from "./limits.ts";
-import { capHead, capRedacted, redactStream, safeAt } from "./redact.ts";
+import { capHead, capRedacted, maskAnswers, redactStream, safeAt } from "./redact.ts";
 import { handoffText, handoffTitle, liveEvents, MAX_HANDOFF_PROMPT } from "./handoff.ts";
 import { checkImages, createImages } from "./images.ts";
 
@@ -118,7 +119,7 @@ interface Live {
   gen?: object; // identifies the current adapter; events from stopped ones are dropped
   turn: number;
   startTaken: boolean;
-  approvals: Set<string>; // pending approval_request ids of the current adapter
+  asks: Map<string, Question[] | null>; // pending approval_request (null) and question ids of the current adapter
   // Events still being handled, in order: a turn's end (its checkpoint and diff) and whatever came after it.
   // Cleared once done; a send waits for it, so its turn starts after the last one ended.
   ending?: Promise<void>;
@@ -186,7 +187,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   const broadcast: Broadcast = (m, p) => notify(m, m === "session" ? withTasks(p as Session) as typeof p : m === "workspace" ? scripts.withRuns(p as Workspace) as typeof p : p);
   const live = (id: string) => {
     let l = lives.get(id);
-    if (!l) lives.set(id, (l = { turn: db.turns(id), startTaken: false, approvals: new Set() }));
+    if (!l) lives.set(id, (l = { turn: db.turns(id), startTaken: false, asks: new Map() }));
     return l;
   };
   const must = (id: string) => {
@@ -403,11 +404,18 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         return append(id, { type: "error", message: `${e.tool} asked for approval with a scope too large to show (${(n / (1 << 20)).toFixed(1)} MB): denied` });
       }
     }
+    if (e.type === "question") {
+      const n = Buffer.byteLength(JSON.stringify(redact(e, l.secrets))) + 100;
+      if (n > eventBytes()) {
+        void l.adapter?.then((a) => a.answer?.(e.id, null));
+        return append(id, { type: "error", message: `the agent asked a question too large to show (${(n / (1 << 20)).toFixed(1)} MB): declined` });
+      }
+    }
     if (e.type === "output") return liveOut(id, e.id, e.chunk, l.secrets);
     if (e.type === "tool_result") outEnd(l, e.id);
     append(id, e);
-    if (e.type === "approval_request") {
-      l.approvals.add(e.id);
+    if (e.type === "approval_request" || e.type === "question") {
+      l.asks.set(e.id, e.type === "question" ? e.questions : null);
       setStatus(id, "needs-approval");
     }
   }
@@ -430,7 +438,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   async function endTurn(id: string, costUsd?: number, model?: string, use?: TurnUsage[]) {
     const l = live(id);
     const accP = l.account, started = l.started; // this turn's: a restart during the awaits below sets the next one's
-    l.approvals.clear();
+    l.asks.clear();
     callsEnd(l);
     const { agent, workspace: { dir } } = must(id);
     // Written first, before any await: a chat removed during the end checkpoint must keep its usage.
@@ -568,7 +576,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if (!l || !p) return;
     const n = bgCount(l);
     l.adapter = l.instance = l.gen = l.bgLive = undefined;
-    l.approvals.clear();
+    l.asks.clear();
     callsEnd(l);
     mcp?.drop(id);
     // Its background tasks die with the agent process.
@@ -1572,7 +1580,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   const sweep = setInterval(() => {
     const now = Date.now();
     for (const [id, l] of lives) {
-      if (!l.instance || l.ending || l.approvals.size || l.shells?.size || now - (l.last ?? now) < idleLimits.idleMs) continue;
+      if (!l.instance || l.ending || l.asks.size || l.shells?.size || now - (l.last ?? now) < idleLimits.idleMs) continue;
       if (bgCount(l)) continue;
       const s = db.get(id);
       if (s?.status !== "idle" && s?.status !== "error") continue;
@@ -1907,11 +1915,34 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (p.message !== undefined && (typeof p.message !== "string" || p.message.length > MAX_SEND)) throw new Error(`message must be a string of at most ${MAX_SEND} characters`);
       const l = lives.get(p.session);
       // Pending requests die with their adapter (stop, exit, hostd restart).
-      if (!l?.adapter || !l.approvals.delete(p.id)) throw new Error(`no pending approval ${p.id} in session ${p.session}`);
+      if (!l?.adapter || l.asks.get(p.id) !== null) throw new Error(`no pending approval ${p.id} in session ${p.session}`);
+      l.asks.delete(p.id);
       append(p.session, { type: "approval_resolved", id: p.id, decision: p.decision });
       if (p.message) append(p.session, { type: "user", text: p.message });
-      setStatus(p.session, l.approvals.size ? "needs-approval" : "working"); // others still wait
+      setStatus(p.session, l.asks.size ? "needs-approval" : "working"); // others still wait
       (await l.adapter).approve(p.id, p.decision, p.message);
+      return {};
+    },
+
+    async answer(p: Params<"session.answer">) {
+      liveSession(p.session);
+      const l = lives.get(p.session), qs = l?.asks.get(p.id);
+      if (!l?.adapter || !qs) throw new Error(`no pending question ${p.id} in session ${p.session}`);
+      const bad = (m: string) => new Error(`answers ${m}`);
+      if (p.answers !== null) {
+        if (!Array.isArray(p.answers) || p.answers.length !== qs.length) throw bad(`must be null or one array per question (${qs.length})`);
+        p.answers.forEach((a, i) => {
+          const q = qs[i]!;
+          if (!Array.isArray(a) || !a.every((x) => typeof x === "string" && x.length <= MAX_SEND)) throw bad(`[${i}] must be an array of strings of at most ${MAX_SEND} characters`);
+          const max = q.multi ? q.options.length + 1 : 1; // multi: its options and one typed answer
+          if (a.length > max) throw bad(`[${i}] must hold ${max} at most`);
+          if (!q.custom && !a.every((x) => q.options.some((o) => o.label === x))) throw bad(`[${i}] must be among the question's options`);
+        });
+      }
+      l.asks.delete(p.id);
+      append(p.session, { type: "answered", id: p.id, answers: p.answers && maskAnswers(qs, p.answers) });
+      setStatus(p.session, l.asks.size ? "needs-approval" : "working");
+      (await l.adapter).answer?.(p.id, p.answers);
       return {};
     },
 
@@ -2006,7 +2037,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     redactFor: <T>(id: string, v: T) => settings.redactStored(v, lives.get(id)?.secrets),
     // Approvals still waiting (requests die with their adapter), as session.events gives them.
     pending(id: string) {
-      const ids = lives.get(id)?.approvals;
+      const ids = lives.get(id)?.asks;
       if (!ids?.size) return [];
       const asks = db.events(id, 0).filter((e): e is Extract<SessionEvent, { type: "approval_request" }> => e.type === "approval_request" && ids.has(e.id));
       return settings.redactStored(asks, lives.get(id)?.secrets);

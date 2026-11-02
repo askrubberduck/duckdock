@@ -382,6 +382,13 @@ export function createMockClient(): Client {
       ...(text.startsWith("plan ") ? ([
         [300, { type: "approval_request", id: `pl${n}`, tool: "ExitPlanMode", input: { plan: "## Plan\n\n1. **Wrap** fetch in src/app.ts" } }],
         [0, { type: "status", status: "needs-approval" }],
+      ] as Step[]) : text.startsWith("ask ") ? ([ // "ask …": the agent's questions (one choice, several, a typed one)
+        [300, { type: "question", id: `q${n}`, questions: [
+          { header: "Target", text: "Which build to clean?", options: [{ label: "debug" }, { label: "release", description: "the shipped one" }] },
+          { text: "What runs after?", options: [{ label: "lint" }, { label: "test" }, { label: "bench" }], multi: true },
+          { text: "Output dir?", options: [{ label: "dist" }, { label: "build" }], custom: true },
+        ] }],
+        [0, { type: "status", status: "needs-approval" }],
       ] as Step[]) : ([
       ...(wrote ? ([
         [2500, { type: "tool_call", id: `mw${n}`, name: "Write", input: { file_path: wrote, content: "written\n" } }],
@@ -1020,6 +1027,17 @@ export function createMockClient(): Client {
               [300, { type: "assistant_text", text: "Build dir removed and rebuilt." }],
             ] as Step[])),
         [200, { type: "turn_end", turn: 1, costUsd: 0.02, diffstat: [] }],
+        [0, { type: "status", status: "idle" }],
+      ]);
+      return {};
+    },
+    "session.answer": (host, p) => {
+      find(host, p.session);
+      play(host, p.session, [
+        [0, { type: "answered", id: p.id, answers: p.answers }],
+        [0, { type: "status", status: "working" }],
+        [300, { type: "assistant_text", text: p.answers ? `Going with ${p.answers.map((a) => a.join(", ") || "none").join("; ")}.` : "OK, I won't ask." }],
+        [200, { type: "turn_end", turn: turns.get(p.session) ?? 1, costUsd: 0.01, diffstat: [] }],
         [0, { type: "status", status: "idle" }],
       ]);
       return {};

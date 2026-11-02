@@ -1,16 +1,18 @@
 import { exitOf } from "../hostd/proc.ts";
-import { type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentUsage, type ApprovalDecision, type BgTask, type ListModels, type ListUsage, type ModelInfo, type TokenCounts, type TurnUsage, type UsageWindow } from "../protocol.ts";
+import { type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentUsage, type ApprovalDecision, type BgTask, type ListModels, type ListUsage, type ModelInfo, type Question, type TokenCounts, type TurnUsage, type UsageWindow } from "../protocol.ts";
 import type { GetAccountRateLimitsResponse } from "./codex-protocol/v2/GetAccountRateLimitsResponse.ts";
 import type { GetAccountResponse } from "./codex-protocol/v2/GetAccountResponse.ts";
 import type { RateLimitSnapshot } from "./codex-protocol/v2/RateLimitSnapshot.ts";
 import type { Model } from "./codex-protocol/v2/Model.ts";
 import type { ModelListResponse } from "./codex-protocol/v2/ModelListResponse.ts";
 import type { ThreadItem } from "./codex-protocol/v2/ThreadItem.ts";
+import type { ToolRequestUserInputParams } from "./codex-protocol/v2/ToolRequestUserInputParams.ts";
 import type { TokenUsageBreakdown } from "./codex-protocol/v2/TokenUsageBreakdown.ts";
 import type { ThreadTokenUsage } from "./codex-protocol/v2/ThreadTokenUsage.ts";
 import type { TurnStartResponse } from "./codex-protocol/v2/TurnStartResponse.ts";
 import type { UserInput } from "./codex-protocol/v2/UserInput.ts";
 import type { ThreadStartResponse } from "./codex-protocol/v2/ThreadStartResponse.ts";
+import { schemaContent, schemaQuestions } from "./questions.ts";
 
 
 // A fileChange's changes as one unified diff, file by file: an added or deleted file's content (codex sends it, not a
@@ -107,7 +109,7 @@ export function approvalOf(method: string, params: any, items: Map<string, Threa
   const id = (item: string, sub?: string | null) => (sub ? `${item}:${sub}` : item);
   switch (method) {
     // A call of duckdock's own MCP tools codex asks about (one not marked read-only, in an "ask" chat), as a form
-    // elicitation. Any other elicitation (another server's, url mode) is not an approval: refused, in bypass too.
+    // elicitation. Any other elicitation is not an approval: another server's form is a question, a url one refused.
     case "mcpServer/elicitation/request": {
       if (params.serverName !== "duckdock" || params.mode !== "form" || params._meta?.codex_approval_kind !== "mcp_tool_call") return null;
       const named = params._meta.tool_name;
@@ -315,10 +317,28 @@ export const codex: AdapterFactory = async (opts) => {
   let threadId = "";
   let turn: Promise<string> | null = null; // resolves to the active turn id
   const pending = new Map<string, (d: ApprovalDecision) => void>();
+  const asked = new Map<string, (a: string[][] | null) => void>(); // question resolvers by id (null: declined)
+  const ask = (id: string, questions: Question[]) => {
+    const answer = new Promise<string[][] | null>((r) => asked.set(id, r));
+    opts.emit({ type: "question", id, questions });
+    return answer;
+  };
 
+  // Questions are asked in bypass too: they are no permission prompts. An empty answers map is codex's decline.
   async function onRequest(id: number | string, method: string, params: any) {
     const { write } = await server;
+    if (method === "item/tool/requestUserInput") {
+      const qs = (params as ToolRequestUserInputParams).questions;
+      const a = await ask(params.itemId, qs.map((q) => ({ ...(q.header && { header: q.header }), text: q.question, options: (q.options ?? []).map((o) => ({ label: o.label, description: o.description })),
+        ...((q.isOther || !q.options?.length) && { custom: true }), ...(q.isSecret && { secret: true }) })));
+      return write({ id, result: { answers: a ? Object.fromEntries(qs.map((q, i) => [q.id, { answers: a[i] ?? [] }])) : {} } });
+    }
     const a = approvalOf(method, params, items);
+    // Another server's form (duckdock's own are approvals); a url one stays refused.
+    if (!a && method === "mcpServer/elicitation/request" && params.mode === "form") {
+      const ans = await ask(crypto.randomUUID(), schemaQuestions(params.requestedSchema, params.message));
+      return write({ id, result: ans ? { action: "accept", content: schemaContent(params.requestedSchema, ans), _meta: null } : { action: "decline", content: null, _meta: null } });
+    }
     if (!a) return write({ id, error: { code: -32601, message: `duckdock: unsupported request ${method}` } });
     let d: ApprovalDecision = "allow";
     if (opts.permission === "ask") {
@@ -484,11 +504,16 @@ export const codex: AdapterFactory = async (opts) => {
         .catch((e) => (turn ? fail(e) : adapter.send(text, images)));
     },
     async interrupt() {
+      for (const id of [...asked.keys()]) adapter.answer(id, null);
       if (turn) await call("turn/interrupt", { threadId, turnId: await turn });
     },
     approve(id: string, decision: ApprovalDecision) {
       pending.get(id)?.(decision);
       pending.delete(id);
+    },
+    answer(id: string, answers: string[][] | null) {
+      asked.get(id)?.(answers);
+      asked.delete(id);
     },
     // Runs as a turn (turn/started … turn/completed).
     compact() {
