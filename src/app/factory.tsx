@@ -4,11 +4,12 @@
 // answers to a waiting item (factory.resolve), and the log. Needs you, on top: each item waiting for the human, asking
 // (its builder's question, answered here through session.answer) or with a watchdog note, with why. Enqueueing is the human's act of trust in the prompt
 // (protocol.ts factory.*): the form shows the ticket's text (draftOf) to read and edit before it goes. A project's line
-// is set up in its settings (setUp: Settings, on its Factory section).
+// is set up in its settings (setUp: Settings, on its Factory section). Each project's outcomes line (factory.metrics):
+// its held rate always with its interval, never a bare percentage.
 import { useEffect, useRef, useState } from "react";
 import { ago, state } from "../client/store.ts";
 import { acceptanceOf, draftOf, type Ticket, type TicketView } from "../tickets.ts";
-import type { FactoryItem, FactorySettings, FactoryState, Result, Session } from "../protocol.ts";
+import type { FactoryItem, FactoryMetrics, FactorySettings, FactoryState, Result, Session } from "../protocol.ts";
 import { t } from "../i18n/index.ts";
 import { QuestionCard } from "./chat.tsx";
 import { links } from "./markdown.tsx";
@@ -27,7 +28,11 @@ type SetUp = (host: string, project: string) => void;
 const summary = (c: FactorySettings) => t("factory.summary", { wip: c.wip!, turns: c.maxTurns!, usd: c.maxUsd!, agent: [c.agent ?? "claude", c.model].filter(Boolean).join(" ") });
 
 // The PR states in GitHub's label colours (look.ts prRole).
-const GH: Partial<Record<FactoryState, string>> = { pr: "gh-neutral", merged: "gh-done", closed: "gh-danger" };
+const GH: Partial<Record<FactoryState, string>> = { pr: "gh-neutral", merged: "gh-done", kept: "gh-done", escaped: "gh-danger", closed: "gh-danger" };
+const pct = (x: number) => Math.round(x * 100);
+const outcomes = (m: FactoryMetrics) => m.held
+  ? t("factory.metrics", { days: m.days, k: m.held.k, n: m.held.n, lo: pct(m.held.lo), hi: pct(m.held.hi), usd: m.usdPerKept === null ? "—" : `$${m.usdPerKept.toFixed(2)}`, win: m.inWindow })
+  : t("factory.metricsNone", { days: m.days, win: m.inWindow });
 const RUNNING = new Set<FactoryState>(["working", "claimed", "inspecting"]);
 const whyNow = (i: FactoryItem) => [i.ask && t("factory.asks", { ago: ago(Date.now() - i.ask.ts) }), i.watch, i.state === "waiting-human" && i.reason].filter(Boolean).join(" · ");
 
@@ -35,13 +40,15 @@ export function Factory({ client, pre, close, openChat, setUp }: {
   client: Client; pre?: Enqueue; close: () => void; openChat: (host: string, s: Session) => void; setUp: SetUp;
 }) {
   const [lists, setLists] = useState<Lists>({});
+  const [metrics, setMetrics] = useState<Record<string, FactoryMetrics[]>>({}); // by host
   const [err, setErr] = useState("");
   const [tick, setTick] = useState(0);
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name);
   // Each host's list as it comes (a slow host holds back no other); the next poll once all answered.
   useEffect(() => {
     let live = true, timer: Timer | undefined;
-    Promise.all(up.map((h) => client.call(h, "factory.list", {}).then((r) => live && setLists((m) => ({ ...m, [h]: r })), () => {})))
+    Promise.all(up.flatMap((h) => [client.call(h, "factory.list", {}).then((r) => live && setLists((m) => ({ ...m, [h]: r })), () => {}),
+      client.call(h, "factory.metrics", {}).then((r) => live && setMetrics((m) => ({ ...m, [h]: r })), () => {})])) // an older hostd has none
       .then(() => void (live && (timer = setTimeout(() => setTick((n) => n + 1), POLL_MS))));
     return () => void ((live = false), clearTimeout(timer));
   }, [tick, up.join()]);
@@ -52,7 +59,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
   const projects = shown.flatMap(([host, r]) => {
     const h = state.hosts.find((x) => x.name === host);
     const ids = [...new Set([...Object.keys(r.configured), ...r.items.map((i) => i.project), ...r.halted])];
-    return ids.map((id) => ({ host, id, name: h?.projects.find((p) => p.id === id)?.name ?? id, halted: r.halted.includes(id), config: r.configured[id], items: r.items.filter((i) => i.project === id), log: r.log.filter((l) => l.project === id) }));
+    return ids.map((id) => ({ host, id, metrics: metrics[host]?.find((m) => m.project === id), name: h?.projects.find((p) => p.id === id)?.name ?? id, halted: r.halted.includes(id), config: r.configured[id], items: r.items.filter((i) => i.project === id), log: r.log.filter((l) => l.project === id) }));
   });
   const candidates = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ host: h.name, p })));
   const chatOf = (host: string, i: FactoryItem) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === i.session);
@@ -98,6 +105,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
               <button className="sm" onClick={() => act(client.call(p.host, "factory.halt", { project: p.id, on: !p.halted }))}>{t(p.halted ? "factory.resume" : "factory.halt")}</button>
               <IconButton icon="settings" label={t("factory.settings")} onClick={() => setUp(p.host, p.id)} />
             </div>
+            {p.metrics && <div className="dim small fac-metrics">{outcomes(p.metrics)}</div>}
             {p.config && !p.items.length && <Empty>{t("factory.lineEmpty")}</Empty>}
             {p.items.length > 0 && (
               <table className="table fac-items">

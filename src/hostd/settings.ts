@@ -132,7 +132,7 @@ const checkProjectShape = shape({
   autoArchiveOnMerge: bool,
   plan: bool,
   factory: shape({
-    wip: count, maxTurns: count, retries: count, stallTurns: count, model: str, tracker: bool,
+    wip: count, maxTurns: count, retries: count, stallTurns: count, heldDays: count, model: str, tracker: bool,
     maxUsd: (v, at) => void ((typeof v !== "number" || !(v >= 0)) && bad(at, "a number, 0 or more")),
     agent: agentKind,
     inspector: (v, at) => void (v !== false && shape({ agent: agentKind, model: str })(v, at)),

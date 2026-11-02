@@ -187,8 +187,8 @@ test("local [factory] runs the line beside an untrusted project file, which rais
   const p = await c.call<Project>("project.add", { path: src });
   const configured = async () => (await c.call<{ configured: Record<string, object> }>("factory.list", {})).configured;
   expect(await configured()).toEqual({});
-  await c.call("settings.setLocal", { project: p.id, patch: { factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 } } });
-  expect(await configured()).toEqual({ [p.id]: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 } });
+  await c.call("settings.setLocal", { project: p.id, patch: { factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7 } } });
+  expect(await configured()).toEqual({ [p.id]: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7 } });
   expect((await c.call<SettingsView>("settings.get", { project: p.id })).fileFactory).toBeUndefined(); // the app's switch stays free
   await c.call("factory.halt", { project: p.id, on: true }); // enqueued, not started
   await c.call("factory.enqueue", { project: p.id, key: "ENG-16", prompt: "x" });
@@ -279,7 +279,7 @@ test("a merged PR takes its item to merged, with the landed SHA; the key then st
   const it = await reach("ENG-20", "pr");
   const ws = (await c.call<Session[]>("session.list")).find((s) => s.id === it.session)!.workspace;
   expect(ws.branch).toBe("duckdock/eng-20-2"); // its own branch, not the merged run's
-  expect((await list()).log.map((l) => `${l.run}:${l.to}`)).toEqual(["1:queued", "1:working", "1:claimed", "1:pr", "1:merged", "2:queued", "2:working", "2:claimed", "2:pr"]);
+  expect((await list()).log.filter((l) => !l.reason?.startsWith("held check:")).map((l) => `${l.run}:${l.to}`)).toEqual(["1:queued", "1:working", "1:claimed", "1:pr", "1:merged", "2:queued", "2:working", "2:claimed", "2:pr"]);
 }, 30_000);
 
 test("a PR closed unmerged takes its item to closed; the key is free", async () => {

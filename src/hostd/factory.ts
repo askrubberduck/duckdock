@@ -1,7 +1,8 @@
 // The factory line (protocol.ts factory.*): a human enqueues a ticket's prompt; hostd runs it in its own worktree
 // chat and judges the chat's claim of done by artifacts (commits ahead, a clean tree), never by what the agent says.
 // Only this file moves an item; the one agent tool here is the inspector's factory_verdict, checked like any input.
-import { FACTORY_DEFAULTS as DEFAULTS, FACTORY_WATCH, type AgentKind, type FactoryCriterion, type FactoryItem, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent } from "../protocol.ts";
+import { FACTORY_DEFAULTS as DEFAULTS, FACTORY_WATCH, type AgentKind, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent } from "../protocol.ts";
+import { wilson } from "../stats.ts";
 import { acceptanceOf } from "../tickets.ts";
 import { type Db, titleOf } from "./db.ts";
 import { gh } from "./gh.ts";
@@ -19,12 +20,16 @@ const MOVES: Record<FactoryState, FactoryState[]> = {
   inspecting: ["pr", "working", "waiting-human"],
   "waiting-human": ["queued", "dropped"],
   pr: ["merged", "closed", "dropped"],
-  merged: [],
+  merged: ["kept", "escaped"],
+  kept: [],
+  escaped: [],
   closed: [],
   dropped: [],
 };
 // Off the line: the key is free for a new run.
-const DONE = new Set<FactoryState>(["merged", "closed", "dropped"]);
+const DONE = new Set<FactoryState>(["merged", "kept", "escaped", "closed", "dropped"]);
+const ENDS = ["kept", "escaped", "closed", "dropped"] as const;
+const LIMIT = /^\d+ turns$|^over \$|turns without a file change$/; // overOf's reasons
 export const canMove = (from: FactoryState, to: FactoryState) => MOVES[from].includes(to);
 
 const KEY = /^[A-Za-z][A-Za-z0-9]+-\d+$/;
@@ -43,7 +48,7 @@ type Row = Record<string, any>;
 const toItem = (r: Row, verdict?: FactoryVerdict): FactoryItem => ({
   project: r.project, key: r.key, state: r.state, prompt: r.prompt, attempts: r.attempts, turns: r.turns, costUsd: r.cost_usd,
   workspace: r.workspace, session: r.session, inspector: r.inspector ?? null, ...(verdict && { verdict }), reason: r.reason, run: r.run,
-  watch: r.watch ?? null, ask: r.ask ? JSON.parse(r.ask) : null, waitUntil: r.wait_until ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
+  watch: r.watch ?? null, ask: r.ask ? JSON.parse(r.ask) : null, waitUntil: r.wait_until ?? null, heldUntil: r.held_until ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
 // What the inspector judges: the prompt's own criteria (else the task itself), and two that always hold. ids c1, c2, ...
@@ -79,14 +84,22 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // round (one per claimed → inspecting), dirty and base at its start, the criteria, and this round's messages sent
   // to the inspector and turns of it counted (fewer turns than messages on an idle chat: a turn a restart cut short).
   // comment: the verdict table its PR is still owed (posted by step, never under a halt). watch, ask, wait_until:
-  // FactoryItem's; waits: provider outages in a row (the next wait's backoff).
+  // FactoryItem's; waits: provider outages in a row (the next wait's backoff). held_until: heldUntil. spent: the run's
+  // dollars, as cost_usd but never reset by a resolve. pr_base: the base branch its PR merged into (GitHub's); merged_at:
+  // GitHub's merge time, the held window's start.
   const cols = (raw.query("PRAGMA table_info(factory_items)").all() as Row[]).map((c) => c.name);
   for (const [c, d] of [["sha", "TEXT"], ["inspector", "TEXT"], ["round", "INTEGER NOT NULL DEFAULT 0"], ["dirty", "INTEGER"], ["base", "TEXT"],
     ["criteria", "TEXT"], ["inspect_sent", "INTEGER NOT NULL DEFAULT 0"], ["inspect_turns", "INTEGER NOT NULL DEFAULT 0"], ["comment", "TEXT"],
-    ["watch", "TEXT"], ["ask", "TEXT"], ["wait_until", "INTEGER"], ["waits", "INTEGER NOT NULL DEFAULT 0"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
-  raw.run("UPDATE factory_items SET ask = NULL"); // a pending question dies with its adapter: hostd is starting
+    ["watch", "TEXT"], ["ask", "TEXT"], ["wait_until", "INTEGER"], ["waits", "INTEGER NOT NULL DEFAULT 0"], ["held_until", "INTEGER"], ["spent", "REAL NOT NULL DEFAULT 0"], ["pr_base", "TEXT"], ["merged_at", "INTEGER"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
+  // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
+  // here (state, reason: its landed SHA, and the window's columns, as factory_items').
+  raw.run(`CREATE TABLE IF NOT EXISTS factory_runs (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, state TEXT NOT NULL, spent REAL NOT NULL,
+    ts INTEGER NOT NULL, reason TEXT, workspace TEXT, pr_base TEXT, merged_at INTEGER, held_until INTEGER, session TEXT, inspector TEXT)`);
   const log = (r: Row, from: string | null, to: string, reason: string | null) =>
     raw.query("INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, ?, ?, ?, ?)").run(r.project, r.key, Date.now(), from, to, reason, r.run);
+  // A pending question dies with its adapter, hostd starting: its wait ends now (metrics' human minutes).
+  for (const r of raw.query("SELECT * FROM factory_items WHERE ask IS NOT NULL").all() as Row[]) log(r, r.state, r.state, "question dropped (restart)");
+  raw.run("UPDATE factory_items SET ask = NULL");
   // A chat the line starts is marked in its own row (sessions.create's factory), for good: replaced or orphaned, it
   // stays a factory one. Never from factory_items.session: that id outlives its chat, and ids come back.
 
@@ -103,11 +116,15 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     Object.assign(r, f);
   };
   const move = (r: Row, to: FactoryState, reason: string | null, f: Record<string, unknown> = {}) => {
-    r.state = must(r.project, r.key).state; // as stored: a turn_end may have parked it while r's holder awaited
+    const now = must(r.project, r.key);
+    r.state = now.state; // as stored: a turn_end may have parked it while r's holder awaited
     if (!canMove(r.state, to)) throw new Error(`factory item ${r.key} cannot go from ${r.state} to ${to}`);
+    // Only a working item asks: its question's wait (human minutes) ends with the move, the human's turn now the item's.
+    if (now.ask) log(r, r.state, r.state, `question dropped (${to})`);
     log(r, r.state, to, reason);
-    set(r, { ...f, state: to, reason });
+    set(r, { ...f, state: to, reason, ...(now.ask && { ask: null }) });
   };
+  const heldDaysOf = (project: string) => config(project)?.heldDays ?? DEFAULTS.heldDays;
   const halted = (project: string) => !!(db.settings(`factory:${project}`) as { halted?: boolean }).halted;
   // From the gated layers each time: a project file edited since trust (an agent raising its limits) drops them.
   const config = (project: string): (typeof DEFAULTS & FactorySettings) | null => {
@@ -363,7 +380,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const err = acts.get(id)?.err;
     if (!err || !OUTAGE.test(err)) return false;
     const reason = `provider: ${err.slice(0, 300)}; waiting`;
-    set(r, { ...f, cost_usd: r.cost_usd + cost, wait_until: Date.now() + Math.min(5 * 2 ** r.waits, 60) * 60_000, waits: r.waits + 1, reason });
+    set(r, { ...f, cost_usd: r.cost_usd + cost, spent: r.spent + cost, wait_until: Date.now() + Math.min(5 * 2 ** r.waits, 60) * 60_000, waits: r.waits + 1, reason });
     log(r, r.state, r.state, reason);
     const over = overOf(r, config(r.project));
     if (over) park(r, over);
@@ -374,7 +391,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // is sent again (inspect_sent back by one), once the wait is over.
   function onInspectorTurn(r: Row, e: Extract<SessionEvent, { type: "turn_end" }>) {
     if (r.state === "inspecting" && !verdictOf(r, r.round) && outage(r, e.session, costOf(e), { inspect_sent: Math.max(r.inspect_sent - 1, r.inspect_turns) })) return;
-    set(r, { turns: r.turns + 1, cost_usd: r.cost_usd + costOf(e), waits: 0, ...(r.state === "inspecting" && { inspect_turns: r.inspect_turns + 1 }) });
+    set(r, { turns: r.turns + 1, cost_usd: r.cost_usd + costOf(e), spent: r.spent + costOf(e), waits: 0, ...(r.state === "inspecting" && { inspect_turns: r.inspect_turns + 1 }) });
     const over = overOf(r, config(r.project));
     if (over) return park(r, over);
     again(r); // after the turn's own end: hostd sets the chat idle right after this event
@@ -390,6 +407,14 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   const ours = (id: string) => marks.get(id) ?? (marks.set(id, !!db.sessionOpts(id).factory), marks.get(id)!);
   const own = (id: string) => (raw.query("SELECT * FROM factory_items WHERE session = ?").all(id) as Row[]).filter((r) => chat(r));
 
+  // A turn's dollars go to the run whose chat it is, whatever it does now (stopped, dropped, enqueued again over); only
+  // a working item's turn counts beyond them.
+  const charge = (id: string, usd: number) => {
+    const r = own(id)[0];
+    if (r) return set(r, { cost_usd: r.cost_usd + usd, spent: r.spent + usd });
+    raw.query("UPDATE factory_runs SET spent = spent + ? WHERE rowid = (SELECT rowid FROM factory_runs WHERE session = ? OR inspector = ? ORDER BY ts DESC LIMIT 1)").run(usd, id, id);
+  };
+
   // After each turn: the limits, then the artifacts.
   function onEvent(e: SessionEvent) {
     if (down || !ours(e.session)) return;
@@ -402,19 +427,25 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     else if (e.type === "tool_call") {
       const k = `${e.name}\n${JSON.stringify(e.input)}`;
       Object.assign(a, k === a.call ? { n: a.n + 1 } : { call: k, tool: e.name, n: 1 }, { err: undefined });
-    } else if (e.type === "question") a.asked.set(e.id, now);
+    } else if (e.type === "question") {
+      a.asked.set(e.id, now);
+      for (const r of own(e.session)) if (r.state === "working") log(r, r.state, r.state, "question asked"); // the wait's start, for metrics
+    }
     else if (e.type === "answered" && a.asked.has(e.id)) {
       for (const r of own(e.session)) log(r, r.state, r.state, `question ${e.answers ? "answered" : "declined"} after ${Math.round((now - a.asked.get(e.id)!) / 60_000)}m`);
       a.asked.delete(e.id);
     }
     if (e.type !== "turn_end") return;
     a.turn = null;
+    for (const r of own(e.session)) if (r.ask) (log(r, r.state, r.state, "question dropped (turn ended)"), set(r, { ask: null })); // its waits end with it
     const q = byInspector(e.session, true);
     if (q) return onInspectorTurn(q, e);
+    if (raw.query("SELECT 1 FROM factory_runs WHERE inspector = ?").get(e.session)) return charge(e.session, costOf(e)); // an inspector its key was enqueued again over
     const r = bySession(e.session);
-    if (!r || outage(r, e.session, costOf(e))) return;
+    if (!r) return charge(e.session, costOf(e));
+    if (outage(r, e.session, costOf(e))) return;
     const stall = e.diffstat?.length ? 0 : r.stall + 1;
-    set(r, { turns: r.turns + 1, cost_usd: r.cost_usd + costOf(e), stall, waits: 0, wait_until: null });
+    set(r, { turns: r.turns + 1, cost_usd: r.cost_usd + costOf(e), spent: r.spent + costOf(e), stall, waits: 0, wait_until: null });
     const over = overOf(r, config(r.project), stall);
     if (over) return park(r, over);
     // After the turn's own end: hostd sets the chat idle right after this event.
@@ -426,9 +457,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   function onSession(s: Session) {
     if (down || !ours(s.id)) return;
     const pending = sessions.asks(s.id), first = pending.find(([, qs]) => qs);
-    for (const r of own(s.id)) {
-      if ((r.ask && JSON.parse(r.ask).id) !== first?.[0]) set(r, { ask: first ? JSON.stringify({ id: first[0], questions: first[1], ts: acts.get(s.id)?.asked.get(first[0]) ?? Date.now() }) : null });
-    }
+    const w = bySession(s.id);
+    if (w && (w.ask ? JSON.parse(w.ask).id : undefined) !== first?.[0]) set(w, { ask: first ? JSON.stringify({ id: first[0], questions: first[1], ts: acts.get(s.id)?.asked.get(first[0]) ?? Date.now() }) : null });
     if (s.status !== "error" && s.status !== "needs-approval") return;
     const r = bySession(s.id);
     if (r && (s.status === "error" ? !outage(r, s.id, 0) : pending.some(([, qs]) => !qs))) park(r, `chat ${s.status}`);
@@ -480,16 +510,71 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     }
   }
   // An item in pr follows its PR, as GitHub has it: merged (with the landed SHA) or closed unmerged. reason: its URL.
-  // gh failing (missing, logged out, offline) leaves it in pr till a later poll.
+  // gh failing (missing, logged out, offline) leaves it in pr till a later poll. A merged one is held: a revert of its
+  // landed SHA (reason) on the base branch, committed within the window, escapes it; none once the window is over
+  // keeps it. A fetch failing (offline) only means a later poll sees the revert.
+  // Rows from before spent and held_until (spent never falls below cost_usd once kept). ponytail: runs on every start;
+  // drop once no host has such rows.
+  raw.run("UPDATE factory_items SET spent = cost_usd WHERE spent < cost_usd");
+  for (const r of raw.query("SELECT * FROM factory_items WHERE state = 'merged' AND held_until IS NULL").all() as Row[]) {
+    raw.query("UPDATE factory_items SET held_until = ? WHERE project = ? AND key = ?").run(r.updated_at + heldDaysOf(r.project) * 86_400_000, r.project, r.key);
+  }
+  const noted = new Set<string>(); // a run whose held check failed: logged once
+  const checking = new Set<string>(); // a run whose held check runs
+  const runKey = (r: Row) => `${r.project}\n${r.key}\n${r.run}`;
+  // A held run's outcome, on its item while the item is that run, else on its row in factory_runs.
+  const decide = (r: Row, to: "kept" | "escaped", reason: string | null) => {
+    const now = get(r.project, r.key);
+    if (now && now.run === r.run) return void (now.state === "merged" && move(now, to, reason));
+    if (raw.query("UPDATE factory_runs SET state = ? WHERE project = ? AND key = ? AND run = ? AND state = 'merged'").run(to, r.project, r.key, r.run).changes) log(r, "merged", to, reason);
+  };
+  // git revert's trailer, a line of the body naming the landed SHA itself (a merge's: "…, reversing"): not a subject
+  // quoting it.
+  const reverts = (body: string[], sha: string) => body.some((l) => l.trim() === `This reverts commit ${sha}.` || l.trim().startsWith(`This reverts commit ${sha}, reversing`));
+  async function held(r: Row, heads: Map<string, Promise<string>>, fetched: Map<string, Promise<{ code: number | null; stderr: string }>>) {
+    const dir = db.project(r.project)?.path;
+    if (!dir) return;
+    if (/^[0-9a-f]{40}$/.test(r.reason ?? "")) {
+      const h = settings.hostEnv(), env = { ...h.env, GIT_TERMINAL_PROMPT: "0" };
+      // Undecided till origin is fetched and its history read: a stale or unreadable one would keep a reverted item.
+      const failed = (what: string, o: { code: number | null; stderr: string }) => {
+        if (!noted.has(runKey(r))) log(r, "merged", "merged", `held check: ${what}: ${settings.redact(o.stderr.trim() || `exit ${o.code}`, h.secrets).slice(0, 300)}`);
+        noted.add(runKey(r));
+      };
+      if (!fetched.has(dir)) fetched.set(dir, runFile(["git", "fetch", "--quiet", "origin"], { cwd: dir, env, timeoutMs: 60_000 }));
+      const f = await fetched.get(dir)!;
+      if (f.code !== 0) return failed("git fetch", f);
+      // The PR's own base; else (merged before it was kept) its workspace's, else origin's default branch.
+      const head = () => runFile(["git", "ls-remote", "--symref", "origin", "HEAD"], { cwd: dir, env, timeoutMs: 60_000 }).then((o) => /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(o.stdout)?.[1] ?? "HEAD");
+      const base = r.pr_base ?? db.workspace(r.workspace)?.baseBranch ?? (await (heads.get(dir) ?? heads.set(dir, head()).get(dir)!));
+      // Committed within the window: from the merge (a revert of it cannot come before) to its end.
+      // Dates filtered here: git's --since stops the walk at the first older commit, and dates need not be in order.
+      const out = await runFile(["git", "log", `origin/${base}`, "--format=%H %ct%n%b%x00", "--fixed-strings", `--grep=This reverts commit ${r.reason}`], { cwd: dir, env, timeoutMs: 60_000 });
+      if (out.code !== 0) return failed("git log", out);
+      const inside = (t: number) => t >= Math.floor((r.merged_at ?? 0) / 1000) && t <= r.held_until / 1000; // %ct: whole seconds
+      const hit = out.stdout.split("\0").map((c) => c.trim().split("\n")).find(([head = "", ...body]) => inside(Number(head.split(" ")[1])) && reverts(body, r.reason))?.[0]?.split(" ")[0];
+      if (hit) return decide(r, "escaped", `revert ${hit}`);
+    }
+    if (r.held_until <= Date.now()) decide(r, "kept", null); // held_until: never null once migrated
+  }
   function prPoll() {
     if (down) return;
+    const fetched = new Map<string, Promise<{ code: number | null; stderr: string }>>(), heads = new Map<string, Promise<string>>(); // a project's origin, once a poll
+    for (const r of [...raw.query("SELECT * FROM factory_items WHERE state = 'merged' AND held_until IS NOT NULL").all() as Row[],
+      ...raw.query("SELECT * FROM factory_runs WHERE state = 'merged' AND held_until IS NOT NULL").all() as Row[]]) {
+      if (checking.has(runKey(r))) continue;
+      checking.add(runKey(r));
+      void held(r, heads, fetched).catch(() => {}).finally(() => checking.delete(runKey(r))); // a failure: the next poll
+    }
     for (const r of raw.query("SELECT * FROM factory_items WHERE state = 'pr'").all() as Row[]) {
       const dir = db.project(r.project)?.path;
       if (!dir || !r.reason) continue;
       void serial(r, async () => {
         const h = settings.hostEnv();
-        const v = JSON.parse(await gh(dir, ["pr", "view", r.reason, "--json", "state,mergeCommit"], h.env).catch(() => "{}"));
-        if (v.state === "MERGED") (move(r, "merged", typeof v.mergeCommit?.oid === "string" ? v.mergeCommit.oid : null), ticket(r, "done"));
+        const v = JSON.parse(await gh(dir, ["pr", "view", r.reason, "--json", "state,mergeCommit,mergedAt,baseRefName"], h.env).catch(() => "{}"));
+        // From the merge itself, not from when hostd saw it (a hostd down for days).
+        const at = Date.parse(v.mergedAt) || Date.now();
+        if (v.state === "MERGED") (move(r, "merged", typeof v.mergeCommit?.oid === "string" ? v.mergeCommit.oid : null, { merged_at: at, held_until: at + heldDaysOf(r.project) * 86_400_000, pr_base: typeof v.baseRefName === "string" && v.baseRefName ? v.baseRefName : null }), ticket(r, "done"));
         else if (v.state === "CLOSED") move(r, "closed", r.reason);
       });
     }
@@ -526,10 +611,12 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (old && !DONE.has(old.state)) throw new Error(`${key} is already on the line (${old.state})`);
       // Lines only tell items apart by key: one task put on twice under two keys would run twice.
       const norm = (s: string) => s.trim().replace(/\s+/g, " ");
-      const same = (raw.query("SELECT key, state, prompt FROM factory_items WHERE project = ? AND state NOT IN ('merged', 'closed', 'dropped')").all(proj.id) as Row[]).find((r) => norm(r.prompt) === norm(p.prompt));
+      const same = (raw.query("SELECT key, state, prompt FROM factory_items WHERE project = ? AND state NOT IN ('merged', 'kept', 'escaped', 'closed', 'dropped')").all(proj.id) as Row[]).find((r) => norm(r.prompt) === norm(p.prompt));
       if (same) throw new Error(`the same task is ${same.key} (${same.state})`);
       const now = Date.now();
       const run = (old?.run ?? 0) + 1; // the earlier runs' log rows stay, under their run
+      if (old) raw.query("INSERT INTO factory_runs (project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until, session, inspector) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(old.project, old.key, old.run, old.state, old.spent, now, old.reason, old.workspace, old.pr_base, old.merged_at, old.held_until, old.session, old.inspector);
       raw.query("INSERT OR REPLACE INTO factory_items (project, key, state, prompt, run, created_at, updated_at) VALUES (?, ?, 'queued', ?, ?, ?, ?)").run(proj.id, key, p.prompt, run, now, now);
       log({ project: proj.id, key, run }, null, "queued", null);
       setTimeout(tick);
@@ -557,6 +644,59 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       move(r, p.to, "by the user", p.to === "queued" ? { attempts: 0, turns: 0, cost_usd: 0, stall: 0, wait_until: null, waits: 0, ...(!chat(r) && { session: null }) } : {});
       if (p.to === "queued") setTimeout(tick);
       return toItem(r);
+    },
+    // The key's newest held run: its item's, else one its key was enqueued again over (factory_runs). Returns the item.
+    escape(p: Params<"factory.escape">): FactoryItem {
+      const it = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
+      if (typeof p.reason !== "string" || !p.reason.trim()) throw new Error("reason must be a non-empty string");
+      const r = it.state === "merged" ? it : raw.query("SELECT * FROM factory_runs WHERE project = ? AND key = ? AND state = 'merged' ORDER BY run DESC LIMIT 1").get(it.project, it.key) as Row | null;
+      if (!r || r.held_until <= Date.now()) throw new Error(`${it.key} is ${r ? "past its held window" : it.state}; only a merged run, in its held window, escapes`);
+      decide(r, "escaped", p.reason.trim());
+      return toItem(must(it.project, it.key));
+    },
+    // From the log, by each run's moves; a run's dollars from its row, or its snapshot once its key ran again.
+    metrics(p: Params<"factory.metrics">): FactoryMetrics[] {
+      const days = p.days ?? 7;
+      if (typeof days !== "number" || !(days > 0)) throw new Error("days must be a number over 0");
+      const now = Date.now(), since = now - days * 86_400_000, within = (a: number, b: number) => Math.max(0, Math.min(b, now) - Math.max(a, since)) / 60_000;
+      return (p.project === undefined ? db.projects().map((x) => x.id) : [p.project]).map((project) => {
+        const runs = new Map<string, Row[]>();
+        for (const l of raw.query("SELECT * FROM factory_log WHERE project = ? ORDER BY rowid").all(project) as Row[]) {
+          const k = `${l.key}\n${l.run}`;
+          runs.set(k, [...(runs.get(k) ?? []), l]);
+        }
+        const rows = new Map([...raw.query("SELECT * FROM factory_runs WHERE project = ?").all(project) as Row[], ...raw.query("SELECT * FROM factory_items WHERE project = ?").all(project) as Row[]]
+          .map((r) => [`${r.key}\n${r.run}`, r]));
+        // Moves only, for what a state count says: a note (from = to: a watch, a provider wait, a held check) is none.
+        const all = [...runs].map(([k, ls]) => ((real) => ({ k, ls, real, end: real.findLast((l) => (ENDS as readonly string[]).includes(l.to_state)) }))(ls.filter((l) => l.from_state !== l.to_state)));
+        const ended = all.filter((x) => x.end && x.end.ts >= since), n = (s: string) => ended.filter((x) => x.end!.to_state === s);
+        const kept = n("kept"), escaped = n("escaped");
+        const clean = (x: (typeof all)[number]) => !x.ls.some((l) => l.reason?.startsWith("retry:")) // a defect sent back: a note
+          && !x.real.some((l) => l.to_state === "waiting-human" || l.to_state === "escaped" || (l.from_state === "inspecting" && l.to_state === "working")) && x.real.filter((l) => l.to_state === "inspecting").length <= 1;
+        const merged = all.filter((x) => x.real.some((l) => l.to_state === "merged" && l.ts >= since)), moved = all.filter((x) => x.real.some((l) => l.ts >= since));
+        let humanMin = 0;
+        for (const { k, ls, real } of all) {
+          const asked: number[] = [], current = rows.get(k);
+          for (const l of ls) {
+            if (l.reason === "question asked") asked.push(l.ts);
+            else if (/^question (?:answered|declined) after/.test(l.reason ?? "") && asked.length) humanMin += within(asked.shift()!, l.ts);
+            else if (l.reason?.startsWith("question dropped")) for (const t of asked.splice(0)) humanMin += within(t, l.ts);
+          }
+          real.forEach((l, i) => void (l.to_state === "waiting-human" && (humanMin += within(l.ts, real[i + 1]?.ts ?? (current?.state === "waiting-human" ? now : l.ts)))));
+          if (current?.ask) for (const t of asked) humanMin += within(t, now); // still asking: up to now
+        }
+        const [lo, hi] = wilson(kept.length, kept.length + escaped.length);
+        return {
+          project, days,
+          closed: { kept: kept.length, escaped: escaped.length, closed: n("closed").length, dropped: n("dropped").length },
+          held: kept.length + escaped.length ? { k: kept.length, n: kept.length + escaped.length, lo, hi } : null,
+          usdPerKept: kept.length ? ended.reduce((t, x) => t + (rows.get(x.k)?.spent ?? 0), 0) / kept.length : null,
+          fpy: { k: merged.filter((x) => x.end?.to_state === "kept" && clean(x)).length, n: merged.length },
+          limited: { k: moved.filter((x) => x.real.some((l) => l.to_state === "waiting-human" && LIMIT.test(l.reason ?? ""))).length, n: moved.length },
+          humanMin: Math.round(humanMin),
+          inWindow: [...rows.values()].filter((r) => r.state === "merged").length,
+        };
+      });
     },
     // Parked first: the interrupted turns' ends find no working item to judge.
     async stopItem(p: Params<"factory.stop">): Promise<FactoryItem> {

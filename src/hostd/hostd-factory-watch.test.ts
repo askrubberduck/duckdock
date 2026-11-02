@@ -2,7 +2,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { AGENT_METHODS, type FactoryItem, type Session } from "../protocol.ts";
+import { AGENT_METHODS, type FactoryItem, type FactoryMetrics, type Session } from "../protocol.ts";
 import { openDb } from "./db.ts";
 import { git } from "./git.ts";
 import { agent, cleanup, client, commit, fakeGh, line, start, until } from "./hostd-harness.ts";
@@ -73,7 +73,7 @@ test("two pending questions: ask shows the oldest; answering the newer keeps it 
   expect(await item("ENG-1")).toMatchObject({ state: "working", ask: { id: "q1" } });
   await c.call("session.answer", { session: it.session, id: "q1", answers: null });
   await until(async () => ((await item("ENG-1")).ask === null ? true : null), 10_000, "no ask");
-  expect((await list()).log.filter((l) => l.reason?.startsWith("question ")).map((l) => l.reason)).toEqual(["question answered after 0m", "question declined after 0m"]);
+  expect((await list()).log.filter((l) => l.reason?.startsWith("question ")).map((l) => l.reason)).toEqual(["question asked", "question asked", "question answered after 0m", "question declined after 0m"]);
   expect((await item("ENG-1")).state).toBe("working");
 }, 20_000);
 
@@ -162,3 +162,61 @@ test("an inspector turn failed at the provider: not counted, the round's prompt 
   expect(i.sends[1]).toBe(i.sends[0]!);
   expect((await item("ENG-1")).waitUntil).toBeNull();
 }, 20_000);
+
+test("a question pending when hostd stops: its wait ends at the restart, and counts", async () => {
+  const one = await held();
+  one.a.emits[0]!({ type: "question", id: "q1", questions: [{ text: "?", options: [{ label: "y" }] }] });
+  await until(async () => ((await one.item("ENG-1")).ask ? true : null), 10_000, "the ask");
+  one.c.close();
+  await one.s.stop();
+  openDb(one.home).raw.run(`UPDATE factory_log SET ts = ts - ${30 * 60_000} WHERE reason = 'question asked'`); // asked 30 minutes ago
+  const c = await client((await start(one.home, agent("held").factory)).path);
+  const { log } = await c.call<{ log: { reason: string | null }[] }>("factory.list", {});
+  expect(log.filter((l) => l.reason?.startsWith("question ")).map((l) => l.reason)).toEqual(["question asked", "question dropped (restart)"]);
+  expect((await c.call<FactoryMetrics[]>("factory.metrics", {}))[0]!.humanMin).toBe(30);
+}, 30_000);
+
+test("a stopped item's builder turn that ends after the stop still counts its dollars, nothing else", async () => {
+  const { a, c, p, item, home } = await held();
+  await c.call("factory.stop", { project: p.id, key: "ENG-1" });
+  a.emits[0]!({ type: "turn_complete", costUsd: 4 });
+  await until(async () => ((await item("ENG-1")).costUsd === 4 ? true : null), 10_000, "its dollars");
+  expect([(await item("ENG-1")).state, (await item("ENG-1")).turns, openDb(home).raw.query("SELECT spent FROM factory_items").get()]).toEqual(["waiting-human", 0, { spent: 4 }]);
+}, 20_000);
+
+test("a question its turn ended under (no answer): its wait ends then", async () => {
+  const { a, item, list } = await held();
+  a.emits[0]!({ type: "question", id: "q1", questions: [{ text: "?", options: [{ label: "y" }] }] });
+  await until(async () => ((await item("ENG-1")).ask ? true : null), 10_000, "the ask");
+  a.emits[0]!({ type: "turn_complete" });
+  await until(async () => ((await list()).log.some((l) => l.reason === "question dropped (turn ended)") ? true : null), 10_000, "the wait ended");
+}, 20_000);
+
+test("a turn's dollars go to the run whose chat it is, whatever it does now: stopped and dropped, then enqueued again over", async () => {
+  const { a, c, p, item, home, it } = await held();
+  await c.call("factory.stop", { project: p.id, key: "ENG-1" });
+  await c.call("factory.resolve", { project: p.id, key: "ENG-1", to: "dropped" });
+  a.emits[0]!({ type: "turn_complete", costUsd: 4 }); // the stopped turn ends late (its end checkpoint)
+  await until(async () => ((await item("ENG-1")).costUsd === 4 ? true : null), 10_000, "its dollars");
+  await c.call("factory.halt", { project: p.id, on: true });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "again" }); // run 1 goes to factory_runs
+  await c.call("session.send", { session: it.session, text: "one more thing" }); // the user, in run 1's chat
+  await until(() => (a.emits.length > 1 ? true : null), 10_000, "its turn");
+  a.emits[1]!({ type: "turn_complete", costUsd: 1 });
+  const spent = () => openDb(home).raw.query("SELECT run, spent FROM factory_runs").get();
+  await until(() => ((spent() as { spent: number })?.spent === 5 ? true : null), 10_000, "run 1's dollars");
+  expect([spent(), (await item("ENG-1")).costUsd]).toEqual([{ run: 1, spent: 5 }, 0]);
+}, 30_000);
+
+test("a question's wait ends with every way out: its chat removed, its item stopped", async () => {
+  for (const out of ["remove", "stop"] as const) {
+    const { a, c, p, item, list, it, reach } = await held();
+    a.emits[0]!({ type: "question", id: "q1", questions: [{ text: "?", options: [{ label: "y" }] }] });
+    await until(async () => ((await item("ENG-1")).ask ? true : null), 10_000, "the ask");
+    if (out === "remove") await c.call("session.remove", { session: it.session });
+    else await c.call("factory.stop", { project: p.id, key: "ENG-1" });
+    await reach("ENG-1", "waiting-human");
+    expect([(await item("ENG-1")).ask, (await list()).log.filter((l) => l.reason?.startsWith("question ")).map((l) => l.reason)]).toEqual([null, ["question asked", "question dropped (waiting-human)"]]);
+    await cleanup();
+  }
+}, 40_000);

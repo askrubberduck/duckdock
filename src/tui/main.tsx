@@ -1348,7 +1348,7 @@ function App({ client }: { client: Client }) {
           // Its question (answered in its chat) or watchdog note first: what needs the human now.
           const why = [i.ask && `? ${i.ask.questions[0]?.text ?? ""}`, i.watch, i.reason].filter(Boolean).join(" · ");
           return { id: `${host}/${id}/${i.key}`, left: `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${t(`factory.state.${i.state}`).padEnd(10)} ${String(i.turns).padStart(3)} $${i.costUsd.toFixed(2)}`, right: why,
-            fg: waiting || i.ask || i.watch ? C.warn : i.state === "dropped" || i.state === "closed" ? C.dim : undefined,
+            fg: waiting || i.ask || i.watch ? C.warn : i.state === "dropped" || i.state === "closed" || i.state === "kept" ? C.dim : i.state === "escaped" ? C.warn : undefined,
             run: running ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${why || t(`factory.state.${i.state}`)}`, hint: `s ${t("factory.stop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { s: () => run(call(host, "factory.stop", { project: id, key: i.key })), ...(open && { o: open }) } })
             : !waiting && !pr ? open : () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.reason ?? t(`factory.state.${i.state}`)}`,
