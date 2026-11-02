@@ -422,7 +422,7 @@ function App({ client }: { client: Client }) {
   shared.hides = (k) => hist.current.k === k && hist.current.i >= 0;
   shared.onDraft = (k, text) => {
     const ta = inputRef.current;
-    if (!ta || cur?.key !== k) return;
+    if (!ta || cur?.key !== k || qRef.current.other) return; // "Other…" has the composer: leaving it shows the draft
     if (hist.current.k === k && hist.current.i >= 0) return void (hist.current.draft = text); // back from recall to it
     ta.setText(unbang(text));
     ta.gotoBufferEnd();
@@ -1047,7 +1047,7 @@ function App({ client }: { client: Client }) {
   // one sending them all; esc declines (not an interrupt). As the approval's, only CONFIRM_DELAY after the last key.
   function questionKey(id: string, c: string, repeat: boolean): boolean {
     const q = qRef.current, qq = quest!.questions[q.i]!, n = qq.options.length + (qq.custom ? 1 : 0);
-    if (q.other) return id === "escape" && (otherOff(), setQ({ at: Date.now() }), true); // the composer has it: esc goes back to the list
+    if (q.other) return id === "escape" ? (otherOff(), setQ({ at: Date.now() }), true) : id === "up" || id === "down"; // the composer has it: esc goes back to the list; ↑↓ recall no message into the answer
     if (id === "up" || id === "down") return setQ({ moved: true, pick: (q.pick + (id === "up" ? n - 1 : 1)) % n }), true;
     if (!c && id !== "return" && id !== "escape") return false;
     const now = Date.now(), quiet = now - q.at >= CONFIRM_DELAY;
@@ -2027,7 +2027,7 @@ function App({ client }: { client: Client }) {
         </text>}
         <box flexDirection="row" height={inRows} flexShrink={0}>
           <text fg={bang ? C.shell : plan ? C.plan : typing ? C.accent : C.dim} flexShrink={0}>{bang ? "! " : plan ? "◇ " : "› "}</text>
-          <textarea key={cur.key} ref={inputRef} focused={typing} initialValue={unbang(drafts.current.get(cur.key) ?? "")} onContentChange={onText} onCursorChange={reslash} onSubmit={submit} flexGrow={1} wrapMode="char"
+          <textarea key={cur.key} ref={inputRef} focused={typing} initialValue={qRef.current.other ? "" : unbang(drafts.current.get(cur.key) ?? "")} onContentChange={onText} onCursorChange={reslash} onSubmit={submit} flexGrow={1} wrapMode="char"
             keyBindings={COMPOSER_KEYS} placeholder={bang ? t("tui.shellPlaceholder") : qq ? t("q.otherPlaceholder") : typing ? t(plan ? "tui.planPlaceholder" : "tui.messagePlaceholder", { agent: cur.session.agent }) : t("tui.composeHint")} placeholderColor={C.dim} textColor={C.text} focusedTextColor={C.text} />
         </box>
       </>;
@@ -2197,7 +2197,7 @@ function App({ client }: { client: Client }) {
   const here = !asking && !questing && view === "chats" && !!(pending || quest) && !!cur;
   const other = here ? cur : waiting[0];
   const otherAsk = other && pendingApproval(other.key), otherQ = other && !otherAsk ? pendingQuestion(other.key) : undefined;
-  const askLine = other ? asks({ agent: other.session.agent, tool: otherAsk?.tool ?? "", input: otherAsk?.input, text: otherQ?.questions[0]?.text, chat: other.session.title || other.session.id, more: waiting.length - 1, here, key: focus === "composer" ? "M-!" : "!" }) : "";
+  const askLine = other ? asks({ agent: other.session.agent, tool: otherAsk?.tool ?? "", input: otherAsk?.input, text: otherQ?.questions[0]?.text.split("\n")[0], chat: other.session.title || other.session.id, more: waiting.length - 1, here, key: focus === "composer" ? "M-!" : "!" }) : "";
   // Status line: the notice, then the focused context's keys (in command mode, its verbs), cut to fit.
   const note = noticeShown(state.notices);
   const left = note.n ? `${label(note.n)}${note.more ? ` +${note.more}` : ""}` : "";

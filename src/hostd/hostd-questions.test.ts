@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import type { SessionEvent } from "../protocol.ts";
 import { transcript } from "./handoff.ts";
-import { cleanup, temp, start, client, waitStatus, chat, types, manual } from "./hostd-harness.ts";
+import { cleanup, temp, start, client, waitStatus, chat, types, manual, until } from "./hostd-harness.ts";
 
 afterEach(cleanup);
 
@@ -68,4 +68,20 @@ test("a secret answer the agent repeats is redacted from what it says next", asy
   await waitStatus(c, s.id, "idle");
   const es = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
   expect(JSON.stringify(es)).not.toContain("correct-horse-battery");
+});
+
+test("a secret answer is redacted from tool output already streaming", async () => {
+  const m = manual();
+  const c = await client((await start(await temp(), m.factory)).path);
+  const s = await chat(c, await temp(), "folder");
+  await c.call("session.events", { session: s.id, since: 0 }); // subscribes to output
+  await c.call("session.send", { session: s.id, text: "hi" });
+  m.emit({ type: "tool_call", id: "r1", name: "Bash", input: { command: "x" } });
+  m.emit({ type: "output", id: "r1", chunk: "ready\n" }); // the stream opens before the secret exists
+  m.emit({ type: "question", id: "q1", questions: [{ text: "token?", options: [], custom: true, secret: true }] });
+  await waitStatus(c, s.id, "needs-approval");
+  await c.call("session.answer", { session: s.id, id: "q1", answers: [["correct-horse-battery"]] });
+  m.emit({ type: "output", id: "r1", chunk: "correct-horse-battery\n" });
+  await until(() => c.notes.some((n) => n.method === "output" && n.params.tail.includes("${secret:")), 3000, "the redacted tail");
+  expect(JSON.stringify(c.notes)).not.toContain("correct-horse-battery");
 });

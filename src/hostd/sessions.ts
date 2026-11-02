@@ -289,7 +289,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     let o = outs.get(run);
     if (!o) {
       const x: Out = { buf: "", take: () => {} };
-      x.take = redactStream(() => settings.secretLines(secrets), (d) => {
+      x.take = redactStream(() => settings.secretLines({ ...secrets, ...l.secrets }), (d) => { // l.secrets: as it grows (a secret answer)
         x.buf = (x.buf + d).slice(-2 * OUTPUT_TAIL);
         x.timer ??= setTimeout(() => {
           x.timer = undefined;
