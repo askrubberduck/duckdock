@@ -4,12 +4,12 @@ import { join } from "node:path";
 import { TEXT_CAP, type Adapter, type AdapterFactory, type AdapterImage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage } from "../protocol.ts";
 
 // What hostd asked of fakes, in order: starts and configure calls with their model/effort.
-export const fakeCalls: { call: "start" | "configure"; model?: string; effort?: string; fast?: boolean; plan?: boolean }[] = [];
+export const fakeCalls: { call: "start" | "configure"; model?: string; effort?: string; fast?: boolean; options?: Record<string, string>; plan?: boolean }[] = [];
 // What each send handed the fake, in order.
 export const fakeSends: { text: string; images?: AdapterImage[] }[] = [];
 
-export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, beforeTool, model, effort, fast, plan }) => {
-  fakeCalls.push({ call: "start", model, effort, ...(fast && { fast }), ...(plan && { plan }) });
+export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, beforeTool, model, effort, fast, options, plan }) => {
+  fakeCalls.push({ call: "start", model, effort, ...(fast && { fast }), ...(options && { options }), ...(plan && { plan }) });
   let n = 0;
   let queue = Promise.resolve();
   const pending = new Map<string, (d: ApprovalDecision, message?: string) => void>();
@@ -129,6 +129,7 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
     async configure(c) {
       fakeCalls.push({ call: "configure", ...c });
       ({ model, effort } = c);
+      if ((c.options?.agent ?? "") !== (options?.agent ?? "")) return "restart"; // agent: a start option, as claude's
     },
     async stop() {
       await adapter.interrupt();
@@ -137,10 +138,13 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
   return adapter;
 };
 
-export const listModels: ListModels = async () => [
-  { id: "fake-default", name: "Fake", efforts: ["low", "high"], defaultEffort: "low", isDefault: true, fast: "fast" },
-  { id: "fake-big", name: "Fake Big", efforts: [] },
-];
+export const listModels: ListModels = async () => ({
+  models: [
+    { id: "fake-default", name: "Fake", efforts: ["low", "high"], defaultEffort: "low", isDefault: true, fast: "fast" },
+    { id: "fake-big", name: "Fake Big", efforts: [] },
+  ],
+  options: [{ id: "agent", name: "Agent", values: [{ id: "build", name: "build" }, { id: "plan", name: "plan" }], default: "build" }],
+});
 
 export const listCommands: ListCommands = async () => [{ name: "review", description: "fake review" }];
 

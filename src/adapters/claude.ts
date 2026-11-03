@@ -1,10 +1,10 @@
-import { getSessionInfo, query, renameSession, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type Options, type PermissionMode as SdkPermissionMode, type PermissionResult, type PermissionUpdate, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
+import { getSessionInfo, query, renameSession, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type Options, type PermissionMode as SdkPermissionMode, type PermissionResult, type PermissionUpdate, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKControlInitializeResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
 import type { AskUserQuestionInput } from "@anthropic-ai/claude-agent-sdk/sdk-tools";
 import { which } from "../hostd/proc.ts";
 import { schemaContent, schemaQuestions } from "./questions.ts";
 import { claudeAcc } from "./turn-usage.ts";
 import { todosOf } from "./todos.ts";
-import { MCP_READ_TOOLS, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type BgTask, type Hunk, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type Question, type SlashCommand, type UsageWindow } from "../protocol.ts";
+import { MCP_READ_TOOLS, type AdapterEvent, type AgentOption, type AdapterFactory, type AdapterImage, type AdapterStart, type BgTask, type Hunk, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type Question, type SlashCommand, type UsageWindow } from "../protocol.ts";
 
 // Whole: hostd cuts it to TEXT_CAP after redacting.
 const stringify = (content: unknown): string =>
@@ -232,7 +232,18 @@ async function idle<T>(o: Parameters<ListModels>[0], f: (q: ReturnType<typeof qu
     q.close();
   }
 }
-export const listModels: ListModels = (o) => idle(o, async (q) => claudeModels(await q.supportedModels()));
+// agent: the main thread runs as that agent (none: claude itself). outputStyle: default is the one set in its settings.
+export function claudeAgentOptions(init: Pick<SDKControlInitializeResponse, "agents" | "output_style" | "available_output_styles">): AgentOption[] {
+  const opts: AgentOption[] = [
+    { id: "agent", name: "Agent", values: (init.agents ?? []).map((a) => ({ id: a.name, name: a.name, ...(a.description && { description: a.description }) })) },
+    { id: "outputStyle", name: "Output style", values: (init.available_output_styles ?? []).map((s) => ({ id: s, name: s })), ...(init.output_style && { default: init.output_style }) },
+  ];
+  return opts.filter((x) => x.values.length);
+}
+export const listModels: ListModels = (o) => idle(o, async (q) => {
+  const [ms, init] = await Promise.all([q.supportedModels(), q.initializationResult()]);
+  return { models: claudeModels(ms), options: claudeAgentOptions(init) };
+});
 export const listCommands: ListCommands = (o) => idle(o, async (q) => claudeCommands(await q.supportedCommands()));
 
 const WINDOWS = { five_hour: "5h", seven_day: "week", seven_day_opus: "week:Opus", seven_day_sonnet: "week:Sonnet" } as const;
@@ -327,7 +338,8 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
     env: { ...process.env, ...opts.env }, // replaces the child's env, so spread ours first
     model: opts.model,
     effort: opts.effort as EffortLevel | undefined, // validated by the CLI
-    ...(opts.fast && { settings: { fastMode: true } }),
+    ...(opts.options?.agent && { agent: opts.options.agent }),
+    ...((opts.fast || opts.options?.outputStyle) && { settings: { ...(opts.fast && { fastMode: true }), ...(opts.options?.outputStyle && { outputStyle: opts.options.outputStyle }) } }),
     // An untrusted repo's own settings carry hooks and allow rules: only the user's (as agent.models' listing).
     settingSources: opts.trusted ? ["user", "project", "local"] : ["user"],
     // duckdock's MCP server beside the user's own (theirs still load); its writes go through canUseTool.
@@ -516,6 +528,9 @@ export const claude: AdapterFactory = async (opts) => {
       plan = !!c.plan;
       await q.setModel(c.model);
       await q.applyFlagSettings({ effortLevel: (c.effort as EffortLevel | undefined) ?? null, fastMode: c.fast ? true : null });
+      // agent and outputStyle are start options only.
+      const was = opts.options ?? {}, now = c.options ?? {};
+      if (["agent", "outputStyle"].some((k) => was[k] !== now[k])) return "restart";
     },
     async stop() {
       closed = true;

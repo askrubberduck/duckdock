@@ -131,6 +131,7 @@ interface Live {
   account?: Promise<Account>; // whose account the adapter runs on, resolved from its env at start
   started?: number; // the current turn's start
   retrustSaid?: boolean; // the transcript says its restart for a trust change waits for background tasks
+  restart?: boolean; // configure set options the running adapter can't take live: it restarts before the next turn
   ctxSince?: number; // context held back from an opencode command turn: the turn_start seq the next send checks from
   quietFailed?: boolean; // a quiet start failed: the command list does not retry until a send starts the agent
   tasks?: Map<string, { task: BgTask; out?: string }>; // Session.tasks, with the output file the agent named
@@ -573,20 +574,22 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   // task events.
   const bgCount = (l?: Live) => Math.max([...(l?.tasks?.values() ?? [])].filter((x) => x.task.status === "running").length, l?.bgLive ?? 0);
   const RESTARTS = "project trust changed: the agent restarts with it";
-  // The project's trust moved since this idle chat's agent started: it stops, to start with the trust as now, unless
-  // background tasks run (they would die with it, a dev server say); then it waits for them, said once.
+  // The project's trust moved since this idle chat's agent started, or configure set options it can't take live
+  // (l.restart): it stops, to start with them as now, unless background tasks run (they would die with it, a dev
+  // server say); then it waits for them, said once.
   async function retrust(s: Session) {
     const l = lives.get(s.id);
     if (!l?.adapter || s.status === "working" || s.status === "needs-approval") return;
-    if (l.trusted === settings.trusted(s.workspace.projectId)) return void (l.retrustSaid = false); // changed back
+    const trust = l.trusted !== settings.trusted(s.workspace.projectId);
+    if (!trust && !l.restart) return void (l.retrustSaid = false); // changed back
     if (bgCount(l)) {
-      if (!l.retrustSaid) append(s.id, { type: "error", message: "project trust changed: the agent keeps the old trust until its background tasks end" });
+      if (!l.retrustSaid) append(s.id, { type: "error", message: trust ? "project trust changed: the agent keeps the old trust until its background tasks end" : "agent options changed: they apply once the agent's background tasks end" });
       l.retrustSaid = true;
       return;
     }
     l.retrustSaid = false;
     await stopAdapter(s.id, "trust");
-    append(s.id, { type: "error", message: RESTARTS });
+    append(s.id, { type: "error", message: trust ? RESTARTS : "agent options changed: the agent restarts with them" });
   }
 
   // reason: said in the chat when background work ends with the agent.
@@ -595,7 +598,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const p = l?.adapter;
     if (!l || !p) return;
     const n = bgCount(l);
-    l.adapter = l.instance = l.gen = l.bgLive = undefined;
+    l.adapter = l.instance = l.gen = l.bgLive = l.restart = undefined;
     l.asks.clear();
     callsEnd(l);
     mcp?.drop(id);
@@ -1665,14 +1668,14 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
     // check: as configure's. link: session.handoff's and fork's; factory: the line's, kept in the chat's own row (its
     // tracker writes are refused, trackers.ts), so it goes with the chat and its id reused later is a new chat.
-    async create(p: Params<"session.create">, check: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) => void = () => {},
+    async create(p: Params<"session.create">, check: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean, options?: Record<string, string>) => void = () => {},
       link?: { handoffFrom?: string; title?: string; factory?: boolean; inspector?: boolean; role?: string; product?: boolean }) {
       const w = liveWs(p.workspace);
       const { plan, ...opts } = checkSessionOpts(p);
       if (plan && !PLAN_AGENTS.includes(p.agent)) throw new Error(`${p.agent} has no plan mode`);
       if (PLAN_AGENTS.includes(p.agent) && (plan ?? settings.effective(w.projectId).plan ?? true)) Object.assign(opts, { plan: true });
-      const { model, effort, fast } = settings.spawn(p.agent, w.projectId, opts); // fail now, naming a missing secret, rather than on first send
-      check(p.agent, w.projectId, model, effort, fast);
+      const { model, effort, fast, options } = settings.spawn(p.agent, w.projectId, opts); // fail now, naming a missing secret, rather than on first send
+      check(p.agent, w.projectId, model, effort, fast, options);
       if (checkImages(p.images).length && p.prompt?.startsWith("/")) throw new Error("a slash command takes no images"); // as send would, after the chat was made
       const id = newId();
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? "bypass";
@@ -1685,7 +1688,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return must(id);
     },
 
-    async handoff(p: Params<"session.handoff">, check?: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) => void) {
+    async handoff(p: Params<"session.handoff">, check?: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean, options?: Record<string, string>) => void) {
       if (p.prompt !== undefined && typeof p.prompt !== "string") throw new Error("prompt must be a string");
       if (p.prompt && p.prompt.length > MAX_HANDOFF_PROMPT) throw new Error(`handoff instruction is too long (${p.prompt.length} characters, at most ${MAX_HANDOFF_PROMPT})`);
       const { workspace: w } = liveSession(p.session);
@@ -1727,7 +1730,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     },
 
     // session.fork, see protocol.ts. check: as create's.
-    async fork(p: Params<"session.fork">, check?: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) => void) {
+    async fork(p: Params<"session.fork">, check?: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean, options?: Record<string, string>) => void) {
       if (p.newWorkspace !== undefined && typeof p.newWorkspace !== "boolean") throw new Error("newWorkspace must be a boolean");
       const src = liveSession(p.session);
       if (src.status === "working" || src.status === "needs-approval") throw new Error(`session ${src.id} is working; finish or interrupt the turn first`);
@@ -2041,7 +2044,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return must(s.id);
     },
 
-    async configure(p: Params<"session.configure">, check: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) => void = () => {}) {
+    async configure(p: Params<"session.configure">, check: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean, options?: Record<string, string>) => void = () => {}) {
       const s = liveSession(p.session);
       const opts = db.sessionOpts(s.id);
       for (const k of ["model", "effort"] as const) {
@@ -2063,14 +2066,26 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         if (!PLAN_AGENTS.includes(s.agent)) throw new Error(`${s.agent} has no plan mode`);
         opts.plan = true;
       }
+      if (p.options !== undefined && p.options !== null) {
+        if (typeof p.options !== "object" || Array.isArray(p.options)) throw new Error("options must be a table of strings or nulls");
+        const o: Record<string, string> = { ...opts.options };
+        for (const [k, v] of Object.entries(p.options)) {
+          if (v === null) delete o[k];
+          else if (typeof v !== "string" || !v || v.length > 200 || !k || k.length > 200) throw new Error(`options.${k} must be a non-empty string or null`);
+          else o[k] = v;
+        }
+        if (Object.keys(o).length) opts.options = o;
+        else delete opts.options;
+      }
       if (s.agent === "opencode" && opts.model !== undefined && !/^[^/]+\/.+$/.test(opts.model)) throw new Error(`opencode model must be provider/model, got ${opts.model}`);
-      const { model, effort, fast, plan } = settings.spawn(s.agent, s.workspace.projectId, opts);
-      check(s.agent, s.workspace.projectId, model, effort, fast);
+      const { model, effort, fast, options, plan } = settings.spawn(s.agent, s.workspace.projectId, opts);
+      check(s.agent, s.workspace.projectId, model, effort, fast, options);
       const l = lives.get(s.id);
       const a = await l?.adapter?.catch(() => null);
-      await a?.configure?.({ model, effort, ...(fast && { fast }), ...(plan && { plan }) }).catch((e: Error) => {
+      const r = await a?.configure?.({ model, effort, ...(fast && { fast }), ...(options && { options }), ...(plan && { plan }) }).catch((e: Error) => {
         throw new Error(redact(e.message, l?.secrets));
       });
+      if (r === "restart" && l) l.restart = true;
       db.setSessionOpts(s.id, opts);
       broadcast("session", must(s.id));
       return must(s.id);

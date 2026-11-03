@@ -431,13 +431,13 @@ export function ticketOf(origin: string | null | undefined, branch: string | nul
 export async function newChat(
   client: Client,
   host: string,
-  p: { path: string; mode: WorkspaceMode; branch?: string; pr?: number; agent: AgentKind; permission?: PermissionMode; prompt?: string; model?: string; effort?: string; fast?: boolean; plan?: boolean },
+  p: { path: string; mode: WorkspaceMode; branch?: string; pr?: number; agent: AgentKind; permission?: PermissionMode; prompt?: string; model?: string; effort?: string; fast?: boolean; options?: Record<string, string>; plan?: boolean },
 ): Promise<Session> {
   const project = await client.call(host, "project.add", { path: p.path });
   const folder = p.mode === "folder" ? (await client.call(host, "workspace.list", { project: project.id })).find((w) => w.mode === "folder") : undefined;
   const ws = folder ?? (await client.call(host, "workspace.create", { project: project.id, mode: p.mode, ...(p.branch && { branch: p.branch }), ...(p.pr && { pr: p.pr }) }));
   return client.call(host, "session.create", { workspace: ws.id, agent: p.agent, ...(p.permission && { permission: p.permission }), ...(p.prompt && { prompt: p.prompt }),
-    ...(p.model && { model: p.model }), ...(p.effort && { effort: p.effort }), ...(p.fast && { fast: true }), ...(p.plan !== undefined && { plan: p.plan }) });
+    ...(p.model && { model: p.model }), ...(p.effort && { effort: p.effort }), ...(p.fast && { fast: true }), ...(p.options && { options: p.options }), ...(p.plan !== undefined && { plan: p.plan }) });
 }
 
 export function connect(client: Client, seen?: SeenStore) {

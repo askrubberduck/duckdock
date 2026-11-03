@@ -1069,6 +1069,8 @@ export const ru: Record<keyof typeof en, string> = {
   "loadout.notSaved": "Набор не сохранён: {err}",
   "loadout.emptyMenu": "В наборе пока нет моделей; найдите или добавьте",
   "models.fast": "Быстро",
+  "models.option.agent": "Агент",
+  "models.option.outputStyle": "Стиль ответов",
   "side.resize": "Ширина боковой панели",
   "panel.resize": "Ширина панели",
   "dock.setup": "подготовка",

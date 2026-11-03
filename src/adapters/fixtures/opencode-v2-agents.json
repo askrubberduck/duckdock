@@ -1,0 +1,8 @@
+{"data":[
+{"id":"build","name":"Build","description":"The default agent. Executes tools based on configured permissions.","mode":"primary","hidden":false},
+{"id":"plan","name":"Plan","description":"Plan mode. Disallows all edit tools.","mode":"primary","hidden":false},
+{"id":"general","name":"General","description":"General-purpose agent for researching complex questions.","mode":"subagent","hidden":false},
+{"id":"explore","name":"Explore","description":"Fast agent specialized for exploring codebases.","mode":"subagent","hidden":false},
+{"id":"title","name":"Title","mode":"primary","hidden":true},
+{"id":"compaction","name":"Compaction","mode":"primary","hidden":true}
+]}

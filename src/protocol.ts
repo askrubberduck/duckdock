@@ -194,6 +194,7 @@ export interface Session {
   model?: string;
   effort?: string;
   fast?: boolean; // fast mode, where the model has one (ModelInfo.fast)
+  options?: Record<string, string>; // AgentOption id -> value id; an absent one: the agent's default
   // Plan mode (PLAN_AGENTS only). It ends by session.configure, or by claude itself once its plan is approved.
   plan?: boolean;
   handoffFrom?: string; // created by session.handoff from this session
@@ -255,6 +256,14 @@ export interface ModelInfo {
   defaultEffort?: string;
   isDefault?: boolean; // what the agent runs when no model is set
   fast?: string; // the model has a fast mode (claude: "fast"; codex: the service tier that is it)
+}
+// A setting the agent advertises beside its models (claude: agent, outputStyle; opencode: agent). default: the value
+// it runs with when the chat sets none, where the agent says.
+export interface AgentOption {
+  id: string;
+  name: string;
+  values: { id: string; name: string; description?: string }[];
+  default?: string;
 }
 
 // A path on one host the user added. git: the path is a git repo root (worktrees allowed).
@@ -372,7 +381,7 @@ export interface MovedChat {
   permission: PermissionMode;
   title: string;
   createdAt: number;
-  opts: { model?: string; effort?: string; fast?: boolean; plan?: boolean; env?: Record<string, string>; handoffFrom?: string; factory?: boolean; inspector?: boolean; role?: string; product?: boolean }; // factory: started by a factory line; inspector: as its inspector; role: as its role of that name; product: as the project's product (a role's chat of the project, not of an item)
+  opts: { model?: string; effort?: string; fast?: boolean; options?: Record<string, string>; plan?: boolean; env?: Record<string, string>; handoffFrom?: string; factory?: boolean; inspector?: boolean; role?: string; product?: boolean }; // factory: started by a factory line; inspector: as its inspector; role: as its role of that name; product: as the project's product (a role's chat of the project, not of an item)
   movedFrom?: { host: string; session: string };
   events: SessionEvent[];
 }
@@ -897,15 +906,17 @@ export interface Methods {
     Workspace & { revived?: true },
   ];
   // permission defaults to "ask" in an unsafe project, else the agent's defaultPermission setting, else "bypass". env/model/effort
-  // are the last settings layer and stay with the chat. plan defaults to the plan setting (PLAN_AGENTS only). Fails naming any missing secret. prompt and images: the first
+  // are the last settings layer and stay with the chat; options as session.configure checks them. plan defaults to the plan setting (PLAN_AGENTS only). Fails naming any missing secret. prompt and images: the first
   // session.send (images checked as there, before the chat is made).
   "session.create": [
-    { workspace: string; agent: AgentKind; permission?: PermissionMode; prompt?: string; images?: ImageInput[]; env?: Record<string, string>; model?: string; effort?: string; fast?: boolean; plan?: boolean },
+    { workspace: string; agent: AgentKind; permission?: PermissionMode; prompt?: string; images?: ImageInput[]; env?: Record<string, string>; model?: string; effort?: string; fast?: boolean; options?: Record<string, string>; plan?: boolean },
     Session,
   ];
   // Changes the chat's model/effort/fast layer (null: back to the settings default), and plan mode. Persisted; a running agent
   // picks it up from its next turn. fast on a model the cached listing says has no fast mode is refused, plan on an agent without one.
-  "session.configure": [{ session: string; model?: string | null; effort?: string | null; fast?: boolean | null; plan?: boolean | null }, Session];
+  // options: merged per id (null: back to the agent's default); an id or value the cached listing lacks is refused. An
+  // agent that can't switch one live restarts (resuming its session) before the next turn, after its background tasks.
+  "session.configure": [{ session: string; model?: string | null; effort?: string | null; fast?: boolean | null; options?: Record<string, string | null>; plan?: boolean | null }, Session];
   // title: whitespace collapsed, 1-100 characters. A chat still titled with its workspace's name (made without a
   // prompt) takes its first message's first line (60 characters, redacted) instead when that is sent; a message of
   // more than 5 words then gets a 3-5 word summary from the host's claude (Haiku), unless a rename came first.
@@ -1007,7 +1018,7 @@ export interface Methods {
   // call). A project whose file is not trusted is listed from the duckdock home with user-level agent
   // config only, so opening a picker runs none of its hooks, plugins or MCP servers. Cached 10 min per agent, binary, cwd and env; refresh skips the cache. A failure returns
   // error (secrets redacted) and no models.
-  "agent.models": [{ agent: AgentKind; project?: string; refresh?: boolean }, { models: ModelInfo[]; error?: string; fetchedAt: number }];
+  "agent.models": [{ agent: AgentKind; project?: string; refresh?: boolean }, { models: ModelInfo[]; options?: AgentOption[]; error?: string; fetchedAt: number }];
   // The slash commands a new chat of the agent would offer (the new-chat window's, before there is a session to ask
   // with session.commands): asked, cached and failing as agent.models, from the same env and dir. codex has none.
   "agent.commands": [{ agent: AgentKind; project?: string; refresh?: boolean }, { commands: SlashCommand[]; error?: string; fetchedAt: number }];
@@ -1246,6 +1257,7 @@ export interface AdapterStart {
   model?: string;
   effort?: string;
   fast?: boolean;
+  options?: Record<string, string>;
   plan?: boolean;
   disallowedTools?: string[]; // tools the agent never gets (claude): a factory role chat's writes
   instructions?: string; // project prompt
@@ -1272,8 +1284,9 @@ export interface Adapter {
   approve(id: string, decision: ApprovalDecision, message?: string): void;
   // Answers a question event it emitted (null: declined); absent on adapters that never ask.
   answer?(id: string, answers: string[][] | null): void;
-  // The resolved model/effort/fast for the next turns (undefined: the agent's own default; fast, plan: off).
-  configure?(c: { model?: string; effort?: string; fast?: boolean; plan?: boolean }): Promise<void>;
+  // The resolved model/effort/fast/options for the next turns (undefined: the agent's own default; fast, plan: off).
+  // "restart": it can't take these options live; hostd restarts it before the next turn.
+  configure?(c: { model?: string; effort?: string; fast?: boolean; options?: Record<string, string>; plan?: boolean }): Promise<void | "restart">;
   // Starts a compaction, reported like a turn: it ends with turn_complete.
   compact?(): void;
   commands?(): Promise<SlashCommand[]>;
@@ -1285,7 +1298,7 @@ export interface Adapter {
 export type AdapterFactory = (opts: AdapterStart) => Promise<Adapter>;
 // Each adapter module exports one as listModels. Must not call a model; dies with signal. untrusted: cwd is
 // not a trusted project, read no project-level agent config (claude: user settings only; opencode: as at start).
-export type ListModels = (o: { binary?: string; env?: Record<string, string>; cwd: string; signal?: AbortSignal; untrusted?: boolean }) => Promise<ModelInfo[]>;
+export type ListModels = (o: { binary?: string; env?: Record<string, string>; cwd: string; signal?: AbortSignal; untrusted?: boolean }) => Promise<{ models: ModelInfo[]; options?: AgentOption[] }>;
 // Each adapter module exports one as listCommands, under the same rules as ListModels.
 export type ListCommands = (o: Parameters<ListModels>[0]) => Promise<SlashCommand[]>;
 // Each adapter module exports one as listUsage, under the same rules as ListModels (always untrusted).

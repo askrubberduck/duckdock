@@ -230,7 +230,12 @@ export const checkSessionOpts = (p: Obj) => {
   if (p.effort !== undefined) str(p.effort, "effort");
   if (p.fast !== undefined) bool(p.fast, "fast");
   if (p.plan !== undefined) bool(p.plan, "plan");
+  if (p.options !== undefined) {
+    if (!isObj(p.options)) bad("options", "a table of strings");
+    for (const [k, x] of Object.entries(p.options as Obj)) str(x, `options.${k}`);
+  }
   return { env: p.env as Record<string, string> | undefined, model: p.model as string | undefined, effort: p.effort as string | undefined, ...(p.fast && { fast: true }),
+    ...(p.options !== undefined && Object.keys(p.options).length && { options: p.options as Record<string, string> }),
     ...(p.plan !== undefined && { plan: p.plan as boolean }) };
 };
 
@@ -495,7 +500,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
 
   // What an adapter start gets from the layers. Throws on a missing secret. secrets: the resolved
   // values by name, never sent anywhere; hostd redacts them from agent output.
-  function spawn(a: AgentKind, projectId: string, s: { env?: Record<string, string>; model?: string; effort?: string; fast?: boolean; plan?: boolean }) {
+  function spawn(a: AgentKind, projectId: string, s: { env?: Record<string, string>; model?: string; effort?: string; fast?: boolean; options?: Record<string, string>; plan?: boolean }) {
     const l = strict(projectId);
     const ag = l.host.agents?.[a] ?? {};
     const used: Record<string, string> = {};
@@ -505,6 +510,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       model: s.model ?? ag.model,
       effort: s.effort ?? ag.effort,
       ...(s.fast && { fast: true }),
+      ...(s.options && { options: s.options }),
       ...(s.plan && { plan: true }),
       instructions: effective(l.host, l.gated, l.local).prompt,
       trusted: l.mode !== "unsafe" && l.trust.state === "trusted",

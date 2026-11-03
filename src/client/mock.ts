@@ -1,6 +1,6 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
 import { FACTORY_DEFAULTS, originKey, PLAN_AGENTS, secretNames, VERSION } from "../protocol.ts";
-import type { Account, AgentEvent, FactoryAdmission, FactoryDecision, FactoryItem, FactoryLesson, FactoryLog, FactoryState, AgentKind, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
+import type { Account, AgentEvent, FactoryAdmission, FactoryDecision, FactoryItem, FactoryLesson, FactoryLog, FactoryState, AgentKind, AgentOption, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
 import { checkImages } from "../hostd/images.ts";
@@ -95,7 +95,14 @@ const modelsOf = (host: string, agent: AgentKind): Result<"agent.models"> => {
   const models = host === "local" && agent === "opencode"
     ? MODELS.opencode.filter((m) => m.provider === "OpenCode").map((m) => (m.id === "opencode/big-pickle" ? { ...m, isDefault: true } : m))
     : MODELS[agent];
-  return { models, fetchedAt: Date.now() };
+  return { models, ...(OPTIONS[agent] && { options: OPTIONS[agent] }), fetchedAt: Date.now() };
+};
+const OPTIONS: Partial<Record<AgentKind, AgentOption[]>> = {
+  claude: [
+    { id: "agent", name: "Agent", values: [{ id: "code-reviewer", name: "code-reviewer", description: "Reviews diffs for bugs" }, { id: "Explore", name: "Explore", description: "Read-only search" }] },
+    { id: "outputStyle", name: "Output style", values: ["default", "Explanatory", "Learning"].map((s) => ({ id: s, name: s })), default: "default" },
+  ],
+  opencode: [{ id: "agent", name: "Agent", values: [{ id: "build", name: "build" }, { id: "plan", name: "plan", description: "Disallows all edit tools" }], default: "build" }],
 };
 
 // Plan limits as the adapters map them (fixtures: claude-usage.json, codex-rate-limits.json).
@@ -879,6 +886,12 @@ export function createMockClient(): Client {
       else if (p.fast !== undefined) delete s.fast;
       if (p.plan) s.plan = true;
       else if (p.plan !== undefined) delete s.plan;
+      if (p.options) {
+        const o = { ...s.options };
+        for (const [k, v] of Object.entries(p.options)) v === null ? delete o[k] : (o[k] = v);
+        if (Object.keys(o).length) s.options = o;
+        else delete s.options;
+      }
       emit({ type: "hosts" });
       return s;
     },

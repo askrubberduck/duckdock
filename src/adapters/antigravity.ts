@@ -59,7 +59,7 @@ export const listModels: ListModels = async (o) => {
   const p = Bun.spawn([o.binary ?? "agy", "models"], { cwd: o.cwd, env: { ...process.env, ...o.env }, stdin: "ignore", stdout: "pipe", stderr: "pipe", signal: o.signal });
   const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
   if (code !== 0) throw new Error(err.trim().split("\n").at(-1) || `agy models exited with ${code}`);
-  return agyModels(out);
+  return { models: agyModels(out) };
 };
 
 // ponytail: no project prompt (instructions) nor duckdock's MCP server: agy takes neither on its command line.
