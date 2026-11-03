@@ -41,7 +41,7 @@ const VERDICT_TOOL = { name: "factory_verdict", description: "Give the inspectio
 // Only in a factory line's builder chat (DUCKDOCK_MCP_BUILDER): a task it found, for the human's gate, as factory.propose.
 const PROPOSE_TOOL = { name: "factory_propose", description: "Propose a separate task you found and should not do now (a refactor this fix needs, say): it waits for a human's go in the factory gate and never runs on its own word. Up to 3 per run. Then carry on with your own task.", inputSchema: {
   type: "object", required: ["title", "prompt"], properties: { title: { type: "string", description: "One line" }, prompt: { type: "string", description: "The task, as a builder would get it: what and why, acceptance criteria" },
-    kind: { type: "string", enum: [...FACTORY_KINDS], description: "What its result is: code (the default) or a document (research, analytics, experiment, plan)" } },
+    kind: { type: "string", description: `What its result is: code (the default), a document (${FACTORY_KINDS.filter((k) => k !== "code").join(", ")}), or a kind of this project's own` } },
 } } as const;
 // Only in a builder chat of a document kind (DUCKDOCK_MCP_DOC): its result, as factory.result.
 const RESULT_TOOL = { name: "factory_result", description: `Hand in your task's result: one markdown document, up to ${MAX_FACTORY_RESULT} characters. Call again to replace it before you stop; the last one is judged. Then stop.`, inputSchema: {

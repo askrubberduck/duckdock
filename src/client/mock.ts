@@ -959,6 +959,7 @@ export function createMockClient(): Client {
       return { project, days: p.days ?? 7, closed: { kept: k, escaped: n("escaped"), closed: n("closed"), dropped: n("dropped") }, held: all ? { k, n: all, lo, hi } : null,
         usdPerKept: k ? its.filter((i) => i.state === "kept" || i.state === "escaped").reduce((t, i) => t + i.costUsd, 0) / k : null, fpy: { k, n: all }, limited: { k: 0, n: all }, humanMin: 0, inWindow: n("merged") };
     }),
+    "factory.route": (host, p) => [...new Set(handlers["factory.list"](host, p).items.map((i) => i.project))].map((project) => ({ project, days: 30, minN: 5, auto: false, kinds: [] })), // no history
     "factory.verdict": () => {
       throw new Error("no inspector chats in the demo");
     },

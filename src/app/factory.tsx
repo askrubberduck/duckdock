@@ -19,12 +19,14 @@
 // A revision (factory.revise) links the decision it revises. A project's watch shows its admission (admitted k/n, or
 // shadow: the human confirms each decision); one a weekly run took waits in Needs you, to evaluate again. Lessons: a
 // project's (factory.lessons), active with their counts, proposed (a model's wording: untrusted, edited and approved or
-// rejected here, factory.lesson; they wait in Needs you too), retired.
+// rejected here, factory.lesson; they wait in Needs you too), retired. Kinds: the built-in ones and the project's own
+// ([factory.kinds]), to pick at enqueue and the gate. The router line (factory.route): by kind, each builder model's
+// share with its interval and $, and the best one.
 import { useEffect, useRef, useState } from "react";
 import { ago, state } from "../client/store.ts";
 import { acceptanceOf, draftOf, type Ticket, type TicketView } from "../tickets.ts";
-import { FACTORY_KINDS, MAX_LESSON, WATCH_MODEL, type FactoryDecision, type FactoryItem, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactorySettings, type FactoryState, type Result, type Session } from "../protocol.ts";
-import { t } from "../i18n/index.ts";
+import { FACTORY_KINDS, MAX_LESSON, WATCH_MODEL, type FactoryDecision, type FactoryItem, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactoryRoute, type FactoryRouteModel, type FactorySettings, type FactoryState, type Result, type Session } from "../protocol.ts";
+import { kindName, t } from "../i18n/index.ts";
 import { QuestionCard } from "./chat.tsx";
 import { links, Markdown } from "./markdown.tsx";
 import { msg } from "./settings.tsx";
@@ -47,9 +49,15 @@ const pct = (x: number) => Math.round(x * 100);
 const outcomes = (m: FactoryMetrics) => m.held
   ? t("factory.metrics", { days: m.days, k: m.held.k, n: m.held.n, lo: pct(m.held.lo), hi: pct(m.held.hi), usd: m.usdPerKept === null ? "—" : `$${m.usdPerKept.toFixed(2)}`, win: m.inWindow })
   : t("factory.metricsNone", { days: m.days, win: m.inWindow });
-const kindsLine = (m: FactoryMetrics) => (m.kinds ?? []).map((k) => t("factory.kindMetrics", { kind: t(`factory.kind.${k.kind}`), a: k.accepted, r: k.rejected, e: k.escaped, usd: k.usdPerAccepted === null ? "—" : `$${k.usdPerAccepted.toFixed(2)}` })).join(" · ");
+const kindsLine = (m: FactoryMetrics) => (m.kinds ?? []).map((k) => t("factory.kindMetrics", { kind: kindName(k.kind), a: k.accepted, r: k.rejected, e: k.escaped, usd: k.usdPerAccepted === null ? "—" : `$${k.usdPerAccepted.toFixed(2)}` })).join(" · ");
+// The router's line: by kind, each builder model's share, interval and $, then the best (none: n < minN for all).
+const modelName = (m: FactoryRouteModel) => `${m.agent} ${m.model ?? t("common.default")}`;
+const routeLine = (r: FactoryRoute) => t("factory.routeLine", { days: r.days, auto: r.auto ? t("factory.routeAuto") : "", kinds: r.kinds.map((k) => `${kindName(k.kind)}: ${k.models.map((m) =>
+  t("factory.routeModel", { model: modelName(m), k: m.k, n: m.n, lo: pct(m.lo), hi: pct(m.hi), usd: m.usdPerOk === null ? "—" : `$${m.usdPerOk.toFixed(2)}` })).join(", ")} → ${k.best ? modelName(k.best) : t("factory.routeNoBest", { minN: r.minN })}`).join(" · ") });
+// The kinds to pick: the built-in ones, then the project's own.
+const kindsFor = (c?: FactorySettings) => [...FACTORY_KINDS, ...Object.keys(c?.kinds ?? {}).filter((k) => !(FACTORY_KINDS as readonly string[]).includes(k)).sort()];
 // A document kind's badge; code, the default, has none.
-const Kind = ({ i }: { i: FactoryItem }) => (i.kind !== "code" ? <span className="badge fac-kind">{t(`factory.kind.${i.kind}`)}</span> : null);
+const Kind = ({ i }: { i: FactoryItem }) => (i.kind !== "code" ? <span className="badge fac-kind">{kindName(i.kind)}</span> : null);
 // Its links: what it waits for (or waited for), what it was spawned from, and which items wait for it.
 const Links = ({ i, items }: { i: FactoryItem; items: FactoryItem[] }) => <>
   {i.blockedBy.map((k) => <span key={`b${k}`} className="badge fac-link" data-link="blocker">{t(i.blocked ? "factory.waits" : "factory.after", { key: k })}</span>)}
@@ -73,6 +81,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
 }) {
   const [lists, setLists] = useState<Lists>({});
   const [metrics, setMetrics] = useState<Record<string, FactoryMetrics[]>>({}); // by host
+  const [routes, setRoutes] = useState<Record<string, FactoryRoute[]>>({}); // by host
   const [err, setErr] = useState("");
   const [tick, setTick] = useState(0);
   const [notes, setNotes] = useState<Record<string, string>>({}); // a gate or delivered item's note, by host/project/key
@@ -82,7 +91,8 @@ export function Factory({ client, pre, close, openChat, setUp }: {
   useEffect(() => {
     let live = true, timer: Timer | undefined;
     Promise.all(up.flatMap((h) => [client.call(h, "factory.list", {}).then((r) => live && setLists((m) => ({ ...m, [h]: r })), () => {}),
-      client.call(h, "factory.metrics", {}).then((r) => live && setMetrics((m) => ({ ...m, [h]: r })), () => {})])) // an older hostd has none
+      client.call(h, "factory.metrics", {}).then((r) => live && setMetrics((m) => ({ ...m, [h]: r })), () => {}), // an older hostd has none
+      client.call(h, "factory.route", {}).then((r) => live && setRoutes((m) => ({ ...m, [h]: r })), () => {})]))
       .then(() => void (live && (timer = setTimeout(() => setTick((n) => n + 1), POLL_MS))));
     return () => void ((live = false), clearTimeout(timer));
   }, [tick, up.join()]);
@@ -93,7 +103,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
   const projects = shown.flatMap(([host, r]) => {
     const h = state.hosts.find((x) => x.name === host);
     const ids = [...new Set([...Object.keys(r.configured), ...r.items.map((i) => i.project), ...r.halted])];
-    return ids.map((id) => ({ host, id, metrics: metrics[host]?.find((m) => m.project === id), name: h?.projects.find((p) => p.id === id)?.name ?? id, halted: r.halted.includes(id), paused: (r.paused ?? []).includes(id), config: r.configured[id], items: r.items.filter((i) => i.project === id), log: r.log.filter((l) => l.project === id), decisions: (r.decisions ?? []).filter((d) => d.project === id), admission: r.admission?.[id] }));
+    return ids.map((id) => ({ host, id, metrics: metrics[host]?.find((m) => m.project === id), route: routes[host]?.find((x) => x.project === id), name: h?.projects.find((p) => p.id === id)?.name ?? id, halted: r.halted.includes(id), paused: (r.paused ?? []).includes(id), config: r.configured[id], items: r.items.filter((i) => i.project === id), log: r.log.filter((l) => l.project === id), decisions: (r.decisions ?? []).filter((d) => d.project === id), admission: r.admission?.[id] }));
   });
   const candidates = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ host: h.name, p })));
   const chatOf = (host: string, i: FactoryItem) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === i.session);
@@ -197,7 +207,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
                 <div className="fac-acts">
                   <input aria-label={t("factory.note")} placeholder={t("factory.note")} value={notes[k] ?? ""} onChange={(e) => setNotes({ ...notes, [k]: e.target.value })} />
                   <select aria-label={t("factory.kind")} value={kinds[k] ?? i.kind} onChange={(e) => setKinds({ ...kinds, [k]: e.target.value as FactoryKind })}>
-                    {FACTORY_KINDS.map((x) => <option key={x} value={x}>{t(`factory.kind.${x}`)}</option>)}
+                    {kindsFor(p.config).map((x) => <option key={x} value={x}>{kindName(x)}</option>)}
                   </select>
                   {(["go", "clarify", "defer", "research", "kill"] as const).filter((v) => i.state === "proposed" || v === "go" || v === "kill" || v === "research").map((v) => (
                     <button key={v} className={v === "go" ? "sm primary" : "sm"} onClick={() => act(client.call(p.host, "factory.gate", { project: p.id, key: i.key, verdict: v, ...(notes[k]?.trim() && { note: notes[k] }),
@@ -233,6 +243,7 @@ export function Factory({ client, pre, close, openChat, setUp }: {
             </div>
             {p.metrics && <div className="dim small fac-metrics">{outcomes(p.metrics)}</div>}
             {p.metrics?.kinds?.length ? <div className="dim small fac-metrics">{kindsLine(p.metrics)}</div> : null}
+            {p.route?.kinds.length ? <div className="dim small fac-metrics" data-route>{routeLine(p.route)}</div> : null}
             {p.metrics?.watchUsd ? <div className="dim small fac-metrics">{t("factory.watchUsd", { usd: `$${p.metrics.watchUsd.toFixed(3)}` })}</div> : null}
             {p.config && !p.items.length && <Empty>{t("factory.lineEmpty")}</Empty>}
             {p.items.length > 0 && (
@@ -378,6 +389,7 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
   const [prompt, setPrompt] = useState("");
   const [after, setAfter] = useState(""); // a single item's blockers, keys
   const [kind, setKind] = useState<FactoryKind>("code");
+  const [model, setModel] = useState(""); // the human's builder model for it; blank: the kind's, the router's or the project's
   const [kids, setKids] = useState<{ key: string; title: string; prompt: string; on: boolean; blockers: string[] }[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -412,8 +424,8 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
     done();
   });
   const enqueue = () => run(async () => {
-    await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: key.trim().toUpperCase(), prompt, kind, ...(keysOf(after).length && { blockedBy: keysOf(after) }) });
-    setKey(""), setPrompt(""), setAfter(""), done();
+    await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: key.trim().toUpperCase(), prompt, kind, ...(keysOf(after).length && { blockedBy: keysOf(after) }), ...(model.trim() && { model: model.trim() }) });
+    setKey(""), setPrompt(""), setAfter(""), setModel(""), done();
   });
   useEffect(() => void (pre?.key && load()), []);
   return (
@@ -427,8 +439,9 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
         <input className="mono" aria-label={t("factory.key")} placeholder="ENG-123" value={key} onChange={(e) => (setKey(e.target.value), changed())} />
         <button type="button" className="sm" disabled={busy || !key.trim()} onClick={load}>{t("factory.load")}</button>
         <input className="mono" aria-label={t("factory.afterField")} placeholder={t("factory.afterHint")} value={after} onChange={(e) => setAfter(e.target.value)} />
+        <input className="mono" aria-label={t("factory.modelField")} placeholder={t("factory.modelHint")} value={model} onChange={(e) => setModel(e.target.value)} />
         <select aria-label={t("factory.kind")} value={kind} onChange={(e) => setKind(e.target.value as FactoryKind)}>
-          {FACTORY_KINDS.map((x) => <option key={x} value={x}>{t(`factory.kind.${x}`)}</option>)}
+          {kindsFor(o && lists[o.h]?.configured[o.p.id]).map((x) => <option key={x} value={x}>{kindName(x)}</option>)}
         </select>
       </div>
       <textarea aria-label={t("factory.prompt")} placeholder={t("factory.promptHint")} rows={8} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
