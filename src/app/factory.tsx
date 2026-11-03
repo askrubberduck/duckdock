@@ -217,7 +217,8 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, setUp, 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
-      if (e.defaultPrevented || el?.closest?.(".menu, .modal, .q-card")) return;
+      // Only from the Factory itself or nothing focused: ⌘↵ in a sidebar field is not the Factory's.
+      if (e.defaultPrevented || el?.closest?.(".menu, .modal, .q-card") || (el?.closest && el.tagName !== "BODY" && !el.closest(".factory"))) return;
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") return primary && (e.preventDefault(), void primary());
       if (e.metaKey || e.ctrlKey || e.altKey || el?.isContentEditable || el?.matches?.("input, textarea, select")) return;
       const k = letter(e);
@@ -254,7 +255,8 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, setUp, 
       </div>
     );
   };
-  const running = (p: P) => p.items.filter((i) => RUNNING.has(i.state)).length;
+  // hostd's tick: one waiting for the human holds its place too, while it has a chat.
+  const running = (p: P) => p.items.filter((i) => RUNNING.has(i.state) || (i.state === "waiting-human" && i.session)).length;
 
   const line = () => <>
     {projects.filter((p) => p.halted || p.paused).map((p) => (
@@ -266,14 +268,15 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, setUp, 
     <div className="fac-body">
       {form && <EnqueueForm client={client} pre={pre} lists={lists} setUp={setUp} done={() => setTick((n) => n + 1)} />}
       {err && <div className="err small" role="alert">{err}</div>}
-      {shown.length > 0 && !first ? (
+      {shown.length > 0 && !first && (
         <div className="sec fac-setup">
           <Empty>{t("factory.empty")}</Empty>
           {candidates.map(({ host, p }) => (
             <div key={`${host}/${p.id}`} className="wsb-h"><b>{p.name}</b><span className="dim">{host}</span><span className="grow" /><button className="sm" onClick={() => setUp(host, p.id)}>{t("factory.setUp")}</button></div>
           ))}
         </div>
-      ) : projects.length > 0 && <>
+      )}
+      {projects.length > 0 && <>
         <div className="fac-conv">
           <div className="hd">{t("factory.col.project")}</div>
           {COLS.map(([c, ss]) => <div key={c} className="hd">{t(`factory.col.${c}`)} <b>{projects.reduce((n, p) => n + p.items.filter((i) => (ss as readonly FactoryState[]).includes(i.state)).length, 0)}</b></div>)}
@@ -287,6 +290,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, setUp, 
                 {p.paused && <span className="badge fac-halted">{t("factory.paused")}</span>}
                 {p.admission && !p.admission.admitted && <span className="badge fac-halted" data-admitted={false}>{t("factory.shadow")}</span>}
                 {sameFamily(p.config) && <span className="badge fac-halted">{t("factory.sameFamily")}</span>}
+                {!p.halted && <button className="sm" onClick={() => act(client.call(p.host, "factory.halt", { project: p.id, on: true }))}>{t("factory.halt")}</button>}
                 <IconButton icon="settings" label={t("factory.settings")} onClick={() => setUp(p.host, p.id)} />
               </span>
             </div>,

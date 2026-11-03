@@ -110,6 +110,8 @@ test("set up or not: a set-up line with nothing on it shows, a bare project offe
   expect(ups.length).toBe(4); // demo, legacy on local; app, demo on server-1 (notes is no git repo)
   ups[2]!.props.onClick();
   expect(setUps.at(-1)).toBe("server-1/p2");
+  // the items already on the line stay on the conveyor, with their acts
+  expect(none.stateOf("ENG-160")).toBe("pr");
   none.done();
 });
 

@@ -50,6 +50,11 @@ test("Needs you's keys: J and K move the pick, ⌘↵ its primary act", async ()
   expect(picked()).toBe("lesson:4");
   await key("k"), await key("k"), await m.settle();
   expect(picked()).toBe("lesson:3"); // the first stays the first
+  // ⌘↵ in a field outside the Factory (a sidebar rename) is not the Factory's
+  const outside = { tagName: "INPUT", closest: () => null, matches: () => true };
+  await act(async () => void dispatchEvent(Object.defineProperty(Object.assign(new Event("keydown"), { key: "Enter", metaKey: true }), "target", { value: outside })));
+  await m.settle();
+  expect(calls.some(([x]) => x === "factory.lesson")).toBe(false);
   await key("Enter", { metaKey: true }), await m.settle();
   expect(calls.find(([x]) => x === "factory.lesson")![1]).toEqual({ project: "p1", id: 3, verdict: "approve" });
   m.done();
