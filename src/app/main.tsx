@@ -280,9 +280,10 @@ function App({ client }: { client: Client }) {
   const why = useAvailability(call, wsRow?.host.name, !!wsRow?.host.connected, project?.id);
   // The composer's model: the pick, else the first loadout slot this host can run, else the host's agent default.
   const pickSel: Slot = sel ?? loadout().find((s) => !why(s)) ?? { agent: "claude", model: "" };
-  // the new chat's agent options, kept while its agent stays the picked one
-  const [newOpts, setNewOpts] = useState<{ agent: AgentKind; v: Record<string, string> } | null>(null);
-  const pickOpts = newOpts?.agent === pickSel.agent ? newOpts.v : {};
+  // the new chat's agent options, kept while its host, project and agent stay the picked ones (a project's agents differ)
+  const optsKey = `${wsRow?.host.name}\0${project?.id}\0${pickSel.agent}`;
+  const [newOpts, setNewOpts] = useState<{ key: string; v: Record<string, string> } | null>(null);
+  const pickOpts = newOpts?.key === optsKey ? newOpts.v : {};
   // The composer's command menu: the chat's commands, or in the new-chat composer the picked agent's.
   const slash = useSlash(call, wsRow?.host.name, composing ? { agent: pickSel.agent, ...(project && { project: project.id }) } : cur && { session: cur.session.id }, text, setText);
   const agent = pickSel.agent;
@@ -1240,7 +1241,7 @@ function App({ client }: { client: Client }) {
       </>}
       model={<>
         <ModelMenu call={call} host={wsRow!.host.name} project={project?.id} value={pickSel} set={setSel} editLoadout={() => settings("models")}
-          options={pickOpts} setOption={(id, v) => { const { [id]: _, ...rest } = pickOpts; setNewOpts({ agent: pickSel.agent, v: v === null ? rest : { ...rest, [id]: v } }); }} openAgent={(a) => settings("agents", { host: wsRow!.host.name, agent: a })} />
+          options={pickOpts} setOption={(id, v) => { const { [id]: _, ...rest } = pickOpts; setNewOpts({ key: optsKey, v: v === null ? rest : { ...rest, [id]: v } }); }} openAgent={(a) => settings("agents", { host: wsRow!.host.name, agent: a })} />
         <ContextChip client={client} host={wsRow!.host.name} agent={pickSel.agent} open={overlay?.k === "usage"} setOpen={(o) => setOverlay(o ? { k: "usage" } : null)} keyHint={kbd("u")!}
           details={() => settings("agents", { host: wsRow!.host.name, agent: pickSel.agent })} />
       </>} />

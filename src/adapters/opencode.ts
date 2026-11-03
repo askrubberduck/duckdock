@@ -392,6 +392,8 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     if (m) await api("POST", `/api/session/${st.sid}/model`, { model: modelRef({ providerID: m.providerID, id: m.id }, effort) });
   };
   const fail = (e: Error) => opts.emit({ type: "error", message: `opencode: ${e.message}` });
+  // back to the default: the one opencode lists first
+  const defaultAgent = async () => opencodeAgentOptions((await api("GET", `/api/agent?${srv.loc}`)).data ?? [])[0]?.default ?? "build";
   const reply = (q: any, decision: "once" | "reject") => api("POST", `/api/session/${st.sid}/permission/${q.id}/reply`, { decision }).catch(fail);
   const forms = new Map<string, { fields: FormField[] }>(); // asked forms by id
   const cancelForm = (id: string) => api("DELETE", `/api/session/${st.sid}/form/${id}`).catch(fail);
@@ -462,7 +464,8 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       await api("PATCH", `/api/session/${opts.resume}`, { permissions: rules }).catch((e: Error) => Promise.reject(Object.assign(e, { resume: true })));
       st.sid = opts.resume;
       await setModel();
-      if (agent) await api("POST", `/api/session/${st.sid}/agent`, { agent }).catch(fail); // set while the agent was stopped
+      // the session keeps its last agent: set (or cleared) while the adapter was stopped, it is sent again
+      await api("POST", `/api/session/${st.sid}/agent`, { agent: agent ?? (await defaultAgent()) }).catch(fail);
     } else {
       const s = await api("POST", "/api/session", { location: { directory: opts.cwd }, permissions: rules, ...(model && { model: modelRef(model, effort) }), ...(agent && { agent }) });
       st.sid = s.data.id;
@@ -562,9 +565,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       await setModel();
       const next = c.options?.agent;
       if (next !== agent) {
-        // back to the default: the one opencode lists first
-        const to = next ?? opencodeAgentOptions((await api("GET", `/api/agent?${srv.loc}`)).data ?? [])[0]?.default ?? "build";
-        await api("POST", `/api/session/${st.sid}/agent`, { agent: to });
+        await api("POST", `/api/session/${st.sid}/agent`, { agent: next ?? (await defaultAgent()) });
       }
       agent = next;
     },

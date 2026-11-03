@@ -23,6 +23,8 @@ test("session.configure options: checked against the listing, stored, and a star
     return (await h.call<SessionEvent[]>("session.events", { session: s.id, since })).filter((e) => e.type === "error").map((e) => (e as { message: string }).message);
   };
   await turn("a");
+  // nothing listed yet: hostd lists first rather than take an option unchecked
+  await expect(h.call("session.configure", { session: s.id, options: { bogus: "x" } })).rejects.toThrow("claude has no option bogus");
   expect((await h.call("agent.models", { agent: "claude", project: p.id })).options).toEqual([
     { id: "agent", name: "Agent", values: [{ id: "build", name: "build" }, { id: "plan", name: "plan" }], default: "build" },
   ]);
@@ -45,6 +47,14 @@ test("session.configure options: checked against the listing, stored, and a star
   expect((await h.call<Session>("session.configure", { session: s.id, options: { agent: null } })).options).toBeUndefined();
   expect(await turn("d")).toEqual(["agent options changed: the agent restarts with them"]);
   expect(fakeCalls.filter((c) => c.call === "start").at(-1)?.options).toBeUndefined();
+
+  // concurrent changes of two ids both land (one configure at a time per chat)
+  const both = await Promise.all([
+    h.call<Session>("session.configure", { session: s.id, options: { agent: "plan" } }),
+    h.call<Session>("session.configure", { session: s.id, options: { agent: "build" } }),
+    h.call<Session>("session.configure", { session: s.id, effort: "high" }),
+  ]);
+  expect(both.at(-1)).toMatchObject({ options: { agent: "build" }, effort: "high" });
 
   // a new chat takes them at create, checked the same way
   await expect(h.call("session.create", { workspace: w.id, agent: "claude", plan: false, options: { agent: "nope" } })).rejects.toThrow("Agent has no value nope");

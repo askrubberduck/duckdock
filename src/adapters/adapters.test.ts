@@ -671,6 +671,10 @@ test("opencode: the agent option goes on create, a change to /agent (default: th
   const b = await withFake("fake-opencode.ts", () => opencode({ cwd: tmpdir(), binary, env, resume: "ses_fake", options: { agent: "plan" }, permission: "ask", emit() {}, beforeTool: async () => {} }));
   await b.stop();
   expect((await reqs()).filter((x) => x.path.endsWith("/agent")).at(-1)?.body.agent).toBe("plan");
+  // cleared while stopped: the resume sends the default back (the session kept plan)
+  const c = await withFake("fake-opencode.ts", () => opencode({ cwd: tmpdir(), binary, env, resume: "ses_fake", permission: "ask", emit() {}, beforeTool: async () => {} }));
+  await c.stop();
+  expect((await reqs()).filter((x) => x.path.endsWith("/agent")).at(-1)?.body.agent).toBe("build");
 });
 
 test("opencode: a failed codemode script is an error, its shell exit status too", () => {
