@@ -17,16 +17,16 @@ test.skipIf(!Bun.which("tmux"))("/factory: the line by project; a waiting item q
   tmux("send-keys", "-t", "tui", "-l", "factory");
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
-  await until("the line", (s) => /── demo · local[^─]* ──\s+Halt/.test(s) && /ENG-161\s+needs you\s+12 \$3\.10\s+no commits after 2 retries/.test(s) && s.includes("ENG-160") && s.includes("draft PR") && /ENG-158#2\s+merged/.test(s));
+  await until("the line", (s) => /── demo · local[^─]* ──\s+Halt/.test(s) && /ENG-161\s+needs you\s+12 \$3\.10 4\/5\s+no commits after 2 retries/.test(s) && /ENG-169\s+inspecting\s+7 \$1\.60 4\/5/.test(s) && s.includes("ENG-160") && s.includes("draft PR") && /ENG-158#2\s+merged/.test(s));
   await keys("Down", "Down", "Enter"); // past the project's row and ENG-160
-  await until("its question", (s) => s.includes("ENG-161: no commits after 2 retries") && s.includes("q Queue again · d Drop"));
+  await until("its question", (s) => s.includes("ENG-161: no commits after 2 retries") && s.includes("q Queue again · p To PR · d Drop"));
   await Bun.sleep(700); // a letter right after it opened is ignored
   await keys("q");
   await keys("C-k");
   tmux("send-keys", "-t", "tui", "-l", "factory");
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
-  await until("queued", (s) => /ENG-161\s+queued\s+12 \$3\.10\s+by the user/.test(s));
+  await until("queued", (s) => /ENG-161\s+queued\s+12 \$3\.10 4\/5\s+by the user/.test(s));
   // a running item shows its question; s stops it
   await until("its ask", (s) => /ENG-163\s+working\s+3 .*\? Keep the old \/login/.test(s));
   await keys("Down", "Down", "Down", "Down", "Down", "Enter");
@@ -158,7 +158,7 @@ test.skipIf(!Bun.which("tmux"))("/factory closes once its lab is turned off else
   await keys("Enter");
   await until("the line", (s) => /── demo · local[^─]* ──\s+Halt/.test(s));
   await keys("Down", "Down", "Enter");
-  await until("its question", (s) => s.includes("q Queue again · d Drop"));
+  await until("its question", (s) => s.includes("q Queue again · p To PR · d Drop"));
   writeFileSync(join(home, "duckdock-mock", "prefs.json"), JSON.stringify({ labs: [] }));
   try {
     await until("closed", (s) => !s.includes("q Queue again") && !/── demo · local[^─]* ──\s+Halt/.test(s));

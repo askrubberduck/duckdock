@@ -34,7 +34,7 @@ const MOVES: Record<FactoryState, FactoryState[]> = {
   inspecting: ["pr", "delivered", "working", "waiting-human"],
   delivered: ["accepted", "working", "waiting-human"],
   accepted: ["escaped"], // a role's acceptance, in its held window
-  "waiting-human": ["queued", "dropped"],
+  "waiting-human": ["queued", "dropped", "pr"], // pr: the human's, over the inspector (factory.resolve)
   pr: ["merged", "closed", "dropped"],
   merged: ["kept", "escaped"],
   kept: [],
@@ -656,7 +656,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const h = settings.hostEnv();
     const push = await runFile(["git", "push", "origin", `${r.sha}:refs/heads/${w.branch}`], { cwd: w.dir, env: { ...h.env, GIT_TERMINAL_PROMPT: "0" }, timeoutMs: 60_000 });
     if (push.code !== 0) throw new Error(`git push: ${settings.redact(push.stderr.trim() || `exit ${push.code}`, h.secrets)}`);
-    if (!still(r, from)) return;
+    if (from === "waiting-human" ? must(r.project, r.key).state !== from : !still(r, from)) return; // the human's: no limit holds it
     const out = await gh(w.dir, ["pr", "create", "--draft", "--fill", "--head", w.branch], h.env).catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets))));
     move(r, "pr", out.trim().split("\n").findLast(Boolean) ?? null, { comment: v ? tableOf(v) : null });
     if (v) again(r); // a new act: the halt is looked at again first
@@ -1711,11 +1711,27 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (!p.on) setTimeout(tick);
       return {};
     },
-    resolve(p: Params<"factory.resolve">): FactoryItem {
+    async resolve(p: Params<"factory.resolve">): Promise<FactoryItem> {
       const r = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
-      if (p.to !== "queued" && p.to !== "dropped") throw new Error(`to must be "queued" or "dropped"`);
+      if (p.to !== "queued" && p.to !== "dropped" && p.to !== "pr") throw new Error(`to must be "queued", "dropped" or "pr"`);
       // pr: only dropped (its PR taken over outside the line); merged and closed come from GitHub alone.
       if (r.state !== "waiting-human" && !(r.state === "pr" && p.to === "dropped")) throw new Error(`${r.key} is ${r.state}; only a waiting-human item is resolved, or a pr one dropped`);
+      if (p.to === "pr") {
+        // The artifacts as the claim's are judged (commits ahead, a clean tree); the verdict is the human's to override.
+        if (isDoc(r)) throw new Error(`${r.key} is a ${r.kind} item: its document goes to its acceptor, not to a PR`);
+        if (halted(r.project)) throw new Error(`the line of ${r.project} is halted: no PR is made`);
+        const w = r.workspace ? db.workspace(r.workspace) : null;
+        if (!w?.branch) throw new Error(`${r.key} has no workspace branch`);
+        const st = await sessions.workspaceStatus({ id: r.workspace });
+        if (!st.ahead) throw new Error(`${r.key} has no commits ahead of ${st.baseBranch ?? "the base branch"}`);
+        if (st.dirty) throw new Error(`${r.key} has ${st.dirty} uncommitted change(s)`);
+        if (must(r.project, r.key).state !== "waiting-human") throw new Error(`${r.key} moved meanwhile`);
+        set(r, { sha: st.head?.sha ?? null });
+        log(r, r.state, r.state, "to PR by the user");
+        const v = verdictOf(r);
+        await pr(r, v?.sha === r.sha ? v : undefined); // the inspector's table goes on the PR when it judged this HEAD
+        return view(must(r.project, r.key));
+      }
       move(r, p.to, "by the user", p.to === "queued" ? { attempts: 0, turns: 0, cost_usd: 0, stall: 0, wait_until: null, waits: 0, asks: 0, ...(!chat(r) && { session: null }) } : {});
       if (p.to === "queued") setTimeout(tick);
       return view(r);

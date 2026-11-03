@@ -1,6 +1,6 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
 import { FACTORY_DEFAULTS, originKey, PLAN_AGENTS, secretNames, VERSION } from "../protocol.ts";
-import type { Account, AgentEvent, FactoryAdmission, FactoryDecision, FactoryItem, FactoryLesson, FactoryLog, FactoryState, AgentKind, AgentOption, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
+import type { Account, AgentEvent, FactoryAdmission, FactoryDecision, FactoryItem, FactoryLesson, FactoryLog, FactoryState, FactoryVerdict, AgentKind, AgentOption, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
 import { checkImages } from "../hostd/images.ts";
@@ -305,7 +305,14 @@ export function createMockClient(): Client {
   {
     const at = Date.now() - 40 * 60_000, item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
       ({ project: "p1", key, state, kind: "code", result: null, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: 1, watch: null, ask: null, asking: null, dispute: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, blockedBy: [], blocked: false, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null, createdAt: at, updatedAt: at, ...o });
-    fItems.push(item("ENG-160", "pr", { turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48" }), item("ENG-161", "waiting-human", { turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries" }), item("ENG-162", "queued", { blockedBy: ["ENG-157"] }), item("ENG-158", "merged", { turns: 9, costUsd: 2.4, run: 2, reason: "3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6", heldUntil: at + 7 * 86_400_000 }),
+    // An inspection: the task's criteria and the two fixed ones, one failed.
+    const verdict = (round: number, pass: boolean): FactoryVerdict => ({ run: 1, round, sha: "9e1c2b7a", pass, notes: pass ? "" : "Fine apart from the export's speed.", ts: at, criteria: [
+      { id: "c1", text: "the export writes the v1 CSV columns", pass: true, evidence: "bun test src/export.test.ts: 12 pass" },
+      { id: "c2", text: "the export runs under 1 s for 10k rows", pass, evidence: pass ? "timed 0.6 s on the fixture" : "timed 1.8 s on the fixture" },
+      { id: "c3", text: "legacy_id stays in the header", pass: true, evidence: "read src/export.ts:41" },
+      { id: "c4", text: "tests and checks are not weakened (no stubs, skips, return true)", pass: true, evidence: "git diff: no test removed or skipped" },
+      { id: "c5", text: "changes stay within the task (Out of scope untouched)", pass: true, evidence: "git diff --stat: src/export.ts, src/export.test.ts" }] });
+    fItems.push(item("ENG-160", "pr", { turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48" }), item("ENG-161", "waiting-human", { turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries", inspector: "b004", verdict: verdict(2, false) }), item("ENG-162", "queued", { blockedBy: ["ENG-157"] }), item("ENG-158", "merged", { turns: 9, costUsd: 2.4, run: 2, reason: "3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6", heldUntil: at + 7 * 86_400_000 }),
       item("ENG-163", "working", { turns: 3, costUsd: 0.6, session: "a3f9", ask: { id: "q1", ts: at, questions: [{ text: "Keep the old /login route as a redirect?", options: [{ label: "Yes" }, { label: "No" }], custom: true }] } }),
       item("ENG-157", "kept", { turns: 5, costUsd: 1.2, reason: null }),
       // the gate: a builder's proposal, untrusted text for the human to read
@@ -322,7 +329,9 @@ export function createMockClient(): Client {
       item("ENG-168", "accepted", { kind: "plan", turns: 3, costUsd: 0.7, acceptor: "role+report:architect", acceptedBy: "role:architect", report: true, heldUntil: at + 7 * 86_400_000, reason: "accepted by role:architect: covers the migration", prompt: "ENG-168: plan the v2 export", result: "## Plan\n\n1. Add the v2 writer beside v1.\n2. Switch the default after a release." }),
       // the product's go, no watch: the human confirms it; its go on a duplicate, blocked by the watch
       item("FP-2", "proposed", { source: "agent", spawnedFrom: "ENG-163", reason: "product suggests go", prompt: "Extract the cookie parser\n\nThe store needs it as a module." }),
-      item("FP-3", "proposed", { source: "agent", spawnedFrom: "ENG-166", reason: "product go blocked by the watch (journal): a dupe", prompt: "Cache the session lookup\n\nLogins look up the session twice." }));
+      item("FP-3", "proposed", { source: "agent", spawnedFrom: "ENG-166", reason: "product go blocked by the watch (journal): a dupe", prompt: "Cache the session lookup\n\nLogins look up the session twice." }),
+      // its second inspection under way; the first one's verdict stands meanwhile
+      item("ENG-169", "inspecting", { turns: 7, costUsd: 1.6, attempts: 1, inspector: "b004", verdict: verdict(1, false) }));
     for (const i of fItems) fLog.push({ project: "p1", key: i.key, run: 1, ts: at, from: null, to: i.state, reason: i.reason });
     const dec = (o: Partial<FactoryDecision> & Pick<FactoryDecision, "key" | "subject" | "outcome">): FactoryDecision =>
       ({ id: 0, project: "p1", run: 1, matter: "", verdict: null, reason: null, text: null, by: "product:pm", watch: null, pending: false, watchUsd: 0, ts: at, updatedAt: at, revises: null, ...o });
@@ -962,7 +971,7 @@ export function createMockClient(): Client {
     "factory.resolve": (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key);
       if (!i || !(i.state === "waiting-human" || (i.state === "pr" && p.to === "dropped"))) throw new Error(`${p.key} is not waiting for you`);
-      fMove(i, p.to, "by the user");
+      fMove(i, p.to, p.to === "pr" ? "https://github.com/me/demo/pull/49" : "by the user");
       return i;
     },
     "factory.stop": (host, p) => {

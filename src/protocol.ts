@@ -608,7 +608,7 @@ export const FACTORY_REVISE = { maxItems: 2, maxUsd: 5 };
 // queued → working → claimed (commits, clean tree) → inspecting (the inspector chat's factory_verdict; a fail goes
 // back to working) → pr (a draft PR) → merged | closed (the PR's outcome, from GitHub) → (merged, in its held window)
 // kept | escaped (a revert of its landed SHA on the base branch within the window, or factory.escape). Only hostd
-// moves an item, by its artifacts; waiting-human leaves only by factory.resolve, and a pr item may be dropped by it.
+// moves an item, by its artifacts; waiting-human leaves only by factory.resolve (to queued, dropped or pr), and a pr item may be dropped by it.
 // merged and after it, closed and dropped are off the line: the key can be enqueued again, as a new run. proposed (a
 // line agent's factory.propose) waits in the gate: factory.gate's go (or an auto rule) queues it, defer parks it in
 // deferred (go later), kill drops it; neither proposed nor deferred holds a wip place or starts. A kind other than
@@ -1082,7 +1082,9 @@ export interface Methods {
   // while the key has an item still on the line (not merged, closed or dropped). list: the items, and the newest 500 log rows. halt: on, nothing
   // starts and no PR is made: no act is begun once it holds; one already under way (a turn, a message being
   // delivered, a push, a gh call) finishes. resolve: a waiting-human item to queued (it is judged
-  // again, in the same chat, with fresh limits) or dropped; a pr item to dropped. stop: a working, claimed or
+  // again, in the same chat, with fresh limits), dropped, or pr (a code item only, its branch with commits ahead and a
+  // clean tree, the line not halted: its HEAD pushed and a draft PR opened as the line does, over the inspector's
+  // verdict; else an error naming why); a pr item to dropped. stop: a working, claimed or
   // inspecting item to waiting-human, its chats interrupted. escape: the key's newest run still in its held window to
   // escaped (the human saw it reverted or broken; it may be one the key was enqueued again over), reason required. metrics: by project, days default 7, from the line's own tables.
   // kind: default code. blockedBy (FactoryItem's): each on the line or a ticket of the mapped tracker, no cycle
@@ -1091,7 +1093,7 @@ export interface Methods {
   "factory.enqueue": [{ project: string; key: string; prompt: string; kind?: FactoryKind; blockedBy?: string[]; acceptor?: "human"; agent?: AgentKind; model?: string }, FactoryItem];
   "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; paused: string[]; decisions: FactoryDecision[]; configured: Record<string, FactorySettings>; admission: Record<string, FactoryAdmission>; lessons: FactoryLesson[] }]; // configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
   "factory.halt": [{ project: string; on: boolean }, {}];
-  "factory.resolve": [{ project: string; key: string; to: "queued" | "dropped" }, FactoryItem];
+  "factory.resolve": [{ project: string; key: string; to: "queued" | "dropped" | "pr" }, FactoryItem];
   "factory.stop": [{ project: string; key: string }, FactoryItem];
   "factory.escape": [{ project: string; key: string; reason: string }, FactoryItem];
   "factory.metrics": [{ project?: string; days?: number }, FactoryMetrics[]];

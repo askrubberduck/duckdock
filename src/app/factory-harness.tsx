@@ -38,7 +38,7 @@ export async function mount(client: never, o: { fv?: FactoryView; pre?: Enqueue;
     pick: async (row: string) => (await act(async () => find((e) => e.props["data-row"] === row)!.props.onClick()), await settle()),
     card: (k: string) => find((e) => e.props["data-key"] === k),
     stateOf: (k: string) => find((e) => e.props["data-key"] === k)?.props["data-state"],
-    log: () => html(find((e) => e.type === "details")!),
+    log: () => html(find((e) => e.props.className === "fac-log")!),
   };
 }
 export const key = (k: string, mods: object = {}) => act(async () => void dispatchEvent(Object.assign(new Event("keydown"), { key: k, code: /^[a-z]$/.test(k) ? `Key${k.toUpperCase()}` : k, ...mods })));
