@@ -409,6 +409,7 @@ export const claude: AdapterFactory = async (opts) => {
   let wake: (() => void) | null = null;
   let closed = false;
   async function* input(): AsyncGenerator<SDKUserMessage> {
+    await unagent; // before the first message
     while (!closed) {
       const content = queue.shift();
       if (content === undefined) await new Promise<void>((r) => (wake = r));
@@ -423,8 +424,11 @@ export const claude: AdapterFactory = async (opts) => {
   const pending = new Map<string, (d: ApprovalDecision, message?: string) => void>();
   const asked = new Map<string, (a: string[][] | null) => void>();
   let agentSessionId: string | null = opts.resume ?? null;
+  let unagent: Promise<void> | undefined;
 
   const q = query({ prompt: input(), options: claudeOptions(opts, exe, pending, asked) });
+  // A resumed session runs as the agent its transcript last saved unless told otherwise: none set is cleared.
+  unagent = opts.resume && !opts.options?.agent ? q.applyFlagSettings({ agent: null }).catch(() => {}) : undefined;
   let plan = !!opts.plan; // the mode as the CLI last said, or configure set it
 
   const cost: Parameters<typeof mapClaudeMessage>[1] = { total: opts.resume ? (opts.costUsd ?? 0) : 0 };

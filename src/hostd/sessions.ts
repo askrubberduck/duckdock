@@ -1659,37 +1659,42 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   const configuring = new Map<string, Promise<Session>>(); // session.configure calls in flight, by chat
   async function configureNow(p: Params<"session.configure">, check: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean, options?: Record<string, string>) => void | Promise<void>) {
     const s = liveSession(p.session);
+    // p's changes, applied to the opts as read now and again, at the end, to the opts as they are then (the agent may
+    // have ended plan mode meanwhile)
+    const change = (opts: ReturnType<typeof db.sessionOpts>) => {
+      for (const k of ["model", "effort"] as const) {
+        const v = p[k];
+        if (v === null) delete opts[k];
+        else if (v !== undefined) {
+          if (typeof v !== "string" || !v || v.length > 200) throw new Error(`${k} must be a non-empty string or null`);
+          opts[k] = v;
+        }
+      }
+      if (p.fast === null || p.fast === false) delete opts.fast;
+      else if (p.fast !== undefined) {
+        if (p.fast !== true) throw new Error("fast must be true, false or null");
+        opts.fast = true;
+      }
+      if (p.plan === null || p.plan === false) delete opts.plan;
+      else if (p.plan !== undefined) {
+        if (p.plan !== true) throw new Error("plan must be true, false or null");
+        if (!PLAN_AGENTS.includes(s.agent)) throw new Error(`${s.agent} has no plan mode`);
+        opts.plan = true;
+      }
+      if (p.options !== undefined && p.options !== null) {
+        if (typeof p.options !== "object" || Array.isArray(p.options)) throw new Error("options must be a table of strings or nulls");
+        const o: Record<string, string> = { ...opts.options };
+        for (const [k, v] of Object.entries(p.options)) {
+          if (v === null) delete o[k];
+          else if (typeof v !== "string" || !v || v.length > 200 || !k || k.length > 200) throw new Error(`options.${k} must be a non-empty string or null`);
+          else o[k] = v;
+        }
+        if (Object.keys(o).length) opts.options = o;
+        else delete opts.options;
+      }
+    };
     const opts = db.sessionOpts(s.id);
-    for (const k of ["model", "effort"] as const) {
-      const v = p[k];
-      if (v === null) delete opts[k];
-      else if (v !== undefined) {
-        if (typeof v !== "string" || !v || v.length > 200) throw new Error(`${k} must be a non-empty string or null`);
-        opts[k] = v;
-      }
-    }
-    if (p.fast === null || p.fast === false) delete opts.fast;
-    else if (p.fast !== undefined) {
-      if (p.fast !== true) throw new Error("fast must be true, false or null");
-      opts.fast = true;
-    }
-    if (p.plan === null || p.plan === false) delete opts.plan;
-    else if (p.plan !== undefined) {
-      if (p.plan !== true) throw new Error("plan must be true, false or null");
-      if (!PLAN_AGENTS.includes(s.agent)) throw new Error(`${s.agent} has no plan mode`);
-      opts.plan = true;
-    }
-    if (p.options !== undefined && p.options !== null) {
-      if (typeof p.options !== "object" || Array.isArray(p.options)) throw new Error("options must be a table of strings or nulls");
-      const o: Record<string, string> = { ...opts.options };
-      for (const [k, v] of Object.entries(p.options)) {
-        if (v === null) delete o[k];
-        else if (typeof v !== "string" || !v || v.length > 200 || !k || k.length > 200) throw new Error(`options.${k} must be a non-empty string or null`);
-        else o[k] = v;
-      }
-      if (Object.keys(o).length) opts.options = o;
-      else delete opts.options;
-    }
+    change(opts);
     if (s.agent === "opencode" && opts.model !== undefined && !/^[^/]+\/.+$/.test(opts.model)) throw new Error(`opencode model must be provider/model, got ${opts.model}`);
     const { model, effort, fast, options, plan } = settings.spawn(s.agent, s.workspace.projectId, opts);
     await check(s.agent, s.workspace.projectId, model, effort, fast, options);
@@ -1699,7 +1704,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       throw new Error(redact(e.message, l?.secrets));
     });
     if (r === "restart" && l) l.restart = true;
-    db.setSessionOpts(s.id, opts);
+    const now = db.sessionOpts(s.id);
+    change(now);
+    db.setSessionOpts(s.id, now);
     broadcast("session", must(s.id));
     return must(s.id);
   }
@@ -1724,6 +1731,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (PLAN_AGENTS.includes(p.agent) && (plan ?? settings.effective(w.projectId).plan ?? true)) Object.assign(opts, { plan: true });
       const { model, effort, fast, options } = settings.spawn(p.agent, w.projectId, opts); // fail now, naming a missing secret, rather than on first send
       await check(p.agent, w.projectId, model, effort, fast, options);
+      liveWs(p.workspace); // still there after a check that listed the agent's models
       if (checkImages(p.images).length && p.prompt?.startsWith("/")) throw new Error("a slash command takes no images"); // as send would, after the chat was made
       const id = newId();
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? "bypass";

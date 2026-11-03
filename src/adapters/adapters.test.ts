@@ -70,6 +70,29 @@ test("claude /clear: a cleared event, and the agent session id moves to the new 
   }
 });
 
+test("claude resume: an agent the transcript saved is cleared before the first message unless the chat sets one", async () => {
+  const d = await temp("dd-clagent-");
+  await writeFile(join(d, "claude"), `#!/bin/sh\nexec ${process.execPath} ${join(import.meta.dir, "fixtures/fake-claude.ts")} "$@"\n`);
+  chmodSync(join(d, "claude"), 0o755);
+  const sent = async (options?: Record<string, string>) => {
+    const log = join(d, `log-${options ? "set" : "unset"}`);
+    let done = () => {};
+    const ended = new Promise<void>((r) => (done = r));
+    const a = await claude({ cwd: tmpdir(), binary: join(d, "claude"), env: { FAKE_CLAUDE_LOG: log }, resume: "fake-claude-session", ...(options && { options }), permission: "bypass",
+      beforeTool: async () => {}, emit: (e) => e.type === "turn_complete" && done() });
+    try {
+      a.send("hi");
+      await ended;
+    } finally {
+      await a.stop();
+    }
+    return (await Bun.file(log).text()).trim().split("\n").map((l) => JSON.parse(l)).flatMap((m) =>
+      m.type === "user" ? ["user"] : m.request?.subtype === "apply_flag_settings" ? [`flags ${JSON.stringify(m.request.settings)}`] : []);
+  };
+  expect(await sent()).toEqual(['flags {"agent":null}', "user"]);
+  expect(await sent({ agent: "reviewer" })).toEqual(["user"]);
+});
+
 test("claude background_tasks_changed: a Monitor makes no task event, but counts; ambient ones don't", async () => {
   const cost = { total: 0 };
   const evs = (await lines("claude-monitor.jsonl")).flatMap((m) => mapClaudeMessage(m, cost));
