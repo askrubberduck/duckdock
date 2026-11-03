@@ -281,15 +281,17 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
 
   // Writes. Linear: the issue's own id and its team's states first; move picks the team's first state of that type.
   // Jira: comment bodies are ADF (a paragraph per blank-line block); move takes a transition whose target status is
-  // in that category. id: edit that comment instead; one someone deleted is created anew.
+  // in that category. id: edit that comment instead. Ids are "<tenant> <raw id>", the tenant "linear" or the Jira site,
+  // so an id from another site is never edited there; it, or one someone deleted, is created anew.
   async function comment(c: Trackers, tracker: Tracker, key: string, text: string, id?: string): Promise<{ id: string }> {
-    const path = `/rest/api/3/issue/${encodeURIComponent(key)}/comment`;
-    if (id) {
+    const tenant = tracker === "jira" ? c.jira!.site : "linear", own = (raw: unknown) => ({ id: `${tenant} ${raw}` });
+    const path = `/rest/api/3/issue/${encodeURIComponent(key)}/comment`, raw = id?.startsWith(`${tenant} `) ? id.slice(tenant.length + 1) : undefined;
+    if (raw) {
       try {
-        if (tracker === "jira") return { id: String((await jira(c, `${path}/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ body: adfOf(text) }) })).id ?? id) };
-        const r = await gql(c, `mutation($id: String!, $input: CommentUpdateInput!) { commentUpdate(id: $id, input: $input) { success } }`, { id, input: { body: text } });
+        if (tracker === "jira") return own((await jira(c, `${path}/${encodeURIComponent(raw)}`, { method: "PUT", body: JSON.stringify({ body: adfOf(text) }) })).id ?? raw);
+        const r = await gql(c, `mutation($id: String!, $input: CommentUpdateInput!) { commentUpdate(id: $id, input: $input) { success } }`, { id: raw, input: { body: text } });
         if (!r.commentUpdate?.success) throw new Error(`linear: editing the comment on ${key} failed`);
-        return { id };
+        return own(raw);
       } catch (e) {
         if (!(e as { absent?: boolean }).absent && !/^jira: 404\b/.test((e as Error).message)) throw e;
       }
@@ -299,9 +301,9 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       if (!d.issue) throw new Error(`linear: no issue ${key}`);
       const r = await gql(c, `mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id } } }`, { input: { issueId: d.issue.id, body: text } });
       if (!r.commentCreate?.success) throw new Error(`linear: comment on ${key} failed`);
-      return { id: r.commentCreate.comment?.id };
+      return own(r.commentCreate.comment?.id);
     }
-    return { id: String((await jira(c, path, { method: "POST", body: JSON.stringify({ body: adfOf(text) }) })).id) };
+    return own((await jira(c, path, { method: "POST", body: JSON.stringify({ body: adfOf(text) }) })).id);
   }
   async function move(c: Trackers, tracker: Tracker, key: string, to: "started" | "done"): Promise<{ state: string }> {
     if (tracker === "linear") {
