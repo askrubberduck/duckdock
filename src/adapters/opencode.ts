@@ -1,7 +1,7 @@
 // One `opencode serve` (v2) per session, bound to loopback with a random Basic-auth password; JSON under /api + SSE.
 import { exitOf, runFile } from "../hostd/proc.ts";
 import { todosOf } from "./todos.ts";
-import { isV1, MCP_READ_TOOLS, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type Question, type SlashCommand, type TokenCounts } from "../protocol.ts";
+import { isV1, MCP_READ_TOOLS, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentOption, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type Question, type SlashCommand, type TokenCounts } from "../protocol.ts";
 
 
 
@@ -197,6 +197,12 @@ export function opencodeModels(models: any[], def: { providerID: string; id: str
     ...(def && def.providerID === m.providerID && def.id === m.id && { isDefault: true }),
   }));
 }
+// GET /api/agent: the primary agents a session can run as (subagents and hidden internal ones dropped). opencode lists
+// its default one (config default_agent, else build) first.
+export function opencodeAgentOptions(agents: { id: string; name?: string; description?: string; mode?: string; hidden?: boolean }[]): AgentOption[] {
+  const values = agents.filter((a) => a.mode !== "subagent" && !a.hidden).map((a) => ({ id: a.id, name: a.name ?? a.id, ...(a.description && { description: a.description }) }));
+  return values.length ? [{ id: "agent", name: "Agent", values, default: values[0]!.id }] : [];
+}
 
 // GET /api/command: its commands, skills and MCP prompts. Listed once the location has loaded (after a session).
 export const opencodeCommands = (cs: { name: string; description?: string }[]): SlashCommand[] => cs.map((c) => ({ name: c.name, description: c.description ?? "" }));
@@ -353,12 +359,13 @@ export const listModels: ListModels = (o) =>
     const s = await serve(o);
     try {
       s.url = await listening(s.p.stdout);
-      const [models, def, providers] = await Promise.all([
+      const [models, def, providers, agents] = await Promise.all([
         s.api("GET", `/api/model?${s.loc}`),
         s.api("GET", `/api/model/default?${s.loc}`),
         s.api("GET", `/api/provider?${s.loc}`),
+        s.api("GET", `/api/agent?${s.loc}`).catch(() => ({ data: [] })), // an agent list missing lists the models still
       ]);
-      return opencodeModels(models.data, def.data, providers.data);
+      return { models: opencodeModels(models.data, def.data, providers.data), options: opencodeAgentOptions(agents.data ?? []) };
     } catch (e) {
       return s.failed(e);
     } finally {
@@ -369,6 +376,7 @@ export const listModels: ListModels = (o) =>
 async function start(opts: AdapterStart): Promise<Adapter> {
   let model = splitModel(opts.model);
   let effort = opts.effort;
+  let agent = opts.options?.agent;
   const srv = await serve({ ...opts, env: opencodeEnv(opts.env, opts.mcp), untrusted: !opts.trusted });
   const { p, auth, api } = srv;
   let stopped = false;
@@ -384,6 +392,8 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     if (m) await api("POST", `/api/session/${st.sid}/model`, { model: modelRef({ providerID: m.providerID, id: m.id }, effort) });
   };
   const fail = (e: Error) => opts.emit({ type: "error", message: `opencode: ${e.message}` });
+  // back to the default: the one opencode lists first
+  const defaultAgent = async () => opencodeAgentOptions((await api("GET", `/api/agent?${srv.loc}`)).data ?? [])[0]?.default ?? "build";
   const reply = (q: any, decision: "once" | "reject") => api("POST", `/api/session/${st.sid}/permission/${q.id}/reply`, { decision }).catch(fail);
   const forms = new Map<string, { fields: FormField[] }>(); // asked forms by id
   const cancelForm = (id: string) => api("DELETE", `/api/session/${st.sid}/form/${id}`).catch(fail);
@@ -454,8 +464,10 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       await api("PATCH", `/api/session/${opts.resume}`, { permissions: rules }).catch((e: Error) => Promise.reject(Object.assign(e, { resume: true })));
       st.sid = opts.resume;
       await setModel();
+      // the session keeps its last agent: set (or cleared) while the adapter was stopped, it is sent again
+      await api("POST", `/api/session/${st.sid}/agent`, { agent: agent ?? (await defaultAgent()) }).catch(fail);
     } else {
-      const s = await api("POST", "/api/session", { location: { directory: opts.cwd }, permissions: rules, ...(model && { model: modelRef(model, effort) }) });
+      const s = await api("POST", "/api/session", { location: { directory: opts.cwd }, permissions: rules, ...(model && { model: modelRef(model, effort) }), ...(agent && { agent }) });
       st.sid = s.data.id;
       // duckdock's instructions: a synthetic message at the session's start, not run on its own (resume: false).
       if (opts.instructions) await api("POST", `/api/session/${st.sid}/synthetic`, { text: opts.instructions, description: "duckdock instructions", resume: false });
@@ -551,6 +563,11 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       model = splitModel(c.model);
       effort = c.effort;
       await setModel();
+      const next = c.options?.agent;
+      if (next !== agent) {
+        await api("POST", `/api/session/${st.sid}/agent`, { agent: next ?? (await defaultAgent()) });
+      }
+      agent = next;
     },
     async rename(title) {
       await api("PATCH", `/api/session/${st.sid}`, { title });

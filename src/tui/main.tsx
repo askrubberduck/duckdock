@@ -10,7 +10,7 @@ import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } fr
 import { isV1, VERSION, AGENTS, MAX_IMAGES, PLAN_AGENTS, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type Question, type HostSystem, type DiffCommit, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
 import { ago, ANSI, canInterrupt, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, outputOf, pendingApproval, pendingQuestion, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, waitingAfter, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, modelLabel, nextEffort, resetText, same, seedLoadout, switchBy, usageNote, windowLabel, type Slot } from "../client/models.ts";
-import { kindName, langOf, locale, setLang, t, tn } from "../i18n/index.ts";
+import { kindName, langOf, locale, optionName, setLang, t, tn } from "../i18n/index.ts";
 import { selAt, anchorOf, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, ESC_AGAIN, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, parentDir, pathParts, neighbour, newBelow, question, restoreTop, route, scrollPct, SLASH, SEP, shortModel, sideCols, shortVer, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
 import { useCleared } from "../client/cleared.ts";
@@ -29,7 +29,7 @@ import { createTickets, decomposeDraft, draftOf, keyOf as ticketKey, slugOf, typ
 import { reopen, useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
 import { clipImage, clipText, copyText, openUrl, fileImage, freeN, imagePaths, kept, tag, tagBefore, type Pic, type TuiImage } from "./clip.ts";
-import { listing, listings } from "./listing.ts";
+import { listing, listingOptions, listings } from "./listing.ts";
 import { dismissShown, label, shown as noticeShown, take } from "./notices.ts";
 import { watchdog, watchdogAway } from "./watchdog.ts";
 import pierreDark from "@pierre/theme/themes/pierre-dark.json";
@@ -764,7 +764,9 @@ function App({ client }: { client: Client }) {
   // chat (session.handoff) after a y.
   function setModel(s: Slot, back: FormPop | undefined, keep: boolean) {
     if (back) {
-      const f = { ...back, values: { ...back.values, agent: s.agent, model: s.model, effort: s.effort ?? "", fast: s.fast ? "1" : "" } };
+      // another agent: its options start at the defaults
+      const kept = s.agent === back.values.agent ? back.values : Object.fromEntries(Object.entries(back.values).filter(([k]) => !k.startsWith("opt:")));
+      const f = { ...back, values: { ...kept, agent: s.agent, model: s.model, effort: s.effort ?? "", fast: s.fast ? "1" : "" } };
       const m = popRef.current;
       return setPop(keep && m?.k === "menu" ? { ...m, back: f } : f);
     }
@@ -781,6 +783,12 @@ function App({ client }: { client: Client }) {
     setPop({ k: "choose", at: Date.now(), text: `${t("handoff.title", { target: `${s.agent} · ${slotLabel(host, s, r.session.workspace.projectId)}` })}? ${t("handoff.note")}`,
       opts: { y: () => call(host, "session.handoff", { session: r.session.id, agent: s.agent, ...(s.model && { model: s.model }), ...(s.effort && { effort: s.effort }), ...(fast && { fast: true }) })
         .then((n) => pickChat(key(host, n.id))) } });
+  }
+  // The menu over the form stays open on the form with the option set.
+  function setOptionInForm(back: FormPop, id: string, v: string) {
+    const m = popRef.current;
+    const f = { ...back, values: { ...back.values, [`opt:${id}`]: v } };
+    setPop(m?.k === "menu" ? { ...m, back: f } : f);
   }
   // The models menu: effort and fast of the current model, then the loadout (★), then every agent's listing
   // (a chat's own agent first; another agent's continues in a new chat).
@@ -801,6 +809,14 @@ function App({ client }: { client: Client }) {
       ...(info?.fast ? [{ left: `${t("models.fast")}: ${slot.fast ? t("tui.on") : t("tui.off")}`, right: "↻", ...pick({ ...slot, fast: !slot.fast || undefined }, true) }] : []),
       ...(!back && cur && PLAN_AGENTS.includes(slot.agent) ? [{ left: `${t("chat.plan")}: ${cur.session.plan ? t("tui.on") : t("tui.off")}`, right: "↻", keep: true,
         run: () => run(call(host, "session.configure", { session: cur.session.id, plan: !cur.session.plan })) }] : []),
+      // the agent's own options, cycled like effort; "" is its default. The form's go to its opt:<id> values.
+      ...(back || cur ? listingOptions(call, host, slot.agent, project).map((o): Item => {
+        const v = (back ? back.values[`opt:${o.id}`] : cur!.session.options?.[o.id]) ?? "";
+        const next = nextEffort(o.values.map((x) => x.id), v);
+        return { left: `${optionName(o)}: ${o.values.find((x) => x.id === v)?.name ?? (v || (o.default ? t("models.defaultIs", { name: o.default }) : t("common.default")))}`, right: "↻", keep: true,
+          run: () => back ? setOptionInForm(back, o.id, next)
+            : run(call(host, "session.configure", { session: cur!.session.id, options: { [o.id]: next || null } })) };
+      }) : []),
       ...(slots ?? []).map((s) => row(s, true)),
       ...(fixed ? [fixed, ...AGENTS.filter((a) => a !== fixed)] : AGENTS).flatMap((a) =>
         listing(call, host, a, project).map((m) => row({ agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }, false))),
@@ -944,7 +960,10 @@ function App({ client }: { client: Client }) {
     const agent = v("agent") as AgentKind;
     const perm = (["bypass", "ask"] as const).find((x) => t(`perm.${x}`) === v("permission")), permission = perm ? { permission: perm } : {};
     // The first message as typed (its spaces and blank lines are the user's); only an empty one is left out.
+    // the agent options picked in the models menu, kept as opt:<id> values
+    const options = Object.fromEntries(Object.entries(values).flatMap(([k, x]) => (k.startsWith("opt:") && x ? [[k.slice(4), x]] : [])));
     const opts = { ...(v("prompt") && { prompt: values.prompt! }), ...(v("model") && { model: v("model") }), ...(v("effort") && { effort: v("effort") }), ...(v("fast") && { fast: true }),
+      ...(Object.keys(options).length && { options }),
       ...(PLAN_AGENTS.includes(agent) && v("plan") !== t("common.default") && v("plan") && { plan: v("plan") === t("tui.on") }) };
     let s;
     if (m.kind === "import") {

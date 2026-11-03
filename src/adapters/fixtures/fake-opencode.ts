@@ -94,6 +94,8 @@ const server = Bun.serve({
     if (pathname === "/api/model") return fixture("opencode-v2-models.json");
     if (pathname === "/api/model/default") return fixture("opencode-v2-model-default.json");
     if (pathname === "/api/provider") return fixture("opencode-v2-providers.json");
+    if (pathname === "/api/agent") return fixture("opencode-v2-agents.json");
+    if (pathname === `/api/session/${SID}/agent`) return new Response(null, { status: 204 });
     if (pathname === `/api/session/${SID}/synthetic` || pathname === `/api/session/${SID}/model`) return Response.json({ data: {} });
     // A known command comes here, not to prompt.
     if (pathname === `/api/session/${SID}/command`) {

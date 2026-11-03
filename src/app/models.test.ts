@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { HostStatus } from "../protocol.ts";
 import type { ClientUpdate } from "../client/types.ts";
-import { canSeed, loadout, needsSeed, nextEffort, outside, seedLoadout, setLoadout, switchBy, syncLoadout, unavailable, type Slot } from "./models.tsx";
+import { canSeed, loadout, needsSeed, nextEffort, optionItems, outside, seedLoadout, setLoadout, switchBy, syncLoadout, unavailable, type Slot } from "./models.tsx";
 import { prefs, setPrefs } from "./settings.tsx";
 
 test("seedLoadout: each host's model per agent, local first, deduplicated, at most 8, with the host's effort", () => {
@@ -114,4 +114,15 @@ test("loadStatus: a refresh asks hostd to look again and keeps the known status 
   await Bun.sleep(0);
   expect(peekStatus("stale-box")?.tools.claude).toBeTruthy();
   expect(asked).toEqual([{}, { refresh: true }]); // re-reads the login PATH: a fresh install is found
+});
+
+test("optionItems: the default first (named where the agent says), then the values; a pick sets the id, the default null", () => {
+  const got: (string | null)[] = [];
+  const o = { id: "outputStyle", name: "Output style", values: [{ id: "default", name: "default" }, { id: "Learning", name: "Learning", description: "Teaches" }], default: "default" };
+  const items = optionItems(o, "Learning", (v) => void got.push(v));
+  expect(items.map((x) => [x!.label, !!x!.checked, x!.title])).toEqual([["default (default)", false, undefined], ["default", false, undefined], ["Learning", true, "Teaches"]]);
+  items[0]!.act!();
+  items[2]!.act!();
+  expect(got).toEqual([null, "Learning"]);
+  expect(optionItems({ ...o, default: undefined }, "", () => {})[0]).toMatchObject({ label: "default", checked: true });
 });

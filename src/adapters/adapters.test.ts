@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { chmodSync } from "node:fs";
 import { getEventListeners } from "node:events";
 import { type AdapterEvent, type AdapterStart, type ApprovalDecision, ASK_CAP, askNote, fitAsk, isV1, NEEDS_V2 } from "../protocol.ts";
-import { claude, claudeCommands, claudeContent, claudeModels, claudeOptions, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
+import { claude, claudeAgentOptions, claudeCommands, claudeContent, claudeModels, claudeOptions, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
 import { approvalOf, codex, codexConfig, codexInput, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
 import { commandLimits, COMPACTION_LOOP, listCommands as listOpencodeCommands, STILL_LOADING, granted, wildcard, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeFiles, opencodeLimits, opencodeEnv, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
 import { agentChat } from "./import.ts";
@@ -68,6 +68,29 @@ test("claude /clear: a cleared event, and the agent session id moves to the new 
   } finally {
     await a.stop();
   }
+});
+
+test("claude resume: an agent the transcript saved is cleared before the first message unless the chat sets one", async () => {
+  const d = await temp("dd-clagent-");
+  await writeFile(join(d, "claude"), `#!/bin/sh\nexec ${process.execPath} ${join(import.meta.dir, "fixtures/fake-claude.ts")} "$@"\n`);
+  chmodSync(join(d, "claude"), 0o755);
+  const sent = async (options?: Record<string, string>) => {
+    const log = join(d, `log-${options ? "set" : "unset"}`);
+    let done = () => {};
+    const ended = new Promise<void>((r) => (done = r));
+    const a = await claude({ cwd: tmpdir(), binary: join(d, "claude"), env: { FAKE_CLAUDE_LOG: log }, resume: "fake-claude-session", ...(options && { options }), permission: "bypass",
+      beforeTool: async () => {}, emit: (e) => e.type === "turn_complete" && done() });
+    try {
+      a.send("hi");
+      await ended;
+    } finally {
+      await a.stop();
+    }
+    return (await Bun.file(log).text()).trim().split("\n").map((l) => JSON.parse(l)).flatMap((m) =>
+      m.type === "user" ? ["user"] : m.request?.subtype === "apply_flag_settings" ? [`flags ${JSON.stringify(m.request.settings)}`] : []);
+  };
+  expect(await sent()).toEqual(['flags {"agent":null}', "user"]);
+  expect(await sent({ agent: "reviewer" })).toEqual(["user"]);
 });
 
 test("claude background_tasks_changed: a Monitor makes no task event, but counts; ambient ones don't", async () => {
@@ -652,6 +675,31 @@ test("opencode: the default model is sent as the model it stands for, after anot
   expect((await models()).at(-1)).toEqual(big);
 });
 
+test("opencode: the agent option goes on create, a change to /agent (default: the one listed first), and on resume", async () => {
+  const binary = await fakeBin();
+  const dir = await temp("dd-ocagent-");
+  const env = { FAKE_OPENCODE_LOG: join(dir, "log") };
+  const reqs = async () => (await Bun.file(env.FAKE_OPENCODE_LOG).text()).trim().split("\n").map((l) => JSON.parse(l)).filter((r) => r.method === "POST");
+  const a = await withFake("fake-opencode.ts", () => opencode({ cwd: tmpdir(), binary, env, options: { agent: "plan" }, permission: "ask", emit() {}, beforeTool: async () => {} }));
+  try {
+    await a.configure!({ options: { agent: "plan" } }); // unchanged: no switch
+    await a.configure!({});
+    await a.configure!({ options: { agent: "plan" } });
+  } finally {
+    await a.stop();
+  }
+  const r = await reqs();
+  expect(r.find((x) => x.path === "/api/session")?.body.agent).toBe("plan");
+  expect(r.filter((x) => x.path.endsWith("/agent")).map((x) => x.body.agent)).toEqual(["build", "plan"]);
+  const b = await withFake("fake-opencode.ts", () => opencode({ cwd: tmpdir(), binary, env, resume: "ses_fake", options: { agent: "plan" }, permission: "ask", emit() {}, beforeTool: async () => {} }));
+  await b.stop();
+  expect((await reqs()).filter((x) => x.path.endsWith("/agent")).at(-1)?.body.agent).toBe("plan");
+  // cleared while stopped: the resume sends the default back (the session kept plan)
+  const c = await withFake("fake-opencode.ts", () => opencode({ cwd: tmpdir(), binary, env, resume: "ses_fake", permission: "ask", emit() {}, beforeTool: async () => {} }));
+  await c.stop();
+  expect((await reqs()).filter((x) => x.path.endsWith("/agent")).at(-1)?.body.agent).toBe("build");
+});
+
 test("opencode: a failed codemode script is an error, its shell exit status too", () => {
   const st = newState("s");
   const ev = (id: string, metadata: object) => ({ type: "session.tool.success", data: { sessionID: "s", id, content: [{ type: "text", text: "x" }], metadata } });
@@ -772,7 +820,7 @@ test("claude model list: the default row marks the alias it resolves to", async 
 });
 
 test("codex model/list is paged to the end and mapped", async () => {
-  const ms = await withFake("fake-codex.ts", () => listCodexModels({ cwd: tmpdir() }));
+  const { models: ms } = await withFake("fake-codex.ts", () => listCodexModels({ cwd: tmpdir() }));
   expect(ms.map((m) => m.id)).toEqual(["gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"]);
   expect(ms[0]).toEqual({ id: "gpt-6.1-sol", name: "GPT-6.1-Sol", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "medium", isDefault: true, fast: "priority" });
   expect(ms[1]).toMatchObject({ defaultEffort: "low" });
@@ -814,11 +862,16 @@ test("opencode models -> models: variants as efforts, the default marked, never 
   expect(opencodeModels([{ providerID: "p", id: "off", name: "Off", enabled: false, variants: [] }], null, [])).toEqual([]);
 });
 
-test("opencode listModels asks a serve for /api/model, its default and the providers", async () => {
+test("opencode listModels asks a serve for /api/model, its default, the providers and the agents", async () => {
   const binary = await fakeBin();
-  const ms = await withFake("fake-opencode.ts", () => listOpencodeModels({ cwd: tmpdir(), binary }));
+  const { models: ms, options } = await withFake("fake-opencode.ts", () => listOpencodeModels({ cwd: tmpdir(), binary }));
   expect(ms).toHaveLength(10);
   expect(ms.filter((m) => m.isDefault).map((m) => m.id)).toEqual(["opencode/big-pickle"]);
+  // primary, visible agents only
+  expect(options).toEqual([{ id: "agent", name: "Agent", default: "build", values: [
+    { id: "build", name: "Build", description: "The default agent. Executes tools based on configured permissions." },
+    { id: "plan", name: "Plan", description: "Plan mode. Disallows all edit tools." },
+  ] }]);
 });
 
 
@@ -909,6 +962,19 @@ test("claude options: an untrusted project loads only the user's settings; AskUs
   expect(claudeOptions(o, "claude", new Map()).settingSources).toEqual(["user"]);
   expect(claudeOptions({ ...o, trusted: true }, "claude", new Map()).settingSources).toEqual(["user", "project", "local"]);
   expect(claudeOptions(o, "claude", new Map()).disallowedTools).toBeUndefined();
+});
+
+test("claude agent options: agents and output styles listed; the start takes them", () => {
+  expect(claudeAgentOptions({ agents: [{ name: "reviewer", description: "Reviews" }], output_style: "default", available_output_styles: ["default", "Explanatory"] })).toEqual([
+    { id: "agent", name: "Agent", values: [{ id: "reviewer", name: "reviewer", description: "Reviews" }] },
+    { id: "outputStyle", name: "Output style", values: [{ id: "default", name: "default" }, { id: "Explanatory", name: "Explanatory" }], default: "default" },
+  ]);
+  expect(claudeAgentOptions({ agents: [], output_style: "default", available_output_styles: [] })).toEqual([]);
+  const o: AdapterStart = { cwd: "/x", permission: "ask", emit: () => {}, beforeTool: async () => {} };
+  const c = claudeOptions({ ...o, fast: true, options: { agent: "reviewer", outputStyle: "Explanatory" } }, "claude", new Map());
+  expect([c.agent, c.settings]).toEqual(["reviewer", { fastMode: true, outputStyle: "Explanatory" }]);
+  const d = claudeOptions(o, "claude", new Map());
+  expect([d.agent, d.settings]).toEqual([undefined, undefined]);
 });
 
 test("duckdock's MCP server: beside the user's own in each agent's start; its writes are asked, its reads not", async () => {
@@ -1232,7 +1298,7 @@ for (const how of ["interrupt", "stop"] as const)
     }));
 
 test("antigravity models: agy models' id\\tname lines", async () => {
-  expect(await withAgy(() => listAgyModels({ cwd: tmpdir() }))).toEqual([
+  expect((await withAgy(() => listAgyModels({ cwd: tmpdir() }))).models).toEqual([
     { id: "gemini-4-argon-high", name: "Gemini 4 Argon (High)", efforts: [] },
     { id: "gemini-3.8-flash-low", name: "Gemini 3.8 Flash (Low)", efforts: [] },
   ]);

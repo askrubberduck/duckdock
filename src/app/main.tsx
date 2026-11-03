@@ -280,6 +280,10 @@ function App({ client }: { client: Client }) {
   const why = useAvailability(call, wsRow?.host.name, !!wsRow?.host.connected, project?.id);
   // The composer's model: the pick, else the first loadout slot this host can run, else the host's agent default.
   const pickSel: Slot = sel ?? loadout().find((s) => !why(s)) ?? { agent: "claude", model: "" };
+  // the new chat's agent options, kept while its host, project and agent stay the picked ones (a project's agents differ)
+  const optsKey = `${wsRow?.host.name}\0${project?.id}\0${pickSel.agent}`;
+  const [newOpts, setNewOpts] = useState<{ key: string; v: Record<string, string> } | null>(null);
+  const pickOpts = newOpts?.key === optsKey ? newOpts.v : {};
   // The composer's command menu: the chat's commands, or in the new-chat composer the picked agent's.
   const slash = useSlash(call, wsRow?.host.name, composing ? { agent: pickSel.agent, ...(project && { project: project.id }) } : cur && { session: cur.session.id }, text, setText);
   const agent = pickSel.agent;
@@ -640,7 +644,7 @@ function App({ client }: { client: Client }) {
       const m = pickSel;
       const images = att.atts.map(({ mime, data }) => ({ mime, data })), clear = att.clear;
       const fast = fastOf(host, m, project?.id);
-      sent(call(host, "session.create", { workspace: wsRow.ws.id, agent: m.agent, ...(perm && { permission: perm }), ...(m.model && { model: m.model }), ...(m.effort && { effort: m.effort }), ...(fast && { fast: true }), ...(plan && PLAN_AGENTS.includes(m.agent) && { plan: plan === "on" }), prompt: text, ...(images.length && { images }) }).then((s) => (clear(), setPrefs({ bypassNoted: true }), pickChat(host, s))));
+      sent(call(host, "session.create", { workspace: wsRow.ws.id, agent: m.agent, ...(perm && { permission: perm }), ...(m.model && { model: m.model }), ...(m.effort && { effort: m.effort }), ...(fast && { fast: true }), ...(Object.keys(pickOpts).length && { options: pickOpts }), ...(plan && PLAN_AGENTS.includes(m.agent) && { plan: plan === "on" }), prompt: text, ...(images.length && { images }) }).then((s) => (clear(), setPrefs({ bypassNoted: true }), pickChat(host, s))));
     } else if (cur && text.trim() === "/compact") sent(call(cur.host.name, "session.compact", { session: cur.session.id }));
     else if (cur && bang) sent(call(cur.host.name, "session.shell", { session: cur.session.id, command: text.slice(1) }));
     else if (cur) {
@@ -1236,7 +1240,8 @@ function App({ client }: { client: Client }) {
         <span className="dim small hint">{t(cur ? "chat.composeHintBack" : "chat.composeHint")}</span>
       </>}
       model={<>
-        <ModelMenu call={call} host={wsRow!.host.name} project={project?.id} value={pickSel} set={setSel} editLoadout={() => settings("models")} openAgent={(a) => settings("agents", { host: wsRow!.host.name, agent: a })} />
+        <ModelMenu call={call} host={wsRow!.host.name} project={project?.id} value={pickSel} set={setSel} editLoadout={() => settings("models")}
+          options={pickOpts} setOption={(id, v) => { const { [id]: _, ...rest } = pickOpts; setNewOpts({ key: optsKey, v: v === null ? rest : { ...rest, [id]: v } }); }} openAgent={(a) => settings("agents", { host: wsRow!.host.name, agent: a })} />
         <ContextChip client={client} host={wsRow!.host.name} agent={pickSel.agent} open={overlay?.k === "usage"} setOpen={(o) => setOverlay(o ? { k: "usage" } : null)} keyHint={kbd("u")!}
           details={() => settings("agents", { host: wsRow!.host.name, agent: pickSel.agent })} />
       </>} />
@@ -1256,7 +1261,8 @@ function App({ client }: { client: Client }) {
       model={<>
         <ModelMenu call={call} host={cur.host.name} project={project?.id} fixed={cur.session.agent} value={chatSel(cur)} set={(m) => switchModel(cur, m)}
           busy={busy(cur) ? t("handoff.busy") : undefined} handoff={handoffReq?.k === cur.key ? handoffReq.n : undefined}
-          editLoadout={() => settings("models")} openAgent={(a) => settings("agents", { host: cur.host.name, agent: a })} note={noted === cur.key ? t("models.nextTurn") : undefined} />
+          editLoadout={() => settings("models")} openAgent={(a) => settings("agents", { host: cur.host.name, agent: a })} note={noted === cur.key ? t("models.nextTurn") : undefined}
+          options={cur.session.options} setOption={(id, v) => run(call(cur.host.name, "session.configure", { session: cur.session.id, options: { [id]: v } }).then(() => setNoted(cur.key)))} />
         <ContextChip client={client} host={cur.host.name} agent={cur.session.agent} session={cur.session} cost={prefs().showCost ? cost : undefined} open={overlay?.k === "usage"} setOpen={(o) => setOverlay(o ? { k: "usage" } : null)} keyHint={kbd("u")!}
           compact={busy(cur) ? undefined : () => run(call(cur.host.name, "session.compact", { session: cur.session.id }))}
           details={() => settings("agents", { host: cur.host.name, agent: cur.session.agent })} />

@@ -344,8 +344,20 @@ export async function startServer(
     return { env, binary, secrets, cwd, untrusted: !trusted, key };
   };
   // An effort (or fast mode) the cached listing says the model lacks is refused; an unlisted model is the CLI's to judge.
-  function checkModel(agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean) {
-    const m = modelCache.get(listing(agent, project).key)?.models.find((x) => (model === undefined ? x.isDefault : x.id === model));
+  // So is an option id or value the listing lacks; options are always checked, listing first when nothing is cached.
+  async function checkModel(agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean, options?: Record<string, string>) {
+    let cached = modelCache.get(listing(agent, project).key);
+    if (!cached && options && Object.keys(options).length) {
+      const r = await agentModels({ agent, project });
+      if (r.error) throw new Error(`cannot check ${agent}'s options: ${r.error}`);
+      cached = r;
+    }
+    for (const [id, v] of Object.entries(options ?? {})) {
+      const o = cached!.options?.find((x) => x.id === id);
+      if (!o) throw new Error(`${agent} has no option ${id}`);
+      if (!o.values.some((x) => x.id === v)) throw new Error(`${o.name} has no value ${v}; one of ${o.values.map((x) => x.id).join(", ")}`);
+    }
+    const m = cached?.models.find((x) => (model === undefined ? x.isDefault : x.id === model));
     if (effort !== undefined && m && !m.efforts.includes(effort)) {
       throw new Error(`${m.id} takes no effort ${effort}${m.efforts.length ? `; one of ${m.efforts.join(", ")}` : ""}`);
     }
@@ -359,8 +371,8 @@ export async function startServer(
     if (!run) {
       run = timed(p.agent, (signal) => lister(p.agent)({ binary, env, cwd, signal, untrusted }))
         .then(
-          (models) => {
-            const r = { models, fetchedAt: Date.now() };
+          (l) => {
+            const r = { ...l, fetchedAt: Date.now() };
             modelCache.set(key, r);
             return r;
           },

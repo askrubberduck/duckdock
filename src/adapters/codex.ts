@@ -298,7 +298,7 @@ async function allModels(call: <T>(method: string, params: unknown) => Promise<T
 export const listModels: ListModels = async (o) => {
   const { p, call } = await appServer(o);
   try {
-    return codexModels(await allModels(call));
+    return { models: codexModels(await allModels(call)) };
   } finally {
     p.kill();
   }

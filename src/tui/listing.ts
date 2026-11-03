@@ -3,21 +3,26 @@
 // must never become a call loop when the host refuses.
 import type { Client } from "../client/types.ts";
 import { changed } from "../client/store.ts";
-import type { AgentKind, ModelInfo } from "../protocol.ts";
+import type { AgentKind, AgentOption, ModelInfo } from "../protocol.ts";
 
 export const LIST_TTL = 10 * 60_000, LIST_RETRY = 30_000;
 // models null: never loaded; until: when to ask again (Infinity while in flight).
-export const listings = new Map<string, { models: ModelInfo[] | null; until: number }>();
+export const listings = new Map<string, { models: ModelInfo[] | null; options?: AgentOption[]; until: number }>();
 export function listing(call: Client["call"], host: string, agent: AgentKind, project?: string, now = Date.now()): ModelInfo[] {
   const k = `${host}/${agent}/${project ?? ""}`;
   const x = listings.get(k);
   if (!x || now >= x.until) {
-    const models = x?.models ?? null;
-    listings.set(k, { models, until: Infinity });
+    const models = x?.models ?? null, options = x?.options;
+    listings.set(k, { models, options, until: Infinity });
     call(host, "agent.models", { agent, ...(project && { project }) }).then(
-      (r) => listings.set(k, { models: r.models, until: Date.now() + LIST_TTL }),
-      () => listings.set(k, { models, until: Date.now() + LIST_RETRY }),
+      (r) => listings.set(k, { models: r.models, options: r.options, until: Date.now() + LIST_TTL }),
+      () => listings.set(k, { models, options, until: Date.now() + LIST_RETRY }),
     ).then(changed);
   }
   return x?.models ?? [];
+}
+// The agent's advertised options, from the same listing.
+export function listingOptions(call: Client["call"], host: string, agent: AgentKind, project?: string): AgentOption[] {
+  listing(call, host, agent, project);
+  return listings.get(`${host}/${agent}/${project ?? ""}`)?.options ?? [];
 }
