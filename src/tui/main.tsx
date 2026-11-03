@@ -21,7 +21,7 @@ import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type Chang
 import { answerPlan, planOf, toolLabel, type PlanAct } from "../client/tools.ts";
 import { nowStep, pagerCmd } from "../client/steps.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
-import { lastFile, PREFS, readBell, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLoadout } from "../client/prefs.ts";
+import { LABS, lastFile, PREFS, readBell, readLabs, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout } from "../client/prefs.ts";
 import { openState } from "../client/state.ts";
 import { synced } from "./synced.ts";
 import { CHECK_ROLE, MARK_LOOK, scriptState } from "../client/look.ts";
@@ -60,7 +60,7 @@ type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, strin
 // (p: the project's trust mode), tickets (T: a new workspace from one).
 // up: the popup this one was opened from (a menu's row, a tasks' x): esc goes back to it, its query and row kept.
 type Pop = ({ up?: Pop } & (
-  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "trust" | "turns" | "tickets" | "factory"; q: string; idx: number; sel?: string; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
+  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "trust" | "turns" | "tickets" | "factory" | "labs"; q: string; idx: number; sel?: string; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document), ↑/↓ scroll it.
   | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string; doc?: string }
@@ -726,7 +726,13 @@ function App({ client }: { client: Client }) {
 
   // Loadout: the prefs file shared with the app (client/prefs.ts); seeded once from the hosts' model settings.
   const [slots, setSlots] = useState(() => readLoadout(PREFS, (e) => queueMicrotask(() => logActivity(e)))); // not mid-render
-  useEffect(() => watchLoadout(() => (setSlots(readLoadout(PREFS, logActivity)), (bell.current = readBell()))), []);
+  // Factory's lab turned off elsewhere (the app, another TUI): its popup, and any it opened, close.
+  const inFactory = (p?: Pop | null): boolean => !!p && ((p.k === "menu" && p.kind === "factory") || inFactory(p.up));
+  useEffect(() => watchLoadout(() => {
+    setSlots(readLoadout(PREFS, logActivity));
+    bell.current = readBell();
+    if (!readLabs().includes("factory") && inFactory(popRef.current)) setPop(null);
+  }), []);
   const online = connectedHosts().join();
   useEffect(() => {
     if (slots || !canSeed(state.hosts)) return;
@@ -904,7 +910,9 @@ function App({ client }: { client: Client }) {
   // Into or out of the form's message: the query is that field's, or the composer's again.
   useEffect(() => (setSlashShut(null), reslash()), [!!formSlash]);
   const desc = (id: string) => ((b) => t(b.desc ?? b.label))(KEYS.find((b) => b.id === id)!);
-  const own = () => Object.entries(SLASH).map(([name, id]) => ({ name, description: desc(id) }));
+  // /labs only once typed; /factory only with its lab on.
+  const unlisted = (id: string, q: string) => (id === "labs" && !q) || (id === "factory" && !readLabs().includes("factory"));
+  const own = () => Object.entries(SLASH).filter(([, id]) => !unlisted(id, slashQ ?? "")).map(([name, id]) => ({ name, description: desc(id) }));
   const slashList = (slashing && (formSlash || (!pop && focus === "composer" && !asking && !questing)) && slashShut !== slashQ
     && slashMatches([...(slashMid || formSlash ? [] : [...builtins(), ...own()]), ...cmds], `/${slashQ}`)) || [];
   // The command menu (the composer's and the new-chat form's), w columns wide: a rule with the pick's place, then a
@@ -1113,6 +1121,7 @@ function App({ client }: { client: Client }) {
   // The workspaces panel, or the main view showing its row; or a / command, which acts on the open chat's workspace.
   const viaSlash = useRef(false);
   function slashRun(name: string) {
+    if (SLASH[name] === "factory" && !readLabs().includes("factory")) return;
     viaSlash.current = true;
     try { ACT[SLASH[name]!]!(); } finally { viaSlash.current = false; }
   }
@@ -1341,6 +1350,12 @@ function App({ client }: { client: Client }) {
     const timer = setInterval(load, 3000);
     return () => void ((live = false), clearInterval(timer));
   }, [facOpen]);
+  // /labs: a row per lab; enter turns it on or off in the prefs file the app shares.
+  function labsItems(): Item[] {
+    const on = readLabs();
+    return [{ left: t("labs.note"), right: "", fg: C.dim, keep: true }, ...LABS.map((id): Item => ({ left: t(`labs.${id}`), right: t(on.includes(id) ? "tui.on" : "tui.off"), keep: true,
+      run: () => (writeLinks({ labs: on.includes(id) ? on.filter((x) => x !== id) : [...on, id] }), setPop((m) => m && { ...m })) }))];
+  }
   function factoryItems(): Item[] {
     const rows = Object.entries(fac).filter(([h]) => connectedHosts().includes(h)).flatMap(([host, r]) => {
       const ids = [...new Set([...Object.keys(r.configured), ...r.items.map((i) => i.project), ...r.halted])];
@@ -1424,6 +1439,7 @@ function App({ client }: { client: Client }) {
     rewind: () => turnsPick("reset"),
     deliver: () => resolveMsg(true),
     factory: () => setPop({ k: "menu", kind: "factory", q: "", idx: 0 }),
+    labs: () => setPop({ k: "menu", kind: "labs", q: "", idx: 1 }),
     discard: () => resolveMsg(false),
     usage: () => (cur ? setPop({ k: "menu", kind: "usage", q: "", idx: 0 }) : false),
     hostInfo: () => {
@@ -1541,7 +1557,7 @@ function App({ client }: { client: Client }) {
     const acts: Item[] = [
       ...(omitted ? [{ left: t("tui.openOmitted"), right: omitted.omitted!, run: () => dump(omitted.seq) }] : []),
       ...keyed.map((b) => ({ left: t(b.desc ?? b.label), right: keyText(b), run: () => ACT[b.id]?.(b.keys[0]) })),
-      ...Object.entries(SLASH).filter(([, id]) => !keyed.some((b) => b.id === id)).map(([name, id]) => ({ left: desc(id), right: `/${name}`, run: () => slashRun(name) })),
+      ...Object.entries(SLASH).filter(([, id]) => !keyed.some((b) => b.id === id) && !unlisted(id, q)).map(([name, id]) => ({ left: desc(id), right: `/${name}`, run: () => slashRun(name) })),
     ];
     const ql = q.toLowerCase(), has = (x: Item) => `${x.left} ${x.right}`.toLowerCase().includes(ql);
     return ql ? [...acts.filter(has), ...hits, ...acts.filter((x) => !has(x) && fuzzy(ql, `${x.left} ${x.right}`.toLowerCase()))] : [...hits, ...acts];
@@ -1596,7 +1612,7 @@ function App({ client }: { client: Client }) {
   }
   const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m) : m.kind === "palette" ? paletteItems(m.q)
     : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : m.kind === "checks" ? checkItems() : m.kind === "host" ? hostItems(m.host!)
-      : m.kind === "usage" ? usageItems() : m.kind === "turns" ? turnItems(m.how!) : m.kind === "trust" ? trustItems(m.host!, m.project!) : m.kind === "tickets" ? ticketItems(m.host!, m.project!) : m.kind === "factory" ? factoryItems() : activity.map((a) => ({ left: a, right: "" })))
+      : m.kind === "usage" ? usageItems() : m.kind === "turns" ? turnItems(m.how!) : m.kind === "trust" ? trustItems(m.host!, m.project!) : m.kind === "tickets" ? ticketItems(m.host!, m.project!) : m.kind === "factory" ? factoryItems() : m.kind === "labs" ? labsItems() : activity.map((a) => ({ left: a, right: "" })))
       .filter((x) => fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()));
   // /factory: the row shown selected is held by its id from the first render it appears in (opened, filtered, loaded).
   useEffect(() => {
@@ -2160,7 +2176,7 @@ function App({ client }: { client: Client }) {
       : p.kind === "models" ? `${t("models.model")} · ${tg ? `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ""}`
       : p.kind === "add" ? t("modal.addProject") : p.kind === "palette" ? t("tui.paletteTitle") : p.kind === "checks" ? `${t("pr.checks")} · #${prView?.n}`
       : p.kind === "host" ? t("tui.hostTitle", { host: p.host! }) : p.kind === "usage" && cur ? t("tui.usageTitle", { agent: cur.session.agent, host: cur.host.name })
-      : p.kind === "trust" ? t("tui.trust", { name: findProject(p.host!, p.project!)?.name ?? "" }) : p.kind === "tickets" ? t("tui.ticketsTitle") : p.kind === "factory" ? t("factory.title")
+      : p.kind === "trust" ? t("tui.trust", { name: findProject(p.host!, p.project!)?.name ?? "" }) : p.kind === "tickets" ? t("tui.ticketsTitle") : p.kind === "factory" ? t("factory.title") : p.kind === "labs" ? t("labs.title")
       : p.kind === "turns" ? t(p.how === "reset" ? "fork.reset" : p.how === "workspace" ? "fork.workspace" : "fork.tab") : t("tui.k.log");
   };
   // A nested popup's title: its path, "palette › host · local" (Popup cuts it from the left).

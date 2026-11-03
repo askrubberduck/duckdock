@@ -21,7 +21,7 @@ import { AddMenu, Pending, useAttachments } from "./attach.tsx";
 import { ApprovalStrip, Chat, QuestionCard, Deliver, type ForkAt, HostDown, OpenEvent, retryOf } from "./chat.tsx";
 import { pagerCmd } from "../client/steps.ts";
 import { answerPlan, type PlanAct, planOf } from "../client/tools.ts";
-import { canSeed, fastOf, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, type Slot, switchBy, syncLoadout, useAvailability } from "./models.tsx";
+import { canSeed, fastOf, lab, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, type Slot, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { LinkHost, links } from "./markdown.tsx";
 import { type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem } from "./ui/menu.tsx";
 import { scriptDone, Side, useDock, useScripts } from "./dock.tsx";
@@ -40,7 +40,7 @@ import { putDraft, useDrafts } from "./drafts.ts";
 import { dismissLost, lostOf, shelf, shelfOp, startShared } from "./shared.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Boundary, ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
-import { AddHost, AddProject, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, PlanBadge, planKey, type PlanPick, type Row, run, sshReason, tilde, useHostSettings, usePlanDefault, type WsParams } from "./modals.tsx";
+import { AddHost, AddProject, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, Labs, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, PlanBadge, planKey, type PlanPick, type Row, run, sshReason, tilde, useHostSettings, usePlanDefault, type WsParams } from "./modals.tsx";
 import { Report } from "./report.tsx";
 import { Work } from "./work.tsx";
 import { type Enqueue, Factory, type FactoryCounts, type FactoryView } from "./factory.tsx";
@@ -699,6 +699,9 @@ function App({ client }: { client: Client }) {
   const facSetUp = (host: string, id: string) => settings("project", { host, project: key(host, id), sec: "factory" });
   // The Factory in a view; its Settings row: the first set-up project's Factory section.
   const openFactory = (fv?: FactoryView | "settings", pre?: Enqueue) => fv === "settings" ? facN.first && facSetUp(facN.first.host, facN.first.id) : setOverlay({ k: "factory", fv, pre });
+  // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
+  const facLab = lab("factory");
+  useEffect(() => void (!facLab && setOverlay((o) => (o?.k === "factory" ? null : o))), [facLab]);
   // Exit 0 is confirmed by host.status (retried: the CLI may write its credentials late); a failed
   // login keeps its tab, whose output is the only diagnostics. Closing the tab kills the login; serve still
   // reports that exit, which is not a result (tabsRef: the closure's tabs are stale).
@@ -816,7 +819,8 @@ function App({ client }: { client: Client }) {
     { id: "keys", key: "/", label: t("cmd.keys"), run: () => setOverlay({ k: "keys" }), keywords: "shortcuts hotkeys" },
     { id: "usage", key: "u", label: t("cmd.usage"), run: () => setOverlay({ k: "usage" }), off: !wsRow || view !== "chat" || (!cur && !composing), keywords: "limits plan quota credits context compact" },
     { id: "work", label: t("work.cmd"), run: () => setOverlay({ k: "work" }), keywords: "board tickets issues kanban factory" },
-    { id: "factory", label: t("factory.cmd"), run: () => openFactory(), keywords: "line queue andon agents" },
+    { id: "factory", label: t("factory.cmd"), run: () => openFactory(), keywords: "line queue andon agents", off: !lab("factory") },
+    { id: "labs", label: t("labs.title"), run: () => setOverlay({ k: "labs" }), keywords: "labs experiments эксперименты" }, // the palette lists it only once typed
     { id: "report", label: t("cmd.report"), run: () => setOverlay({ k: "report" }), keywords: "usage cost tokens spend accounts" },
     { id: "handoff", label: t("cmd.handoff"), run: () => cur && continueWith(cur), off: !cur || composing || busy(cur), keywords: "handoff agent claude codex opencode" },
     { id: "fork", label: t("fork.tab"), run: () => cur && lastEnd && forkAt(cur)("tab", lastEnd.seq), off: !cur || composing || busy(cur) || !lastEnd, keywords: "fork branch copy" },
@@ -1189,7 +1193,7 @@ function App({ client }: { client: Client }) {
           run: () => (w ? pickWs(h.name, w.id) : sw ? run(switchPr(h, wsRow!.ws, x)) : run(createWs(h.name, p, { mode: "worktree", pr: x.number }))),
         };
       }))),
-      ...cmds.filter((c) => !c.off && c.id !== "palette").map((c) => ({ id: c.id, group: t("pal.actions"), label: c.label, kbd: kbd(c.key) ?? c.bare, keywords: c.keywords, run: c.run })),
+      ...cmds.filter((c) => !c.off && c.id !== "palette" && (q || c.id !== "labs")).map((c) => ({ id: c.id, group: t("pal.actions"), label: c.label, kbd: kbd(c.key) ?? c.bare, keywords: c.keywords, run: c.run })),
       ...state.hosts.flatMap((h) => h.projects.flatMap((p) => [
         ...(canAddWs(h, p) && h.connected ? [{ id: `nw${h.name}/${p.id}`, label: t("pal.newWsIn", { name: p.name }), hint: h.name, run: () => quickWs(h.name, p) }] : []),
         { id: `ps${h.name}/${p.id}`, label: t("pal.projectSettings", { name: p.name }), hint: h.name, run: () => projectSettings(h.name, p) },
@@ -1423,7 +1427,7 @@ function App({ client }: { client: Client }) {
         <Boundary key="work" className="work" close={() => setOverlay(null)}><Work client={client} item={overlay.item} setItem={(item) => setOverlay({ k: "work", item })} close={() => setOverlay(null)} openChat={pickChat}
           start={(host, project, ticket) => setOverlay({ k: "workspace", host, project, ticket })} factory={(pre) => openFactory(undefined, pre)} /></Boundary>
       )}
-      {overlay?.k === "factory" && <Boundary key="factory" className="work" close={() => setOverlay(null)}><Factory client={client} pre={overlay.pre} fv={overlay.fv} go={(fv) => openFactory(fv)} close={() => setOverlay(null)} openChat={pickChat} setUp={facSetUp} onCounts={setFacN} /></Boundary>}
+      {overlay?.k === "factory" && lab("factory") && <Boundary key="factory" className="work" close={() => setOverlay(null)}><Factory client={client} pre={overlay.pre} fv={overlay.fv} go={(fv) => openFactory(fv)} close={() => setOverlay(null)} openChat={pickChat} setUp={facSetUp} onCounts={setFacN} /></Boundary>}
       {overlay?.k === "report" && <Boundary key="report" className="work" close={() => setOverlay(null)}><Report client={client} close={() => setOverlay(null)} /></Boundary>}
 
       <footer className="statusbar" inert={behind}>
@@ -1453,6 +1457,7 @@ function App({ client }: { client: Client }) {
       )}
       {overlay?.k === "keys" && <Keymap cmds={cmds} close={() => setOverlay(null)} />}
       {overlay?.k === "notices" && <Notices close={() => setOverlay(null)} />}
+      {overlay?.k === "labs" && <Labs close={() => setOverlay(null)} />}
       {overlay?.k === "settings" && (
         <Boundary key="settings" className="settings-screen" close={() => setOverlay(null)}><Settings client={client} tickets={client.tickets} init={overlay} close={() => setOverlay(null)} login={login} install={install} addHost={addHost} reconnect={(h) => run(client.reconnectHost(h))}
           openFile={(host, path) => openEditor(host, ...split(path))} fileItems={(host, path) => editorItems(host, ...split(path))} /></Boundary>

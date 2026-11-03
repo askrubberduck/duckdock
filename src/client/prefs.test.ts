@@ -3,7 +3,7 @@ import { readdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readBell, readLoadout, watchLoadout, writeLoadout } from "./prefs.ts";
+import { readBell, readLabs, readLoadout, watchLoadout, writeLinks, writeLoadout } from "./prefs.ts";
 import { until } from "../test-hostd.ts";
 
 const dir = await mkdtemp(join(tmpdir(), "dd-prefs-"));
@@ -42,4 +42,15 @@ test("bell: on unless false; a loadout write keeps it", () => {
   writeFileSync(f, '{"bell":false}');
   writeLoadout([{ agent: "claude", model: "opus" }], f);
   expect([readBell(f), readLoadout(f)]).toEqual([false, [{ agent: "claude", model: "opus" }]]);
+});
+
+test("labs: off unless listed; unknown ids and a non-array dropped; written beside the rest", () => {
+  const f = join(dir, "labs.json");
+  expect(readLabs(f)).toEqual([]);
+  for (const [labs, want] of [[["nope", "factory"], ["factory"]], ["factory", []], [{ factory: true }, []]] as const) {
+    writeFileSync(f, JSON.stringify({ labs, bell: false }));
+    expect(readLabs(f)).toEqual(want as never);
+  }
+  writeLinks({ labs: ["factory"] }, f);
+  expect([readLabs(f), readBell(f)]).toEqual([["factory"], false]);
 });

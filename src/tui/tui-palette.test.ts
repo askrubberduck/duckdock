@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { tuiHarness } from "./tui-harness.ts";
 
-const { tmux, screen, until, keys, fresh, toApproval, count, burst, burstFrom } = tuiHarness();
+const { home, tmux, screen, until, keys, fresh, toApproval, count, burst, burstFrom, launch, tuiCmd } = tuiHarness();
 
 // The steps after (§3.4 steps 8-10).
 test.skipIf(!Bun.which("tmux"))("8: ^k is one palette, from the composer too: a chat, a workspace, an action, the activity log", async () => {
@@ -158,4 +160,24 @@ test.skipIf(!Bun.which("tmux"))("review: during a turn the lists' hint says esc 
   await fresh(); // mid-turn
   await keys("Tab");
   await until("the hint", (s) => s.trimEnd().split("\n").at(-1)!.startsWith("esc interrupt  ! approve  enter open"));
+}, 30_000);
+
+// Labs: /labs only once typed; /factory nowhere until its lab is on, then in the palette.
+test.skipIf(!Bun.which("tmux"))("/labs turns Factory on: /factory absent before, listed after", async () => {
+  mkdirSync(join(home, "labs"), { recursive: true });
+  launch(tuiCmd(`TMPDIR=${join(home, "labs")}`)); // a prefs file of its own, no lab on
+  await until("the workspaces", (s) => s.includes("Request logging"));
+  await keys("C-k");
+  tmux("send-keys", "-t", "tui", "-l", "factory");
+  await until("the palette without it", (s) => s.includes("│/ factory") && !s.includes("/factory"));
+  await keys("Escape", "C-k");
+  tmux("send-keys", "-t", "tui", "-l", "lab");
+  await until("the labs row", (s) => /│› Labs: features in testing\s+\/labs│/.test(s));
+  await keys("Enter");
+  await until("the lab, off", (s) => /Factory\s+off/.test(s));
+  await keys("Enter");
+  await until("the lab, on", (s) => /Factory\s+on/.test(s));
+  await keys("Escape", "Escape", "C-k"); // back to the palette, then closed
+  tmux("send-keys", "-t", "tui", "-l", "factory");
+  await until("the palette row", (s) => s.includes("/factory"));
 }, 30_000);

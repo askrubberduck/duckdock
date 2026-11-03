@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from "react";
 import { t } from "../i18n/index.ts";
+import { setLinks } from "./models.tsx";
 import { ConnectionPage, LocalForm } from "./settings.tsx";
 
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
@@ -12,6 +13,7 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
 
 // As factory.test: the form's hooks in OpenTUI's test renderer, its tree read without a DOM.
 test("trusting the file on an open page turns the factory switch on and locks it; an unsaved edit elsewhere stays", async () => {
+  setLinks({ labs: ["factory"] }); // its section shows with the lab on
   type Layers = { file: boolean; factory?: object };
   let el: ReactNode, to = (_: Layers) => {};
   function Host() {
@@ -40,6 +42,7 @@ test("trusting the file on an open page turns the factory switch on and locks it
   await act(async () => to({ file: false })); // that model cleared and saved: the local table pruned away
   await settle();
   expect(sw().on).toBe(false);
+  setLinks({ labs: [] });
 });
 
 test("Connection: an edit made while a save is out stays a draft once that save lands", async () => {

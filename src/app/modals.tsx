@@ -7,7 +7,8 @@ import { keyOf as ticketKey, slugOf, type Ticket } from "../tickets.ts";
 import type { createWsClient } from "../client/ws.ts";
 import { AGENTS, type AgentKind, type HostSettings, type PermissionMode, type Project, type Result, secretNames, type Session, type Workspace, type WorkspaceMode } from "../protocol.ts";
 import { t } from "../i18n/index.ts";
-import { fastOf, SLOT_KEY, type Slot, slotLabel } from "./models.tsx";
+import { fastOf, hostBrowsing, setLinks, SLOT_KEY, type Slot, slotLabel } from "./models.tsx";
+import { LABS } from "../client/labs.ts";
 import { Chip, PickList, Seg } from "./ui/menu.tsx";
 import { msg, prefs, useExpert, useLoad, type SettingsTab } from "./settings.tsx";
 import { aliasOf } from "../client/sshconfig.ts";
@@ -33,6 +34,7 @@ export type Overlay =
   | { k: "work"; item?: string } // the Work board (work.tsx), or the item with that key
   | { k: "factory"; pre?: Enqueue; fv?: FactoryView } // the factory line (factory.tsx) in its view (default line); pre: its enqueue form filled in
   | { k: "import" }
+  | { k: "labs" } // features in testing (prefs.ts LABS), reached only from the palette
   | { k: "usage" } // the chat's usage popover
   | { k: "report" } // the usage report of every host (report.tsx)
   | { k: "handoff"; r: Row; slot: Slot } // continue the chat with another agent
@@ -595,6 +597,26 @@ export function Notices({ close }: { close: () => void }) {
           ))}
         </ul>
       )}
+    </Dialog>
+  );
+}
+
+// Each switch saves at once, into the prefs file the TUI shares.
+export function Labs({ close }: { close: () => void }) {
+  const on = hostBrowsing().labs;
+  return (
+    <Dialog className="labs" onClose={close}>
+      <h3>{t("labs.title")}</h3>
+      <p className="dim">{t("labs.note")}</p>
+      <div className="labs-list">
+        {LABS.map((id) => (
+          <div key={id} className="lab-row">
+            <div className="grow"><b>{t(`labs.${id}`)}</b> <span className="lab-tag">beta</span><small className="dim">{t(`labs.${id}.note`)}</small></div>
+            <Switch name={`lab-${id}`} aria-label={t(`labs.${id}`)} checked={on.includes(id)} onChange={(e) => setLinks({ labs: e.target.checked ? [...on, id] : on.filter((x) => x !== id) })} />
+          </div>
+        ))}
+      </div>
+      <div className="actions"><button type="button" className="primary" autoFocus onClick={close}>{t("labs.done")} <kbd>esc</kbd></button></div>
     </Dialog>
   );
 }

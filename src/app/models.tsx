@@ -8,7 +8,7 @@ import type { Client } from "../client/types.ts";
 import { t } from "../i18n/index.ts";
 import { AGENTS, type AgentKind, type HostStatus, type ModelInfo, type Result } from "../protocol.ts";
 import { MAX_SLOTS, modelLabel, same, validLoadout, windowLabel, type Slot } from "../client/models.ts";
-import type { BrowserProfile, Links, OpenLinks } from "../client/prefs.ts";
+import type { BrowserProfile, Lab, Links, OpenLinks } from "../client/prefs.ts";
 import { ALT, kbd, MAC } from "./keys.ts";
 import { msg, prefs, setPrefs } from "./settings.tsx";
 import { AgentGlyph, Icon } from "./ui/icons.tsx";
@@ -58,11 +58,12 @@ export function setLoadout(l: Slot[], ifAbsent = false) {
 }
 // Settings › Open links and the browser through the host, in the same file (serve sends them with the loadout, and
 // the browsers installed on its machine).
-type LinksState = { openLinks: OpenLinks; hostBrowser?: string; browserProfile: BrowserProfile; browsers: { id: string; name: string }[]; version?: string; prefsFile?: string };
-let links: LinksState = { openLinks: "ask", browserProfile: "host", browsers: [] };
+type LinksState = { openLinks: OpenLinks; hostBrowser?: string; browserProfile: BrowserProfile; labs: Lab[]; browsers: { id: string; name: string }[]; version?: string; prefsFile?: string };
+let links: LinksState = { openLinks: "ask", browserProfile: "host", labs: [], browsers: [] };
 let saveLinks = (_: Links) => {};
 export const openLinks = () => links.openLinks;
 export const hostBrowsing = () => links;
+export const lab = (id: Lab) => links.labs.includes(id);
 export function setLinks(v: Links) {
   links = { ...links, ...v };
   changed();
@@ -80,7 +81,7 @@ export function syncLoadout(client: Pick<Client, "on"> & { setLoadout(l: Slot[],
   saveLinks = (v) => void client.setLinks?.(v).catch((e) => notify(msg(e), "error"));
   return client.on((u) => {
     if (u.type !== "loadout") return;
-    links = { openLinks: u.openLinks ?? "ask", hostBrowser: u.hostBrowser, browserProfile: u.browserProfile ?? "host", browsers: u.browsers ?? [], version: u.version, prefsFile: u.prefsFile };
+    links = { openLinks: u.openLinks ?? "ask", hostBrowser: u.hostBrowser, browserProfile: u.browserProfile ?? "host", labs: u.labs ?? [], browsers: u.browsers ?? [], version: u.version, prefsFile: u.prefsFile };
     const first = !flag();
     const old = first ? prefs().loadout : undefined;
     if (first) {

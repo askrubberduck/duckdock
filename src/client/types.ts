@@ -1,6 +1,6 @@
 import type { Slot } from "./models.ts";
 import type { Ask } from "./hostlogin.ts";
-import type { BrowserProfile, OpenLinks } from "./prefs.ts";
+import type { BrowserProfile, Lab, OpenLinks } from "./prefs.ts";
 import type { StateMsg } from "./journal.ts";
 import type { Method, Notifications, Params, Result, Project, Session, SessionEvent, Workspace } from "../protocol.ts";
 
@@ -28,7 +28,7 @@ export type ClientUpdate =
   | ({ type: "usage"; host: string } & Notifications["usage"]) // agent.usage after a live update
   | ({ type: "notice"; host: string } & Notifications["notice"])
   // ws.ts only: serve's prefs file (prefs.ts) on connect and on change; browsers: those installed on serve's machine.
-  | { type: "loadout"; loadout?: Slot[]; openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile; browsers?: { id: string; name: string }[]; version?: string; prefsFile?: string }
+  | { type: "loadout"; loadout?: Slot[]; openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile; labs?: Lab[]; browsers?: { id: string; name: string }[]; version?: string; prefsFile?: string }
   // ws.ts only: a login in serve's PTY pty wants url opened (hostlogin.ts); answered with openUrl(url, {pty}) for the host.
   | { type: "openAsk"; host: string; pty: number; url: string }
   | StateMsg // ws.ts only: serve's state.db (app/shared.ts)

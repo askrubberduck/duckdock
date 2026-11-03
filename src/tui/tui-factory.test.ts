@@ -1,7 +1,13 @@
 import { test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { tuiHarness } from "./tui-harness.ts";
 
-const { tmux, until, keys, launch } = tuiHarness();
+const { home, tmux, until, keys, launch: start, tuiCmd } = tuiHarness();
+// Factory's lab on, in this file's own mock prefs (under TMPDIR).
+mkdirSync(join(home, "duckdock-mock"), { recursive: true });
+writeFileSync(join(home, "duckdock-mock", "prefs.json"), JSON.stringify({ labs: ["factory"] }));
+const launch = () => start(tuiCmd(`TMPDIR=${home}`));
 
 // The demo's line (mock: local's demo project): /factory lists it by project; its waiting item asks the human.
 test.skipIf(!Bun.which("tmux"))("/factory: the line by project; a waiting item queued again", async () => {
@@ -140,4 +146,23 @@ test.skipIf(!Bun.which("tmux"))("/factory: the project's row shows its watch's a
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
   await until("the admission", (s) => /── demo · local · watch admitted 9\/10 ──\s+Halt/.test(s));
+}, 30_000);
+
+// Its lab turned off elsewhere (the app writes the same prefs file): the open line, and a popup it opened, close.
+test.skipIf(!Bun.which("tmux"))("/factory closes once its lab is turned off elsewhere", async () => {
+  launch();
+  await until("the workspaces", (s) => s.includes("Request logging"));
+  await keys("C-k");
+  tmux("send-keys", "-t", "tui", "-l", "factory");
+  await until("the palette row", (s) => s.includes("/factory"));
+  await keys("Enter");
+  await until("the line", (s) => /── demo · local[^─]* ──\s+Halt/.test(s));
+  await keys("Down", "Down", "Enter");
+  await until("its question", (s) => s.includes("q Queue again · d Drop"));
+  writeFileSync(join(home, "duckdock-mock", "prefs.json"), JSON.stringify({ labs: [] }));
+  try {
+    await until("closed", (s) => !s.includes("q Queue again") && !/── demo · local[^─]* ──\s+Halt/.test(s));
+  } finally {
+    writeFileSync(join(home, "duckdock-mock", "prefs.json"), JSON.stringify({ labs: ["factory"] }));
+  }
 }, 30_000);
