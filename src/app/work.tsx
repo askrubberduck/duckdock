@@ -13,8 +13,8 @@ import type { RepoMap, Ticket } from "../tickets.ts";
 import { t, tn } from "../i18n/index.ts";
 import { links } from "./markdown.tsx";
 import { MarkGlyph } from "./side.tsx";
-import { PrBadge, TicketBadge } from "./panel.tsx";
-import { msg, useLoad } from "./settings.tsx";
+import { PrBadge, TicketBadge, TicketDetails } from "./panel.tsx";
+import { Err, msg, useLoad } from "./settings.tsx";
 import { type MenuItems, MenuButton, Seg } from "./ui/menu.tsx";
 import { Icon } from "./ui/icons.tsx";
 import { Empty, IconButton, Stat } from "./ui/ui.tsx";
@@ -97,6 +97,7 @@ export function Work({ client, item, setItem, close, openChat, start, factory }:
           </div>
           <div className="wi-grid">
             <div className="sec">
+              {c.ticket && <ItemTicket client={client} x={c.ticket} origin={c.projects.flatMap((g) => g.on)[0]?.p.origin ?? undefined} />}
               <h4>{t("work.workspaces")}</h4>
               {!c.workspaces.length && <div className="dim small">{t("work.noWorkspaces")}</div>}
               {c.workspaces.map(({ host: h, ws, sessions, pr }) => (
@@ -197,5 +198,16 @@ export function Work({ client, item, setItem, close, openChat, start, factory }:
         })}
       </div>
     </section>
+  );
+}
+
+// The item's ticket as the Ticket tab shows it, read when the page opens (tickets.ts caches the view).
+function ItemTicket({ client, x, origin }: { client: Client; x: Ticket; origin?: string }) {
+  const [v, err, reload] = useLoad(() => client.tickets.view(x.key, origin), [x.key, origin]);
+  return (
+    <>
+      <h4>{t("work.ticket")}</h4>
+      {err ? <Err e={err} retry={reload} /> : v ? <div className="pr-view wi-ticket"><TicketDetails v={v} /></div> : <div className="dim small">{t("common.loading")}</div>}
+    </>
   );
 }

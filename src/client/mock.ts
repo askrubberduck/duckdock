@@ -160,7 +160,7 @@ export const mockTickets = (): Tickets => ({
     const x = MOCK_TICKETS.find((t) => t.key === key);
     if (!x) throw new Error(`linear: no issue ${key}`);
     const body = `Users who sign in from a deep link land on \`/login\` again.\n\n- Repro: open \`/settings\` signed out\n- Expected: back to \`/settings\` after sign-in`;
-    return { ticket: x, body, comments: [{ author: "Dana", body: "Seen on Safari too.", createdAt: ago(30) }, { author: "Me", body: "Looks like the `next` param is dropped.", createdAt: ago(3) }], ...(key === "ENG-151" && { blockedBy: [MOCK_TICKETS[0]!] }), fetchedAt: Date.now() };
+    return { ticket: x, body, priority: x.priority === 2 ? "High" : "Medium", labels: ["auth", "web"], reporter: "Dana", createdAt: ago(72), comments: [{ author: "Dana", body: "Seen on Safari too.", createdAt: ago(30) }, { author: "Me", body: "Looks like the `next` param is dropped.", createdAt: ago(3) }], ...(key === "ENG-151" && { blockedBy: [MOCK_TICKETS[0]!] }), fetchedAt: Date.now() };
   },
   test: async () => ({ user: "Me (mock)" }),
   comment: async () => ({ id: "mock" }),

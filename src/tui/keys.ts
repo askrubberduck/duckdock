@@ -49,6 +49,7 @@ export const KEYS: Binding[] = [
   { id: "hostInfo", ctx: ["ws"], keys: ["H"], label: "tui.k.hostInfo", footer: true, desc: "tui.d.hostInfo" },
   { id: "moveWs", ctx: ["ws"], keys: ["m"], label: "tui.k.moveWs", desc: "tui.d.moveWs" },
   { id: "ticketWs", ctx: ["ws"], keys: ["T"], label: "tui.k.ticket", desc: "tui.d.ticket" },
+  { id: "ticketView", ctx: ["ws"], keys: ["t"], label: "tui.k.ticketView", desc: "tui.d.ticketView" },
   // The selected workspace's chats, shown in the main view while the panel has focus.
   // From the changes and scripts tabs: back to the chats' (← the last, → the first).
   { id: "tabPrev", ctx: LISTS, keys: ["left"], label: "tui.k.tabPrev" },

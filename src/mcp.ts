@@ -98,7 +98,7 @@ export function textOf(op: TrackerOp, r: any): string {
   if (op === "get") {
     const v = r as TicketView, t = v.ticket;
     const kids = v.children?.map((x) => `- ${x.key} [${x.state}] ${x.title}`) ?? [];
-    return [`${draftOf(v)}\n\nStatus: ${t.state} (${t.category})${t.assignee ? `, assignee ${t.assignee}` : ""}`, ...(v.parent ? [`Parent: ${v.parent}`] : []), ...(kids.length ? [`Child tickets:\n${kids.join("\n")}`] : [])].join("\n\n");
+    return [`${draftOf(v)}\n\nStatus: ${t.state} (${t.category})${t.assignee ? `, assignee ${t.assignee}` : ""}${v.priority ? `, priority ${v.priority}` : ""}${v.labels ? `, labels ${v.labels.join(", ")}` : ""}`, ...(v.parent ? [`Parent: ${v.parent}`] : []), ...(kids.length ? [`Child tickets:\n${kids.join("\n")}`] : [])].join("\n\n");
   }
   if (op === "search") {
     const l = r as TicketList;

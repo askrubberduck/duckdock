@@ -58,7 +58,7 @@ test("ADF to markdown", () => {
 
 test("Linear: list normalized, filtered by the repo's team, cached 60 s; view with comments; the draft", async () => {
   const { f, calls } = fake((_, b) => (b.query.includes("assignedIssues") ? { data: { viewer: { assignedIssues: { nodes: [LIN_NODE] } } } }
-    : { data: { issue: { ...LIN_NODE, description: "Body **md**", comments: { nodes: [{ body: "later", createdAt: "2026-10-03", user: { name: "B" } }, { body: "first", createdAt: "2026-10-01", user: { name: "A" } }] } } } }));
+    : { data: { issue: { ...LIN_NODE, description: "Body **md**", priorityLabel: "High", createdAt: "2026-09-30", creator: { name: "Ann" }, labels: { nodes: [{ name: "bug" }] }, comments: { nodes: [{ body: "later", createdAt: "2026-10-03", user: { name: "B" } }, { body: "first", createdAt: "2026-10-01", user: { name: "A" } }] } } } }));
   const c: Trackers = { linear: cfg.linear, repos: { "github.com/acme/web": { tracker: "linear", team: "ENG" } } };
   const tk = createTickets(() => c, f);
   const r = await tk.list("git@github.com:acme/web.git");
@@ -72,13 +72,14 @@ test("Linear: list normalized, filtered by the repo's team, cached 60 s; view wi
   expect(calls.length).toBe(2);
   const v = await tk.view("ENG-1");
   expect([v.body, v.comments.map((x) => x.author)]).toEqual(["Body **md**", ["A", "B"]]);
+  expect([v.priority, v.labels, v.reporter, v.createdAt]).toEqual(["High", ["bug"], "Ann", "2026-09-30"]);
   expect(draftOf(v)).toBe(`ENG-1: Fix login\n\n${LIN_NODE.url}\n\nBody **md**\n\nComments:\n\nA (2026-10-01):\nfirst\n\nB (2026-10-03):\nlater`);
 });
 
 test("Jira: list by JQL, Basic auth, ADF view; both trackers merge by update time", async () => {
   const { f, calls } = fake((url, b) => b ? { data: { viewer: { assignedIssues: { nodes: [LIN_NODE] } } } }
     : url.includes("/search/jql") ? { issues: [JIRA_ISSUE] }
-    : { ...JIRA_ISSUE, fields: { ...JIRA_ISSUE.fields, description: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Hi" }] }] },
+    : { ...JIRA_ISSUE, fields: { ...JIRA_ISSUE.fields, priority: { name: "Major" }, labels: ["ops"], created: "2026-09-29T09:00:00.000+0000", reporter: { displayName: "Lee" }, description: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Hi" }] }] },
       comment: { comments: [{ author: { displayName: "Dana" }, created: "2026-10-01T10:00:00.000+0000", body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "ok" }] }] } }] } } });
   const tk = createTickets(() => cfg, f);
   const r = await tk.list();
@@ -87,7 +88,8 @@ test("Jira: list by JQL, Basic auth, ADF view; both trackers merge by update tim
   expect(new URL(j.url).searchParams.get("jql")).toBe("assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC");
   expect(j.auth).toBe(`Basic ${btoa(`me@acme.com:${JT}`)}`);
   const v = await tk.view("API-7"); // listed by Jira: asked there only
-  expect(calls.some((c) => c.url === "https://acme.atlassian.net/rest/api/3/issue/API-7?fields=summary,status,assignee,updated,description,comment,parent,issuelinks")).toBe(true);
+  expect(calls.some((c) => c.url === "https://acme.atlassian.net/rest/api/3/issue/API-7?fields=summary,status,assignee,updated,description,comment,parent,issuelinks,priority,labels,created,reporter")).toBe(true);
+  expect([v.priority, v.labels, v.reporter, v.createdAt]).toEqual(["Major", ["ops"], "Lee", "2026-09-29T09:00:00.000+0000"]);
   expect(new URL(calls.at(-1)!.url).searchParams.get("jql")).toBe('parent = "API-7" ORDER BY created ASC');
   expect(v.children?.map((x) => x.key)).toEqual(["API-7"]);
   expect([v.ticket.url, v.body, v.comments]).toEqual(["https://acme.atlassian.net/browse/API-7", "Hi", [{ author: "Dana", body: "ok", createdAt: "2026-10-01T10:00:00.000+0000" }]]);

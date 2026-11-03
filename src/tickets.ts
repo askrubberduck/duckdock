@@ -21,9 +21,11 @@ export interface Ticket {
 export interface TicketComment { author: string; body: string; createdAt: string }
 // parent, children: the epic it belongs to and its own tickets (a breakdown sees what already exists). blockedBy,
 // blocks, related: its native relations (Jira links Blocks and Relates, Linear relations blocks and related).
+// priority: the tracker's own label (Linear priorityLabel, Jira priority name).
 export interface TicketView {
   ticket: Ticket; body: string /* markdown */; comments: TicketComment[]; parent?: string; children?: Ticket[];
-  blockedBy?: Ticket[]; blocks?: Ticket[]; related?: Ticket[]; fetchedAt: number;
+  blockedBy?: Ticket[]; blocks?: Ticket[]; related?: Ticket[]; priority?: string; labels?: string[]; reporter?: string;
+  createdAt?: string; fetchedAt: number;
 }
 export interface Created { ref: string; key: string; url: string }
 // unset: no tracker configured.
@@ -433,20 +435,24 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
 
   async function view(c: Trackers, tracker: Tracker, key: string): Promise<TicketView> {
     if (tracker === "linear") {
-      const d = await gql(c, `query($id: String!) { issue(id: $id) { ${ISSUE} description parent { identifier } ${RELATIONS} children(first: 100) { nodes { ${ISSUE} } } comments(first: 50) { nodes { body createdAt user { name } } } } }`, { id: key });
+      const d = await gql(c, `query($id: String!) { issue(id: $id) { ${ISSUE} description priorityLabel createdAt creator { name } labels { nodes { name } } parent { identifier } ${RELATIONS} children(first: 100) { nodes { ${ISSUE} } } comments(first: 50) { nodes { body createdAt user { name } } } } }`, { id: key });
       if (!d.issue) throw new Error(`linear: no issue ${key}`);
       const comments = (d.issue.comments.nodes as any[]).map((x) => ({ author: x.user?.name ?? "?", body: x.body ?? "", createdAt: x.createdAt }))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       const children = ((d.issue.children?.nodes ?? []) as any[]).map(linearTicket);
-      return { ticket: linearTicket(d.issue), body: d.issue.description ?? "", comments, ...(d.issue.parent && { parent: d.issue.parent.identifier }), ...(children.length && { children }), ...grouped(linearRels(d.issue)), fetchedAt: Date.now() };
+      const i = d.issue, labels = ((i.labels?.nodes ?? []) as any[]).map((x) => x.name);
+      const meta = { ...(i.priority && i.priorityLabel && { priority: i.priorityLabel }), ...(labels.length && { labels }), ...(i.creator?.name && { reporter: i.creator.name }), ...(i.createdAt && { createdAt: i.createdAt }) };
+      return { ticket: linearTicket(i), body: i.description ?? "", comments, ...meta, ...(d.issue.parent && { parent: d.issue.parent.identifier }), ...(children.length && { children }), ...grouped(linearRels(d.issue)), fetchedAt: Date.now() };
     }
     const [i, kids] = await Promise.all([
-      jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}?fields=summary,status,assignee,updated,description,comment,parent,issuelinks`),
+      jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}?fields=summary,status,assignee,updated,description,comment,parent,issuelinks,priority,labels,created,reporter`),
       jira(c, `/rest/api/3/search/jql?${new URLSearchParams({ jql: `parent = "${key.replace(/["\\]/g, "")}" ORDER BY created ASC`, fields: "summary,status,assignee,updated", maxResults: "100" })}`),
     ]);
     const comments = ((i.fields?.comment?.comments ?? []) as any[]).map((x) => ({ author: x.author?.displayName ?? "?", body: adfToMd(x.body), createdAt: x.created ?? "" }));
     const children = ((kids.issues ?? []) as any[]).map((x) => jiraTicket(x, c.jira!.site));
-    return { ticket: jiraTicket(i, c.jira!.site), body: adfToMd(i.fields?.description), comments, ...(i.fields?.parent?.key && { parent: i.fields.parent.key }), ...(children.length && { children }), ...grouped(jiraRels(i, c.jira!.site)), fetchedAt: Date.now() };
+    const f = i.fields ?? {}, labels: string[] = f.labels ?? [];
+    const meta = { ...(f.priority?.name && { priority: f.priority.name }), ...(labels.length && { labels }), ...(f.reporter?.displayName && { reporter: f.reporter.displayName }), ...(f.created && { createdAt: f.created }) };
+    return { ticket: jiraTicket(i, c.jira!.site), body: adfToMd(f.description), comments, ...meta, ...(i.fields?.parent?.key && { parent: i.fields.parent.key }), ...(children.length && { children }), ...grouped(jiraRels(i, c.jira!.site)), fetchedAt: Date.now() };
   }
 
   const set = (c: Trackers) => (["linear", "jira"] as const).filter((x) => c[x]);

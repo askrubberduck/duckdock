@@ -873,6 +873,7 @@ details.plan:not([open]) > summary::after { content: " ▸"; }
 .work .stats > div { display: grid; gap: var(--sp-0-5); }
 .work .stats b { font: 600 var(--text-lg)/var(--lh-lg) var(--font-mono); }
 .work .stats span { color: var(--fg-muted); font-size: var(--text-xs); }
+.wi-ticket { flex: none; overflow: visible; padding-bottom: var(--sp-4); } /* the page scrolls, not the block */
 .wi-pr { display: grid; gap: var(--sp-1); padding-bottom: var(--sp-2); }
 .wi-pr .chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
 @media (max-width: 1180px) { .wi-grid { grid-template-columns: minmax(0, 1fr); } }
