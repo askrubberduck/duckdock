@@ -144,7 +144,7 @@ const checkProjectShape = shape({
       });
     },
     weekUsd: (v, at) => void (v !== false && usd(v, at)),
-    wip: count, maxTurns: turns, retries: count, stallTurns: count, heldDays: count, model: str, tracker: bool,
+    wip: count, maxTurns: turns, retries: count, stallTurns: count, heldDays: count, model: str, tracker: bool, check: str,
     maxUsd: limitUsd,
     agent: agentKind,
     inspector: (v, at) => void (v !== false && shape({ agent: agentKind, model: str })(v, at)),
