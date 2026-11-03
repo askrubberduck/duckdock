@@ -12,7 +12,7 @@
 // Its factory_revise of a decision in effect goes the same way, as heavy as the revise rule lets it; the watch decides
 // alone only once admitted on the recorded set (factory_watch_evals), else it answers in shadow and the human confirms.
 import { tmpdir } from "node:os";
-import { AGENTS, DECIDE_VERDICTS, FACTORY_DEFAULTS as DEFAULTS, FACTORY_KINDS, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryRole, type FactoryKind, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft } from "../protocol.ts";
+import { AGENTS, DECIDE_VERDICTS, FACTORY_DEFAULTS as DEFAULTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryRole, type FactoryKind, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft } from "../protocol.ts";
 import { wilson } from "../stats.ts";
 import { acceptanceOf, type TicketView } from "../tickets.ts";
 import { type Db, titleOf } from "./db.ts";
@@ -516,9 +516,15 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (over) return park(r, over);
     if (halted(r.project)) return; // claimed and inspecting wait for the halt to end
     if (r.state === "claimed") {
-      if (c!.inspector === false && !isDoc(r)) return pr(r); // a document is always inspected
+      const direct = c!.inspector === false && !isDoc(r); // a document is always inspected
       const st = await sessions.workspaceStatus({ id: r.workspace });
       if (!still(r, "claimed")) return;
+      if (!isDoc(r)) { // what would be pushed: the claimed SHA, or HEAD, which the inspection snapshots
+        const hit = await touched(r, st.baseSha ?? st.baseBranch, direct ? r.sha : st.head?.sha, c!.protected ?? FACTORY_PROTECTED);
+        if (!still(r, "claimed")) return;
+        if (hit) return park(r, hit);
+      }
+      if (direct) return pr(r);
       // Only a clean tree is inspected: HEAD then names its content, which a count of dirty paths never would. A
       // document is its own content: its tree may be anything.
       if (st.dirty && !isDoc(r)) return park(r, `${st.dirty} uncommitted change(s) after the claim`);
@@ -548,6 +554,15 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     set(r, { inspect_sent: r.inspect_sent + 1, wait_until: null }); // first: a verdict is taken only while a sent turn is unfinished
     await send(r, s.id, text);
   }
+  // The branch's paths matching a protected glob, as a park reason; fails closed when git cannot list them.
+  const touched = async (r: Row, base: string | null | undefined, sha: string | null | undefined, globs: string[]) => {
+    if (!globs.length) return null;
+    const dir = db.workspace(r.workspace)?.dir;
+    const out = dir && base && sha ? await runFile(["git", "diff", "--name-only", "--no-renames", "-z", `${base}...${sha}`], { cwd: dir, timeoutMs: 30_000 }) : null;
+    if (out?.code !== 0) return "could not list the branch's changed paths to check the protected ones";
+    const hit = out.stdout.split("\0").filter((f) => f && globs.some((g) => new Bun.Glob(g).match(f)));
+    return hit.length ? `protected paths changed: ${hit.join(", ")}` : null;
+  };
   const again = (r: Row) => void setTimeout(() => void serial(r, () => step(r))); // once this call has let go of the item
 
   const briefOf = (r: Row) => {
