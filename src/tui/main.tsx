@@ -726,7 +726,13 @@ function App({ client }: { client: Client }) {
 
   // Loadout: the prefs file shared with the app (client/prefs.ts); seeded once from the hosts' model settings.
   const [slots, setSlots] = useState(() => readLoadout(PREFS, (e) => queueMicrotask(() => logActivity(e)))); // not mid-render
-  useEffect(() => watchLoadout(() => (setSlots(readLoadout(PREFS, logActivity)), (bell.current = readBell()))), []);
+  // Factory's lab turned off elsewhere (the app, another TUI): its popup, and any it opened, close.
+  const inFactory = (p?: Pop | null): boolean => !!p && ((p.k === "menu" && p.kind === "factory") || inFactory(p.up));
+  useEffect(() => watchLoadout(() => {
+    setSlots(readLoadout(PREFS, logActivity));
+    bell.current = readBell();
+    if (!readLabs().includes("factory") && inFactory(popRef.current)) setPop(null);
+  }), []);
   const online = connectedHosts().join();
   useEffect(() => {
     if (slots || !canSeed(state.hosts)) return;

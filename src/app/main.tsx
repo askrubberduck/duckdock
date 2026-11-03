@@ -699,6 +699,9 @@ function App({ client }: { client: Client }) {
   const facSetUp = (host: string, id: string) => settings("project", { host, project: key(host, id), sec: "factory" });
   // The Factory in a view; its Settings row: the first set-up project's Factory section.
   const openFactory = (fv?: FactoryView | "settings", pre?: Enqueue) => fv === "settings" ? facN.first && facSetUp(facN.first.host, facN.first.id) : setOverlay({ k: "factory", fv, pre });
+  // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
+  const facLab = lab("factory");
+  useEffect(() => void (!facLab && setOverlay((o) => (o?.k === "factory" ? null : o))), [facLab]);
   // Exit 0 is confirmed by host.status (retried: the CLI may write its credentials late); a failed
   // login keeps its tab, whose output is the only diagnostics. Closing the tab kills the login; serve still
   // reports that exit, which is not a result (tabsRef: the closure's tabs are stale).

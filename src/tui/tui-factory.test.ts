@@ -147,3 +147,22 @@ test.skipIf(!Bun.which("tmux"))("/factory: the project's row shows its watch's a
   await keys("Enter");
   await until("the admission", (s) => /── demo · local · watch admitted 9\/10 ──\s+Halt/.test(s));
 }, 30_000);
+
+// Its lab turned off elsewhere (the app writes the same prefs file): the open line, and a popup it opened, close.
+test.skipIf(!Bun.which("tmux"))("/factory closes once its lab is turned off elsewhere", async () => {
+  launch();
+  await until("the workspaces", (s) => s.includes("Request logging"));
+  await keys("C-k");
+  tmux("send-keys", "-t", "tui", "-l", "factory");
+  await until("the palette row", (s) => s.includes("/factory"));
+  await keys("Enter");
+  await until("the line", (s) => /── demo · local[^─]* ──\s+Halt/.test(s));
+  await keys("Down", "Down", "Enter");
+  await until("its question", (s) => s.includes("q Queue again · d Drop"));
+  writeFileSync(join(home, "duckdock-mock", "prefs.json"), JSON.stringify({ labs: [] }));
+  try {
+    await until("closed", (s) => !s.includes("q Queue again") && !/── demo · local[^─]* ──\s+Halt/.test(s));
+  } finally {
+    writeFileSync(join(home, "duckdock-mock", "prefs.json"), JSON.stringify({ labs: ["factory"] }));
+  }
+}, 30_000);
