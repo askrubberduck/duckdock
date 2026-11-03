@@ -156,7 +156,7 @@ export const mockTickets = (): Tickets => ({
     return { ticket: x, body, comments: [{ author: "Dana", body: "Seen on Safari too.", createdAt: ago(30) }, { author: "Me", body: "Looks like the `next` param is dropped.", createdAt: ago(3) }], ...(key === "ENG-151" && { blockedBy: [MOCK_TICKETS[0]!] }), fetchedAt: Date.now() };
   },
   test: async () => ({ user: "Me (mock)" }),
-  comment: async () => ({}),
+  comment: async () => ({ id: "mock" }),
   link: async () => ({}),
   move: async (_key: string, to: "started" | "done") => ({ state: to === "done" ? "Done" : "In Progress" }),
   mapped: () => true,

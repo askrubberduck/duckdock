@@ -153,6 +153,9 @@ export function openDb(home: string) {
     setPort: (id: string, port: number | null) => db.query("UPDATE workspaces SET port = ? WHERE id = ?").run(port, id),
     setSetup: (id: string, s: SetupState) => db.query("UPDATE workspaces SET setup = ? WHERE id = ?").run(JSON.stringify(s), id),
     setDiff: (id: string, d: Workspace["diff"] | null) => db.query("UPDATE workspaces SET diff = ? WHERE id = ?").run(d ? JSON.stringify(d) : null, id),
+    // The task-list comments trackers.ts mirrors into the workspace's tickets, by key: the comment's id, the text last sent.
+    ticketTodos: (id: string) => JSON.parse((db.query("SELECT ticket_todos FROM workspaces WHERE id = ?").get(id) as Row | null)?.ticket_todos ?? "{}") as TodoNotes,
+    setTicketTodos: (id: string, v: TodoNotes) => db.query("UPDATE workspaces SET ticket_todos = ? WHERE id = ?").run(JSON.stringify(v), id),
     // The branch was created by workspace.create (not adopted), so workspace.remove may delete it.
     ownsBranch: (id: string) => !!(db.query("SELECT owns_branch FROM workspaces WHERE id = ?").get(id) as Row | null)?.owns_branch,
     // workspace.switch: the branch it adopted is not its own to delete, nor the one it left.
@@ -203,6 +206,7 @@ export function openDb(home: string) {
 
 export type Db = ReturnType<typeof openDb>;
 export interface RemoteRow { id: string; seq: number }
+export type TodoNotes = Record<string, { comment: string; text: string }>
 
 export const newId = () => randomBytes(4).toString("hex");
 const one = <T>(r: unknown, f: (r: Row) => T) => (r ? f(r as Row) : null);
@@ -253,6 +257,7 @@ function migrate(db: Database) {
   if (!cols.includes("moved_to")) db.run("ALTER TABLE workspaces ADD COLUMN moved_to TEXT");
   if (!cols.includes("label")) db.run("ALTER TABLE workspaces ADD COLUMN label TEXT");
   if (!cols.includes("diff")) db.run("ALTER TABLE workspaces ADD COLUMN diff TEXT");
+  if (!cols.includes("ticket_todos")) db.run("ALTER TABLE workspaces ADD COLUMN ticket_todos TEXT");
   if (!cols.includes("base_branch")) db.run("ALTER TABLE workspaces ADD COLUMN base_branch TEXT"); // null (older rows too): the default
   if (!cols.includes("created_at")) {
     // Older rows: their first chat's time, else none (any merged PR on the branch still counts).

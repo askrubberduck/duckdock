@@ -2,10 +2,18 @@
 // hostd serves it with the trackers a client synced here, else relays it as tracker.ask to the last client that
 // offered (it holds the tokens). Tokens of trackers never pass through here in relay mode, and never leave in sync mode.
 import { randomBytes, randomUUID } from "node:crypto";
-import { TRACKER_OPS, TRACKER_WRITES, type AdapterStart, type Params, type Session, type TicketDraft, type TrackerArgs } from "../protocol.ts";
+import { TRACKER_OPS, TRACKER_WRITES, type AdapterStart, type Params, type Session, type TicketDraft, type TodoItem, type TrackerArgs } from "../protocol.ts";
 import { createTickets, keyOf, runOp, type TicketView } from "../tickets.ts";
 import { self } from "./bridge.ts";
+import type { TodoNotes } from "./db.ts";
 import type { Settings } from "./settings.ts";
+
+// The task-list comment: a count, then a line per item (Unicode marks: Jira's plain ADF would show "- [x]" as is).
+export function todosText(items: TodoItem[]): string {
+  const done = items.filter((x) => x.status === "done").length;
+  const marks = { done: "☑", active: "◐", pending: "☐" };
+  return [`duckdock: agent task list (${done}/${items.length} done)`, ...items.map((x) => `${marks[x.status]} ${x.text}`)].join("\n").slice(0, 30_000);
+}
 
 export const trackerLimits = { askMs: 30_000 }; // mutable for tests
 export const NO_CLIENT = "no duckdock client with trackers connected";
@@ -23,6 +31,8 @@ export function createTrackers<S>(o: {
   role?: (session: string) => boolean; // a factory line's role chat: factory_answer
   product?: (session: string) => boolean; // a project's product chat: factory_decide alone
   ask: (s: S, p: { id: string; op: (typeof TRACKER_OPS)[number]; args: TrackerArgs; trusted: boolean }) => void;
+  note: (workspace: string) => TodoNotes; // the task-list comments last sent for the workspace, by key (db.ticketTodos)
+  setNote: (workspace: string, v: TodoNotes) => void;
   fetch?: Fetch;
 }) {
   const tokens = new Map<string, string>(); // token -> session
@@ -48,6 +58,7 @@ export function createTrackers<S>(o: {
   const drop = (session: string) => {
     for (const [t, s] of tokens) if (s === session) tokens.delete(t);
   };
+  const mirrors = new Map<string, Promise<void>>(); // workspace -> its last todos send
 
   return {
     // At an agent's start: its MCP server, with a fresh token for this chat. Ticket tools only when a call could be
@@ -123,6 +134,27 @@ export function createTrackers<S>(o: {
       const origin = o.origin(projectId);
       if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null;
       return run("create", { items, origin, mapped: true }, true) as Promise<{ created: { key: string }[]; error?: string }>;
+    },
+    // At a chat's turn_end: its task list as one comment in the ticket the workspace branch names, edited in place, sent
+    // only when the text changed. A write, so a trusted project's only; skipped with no tracker known here (agents
+    // "off", or relay with no client), checked again when its turn in the chain comes. A cleared list leaves the
+    // comment; an emptied one updates it, never creates one. Chained per workspace, so two chats ending turns together
+    // make one comment; a failure stores nothing, so the next turn_end retries.
+    todos(session: string): Promise<void> {
+      const s = o.session(session), ws = s?.workspace.id, key = keyOf(s?.workspace.branch), items = s?.todos;
+      const origin = s && o.origin(s.workspace.projectId);
+      const open = () => !!s && o.settings.trusted(s.workspace.projectId) && (!!synced() || offering.size > 0);
+      if (!items || !ws || !key || !origin || !open()) return Promise.resolve();
+      const text = todosText(items);
+      const p = (mirrors.get(ws) ?? Promise.resolve()).then(async () => {
+        const was = o.note(ws)[key];
+        if (!open() || was?.text === text || (!items.length && !was)) return;
+        const r = (await run("comment", { key, text, origin, ...(was && { comment: was.comment }) }, true)) as { id?: string } | null;
+        if (r?.id) o.setNote(ws, { ...o.note(ws), [key]: { comment: r.id, text } });
+      }).catch((e) => console.warn(`duckdock hostd: task list to ${key} failed: ${(e as Error)?.message ?? e}`));
+      mirrors.set(ws, p);
+      void p.then(() => mirrors.get(ws) === p && mirrors.delete(ws));
+      return p;
     },
   };
 }

@@ -1,28 +1,30 @@
 import { afterEach, expect, test } from "bun:test";
 import { fake } from "../adapters/fake.ts";
-import type { AdapterStart, Project, Session, Workspace } from "../protocol.ts";
-import { openDb } from "./db.ts";
+import type { AdapterStart, Project, Session, TodoItem, Workspace } from "../protocol.ts";
+import { openDb, type TodoNotes } from "./db.ts";
 import { git } from "./git.ts";
 import { createSettings } from "./settings.ts";
-import { createTrackers, NO_CLIENT, trackerLimits } from "./trackers.ts";
+import { createTrackers, NO_CLIENT, todosText, trackerLimits } from "./trackers.ts";
 import { cleanup, client, start, temp, until } from "./hostd-harness.ts";
 
 afterEach(cleanup);
 
-const session = (branch: string | null, projectId = "p1") => ({ id: "s1", workspace: { projectId, branch } }) as Session;
+const session = (branch: string | null, projectId = "p1", todos?: TodoItem[]) => ({ id: "s1", workspace: { id: "w1", projectId, branch }, todos }) as Session;
 // createTrackers with fake connections (strings) and settings; asks recorded by connection.
-function unit(o: { synced?: object; trusted?: boolean; branch?: string | null; fetch?: any; factory?: boolean } = {}) {
-  const asked: { to: string; p: any }[] = [];
+function unit(o: { synced?: object; trusted?: boolean; branch?: string | null; fetch?: any; factory?: boolean; todos?: TodoItem[] } = {}) {
+  const asked: { to: string; p: any }[] = [], notes = new Map<string, TodoNotes>();
   const t = createTrackers<string>({
     home: "/h",
     settings: { trackers: () => (o.synced ?? {}) as any, trusted: () => o.trusted ?? true },
-    session: (id) => (id === "s1" ? session(o.branch === undefined ? "duckdock/eng-7-fix" : o.branch) : null),
+    session: (id) => (id === "s1" ? session(o.branch === undefined ? "duckdock/eng-7-fix" : o.branch, "p1", o.todos) : null),
     origin: () => "git@github.com:acme/web.git",
     ask: (to, p) => asked.push({ to, p }),
+    note: (ws) => notes.get(ws) ?? {},
+    setNote: (ws, v) => notes.set(ws, v),
     factory: () => !!o.factory,
     fetch: o.fetch,
   });
-  return { t, asked };
+  return { t, asked, notes, o };
 }
 
 test("spec: no ticket tools while nothing can serve a call; a per-chat token, dropped with the agent", async () => {
@@ -207,6 +209,70 @@ test("link passes its keys, the branch's key by default", async () => {
   void t.call({ token, op: "link", args: { blockedBy: ["ENG-2"], relates: ["ENG-3"], unlink: ["ENG-4"] } }).catch(() => {});
   expect(asked[0]!.p.args).toEqual({ key: "ENG-7", origin: "git@github.com:acme/web.git", blockedBy: ["ENG-2"], relates: ["ENG-3"], unlink: ["ENG-4"] });
   t.closed("a");
+});
+
+test("todosText: a count, then a mark per item", () => {
+  expect(todosText([{ text: "Read", status: "done" }, { text: "Write", status: "active" }, { text: "Ship", status: "pending" }]))
+    .toBe("duckdock: agent task list (1/3 done)\n☑ Read\n◐ Write\n☐ Ship");
+});
+
+const SITE = "https://acme.atlassian.net";
+// Synced Jira: a POST makes comment 10001, 10002, …; a PUT answers the comment it edited.
+function mirror(todos: TodoItem[]) {
+  const sent: string[] = [];
+  let n = 10000;
+  const f = async (url: string, init?: RequestInit) => {
+    sent.push(`${init?.method} ${url.replace(`${SITE}/rest/api/3/issue/`, "")}`);
+    return Response.json({ id: init?.method === "PUT" ? url.split("/").at(-1) : String(++n) });
+  };
+  return { sent, ...unit({ synced: { jira: { site: SITE, email: "me@acme.com", token: "t" } }, fetch: f, todos }) };
+}
+
+test("todos: one comment in the branch's ticket, sent when the list changed, edited in place; an agent can't name the comment", async () => {
+  const todos: TodoItem[] = [{ text: "Read", status: "active" }];
+  const u = mirror(todos);
+  await u.t.todos("s1");
+  expect(u.sent).toEqual(["POST ENG-7/comment"]);
+  expect(u.notes.get("w1")).toEqual({ "ENG-7": { comment: `${SITE} 10001`, text: "duckdock: agent task list (0/1 done)\n◐ Read" } });
+  await Promise.all([u.t.todos("s1"), u.t.todos("s1")]);
+  expect(u.sent.length).toBe(1); // unchanged: nothing sent
+  todos[0]!.status = "done";
+  await u.t.todos("s1");
+  expect(u.sent.at(-1)).toBe("PUT ENG-7/comment/10001");
+  expect(u.notes.get("w1")!["ENG-7"]!.text).toBe("duckdock: agent task list (1/1 done)\n☑ Read");
+
+  const r = unit({ todos });
+  r.t.offer({ on: true }, "a");
+  const token = r.t.spec("s1", true)!.env.DUCKDOCK_MCP_TOKEN!;
+  void r.t.call({ token, op: "comment", args: { text: "x", comment: "10001" } as never }).catch(() => {});
+  expect(r.asked[0]!.p.args).toEqual({ key: "ENG-7", origin: "git@github.com:acme/web.git", text: "x" });
+  r.t.closed("a");
+});
+
+test("todos: a note per ticket, so back on ENG-7 its comment is edited; an emptied list edits, never creates", async () => {
+  const todos: TodoItem[] = [{ text: "Read", status: "active" }];
+  const u = mirror(todos);
+  await u.t.todos("s1");
+  u.o.branch = "duckdock/eng-8-next";
+  await u.t.todos("s1");
+  u.o.branch = "duckdock/eng-7-fix";
+  todos[0]!.status = "done";
+  await u.t.todos("s1");
+  todos.length = 0;
+  await u.t.todos("s1");
+  expect(u.sent).toEqual(["POST ENG-7/comment", "POST ENG-8/comment", "PUT ENG-7/comment/10001", "PUT ENG-7/comment/10001"]);
+  expect(u.notes.get("w1")!["ENG-7"]!.text).toBe("duckdock: agent task list (0/0 done)");
+  u.o.branch = "duckdock/eng-9-new";
+  await u.t.todos("s1");
+  expect(u.sent.length).toBe(4); // no note for ENG-9: an empty list makes no comment
+});
+
+test("todos: trust revoked while queued sends nothing", async () => {
+  const u = mirror([{ text: "Read", status: "active" }]);
+  const queued = u.t.todos("s1"); // trusted when asked; its turn in the chain comes after this
+  (u.o as { trusted?: boolean }).trusted = false;
+  await queued;
+  expect([u.sent, [...u.notes]]).toEqual([[], []]);
 });
 
 test("a factory chat reads tickets but never writes: no one approves its calls", async () => {

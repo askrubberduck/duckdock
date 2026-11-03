@@ -171,11 +171,11 @@ test("Linear comment and move: the issue's id, then commentCreate / issueUpdate 
     { id: "s-done", name: "Done", type: "completed", position: 5 },
   ];
   const { f, calls } = fake((_u, b) =>
-    b.query.includes("commentCreate") ? { data: { commentCreate: { success: true } } }
+    b.query.includes("commentCreate") ? { data: { commentCreate: { success: true, comment: { id: "c-1" } } } }
     : b.query.includes("issueUpdate") ? { data: { issueUpdate: { success: true } } }
     : { data: { issue: { id: "uuid-1", team: { states: { nodes: states } } } } });
   const t = createTickets(() => ({ linear: cfg.linear }), f);
-  expect(await t.comment("ENG-1", "Done in #12")).toEqual({});
+  expect(await t.comment("ENG-1", "Done in #12")).toEqual({ id: "linear c-1" });
   expect(calls[1]!.body).toMatchObject({ variables: { input: { issueId: "uuid-1", body: "Done in #12" } } });
   expect(await t.move("ENG-1", "started")).toEqual({ state: "In Progress" });
   expect(calls[3]!.body).toMatchObject({ variables: { id: "uuid-1", input: { stateId: "s-prog" } } });
@@ -198,6 +198,29 @@ test("Jira comment (ADF body) and move (a transition into the status category); 
   const e = await leak.comment("API-7", "x").catch((x: Error) => x.message);
   expect(e).toContain("jira: refused");
   expect(e).not.toContain(JT);
+});
+
+test("comment with an id edits it (Linear commentUpdate, Jira PUT); one deleted, or another site's, is created anew; runOp passes the id", async () => {
+  const lin = fake((_u, b) => (b.query.includes("commentUpdate") ? (b.variables.id === "gone" ? { errors: [{ message: "Entity not found: Comment" }] } : { data: { commentUpdate: { success: true } } })
+    : b.query.includes("commentCreate") ? { data: { commentCreate: { success: true, comment: { id: "c-2" } } } } : { data: { issue: { id: "uuid-1" } } }));
+  const lt = createTickets(() => ({ linear: cfg.linear }), lin.f);
+  expect(await runOp(lt, "comment", { key: "ENG-1", text: "v2", comment: "linear c-1" })).toEqual({ id: "linear c-1" });
+  expect(lin.calls.map((c) => c.body.variables)).toEqual([{ id: "c-1", input: { body: "v2" } }]);
+  expect(await lt.comment("ENG-1", "v3", undefined, false, "linear gone")).toEqual({ id: "linear c-2" });
+  expect(lin.calls.length).toBe(4); // the failed edit, the issue, the create
+
+  const S = "https://acme.atlassian.net", sent: string[] = [];
+  const jt = createTickets(() => ({ jira: cfg.jira }), async (url, init) => {
+    sent.push(`${init?.method} ${url.replace(`${S}/rest/api/3/issue/API-7`, "")}`);
+    if (/\/(404|500)$/.test(url)) return new Response("{}", { status: Number(url.slice(-3)) });
+    return Response.json({ id: url.endsWith("/comment") ? "10002" : "10001" });
+  });
+  expect(await jt.comment("API-7", "v2", undefined, false, `${S} 10001`)).toEqual({ id: `${S} 10001` });
+  expect(await jt.comment("API-7", "v3", undefined, false, `${S} 404`)).toEqual({ id: `${S} 10002` });
+  expect(await jt.comment("API-7", "first")).toEqual({ id: `${S} 10002` });
+  expect(await jt.comment("API-7", "moved", undefined, false, "https://old.atlassian.net 10001")).toEqual({ id: `${S} 10002` }); // never PUT onto this site's 10001
+  await expect(jt.comment("API-7", "v4", undefined, false, `${S} 500`)).rejects.toThrow("jira: 500"); // only "deleted" makes a new one
+  expect(sent).toEqual(["PUT /comment/10001", "PUT /comment/404", "POST /comment", "POST /comment", "POST /comment", "PUT /comment/500"]);
 });
 
 test("runOp checks what an agent asked: key shape, text, state, op", async () => {

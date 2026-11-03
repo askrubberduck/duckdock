@@ -281,16 +281,29 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
 
   // Writes. Linear: the issue's own id and its team's states first; move picks the team's first state of that type.
   // Jira: comment bodies are ADF (a paragraph per blank-line block); move takes a transition whose target status is
-  // in that category.
-  async function comment(c: Trackers, tracker: Tracker, key: string, text: string) {
+  // in that category. id: edit that comment instead. Ids are "<tenant> <raw id>", the tenant "linear" or the Jira site,
+  // so an id from another site is never edited there; it, or one someone deleted, is created anew.
+  async function comment(c: Trackers, tracker: Tracker, key: string, text: string, id?: string): Promise<{ id: string }> {
+    const tenant = tracker === "jira" ? c.jira!.site : "linear", own = (raw: unknown) => ({ id: `${tenant} ${raw}` });
+    const path = `/rest/api/3/issue/${encodeURIComponent(key)}/comment`, raw = id?.startsWith(`${tenant} `) ? id.slice(tenant.length + 1) : undefined;
+    if (raw) {
+      try {
+        if (tracker === "jira") return own((await jira(c, `${path}/${encodeURIComponent(raw)}`, { method: "PUT", body: JSON.stringify({ body: adfOf(text) }) })).id ?? raw);
+        const r = await gql(c, `mutation($id: String!, $input: CommentUpdateInput!) { commentUpdate(id: $id, input: $input) { success } }`, { id: raw, input: { body: text } });
+        if (!r.commentUpdate?.success) throw new Error(`linear: editing the comment on ${key} failed`);
+        return own(raw);
+      } catch (e) {
+        if (!(e as { absent?: boolean }).absent && !/^jira: 404\b/.test((e as Error).message)) throw e;
+      }
+    }
     if (tracker === "linear") {
       const d = await gql(c, `query($id: String!) { issue(id: $id) { id } }`, { id: key });
       if (!d.issue) throw new Error(`linear: no issue ${key}`);
-      const r = await gql(c, `mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }`, { input: { issueId: d.issue.id, body: text } });
+      const r = await gql(c, `mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id } } }`, { input: { issueId: d.issue.id, body: text } });
       if (!r.commentCreate?.success) throw new Error(`linear: comment on ${key} failed`);
-      return;
+      return own(r.commentCreate.comment?.id);
     }
-    await jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}/comment`, { method: "POST", body: JSON.stringify({ body: adfOf(text) }) });
+    return own((await jira(c, path, { method: "POST", body: JSON.stringify({ body: adfOf(text) }) })).id);
   }
   async function move(c: Trackers, tracker: Tracker, key: string, to: "started" | "done"): Promise<{ state: string }> {
     if (tracker === "linear") {
@@ -488,13 +501,13 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       const c = read(), owner = await ownerOf(c, key, origin);
       return once(`v:${owner ?? "*"}:${(origin && originKey(origin)) ?? ""}:${key}`, refresh, () => each(c, owner, (x) => view(c, x, key)));
     },
-    // mapped (the factory line's): as move's; else null, nothing sent.
-    async comment(key: string, text: string, origin?: string, mapped?: boolean): Promise<{} | null> {
+    // mapped (the factory line's): as move's; else null, nothing sent. id: the comment to edit.
+    async comment(key: string, text: string, origin?: string, mapped?: boolean, id?: string): Promise<{ id: string } | null> {
       const c = read();
       if (mapped && !mappedFor(c, key, origin)) return null;
-      await each(c, await ownerOf(c, key, origin), (x) => comment(c, x, key, text));
+      const r = await each(c, await ownerOf(c, key, origin), (x) => comment(c, x, key, text, id));
       for (const k of cache.keys()) if (k.startsWith("v:") && k.endsWith(`:${key}`)) cache.delete(k);
-      return {};
+      return r;
     },
     // Every view goes: the other side of a relation changed too.
     async link(key: string, a: { blockedBy: string[]; relates: string[]; unlink: string[] }, origin?: string): Promise<{}> {
@@ -570,7 +583,7 @@ export async function runOp(t: Tickets, op: TrackerOp, a: TrackerArgs): Promise<
     case "search": return t.list(origin, typeof a.query === "string" ? a.query : "", true);
     case "comment":
       if (typeof a.text !== "string" || !a.text.trim() || a.text.length > 30_000) throw new Error("text must be 1 to 30000 characters");
-      return t.comment(key(), a.text, origin, a.mapped === true);
+      return t.comment(key(), a.text, origin, a.mapped === true, typeof a.comment === "string" ? a.comment : undefined);
     case "move":
       if (a.state !== "started" && a.state !== "done") throw new Error("state must be started or done");
       return t.move(key(), a.state, origin, a.mapped === true);

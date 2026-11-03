@@ -261,6 +261,7 @@ export async function startServer(
     conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: "event", params: fitted }));
     remote?.event(e);
     line?.onEvent(e);
+    if (e.type === "turn_end") void trackers.todos(e.session);
   };
   const blobs = createBlobs(tmp);
   const trackers = createTrackers<Sock>({
@@ -272,6 +273,8 @@ export async function startServer(
       return p && settings.view(p).origin;
     },
     ask: (s, p) => send(s, { method: "tracker.ask", params: p }),
+    note: (ws) => db.ticketTodos(ws),
+    setNote: (ws, v) => db.setTicketTodos(ws, v),
     factory: (id) => !!line?.holds(id),
     inspector: (id) => db.sessionOpts(id).inspector === true,
     builder: (id) => db.sessionOpts(id).factory === true && !db.sessionOpts(id).inspector && !db.sessionOpts(id).role,
