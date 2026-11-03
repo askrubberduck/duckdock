@@ -21,7 +21,7 @@ import { systemRows } from "../client/system.ts";
 import { AgentsPage, InstallButton, toInstall, UpdateButton } from "./agents.tsx";
 import { fmtTime } from "../client/look.ts";
 import { links } from "./markdown.tsx";
-import { hostBrowsing, Loadout, setLinks, type Slot } from "./models.tsx";
+import { hostBrowsing, lab, Loadout, setLinks, type Slot } from "./models.tsx";
 import { Chev, Icon, type IconName } from "./ui/icons.tsx";
 import { Seg, type MenuItems } from "./ui/menu.tsx";
 import { Confirm, ConfirmDialog, Empty, IconButton, Switch } from "./ui/ui.tsx";
@@ -438,7 +438,7 @@ export function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective, f
         <KV rows={env} set={setEnv} err={sv.err} at="local.env" />
         <small className="dim">{t("settings.project.envOverrides")} <button type="button" className="link" onClick={toEnv}>{t("settings.project.envLink", { host })}</button></small>
       </Sec>
-      <FactorySec on={facOn} setOn={(on) => (setFacOn(on), on && setFac(facOf(eff)))} fac={fac} setFac={setFac} locked={fileFactory} />
+      {lab("factory") && <FactorySec on={facOn} setOn={(on) => (setFacOn(on), on && setFac(facOf(eff)))} fac={fac} setFac={setFac} locked={fileFactory} />}
       <Sec id="advanced" title={t("settings.page.advanced")}>
       <Field label={t("settings.project.files")} area value={f.files} set={s("files")} placeholder={".env\nconfig/*.local.json"} hint={t("settings.project.filesHint")} />
       <Field label={t("settings.project.branchPrefix")} value={f.branchPrefix} set={s("branchPrefix")} placeholder="duckdock/" className="mono" />
@@ -1013,7 +1013,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
     ...state.hosts.flatMap((x) => [
       ...AGENTS.map((a) => ({ page: { k: "agents" } as Page, host: x.name, agent: a, path: `${x.name} › ${pageTitle("agents")} › ${a}`, terms: TERMS.agents().join(" ") })),
       ...HOST_PAGES.filter((k) => k !== "agents" && (k !== "connection" || x.name !== "local")).map((k) => ({ page: { k } as Page, host: x.name, path: `${x.name} › ${pageTitle(k)}`, terms: TERMS[k]().join(" ") })),
-      ...x.projects.map((p) => ({ page: { k: "project", id: p.id } as Page, host: x.name, path: `${x.name} › ${p.name}`, terms: [t("settings.sec.trust"), t("settings.project.file"), t("settings.sec.scripts"), t("settings.sec.variables"), t("settings.sec.factory"), "factory line wip limits", t("settings.page.advanced"), "settings.toml conductor setup teardown env"].join(" ") })),
+      ...x.projects.map((p) => ({ page: { k: "project", id: p.id } as Page, host: x.name, path: `${x.name} › ${p.name}`, terms: [t("settings.sec.trust"), t("settings.project.file"), t("settings.sec.scripts"), t("settings.sec.variables"), ...(lab("factory") ? [t("settings.sec.factory"), "factory line wip limits"] : []), t("settings.page.advanced"), "settings.toml conductor setup teardown env"].join(" ") })),
     ]),
   ];
   const ql = q.trim().toLowerCase();

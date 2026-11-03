@@ -1,7 +1,13 @@
 import { test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { tuiHarness } from "./tui-harness.ts";
 
-const { tmux, until, keys, launch } = tuiHarness();
+const { home, tmux, until, keys, launch: start, tuiCmd } = tuiHarness();
+// Factory's lab on, in this file's own mock prefs (under TMPDIR).
+mkdirSync(join(home, "duckdock-mock"), { recursive: true });
+writeFileSync(join(home, "duckdock-mock", "prefs.json"), JSON.stringify({ labs: ["factory"] }));
+const launch = () => start(tuiCmd(`TMPDIR=${home}`));
 
 // The demo's line (mock: local's demo project): /factory lists it by project; its waiting item asks the human.
 test.skipIf(!Bun.which("tmux"))("/factory: the line by project; a waiting item queued again", async () => {

@@ -7,6 +7,9 @@ import { CONFIG } from "./hosts.ts";
 import { normalize, validLoadout, type Slot } from "./models.ts";
 import type { LastStore } from "./last.ts";
 import type { Trackers } from "../tickets.ts";
+import { LABS, type Lab } from "./labs.ts";
+
+export { LABS, type Lab };
 
 export const PREFS = join(process.env.DUCKDOCK_MOCK ? join(tmpdir(), "duckdock-mock") : CONFIG, "prefs.json");
 
@@ -55,7 +58,8 @@ export function readHostBrowser(file = PREFS): { browser?: string; profile: Brow
   const p = prefs(file);
   return { browser: BROWSER_IDS.includes(p.hostBrowser) ? p.hostBrowser : undefined, profile: BROWSER_PROFILES.includes(p.browserProfile) ? p.browserProfile : "host" };
 }
-export type Links = { openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile };
+export const readLabs = (file = PREFS): Lab[] => ((l) => (Array.isArray(l) ? LABS.filter((x) => l.includes(x)) : []))(prefs(file).labs);
+export type Links = { openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile; labs?: Lab[] };
 // Only the keys given (undefined ones would drop the file's).
 export const writeLinks = (v: Links, file = PREFS) =>
   write(file, JSON.stringify({ ...prefs(file), ...Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)) }, null, 2) + "\n");

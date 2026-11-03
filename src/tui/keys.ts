@@ -83,6 +83,7 @@ export const KEYS: Binding[] = [
   { id: "deliver", ctx: ["chats"], keys: [], label: "msg.deliver", desc: "tui.d.deliver" },
   { id: "discard", ctx: ["chats"], keys: [], label: "msg.discard", desc: "tui.d.discard" },
   { id: "factory", ctx: G, keys: [], label: "factory.title", desc: "factory.cmd" },
+  { id: "labs", ctx: G, keys: [], label: "labs.title", desc: "labs.cmd" },
   { id: "fold", ctx: ["changes"], keys: ["return", "space"], label: "tui.k.fold", footer: true },
   { id: "tree", ctx: ["changes"], keys: ["t"], label: "tui.k.tree", footer: true },
   { id: "turnPrev", ctx: ["changes"], keys: ["["], label: "tui.k.turnPrev", footer: true },
@@ -120,7 +121,7 @@ export const SLASH: Record<string, string> = {
   model: "model", usage: "usage", tasks: "tasks", new: "newChat", rename: "rename", remove: "removeChat", native: "native", shell: "shell",
   import: "import", remote: "remote", host: "hostInfo", trust: "trust", editor: "editor", expand: "expand", log: "log", keys: "help", quit: "quit",
   checks: "checks", "stack-below": "stackDown", "stack-above": "stackUp", move: "moveWs", fork: "forkTab", "fork-ws": "forkWs", reset: "rewind",
-  deliver: "deliver", discard: "discard", factory: "factory",
+  deliver: "deliver", discard: "discard", factory: "factory", labs: "labs",
   top: "top", latest: "bottom", // the transcript's (or the main view's) oldest loaded and newest
 };
 

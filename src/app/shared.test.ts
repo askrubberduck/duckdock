@@ -421,6 +421,8 @@ test("F8: the sidebar's pin button reads and toggles the shared shelf, not the p
   const { createElement, isValidElement } = await import("react");
   const { testRender } = await import("@opentui/react/test-utils");
   const { Sidebar } = await import("./side.tsx");
+  const { setLinks } = await import("./models.tsx");
+  setLinks({ labs: ["factory"] }); // the Factory row shows with its lab on
   const sh = await import("./shared.ts");
   const fns: ((u: any) => void)[] = [];
   void sh.startShared({ on: (fn) => fns.push(fn), connected: () => false, stateApply: () => new Promise(() => {}) }, () => {});
@@ -444,12 +446,15 @@ test("F8: the sidebar's pin button reads and toggles the shared shelf, not the p
   all(el).find((x) => x.props.className?.startsWith("row work-row") && all(x.props.children).some((c) => c.props.children === t("factory.title")))!.props.onClick();
   expect(factory).toBe(1); // the Factory page has its row under Work and Usage
   expect(all(el).some((x) => x.props["data-fv"])).toBe(false); // closed: no view rows
+  setLinks({ labs: [] });
 });
 
 test("the open Factory's sidebar rows: its views, Needs you and the Gate with their counts, its first project's settings", async () => {
   const { createElement, isValidElement } = await import("react");
   const { testRender } = await import("@opentui/react/test-utils");
   const { Sidebar } = await import("./side.tsx");
+  const { setLinks } = await import("./models.tsx");
+  setLinks({ labs: ["factory"] });
   const opened: unknown[] = [];
   const factory = { on: true, fv: "needs", n: { needs: 3, gate: 1, first: { host: "local", id: "p1" } }, open: (v?: string) => opened.push(v) };
   const a = new Proxy({ wsAt: () => [], factory } as any, { get: (o, k) => o[k] ?? (() => undefined) });
@@ -466,4 +471,5 @@ test("the open Factory's sidebar rows: its views, Needs you and the Gate with th
   rows[2].props.onClick(), rows[4].props.onClick();
   all(el).find((x) => x.props.className === "row work-row" && all(x.props.children).some((c) => c.props.children === t("factory.title")))!.props.onClick();
   expect(opened).toEqual(["gate", "settings", undefined]);
+  setLinks({ labs: [] });
 });

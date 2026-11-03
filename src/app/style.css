@@ -359,6 +359,11 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .modal.open-ask .actions { flex-wrap: wrap; }
 .modal.move .frow > button { justify-self: start; }
 .modal.move .pick-list { max-height: 30vh; }
+.modal.labs { width: min(440px, 92vw); }
+.labs-list { border-top: 1px solid var(--border); margin-top: var(--sp-2); }
+.lab-row { display: flex; align-items: center; gap: var(--sp-6); padding: var(--sp-3) 0; border-bottom: 1px solid var(--border); }
+.lab-row small { display: block; margin-top: 2px; }
+.lab-tag { font: 500 var(--text-2xs)/1 var(--font-mono); padding: 3px 6px; border-radius: var(--r-sm); outline: 1px dashed var(--border-strong); color: var(--fg-muted); }
 .pick-list .row.off { opacity: .5; cursor: default; }
 .pick-list .add-slot { min-height: 0; padding: var(--sp-0-5); }
 .modal.keymap, .modal.palette { overflow: hidden; } /* their list scrolls, the head stays */
