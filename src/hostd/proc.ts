@@ -2,7 +2,7 @@
 // events: on macOS Bun can drop either (oven-sh/bun#41024, still in 1.4.4 canary), leaving the
 // promise pending with the child long gone. Revert to plain Bun.spawn pipes once that is fixed.
 // Output goes to files and sh writes the exit code to one; that file is what says "done".
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
@@ -33,6 +33,15 @@ export async function settle(rc: string, exited: Promise<unknown>, kill: () => v
   }
 }
 
+// macOS's /bin/sh is a shim that execs the shell /private/var/select/sh names: an exec more per call, run straight.
+const sh = (() => {
+  try {
+    return realpathSync("/private/var/select/sh");
+  } catch {
+    return "sh";
+  }
+})();
+
 // code: the command's exit status (a signalled command is 128+N, as sh reports it); null when sh itself
 // died (the cap, or an outside kill). Detached, so a stopping hostd doesn't take these with it; they're
 // short local calls. env: layered over hostd's, undefined unsets. timeoutMs: the cap for this call.
@@ -41,7 +50,7 @@ export async function runFile(argv: string[], o: { cwd?: string; env?: Record<st
   const [out, err, rc, input] = ["out", "err", "rc", "in"].map((f) => join(tmp, f)) as [string, string, string, string];
   try {
     if (typeof o.stdin === "string") await writeFile(input, o.stdin);
-    const p = Bun.spawn(["sh", "-c", 'rc=$1; shift; "$@"; echo $? > "$rc"', argv[0]!, rc, ...argv], {
+    const p = Bun.spawn([sh, "-c", 'rc=$1; shift; "$@"; echo $? > "$rc"', argv[0]!, rc, ...argv], {
       cwd: o.cwd,
       env: { ...process.env, ...o.env },
       stdin: o.stdin === undefined ? "ignore" : typeof o.stdin === "string" ? Bun.file(input) : o.stdin,

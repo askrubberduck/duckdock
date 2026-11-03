@@ -64,16 +64,16 @@ export const gitBusy = async (dir: string) => !!(await gitOp(dir));
 // HEAD, the real index and files stay untouched. null outside git or while a merge/rebase runs.
 // tmpRoot is hostd's <home>/tmp, wiped at start: a killed hostd can't run the finally.
 export async function snapshot(dir: string, tmpRoot: string): Promise<{ tree: string; head: string | null } | null> {
-  const gitDir = await tryGit(dir, ["rev-parse", "--absolute-git-dir"]);
-  if (!gitDir || midOp(gitDir)) return null;
+  // Every git here is a process spawn (~10 ms on macOS): one rev-parse for both paths, HEAD read alongside the add.
+  const [gitDir, index] = (await tryGit(dir, ["rev-parse", "--absolute-git-dir", "--git-path", "index"]))?.split("\n") ?? [];
+  if (!gitDir || !index || midOp(gitDir)) return null;
   const tmp = await mkdtemp(join(tmpRoot, "index-"));
   try {
     const env = { GIT_INDEX_FILE: join(tmp, "index") };
-    const index = (await git(dir, ["rev-parse", "--git-path", "index"])).trim();
     const indexPath = index.startsWith("/") ? index : join(dir, index);
     if (existsSync(indexPath)) await copyFile(indexPath, env.GIT_INDEX_FILE); // seed: fast stat cache
-    await git(dir, ["add", "-A", "--", "."], env);
-    return { tree: (await git(dir, ["write-tree"], env)).trim(), head: await head(dir) };
+    const [tree, h] = await Promise.all([git(dir, ["add", "-A", "--", "."], env).then(() => git(dir, ["write-tree"], env)), head(dir)]);
+    return { tree: tree.trim(), head: h };
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
