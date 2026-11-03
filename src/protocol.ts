@@ -471,7 +471,8 @@ export const TRACKER_WRITES: readonly TrackerOp[] = ["comment", "move", "create"
 export interface TicketDraft { ref: string; title: string; body: string; epic?: boolean; parent?: string; blockedBy?: string[]; relates?: string[] }
 // mapped: move and comment only through the repo's mapped tracker, else nothing (the factory line's). link: blockedBy and
 // relates add native relations to key; unlink drops every blocks/relates link between key and those, either direction.
-export interface TrackerArgs { key?: string; query?: string; text?: string; state?: "started" | "done"; origin?: string; items?: TicketDraft[]; mapped?: true; blockedBy?: string[]; relates?: string[]; unlink?: string[] }
+// comment: the id of a comment to edit (hostd's task-list mirror only; tracker.call never passes an agent's on).
+export interface TrackerArgs { key?: string; query?: string; text?: string; state?: "started" | "done"; origin?: string; items?: TicketDraft[]; mapped?: true; blockedBy?: string[]; relates?: string[]; unlink?: string[]; comment?: string }
 // The MCP server's tools that only read; the others write (comment, move, create, link) and need the chat's approval.
 // session_message counts as one: the user approves it in the receiving chat (session.deliver), not the agent's prompt.
 export const MCP_READ_TOOLS = ["ticket_get", "ticket_search", "session_list", "session_message"] as const;
