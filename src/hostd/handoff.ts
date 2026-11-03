@@ -80,6 +80,7 @@ function line(e: AgentEvent): string | null {
     case "message": // a delivered one is the user event it was sent as
     case "message_sent":
     case "message_resolved":
+    case "todos": // a progress view; claude's and opencode's call stands for it
       return null;
   }
 }

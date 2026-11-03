@@ -154,6 +154,8 @@ export type AgentEvent =
   | { type: "agent_stopped"; reason: StopReason; tasks: number }
   // The agent dropped its context (claude's /clear): clients fold what came before, handoffs start after it.
   | { type: "cleared" }
+  // The agent's task list (claude's TodoWrite, opencode's todowrite, codex's plan), always the whole of it.
+  | { type: "todos"; items: TodoItem[] }
   // session.rewind: the events after seq `to` and before this one are rewound away (kept; clients fold them, transcripts
   // leave them out; several compose, see handoff.ts liveEvents). Files stay as they are.
   | { type: "rewound"; to: number }
@@ -169,6 +171,9 @@ export type AgentEvent =
   | { type: "message"; id: string; from: string; fromTitle: string; workspace: string; text: string }
   | { type: "message_sent"; id: string; to: string; toTitle: string }
   | { type: "message_resolved"; id: string; delivered: boolean };
+
+// text: an active item's present-tense form where the agent gives one (claude's activeForm).
+export interface TodoItem { text: string; status: "pending" | "active" | "done" }
 
 export type StopReason = "idle" | "exited" | "trust" | "archived" | "switched" | "moving" | "released" | "hostd" | "rewound";
 
@@ -194,6 +199,7 @@ export interface Session {
   handoffFrom?: string; // created by session.handoff from this session
   movedFrom?: { host: string; session: string }; // copied here by workspace.import; host: the client's name for it
   context?: ContextUsage; // as the agent last reported it; absent until it did
+  todos?: TodoItem[]; // the agent's latest task list; absent before one and after a clear
   // Background tasks of the running agent (claude's Bash run_in_background, background Agents), held in hostd's
   // memory: a stopped agent or a hostd restart ends them. Absent from hostds older than VERSION's build id.
   tasks?: BgTask[];
@@ -1206,7 +1212,7 @@ export type RpcMessage = RpcRequest | RpcResponse | RpcNotification;
 // What adapters emit. hostd owns turn numbering, checkpoints and status, so an adapter only
 // reports that the agent finished its turn.
 export type AdapterEvent =
-  | Extract<AgentEvent, { type: "assistant_text" | "thinking" | "tool_call" | "tool_result" | "progress" | "approval_request" | "question" | "error" | "cleared" }>
+  | Extract<AgentEvent, { type: "assistant_text" | "thinking" | "tool_call" | "tool_result" | "progress" | "approval_request" | "question" | "error" | "cleared" | "todos" }>
   | { type: "turn_complete"; costUsd?: number; model?: string; usage?: TurnUsage[] }
   // A running tool call's output as it comes, raw (codex's commandExecution); hostd sends it on as Notifications.output.
   | { type: "output"; id: string; chunk: string }

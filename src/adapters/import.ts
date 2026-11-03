@@ -7,13 +7,14 @@ import type { Thread } from "./codex-protocol/v2/Thread.ts";
 import type { ThreadListResponse } from "./codex-protocol/v2/ThreadListResponse.ts";
 import type { ThreadReadResponse } from "./codex-protocol/v2/ThreadReadResponse.ts";
 import { listening, serve, toolText } from "./opencode.ts";
+import { todosOf } from "./todos.ts";
 
 // What an imported chat keeps: the newest this many events, from a turn's start. ponytail: a count, not bytes (each
 // event is capped as it is stored, as live ones are, which no count bounds).
 export const IMPORT_EVENTS = 5000;
 
-type Step = Extract<AgentEvent, { type: "user" | "assistant_text" | "thinking" | "tool_call" | "tool_result" }> | { type: "model"; model: string };
-const isStep = (e: AdapterEvent): e is Extract<AdapterEvent, Step> => ["assistant_text", "thinking", "tool_call", "tool_result"].includes(e.type);
+type Step = Extract<AgentEvent, { type: "user" | "assistant_text" | "thinking" | "tool_call" | "tool_result" | "todos" }> | { type: "model"; model: string };
+const isStep = (e: AdapterEvent): e is Extract<AdapterEvent, Step> => ["assistant_text", "thinking", "tool_call", "tool_result", "todos"].includes(e.type);
 type Found = { cwd: string; title?: string; steps: () => Promise<Step[]>; close?: () => void };
 
 // The SDK's own reader, under hostd's claude config dir (CLAUDE_CONFIG_DIR, else ~/.claude): the conversation chain
@@ -122,6 +123,7 @@ function opencodeSteps(d: any): Step[] {
       // As the live mapping's ends: a shell's exit status, codemode's metadata.error.
       if (st.status === "completed" || st.status === "error")
         steps.push({ type: "tool_result", id: c.id, output: toolText(st.content) || st.error?.message || "", isError: st.status === "error" || (st.metadata?.exit ?? 0) !== 0 || st.metadata?.error === true });
+      if (c.name === "todowrite" && st.status === "completed" && !st.metadata?.error) steps.push(...todosOf(st.input?.todos) as Step[]); // as the live mapping: once it applied
     }
   }
   return steps;
@@ -182,7 +184,7 @@ export async function renameAgentSession(agent: AgentKind, id: string, title: st
   s.p.kill();
 }
 
-function layout(steps: Step[]): AgentEvent[] {
+export function layout(steps: Step[]): AgentEvent[] {
   const out: AgentEvent[] = [];
   let turn = 0, open = false, model: string | undefined;
   const close = () => open && out.push({ type: "turn_end", turn, ...(model && { model }) });
@@ -200,6 +202,9 @@ function layout(steps: Step[]): AgentEvent[] {
   const at = kept.findIndex((e) => e.type === "turn_start");
   const from = at > 0 && kept[at - 1]!.type === "user" ? at - 1 : Math.max(at, 0);
   const first = at < 0 ? 0 : (kept[at] as { turn: number }).turn - 1;
+  // The latest task list, if cut off, leads what is kept: the chat's list stays the agent's.
+  const list = out.findLast((e) => e.type === "todos" || e.type === "cleared"), rest = kept.slice(from);
+  const lead = list?.type === "todos" && !rest.includes(list) ? [list] : [];
   // Renumbered from 1: the next live turn is the count of turn_starts plus one.
-  return kept.slice(from).map((e) => (e.type === "turn_start" || e.type === "turn_end" ? { ...e, turn: e.turn - first } : e));
+  return [...lead, ...rest.map((e) => (e.type === "turn_start" || e.type === "turn_end" ? { ...e, turn: e.turn - first } : e))];
 }

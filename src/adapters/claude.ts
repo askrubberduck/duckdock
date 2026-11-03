@@ -3,6 +3,7 @@ import type { AskUserQuestionInput } from "@anthropic-ai/claude-agent-sdk/sdk-to
 import { which } from "../hostd/proc.ts";
 import { schemaContent, schemaQuestions } from "./questions.ts";
 import { claudeAcc } from "./turn-usage.ts";
+import { todosOf } from "./todos.ts";
 import { MCP_READ_TOOLS, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type BgTask, type Hunk, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type Question, type SlashCommand, type UsageWindow } from "../protocol.ts";
 
 // Whole: hostd cuts it to TEXT_CAP after redacting.
@@ -41,11 +42,12 @@ function patchOf(r: unknown): { patch: Hunk[]; patchCut?: { add: number; del: nu
 // comes as a task_notification, mapped to a second tool_result. cost.runs: every task by id, a task event per change
 // once it is in the background; out: the output file the CLI named (outs: by tool call, until its task is known);
 // calls: Bash and Agent calls' inputs until their result, for their task: task_started names no command and no Agent
-// name. A teammate (in_process_teammate) is an agent task always in the background.
+// name. A teammate (in_process_teammate) is an agent task always in the background. todos: main-thread TodoWrite
+// inputs until their result; a list applies only once its call succeeded.
 type Run = { task: BgTask; bg: boolean; out?: string };
 const STATUS = { pending: "running", running: "running", paused: "running", completed: "completed", failed: "failed", killed: "stopped" } as const;
 export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: boolean; model?: string; used?: number; sent?: number; window?: number; compacted?: boolean; bg?: Set<string>; tasks?: Map<string, string>;
-  runs?: Map<string, Run>; outs?: Map<string, string>; calls?: Map<string, unknown>; nested?: Set<string>; progress?: Map<string, string>; acc?: ReturnType<typeof claudeAcc> }): AdapterEvent[] {
+  runs?: Map<string, Run>; outs?: Map<string, string>; calls?: Map<string, unknown>; todos?: Map<string, unknown>; nested?: Set<string>; progress?: Map<string, string>; acc?: ReturnType<typeof claudeAcc> }): AdapterEvent[] {
   const out: AdapterEvent[] = [];
   if (m.type === "assistant") (cost.acc ??= claudeAcc()).add(m); // main and subagent alike
   const parent = m.type === "assistant" || m.type === "user" ? m.parent_tool_use_id ?? undefined : undefined;
@@ -70,6 +72,7 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
       else if (b.type === "thinking" && b.thinking) out.push({ type: "thinking", text: b.thinking, ...p });
       else if (b.type === "tool_use") {
         out.push({ type: "tool_call", id: b.id, name: b.name, input: b.input, ...p });
+        if (b.name === "TodoWrite" && !m.parent_tool_use_id) (cost.todos ??= new Map()).set(b.id, (b.input as { todos?: unknown })?.todos); // a subagent's own list is not the chat's
         if (b.name === "Bash" || b.name === "Agent" || b.name === "Task") (cost.calls ??= new Map()).set(b.id, b.input);
       }
     }
@@ -79,6 +82,10 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
     const patch = results.length === 1 ? patchOf(m.tool_use_result) : undefined;
     for (const b of results) {
       out.push({ type: "tool_result", id: b.tool_use_id, output: stringify(b.content), isError: b.is_error ?? false, ...p, ...patch });
+      if (cost.todos?.has(b.tool_use_id)) {
+        if (!b.is_error) out.push(...todosOf(cost.todos.get(b.tool_use_id)));
+        cost.todos.delete(b.tool_use_id);
+      }
       cost.nested?.delete(b.tool_use_id), cost.progress?.delete(b.tool_use_id), cost.calls?.delete(b.tool_use_id); // a call's end (a background one's placeholder: they come back)
     }
     // A background Bash's placeholder result names its output file ("…written to: <path>. You will be notified…": a path
