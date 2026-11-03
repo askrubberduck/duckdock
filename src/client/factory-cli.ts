@@ -6,7 +6,7 @@ import { acceptanceOf } from "../tickets.ts";
 const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] enqueue [--kind ${FACTORY_KINDS.join("|")}|<a kind of [factory.kinds]>] [--after KEY-2,KEY-3] [--acceptor human] [--agent A] [--model M] <project> <KEY-1> <prompt...>
        duckdock factory [--host H] halt <project> on|off
-       duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped
+       duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped|pr
        duckdock factory [--host H] escape <project> <KEY-1> <reason...>
        duckdock factory [--host H] gate <project> <KEY-1> go|clarify|defer|kill|research [note...]
        duckdock factory [--host H] accept <project> <KEY-1> accept|reject|seen [note...]
@@ -69,7 +69,7 @@ export async function main(argv: string[]) {
   const call = <M extends Method>(m: M, p: Params<M>) => c.call(host, m, p).catch((e: Error) => fail(e.message));
   const projects = await call("project.list", {});
   const pid = (name?: string) => !name ? fail() : (projects.find((p) => p.id === name || p.name === name) ?? fail(`no project ${name} on ${host}`)).id;
-  const row = (i: FactoryItem) => [i.run > 1 ? `${i.key}#${i.run}` : i.key, i.state, i.kind, `${i.turns} turns`, `$${i.costUsd.toFixed(2)}`, [i.dispute && `disputes ${i.dispute.criterion}${i.dispute.product ? " (with the product)" : ""}`, i.asking && `asks ${i.asking.to}${i.asking.product ? " (with the product)" : ""}`, i.report && `seen? ${i.acceptedBy}`, i.reason].filter(Boolean).join(" · ")].join("\t");
+  const row = (i: FactoryItem) => [i.run > 1 ? `${i.key}#${i.run}` : i.key, i.state, i.kind, `${i.turns} turns`, `$${i.costUsd.toFixed(2)}`, ...(i.verdict ? [`verdict ${i.verdict.criteria.filter((x) => x.pass).length}/${i.verdict.criteria.length}`] : []), [i.dispute && `disputes ${i.dispute.criterion}${i.dispute.product ? " (with the product)" : ""}`, i.asking && `asks ${i.asking.to}${i.asking.product ? " (with the product)" : ""}`, i.report && `seen? ${i.acceptedBy}`, i.reason].filter(Boolean).join(" · ")].join("\t");
 
   if (cmd === "list") {
     const r = await call("factory.list", project ? { project: pid(project) } : {});
