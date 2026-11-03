@@ -1150,11 +1150,12 @@ function App({ client }: { client: Client }) {
     setPop({ k: "choose", at: Date.now(), text: t("tui.restoreWs", { name: wsLabel(ws), branch: ws.branch ?? "?" }),
       opts: { y: () => call(host, "workspace.restore", { id: ws.id }).then(() => notify(t("toast.restored", { name: wsLabel(ws) }))) } });
   }
-  // R: restart the selected row's host when its hostd is outdated, as the app's restart link.
+  // R: restart the selected row's host, as the app's restart link: an outdated one, or this build put there again.
   function restartHostd() {
     const h = at?.h;
-    if (!h?.outdated || !h.connected) return false;
-    setPop({ k: "choose", at: Date.now(), text: t(h.outdated === "hostd" ? "confirm.restartHostd" : "confirm.restartNewerHostd", { name: h.name }) + (h.outdated === "hostd" ? t("tui.restartHostdApp") : ""),
+    if (!h?.connected) return false;
+    const text = h.outdated === "client" ? t("confirm.restartNewerHostd", { name: h.name }) : t(h.outdated ? "confirm.restartHostd" : "confirm.forceHostd", { name: h.name, v: h.version ?? "" }) + t("tui.restartHostdApp");
+    setPop({ k: "choose", at: Date.now(), text,
       opts: { y: () => call(h.name, "host.shutdown", { force: true }) } });
   }
   // m (/move): the worktree to another connected host (move.ts in this process), picked by number. Only into the one project
@@ -1558,7 +1559,7 @@ function App({ client }: { client: Client }) {
   // Keys that do something here: no chat open, no chat verbs but new chat and import; a row's own by the row.
   const stack = w ? wsStack(at.h, w, st) : undefined;
   const live = (b: Binding) => (cur || (ctx !== "chats" && ctx !== "main") || !b.ctx.includes("chats") || b.id === "newChat" || b.id === "approvals")
-    && (b.id === "approvals" ? pendList().length > 0 : b.id === "changesTab" || b.id === "scriptsTab" ? !!w : b.id === "interrupt" ? !!cur && canInterrupt(cur.key, cur.session.status) : b.id === "forkTab" || b.id === "forkWs" || b.id === "rewind" ? !!cur && !midTurn(cur.session.status) : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.outdated && at.h.connected : b.id === "tasks" ? details.length > 0
+    && (b.id === "approvals" ? pendList().length > 0 : b.id === "changesTab" || b.id === "scriptsTab" ? !!w : b.id === "interrupt" ? !!cur && canInterrupt(cur.key, cur.session.status) : b.id === "forkTab" || b.id === "forkWs" || b.id === "rewind" ? !!cur && !midTurn(cur.session.status) : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.connected : b.id === "tasks" ? details.length > 0
       : b.id === "lostCopy" || b.id === "lostDismiss" ? lostHere.length > 0
       : b.id === "moveWs" ? w?.mode === "worktree" && !w.archivedAt : b.id === "checks" ? !!stack?.pr : b.id === "stackDown" || b.id === "stackUp" ? !!stack?.stack : true);
   // A cheat sheet: the focused context's keys (those that act now, enter runs one), the other contexts', then

@@ -154,6 +154,7 @@ export const en = {
   "side.otherWaiting": "{n} chat waits for you on other hosts|{n} chats wait for you on other hosts",
   "confirm.restartNewerHostd": "hostd on {name} is a newer build than this client. Replace it with this client's older build? Running turns and scripts stop; a newer client will replace it again when it connects.",
   "confirm.restartBtn": "Restart hostd",
+  "confirm.forceHostd": "Restart hostd on {name} with this build ({v})? A remote host gets it uploaded first. Running turns and scripts stop; chats resume after the restart.",
   "confirm.restartHostd": "Restart hostd on {name}? Running turns and scripts stop; chats resume after the restart.",
 
   "bar.side": "Show / hide the side column",
@@ -854,6 +855,7 @@ export const en = {
   "menu.addProjectHere": "Add project here…",
   "menu.hostSettings": "Host settings",
   "menu.reconnect": "Reconnect now",
+  "menu.restartHostd": "Reinstall hostd",
   "menu.login": "Log in {agent}",
   "menu.loginDevice": "Log in codex with a device code",
   "menu.newWs": "New workspace",

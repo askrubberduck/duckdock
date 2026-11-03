@@ -821,11 +821,18 @@ function AdvancedPage({ client, h, install, remove }: { client: Client; h: HostS
   const { hs, err, setHost, reload, loading } = useHostSettings(client, h);
   const [st, stErr, recheck] = useStatus(client, host, h.connected);
   const [ask, setAsk] = useState(false);
+  const [restart, setRestart] = useState(false);
   useEffect(() => void (h.connected && loadUpdates(client, host)), [host, h.connected]);
-  const s = useSave();
+  const s = useSave(), rs = useSave();
+  const restartText = h.outdated === "client" ? t("confirm.restartNewerHostd", { name: host }) : t(h.outdated ? "confirm.restartHostd" : "confirm.forceHostd", { name: host, v: h.version ?? "" });
   return (
     <>
       <SystemSec client={client} h={h} />
+      <Sec id="hostd" title="hostd" head={<><span className="grow" /><Mark s={rs} /></>}>
+        <Err e={rs.err} />
+        <div className="danger-row"><span className="grow mono">{h.version ?? "?"}</span><button disabled={!h.connected || rs.busy} onClick={() => setRestart(true)}>{t("menu.restartHostd")}</button></div>
+        {restart && <ConfirmDialog text={restartText} label={t("confirm.restartBtn")} act={() => rs.go(() => client.call(host, "host.shutdown", { force: true }))} close={() => setRestart(false)} />}
+      </Sec>
       <Sec id="shell" title={t("settings.adv.shell")} head={<><span className="grow" /><Mark s={s} /></>}>
         <Err e={err || s.err} retry={err ? reload : undefined} />
         <Loading on={loading} />
@@ -920,7 +927,7 @@ const TERMS: Record<PageK, () => string[]> = {
   agents: () => [AGENTS.join(" "), "github gh git", t("settings.plan"), "plan mode", t("agents.signin"), t("agents.cli"), t("agents.api"), "api key login usage limit plan balance credits", t("usage.title"), t("agents.executable"), t("agents.advTitle"), "proxy base url home CLAUDE_CONFIG_DIR CODEX_HOME", t("settings.agents.defaultPermission"), "settings.json config.toml"],
   env: () => ["environment variables PATH secret token key password", t("settings.tab.secrets"), t("settings.secrets.value")],
   git: () => [t("settings.project.branchPrefix"), "branch prefix", t("settings.git.signingHint"), "signing sign gpg ssh key commit.gpgsign"],
-  advanced: () => [t("settings.adv.shell"), "shell git tmux version tools", t("settings.hosts.missing"), t("settings.hosts.remove")],
+  advanced: () => ["hostd", t("menu.restartHostd"), t("settings.adv.shell"), "shell git tmux version tools", t("settings.hosts.missing"), t("settings.hosts.remove")],
 };
 type Page = { k: PageK } | { k: "project"; id: string };
 

@@ -85,8 +85,10 @@ export function Menu({ anchor, items, close, back }: { anchor: Anchor; items: Me
     close();
     it.act?.();
   };
-  // in body: an ancestor's mask (.chat's fade) or transform clips even a fixed popover; no document: a server render (tests)
-  const portal = (x: ReactNode) => (globalThis.document ? createPortal(x, document.body) : x);
+  // in body: an ancestor's mask (.chat's fade) or transform clips even a fixed popover; no document: a server render (tests).
+  // A submenu stays inside its root's element: in body it would be outside the root, whose press-outside closes the tree
+  // on mousedown, before the submenu's click.
+  const portal = (x: ReactNode) => (globalThis.document && !back ? createPortal(x, document.body) : x);
   return portal(
     <Popover anchor={anchor} close={back ?? close} side={back ? "right" : "down"} nested={!!back} role="menu" className="menu" onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => {
