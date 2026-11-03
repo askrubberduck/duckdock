@@ -1,0 +1,44 @@
+/** @jsxImportSource react */
+// The Factory screen's test harness (factory*.test.tsx): its hooks in OpenTUI's test renderer, as work.test, its tree
+// read and pressed without a DOM.
+import { testRender } from "@opentui/react/test-utils";
+import { act, isValidElement, useState, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Factory, type Enqueue, type FactoryCounts, type FactoryView } from "./factory.tsx";
+
+export function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
+  if (Array.isArray(n)) n.forEach((x) => all(x, out));
+  else if (isValidElement(n)) (out.push(n as ReactElement<any>), all((n as ReactElement<any>).props.children, out));
+  return out;
+}
+export const html = (e: ReactNode) => renderToStaticMarkup(e as ReactElement);
+export const label = (e: ReactElement<any>) => [e.props.children].flat()[0];
+
+// The Factory in a view (go switches it), and what extra renders beside it (the enqueue form); settled once.
+export type V = { el: ReactNode; extra: ReactNode; redraw: () => void };
+export async function mount(client: never, o: { fv?: FactoryView; pre?: Enqueue; setUp?: (h: string, p: string) => void; onCounts?: (n: FactoryCounts) => void; extra?: (v: V) => ReactNode } = {}) {
+  const v: V = { el: null, extra: null, redraw: () => {} };
+  let go: (f: FactoryView) => void = () => {};
+  function Host() {
+    const [fv, setFv] = useState<FactoryView>(o.fv ?? "line");
+    const [, bump] = useState(0); // state.hosts is no React state: redraw after changing it
+    (go = setFv), (v.redraw = () => bump((n) => n + 1));
+    v.el = Factory({ client, fv, go: setFv, pre: o.pre, close() {}, openChat() {}, setUp: o.setUp ?? (() => {}), onCounts: o.onCounts });
+    if (o.extra) v.extra = o.extra(v);
+    return <text>factory</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  await settle();
+  const find = (f: (e: ReactElement<any>) => boolean, scope: ReactNode = v.el) => all(scope).find(f);
+  const press = async (text: string, scope: ReactNode = v.el) => (await act(async () => find((e) => e.type === "button" && [e.props.children].flat().includes(text), scope)!.props.onClick()), await settle());
+  return {
+    v, settle, find, press, done: () => s.renderer.destroy(),
+    view: async (f: FactoryView) => (await act(async () => go(f)), await settle()),
+    pick: async (row: string) => (await act(async () => find((e) => e.props["data-row"] === row)!.props.onClick()), await settle()),
+    card: (k: string) => find((e) => e.props["data-key"] === k),
+    stateOf: (k: string) => find((e) => e.props["data-key"] === k)?.props["data-state"],
+    log: () => html(find((e) => e.type === "details")!),
+  };
+}
+export const key = (k: string, mods: object = {}) => act(async () => void dispatchEvent(Object.assign(new Event("keydown"), { key: k, code: /^[a-z]$/.test(k) ? `Key${k.toUpperCase()}` : k, ...mods })));

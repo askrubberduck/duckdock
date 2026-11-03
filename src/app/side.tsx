@@ -16,6 +16,7 @@ import { capUnread, groupWss, membersOn, type Group, type liveKey, type needsYou
 import { Chev, Icon } from "./ui/icons.tsx";
 import { IconButton, Resizer, Stat } from "./ui/ui.tsx";
 import { type Client, run } from "./modals.tsx";
+import type { FactoryCounts, FactoryView } from "./factory.tsx";
 
 // A host's dot class and status word: the host switcher and the status bar.
 export const hostSt = (h: HostState) => {
@@ -130,7 +131,8 @@ export interface SideActions {
   unpeek: () => void;
   work: { n: number; on: boolean; open: () => void }; // the Work board: its Needs you count, whether it is open
   report: { on: boolean; open: () => void }; // the usage report page
-  factory: { on: boolean; open: () => void }; // the Factory page
+  // the Factory page: its view, the counts for its rows, a view or its first project's settings to open
+  factory: { on: boolean; fv: FactoryView; n: FactoryCounts; open: (fv?: FactoryView | "settings") => void };
 }
 export type Others = { h: HostState; w: ReturnType<typeof waitingOf> }[];
 
@@ -260,10 +262,17 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
           <span className="glyph"><Icon name="chart" size={13} /></span>
           <span className="name"><b>{t("usage.title")}</b></span>
         </div>
-        <div className={`row work-row${factory.on ? " sel" : ""}`} onClick={factory.open} {...pressKeys(factory.open)}>
+        <div className="row work-row" onClick={() => factory.open()} {...pressKeys(() => factory.open())}>
           <span className="glyph"><Icon name="zap" size={13} /></span>
           <span className="name"><b>{t("factory.title")}</b></span>
         </div>
+        {/* open: its views, Needs you and the Gate with their counts, and its settings */}
+        {factory.on && ([["line", 0], ["needs", factory.n.needs], ["gate", factory.n.gate], ["decisions", 0], ...(factory.n.first ? [["settings", 0] as const] : [])] as const).map(([v, n]) => (
+          <div key={v} className={`row work-row fac-sub${factory.fv === v ? " sel" : ""}`} data-fv={v} onClick={() => factory.open(v)} {...pressKeys(() => factory.open(v))}>
+            <span className="name">{t(`factory.view.${v}`)}</span>
+            {n > 0 && (v === "needs" ? <span className="need-n"><span className="badge solid">{n}</span></span> : <span className="dim small">{n}</span>)}
+          </div>
+        ))}
         {needs.length + others.length > 0 && (
           <div className="needs">
             <div className="needs-head">{t("side.needsYou")}{needs.length > 0 && <span className="dim">{needs.length}</span>}</div>
