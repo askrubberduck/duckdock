@@ -17,7 +17,7 @@ import { notices } from "./notices.ts";
 import { cloneDir } from "../client/sidebar.ts";
 import { Chev, Icon } from "./ui/icons.tsx";
 import { Confirm, Dialog, Empty, IconButton, Switch } from "./ui/ui.tsx";
-import type { Enqueue } from "./factory.tsx";
+import type { Enqueue, FactoryView } from "./factory.tsx";
 
 export type Row = ReturnType<typeof rows>[number];
 export type Client = ReturnType<typeof createWsClient>;
@@ -31,7 +31,7 @@ export type Overlay =
   | { k: "project"; host: string; q: string }
   | { k: "workspace"; host: string; project: Project; ticket?: Ticket } // ticket: Start work's, picked in the Ticket source
   | { k: "work"; item?: string } // the Work board (work.tsx), or the item with that key
-  | { k: "factory"; pre?: Enqueue } // the factory line (factory.tsx); pre: its enqueue form filled in
+  | { k: "factory"; pre?: Enqueue; fv?: FactoryView } // the factory line (factory.tsx) in its view (default line); pre: its enqueue form filled in
   | { k: "import" }
   | { k: "usage" } // the chat's usage popover
   | { k: "report" } // the usage report of every host (report.tsx)

@@ -150,7 +150,6 @@ export function Work({ client, item, setItem, close, openChat, start, factory }:
       <div className="bar work-bar" data-tauri-drag-region>
         <span className="crumb"><b>{t("work.title")}</b> <span className="dim">{t("work.allHosts")}</span></span>
         <span className="grow" />
-        <button className="sm" onClick={() => factory()}>{t("factory.title")}</button>
         <IconButton icon="x" label={`${t("settings.close")} (esc)`} onClick={close} />
       </div>
       <div className="work-filters">
