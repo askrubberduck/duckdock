@@ -360,7 +360,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
             reconnected = res;
             timer = setTimeout(() => rej(new Error(`${name}: hostd did not come back`)), 30000);
           }).finally(() => ((reconnected = null), clearTimeout(timer)));
-          if (info!.version === old) throw new Error(name === "local" ? `hostd is still ${old}` : `deploy didn't change the version (${old}); is dist outdated?`);
+          if (info!.version === old && old !== VERSION) throw new Error(name === "local" ? `hostd is still ${old}` : `deploy didn't change the version (${old}); is dist outdated?`);
           return {};
         }
         if (unplanned(info!.version, method, params)) throw new Error(`${name}: hostd ${info!.version.split("+")[0]} has no plan mode; restart it, or turn plan mode off`);

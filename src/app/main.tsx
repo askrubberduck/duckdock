@@ -927,6 +927,7 @@ function App({ client }: { client: Client }) {
     ...(!h.connected ? [{ label: t("menu.reconnect"), act: () => run(client.reconnectHost(h.name)) }] : []),
     ...(h.outdated && h.connected ? [{ label: `${t(h.outdated === "hostd" ? "side.outdated" : "side.clientOlder")}: ${t(h.outdated === "hostd" ? "side.restartHostd" : "side.restartAnyway")}`,
       act: () => setOverlay({ k: "confirm", text: t(h.outdated === "hostd" ? "confirm.restartHostd" : "confirm.restartNewerHostd", { name: h.name }), label: t("confirm.restartBtn"), act: () => client.call(h.name, "host.shutdown", { force: true }) }) }, null] : []),
+    ...(!h.outdated && h.connected ? [{ label: t("menu.restartHostd"), act: () => setOverlay({ k: "confirm", text: t("confirm.forceHostd", { name: h.name, v: h.version ?? "" }), label: t("confirm.restartBtn"), act: () => client.call(h.name, "host.shutdown", { force: true }) }) }] : []),
     { label: t("menu.addProjectHere"), disabled: !h.connected, act: () => addProject(h.name) },
     { label: t("menu.hostSettings"), act: () => settings("agents", { host: h.name }) },
     ...loginsOf(h).map(({ a, device }) => ({ label: device ? t("menu.loginDevice") : t("menu.login", { agent: loginName(a) }), disabled: !h.connected, act: () => login(h.name, a, device) })),

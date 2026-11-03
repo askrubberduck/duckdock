@@ -154,6 +154,7 @@ export const ru: Record<keyof typeof en, string> = {
   "side.otherWaiting": "{n} чат ждёт вас на других хостах|{n} чата ждут вас на других хостах|{n} чатов ждут вас на других хостах",
   "confirm.restartNewerHostd": "hostd на {name} собран новее этого клиента. Заменить его более старой сборкой этого клиента? Идущие ходы и скрипты остановятся; более новый клиент при подключении снова его заменит.",
   "confirm.restartBtn": "Перезапустить hostd",
+  "confirm.forceHostd": "Перезапустить hostd на {name} с этой сборкой ({v})? На удалённый хост она сначала загрузится. Идущие ходы и скрипты остановятся; чаты продолжатся после перезапуска.",
   "confirm.restartHostd": "Перезапустить hostd на {name}? Идущие ходы и скрипты остановятся; чаты продолжатся после перезапуска.",
 
   "bar.side": "Показать / скрыть правую колонку",
@@ -854,6 +855,7 @@ export const ru: Record<keyof typeof en, string> = {
   "menu.addProjectHere": "Добавить проект сюда…",
   "menu.hostSettings": "Настройки хоста",
   "menu.reconnect": "Переподключить сейчас",
+  "menu.restartHostd": "Переустановить hostd",
   "menu.login": "Войти в {agent}",
   "menu.loginDevice": "Войти в codex по коду устройства",
   "menu.newWs": "Новый воркспейс",
