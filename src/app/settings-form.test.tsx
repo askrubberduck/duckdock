@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from "react";
 import { t } from "../i18n/index.ts";
-import { LocalForm } from "./settings.tsx";
+import { ConnectionPage, LocalForm } from "./settings.tsx";
 
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out));
@@ -40,4 +40,33 @@ test("trusting the file on an open page turns the factory switch on and locks it
   await act(async () => to({ file: false })); // that model cleared and saved: the local table pruned away
   await settle();
   expect(sw().on).toBe(false);
+});
+
+test("Connection: an edit made while a save is out stays a draft once that save lands", async () => {
+  const A = "Host b\n  HostName h", B = "Host b\n  HostName h\n  Compression yes";
+  let saved = "", land = () => {};
+  const client = {
+    sshHost: async () => ({ raw: saved || A, own: true }),
+    sshAliases: async () => [],
+    setSshHost: (_: string, r: string) => new Promise<void>((ok) => (land = () => ((saved = r), ok()))),
+  } as never;
+  let el: ReactNode;
+  function Host() {
+    el = ConnectionPage({ client, host: "b" });
+    return <text>page</text>;
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(20); await r.renderOnce(); });
+  const form = () => all(el).find((e) => e.props.raw !== undefined && e.props.set)!.props;
+  const dirty = () => all(el).find((e) => e.props.label === t("host.saveReconnect"))!.props;
+  await settle();
+  await act(async () => form().set("Host b\n  HostName h2"));
+  await settle();
+  await act(async () => dirty().save());
+  await act(async () => form().set(B)); // typed while the save is out
+  await settle();
+  await act(async () => land());
+  await settle();
+  expect(form().raw).toBe(B);
+  expect(dirty().on).toBe(true);
 });

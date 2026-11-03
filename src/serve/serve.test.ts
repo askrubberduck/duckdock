@@ -210,6 +210,36 @@ test("pty: size, input, resize, exit code", async () => {
   c.disconnect();
 });
 
+test("host.add (mock): a second add of an alias in flight is refused, the first's block kept", async () => {
+  const c = await connect(s.url);
+  try {
+    const raw = "Host twice\n  HostName 10.0.0.8";
+    const [a, b] = await Promise.allSettled([c.addHost("twice", () => {}, raw), c.addHost("twice", () => {}, "Host twice\n  HostName 10.0.0.9")]);
+    expect(a.status).toBe("fulfilled");
+    expect(b).toMatchObject({ status: "rejected", reason: { message: "twice is being added already" } });
+    expect((await c.sshHost("twice")).raw).toBe(raw);
+    await c.removeHost("twice");
+  } finally {
+    c.disconnect();
+  }
+});
+
+test("ssh.host.check (mock): a check from a socket gone (a reload) never reaches the next UI's check of the same id", async () => {
+  const old = await connect(s.url);
+  void old.checkSsh({ alias: "pi" }, () => {}).catch(() => {}); // id 1, still running when its page goes
+  await Bun.sleep(50);
+  old.disconnect();
+  await Bun.sleep(50);
+  const c = await connect(s.url);
+  try {
+    const steps: string[] = [];
+    expect(await c.checkSsh({ alias: "pi" }, (x) => steps.push(`${x.step} ${x.state}`))).toBe(true); // id 1 as well
+    expect(steps).toEqual(["resolve run", "resolve ok", "connect run", "connect ok", "platform run", "platform ok", "hostd run", "hostd ok"]);
+  } finally {
+    c.disconnect();
+  }
+});
+
 test("pty (mock): tmux and ssh never spawn; tmux new is a local shell", async () => {
   const c = await connect(s.url);
   await until(() => c.hosts().length > 1);
@@ -241,6 +271,57 @@ test("host.add (mock): no ssh deploy, no hosts file; the host joins", async () =
     expect(logs.join("\n")).toContain("[mock]");
     await until(() => c.hosts().some((h) => h.name === "devbox"));
     await c.removeHost("devbox");
+  } finally {
+    c.disconnect();
+  }
+});
+
+test("ssh hosts (mock): aliases marked added, a block saved, a check streamed step by step to its failure", async () => {
+  const c = await connect(s.url);
+  try {
+    const aliases = await c.sshAliases();
+    expect(aliases.find((a) => a.alias === "server-1")).toMatchObject({ own: true, added: true, port: 2222, jump: "bastion" });
+    expect(aliases.find((a) => a.alias === "pi")).toMatchObject({ own: false, added: false, port: 2201 });
+    await expect(c.setSshHost("box", "Host other")).rejects.toThrow();
+    await c.setSshHost("box", "Host box\n  HostName 10.0.0.2\n  IdentityFile ~/.ssh/id_rsa");
+    expect(await c.sshHost("box")).toEqual({ raw: "Host box\n  HostName 10.0.0.2\n  IdentityFile ~/.ssh/id_rsa", own: true, bin: undefined });
+    expect((await c.sshHost("pi")).own).toBe(false);
+    const steps: string[] = [];
+    expect(await c.checkSsh({ alias: "box" }, (x) => steps.push(`${x.step} ${x.state}${x.why ? `: ${x.why}` : ""}`))).toBe(false);
+    expect(steps).toEqual(["resolve run", "resolve ok", "connect run", "connect fail: Permission denied (publickey)."]);
+    expect(existsSync(sshMark)).toBe(false);
+  } finally {
+    c.disconnect();
+  }
+});
+
+test("ssh hosts (mock): two checks at once each get their own steps only", async () => {
+  const c = await connect(s.url);
+  try {
+    await c.setSshHost("bad-key", "Host bad-key\n  HostName 10.0.0.3\n  IdentityFile ~/.ssh/id_rsa");
+    const a: string[] = [], b: string[] = [];
+    const [okA, okB] = await Promise.all([c.checkSsh({ alias: "pi" }, (x) => a.push(`${x.step} ${x.state}`)), c.checkSsh({ alias: "bad-key" }, (x) => b.push(`${x.step} ${x.state}`))]);
+    expect([okA, okB]).toEqual([true, false]);
+    expect(a.filter((x) => !x.endsWith("run"))).toEqual(["resolve ok", "connect ok", "platform ok", "hostd ok"]);
+    expect(b.filter((x) => !x.endsWith("run"))).toEqual(["resolve ok", "connect fail"]);
+  } finally {
+    c.disconnect();
+  }
+});
+
+test("host.add (mock): a failed deploy takes its new block back, or puts the one it replaced back; host.rm drops the block", async () => {
+  const c = await connect(s.url);
+  try {
+    const failing = "Host gone\n  HostName 10.0.0.4\n  IdentityFile ~/.ssh/id_rsa"; // the mock's deploy fails for id_rsa
+    await expect(c.addHost("gone", () => {}, failing)).rejects.toThrow("Permission denied");
+    expect((await c.sshHost("gone").catch(() => ({ own: false }))).own).toBe(false); // New host takes the name again
+    await c.setSshHost("kept", "Host kept\n  HostName 10.0.0.5");
+    await expect(c.addHost("kept", () => {}, "Host kept\n  HostName 10.0.0.6\n  IdentityFile ~/.ssh/id_rsa")).rejects.toThrow();
+    expect((await c.sshHost("kept")).raw).toBe("Host kept\n  HostName 10.0.0.5");
+    await c.addHost("kept", () => {}, "Host kept\n  HostName 10.0.0.7");
+    await until(() => c.hosts().some((h) => h.name === "kept"));
+    await c.removeHost("kept");
+    expect((await c.sshHost("kept")).own).toBe(false);
   } finally {
     c.disconnect();
   }

@@ -26,6 +26,7 @@ import { Chev, Icon, type IconName } from "./ui/icons.tsx";
 import { Seg, type MenuItems } from "./ui/menu.tsx";
 import { Confirm, ConfirmDialog, Empty, IconButton, Switch } from "./ui/ui.tsx";
 import { kbd, keyChar } from "./keys.ts";
+import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from "./hostform.tsx";
 
 export interface Prefs {
   fontSize: number;
@@ -53,6 +54,7 @@ export interface Prefs {
   chatPins?: string[]; // pinned chats' keys: first in their tab bar, no close button
   projOrder?: string[]; // the sidebar's projects (sidebar.ts Group keys) as dragged; new projects go last
   diffStyle?: "unified" | "split"; // All changes (diff.tsx); absent: unified
+  hostExpert?: boolean; // the host form's Expert switch (hostform.tsx), Add host's and Settings › Connection's
 }
 // last.ts's store for the app: a key of its own, so another window's prefs write never puts back an old one.
 const LAST_KEY = "duckdock.last";
@@ -250,10 +252,11 @@ export function Sec({ id, title, note, head, children, className = "" }: { id: s
 
 // Sticky footer while a page's draft differs from the saved settings; ⌘S saves it. When the user
 // leaves the page meanwhile, it asks to discard first.
-export function Dirty({ on, save, discard, s }: { on: boolean; save: () => void; discard: () => void; s: Save }) {
+// label: the save button's; blocked: why the draft can't be saved yet (save disabled).
+export function Dirty({ on, save, discard, s, label = t("common.save"), blocked }: { on: boolean; save: () => void; discard: () => void; s: Save; label?: string; blocked?: string }) {
   const c = useContext(Ctx);
   const ref = useRef(save);
-  ref.current = s.busy ? () => {} : save;
+  ref.current = s.busy || blocked ? () => {} : save;
   useEffect(() => (c.setDirty(on), () => c.setDirty(false)), [on]);
   useEffect(() => {
     if (!on) return;
@@ -271,9 +274,9 @@ export function Dirty({ on, save, discard, s }: { on: boolean; save: () => void;
     </div>
   ) : (
     <div className="dirty">
-      <span className="grow">{t("settings.unsaved")}</span>
+      <span className="grow">{t("settings.unsaved")}{blocked && ` · ${blocked}`}</span>
       <button onClick={() => (s.reset(), discard())} disabled={s.busy}>{t("settings.discard")}</button>
-      <button className="primary" onClick={save} disabled={s.busy}>{t("common.save")} <kbd>{kbd("s")}</kbd></button>
+      <button className="primary" onClick={save} disabled={s.busy || !!blocked}>{s.busy && <span className="spin" />}{label} <kbd>{kbd("s")}</kbd></button>
     </div>
   )}
   </>, c.foot);
@@ -631,7 +634,8 @@ function EditorPage() {
 
 // Linear and Jira, in trackers.json on serve's machine: one place for every host. A saved token is never shown again;
 // Test signs in with the saved one.
-type TicketsApi = ReturnType<typeof createWsClient>["tickets"];
+type WsClient = ReturnType<typeof createWsClient>;
+type TicketsApi = WsClient["tickets"];
 function TrackersPage({ api }: { api: TicketsApi }) {
   const [v, err, reload] = useLoad(() => api.config(), []);
   const [user, setUser] = useState<Partial<Record<Tracker, string>>>({});
@@ -855,12 +859,54 @@ function AdvancedPage({ client, h, install, remove }: { client: Client; h: HostS
   );
 }
 
+// The Expert switch, remembered.
+export function useExpert() {
+  const [on, setOn] = useState(!!prefs().hostExpert);
+  return [on, (x: boolean) => (setOn(x), setPrefs({ hostExpert: x }))] as const;
+}
+
+// The host's ssh setup: its block in duckdock's ssh_config, editable while the host is offline (no hostd involved). An
+// alias only in ~/.ssh/config shows read-only until copied in. Saving reconnects the host with it.
+export function ConnectionPage({ client, host }: { client: WsClient; host: string }) {
+  const [got, err, reload] = useLoad(() => client.sshHost(host), [host]);
+  const [aliases] = useLoad(() => client.sshAliases(), []);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [expert, setExpert] = useExpert();
+  const [check, startCheck, resetCheck] = useCheck();
+  const s = useSave();
+  const raw = draft ?? got?.raw ?? "", ro = !!got && !got.own;
+  const dirty = !ro && draft !== null && draft !== got?.raw, bad = !!got && Object.keys(formErrors(raw, { alias: host })).length > 0;
+  const running = !!check && checkState(check) === "run";
+  const save = (r: string, done: string) => s.go(() => client.setSshHost(host, r).then(reload)).then((ok) => ok && (setDraft((d) => (d === r ? null : d)), notify(done, "ok"))); // edits made while it saved stay a draft
+  const runCheck = () => {
+    startCheck((step) => client.checkSsh(dirty ? { raw } : { alias: host }, step), (e) => notify(msg(e), "error"));
+  };
+  return (
+    <>
+      <Err e={err} retry={reload} />
+      {got && (ro ? (
+        <div className="banner" role="note"><Icon name="info" /><span className="grow">{t("host.ro")}</span>
+          <button className="sm" disabled={s.busy} onClick={() => void save(raw, t("host.adopted", { host }))}><Icon name="copy" size={12} />{t("host.adopt")}</button></div>
+      ) : <div className="s-file"><Icon name="file" size={12} />{t("host.file", { host })}</div>)}
+      {got && <HostForm raw={raw} set={(r) => (setDraft(r), resetCheck())} aliases={aliases ?? []} alias={host} readOnly={ro} expert={expert} setExpert={setExpert}
+        wrap={(id, title, body, head) => <Sec key={id} id={id} title={title} head={head}>{body}</Sec>} />}
+      {got && (
+        <Sec id="check" title={t("host.check.title")} head={<><span className="grow" />
+          <button className="sm" disabled={running || bad} onClick={runCheck}>{running ? <><span className="spin" />{t("host.checking")}</> : <><Icon name="refresh" size={12} />{t("host.check")}</>}</button></>}>
+          {check ? <CheckList c={check} alias={host} term={ro ? `ssh ${host}` : cmdOf(raw)} identity={formOf(raw).key} /> : <small className="dim">{t("host.check.idle")}</small>}
+        </Sec>
+      )}
+      <Dirty on={dirty} s={s} discard={() => setDraft(null)} save={() => void save(raw, t("host.saved", { host }))} label={t("host.saveReconnect")} blocked={bad ? t("host.fixToSave") : undefined} />
+    </>
+  );
+}
+
 const APP_PAGES = ["general", "appearance", "notifications", "models", "editor", "trackers"] as const;
-const HOST_PAGES = ["agents", "env", "git", "advanced"] as const;
+const HOST_PAGES = ["connection", "agents", "env", "git", "advanced"] as const;
 type PageK = (typeof APP_PAGES)[number] | (typeof HOST_PAGES)[number];
 // The deep-link vocabulary main.tsx uses: a page, or a project's.
 export type SettingsTab = PageK | "project";
-const ICON = { general: "settings", appearance: "sparkles", notifications: "bell", models: "listChecks", editor: "pencil", trackers: "plug", agents: "terminal", env: "key", git: "file", advanced: "wrench" } as const;
+const ICON = { general: "settings", appearance: "sparkles", notifications: "bell", models: "listChecks", editor: "pencil", trackers: "plug", connection: "plug", agents: "terminal", env: "key", git: "file", advanced: "wrench" } as const;
 const pageTitle = (k: PageK) => t(`settings.page.${k}`);
 // Search terms per page beyond its title: its field labels, in the current language.
 const TERMS: Record<PageK, () => string[]> = {
@@ -870,6 +916,7 @@ const TERMS: Record<PageK, () => string[]> = {
   models: () => [t("loadout.title"), "model loadout slot effort fast", t("models.effort"), t("models.fast")],
   editor: () => [t("settings.app.openWith"), t("settings.app.customCommand"), "vs code zed"],
   trackers: () => ["linear jira atlassian ticket issue token api key agents mcp relay sync repo repository project team filter", t("trackers.test"), t("trackers.agents"), t("trackers.repos")],
+  connection: () => ["ssh ssh_config hostname host user port identity key agent ssh-agent jump proxyjump bastion check expert remote binary", t("host.sec.address"), t("host.sec.auth"), t("host.sec.route"), t("host.f.key"), t("host.f.jump"), t("host.check.title"), t("host.ex.bin")],
   agents: () => [AGENTS.join(" "), "github gh git", t("settings.plan"), "plan mode", t("agents.signin"), t("agents.cli"), t("agents.api"), "api key login usage limit plan balance credits", t("usage.title"), t("agents.executable"), t("agents.advTitle"), "proxy base url home CLAUDE_CONFIG_DIR CODEX_HOME", t("settings.agents.defaultPermission"), "settings.json config.toml"],
   env: () => ["environment variables PATH secret token key password", t("settings.tab.secrets"), t("settings.secrets.value")],
   git: () => [t("settings.project.branchPrefix"), "branch prefix", t("settings.git.signingHint"), "signing sign gpg ssh key commit.gpgsign"],
@@ -878,7 +925,7 @@ const TERMS: Record<PageK, () => string[]> = {
 type Page = { k: PageK } | { k: "project"; id: string };
 
 export function Settings({ client, tickets, init, close, login, install, addHost, reconnect, openFile, fileItems }: {
-  client: Client;
+  client: WsClient;
   tickets: TicketsApi;
   init: { tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string }; // project: "host/projectId"; sec: a section to scroll to
   close: () => void;
@@ -951,14 +998,14 @@ export function Settings({ client, tickets, init, close, login, install, addHost
   const proj = page.k === "project" ? h?.projects.find((p) => p.id === page.id) : undefined;
   const cur = state.hosts.some((x) => x.name === prefs().host) ? prefs().host : "local"; // the app's, as main.tsx's
   const hostPage = page.k === "project" || (HOST_PAGES as readonly string[]).includes(page.k);
-  const gone = hostPage && (!h || (page.k === "project" && !proj));
+  const gone = hostPage && (!h || (page.k === "project" && !proj) || (page.k === "connection" && host === "local")); // local: no ssh
   useEffect(() => void (gone && dirty && notify(t("settings.lost"), "error")), [gone]); // its page unmounted with the draft
   // Every page of every host, for search; a pick switches the host.
   const all: { page: Page; host: string; agent?: AgentKind; path: string; terms: string }[] = [
     ...APP_PAGES.map((k) => ({ page: { k } as Page, host, path: pageTitle(k), terms: TERMS[k]().join(" ") })),
     ...state.hosts.flatMap((x) => [
       ...AGENTS.map((a) => ({ page: { k: "agents" } as Page, host: x.name, agent: a, path: `${x.name} › ${pageTitle("agents")} › ${a}`, terms: TERMS.agents().join(" ") })),
-      ...HOST_PAGES.slice(1).map((k) => ({ page: { k } as Page, host: x.name, path: `${x.name} › ${pageTitle(k)}`, terms: TERMS[k]().join(" ") })),
+      ...HOST_PAGES.filter((k) => k !== "agents" && (k !== "connection" || x.name !== "local")).map((k) => ({ page: { k } as Page, host: x.name, path: `${x.name} › ${pageTitle(k)}`, terms: TERMS[k]().join(" ") })),
       ...x.projects.map((p) => ({ page: { k: "project", id: p.id } as Page, host: x.name, path: `${x.name} › ${p.name}`, terms: [t("settings.sec.trust"), t("settings.project.file"), t("settings.sec.scripts"), t("settings.sec.variables"), t("settings.sec.factory"), "factory line wip limits", t("settings.page.advanced"), "settings.toml conductor setup teardown env"].join(" ") })),
     ]),
   ];
@@ -997,7 +1044,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
                 <span className="grow" /><span className="dim">{x.name === cur ? t("settings.nav.current") : x.connected ? "" : t("settings.nav.offline")}</span>
               </button>,
               ...(open.has(x.name) ? [
-                ...HOST_PAGES.map((k) => navBtn(`${x.name}/${k}`, page.k === k && host === x.name, { k }, x.name, ICON[k], pageTitle(k), " sub")),
+                ...HOST_PAGES.filter((k) => k !== "connection" || x.name !== "local").map((k) => navBtn(`${x.name}/${k}`, page.k === k && host === x.name, { k }, x.name, ICON[k], pageTitle(k), " sub")),
                 ...x.projects.map((p) => navBtn(`${x.name}/p/${p.id}`, page.k === "project" && page.id === p.id && host === x.name, { k: "project", id: p.id }, x.name, "folder", p.name, " sub mono")),
               ] : []),
             ])}
@@ -1019,7 +1066,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
             {page.k === "editor" && <EditorPage />}
             {page.k === "trackers" && <TrackersPage api={tickets} />}
             {page.k === "models" && <Loadout call={(...x) => client.call(...x)} host={host} setup={(a) => go({ k: "agents" }, host, a)} />}
-            {hostPage && (gone ? <div className="dim">{t("settings.gone")}</div> : (
+            {hostPage && (gone ? <div className="dim">{t("settings.gone")}</div> : page.k === "connection" ? <ConnectionPage key={host} client={client} host={host} /> : (
               <fieldset className="host-page" disabled={!h!.connected} key={host}>
                 {page.k === "agents" && <AgentsPage client={client} h={h!} agent={agent} setAgent={pickAgent} login={(a, device) => guard(() => login(host, a, device))}
                   install={(x, up) => guard(() => install(host, x, up))} openFile={(path) => openFile(host, path)} fileItems={(path) => fileItems(host, path)} />}

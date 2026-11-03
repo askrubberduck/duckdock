@@ -5,7 +5,8 @@ import { exitOf, runFile } from "../hostd/proc.ts";
 import { type HostInfo, type Method, type Notifications, type Params, type Project, type Result, type RpcMessage, type Session, type SessionEvent, type Workspace, TRACKER_OPS, TRACKER_SECRETS, TRACKER_WRITES, VERSION, PLAN_AGENTS } from "../protocol.ts";
 import { redact } from "../hostd/redact.ts";
 import { createTickets, runOp, type Trackers } from "../tickets.ts";
-import { deploy, REMOTE_BIN, ssh } from "./deploy.ts";
+import { deploy, ssh } from "./deploy.ts";
+import { remoteBin } from "./hosts.ts";
 import { interactiveLogin, loginLog } from "./hostlogin.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
@@ -24,7 +25,7 @@ async function open(host: string, onData: (s: string) => void, onClose: (why?: s
     return { write: (l) => void s.write(l), close: () => s.destroy() };
   }
   const p = Bun.spawn(
-    [...ssh(), "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2", host, REMOTE_BIN, "hostd", "--bridge"],
+    [...ssh(), "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2", host, remoteBin(host), "hostd", "--bridge"],
     { stdin: "pipe", stdout: "pipe", stderr: "pipe" }, // stderr: kept as a tail, never printed (it would garble the TUI)
   );
   let closed = false, err = "";
@@ -86,7 +87,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
   const tickets = trackers && createTickets(trackers.read, trackers.fetch);
 
   const host = (name: string) => {
-    let removed = false;
+    let removed = false, stale = false; // stale: restart() asked while a connect was opening
     const state: HostState = { name, connected: false, projects: [], workspaces: [], sessions: [] };
     let t: Transport | null = null;
     let id = 0;
@@ -274,7 +275,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
       said = why;
       let hint = "";
       if (name !== "local" && Bun.main.includes("$bunfs")) {
-        const r = await runFile([...ssh(), name, REMOTE_BIN, "--version"], { timeoutMs: 15_000 });
+        const r = await runFile([...ssh(), name, remoteBin(name), "--version"], { timeoutMs: 15_000 });
         const remote = r.code === 0 ? r.stdout.trim() : "";
         if (remote && verdict(remote) === "restart" && !forwarded.has(remote)) {
           forwarded.add(remote);
@@ -306,6 +307,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
           if (!up && !garbled) void failed(why ?? err ?? "hostd closed the connection");
         });
         if (removed) return t.close();
+        if (stale) return ((stale = false), (delay = 0), (skip = true), t.close());
         deadline = setTimeout(() => ((why = `no reply from hostd in ${connLimits.initMs / 1000} s`), t?.close()), connLimits.initMs); // idle, not total
         info = await rpc("host.info", {});
         // Each list lands as its reply is read: a notification read after it is newer and must not be overwritten.
@@ -335,6 +337,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
           if (!busy()) void replace(false).catch((e: Error) => emit({ type: "notice", host: name, workspace: "", text: `${name}: hostd not replaced yet: ${e.message}` }));
         }
       } catch (e) {
+        stale = false; // this connect is over: the next one starts on the new config anyway
         if (closed) return; // onClose already scheduled the retry
         if (t) return ((why ??= (e as Error).message), t.close()); // -> onClose
         void failed((e as Error).message); // local: connectHostd's error, with hostd.log's line
@@ -375,6 +378,19 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
         said = "";
         void connect();
       },
+      // The ssh config changed: a live bridge closes and comes back on it at once, a waiting one retries now. The host
+      // keeps its place and state (removeHost + addHost would drop both).
+      restart() {
+        if (removed) return;
+        said = "";
+        // skip: closed on purpose, no failure to report and nothing more to read from it
+        if (t) return ((delay = 0), (skip = true), t.close()); // -> onClose -> connect
+        if (!waiting) return void (stale = true); // its ssh is starting on the old config: closed once open
+        clearTimeout(timer);
+        waiting = false;
+        delay = connLimits.retryMs;
+        void connect();
+      },
       stop() {
         removed = true;
         clearTimeout(timer);
@@ -410,6 +426,9 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
       if (had) return had.retryNow();
       hosts.push(host(name));
       emit({ type: "hosts" });
+    },
+    async restartHost(name) {
+      byName(name).restart();
     },
     async removeHost(name) {
       const i = hosts.findIndex((x) => x.state.name === name);

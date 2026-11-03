@@ -217,7 +217,6 @@ function App({ client }: { client: Client }) {
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const flashWs = (k: string) => (clearTimeout(flashTimer.current), setFlash(k), (flashTimer.current = setTimeout(() => setFlash(null), 1600)));
   useEffect(() => void document.querySelector(".side .flash")?.scrollIntoView({ block: "nearest" }), [flash]);
-  const [aliases, setAliases] = useState<string[]>([]); // ~/.ssh/config's hosts, offered by Add host
   const nextTab = useRef(1);
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -778,7 +777,7 @@ function App({ client }: { client: Client }) {
     run(call(host, "workspace.create", { project: p.id, mode: p.git ? "worktree" : "folder" }).then((w) => (ok(t("toast.wsCreated", { name: wsLabel(w) })), pickWs(host, w.id), flashWs(key(host, w.id)))));
   const newChat = () => (wsRow ? (setCompose(true), toChat()) : addProject());
   const createFrom = (host: string, p: Project) => setOverlay({ k: "workspace", host, project: p });
-  const addHost = () => (setOverlay({ k: "host", alias: "", log: "", busy: false }), void client.sshAliases().then(setAliases, () => setAliases([])));
+  const addHost = () => setOverlay({ k: "host" });
 
   const here = wsRow && project ? { h: wsRow.host, p: project } : bare; // the project ⌘⇧N adds to
   const cmds: Cmd[] = [
@@ -885,7 +884,7 @@ function App({ client }: { client: Client }) {
       }
       // settings guards its draft; a form waits for its submit; the report's rename field cancels only itself
       if (e.key === "Escape" && ov?.k === "work" && ov.item) return setOverlay({ k: "work" }); // an item: back to the board
-      if (e.key === "Escape" && ov && ov.k !== "settings" && !(ov.k === "host" && ov.busy) && !document.querySelector(".modal[aria-busy=true]") && !t.closest?.(".report-table input, .q-card")) return setOverlay(null); // a question card's Esc declines it
+      if (e.key === "Escape" && ov && ov.k !== "settings" && !document.querySelector(".modal[aria-busy=true]") && !t.closest?.(".report-table input, .q-card")) return setOverlay(null); // a question card's Esc declines it
       if (ov || inTerm) return;
       if (e.key === "F2" && !editable && !cmd("rename").off) return (e.preventDefault(), cmd("rename").run());
       if (e.key === "Escape" && view !== "chat" && !(view === "changes" && editable)) return toChat(); // a comment box's Esc is its own
@@ -1471,7 +1470,7 @@ function App({ client }: { client: Client }) {
       {overlay?.k === "import" && (
         <ImportModal call={call} hosts={hostNames} host={curHost} close={() => setOverlay(null)} done={(h, s) => pickChat(h, s)} />
       )}
-      {overlay?.k === "host" && <AddHost client={client} overlay={overlay} setOverlay={setOverlay} aliases={aliases} />}
+      {overlay?.k === "host" && <AddHost client={client} close={() => setOverlay(null)} />}
       {asks[0] && (() => {
         const a = asks[0];
         return <OpenAsk key={`${a.pty}:${a.url}`} {...a} close={() => setAsks((x) => x.slice(1))}

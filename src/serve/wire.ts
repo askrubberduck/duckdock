@@ -7,6 +7,13 @@ import type { BrowserProfile, Links, OpenLinks } from "../client/prefs.ts";
 import type { SessionEvent } from "../protocol.ts";
 import type { Tracker, TrackersPatch } from "../tickets.ts";
 import type { Op, StateMsg } from "../client/journal.ts";
+import type { CheckStep } from "../client/deploy.ts";
+import type { Resolved } from "../client/sshconfig.ts";
+
+// ssh.aliases: duckdock's own blocks (own) and ~/.ssh/config's aliases, as `ssh -G` resolves them; added: a host already.
+export type SshAlias = { alias: string; own: boolean; added: boolean } & Partial<Resolved>;
+// ssh.host.get: the alias's block (sshconfig.ts); not own: built from what ssh resolves, for a read-only view.
+export type SshHost = { raw: string; own: boolean; bin?: string };
 
 // One UI at a time: serve closes a second socket with this (the connected UI keeps serve), and ws.ts stops
 // retrying on it instead of taking turns with the other window.
@@ -14,8 +21,15 @@ export const BUSY = { code: 4001, reason: "another duckdock window is connected 
 
 export type ToServe =
   | { id: number; op: "call"; host: string; method: string; params: unknown }
-  | { id: number; op: "host.add" | "host.rm"; alias: string } // host.add deploys (log frames), then saves and connects
-  | { id: number; op: "ssh.aliases" } // ~/.ssh/config's hosts not added yet (mock: made up). Result string[].
+  // host.add deploys (log frames), then saves and connects; raw: its block, saved first (as ssh.host.set).
+  | { id: number; op: "host.add"; alias: string; raw?: string }
+  | { id: number; op: "host.rm"; alias: string }
+  | { id: number; op: "ssh.aliases" } // Result SshAlias[] (mock: made up).
+  | { id: number; op: "ssh.host.get"; alias: string } // Result SshHost
+  // Writes the block into duckdock's ssh_config once ssh reads it; a connected host reconnects with it.
+  | { id: number; op: "ssh.host.set"; alias: string; raw: string }
+  // Check connection, as check frames; raw: an unsaved block, checked from a temporary config. Result {ok}.
+  | { id: number; op: "ssh.host.check"; check: number; alias?: string; raw?: string } // check: carried by its frames
   | { id: number; op: "host.reconnect"; alias: string } // a known host that is down: connect now, not after the backoff
   // move.ts moveWorkspace from host `from` to `to`, progress as log frames. Result: MoveResult.
   | ({ id: number; op: "workspace.move"; from: string; to: string } & MoveOpts)
@@ -61,5 +75,6 @@ export type FromServe =
   | { type: "openAsk"; host: string; pty: number; url: string }
   | StateMsg
   | { type: "log"; text: string }
+  | ({ type: "check"; check: number } & CheckStep)
   | { type: "pty.data"; pty: number; data: string } // base64
   | { type: "pty.exit"; pty: number; code: number };

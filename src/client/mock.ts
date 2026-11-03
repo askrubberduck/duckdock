@@ -10,6 +10,8 @@ import { createHash } from "node:crypto";
 import { defaultNamed, DUCKS } from "../hostd/db.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 import type { Ticket, Tickets } from "../tickets.ts";
+import type { CheckStep } from "./deploy.ts";
+import { aliasOf, blockError, extra, kv, type Resolved } from "./sshconfig.ts";
 
 type Step = [delayMs: number, e: AgentEvent];
 
@@ -1437,6 +1439,61 @@ export function createMockClient(): Client {
       const i = hosts.findIndex((h) => h.name === name);
       if (i >= 0) hosts.splice(i, 1);
       emit({ type: "hosts" });
+    },
+  };
+}
+
+// Add host and Settings › Connection without ssh: made-up ~/.ssh/config aliases, duckdock's own blocks in memory. A
+// check fails at connect for ~/.ssh/id_rsa (the host takes no such key) and passes otherwise.
+export function mockSsh() {
+  const own = new Map([["server-1", "Host server-1\n  HostName 10.0.4.12\n  User me\n  Port 2222\n  IdentityFile ~/.ssh/id_ed25519\n  ProxyJump bastion\n  ServerAliveInterval 15"]]);
+  const config: Record<string, Partial<Resolved>> = {
+    bastion: { user: "me", hostname: "bastion.example.com", port: 22, identity: "~/.ssh/id_ed25519" },
+    "build-box": { user: "me", hostname: "build-box.lan", port: 22, identity: "~/.ssh/id_ed25519", jump: "bastion" },
+    "staging-db": { user: "deploy", hostname: "10.0.9.40", port: 22, identity: "~/.ssh/deploy_ed25519", jump: "bastion" },
+    "mac-mini": { user: "me", hostname: "mac-mini.local", port: 22 },
+    pi: { user: "pi", hostname: "192.168.1.31", port: 2201, identity: "~/.ssh/id_ed25519" },
+  };
+  const fields = (raw: string): Partial<Resolved> => {
+    const v = (k: string) => raw.split("\n").map(kv).find((x) => x?.key === k)?.value;
+    return { hostname: v("hostname"), user: v("user") ?? "me", port: Number(v("port") ?? 22), identity: v("identityfile"), jump: v("proxyjump") };
+  };
+  const of = (a: string) => (own.has(a) ? fields(own.get(a)!) : config[a]);
+  return {
+    hosts: async () => [...own.keys(), ...Object.keys(config)].map((alias) => ({ alias, own: own.has(alias), ...of(alias) })),
+    get: async (alias: string) => {
+      if (own.has(alias)) return { raw: own.get(alias)!, own: true, bin: extra(own.get(alias)!, "bin") };
+      const r = config[alias] ?? { hostname: alias };
+      return { raw: [`Host ${alias}`, `  HostName ${r.hostname}`, r.user && `  User ${r.user}`, r.port && r.port !== 22 && `  Port ${r.port}`, r.identity && `  IdentityFile ${r.identity}`, r.jump && `  ProxyJump ${r.jump}`].filter(Boolean).join("\n"), own: false };
+    },
+    set: async (alias: string, raw: string) => {
+      const e = blockError(raw), was = own.get(alias);
+      if (e || aliasOf(raw) !== alias) throw new Error(e ? `line ${e.line}: invalid` : `the block is for ${aliasOf(raw)}`);
+      own.set(alias, raw);
+      return was;
+    },
+    unset: async (alias: string, raw?: string) => void (raw === undefined ? own.delete(alias) : own.set(alias, raw)),
+    // No ssh; mock hosts never reach the user's hosts file. Fails as a check would, for ~/.ssh/id_rsa.
+    deploy: async (alias: string, log: (s: string) => void) => {
+      await Bun.sleep(200); // a deploy takes a while: a second add meets the first in flight
+      if (of(alias)?.identity === "~/.ssh/id_rsa") throw new Error(`ssh ${alias} uname -sm: Permission denied (publickey).`);
+      log(`[mock] deployed to ${alias}`);
+    },
+    check: async (target: { alias?: string; raw?: string }, emit: (s: CheckStep) => void) => {
+      const alias = target.raw ? aliasOf(target.raw) : target.alias!;
+      const r = (target.raw ? fields(target.raw) : of(alias)) ?? { hostname: alias, user: "me", port: 22 };
+      const step = async (s: CheckStep["step"], ms: number, detail: string) => (emit({ step: s, state: "run" }), await Bun.sleep(ms), emit({ step: s, state: "ok", ms, detail }));
+      await step("resolve", 38, `${r.user}@${r.hostname}:${r.port}${r.jump ? ` via ${r.jump}` : ""}`);
+      if (r.identity === "~/.ssh/id_rsa") {
+        emit({ step: "connect", state: "run" });
+        await Bun.sleep(1200);
+        emit({ step: "connect", state: "fail", ms: 1200, why: "Permission denied (publickey).", detail: `$ ssh ${alias} true\n${r.user}@${r.hostname}: Permission denied (publickey).` });
+        return false;
+      }
+      await step("connect", 812, "");
+      await step("platform", 64, "Linux x86_64");
+      await step("hostd", 210, alias === "staging-db" ? VERSION : "");
+      return true;
     },
   };
 }

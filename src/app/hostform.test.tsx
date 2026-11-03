@@ -1,0 +1,118 @@
+import { expect, test } from "bun:test";
+import { testRender } from "@opentui/react/test-utils";
+import { act, isValidElement, useState, type ReactElement, type ReactNode } from "react";
+import type { CheckStep } from "../client/deploy.ts";
+import { formErrors, formOf, HostForm, put, useCheck } from "./hostform.tsx";
+import { kv } from "../client/sshconfig.ts";
+
+function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
+  if (Array.isArray(n)) n.forEach((x) => all(x, out));
+  else if (isValidElement(n)) (out.push(n as ReactElement<any>), all((n as ReactElement<any>).props.children, out));
+  return out;
+}
+
+test("a field rewrites its own line; comments, unknown keys and their order stay", () => {
+  const raw = "Host box\n  # the gpu box\n  User=me\n  FutureOption on\n  #duckdock bin=/opt/dd";
+  expect(put(raw, "user", "vk")).toBe("Host box\n  # the gpu box\n  User vk\n  FutureOption on\n  #duckdock bin=/opt/dd");
+  expect(put(raw, "hostname", "10.0.0.2")).toBe("Host box\n  HostName 10.0.0.2\n  # the gpu box\n  User=me\n  FutureOption on\n  #duckdock bin=/opt/dd");
+  expect(put(raw, "user", "")).toBe("Host box\n  # the gpu box\n  FutureOption on\n  #duckdock bin=/opt/dd");
+  expect(put("Host box", "host", "")).toBe("Host ");
+  expect(formOf(raw)).toMatchObject({ name: "box", user: "me", bin: "/opt/dd" });
+  expect(Object.keys(formErrors("Host box\n  HostName h\n  Prot 22"))).toEqual(["raw"]);
+  expect(Object.keys(formErrors("Host box\n  HostName h\n  Port 70000", { taken: (a) => a === "box" }))).toEqual(["name", "port"]);
+});
+
+// What OpenSSH 10.5 reads (checked with ssh -G): a trailing " # comment" is no part of the value; quotes come off.
+test("values as ssh reads them: inline comments and quotes are no error, and an edit keeps the comment", () => {
+  const raw = 'Host box # the box\n  HostName "a.b"\n  Port 22 # not 2222';
+  expect(formErrors(raw)).toEqual({});
+  expect(formOf(raw)).toMatchObject({ name: "box", host: "a.b", port: "22" });
+  expect(put(raw, "port", "2200")).toBe('Host box # the box\n  HostName "a.b"\n  Port 2200 # not 2222');
+  expect(put(raw, "host", "box2")).toBe('Host box2 # the box\n  HostName "a.b"\n  Port 22 # not 2222');
+  expect(put("Host box", "identityfile", "~/.ssh/my key")).toBe('Host box\n  IdentityFile "~/.ssh/my key"');
+});
+
+test("a value with # is quoted, and reads back the same", () => {
+  const r = put("Host b", "identityfile", "~/.ssh/key #1");
+  expect(r).toBe('Host b\n  IdentityFile "~/.ssh/key #1"');
+  expect(kv(r.split("\n")[1]!)!.value).toBe("~/.ssh/key #1");
+  expect(put('Host b\n  IdentityFile "~/.ssh/key #1" # mine', "identityfile", "~/.ssh/k2")).toBe("Host b\n  IdentityFile ~/.ssh/k2 # mine");
+});
+
+test("no Name field (Settings › Connection): the Host line's errors show on the raw line, renaming included", () => {
+  expect(formErrors("Host a*\n  HostName h", { alias: "a" })).toEqual({ raw: expect.stringContaining("Line 1") });
+  expect(formErrors("Host b\n  HostName h", { alias: "a" })).toEqual({ raw: expect.stringContaining("Line 1") });
+  expect(formErrors("Host a\n  HostName h", { alias: "a" })).toEqual({});
+  expect(Object.keys(formErrors("Host a*\n  HostName h"))).toEqual(["name"]); // the dialog: its Name field says it
+});
+
+async function render(start: string, alias?: string) {
+  let el: ReactNode, raw = "";
+  function Host() {
+    const [r, setR] = useState(start);
+    raw = r;
+    el = HostForm({ raw: r, set: setR, aliases: [], alias, expert: true });
+    return <text>form</text>;
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(20); await r.renderOnce(); });
+  await settle();
+  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!;
+  return { settle, find, byId: (id: string) => find((e) => e.props.id === id), raw: () => raw, all: () => all(el) };
+}
+
+// As settings-form.test: the form's hooks in OpenTUI's test renderer, its tree read without a DOM.
+test("HostForm ⇄ raw: a field edits the block, the block fills the fields; other options stay in the block", async () => {
+  const f = await render("Host box\n  HostName 10.0.0.2\n  Compression yes");
+  const editor = () => f.find((e) => typeof e.props.set === "function" && "bad" in e.props);
+  await act(async () => f.byId("hf-port").props.onChange({ target: { value: "2222" } }));
+  await f.settle();
+  expect(f.raw()).toBe("Host box\n  HostName 10.0.0.2\n  Port 2222\n  Compression yes");
+  expect(editor().props.raw).toBe(f.raw());
+  await act(async () => editor().props.set("Host box\n  HostName 10.0.0.9\n  User vk\n  ForwardAgent yes"));
+  await f.settle();
+  expect([f.byId("hf-host").props.value, f.byId("hf-user").props.value, f.byId("hf-port").props.value]).toEqual(["10.0.0.9", "vk", ""]);
+  await act(async () => f.byId("hf-name").props.onChange({ target: { value: "box2" } }));
+  await f.settle();
+  expect(f.raw()).toBe("Host box2\n  HostName 10.0.0.9\n  User vk\n  ForwardAgent yes");
+});
+
+test("Settings › Connection: the raw editor marks the Host line a rename or a pattern breaks", async () => {
+  const f = await render("Host b\n  HostName h", "a");
+  expect(f.find((e) => typeof e.props.set === "function" && "bad" in e.props).props.bad).toBe(1);
+});
+
+test("picking an identity file drops only the form's own ssh-agent line", async () => {
+  const pick = async (start: string) => {
+    const f = await render(start, "b");
+    const menu = f.find((e) => typeof e.props.items === "function");
+    await act(async () => menu.props.items().find((i: { label?: string }) => i?.label === "~/.ssh/id_rsa").act());
+    await f.settle();
+    return f.raw();
+  };
+  expect(await pick("Host b\n  HostName h\n  IdentityAgent ~/.1password/agent.sock")).toBe("Host b\n  HostName h\n  IdentityFile ~/.ssh/id_rsa\n  IdentityAgent ~/.1password/agent.sock");
+  expect(await pick("Host b\n  HostName h\n  IdentityAgent SSH_AUTH_SOCK")).toBe("Host b\n  HostName h\n  IdentityFile ~/.ssh/id_rsa");
+});
+
+test("useCheck: a check started again (or reset) leaves the older one's late steps out", async () => {
+  let state: ReturnType<typeof useCheck> | null = null;
+  function C() {
+    state = useCheck();
+    return <text>c</text>;
+  }
+  const r = await testRender(<C />, { width: 4, height: 1 });
+  const settle = () => act(async () => { await Bun.sleep(10); await r.renderOnce(); });
+  const emitters: ((s: CheckStep) => void)[] = [];
+  const go = (step: (s: CheckStep) => void) => (emitters.push(step), new Promise<boolean>(() => {}));
+  await act(async () => state![1](go, () => {})); // the old check
+  await act(async () => state![1](go, () => {})); // the new one
+  await act(async () => emitters[1]!({ step: "resolve", state: "ok" }));
+  await act(async () => emitters[0]!({ step: "connect", state: "fail", why: "stale" })); // the old one's, after
+  await settle();
+  expect(state![0]).toEqual({ resolve: { step: "resolve", state: "ok" } });
+  await act(async () => state![2]()); // an edit: the new one is moot too
+  await act(async () => state![1](go, () => {}));
+  await act(async () => emitters[1]!({ step: "platform", state: "ok" }));
+  await settle();
+  expect(state![0]).toEqual({});
+});

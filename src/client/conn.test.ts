@@ -162,6 +162,28 @@ test("addHost of a known host that is down retries now, not after its backoff (R
   });
 });
 
+test("restartHost (ssh config saved): a new bridge at once, the host in its place with its state, no failure noticed", async () => {
+  const count = join(home, "restart-spawns");
+  await withSsh("restart-ssh", `echo x >> ${count}\nexec env DUCKDOCK_HOME=${home} bun ${MAIN} hostd --bridge`, async () => {
+    const c = createClient(["r1", "r2"]);
+    const spawns = () => { try { return (readFileSync(count, "utf8").match(/x/g) ?? []).length; } catch { return 0; } };
+    try {
+      await until(() => c.hosts().every((h) => h.connected));
+      const [r1, r2] = c.hosts(), n = spawns(), notices: string[] = [];
+      c.on((u) => void (u.type === "notice" && notices.push(u.text)));
+      await c.restartHost!("r1");
+      await until(() => spawns() > n);
+      await until(() => c.hosts()[0]!.connected);
+      expect(c.hosts()[0]).toBe(r1!); // the same HostState, first still
+      expect(c.hosts()[1]).toBe(r2!);
+      expect(notices).toEqual([]);
+    } finally {
+      await c.removeHost("r1");
+      await c.removeHost("r2");
+    }
+  });
+});
+
 test("a hostd that fails to start: the host row says why, one notice per reason; a connect clears it", async () => {
   const count = join(home, "fail-spawns"), ok = join(home, "fail-ok");
   await withSsh("fail-ssh", `[ -e ${ok} ] && exec env DUCKDOCK_HOME=${home} bun ${MAIN} hostd --bridge\necho x >> ${count}\necho 'Warning: added host key' >&2\necho 'duckdock hostd --bridge: hostd did not start; see ~/.duckdock/hostd.log: error: no such column' >&2\nexit 1`, async () => {

@@ -5,11 +5,11 @@ import type { ServerWebSocket, Subprocess } from "bun";
 import { tmpdir } from "node:os";
 import { posix } from "node:path";
 import { createClient, terminalArgv } from "../client/conn.ts";
-import { deploy } from "../client/deploy.ts";
+import { check, deploy, setSshHost, sshHost, sshHosts } from "../client/deploy.ts";
 import { endLogins, findBrowsers, hostBrowse, hostLogin, loginLog, type Relay } from "../client/hostlogin.ts";
 import { INSTALLABLE, installCmd, updateCmd } from "../client/install.ts";
-import { addAlias, readHosts, readSshAliases, removeAlias, validAlias } from "../client/hosts.ts";
-import { createMockClient, mockTickets } from "../client/mock.ts";
+import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from "../client/hosts.ts";
+import { createMockClient, mockSsh, mockTickets } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { normalize, validLoadout } from "../client/models.ts";
 import { BROWSER_IDS, BROWSER_PROFILES, OPEN_LINKS, PREFS, readHostBrowser, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout, writeTrackers } from "../client/prefs.ts";
@@ -45,9 +45,14 @@ const ORIGIN = /^(https?:\/\/localhost|http:\/\/127\.0\.0\.1)(:\d+)?$|^tauri:\/\
 export async function main() {
   const client = process.env.DUCKDOCK_MOCK ? createMockClient() : createClient(["local", ...readHosts()], { read: () => readTrackers() });
   const tickets = process.env.DUCKDOCK_MOCK ? mockTickets() : createTickets(() => readTrackers());
+  const sshOps = process.env.DUCKDOCK_MOCK ? mockSsh() : {
+    hosts: sshHosts, get: sshHost, set: setSshHost, unset: restoreBlock, check,
+    deploy: (a: string, log: (s: string) => void) => deploy(a, log).then(() => addAlias(a)),
+  };
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex");
   const ptys = new Map<number, Subprocess>();
   const relays = new Map<number, Relay>(); // the logins' among them
+  const adding = new Set<string>(); // host.add's aliases in flight
   let ptyId = 0;
   let ui: ServerWebSocket | null = null;
   const send = (m: FromServe) => void ui?.send(JSON.stringify(m));
@@ -129,27 +134,50 @@ export async function main() {
     return { argv, fallback };
   }
 
-  async function handle(m: Extract<ToServe, { id: number }>): Promise<unknown> {
+  // by: the socket it came from.
+  async function handle(m: Extract<ToServe, { id: number }>, by: ServerWebSocket): Promise<unknown> {
     switch (m.op) {
       case "call":
         known(m.host);
         return client.call(m.host, m.method as Method, m.params as never);
-      case "host.add":
+      case "host.add": {
         alias(m.alias);
-        if (process.env.DUCKDOCK_MOCK) send({ type: "log", text: `[mock] deployed to ${m.alias}` }); // no ssh; mock hosts never reach the user's hosts file
-        else {
-          await deploy(m.alias, (text) => send({ type: "log", text }));
-          addAlias(m.alias);
+        // One at a time per alias: a second one's block would be the first one's to roll back.
+        if (adding.has(m.alias)) throw new Error(`${m.alias} is being added already`);
+        adding.add(m.alias);
+        try {
+          const was = m.raw === undefined ? undefined : await sshOps.set(m.alias, m.raw);
+          try {
+            await sshOps.deploy(m.alias, (text) => send({ type: "log", text }));
+          } catch (e) {
+            if (m.raw !== undefined) await sshOps.unset(m.alias, was); // a failed add leaves no block behind to refuse its name next time
+            throw e;
+          }
+          await client.addHost(m.alias);
+        } finally {
+          adding.delete(m.alias);
         }
-        await client.addHost(m.alias);
         return {};
+      }
       case "workspace.move":
         known(m.from);
         known(m.to);
         return moveWorkspace((h, method, p) => client.call(h, method, p), m.from, m.to,
           { workspace: m.workspace, project: m.project, chats: m.chats, onDiverged: m.onDiverged }, (text) => send({ type: "log", text }));
       case "ssh.aliases":
-        return (process.env.DUCKDOCK_MOCK ? ["devbox", "gpu-box", "staging.example.com"] : readSshAliases()).filter((a) => !client.hosts().some((h) => h.name === a));
+        return (await sshOps.hosts()).map((a) => ({ ...a, added: client.hosts().some((h) => h.name === a.alias) }));
+      case "ssh.host.get":
+        alias(m.alias);
+        return sshOps.get(m.alias);
+      case "ssh.host.set":
+        alias(m.alias);
+        await sshOps.set(m.alias, m.raw);
+        // The bridge's ssh runs on the old config until it starts again (mock: no ssh, no restartHost).
+        if (client.hosts().some((h) => h.name === m.alias)) await client.restartHost?.(m.alias);
+        return {};
+      case "ssh.host.check":
+        if (m.raw === undefined) alias(m.alias ?? "");
+        return { ok: await sshOps.check({ alias: m.alias, raw: m.raw }, (s) => ui === by && send({ type: "check", check: m.check, ...s }) /* a reloaded UI counts its checks from 1 again */) };
       case "host.reconnect":
         known(m.alias);
         await client.addHost(m.alias);
@@ -157,6 +185,7 @@ export async function main() {
       case "host.rm":
         alias(m.alias);
         if (!process.env.DUCKDOCK_MOCK) removeAlias(m.alias);
+        await sshOps.unset(m.alias);
         await client.removeHost(m.alias);
         return {};
       case "pty.open": {
@@ -312,7 +341,7 @@ export async function main() {
           else if (t) kill(t);
           return;
         }
-        const r: FromServe = await handle(m).then((result) => ({ id: m.id, result }), (e) => ({ id: m.id, error: String(e?.message ?? e) }));
+        const r: FromServe = await handle(m, ws).then((result) => ({ id: m.id, result }), (e) => ({ id: m.id, error: String(e?.message ?? e) }));
         ws.send(JSON.stringify(r));
       },
     },

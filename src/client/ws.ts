@@ -2,7 +2,8 @@
 // A dropped socket rejects pending calls (never retried) and reconnects with backoff; what a chat missed
 // meanwhile its store reads again (store.ts).
 import type { Method, Params, Result } from "../protocol.ts";
-import { BUSY, type FromServe, type ToServe } from "../serve/wire.ts";
+import { BUSY, type FromServe, type SshAlias, type SshHost, type ToServe } from "../serve/wire.ts";
+import type { CheckStep } from "./deploy.ts";
 import { t } from "../i18n/index.ts";
 import type { Slot } from "./models.ts";
 import type { MoveOpts, MoveResult } from "./move.ts";
@@ -43,6 +44,8 @@ export function createWsClient(url: string) {
   let refused = 0; // BUSY closes in a row; a few are a reload racing its old page's close
   let reconnecting: Promise<void> | null = null;
   let log = (_: string) => {};
+  const checks = new Map<number, (s: CheckStep) => void>(); // by its id: a check's frames never reach another's
+  let checkId = 0;
   const pending = new Map<number, { res: (r: any) => void; rej: (e: Error) => void }>();
   const listeners = new Set<(u: ClientUpdate) => void>();
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u));
@@ -68,6 +71,7 @@ export function createWsClient(url: string) {
       emit({ type: "hosts" });
     } else if (m.type === "event" || m.type === "script" || m.type === "scriptExit" || m.type === "output" || m.type === "usage" || m.type === "notice" || m.type === "loadout" || m.type === "openAsk" || m.type === "state") emit(m);
     else if (m.type === "log") log(m.text);
+    else if (m.type === "check") checks.get(m.check)?.(m);
     else if (m.type === "pty.data") ptys.get(m.pty)?.onData(fromBase64(m.data));
     else if (m.type === "pty.exit") {
       ptys.get(m.pty)?.onExit(m.code);
@@ -129,16 +133,24 @@ export function createWsClient(url: string) {
     async interactive(): Promise<number> {
       throw new Error("interactive() is not available over serve; use openPty");
     },
-    async addHost(alias: string, onLog: (s: string) => void = () => {}) {
+    async addHost(alias: string, onLog: (s: string) => void = () => {}, raw?: string) {
       log = onLog; // ponytail: one log sink; concurrent host.adds share it
-      await rpc({ op: "host.add", alias });
+      await rpc({ op: "host.add", alias, raw });
     },
     // Runs in serve (move.ts); progress lines go to onLog.
     moveWorkspace(from: string, to: string, o: MoveOpts, onLog: (s: string) => void = () => {}): Promise<MoveResult> {
       log = onLog;
       return rpc({ op: "workspace.move", from, to, ...o });
     },
-    sshAliases: (): Promise<string[]> => rpc({ op: "ssh.aliases" }),
+    sshAliases: (): Promise<SshAlias[]> => rpc({ op: "ssh.aliases" }),
+    sshHost: (alias: string): Promise<SshHost> => rpc({ op: "ssh.host.get", alias }),
+    setSshHost: (alias: string, raw: string): Promise<unknown> => rpc({ op: "ssh.host.set", alias, raw }),
+    // Check connection's steps go to onStep; resolves to whether every step passed.
+    checkSsh(target: { alias?: string; raw?: string }, onStep: (s: CheckStep) => void): Promise<boolean> {
+      const check = ++checkId;
+      checks.set(check, onStep);
+      return rpc({ op: "ssh.host.check", check, ...target }).then((r: { ok: boolean }) => r.ok).finally(() => checks.delete(check));
+    },
     async reconnectHost(alias: string) {
       await rpc({ op: "host.reconnect", alias });
     },

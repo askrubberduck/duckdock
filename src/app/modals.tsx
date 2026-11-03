@@ -9,12 +9,14 @@ import { AGENTS, type AgentKind, type HostSettings, type PermissionMode, type Pr
 import { t } from "../i18n/index.ts";
 import { fastOf, SLOT_KEY, type Slot, slotLabel } from "./models.tsx";
 import { Chip, PickList, Seg } from "./ui/menu.tsx";
-import { msg, prefs, useLoad, type SettingsTab } from "./settings.tsx";
+import { msg, prefs, useExpert, useLoad, type SettingsTab } from "./settings.tsx";
+import { aliasOf } from "../client/sshconfig.ts";
+import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from "./hostform.tsx";
 import { ALT, kbd, letter, MAC, MOD } from "./keys.ts";
 import { notices } from "./notices.ts";
 import { cloneDir } from "../client/sidebar.ts";
 import { Chev, Icon } from "./ui/icons.tsx";
-import { Confirm, Dialog, IconButton } from "./ui/ui.tsx";
+import { Confirm, Dialog, Empty, IconButton, Switch } from "./ui/ui.tsx";
 import type { Enqueue } from "./factory.tsx";
 
 export type Row = ReturnType<typeof rows>[number];
@@ -25,7 +27,7 @@ export type Overlay =
   | { k: "keys" }
   | { k: "notices" } // recent notices, newest first
   | { k: "confirm"; text: string; act: () => Promise<unknown>; label?: string; danger?: false }
-  | { k: "host"; alias: string; log: string; busy: boolean; err?: string }
+  | { k: "host" }
   | { k: "project"; host: string; q: string }
   | { k: "workspace"; host: string; project: Project; ticket?: Ticket } // ticket: Start work's, picked in the Ticket source
   | { k: "work"; item?: string } // the Work board (work.tsx), or the item with that key
@@ -477,33 +479,88 @@ export function OpenAsk({ url, host, pty, go, close }: { url: string; host?: str
 // deploy's errors lead with the ssh argv ("ssh -o … box uname -sm: ssh: Could not resolve …"): the reason only.
 export const sshReason = (e: string) => (/^ssh /.test(e) && e.includes(": ") ? e.slice(e.indexOf(": ") + 2) : e).replace(/^ssh: /, "");
 
-// Add host: an ssh alias (~/.ssh/config's offered), deployed by serve; its log under Details, a failure's reason above.
-export function AddHost({ client, overlay, setOverlay, aliases }: {
-  client: Client; overlay: Extract<Overlay, { k: "host" }>; setOverlay: React.Dispatch<React.SetStateAction<Overlay | null>>; aliases: string[];
-}) {
+// Add host: an alias from ~/.ssh/config, or a New host whose block goes into duckdock's ssh_config. Check connection
+// before; serve deploys on Add, its log under Details and a failure's reason above it.
+export function AddHost({ client, close }: { client: Client; close: () => void }) {
+  const [list] = useLoad(() => client.sshAliases(), []);
+  const [mode, setMode] = useState<"config" | "new">("config");
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState("");
+  const [raw, setRaw] = useState("Host ");
+  const [expert, setExpert] = useExpert();
+  const [check, startCheck, resetCheck] = useCheck();
+  const [busy, setBusy] = useState(false);
+  const [log, setLog] = useState("");
+  const [err, setErr] = useState("");
+  const isNew = mode === "new", aliases = list ?? [];
+  const ok = isNew ? !Object.keys(formErrors(raw, { taken: (n) => aliases.some((a) => a.alias === n) })).length : !!sel;
+  const name = isNew ? aliasOf(raw) : sel, st = check && checkState(check);
+  const picked = aliases.find((a) => a.alias === sel);
+  const runCheck = () => {
+    setErr("");
+    startCheck((step) => client.checkSsh(isNew ? { raw } : { alias: sel }, step), (e) => setErr(msg(e)));
+  };
+  const add = () => {
+    setBusy(true);
+    setLog("");
+    setErr("");
+    client.addHost(name, (s) => setLog((l) => l + s + (s.endsWith("\n") ? "" : "\n")), isNew ? raw : undefined).then(
+      () => (notify(t("host.addedToast", { host: name }), "ok"), close()),
+      (e) => (setBusy(false), setErr(msg(e))),
+    );
+  };
+  const ql = q.trim().toLowerCase(), shown = aliases.filter((a) => !ql || `${a.alias} ${a.user ?? ""}@${a.hostname ?? ""}`.toLowerCase().includes(ql));
   return (
-    <Dialog>
-      <form onSubmit={(e) => {
-        e.preventDefault();
-        const o = { ...overlay, busy: true, log: "", err: undefined };
-        setOverlay(o);
-        const log = (s: string) => setOverlay((x) => (x?.k === "host" ? { ...x, log: x.log + s + (s.endsWith("\n") ? "" : "\n") } : x));
-        client.addHost(o.alias.trim(), log).then(
-          () => setOverlay(null),
-          (err) => setOverlay((x) => (x?.k === "host" ? { ...x, busy: false, err: String(err?.message ?? err) } : x)),
-        );
-      }}>
-        <label>{t("modal.sshAlias")} <input autoFocus list="ssh-aliases" value={overlay.alias} disabled={overlay.busy} onChange={(e) => setOverlay({ ...overlay, alias: e.target.value })} /></label>
-        <datalist id="ssh-aliases">{aliases.map((a) => <option key={a} value={a} />)}</datalist>
-        {overlay.err && <div className="banner warn host-err">{t("modal.addHostFailed", { host: overlay.alias.trim(), why: sshReason(overlay.err) })}<br />{t("modal.addHostHint")}</div>}
-        {(overlay.log || overlay.err) && (
-          <details open={overlay.busy}><summary className="dim small"><Chev />{t("modal.details")}</summary><pre className="log">{overlay.log}{overlay.err && <span className="err">{overlay.err}</span>}</pre></details>
-        )}
-        <div className="actions">
-          <button type="button" disabled={overlay.busy} onClick={() => setOverlay(null)}>{t("common.cancel")}</button>
-          <button type="submit" className="primary" disabled={overlay.busy || !overlay.alias.trim()}>{overlay.busy ? t("modal.deploying") : t("cmd.addHost")}</button>
+    <Dialog className="add-host" aria-labelledby="add-host-t" aria-busy={busy}>
+      <div className="dlg-head">
+        <h3 id="add-host-t">{t("host.title")}<span className="grow" /><IconButton icon="x" label={`${t("settings.close")} (esc)`} disabled={busy} onClick={close} /></h3>
+        <div className="dlg-row">
+          <Seg value={mode} label={t("host.source")} onChange={(m) => (setMode(m), resetCheck(), setErr(""))}
+            options={[{ value: "config", label: t("host.fromConfig") }, { value: "new", label: t("host.new") }]} />
+          <span className="grow" /><span className="dlg-src">{t(isNew ? "host.writes" : "host.reads")}</span>
         </div>
-      </form>
+      </div>
+      <div className="dlg-body">
+        {isNew ? <HostForm raw={raw} set={(r) => (setRaw(r), resetCheck())} aliases={aliases} expert={expert} />
+          : !list ? <Empty>{t("common.loading")}</Empty>
+          : !aliases.length ? (
+            <div className="empty-box">
+              <b>{t("host.noConfig")}</b><span className="small">{t("host.noConfigNote")}</span>
+              <button className="sm" onClick={() => setMode("new")}><Icon name="plus" size={12} />{t("host.new")}</button>
+            </div>
+          ) : <>
+            <div className="search-box"><Icon name="search" size={13} /><input autoFocus value={q} placeholder={t("host.filter")} aria-label={t("host.filter")} spellCheck={false} autoComplete="off"
+              onChange={(e) => (setQ(e.target.value), setSel(""), resetCheck())} /></div>
+            {shown.length ? (
+              <div className="alias-list" role="listbox" aria-label={t("host.listLabel")}>
+                {shown.map((a) => (
+                  <button key={a.alias} className="alias" role="option" aria-selected={sel === a.alias} disabled={a.added} onClick={() => (setSel(a.alias), resetCheck(), setErr(""))}>
+                    <span className="radio" aria-hidden="true" />
+                    <span className="who"><span className="nm">{a.alias}</span><span className="addr">{a.user}@{a.hostname}:{a.port}</span></span>
+                    <span className="tags">
+                      {a.added && <span className="badge">{t("host.added")}</span>}
+                      {a.jump && <span className="badge mono via" title={`ProxyJump ${a.jump}`}><Icon name="server" size={10} />{t("host.via", { host: a.jump })}</span>}
+                      {a.identity && <span className="key" title={`IdentityFile ${a.identity}`} aria-label={`IdentityFile ${a.identity}`}><Icon name="key" size={13} /></span>}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : <div className="empty-box"><b>{t("host.noMatch", { q: q.trim() })}</b><span className="small">{t("host.noMatchNote")}</span></div>}
+            <p className="foot-note">{t("host.footNote")}</p>
+          </>}
+        {check && <CheckList c={check} alias={name} term={isNew ? cmdOf(raw) : `ssh ${sel}`} identity={isNew ? formOf(raw).key : picked?.identity} dialog />}
+        {err && <div className="banner warn">{t("modal.addHostFailed", { host: name, why: sshReason(err) })}</div>}
+        {(log || (err && busy)) && (
+          <details open={busy}><summary className="dim small"><Chev />{t("modal.details")}</summary><pre className="log">{log}{err && <span className="err">{err}</span>}</pre></details>
+        )}
+      </div>
+      <div className="actions">
+        {isNew && <label className="expert-t"><Switch checked={expert} onChange={(e) => setExpert(e.target.checked)} />{t("host.expert")}</label>}
+        <span className="grow" />
+        <button className="ghost" disabled={busy} onClick={close}>{t("common.cancel")}</button>
+        <button disabled={!ok || st === "run" || busy} onClick={runCheck}>{st === "run" ? <><span className="spin" />{t("host.checking")}</> : <><Icon name="refresh" size={12} />{t("host.check")}</>}</button>
+        <button className="primary" disabled={!ok || st === "run" || st === "fail" || busy} onClick={add}>{busy ? <><span className="spin" />{t("modal.deploying")}</> : t("host.addDeploy")}</button>
+      </div>
     </Dialog>
   );
 }
