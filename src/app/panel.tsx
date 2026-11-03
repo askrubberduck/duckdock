@@ -345,7 +345,7 @@ function PrHead({ pr, stack, ready, branch }: { pr?: PullRequest; stack: PullReq
   return (
     <div className="panel-head">
       {stack && <span className="badge" title={t("pr.stackPos")}><Icon name="layers" size={12} />{stack.findIndex((p) => p.number === pr.number) + 1}/{stack.length}</span>}
-      <button className={`sm pr-link pr-${ps}`} title={t("pr.openOnGh")} onClick={() => links.open(pr.url)}>#{pr.number}<Icon name="arrowUpRight" size={12} /></button>
+      <button className={`sm pr-link ${prRole(pr)}`} title={t("pr.openOnGh")} onClick={() => links.open(pr.url)}>#{pr.number}<Icon name="arrowUpRight" size={12} /></button>
       <b className="name">{t(`pr.head.${ps}`)}</b>
       {ps === "draft" && !pr.crossRepo && <button className="sm ready" onClick={ready}><Icon name="pullRequest" size={14} />{t("pr.ready")}</button>}
     </div>
