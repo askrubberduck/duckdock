@@ -4,7 +4,8 @@ import { which } from "../hostd/proc.ts";
 import { schemaContent, schemaQuestions } from "./questions.ts";
 import { claudeAcc } from "./turn-usage.ts";
 import { todosOf } from "./todos.ts";
-import { MCP_READ_TOOLS, type AdapterEvent, type AgentOption, type AdapterFactory, type AdapterImage, type AdapterStart, type BgTask, type Hunk, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type Question, type SlashCommand, type UsageWindow } from "../protocol.ts";
+import { capDiff, content } from "../diff.ts";
+import { MCP_READ_TOOLS, type AdapterEvent, type AgentOption, type AdapterFactory, type AdapterImage, type AdapterStart, type BgTask, type Hunk, kindOf, type Location, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type Question, type SlashCommand, type UsageWindow } from "../protocol.ts";
 
 // Whole: hostd cuts it to TEXT_CAP after redacting.
 const stringify = (content: unknown): string =>
@@ -14,19 +15,22 @@ const stringify = (content: unknown): string =>
       ? content.map((b) => (b?.type === "text" ? b.text : JSON.stringify(b))).join("\n")
       : JSON.stringify(content ?? "");
 
-// Edit/Write's tool_use_result.structuredPatch (real line numbers): whole hunks up to PATCH lines; past that,
-// patchCut carries the whole patch's +/- totals. Undefined when not even the first hunk fits.
-const PATCH = 400;
-function patchOf(r: unknown): { patch: Hunk[]; patchCut?: { add: number; del: number } } | undefined {
-  const sp = (r as { structuredPatch?: unknown } | null)?.structuredPatch;
-  if (!Array.isArray(sp) || !sp.every((h) => typeof h?.oldStart === "number" && typeof h.newStart === "number" && Array.isArray(h.lines))) return undefined;
-  const all = (sp as Hunk[]).map((h) => ({ oldStart: h.oldStart, newStart: h.newStart, lines: h.lines.map(String) }));
-  let left = PATCH;
-  const patch = all.filter((h) => left >= 0 && (left -= h.lines.length) >= 0);
-  if (!patch.length) return undefined;
-  if (patch.length === all.length) return { patch };
-  const n = (k: string) => all.reduce((s, h) => s + h.lines.filter((l) => l[0] === k).length, 0);
-  return { patch, patchCut: { add: n("+"), del: n("-") } };
+// The file a call works on: Read/Edit/Write/MultiEdit's file_path, NotebookEdit's notebook_path, Grep/Glob's path.
+function locationsOf(input: unknown): Location[] | undefined {
+  const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const p = [o.file_path, o.notebook_path, o.path].find((v): v is string => typeof v === "string" && !!v);
+  return p ? [{ path: p }] : undefined;
+}
+// Edit/Write/MultiEdit's tool_use_result: structuredPatch (real line numbers), a created file's content; its file
+// filePath, else the call's.
+function diffOf(r: unknown, file?: string) {
+  const o = (r ?? {}) as { filePath?: unknown; structuredPatch?: unknown; type?: unknown; content?: unknown };
+  const path = typeof o.filePath === "string" ? o.filePath : file;
+  if (!path) return {};
+  if (o.type === "create" && typeof o.content === "string") return capDiff([{ path, write: true, hunks: content(o.content, "+") }]);
+  const sp = o.structuredPatch;
+  if (!Array.isArray(sp) || !sp.length || !sp.every((h) => typeof h?.oldStart === "number" && typeof h.newStart === "number" && Array.isArray(h.lines))) return {};
+  return capDiff([{ path, hunks: (sp as Hunk[]).map((h) => ({ oldStart: h.oldStart, newStart: h.newStart, lines: h.lines.map(String) })) }]);
 }
 
 // `cost` is per query(): result.total_cost_usd is that query's running total, so turn cost is the delta. A resumed
@@ -43,11 +47,11 @@ function patchOf(r: unknown): { patch: Hunk[]; patchCut?: { add: number; del: nu
 // once it is in the background; out: the output file the CLI named (outs: by tool call, until its task is known);
 // calls: Bash and Agent calls' inputs until their result, for their task: task_started names no command and no Agent
 // name. A teammate (in_process_teammate) is an agent task always in the background. todos: main-thread TodoWrite
-// inputs until their result; a list applies only once its call succeeded.
+// inputs until their result; a list applies only once its call succeeded. files: calls' files until their result.
 type Run = { task: BgTask; bg: boolean; out?: string };
 const STATUS = { pending: "running", running: "running", paused: "running", completed: "completed", failed: "failed", killed: "stopped" } as const;
 export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: boolean; model?: string; used?: number; sent?: number; window?: number; compacted?: boolean; bg?: Set<string>; tasks?: Map<string, string>;
-  runs?: Map<string, Run>; outs?: Map<string, string>; calls?: Map<string, unknown>; todos?: Map<string, unknown>; nested?: Set<string>; progress?: Map<string, string>; acc?: ReturnType<typeof claudeAcc> }): AdapterEvent[] {
+  runs?: Map<string, Run>; outs?: Map<string, string>; calls?: Map<string, unknown>; todos?: Map<string, unknown>; files?: Map<string, string>; nested?: Set<string>; progress?: Map<string, string>; acc?: ReturnType<typeof claudeAcc> }): AdapterEvent[] {
   const out: AdapterEvent[] = [];
   if (m.type === "assistant") (cost.acc ??= claudeAcc()).add(m); // main and subagent alike
   const parent = m.type === "assistant" || m.type === "user" ? m.parent_tool_use_id ?? undefined : undefined;
@@ -71,17 +75,22 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
       if (b.type === "text") out.push({ type: "assistant_text", text: b.text, ...p });
       else if (b.type === "thinking" && b.thinking) out.push({ type: "thinking", text: b.thinking, ...p });
       else if (b.type === "tool_use") {
-        out.push({ type: "tool_call", id: b.id, name: b.name, input: b.input, ...p });
+        const locations = locationsOf(b.input);
+        out.push({ type: "tool_call", id: b.id, name: b.name, input: b.input, kind: kindOf(b.name), ...(locations && { locations }), ...p });
+        if (locations) (cost.files ??= new Map()).set(b.id, locations[0]!.path);
         if (b.name === "TodoWrite" && !m.parent_tool_use_id) (cost.todos ??= new Map()).set(b.id, (b.input as { todos?: unknown })?.todos); // a subagent's own list is not the chat's
         if (b.name === "Bash" || b.name === "Agent" || b.name === "Task") (cost.calls ??= new Map()).set(b.id, b.input);
       }
     }
   } else if (m.type === "user" && Array.isArray(m.message.content)) {
-    // tool_use_result names no call: it is the patch only of a message holding a single result.
+    // tool_use_result names no call, only its file: the result whose call named that file has it (the one result, else).
     const results = m.message.content.filter((b) => b.type === "tool_result");
-    const patch = results.length === 1 ? patchOf(m.tool_use_result) : undefined;
+    const fp = (m.tool_use_result as { filePath?: unknown } | undefined)?.filePath;
+    const owner = results.find((b) => fp !== undefined && cost.files?.get(b.tool_use_id) === fp) ?? (results.length === 1 ? results[0] : undefined);
     for (const b of results) {
-      out.push({ type: "tool_result", id: b.tool_use_id, output: stringify(b.content), isError: b.is_error ?? false, ...p, ...patch });
+      const diff = b === owner && !b.is_error ? diffOf(m.tool_use_result, cost.files?.get(b.tool_use_id)) : undefined;
+      out.push({ type: "tool_result", id: b.tool_use_id, output: stringify(b.content), isError: b.is_error ?? false, ...p, ...diff });
+      cost.files?.delete(b.tool_use_id);
       if (cost.todos?.has(b.tool_use_id)) {
         if (!b.is_error) out.push(...todosOf(cost.todos.get(b.tool_use_id)));
         cost.todos.delete(b.tool_use_id);

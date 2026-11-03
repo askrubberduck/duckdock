@@ -235,7 +235,7 @@ test("an event too large keeps its type and ties, its heavy payload omitted: a t
     await beforeTool(); // the turn's start checkpoint
     for (let i = 0; i < 800; i++) writeFileSync(join(cwd, `${"d".repeat(60)}-${i}.txt`), "x\n"); // a diffstat of 800 files
     emit({ type: "tool_call", id: "t1", name: "Edit", input: { file_path: "a.txt" } });
-    emit({ type: "tool_result", id: "t1", output: "ok", isError: false, patch });
+    emit({ type: "tool_result", id: "t1", output: "ok", isError: false, diff: [{ path: "a.txt", hunks: patch }] });
   }));
   const c = await client(server.path);
   const s = await chat(c, src, "worktree");
@@ -246,7 +246,7 @@ test("an event too large keeps its type and ties, its heavy payload omitted: a t
     await waitStatus(c, s.id, "idle");
     const evs: SessionEvent[] = [];
     do evs.unshift(...await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0, before: evs[0]?.seq ?? 1e9 })); while (evs[0]!.seq > 1);
-    expect(evs.find((e) => e.type === "tool_result")).toMatchObject({ id: "t1", isError: false, omitted: expect.stringMatching(/^patch \(/) });
+    expect(evs.find((e) => e.type === "tool_result")).toMatchObject({ id: "t1", isError: false, omitted: expect.stringMatching(/^diff \(/) });
     const end = evs.find((e) => e.type === "turn_end")!;
     expect(end).toMatchObject({ turn: 1, costUsd: 0.01, omitted: expect.stringMatching(/^diffstat \(/) });
     expect("diffstat" in end).toBe(false);
@@ -263,7 +263,7 @@ test("session.dump writes an event's omitted payload in full, redacted, to a fil
   const home = await temp();
   const server = await start(home, scripted((_, emit) => {
     emit({ type: "tool_call", id: "t1", name: "Edit", input: { file_path: "a.txt" } });
-    emit({ type: "tool_result", id: "t1", output: "ok", isError: false, patch: [{ oldStart: 1, newStart: 1, lines }] }); // ~6 MB
+    emit({ type: "tool_result", id: "t1", output: "ok", isError: false, diff: [{ path: "a.txt", hunks: [{ oldStart: 1, newStart: 1, lines }] }] }); // ~6 MB
   }));
   const c = await client(server.path);
   await c.call("secret.set", { name: "DUMP_KEY", value: SECRET });
@@ -273,7 +273,7 @@ test("session.dump writes an event's omitted payload in full, redacted, to a fil
   const evs: SessionEvent[] = []; // a page each: the stored event is over the reply's budget
   do evs.unshift(...await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0, before: evs[0]?.seq ?? 1e9 })); while (evs[0]!.seq > 1);
   const r = evs.find((e) => e.type === "tool_result")!;
-  expect(r).toMatchObject({ id: "t1", omitted: expect.stringMatching(/^patch \([56]\.\d MB\)$/) });
+  expect(r).toMatchObject({ id: "t1", omitted: expect.stringMatching(/^diff \([56]\.\d MB\)$/) });
   const { path } = await c.call<{ path: string }>("session.dump", { session: s.id, seq: r.seq });
   expect(path.startsWith(join(home, "tmp"))).toBe(true);
   const text = readFileSync(path, "utf8");

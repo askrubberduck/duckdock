@@ -1,5 +1,6 @@
 // Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
-import type { ApprovalDecision, Hunk, Session } from "../protocol.ts";
+import type { ApprovalDecision, FileDiff, Hunk, Session } from "../protocol.ts";
+import { applyPatch, content, hunk, unified } from "../diff.ts";
 import { t, tn } from "../i18n/index.ts";
 import { summary } from "./store.ts";
 import type { Client } from "./types.ts";
@@ -21,33 +22,6 @@ export interface DiffLine { k: "+" | "-" | " "; n: number; s: string }
 // capped: lines is the start of a longer patch (add/del still count all of it).
 export interface Change { path: string; write: boolean; capped: boolean; add: number; del: number; lines: DiffLine[] }
 
-const CONTEXT = 3;
-// old → new as a line diff: common head and tail lines (at most CONTEXT of each kept), an LCS of the rest.
-// ponytail: O(n·m) table for the middle; past MAX cells it shows as all - then all +.
-const MAX = 1_000_000;
-function hunk(a: string, b: string, at: number): DiffLine[] {
-  const x = a.split("\n"), y = b.split("\n");
-  let h = 0, t = 0;
-  while (h < x.length && h < y.length && x[h] === y[h]) h++;
-  while (t < x.length - h && t < y.length - h && x[x.length - 1 - t] === y[y.length - 1 - t]) t++;
-  const xs = x.slice(h, x.length - t), ys = y.slice(h, y.length - t), m = xs.length, n = ys.length;
-  let L: Uint32Array[] | null = null;
-  if (m * n <= MAX) {
-    L = Array.from({ length: m + 1 }, () => new Uint32Array(n + 1));
-    for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) L[i]![j] = xs[i] === ys[j] ? L[i + 1]![j + 1]! + 1 : Math.max(L[i + 1]![j]!, L[i]![j + 1]!);
-  }
-  const num = (i: number) => (at ? at + i : 0);
-  const ctx = (from: number, to: number) => y.slice(from, to).map((s, k): DiffLine => ({ k: " ", n: num(from + k), s }));
-  const out = ctx(Math.max(0, h - CONTEXT), h);
-  let i = 0, j = 0;
-  while (i < m || j < n) {
-    if (L && i < m && j < n && xs[i] === ys[j] && L[i]![j] === L[i + 1]![j + 1]! + 1) out.push({ k: " ", n: num(h + j), s: ys[j++]! }), i++;
-    else if (i < m && (j === n || !L || L[i + 1]![j]! >= L[i]![j + 1]!)) out.push({ k: "-", n: num(h + i), s: xs[i++]! });
-    else out.push({ k: "+", n: num(h + j), s: ys[j++]! });
-  }
-  return out.concat(ctx(y.length - t, Math.min(y.length, y.length - t + CONTEXT)));
-}
-
 // An older Edit result quotes the edited file with `cat -n`: the line holding the new text's first line.
 function lineOf(out: string, first: string) {
   for (const l of out.split("\n")) {
@@ -57,70 +31,55 @@ function lineOf(out: string, first: string) {
   return 0;
 }
 
-// Hunks' +/-/context lines, numbered from their starts.
+// Hunks' +/-/context lines, numbered from their starts (0: a hunk that numbers none).
 const walk = (hs: Hunk[]): DiffLine[] => hs.flatMap((h) => {
   let o = h.oldStart, n = h.newStart;
+  const known = !!(o || n), at = (x: number) => (known ? x : 0);
   return h.lines.flatMap((l): DiffLine[] => {
     const s = l.slice(1);
-    return l[0] === "+" ? [{ k: "+", n: n++, s }] : l[0] === "-" ? [{ k: "-", n: o++, s }] : l[0] === " " ? [{ k: " ", n: (o++, n++), s }] : [];
+    return l[0] === "+" ? [{ k: "+", n: at(n++), s }] : l[0] === "-" ? [{ k: "-", n: at(o++), s }] : l[0] === " " ? [{ k: " ", n: at((o++, n++)), s }] : [];
   });
 });
 
-// A unified diff (codex's fileChange result, one or more files) as hunks: each @@ header's line counts say
-// which lines are its own, so the ---/+++ headers between files never count as -/+ lines.
-function unified(diff: string): DiffLine[] {
-  const hs: Hunk[] = [];
-  let ro = 0, rn = 0;
-  for (const l of diff.split("\n")) {
-    const h = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(l);
-    if (h) hs.push({ oldStart: +h[1]!, newStart: +h[3]!, lines: [] }), (ro = +(h[2] ?? 1)), (rn = +(h[4] ?? 1));
-    else if ((ro > 0 || rn > 0) && l[0] !== "\\") {
-      hs.at(-1)!.lines.push(l);
-      if (l[0] !== "+") ro--;
-      if (l[0] !== "-") rn--;
-    }
-  }
-  return walk(hs);
+// A tool_result's diff as one change: its files' lines in turn, their paths joined. cut: the whole diff's totals,
+// when the hunks are only its start.
+export function diffChange(ds: FileDiff[], cut?: { add: number; del: number }): Change {
+  const lines = walk(ds.flatMap((d) => d.hunks)), add = lines.filter((l) => l.k === "+").length, del = lines.filter((l) => l.k === "-").length;
+  const capped = !!cut && (cut.add !== add || cut.del !== del);
+  return { path: ds.map((d) => d.path).join(", "), write: ds.every((d) => d.write), capped, add: capped ? cut!.add : add, del: capped ? cut!.del : del, lines };
 }
 
-// Edit/MultiEdit/Write: claude's patch when the result carries one (real line numbers); else Claude's
-// old_string/new_string, codex's changes with a unified diff as the result, or a new file's content as context
-// lines (write: "Wrote N lines").
+// A change worked out from the call alone (an older log's, an import's, an approval's), for a result with no diff:
+// Claude's Edit/MultiEdit/Write, codex's changes with a unified diff as the result, a codex-style patch (apply_patch).
 // opencode spells them edit/write { filePath, oldString, newString, content }, and apply_patch { patchText }.
 const SPELLED: Record<string, string> = { edit: "Edit", write: "Write", multiedit: "MultiEdit" };
-export function changeOf(name: string, input: unknown, output = "", patch?: Hunk[], cut?: { add: number; del: number }): Change | null {
+export function changeOf(name: string, input: unknown, output = ""): Change | null {
   const raw = (input ?? {}) as Record<string, unknown>;
   const o: Record<string, unknown> = { ...raw, file_path: raw.file_path ?? raw.filePath, old_string: raw.old_string ?? raw.oldString, new_string: raw.new_string ?? raw.newString };
   name = SPELLED[name] ?? name;
   const str = (v: unknown) => (typeof v === "string" ? v : undefined);
   const text = str(o.patchText) ?? (name === "apply_patch" ? str(o.input) ?? str(input) : undefined);
-  if (text !== undefined && /^\*\*\* Begin Patch/m.test(text)) return applyPatch(text);
+  if (text !== undefined && /^\*\*\* Begin Patch/m.test(text)) {
+    const fs = applyPatch(text);
+    return { ...diffChange(fs), path: fs[0]?.path ?? "", write: false };
+  }
   const paths = Array.isArray(o.changes) ? (o.changes as { path?: unknown }[]).flatMap((c) => str(c?.path) ?? []) : [];
   const path = str(o.file_path) ?? str(o.path) ?? paths.join(", ");
-  let lines: DiffLine[];
-  const write = name === "Write" && !patch?.length;
-  if (patch?.length && /^(Edit|MultiEdit|Write)$/.test(name)) lines = walk(patch);
-  else if (write && str(o.content) !== undefined) lines = str(o.content)!.replace(/\n$/, "").split("\n").map((s, i) => ({ k: " ", n: i + 1, s }));
-  else if (name === "Edit" && str(o.old_string) !== undefined) lines = hunk(str(o.old_string)!, str(o.new_string) ?? "", lineOf(output, (str(o.new_string) ?? "").split("\n")[0]!));
-  else if (name === "MultiEdit" && Array.isArray(o.edits)) lines = (o.edits as Record<string, unknown>[]).flatMap((e) => hunk(str(e.old_string) ?? "", str(e.new_string) ?? "", 0));
+  let hs: Hunk[];
+  const write = name === "Write";
+  if (write && str(o.content) !== undefined) {
+    const lines = str(o.content)!.replace(/\n$/, "").split("\n").map((s, i): DiffLine => ({ k: " ", n: i + 1, s }));
+    return { path, write, capped: false, add: lines.length, del: 0, lines };
+  } else if (name === "Edit" && str(o.old_string) !== undefined) hs = [hunk(str(o.old_string)!, str(o.new_string) ?? "", lineOf(output, (str(o.new_string) ?? "").split("\n")[0]!))];
+  else if (name === "MultiEdit" && Array.isArray(o.edits)) hs = (o.edits as Record<string, unknown>[]).map((e) => hunk(str(e.old_string) ?? "", str(e.new_string) ?? ""));
   else if (name === "Edit" && Array.isArray(o.changes)) {
-    lines = unified(output);
+    hs = unified(output).flatMap((f) => f.hunks);
     // an older log's codex change: an added or deleted file's content, not a diff
     const kind = (o.changes as { kind?: unknown }[]).length === 1 ? (o.changes as { kind?: { type?: unknown } | string }[])[0]!.kind : undefined;
     const k = typeof kind === "string" ? kind : kind?.type;
-    if (!lines.length && output && !output.startsWith("--- ") && (k === "add" || k === "delete")) lines = output.replace(/\n$/, "").split("\n").map((s, i) => ({ k: k === "add" ? "+" : "-", n: i + 1, s }));
+    if (!hs.length && output && !output.startsWith("--- ") && (k === "add" || k === "delete")) hs = content(output, k === "add" ? "+" : "-");
   } else return null;
-  // cut: the whole change's totals, when lines is only its start (claude's patch past PATCH, codex's output past TEXT_CAP)
-  const add = write ? lines.length : lines.filter((l) => l.k === "+").length, del = lines.filter((l) => l.k === "-").length;
-  const capped = !!cut && !!lines.length && (cut.add !== add || cut.del !== del);
-  return { path, write, capped, add: capped ? cut!.add : add, del: capped ? cut!.del : del, lines };
-}
-
-// A codex-style patch (*** Begin Patch, *** Update File: path, @@, -/+ lines): its first file's path, every file's lines.
-function applyPatch(text: string): Change {
-  const path = /^\*\*\* (?:Update|Add|Delete) File: (.+)$/m.exec(text)?.[1]?.trim() ?? "";
-  const lines = text.split("\n").filter((l) => /^[-+ ]/.test(l) && !l.startsWith("***")).map((l): DiffLine => ({ k: l[0] as DiffLine["k"], n: 0, s: l.slice(1) }));
-  return { path, write: false, capped: false, add: lines.filter((l) => l.k === "+").length, del: lines.filter((l) => l.k === "-").length, lines };
+  return { ...diffChange([{ path, hunks: hs }]), write: false };
 }
 
 // Read's result numbers its lines ("    12→text"); the count of those, else of all lines.

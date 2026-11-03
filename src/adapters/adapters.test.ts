@@ -30,7 +30,7 @@ test("claude SDK messages -> events", async () => {
   expect((await lines("claude-turn.jsonl")).flatMap((m) => mapClaudeMessage(m, cost))).toEqual([
     { type: "turn_started" },
     { type: "assistant_text", text: "Creating the file." },
-    { type: "tool_call", id: "toolu_1", name: "Bash", input: { command: "touch a.txt" } },
+    { type: "tool_call", id: "toolu_1", name: "Bash", input: { command: "touch a.txt" }, kind: "shell" },
     { type: "tool_result", id: "toolu_1", output: "", isError: false },
     { type: "tool_result", id: "toolu_2", output: "boom", isError: true },
     { type: "thinking", text: "hm" },
@@ -167,7 +167,7 @@ test("claude subagent output carries its Agent call; a background agent's end is
   ];
   expect(msgs.flatMap((m) => mapClaudeMessage(m as any, cost)).filter((e) => e.type !== "task")).toEqual([
     { type: "assistant_text", text: "looking", parent: "toolu_a" },
-    { type: "tool_call", id: "toolu_b", name: "Grep", input: {}, parent: "toolu_a" },
+    { type: "tool_call", id: "toolu_b", name: "Grep", input: {}, kind: "search", parent: "toolu_a" },
     { type: "tool_result", id: "toolu_b", output: "hit", isError: false, parent: "toolu_a" },
     { type: "tool_result", id: "toolu_c", output: "Agent \"scan\" failed", isError: true },
     { type: "tool_result", id: "toolu_d", output: "moved, then done", isError: false },
@@ -255,12 +255,12 @@ test("codex notifications -> events", async () => {
   const started = new Set<string>();
   const events = (await lines("codex-turn.jsonl")).filter((m) => m.id === undefined).flatMap((m) => mapCodexNotification(m.method, m.params, started));
   expect(events).toEqual([
-    { type: "tool_call", id: "call_1", name: "Bash", input: { command: "/bin/zsh -lc 'touch a.txt'" } },
+    { type: "tool_call", id: "call_1", name: "Bash", input: { command: "/bin/zsh -lc 'touch a.txt'" }, kind: "shell" },
     { type: "tool_result", id: "call_1", output: "", isError: false },
-    { type: "tool_call", id: "call_2", name: "Bash", input: { command: "false" } },
+    { type: "tool_call", id: "call_2", name: "Bash", input: { command: "false" }, kind: "shell" },
     { type: "tool_result", id: "call_2", output: "Exit code 1\nnope\n", isError: true }, // a failed command says its exit code first
-    { type: "tool_call", id: "call_3", name: "Edit", input: { changes: [{ path: "/tmp/x/b.txt", kind: { type: "add" } }] } },
-    { type: "tool_result", id: "call_3", output: "--- /dev/null\n+++ /tmp/x/b.txt\n@@ -0,0 +1,1 @@\n++hello", patchCut: { add: 1, del: 0 }, isError: false }, // an added file's content as its hunk
+    { type: "tool_call", id: "call_3", name: "Edit", input: { changes: [{ path: "/tmp/x/b.txt", kind: { type: "add" } }] }, kind: "edit", locations: [{ path: "/tmp/x/b.txt" }] },
+    { type: "tool_result", id: "call_3", output: "/tmp/x/b.txt", diff: [{ path: "/tmp/x/b.txt", write: true, hunks: [{ oldStart: 0, newStart: 1, lines: ["++hello"] }] }], isError: false }, // an added file's content as its hunk
     { type: "assistant_text", text: "done" },
     { type: "turn_complete" },
     { type: "error", message: "codex: rate limited" },
@@ -342,7 +342,7 @@ test("opencode v2 events -> events: a turn, a mid-turn steer, a failing command,
   expect(await recorded("bypass")).toEqual([ // a second prompt sent mid-turn joined the same turn
     { type: "title", title: "Running shell command test" }, // opencode names the session itself
     { type: "thinking", text: "The user wants me to run `sleep 3 && echo first` and reply with the single word first. Let me run it." },
-    { type: "tool_call", id: "call_403c3d25b86249de865876fa", name: "shell", input: { command: "sleep 3 && echo first" } },
+    { type: "tool_call", id: "call_403c3d25b86249de865876fa", name: "shell", input: { command: "sleep 3 && echo first" }, kind: "shell" },
     { type: "tool_result", id: "call_403c3d25b86249de865876fa", output: "first\n", isError: false },
     { type: "context", used: 5925, window: 200000 },
     { type: "thinking", text: "The user wants me to reply with the word second." },
@@ -929,18 +929,26 @@ test("opencode usage: OpenRouter key credits only with a key in duckdock's env",
   expect(openrouterUsage({ data: { limit: null, limit_remaining: null, usage: 3 } }).credits).toEqual({ used: 3, limit: null, currency: "USD", source: "openrouter" });
 });
 
-test("claude: an Edit's structuredPatch rides on its tool_result, cut at whole hunks with the full totals", () => {
+test("claude: an Edit's structuredPatch rides on its tool_result as its file's diff, cut at whole hunks with the full totals", () => {
   const msg = (r: unknown, ids = ["e1"]) => ({ type: "user", tool_use_result: r, message: { role: "user", content: ids.map((id) => ({ type: "tool_result", tool_use_id: id, content: "ok" })) } }) as never;
   const hunk = { oldStart: 3, oldLines: 1, newStart: 3, newLines: 1, lines: ["-a", "+b"] };
   const ok = { type: "tool_result" as const, id: "e1", output: "ok", isError: false };
-  expect(mapClaudeMessage(msg({ structuredPatch: [hunk] }), { total: 0 })).toEqual([{ ...ok, patch: [{ oldStart: 3, newStart: 3, lines: ["-a", "+b"] }] }]);
-  expect(mapClaudeMessage(msg({ structuredPatch: [] }), { total: 0 })).toEqual([ok]);
+  const r = (structuredPatch: unknown[]) => ({ filePath: "/r/a.ts", structuredPatch });
+  expect(mapClaudeMessage(msg(r([hunk])), { total: 0 })).toEqual([{ ...ok, diff: [{ path: "/r/a.ts", hunks: [{ oldStart: 3, newStart: 3, lines: ["-a", "+b"] }] }] }]);
+  expect(mapClaudeMessage(msg(r([])), { total: 0 })).toEqual([ok]);
   const big = { ...hunk, lines: Array(399).fill("+x") };
-  const [cut] = mapClaudeMessage(msg({ structuredPatch: [big, hunk, hunk] }), { total: 0 }) as { patch: { lines: string[] }[]; patchCut: unknown }[];
-  expect([cut!.patch.map((h) => h.lines.length), cut!.patchCut]).toEqual([[399], { add: 401, del: 2 }]);
-  expect(mapClaudeMessage(msg({ structuredPatch: [{ ...hunk, lines: Array(500).fill("+x") }] }), { total: 0 })).toEqual([ok]);
-  // two results in one message: the patch is not theirs to share
-  expect(mapClaudeMessage(msg({ structuredPatch: [hunk] }, ["e1", "e2"]), { total: 0 })).toEqual([ok, { ...ok, id: "e2" }]);
+  const [cut] = mapClaudeMessage(msg(r([big, hunk, hunk])), { total: 0 }) as unknown as { diff: { hunks: { lines: string[] }[] }[]; patchCut: unknown }[];
+  expect([cut!.diff[0]!.hunks.map((h) => h.lines.length), cut!.patchCut]).toEqual([[399], { add: 401, del: 2 }]);
+  // not even the first hunk fits: the file with no hunks, and the totals
+  expect(mapClaudeMessage(msg(r([{ ...hunk, lines: Array(500).fill("+x") }])), { total: 0 })).toEqual([{ ...ok, diff: [{ path: "/r/a.ts", hunks: [] }], patchCut: { add: 500, del: 0 } }]);
+  // two results in one message: the diff goes to the one whose call named its file, else to neither
+  expect(mapClaudeMessage(msg(r([hunk]), ["e1", "e2"]), { total: 0 })).toEqual([ok, { ...ok, id: "e2" }]);
+  const cost = { total: 0 };
+  mapClaudeMessage({ type: "assistant", parent_tool_use_id: null, message: { model: "m", content: [
+    { type: "tool_use", id: "e1", name: "Edit", input: { file_path: "/r/b.ts" } }, { type: "tool_use", id: "e2", name: "Edit", input: { file_path: "/r/a.ts" } }] } } as never, cost);
+  expect(mapClaudeMessage(msg(r([hunk]), ["e1", "e2"]), cost).filter((e) => e.type === "tool_result")).toEqual([ok, { ...ok, id: "e2", diff: [{ path: "/r/a.ts", hunks: [{ oldStart: 3, newStart: 3, lines: ["-a", "+b"] }] }] }]);
+  // a created file: its content, written whole
+  expect(mapClaudeMessage(msg({ type: "create", filePath: "/r/n.ts", content: "x\ny\n", structuredPatch: [] }), { total: 0 })).toEqual([{ ...ok, diff: [{ path: "/r/n.ts", write: true, hunks: [{ oldStart: 0, newStart: 1, lines: ["+x", "+y"] }] }] }]);
 });
 
 test("images: claude base64 blocks then the text; codex local files; opencode data-URI files", () => {
@@ -1122,14 +1130,14 @@ test("codex: a spawned sub-agent is an Agent call with its steps under it, a bac
   const tasks = log.filter((e) => e.type === "task").map((e) => e.type === "task" && e.task);
   expect(log.filter((e) => e.type !== "task")).toEqual([
     { type: "turn_started" },
-    { type: "tool_call", id: "call_s", name: "Agent", input: { description: "Audit handlers\nin detail" } },
-    { type: "tool_call", id: "call_g", name: "Bash", input: { command: "rg fetch" }, parent: "call_s" },
+    { type: "tool_call", id: "call_s", name: "Agent", input: { description: "Audit handlers\nin detail" }, kind: "agent" },
+    { type: "tool_call", id: "call_g", name: "Bash", input: { command: "rg fetch" }, kind: "shell", parent: "call_s" },
     { type: "tool_result", id: "call_g", output: "src/server.ts:2", isError: false, parent: "call_s" },
     { type: "assistant_text", text: "two handlers fetch", parent: "call_s" },
     { type: "tool_result", id: "call_s", output: "two handlers fetch", isError: false },
-    { type: "tool_call", id: "call_w", name: "wait", input: { agents: ["th-sub"] } },
+    { type: "tool_call", id: "call_w", name: "wait", input: { agents: ["th-sub"] }, kind: "agent" },
     { type: "tool_result", id: "call_w", output: "two handlers fetch", isError: false },
-    { type: "tool_call", id: "call_f", name: "sendInput", input: { agents: ["th-sub"] } },
+    { type: "tool_call", id: "call_f", name: "sendInput", input: { agents: ["th-sub"] }, kind: "agent" },
     { type: "tool_result", id: "call_f", output: "running", isError: false },
     { type: "assistant_text", text: "tests pass", parent: "call_s" }, // the follow-up, under the same call; its result came already
     { type: "turn_complete" }, // nothing from it once its thread closed
@@ -1183,9 +1191,9 @@ test("antigravity stream-json -> events: streamed text whole, a tool's call then
   expect((await lines("antigravity-turn.jsonl")).flatMap((m) => mapAgyEvent(m, st))).toEqual([
     { type: "turn_started" },
     { type: "assistant_text", text: "Reading a.txt." },
-    { type: "tool_call", id: "c-1:2", name: "read_file", input: { Path: "/tmp/agy-probe/a.txt" } },
+    { type: "tool_call", id: "c-1:2", name: "read_file", input: { Path: "/tmp/agy-probe/a.txt" }, kind: "read", locations: [{ path: "/tmp/agy-probe/a.txt" }] },
     { type: "tool_result", id: "c-1:2", output: "1 lines, 6 bytes", isError: false },
-    { type: "tool_call", id: "c-1:3", name: "write_file", input: { Path: "/tmp/agy-probe/b.txt" } }, // DONE without ACTIVE: both
+    { type: "tool_call", id: "c-1:3", name: "write_file", input: { Path: "/tmp/agy-probe/b.txt" }, kind: "edit", locations: [{ path: "/tmp/agy-probe/b.txt" }] }, // DONE without ACTIVE: both
     { type: "tool_result", id: "c-1:3", output: "", isError: false },
     { type: "error", message: "antigravity denied WriteFile: agy cannot ask for approval; allow it under permissions.allow in agy's settings.json, or use a bypass chat" },
     { type: "turn_complete" },

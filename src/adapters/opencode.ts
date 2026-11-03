@@ -1,7 +1,8 @@
 // One `opencode serve` (v2) per session, bound to loopback with a random Basic-auth password; JSON under /api + SSE.
 import { exitOf, runFile } from "../hostd/proc.ts";
 import { todosOf } from "./todos.ts";
-import { isV1, MCP_READ_TOOLS, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentOption, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type Question, type SlashCommand, type TokenCounts } from "../protocol.ts";
+import { applyPatch, capDiff, content, hunk, unified } from "../diff.ts";
+import { isV1, MCP_READ_TOOLS, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentOption, type AgentUsage, type ApprovalDecision, type FileDiff, kindOf, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type Question, type SlashCommand, type TokenCounts } from "../protocol.ts";
 
 
 
@@ -69,6 +70,7 @@ export interface OpencodeState {
   seen: Set<string>; // tool call ids / text parts already emitted
   tools: Map<string, string>; // tool call id -> tool name (session.tool.input.started)
   todos?: Map<string, unknown>; // todowrite call id -> its todos, applied once it succeeds
+  inputs?: Map<string, any>; // edit/write/apply_patch call id -> its input, for its diff when the result has none
   cost: number; // this turn
   by: Map<string, { tokens: TokenCounts; cost: number }>; // this turn's, per model of each billed step and compaction
   busy: boolean;
@@ -95,6 +97,20 @@ function spent(st: OpencodeState, d: { cost?: number; tokens?: { input: number; 
   st.by.set(model, s);
 }
 
+// An edit's files: the result's metadata.files [{ file, patch, status }] (2.2's edit and apply_patch: a unified diff
+// each, its file relative: one file is the call's own path), else worked out from the input: edit's
+// oldString/newString, write's content, apply_patch's patchText.
+function diffOf(name: string, input: any, meta: any): FileDiff[] {
+  const str = (v: unknown) => (typeof v === "string" ? v : undefined), path = str(input.filePath) ?? str(input.path) ?? "";
+  const files: any[] = Array.isArray(meta?.files) ? meta.files : [];
+  if (files.some((f) => typeof f?.patch === "string"))
+    return files.map((f) => ({ path: (files.length === 1 && path) || String(f.file ?? ""), ...(f.status === "added" && { write: true }), hunks: unified(String(f.patch ?? "")).flatMap((x) => x.hunks) }));
+  if (typeof input.patchText === "string") return applyPatch(input.patchText);
+  if (name === "write" && str(input.content) !== undefined) return [{ path, write: true, hunks: content(input.content, "+") }];
+  if (str(input.oldString) !== undefined) return [{ path, hunks: [hunk(input.oldString, str(input.newString) ?? "")] }];
+  return [];
+}
+
 // SSE event ({type, data}) -> adapter events. Permissions are handled by the adapter.
 export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
   const d = ev.data ?? {};
@@ -114,18 +130,21 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
       st.compactions = 0;
       const name = st.tools.get(d.id) ?? "tool";
       if (name === "todowrite") (st.todos ??= new Map()).set(d.id, d.input?.todos);
-      return [{ type: "tool_call", id: d.id, name, input: d.input }];
+      const kind = kindOf(name), path = d.input?.filePath ?? d.input?.path; // filePath before 2.2
+      if (kind === "edit") (st.inputs ??= new Map()).set(d.id, d.input);
+      return [{ type: "tool_call", id: d.id, name, input: d.input, kind, ...(typeof path === "string" && path && { locations: [{ path }] }) }];
     }
     // once per call: a re-sent end must not read as a second result
     // A shell's exit status; codemode's execute marks a failed script metadata.error.
     case "session.tool.success": {
       if (!once(st, `${d.id}:end`)) return [];
-      const isError = (d.metadata?.exit ?? 0) !== 0 || d.metadata?.error === true, todos = st.todos?.get(d.id);
-      st.todos?.delete(d.id);
-      return [{ type: "tool_result", id: d.id, output: toolText(d.content), isError }, ...(todos && !isError ? todosOf(todos) : [])];
+      const isError = (d.metadata?.exit ?? 0) !== 0 || d.metadata?.error === true, todos = st.todos?.get(d.id), input = st.inputs?.get(d.id);
+      st.todos?.delete(d.id), st.inputs?.delete(d.id);
+      const diff = input && !isError ? capDiff(diffOf(st.tools.get(d.id) ?? "", input, d.metadata)) : {};
+      return [{ type: "tool_result", id: d.id, output: toolText(d.content), isError, ...diff }, ...(todos && !isError ? todosOf(todos) : [])];
     }
     case "session.tool.failed":
-      st.todos?.delete(d.id);
+      st.todos?.delete(d.id), st.inputs?.delete(d.id);
       return once(st, `${d.id}:end`) ? [{ type: "tool_result", id: d.id, output: d.error?.message ?? "", isError: true }] : [];
     case "session.text.ended":
       return d.text && once(st, `${d.assistantMessageID}:${d.ordinal}`) ? [{ type: "assistant_text", text: d.text }] : [];

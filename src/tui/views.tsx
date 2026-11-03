@@ -6,7 +6,7 @@ import { prOf, stackOf } from "../client/prs.ts";
 import { hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho, type StepKind } from "../client/steps.ts";
-import { askChanges, askNetwork, askWhat, changeOf, planHead, planOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
+import { askChanges, askNetwork, askWhat, planHead, planOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import type { ChangedFile } from "../client/changes.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -450,9 +450,9 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       const r = n.res, arg = toolArg(e.name, e.input);
       const agent = n.kids.length > 0 || isAgentTool(e.name), calls = n.kids.flatMap((k) => (k.e.type === "tool_call" ? [k.e] : []));
       const now = agentNow(n.step, calls.at(-1)), uses = agentUses(calls.length, n.step);
-      const shell = !agent && stepOf(e.name, e.input).kind === "shell";
+      const shell = !agent && stepOf(e).kind === "shell";
       if (!open && !agent) {
-        const s = stepOf(e.name, e.input, r, e.ts), ch = s.change;
+        const s = stepOf(e, r, e.ts), ch = s.change;
         const end = shell && r && s.ms !== undefined ? ` ${runEnd(s.ms, !s.isError, exitCode(r.output))}` : "";
         const right = end || (s.error ? ` ${s.error}` : ch ? ` +${ch.add} −${ch.del}` : e.name === "Read" && r ? ` ${tn("tool.read", readLines(r.output))}` : shell && !r ? " ⠋ 0:00:00" : "");
         const rw = Math.min(right.length, Math.floor(width / 3)), title = cut(s.title, width - 2 - rw);
@@ -469,7 +469,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
         );
       }
       const out = r ? report(r.output).trimEnd() : "";
-      const ch = r && !r.isError && !agent ? changeOf(e.name, e.input, r.output, r.patch, r.patchCut) : null;
+      const ch = r && !agent ? stepOf(e, r).change : null;
       const read = e.name === "Read" && r && !r.isError;
       const name = ch && !ch.write ? "Update" : toolLabel(e.name), what = ch?.path || arg, who = agent ? agentWho(e.input) : undefined, room = width - 2 - name.length;
       return (

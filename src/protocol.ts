@@ -32,6 +32,26 @@ export interface DiffCommit { sha: string; subject: string; at: number }
 
 // A unified-diff hunk: lines keep their " ", "-" or "+" prefix.
 export interface Hunk { oldStart: number; newStart: number; lines: string[] }
+// One file's change as a tool_result carries it (src/diff.ts). write: the tool wrote the file whole (a new one).
+export interface FileDiff { path: string; write?: boolean; hunks: Hunk[] }
+
+// What a tool call does, as its row's icon and kind; adapters set it, clients fall back to kindOf for a call without.
+export type StepKind = "think" | "shell" | "read" | "edit" | "search" | "web" | "skill" | "agent" | "mcp" | "todo" | "tool";
+// Tool name (any agent's spelling, case-insensitive) → kind. codex names an MCP call server.tool.
+const KINDS: [RegExp, StepKind][] = [
+  [/^(bash|shell|local_shell|exec_command|command_execution|run_command)$/, "shell"],
+  [/^(read|view_file|read_file)$/, "read"],
+  [/^(edit|write|multiedit|notebookedit|apply_patch|patch|file_change|write_to_file|write_file|replace_file_content|multi_replace_file_content|sed_file)$/, "edit"],
+  [/^(grep|glob|ls|list|toolsearch|codesearch|grep_search|find_by_name|list_dir)$/, "search"],
+  [/^(webfetch|websearch|web_search|search_web|read_url_content)$/, "web"],
+  [/^skill$/, "skill"],
+  [/^(task|agent|invoke_subagent)$/, "agent"],
+  [/^(todowrite|todoread|update_plan)$/, "todo"],
+  [/^mcp__|^[\w-]+\.[\w-]+$|^call_mcp_tool$/, "mcp"],
+];
+export const kindOf = (name: string): StepKind => KINDS.find(([re]) => re.test(name.toLowerCase()))?.[1] ?? "tool";
+// A file a tool call works on (ACP's ToolCallLocation); line: where, when the agent says.
+export interface Location { path: string; line?: number }
 
 // Pasted images: what session.send takes (data: base64), and what a user event keeps (id: sha256 hex of the bytes).
 export const IMAGE_MIMES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
@@ -128,8 +148,9 @@ export type AgentEvent =
   | { type: "user"; text: string; images?: ImageRef[]; relay?: string } // relay: a delivered message event's id (its framed text), not the user's words
   | { type: "assistant_text"; text: string; parent?: string }
   | { type: "thinking"; text: string; parent?: string } // the model's reasoning as the agent shows it (a summary, often)
-  | { type: "tool_call"; id: string; name: string; input: unknown; parent?: string }
-  | { type: "tool_result"; id: string; output: string; isError: boolean; parent?: string; patch?: Hunk[]; patchCut?: { add: number; del: number } } // patch: claude's Edit/Write diff (patchCut: cut short, with the full totals)
+  | { type: "tool_call"; id: string; name: string; input: unknown; parent?: string; kind?: StepKind; locations?: Location[] }
+  // diff: the files the call changed, per file (src/diff.ts capDiff; patchCut: cut short, with the full totals)
+  | { type: "tool_result"; id: string; output: string; isError: boolean; parent?: string; diff?: FileDiff[]; patchCut?: { add: number; del: number } }
   // A running subagent's latest step where its own steps don't show (claude's task_progress): a summary, else the last
   // tool's name; tools: how many it used.
   | { type: "progress"; text: string; tools?: number; parent: string }

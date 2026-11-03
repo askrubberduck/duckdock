@@ -183,7 +183,7 @@ export function collapse(turn: Turn): (Item | Group)[] {
       k: "group", seq: run[0]!.seq, items: run, tools: tools.length, msgs: run.filter((i) => i.k === "text").length,
       failed: tools.filter((x) => x.result?.isError).length, names: [...new Set(tools.map((x) => toolLabel(toolName(x))))],
       ...tools.reduce((n, x) => {
-        const c = stepOf(toolName(x), x.call?.input ?? x.ask?.input, x.result).change;
+        const c = stepOf(callOf(x), x.result).change;
         return { add: n.add + (c?.add ?? 0), del: n.del + (c?.del ?? 0) };
       }, { add: 0, del: 0 }),
     });
@@ -195,6 +195,8 @@ export function collapse(turn: Turn): (Item | Group)[] {
 }
 
 const toolName = (x: Tool) => x.call?.name ?? x.ask?.tool ?? "?";
+// The call as stepOf takes it: an approval's tool and input before the call comes.
+const callOf = (x: Tool) => x.call ?? { name: toolName(x), input: x.ask?.input };
 export const duration = (turn: Turn) => (turn.end?.ts ?? turn.last) - turn.start;
 
 // 0:07, 12:03, 1:02:03
@@ -443,7 +445,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   const [open, setOpen] = useState(false);
   const k = useContext(ChatKey);
   const name = toolName(x), input = x.call?.input ?? x.ask?.input;
-  const s = useMemo(() => stepOf(name, input, x.result, x.call?.ts), [name, input, x.result, x.call?.ts]);
+  const s = useMemo(() => stepOf(callOf(x), x.result, x.call?.ts), [x.call, x.ask, x.result]);
   if (x.sub || isAgentTool(x.call?.name ?? "")) return <AgentRow x={x} running={running} />;
   const bad = s.isError || x.decision === "deny";
   const asking = !x.call && !!x.ask && !x.decision;

@@ -1,5 +1,6 @@
 import { exitOf } from "../hostd/proc.ts";
-import type { AdapterEvent, AdapterFactory, AdapterStart, ListModels, ModelInfo } from "../protocol.ts";
+import { kindOf, type AdapterEvent, type AdapterFactory, type AdapterStart, type ListModels, type Location, type ModelInfo } from "../protocol.ts";
+import { capDiff, unified } from "../diff.ts";
 
 // Google Antigravity's CLI (agy) in print mode over stream-json: one long-lived process runs a turn per stdin line.
 // It cannot ask for approval headless: an "ask" chat runs without --dangerously-skip-permissions, so agy denies on its
@@ -18,6 +19,10 @@ export const agyArgs = (o: Pick<AdapterStart, "binary" | "permission" | "model" 
 export const newAgyState = () => ({ text: new Map<number, string>(), tools: new Set<number>(), said: false });
 const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : JSON.stringify(v));
 
+// The files a step names: its parameters' path-like strings (Path, AbsolutePath, TargetFile, …).
+const locationsOf = (params: Record<string, unknown>): Location[] =>
+  Object.entries(params).flatMap(([k, v]) => (/(path|file)$/i.test(k) && typeof v === "string" && v ? [{ path: v }] : []));
+
 export function mapAgyEvent(m: any, st: ReturnType<typeof newAgyState>): AdapterEvent[] {
   if (m.event === "step_update") {
     const s = m.step_update, i: number = s.step_index, done = s.state !== "ACTIVE";
@@ -30,10 +35,14 @@ export function mapAgyEvent(m: any, st: ReturnType<typeof newAgyState>): Adapter
       return text.trim() ? ((st.said = true), [{ type: "assistant_text", text: text.trimEnd() }]) : [];
     }
     if (s.step_type !== "tool") return [];
-    const info = s.tool_info ?? {}, id = `${s.conversation_id}:${i}`;
-    const call: AdapterEvent = { type: "tool_call", id, name: info.name ?? s.tool_name ?? "tool", input: info.parameters ?? {} };
+    const info = s.tool_info ?? {}, id = `${s.conversation_id}:${i}`, name: string = info.name ?? s.tool_name ?? "tool", input = info.parameters ?? {};
+    const locations = locationsOf(input);
+    const call: AdapterEvent = { type: "tool_call", id, name, input, kind: kindOf(name), ...(locations.length && { locations }) };
     if (!done) return st.tools.has(i) ? [] : (st.tools.add(i), [call]);
-    const result: AdapterEvent = { type: "tool_result", id, output: str(info.output), isError: s.state !== "DONE" };
+    // A diff only when the output holds one: agy's write_file reports none (its output is empty or a summary).
+    const output = str(info.output), isError = s.state !== "DONE";
+    const diff = !isError && /^@@ -\d/m.test(output) ? capDiff(unified(output, locations[0]?.path)) : {};
+    const result: AdapterEvent = { type: "tool_result", id, output, isError, ...diff };
     return st.tools.delete(i) ? [result] : [call, result];
   }
   if (m.event !== "result") return [];
