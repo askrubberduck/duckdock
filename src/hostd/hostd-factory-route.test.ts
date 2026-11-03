@@ -159,3 +159,35 @@ test("9: the CLI's route report marks the best model by agent and model (a JSON 
   const r: FactoryRoute = JSON.parse(JSON.stringify({ project: "p", days: 30, minN: 5, auto: false, kinds: [{ kind: "code", models: [m("sonnet", 4), m("opus", 3)], best: m("sonnet", 4) }] }));
   expect(routeReport("p", r).split("\n").filter((x) => x.includes("*"))).toEqual(["    * claude sonnet\t4/5 [40–100%]\t$1.00/ok"]);
 });
+
+test("10: the human's pick is no builder till a chat is made: picked runs dropped unstarted count nowhere", async () => {
+  const { c, p, home } = await line("hang");
+  await c.call("factory.halt", { project: p.id, on: true });
+  for (const k of ["ENG-1", "ENG-2", "ENG-3", "ENG-4"]) await c.call("factory.enqueue", { project: p.id, key: k, prompt: `${k}: look`, kind: "research", model: "opus" });
+  const db = openDb(home).raw;
+  db.query("UPDATE factory_items SET state = 'dropped' WHERE project = ?").run(p.id);
+  for (const k of ["ENG-1", "ENG-2", "ENG-3", "ENG-4"]) db.query("INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, 'queued', 'dropped', NULL, 1)").run(p.id, k, Date.now());
+  seed(home, p.id, [["R-1", "research", "document", "opus", "accepted", 1]]);
+  expect((await c.call<FactoryRoute[]>("factory.route", { project: p.id }))[0]!.kinds[0]).toMatchObject({ models: [{ model: "opus", k: 1, n: 1 }], best: null });
+  expect(db.query("SELECT pick_agent, pick_model, builder_agent FROM factory_items WHERE key = 'ENG-1'").get()).toEqual({ pick_agent: "claude", pick_model: "opus", builder_agent: null });
+}, 30_000);
+
+test("11: a late turn's reported model goes on its run after a stop, a drop and a new run of the key; a new chat asking so takes that form", async () => {
+  const models: (string | null)[] = [];
+  const l = await line("held", {}, undefined, (f): AdapterFactory => async (o) => (models.push(o.model ?? null), f(o)));
+  const db = openDb(l.home).raw;
+  await l.c.call("settings.setHost", { patch: { agents: { claude: { model: "opus" } } } });
+  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: "ENG-1: fix it" });
+  const late = await until(() => l.a.emits[0] ?? null, 10_000, "its turn");
+  await l.c.call("factory.stop", { project: l.p.id, key: "ENG-1" });
+  await l.c.call("factory.resolve", { project: l.p.id, key: "ENG-1", to: "dropped" });
+  await l.c.call("factory.halt", { project: l.p.id, on: true });
+  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: "ENG-1: fix it again" }); // run 2, not started
+  late({ type: "turn_complete", model: "claude-opus-5-5" });
+  await until(() => (db.query("SELECT builder_model FROM factory_runs WHERE key = 'ENG-1'").get() as any)?.builder_model === "claude-opus-5-5" || null, 10_000, "the archived run's model");
+  expect(db.query("SELECT builder_model FROM factory_items WHERE key = 'ENG-1'").get()).toEqual({ builder_model: null });
+  await l.c.call("factory.halt", { project: l.p.id, on: false });
+  await until(() => (models.length > 1 ? true : null), 10_000, "run 2's chat");
+  expect(models[1]).toBe("opus"); // asked as the settings say
+  expect(db.query("SELECT builder_asked, builder_model FROM factory_items WHERE key = 'ENG-1'").get()).toEqual({ builder_asked: "opus", builder_model: "claude-opus-5-5" }); // one model, one group
+}, 30_000);

@@ -165,8 +165,10 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // run's; dropped_criteria: the texts the human dropped for the run, JSON. lowered: enqueued with acceptor human.
   // acceptor: the delivered document's (acceptorOf then); accepted_by, report: FactoryItem's acceptedBy, report.
   // lessons: the lesson ids its builder named (lessonIds), as of its last claim, JSON. done: its kind's ("commits",
-  // "document") as it was put on the line or its kind set. builder_agent, builder_model: its builder chat's, as made
-  // (the model null: the agent's default), once a run: the router's data.
+  // "document") as it was put on the line or its kind set. pick_agent, pick_model: the human's builder at enqueue.
+  // builder_agent, builder_model: its builder chat's, set once one is made (the router's data): the model as the agent
+  // last reported it, else as asked (builder_asked: the chat's, else the agent settings' default) or the form a run
+  // asked so reported.
   const cols = (raw.query("PRAGMA table_info(factory_items)").all() as Row[]).map((c) => c.name);
   for (const [c, d] of [["sha", "TEXT"], ["inspector", "TEXT"], ["round", "INTEGER NOT NULL DEFAULT 0"], ["dirty", "INTEGER"], ["base", "TEXT"],
     ["criteria", "TEXT"], ["inspect_sent", "INTEGER NOT NULL DEFAULT 0"], ["inspect_turns", "INTEGER NOT NULL DEFAULT 0"], ["comment", "TEXT"],
@@ -174,12 +176,13 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     ["source", "TEXT NOT NULL DEFAULT 'human'"], ["spawned_from", "TEXT"], ["acceptor", "TEXT NOT NULL DEFAULT 'human'"], ["max_usd", "REAL"], ["max_turns", "INTEGER"], ["file", "INTEGER NOT NULL DEFAULT 0"], ["kind", "TEXT NOT NULL DEFAULT 'code'"], ["doc", "INTEGER"], ["blocked_by", "TEXT"], ["blocked", "INTEGER NOT NULL DEFAULT 0"],
     ["asking", "TEXT"], ["answer", "TEXT"], ["roles", "TEXT"], ["role_sent", "INTEGER NOT NULL DEFAULT 0"], ["role_turns", "INTEGER NOT NULL DEFAULT 0"], ["asks", "INTEGER NOT NULL DEFAULT 0"], ["asks_attempt", "INTEGER NOT NULL DEFAULT 0"],
     ["dispute", "TEXT"], ["disputes", "INTEGER NOT NULL DEFAULT 0"], ["dropped_criteria", "TEXT"], ["lowered", "INTEGER NOT NULL DEFAULT 0"], ["accepted_by", "TEXT"], ["report", "INTEGER NOT NULL DEFAULT 0"], ["lessons", "TEXT"],
-    ["done", "TEXT NOT NULL DEFAULT 'commits'"], ["builder_agent", "TEXT"], ["builder_model", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
+    ["done", "TEXT NOT NULL DEFAULT 'commits'"], ["builder_agent", "TEXT"], ["builder_model", "TEXT"],
+    ["builder_asked", "TEXT"], ["pick_agent", "TEXT"], ["pick_model", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
   // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
   // here (state, reason: its landed SHA, and the window's columns, as factory_items').
   raw.run(`CREATE TABLE IF NOT EXISTS factory_runs (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, state TEXT NOT NULL, spent REAL NOT NULL,
     ts INTEGER NOT NULL, reason TEXT, workspace TEXT, pr_base TEXT, merged_at INTEGER, held_until INTEGER, session TEXT, inspector TEXT, kind TEXT NOT NULL DEFAULT 'code')`);
-  for (const [c, d] of [["kind", "TEXT NOT NULL DEFAULT 'code'"], ["roles", "TEXT"], ["accepted_by", "TEXT"], ["lessons", "TEXT"], ["prompt", "TEXT"], ["done", "TEXT NOT NULL DEFAULT 'commits'"], ["builder_agent", "TEXT"], ["builder_model", "TEXT"]]) if (!(raw.query("PRAGMA table_info(factory_runs)").all() as Row[]).some((x) => x.name === c)) raw.run(`ALTER TABLE factory_runs ADD COLUMN ${c} ${d}`);
+  for (const [c, d] of [["kind", "TEXT NOT NULL DEFAULT 'code'"], ["roles", "TEXT"], ["accepted_by", "TEXT"], ["lessons", "TEXT"], ["prompt", "TEXT"], ["done", "TEXT NOT NULL DEFAULT 'commits'"], ["builder_agent", "TEXT"], ["builder_model", "TEXT"], ["builder_asked", "TEXT"]]) if (!(raw.query("PRAGMA table_info(factory_runs)").all() as Row[]).some((x) => x.name === c)) raw.run(`ALTER TABLE factory_runs ADD COLUMN ${c} ${d}`);
   // Append-only: each document a builder handed in (factory_result); round: the inspection rounds before it.
   raw.run("CREATE TABLE IF NOT EXISTS factory_results (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, round INTEGER NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL)");
   // doc's, never a later row; redacted again with today's secrets (a value stored before it was one).
@@ -275,6 +278,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (b) return { agent: b.agent, ...(b.model && { model: b.model }), why: `model by route: ${b.agent} ${b.model ?? "default"} (${b.k}/${b.n}, ${Math.round(b.lo * 100)}–${Math.round(b.hi * 100)}%)` };
     return { agent: c.agent ?? "claude", ...(c.model && { model: c.model }) };
   };
+  // One model in one form: the latest form a builder that asked for it so (agent and model) reported, else as asked.
+  const reportedOf = (project: string, agent: string, asked: string | null) => (raw.query("SELECT builder_model AS m FROM (SELECT builder_model, builder_asked, builder_agent, updated_at AS t FROM factory_items WHERE project = ?1 UNION ALL SELECT builder_model, builder_asked, builder_agent, ts FROM factory_runs WHERE project = ?1) WHERE builder_agent = ?2 AND builder_asked IS ?3 AND builder_model IS NOT builder_asked ORDER BY t DESC LIMIT 1")
+    .get(project, agent, asked) as Row | null)?.m ?? asked;
   // The router (protocol.ts FactoryRoute): the runs whose last move is an end in the days (one moved on past an end, a
   // kill revised to go, is unfinished), by kind and builder.
   const routeOf = (project: string): FactoryRoute => {
@@ -450,9 +456,11 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (!r.session) {
       // A run keeps its builder (the human's pick at enqueue, or the first chat's): a new chat (the last one failed or
       // gone) is made as the first was. Its model as resolved (the chat's, else the agent settings' default).
-      const b = r.builder_agent ? { agent: r.builder_agent as AgentKind, ...(r.builder_model && { model: r.builder_model as string }), why: undefined } : builderOf(r, c);
+      const was = r.builder_agent ? { agent: r.builder_agent, model: r.builder_model } : r.pick_agent ? { agent: r.pick_agent, model: r.pick_model } : null;
+      const b = was ? { agent: was.agent as AgentKind, ...(was.model && { model: was.model as string }), why: undefined } : builderOf(r, c);
       const s = await sessions.create({ workspace: r.workspace, agent: b.agent, permission: "bypass", plan: false, ...(b.model && { model: b.model }) }, undefined, { factory: true });
-      set(r, { session: s.id, builder_agent: s.agent, builder_model: settings.spawn(s.agent, r.project, { ...(s.model && { model: s.model }) }).model ?? null });
+      const asked = settings.spawn(s.agent, r.project, { ...(s.model && { model: s.model }) }).model ?? null;
+      set(r, { session: s.id, builder_agent: s.agent, builder_asked: asked, builder_model: r.builder_model ?? reportedOf(r.project, s.agent, asked) });
       if (b.why) log(r, r.state, r.state, b.why);
       if (!on()) return;
     }
@@ -746,6 +754,11 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     }
     if (e.type !== "turn_end") return;
     a.turn = null;
+    // The model its builder runs, as it reports it, on the run whose chat it is, whatever it does now (as charge).
+    if (e.model) {
+      for (const r of own(e.session)) raw.query("UPDATE factory_items SET builder_model = ? WHERE project = ? AND key = ?").run(e.model, r.project, r.key); // no updated_at: the item did not move
+      if (!own(e.session).length) raw.query("UPDATE factory_runs SET builder_model = ? WHERE rowid = (SELECT rowid FROM factory_runs WHERE session = ? ORDER BY ts DESC LIMIT 1)").run(e.model, e.session);
+    }
     for (const r of own(e.session)) if (r.ask) (log(r, r.state, r.state, "question dropped (turn ended)"), set(r, { ask: null })); // its waits end with it
     const q = byInspector(e.session, true);
     if (q) return onInspectorTurn(q, e);
@@ -764,7 +777,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     }
     if (outage(r, e.session, costOf(e))) return;
     const stall = e.diffstat?.length || isDoc(r) ? 0 : r.stall + 1; // a document's turn need change no file
-    set(r, { turns: r.turns + 1, cost_usd: r.cost_usd + costOf(e), spent: r.spent + costOf(e), stall, waits: 0, wait_until: null, ...(e.model && { builder_model: e.model }) }); // the model it runs, as it reports it
+    set(r, { turns: r.turns + 1, cost_usd: r.cost_usd + costOf(e), spent: r.spent + costOf(e), stall, waits: 0, wait_until: null });
     const over = overOf(r, config(r.project), stall);
     if (over) return park(r, over);
     // After the turn's own end: hostd sets the chat idle right after this event.
@@ -1619,9 +1632,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (same) throw new Error(`the same task is ${same.key} (${same.state})`);
       const now = Date.now();
       const run = (old?.run ?? 0) + 1; // the earlier runs' log rows stay, under their run
-      if (old) raw.query("INSERT INTO factory_runs (project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until, session, inspector, kind, roles, accepted_by, lessons, prompt, done, builder_agent, builder_model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(old.project, old.key, old.run, old.state, old.spent, now, old.reason, old.workspace, old.pr_base, old.merged_at, old.held_until, old.session, old.inspector, old.kind, old.roles, old.accepted_by, old.lessons, old.prompt, old.done, old.builder_agent, old.builder_model);
-      raw.query("INSERT OR REPLACE INTO factory_items (project, key, state, prompt, run, kind, done, builder_agent, builder_model, blocked_by, blocked, reason, lowered, created_at, updated_at) VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      if (old) raw.query("INSERT INTO factory_runs (project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until, session, inspector, kind, roles, accepted_by, lessons, prompt, done, builder_agent, builder_model, builder_asked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(old.project, old.key, old.run, old.state, old.spent, now, old.reason, old.workspace, old.pr_base, old.merged_at, old.held_until, old.session, old.inspector, old.kind, old.roles, old.accepted_by, old.lessons, old.prompt, old.done, old.builder_agent, old.builder_model, old.builder_asked);
+      raw.query("INSERT OR REPLACE INTO factory_items (project, key, state, prompt, run, kind, done, pick_agent, pick_model, blocked_by, blocked, reason, lowered, created_at, updated_at) VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(proj.id, key, p.prompt, run, kind.kind, kind.done, pick, p.model?.trim() ?? null, blockers.length ? JSON.stringify(blockers) : null, blockers.length ? 1 : 0, blockers.length ? `waits for ${blockers.join(", ")}` : null, p.acceptor ? 1 : 0, now, now);
       log({ project: proj.id, key, run }, null, "queued", null);
       setTimeout(tick);
