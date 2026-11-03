@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Small components whose markup or behavior repeats: IconButton, Dialog, ConfirmDialog, Confirm, Tabs, Switch, Empty,
-// Stat. Everything else is a class in ui.css (banner, badge, dot, card, table, spin).
-import { useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+// Stat, Boundary. Everything else is a class in ui.css (banner, badge, dot, card, table, spin).
+import { Component, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 import { t } from "../../i18n/index.ts";
 import { letter } from "../keys.ts";
 import { Icon, type IconName } from "./icons.tsx";
@@ -162,6 +162,28 @@ export const Switch = (p: InputHTMLAttributes<HTMLInputElement>) => <input type=
 
 // Nothing to show yet, or at all: a quiet line in place of the content.
 export const Empty = ({ children }: { children: ReactNode }) => <div className="empty-note">{children}</div>;
+
+// A page's render error stays in the page: its message, Retry, and Close when the page has one; the rest of the app runs on.
+// hidden: a background terminal's, shown when its tab is.
+export class Boundary extends Component<{ children: ReactNode; close?: () => void; className?: string; hidden?: boolean }, { e: unknown }> {
+  override state: { e: unknown } = { e: null };
+  static getDerivedStateFromError(e: unknown) { return { e }; }
+  override componentDidCatch(e: unknown) { console.error(e); }
+  override render() {
+    const { e } = this.state;
+    if (!e) return this.props.children;
+    return (
+      <div className={`pad crashed ${this.props.className ?? ""}`} role="alert" hidden={this.props.hidden}>
+        <p className="err">{t("common.crashed")}</p>
+        <pre className="small">{String((e as Error)?.message ?? e)}</pre>
+        <div className="actions">
+          <button className="sm" onClick={() => this.setState({ e: null })}>{t("tab.retry")}</button>
+          {this.props.close && <button className="sm" onClick={this.props.close}>{t("settings.close")}</button>}
+        </div>
+      </div>
+    );
+  }
+}
 
 // A diffstat: +added −removed (U+2212), coloured by ui.css's .add / .del.
 export const Stat = ({ add, del, className, title }: { add: number; del: number; className?: string; title?: string }) => (

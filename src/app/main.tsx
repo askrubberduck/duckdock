@@ -39,7 +39,7 @@ import type { Op } from "../client/journal.ts";
 import { putDraft, useDrafts } from "./drafts.ts";
 import { dismissLost, lostOf, shelf, shelfOp, startShared } from "./shared.ts";
 import { Icon } from "./ui/icons.tsx";
-import { ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
+import { Boundary, ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
 import { AddHost, AddProject, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, PlanBadge, planKey, type PlanPick, type Row, run, sshReason, tilde, useHostSettings, usePlanDefault, type WsParams } from "./modals.tsx";
 import { Report } from "./report.tsx";
 import { Work } from "./work.tsx";
@@ -1261,6 +1261,7 @@ function App({ client }: { client: Client }) {
     pickChat, pickWs, pickProject, projectSettings, setRenaming, waitingLine, menuOn, dots, wsMenu, groupMenu, userGroupMenu, editGroup, newGroup, putWs, wsAt, projWss,
     archiveWs, restoreWs, prFor, showRun, peekSoon, unpeek, work: { n: workN, on: working, open: () => setOverlay({ k: "work" }) },
     report: { on: overlay?.k === "report", open: () => setOverlay({ k: "report" }) },
+    factory: { on: overlay?.k === "factory", open: () => setOverlay({ k: "factory" }) },
   };
 
   return (
@@ -1345,13 +1346,13 @@ function App({ client }: { client: Client }) {
             {composerEl}
           </div>
         ) : cur ? (
-          <>
+          <Boundary key={cur.key}>
             <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Deliver.Provider value={{ keyed: held?.id, act: (id, deliver) => void run(call(cur.host.name, "session.deliver", { session: cur.session.id, id, deliver })) }}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
               link={chatLink} from={cur.session.handoffFrom} fork={forkAt(cur)} retry={retry || undefined} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} /></Deliver.Provider></OpenEvent.Provider></LinkHost.Provider>
             {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} plan={planAct} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}
             {quest && <QuestionCard key={`${cur.key}/${quest.id}`} q={quest} answer={(answers) => cur.host.connected && run(call(cur.host.name, "session.answer", { session: cur.session.id, id: quest.id, answers }))} />}</HostDown.Provider>
             {composerEl}
-          </>
+          </Boundary>
         ) : (
           <div className="empty">
             {bare ? (
@@ -1376,16 +1377,16 @@ function App({ client }: { client: Client }) {
         ))}
         {view === "changes" && wsRow && (
           <>
-            <Suspense fallback={<Empty>{t("panel.loadingDiff")}</Empty>}>
+            <Boundary key={wsKey}><Suspense fallback={<Empty>{t("panel.loadingDiff")}</Empty>}>
               <ChangesView c={changes} menu={{ dots, items: (f) => fileMenu(f.path, () => changes.show(f.path), f) }} comment={comment} />
-            </Suspense>
+            </Suspense></Boundary>
             {composerEl}
           </>
         )}
         <div className="terms" style={{ display: activeTab ? "flex" : "none" }}>
           {tabs.map((x) => (
-            <Term key={x.id} client={client} host={x.host} argv={x.argv} relay={x.relay} active={x === activeTab}
-              onExit={(code) => (patchTab(x.id, { note: x.note ?? ["tab.exited", { code }] }), x.onExit?.(code))} />
+            <Boundary key={x.id} close={() => closeTab(x.id)} hidden={x !== activeTab}><Term client={client} host={x.host} argv={x.argv} relay={x.relay} active={x === activeTab}
+              onExit={(code) => (patchTab(x.id, { note: x.note ?? ["tab.exited", { code }] }), x.onExit?.(code))} /></Boundary>
           ))}
           {activeTab?.note && (
             <div className="banner warn flat">
@@ -1401,7 +1402,7 @@ function App({ client }: { client: Client }) {
           {defScript.running ? <span className="ok"><Icon name="stop" size={12} /></span> : <Icon name="play" size={12} />}
         </button>
       )} panel={wsRow && (
-        <Panel client={client} host={wsRow.host.name} ws={wsRow.ws} tick={tick}
+        <Boundary key={wsKey}><Panel client={client} host={wsRow.host.name} ws={wsRow.ws} tick={tick}
           tab={panel} setTab={setPanel} editor={(file) => openEditor(wsRow.host.name, wsRow.ws.dir, file)} confirm={confirm}
           st={wst} stErr={wstErr} branch={liveBranch} thePr={thePr} stack={thePrStack} changes={changes} open={showChanges} menu={{ on: menuOn, dots, file: fileMenu }}
           refresh={() => (setTick((n) => n + 1), project?.git && loadPrs(client, wsRow.host.name, project.id, true))}
@@ -1411,15 +1412,15 @@ function App({ client }: { client: Client }) {
             fix: cur && wsRow.host.connected ? (text) => call(cur.host.name, "session.send", { session: cur.session.id, text }) : undefined,
           }}
           ticket={curTicket && tl && !tl.unset ? { key: curTicket, view: () => client.tickets.view(curTicket, project?.origin ?? undefined) } : undefined}
-          work={curTicket ? { key: curTicket, open: () => setOverlay({ k: "work", item: curTicket }) } : undefined} />
+          work={curTicket ? { key: curTicket, open: () => setOverlay({ k: "work", item: curTicket }) } : undefined} /></Boundary>
       )} />
 
       {overlay?.k === "work" && (
-        <Work client={client} item={overlay.item} setItem={(item) => setOverlay({ k: "work", item })} close={() => setOverlay(null)} openChat={pickChat}
-          start={(host, project, ticket) => setOverlay({ k: "workspace", host, project, ticket })} factory={(pre) => setOverlay({ k: "factory", pre })} />
+        <Boundary key="work" className="work" close={() => setOverlay(null)}><Work client={client} item={overlay.item} setItem={(item) => setOverlay({ k: "work", item })} close={() => setOverlay(null)} openChat={pickChat}
+          start={(host, project, ticket) => setOverlay({ k: "workspace", host, project, ticket })} factory={(pre) => setOverlay({ k: "factory", pre })} /></Boundary>
       )}
-      {overlay?.k === "factory" && <Factory client={client} pre={overlay.pre} close={() => setOverlay(null)} openChat={pickChat} setUp={(host, id) => settings("project", { host, project: key(host, id), sec: "factory" })} />}
-      {overlay?.k === "report" && <Report client={client} close={() => setOverlay(null)} />}
+      {overlay?.k === "factory" && <Boundary key="factory" className="work" close={() => setOverlay(null)}><Factory client={client} pre={overlay.pre} close={() => setOverlay(null)} openChat={pickChat} setUp={(host, id) => settings("project", { host, project: key(host, id), sec: "factory" })} /></Boundary>}
+      {overlay?.k === "report" && <Boundary key="report" className="work" close={() => setOverlay(null)}><Report client={client} close={() => setOverlay(null)} /></Boundary>}
 
       <footer className="statusbar" inert={behind}>
         {state.hosts.map((h) => {
@@ -1449,8 +1450,8 @@ function App({ client }: { client: Client }) {
       {overlay?.k === "keys" && <Keymap cmds={cmds} close={() => setOverlay(null)} />}
       {overlay?.k === "notices" && <Notices close={() => setOverlay(null)} />}
       {overlay?.k === "settings" && (
-        <Settings client={client} tickets={client.tickets} init={overlay} close={() => setOverlay(null)} login={login} install={install} addHost={addHost} reconnect={(h) => run(client.reconnectHost(h))}
-          openFile={(host, path) => openEditor(host, ...split(path))} fileItems={(host, path) => editorItems(host, ...split(path))} />
+        <Boundary key="settings" className="settings-screen" close={() => setOverlay(null)}><Settings client={client} tickets={client.tickets} init={overlay} close={() => setOverlay(null)} login={login} install={install} addHost={addHost} reconnect={(h) => run(client.reconnectHost(h))}
+          openFile={(host, path) => openEditor(host, ...split(path))} fileItems={(host, path) => editorItems(host, ...split(path))} /></Boundary>
       )}
       {overlay?.k === "confirm" && <ConfirmDialog text={overlay.text} label={overlay.label} danger={overlay.danger} act={() => run(overlay.act())} close={() => setOverlay(null)} />}
       {overlay?.k === "project" && (
@@ -1507,7 +1508,7 @@ endpoint().then(
     const hidden = () => document.documentElement.toggleAttribute("data-hidden", document.hidden);
     document.addEventListener("visibilitychange", hidden);
     syncLoadout(client);
-    root.render(<App client={client} />);
+    root.render(<Boundary><App client={client} /></Boundary>);
   },
   (e) => root.render(<div className="pad err">{t("err.serve", { err: String(e?.message ?? e) })}</div>),
 );
