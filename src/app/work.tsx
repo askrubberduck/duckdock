@@ -20,6 +20,7 @@ import { Icon } from "./ui/icons.tsx";
 import { Empty, IconButton, Stat } from "./ui/ui.tsx";
 import type { Client } from "./modals.tsx";
 import type { Enqueue } from "./factory.tsx";
+import { lab } from "./models.tsx";
 
 // As the usage report writes it: ≈ estimated from the price table, + some turns without a price.
 const usd = (c: Card) => (c.costUsd === undefined ? "—" : `${c.estimated ? "≈" : ""}$${c.costUsd.toFixed(2)}${c.unpriced ? "+" : ""}`);
@@ -88,7 +89,7 @@ export function Work({ client, item, setItem, close, openChat, start, factory }:
               {first && <button className="primary sm" onClick={() => openChat(first.h.name, first.s)}>{t("work.openChat")}</button>}
               {startBtn(c, t(c.workspaces.length ? "work.startAnother" : "work.start"), c.workspaces.length ? "sm" : "primary sm")}
               {c.prs[0] && <button className="sm" onClick={() => links.open(c.prs[0]!.url)}>{t("pr.openOnGh")} <Icon name="arrowUpRight" size={12} /></button>}
-              {c.ticket && (() => {
+              {c.ticket && lab("factory") && (() => {
                 const at = c.rule === "fixed" || c.rule === "suggested" ? c.projects[0]?.on.find(({ h, p }) => h.connected && p.git) : undefined;
                 return <button className="sm" onClick={() => factory({ host: at?.h.name ?? "", project: at?.p.id ?? "", key: c.key })}>{t("factory.toLine")}</button>;
               })()}
@@ -150,7 +151,6 @@ export function Work({ client, item, setItem, close, openChat, start, factory }:
       <div className="bar work-bar" data-tauri-drag-region>
         <span className="crumb"><b>{t("work.title")}</b> <span className="dim">{t("work.allHosts")}</span></span>
         <span className="grow" />
-        <button className="sm" onClick={() => factory()}>{t("factory.title")}</button>
         <IconButton icon="x" label={`${t("settings.close")} (esc)`} onClick={close} />
       </div>
       <div className="work-filters">

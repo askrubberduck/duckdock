@@ -3,7 +3,7 @@
 import type { ClientUpdate, HostState } from "../client/types.ts";
 import type { MoveOpts } from "../client/move.ts";
 import type { Slot } from "../client/models.ts";
-import type { BrowserProfile, Links, OpenLinks } from "../client/prefs.ts";
+import type { BrowserProfile, Lab, Links, OpenLinks } from "../client/prefs.ts";
 import type { SessionEvent } from "../protocol.ts";
 import type { Tracker, TrackersPatch } from "../tickets.ts";
 import type { Op, StateMsg } from "../client/journal.ts";
@@ -71,7 +71,7 @@ export type FromServe =
   | Extract<ClientUpdate, { type: "script" | "scriptExit" | "output" | "usage" | "notice" }>
   // On connect and on every change of the file; absent: never set. browsers: those installed on serve's machine. version:
   // serve's VERSION; prefsFile: that file (Settings › About).
-  | { type: "loadout"; loadout?: Slot[]; openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile; browsers?: { id: string; name: string }[]; version?: string; prefsFile?: string }
+  | { type: "loadout"; loadout?: Slot[]; openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile; labs?: Lab[]; browsers?: { id: string; name: string }[]; version?: string; prefsFile?: string }
   | { type: "openAsk"; host: string; pty: number; url: string }
   | StateMsg
   | { type: "log"; text: string }

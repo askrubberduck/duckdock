@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Slot } from "../client/models.ts";
-import { readHostBrowser, readLoadout, readOpenLinks, writeLoadout } from "../client/prefs.ts";
+import { readHostBrowser, readLabs, readLoadout, readOpenLinks, writeLoadout } from "../client/prefs.ts";
 import { findBrowsers } from "../client/hostlogin.ts";
 import type { ClientUpdate } from "../client/types.ts";
 import { loginCmd } from "../client/native.ts";
@@ -401,6 +401,10 @@ test("links.set: Settings › Open links and the browser through the host land i
     await expect(c.setLinks({ browserProfile: "nope" as never })).rejects.toThrow("invalid browserProfile");
     await expect(c.setLinks({ hostBrowser: "../x" })).rejects.toThrow("invalid hostBrowser");
     expect(readHostBrowser(file).browser).toBe("brave");
+    await c.setLinks({ labs: ["factory"] }); // Labs
+    await until(() => got.at(-1)?.labs?.includes("factory"));
+    expect(readLabs(file)).toEqual(["factory"]);
+    await expect(c.setLinks({ labs: ["nope"] as never })).rejects.toThrow("invalid labs");
     writeFileSync(file, JSON.stringify({ hostBrowser: "typo", browserProfile: "weird" })); // a hand edit: ignored
     expect(readHostBrowser(file)).toEqual({ browser: undefined, profile: "host" });
     await c.setLinks({ openLinks: "ask", browserProfile: "host" });

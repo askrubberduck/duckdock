@@ -12,7 +12,7 @@ import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from "../c
 import { createMockClient, mockSsh, mockTickets } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { normalize, validLoadout } from "../client/models.ts";
-import { BROWSER_IDS, BROWSER_PROFILES, OPEN_LINKS, PREFS, readHostBrowser, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout, writeTrackers } from "../client/prefs.ts";
+import { BROWSER_IDS, BROWSER_PROFILES, LABS, OPEN_LINKS, PREFS, readHostBrowser, readLabs, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout, writeTrackers } from "../client/prefs.ts";
 import { exitOf } from "../hostd/proc.ts";
 import { type Method, VERSION } from "../protocol.ts";
 import { createTickets, patchTrackers, trackersView } from "../tickets.ts";
@@ -64,10 +64,10 @@ export async function main() {
   let sent = "";
   const linksSent = (...a: unknown[]) => JSON.stringify(a.map((x) => x ?? null));
   const sendLoadout = (force = false) => {
-    const loadout = readLoadout(), openLinks = readOpenLinks(), { browser: hostBrowser, profile: browserProfile } = readHostBrowser();
-    const s = linksSent(loadout, openLinks, hostBrowser, browserProfile);
+    const loadout = readLoadout(), openLinks = readOpenLinks(), { browser: hostBrowser, profile: browserProfile } = readHostBrowser(), labs = readLabs();
+    const s = linksSent(loadout, openLinks, hostBrowser, browserProfile, labs);
     // The browsers installed here, for Settings › General to pick from: looked for again on each send.
-    if (force || s !== sent) send({ type: "loadout", loadout, openLinks, hostBrowser, browserProfile, browsers: findBrowsers().map(({ id, name }) => ({ id, name })), version: VERSION, prefsFile: PREFS });
+    if (force || s !== sent) send({ type: "loadout", loadout, openLinks, hostBrowser, browserProfile, labs, browsers: findBrowsers().map(({ id, name }) => ({ id, name })), version: VERSION, prefsFile: PREFS });
     sent = s;
   };
   watchLoadout(() => sendLoadout());
@@ -236,13 +236,14 @@ export async function main() {
           return { written: false };
         }
         writeLoadout(m.loadout);
-        sent = linksSent(normalize(m.loadout), readOpenLinks(), readHostBrowser().browser, readHostBrowser().profile);
+        sent = linksSent(normalize(m.loadout), readOpenLinks(), readHostBrowser().browser, readHostBrowser().profile, readLabs());
         return { written: true };
       case "links.set":
         if (m.openLinks !== undefined && !OPEN_LINKS.includes(m.openLinks)) throw new Error("invalid openLinks");
         if (m.browserProfile !== undefined && !BROWSER_PROFILES.includes(m.browserProfile)) throw new Error("invalid browserProfile");
         if (m.hostBrowser !== undefined && !BROWSER_IDS.includes(m.hostBrowser)) throw new Error("invalid hostBrowser");
-        writeLinks({ openLinks: m.openLinks, hostBrowser: m.hostBrowser, browserProfile: m.browserProfile });
+        if (m.labs !== undefined && !(Array.isArray(m.labs) && m.labs.every((x) => LABS.includes(x)))) throw new Error("invalid labs");
+        writeLinks({ openLinks: m.openLinks, hostBrowser: m.hostBrowser, browserProfile: m.browserProfile, labs: m.labs });
         sendLoadout();
         return {};
       case "trackers.get":
