@@ -156,10 +156,20 @@ test.skipIf(!Bun.which("tmux"))("review: the same burst with remove asks to remo
   expect(s).toMatch(/Remove chat \w+ \(clean build dir\)\?/);
 }, 30_000);
 
+// Each key of a burst acts on the text the keys before it typed: OpenTUI reports an edit only on a microtask.
+test.skipIf(!Bun.which("tmux"))("a command typed and sent in one burst runs: not the menu's pick for its first character", async () => {
+  launch();
+  await until("the workspaces", (s) => s.includes("Fix the login redirect loop"));
+  tmux("send-keys", "-t", "tui", "-l", "/");
+  await until("the menu", (s) => s.includes("/compact"));
+  tmux("send-keys", "-t", "tui", "-l", "new\r");
+  await until("the new-chat form", (s) => s.includes("─new chat─"));
+}, 30_000);
+
 test.skipIf(!Bun.which("tmux"))("review: during a turn the lists' hint says esc interrupts", async () => {
   await fresh(); // mid-turn
   await keys("Tab");
-  await until("the hint", (s) => s.trimEnd().split("\n").at(-1)!.startsWith("esc interrupt  ! approve  enter open"));
+  await until("the hint", (s) => s.trimEnd().split("\n").at(-1)!.startsWith("esc interrupt  ! approve  R restart hostd  enter open"));
 }, 30_000);
 
 // Labs: /labs only once typed; /factory nowhere until its lab is on, then in the palette.

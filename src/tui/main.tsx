@@ -941,9 +941,10 @@ function App({ client }: { client: Client }) {
   const desc = (id: string) => ((b) => t(b.desc ?? b.label))(KEYS.find((b) => b.id === id)!);
   // /labs only once typed; /factory only with its lab on.
   const unlisted = (id: string, q: string) => (id === "labs" && !q) || (id === "factory" && !readLabs().includes("factory"));
-  const own = () => Object.entries(SLASH).filter(([, id]) => !unlisted(id, slashQ ?? "")).map(([name, id]) => ({ name, description: desc(id) }));
-  const slashList = (slashing && (formSlash || (!pop && focus === "composer" && !asking && !questing)) && slashShut !== slashQ
-    && slashMatches([...(slashMid || formSlash ? [] : [...builtins(), ...own()]), ...cmds], `/${slashQ}`)) || [];
+  const own = (q: string) => Object.entries(SLASH).filter(([, id]) => !unlisted(id, q)).map(([name, id]) => ({ name, description: desc(id) }));
+  const slashOf = (q: string | null, mid: boolean) => (q !== null && (!!formSlash || !!cur) && (formSlash || (!pop && focus === "composer" && !asking && !questing)) && slashShut !== q
+    && slashMatches([...(mid || formSlash ? [] : [...builtins(), ...own(q)]), ...cmds], `/${q}`)) || [];
+  const slashList = slashOf(slashQ, slashMid);
   // The command menu (the composer's and the new-chat form's), w columns wide: a rule with the pick's place, then a
   // window of max rows around the pick; the names in a column, the typed part and the pick in accent, `›` marking it.
   const slashRows = (max: number, w: number) => {
@@ -1749,7 +1750,7 @@ function App({ client }: { client: Client }) {
     }
     const fields = formFields(pop);
     const f = fields[Math.min(pop.focus, fields.length - 1)]!;
-    if (formPrompt(pop) && slashList.length && slashKey(id)) return true; // the menu's keys first, esc too
+    if (formPrompt(pop) && slashKey(id)) return true; // the menu's keys first, esc too
     // In the message, ↑/↓ move between its lines (the textarea's); tab and shift-tab still change fields.
     if (id === "escape" || (f.key === "skip" && id === "return")) (id === "escape" ? popBack(pop) : setPop(null), pop.ws && (pickWs(pop.ws), focusOn("ws")));
     else if (id === "tab" || id === "shift+tab" || ((id === "up" || id === "down") && !formPrompt(pop))) {
@@ -1798,7 +1799,7 @@ function App({ client }: { client: Client }) {
       if (c === "?" && focus === "composer" && !questing && !inputRef.current?.plainText && !(cur && drafts.current.get(cur.key))) return ACT.help!(), true;
     }
     // esc and tab in the composer are its slash popup's first (close, complete).
-    if ((id === "escape" || id === "tab") && focus === "composer" && !popRef.current && slashList.length) return slashKey(id);
+    if ((id === "escape" || id === "tab") && focus === "composer" && !popRef.current && slashKey(id)) return true;
     const pics = !!cur && !!atts.get(cur.key)?.length;
     const r = id === "ctrl+c" || id === "ctrl+q" || (!popRef.current && !filter?.typing)
       ? route(mode.current, { focus: focus === "composer" ? "composer" : ctxOf(focus), id, ch: c, text: !popRef.current && !!inputRef.current && (!!inputRef.current.plainText || pics), working: !!cur && canInterrupt(cur.key, cur.session.status), now: Date.now(), also: alsoOf(focus) })
@@ -1832,7 +1833,7 @@ function App({ client }: { client: Client }) {
         for (let i = 0; i < n; i++) ta!.deleteCharBackward();
         return true;
       }
-      if (slashList.length && slashKey(id)) return true;
+      if (slashKey(id)) return true;
       if (id === "down" && !ta?.plainText && runLines.length) return openRun(), true;
       return (id === "up" || id === "down") && histKey(id === "up");
     }
@@ -1937,20 +1938,24 @@ function App({ client }: { client: Client }) {
     pickWs(ids.find((id) => id.startsWith("w:")) ?? ids[0]); // a workspace, not its project's row
   }
   // true: the key was the popup's (so neither the textarea nor a panel sees it).
+  // The query and list are the text's now, not the render's: a key in the burst that typed the query (a fast
+  // "/new⏎") would act on the menu of its first character.
   function slashKey(id: string) {
+    const form = formPrompt(popRef.current), ta = form ? formRef.current : inputRef.current, s = ta?.plainText ?? "";
+    const at = ta && (form || !(cur && isShell(drafts.current.get(cur.key)))) ? slashAt(s, caret(ta)) : null;
+    const q = at?.q ?? null, list = q === slashQ ? slashList : slashOf(q, !!at?.from), idx = q === slashQ ? slashIdx : 0;
+    if (!ta || !at || !list.length) return false;
     const enter = id === "return" || id === "kpenter";
-    if (enter && slashList.some((c) => c.name === slashQ)) return false; // complete already: submit sends it
-    if (id === "down" || id === "up") setSlashIdx((i) => (i + (id === "down" ? 1 : slashList.length - 1)) % slashList.length);
+    if (enter && list.some((c) => c.name === q)) return false; // complete already: submit sends it
+    if (id === "down" || id === "up") setSlashIdx((i) => (i + (id === "down" ? 1 : list.length - 1)) % list.length);
     else if (id === "tab" || enter) {
-      const ta = formPrompt(popRef.current) ? formRef.current : inputRef.current, s = ta?.plainText ?? "", at = ta && slashAt(s, caret(ta));
-      if (!ta || !at) return false;
-      const head = s.slice(0, at.from) + `/${slashList[Math.min(slashIdx, slashList.length - 1)]!.name} `;
+      const head = s.slice(0, at.from) + `/${list[Math.min(idx, list.length - 1)]!.name} `;
       ta.setText(head); // its end, in the textarea's units, is where the cursor goes back to
       ta.gotoBufferEnd();
       const end = ta.cursorOffset;
       ta.setText(head + s.slice(at.to).replace(/^ /, ""));
       ta.cursorOffset = end;
-    } else if (id === "escape") setSlashShut(slashQ);
+    } else if (id === "escape") setSlashShut(q);
     else return false;
     return true;
   }
@@ -1998,6 +2003,7 @@ function App({ client }: { client: Client }) {
   function submit() {
     if (!cur) return;
     if (hist.current.i >= 0 && inputRef.current) (hist.current.i = -1, drafts.current.set(cur.key, inputRef.current.plainText)); // sending a recalled one
+    else onText(); // OpenTUI reports an edit on a microtask: keys typed in this enter's burst are not in the draft yet
     const value = drafts.current.get(cur.key) ?? "";
     const k = cur.key, imgs = kept(value, attsRef.current.get(k) ?? []);
     if (!value.trim() && !imgs.length) return;

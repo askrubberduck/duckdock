@@ -167,6 +167,7 @@ test("a pass while halted is kept; the PR comes only once the halt ends", async 
   await c.call("factory.halt", { project: p.id, on: false });
   await reach("ENG-8", "pr");
   expect(prs()[0]).toBe("pr create --draft --fill --head duckdock/eng-8");
+  await until(() => (prs().length === 2 ? true : null), 10_000, "the comment"); // not left to land in the next test's gh calls
 }, 20_000);
 
 test("inspector = false: claimed goes straight to pr, no inspector chat", async () => {

@@ -49,11 +49,11 @@ test.skipIf(!Bun.which("tmux"))("4: ? on an empty draft opens the keys: a 2-line
   await keys("?");
   let s = await until("the keys of the chat", (s) => s.includes("keys · chat view"));
   expect(s).not.toContain("› ?");
-  await keys("Escape", "Tab", "?"); // the workspaces panel, on a workspace neither archived nor on an outdated host
+  await keys("Escape", "Tab", "?"); // the workspaces panel, on a workspace not archived, its host connected
   s = await until("the keys of the workspaces", (s) => s.includes("keys · workspaces"));
   expect(s).toMatch(/│[› ] n {7}new workspace/);
   expect(s).not.toMatch(/│[› ] r {7}restore/);
-  expect(s).not.toMatch(/│[› ] R {7}restart hostd/);
+  expect(s).toMatch(/│[› ] R {7}restart hostd/); // any connected host: a forced reinstall (#88)
   const ls = s.split("\n"), title = ls.findIndex((l) => l.includes("keys · workspaces"));
   const first = ls.findIndex((l, i) => i > title + 1 && /│[› ] \S+ {2,}\S/.test(l)); // the first key; above it the filter, the versions and the header
   expect(s).toMatch(/duckdock \S+\+\S+/); // full build ids
