@@ -27,10 +27,11 @@ test.skipIf(!Bun.which("tmux"))("task lists: the last a checklist, earlier ones 
 
 test("the transcript leaves out a todo call and its result, unless it failed; earlier lists fold", () => {
   const es: AgentEvent[] = [
+    { type: "tool_result", id: "z", output: "ok", isError: false }, { type: "todos", items: [] }, // its call on a page not loaded
     { type: "tool_call", id: "a", name: "TodoWrite", input: {} }, { type: "tool_result", id: "a", output: "ok", isError: false }, { type: "todos", items: [{ text: "x", status: "pending" }] },
     { type: "tool_call", id: "b", name: "TodoWrite", input: {} }, { type: "tool_result", id: "b", output: "bad", isError: true },
     { type: "todos", items: [{ text: "x", status: "done" }] },
   ];
   const nodes = tree(es.map((e, i) => ({ ...e, session: "s", seq: i + 1, ts: i }) as SessionEvent));
-  expect(nodes.map((n) => [n.e.type, "id" in n.e ? n.e.id : undefined, !!n.res?.isError, !!n.fold])).toEqual([["todos", undefined, false, true], ["tool_call", "b", true, false], ["todos", undefined, false, false]]);
+  expect(nodes.map((n) => [n.e.type, "id" in n.e ? n.e.id : undefined, !!n.res?.isError, !!n.fold])).toEqual([["todos", undefined, false, true], ["todos", undefined, false, true], ["tool_call", "b", true, false], ["todos", undefined, false, false]]);
 });

@@ -24,6 +24,15 @@ test("transcript: the last list a checklist, an earlier one a row, no TodoWrite 
   expect(out).toContain('<div class="todo pending"><span class="g">☐</span>');
 });
 
+test("an earlier list's row stays out of a folded tool group; a result whose call is not loaded is no row of its own", () => {
+  const bash = (id: string): AgentEvent[] => [{ type: "tool_call", id, name: "Bash", input: { command: id } }, { type: "tool_result", id, output: "ok", isError: false }];
+  const out = html(evs({ type: "tool_result", id: "t0", output: "Todos have been modified", isError: false }, { type: "todos", items: list(0) },
+    { type: "user", text: "go" }, { type: "turn_start", turn: 1 }, ...bash("b1"), { type: "todos", items: list(0) }, ...bash("b2"), ...bash("b3"), ...bash("b4"), { type: "todos", items: list(1) }, { type: "turn_end", turn: 1 }));
+  expect(out.match(/Tasks updated/g)?.length).toBe(2);
+  expect(out).toContain("3 tools"); // b2..b4 folded
+  expect(out).not.toContain("Todos have been modified");
+});
+
 test("a failed TodoWrite is an ordinary failed step row", () => {
   const out = html(evs({ type: "user", text: "go" }, { type: "turn_start", turn: 1 },
     { type: "tool_call", id: "t9", name: "TodoWrite", input: { todos: "x" } }, { type: "tool_result", id: "t9", output: "InputValidationError: todos", isError: true }, { type: "turn_end", turn: 1 }));

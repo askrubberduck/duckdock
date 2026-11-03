@@ -173,7 +173,7 @@ const planItem = (i: Item) => (i.k === "tool" ? planOf(i.ask ?? (i.call && { too
 export function collapse(turn: Turn): (Item | Group)[] {
   const lastText = turn.items.findLast((i) => i.k === "text");
   const lastTool = turn.end ? undefined : turn.items.findLast((i) => i.k === "tool");
-  const keep = (i: Item) => i.k === "user" || i.k === "shell" || i.k === "msg" || i.k === "q" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || (i.k === "todos" && !i.fold) || i === lastText || i === lastTool || !!planItem(i) || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
+  const keep = (i: Item) => i.k === "user" || i.k === "shell" || i.k === "msg" || i.k === "q" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i.k === "todos" || i === lastText || i === lastTool || !!planItem(i) || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
   const out: (Item | Group)[] = [];
   let run: Item[] = [];
   const flush = () => {

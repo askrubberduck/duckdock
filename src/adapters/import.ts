@@ -184,7 +184,7 @@ export async function renameAgentSession(agent: AgentKind, id: string, title: st
   s.p.kill();
 }
 
-function layout(steps: Step[]): AgentEvent[] {
+export function layout(steps: Step[]): AgentEvent[] {
   const out: AgentEvent[] = [];
   let turn = 0, open = false, model: string | undefined;
   const close = () => open && out.push({ type: "turn_end", turn, ...(model && { model }) });
@@ -202,6 +202,9 @@ function layout(steps: Step[]): AgentEvent[] {
   const at = kept.findIndex((e) => e.type === "turn_start");
   const from = at > 0 && kept[at - 1]!.type === "user" ? at - 1 : Math.max(at, 0);
   const first = at < 0 ? 0 : (kept[at] as { turn: number }).turn - 1;
+  // The latest task list, if cut off, leads what is kept: the chat's list stays the agent's.
+  const list = out.findLast((e) => e.type === "todos" || e.type === "cleared"), rest = kept.slice(from);
+  const lead = list?.type === "todos" && !rest.includes(list) ? [list] : [];
   // Renumbered from 1: the next live turn is the count of turn_starts plus one.
-  return kept.slice(from).map((e) => (e.type === "turn_start" || e.type === "turn_end" ? { ...e, turn: e.turn - first } : e));
+  return [...lead, ...rest.map((e) => (e.type === "turn_start" || e.type === "turn_end" ? { ...e, turn: e.turn - first } : e))];
 }
