@@ -338,8 +338,8 @@ export const neverRules = (us: PermissionUpdate[]) =>
 // (a deny result carries no updatedPermissions; the adapter adds them to the session's flag settings).
 export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<string, (d: ApprovalDecision, message?: string) => void>,
   asked = new Map<string, (a: string[][] | null) => void>(), deny: (rules: string[]) => void = () => {}): Options {
-  // "never" answers to a directory grant: any later ask for a path under one is refused unasked (the CLI has no deny
-  // for directories). Those with neither rules nor directories: the same tool and input.
+  // "never" answers: the same tool and input again, and, for a directory grant, any later ask for a path under one
+  // are refused unasked (the CLI has no deny for directories).
   const neverDirs: string[] = [], never = new Set<string>();
   const underNever = (input: Record<string, unknown>, blocked?: string) =>
     [blocked, input.file_path, input.path, input.notebook_path].some((p) => typeof p === "string" && neverDirs.some((d) => {
@@ -403,7 +403,7 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
         const rules = neverRules(grant ?? []), dirs = (grant ?? []).flatMap((u) => (u.type === "addDirectories" ? u.directories.map((x) => resolve(opts.cwd, x)) : []));
         if (rules.length) deny(rules);
         neverDirs.push(...dirs);
-        if (!rules.length && !dirs.length) never.add(key);
+        never.add(key); // the same call again, whatever the CLI or the directories match
         return { behavior: "deny", message: m ? `Denied by user for the rest of this session: ${m}` : "Denied by user for the rest of this session" };
       }
       if (d === "deny")

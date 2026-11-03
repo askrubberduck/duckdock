@@ -1067,6 +1067,7 @@ test("claude never: a deny, its suggested rules as session deny rules, its direc
   pending.get("t2")!("never");
   expect(await r).toMatchObject({ behavior: "deny" });
   const asks = events.filter((e) => e.type === "approval_request").length;
+  expect(await ask({ command: "cat /y/z" }, { suggestions: dirs, toolUseID: "t2b" })).toMatchObject({ behavior: "deny" }); // the same call, no blockedPath: unasked
   expect(await ask({ command: "cat /y/w" }, { suggestions: dirs, toolUseID: "t3", blockedPath: "/y/w" })).toMatchObject({ behavior: "deny" }); // unasked
   expect(await o.canUseTool!("Read", { file_path: "/y/sub/b" }, { signal: new AbortController().signal, toolUseID: "t4", requestId: "r", suggestions: dirs })).toMatchObject({ behavior: "deny" });
   expect(events.filter((e) => e.type === "approval_request")).toHaveLength(asks);
