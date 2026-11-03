@@ -247,9 +247,10 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       const auth = tracker === "linear" ? c.linear!.apiKey : `Basic ${secrets.JIRA_BASIC}`;
       const r = await f(url, { ...init, headers: { Authorization: auth, Accept: "application/json", "Content-Type": "application/json" }, signal: AbortSignal.timeout(20_000) });
       const j: any = await r.json().catch(() => ({}));
-      const why = j.errors?.[0]?.message ?? j.errorMessages?.[0] ?? Object.values(j.errors ?? {})[0];
+      const e = j ?? {}; // Jira answers some writes with `null`; returned as is, so a caller reading fields off it still fails
+      const why = e.errors?.[0]?.message ?? e.errorMessages?.[0] ?? Object.values(e.errors ?? {})[0];
       if (!r.ok || why) {
-        const absent = tracker === "linear" && Array.isArray(j.errors) && /^Entity not found\b/.test(j.errors[0]?.message);
+        const absent = tracker === "linear" && Array.isArray(e.errors) && /^Entity not found\b/.test(e.errors[0]?.message);
         throw Object.assign(new Error(`${r.status}${why ? ` ${why}` : ` ${r.statusText}`}`), { absent });
       }
       return j;
