@@ -25,7 +25,7 @@ import { LABS, lastFile, PREFS, readBell, readLabs, readLoadout, readOpenLinks, 
 import { openState } from "../client/state.ts";
 import { synced } from "./synced.ts";
 import { CHECK_ROLE, MARK_LOOK, scriptState } from "../client/look.ts";
-import { createTickets, decomposeDraft, draftOf, keyOf as ticketKey, slugOf, type Ticket, type Tickets } from "../tickets.ts";
+import { createTickets, decomposeDraft, draftOf, keyOf as ticketKey, slugOf, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
 import { reopen, useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
 import { clipImage, clipText, copyText, openUrl, fileImage, freeN, imagePaths, kept, tag, tagBefore, type Pic, type TuiImage } from "./clip.ts";
@@ -62,8 +62,9 @@ type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, strin
 type Pop = ({ up?: Pop } & (
   | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "todos" | "trust" | "turns" | "tickets" | "factory" | "labs"; q: string; idx: number; sel?: string; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
-  // doc: markdown shown above it (a delivered factory document), ↑/↓ scroll it.
-  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string; doc?: string }
+  // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it
+  // (default: the factory's). title: the popup's, in place of confirm.
+  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string; doc?: string; note?: string; title?: string }
   | FormPop
   | { k: "tasks"; idx: number } // /tasks: the chat's background tasks
   | { k: "rename"; text: string; q: string; save: (v: string) => Promise<unknown> } // l: a workspace label or chat title
@@ -72,7 +73,7 @@ type Pop = ({ up?: Pop } & (
 const parentOf = (p: Pop) => p.up ?? (p.k === "menu" ? p.back : undefined);
 // A menu row; keep: running it leaves the menu open (effort, fast). id: a live list's row, which the selection
 // follows (the menu's sel) as rows come and go; a selected row gone selects nothing.
-type Item = { left: string; right: string; run?: () => unknown; keep?: boolean; fg?: string; glyph?: [string, string]; add?: () => unknown; id?: string };
+type Item = { left: string; right: string; run?: () => unknown; keep?: boolean; fg?: string; glyph?: [string, string]; add?: () => unknown; view?: () => unknown; id?: string };
 
 // Activity log (/log): every RPC this TUI made, with its host and outcome, and script exits.
 // Notices too (notices.ts), taken on each store change.
@@ -97,6 +98,18 @@ function place(id: string | undefined) {
   return h && p ? { h, p, w } : undefined;
 }
 const wsId = (host: string, id: string) => `w:${host}/${id}`;
+// A ticket as the TUI shows it (markdown): title, its meta, epic, children and relations, description, comments.
+function ticketDoc(v: TicketView): string {
+  const x = v.ticket, day = (iso: string) => new Date(iso).toLocaleDateString(locale());
+  const meta = [`${x.state} · ${x.assignee ?? t("ticket.unassigned")}`, v.priority && `${t("ticket.priority")} ${v.priority}`, v.reporter && `${t("ticket.reporter")} ${v.reporter}`,
+    v.createdAt && `${t("ticket.created")} ${day(v.createdAt)}`, x.updatedAt && `${t("ticket.updated")} ${day(x.updatedAt)}`].filter(Boolean).join(" · ");
+  const rel = (k: "children" | "blockedBy" | "blocks" | "related") => v[k]?.length ? [`**${t(`ticket.${k}`)}**`, ...v[k].map((r) => `- ${r.key} [${r.state}] ${r.title}`), ""] : [];
+  const comments = v.comments.flatMap((c) => [`**${c.author}** · ${new Date(c.createdAt).toLocaleString(locale())}`, "", c.body.trim(), ""]);
+  return [`# ${x.title}`, "", meta, ...(v.labels?.length ? ["", v.labels.map((l) => `\`${l}\``).join(" ")] : []), "",
+    ...(v.parent ? [`**${t("ticket.parent")}** ${v.parent}`, ""] : []), ...rel("children"), ...rel("blockedBy"), ...rel("blocks"), ...rel("related"),
+    "---", "", v.body.trim() || `_${t("ticket.noBody")}_`, "", "---", "", `## ${t("ticket.comments")} (${v.comments.length})`, "",
+    ...(comments.length ? comments : [`_${t("ticket.noComments")}_`])].join("\n");
+}
 
 // Diff and script loads wait this long after the selection last changed.
 const LOAD_DELAY = 150;
@@ -1487,6 +1500,11 @@ function App({ client }: { client: Client }) {
       setPop({ k: "menu", kind: "tickets", q: "", idx: 0, host: at.h.name, project: at.p.id });
       void loadTickets((o) => tickets.list(o), at.p.origin ?? "");
     },
+    ticketView: () => {
+      const k = at?.w && ticketKey(at.w.branch);
+      if (!k) return at?.w ? void notify(t("ticket.none")) : false;
+      run(showTicket(k, at!.p.origin ?? undefined));
+    },
     tabPrev: () => tabStep(-1),
     tabNext: () => tabStep(1),
     tab: (id) => void tabTo(chats[Number(id?.slice(-1)) - 1]), // never passes: a digit here is a tab, not a panel
@@ -1627,8 +1645,17 @@ function App({ client }: { client: Client }) {
     const p = findProject(host, id), tl = p && state.tickets.get(p.origin ?? "");
     if (!p || !tl) return [{ left: "…", right: "", fg: C.dim }];
     const note = tl.unset ? [{ left: t("modal.noTrackers"), right: "", fg: C.dim }] : tl.error ? [{ left: tl.error, right: "", fg: C.err }] : [];
-    return [...note, ...tl.tickets.map((x) => ({ left: `${x.key} ${x.title}`, right: x.state, run: () => run(fromTicket(host, p, x)), add: () => (setPop(null), run(fromTicket(host, p, x, true))) }))];
+    return [...note, ...tl.tickets.map((x) => ({ left: `${x.key} ${x.title}`, right: x.state, run: () => run(fromTicket(host, p, x)), add: () => (setPop(null), run(fromTicket(host, p, x, true))),
+      view: () => run(showTicket(x.key, p.origin ?? undefined, () => run(fromTicket(host, p, x)))) }))];
   };
+  // →/t: a ticket to read, a popup over the one it was opened from (esc back): o opens it in the browser, s (start: the
+  // T list's) as enter there.
+  async function showTicket(k: string, origin?: string, start?: () => unknown) {
+    const up = popRef.current ?? undefined, v = await tickets.view(k, origin);
+    if (popRef.current !== (up ?? null)) return; // another popup since
+    setPop({ k: "choose", at: Date.now(), up, title: k, text: t("tui.ticketTitle", { key: k, state: v.ticket.state }), note: t("tui.ticketNote"), doc: ticketDoc(v),
+      hint: `↑↓ ${t("factory.scroll")} · o ${t("tui.k.open")}${start ? ` · s ${t("tui.ticketStart")}` : ""}`, opts: { o: () => openLink(v.ticket.url), ...(start && { s: start }) } });
+  }
   // Its own branch (Linear's) or <branchPrefix>eng-123-title; then the new-chat form with the ticket as the message,
   // to read and send (ticket text is untrusted). breakdown (tab): a draft to break it into tickets, in the ticket's
   // workspace if one has it.
@@ -1682,6 +1709,7 @@ function App({ client }: { client: Client }) {
         setPop({ ...pop, idx, sel: items[idx]?.id });
       } else if (pop.kind === "add" && id === "return") it ? it.run?.() : listed(pop) && addProject(pop); // a typed path nothing matched
       else if ((pop.kind === "add" || pop.kind === "tickets") && id === "tab") it?.add?.();
+      else if (pop.kind === "tickets" && id === "right") it?.view?.();
       else if (pop.kind === "add" && id === "backspace" && !pathParts(pop.q).tail && up) setPop({ ...pop, q: up, idx: 0, sel: undefined });
       else if (pop.kind === "add" && (id === "left" || id === "right")) {
         const hosts = connectedHosts();
@@ -2200,7 +2228,7 @@ function App({ client }: { client: Client }) {
   let popup: ReactNode = null;
   let keysHint: string | null = null;
   const popName = (p: Pop): string => {
-    if (p.k !== "menu") return p.k === "rename" ? p.text : p.k === "tasks" ? t("tasks.title") : p.k === "form" ? t(p.kind === "new" ? "tui.newSession" : "tui.importSession") : t("tui.confirm");
+    if (p.k !== "menu") return p.k === "rename" ? p.text : p.k === "tasks" ? t("tasks.title") : p.k === "form" ? t(p.kind === "new" ? "tui.newSession" : "tui.importSession") : p.k === "choose" && p.title ? p.title : t("tui.confirm");
     const tg = p.kind === "models" ? modelTarget(p.back) : undefined;
     return p.kind === "help" ? t("tui.helpTitle", { panel: ctx === "chats" ? t("tui.chatView") : t(`tui.p.${ctx}`) })
       : p.kind === "models" ? `${t("models.model")} · ${tg ? `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ""}`
@@ -2266,7 +2294,7 @@ function App({ client }: { client: Client }) {
     popup = (
       <Popup title={popTitle(pop)} cols={cols} rows={lines} height={lines - 2} width={100} hint={pop.hint ?? t("tui.confirmKeys")}>
         <text fg={C.warn} flexShrink={0}>{pop.text}</text>
-        <text fg={C.dim} flexShrink={0}>{t("factory.doc")}</text>
+        <text fg={C.dim} flexShrink={0}>{pop.note ?? t("factory.doc")}</text>
         <scrollbox ref={docRef} flexGrow={1}><markdown content={pop.doc} syntaxStyle={syntax} fg={C.text} /></scrollbox>
       </Popup>
     );

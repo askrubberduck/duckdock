@@ -54,6 +54,14 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   expect(rows.length).toBe(2);
   await act(async () => rows[1]!.props.onClick());
   expect(state.selected).toBe("local/f00e");
+  expect(all(el).find((e) => e.props.k)?.props.k).toBe("ENG-142"); // the item's ticket block
+
+  // ENG-137 is done: no listing has it, its page still reads the ticket by the card's key
+  await act(async () => all(el).find((e) => e.props.icon === "arrowLeft")!.props.onClick());
+  await frame();
+  await act(async () => all(el).find((e) => e.props.className === "wcard-open" && e.props.children === "Harden the session cookie flags")!.props.onClick());
+  await frame();
+  expect(all(el).find((e) => e.props.k)?.props.k).toBe("ENG-137");
   s.renderer.destroy();
 });
 

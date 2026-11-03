@@ -157,10 +157,12 @@ export const mockTickets = (): Tickets => ({
   async view(key: string) {
     // an epic a breakdown filled: not in the listing (not assigned), its children are
     if (key === "ENG-150") return { ticket: ticket("ENG-150", "Webhooks you can trust", "In Progress", "started", 30), body: "Signed, rate-limited, retried webhooks.", comments: [], children: MOCK_TICKETS.slice(0, 2), fetchedAt: Date.now() };
+    // done: the listing has it no more (open tickets only), its merged PR's card still reads it
+    if (key === "ENG-137") return { ticket: ticket("ENG-137", "Harden the session cookie flags", "Done", "done", 52), body: "Set `Secure`, `HttpOnly` and `SameSite=Lax` on the session cookie.", comments: [{ author: "Dana", body: "Shipped in #39.", createdAt: ago(50) }], fetchedAt: Date.now() };
     const x = MOCK_TICKETS.find((t) => t.key === key);
     if (!x) throw new Error(`linear: no issue ${key}`);
     const body = `Users who sign in from a deep link land on \`/login\` again.\n\n- Repro: open \`/settings\` signed out\n- Expected: back to \`/settings\` after sign-in`;
-    return { ticket: x, body, comments: [{ author: "Dana", body: "Seen on Safari too.", createdAt: ago(30) }, { author: "Me", body: "Looks like the `next` param is dropped.", createdAt: ago(3) }], ...(key === "ENG-151" && { blockedBy: [MOCK_TICKETS[0]!] }), fetchedAt: Date.now() };
+    return { ticket: x, body, priority: x.priority === 2 ? "High" : "Medium", labels: ["auth", "web"], reporter: "Dana", createdAt: ago(72), comments: [{ author: "Dana", body: "Seen on Safari too.", createdAt: ago(30) }, { author: "Me", body: "Looks like the `next` param is dropped.", createdAt: ago(3) }], ...(key === "ENG-151" && { blockedBy: [MOCK_TICKETS[0]!] }), fetchedAt: Date.now() };
   },
   test: async () => ({ user: "Me (mock)" }),
   comment: async () => ({ id: "mock" }),
