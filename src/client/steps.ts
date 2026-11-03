@@ -49,7 +49,7 @@ const errorLine = (s: string) => oneLine(s.match(/^.*\bexit(?:ed)?(?: with)? cod
 
 // A call (or, before it comes, an approval's tool and input) with its result once it came: the result's diff, else
 // one worked out from the call (an older log, an import). Its preview: the file it works on, at the line its first
-// change is ("src/x.ts:42"; several files: their paths) for a read or an edit, else what its input says (a search's
+// change is ("src/x.ts:42"; several files: each so, comma-separated) for a read or an edit, else what its input says (a search's
 // pattern over its directory).
 export function stepOf(c: CallLike, r?: Pick<Result, "output" | "isError" | "diff" | "patchCut"> & { ts?: number }, at?: number): Step {
   const kind = kindIn(c), { name, input } = c;
@@ -57,9 +57,12 @@ export function stepOf(c: CallLike, r?: Pick<Result, "output" | "isError" | "dif
   const change = r && !r.isError ? (r.diff ? diffChange(r.diff, r.patchCut) : changeOf(name, input, r.output)) : null;
   const skill = kind === "skill" ? str(o.skill) ?? str(o.name) : undefined;
   const title = oneLine(str(o.description) ?? skill ?? (change ? (change.write ? "Write" : "Update") : toolLabel(name)));
-  const ls = kind === "read" || kind === "edit" ? c.locations ?? [] : [], loc = ls.length === 1 ? ls[0]! : undefined;
-  const line = loc && (loc.line ?? lineOf((r?.diff?.find((d) => d.path === loc.path) ?? r?.diff?.[0])?.hunks[0]));
-  const where = loc ? `${loc.path}${line ? `:${line}` : ""}` : ls.map((l) => l.path).join(", ");
+  // each file at its line: its own diff's, else (one file) the only diff's, whatever path that names
+  const ls = kind === "read" || kind === "edit" ? c.locations ?? [] : [];
+  const where = ls.map((l) => {
+    const line = l.line ?? lineOf((r?.diff?.find((d) => d.path === l.path) ?? (ls.length === 1 ? r?.diff?.[0] : undefined))?.hunks[0]);
+    return line ? `${l.path}:${line}` : l.path;
+  }).join(", ");
   const preview = oneLine(kind === "skill" ? str(o.args) ?? "" : where || change?.path || toolArg(name, input));
   return {
     kind, title, preview, change,

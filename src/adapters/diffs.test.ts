@@ -44,10 +44,25 @@ test("codex: a fileChange's update, add and delete, each its own file", async ()
     { path: "/tmp/proj/b.txt", write: true, hunks: [{ oldStart: 0, newStart: 1, lines: ["+hello", "+world"] }] },
     { path: "/tmp/proj/c.txt", hunks: [{ oldStart: 1, newStart: 0, lines: ["-gone"] }] },
   ] });
-  expect(rows(es)).toEqual([["edit", "Update", "/tmp/proj/a.txt, /tmp/proj/b.txt, /tmp/proj/c.txt", "+3 -2"]]);
+  expect(rows(es)).toEqual([["edit", "Update", "/tmp/proj/a.txt:3, /tmp/proj/b.txt:1, /tmp/proj/c.txt:1", "+3 -2"]]);
   // while it runs, the working line names its files
   const call = es.find((e) => e.type === "tool_call")!;
   expect(nowStep([{ type: "turn_start", turn: 1 }, call].map((e, i) => ({ ...e, session: "s", seq: i + 1, ts: i }) as SessionEvent))?.text).toBe("Edit /tmp/proj/a.txt, /tmp/proj/b.txt, /tmp/proj/c.txt");
+});
+
+test("codex: two updated files keep their own diffs and lines, on the wire and in the row", () => {
+  const item = { type: "fileChange", id: "f", status: "completed", changes: [
+    { path: "/p/a.ts", kind: { type: "update", move_path: null }, diff: "@@ -2,2 +2,2 @@\n k\n-a\n+b\n" },
+    { path: "/p/b.ts", kind: { type: "update", move_path: null }, diff: "@@ -50 +50 @@\n-c\n+d\n" },
+  ] };
+  const es = mapCodexNotification("item/completed", { item });
+  const [c, r] = es as [Extract<SessionEvent, { type: "tool_call" }>, Extract<SessionEvent, { type: "tool_result" }>];
+  const s = stepOf(c, r);
+  expect(s.preview).toBe("/p/a.ts:3, /p/b.ts:50");
+  expect(s.change?.files?.map((f) => [f.path, f.line, f.add, f.del, f.lines.map((l) => `${l.n}${l.k}${l.s}`)])).toEqual([
+    ["/p/a.ts", 3, 1, 1, ["2 k", "3-a", "3+b"]],
+    ["/p/b.ts", 50, 1, 1, ["50-c", "50+d"]],
+  ]);
 });
 
 test("opencode: edit's metadata.files patch, write's content", async () => {
@@ -65,12 +80,28 @@ test("opencode: edit's metadata.files patch, write's content", async () => {
   ]);
 });
 
+test("antigravity: edit_file and write_file name only their file: the diff is its text before (git's) against after", async () => {
+  // as recorded, the edit's ACTIVE and DONE came together: the file read at either is already edited
+  const now: Record<string, string> = { "/tmp/proj/a.txt": "one\ntwo\nTHREE\nfour\nfive\n", "/tmp/proj/b.txt": "hello\nworld\n" };
+  const st = newAgyState((p) => now[p] ?? null, (p) => (p === "/tmp/proj/a.txt" ? "one\ntwo\nthree\nfour\nfive\n" : undefined));
+  const es = (await lines("antigravity-edit.jsonl")).flatMap((m) => mapAgyEvent(m, st));
+  expect(es.filter((e) => e.type === "tool_result")).toMatchObject([
+    { diff: [{ path: "/tmp/proj/a.txt", hunks: [edit] }] },
+    { diff: [{ path: "/tmp/proj/b.txt", write: true, hunks: [{ oldStart: 0, newStart: 1, lines: ["+hello", "+world"] }] }] },
+  ]);
+  expect(rows(es)).toEqual([["edit", "Update", "/tmp/proj/a.txt:3", "+1 -1"], ["edit", "Write", "/tmp/proj/b.txt:1", "+2 -0"]]);
+  // a second edit of the same file diffs against what the first left
+  const step = (i: number, state: string) => ({ event: "step_update", step_update: { conversation_id: "c", step_index: i, state, step_type: "tool", tool_info: { name: "edit_file", parameters: { Path: "/tmp/proj/a.txt" } } } });
+  now["/tmp/proj/a.txt"] = "one\nTWO\nTHREE\nfour\nfive\n";
+  expect(mapAgyEvent(step(9, "ACTIVE"), st).concat(mapAgyEvent(step(9, "DONE"), st))[1]).toMatchObject({ diff: [{ hunks: [{ oldStart: 1, lines: [" one", "-two", "+TWO", " THREE", " four", " five"] }] }] });
+});
+
 test("antigravity: its steps' files; a diff only when the output holds one", async () => {
-  const st = newAgyState();
+  const st = newAgyState(() => null, () => undefined);
   const es = (await lines("antigravity-turn.jsonl")).flatMap((m) => mapAgyEvent(m, st));
   expect(rows(es)).toEqual([["read", "read_file", "/tmp/agy-probe/a.txt", ""], ["edit", "write_file", "/tmp/agy-probe/b.txt", ""]]);
   const step = (output: string) => ({ event: "step_update", step_update: { conversation_id: "c", step_index: 9, state: "DONE", step_type: "tool", tool_info: { name: "replace_file_content", parameters: { TargetFile: "/p/x.ts" }, output } } });
-  expect(mapAgyEvent(step("@@ -4,2 +4,2 @@\n k\n-a\n+b\n"), newAgyState())[1]).toMatchObject({ diff: [{ path: "/p/x.ts", hunks: [{ oldStart: 4, newStart: 4, lines: [" k", "-a", "+b"] }] }] });
+  expect(mapAgyEvent(step("@@ -4,2 +4,2 @@\n k\n-a\n+b\n"), newAgyState(() => null, () => undefined))[1]).toMatchObject({ diff: [{ path: "/p/x.ts", hunks: [{ oldStart: 4, newStart: 4, lines: [" k", "-a", "+b"] }] }] });
 });
 
 test("diff.ts: unified files and headers, codex patches, an edit's hunk, the first change's line, the cap", () => {

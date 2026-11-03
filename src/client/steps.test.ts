@@ -129,7 +129,7 @@ test("codex: several files added, deleted and updated count together, every path
     { path: "/p/b.ts", kind: { type: "delete" }, diff: "z\n" },
     { path: "/p/c.ts", kind: { type: "update", move_path: null }, diff: "@@ -1 +1 @@\n-a\n+b\n" },
   ])]));
-  expect([multi!.preview, multi!.change?.add, multi!.change?.del]).toEqual(["/p/a.ts, /p/b.ts, /p/c.ts", 3, 2]);
+  expect([multi!.preview, multi!.change?.add, multi!.change?.del]).toEqual(["/p/a.ts:1, /p/b.ts:1, /p/c.ts:1", 3, 2]);
   // 1000 added lines: the adapter sends the first DIFF_LINES
   const [s] = steps(codex([item([{ path: "/p/big.ts", kind: { type: "add" }, diff: Array.from({ length: 1000 }, (_, i) => `line ${i}`).join("\n") }])]));
   expect([s!.change?.add, s!.change?.del, s!.change?.capped]).toEqual([1000, 0, true]);

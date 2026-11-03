@@ -3,12 +3,13 @@ import { MouseButton, SyntaxStyle, type RGBA } from "@opentui/core";
 import { testRender } from "@opentui/react/test-utils";
 import { useRenderer } from "@opentui/react";
 import { act, useMemo, useState } from "react";
-import { VERSION, type AgentEvent, type Project, type Session, type SessionEvent, type Workspace } from "../protocol.ts";
+import { VERSION, type AdapterEvent, type AgentEvent, type Project, type Session, type SessionEvent, type Workspace } from "../protocol.ts";
 import { report, state } from "../client/store.ts";
 import { C, Click, Entry, Omitted, RemoteLine, tree, useLinkClick, wsRows } from "./views.tsx";
 import { useCleared } from "../client/cleared.ts";
 import { fmtTime } from "../client/look.ts";
 import { tn } from "../i18n/index.ts";
+import { recordedEdits } from "../adapters/recorded-edits.ts";
 import tokensCss from "../app/ui/tokens.css" with { type: "text" };
 
 test("the palette is the app's dark tokens: every color a #rrggbb hex, text the dark --fg", () => {
@@ -106,6 +107,44 @@ async function frame(es: AgentEvent[], open = false, width = 70, toggle?: (seq: 
   const f = s.captureCharFrame().split("\n").map((l) => l.trimEnd()).filter(Boolean).join("\n");
   return { f, s };
 }
+
+test("a change of several files: each file's diff under its own path:line, open and closed; the row names each", async () => {
+  const es: AgentEvent[] = [
+    { type: "turn_start", turn: 1 },
+    { type: "tool_call", id: "c", name: "Edit", input: {}, kind: "edit", locations: [{ path: "/p/a.ts" }, { path: "/p/b.ts" }] },
+    { type: "tool_result", id: "c", output: "", isError: false, diff: [
+      { path: "/p/a.ts", hunks: [{ oldStart: 2, newStart: 2, lines: [" k", "-x", "+y"] }] },
+      { path: "/p/b.ts", hunks: [{ oldStart: 50, newStart: 50, lines: ["-q", "+r"] }] },
+    ] },
+    { type: "turn_end", turn: 1 },
+  ];
+  const closed = await frame(es, false, 70);
+  closed.s.renderer.destroy();
+  expect(closed.f).toContain("✎ Update  /p/a.ts:3, /p/b.ts:50");
+  const open = await frame(es, true, 90);
+  open.s.renderer.destroy();
+  expect(open.f).toMatch(/Updated \/p\/a\.ts:3 with 1 addition and 1 removal\n.*2 {3}k\n.*3 - x\n.*3 \+ y\n.*Updated \/p\/b\.ts:50 with 1 addition and 1 removal\n.*50 - q\n.*50 \+ r/);
+});
+
+test("every agent's recorded edit: its row names the file at its line with the counts; open, each file's diff under its header", async () => {
+  const all = await recordedEdits();
+  const one = (es: AdapterEvent[], path: string): AgentEvent[] => {
+    const c = es.find((e) => e.type === "tool_call" && e.kind === "edit" && e.locations?.[0]?.path === path) as Extract<AgentEvent, { type: "tool_call" }>;
+    return [c, es.find((e) => e.type === "tool_result" && e.id === c.id) as AgentEvent];
+  };
+  for (const agent of ["claude", "opencode", "antigravity"] as const) {
+    const es = one(all[agent], "/tmp/proj/a.txt");
+    const closed = await frame(es, false, 70);
+    closed.s.renderer.destroy();
+    expect(closed.f, agent).toMatch(/^✎ Update {2}\/tmp\/proj\/a\.txt:3 +\+1 −1$/);
+    const open = await frame(es, true, 90);
+    open.s.renderer.destroy();
+    expect(open.f, agent).toMatch(/Updated \/tmp\/proj\/a\.txt:3 with 1 addition and 1 removal\n.*1 {3}one\n.*2 {3}two\n.*3 - three\n.*3 \+ THREE/);
+  }
+  const open = await frame(one(all.codex, "/tmp/proj/a.txt"), true, 90);
+  open.s.renderer.destroy();
+  expect(open.f.match(/(Updated|Wrote \d+ lines? to) \S+/g)).toEqual(["Updated /tmp/proj/a.txt:3", "Wrote 2 lines to /tmp/proj/b.txt:1", "Updated /tmp/proj/c.txt:1"]);
+});
 
 test("steps: one row each (kind, title, preview, +/- or the error), thinking one line; open shows today's full view; a turn's duration", async () => {
   const es: AgentEvent[] = [

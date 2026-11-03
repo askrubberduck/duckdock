@@ -5,7 +5,7 @@ import { createContext, Fragment, type KeyboardEvent, useContext, useEffect, use
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, outputOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { useCleared } from "../client/cleared.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, type StepKind, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho } from "../client/steps.ts";
-import { askChanges, askNetwork, askWhat, type Change, type PlanAct, planHead, planOf, readLines, toolLabel } from "../client/tools.ts";
+import { askChanges, askNetwork, askWhat, type Change, changeAt, type PlanAct, planHead, planOf, readLines, toolLabel } from "../client/tools.ts";
 import { fmtTime, fullTime, turnFoot } from "../client/look.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { type AgentKind, type ApprovalDecision, type SessionEvent, type SessionStatus, type TodoItem } from "../protocol.ts";
@@ -248,6 +248,11 @@ const DiffLines = ({ ch }: { ch: Change }) => {
   return <pre className="log diff">{ch.lines.map((l, i) => <div key={i} className={l.k === "+" ? "add" : l.k === "-" ? "del" : undefined}>{l.n ? String(l.n).padStart(w) : " ".repeat(w)} {l.k} {l.s}</div>)}{ch.capped && <div className="faint">… {t("tool.capped")}</div>}</pre>;
 };
 
+// A step's change: several files each under its path:line, one file as its lines.
+export const FileDiffs = ({ ch }: { ch: Change }) => (ch.files
+  ? <>{ch.files.map((f, i) => <Fragment key={i}><div className="ask-path mono small">{changeAt(f)}</div><DiffLines ch={f} /></Fragment>)}</>
+  : <DiffLines ch={ch} />);
+
 const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 
 // What an approval would do, in full: its file changes as diffs, a command wrapped, anything else as its input; then
@@ -469,7 +474,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
           {ch && <Stat className="stat" title={ch.path} add={ch.add} del={ch.del} />}
         </summary>
         {open && !ch && input !== undefined && <pre className="log input">{cmd ?? (typeof input === "string" ? input : JSON.stringify(input, null, 2))}</pre>}
-        {open && (ch ? <DiffLines ch={ch} /> : out && <pre className="log">{out}</pre>)}
+        {open && (ch ? <FileDiffs ch={ch} /> : out && <pre className="log">{out}</pre>)}
       </details>
       {live.lines}
     </>

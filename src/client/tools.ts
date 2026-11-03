@@ -1,6 +1,6 @@
 // Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
 import type { ApprovalDecision, FileDiff, Hunk, Session } from "../protocol.ts";
-import { applyPatch, content, hunk, unified } from "../diff.ts";
+import { applyPatch, content, hunk, lineOf as hunkLine, unified } from "../diff.ts";
 import { t, tn } from "../i18n/index.ts";
 import { summary } from "./store.ts";
 import type { Client } from "./types.ts";
@@ -19,8 +19,11 @@ export const toolArg = (name: string, input: unknown) =>
 
 // n: the file's line number (the new one for + and context, the old one for -), 0 when unknown.
 export interface DiffLine { k: "+" | "-" | " "; n: number; s: string }
-// capped: lines is the start of a longer patch (add/del still count all of it).
-export interface Change { path: string; write: boolean; capped: boolean; add: number; del: number; lines: DiffLine[] }
+// capped: lines is the start of a longer patch (add/del still count all of it). line: where its first change is.
+// files: a change of several files, each its own (lines and the counts are all of them together).
+export interface Change { path: string; line?: number; write: boolean; capped: boolean; add: number; del: number; lines: DiffLine[]; files?: Change[] }
+// A change's file as its header names it: "src/x.ts:42".
+export const changeAt = (ch: Change) => (ch.line ? `${ch.path}:${ch.line}` : ch.path);
 
 // An older Edit result quotes the edited file with `cat -n`: the line holding the new text's first line.
 function lineOf(out: string, first: string) {
@@ -41,12 +44,15 @@ const walk = (hs: Hunk[]): DiffLine[] => hs.flatMap((h) => {
   });
 });
 
-// A tool_result's diff as one change: its files' lines in turn, their paths joined. cut: the whole diff's totals,
-// when the hunks are only its start.
+// A tool_result's diff as one change: its files' lines in turn, their paths joined; several files each as its own
+// too (files). cut: the whole diff's totals, when the hunks are only its start.
 export function diffChange(ds: FileDiff[], cut?: { add: number; del: number }): Change {
   const lines = walk(ds.flatMap((d) => d.hunks)), add = lines.filter((l) => l.k === "+").length, del = lines.filter((l) => l.k === "-").length;
-  const capped = !!cut && (cut.add !== add || cut.del !== del);
-  return { path: ds.map((d) => d.path).join(", "), write: ds.every((d) => d.write), capped, add: capped ? cut!.add : add, del: capped ? cut!.del : del, lines };
+  const capped = !!cut && (cut.add !== add || cut.del !== del), line = ds.length === 1 ? hunkLine(ds[0]!.hunks[0]) : undefined;
+  return {
+    path: ds.map((d) => d.path).join(", "), ...(line && { line }), write: ds.every((d) => d.write), capped, add: capped ? cut!.add : add, del: capped ? cut!.del : del, lines,
+    ...(ds.length > 1 && { files: ds.map((d) => diffChange([d])) }),
+  };
 }
 
 // A change worked out from the call alone (an older log's, an import's, an approval's), for a result with no diff:

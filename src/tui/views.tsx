@@ -6,7 +6,7 @@ import { prOf, stackOf } from "../client/prs.ts";
 import { hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho, type StepKind } from "../client/steps.ts";
-import { askChanges, askNetwork, askWhat, planHead, planOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
+import { askChanges, askNetwork, askWhat, changeAt, planHead, planOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import type { ChangedFile } from "../client/changes.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -354,12 +354,13 @@ const Gutter = ({ g, fg, top = 0, children }: { g: string; fg: string; top?: num
 
 // An edit's or write's summary line, then its lines (numbered when known, -/+ on red/green): the first DIFF, all when open.
 const DIFF = 10;
-function Diff({ ch, open }: { ch: Change; open: boolean }) {
+function Diff({ ch, open }: { ch: Change; open: boolean }): React.ReactNode {
+  if (ch.files) return <box flexDirection="column" flexShrink={0}>{ch.files.map((f, i) => <Diff key={i} ch={f} open={open} />)}</box>; // each file under its own header
   const ls = open ? ch.lines : ch.lines.slice(0, DIFF);
   const w = String(Math.max(0, ...ls.map((l) => l.n))).length;
   return (
     <box flexDirection="column" flexShrink={0}>
-      <text fg={C.dim}>{ch.write ? tn("tool.wrote", ch.lines.length, { path: ch.path }) : t("tool.updated", { path: ch.path, adds: tn("tool.adds", ch.add), dels: tn("tool.dels", ch.del) })}</text>
+      <text fg={C.dim}>{ch.write ? tn("tool.wrote", ch.lines.length, { path: changeAt(ch) }) : t("tool.updated", { path: changeAt(ch), adds: tn("tool.adds", ch.add), dels: tn("tool.dels", ch.del) })}</text>
       {ls.map((l, i) => (
         <text key={i} fg={C.text} bg={l.k === "+" ? C.diffAdd : l.k === "-" ? C.diffDel : undefined} wrapMode="none" flexShrink={0}>
           <span fg={C.dim}>{l.n ? String(l.n).padStart(w) : " ".repeat(w)}</span> {l.k === " " ? " " : <span fg={l.k === "+" ? C.ok : C.dim}>{l.k}</span>} {l.s}
@@ -471,7 +472,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       const out = r ? report(r.output).trimEnd() : "";
       const ch = r && !agent ? stepOf(e, r).change : null;
       const read = e.name === "Read" && r && !r.isError;
-      const name = ch && !ch.write ? "Update" : toolLabel(e.name), what = ch?.path || arg, who = agent ? agentWho(e.input) : undefined, room = width - 2 - name.length;
+      const name = ch && !ch.write ? "Update" : toolLabel(e.name), what = ch ? stepOf(e, r).preview || changeAt(ch) : arg, who = agent ? agentWho(e.input) : undefined, room = width - 2 - name.length;
       return (
         <box flexDirection="column" marginTop={1} flexShrink={0}>
           <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}><text fg={C.text} wrapMode="none" flexGrow={1} flexShrink={1}><span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{cut(name, width - 2)}</b>{who ? <>{cut("(", room)}<span fg={C.text}>{cut(who, room - 1)}</span>{cut(` · ${what})`, room - 1 - who.length)}</> : cut(what ? `(${what})` : "", room)}</text>
