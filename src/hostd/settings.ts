@@ -109,6 +109,10 @@ const accounts: Check = (v, at) => {
   }
 };
 const checkHostShape = shape({ agents: shape(Object.fromEntries(AGENTS.map((a) => [a, agent]))), env, branchPrefix, shell: str, accounts, plan: bool });
+const globs: Check = (v, at) => {
+  if (!Array.isArray(v)) bad(at, "a list of globs");
+  (v as unknown[]).forEach((x, i) => str(x, `${at}[${i}]`));
+};
 const agentKind: Check = (v, at) => void (!AGENTS.includes(v as AgentKind) && bad(at, AGENTS.join(", ")));
 const checkProjectShape = shape({
   scripts: shape({
@@ -127,10 +131,7 @@ const checkProjectShape = shape({
     },
   }),
   env,
-  files: (v, at) => {
-    if (!Array.isArray(v)) bad(at, "a list of globs");
-    (v as unknown[]).forEach((x, i) => str(x, `${at}[${i}]`));
-  },
+  files: globs,
   branchPrefix,
   prompt: str,
   autoArchiveOnMerge: bool,
@@ -145,7 +146,7 @@ const checkProjectShape = shape({
     },
     weekUsd: (v, at) => void (v !== false && usd(v, at)),
     wip: count, maxTurns: turns, retries: count, stallTurns: count, heldDays: count, model: str, tracker: bool,
-    maxUsd: limitUsd,
+    maxUsd: limitUsd, protected: globs,
     agent: agentKind,
     inspector: (v, at) => void (v !== false && shape({ agent: agentKind, model: str })(v, at)),
     watch: shape({ silentMin: minutes, turnMin: minutes, repeats: count, model: (v, at) => void ((typeof v !== "string" || !WATCH_MODEL.test(v)) && bad(at, `"claude:<model>" or "http:<model>@<baseUrl>"${String(v).startsWith("codex:") ? " (not codex: codex exec is an agent with shell and file tools)" : ""}`)),

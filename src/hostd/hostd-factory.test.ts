@@ -91,7 +91,6 @@ test("an item waiting for the human holds its wip place", async () => {
 });
 
 test("only hostd moves an item: no agent tool, resolve only from waiting-human", async () => {
-  expect(canMove("waiting-human", "pr")).toBe(false);
   expect(canMove("working", "pr")).toBe(false);
   expect(canMove("queued", "claimed")).toBe(false);
   const { MCP_READ_TOOLS } = await import("../protocol.ts");
@@ -299,10 +298,32 @@ test("the user drops a pr item by hand; only GitHub's state merges or closes it"
   await c.call("factory.enqueue", { project: p.id, key: "ENG-22", prompt: "x" });
   await reach("ENG-22", "pr");
   await expect(c.call("factory.resolve", { project: p.id, key: "ENG-22", to: "queued" })).rejects.toThrow("only a waiting-human item is resolved, or a pr one dropped");
-  await expect(c.call("factory.resolve", { project: p.id, key: "ENG-22", to: "merged" })).rejects.toThrow('to must be "queued" or "dropped"');
+  await expect(c.call("factory.resolve", { project: p.id, key: "ENG-22", to: "merged" })).rejects.toThrow('to must be "queued", "dropped" or "pr"');
   expect((await c.call<FactoryItem>("factory.resolve", { project: p.id, key: "ENG-22", to: "dropped" })).state).toBe("dropped");
   prIs({ state: "MERGED", mergeCommit: { oid: SHA } });
   await Bun.sleep(600); // polls past it
   expect((await item("ENG-22")).state).toBe("dropped");
   expect((await c.call<FactoryItem>("factory.enqueue", { project: p.id, key: "ENG-22", prompt: "x" })).run).toBe(2);
+});
+
+test("the user sends a waiting item to a PR over the line: only with commits ahead and a clean tree", async () => {
+  ghReset();
+  const { c, p, reach, list } = await line("dirty", { retries: 0 });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-23", prompt: "x" });
+  const it = await reach("ENG-23", "waiting-human");
+  const to = () => c.call<FactoryItem>("factory.resolve", { project: p.id, key: "ENG-23", to: "pr" });
+  await expect(to()).rejects.toThrow("ENG-23 has no commits ahead of");
+  const dir = (await c.call<Session[]>("session.list")).find((s) => s.id === it.session)!.workspace.dir;
+  await git(dir, ["add", "."]);
+  await commit(dir, "work");
+  writeFileSync(join(dir, "loose.txt"), "x\n");
+  await expect(to()).rejects.toThrow("ENG-23 has 1 uncommitted change(s)");
+  expect(ghCalls()).toEqual([]);
+  await git(dir, ["add", "."]);
+  await commit(dir, "more");
+  const done = await to();
+  expect([done.state, done.reason]).toEqual(["pr", "https://github.com/o/r/pull/7"]);
+  expect(ghCalls()).toEqual(["pr create --draft --fill --head duckdock/eng-23"]);
+  expect((await list()).log.map((l) => l.reason)).toContain("to PR by the user");
+  await expect(to()).rejects.toThrow("ENG-23 is pr");
 });

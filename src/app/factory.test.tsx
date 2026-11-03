@@ -275,3 +275,25 @@ test("kinds and the router: the form lists the project's own kinds and enqueues 
     "router, 30 days · auto: code: codex default 1/2 (9–91%) — → no best yet (n &lt; 5) · security-review: claude opus 4/5 (38–96%) $1.25 → claude opus");
   m.done();
 });
+
+test("an inspecting item shows its latest verdict: the score, its inspector, each criterion with its evidence; To PR overrides it", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const client = { tickets: mockTickets(), call: mock.call } as never;
+  const m = await mount(client);
+  expect(m.stateOf("ENG-169")).toBe("inspecting");
+  const h = html(m.card("ENG-169"));
+  expect(h).toContain('<details class="fac-verdict" data-verdict="4/5" data-pass="false"><summary>');
+  expect(h).toContain("verdict 4/5");
+  expect(h).toMatch(/inspector codex \S/);
+  expect(h).toContain('<li data-pass="false"><b>✗</b> the export runs under 1 s for 10k rows<pre>timed 1.8 s on the fixture</pre></li>');
+  expect(h).toContain("<b>✓</b> the export writes the v1 CSV columns<pre>bun test src/export.test.ts: 12 pass</pre>");
+  expect(h).toContain("Fine apart from the export&#x27;s speed.");
+
+  await m.view("needs");
+  await m.pick("need:ENG-161");
+  expect(html(m.v.el)).toContain('<details class="fac-verdict" data-verdict="4/5" data-pass="false" open=""><summary>'); // open in its detail
+  await m.press("To PR");
+  expect((await mock.call("local", "factory.list", { project: "p1" })).items.find((i) => i.key === "ENG-161")?.state).toBe("pr");
+  m.done();
+});

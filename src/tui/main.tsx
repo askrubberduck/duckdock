@@ -1395,6 +1395,7 @@ function App({ client }: { client: Client }) {
           const chat = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session);
           const open = chat ? () => tabTo(key(host, chat.id)) : undefined;
           const waiting = i.state === "waiting-human", pr = i.state === "pr", running = ["working", "claimed", "inspecting"].includes(i.state), gate = i.state === "proposed" || i.state === "deferred", delivered = i.state === "delivered";
+          const toPr = waiting && (i.kind === "code" || r.configured[id]?.kinds?.[i.kind]?.done === "commits"); // the human's, over the inspector
           // Its question (answered in its chat) or watchdog note first: what needs the human now.
           // Its links (blocked: its reason names what it waits for); who waits for it is the app's card alone (a PR's URL fills the row).
           const role = (a: string) => a.replace(/^role(\+report)?:/, "");
@@ -1409,7 +1410,7 @@ function App({ client }: { client: Client }) {
           const verdict = (v: "go" | "kill") => () => run(call(host, "factory.gate", { project: id, key: i.key, verdict: v }));
           const accept = (v: "accept" | "reject" | "seen") => () => run(call(host, "factory.accept", { project: id, key: i.key, verdict: v }));
           const dispute = (v: "keep" | "drop") => () => run(call(host, "factory.dispute", { project: id, key: i.key, verdict: v }));
-          return { id: `${host}/${id}/${i.key}`, left: `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${t(`factory.state.${i.state}`).padEnd(10)} ${String(i.turns).padStart(3)} $${i.costUsd.toFixed(2)}${i.kind !== "code" ? ` ${kindName(i.kind)}` : ""}`, right: why,
+          return { id: `${host}/${id}/${i.key}`, left: `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${t(`factory.state.${i.state}`).padEnd(10)} ${String(i.turns).padStart(3)} $${i.costUsd.toFixed(2)}${i.verdict ? ` ${i.verdict.criteria.filter((x) => x.pass).length}/${i.verdict.criteria.length}` : ""}${i.kind !== "code" ? ` ${kindName(i.kind)}` : ""}`, right: why,
             fg: waiting || gate || delivered || i.dispute || i.report || i.ask || i.asking?.to === "human" || i.watch ? C.warn : i.state === "dropped" || i.state === "closed" || i.state === "kept" || i.state === "accepted" ? C.dim : i.state === "escaped" ? C.warn : undefined,
             run: delivered ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.delivered")}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · a ${t("factory.accept")} · r ${t("factory.reject")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { a: accept("accept"), r: accept("reject"), ...(open && { o: open }) } })
@@ -1422,8 +1423,8 @@ function App({ client }: { client: Client }) {
               hint: `${i.dispute ? `↑↓ ${t("factory.scroll")} · k ${t("factory.keep")} · d ${t("factory.dropCriterion")} · ` : ""}s ${t("factory.stop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { ...(i.dispute && { k: dispute("keep"), d: dispute("drop") }), s: () => run(call(host, "factory.stop", { project: id, key: i.key })), ...(open && { o: open }) } })
             : !waiting && !pr ? open : () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.reason ?? t(`factory.state.${i.state}`)}`,
-              hint: `${waiting ? `q ${t("factory.requeue")} · ` : ""}d ${t("factory.drop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
-              opts: { ...(waiting && { q: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "queued" })) }), d: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "dropped" })), ...(open && { o: open }) } }) };
+              hint: `${waiting ? `q ${t("factory.requeue")} · ` : ""}${toPr ? `p ${t("factory.toPr")} · ` : ""}d ${t("factory.drop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
+              opts: { ...(waiting && { q: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "queued" })) }), ...(toPr && { p: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "pr" })) }), d: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "dropped" })), ...(open && { o: open }) } }) };
         })];
       });
     });

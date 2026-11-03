@@ -69,6 +69,16 @@ const Links = ({ i, items }: { i: FactoryItem; items: FactoryItem[] }) => <>
 </>;
 // "ENG-1, eng-2 ENG-3": the keys, upper case.
 const keysOf = (s: string) => s.split(/[\s,]+/).filter(Boolean).map((k) => k.toUpperCase());
+// The run's latest inspection: its score, its inspector chat's agent and model, each criterion with its evidence and
+// the notes (the inspector's text, untrusted: shown, never run).
+const Verdict = ({ v, by, open }: { v: NonNullable<FactoryItem["verdict"]>; by?: Session; open?: boolean }) => {
+  const k = v.criteria.filter((c) => c.pass).length;
+  return <details className="fac-verdict" data-verdict={`${k}/${v.criteria.length}`} data-pass={v.pass} open={open}>
+    <summary>{t("factory.verdict", { k, n: v.criteria.length })}{by && <span className="dim"> · {t("factory.inspectedBy", { who: `${by.agent} ${by.model ?? t("common.default")}` })}</span>}</summary>
+    <ul>{v.criteria.map((c) => <li key={c.id} data-pass={c.pass}><b>{c.pass ? "✓" : "✗"}</b> {c.text}{c.evidence && <pre>{c.evidence}</pre>}</li>)}</ul>
+    {v.notes.trim() && <pre>{v.notes}</pre>}
+  </details>;
+};
 const RUNNING = new Set<FactoryState>(["working", "claimed", "inspecting"]);
 const askee = (i: FactoryItem) => (i.asking?.to === "human" ? t("factory.human") : i.asking?.to ?? "");
 const roleOf = (a: string) => a.replace(/^role(\+report)?:/, "");
@@ -125,7 +135,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, setUp, 
   });
   type P = (typeof projects)[number];
   const candidates = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ host: h.name, p })));
-  const chatOf = (host: string, i: FactoryItem) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === i.session);
+  const chatOf = (host: string, i: FactoryItem, id = i.session) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id);
   const needs = projects.flatMap((p) => p.items.filter((i) => i.state === "waiting-human" || (i.state === "delivered" && i.acceptor === "human") || i.report || (i.dispute && !i.dispute.product) || i.ask || (i.asking?.to === "human" && !i.asking.product) || i.watch).map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })));
   const ruling = projects.flatMap((p) => p.decisions.filter((d) => d.pending).map((d) => ({ p, d })));
   const lost = projects.filter((p) => p.admission?.lost);
@@ -193,11 +203,13 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, setUp, 
             <button className="sm primary" disabled={!notes[k]?.trim()} onClick={prim(() => notes[k]?.trim() && act(client.call(p.host, "factory.answer", { project: p.id, key: i.key, text: notes[k]! }).then(clear(k))))}>{t("factory.answer")}</button>
           </div>
         </>}
+        {i.verdict && <Verdict v={i.verdict} by={chatOf(p.host, i, i.inspector)} open />}
         {i.ask && i.session && <QuestionCard key={`${i.session}/${i.ask.id}`} q={{ type: "question", id: i.ask.id, questions: i.ask.questions, session: i.session, seq: 0, ts: i.ask.ts }}
           answer={(answers) => act(client.call(p.host, "session.answer", { session: i.session!, id: i.ask!.id, answers }))} />}
         <div className="fac-acts">
           {i.state === "waiting-human" && <>
             <button className="sm primary" onClick={prim(() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "queued" })))}>{t("factory.requeue")}</button>
+            {(i.kind === "code" || p.config?.kinds?.[i.kind]?.done === "commits") && <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "pr" }))}>{t("factory.toPr")}</button>}
             <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "dropped" }))}>{t("factory.drop")}</button>
           </>}
           {chat && <button className="sm" onClick={() => openChat(p.host, chat)}>{t("work.openChat")}</button>}
@@ -249,6 +261,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, setUp, 
           {why && <span className={`fac-tag${need ? " need" : ""}`} title={why}>{why}</span>}
           {link && <button className="link small" onClick={() => links.open(link)}>{link} <Icon name="arrowUpRight" size={12} /></button>}
           <Links i={i} items={p.items} />
+          {i.verdict && <Verdict v={i.verdict} by={chatOf(p.host, i, i.inspector)} />}
           {RUNNING.has(i.state) && <button className="sm" onClick={() => act(client.call(p.host, "factory.stop", { project: p.id, key: i.key }))}>{t("factory.stop")}</button>}
           {i.state === "pr" && <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "dropped" }))}>{t("factory.drop")}</button>}
         </div>
