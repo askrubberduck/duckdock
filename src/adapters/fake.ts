@@ -59,6 +59,7 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
     // "!out <text>": a running Bash call's output (text split across chunks), its result 400 ms later
     if (text.startsWith("!out ")) {
       const t = text.slice(5), half = t.length >> 1;
+      emit({ type: "pending", id: `${id}o`, name: "Bash" }); // as opencode's, while its input comes
       emit({ type: "tool_call", id: `${id}o`, name: "Bash", input: { command: "npm test" } });
       for (const chunk of ["one\n", t.slice(0, half), `${t.slice(half)}\n`]) emit({ type: "output", id: `${id}o`, chunk });
       await new Promise((r) => setTimeout(r, 400));
@@ -80,7 +81,7 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
       const scope = text.startsWith("!scope ") ? { patterns: ["p".repeat(Number(text.slice(7)))] } : {};
       emit({ type: "approval_request", id, tool: "write", input: { ...input, ...scope } });
       const { d, m } = await decision;
-      if (d === "deny") {
+      if (d === "deny" || d === "never") {
         emit({ type: "tool_result", id, output: m ? `denied: ${m}` : "denied", isError: true });
         return emit({ type: "turn_complete" });
       }

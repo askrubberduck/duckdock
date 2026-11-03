@@ -14,7 +14,7 @@ test("outputTail: the last lines, a \\r-redrawn line as it shows last, capped", 
 
 const outs = (c: Awaited<ReturnType<typeof client>>, session: string) => c.notes.filter((n) => n.method === "output" && n.params.session === session).map((n) => n.params as { id: string; tail: string });
 
-test("output: a running shell's and tool call's tail goes to the chat's subscribers, redacted, before its end", async () => {
+test("output, pending: a running shell's and tool call's tail (a call's pending first) goes to the chat's subscribers, redacted, before its end", async () => {
   const { path } = await start(await temp());
   const c = await client(path);
   await c.call("secret.set", { name: "TOK", value: "tok-value-123" });
@@ -26,8 +26,10 @@ test("output: a running shell's and tool call's tail goes to the chat's subscrib
   await waitStatus(c, s.id, "idle");
   const call = c.events(s.id).find((e): e is Extract<SessionEvent, { type: "tool_call" }> => e.type === "tool_call")!;
   expect(outs(c, s.id).filter((o) => o.id === call.id).map((o) => o.tail)).toEqual(["one\n${secret:TOK}"]); // the chunks batched, whole lines, redacted
+  expect(c.notes.filter((n) => n.method === "pending").map((n) => n.params)).toEqual([{ session: s.id, id: call.id, name: "Bash" }]); // its call still being written
   expect(types(await c.call("session.events", { session: s.id, since: 0 }))).not.toContain("output"); // not logged
-  expect(other.notes.some((n) => n.method === "output")).toBe(false); // not subscribed
+  expect(types(await c.call("session.events", { session: s.id, since: 0 }))).not.toContain("pending");
+  expect(other.notes.some((n) => n.method === "output" || n.method === "pending")).toBe(false); // not subscribed
   const { id } = await c.call("session.shell", { session: s.id, command: "echo one; echo tok-value-123; sleep 0.6; echo two; sleep 0.6" });
   await until(() => outs(c, s.id).some((o) => o.id === id));
   expect(outs(c, s.id).find((o) => o.id === id)!.tail).toBe("one\n${secret:TOK}");

@@ -1219,7 +1219,7 @@ export function createMockClient(): Client {
         [0, { type: "approval_resolved", id: p.id, decision: p.decision }],
         ...(p.message ? ([[0, { type: "user", text: p.message }]] as Step[]) : []),
         [0, { type: "status", status: "working" }],
-        ...(p.decision === "deny"
+        ...(p.decision === "deny" || p.decision === "never"
           ? ([[300, { type: "assistant_text", text: "OK, leaving the build dir alone." }]] as Step[])
           : ([
               [300, { type: "tool_call", id: p.id, name: "Bash", input: { command: "rm -rf build" } }],

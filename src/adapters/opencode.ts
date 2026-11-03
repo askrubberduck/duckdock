@@ -53,17 +53,18 @@ export const opencodeFiles = (images?: AdapterImage[]) =>
   (images ?? []).map((i) => ({ uri: `data:${i.mime};base64,${i.data}`, name: i.path.slice(i.path.lastIndexOf("/") + 1) }));
 // "always" is never sent: opencode v2 would save it for the project for good, also for the user's own sessions.
 // duckdock grants it to this session only (until its agent stops) and answers "once".
-export const replyOf = (d: ApprovalDecision) => (d === "deny" ? "reject" : "once");
+export const replyOf = (d: ApprovalDecision) => (d === "deny" || d === "never" ? "reject" : "once");
 // opencode's own wildcard (util/wildcard.ts): * any run, ? one character, a trailing " *" also matches nothing after.
 export function wildcard(pattern: string, s: string) {
   let re = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
   if (re.endsWith(" .*")) re = re.slice(0, -3) + "( .*)?";
   return new RegExp(`^${re}$`, "s").test(s);
 }
-// An ask that "always" already granted: every resource it asks for matches a saved pattern of the same action.
-export interface Grant { action: string; pattern: string }
-export const granted = (grants: Grant[], q: { action: string; resources?: string[] }) =>
-  !!q.resources?.length && q.resources.every((r) => grants.some((g) => g.action === q.action && wildcard(g.pattern, r)));
+// An ask that "always" (or "never", deny) already answered: every resource it asks for matches a saved pattern of the
+// same action, of that kind.
+export interface Grant { action: string; pattern: string; deny?: true }
+export const granted = (grants: Grant[], q: { action: string; resources?: string[] }, deny = false) =>
+  !!q.resources?.length && q.resources.every((r) => grants.some((g) => !g.deny === !deny && g.action === q.action && wildcard(g.pattern, r)));
 
 export interface OpencodeState {
   sid: string;
@@ -124,7 +125,7 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
       return [];
     case "session.tool.input.started":
       st.tools.set(d.id, d.name);
-      return [];
+      return [{ type: "pending", id: d.id, name: d.name }];
     case "session.tool.called": {
       if (!once(st, d.id)) return [];
       st.compactions = 0;
@@ -402,8 +403,8 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   const st = newState();
   const pending = new Map<string, any>(); // permission id -> the permission request
   const rules = opencodeRules(opts.permission);
-  // "always" answers, never sent to opencode (it would store them in the session's rules, kept past a stop and seen
-  // by a native resume): this adapter answers matching asks "once" itself, until it stops.
+  // "always" and "never" answers, never sent to opencode (it would store them in the session's rules, kept past a stop
+  // and seen by a native resume): this adapter answers matching asks "once" or "reject" itself, until it stops.
   const grants: Grant[] = [];
   // A session keeps the model it was last given, so "default" is sent as the model it stands for now.
   const setModel = async () => {
@@ -429,6 +430,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     if (ev.type === "permission.asked") {
       const q = ev.data;
       if (q.sessionID !== st.sid) return;
+      if (granted(grants, q, true)) return void reply(q, "reject");
       if (opts.permission === "bypass" || granted(grants, q)) return void reply(q, "once");
       // Its own id: one tool call can ask more than once (shell checks external_directory, then shell).
       pending.set(q.id, q);
@@ -568,7 +570,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       const q = pending.get(id);
       pending.delete(id);
       if (!q) return;
-      if (decision === "always") grants.push(...(q.save?.length ? q.save : q.resources ?? []).map((pattern: string) => ({ action: q.action, pattern })));
+      if (decision === "always" || decision === "never") grants.push(...(q.save?.length ? q.save : q.resources ?? []).map((pattern: string) => ({ action: q.action, pattern, ...(decision === "never" && { deny: true as const }) })));
       void reply(q, replyOf(decision));
     },
     // A manual compaction runs as its own execution; its events end the turn.

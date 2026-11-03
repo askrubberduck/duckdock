@@ -34,7 +34,7 @@ test("codex turn/plan/updated -> todos", async () => {
 test("opencode todowrite -> its call, then todos once it succeeded (cancelled counts as done); a failed one: none", async () => {
   const st = newState("ses_1");
   const es = (await lines("opencode-v2-todos.jsonl")).flatMap((m) => mapOpencodeEvent(m, st));
-  expect(es[0]).toMatchObject({ type: "tool_call", name: "todowrite" });
+  expect(es[1]).toMatchObject({ type: "tool_call", name: "todowrite" });
   expect(kinds(es)).toEqual(["tool_call", "tool_result", "todos", "tool_call", "tool_result"]);
   expect(todos(es)).toEqual([{ type: "todos", items: [
     { text: "Find the handler", status: "done" },

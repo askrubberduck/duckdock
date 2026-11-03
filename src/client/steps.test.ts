@@ -158,4 +158,5 @@ test("a command's end, exit code, live lines; the working line's step is the lat
   expect(nowStep([...evs, ev({ type: "tool_call", id: "b", name: "Bash", input: { command: "npm test\n--watch" } }, 4)])).toEqual({ text: "npm test", at: 4000 });
   expect(nowStep([...evs, ev({ type: "tool_call", id: "c", name: "Read", input: { file_path: "src/y.ts" } }, 4)])?.text).toBe("Read src/y.ts");
   expect(nowStep([...evs, ev({ type: "shell", id: "d", command: "ls" }, 4)])).toEqual({ text: "ls", at: 4000 });
+  expect(nowStep(evs, { name: "edit", at: 5000 })).toEqual({ text: "⠋ edit", at: 5000 }); // a call still being written
 });

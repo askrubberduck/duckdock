@@ -109,8 +109,10 @@ export const exitCode = (out: string) => {
 export const liveLines = (tail: string, n: number) => tail.replace(/\s+$/, "").split("\n").slice(-n);
 
 // The running turn's current step, for the working line in place of its verb: the latest call or ! shell still without
-// an end since the turn began, as one line ("npm test", "Update src/x.ts"); at: when it began (hostd's clock).
-export function nowStep(evs: SessionEvent[]): { text: string; at: number } | undefined {
+// an end since the turn began, as one line ("npm test", "Update src/x.ts"); at: when it began (hostd's clock). pending:
+// a call the agent is still writing (store.ts state.pending), newer than any: "⠋ name".
+export function nowStep(evs: SessionEvent[], pending?: { name: string; at: number }): { text: string; at: number } | undefined {
+  if (pending) return { text: `⠋ ${pending.name}`, at: pending.at };
   const ended = new Set<string>();
   for (let i = evs.length - 1; i >= 0; i--) {
     const e = evs[i]!;

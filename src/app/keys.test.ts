@@ -13,6 +13,9 @@ test("y/n/a answer an approval only outside text fields and unmodified; a only w
   expect(approvalKey(k("y", { ctrlKey: true }), false, true)).toBeNull();
   expect(approvalKey(k("y", { metaKey: true }), false, true)).toBeNull();
   expect(approvalKey(k("x"), false, true)).toBeNull();
+  // ⇧N: never, only with a named scope (else nothing: not a plain deny)
+  expect(approvalKey({ ...k("N", { code: "KeyN" }), shiftKey: true }, false, true)).toBe("never");
+  expect(approvalKey({ ...k("N", { code: "KeyN" }), shiftKey: true }, false, false)).toBeNull();
 });
 
 test("a bare letter is its key's position: y/n/a answer on a Russian layout too", () => {

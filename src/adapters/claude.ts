@@ -328,10 +328,17 @@ export async function oneShot(o: { text: string; system: string; model: string; 
 
 const workMode = (p: PermissionMode): SdkPermissionMode => (p === "bypass" ? "bypassPermissions" : "default");
 
+// The deny rules a "never" answer adds: the suggestions' rules (what "always" would allow), as settings strings.
+export const neverRules = (us: PermissionUpdate[]) =>
+  us.flatMap((u) => (u.type === "addRules" || u.type === "replaceRules" ? u.rules.map((r) => (r.ruleContent ? `${r.toolName}(${r.ruleContent})` : r.toolName)) : []));
+
 // query()'s options for an agent session. pending: approval resolvers by id, which approve() answers; asked: question
-// resolvers by id, which answer() answers (null: declined, as an abort).
+// resolvers by id, which answer() answers (null: declined, as an abort). deny: takes a "never" answer's deny rules
+// (a deny result carries no updatedPermissions; the adapter adds them to the session's flag settings).
 export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<string, (d: ApprovalDecision, message?: string) => void>,
-  asked = new Map<string, (a: string[][] | null) => void>()): Options {
+  asked = new Map<string, (a: string[][] | null) => void>(), deny: (rules: string[]) => void = () => {}): Options {
+  // "never" answers no rule covers (a directory grant, say): the same tool and input are refused unasked.
+  const never = new Set<string>();
   const ask = (id: string, questions: Question[], signal: AbortSignal) => {
     const answer = new Promise<string[][] | null>((r) => {
       asked.set(id, (a) => (asked.delete(id), r(a)));
@@ -375,7 +382,8 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
         return { behavior: "allow", updatedInput: { ...toolInput, answers: Object.fromEntries(qs.map((q, i) => [q.question, (a[i] ?? []).join(", ")])) } };
       }
       // The plan's approval: plan mode ends into the chat's own permission, not a mode the CLI suggests.
-      const exit = tool === "ExitPlanMode";
+      const exit = tool === "ExitPlanMode", key = `${tool}\0${JSON.stringify(toolInput)}`;
+      if (never.has(key)) return { behavior: "deny", message: "Denied by user for the rest of this session" };
       const grant = suppressAlwaysAllowRule || exit ? undefined : suggestions?.length ? suggestions : undefined;
       const always = grant && alwaysOf(grant);
       const decision = new Promise<{ d: ApprovalDecision; m?: string }>((r) => {
@@ -384,6 +392,12 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
       });
       opts.emit({ type: "approval_request", id, tool, input: toolInput, ...(always && { always }) });
       const { d, m } = await decision;
+      if (d === "never") {
+        const rules = neverRules(grant ?? []);
+        if (rules.length) deny(rules);
+        else never.add(key);
+        return { behavior: "deny", message: m ? `Denied by user for the rest of this session: ${m}` : "Denied by user for the rest of this session" };
+      }
       if (d === "deny")
         return { behavior: "deny", message: exit ? (m ? `The user did not approve the plan: ${m}` : "The user did not approve the plan; stay in plan mode and revise it with them") : m ? `Denied by user: ${m}` : "Denied by user" };
       if (exit) return { behavior: "allow", updatedInput: toolInput, updatedPermissions: [{ type: "setMode", mode: workMode(opts.permission), destination: "session" }] };
@@ -435,7 +449,11 @@ export const claude: AdapterFactory = async (opts) => {
   let agentSessionId: string | null = opts.resume ?? null;
   let unagent: Promise<void> | undefined;
 
-  const q = query({ prompt: input(), options: claudeOptions(opts, exe, pending, asked) });
+  const denied: string[] = []; // "never" answers' deny rules, the session's flag settings' permissions.deny
+  const q = query({ prompt: input(), options: claudeOptions(opts, exe, pending, asked, (rules) => {
+    denied.push(...rules);
+    q.applyFlagSettings({ permissions: { deny: [...denied] } }).catch((e: Error) => opts.emit({ type: "error", message: `claude: ${e.message}` }));
+  }) });
   // A resumed session runs as the agent its transcript last saved unless told otherwise: none set is cleared.
   unagent = opts.resume && !opts.options?.agent ? q.applyFlagSettings({ agent: null }).catch(() => {}) : undefined;
   let plan = !!opts.plan; // the mode as the CLI last said, or configure set it

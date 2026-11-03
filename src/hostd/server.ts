@@ -244,7 +244,7 @@ export async function startServer(
   let remote: Remote | undefined; // made once sessions are: it sends through them, they report to it
   let line: ReturnType<typeof createFactory> | undefined; // the factory, as remote
   const broadcast: Broadcast = (method, params) => {
-    if (method === "output") return conns.forEach((s) => s.data.subs.has((params as Notifications["output"]).session) && send(s, { method, params }));
+    if (method === "output" || method === "pending") return conns.forEach((s) => s.data.subs.has((params as Notifications["output"]).session) && send(s, { method, params }));
     conns.forEach((s) => send(s, { method, params }));
     if (method === "removed") {
       remote?.drop((params as { session: string }).session);

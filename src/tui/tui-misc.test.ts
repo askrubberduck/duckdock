@@ -70,7 +70,7 @@ test.skipIf(!Bun.which("tmux"))("! answers the approval on the notice line witho
   await fresh();
   await keys("Tab", "!"); // from the workspaces list
   const s = await until("the approval on the notice line", (s) => s.includes(" ! clean build dir · Claude wants to run: rm -rf build")
-    && s.includes("y allow  a always: Bash commands starting with rm -rf  n deny  enter open chat  esc back"));
+    && s.includes("y allow  a always: Bash commands starting with rm -rf  n deny  N never (this session)  enter open chat  esc back"));
   expect(s).toMatch(/ 1 \S? ?add request logging │/); // the chat on screen stays
   await Bun.sleep(400); // CONFIRM_DELAY
   await keys("y");

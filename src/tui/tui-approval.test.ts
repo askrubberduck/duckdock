@@ -88,13 +88,19 @@ test.skipIf(!Bun.which("tmux"))("6: ^c clears a draft on screen from the workspa
 test.skipIf(!Bun.which("tmux"))("7: the approval is a prompt in the composer's place: ↑↓ enter answer, then the composer is back", async () => {
   await toApproval();
   const s = screen();
-  expect(s).toMatch(/1 yes\s+2 always: Bash commands starting with rm -rf\s+3 no/);
+  expect(s).toMatch(/1 yes\s+2 always: Bash commands starting with rm -rf\s+3 no\s+4 never \(this session\)/);
   expect(s).not.toContain("type a message");
   await keys("Down", "Down", "Enter"); // 3: no
   await until("denied", (s) => s.includes("⎿  denied") && s.includes("OK, leaving the build dir alone."));
   await until("the composer back", (s) => s.includes("› message (enter to send)") && !s.includes("1 yes"));
 }, 30_000);
 
+
+test.skipIf(!Bun.which("tmux"))("7: N answers never, where always names its scope", async () => {
+  await toApproval();
+  tmux("send-keys", "-t", "tui", "-l", "N");
+  await until("never", (s) => s.includes("⎿  never allowed this session") && s.includes("OK, leaving the build dir alone."));
+}, 30_000);
 
 test.skipIf(!Bun.which("tmux"))("7: ↓ ↓ enter in one burst answers the highlighted no", async () => {
   await toApproval();
