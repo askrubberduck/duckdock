@@ -85,12 +85,16 @@ export function lineOf(h?: Hunk): number | undefined {
 }
 
 // What a tool_result carries: whole hunks up to DIFF_LINES lines in all; past that, patchCut the whole diff's +/-
-// totals. A file none of whose hunks fit stays, hunkless, so its path still shows.
+// totals, and each file that lost hunks marked cut. A file none of whose hunks fit stays, hunkless, so its path
+// still shows.
 export const DIFF_LINES = 400;
 export function capDiff(all: FileDiff[]): { diff?: FileDiff[]; patchCut?: { add: number; del: number } } {
   if (!all.length) return {};
   let left = DIFF_LINES, cut = false;
-  const diff = all.map((f) => ({ ...f, hunks: f.hunks.filter((h) => (left -= h.lines.length) >= 0 || ((cut = true), false)) }));
+  const diff = all.map((f): FileDiff => {
+    const hunks = f.hunks.filter((h) => (left -= h.lines.length) >= 0);
+    return hunks.length < f.hunks.length ? ((cut = true), { ...f, cut: true, hunks }) : f;
+  });
   if (!cut) return { diff };
   const n = (k: string) => all.reduce((s, f) => s + f.hunks.reduce((s, h) => s + h.lines.filter((l) => l[0] === k).length, 0), 0);
   return { diff, patchCut: { add: n("+"), del: n("-") } };

@@ -20,8 +20,9 @@ export const toolArg = (name: string, input: unknown) =>
 // n: the file's line number (the new one for + and context, the old one for -), 0 when unknown.
 export interface DiffLine { k: "+" | "-" | " "; n: number; s: string }
 // capped: lines is the start of a longer patch (add/del still count all of it). line: where its first change is.
-// files: a change of several files, each its own (lines and the counts are all of them together).
-export interface Change { path: string; line?: number; write: boolean; capped: boolean; add: number; del: number; lines: DiffLine[]; files?: Change[] }
+// files: a change of several files, each its own (lines and the counts are all of them together). part: a file of
+// those cut short: its add/del count only the lines shown, its whole totals unknown.
+export interface Change { path: string; line?: number; write: boolean; capped: boolean; part?: true; add: number; del: number; lines: DiffLine[]; files?: Change[] }
 // A change's file as its header names it: "src/x.ts:42".
 export const changeAt = (ch: Change) => (ch.line ? `${ch.path}:${ch.line}` : ch.path);
 
@@ -45,13 +46,14 @@ const walk = (hs: Hunk[]): DiffLine[] => hs.flatMap((h) => {
 });
 
 // A tool_result's diff as one change: its files' lines in turn, their paths joined; several files each as its own
-// too (files). cut: the whole diff's totals, when the hunks are only its start.
+// too (files). cut: the whole diff's totals, when the hunks are only its start. A file cut short is capped, its
+// add/del what is shown of it (only the whole diff's totals are known).
 export function diffChange(ds: FileDiff[], cut?: { add: number; del: number }): Change {
   const lines = walk(ds.flatMap((d) => d.hunks)), add = lines.filter((l) => l.k === "+").length, del = lines.filter((l) => l.k === "-").length;
-  const capped = !!cut && (cut.add !== add || cut.del !== del), line = ds.length === 1 ? hunkLine(ds[0]!.hunks[0]) : undefined;
+  const capped = (!!cut && (cut.add !== add || cut.del !== del)) || ds.some((d) => d.cut), line = ds.length === 1 ? hunkLine(ds[0]!.hunks[0]) : undefined;
   return {
-    path: ds.map((d) => d.path).join(", "), ...(line && { line }), write: ds.every((d) => d.write), capped, add: capped ? cut!.add : add, del: capped ? cut!.del : del, lines,
-    ...(ds.length > 1 && { files: ds.map((d) => diffChange([d])) }),
+    path: ds.map((d) => d.path).join(", "), ...(line && { line }), write: ds.every((d) => d.write), capped, add: cut && capped ? cut.add : add, del: cut && capped ? cut.del : del, lines,
+    ...(ds.length > 1 && { files: ds.map((d) => ({ ...diffChange([d]), ...(d.cut && { part: true as const }) })) }),
   };
 }
 

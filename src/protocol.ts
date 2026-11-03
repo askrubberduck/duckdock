@@ -33,7 +33,8 @@ export interface DiffCommit { sha: string; subject: string; at: number }
 // A unified-diff hunk: lines keep their " ", "-" or "+" prefix.
 export interface Hunk { oldStart: number; newStart: number; lines: string[] }
 // One file's change as a tool_result carries it (src/diff.ts). write: the tool wrote the file whole (a new one).
-export interface FileDiff { path: string; write?: boolean; hunks: Hunk[] }
+// cut: its hunks are only the start of its change, or none of it (capDiff; the result's patchCut has the totals).
+export interface FileDiff { path: string; write?: boolean; cut?: true; hunks: Hunk[] }
 
 // What a tool call does, as its row's icon and kind; adapters set it, clients fall back to kindOf for a call without.
 export type StepKind = "think" | "shell" | "read" | "edit" | "search" | "web" | "skill" | "agent" | "mcp" | "todo" | "tool";

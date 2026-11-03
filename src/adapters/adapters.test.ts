@@ -940,7 +940,7 @@ test("claude: an Edit's structuredPatch rides on its tool_result as its file's d
   const [cut] = mapClaudeMessage(msg(r([big, hunk, hunk])), { total: 0 }) as unknown as { diff: { hunks: { lines: string[] }[] }[]; patchCut: unknown }[];
   expect([cut!.diff[0]!.hunks.map((h) => h.lines.length), cut!.patchCut]).toEqual([[399], { add: 401, del: 2 }]);
   // not even the first hunk fits: the file with no hunks, and the totals
-  expect(mapClaudeMessage(msg(r([{ ...hunk, lines: Array(500).fill("+x") }])), { total: 0 })).toEqual([{ ...ok, diff: [{ path: "/r/a.ts", hunks: [] }], patchCut: { add: 500, del: 0 } }]);
+  expect(mapClaudeMessage(msg(r([{ ...hunk, lines: Array(500).fill("+x") }])), { total: 0 })).toEqual([{ ...ok, diff: [{ path: "/r/a.ts", cut: true, hunks: [] }], patchCut: { add: 500, del: 0 } }]);
   // two results in one message: the diff goes to the one whose call named its file, else to neither
   expect(mapClaudeMessage(msg(r([hunk]), ["e1", "e2"]), { total: 0 })).toEqual([ok, { ...ok, id: "e2" }]);
   const cost = { total: 0 };

@@ -4,6 +4,7 @@ import { mapClaudeMessage } from "./claude.ts";
 import { mapCodexNotification } from "./codex.ts";
 import { mapOpencodeEvent, newState } from "./opencode.ts";
 import { mapAgyEvent, newAgyState } from "./antigravity.ts";
+import { recordedEdits } from "./recorded-edits.ts";
 import { applyPatch, capDiff, hunk, lineOf, unified } from "../diff.ts";
 import type { AdapterEvent, SessionEvent } from "../protocol.ts";
 import { nowStep, stepOf } from "../client/steps.ts";
@@ -80,28 +81,18 @@ test("opencode: edit's metadata.files patch, write's content", async () => {
   ]);
 });
 
-test("antigravity: edit_file and write_file name only their file: the diff is its text before (git's) against after", async () => {
-  // as recorded, the edit's ACTIVE and DONE came together: the file read at either is already edited
-  const now: Record<string, string> = { "/tmp/proj/a.txt": "one\ntwo\nTHREE\nfour\nfive\n", "/tmp/proj/b.txt": "hello\nworld\n" };
-  const st = newAgyState((p) => now[p] ?? null, (p) => (p === "/tmp/proj/a.txt" ? "one\ntwo\nthree\nfour\nfive\n" : undefined));
-  const es = (await lines("antigravity-edit.jsonl")).flatMap((m) => mapAgyEvent(m, st));
-  expect(es.filter((e) => e.type === "tool_result")).toMatchObject([
-    { diff: [{ path: "/tmp/proj/a.txt", hunks: [edit] }] },
-    { diff: [{ path: "/tmp/proj/b.txt", write: true, hunks: [{ oldStart: 0, newStart: 1, lines: ["+hello", "+world"] }] }] },
-  ]);
-  expect(rows(es)).toEqual([["edit", "Update", "/tmp/proj/a.txt:3", "+1 -1"], ["edit", "Write", "/tmp/proj/b.txt:1", "+2 -0"]]);
-  // a second edit of the same file diffs against what the first left
-  const step = (i: number, state: string) => ({ event: "step_update", step_update: { conversation_id: "c", step_index: i, state, step_type: "tool", tool_info: { name: "edit_file", parameters: { Path: "/tmp/proj/a.txt" } } } });
-  now["/tmp/proj/a.txt"] = "one\nTWO\nTHREE\nfour\nfive\n";
-  expect(mapAgyEvent(step(9, "ACTIVE"), st).concat(mapAgyEvent(step(9, "DONE"), st))[1]).toMatchObject({ diff: [{ hunks: [{ oldStart: 1, lines: [" one", "-two", "+TWO", " THREE", " four", " five"] }] }] });
+test("antigravity: edit_file and write_file name only their file: an edit row with its path, no diff", async () => {
+  const es = (await recordedEdits()).antigravity;
+  expect(es.filter((e) => e.type === "tool_result").map((e) => e.type === "tool_result" && e.diff)).toEqual([undefined, undefined]);
+  expect(rows(es)).toEqual([["edit", "edit_file", "/tmp/proj/a.txt", ""], ["edit", "write_file", "/tmp/proj/b.txt", ""]]);
 });
 
 test("antigravity: its steps' files; a diff only when the output holds one", async () => {
-  const st = newAgyState(() => null, () => undefined);
+  const st = newAgyState();
   const es = (await lines("antigravity-turn.jsonl")).flatMap((m) => mapAgyEvent(m, st));
   expect(rows(es)).toEqual([["read", "read_file", "/tmp/agy-probe/a.txt", ""], ["edit", "write_file", "/tmp/agy-probe/b.txt", ""]]);
   const step = (output: string) => ({ event: "step_update", step_update: { conversation_id: "c", step_index: 9, state: "DONE", step_type: "tool", tool_info: { name: "replace_file_content", parameters: { TargetFile: "/p/x.ts" }, output } } });
-  expect(mapAgyEvent(step("@@ -4,2 +4,2 @@\n k\n-a\n+b\n"), newAgyState(() => null, () => undefined))[1]).toMatchObject({ diff: [{ path: "/p/x.ts", hunks: [{ oldStart: 4, newStart: 4, lines: [" k", "-a", "+b"] }] }] });
+  expect(mapAgyEvent(step("@@ -4,2 +4,2 @@\n k\n-a\n+b\n"), newAgyState())[1]).toMatchObject({ diff: [{ path: "/p/x.ts", hunks: [{ oldStart: 4, newStart: 4, lines: [" k", "-a", "+b"] }] }] });
 });
 
 test("diff.ts: unified files and headers, codex patches, an edit's hunk, the first change's line, the cap", () => {

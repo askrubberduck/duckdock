@@ -1,8 +1,6 @@
 import { exitOf } from "../hostd/proc.ts";
-import { kindOf, type AdapterEvent, type AdapterFactory, type AdapterStart, type FileDiff, type ListModels, type Location, type ModelInfo } from "../protocol.ts";
-import { readFileSync, statSync } from "node:fs";
-import { basename, dirname } from "node:path";
-import { capDiff, content, hunk, unified } from "../diff.ts";
+import { kindOf, type AdapterEvent, type AdapterFactory, type AdapterStart, type ListModels, type Location, type ModelInfo } from "../protocol.ts";
+import { capDiff, unified } from "../diff.ts";
 
 // Google Antigravity's CLI (agy) in print mode over stream-json: one long-lived process runs a turn per stdin line.
 // It cannot ask for approval headless: an "ask" chat runs without --dangerously-skip-permissions, so agy denies on its
@@ -18,29 +16,7 @@ export const agyArgs = (o: Pick<AdapterStart, "binary" | "permission" | "model" 
 ];
 
 // text: an agent_response's streamed deltas by step index; tools: tool steps shown ACTIVE; said: the turn has text.
-// before: an edit step's files as they were before it (null: none yet), for its diff; seen: files' text as the last
-// read or edit step left them; read: a file's text; base: git's index copy of a file (undefined: not in git).
-export const newAgyState = (read: (path: string) => string | null = readText, base: (path: string) => string | undefined = gitBase) =>
-  ({ text: new Map<number, string>(), tools: new Set<number>(), said: false, before: new Map<number, (string | null)[]>(), seen: new Map<string, string | null>(), read, base });
-// ponytail: a file past MAX_READ (or not text) gets no diff; stream it if big generated files matter.
-const MAX_READ = 1 << 20;
-function readText(path: string) {
-  try {
-    if (statSync(path).size > MAX_READ) return null;
-    const s = readFileSync(path, "utf8");
-    return s.includes("\0") ? null : s;
-  } catch {
-    return null;
-  }
-}
-function gitBase(path: string) {
-  try {
-    const r = Bun.spawnSync(["git", "show", `:./${basename(path)}`], { cwd: dirname(path), stdout: "pipe", stderr: "ignore" });
-    return r.exitCode === 0 && r.stdout.length <= MAX_READ ? r.stdout.toString() : undefined;
-  } catch {
-    return undefined; // its directory is gone
-  }
-}
+export const newAgyState = () => ({ text: new Map<number, string>(), tools: new Set<number>(), said: false });
 const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : JSON.stringify(v));
 
 // The files a step names: its parameters' path-like strings (Path, AbsolutePath, TargetFile, …).
@@ -62,29 +38,12 @@ export function mapAgyEvent(m: any, st: ReturnType<typeof newAgyState>): Adapter
     const info = s.tool_info ?? {}, id = `${s.conversation_id}:${i}`, name: string = info.name ?? s.tool_name ?? "tool", input = info.parameters ?? {};
     const locations = locationsOf(input);
     const kind = kindOf(name), call: AdapterEvent = { type: "tool_call", id, name, input, kind, ...(locations.length && { locations }) };
-    if (!done) {
-      if (st.tools.has(i)) return [];
-      // ACTIVE can come with DONE, after the edit: the text as agy last left it, else git's, is the surer before; a
-      // write of a file neither knows is a new one
-      if (kind === "edit") st.before.set(i, locations.map((l) => (st.seen.has(l.path) ? st.seen.get(l.path)! : st.base(l.path) ?? (/write/i.test(name) ? null : st.read(l.path)))));
-      return st.tools.add(i), [call];
-    }
-    // agy's edit_file and write_file report no diff and no content, only the file: the diff is its text before the
-    // step (see ACTIVE above) against its text now, on this host; an output holding a diff is taken as is. A step
-    // seen only DONE has nothing to diff. ponytail: a file edited outside agy since it last read it diffs those edits
-    // too; a file never read, out of git and edited before ACTIVE came shows no diff;
-    // one so written over shows whole.
-    const output = str(info.output), isError = s.state !== "DONE", before = st.before.get(i);
-    st.before.delete(i);
-    const files = isError ? [] : /^@@ -\d/m.test(output) ? unified(output, locations[0]?.path)
-      : (before ?? []).flatMap((b, k): FileDiff[] => {
-        const path = locations[k]!.path, a = st.read(path);
-        st.seen.set(path, a);
-        if (a === null || a === b) return [];
-        return [b === null ? { path, write: true, hunks: content(a, "+") } : { path, hunks: [hunk(b.replace(/\n$/, ""), a.replace(/\n$/, ""), 1)] }];
-      });
-    const diff = capDiff(files);
-    if (kind === "read" && !isError) for (const l of locations) st.seen.set(l.path, st.read(l.path));
+    if (!done) return st.tools.has(i) ? [] : (st.tools.add(i), [call]);
+    // A diff only when the output holds one. agy's edit_file and write_file report only their file (no output, no
+    // content; live, its ACTIVE comes some 30 ms before the write, too close to read the file's before reliably), so
+    // their rows show the file without lines.
+    const output = str(info.output), isError = s.state !== "DONE";
+    const diff = !isError && /^@@ -\d/m.test(output) ? capDiff(unified(output, locations[0]?.path)) : {};
     const result: AdapterEvent = { type: "tool_result", id, output, isError, ...diff };
     return st.tools.delete(i) ? [result] : [call, result];
   }

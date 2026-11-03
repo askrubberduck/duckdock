@@ -10,6 +10,7 @@ import { useCleared } from "../client/cleared.ts";
 import { fmtTime } from "../client/look.ts";
 import { tn } from "../i18n/index.ts";
 import { recordedEdits } from "../adapters/recorded-edits.ts";
+import { capDiff } from "../diff.ts";
 import tokensCss from "../app/ui/tokens.css" with { type: "text" };
 
 test("the palette is the app's dark tokens: every color a #rrggbb hex, text the dark --fg", () => {
@@ -132,7 +133,7 @@ test("every agent's recorded edit: its row names the file at its line with the c
     const c = es.find((e) => e.type === "tool_call" && e.kind === "edit" && e.locations?.[0]?.path === path) as Extract<AgentEvent, { type: "tool_call" }>;
     return [c, es.find((e) => e.type === "tool_result" && e.id === c.id) as AgentEvent];
   };
-  for (const agent of ["claude", "opencode", "antigravity"] as const) {
+  for (const agent of ["claude", "opencode"] as const) {
     const es = one(all[agent], "/tmp/proj/a.txt");
     const closed = await frame(es, false, 70);
     closed.s.renderer.destroy();
@@ -144,6 +145,28 @@ test("every agent's recorded edit: its row names the file at its line with the c
   const open = await frame(one(all.codex, "/tmp/proj/a.txt"), true, 90);
   open.s.renderer.destroy();
   expect(open.f.match(/(Updated|Wrote \d+ lines? to) \S+/g)).toEqual(["Updated /tmp/proj/a.txt:3", "Wrote 2 lines to /tmp/proj/b.txt:1", "Updated /tmp/proj/c.txt:1"]);
+  // antigravity reports no diff: the file alone
+  const agy = await frame(one(all.antigravity, "/tmp/proj/a.txt"), false, 70);
+  agy.s.renderer.destroy();
+  expect(agy.f).toMatch(/^✎ edit_file {2}\/tmp\/proj\/a\.txt$/);
+});
+
+test("a diff cut short across files: the whole change's totals first, a cut file says so and claims no counts", async () => {
+  const es: AgentEvent[] = [
+    { type: "tool_call", id: "c", name: "Edit", input: {}, kind: "edit", locations: [{ path: "a" }, { path: "b" }] },
+    { type: "tool_result", id: "c", output: "", isError: false, ...capDiff([
+      { path: "a", hunks: [{ oldStart: 1, newStart: 1, lines: ["-x", "+y"] }] },
+      { path: "b", hunks: [{ oldStart: 1, newStart: 1, lines: Array(500).fill("+z") }] },
+    ]) },
+  ];
+  const closed = await frame(es, false, 70);
+  closed.s.renderer.destroy();
+  expect(closed.f).toMatch(/\+501 −1$/);
+  const open = await frame(es, true, 90);
+  open.s.renderer.destroy();
+  expect(open.f).toContain("Updated a, b with 501 additions and 1 removal · diff cut short\n");
+  expect(open.f).toMatch(/Updated a:1 with 1 addition and 1 removal\n.*1 - x\n.*1 \+ y\n.*\bb\n.*… diff cut short/);
+  expect(open.f).not.toContain("0 additions");
 });
 
 test("steps: one row each (kind, title, preview, +/- or the error), thinking one line; open shows today's full view; a turn's duration", async () => {
