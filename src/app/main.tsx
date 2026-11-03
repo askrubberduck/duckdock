@@ -1385,8 +1385,8 @@ function App({ client }: { client: Client }) {
         )}
         <div className="terms" style={{ display: activeTab ? "flex" : "none" }}>
           {tabs.map((x) => (
-            <Term key={x.id} client={client} host={x.host} argv={x.argv} relay={x.relay} active={x === activeTab}
-              onExit={(code) => (patchTab(x.id, { note: x.note ?? ["tab.exited", { code }] }), x.onExit?.(code))} />
+            <Boundary key={x.id} close={() => closeTab(x.id)} hidden={x !== activeTab}><Term client={client} host={x.host} argv={x.argv} relay={x.relay} active={x === activeTab}
+              onExit={(code) => (patchTab(x.id, { note: x.note ?? ["tab.exited", { code }] }), x.onExit?.(code))} /></Boundary>
           ))}
           {activeTab?.note && (
             <div className="banner warn flat">
@@ -1450,7 +1450,7 @@ function App({ client }: { client: Client }) {
       {overlay?.k === "keys" && <Keymap cmds={cmds} close={() => setOverlay(null)} />}
       {overlay?.k === "notices" && <Notices close={() => setOverlay(null)} />}
       {overlay?.k === "settings" && (
-        <Boundary key="settings" className="work" close={() => setOverlay(null)}><Settings client={client} tickets={client.tickets} init={overlay} close={() => setOverlay(null)} login={login} install={install} addHost={addHost} reconnect={(h) => run(client.reconnectHost(h))}
+        <Boundary key="settings" className="settings-screen" close={() => setOverlay(null)}><Settings client={client} tickets={client.tickets} init={overlay} close={() => setOverlay(null)} login={login} install={install} addHost={addHost} reconnect={(h) => run(client.reconnectHost(h))}
           openFile={(host, path) => openEditor(host, ...split(path))} fileItems={(host, path) => editorItems(host, ...split(path))} /></Boundary>
       )}
       {overlay?.k === "confirm" && <ConfirmDialog text={overlay.text} label={overlay.label} danger={overlay.danger} act={() => run(overlay.act())} close={() => setOverlay(null)} />}

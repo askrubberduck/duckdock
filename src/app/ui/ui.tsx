@@ -164,7 +164,8 @@ export const Switch = (p: InputHTMLAttributes<HTMLInputElement>) => <input type=
 export const Empty = ({ children }: { children: ReactNode }) => <div className="empty-note">{children}</div>;
 
 // A page's render error stays in the page: its message, Retry, and Close when the page has one; the rest of the app runs on.
-export class Boundary extends Component<{ children: ReactNode; close?: () => void; className?: string }, { e: unknown }> {
+// hidden: a background terminal's, shown when its tab is.
+export class Boundary extends Component<{ children: ReactNode; close?: () => void; className?: string; hidden?: boolean }, { e: unknown }> {
   override state: { e: unknown } = { e: null };
   static getDerivedStateFromError(e: unknown) { return { e }; }
   override componentDidCatch(e: unknown) { console.error(e); }
@@ -172,7 +173,7 @@ export class Boundary extends Component<{ children: ReactNode; close?: () => voi
     const { e } = this.state;
     if (!e) return this.props.children;
     return (
-      <div className={`pad crashed ${this.props.className ?? ""}`} role="alert">
+      <div className={`pad crashed ${this.props.className ?? ""}`} role="alert" hidden={this.props.hidden}>
         <p className="err">{t("common.crashed")}</p>
         <pre className="small">{String((e as Error)?.message ?? e)}</pre>
         <div className="actions">

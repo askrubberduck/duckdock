@@ -12,7 +12,7 @@ import { links } from "./markdown.tsx";
 import { msg, prefs, setPrefs } from "./settings.tsx";
 import { copy } from "./tauri.ts";
 import { Term } from "./term.tsx";
-import { Empty, IconButton, Resizer, Tab, Tabs } from "./ui/ui.tsx";
+import { Boundary, Empty, IconButton, Resizer, Tab, Tabs } from "./ui/ui.tsx";
 import { scriptState } from "../client/look.ts";
 
 type WsClient = ReturnType<typeof createWsClient>;
@@ -107,10 +107,11 @@ export function Dock({ client, d, host, ws, tick, acts }: DockProps) {
         {acts && <div className="acts">{acts}</div>}
       </div>
       {host && ws && d.tab === "run" && <Scripts client={client} host={host} ws={ws} tick={tick} run={d.run} stop={d.stop} />}
-      {d.terms.map((x) => (
-        <Term key={x.tid} client={client} host={x.host} argv={["tmux", "new", "-A", "-s", tmuxName(x), "-c", x.dir]} active={open && !min && d.tab === x.tid && d.mine.includes(x)}
-          onExit={(code) => code === 0 && d.close(x, true)} onSettle={d.seen} />
-      ))}
+      {d.terms.map((x) => {
+        const on = open && !min && d.tab === x.tid && d.mine.includes(x);
+        return <Boundary key={x.tid} close={() => d.close(x)} hidden={!on}><Term client={client} host={x.host} argv={["tmux", "new", "-A", "-s", tmuxName(x), "-c", x.dir]} active={on}
+          onExit={(code) => code === 0 && d.close(x, true)} onSettle={d.seen} /></Boundary>;
+      })}
     </div>
   );
 }
