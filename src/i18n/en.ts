@@ -4,6 +4,7 @@ export const en = {
   "common.cancel": "Cancel",
   "common.save": "Save",
   "common.remove": "Remove",
+  "common.crashed": "This page failed to render",
   "common.loading": "loading…",
   "common.disconnected": "disconnected",
   "common.default": "default",

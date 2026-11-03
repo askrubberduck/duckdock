@@ -4,6 +4,7 @@ export const ru: Record<keyof typeof en, string> = {
   "common.cancel": "Отмена",
   "common.save": "Сохранить",
   "common.remove": "Удалить",
+  "common.crashed": "Страница не отрисовалась",
   "common.loading": "загрузка…",
   "common.disconnected": "отключён",
   "common.default": "по умолчанию",

@@ -130,6 +130,7 @@ export interface SideActions {
   unpeek: () => void;
   work: { n: number; on: boolean; open: () => void }; // the Work board: its Needs you count, whether it is open
   report: { on: boolean; open: () => void }; // the usage report page
+  factory: { on: boolean; open: () => void }; // the Factory page
 }
 export type Others = { h: HostState; w: ReturnType<typeof waitingOf> }[];
 
@@ -139,7 +140,7 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
   flash: string | null; renaming: string | null; card: { k: string } | null; a: SideActions;
 }) {
   const { call, hostItems, settings, palette, addProject, quickWs, canAddWs, addable, newWs, pickChat, pickWs, pickProject, projectSettings, setRenaming,
-    waitingLine, menuOn, dots, wsMenu, groupMenu, userGroupMenu, editGroup, newGroup, putWs, wsAt, projWss, archiveWs, restoreWs, prFor, showRun, peekSoon, unpeek, work, report } = a;
+    waitingLine, menuOn, dots, wsMenu, groupMenu, userGroupMenu, editGroup, newGroup, putWs, wsAt, projWss, archiveWs, restoreWs, prFor, showRun, peekSoon, unpeek, work, report, factory } = a;
   const [over, setOver] = useState<string | null>(null); // a workspace is dragged; the drop target under it ("" none)
   const [allUnread, setAllUnread] = useState(false); // Needs you: "+N more unread" clicked
   const listed = allUnread ? { shown: needs, more: 0 } : capUnread(needs);
@@ -258,6 +259,10 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
         <div className={`row work-row${report.on ? " sel" : ""}`} onClick={report.open} {...pressKeys(report.open)}>
           <span className="glyph"><Icon name="chart" size={13} /></span>
           <span className="name"><b>{t("usage.title")}</b></span>
+        </div>
+        <div className={`row work-row${factory.on ? " sel" : ""}`} onClick={factory.open} {...pressKeys(factory.open)}>
+          <span className="glyph"><Icon name="zap" size={13} /></span>
+          <span className="name"><b>{t("factory.title")}</b></span>
         </div>
         {needs.length + others.length > 0 && (
           <div className="needs">
