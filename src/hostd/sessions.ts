@@ -282,6 +282,13 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       : e.type === "approval_request" ? ask(redact(e, secrets))
       : redact(e, secrets)));
   };
+  // Session.todos from the log as it stands, for events written outside handle (rewind, fork, move, import): the last
+  // list not rewound away, none after a clear. true: there is one.
+  const syncTodos = (id: string) => {
+    const e = liveEvents(db.events(id, 0)).findLast((e) => e.type === "todos" || e.type === "cleared");
+    db.setTodos(id, e?.type === "todos" ? e.items : null);
+    return e?.type === "todos";
+  };
   // A running shell's or tool call's (run) output, redacted as it streams, to the chat's subscribers as its tail at most
   // every outputLimits.ms; its end drops it (outEnd), a send still pending too.
   function liveOut(id: string, run: string, chunk: string, secrets?: Record<string, string>) {
@@ -1302,6 +1309,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
           for (const e of c.events) db.insertEvent(id, remap(e));
         }
         append(id, { type: "moved", fromHost: p.fromHost });
+        syncTodos(id);
         broadcast("session", must(id));
       }
       if (!old) imported.set(w.id, { branch, tip: created ? null : tip });
@@ -1713,6 +1721,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const stopped = stopAdapter(s.id, "rewound"); // drops the adapter before its first await: a send from here on starts afresh
       db.resetAgent(s.id);
       append(s.id, { type: "rewound", to: p.seq });
+      syncTodos(s.id);
       await stopped;
       return api.changed(s.id);
     },
@@ -1740,6 +1749,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       }
       const copied = db.events(src.id, 0, undefined, p.seq + 1);
       for (const e of copied) db.insertEvent(s.id, redact(e));
+      syncTodos(s.id);
       // A message unresolved at the fork point stays the source's to resolve: the copy is closed, never a second chance.
       const closed = new Set(copied.flatMap((e) => (e.type === "message_resolved" ? [e.id] : [])));
       for (const e of copied) if (e.type === "message" && !closed.has(e.id)) append(s.id, { type: "message_resolved", id: e.id, delivered: false });
@@ -1775,6 +1785,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       } catch {}
       if (history instanceof Error) append(id, { type: "error", message: `could not read the ${p.agent} session's history: ${redact(history.message, o.secrets)}` });
       else for (const e of history) append(id, e);
+      if (syncTodos(id)) broadcast("session", must(id));
       // The agent's own name for it; else titled as a send would title it, from its first message.
       const named = found.title && titleOf(redact(found.title, live(id).secrets));
       const first = history instanceof Error ? undefined : history.find((e) => e.type === "user" && !e.text.startsWith("/"));

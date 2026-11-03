@@ -24,6 +24,13 @@ test("transcript: the last list a checklist, an earlier one a row, no TodoWrite 
   expect(out).toContain('<div class="todo pending"><span class="g">☐</span>');
 });
 
+test("a failed TodoWrite is an ordinary failed step row", () => {
+  const out = html(evs({ type: "user", text: "go" }, { type: "turn_start", turn: 1 },
+    { type: "tool_call", id: "t9", name: "TodoWrite", input: { todos: "x" } }, { type: "tool_result", id: "t9", output: "InputValidationError: todos", isError: true }, { type: "turn_end", turn: 1 }));
+  expect(out).toContain('class="tool bad"');
+  expect(out).toContain("InputValidationError: todos");
+});
+
 test("composer strip: collapsed, the active item (else the next pending) and the count", () => {
   const strip = renderToString(createElement(TodoStrip, { items: list(1) }));
   expect(strip).toContain("◐</span>Fix the guard");

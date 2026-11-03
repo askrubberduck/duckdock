@@ -9,9 +9,11 @@ const lines = async (name: string) =>
   (await Bun.file(join(import.meta.dir, "fixtures", name)).text()).trim().split("\n").map((l) => JSON.parse(l));
 const todos = (es: AdapterEvent[]) => es.filter((e) => e.type === "todos");
 
-test("claude TodoWrite -> todos, the active item in its activeForm; a subagent's is not the chat's", async () => {
-  const es = (await lines("claude-todos.jsonl")).flatMap((m) => mapClaudeMessage(m, { total: 0 }));
-  expect(es.filter((e) => e.type === "tool_call").length).toBe(2); // the calls stay
+const kinds = (es: AdapterEvent[]) => es.flatMap((e) => (e.type === "tool_call" || e.type === "tool_result" || e.type === "todos" ? [e.type] : []));
+
+test("claude TodoWrite -> todos once it succeeded, the active item in its activeForm; a subagent's or a failed one's: none", async () => {
+  const cost = { total: 0 }, es = (await lines("claude-todos.jsonl")).flatMap((m) => mapClaudeMessage(m, cost));
+  expect(kinds(es)).toEqual(["tool_call", "tool_result", "todos", "tool_call", "tool_call", "tool_result"]); // the calls stay
   expect(todos(es)).toEqual([{ type: "todos", items: [
     { text: "Add the todos event", status: "done" },
     { text: "Mapping claude TodoWrite", status: "active" },
@@ -28,10 +30,11 @@ test("codex turn/plan/updated -> todos", async () => {
   ] }]);
 });
 
-test("opencode todowrite -> its call and todos; cancelled counts as done", async () => {
+test("opencode todowrite -> its call, then todos once it succeeded (cancelled counts as done); a failed one: none", async () => {
   const st = newState("ses_1");
   const es = (await lines("opencode-v2-todos.jsonl")).flatMap((m) => mapOpencodeEvent(m, st));
   expect(es[0]).toMatchObject({ type: "tool_call", name: "todowrite" });
+  expect(kinds(es)).toEqual(["tool_call", "tool_result", "todos", "tool_call", "tool_result"]);
   expect(todos(es)).toEqual([{ type: "todos", items: [
     { text: "Find the handler", status: "done" },
     { text: "Fix the guard", status: "active" },

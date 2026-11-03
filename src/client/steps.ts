@@ -33,9 +33,13 @@ const KINDS: [RegExp, StepKind][] = [
 ];
 export const kindOf = (name: string): StepKind => KINDS.find(([re]) => re.test(name.toLowerCase()))?.[1] ?? "tool";
 
-// The agent's task list (a todos event) in place of its tool's row: the call (a subagent's own stays a step) and its
-// result. The transcript shows the last list since a clear in full (lastTodos), earlier ones as one line.
-export const todoCall = (e: SessionEvent): e is Extract<SessionEvent, { type: "tool_call" }> => e.type === "tool_call" && !e.parent && kindOf(e.name) === "todo";
+// The agent's task list (a todos event) in place of its tool's row: the ids of the calls (a subagent's own stays a
+// step, as does one that failed: its list never applied) whose call and result the transcript leaves out. It shows
+// the last list since a clear in full (lastTodos), earlier ones as one line.
+export function todoIds(evs: SessionEvent[]) {
+  const failed = new Set(evs.flatMap((e) => (e.type === "tool_result" && e.isError ? [e.id] : [])));
+  return new Set(evs.flatMap((e) => (e.type === "tool_call" && !e.parent && kindOf(e.name) === "todo" && !failed.has(e.id) ? [e.id] : [])));
+}
 export const lastTodos = (evs: SessionEvent[]) => {
   const e = evs.findLast((e) => e.type === "todos" || e.type === "cleared");
   return e?.type === "todos" ? e : undefined;

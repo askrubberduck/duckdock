@@ -7,13 +7,14 @@ import type { Thread } from "./codex-protocol/v2/Thread.ts";
 import type { ThreadListResponse } from "./codex-protocol/v2/ThreadListResponse.ts";
 import type { ThreadReadResponse } from "./codex-protocol/v2/ThreadReadResponse.ts";
 import { listening, serve, toolText } from "./opencode.ts";
+import { todosOf } from "./todos.ts";
 
 // What an imported chat keeps: the newest this many events, from a turn's start. ponytail: a count, not bytes (each
 // event is capped as it is stored, as live ones are, which no count bounds).
 export const IMPORT_EVENTS = 5000;
 
-type Step = Extract<AgentEvent, { type: "user" | "assistant_text" | "thinking" | "tool_call" | "tool_result" }> | { type: "model"; model: string };
-const isStep = (e: AdapterEvent): e is Extract<AdapterEvent, Step> => ["assistant_text", "thinking", "tool_call", "tool_result"].includes(e.type);
+type Step = Extract<AgentEvent, { type: "user" | "assistant_text" | "thinking" | "tool_call" | "tool_result" | "todos" }> | { type: "model"; model: string };
+const isStep = (e: AdapterEvent): e is Extract<AdapterEvent, Step> => ["assistant_text", "thinking", "tool_call", "tool_result", "todos"].includes(e.type);
 type Found = { cwd: string; title?: string; steps: () => Promise<Step[]>; close?: () => void };
 
 // The SDK's own reader, under hostd's claude config dir (CLAUDE_CONFIG_DIR, else ~/.claude): the conversation chain
@@ -122,6 +123,7 @@ function opencodeSteps(d: any): Step[] {
       // As the live mapping's ends: a shell's exit status, codemode's metadata.error.
       if (st.status === "completed" || st.status === "error")
         steps.push({ type: "tool_result", id: c.id, output: toolText(st.content) || st.error?.message || "", isError: st.status === "error" || (st.metadata?.exit ?? 0) !== 0 || st.metadata?.error === true });
+      if (c.name === "todowrite" && st.status === "completed" && !st.metadata?.error) steps.push(...todosOf(st.input?.todos) as Step[]); // as the live mapping: once it applied
     }
   }
   return steps;

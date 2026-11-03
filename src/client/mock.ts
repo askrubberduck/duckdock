@@ -437,6 +437,7 @@ export function createMockClient(): Client {
       // "todos …": the agent's task list, one item done and the next in progress ("todos done": all done)
       ...(text.startsWith("todos ") ? ([
         [300, { type: "tool_call", id: `td${n}`, name: "TodoWrite", input: { todos: [] } }],
+        [0, { type: "tool_result", id: `td${n}`, output: "Todos have been modified successfully.", isError: false }],
         [0, todoList(0)],
         [300, todoList(text === "todos done" ? 3 : 1)],
       ] as Step[]) : []),

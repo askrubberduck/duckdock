@@ -4,7 +4,7 @@
 import { createContext, Fragment, type KeyboardEvent, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, outputOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { useCleared } from "../client/cleared.ts";
-import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, type StepKind, stepOf, thinkStep, TODO_GLYPH, todoCall, todoCount, withWho } from "../client/steps.ts";
+import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, type StepKind, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho } from "../client/steps.ts";
 import { askChanges, askNetwork, askWhat, type Change, type PlanAct, planHead, planOf, readLines, toolLabel } from "../client/tools.ts";
 import { fmtTime, fullTime, turnFoot } from "../client/look.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -55,7 +55,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   // A subagent outlives the turn that started it (a background one, a codex child): its steps go under its call by
   // these, kept across turns, and never open a turn. rows: Agent calls; subs: the calls made inside them.
   const rows = new Map<string, Tool>(), subs = new Map<string, Tool>();
-  const todo = new Set<string>(), last = lastTodos(events); // calls a todos event shows instead
+  const todo = todoIds(events), last = lastTodos(events); // calls a todos event shows instead
   let cur: Turn | undefined;
   const open = (e: SessionEvent) => {
     cur = { seq: e.seq, start: e.ts, last: e.ts, started: false, items: [] };
@@ -70,7 +70,6 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   };
   for (const e of events) {
     if (e.type === "status") continue;
-    if (todoCall(e)) todo.add(e.id);
     if ((e.type === "tool_call" || e.type === "tool_result") && todo.has(e.id)) continue;
     const row = "parent" in e && e.parent ? rows.get(e.parent) : undefined;
     if (row) {

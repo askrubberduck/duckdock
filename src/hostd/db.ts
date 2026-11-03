@@ -104,7 +104,7 @@ export function openDb(home: string) {
     renamed: (id: string) => !!(db.query("SELECT renamed FROM sessions WHERE id = ?").get(id) as Row | null)?.renamed,
     setRenamed: (id: string, on: boolean) => db.query("UPDATE sessions SET renamed = ? WHERE id = ?").run(on ? 1 : null, id),
     // A chat moved back here: its agent session and context stayed on the other host.
-    resetAgent: (id: string) => db.query("UPDATE sessions SET agent_session_id = NULL, context = NULL, todos = NULL, status = 'idle' WHERE id = ?").run(id),
+    resetAgent: (id: string) => db.query("UPDATE sessions SET agent_session_id = NULL, context = NULL, status = 'idle' WHERE id = ?").run(id),
     remove(id: string) {
       db.transaction(() => {
         db.query("DELETE FROM events WHERE session_id = ?").run(id);

@@ -68,6 +68,7 @@ export interface OpencodeState {
   sid: string;
   seen: Set<string>; // tool call ids / text parts already emitted
   tools: Map<string, string>; // tool call id -> tool name (session.tool.input.started)
+  todos?: Map<string, unknown>; // todowrite call id -> its todos, applied once it succeeds
   cost: number; // this turn
   by: Map<string, { tokens: TokenCounts; cost: number }>; // this turn's, per model of each billed step and compaction
   busy: boolean;
@@ -112,13 +113,19 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
       if (!once(st, d.id)) return [];
       st.compactions = 0;
       const name = st.tools.get(d.id) ?? "tool";
-      return [{ type: "tool_call", id: d.id, name, input: d.input }, ...(name === "todowrite" ? todosOf(d.input?.todos) : [])];
+      if (name === "todowrite") (st.todos ??= new Map()).set(d.id, d.input?.todos);
+      return [{ type: "tool_call", id: d.id, name, input: d.input }];
     }
     // once per call: a re-sent end must not read as a second result
     // A shell's exit status; codemode's execute marks a failed script metadata.error.
-    case "session.tool.success":
-      return once(st, `${d.id}:end`) ? [{ type: "tool_result", id: d.id, output: toolText(d.content), isError: (d.metadata?.exit ?? 0) !== 0 || d.metadata?.error === true }] : [];
+    case "session.tool.success": {
+      if (!once(st, `${d.id}:end`)) return [];
+      const isError = (d.metadata?.exit ?? 0) !== 0 || d.metadata?.error === true, todos = st.todos?.get(d.id);
+      st.todos?.delete(d.id);
+      return [{ type: "tool_result", id: d.id, output: toolText(d.content), isError }, ...(todos && !isError ? todosOf(todos) : [])];
+    }
     case "session.tool.failed":
+      st.todos?.delete(d.id);
       return once(st, `${d.id}:end`) ? [{ type: "tool_result", id: d.id, output: d.error?.message ?? "", isError: true }] : [];
     case "session.text.ended":
       return d.text && once(st, `${d.assistantMessageID}:${d.ordinal}`) ? [{ type: "assistant_text", text: d.text }] : [];

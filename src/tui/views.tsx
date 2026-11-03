@@ -5,7 +5,7 @@ import { VERSION, type Project, type PullRequest, type Question, type SessionEve
 import { prOf, stackOf } from "../client/prs.ts";
 import { hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
-import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, stepOf, thinkStep, TODO_GLYPH, todoCall, todoCount, withWho, type StepKind } from "../client/steps.ts";
+import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho, type StepKind } from "../client/steps.ts";
 import { askChanges, askNetwork, askWhat, changeOf, planHead, planOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import type { ChangedFile } from "../client/changes.ts";
@@ -266,11 +266,10 @@ export interface Node { fold?: boolean; ans?: Extract<SessionEvent, { type: "app
 export function tree(es: SessionEvent[]): Node[] {
   const top: Node[] = [], calls = new Map<string, Node>(), shells = new Map<string, Node>(), plans = new Map<string, Node>(), asked = new Map<string, Node>();
   const bump = (n?: Node) => { for (; n; n = n.up) n.size++; };
-  const todo = new Set<string>(), live = lastTodos(es);
+  const todo = todoIds(es), live = lastTodos(es);
   let start: number | undefined;
   for (const e of es) {
     if (e.type === "turn_start") start = e.ts;
-    if (todoCall(e)) todo.add(e.id);
     if ((e.type === "tool_call" || e.type === "tool_result") && todo.has(e.id)) continue;
     if (e.type === "shell_end") {
       const sh = shells.get(e.id);
