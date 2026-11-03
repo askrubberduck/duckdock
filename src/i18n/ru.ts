@@ -1432,6 +1432,8 @@ export const ru: Record<keyof typeof en, string> = {
   "factory.routeAuto": " · авто",
   "factory.routeModel": "{model} {k}/{n} ({lo}–{hi}%) {usd}",
   "factory.routeNoBest": "лучшей пока нет (n < {minN})",
+  "factory.modelField": "Модель билдера",
+  "factory.modelHint": "модель (пусто: по виду, роутеру, проекту)",
   "factory.metrics": "{days} дн.: удержано {k}/{n} [{lo}–{hi}%] · {usd}/удержанную · в окне {win}",
   "factory.metricsNone": "{days} дн.: удержанных пока нет · в окне {win}",
   "factory.requeue": "В очередь снова",

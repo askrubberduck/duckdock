@@ -1063,7 +1063,8 @@ export interface Methods {
   // escaped (the human saw it reverted or broken; it may be one the key was enqueued again over), reason required. metrics: by project, days default 7, from the line's own tables.
   // kind: default code. blockedBy (FactoryItem's): each on the line or a ticket of the mapped tracker, no cycle
   // through the line's items (proposals too), else refused. acceptor: only "human" (an item's trust is only lowered).
-  "factory.enqueue": [{ project: string; key: string; prompt: string; kind?: FactoryKind; blockedBy?: string[]; acceptor?: "human" }, FactoryItem];
+  // agent, model: the human's builder for the run, over the kind's and the router's (model alone: the project's agent).
+  "factory.enqueue": [{ project: string; key: string; prompt: string; kind?: FactoryKind; blockedBy?: string[]; acceptor?: "human"; agent?: AgentKind; model?: string }, FactoryItem];
   "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; paused: string[]; decisions: FactoryDecision[]; configured: Record<string, FactorySettings>; admission: Record<string, FactoryAdmission>; lessons: FactoryLesson[] }]; // configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
   "factory.halt": [{ project: string; on: boolean }, {}];
   "factory.resolve": [{ project: string; key: string; to: "queued" | "dropped" }, FactoryItem];

@@ -389,6 +389,7 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
   const [prompt, setPrompt] = useState("");
   const [after, setAfter] = useState(""); // a single item's blockers, keys
   const [kind, setKind] = useState<FactoryKind>("code");
+  const [model, setModel] = useState(""); // the human's builder model for it; blank: the kind's, the router's or the project's
   const [kids, setKids] = useState<{ key: string; title: string; prompt: string; on: boolean; blockers: string[] }[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -423,8 +424,8 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
     done();
   });
   const enqueue = () => run(async () => {
-    await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: key.trim().toUpperCase(), prompt, kind, ...(keysOf(after).length && { blockedBy: keysOf(after) }) });
-    setKey(""), setPrompt(""), setAfter(""), done();
+    await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: key.trim().toUpperCase(), prompt, kind, ...(keysOf(after).length && { blockedBy: keysOf(after) }), ...(model.trim() && { model: model.trim() }) });
+    setKey(""), setPrompt(""), setAfter(""), setModel(""), done();
   });
   useEffect(() => void (pre?.key && load()), []);
   return (
@@ -438,6 +439,7 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
         <input className="mono" aria-label={t("factory.key")} placeholder="ENG-123" value={key} onChange={(e) => (setKey(e.target.value), changed())} />
         <button type="button" className="sm" disabled={busy || !key.trim()} onClick={load}>{t("factory.load")}</button>
         <input className="mono" aria-label={t("factory.afterField")} placeholder={t("factory.afterHint")} value={after} onChange={(e) => setAfter(e.target.value)} />
+        <input className="mono" aria-label={t("factory.modelField")} placeholder={t("factory.modelHint")} value={model} onChange={(e) => setModel(e.target.value)} />
         <select aria-label={t("factory.kind")} value={kind} onChange={(e) => setKind(e.target.value as FactoryKind)}>
           {kindsFor(o && lists[o.h]?.configured[o.p.id]).map((x) => <option key={x} value={x}>{kindName(x)}</option>)}
         </select>

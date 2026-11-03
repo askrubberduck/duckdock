@@ -12,7 +12,7 @@
 // Its factory_revise of a decision in effect goes the same way, as heavy as the revise rule lets it; the watch decides
 // alone only once admitted on the recorded set (factory_watch_evals), else it answers in shadow and the human confirms.
 import { tmpdir } from "node:os";
-import { DECIDE_VERDICTS, FACTORY_DEFAULTS as DEFAULTS, FACTORY_KINDS, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryRole, type FactoryKind, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft } from "../protocol.ts";
+import { AGENTS, DECIDE_VERDICTS, FACTORY_DEFAULTS as DEFAULTS, FACTORY_KINDS, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryRole, type FactoryKind, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft } from "../protocol.ts";
 import { wilson } from "../stats.ts";
 import { acceptanceOf, type TicketView } from "../tickets.ts";
 import { type Db, titleOf } from "./db.ts";
@@ -275,11 +275,12 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (b) return { agent: b.agent, ...(b.model && { model: b.model }), why: `model by route: ${b.agent} ${b.model ?? "default"} (${b.k}/${b.n}, ${Math.round(b.lo * 100)}–${Math.round(b.hi * 100)}%)` };
     return { agent: c.agent ?? "claude", ...(c.model && { model: c.model }) };
   };
-  // The router (protocol.ts FactoryRoute): each run's last end in the days, by its kind and builder.
+  // The router (protocol.ts FactoryRoute): the runs whose last move is an end in the days (one moved on past an end, a
+  // kill revised to go, is unfinished), by kind and builder.
   const routeOf = (project: string): FactoryRoute => {
-    const c = config(project), minN = c?.route?.minN ?? FACTORY_ROUTE.minN, ends = new Map<string, string>();
-    for (const l of raw.query(`SELECT key, run, to_state FROM factory_log WHERE project = ? AND ts >= ? AND from_state IS NOT to_state AND to_state IN (${ENDS.map((x) => `'${x}'`).join(", ")}) ORDER BY rowid`)
-      .all(project, Date.now() - FACTORY_ROUTE.days * 86_400_000) as Row[]) ends.set(`${l.key}\n${l.run}`, l.to_state);
+    const c = config(project), minN = c?.route?.minN ?? FACTORY_ROUTE.minN, last = new Map<string, Row>(), ends = new Map<string, string>();
+    for (const l of raw.query("SELECT key, run, to_state, ts FROM factory_log WHERE project = ? AND from_state IS NOT to_state ORDER BY rowid").all(project) as Row[]) last.set(`${l.key}\n${l.run}`, l);
+    for (const [id, l] of last) if ((ENDS as readonly string[]).includes(l.to_state) && l.ts >= Date.now() - FACTORY_ROUTE.days * 86_400_000) ends.set(id, l.to_state);
     const rows = new Map([...raw.query("SELECT * FROM factory_runs WHERE project = ?").all(project) as Row[], ...raw.query("SELECT * FROM factory_items WHERE project = ?").all(project) as Row[]].map((r) => [`${r.key}\n${r.run}`, r]));
     const by = new Map<string, { kind: string; agent: AgentKind; model: string | null; k: number; n: number; usd: number }>();
     for (const [id, to] of ends) {
@@ -447,10 +448,11 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (!on()) return;
     }
     if (!r.session) {
-      // A run keeps its builder: a new chat (the last one failed or gone) is made as the first was.
+      // A run keeps its builder (the human's pick at enqueue, or the first chat's): a new chat (the last one failed or
+      // gone) is made as the first was. Its model as resolved (the chat's, else the agent settings' default).
       const b = r.builder_agent ? { agent: r.builder_agent as AgentKind, ...(r.builder_model && { model: r.builder_model as string }), why: undefined } : builderOf(r, c);
       const s = await sessions.create({ workspace: r.workspace, agent: b.agent, permission: "bypass", plan: false, ...(b.model && { model: b.model }) }, undefined, { factory: true });
-      set(r, { session: s.id, builder_agent: s.agent, builder_model: s.model ?? null });
+      set(r, { session: s.id, builder_agent: s.agent, builder_model: settings.spawn(s.agent, r.project, { ...(s.model && { model: s.model }) }).model ?? null });
       if (b.why) log(r, r.state, r.state, b.why);
       if (!on()) return;
     }
@@ -762,7 +764,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     }
     if (outage(r, e.session, costOf(e))) return;
     const stall = e.diffstat?.length || isDoc(r) ? 0 : r.stall + 1; // a document's turn need change no file
-    set(r, { turns: r.turns + 1, cost_usd: r.cost_usd + costOf(e), spent: r.spent + costOf(e), stall, waits: 0, wait_until: null });
+    set(r, { turns: r.turns + 1, cost_usd: r.cost_usd + costOf(e), spent: r.spent + costOf(e), stall, waits: 0, wait_until: null, ...(e.model && { builder_model: e.model }) }); // the model it runs, as it reports it
     const over = overOf(r, config(r.project), stall);
     if (over) return park(r, over);
     // After the turn's own end: hostd sets the chat idle right after this event.
@@ -1604,6 +1606,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (!config(proj.id)) throw new Error(`project ${proj.name} has no factory settings ([factory] in its settings)`);
       const kind = kindOf(proj.id, p.kind ?? "code");
       if (p.acceptor !== undefined && p.acceptor !== "human") throw new Error(`acceptor can only be "human" (an item's acceptor is only lowered)`);
+      if (p.agent !== undefined && !AGENTS.includes(p.agent)) throw new Error(`agent must be one of ${AGENTS.join(", ")}`);
+      if (p.model !== undefined && (typeof p.model !== "string" || !p.model.trim() || p.model.length > 200)) throw new Error("model must be 1 to 200 characters");
+      const pick = p.agent ?? (p.model !== undefined ? config(proj.id)!.agent ?? "claude" : null); // the human's builder: over the kind's and the router's
       const key = p.key.toUpperCase();
       const blockers = await blockersOf(proj.id, key, p.blockedBy);
       cycleOf(proj.id, key, blockers);
@@ -1616,8 +1621,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       const run = (old?.run ?? 0) + 1; // the earlier runs' log rows stay, under their run
       if (old) raw.query("INSERT INTO factory_runs (project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until, session, inspector, kind, roles, accepted_by, lessons, prompt, done, builder_agent, builder_model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(old.project, old.key, old.run, old.state, old.spent, now, old.reason, old.workspace, old.pr_base, old.merged_at, old.held_until, old.session, old.inspector, old.kind, old.roles, old.accepted_by, old.lessons, old.prompt, old.done, old.builder_agent, old.builder_model);
-      raw.query("INSERT OR REPLACE INTO factory_items (project, key, state, prompt, run, kind, done, blocked_by, blocked, reason, lowered, created_at, updated_at) VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(proj.id, key, p.prompt, run, kind.kind, kind.done, blockers.length ? JSON.stringify(blockers) : null, blockers.length ? 1 : 0, blockers.length ? `waits for ${blockers.join(", ")}` : null, p.acceptor ? 1 : 0, now, now);
+      raw.query("INSERT OR REPLACE INTO factory_items (project, key, state, prompt, run, kind, done, builder_agent, builder_model, blocked_by, blocked, reason, lowered, created_at, updated_at) VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(proj.id, key, p.prompt, run, kind.kind, kind.done, pick, p.model?.trim() ?? null, blockers.length ? JSON.stringify(blockers) : null, blockers.length ? 1 : 0, blockers.length ? `waits for ${blockers.join(", ")}` : null, p.acceptor ? 1 : 0, now, now);
       log({ project: proj.id, key, run }, null, "queued", null);
       setTimeout(tick);
       return view(must(proj.id, key));

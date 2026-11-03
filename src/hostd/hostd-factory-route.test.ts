@@ -5,6 +5,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AdapterFactory, FactoryItem, FactoryMetrics, FactoryRoute, Project, SettingsView } from "../protocol.ts";
+import { routeReport } from "../client/factory-cli.ts";
 import { wilson } from "../stats.ts";
 import { openDb } from "./db.ts";
 import { agent, cleanup, client, line, moveRig, start, temp, until } from "./hostd-harness.ts";
@@ -110,3 +111,51 @@ test("5: kinds and the router hold from the project file only while it is truste
   await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-2", prompt: "y", kind: "security-review" })).rejects.toThrow("no factory settings");
   expect((await c.call<FactoryRoute[]>("factory.route", { project: p.id }))[0]!.auto).toBe(false);
 }, 30_000);
+
+test("6: the builder's model as resolved (the agent settings' default, then as it reports it), pinned when its chat is made again", async () => {
+  const models: (string | null)[] = [];
+  const l = await line("held", {}, undefined, (f): AdapterFactory => async (o) => (models.push(o.model ?? null), f(o)));
+  const pinned = () => openDb(l.home).raw.query("SELECT builder_model FROM factory_items WHERE key = 'ENG-1'").get();
+  await l.c.call("settings.setHost", { patch: { agents: { claude: { model: "opus-h" } } } });
+  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: "ENG-1: fix it" });
+  const turn = await until(() => l.a.emits[0] ?? null, 10_000, "its turn");
+  expect(pinned()).toEqual({ builder_model: "opus-h" }); // the chat's none: the host default, resolved
+  turn({ type: "turn_complete", model: "claude-opus-h-1" });
+  expect(await until(() => (pinned() as any)?.builder_model === "claude-opus-h-1" || null, 10_000, "the reported model")).toBe(true);
+  expect(models).toEqual(["opus-h"]); // the chat's none: the host default, resolved
+  await l.c.call("settings.setHost", { patch: { agents: { claude: { model: "sonnet-h" } } } });
+  await until(() => l.a.sends[1] ?? null, 10_000, "the retry");
+  await l.c.call("session.remove", { session: (await l.item("ENG-1")).session });
+  await l.reach("ENG-1", "waiting-human");
+  await l.c.call("factory.resolve", { project: l.p.id, key: "ENG-1", to: "queued" });
+  await until(() => (models.length > 1 ? true : null), 10_000, "the new chat");
+  expect(models[1]).toBe("claude-opus-h-1");
+}, 30_000);
+
+test("7: a run moved on past an end (a kill revised to go, working again) is unfinished: the router counts it nowhere", async () => {
+  const { c, p, home } = await line("hang");
+  seed(home, p.id, [1, 2, 3, 4].map((n) => [`R-${n}`, "research", "document", "opus", "accepted", 1]));
+  const db = openDb(home).raw, now = Date.now();
+  db.query("INSERT INTO factory_items (project, key, state, prompt, kind, done, builder_agent, builder_model, spent, created_at, updated_at) VALUES (?, 'R-5', 'working', 'R-5', 'research', 'document', 'claude', 'opus', 1, 0, 0)").run(p.id);
+  for (const [from, to, ago] of [[null, "proposed", 4], ["proposed", "queued", 3], ["queued", "dropped", 2], ["dropped", "queued", 1], ["queued", "working", 0.5]] as const) {
+    db.query("INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, 'R-5', ?, ?, ?, NULL, 1)").run(p.id, now - ago * DAY, from, to);
+  }
+  const [r] = await c.call<FactoryRoute[]>("factory.route", { project: p.id });
+  expect(r!.kinds[0]).toMatchObject({ kind: "research", models: [{ model: "opus", k: 4, n: 4 }], best: null });
+}, 30_000);
+
+test("8: the human's model at enqueue wins over the kind's and the router's; stored on the run", async () => {
+  const models: (string | null)[] = [];
+  const l = await line("held", { wip: 9, route: { auto: true }, kinds: { research: { model: "haiku" } } }, undefined, (f): AdapterFactory => async (o) => (models.push(o.model ?? null), f(o)));
+  seed(l.home, l.p.id, [1, 2, 3, 4, 5].map((n) => [`R-${n}`, "research", "document", "opus", "accepted", 1]));
+  await expect(l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-9", prompt: "x", agent: "vim" })).rejects.toThrow("agent must be one of");
+  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: "ENG-1: look", kind: "research", model: "pick-m" });
+  expect(await until(() => models[0] ?? null, 10_000, "the builder")).toBe("pick-m");
+  expect(openDb(l.home).raw.query("SELECT builder_agent, builder_model FROM factory_items WHERE key = 'ENG-1'").get()).toEqual({ builder_agent: "claude", builder_model: "pick-m" });
+}, 30_000);
+
+test("9: the CLI's route report marks the best model by agent and model (a JSON copy, as it comes over RPC)", () => {
+  const m = (model: string, k: number) => ({ agent: "claude" as const, model, k, n: 5, lo: k / 10, hi: 1, usdPerOk: 1 });
+  const r: FactoryRoute = JSON.parse(JSON.stringify({ project: "p", days: 30, minN: 5, auto: false, kinds: [{ kind: "code", models: [m("sonnet", 4), m("opus", 3)], best: m("sonnet", 4) }] }));
+  expect(routeReport("p", r).split("\n").filter((x) => x.includes("*"))).toEqual(["    * claude sonnet\t4/5 [40–100%]\t$1.00/ok"]);
+});

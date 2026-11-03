@@ -1432,6 +1432,8 @@ export const en = {
   "factory.routeAuto": " · auto",
   "factory.routeModel": "{model} {k}/{n} ({lo}–{hi}%) {usd}",
   "factory.routeNoBest": "no best yet (n < {minN})",
+  "factory.modelField": "Builder model",
+  "factory.modelHint": "model (blank: by kind, router, project)",
   "factory.metrics": "{days}d: held {k}/{n} [{lo}–{hi}%] · {usd}/kept · {win} in window",
   "factory.metricsNone": "{days}d: nothing held yet · {win} in window",
   "factory.requeue": "Queue again",
