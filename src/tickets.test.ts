@@ -444,6 +444,15 @@ test("Jira link: an existing link skipped, the blocker inward, unlink deletes bl
   ]);
 });
 
+test("Jira replies with a null or empty body: a 2xx is success, any other status an error naming it", async () => {
+  const at = (body: string, status: number) => createTickets(() => ({ jira: cfg.jira }), async (url) =>
+    url.includes("fields=issuelinks") ? Response.json({ ...JIRA_ISSUE, fields: { issuelinks: [] } }) : new Response(body, { status }));
+  for (const body of ["null", ""]) {
+    expect(await runOp(at(body, 201), "link", { key: "API-7", blockedBy: ["API-5"] })).toEqual({});
+    await expect(runOp(at(body, 500), "link", { key: "API-7", blockedBy: ["API-5"] })).rejects.toThrow("jira: 500");
+  }
+});
+
 test("Linear link: existing relations skipped, others by id, unlink deletes relations either way", async () => {
   const { f, calls } = fake((_, b) => b.query.includes("relations") ? { data: { issue: { id: "id-self",
     relations: { nodes: [{ id: "r1", type: "related", relatedIssue: { ...LIN_NODE, identifier: "ENG-2" } }] },
