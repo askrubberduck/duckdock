@@ -20,6 +20,8 @@ export const langOf = (tag?: string | null): Lang => (tag?.toLowerCase().startsW
 // {name} is replaced by vars.name; a placeholder without a var stays visible.
 const fill = (s: string, vars?: Vars) => s.replace(/\{(\w+)\}/g, (m, k: string) => (vars && k in vars ? String(vars[k]) : m));
 export const t = (k: MsgKey, vars?: Vars) => fill(DICTS[lang][k], vars);
+// A factory kind's name: a built-in one's in the language, an owner's ([factory.kinds]) as named.
+export const kindName = (k: string) => (DICTS[lang] as Record<string, string>)[`factory.kind.${k}`] ?? k;
 
 // Count-dependent text; {n} is the count.
 export function tn(k: MsgKey, n: number, vars?: Vars) {

@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import { AGENT_EXE, AGENT_HOME, AGENTS, FACTORY_KINDS, MAX_ROLE_BRIEF, TRACKER_SECRETS, WATCH_MODEL, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode } from "../protocol.ts";
+import { AGENT_EXE, AGENT_HOME, AGENTS, FACTORY_KIND, FACTORY_KINDS, MAX_KIND_CRITERIA, MAX_KIND_CRITERION, MAX_KIND_INSTRUCTION, MAX_ROLE_BRIEF, TRACKER_SECRETS, WATCH_MODEL, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
 import { cleanOrigin } from "./git.ts";
 import { runFile, which } from "./proc.ts";
@@ -153,9 +153,30 @@ const checkProjectShape = shape({
       votes: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 15) && bad(at, "a whole number from 1 to 15")),
       admit: (v, at) => void ((typeof v !== "number" || !(v > 0.5 && v <= 1)) && bad(at, "a number over 0.5, at most 1")),
       admitN: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 50) && bad(at, "a whole number from 1 to 50")) }),
-    // By document kind (code is the human's: its merge); a role's name as [roles] names one.
-    accept: shape(Object.fromEntries(["default", ...FACTORY_KINDS.filter((k) => k !== "code")].map((k) => [k, (v: unknown, at: string) =>
-      void ((typeof v !== "string" || !/^(human|role(\+report)?:[a-z][a-z0-9-]{0,39})$/.test(v)) && bad(at, `"human", "role:<name>" or "role+report:<name>"`))]))),
+    // By document kind (code is the human's: its merge; a kind done by commits never reads its own); a role's name as
+    // [roles] names one.
+    accept: (v, at) => {
+      if (!isObj(v)) bad(at, "a table");
+      for (const [k, x] of Object.entries(v as Obj)) keep(v as Obj, k, () => {
+        if (k !== "default" && (!FACTORY_KIND.test(k) || k === "code")) throw new Error(`unknown setting ${at}.${k}`); // code's is its merge
+        if (typeof x !== "string" || !/^(human|role(\+report)?:[a-z][a-z0-9-]{0,39})$/.test(x)) bad(`${at}.${k}`, `"human", "role:<name>" or "role+report:<name>"`);
+      });
+    },
+    // A built-in kind's done is fixed (code: commits, the rest a document); an owner's kind says its own.
+    kinds: (v, at) => {
+      if (!isObj(v)) bad(at, "a table of kinds");
+      for (const [k, x] of Object.entries(v as Obj)) keep(v as Obj, k, () => {
+        if (!FACTORY_KIND.test(k)) throw new Error(`${at}.${k}: a kind is named in lower case letters, digits and -, 2 to 31 of them`);
+        shape({ done: (d, a) => void (d !== "commits" && d !== "document" && bad(a, `"commits" or "document"`)), agent: agentKind, model: str,
+          instruction: (s, a) => void ((typeof s !== "string" || !s.trim() || s.length > MAX_KIND_INSTRUCTION) && bad(a, `a string of 1 to ${MAX_KIND_INSTRUCTION} characters`)),
+          criteria: (c, a) => void ((!Array.isArray(c) || c.length > MAX_KIND_CRITERIA || c.some((y) => typeof y !== "string" || !y.trim() || y.length > MAX_KIND_CRITERION))
+            && bad(a, `a list of up to ${MAX_KIND_CRITERIA} criteria, each 1 to ${MAX_KIND_CRITERION} characters`)) })(x, `${at}.${k}`);
+        const done = (x as Obj).done, fixed = (FACTORY_KINDS as readonly string[]).includes(k) ? (k === "code" ? "commits" : "document") : null;
+        if (fixed && done !== undefined && done !== fixed) bad(`${at}.${k}.done`, `"${fixed}" (a built-in kind's)`);
+        if (!fixed && done === undefined) bad(`${at}.${k}.done`, "set");
+      });
+    },
+    route: shape({ auto: bool, minN: turns }),
     product: (v, at) => {
       shape({ role: (r, a) => void ((typeof r !== "string" || !/^[a-z][a-z0-9-]{0,39}$/.test(r)) && bad(a, "a role's name")), gate: bool, disputes: bool, questions: bool,
         revise: shape({ maxItems: turns, maxUsd: limitUsd }), goal: (g, a) => void ((typeof g !== "string" || g.length > MAX_ROLE_BRIEF) && bad(a, `a string of at most ${MAX_ROLE_BRIEF} characters`)) })(v, at);

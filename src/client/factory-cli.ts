@@ -1,10 +1,10 @@
 // `duckdock factory`: the factory line of one host (factory.* in protocol.ts). The prompt is the human's to read:
 // enqueue takes it as given, never fetched from a ticket here.
-import { FACTORY_KINDS, type FactoryDecision, type FactoryItem, type FactoryLesson, type FactoryKind, type FactoryMetrics, type Method, type Params } from "../protocol.ts";
+import { FACTORY_KIND, FACTORY_KINDS, type FactoryDecision, type FactoryItem, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactoryRoute, type Method, type Params } from "../protocol.ts";
 import { acceptanceOf } from "../tickets.ts";
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
-       duckdock factory [--host H] enqueue [--kind ${FACTORY_KINDS.join("|")}] [--after KEY-2,KEY-3] [--acceptor human] <project> <KEY-1> <prompt...>
+       duckdock factory [--host H] enqueue [--kind ${FACTORY_KINDS.join("|")}|<a kind of [factory.kinds]>] [--after KEY-2,KEY-3] [--acceptor human] <project> <KEY-1> <prompt...>
        duckdock factory [--host H] halt <project> on|off
        duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped
        duckdock factory [--host H] escape <project> <KEY-1> <reason...>
@@ -18,7 +18,8 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] watch-eval <project>
        duckdock factory [--host H] lessons <project>
        duckdock factory [--host H] lesson <project> <id> approve|reject|retire [text...]
-       duckdock factory [--host H] report [project] [--days N]`;
+       duckdock factory [--host H] report [project] [--days N]
+       duckdock factory [--host H] route [project]`;
 const fail = (m = USAGE): never => (console.error(m), process.exit(2));
 const share = (x: { k: number; n: number }) => `${x.k}/${x.n}`;
 // The held rate with its interval: a small sample shows as wide as it is.
@@ -35,6 +36,12 @@ export const report = (name: string, m: FactoryMetrics) => [
   ...(m.kinds ?? []).map((k) => `  ${k.kind.padEnd(10)} ${k.accepted} accepted, ${k.rejected} rejected, ${k.escaped} escaped, ${k.usdPerAccepted === null ? "-" : `$${k.usdPerAccepted.toFixed(2)}`}/accepted`),
 ].join("\n");
 
+// The router's view of a project: by kind, each builder model's share with its interval and $, the best marked.
+export const routeReport = (name: string, r: FactoryRoute) => [
+  `${name}, last ${r.days} days, best at n >= ${r.minN}${r.auto ? ", auto" : ""}`,
+  ...r.kinds.flatMap((k) => [`  ${k.kind}${k.best ? "" : " (no best yet)"}`, ...k.models.map((m) => `    ${m === k.best ? "*" : " "} ${m.agent} ${m.model ?? "default"}\t${share(m)} [${Math.round(m.lo * 100)}–${Math.round(m.hi * 100)}%]\t${m.usdPerOk === null ? "-" : `$${m.usdPerOk.toFixed(2)}`}/ok`)]),
+].join("\n");
+
 // A journal line: id, when, the item, the verdict and who, why, the watch, what came of it.
 export const decisionLine = (d: FactoryDecision) => [`#${d.id}`, new Date(d.ts).toISOString().slice(0, 16).replace("T", " "), d.key, d.subject, `${d.verdict ?? "…"} by ${d.by}${d.revises ? `, revising #${d.revises}` : ""}`, d.outcome + (d.pending ? " (yours)" : ""),
   [d.reason, d.watch && `watch ${d.watch.answer} ${Math.round(d.watch.p * 100)}% on ${d.watch.point}: ${d.watch.reason}`].filter(Boolean).join(" · ")].join("\t");
@@ -48,7 +55,7 @@ export async function main(argv: string[]) {
   let kind: FactoryKind | undefined, after: string[] | undefined, acceptor: "human" | undefined;
   while (argv[0] === "enqueue" && (argv[1] === "--kind" || argv[1] === "--after" || argv[1] === "--acceptor")) {
     const [, flag, v = fail()] = argv.splice(0, 3, "enqueue");
-    if (flag === "--kind") kind = FACTORY_KINDS.includes(v as FactoryKind) ? v as FactoryKind : fail();
+    if (flag === "--kind") kind = FACTORY_KIND.test(v) ? v : fail(); // hostd knows the project's kinds
     else if (flag === "--acceptor") acceptor = v === "human" ? v : fail();
     else after = v.split(",").map((k) => k.trim()).filter(Boolean);
   }
@@ -90,6 +97,9 @@ export async function main(argv: string[]) {
     const days = at < 0 ? undefined : Number(args.splice(at, 2)[1]);
     if (args.length > 1 || (days !== undefined && !(days > 0))) fail();
     for (const m of await call("factory.metrics", { ...(args[0] && { project: pid(args[0]) }), ...(days && { days }) })) console.log(report(projects.find((p) => p.id === m.project)?.name ?? m.project, m));
+  }
+  else if (cmd === "route" && !rest.length) {
+    for (const r of await call("factory.route", project ? { project: pid(project) } : {})) console.log(routeReport(projects.find((p) => p.id === r.project)?.name ?? r.project, r));
   }
   else if (cmd === "decisions") {
     const q = project && projects.some((p) => p.id === project || p.name === project) ? { project: pid(project), words: rest } : { project: undefined, words: [project, ...rest].filter((x) => x !== undefined) };

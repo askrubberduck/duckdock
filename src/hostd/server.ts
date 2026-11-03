@@ -666,6 +666,7 @@ export async function startServer(
     "factory.stop": line.stopItem,
     "factory.escape": line.escape,
     "factory.metrics": line.metrics,
+    "factory.route": line.route,
     "factory.verdict": line.verdict,
     "factory.propose": line.propose,
     "factory.gate": line.gate,

@@ -514,8 +514,8 @@ export const MAX_ROLE_BRIEF = 4000, MAX_ASK = 4000, MAX_ASKS = 3; // a brief's a
 // decides, its limits capping the item's (min of both). None: every proposal waits for the human. weekUsd: the
 // spent of the items a rule passed in the last 7 days, plus the candidate's maxUsd, stays within it, else it waits;
 // false: no cap. A human's go is never capped.
-// accept: who accepts a document kind's result (FactoryAcceptor), by kind, else default, else the human; code is always
-// the human's (its merge). A role must be in [roles] (claude) when the document is delivered, else the human accepts.
+// accept: who accepts a document kind's result (FactoryAcceptor), by kind (a built-in's or one of kinds), else default,
+// else the human; a kind done by commits is always the human's (its merge). A role must be in [roles] (claude) when the document is delivered, else the human accepts.
 // product: the project's product, a role of [roles], in one read-only chat of the project (its worktree workspace
 // factory-product): what waits for the human goes to it first, by flag (each default on): gate (a proposal no auto rule
 // let go), disputes, questions (a builder's to the human). Its verdict (factory.decide) is journaled (FactoryDecision)
@@ -534,7 +534,17 @@ export const MAX_ROLE_BRIEF = 4000, MAX_ASK = 4000, MAX_ASKS = 3; // a brief's a
 // them. Not admitted: it still answers (shadow, journaled), and every decision is the human's to confirm.
 export interface FactoryAuto { from: "agent"; maxUsd?: number; maxTurns?: number }
 export interface FactoryProduct { role: string; goal?: string; gate?: boolean; disputes?: boolean; questions?: boolean; revise?: { maxItems?: number; maxUsd?: number } }
-export interface FactorySettings { auto?: FactoryAuto[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number; admit?: number; admitN?: number }; accept?: Partial<Record<"default" | Exclude<FactoryKind, "code">, FactoryAcceptor>>; product?: FactoryProduct }
+// kinds: the owner's kinds of work, by name (FACTORY_KIND), and additions to the built-in ones (FACTORY_KINDS, their done
+// fixed): done says what ends it, commits (a PR) or a document; instruction follows the builder's standard one,
+// criteria the task's own for the inspector (before the kind's two fixed ones); agent, model: the kind's builder,
+// over the project's and the router's.
+// route: the model router (factory.route); auto: a new task of a kind without agent or model of its own gets the
+// router's best model (a run on a project's model till one has minN finished runs).
+export interface FactoryKindSettings { done?: "commits" | "document"; instruction?: string; criteria?: string[]; agent?: AgentKind; model?: string }
+export interface FactorySettings { auto?: FactoryAuto[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number; admit?: number; admitN?: number }; accept?: Record<string, FactoryAcceptor>; product?: FactoryProduct; kinds?: Record<string, FactoryKindSettings>; route?: { auto?: boolean; minN?: number } }
+export const FACTORY_KIND = /^[a-z][a-z0-9-]{1,30}$/;
+export const MAX_KIND_INSTRUCTION = 2000, MAX_KIND_CRITERIA = 10, MAX_KIND_CRITERION = 500;
+export const FACTORY_ROUTE = { minN: 5, days: 30 };
 // claude:<model> (one SDK turn, tools []), http:<model>@<baseUrl> (an OpenAI-compatible /chat/completions, its key
 // the host secret FACTORY_WATCH_KEY). Never codex: codex exec runs an agent with shell and file tools, a read-only
 // sandbox only limits what they write; the watch must have none.
@@ -585,10 +595,11 @@ export const FACTORY_REVISE = { maxItems: 2, maxUsd: 5 };
 // holds no wip place (the work is done). Accepted by a role, it is held heldDays: escaped by factory.escape, or by the
 // role's own revert, within them.
 export type FactoryState = "proposed" | "deferred" | "queued" | "working" | "claimed" | "inspecting" | "pr" | "merged" | "kept" | "escaped" | "closed" | "waiting-human" | "dropped" | "delivered" | "accepted";
-// What the work makes: code (commits, a PR) or a markdown document (factory.result). Set by the human (enqueue, the
-// gate) before it starts, or suggested by a proposal.
-export type FactoryKind = "code" | "research" | "analytics" | "experiment" | "plan";
-export const FACTORY_KINDS: readonly FactoryKind[] = ["code", "research", "analytics", "experiment", "plan"];
+// What the work makes: code (commits, a PR) or a markdown document (factory.result); a kind of [factory.kinds] says
+// which by its done. Set by the human (enqueue, the gate) before it starts, or suggested by a proposal; a kind neither
+// built in nor configured is refused.
+export type FactoryKind = string;
+export const FACTORY_KINDS = ["code", "research", "analytics", "experiment", "plan"] as const; // built in: code by commits, the rest documents
 export const MAX_FACTORY_RESULT = 100_000; // a document's characters
 // One criterion's answer; text: the criterion, as hostd put it to the inspector.
 export interface FactoryCriterion { id: string; text: string; pass: boolean; evidence: string }
@@ -651,7 +662,7 @@ export interface FactoryItem {
 // merged then, those kept with no defect sent back, no wait for the human and one inspection round; limited: of
 // the runs that moved then, those parked on a limit; humanMin: minutes within the period that runs waited in
 // waiting-human or on their builder's questions, pending ones up to now; inWindow: merged now. All of these count
-// code runs alone; kinds (absent: none): each document kind with runs that moved then, accepted (runs accepted then), rejected (the
+// the runs of kinds done by commits alone; kinds (absent: none): each document kind with runs that moved then, accepted (runs accepted then), rejected (the
 // acceptor's rejects then), escaped (accepted runs escaped then) and the ended runs' dollars over accepted.
 export interface FactoryMetrics {
   project: string;
@@ -666,6 +677,11 @@ export interface FactoryMetrics {
   kinds?: { kind: FactoryKind; accepted: number; rejected: number; escaped: number; usdPerAccepted: number | null }[];
   watchUsd?: number; // the watch's dollars on decisions made then (absent: none)
 }
+// The model router (factory.route): by kind, each (agent, model) its finished runs had as builder in the last days: ok
+// (kept, a document kind's accepted) of n (ended), the Wilson 95% interval, the ended runs' dollars over ok. best: the
+// highest lower bound of those with n >= minN, the cheaper on a tie; none such: null. model null: the agent's default.
+export interface FactoryRouteModel { agent: AgentKind; model: string | null; k: number; n: number; lo: number; hi: number; usdPerOk: number | null }
+export interface FactoryRoute { project: string; days: number; minN: number; auto: boolean; kinds: { kind: FactoryKind; models: FactoryRouteModel[]; best: FactoryRouteModel | null }[] }
 // A lesson of a project's line (factory.lessons): worded by a decision model (the watch's, else the product's) from
 // hostd's facts of an inspection's fail or an escape; numbered, deduped, counted and retired by hostd alone; active only
 // once the human approves it (factory.lesson). id: never given again (L<id> in a builder's prompt). text: up to
@@ -1054,6 +1070,7 @@ export interface Methods {
   "factory.stop": [{ project: string; key: string }, FactoryItem];
   "factory.escape": [{ project: string; key: string; reason: string }, FactoryItem];
   "factory.metrics": [{ project?: string; days?: number }, FactoryMetrics[]];
+  "factory.route": [{ project?: string }, FactoryRoute[]]; // by project, as metrics; the human's
   // The gate's verdict on a proposed (or deferred) item: go queues it (an agent's FP-<n> gets a ticket in the repo's
   // mapped tracker first, and its key; none or a failure: it goes as FP-<n>), clarify leaves it proposed with the
   // note (required), defer to deferred, kill to dropped. research: a new research item FP-<n> (spawnedFrom: this one;

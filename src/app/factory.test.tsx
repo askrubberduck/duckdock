@@ -614,3 +614,36 @@ test("lessons: a proposed one waits in Needs you, edited and approved or rejecte
   expect(group("retired")).toContain("L4</b> Never touch the CSV export&#x27;s columns.");
   s.renderer.destroy();
 });
+
+test("kinds and the router: the form lists the project's own kinds and enqueues one; each project shows its router line", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const sent: any[] = [];
+  const opus = { agent: "claude", model: "opus", k: 4, n: 5, lo: 0.38, hi: 0.96, usdPerOk: 1.25 };
+  const route = { project: "p1", days: 30, minN: 5, auto: true, kinds: [{ kind: "code", models: [{ agent: "codex", model: null, k: 1, n: 2, lo: 0.09, hi: 0.91, usdPerOk: null }], best: null },
+    { kind: "security-review", models: [opus], best: opus }] };
+  const call = (h: string, m: string, a: any) => (m === "factory.enqueue" ? (sent.push(a), Promise.resolve({})) : m === "factory.route" ? Promise.resolve(h === "local" ? [route] : []) : mock.call(h, m as never, a as never));
+  const client = { tickets: mockTickets(), call } as never;
+  const lists = { local: { configured: { p1: { wip: 1, kinds: { "security-review": { done: "document" } } } } } } as never;
+  let el: ReactNode, form: ReactNode;
+  function Host() {
+    el = Factory({ client, close() {}, openChat() {}, setUp() {} });
+    form = EnqueueForm({ client, lists, setUp() {}, done() {} });
+    return <text>factory</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  await settle();
+  const kind = () => all(form).find((e) => e.props["aria-label"] === "Kind")!;
+  expect(all(kind().props.children).map((o) => o.props.value)).toEqual(["code", "research", "analytics", "experiment", "plan", "security-review"]);
+  const change = async (f: (e: ReactElement<any>) => boolean, value: string) => { await act(async () => all(form).find(f)!.props.onChange({ target: { value } })); await settle(); };
+  await change((e) => e.props["aria-label"] === "Kind", "security-review");
+  await change((e) => e.type === "input", "ENG-171");
+  await change((e) => e.type === "textarea", "audit the login");
+  await act(async () => all(form).find((e) => e.type === "form")!.props.onSubmit({ preventDefault() {} }));
+  await settle();
+  expect(sent).toEqual([{ project: "p1", key: "ENG-171", prompt: "audit the login", kind: "security-review" }]);
+  expect(renderToStaticMarkup(all(el).find((e) => e.props["data-route"] !== undefined)!)).toContain(
+    "router, 30 days · auto: code: codex default 1/2 (9–91%) — → no best yet (n &lt; 5) · security-review: claude opus 4/5 (38–96%) $1.25 → claude opus");
+  s.renderer.destroy();
+});
