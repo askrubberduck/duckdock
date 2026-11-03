@@ -527,6 +527,8 @@ export const MAX_ROLE_BRIEF = 4000, MAX_ASK = 4000, MAX_ASKS = 3; // a brief's a
 // check: a shell command (the project's shell, its scripts' env) run in the worktree as a code item enters inspecting;
 // non-zero or past limits.factoryCheckMs: back to the builder with its output's tail (an attempt, as no commits);
 // zero: the inspector starts with that tail in its prompt. Unset: the inspector runs the tests itself.
+// protected: globs over the repo's paths; a claimed code item whose branch (git diff --name-only <merge-base>..HEAD) touches
+// one goes to the human (waiting-human, the paths in its reason) before any inspector or PR. [] guards none.
 // watch: the watchdog's thresholds (FACTORY_WATCH), in minutes and calls; past one an item gets a note, nothing more.
 // heldDays: a merged item's window (calendar days): kept once it passes without a revert of its landed SHA.
 // auto: the owner's rules for a proposal (factory.propose) to pass the gate by itself; the first whose from matches
@@ -560,7 +562,7 @@ export interface FactoryProduct { role: string; goal?: string; gate?: boolean; d
 // route: the model router (factory.route); auto: a new task of a kind without agent or model of its own gets the
 // router's best model (a run on a project's model till one has minN finished runs).
 export interface FactoryKindSettings { done?: "commits" | "document"; instruction?: string; criteria?: string[]; agent?: AgentKind; model?: string }
-export interface FactorySettings { auto?: FactoryAuto[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; check?: string; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number; admit?: number; admitN?: number }; accept?: Record<string, FactoryAcceptor>; product?: FactoryProduct; kinds?: Record<string, FactoryKindSettings>; route?: { auto?: boolean; minN?: number } }
+export interface FactorySettings { auto?: FactoryAuto[]; protected?: string[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; check?: string; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number; admit?: number; admitN?: number }; accept?: Record<string, FactoryAcceptor>; product?: FactoryProduct; kinds?: Record<string, FactoryKindSettings>; route?: { auto?: boolean; minN?: number } }
 export const FACTORY_KIND = /^[a-z][a-z0-9-]{1,30}$/;
 export const MAX_KIND_INSTRUCTION = 2000, MAX_KIND_CRITERIA = 10, MAX_KIND_CRITERION = 500;
 export const FACTORY_ROUTE = { minN: 5, days: 30 };
@@ -600,6 +602,7 @@ export interface FactoryAdmission { model: string; eval: FactoryWatchEval | null
 // role:, and what it accepted waits in Needs you till the human has seen it (factory.accept seen).
 export type FactoryAcceptor = "human" | `role:${string}` | `role+report:${string}`;
 export const FACTORY_DEFAULTS = { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7, weekUsd: 20 as number | false };
+export const FACTORY_PROTECTED = [".github/**", ".duckdock/**"]; // FactorySettings.protected when unset
 export const FACTORY_WATCH = { silentMin: 15, turnMin: 60, repeats: 5, pass: 0.9, blocks: 3, votes: 5, admit: 0.9, admitN: 10 };
 export const FACTORY_REVISE = { maxItems: 2, maxUsd: 5 };
 // queued → working → claimed (commits, clean tree) → inspecting (the inspector chat's factory_verdict; a fail goes
