@@ -1696,16 +1696,21 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const opts = db.sessionOpts(s.id);
     change(opts);
     if (s.agent === "opencode" && opts.model !== undefined && !/^[^/]+\/.+$/.test(opts.model)) throw new Error(`opencode model must be provider/model, got ${opts.model}`);
-    const { model, effort, fast, options, plan } = settings.spawn(s.agent, s.workspace.projectId, opts);
-    await check(s.agent, s.workspace.projectId, model, effort, fast, options);
-    const l = lives.get(s.id);
-    const a = await l?.adapter?.catch(() => null);
+    const v = settings.spawn(s.agent, s.workspace.projectId, opts);
+    await check(s.agent, s.workspace.projectId, v.model, v.effort, v.fast, v.options);
+    // after the awaited check: the opts as they are now (plan may have ended), with p's changes
+    let now = db.sessionOpts(s.id);
+    change(now);
+    const { model, effort, fast, options, plan } = settings.spawn(s.agent, s.workspace.projectId, now);
+    const l = lives.get(s.id), started = l?.adapter;
+    const a = await started?.catch(() => null);
     const r = await a?.configure?.({ model, effort, ...(fast && { fast }), ...(options && { options }), ...(plan && { plan }) }).catch((e: Error) => {
       throw new Error(redact(e.message, l?.secrets));
     });
-    if (r === "restart" && l) l.restart = true;
-    const now = db.sessionOpts(s.id);
-    change(now);
+    const after = lives.get(s.id);
+    // An adapter started meanwhile took the opts stored before this: it restarts with these before the next turn.
+    if (after?.adapter && (r === "restart" || after.adapter !== started)) after.restart = true;
+    change(now = db.sessionOpts(s.id));
     db.setSessionOpts(s.id, now);
     broadcast("session", must(s.id));
     return must(s.id);
