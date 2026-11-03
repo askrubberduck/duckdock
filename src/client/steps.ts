@@ -36,16 +36,9 @@ export const kindOf = (name: string): StepKind => KINDS.find(([re]) => re.test(n
 // The agent's task list (a todos event) in place of its tool's row: the ids of the calls (a subagent's own stays a
 // step, as does one that failed: its list never applied) whose call and result the transcript leaves out. It shows
 // the last list since a clear in full (lastTodos), earlier ones as one line.
-// A successful result whose call is on a page not loaded counts when a todos event follows it (the adapters emit the
-// list right after it); one whose call is loaded goes by its call (codex's plan may follow any result).
 export function todoIds(evs: SessionEvent[]) {
-  const failed = new Set<string>(), called = new Set<string>();
-  for (const e of evs) {
-    if (e.type === "tool_result" && e.isError) failed.add(e.id);
-    if (e.type === "tool_call") called.add(e.id);
-  }
-  return new Set(evs.flatMap((e, i) => (e.type === "tool_call" && !e.parent && kindOf(e.name) === "todo" && !failed.has(e.id))
-    || (e.type === "tool_result" && !e.isError && !e.parent && !called.has(e.id) && evs[i + 1]?.type === "todos") ? [e.id] : []));
+  const failed = new Set(evs.flatMap((e) => (e.type === "tool_result" && e.isError ? [e.id] : [])));
+  return new Set(evs.flatMap((e) => (e.type === "tool_call" && !e.parent && kindOf(e.name) === "todo" && !failed.has(e.id) ? [e.id] : [])));
 }
 export const lastTodos = (evs: SessionEvent[]) => {
   const e = evs.findLast((e) => e.type === "todos" || e.type === "cleared");
