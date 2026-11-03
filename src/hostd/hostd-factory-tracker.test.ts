@@ -1,14 +1,17 @@
 // The factory line moves its item's ticket (factory.ts ticket): started when its chat starts, done when its PR is
-// merged, through the repo's mapped tracker. Synced trackers (hostd serves them itself) on recorded shapes, a fake gh.
+// merged, through the repo's mapped tracker; its status is one comment edited in place (factory.ts status), its release
+// the ticket's fixVersion or label. Synced trackers (hostd serves them itself) on recorded shapes, a fake gh.
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { originKey, type Project } from "../protocol.ts";
+import { git } from "./git.ts";
 import { cleanup, fakeGh, line, until, type Mode } from "./hostd-harness.ts";
 
 afterEach(cleanup);
 const { prIs } = fakeGh();
 
-// The trackers' HTTP, as recorded: Linear's issue (its team's states) and issueUpdate; Jira's transitions.
-type Call = { url: string; body?: any };
+// The trackers' HTTP, as recorded: Linear's issue (its team's states), issueUpdate, comments and labels; Jira's
+// transitions, comments, the issue's project and fixVersions, the project's versions.
+type Call = { url: string; method: string; body?: any };
 let calls: Call[] = [], fail: Response | null = null;
 const STATES = [
   { id: "st-todo", name: "Todo", type: "unstarted", position: 0 },
@@ -25,11 +28,17 @@ beforeAll(() => {
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     if (!/linear\.app|atlassian\.net/.test(url)) return real(url, init);
-    calls.push({ url, body });
+    const method = init?.method ?? "GET";
+    calls.push({ url, method, body });
     if (fail) return fail.clone();
+    const q: string = body?.query ?? "";
     const j = url.includes("linear.app")
-      ? body.query.includes("issueUpdate") ? { data: { issueUpdate: { success: true } } } : { data: { issue: { id: "uuid-1", team: { states: { nodes: STATES } } } } }
-      : init?.method === "POST" ? {} : { transitions: TRANSITIONS };
+      ? { data: q.includes("issueUpdate") ? { issueUpdate: { success: true } } : q.includes("commentCreate") ? { commentCreate: { success: true, comment: { id: "lc1" } } }
+        : q.includes("commentUpdate") ? { commentUpdate: { success: true } } : q.includes("issueLabelCreate") ? { issueLabelCreate: { success: true, issueLabel: { id: "lb1" } } }
+        : q.includes("issueAddLabel") ? { issueAddLabel: { success: true } } : q.includes("issueLabels") ? { issue: { id: "uuid-1", team: { id: "t1" }, labels: { nodes: [] } }, issueLabels: { nodes: [] } }
+        : { issue: { id: "uuid-1", team: { states: { nodes: STATES } } } } }
+      : /\/comment$/.test(url) ? { id: "100" } : /\/comment\/100$/.test(url) ? { id: "100" } : url.endsWith("/transitions") ? method === "POST" ? {} : { transitions: TRANSITIONS }
+      : url.includes("fields=project,fixVersions") ? { fields: { project: { id: "10000" }, fixVersions: [] } } : url.endsWith("/project/10000/versions") ? [] : {};
     return Response.json(j);
   }) as typeof fetch;
 });
@@ -70,7 +79,7 @@ test("Jira: started on start; a PR closed unmerged leaves the ticket as it is", 
   await c.call("factory.enqueue", { project: p.id, key: "API-7", prompt: "x" });
   await reach("API-7", "pr");
   await until(() => moves().length > 0, 10_000, "the started move");
-  expect(calls.at(-1)!.url).toBe("https://acme.atlassian.net/rest/api/3/issue/API-7/transitions");
+  expect(calls.some((x) => x.method === "POST" && x.url === "https://acme.atlassian.net/rest/api/3/issue/API-7/transitions")).toBe(true);
   prIs({ state: "CLOSED", mergeCommit: null });
   await reach("API-7", "closed");
   await Bun.sleep(300);
@@ -82,9 +91,10 @@ test("a tracker failure is a log note on the Factory screen; the item goes on to
   fail = new Response("{}", { status: 503 });
   await c.call("factory.enqueue", { project: p.id, key: "ENG-2", prompt: "x" });
   await reach("ENG-2", "pr");
-  const note = (await list()).log.find((l) => l.reason?.startsWith("tracker:"));
-  expect(note).toMatchObject({ key: "ENG-2", from: "working", to: "working", reason: expect.stringContaining("tracker: linear: 503") });
-  expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "working", "claimed", "pr"]);
+  await until(async () => (await list()).log.some((l) => l.from === "working" && l.reason?.startsWith("tracker:")), 10_000, "the move's note");
+  const notes = (await list()).log.filter((l) => l.reason?.startsWith("tracker:"));
+  expect(notes.every((l) => l.key === "ENG-2" && l.from === l.to && l.reason!.includes("tracker: linear: 503"))).toBe(true);
+  expect((await list()).log.filter((l) => l.from !== l.to).map((l) => l.to)).toEqual(["queued", "working", "claimed", "pr"]);
 }, 30_000);
 
 test("nothing is sent: no mapping, a key not of the mapped team (hand-made), the switch off, or a project not trusted", async () => {
@@ -118,4 +128,71 @@ test("back from waiting-human, the run starts again but its ticket is not moved 
   await until(async () => (await list()).log.filter((l) => l.to === "waiting-human").length === 2, 10_000, "parked again");
   await Bun.sleep(300);
   expect(moves()).toEqual(["jira:11"]);
+}, 30_000);
+
+// Jira's comment writes: made (POST .../comment), edited (PUT .../comment/100); the last text sent.
+const made = () => calls.filter((x) => x.method === "POST" && x.url.endsWith("/comment"));
+const edits = () => calls.filter((x) => x.method === "PUT" && x.url.endsWith("/comment/100"));
+const textOf = (c: Call) => (c.body.body.content as any[]).map((p) => (p.content as any[]).map((n) => n.text ?? "\n").join("")).join("\n\n");
+
+test("Jira: one status comment, made once then edited, through merge, held window and release (fixVersion set)", async () => {
+  const { c, p, reach, src, list } = await rig({ tracker: "jira", project: "API" });
+  await c.call("factory.enqueue", { project: p.id, key: "API-9", prompt: "x" });
+  await reach("API-9", "pr");
+  await until(() => edits().some((x) => textOf(x).includes("State: pr")), 10_000, "the status at pr");
+  expect(made().length).toBe(1);
+  expect(made()[0]!.url).toBe("https://acme.atlassian.net/rest/api/3/issue/API-9/comment");
+  expect(textOf(edits().at(-1)!)).toContain("PR: https://github.com/o/r/pull/7");
+  const sha = (await git(src, ["rev-parse", "HEAD"])).trim(); // on origin's main: what the held poll reads
+  await git(src, ["tag", "v1.2.3", sha]);
+  prIs({ state: "MERGED", mergeCommit: { oid: sha }, baseRefName: "main" });
+  await reach("API-9", "merged");
+  await until(() => calls.some((x) => x.method === "PUT" && x.url.endsWith("/issue/API-9")), 10_000, "the fixVersion");
+  await until(() => edits().some((x) => textOf(x).includes("Release: v1.2.3")), 10_000, "the status with its release");
+  const last = textOf(edits().at(-1)!);
+  expect(last).toContain("State: merged");
+  expect(last).toContain(`Merged: ${sha}`);
+  expect(last).toContain("Held till ");
+  expect(last).toMatch(/Run 1: \d+ turns, \$\d+\.\d\d, 0 inspection rounds/);
+  expect(made().length).toBe(1); // still the one comment
+  expect(calls.find((x) => x.method === "POST" && x.url.endsWith("/rest/api/3/version"))!.body).toEqual({ name: "v1.2.3", projectId: 10000 });
+  expect(calls.find((x) => x.method === "PUT" && x.url.endsWith("/issue/API-9"))!.body).toEqual({ update: { fixVersions: [{ add: { name: "v1.2.3" } }] } });
+  expect((await list()).log.some((l) => l.reason === "released in v1.2.3")).toBe(true);
+  await Bun.sleep(600); // more polls: the release is set once
+  expect(calls.filter((x) => x.method === "PUT" && x.url.endsWith("/issue/API-9")).length).toBe(1);
+}, 30_000);
+
+test("Linear: the status comment is edited in place; the release is a label", async () => {
+  const { c, p, reach, src } = await rig({ tracker: "linear", team: "ENG" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-9", prompt: "x" });
+  await reach("ENG-9", "pr");
+  const sha = (await git(src, ["rev-parse", "HEAD"])).trim();
+  await git(src, ["tag", "v2.0.0", sha]);
+  prIs({ state: "MERGED", mergeCommit: { oid: sha }, baseRefName: "main" });
+  await reach("ENG-9", "merged");
+  await until(() => calls.some((x) => x.body?.query?.includes("issueAddLabel")), 10_000, "the label");
+  const q = (s: string) => calls.filter((x) => x.body?.query?.includes(s));
+  expect(q("commentCreate").length).toBe(1);
+  expect(q("commentUpdate").length).toBeGreaterThan(0);
+  expect(q("commentUpdate").every((x) => x.body.variables.id === "lc1")).toBe(true);
+  expect(q("issueLabelCreate")[0]!.body.variables.input).toEqual({ name: "v2.0.0", teamId: "t1" });
+  expect(q("issueAddLabel")[0]!.body.variables).toEqual({ id: "uuid-1", label: "lb1" });
+}, 30_000);
+
+test("a failed status write is one log note; the next move writes the whole status again", async () => {
+  const { c, p, reach, list } = await rig({ tracker: "jira", project: "API" });
+  fail = new Response("{}", { status: 503 });
+  await c.call("factory.enqueue", { project: p.id, key: "API-10", prompt: "x" });
+  await reach("API-10", "pr");
+  await until(async () => (await list()).log.some((l) => l.reason?.startsWith("tracker:")), 10_000, "the note");
+  await Bun.sleep(300);
+  expect((await list()).log.filter((l) => l.reason?.startsWith("tracker:")).length).toBe(2); // the start's move, and the status's once (queued, working, pr)
+  calls = [];
+  fail = null;
+  prIs({ state: "CLOSED", mergeCommit: null });
+  await reach("API-10", "closed");
+  await until(() => made().length > 0, 10_000, "the status after the outage");
+  await Bun.sleep(300);
+  expect(made().length).toBe(1);
+  expect(textOf(made()[0]!)).toContain("State: closed");
 }, 30_000);
