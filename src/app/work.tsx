@@ -97,7 +97,8 @@ export function Work({ client, item, setItem, close, openChat, start, factory }:
           </div>
           <div className="wi-grid">
             <div className="sec">
-              {c.ticket && <ItemTicket client={client} x={c.ticket} origin={c.projects.flatMap((g) => g.on)[0]?.p.origin ?? undefined} />}
+              {/* by the card's key, listed or not (done, reassigned); no tracker set up: nothing to read */}
+              {!c.key.includes(":") && [...state.tickets.values()].some((l) => !l.unset) && <ItemTicket client={client} k={c.key} origin={c.projects.flatMap((g) => g.on)[0]?.p.origin ?? undefined} />}
               <h4>{t("work.workspaces")}</h4>
               {!c.workspaces.length && <div className="dim small">{t("work.noWorkspaces")}</div>}
               {c.workspaces.map(({ host: h, ws, sessions, pr }) => (
@@ -202,8 +203,8 @@ export function Work({ client, item, setItem, close, openChat, start, factory }:
 }
 
 // The item's ticket as the Ticket tab shows it, read when the page opens (tickets.ts caches the view).
-function ItemTicket({ client, x, origin }: { client: Client; x: Ticket; origin?: string }) {
-  const [v, err, reload] = useLoad(() => client.tickets.view(x.key, origin), [x.key, origin]);
+function ItemTicket({ client, k, origin }: { client: Client; k: string; origin?: string }) {
+  const [v, err, reload] = useLoad(() => client.tickets.view(k, origin), [k, origin]);
   return (
     <>
       <h4>{t("work.ticket")}</h4>
