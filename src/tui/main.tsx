@@ -1042,17 +1042,19 @@ function App({ client }: { client: Client }) {
   const scopeOf = (p: { tool: string; always?: string }) => p.always ?? t("tui.alwaysTool", { tool: toolLabel(p.tool) });
   // "Always" asks first with its scope named, as the app's (ap.alwaysConfirm): y grants it, any other key goes back.
   const askAlways = (scope: string, act: () => Promise<unknown>, up?: Pop) => setPop({ k: "choose", text: t("ap.alwaysConfirm", { scope }), opts: { y: act }, at: Date.now(), ...(up && { up }) });
-  // Only a deliberate key answers: y a n or 1 2 3 (always then confirms, askAlways; a plan's 3 hands off, then c
-  // or w), or enter after ↑↓. Other typing, a held (repeat) key and a bare enter are dropped. false: not the prompt's key (esc, tab, ctrl
-  // keys go on as anywhere). ponytail: a terminal that sends no repeat flag cannot mark a held y; the quiet wait covers it.
-  const ANSWERS: ApprovalDecision[] = ["allow", "always", "deny"];
+  // Only a deliberate key answers: y a n (N: never, where hostd names always's scope) or 1 2 3 4 (always then
+  // confirms, askAlways; a plan's 3 hands off, then c or w), or enter after ↑↓. Other typing, a held (repeat) key and
+  // a bare enter are dropped. false: not the prompt's key (esc, tab, ctrl keys go on as anywhere). ponytail: a
+  // terminal that sends no repeat flag cannot mark a held y; the quiet wait covers it.
+  const ANSWERS: ApprovalDecision[] = ["allow", "always", "deny", "never"];
+  const answerKeys = (p?: { always?: string }) => (p?.always ? "yanN" : "yan");
   function promptKey(id: string, c: string, repeat: boolean): boolean {
-    const p = prompt.current, plain = thePlan === undefined;
-    if (id === "up" || id === "down") return (p.moved = true), setPick((pickRef.current = (pickRef.current + (id === "up" ? 2 : 1)) % 3)), true;
+    const p = prompt.current, plain = thePlan === undefined, keys = plain ? answerKeys(pending) : "yn", n = Math.max(3, keys.length);
+    if (id === "up" || id === "down") return (p.moved = true), setPick((pickRef.current = (pickRef.current + (id === "up" ? n - 1 : 1)) % n)), true;
     if (!c && id !== "return") return false;
     const now = Date.now(), quiet = now - p.at >= CONFIRM_DELAY;
     p.at = now; // every key it takes restarts the wait, so slow typing ("data") never answers
-    const i = repeat ? -1 : c ? Math.max((plain ? "yan" : "yn").indexOf(latin(c)), "123".indexOf(c)) : p.moved ? pickRef.current : -1;
+    const i = repeat ? -1 : c ? Math.max(keys.indexOf(latin(c)), "1234".slice(0, n).indexOf(c)) : p.moved ? pickRef.current : -1;
     if (i < 0 || !quiet || p.done) return true;
     // This render's chat and request may be stale within a burst (the finder opened another chat, esc left): live state.
     const r = selectedRow();
@@ -1127,9 +1129,9 @@ function App({ client }: { client: Client }) {
     if (id === "return") return setPop(null), pickChat(pop.key), focusOn("composer");
     const now = Date.now(), quiet = now - pop.at >= CONFIRM_DELAY;
     if (c) pop.at = now; // every key restarts the wait, as the prompt's: a held y (no repeat flag) never reaches the next one
-    const n = c && !k.repeated && k.eventType !== "repeat" ? Math.max("yan".indexOf(latin(c)), "123".indexOf(c)) : -1;
     const r = rows().find((x) => x.key === pop.key);
-    const p = r && pendingApproval(r.key);
+    const p = r && pendingApproval(r.key), keys = answerKeys(p);
+    const n = c && !k.repeated && k.eventType !== "repeat" ? Math.max(keys.indexOf(latin(c)), "1234".slice(0, keys.length).indexOf(c)) : -1;
     if (n < 0 || !quiet || !r || !p || p.id !== pop.id) return;
     const ap = pop.id;
     const go = () => (answered.current.add(ap), call(r.host.name, "session.approve", { session: r.session.id, id: ap, decision: ANSWERS[n]! }).catch((e) => (answered.current.delete(ap), Promise.reject(e))));
@@ -2059,7 +2061,7 @@ function App({ client }: { client: Client }) {
         {cur?.session.remote && <RemoteLine url={cur.session.remote} />}
         {cleared.hidden > 0 && <Click flexShrink={0} click={cleared.show}><text fg={C.dim} wrapMode="none">▸ {tn("chat.earlier", cleared.hidden)}</text></Click>}
         {nodes.map((n) => <box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}><Entry n={n} pending={n.e === pending || n.e === quest || unsent.includes(n.e)} open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))} syntax={syntax} width={mainW - 5} toggle={toggleStep} live={cur && (n.e.type === "tool_call" || n.e.type === "shell") ? outputOf(cur.key, n.e.id) : undefined} /><Omitted n={n} dump={dump} /></box>)}
-        {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} step={evs && nowStep(evs)} width={mainW - 5} />}
+        {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} step={evs && nowStep(evs, state.pending.get(cur.key))} width={mainW - 5} />}
       </scrollbox>
     );
     // Under the transcript, as in agent CLIs: the composer between the frame's line (keys.ts footBorder) and its
@@ -2086,7 +2088,7 @@ function App({ client }: { client: Client }) {
       composer = asking ? <>
         <text height={1} flexShrink={0} wrapMode="none" fg={C.accentText}>{cut(thePlan === undefined ? asks({ agent: cur.session.agent, tool: pending.tool, input: pending.input }) : t("ap.plan"), mainW - 4)}</text>
         <text height={1} flexShrink={0} wrapMode="none"><span fg={C.accent}>› </span>
-          {(thePlan === undefined ? [t("tui.ask.yes"), t("tui.ask.always", { scope: scopeOf(pending) }), t("tui.ask.no")] : [t("ap.approve"), t("ap.deny"), t("ap.handoff")]).map((x, i) => <span key={i} fg={i === pick ? C.text : C.dim} bg={i === pick ? C.selBg : undefined}>{` ${i + 1} ${x} `}</span>)}
+          {(thePlan === undefined ? [t("tui.ask.yes"), t("tui.ask.always", { scope: scopeOf(pending) }), t("tui.ask.no"), ...(pending.always ? [t("tui.ask.never")] : [])] : [t("ap.approve"), t("ap.deny"), t("ap.handoff")]).map((x, i) => <span key={i} fg={i === pick ? C.text : C.dim} bg={i === pick ? C.selBg : undefined}>{` ${i + 1} ${x} `}</span>)}
         </text>
       </> : qq && q.other ? <>
         {qHead}
@@ -2273,7 +2275,7 @@ function App({ client }: { client: Client }) {
   } else if (pop?.k === "approve" && apReq) {
     const more = pendList().length - 1;
     keysHint = fit([`y ${t("tui.ap.allow")}`, `a ${t("tui.ap.always", { scope: cut(scopeOf(apReq), Math.max(6, cols - 66)) /* the other keys take ~66 */ })}`, `n ${t("tui.ap.deny")}`,
-      ...(more > 0 ? [`! ${t("tui.ap.next", { n: more })}`] : []), `enter ${t("tui.ap.open")}`], cols - 2, `esc ${t("tui.ap.back")}`);
+      ...(apReq.always ? [`N ${t("tui.ap.never")}`] : []), ...(more > 0 ? [`! ${t("tui.ap.next", { n: more })}`] : []), `enter ${t("tui.ap.open")}`], cols - 2, `esc ${t("tui.ap.back")}`);
   } else if (pop?.k === "form") {
     const fields = formFields(pop);
     const menu = formPrompt(pop) && slashList.length ? Math.min(SLASH_MAX, slashList.length) + 1 + (slashErr ? 1 : 0) : 0;
@@ -2303,7 +2305,7 @@ function App({ client }: { client: Client }) {
   const left = note.n ? `${label(note.n)}${note.more ? ` +${note.more}` : ""}` : "";
   const shown = (b: Binding) => b.footer && live(b);
   // An open popup's keys are in its frame; the approval's (no popup) here.
-  const keys = pop && pop.k !== "approve" ? "" : keysHint ?? (filter?.typing ? t("tui.filterKeys") : asking ? t(thePlan === undefined ? "tui.promptKeys" : "tui.planKeys") : questing ? t(qRef.current.other ? "q.otherKeys" : quest.questions[qRef.current.i]?.multi ? "q.multiKeys" : "q.keys") : focus === "composer" && slashList.length ? t("tui.slashKeys")
+  const keys = pop && pop.k !== "approve" ? "" : keysHint ?? (filter?.typing ? t("tui.filterKeys") : asking ? t(thePlan !== undefined ? "tui.planKeys" : pending?.always ? "tui.promptKeysNever" : "tui.promptKeys") : questing ? t(qRef.current.other ? "q.otherKeys" : quest.questions[qRef.current.i]?.multi ? "q.multiKeys" : "q.keys") : focus === "composer" && slashList.length ? t("tui.slashKeys")
     : fit([...KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)), ...KEYS.filter((b) => !!also && !b.ctx.includes(ctx) && b.ctx.includes(also) && shown(b))]
       .map((b) => `${keyText(b)} ${t(b.label)}`), cols - width(left) - 3, `? ${t("tui.k.help")}`));
 

@@ -281,6 +281,7 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
       <button className="primary sm" disabled={off} onClick={() => approve("allow", ask.id)}>{t("ev.allowBtn")}{keys && <kbd>y</kbd>}</button>
       <button className="sm" disabled={off} onClick={() => approve("deny", ask.id)}>{t("ev.denyBtn")}{keys && <kbd>n</kbd>}</button>
       {ask.always && <button className="ghost sm" disabled={off} title={t("ap.alwaysTip")} onClick={() => approve("always", ask.id, ask.always)}>{t("ap.alwaysScope", { scope: ask.always })}{keys && <kbd>a</kbd>}</button>}
+      {ask.always && <button className="ghost sm" disabled={off} title={t("ap.neverTip")} onClick={() => approve("never", ask.id)}>{t("ev.neverBtn")}{keys && <kbd>⇧N</kbd>}</button>}
     </div>
   );
 }
@@ -452,7 +453,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   const name = toolName(x), input = x.call?.input ?? x.ask?.input;
   const s = useMemo(() => stepOf(callOf(x), x.result, x.call?.ts), [x.call, x.ask, x.result]);
   if (x.sub || isAgentTool(x.call?.name ?? "")) return <AgentRow x={x} running={running} />;
-  const bad = s.isError || x.decision === "deny";
+  const bad = s.isError || x.decision === "deny" || x.decision === "never";
   const asking = !x.call && !!x.ask && !x.decision;
   const spin = !x.result && running && !asking;
   const out = x.result?.output ?? "";
@@ -468,7 +469,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
           {spin ? <span className="spin" title={t("chat.running")} /> : asking ? <b className="mk-bang">!</b> : <Icon name={bad ? "circleX" : ICON[s.kind]} />}
           <b>{s.title}</b>
           <span className="sum">{s.preview}</span>
-          {x.decision && <span className={x.decision === "deny" ? "err" : "dim"}>{t(`decision.${x.decision}`)}</span>}
+          {x.decision && <span className={x.decision === "deny" || x.decision === "never" ? "err" : "dim"}>{t(`decision.${x.decision}`)}</span>}
           {live.age ?? (!ch && <span className="hint">{s.error ? <span className="err">{s.error}</span> : read ? tn("tool.read", readLines(out)) : <>{first}{rest.length ? ` ${tn("count.lines", rest.length)}` : ""}</>}</span>)}
           {shell && x.result && <RunEnd ms={s.ms} ok={!s.isError} code={exitCode(out)} />}
           {ch && <Stat className="stat" title={ch.path} add={ch.add} del={ch.del} />}
@@ -778,7 +779,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
   const start = events.findLast((e) => e.type === "turn_start");
   const src = from ? link(from) : undefined;
   const lastStart = (start && received.get(`${k}#${start.seq}`)) ?? Math.min(Date.now(), start?.ts ?? turns.at(-1)?.turn.start ?? Date.now());
-  const step = status === "working" ? nowStep(cleared.events) : undefined;
+  const step = status === "working" ? nowStep(cleared.events, state.pending.get(k)) : undefined;
 
   return (
     <ChatKey.Provider value={k}>

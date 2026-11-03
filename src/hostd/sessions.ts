@@ -427,6 +427,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       }
     }
     if (e.type === "output") return liveOut(id, e.id, e.chunk, l.secrets);
+    if (e.type === "pending") return broadcast("pending", { session: id, id: e.id, name: e.name });
     if (e.type === "tool_result") outEnd(l, e.id);
     append(id, e);
     if (e.type === "todos" || e.type === "cleared") { // Session.todos: the latest list, none after a clear

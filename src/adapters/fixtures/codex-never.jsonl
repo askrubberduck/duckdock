@@ -1,0 +1,3 @@
+{"method":"turn/started","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"inProgress","error":null}}}
+{"id":"n1","method":"item/commandExecution/requestApproval","params":{"kind":"command","threadId":"th-1","turnId":"tu-1","itemId":"call_n","startedAtMs":1,"command":"rm -rf build","cwd":"/tmp/x"}}
+{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"completed","error":null}}}

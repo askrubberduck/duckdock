@@ -15,7 +15,8 @@ export type PermissionMode = "bypass" | "ask";
 // Agents with a plan mode: they read and plan, and change nothing until it ends.
 export const PLAN_AGENTS: readonly AgentKind[] = ["claude", "codex"];
 export type SessionStatus = "working" | "needs-approval" | "idle" | "error" | "released";
-export type ApprovalDecision = "allow" | "deny" | "always";
+// never: deny, and deny what "always" would have granted for the rest of the agent session (offered where always is).
+export type ApprovalDecision = "allow" | "deny" | "always" | "never";
 
 export interface DiffStat {
   path: string;
@@ -1238,6 +1239,9 @@ export interface Notifications {
   // OUTPUT_TAIL; a line redrawn by \r as it shows last), redacted, whole lines where possible, at most every ~250 ms.
   // Not logged: the shell_end / tool_result is the record, and clients drop the tail with it.
   output: { session: string; id: string; tail: string };
+  // A tool call the agent is still writing (opencode streams its input; others send calls whole), to the session's
+  // subscribers. Not logged: its tool_call follows; clients drop it then or at the turn's end.
+  pending: { session: string; id: string; name: string };
   scriptExit: { workspace: string; name: string; code: number | null; startedAt?: number; endedAt?: number }; // hostd's clock
   usage: { agent: AgentKind; usage: AgentUsage }; // the cached agent.usage after a live update
   notice: { workspace: string; text: string }; // what hostd did not do on its own, and why (autoArchiveOnMerge)
@@ -1258,6 +1262,8 @@ export type AdapterEvent =
   | { type: "turn_complete"; costUsd?: number; model?: string; usage?: TurnUsage[] }
   // A running tool call's output as it comes, raw (codex's commandExecution); hostd sends it on as Notifications.output.
   | { type: "output"; id: string; chunk: string }
+  // A tool call whose input is still coming; hostd sends it on as Notifications.pending.
+  | { type: "pending"; id: string; name: string }
   // A turn began that hostd may not have prompted (a queued send, a task notification); hostd opens one if none is.
   | { type: "turn_started" }
   // Plan limit windows (merged by label) and credits as the agent reported them mid-chat.

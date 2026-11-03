@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { chmodSync } from "node:fs";
 import { getEventListeners } from "node:events";
 import { type AdapterEvent, type AdapterStart, type ApprovalDecision, ASK_CAP, askNote, fitAsk, isV1, NEEDS_V2 } from "../protocol.ts";
-import { claude, claudeAgentOptions, claudeCommands, claudeContent, claudeModels, claudeOptions, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
-import { approvalOf, codex, codexConfig, codexInput, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
+import { claude, claudeAgentOptions, neverRules, claudeCommands, claudeContent, claudeModels, claudeOptions, claudeUsage, mapClaudeMessage, rateLimitWindow } from "./claude.ts";
+import { approvalOf, codex, codexConfig, neverKey, codexInput, codexUsage, decisionReply, listModels as listCodexModels, listUsage as codexListUsage, mapCodexNotification, nextTurn } from "./codex.ts";
 import { commandLimits, COMPACTION_LOOP, listCommands as listOpencodeCommands, STILL_LOADING, granted, wildcard, listModels as listOpencodeModels, listUsage as opencodeListUsage, openrouterUsage, mapOpencodeEvent, newState, opencode, opencodeAuthOf, opencodeCommands, opencodeFiles, opencodeLimits, opencodeEnv, opencodeModels, opencodeRules, replyOf } from "./opencode.ts";
 import { agentChat } from "./import.ts";
 import { until } from "../test-hostd.ts";
@@ -341,6 +341,7 @@ test("opencode v2 events -> events: a turn, a mid-turn steer, a failing command,
   const done = { type: T, costUsd: 0, model: "opencode/big-pickle" };
   expect(await recorded("bypass")).toEqual([ // a second prompt sent mid-turn joined the same turn
     { type: "title", title: "Running shell command test" }, // opencode names the session itself
+    { type: "pending", id: "call_403c3d25b86249de865876fa", name: "shell" }, // its input still coming
     { type: "thinking", text: "The user wants me to run `sleep 3 && echo first` and reply with the single word first. Let me run it." },
     { type: "tool_call", id: "call_403c3d25b86249de865876fa", name: "shell", input: { command: "sleep 3 && echo first" }, kind: "shell" },
     { type: "tool_result", id: "call_403c3d25b86249de865876fa", output: "first\n", isError: false },
@@ -355,11 +356,11 @@ test("opencode v2 events -> events: a turn, a mid-turn steer, a failing command,
   ]);
   // A failed step's tokens count (session.step.failed).
   const spent = (i: number, o: number, c: number) => ({ ...done, usage: [{ model: "opencode/big-pickle", costUsd: 0, tokens: { in: i, out: o, cacheRead: c, cacheWrite: 0 } }] });
-  expect((await recorded("reject")).slice(2)).toEqual([
+  expect((await recorded("reject")).slice(3)).toEqual([
     { type: "tool_result", id: "call_9823c9352b70433184b25adf", output: "The user declined this tool call", isError: true },
     spent(1179, 49, 4096), // a declined call ends the turn (session.execution.interrupted)
   ]);
-  expect((await recorded("interrupt")).slice(2)).toEqual([{ type: "title", title: "Running sleep 30 shell command" }, { type: "tool_result", id: "call_ef12eeffe483434692ab80ef", output: "Tool execution interrupted", isError: true }, spent(28, 57, 5248)]);
+  expect((await recorded("interrupt")).slice(3)).toEqual([{ type: "title", title: "Running sleep 30 shell command" }, { type: "tool_result", id: "call_ef12eeffe483434692ab80ef", output: "Tool execution interrupted", isError: true }, spent(28, 57, 5248)]);
   expect(await recorded("badmodel")).toEqual([{ type: "error", message: "opencode: Model unavailable: nope/nothing" }, { type: T, costUsd: 0 }]);
   expect(await recorded("compact")).toEqual([spent(575, 121, 5248)]); // a manual compaction is a turn of its own, its summary billed
   expect(await recorded("command")).toEqual([{ type: "title", title: expect.any(String) }, { type: "thinking", text: "The user wants me to say hello to duck in one word. Just a simple greeting in one word." }, { type: "assistant_text", text: "Quack!" }, { type: "context", used: 5288, window: 200000 }, { ...done, usage: [{ model: "opencode/big-pickle", costUsd: 0, tokens: { in: 13, out: 27, cacheRead: 5248, cacheWrite: 0 } }] }]);
@@ -467,7 +468,7 @@ test("opencode v1 is refused before its serve starts, saying v2 is needed", asyn
 
 test("opencode takes the start checkpoint before the turn, so it precedes every tool; instructions are a synthetic message", async () => {
   const { order, log, reqs } = await fakeOpencode("bypass", "hi", { instructions: "be brief", model: "opencode/big-pickle" });
-  expect(order).toEqual(["checkpoint", "title", "thinking", "tool_call", "tool_result", "context", "thinking", "assistant_text", "context", "turn_complete"]);
+  expect(order).toEqual(["checkpoint", "title", "pending", "thinking", "tool_call", "tool_result", "context", "thinking", "assistant_text", "context", "turn_complete"]);
   expect(log.filter((e) => e.type === "context")).toEqual([{ type: "context", used: 5925, window: 200000 }, { type: "context", used: 5960, window: 200000 }]);
   const create = reqs.find((r) => r.path === "/api/session")!;
   expect(create.body).toEqual({ location: { directory: tmpdir() }, permissions: opencodeRules("bypass"), model: { providerID: "opencode", id: "big-pickle" } });
@@ -479,7 +480,7 @@ test("opencode takes the start checkpoint before the turn, so it precedes every 
 test("opencode runs a listed slash command through /command; others stay prompts", async () => {
   const { order } = await fakeOpencode("bypass", "/hello duck");
   expect(order).toEqual(["checkpoint", "title", "thinking", "assistant_text", "context", "turn_complete"]);
-  expect((await fakeOpencode("bypass", "/nope x")).order).toEqual(["checkpoint", "title", "thinking", "tool_call", "tool_result", "context", "thinking", "assistant_text", "context", "turn_complete"]);
+  expect((await fakeOpencode("bypass", "/nope x")).order).toEqual(["checkpoint", "title", "pending", "thinking", "tool_call", "tool_result", "context", "thinking", "assistant_text", "context", "turn_complete"]);
   const bad = await fakeOpencode("bypass", "/hello other");
   expect(bad.order).toEqual(["checkpoint", "error", "turn_complete"]);
   expect(bad.log[0]).toMatchObject({ message: expect.stringContaining("POST /api/session/ses_fake/command: 400") });
@@ -501,8 +502,8 @@ test("slash command lists: claude keeps the CLI's own row of a shared name; open
 
 test("opencode ask: the approval, under the permission's own id, is answered once", async () => {
   const { log, reqs } = await fakeOpencode("ask");
-  expect(log.map((e) => e.type)).toEqual(["thinking", "tool_call", "approval_request", "tool_result", "context", "title", "thinking", "assistant_text", "context", "turn_complete"]);
-  expect(log[2]).toEqual({
+  expect(log.map((e) => e.type)).toEqual(["pending", "thinking", "tool_call", "approval_request", "tool_result", "context", "title", "thinking", "assistant_text", "context", "turn_complete"]);
+  expect(log[3]).toEqual({
     type: "approval_request",
     id: "per_15394c1e5001LFXL2A8QTumqfw",
     tool: "shell",
@@ -533,6 +534,12 @@ test("opencode always: kept by the adapter, which answers matching asks once; ne
   for (const r of [...first.reqs, ...again.reqs].filter((r) => r.body?.permissions)) expect(r.body.permissions).toEqual(opencodeRules("ask"));
   expect(again.reqs.filter((r) => r.method === "PATCH")).toHaveLength(1);
   expect(first.reqs.filter((r) => r.method === "PATCH")).toEqual([]);
+});
+
+test("opencode never: rejected, and so is a later ask the same patterns cover, unasked", async () => {
+  const { log, reqs } = await fakeOpencode("ask", "twice", { decide: "never" });
+  expect(log.filter((e) => e.type === "approval_request").map((e) => e.id)).toEqual(["per_a"]); // echo b matches echo *
+  expect(reqs.filter((r) => r.path.includes("/permission/")).map((r) => `${r.path.split("/")[5]} ${r.body.decision}`)).toEqual(["per_a reject", "per_b reject"]);
 });
 
 // opencode lists nothing until the location has loaded: the listing and the chat both wait (readyCommands).
@@ -649,7 +656,7 @@ test("opencode: without a command list, text starting with / is sent as a prompt
   try {
     a.send("/tmp/example.ts please explain");
     await ended.promise;
-    expect(log.map((e) => e.type)).toEqual(["title", "thinking", "tool_call", "tool_result", "context", "thinking", "assistant_text", "context", "turn_complete"]);
+    expect(log.map((e) => e.type)).toEqual(["title", "pending", "thinking", "tool_call", "tool_result", "context", "thinking", "assistant_text", "context", "turn_complete"]);
   } finally {
     await a.stop();
   }
@@ -716,7 +723,7 @@ test("opencode's wildcard, as its own util/wildcard.ts", () => {
 
 test("opencode deny: rejected, and the declined call ends the turn", async () => {
   const { log, reqs } = await fakeOpencode("ask", "hi", { decide: "deny" });
-  expect(log.map((e) => e.type)).toEqual(["thinking", "tool_call", "approval_request", "tool_result", "turn_complete"]);
+  expect(log.map((e) => e.type)).toEqual(["pending", "thinking", "tool_call", "approval_request", "tool_result", "turn_complete"]);
   expect(reqs.filter((r) => r.path.includes("/permission/")).map((r) => r.body)).toEqual([{ decision: "reject" }]);
 });
 
@@ -1044,6 +1051,33 @@ test("claude approvals: always says what it grants; suppressed, it is a plain al
   expect(pending.has("t3")).toBe(false);
 });
 
+test("claude never: a deny, its suggested rules as session deny rules, its directories refused unasked", async () => {
+  const events: AdapterEvent[] = [];
+  const pending = new Map<string, (d: ApprovalDecision) => void>();
+  const denied: string[][] = [];
+  const o = claudeOptions({ cwd: "/x", permission: "ask", emit: (e) => void events.push(e), beforeTool: async () => {} }, "claude", pending, undefined, (rules) => void denied.push(rules));
+  const grant = [{ type: "addRules" as const, rules: [{ toolName: "Bash", ruleContent: "npm test:*" }, { toolName: "WebFetch" }], behavior: "allow" as const, destination: "localSettings" as const }];
+  const ask = (input: Record<string, unknown>, x: object) => o.canUseTool!("Bash", input, { signal: new AbortController().signal, toolUseID: "t1", requestId: "r", ...x });
+  let r = ask({ command: "npm test" }, { suggestions: grant });
+  pending.get("t1")!("never");
+  expect(await r).toMatchObject({ behavior: "deny" });
+  expect(denied).toEqual([["Bash(npm test:*)", "WebFetch"]]);
+  const dirs = [{ type: "addDirectories" as const, directories: ["/y"], destination: "session" as const }];
+  r = ask({ command: "cat /y/z" }, { suggestions: dirs, toolUseID: "t2" });
+  pending.get("t2")!("never");
+  expect(await r).toMatchObject({ behavior: "deny" });
+  const asks = events.filter((e) => e.type === "approval_request").length;
+  expect(await ask({ command: "cat /y/z" }, { suggestions: dirs, toolUseID: "t2b" })).toMatchObject({ behavior: "deny" }); // the same call, no blockedPath: unasked
+  expect(await ask({ command: "cat /y/w" }, { suggestions: dirs, toolUseID: "t3", blockedPath: "/y/w" })).toMatchObject({ behavior: "deny" }); // unasked
+  expect(await o.canUseTool!("Read", { file_path: "/y/sub/b" }, { signal: new AbortController().signal, toolUseID: "t4", requestId: "r", suggestions: dirs })).toMatchObject({ behavior: "deny" });
+  expect(events.filter((e) => e.type === "approval_request")).toHaveLength(asks);
+  void o.canUseTool!("Read", { file_path: "/yy/b" }, { signal: new AbortController().signal, toolUseID: "t5", requestId: "r" }); // not under /y: asked
+  expect(events.filter((e) => e.type === "approval_request")).toHaveLength(asks + 1);
+  pending.get("t5")!("deny");
+  expect(denied).toHaveLength(1);
+  expect(neverRules(dirs)).toEqual([]);
+});
+
 test("claude plan approval: a deny carries the user's words, else the default; allow leaves plan mode", async () => {
   const pending = new Map<string, (d: ApprovalDecision, message?: string) => void>();
   const o = claudeOptions({ cwd: "/x", permission: "ask", plan: true, emit: () => {}, beforeTool: async () => {} }, "claude", pending);
@@ -1089,6 +1123,29 @@ async function fakeCodex(o: Partial<AdapterStart>, env: Record<string, string> =
     spy.mockRestore();
   }
 }
+
+test("codex never: declined, and the same command asked again later is declined unasked", async () => {
+  const dir = await temp("dd-codex-");
+  const { a, log } = await fakeCodex({ permission: "ask" }, { FAKE_CODEX_TURN: "codex-never.jsonl", FAKE_CODEX_LOG: join(dir, "log") });
+  const replies = async () => (await Bun.file(join(dir, "log")).text()).trim().split("\n").map((l) => JSON.parse(l)).filter((r) => r.id === "n1");
+  try {
+    a.send("one");
+    const ask = await until(() => log.find((e) => e.type === "approval_request"));
+    a.approve(ask.id, "never");
+    await until(async () => (await replies()).length === 1);
+    a.send("two"); // the fixture asks for the same command again
+    const got = await until(async () => { const r = await replies(); return r.length === 2 && r; });
+    expect((got as { result: unknown }[]).map((r) => r.result)).toEqual([{ decision: "decline" }, { decision: "decline" }]);
+    expect(log.filter((e) => e.type === "approval_request")).toHaveLength(1);
+  } finally {
+    await a.stop();
+  }
+  expect(neverKey({ tool: "Edit", input: { itemId: "c" } })).toBeUndefined(); // no files to match: asked again
+  expect(neverKey({ tool: "Edit", input: { changes: [{ path: "b" }, { path: "a" }] } })).toBe(neverKey({ tool: "Edit", input: { changes: [{ path: "a" }, { path: "b" }] } }));
+  expect([decisionReply("never", false), decisionReply("never", true), decisionReply("never", false, true)]).toEqual([
+    { decision: "decline" }, { decision: { denied: { rejection: "Denied by user" } } }, { action: "decline", content: null, _meta: null },
+  ]);
+});
 
 test("codex: another server's form elicitation is a question, also in bypass; a url one is refused", async () => {
   const dir = await temp("dd-codex-");

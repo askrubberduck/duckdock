@@ -17,6 +17,7 @@ export const state = {
   tickets: new Map<string, TicketList>(), // by Project.origin; see loadTickets
   updates: new Map<string, Result<"tool.updates">>(), // by host; see loadUpdates
   outputs: new Map<string, string>(), // "host/session#id": a running command's output so far (Notifications.output), escapes dropped
+  pending: new Map<Key, { id: string; name: string; at: number }>(), // a tool call the agent is still writing (Notifications.pending); at: our clock
 };
 // A running ! shell's or tool call's output so far, until its end came.
 export const outputOf = (k: Key, id: string) => state.outputs.get(`${k}#${id}`);
@@ -287,6 +288,7 @@ function append(k: Key, evs: SessionEvent[], live: boolean) {
     const e = capped(raw);
     if (!insert(arr, e)) continue;
     if (e.type === "tool_result" || e.type === "shell_end") state.outputs.delete(`${k}#${e.id}`);
+    if ((e.type === "tool_call" && e.id === state.pending.get(k)?.id) || e.type === "turn_end") state.pending.delete(k);
     if (live && e.type === "turn_start") (forget(k), received.set(`${k}#${e.seq}`, Date.now()));
     if ((e.type === "user" || e.type === "turn_end") && e.ts > (active.get(k) ?? 0)) active.set(k, e.ts);
     if (REPLY.has(e.type) && e.seq > (replies.get(k) ?? 0)) replies.set(k, e.seq);
@@ -536,6 +538,7 @@ export function connect(client: Client, seen?: SeenStore) {
       if (last?.type === "tool_result" || last?.type === "shell_end") return;
       return void (state.outputs.set(`${k}#${u.id}`, u.tail.replace(ANSI, "")), changed());
     }
+    if (u.type === "pending") return void (state.pending.set(key(u.host, u.session), { id: u.id, name: u.name, at: Date.now() }), changed());
     if (u.type !== "event") return; // script output: not shown in the TUI yet
     const k = key(u.host, u.event.session), last = state.events.get(k)?.at(-1)?.seq;
     append(k, [u.event], true);

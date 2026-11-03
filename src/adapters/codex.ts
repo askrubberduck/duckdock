@@ -146,8 +146,17 @@ export function approvalOf(method: string, params: any, items: Map<string, Threa
   return null;
 }
 
+// What "never" refuses for the rest of the agent session (codex has no decline-for-session): the same MCP tool, the
+// same command (or network host), the same files (or write root). undefined: nothing to match again.
+export function neverKey(a: { tool: string; input: any; mcp?: true }): string | undefined {
+  if (a.mcp) return a.tool;
+  if (a.tool === "Bash") return `Bash\0${a.input.network?.host ?? a.input.command}`;
+  const paths = a.input.grantRoot ?? (a.input.changes as { path: string }[] | undefined)?.map((c) => c.path).sort().join("\0");
+  return paths ? `Edit\0${paths}` : undefined;
+}
+
 export function decisionReply(d: ApprovalDecision, legacy: boolean, mcp?: boolean): unknown {
-  if (mcp) return { action: d === "deny" ? "decline" : "accept", content: null, _meta: d === "always" ? { persist: "session" } : null };
+  if (mcp) return { action: d === "deny" || d === "never" ? "decline" : "accept", content: null, _meta: d === "always" ? { persist: "session" } : null };
   if (legacy) return { decision: d === "allow" ? "approved" : d === "always" ? "approved_for_session" : { denied: { rejection: "Denied by user" } } };
   return { decision: d === "allow" ? "accept" : d === "always" ? "acceptForSession" : "decline" };
 }
@@ -310,6 +319,7 @@ export const codex: AdapterFactory = async (opts) => {
   let threadId = "";
   let turn: Promise<string> | null = null; // resolves to the active turn id
   const pending = new Map<string, (d: ApprovalDecision) => void>();
+  const never = new Set<string>(); // neverKey of each "never" answer, refused unasked until this adapter stops
   const asked = new Map<string, (a: string[][] | null) => void>(); // question resolvers by id (null: declined)
   const ask = (id: string, questions: Question[]) => {
     const answer = new Promise<string[][] | null>((r) => asked.set(id, r));
@@ -334,10 +344,13 @@ export const codex: AdapterFactory = async (opts) => {
     }
     if (!a) return write({ id, error: { code: -32601, message: `duckdock: unsupported request ${method}` } });
     let d: ApprovalDecision = "allow";
-    if (opts.permission === "ask") {
+    const key = neverKey(a);
+    if (key && never.has(key)) d = "deny";
+    else if (opts.permission === "ask") {
       const decision = new Promise<ApprovalDecision>((r) => pending.set(a.id, r));
       opts.emit({ type: "approval_request", id: a.id, tool: a.tool, input: a.input, always: a.always });
       d = await decision;
+      if (d === "never" && key) never.add(key);
     }
     write({ id, result: decisionReply(d, a.legacy, a.mcp) });
   }
