@@ -2,6 +2,7 @@
 // The app's sidebar: the host switcher, Needs you, pins, groups and the current host's projects > workspaces; and the
 // marks and rows it draws, which main.tsx's tabs, palette and crumb share.
 import { useState } from "react";
+import { openTodos, todoCount } from "../client/steps.ts";
 import { ago, chatMark, key, lastActive, MARKS, marksOf, pendingApproval, pendingQuestion, setupText, state, summary, ticketOf, wsActive, wsLabel, type Mark } from "../client/store.ts";
 import type { HostState } from "../client/types.ts";
 import type { Project, PullRequest, Session, Workspace } from "../protocol.ts";
@@ -189,6 +190,7 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
     const { mark: m, unread } = marksOf(h.name, ss);
     const allReleased = !!ss.length && ss.every((s) => s.status === "released");
     const pr = prFor(h.name, w), d = w.diff, tk = ticketOf(p.origin, w.branch);
+    const todo = ss.map(openTodos).find(Boolean); // its chat's task list while something is left
     const label = wsLabel(w), at = wsActive(h, w), rk = `w${k}`, pin = placeOf(shelf(), k) === "pin";
     const showWsRun = () => (pickWs(h.name, w.id), showRun());
     return (
@@ -200,6 +202,7 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
         <MarkGlyph m={m} n={unread} released={allReleased} />
         {renaming === rk ? <Rename value={label} label={t("rename.ws")} done={() => setRenaming(null)} save={(v) => call(h.name, "workspace.rename", { id: w.id, label: v })} />
           : <span className="name" onDoubleClick={() => h.connected && setRenaming(rk)}>{byBranch(p, w) ? <span className="branch">{w.branch}</span> : <b>{label}</b>}</span>}
+        {todo && <span className="todo-prog" title={t("todos.title")}>{`${todoCount(todo).done}/${todo.length}`}</span>}
         {h.name !== curHost && <span className="remote" title={t("side.onHost", { host: h.name })} aria-label={t("side.onHost", { host: h.name })}><Icon name="server" size={12} /></span>}
         {w.setup?.state === "failed" && (
           <span className="badge err" title={t("side.setupFailedTip", { state: setupText(w.setup) })} {...pressKeys(showWsRun)}

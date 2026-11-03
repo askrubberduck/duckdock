@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { usageTables } from "./usage.ts";
-import type { AgentEvent, ContextUsage, Project, Session, SessionEvent, SessionStatus, SetupState, Workspace } from "../protocol.ts";
+import type { AgentEvent, ContextUsage, Project, Session, SessionEvent, SessionStatus, SetupState, TodoItem, Workspace } from "../protocol.ts";
 
 export const duckdockHome = () => process.env.DUCKDOCK_HOME ?? join(homedir(), ".duckdock");
 // Holds the DB, secrets and the socket: owner only, also when it already existed wider.
@@ -66,6 +66,7 @@ export function openDb(home: string) {
       ...(o.plan && { plan: true }),
       ...(o.handoffFrom && { handoffFrom: o.handoffFrom }),
       ...(r.context && { context: JSON.parse(r.context) }),
+      ...(r.todos && { todos: JSON.parse(r.todos) }),
       ...(r.moved_from && { movedFrom: JSON.parse(r.moved_from) }),
       ...(r.remote && { remote: `https://claude.ai/code/${JSON.parse(r.remote).id}` }),
     };
@@ -97,12 +98,13 @@ export function openDb(home: string) {
     setStatus: (id: string, status: SessionStatus) => db.query("UPDATE sessions SET status = ? WHERE id = ?").run(status, id),
     setTitle: (id: string, title: string) => db.query("UPDATE sessions SET title = ? WHERE id = ?").run(title, id),
     setContext: (id: string, c: ContextUsage) => db.query("UPDATE sessions SET context = ? WHERE id = ?").run(JSON.stringify(c), id),
+    setTodos: (id: string, items: TodoItem[] | null) => db.query("UPDATE sessions SET todos = ? WHERE id = ?").run(items && JSON.stringify(items), id),
     setAgentSessionId: (id: string, a: string) => db.query("UPDATE sessions SET agent_session_id = ? WHERE id = ?").run(a, id),
     // Renamed in duckdock and not yet on the agent's side: its own names wait until it has this one (sessions.ts).
     renamed: (id: string) => !!(db.query("SELECT renamed FROM sessions WHERE id = ?").get(id) as Row | null)?.renamed,
     setRenamed: (id: string, on: boolean) => db.query("UPDATE sessions SET renamed = ? WHERE id = ?").run(on ? 1 : null, id),
     // A chat moved back here: its agent session and context stayed on the other host.
-    resetAgent: (id: string) => db.query("UPDATE sessions SET agent_session_id = NULL, context = NULL, status = 'idle' WHERE id = ?").run(id),
+    resetAgent: (id: string) => db.query("UPDATE sessions SET agent_session_id = NULL, context = NULL, todos = NULL, status = 'idle' WHERE id = ?").run(id),
     remove(id: string) {
       db.transaction(() => {
         db.query("DELETE FROM events WHERE session_id = ?").run(id);
@@ -267,6 +269,7 @@ function migrate(db: Database) {
   if (!scols.includes("base_sha")) db.run("ALTER TABLE sessions ADD COLUMN base_sha TEXT");
   if (!scols.includes("opts")) db.run("ALTER TABLE sessions ADD COLUMN opts TEXT");
   if (!scols.includes("context")) db.run("ALTER TABLE sessions ADD COLUMN context TEXT");
+  if (!scols.includes("todos")) db.run("ALTER TABLE sessions ADD COLUMN todos TEXT");
   if (!scols.includes("moved_from")) db.run("ALTER TABLE sessions ADD COLUMN moved_from TEXT");
   if (!scols.includes("remote")) db.run("ALTER TABLE sessions ADD COLUMN remote TEXT");
   if (!scols.includes("renamed")) db.run("ALTER TABLE sessions ADD COLUMN renamed INTEGER");

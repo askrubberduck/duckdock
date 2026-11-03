@@ -1,4 +1,5 @@
 import { exitOf } from "../hostd/proc.ts";
+import { todosOf } from "./todos.ts";
 import { type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentUsage, type ApprovalDecision, type BgTask, type ListModels, type ListUsage, type ModelInfo, type Question, type TokenCounts, type TurnUsage, type UsageWindow } from "../protocol.ts";
 import type { GetAccountRateLimitsResponse } from "./codex-protocol/v2/GetAccountRateLimitsResponse.ts";
 import type { GetAccountResponse } from "./codex-protocol/v2/GetAccountResponse.ts";
@@ -6,6 +7,7 @@ import type { RateLimitSnapshot } from "./codex-protocol/v2/RateLimitSnapshot.ts
 import type { Model } from "./codex-protocol/v2/Model.ts";
 import type { ModelListResponse } from "./codex-protocol/v2/ModelListResponse.ts";
 import type { ThreadItem } from "./codex-protocol/v2/ThreadItem.ts";
+import type { TurnPlanUpdatedNotification } from "./codex-protocol/v2/TurnPlanUpdatedNotification.ts";
 import type { ToolRequestUserInputParams } from "./codex-protocol/v2/ToolRequestUserInputParams.ts";
 import type { TokenUsageBreakdown } from "./codex-protocol/v2/TokenUsageBreakdown.ts";
 import type { ThreadTokenUsage } from "./codex-protocol/v2/ThreadTokenUsage.ts";
@@ -57,6 +59,7 @@ export function mapCodexNotification(method: string, params: any, started = new 
     return u.modelContextWindow ? [{ type: "context", used: u.last.totalTokens - u.last.reasoningOutputTokens, window: u.modelContextWindow }] : [];
   }
   if (method === "item/commandExecution/outputDelta") return params.delta ? [{ type: "output", id: params.itemId, chunk: params.delta }] : [];
+  if (method === "turn/plan/updated") return todosOf((params as TurnPlanUpdatedNotification).plan);
   if (method === "thread/name/updated") return params.threadName ? [{ type: "title", title: params.threadName }] : [];
   if (method === "turn/completed") {
     const t = params.turn;

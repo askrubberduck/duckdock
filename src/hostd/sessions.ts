@@ -421,6 +421,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if (e.type === "output") return liveOut(id, e.id, e.chunk, l.secrets);
     if (e.type === "tool_result") outEnd(l, e.id);
     append(id, e);
+    if (e.type === "todos" || e.type === "cleared") { // Session.todos: the latest list, none after a clear
+      db.setTodos(id, e.type === "todos" ? redact(e, l.secrets).items : null);
+      return broadcast("session", must(id));
+    }
     if (e.type === "approval_request" || e.type === "question") {
       l.asks.set(e.id, e.type === "question" ? e.questions : null);
       setStatus(id, "needs-approval");

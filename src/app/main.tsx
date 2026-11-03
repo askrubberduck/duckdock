@@ -18,8 +18,8 @@ import { AGENTS, PLAN_AGENTS, type AgentKind, type ApprovalDecision, type Permis
 import { t, tn } from "../i18n/index.ts";
 import { ContextChip, RunningStrip } from "./agents.tsx";
 import { AddMenu, Pending, useAttachments } from "./attach.tsx";
-import { ApprovalStrip, Chat, QuestionCard, Deliver, type ForkAt, HostDown, OpenEvent, retryOf } from "./chat.tsx";
-import { pagerCmd } from "../client/steps.ts";
+import { ApprovalStrip, Chat, QuestionCard, Deliver, type ForkAt, HostDown, OpenEvent, retryOf, TodoStrip } from "./chat.tsx";
+import { openTodos, pagerCmd } from "../client/steps.ts";
 import { answerPlan, type PlanAct, planOf } from "../client/tools.ts";
 import { canSeed, fastOf, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, type Slot, switchBy, syncLoadout, useAvailability } from "./models.tsx";
 import { LinkHost, links } from "./markdown.tsx";
@@ -1351,6 +1351,7 @@ function App({ client }: { client: Client }) {
               link={chatLink} from={cur.session.handoffFrom} fork={forkAt(cur)} retry={retry || undefined} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} /></Deliver.Provider></OpenEvent.Provider></LinkHost.Provider>
             {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} plan={planAct} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}
             {quest && <QuestionCard key={`${cur.key}/${quest.id}`} q={quest} answer={(answers) => cur.host.connected && run(call(cur.host.name, "session.answer", { session: cur.session.id, id: quest.id, answers }))} />}</HostDown.Provider>
+            {openTodos(cur.session) && <TodoStrip key={cur.key} items={cur.session.todos!} />}
             {composerEl}
           </Boundary>
         ) : (

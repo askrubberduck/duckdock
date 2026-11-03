@@ -3,6 +3,7 @@ import type { AskUserQuestionInput } from "@anthropic-ai/claude-agent-sdk/sdk-to
 import { which } from "../hostd/proc.ts";
 import { schemaContent, schemaQuestions } from "./questions.ts";
 import { claudeAcc } from "./turn-usage.ts";
+import { todosOf } from "./todos.ts";
 import { MCP_READ_TOOLS, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type BgTask, type Hunk, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type Question, type SlashCommand, type UsageWindow } from "../protocol.ts";
 
 // Whole: hostd cuts it to TEXT_CAP after redacting.
@@ -70,6 +71,7 @@ export function mapClaudeMessage(m: SDKMessage, cost: { total: number; inTurn?: 
       else if (b.type === "thinking" && b.thinking) out.push({ type: "thinking", text: b.thinking, ...p });
       else if (b.type === "tool_use") {
         out.push({ type: "tool_call", id: b.id, name: b.name, input: b.input, ...p });
+        if (b.name === "TodoWrite" && !m.parent_tool_use_id) out.push(...todosOf((b.input as { todos?: unknown })?.todos)); // a subagent's own list is not the chat's
         if (b.name === "Bash" || b.name === "Agent" || b.name === "Task") (cost.calls ??= new Map()).set(b.id, b.input);
       }
     }

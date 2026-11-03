@@ -14,6 +14,7 @@ import type { CheckStep } from "./deploy.ts";
 import { aliasOf, blockError, extra, kv, type Resolved } from "./sshconfig.ts";
 
 type Step = [delayMs: number, e: AgentEvent];
+const todoList = (done: number): AgentEvent => ({ type: "todos", items: ["Read the handler", "Fix the guard", "Run the tests"].map((text, i) => ({ text, status: i < done ? "done" : i === done ? "active" : "pending" })) });
 
 const PATCH_BRANCH = `diff --git a/src/app.ts b/src/app.ts
 --- a/src/app.ts
@@ -384,6 +385,8 @@ export function createMockClient(): Client {
     arr.push(ev);
     log.set(id, arr);
     if (e.type === "status") s.status = e.status;
+    if (e.type === "todos") s.todos = e.items;
+    if (e.type === "cleared") delete s.todos;
     if (e.type === "turn_end" && s.context) s.context = { ...s.context, used: Math.min(s.context.window, s.context.used + 8_000) };
     emit({ type: "event", host, event: ev });
     if (e.type === "turn_end" && host === "local" && s.agent !== "opencode") { // a running chat's rate-limit update
@@ -431,6 +434,12 @@ export function createMockClient(): Client {
         ] }],
         [0, { type: "status", status: "needs-approval" }],
       ] as Step[]) : ([
+      // "todos …": the agent's task list, one item done and the next in progress ("todos done": all done)
+      ...(text.startsWith("todos ") ? ([
+        [300, { type: "tool_call", id: `td${n}`, name: "TodoWrite", input: { todos: [] } }],
+        [0, todoList(0)],
+        [300, todoList(text === "todos done" ? 3 : 1)],
+      ] as Step[]) : []),
       ...(wrote ? ([
         [2500, { type: "tool_call", id: `mw${n}`, name: "Write", input: { file_path: wrote, content: "written\n" } }],
         [300, { type: "tool_result", id: `mw${n}`, output: `File created successfully at: ${wrote}`, isError: false, patch: [{ oldStart: 0, newStart: 1, lines: ["+written"] }] }],

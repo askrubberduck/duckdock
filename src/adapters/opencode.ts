@@ -1,5 +1,6 @@
 // One `opencode serve` (v2) per session, bound to loopback with a random Basic-auth password; JSON under /api + SSE.
 import { exitOf, runFile } from "../hostd/proc.ts";
+import { todosOf } from "./todos.ts";
 import { isV1, MCP_READ_TOOLS, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentUsage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type Question, type SlashCommand, type TokenCounts } from "../protocol.ts";
 
 
@@ -107,10 +108,12 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
     case "session.tool.input.started":
       st.tools.set(d.id, d.name);
       return [];
-    case "session.tool.called":
+    case "session.tool.called": {
       if (!once(st, d.id)) return [];
       st.compactions = 0;
-      return [{ type: "tool_call", id: d.id, name: st.tools.get(d.id) ?? "tool", input: d.input }];
+      const name = st.tools.get(d.id) ?? "tool";
+      return [{ type: "tool_call", id: d.id, name, input: d.input }, ...(name === "todowrite" ? todosOf(d.input?.todos) : [])];
+    }
     // once per call: a re-sent end must not read as a second result
     // A shell's exit status; codemode's execute marks a failed script metadata.error.
     case "session.tool.success":

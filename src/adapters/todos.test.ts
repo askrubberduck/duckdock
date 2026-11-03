@@ -1,0 +1,41 @@
+import { expect, test } from "bun:test";
+import { join } from "node:path";
+import type { AdapterEvent } from "../protocol.ts";
+import { mapClaudeMessage } from "./claude.ts";
+import { mapCodexNotification } from "./codex.ts";
+import { mapOpencodeEvent, newState } from "./opencode.ts";
+
+const lines = async (name: string) =>
+  (await Bun.file(join(import.meta.dir, "fixtures", name)).text()).trim().split("\n").map((l) => JSON.parse(l));
+const todos = (es: AdapterEvent[]) => es.filter((e) => e.type === "todos");
+
+test("claude TodoWrite -> todos, the active item in its activeForm; a subagent's is not the chat's", async () => {
+  const es = (await lines("claude-todos.jsonl")).flatMap((m) => mapClaudeMessage(m, { total: 0 }));
+  expect(es.filter((e) => e.type === "tool_call").length).toBe(2); // the calls stay
+  expect(todos(es)).toEqual([{ type: "todos", items: [
+    { text: "Add the todos event", status: "done" },
+    { text: "Mapping claude TodoWrite", status: "active" },
+    { text: "Store Session.todos", status: "pending" },
+  ] }]);
+});
+
+test("codex turn/plan/updated -> todos", async () => {
+  const es = (await lines("codex-todos.jsonl")).flatMap((m) => mapCodexNotification(m.method, m.params));
+  expect(es).toEqual([{ type: "todos", items: [
+    { text: "Read the adapter", status: "done" },
+    { text: "Map turn/plan/updated", status: "active" },
+    { text: "Write the test", status: "pending" },
+  ] }]);
+});
+
+test("opencode todowrite -> its call and todos; cancelled counts as done", async () => {
+  const st = newState("ses_1");
+  const es = (await lines("opencode-v2-todos.jsonl")).flatMap((m) => mapOpencodeEvent(m, st));
+  expect(es[0]).toMatchObject({ type: "tool_call", name: "todowrite" });
+  expect(todos(es)).toEqual([{ type: "todos", items: [
+    { text: "Find the handler", status: "done" },
+    { text: "Fix the guard", status: "active" },
+    { text: "Old idea", status: "done" },
+    { text: "Run the tests", status: "pending" },
+  ] }]);
+});

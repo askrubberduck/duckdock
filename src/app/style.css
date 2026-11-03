@@ -218,6 +218,23 @@ details.tool > .group-body { font: var(--text-md)/var(--lh-md) var(--font-sans);
 .tool.think > summary > .sum { font-family: var(--font-sans); }
 .tool.think .think-body { margin: var(--sp-1) 0 var(--sp-2) 22px; color: var(--fg-muted); font: var(--text-sm)/var(--lh-sm) var(--font-sans); }
 .tool .dot { margin: 0 var(--sp-1); }
+/* the agent's task list: in the transcript, and above the composer (its strip opens it) */
+.todos { display: grid; gap: 2px; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); }
+.todos .hd { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--text-xs); color: var(--fg-muted); margin-bottom: 2px; }
+.todos .n, .todo-strip .n { margin-left: auto; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.todo { display: flex; gap: var(--sp-2); align-items: baseline; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.todo .g { width: 16px; flex: none; text-align: center; font-family: var(--font-mono); }
+.todo.done { color: var(--fg-muted); } .todo.done .t { text-decoration: line-through; } .todo.done .g { color: var(--ok); }
+.todo.active { color: var(--fg); font-weight: 500; } .todo.active .g { color: var(--accent); }
+.todo.pending { color: var(--fg-muted); } .todo.pending .g { color: var(--fg-faint); }
+.todo-strip { max-width: var(--composer-max); margin: 0 auto var(--sp-1); width: calc(100% - 2 * var(--sp-4)); box-sizing: border-box; display: grid; gap: var(--sp-1); flex-shrink: 0; }
+.todo-strip .todos { max-height: 40vh; overflow: auto; }
+.todo-strip > button { display: flex; align-items: center; gap: var(--sp-2); width: 100%; padding: var(--sp-1-5) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); font-size: var(--text-xs); text-align: left; }
+.todo-strip .cur { min-width: 0; color: var(--fg); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.todo-strip .cur .g { color: var(--accent); font-family: var(--font-mono); margin-right: 6px; }
+.todo-strip > button > .icon { flex: none; color: var(--fg-faint); }
+.todo-strip > button[aria-expanded="false"] > .icon { transform: rotate(180deg); }
+.todo-prog { flex: none; font: var(--text-2xs)/1 var(--font-mono); color: var(--fg-muted); padding: 3px 5px; border-radius: var(--r-sm); background: var(--surface-3); }
 .group-head { min-height: var(--h-sm); justify-content: flex-start; gap: var(--sp-1-5); padding: 0; font-size: var(--text-xs); text-align: left; }
 .group-head:hover:not(:disabled) { background-image: none; }
 .group-head { max-width: 100%; white-space: nowrap; }

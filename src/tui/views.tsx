@@ -5,7 +5,7 @@ import { VERSION, type Project, type PullRequest, type Question, type SessionEve
 import { prOf, stackOf } from "../client/prs.ts";
 import { hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
-import { agentNow, agentUses, agentWho, exitCode, liveLines, nowStep, omittedOf, runEnd, stepOf, thinkStep, withWho, type StepKind } from "../client/steps.ts";
+import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, stepOf, thinkStep, TODO_GLYPH, todoCall, todoCount, withWho, type StepKind } from "../client/steps.ts";
 import { askChanges, askNetwork, askWhat, changeOf, planHead, planOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import type { ChangedFile } from "../client/changes.ts";
@@ -261,14 +261,17 @@ export const chatNear = (near: string, id: string) => state.hosts.find((h) => h.
 // of: on a background Agent's second result (its end, after the placeholder), the call; it is an entry of its own.
 // end: a shell's shell_end. ms: on a turn_end, the turn's duration since its turn_start.
 // step: an Agent call's latest progress event. ans: a plan's answer (its block folds; no ⎿ line of its own); qa: a
-// question's answers, shown under each question.
-export interface Node { ans?: Extract<SessionEvent, { type: "approval_resolved" }>; qa?: Extract<SessionEvent, { type: "answered" }>; e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; end?: Extract<SessionEvent, { type: "shell_end" }>; kids: Node[]; size: number; up?: Node; of?: Node; ms?: number; step?: Extract<SessionEvent, { type: "progress" }> }
+// question's answers, shown under each question. fold: a todos event before the last one (steps.ts lastTodos).
+export interface Node { fold?: boolean; ans?: Extract<SessionEvent, { type: "approval_resolved" }>; qa?: Extract<SessionEvent, { type: "answered" }>; e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; end?: Extract<SessionEvent, { type: "shell_end" }>; kids: Node[]; size: number; up?: Node; of?: Node; ms?: number; step?: Extract<SessionEvent, { type: "progress" }> }
 export function tree(es: SessionEvent[]): Node[] {
   const top: Node[] = [], calls = new Map<string, Node>(), shells = new Map<string, Node>(), plans = new Map<string, Node>(), asked = new Map<string, Node>();
   const bump = (n?: Node) => { for (; n; n = n.up) n.size++; };
+  const todo = new Set<string>(), live = lastTodos(es);
   let start: number | undefined;
   for (const e of es) {
     if (e.type === "turn_start") start = e.ts;
+    if (todoCall(e)) todo.add(e.id);
+    if ((e.type === "tool_call" || e.type === "tool_result") && todo.has(e.id)) continue;
     if (e.type === "shell_end") {
       const sh = shells.get(e.id);
       if (sh) (sh.end = e), sh.size++;
@@ -293,7 +296,7 @@ export function tree(es: SessionEvent[]): Node[] {
     const end = c?.res && c.e.type === "tool_call" && isAgentTool(c.e.name);
     if (c && !end) { c.res = e as Node["res"]; bump(c); continue; }
     const up = "parent" in e && e.parent ? calls.get(e.parent) : undefined;
-    const n: Node = { e, kids: [], size: 1, up, ...(end && { of: c }), ...(e.type === "turn_end" && start !== undefined && { ms: e.ts - start }) };
+    const n: Node = { e, kids: [], size: 1, up, ...(end && { of: c }), ...(e.type === "turn_end" && start !== undefined && { ms: e.ts - start }), ...(e.type === "todos" && e !== live && { fold: true }) };
     if (e.type === "tool_call") calls.set(e.id, n);
     if (e.type === "shell") shells.set(e.id, n);
     if (e.type === "approval_request" && planOf(e) !== undefined) plans.set(e.id, n);
@@ -414,6 +417,8 @@ function FirstLine({ out, fg }: { out: string; fg: string }) {
     </box>
   );
 }
+// A task's glyph and text colours: done dim, the active one bright.
+export const TODO_FG = { done: [C.ok, C.faint], active: [C.accent, C.bright], pending: [C.faint, C.dim] } as const;
 const KIND: Record<StepKind, string> = { think: "✻", shell: "$", read: "≡", edit: "✎", search: "⌕", web: "◍", skill: "✦", agent: "◆", mcp: "⊞", todo: "☐", tool: "•" };
 // Claude Code's look: ● text as markdown, ● Tool(arg) with ⎿ its result, a blank row between entries. open: results
 // in full and subagent steps nested, else first lines and a count.
@@ -573,6 +578,18 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       return <text fg={C.dim} marginTop={1} wrapMode="none">⇄ {t("move.line", { host: e.fromHost })}</text>;
     case "cleared":
       return <text fg={C.dim} marginTop={1}>○ {t("chat.cleared")}</text>;
+    case "todos": { // the last list as a checklist, an earlier one as a line
+      const c = todoCount(e.items), count = `${c.done}/${c.total}`;
+      if (n.fold) return <text fg={C.dim} marginTop={1} wrapMode="none">{KIND.todo} {t("todos.updated")} {count}</text>;
+      return (
+        <box flexDirection="column" marginTop={1} flexShrink={0}>
+          <text fg={C.dim}><b fg={C.bright}>{t("todos.title")}</b> {count}</text>
+          <box flexDirection="column" paddingLeft={2} flexShrink={0}>
+            {e.items.map((x, i) => <text key={i} fg={TODO_FG[x.status][1]}><span fg={TODO_FG[x.status][0]}>{TODO_GLYPH[x.status]}</span> {x.status === "active" ? <b>{x.text}</b> : x.text}</text>)}
+          </box>
+        </box>
+      );
+    }
     case "rewound":
       return <text fg={C.dim} marginTop={1}>○ {t("fork.line")}</text>;
     case "forked":
@@ -586,7 +603,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
     case "message_resolved":
       return <text fg={C.dim}>  ⎿  {t(e.delivered ? "msg.delivered" : "msg.discarded")}</text>;
   }
-}, (a, b) => a.n.e === b.n.e && a.n.size === b.n.size && a.pending === b.pending && a.open === b.open && a.syntax === b.syntax && a.width === b.width && a.live === b.live);
+}, (a, b) => a.n.e === b.n.e && a.n.size === b.n.size && a.n.fold === b.n.fold && a.pending === b.pending && a.open === b.open && a.syntax === b.syntax && a.width === b.width && a.live === b.live);
 
 // Under an entry, a line for each of its events with a part not shown; a click opens it (dump).
 export const Omitted = ({ n, dump }: { n: Node; dump: (seq: number) => void }) =>

@@ -15,11 +15,11 @@ import { selAt, anchorOf, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, d
 import { procStats } from "../hostd/proc.ts";
 import { useCleared } from "../client/cleared.ts";
 import { liveEvents } from "../hostd/handoff.ts";
-import { C, chatNear, Click, QChip, Duck, Entry, FileLine, Omitted, onTick, RemoteLine, useLinkClick, Working, Form, MenuList, Panel, Popup, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
+import { C, chatNear, Click, QChip, Duck, Entry, FileLine, Omitted, onTick, RemoteLine, TODO_FG, useLinkClick, Working, Form, MenuList, Panel, Popup, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { defaultPick, diffBases, duration, prOf } from "../client/prs.ts";
 import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type ChangedFile } from "../client/changes.ts";
 import { answerPlan, planOf, toolLabel, type PlanAct } from "../client/tools.ts";
-import { nowStep, pagerCmd } from "../client/steps.ts";
+import { nowStep, openTodos, pagerCmd, TODO_GLYPH, todoCount } from "../client/steps.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
 import { lastFile, PREFS, readBell, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLoadout } from "../client/prefs.ts";
 import { openState } from "../client/state.ts";
@@ -60,7 +60,7 @@ type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, strin
 // (p: the project's trust mode), tickets (T: a new workspace from one).
 // up: the popup this one was opened from (a menu's row, a tasks' x): esc goes back to it, its query and row kept.
 type Pop = ({ up?: Pop } & (
-  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "trust" | "turns" | "tickets" | "factory"; q: string; idx: number; sel?: string; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
+  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "todos" | "trust" | "turns" | "tickets" | "factory"; q: string; idx: number; sel?: string; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document), ↑/↓ scroll it.
   | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string; doc?: string }
@@ -648,7 +648,7 @@ function App({ client }: { client: Client }) {
   // The project went away (removed, host disconnected): close its popup.
   useEffect(() => {
     const m = pop?.k === "menu" ? pop : undefined;
-    if ((m?.kind === "trust" && !findProject(m.host!, m.project!)) || ((m?.kind === "usage" || m?.kind === "turns" || pop?.k === "tasks") && !cur)) setPop(null);
+    if ((m?.kind === "trust" && !findProject(m.host!, m.project!)) || ((m?.kind === "usage" || m?.kind === "todos" || m?.kind === "turns" || pop?.k === "tasks") && !cur)) setPop(null);
     // Answered elsewhere (the app, another TUI, the chat's prompt): the next one waiting.
     if (pop?.k === "approve" && pendingApproval(pop.key)?.id !== pop.id) approveAt(pendList()[0]);
   });
@@ -1298,6 +1298,13 @@ function App({ client }: { client: Client }) {
     ];
   }
 
+  // /todos: the chat's latest task list, done ones too.
+  const todoItems = (): Item[] => {
+    const xs = cur?.session.todos ?? [];
+    return xs.length ? xs.map((x) => ({ left: x.text, right: "", keep: true, fg: TODO_FG[x.status][1], glyph: [TODO_GLYPH[x.status], TODO_FG[x.status][0]] }))
+      : [{ left: t("todos.none"), right: "", keep: true, fg: C.dim }];
+  };
+
   // Fork or reset: a picker of the open chat's finished turns (what is not rewound away), newest first.
   const turnsPick = (how: "tab" | "workspace" | "reset") =>
     !cur ? false : midTurn(cur.session.status) ? notify(`✕ ${t("handoff.busy")}`) : setPop({ k: "menu", kind: "turns", q: "", idx: 0, how });
@@ -1426,6 +1433,7 @@ function App({ client }: { client: Client }) {
     factory: () => setPop({ k: "menu", kind: "factory", q: "", idx: 0 }),
     discard: () => resolveMsg(false),
     usage: () => (cur ? setPop({ k: "menu", kind: "usage", q: "", idx: 0 }) : false),
+    todos: () => (cur ? setPop({ k: "menu", kind: "todos", q: "", idx: 0 }) : false),
     hostInfo: () => {
       const host = cur?.host.name ?? at?.h.name ?? connectedHosts()[0];
       return host ? setPop({ k: "menu", kind: "host", q: "", idx: Math.max(0, hostItems(host).findIndex((x) => x.run)), host }) : false;
@@ -1596,7 +1604,7 @@ function App({ client }: { client: Client }) {
   }
   const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m) : m.kind === "palette" ? paletteItems(m.q)
     : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : m.kind === "checks" ? checkItems() : m.kind === "host" ? hostItems(m.host!)
-      : m.kind === "usage" ? usageItems() : m.kind === "turns" ? turnItems(m.how!) : m.kind === "trust" ? trustItems(m.host!, m.project!) : m.kind === "tickets" ? ticketItems(m.host!, m.project!) : m.kind === "factory" ? factoryItems() : activity.map((a) => ({ left: a, right: "" })))
+      : m.kind === "usage" ? usageItems() : m.kind === "todos" ? todoItems() : m.kind === "turns" ? turnItems(m.how!) : m.kind === "trust" ? trustItems(m.host!, m.project!) : m.kind === "tickets" ? ticketItems(m.host!, m.project!) : m.kind === "factory" ? factoryItems() : activity.map((a) => ({ left: a, right: "" })))
       .filter((x) => fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()));
   // /factory: the row shown selected is held by its id from the first render it appears in (opened, filtered, loaded).
   useEffect(() => {
@@ -2034,7 +2042,7 @@ function App({ client }: { client: Client }) {
       const pics = atts.get(cur.key) ?? [], picRows = (pics.length ? 1 : 0) + (lostHere.length ? 1 : 0) + run.lines.length + (run.more ? 1 : 0); // and the running strip's and the lost line
       // rows left above the composer (its bottom border) less the notes under the list
       const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 5 - (inRows + 1 + picRows) - (slashErr ? 1 : 0)));
-      segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session), plan }, mainW - 6);
+      segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session), plan, todos: openTodos(cur.session) }, mainW - 6);
       // shell mode: its note in their place// `└─… ─┘`, right-aligned
       if (bang) segs = [{ text: cut(t("shell.mode"), mainW - 6), level: "shell" }];
       typed = typing;
@@ -2160,6 +2168,7 @@ function App({ client }: { client: Client }) {
       : p.kind === "models" ? `${t("models.model")} · ${tg ? `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ""}`
       : p.kind === "add" ? t("modal.addProject") : p.kind === "palette" ? t("tui.paletteTitle") : p.kind === "checks" ? `${t("pr.checks")} · #${prView?.n}`
       : p.kind === "host" ? t("tui.hostTitle", { host: p.host! }) : p.kind === "usage" && cur ? t("tui.usageTitle", { agent: cur.session.agent, host: cur.host.name })
+      : p.kind === "todos" ? `${t("todos.title")}${cur?.session.todos?.length ? ` ${todoCount(cur.session.todos).done}/${cur.session.todos.length}` : ""}`
       : p.kind === "trust" ? t("tui.trust", { name: findProject(p.host!, p.project!)?.name ?? "" }) : p.kind === "tickets" ? t("tui.ticketsTitle") : p.kind === "factory" ? t("factory.title")
       : p.kind === "turns" ? t(p.how === "reset" ? "fork.reset" : p.how === "workspace" ? "fork.workspace" : "fork.tab") : t("tui.k.log");
   };
@@ -2290,7 +2299,7 @@ function App({ client }: { client: Client }) {
               <text fg={line} flexShrink={0} wrapMode="none">─{composer ? "┤" : "┘"}</text>
             </box>
             {composer && <box border={["left", "right"]} borderColor={line} flexShrink={0} flexDirection="column" paddingX={1}>{composer}</box>}
-            {composer && <text fg={line} height={1} flexShrink={0} wrapMode="none">└<span fg={typed ? glow : line}>{"─".repeat(Math.max(1, mainW - 5 - width(segs.map((x) => x.text).join(SEP))))}</span> {segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : x.level === "shell" ? C.shell : x.level === "plan" ? C.plan : C.dim}>{x.text}</span>])} <span fg={typed ? glow : line}>─</span>┘</text>}
+            {composer && <text fg={line} height={1} flexShrink={0} wrapMode="none">└<span fg={typed ? glow : line}>{"─".repeat(Math.max(1, mainW - 5 - width(segs.map((x) => x.text).join(SEP))))}</span> {segs.flatMap((x, i) => [...(i ? [<span key={`s${i}`} fg={C.dim}>{SEP}</span>] : []), <span key={i} fg={x.level === "err" ? C.err : x.level === "warn" ? C.warn : x.level === "shell" ? C.shell : x.level === "plan" ? C.plan : x.level === "accent" ? C.accent : C.dim}>{x.text}</span>])} <span fg={typed ? glow : line}>─</span>┘</text>}
             {slash}
           </box>
         ) : (

@@ -4,11 +4,11 @@
 import { createContext, Fragment, type KeyboardEvent, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, outputOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { useCleared } from "../client/cleared.ts";
-import { agentNow, agentUses, agentWho, exitCode, liveLines, nowStep, omittedOf, runEnd, type StepKind, stepOf, thinkStep, withWho } from "../client/steps.ts";
+import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, type StepKind, stepOf, thinkStep, TODO_GLYPH, todoCall, todoCount, withWho } from "../client/steps.ts";
 import { askChanges, askNetwork, askWhat, type Change, type PlanAct, planHead, planOf, readLines, toolLabel } from "../client/tools.ts";
 import { fmtTime, fullTime, turnFoot } from "../client/look.ts";
 import { t, tn, usd } from "../i18n/index.ts";
-import { type AgentKind, type ApprovalDecision, type SessionEvent, type SessionStatus } from "../protocol.ts";
+import { type AgentKind, type ApprovalDecision, type SessionEvent, type SessionStatus, type TodoItem } from "../protocol.ts";
 import { type LoadImage, Thumbs } from "./attach.tsx";
 import { Markdown } from "./markdown.tsx";
 import { prefs } from "./settings.tsx";
@@ -34,6 +34,7 @@ export type Item =
   | { k: "shell"; seq: number; e: Ev<"shell">; end?: Ev<"shell_end"> } // session.shell, with its end once it came
   | { k: "msg"; seq: number; e: Ev<"message"> | Ev<"message_sent">; end?: Ev<"message_resolved"> } // another chat's message, with its resolution once it came
   | { k: "q"; seq: number; e: Ev<"question">; end?: Ev<"answered"> } // the agent's questions, with their answers once they came
+  | { k: "todos"; seq: number; e: Ev<"todos">; fold: boolean } // fold: not the last list (steps.ts lastTodos), one row
   | Tool;
 export interface Group { k: "group"; seq: number; items: Item[]; tools: number; msgs: number; failed: number; names: string[]; add: number; del: number }
 export interface Turn { seq: number; n?: number; start: number; last: number; started: boolean; end?: Ev<"turn_end">; cut?: boolean; items: Item[] }
@@ -54,6 +55,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   // A subagent outlives the turn that started it (a background one, a codex child): its steps go under its call by
   // these, kept across turns, and never open a turn. rows: Agent calls; subs: the calls made inside them.
   const rows = new Map<string, Tool>(), subs = new Map<string, Tool>();
+  const todo = new Set<string>(), last = lastTodos(events); // calls a todos event shows instead
   let cur: Turn | undefined;
   const open = (e: SessionEvent) => {
     cur = { seq: e.seq, start: e.ts, last: e.ts, started: false, items: [] };
@@ -68,6 +70,8 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   };
   for (const e of events) {
     if (e.type === "status") continue;
+    if (todoCall(e)) todo.add(e.id);
+    if ((e.type === "tool_call" || e.type === "tool_result") && todo.has(e.id)) continue;
     const row = "parent" in e && e.parent ? rows.get(e.parent) : undefined;
     if (row) {
       const list = (row.sub ??= []);
@@ -132,7 +136,8 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
         const x = { k: "q" as const, seq: e.seq, e };
         qs.set(e.id, x);
         c.items.push(x);
-      } else if (e.type === "message" || e.type === "message_sent") {
+      } else if (e.type === "todos") c.items.push({ k: "todos", seq: e.seq, e, fold: e !== last });
+      else if (e.type === "message" || e.type === "message_sent") {
         const x = { k: "msg" as const, seq: e.seq, e };
         msgs.set(e.id, x);
         c.items.push(x);
@@ -169,7 +174,7 @@ const planItem = (i: Item) => (i.k === "tool" ? planOf(i.ask ?? (i.call && { too
 export function collapse(turn: Turn): (Item | Group)[] {
   const lastText = turn.items.findLast((i) => i.k === "text");
   const lastTool = turn.end ? undefined : turn.items.findLast((i) => i.k === "tool");
-  const keep = (i: Item) => i.k === "user" || i.k === "shell" || i.k === "msg" || i.k === "q" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i === lastText || i === lastTool || !!planItem(i) || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
+  const keep = (i: Item) => i.k === "user" || i.k === "shell" || i.k === "msg" || i.k === "q" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || (i.k === "todos" && !i.fold) || i === lastText || i === lastTool || !!planItem(i) || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
   const out: (Item | Group)[] = [];
   let run: Item[] = [];
   const flush = () => {
@@ -470,6 +475,30 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   );
 }
 
+// The agent's task list as a checklist: done struck through, the active one bright.
+const TodoList = ({ items }: { items: TodoItem[] }) => (
+  <div className="todos">
+    <div className="hd"><Icon name="listChecks" size={12} />{t("todos.title")}<span className="n">{`${todoCount(items).done}/${items.length}`}</span></div>
+    {items.map((x, i) => <div key={i} className={`todo ${x.status}`}><span className="g">{TODO_GLYPH[x.status]}</span><span className="t">{x.text}</span></div>)}
+  </div>
+);
+// Above the composer while something on the list is left (steps.ts openTodos): the active item, else the next
+// pending, and the count; a click opens the whole list above it.
+export function TodoStrip({ items }: { items: TodoItem[] }) {
+  const [open, setOpen] = useState(false);
+  const now = items.find((x) => x.status === "active") ?? items.find((x) => x.status === "pending");
+  return (
+    <div className="todo-strip">
+      {open && <TodoList items={items} />}
+      <button className="ghost" aria-expanded={open} title={t(open ? "todos.hide" : "todos.show")} onClick={() => setOpen(!open)}>
+        {now && <span className="cur"><span className="g">{TODO_GLYPH[now.status]}</span>{now.text}</span>}
+        <span className="n">{`${todoCount(items).done}/${items.length}`}</span>
+        <Icon name="chevronDown" size={12} />
+      </button>
+    </div>
+  );
+}
+
 // The model's reasoning: its first line, all of it open.
 const ThinkRow = ({ e }: { e: Ev<"thinking"> }) => (
   <details className="tool think">
@@ -587,6 +616,8 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
       return <MsgRow i={i} link={link} />;
     case "q": // pending: QuestionCard answers it
       return <QuestionBlock e={i.e} end={i.end} />;
+    case "todos":
+      return i.fold ? <div className="tool"><Icon name="listChecks" /><b>{t("todos.updated")}</b><span className="hint">{`${todoCount(i.e.items).done}/${i.e.items.length}`}</span></div> : <TodoList items={i.e.items} />;
     case "tool": {
       const plan = planItem(i);
       if (plan) return (

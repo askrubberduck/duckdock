@@ -25,6 +25,11 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
       return emit({ type: "turn_complete", costUsd: 0 });
     }
     if (text === "!exit") return emit({ type: "exit", message: "fake died" });
+    // "!todos <json>": the agent's task list, these items
+    if (text.startsWith("!todos ")) {
+      emit({ type: "todos", items: JSON.parse(text.slice(7)) });
+      return emit({ type: "turn_complete" });
+    }
     // "?…": a question of three (one choice; several or a typed one; a secret typed one), its answers echoed
     if (text.startsWith("?")) {
       const answers = new Promise<string[][] | null>((r) => questions.set(id, r));

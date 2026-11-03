@@ -1,7 +1,7 @@
 // A transcript step as one row, shared by the app and the TUI: what kind it is (its icon), a title (the agent's own
 // description when it gives one), a short preview (command, path, pattern), whether it failed and how, the lines
 // it changed and how long it took.
-import type { SessionEvent } from "../protocol.ts";
+import type { Session, SessionEvent, TodoItem } from "../protocol.ts";
 import { t } from "../i18n/index.ts";
 import { changeOf, toolArg, toolLabel, type Change } from "./tools.ts";
 import { fmtDuration } from "./store.ts";
@@ -32,6 +32,18 @@ const KINDS: [RegExp, StepKind][] = [
   [/^mcp__|^[\w-]+\.[\w-]+$/, "mcp"],
 ];
 export const kindOf = (name: string): StepKind => KINDS.find(([re]) => re.test(name.toLowerCase()))?.[1] ?? "tool";
+
+// The agent's task list (a todos event) in place of its tool's row: the call (a subagent's own stays a step) and its
+// result. The transcript shows the last list since a clear in full (lastTodos), earlier ones as one line.
+export const todoCall = (e: SessionEvent): e is Extract<SessionEvent, { type: "tool_call" }> => e.type === "tool_call" && !e.parent && kindOf(e.name) === "todo";
+export const lastTodos = (evs: SessionEvent[]) => {
+  const e = evs.findLast((e) => e.type === "todos" || e.type === "cleared");
+  return e?.type === "todos" ? e : undefined;
+};
+export const todoCount = (items: TodoItem[]) => ({ done: items.filter((x) => x.status === "done").length, total: items.length });
+// Outside the transcript only while something on it is left.
+export const openTodos = (s: Pick<Session, "todos">) => (s.todos?.some((x) => x.status !== "done") ? s.todos : undefined);
+export const TODO_GLYPH: Record<TodoItem["status"], string> = { done: "✓", active: "◐", pending: "☐" };
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 // One row's text: its first non-blank line (\r ends one too), control characters as spaces.
@@ -101,7 +113,7 @@ export function nowStep(evs: SessionEvent[]): { text: string; at: number } | und
     if (e.type === "turn_start") return;
     if (e.type === "tool_result" || e.type === "shell_end") ended.add(e.id);
     else if (e.type === "shell" && !ended.has(e.id)) return { text: oneLine(e.command), at: e.ts };
-    else if (e.type === "tool_call" && !e.parent && !ended.has(e.id)) {
+    else if (e.type === "tool_call" && !e.parent && !ended.has(e.id) && kindOf(e.name) !== "todo") {
       const s = stepOf(e.name, e.input);
       return { text: s.kind === "shell" && s.preview ? s.preview : s.preview ? `${s.title} ${s.preview}` : s.title, at: e.ts };
     }
