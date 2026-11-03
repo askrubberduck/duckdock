@@ -1,5 +1,6 @@
 import { getSessionInfo, query, renameSession, type AccountInfo, type EffortLevel, type ModelInfo as SdkModel, type Options, type PermissionMode as SdkPermissionMode, type PermissionResult, type PermissionUpdate, type SDKControlGetContextUsageResponse, type SDKControlGetUsageResponse, type SDKControlInitializeResponse, type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
 import type { AskUserQuestionInput } from "@anthropic-ai/claude-agent-sdk/sdk-tools";
+import { isAbsolute, relative, resolve } from "node:path";
 import { which } from "../hostd/proc.ts";
 import { schemaContent, schemaQuestions } from "./questions.ts";
 import { claudeAcc } from "./turn-usage.ts";
@@ -337,8 +338,14 @@ export const neverRules = (us: PermissionUpdate[]) =>
 // (a deny result carries no updatedPermissions; the adapter adds them to the session's flag settings).
 export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<string, (d: ApprovalDecision, message?: string) => void>,
   asked = new Map<string, (a: string[][] | null) => void>(), deny: (rules: string[]) => void = () => {}): Options {
-  // "never" answers no rule covers (a directory grant, say): the same tool and input are refused unasked.
-  const never = new Set<string>();
+  // "never" answers to a directory grant: any later ask for a path under one is refused unasked (the CLI has no deny
+  // for directories). Those with neither rules nor directories: the same tool and input.
+  const neverDirs: string[] = [], never = new Set<string>();
+  const underNever = (input: Record<string, unknown>, blocked?: string) =>
+    [blocked, input.file_path, input.path, input.notebook_path].some((p) => typeof p === "string" && neverDirs.some((d) => {
+      const r = relative(d, resolve(opts.cwd, p));
+      return r !== ".." && !r.startsWith("../") && !isAbsolute(r);
+    }));
   const ask = (id: string, questions: Question[], signal: AbortSignal) => {
     const answer = new Promise<string[][] | null>((r) => {
       asked.set(id, (a) => (asked.delete(id), r(a)));
@@ -369,7 +376,7 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
     // here in bypass too (CLI 2.1, despite the SDK's warning that bypass shadows this callback).
     // suppressAlwaysAllowRule: the rule "always" would write grants more than this ask, so none is offered
     // and an "always" answer counts as allow.
-    canUseTool: async (tool, toolInput, { suggestions, suppressAlwaysAllowRule, toolUseID, signal }): Promise<PermissionResult> => {
+    canUseTool: async (tool, toolInput, { suggestions, suppressAlwaysAllowRule, toolUseID, signal, blockedPath }): Promise<PermissionResult> => {
       // duckdock's ticket reads, unasked (not allowedTools: the SDK warns that it shadows this callback)
       // and a factory role's answer and acceptance verdict, a product's decision and revision (its chat asks: plan mode, never bypass; hostd takes it from that chat alone)
       if (opts.mcp && [...MCP_READ_TOOLS, "factory_answer", "factory_accept_verdict", "factory_decide", "factory_revise"].some((t) => tool === `mcp__duckdock__${t}`)) return { behavior: "allow", updatedInput: toolInput };
@@ -383,7 +390,7 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
       }
       // The plan's approval: plan mode ends into the chat's own permission, not a mode the CLI suggests.
       const exit = tool === "ExitPlanMode", key = `${tool}\0${JSON.stringify(toolInput)}`;
-      if (never.has(key)) return { behavior: "deny", message: "Denied by user for the rest of this session" };
+      if (never.has(key) || underNever(toolInput, blockedPath)) return { behavior: "deny", message: "Denied by user for the rest of this session" };
       const grant = suppressAlwaysAllowRule || exit ? undefined : suggestions?.length ? suggestions : undefined;
       const always = grant && alwaysOf(grant);
       const decision = new Promise<{ d: ApprovalDecision; m?: string }>((r) => {
@@ -393,9 +400,10 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
       opts.emit({ type: "approval_request", id, tool, input: toolInput, ...(always && { always }) });
       const { d, m } = await decision;
       if (d === "never") {
-        const rules = neverRules(grant ?? []);
+        const rules = neverRules(grant ?? []), dirs = (grant ?? []).flatMap((u) => (u.type === "addDirectories" ? u.directories.map((x) => resolve(opts.cwd, x)) : []));
         if (rules.length) deny(rules);
-        else never.add(key);
+        neverDirs.push(...dirs);
+        if (!rules.length && !dirs.length) never.add(key);
         return { behavior: "deny", message: m ? `Denied by user for the rest of this session: ${m}` : "Denied by user for the rest of this session" };
       }
       if (d === "deny")

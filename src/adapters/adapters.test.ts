@@ -1051,7 +1051,7 @@ test("claude approvals: always says what it grants; suppressed, it is a plain al
   expect(pending.has("t3")).toBe(false);
 });
 
-test("claude never: a deny, its suggested rules as session deny rules; with none, the same call is refused unasked", async () => {
+test("claude never: a deny, its suggested rules as session deny rules, its directories refused unasked", async () => {
   const events: AdapterEvent[] = [];
   const pending = new Map<string, (d: ApprovalDecision) => void>();
   const denied: string[][] = [];
@@ -1067,8 +1067,12 @@ test("claude never: a deny, its suggested rules as session deny rules; with none
   pending.get("t2")!("never");
   expect(await r).toMatchObject({ behavior: "deny" });
   const asks = events.filter((e) => e.type === "approval_request").length;
-  expect(await ask({ command: "cat /y/z" }, { suggestions: dirs, toolUseID: "t3" })).toMatchObject({ behavior: "deny" }); // unasked
+  expect(await ask({ command: "cat /y/w" }, { suggestions: dirs, toolUseID: "t3", blockedPath: "/y/w" })).toMatchObject({ behavior: "deny" }); // unasked
+  expect(await o.canUseTool!("Read", { file_path: "/y/sub/b" }, { signal: new AbortController().signal, toolUseID: "t4", requestId: "r", suggestions: dirs })).toMatchObject({ behavior: "deny" });
   expect(events.filter((e) => e.type === "approval_request")).toHaveLength(asks);
+  void o.canUseTool!("Read", { file_path: "/yy/b" }, { signal: new AbortController().signal, toolUseID: "t5", requestId: "r" }); // not under /y: asked
+  expect(events.filter((e) => e.type === "approval_request")).toHaveLength(asks + 1);
+  pending.get("t5")!("deny");
   expect(denied).toHaveLength(1);
   expect(neverRules(dirs)).toEqual([]);
 });
