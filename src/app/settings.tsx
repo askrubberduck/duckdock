@@ -830,7 +830,7 @@ function AdvancedPage({ client, h, install, remove }: { client: Client; h: HostS
       <SystemSec client={client} h={h} />
       <Sec id="hostd" title="hostd" head={<><span className="grow" /><Mark s={rs} /></>}>
         <Err e={rs.err} />
-        <div className="danger-row"><span className="grow mono">{h.version ?? "?"}</span><button disabled={!h.connected} onClick={() => setRestart(true)}>{t("menu.restartHostd")}</button></div>
+        <div className="danger-row"><span className="grow mono">{h.version ?? "?"}</span><button disabled={!h.connected || rs.busy} onClick={() => setRestart(true)}>{t("menu.restartHostd")}</button></div>
         {restart && <ConfirmDialog text={restartText} label={t("confirm.restartBtn")} act={() => rs.go(() => client.call(host, "host.shutdown", { force: true }))} close={() => setRestart(false)} />}
       </Sec>
       <Sec id="shell" title={t("settings.adv.shell")} head={<><span className="grow" /><Mark s={s} /></>}>

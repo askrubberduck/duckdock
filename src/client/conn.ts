@@ -264,6 +264,19 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
       t?.close(); // -> onClose -> reconnect
     };
     let reconnected: (() => void) | null = null;
+    let shutdown: Promise<{}> | null = null;
+    const restartHostd = async (force: boolean) => {
+      const old = info!.version;
+      deployed = false; // asked for: upload whatever this build ships now
+      await replace(force); // the reconnect starts on a timer: after the next line
+      let timer: Timer | undefined;
+      await new Promise<void>((res, rej) => {
+        reconnected = res;
+        timer = setTimeout(() => rej(new Error(`${name}: hostd did not come back`)), 30000);
+      }).finally(() => ((reconnected = null), clearTimeout(timer)));
+      if (info!.version === old && old !== VERSION) throw new Error(name === "local" ? `hostd is still ${old}` : `deploy didn't change the version (${old}); is dist outdated?`);
+      return {};
+    };
 
     // A connect that ended before it was up (hostd failed to start or died during init, ssh failed, no reply). A remote binary older than this
     // compiled client is replaced with this build (forward only: nothing kept to roll back to).
@@ -350,19 +363,9 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
       state,
       async call(method: string, params: any) {
         if (!state.connected) throw new Error(`${name} is disconnected`);
-        // A remote gets this build first. Resolves once reconnected to the new hostd.
-        if (method === "host.shutdown") {
-          const old = info!.version;
-          deployed = false; // asked for: upload whatever this build ships now
-          await replace(!!params.force); // the reconnect starts on a timer: after the next line
-          let timer: Timer | undefined;
-          await new Promise<void>((res, rej) => {
-            reconnected = res;
-            timer = setTimeout(() => rej(new Error(`${name}: hostd did not come back`)), 30000);
-          }).finally(() => ((reconnected = null), clearTimeout(timer)));
-          if (info!.version === old && old !== VERSION) throw new Error(name === "local" ? `hostd is still ${old}` : `deploy didn't change the version (${old}); is dist outdated?`);
-          return {};
-        }
+        // A remote gets this build first. Resolves once reconnected to the new hostd. Asked again meanwhile (a second
+        // click during a slow upload): the same restart, not a second one.
+        if (method === "host.shutdown") return (shutdown ??= restartHostd(!!params.force).finally(() => (shutdown = null)));
         if (unplanned(info!.version, method, params)) throw new Error(`${name}: hostd ${info!.version.split("+")[0]} has no plan mode; restart it, or turn plan mode off`);
         return rpc(method, params);
       },
