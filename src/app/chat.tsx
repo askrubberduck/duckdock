@@ -5,7 +5,7 @@ import { createContext, Fragment, type KeyboardEvent, useContext, useEffect, use
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, outputOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { useCleared } from "../client/cleared.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, type StepKind, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho } from "../client/steps.ts";
-import { askChanges, askNetwork, askWhat, type Change, type PlanAct, planHead, planOf, readLines, toolLabel } from "../client/tools.ts";
+import { askChanges, askNetwork, askWhat, type Change, changeAt, type PlanAct, planHead, planOf, readLines, toolLabel } from "../client/tools.ts";
 import { fmtTime, fullTime, turnFoot } from "../client/look.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { type AgentKind, type ApprovalDecision, type SessionEvent, type SessionStatus, type TodoItem } from "../protocol.ts";
@@ -183,7 +183,7 @@ export function collapse(turn: Turn): (Item | Group)[] {
       k: "group", seq: run[0]!.seq, items: run, tools: tools.length, msgs: run.filter((i) => i.k === "text").length,
       failed: tools.filter((x) => x.result?.isError).length, names: [...new Set(tools.map((x) => toolLabel(toolName(x))))],
       ...tools.reduce((n, x) => {
-        const c = stepOf(toolName(x), x.call?.input ?? x.ask?.input, x.result).change;
+        const c = stepOf(callOf(x), x.result).change;
         return { add: n.add + (c?.add ?? 0), del: n.del + (c?.del ?? 0) };
       }, { add: 0, del: 0 }),
     });
@@ -195,6 +195,8 @@ export function collapse(turn: Turn): (Item | Group)[] {
 }
 
 const toolName = (x: Tool) => x.call?.name ?? x.ask?.tool ?? "?";
+// The call as stepOf takes it: an approval's tool and input before the call comes.
+const callOf = (x: Tool) => x.call ?? { name: toolName(x), input: x.ask?.input };
 export const duration = (turn: Turn) => (turn.end?.ts ?? turn.last) - turn.start;
 
 // 0:07, 12:03, 1:02:03
@@ -245,6 +247,11 @@ const DiffLines = ({ ch }: { ch: Change }) => {
   const w = String(Math.max(0, ...ch.lines.map((l) => l.n))).length;
   return <pre className="log diff">{ch.lines.map((l, i) => <div key={i} className={l.k === "+" ? "add" : l.k === "-" ? "del" : undefined}>{l.n ? String(l.n).padStart(w) : " ".repeat(w)} {l.k} {l.s}</div>)}{ch.capped && <div className="faint">… {t("tool.capped")}</div>}</pre>;
 };
+
+// A step's change: several files each under its path:line, one file as its lines.
+export const FileDiffs = ({ ch }: { ch: Change }) => (ch.files
+  ? <>{ch.files.map((f, i) => <Fragment key={i}><div className="ask-path mono small">{changeAt(f)}</div><DiffLines ch={f} /></Fragment>)}</>
+  : <DiffLines ch={ch} />);
 
 const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 
@@ -443,7 +450,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   const [open, setOpen] = useState(false);
   const k = useContext(ChatKey);
   const name = toolName(x), input = x.call?.input ?? x.ask?.input;
-  const s = useMemo(() => stepOf(name, input, x.result, x.call?.ts), [name, input, x.result, x.call?.ts]);
+  const s = useMemo(() => stepOf(callOf(x), x.result, x.call?.ts), [x.call, x.ask, x.result]);
   if (x.sub || isAgentTool(x.call?.name ?? "")) return <AgentRow x={x} running={running} />;
   const bad = s.isError || x.decision === "deny";
   const asking = !x.call && !!x.ask && !x.decision;
@@ -467,7 +474,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
           {ch && <Stat className="stat" title={ch.path} add={ch.add} del={ch.del} />}
         </summary>
         {open && !ch && input !== undefined && <pre className="log input">{cmd ?? (typeof input === "string" ? input : JSON.stringify(input, null, 2))}</pre>}
-        {open && (ch ? <DiffLines ch={ch} /> : out && <pre className="log">{out}</pre>)}
+        {open && (ch ? <FileDiffs ch={ch} /> : out && <pre className="log">{out}</pre>)}
       </details>
       {live.lines}
     </>

@@ -17,7 +17,7 @@ export const eventBytes = () => limits.outBytes / 4;
 // it can only be that error; a question too (sessions.ts declines one too large).
 export const HEAVY: Partial<Record<SessionEvent["type"], string[]>> = {
   user: ["text", "images"], assistant_text: ["text"], thinking: ["text"], progress: ["text"], tool_call: ["input"],
-  tool_result: ["patch", "output"], turn_end: ["diffstat"], error: ["message"], shell: ["command"], shell_end: ["output"],
+  tool_result: ["diff", "output"], turn_end: ["diffstat"], error: ["message"], shell: ["command"], shell_end: ["output"],
 };
 const size = (x: unknown) => Buffer.byteLength(JSON.stringify(x));
 const mb = (n: number) => `${(n / (1 << 20)).toFixed(1)} MB`;

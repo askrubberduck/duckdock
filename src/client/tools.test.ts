@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { answerPlan, changeOf, planOf, planSteps, readLines, toolArg, toolLabel } from "./tools.ts";
+import { answerPlan, changeOf, diffChange, planOf, planSteps, readLines, toolArg, toolLabel } from "./tools.ts";
 import type { Session } from "../protocol.ts";
 
 test("a plan hand-off starts the new chat as the source's, then denies and stops the source; a cut plan is no plan", async () => {
@@ -50,14 +50,15 @@ test("MultiEdit, Write and codex's unified diff; other tools have no change", ()
   expect(changeOf("Bash", { command: "ls" })).toBeNull();
 });
 
-test("claude's patch numbers the lines, and makes a Write over a file an update", () => {
-  const patch = [{ oldStart: 7, newStart: 8, lines: [" k", "-o", "+n", "\\ No newline at end of file"] }];
-  const ch = changeOf("Edit", { file_path: "a", old_string: "o", new_string: "n" }, "", patch)!;
-  expect([ch.write, ch.add, ch.del, show(ch.lines)]).toEqual([false, 1, 1, ["8 k", "8-o", "9+n"]]);
-  expect(changeOf("Write", { file_path: "a", content: "n" }, "", patch)!.write).toBe(false);
-  expect(changeOf("Write", { file_path: "a", content: "n" }, "", [])!.write).toBe(true);
-  const capped = changeOf("Edit", { file_path: "a" }, "", patch, { add: 90, del: 70 })!;
+test("a result's diff numbers the lines, its files' paths joined; a cut one keeps the whole totals", () => {
+  const hunks = [{ oldStart: 7, newStart: 8, lines: [" k", "-o", "+n", "\\ No newline at end of file"] }];
+  const ch = diffChange([{ path: "a", hunks }]);
+  expect([ch.path, ch.write, ch.add, ch.del, show(ch.lines)]).toEqual(["a", false, 1, 1, ["8 k", "8-o", "9+n"]]);
+  expect(diffChange([{ path: "a", write: true, hunks: [{ oldStart: 0, newStart: 1, lines: ["+x"] }] }]).write).toBe(true);
+  expect(diffChange([{ path: "a", hunks }, { path: "b", hunks: [{ oldStart: 0, newStart: 0, lines: ["-p", "+q"] }] }]).path).toBe("a, b");
+  const capped = diffChange([{ path: "a", hunks }], { add: 90, del: 70 });
   expect([capped.capped, capped.add, capped.del]).toEqual([true, 90, 70]);
+  expect(diffChange([{ path: "a", hunks: [] }], { add: 500, del: 0 })).toMatchObject({ capped: true, add: 500, lines: [] });
 });
 
 test("a removed '-- x' line is a line, not a header; the next file's headers are not lines", () => {

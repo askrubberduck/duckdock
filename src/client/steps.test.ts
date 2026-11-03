@@ -12,7 +12,7 @@ import { exitCode, liveLines, nowStep, runEnd, type Step, stepOf, thinkStep } fr
 // call with its result, and thinking.
 const rows = (items: Item[]): Step[] => items.flatMap((i) =>
   i.k === "think" ? [thinkStep(i.e.text)]
-  : i.k === "tool" && i.call ? [stepOf(i.call.name, i.call.input, i.result, i.call.ts), ...rows(i.sub ?? [])]
+  : i.k === "tool" && i.call ? [stepOf(i.call, i.result, i.call.ts), ...rows(i.sub ?? [])]
   : []);
 const steps = (es: SessionEvent[]) => groupTurns(es).flatMap((t) => rows(t.items));
 
@@ -40,7 +40,7 @@ test("recorded codex turn: commands (one failing) and an added file's lines", as
   expect(steps(codex(await lines("codex-turn.jsonl"))).map(row)).toEqual([
     ["shell", "Bash", "/bin/zsh -lc 'touch a.txt'", false, "", "", 1000],
     ["shell", "Bash", "false", true, "Exit code 1", "", 1000],
-    ["edit", "Update", "/tmp/x/b.txt", false, "", "+1 -0", 1000],
+    ["edit", "Write", "/tmp/x/b.txt:1", false, "", "+1 -0", 1000],
   ]);
 });
 
@@ -84,10 +84,10 @@ test("claude Edit, Write and MultiEdit count their lines; a description is the t
     call("a", "Agent", { description: "Check handlers", prompt: "…" }),
   ]));
   expect(s.map(row)).toEqual([
-    ["edit", "Update", "a.ts", false, "", "+2 -1", 1000],
+    ["edit", "Update", "a.ts:4", false, "", "+2 -1", 1000], // the line of its first change
     ["edit", "Write", "b.ts", false, "", "+3 -0", 1000],
     ["edit", "Update", "c.ts", false, "", "+2 -3", 1000],
-    ["edit", "Update", "d.ts", false, "", "+450 -1", 1000],
+    ["edit", "Update", "d.ts:1", false, "", "+450 -1", 1000],
     ["shell", "Confirm drafts", "gh pr view 1151 --json isDraft", false, "", "", 1000],
     ["skill", "pr-body", "draft", false, "", "", 1000],
     ["mcp", "github - get_pr (MCP)", "n: 1", false, "", "", 1000],
@@ -108,7 +108,7 @@ test("opencode edit, write and apply_patch; a codex update's unified diff; codex
   ].flatMap((e) => mapOpencodeEvent(e, st)));
   expect(steps(oc).map((s) => [s.kind, s.preview, `+${s.change?.add} -${s.change?.del}`])).toEqual([
     ["edit", "/p/a.ts", "+2 -1"],
-    ["edit", "/p/n.ts", "+2 -0"],
+    ["edit", "/p/n.ts:1", "+2 -0"],
     ["edit", "src/x.ts", "+2 -1"],
   ]);
   const item = (item: object) => ({ method: "item/completed", params: { item } });
@@ -118,27 +118,25 @@ test("opencode edit, write and apply_patch; a codex update's unified diff; codex
   ]);
   expect(steps(cx).map(row)).toEqual([
     ["think", "Thinking", "**Planning** the change", false, "", "", null],
-    ["edit", "Update", "/p/u.ts", false, "", "+1 -1", 1000],
+    ["edit", "Update", "/p/u.ts:2", false, "", "+1 -1", 1000],
   ]);
 });
 
-test("codex: several files added, deleted and updated count together, every path named; a cut output keeps its whole totals", () => {
+test("codex: several files added, deleted and updated count together, every path named; a cut diff keeps its whole totals", () => {
   const item = (changes: object[]) => ({ method: "item/completed", params: { item: { type: "fileChange", id: "f", status: "completed", changes } } });
   const [multi] = steps(codex([item([
     { path: "/p/a.ts", kind: { type: "add" }, diff: "x\ny\n" },
     { path: "/p/b.ts", kind: { type: "delete" }, diff: "z\n" },
     { path: "/p/c.ts", kind: { type: "update", move_path: null }, diff: "@@ -1 +1 @@\n-a\n+b\n" },
   ])]));
-  expect([multi!.preview, multi!.change?.add, multi!.change?.del]).toEqual(["/p/a.ts, /p/b.ts, /p/c.ts", 3, 2]);
-  // 1000 added lines: hostd logs the output cut to TEXT_CAP
-  const big = codex([item([{ path: "/p/big.ts", kind: { type: "add" }, diff: Array.from({ length: 1000 }, (_, i) => `line ${i}`).join("\n") }])])
-    .map((e) => (e.type === "tool_result" ? { ...e, output: capRedacted(e.output, (x) => x, TEXT_CAP, "head") } : e));
-  const [s] = steps(big);
+  expect([multi!.preview, multi!.change?.add, multi!.change?.del]).toEqual(["/p/a.ts:1, /p/b.ts:1, /p/c.ts:1", 3, 2]);
+  // 1000 added lines: the adapter sends the first DIFF_LINES
+  const [s] = steps(codex([item([{ path: "/p/big.ts", kind: { type: "add" }, diff: Array.from({ length: 1000 }, (_, i) => `line ${i}`).join("\n") }])]));
   expect([s!.change?.add, s!.change?.del, s!.change?.capped]).toEqual([1000, 0, true]);
 });
 
 test("titles, previews and error lines are one line: \\r ends a line, control characters become spaces", () => {
-  const s = stepOf("Bash", { command: "echo\ta\rrm -rf /", description: "\r\nRun\x1b[31m tests\r\nsecond" }, { output: "Exit code 2\r\x1b[0mmore", isError: true });
+  const s = stepOf({ name: "Bash", input: { command: "echo\ta\rrm -rf /", description: "\r\nRun\x1b[31m tests\r\nsecond" } }, { output: "Exit code 2\r\x1b[0mmore", isError: true });
   expect([s.title, s.preview, s.error]).toEqual(["Run [31m tests", "echo a", "Exit code 2"]);
 });
 
@@ -148,16 +146,6 @@ test("codex: an added or deleted file is its content whatever it holds (an @@ li
   expect(count([{ path: "/p/n.md", kind: { type: "add" }, diff: "# notes\n@@ -1 +1 @@\n-a\n+b\nend\n" }])).toBe("+5 -0");
   expect(count([{ path: "/p/o.md", kind: { type: "delete" }, diff: "@@ -1 +1 @@\nx\n" }])).toBe("+0 -2");
   expect(count([{ path: "/p/e.ts", kind: { type: "add" }, diff: "" }])).toBe("+0 -0");
-});
-
-test("codex: an add under TEXT_CAP raw but over it redacted is cut by hostd and still counts every line, marked cut", () => {
-  const secrets = { LONG_SECRET_NAME_X: "abcdefgh" }; // each "abcdefgh" grows by its placeholder
-  const content = Array.from({ length: 55 }, (_, i) => `line ${i} abcdefgh ${"y".repeat(50)}`).join("\n");
-  const es = codex([{ method: "item/completed", params: { item: { type: "fileChange", id: "f", status: "completed", changes: [{ path: "/a", kind: { type: "add" }, diff: content }] } } }]);
-  const r = es.find((e) => e.type === "tool_result") as Extract<SessionEvent, { type: "tool_result" }>;
-  expect(r.output.length).toBeLessThan(TEXT_CAP);
-  const [s] = steps(es.map((e) => (e === r ? { ...r, output: capRedacted(r.output, (x) => redact(x, secrets), TEXT_CAP, "head") } : e)));
-  expect([s!.change?.add, s!.change?.capped]).toEqual([55, true]);
 });
 
 test("a command's end, exit code, live lines; the working line's step is the latest call or ! shell still running", () => {

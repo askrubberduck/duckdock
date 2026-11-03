@@ -458,8 +458,8 @@ export function createMockClient(): Client {
         [300, todoList(text === "todos done" ? 3 : 1)],
       ] as Step[]) : []),
       ...(wrote ? ([
-        [2500, { type: "tool_call", id: `mw${n}`, name: "Write", input: { file_path: wrote, content: "written\n" } }],
-        [300, { type: "tool_result", id: `mw${n}`, output: `File created successfully at: ${wrote}`, isError: false, patch: [{ oldStart: 0, newStart: 1, lines: ["+written"] }] }],
+        [2500, { type: "tool_call", id: `mw${n}`, name: "Write", input: { file_path: wrote, content: "written\n" }, kind: "edit", locations: [{ path: wrote }] }],
+        [300, { type: "tool_result", id: `mw${n}`, output: `File created successfully at: ${wrote}`, isError: false, diff: [{ path: wrote, write: true, hunks: [{ oldStart: 0, newStart: 1, lines: ["+written"] }] }] }],
         [8000, { type: "assistant_text", text: "Still working." }],
       ] as Step[]) : []),
       [400, { type: "assistant_text", text: `echo: ${text}` }],
@@ -479,13 +479,13 @@ export function createMockClient(): Client {
     [0, { type: "turn_start", turn: 1 }],
     [300, { type: "assistant_text", text: "I'll add a small logger and call it from the fetch handler." }],
     [600, { type: "thinking", text: "A module of its own keeps the logger reusable by the other handlers.\n\nThen app.ts wraps **fetch** so every request is logged once, before the handler runs." }],
-    [1500, { type: "tool_call", id: "t1", name: "Write", input: { file_path: "src/log.ts", content: "export const log = (msg: string) =>\n  console.log(`[${new Date().toISOString()}] ${msg}`);\n" } }],
+    [1500, { type: "tool_call", id: "t1", name: "Write", input: { file_path: "src/log.ts", content: "export const log = (msg: string) =>\n  console.log(`[${new Date().toISOString()}] ${msg}`);\n" }, kind: "edit", locations: [{ path: "src/log.ts" }] }],
     [800, { type: "tool_result", id: "t1", output: "File created successfully at: src/log.ts", isError: false }],
-    [1500, { type: "tool_call", id: "t2", name: "Edit", input: { file_path: "src/app.ts", old_string: "import { serve } from \"bun\";\n\nserve({ fetch: handle });", new_string: "import { serve } from \"bun\";\nimport { log } from \"./log.ts\";\n\nserve({\n  fetch: (req) => (log(`${req.method} ${new URL(req.url).pathname}`), handle(req)),\n});" } }],
-    [800, { type: "tool_result", id: "t2", output: "The file src/app.ts has been updated successfully.", isError: false, patch: [
+    [1500, { type: "tool_call", id: "t2", name: "Edit", input: { file_path: "src/app.ts", old_string: "import { serve } from \"bun\";\n\nserve({ fetch: handle });", new_string: "import { serve } from \"bun\";\nimport { log } from \"./log.ts\";\n\nserve({\n  fetch: (req) => (log(`${req.method} ${new URL(req.url).pathname}`), handle(req)),\n});" }, kind: "edit", locations: [{ path: "src/app.ts" }] }],
+    [800, { type: "tool_result", id: "t2", output: "The file src/app.ts has been updated successfully.", isError: false, diff: [{ path: "src/app.ts", hunks: [
       { oldStart: 1, newStart: 1, lines: [" import { serve } from \"bun\";", "+import { log } from \"./log.ts\";", " ", "-serve({ fetch: handle });", "+serve({", "+  fetch: (req) => (log(`${req.method} ${new URL(req.url).pathname}`), handle(req)),", "+});"] },
       { oldStart: 41, newStart: 44, lines: [" export default {", "-  port: 3000,", "+  port: Number(process.env.PORT ?? 3000),", " };"] },
-    ] }],
+    ] }] }],
     [600, { type: "tool_call", id: "t6", name: "mcp__github__get_pull_request", input: { owner: "askrubberduck", repo: "duckdock", pull_number: 42, include: "files,reviews,checks" } }],
     [500, { type: "tool_result", id: "t6", output: "{\"number\":42,\"state\":\"open\",\"title\":\"Request logging\"}", isError: false }],
     [1500, { type: "tool_call", id: "t3", name: "Bash", input: { command: "bun test", description: "Run the test suite" } }],

@@ -1,6 +1,7 @@
 import { exitOf } from "../hostd/proc.ts";
 import { todosOf } from "./todos.ts";
-import { type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentUsage, type ApprovalDecision, type BgTask, type ListModels, type ListUsage, type ModelInfo, type Question, type TokenCounts, type TurnUsage, type UsageWindow } from "../protocol.ts";
+import { capDiff, content, unified } from "../diff.ts";
+import { type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentUsage, type ApprovalDecision, type BgTask, type FileDiff, type ListModels, type ListUsage, type ModelInfo, type Question, type TokenCounts, type TurnUsage, type UsageWindow } from "../protocol.ts";
 import type { GetAccountRateLimitsResponse } from "./codex-protocol/v2/GetAccountRateLimitsResponse.ts";
 import type { GetAccountResponse } from "./codex-protocol/v2/GetAccountResponse.ts";
 import type { RateLimitSnapshot } from "./codex-protocol/v2/RateLimitSnapshot.ts";
@@ -17,27 +18,16 @@ import type { ThreadStartResponse } from "./codex-protocol/v2/ThreadStartRespons
 import { schemaContent, schemaQuestions } from "./questions.ts";
 
 
-// A fileChange's changes as one unified diff, file by file: an added or deleted file's content (codex sends it, not a
-// diff) as its one hunk. The totals are counted here, whole, as patchCut: past TEXT_CAP hostd cuts the output.
-function changesDiff(cs: { path: string; kind: unknown; diff: string }[]): { output: string; patchCut: { add: number; del: number } } {
-  let add = 0, del = 0;
-  const output = cs.map((c) => {
-    const k = typeof c.kind === "string" ? c.kind : (c.kind as { type?: string; move_path?: string | null } | null)?.type;
-    const to = (c.kind as { move_path?: string | null } | null)?.move_path || c.path;
-    let body = c.diff;
-    if (k === "add" || k === "delete") { // its content, whatever it holds (an "@@" line too); empty: no lines
-      const ls = body ? body.replace(/\n$/, "").split("\n") : [], s = k === "add" ? "+" : "-";
-      body = ls.length ? `${k === "add" ? `@@ -0,0 +1,${ls.length} @@` : `@@ -1,${ls.length} +0,0 @@`}\n${ls.map((l) => s + l).join("\n")}` : "";
-    }
-    let ro = 0, rn = 0; // the lines the current hunk has left, as its header counts them
-    for (const l of body.split("\n")) {
-      const h = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(l);
-      if (h) (ro = +(h[1] ?? 1)), (rn = +(h[2] ?? 1));
-      else if ((ro > 0 || rn > 0) && l[0] !== "\\") l[0] === "+" ? (add++, rn--) : l[0] === "-" ? (del++, ro--) : (ro--, rn--);
-    }
-    return `--- ${k === "add" ? "/dev/null" : c.path}\n+++ ${k === "delete" ? "/dev/null" : to}${body ? `\n${body.replace(/\n$/, "")}` : ""}`;
-  }).join("\n");
-  return { output, patchCut: { add, del } }; // always: hostd cuts the redacted output, whose length only it knows
+// A fileChange's changes, file by file: an update's diff (codex's hunks, no headers) under the path it moved to, an
+// added or deleted file's content (codex sends it, not a diff) as its one hunk. The output lists the files.
+function changesDiff(cs: { path: string; kind: unknown; diff: string }[]) {
+  const files = cs.map((c): FileDiff => {
+    const k = typeof c.kind === "string" ? c.kind : (c.kind as { type?: string } | null)?.type;
+    const path = (c.kind as { move_path?: string | null } | null)?.move_path || c.path;
+    if (k === "add" || k === "delete") return { path, ...(k === "add" && { write: true }), hunks: content(c.diff, k === "add" ? "+" : "-") };
+    return { path, hunks: unified(c.diff, path).flatMap((f) => f.hunks) };
+  });
+  return { output: cs.map((c) => c.path).join("\n"), ...capDiff(files) };
 }
 
 // A turn's tokens: the thread's cumulative total grew from `before` to `after`. OpenAI's input includes the cached part.
@@ -78,11 +68,11 @@ export function mapCodexNotification(method: string, params: any, started = new 
     return text ? [{ type: "thinking", text }] : [];
   }
   const call: AdapterEvent | null =
-    it.type === "commandExecution" ? { type: "tool_call", id: it.id, name: "Bash", input: { command: it.command } }
-    : it.type === "fileChange" ? { type: "tool_call", id: it.id, name: "Edit", input: { changes: it.changes.map((c) => ({ path: c.path, kind: c.kind })) } }
-    : it.type === "mcpToolCall" ? { type: "tool_call", id: it.id, name: `${it.server}.${it.tool}`, input: it.arguments }
-    // A sub-agent's spawn shows as an Agent call (its steps nest under it, see codex()); wait and the rest as tools.
-    : it.type === "collabAgentToolCall" ? { type: "tool_call", id: it.id, name: it.tool === "spawnAgent" ? "Agent" : it.tool, input: it.tool === "spawnAgent" ? { description: it.prompt ?? "" } : { agents: it.receiverThreadIds } }
+    it.type === "commandExecution" ? { type: "tool_call", id: it.id, name: "Bash", input: { command: it.command }, kind: "shell" }
+    : it.type === "fileChange" ? { type: "tool_call", id: it.id, name: "Edit", input: { changes: it.changes.map((c) => ({ path: c.path, kind: c.kind })) }, kind: "edit", locations: it.changes.map((c) => ({ path: c.path })) }
+    : it.type === "mcpToolCall" ? { type: "tool_call", id: it.id, name: `${it.server}.${it.tool}`, input: it.arguments, kind: "mcp" }
+    // A sub-agent's spawn shows as an Agent call (its steps nest under it, see codex()); wait and the rest as agent steps too.
+    : it.type === "collabAgentToolCall" ? { type: "tool_call", id: it.id, name: it.tool === "spawnAgent" ? "Agent" : it.tool, input: it.tool === "spawnAgent" ? { description: it.prompt ?? "" } : { agents: it.receiverThreadIds }, kind: "agent" }
     : null;
   if (!call) return [];
   if (method === "item/started") return started.has(it.id) ? [] : (started.add(it.id), [call]);
