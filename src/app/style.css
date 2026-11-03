@@ -405,7 +405,8 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .panel-head .badge { gap: var(--sp-1); }
 .panel-head .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .panel-head button { gap: var(--sp-1); }
-.pr-link { font-variant-numeric: tabular-nums; }
+/* GitHub's solid label for the PR's state (look.ts prRole), like PrBadge: the plain colours fail text contrast in dark */
+.pr-link { font-variant-numeric: tabular-nums; background-color: var(--gh-fill); color: var(--gh-on-emphasis); border-color: transparent; }
 /* changes: the panel's list (changes.tsx) and All changes in the main area (diff.tsx) */
 .changes-tools { display: flex; gap: var(--sp-1-5); align-items: center; padding: var(--sp-1-5) var(--sp-2) var(--sp-1); }
 .changes-tools .x.on { color: var(--fg); background-color: var(--selected); }
