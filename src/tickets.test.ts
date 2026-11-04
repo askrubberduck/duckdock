@@ -496,6 +496,8 @@ test("criteria: an intro line before the list, a bold label; fenced code is no c
   expect(acceptanceOf("## Acceptance criteria\nDone when:\n\n- a\n- b\nAfter the list.\n- not one")).toEqual(["a", "b"]);
   expect(acceptanceOf("**Acceptance criteria:**\n- a\n- b")).toEqual(["a", "b"]);
   expect(acceptanceOf("__Acceptance criteria__\n1. a")).toEqual(["a"]);
+  expect(acceptanceOf("**Acceptance criteria**\n- a\n\n**Out of scope**\n- b")).toEqual(["a"]);
+  expect([kindOfBody("Kind: code\n```\nKind: research"), acceptanceOf("## Acceptance criteria\n- a\n```\n- b")]).toEqual(["code", ["a"]]); // a fence never closed: to the end
   const fenced = "Goal\n\n```md\nKind: research\n\n## Acceptance criteria\n- quoted\n```\n\nKind: code\n\n## Acceptance criteria\n- real";
   expect([kindOfBody(fenced), acceptanceOf(fenced)]).toEqual(["code", ["real"]]);
   expect([kindOfBody("```\nKind: code\n```"), acceptanceOf("~~~\n## Acceptance criteria\n- x\n~~~")]).toEqual([undefined, []]);

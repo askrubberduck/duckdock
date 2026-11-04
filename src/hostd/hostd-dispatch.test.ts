@@ -24,8 +24,8 @@ beforeAll(() => {
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     if (!url.includes("linear.app")) return real(url, init);
     const body = JSON.parse(String(init!.body)), q: string = body.query, id = body.variables?.id;
-    const known = ["ENG-1", "ENG-5", "ENG-6", "ENG-7"].includes(id);
-    return Response.json({ data: q.includes("description") ? { issue: known ? { identifier: id === "ENG-6" ? "ENG-1" : id, title: "Fix login", description: id === "ENG-5" ? "Kind: code\n\nthe line's own task\n\n## Acceptance criteria\n- done" : "Kind: code\n\nthe login form drops the password\n\n## Acceptance criteria\n- it keeps the password", url: "https://linear.app/x", updatedAt: "2026-01-01T00:00:00Z", state: { name: "Todo", type: "unstarted" }, comments: { nodes: [] },
+    const known = ["ENG-1", "ENG-5", "ENG-6", "ENG-7", "ENG-8"].includes(id); // ENG-8: an epic, ENG-1 its child
+    return Response.json({ data: q.includes("description") ? { issue: known ? { identifier: id === "ENG-6" ? "ENG-1" : id, title: "Fix login", description: id === "ENG-5" ? "Kind: code\n\nthe line's own task\n\n## Acceptance criteria\n- done" : "Kind: code\n\nthe login form drops the password\n\n## Acceptance criteria\n- it keeps the password", url: "https://linear.app/x", updatedAt: "2026-01-01T00:00:00Z", state: { name: "Todo", type: "unstarted" }, comments: { nodes: [] }, children: { nodes: id === "ENG-8" ? [{ identifier: "ENG-1", title: "Fix login", url: "https://linear.app/x", updatedAt: "2026-01-01T00:00:00Z", state: { name: "Todo", type: "unstarted" } }] : [] },
       inverseRelations: { nodes: (blocks[id] ?? []).map((k) => ({ id: `r-${k}`, type: "blocks", issue: { identifier: k, title: "t", url: "https://linear.app/x", updatedAt: "2026-01-01T00:00:00Z", state: { name: "Todo", type: "unstarted" } } })) } } : null }
       : q.includes("issueUpdate") ? { issueUpdate: { success: true } }
       : { issue: { id: `uuid-${id}`, team: { states: { nodes: [{ id: "st-progress", name: "In Progress", type: "started", position: 1 }] } } } } });
@@ -146,6 +146,7 @@ test("factory_enqueue: proposed with its ticket's text, kind and blockers, from 
   openDb(home).raw.run("UPDATE factory_items SET state = 'dropped' WHERE key = 'ENG-7'");
   await expect(c.call("factory.submit", { token, key: "ENG-7" })).rejects.toThrow("ENG-7 has been on the line (dropped)");
   await expect(c.call("factory.submit", { token, key: "ENG-9" })).rejects.toThrow("no issue ENG-9");
+  await expect(c.call("factory.submit", { token, key: "ENG-8" })).rejects.toThrow("factory_enqueue: ENG-8 is an epic: the user enqueues it");
   await expect(c.call("factory.submit", { token: lineToken, key: "ENG-9" })).rejects.toThrow("a factory line's chat has no chat tools");
   const bare = await c.call<Project>("project.add", { path: await repo() });
   await expect(c.call("factory.submit", { token: (await chat(bare.id)).token, key: "ENG-9" })).rejects.toThrow("has no factory settings");

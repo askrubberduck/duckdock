@@ -367,6 +367,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       const v = r.ticket_at ? await ticketOf(project, key).catch(() => null) : null, run = `${k}\n${r.run}`; // started: its run's own read
       if (v) edits.set(run, descOf(v) !== r.desc);
       const edited = edits.get(run) ?? false;
+      if (DONE.has(r.state)) edits.delete(run); // off the line: no read follows
       if (down) return;
       const t = raw.query("SELECT * FROM factory_tickets WHERE project = ? AND key = ?").get(project, key) as Row | null, text = statusOf(r, edited);
       const keep = (f: Record<string, unknown>) => raw.query("INSERT INTO factory_tickets (project, key, comment, text, version) VALUES (?, ?, ?, ?, ?) ON CONFLICT (project, key) DO UPDATE SET comment = excluded.comment, text = excluded.text, version = excluded.version")
@@ -1544,6 +1545,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const now = get(r.project, r.key);
     if (down || !now || now.run !== r.run || now.state !== "queued" || !now.blocked || now.blocked_by !== r.blocked_by) return;
     if (dead) return park(now, dead);
+    try { cycleOf(r.project, r.key, keys); } catch (e) { return park(now, (e as Error).message); } // made later, through the tickets' links
     const by = keys.length ? JSON.stringify(keys) : null; // as read: what it is shown waiting for
     if (!why.size) return (log(now, "queued", "queued", keys.length ? `blockers cleared: ${keys.join(", ")}` : "blockers cleared: none left"), set(now, { blocked: 0, reason: null, blocked_by: by }), void setTimeout(tick));
     const reason = `waits for ${[...why].map(([k, w]) => `${k} (${w})`).join(", ")}`;
@@ -1640,13 +1642,16 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       return (set(now, { reason: why, wait_until: Date.now() + min * 60_000, waits: (now.waits ?? 0) + 1 }), false);
     }
     if (!t) return (park(now, `ticket not ready: ${unfit}`), false);
-    if (t.kind !== now.kind || t.done !== now.done) return (park(now, `ticket not ready: the ticket changed its kind from ${now.kind} to ${t.kind} since it was put on the line: enqueue it again`), false);
+    if (t.kind !== now.kind || t.done !== now.done) return (park(now, `ticket not ready: the ticket changed its kind from ${now.kind} to ${t.kind} since it was put on the line: drop it and enqueue again, or put the Kind line back and resolve it to queued`), false);
     if (now.desc && t.desc !== now.desc) log(now, "queued", "queued", "ticket edited since it was put on the line: the run reads it as it is now");
-    // On the line: cleared once merged or accepted (blocks checks the landed SHA); off it: its ticket done.
-    const by = [...new Set([...t.blockers, ...JSON.parse(now.gate_by ?? "[]")])] as string[];
+    // A link's ticket off the line: done as read now (one reopened blocks). Any other: cleared only as blocks last
+    // cleared it (a line blocker's landed SHA, a gate blocker's own ticket) and, on the line, still merged or accepted;
+    // else it is left to blocks.
+    const by = [...new Set([...t.blockers, ...JSON.parse(now.gate_by ?? "[]")])] as string[], cleared: string[] = now.blocked ? [] : JSON.parse(now.blocked_by ?? "[]");
+    try { cycleOf(r.project, r.key, by); } catch (e) { return (park(now, (e as Error).message), false); } // made later, through the tickets' links
     const open = by.filter((k) => {
-      const b = get(r.project, k);
-      return b ? !(isDoc(b) ? b.state === "accepted" : b.state === "merged" || b.state === "kept") : t!.links.find((x) => x.key.toUpperCase() === k)?.category !== "done";
+      const b = get(r.project, k), l = t!.links.find((x) => x.key.toUpperCase() === k);
+      return b ? !cleared.includes(k) || !(isDoc(b) ? b.state === "accepted" : b.state === "merged" || b.state === "kept") : l ? l.category !== "done" : !cleared.includes(k);
     });
     if (open.length) {
       log(now, "queued", "queued", `blockers at start: ${open.join(", ")}`);

@@ -44,7 +44,7 @@ test("its kind changed since it was put on the line: to the human, with why; the
   await enqueue("ENG-2");
   tk.put("ENG-1", "x", { kind: "research" });
   await c.call("factory.halt", { project: p.id, on: false });
-  expect((await reach("ENG-1", "waiting-human")).reason).toBe("ticket not ready: the ticket changed its kind from code to research since it was put on the line: enqueue it again");
+  expect((await reach("ENG-1", "waiting-human")).reason).toBe("ticket not ready: the ticket changed its kind from code to research since it was put on the line: drop it and enqueue again, or put the Kind line back and resolve it to queued");
   await reach("ENG-2", "working");
 }, 30_000);
 
@@ -97,6 +97,49 @@ test("a blocker reopened before the start holds it: every link is checked again"
   await c.call("factory.halt", { project: p.id, on: false });
   expect(await why("ENG-2", "waits for ENG-9 (Todo in the tracker)")).toMatchObject({ state: "queued", blocked: true, workspace: null });
   expect(await notes("ENG-2")).toContain("blockers at start: ENG-9");
+}, 30_000);
+
+test("a cycle made later through the tickets' links: to the human with its path, at the start and at a blocker check", async () => {
+  const { c, p, enqueue, tk, reach } = await rig();
+  await c.call("factory.halt", { project: p.id, on: true });
+  await enqueue("ENG-1", "x", { blockedBy: ["ENG-2"] }); // ENG-2 not on the line yet: open
+  await enqueue("ENG-2");
+  tk.put("ENG-2", "x", { blockedBy: ["ENG-1"] }); // linked back after both went on
+  await c.call("factory.halt", { project: p.id, on: false });
+  expect((await reach("ENG-2", "waiting-human")).reason).toBe("blockedBy makes a cycle: ENG-2 → ENG-1 → ENG-2");
+  // both waiting: the poll's check finds it
+  await enqueue("ENG-3", "x", { blockedBy: ["ENG-4"] });
+  await enqueue("ENG-4", "x", { blockedBy: ["ENG-5"] });
+  tk.put("ENG-4", "x", { blockedBy: ["ENG-3"] });
+  const parked = await until(async () => {
+    const xs = await Promise.all(["ENG-3", "ENG-4"].map((k) => c.call<Result<"factory.list">>("factory.list", { project: p.id }).then((r) => r.items.find((i) => i.key === k)!)));
+    return xs.find((x) => x.state === "waiting-human") ?? null;
+  }, 10_000, "a cycle parked");
+  expect(parked.reason).toMatch(/^blockedBy makes a cycle: ENG-[34] → ENG-[34] → ENG-[34]$/);
+}, 30_000);
+
+test("at the start, a blocker blocks cleared stays cleared (a gate's off its ticket's links); one new on the line is left to blocks", async () => {
+  const { c, p, a, enqueue, tk, reach, item, home, notes, why } = await rig({ wip: 2 });
+  // a gate blocker off the line and off the filed ticket's links: blocks reads its own ticket, done; the start keeps that
+  await enqueue("ENG-1");
+  await reach("ENG-1", "working");
+  const token = await until(() => a.tokens[0] ?? null, 10_000, "the builder's agent");
+  const { key } = await c.call<{ key: string }>("factory.propose", { token, title: "split", prompt: "do split\n\n## Acceptance criteria\n- ok" });
+  tk.put("ENG-9", "x", { category: "done", state: "Done" });
+  await c.call("project.setTrust", { project: p.id, mode: "trusted" });
+  tk.create = (items) => (tk.put("ENG-42", items[0]!.body, { title: items[0]!.title }), { created: [{ ref: "p", key: "ENG-42", url: "https://tracker.test/ENG-42" }] });
+  await c.call("factory.gate", { project: p.id, key, verdict: "go", blockedBy: ["ENG-9"] });
+  expect(await reach("ENG-42", "working")).toMatchObject({ blocked: false, blockedBy: ["ENG-9"] });
+  expect(await notes("ENG-42")).not.toContain("blockers at start: ENG-9");
+  // a line blocker merged, linked after enqueue: not cleared by the start, blocks checks its landed SHA
+  await c.call("factory.halt", { project: p.id, on: true });
+  await enqueue("ENG-2");
+  openDb(home).raw.run("UPDATE factory_items SET state = 'merged' WHERE key = 'ENG-1'");
+  tk.put("ENG-2", "x", { blockedBy: ["ENG-1"] });
+  await c.call("factory.halt", { project: p.id, on: false });
+  expect(await why("ENG-2", "waits for ENG-1 (merged, no landed SHA)")).toMatchObject({ state: "queued", blocked: true });
+  expect(await notes("ENG-2")).toContain("blockers at start: ENG-1");
+  void item;
 }, 30_000);
 
 test("an edit after the run started leaves it as it is; the status says so, a shortened body too; its own comments are no edit", async () => {

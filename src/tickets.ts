@@ -108,17 +108,17 @@ export const slugOf = (t: Pick<Ticket, "key" | "title">) =>
 
 // The new chat's draft: never sent by itself (ticket text is untrusted: the user reads it first).
 // The items of the list under a text's "Acceptance criteria" heading: what the factory's inspector checks one by one.
-// The heading may be bold ("**Acceptance criteria:**"); a line before the list (its intro) is passed over, and the
+// The heading may be a bold label ("**Acceptance criteria:**"), as the next one may be; a line before the list (its intro) is passed over, and the
 // section ends at the next heading or, once the list began, the first line that is neither an item, blank nor indented
 // (an item's own continuation). A task list's box ([ ], [x]) is no part of the item. A ticket's are its description's
 // (body). Fenced code is no part of the text (an example of a ticket in a ticket).
-const unfenced = (text: string) => text.replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[^\n]*$/gm, "");
+const unfenced = (text: string) => text.replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[^\n]*$/gm, "").replace(/^[ \t]*(```|~~~)[\s\S]*$/m, ""); // one never closed: to the end
 export function acceptanceOf(text: string): string[] {
   const lines = unfenced(text).split("\n");
   const at = lines.findIndex((l) => /^\s*(#+\s*)?(\*\*|__)?acceptance criteria\s*:?\s*(\*\*|__)?\s*:?\s*$/i.test(l));
   const own: string[] = [];
   for (const l of at < 0 ? [] : lines.slice(at + 1)) {
-    if (/^\s*#/.test(l)) break; // the next heading
+    if (/^\s*#/.test(l) || /^\s*(\*\*|__).+(\*\*|__):?\s*$/.test(l)) break; // the next heading, or bold label ("**Out of scope**")
     const m = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$/.exec(l);
     if (m) own.push(m[1]!.trim());
     else if (own.length && l.trim() && !/^\s/.test(l)) break; // a line outside the list
