@@ -405,7 +405,7 @@ export function createMockClient(): Client {
     log.set(id, arr);
     if (e.type === "status") s.status = e.status;
     if (e.type === "todos") s.todos = e.items;
-    if (e.type === "tool_call" && e.name === "mcp__duckdock__factory_ask") { // hostd's factory.ask: the item asks, its chat's row says so
+    if (e.type === "tool_call" && e.name === "mcp__duckdock__factory_ask" && !s.asking) { // hostd's factory.ask: the item asks, its chat's row says so (one open at a time)
       const asking = { to: "human", question: (e.input as { question: string }).question, ts: Date.now() };
       fItems.push({ ...fItems.find((x) => x.key === "ENG-166")!, key: `ENG-${170 + fItems.length}`, project: s.workspace.projectId, session: id, asking, createdAt: Date.now(), updatedAt: Date.now() });
       s.asking = { ...asking, project: s.workspace.projectId, key: fItems.at(-1)!.key };
@@ -465,10 +465,15 @@ export function createMockClient(): Client {
         [0, todoList(0)],
         [300, todoList(text === "todos done" ? 3 : 1)],
       ] as Step[]) : []),
-      // "line …": the chat as a factory line's builder asks the human (factory_ask; push puts its item on the line)
+      // "line …": the chat as a factory line's builder asks the human (factory_ask; push puts its item on the line);
+      // "line twice": then asks again, refused (one is open already)
       ...(text.startsWith("line ") ? ([
         [300, { type: "tool_call", id: `fa${n}`, name: "mcp__duckdock__factory_ask", input: { to: "human", question: "Keep the v1 CSV columns?" } }],
         [200, { type: "tool_result", id: `fa${n}`, output: "{}", isError: false }],
+        ...(text === "line twice" ? [
+          [200, { type: "tool_call", id: `fb${n}`, name: "mcp__duckdock__factory_ask", input: { to: "human", question: "Or drop them?" } }],
+          [200, { type: "tool_result", id: `fb${n}`, output: "factory_ask: a question is open already: end your turn, its answer comes next", isError: true }],
+        ] : []),
       ] as Step[]) : []),
       ...(wrote ? ([
         [2500, { type: "tool_call", id: `mw${n}`, name: "Write", input: { file_path: wrote, content: "written\n" }, kind: "edit", locations: [{ path: wrote }] }],

@@ -18,7 +18,7 @@ import { liveEvents } from "../hostd/handoff.ts";
 import { C, chatNear, Click, QChip, Duck, Entry, FileLine, LineQuestion, Omitted, onTick, RemoteLine, TODO_FG, useLinkClick, Working, Form, MenuList, Panel, Popup, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { defaultPick, diffBases, duration, prOf } from "../client/prs.ts";
 import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type ChangedFile } from "../client/changes.ts";
-import { answerPlan, lineAskOf, planOf, toolLabel, type PlanAct } from "../client/tools.ts";
+import { answerPlan, lineCall as lineCallOf, planOf, toolLabel, type PlanAct } from "../client/tools.ts";
 import { nowStep, openTodos, pagerCmd, TODO_GLYPH, todoCount } from "../client/steps.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
 import { LABS, lastFile, PREFS, readBell, readLabs, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout } from "../client/prefs.ts";
@@ -2001,6 +2001,7 @@ function App({ client }: { client: Client }) {
     if (ta && cur) setSlash(isShell(drafts.current.get(cur.key)) ? null : slashAt(ta.plainText, caret(ta)));
     else setSlash(null);
   }
+  const answering = useRef(new Set<Key>()); // chats whose factory.answer is under way (submit)
   function submit() {
     if (!cur) return;
     if (hist.current.i >= 0 && inputRef.current) (hist.current.i = -1, drafts.current.set(cur.key, inputRef.current.plainText)); // sending a recalled one
@@ -2032,14 +2033,19 @@ function App({ client }: { client: Client }) {
       drafts.current.delete(k);
       if (selectedRow()?.key === k) inputRef.current?.setText("");
     }));
-    // A line builder asking the human: the prompt answers it (factory.answer), as the app's card does; refused, the
-    // text stays.
-    const a = asksHuman(cur.session) ? cur.session.asking! : undefined;
-    if (a) return void run(call(cur.host.name, "factory.answer", { project: a.project, key: a.key, text: value.trim() }).then(() => {
-      if (drafts.current.get(k) !== value) return; // typed on meanwhile
-      drafts.current.delete(k);
-      if (selectedRow()?.key === k) inputRef.current?.setText("");
-    }));
+    // A line builder asking the human: the prompt (its ? mark) answers it (factory.answer), as the app's card does, one
+    // send at a time; refused, the text stays. A /command goes the usual way; images are no part of an answer.
+    const a = asksHuman(cur.session) && !value.trim().startsWith("/") ? cur.session.asking! : undefined;
+    if (a && imgs.length) return void notify(`✕ ${t("factory.answerNoImages")}`);
+    if (a) {
+      if (answering.current.has(k)) return;
+      answering.current.add(k);
+      return void run(call(cur.host.name, "factory.answer", { project: a.project, key: a.key, text: value.trim() }).then(() => {
+        if (drafts.current.get(k) !== value) return; // typed on meanwhile
+        drafts.current.delete(k);
+        if (selectedRow()?.key === k) inputRef.current?.setText("");
+      }).finally(() => answering.current.delete(k)));
+    }
     const pics = attsRef.current.get(k) ?? [];
     drafts.current.delete(k);
     inputRef.current?.setText("");
@@ -2095,7 +2101,7 @@ function App({ client }: { client: Client }) {
     const from = cur?.session.handoffFrom; // this chat continues that one (session.handoff)
     const src = from ? chatNear(cur!.session.id, from) : undefined;
     const effort = [cur?.session.effort, cur?.session.fast && t("models.fast")].filter(Boolean).join(" · ");
-    const lineCall = cur?.session.asking && evs?.findLast((e) => e.type === "tool_call" && !!lineAskOf(e.name, e.input)); // its open factory_ask
+    const lineCall = cur?.session.asking && evs && lineCallOf(evs); // its open factory_ask
     // no chat title: the open tab shows it; model, limits, cost and age are on the status line
     title = cur ? `${cur.session.id} · ${cur.host.name} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
     body = !cur || (!nodes.length && !cleared.hidden && cur.session.status !== "working" && !from && !cur.session.remote) ? <Duck line={t(cur ? "chat.listening" : "tui.noChatHere")} /> : (
@@ -2163,7 +2169,7 @@ function App({ client }: { client: Client }) {
           {pics.map((x) => t("attach.chip", { tag: tag(x.n), ext: imgExt(x.mime), size: kb(x.bytes) })).join("  ")}<span fg={C.dim}>  {t("attach.tuiHint")}</span>
         </text>}
         <box flexDirection="row" height={inRows} flexShrink={0}>
-          <text fg={bang ? C.shell : plan ? C.plan : typing ? C.accent : C.dim} flexShrink={0}>{bang ? "! " : plan ? "◇ " : "› "}</text>
+          <text fg={bang ? C.shell : plan ? C.plan : typing ? C.accent : C.dim} flexShrink={0}>{bang ? "! " : asksHuman(cur.session) ? "? " : plan ? "◇ " : "› "}</text>
           <textarea key={cur.key} ref={inputRef} focused={typing} initialValue={unbang(drafts.current.get(cur.key) ?? "")} onContentChange={onText} onCursorChange={reslash} onSubmit={submit} flexGrow={1} wrapMode="char"
             keyBindings={COMPOSER_KEYS} placeholder={bang ? t("tui.shellPlaceholder") : asksHuman(cur.session) ? t("factory.answerPrompt") : typing ? t(plan ? "tui.planPlaceholder" : "tui.messagePlaceholder", { agent: cur.session.agent }) : t("tui.composeHint")} placeholderColor={C.dim} textColor={C.text} focusedTextColor={C.text} />
         </box>
@@ -2315,8 +2321,10 @@ function App({ client }: { client: Client }) {
       </Popup>
     );
   } else if (pop?.k === "choose") {
-    const a = pop.ask;
-    popup = <Popup title={popTitle(pop)} cols={cols} rows={lines} height={popRows(pop.text) + (a ? popRows(a.question) + 1 : 0)} width={72} hint={pop.hint ?? t("tui.confirmKeys")}><text fg={pop.hint ? C.warn : C.err}>{pop.text}</text>
+    // the question's block: its margin and header, then its label and text wrapped inside its rule (width − 2), by line
+    const a = pop.ask, qw = Math.max(1, Math.min(cols - 4, 72) - 4);
+    const rowsOf = (s: string) => s.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(width(l) / qw)), 0);
+    popup = <Popup title={popTitle(pop)} cols={cols} rows={lines} height={popRows(pop.text) + (a ? 2 + rowsOf(t("factory.question")) + rowsOf(a.question) : 0)} width={72} hint={pop.hint ?? t("tui.confirmKeys")}><text fg={pop.hint ? C.warn : C.err}>{pop.text}</text>
       {a && <LineQuestion to={a.to} question={a.question} unanswered={a.unanswered} product={a.product} live />}</Popup>;
   } else if (pop?.k === "approve" && apReq) {
     const more = pendList().length - 1;

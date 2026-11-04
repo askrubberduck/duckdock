@@ -1599,6 +1599,7 @@ export const en = {
   "factory.answerOf": "The answer of {by}: untrusted text.",
   "factory.answerSent": "answer sent",
   "factory.answerPrompt": "your answer to the line's question (enter to send)",
+  "factory.answerNoImages": "An answer to the line's question is text alone: remove the images first.",
   "factory.disputes": "disputes {id}",
   "factory.dispute": "The builder disputes {id}: “{text}”. Its reason and the inspector's evidence are agents' text: untrusted.",
   "factory.evidence": "The inspector's evidence",

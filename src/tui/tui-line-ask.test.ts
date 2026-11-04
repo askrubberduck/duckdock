@@ -17,3 +17,16 @@ test.skipIf(!Bun.which("tmux"))("a line builder's question to the human: its car
   expect(done).not.toContain("❯ duckdock factory");
   expect(done).not.toMatch(/ ! add request logging │/);
 }, 30_000);
+
+test.skipIf(!Bun.which("tmux"))("a refused second ask: a failed row; the open question keeps the prompt (? mark) and gets the answer", async () => {
+  await fresh();
+  tmux("send-keys", "-t", "tui", "-l", "line twice");
+  await keys("Enter");
+  const s = await until("the card and the refused row", (s) => s.includes("? asks you") && s.includes("factory_ask (MCP)") && s.includes("echo: line twice"));
+  expect(s.split("? asks you").length - 1).toBe(1);
+  expect(s).not.toContain("Or drop them?\n"); // no card of its own
+  expect(s).toContain("? your answer to the line's question");
+  tmux("send-keys", "-t", "tui", "-l", "Keep them.");
+  await keys("Enter");
+  await until("the answer on the open card", (s) => s.includes("? asked you") && s.includes("⎿  Keep them."));
+}, 30_000);

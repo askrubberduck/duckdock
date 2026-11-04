@@ -299,11 +299,14 @@ export function tree(es: SessionEvent[]): Node[] {
     }
     const c = e.type === "tool_result" ? calls.get(e.id) : undefined;
     const end = c?.res && c.e.type === "tool_call" && isAgentTool(c.e.name);
-    if (c && !end) { c.res = e as Node["res"]; bump(c); continue; }
+    if (c && !end) {
+      c.res = e as Node["res"], bump(c);
+      if (!c.res!.isError && c.e.type === "tool_call" && lineAskOf(c.e.name, c.e.input)) line = c; // a refused ask (one open already) asks nothing
+      continue;
+    }
     const up = "parent" in e && e.parent ? calls.get(e.parent) : undefined;
     const n: Node = { e, kids: [], size: 1, up, ...(end && { of: c }), ...(e.type === "turn_end" && start !== undefined && { ms: e.ts - start }), ...(e.type === "todos" && e !== live && { fold: true }) };
     if (e.type === "tool_call") calls.set(e.id, n);
-    if (e.type === "tool_call" && lineAskOf(e.name, e.input)) line = n;
     if (e.type === "shell") shells.set(e.id, n);
     if (e.type === "approval_request" && planOf(e) !== undefined) plans.set(e.id, n);
     if (e.type === "question") asked.set(e.id, n);
@@ -439,7 +442,7 @@ const KIND: Record<StepKind, string> = { think: "✻", shell: "$", read: "≡", 
 // whom it asks, its text (the agent's: untrusted), then the answer sent or come (an agent's: untrusted). live: still
 // open; prompt: the human's, answered from the prompt.
 export function LineQuestion({ to, question, unanswered, product, live, prompt, sent, reply }: {
-  to: string; question: string; unanswered?: string; product?: boolean; live?: boolean; prompt?: boolean; sent?: boolean; reply?: { by: string; text: string };
+  to: string; question: string; unanswered?: string; product?: boolean; live?: boolean; prompt?: boolean; sent?: boolean; reply?: { by: string; text: string; product?: true };
 }) {
   const who = product ? t("factory.theProduct") : to === "human" ? t("factory.human") : to;
   return (
@@ -449,7 +452,7 @@ export function LineQuestion({ to, question, unanswered, product, live, prompt, 
       <text fg={C.warn}>{t("factory.question")}</text>
       <text fg={live ? C.text : C.dim}>{question}</text>
       {sent && <text fg={C.dim}>{"  ⎿  "}{t("factory.answerSent")}</text>}
-      {reply && reply.by !== "human" && <text fg={C.warn}>{t("factory.answerOf", { by: reply.by })}</text>}
+      {reply && reply.by !== "human" && <text fg={C.warn}>{t("factory.answerOf", { by: reply.product ? `${reply.by} (${t("factory.theProduct")})` : reply.by })}</text>}
       {reply && <text fg={C.dim}>{"  ⎿  "}<span fg={C.bright}>{reply.text}</span></text>}
     </box>
   );
@@ -462,7 +465,8 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
   const line = e.type === "tool_call" && !n.res?.isError ? lineAskOf(e.name, e.input) : undefined;
   if (line) {
     const o = n.reply ? undefined : ask, human = o?.to === "human" && !o.product;
-    return <LineQuestion to={o?.to ?? n.reply?.by ?? line.to} question={line.question} unanswered={o?.unanswered} product={o?.product} live={!!o && !o.answered}
+    // answered by the product: it was the human's question (the product answers no other), the product on the answer
+    return <LineQuestion to={o?.to ?? (n.reply ? (n.reply.product ? "human" : n.reply.by) : line.to)} question={line.question} unanswered={o?.unanswered} product={o?.product} live={!!o && !o.answered}
       prompt={human && !o.answered} sent={human && !!o.answered} reply={n.reply} />;
   }
   switch (e.type) {
