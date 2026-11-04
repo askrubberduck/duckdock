@@ -385,7 +385,7 @@ test("opencode v2: another session's events, a re-sent tool end and step costs",
 
 test("opencode rules and replies", () => {
   expect(opencodeRules("bypass")).toEqual([{ action: "*", resource: "*", effect: "allow" }]);
-  expect(opencodeRules("ask").map((r) => `${r.action}:${r.effect}`)).toEqual(["*:ask", "read:allow", "glob:allow", "grep:allow", "skill:allow", "question:allow", "duckdock_ticket_get:allow", "duckdock_ticket_search:allow", "duckdock_session_list:allow", "duckdock_session_message:allow", "subagent:deny"]);
+  expect(opencodeRules("ask").map((r) => `${r.action}:${r.effect}`)).toEqual(["*:ask", "read:allow", "glob:allow", "grep:allow", "skill:allow", "question:allow", "duckdock_ticket_get:allow", "duckdock_ticket_search:allow", "duckdock_session_list:allow", "duckdock_session_message:allow", "duckdock_session_read:allow", "subagent:deny"]);
   // "always" is never sent: opencode would keep it for the project; duckdock grants it to the session itself
   expect((["allow", "always", "deny"] as const).map(replyOf)).toEqual(["once", "once", "reject"]);
 });

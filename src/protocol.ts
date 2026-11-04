@@ -509,7 +509,8 @@ export interface TicketDraft { ref: string; title: string; body: string; epic?: 
 export interface TrackerArgs { key?: string; query?: string; text?: string; state?: "started" | "done"; origin?: string; items?: TicketDraft[]; mapped?: true; blockedBy?: string[]; relates?: string[]; unlink?: string[]; comment?: string; version?: string }
 // The MCP server's tools that only read; the others write (comment, move, create, link) and need the chat's approval.
 // session_message counts as one: the user approves it in the receiving chat (session.deliver), not the agent's prompt.
-export const MCP_READ_TOOLS = ["ticket_get", "ticket_search", "session_list", "session_message"] as const;
+// session_start and factory_enqueue are not: the chat's user approves each.
+export const MCP_READ_TOOLS = ["ticket_get", "ticket_search", "session_list", "session_message", "session_read"] as const;
 // session.peers: another chat of this host, as an agent sees it.
 export interface Peer { id: string; title: string; workspace: string; branch: string | null; status: SessionStatus }
 // session.message's caps: characters of one text, and messages waiting for the user in one chat.
@@ -1102,8 +1103,16 @@ export interface Methods {
   // (session.deliver); refused past MAX_MESSAGE characters or MAX_PENDING pending there.
   "session.peers": [{ token: string }, Peer[]];
   "session.message": [{ token: string; session: string; text: string }, { id: string; toTitle: string }];
+  // The dispatcher's tools (session_start, session_read, factory_enqueue), token as session.peers', refused to a line's
+  // chat. start: a chat of agent on ticket (a key of the caller's project's tracker) as Start work makes it: in the
+  // workspace whose branch names the ticket, else a new worktree on the ticket's branch or slug, with the caller's
+  // permission. Its first message is prompt naming the key, never the ticket's text (untrusted: the agent reads it with
+  // ticket_get). The caller agent's tool approval is the user's say.
+  // read: a peer chat's status, its last assistant text, the workspace's diffstat vs its base, turns and dollars.
+  "session.start": [{ token: string; ticket: string; agent: AgentKind; prompt: string }, Session];
+  "session.read": [{ token: string; session: string }, { id: string; title: string; status: SessionStatus; result: string | null; stat: DiffStat[]; turns: number; costUsd: number }];
   // The factory line (FactoryItem). Enqueuing is the human's act of trust in the prompt (a ticket's text the user
-  // read): no agent tool reaches these (factory.verdict below is the inspector's, factory.propose the builder's: to the gate). enqueue: refused without the project's factory settings, outside git, and
+  // read): no agent tool reaches these (factory.verdict below is the inspector's, factory.propose the builder's and factory.submit a dispatcher's: to the gate). enqueue: refused without the project's factory settings, outside git, and
   // while the key has an item still on the line (not merged, closed or dropped). list: the items, and the newest 500 log rows. halt: on, nothing
   // starts and no PR is made: no act is begun once it holds; one already under way (a turn, a message being
   // delivered, a push, a gh call) finishes. resolve: a waiting-human item to queued (it is judged
@@ -1142,6 +1151,10 @@ export interface Methods {
   // new item FP-<n> in proposed (or queued by an auto rule), its text untrusted. key: the new item's.
   // kind: a suggestion, the human's to change at the gate; default code.
   "factory.propose": [{ token: string; title: string; prompt: string; kind?: FactoryKind }, { key: string }];
+  // The MCP server's factory_enqueue, token as tracker.call's: any chat but a line's. The ticket key of the caller's
+  // project's mapped tracker, its text (draftOf) the prompt, in proposed (source agent: the human's go or an auto rule),
+  // never queued by this call. after: blockedBy, as enqueue's. Refused for a key the line has had.
+  "factory.submit": [{ token: string; key: string; kind?: FactoryKind; after?: string[] }, { key: string; state: FactoryState }];
   // The MCP server's factory_result, token as tracker.call's: only the builder chat of a working item of a document
   // kind; text: markdown, 1 to MAX_FACTORY_RESULT characters, untrusted, stored redacted (as the chat's events). Each
   // replaces the stint's document: that one is judged, shown and, accepted, sent to the ticket.
@@ -1221,7 +1234,7 @@ export type Method = keyof Methods;
 // All a client hostd started itself (an agent, its shell, a script; hostd/peer.ts) may call: its chat's MCP token
 // methods. Anything else speaks for the user (send, approve, deliver, enqueue, trust...), so an agent in bypass can
 // neither approve its own work nor talk to another chat as the user.
-export const AGENT_METHODS: readonly Method[] = ["session.peers", "session.message", "tracker.call", "factory.verdict", "factory.propose", "factory.result", "factory.ask", "factory.role_answer", "factory.dispute_open", "factory.accept_verdict", "factory.decide", "factory.revise"];
+export const AGENT_METHODS: readonly Method[] = ["session.peers", "session.message", "session.start", "session.read", "factory.submit", "tracker.call", "factory.verdict", "factory.propose", "factory.result", "factory.ask", "factory.role_answer", "factory.dispute_open", "factory.accept_verdict", "factory.decide", "factory.revise"];
 // All a paired device (`duckdock serve --remote`, a phone over the tailnet) may call; serve refuses the rest before
 // hostd sees it. Also refused there: workspace.git other than fetch/pull/push, session.create with env, options or any
 // key but the app's plain ones, and with permission "bypass" where the project's default is "ask" (a phone never

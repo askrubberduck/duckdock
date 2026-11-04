@@ -51,6 +51,7 @@ import { eventBytes } from "./limits.ts";
 import { capHead, capRedacted, maskAnswers, redactStream, safeAt } from "./redact.ts";
 import { handoffText, handoffTitle, liveEvents, MAX_HANDOFF_PROMPT } from "./handoff.ts";
 import { checkImages, createImages } from "./images.ts";
+import { keyOf, slugOf as ticketSlug, type TicketView } from "../tickets.ts";
 
 const MAX_FILES = 20000;
 const MAX_READ = 1 << 20;
@@ -2060,6 +2061,27 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     peers(p: Params<"session.peers">): Peer[] {
       const me = chatCaller(p.token);
       return db.list().filter((s) => s.id !== me && !s.workspace.archivedAt).map((s) => ({ id: s.id, title: s.title, workspace: s.workspace.label ?? s.workspace.name, branch: s.workspace.branch, status: s.status }));
+    },
+    // session.start (protocol.ts): view reads the ticket as the caller's ticket_get would (trackers.ts call).
+    async start(p: Params<"session.start">, view: (key: string) => Promise<TicketView | null>, check?: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean, options?: Record<string, string>) => void | Promise<void>) {
+      const from = must(chatCaller(p.token));
+      if (!AGENTS.includes(p.agent)) throw new Error(`agent must be one of ${AGENTS.join(", ")}`);
+      if (typeof p.ticket !== "string" || !p.ticket.trim()) throw new Error("ticket must be a ticket key, like ENG-123");
+      if (typeof p.prompt !== "string" || !p.prompt.trim()) throw new Error("prompt must be a non-empty string");
+      const project = from.workspace.projectId;
+      if (!db.project(project)?.git) throw new Error("this chat's project is not a git repo: no worktree for the ticket");
+      const x = (await view(p.ticket.trim()))?.ticket;
+      if (!x) throw new Error(`no ticket ${p.ticket.trim()} in this project's tracker`);
+      const w = db.workspaces(project).find((w) => !w.archivedAt && keyOf(w.branch) === x.key)
+        ?? await createWorkspace({ project, mode: "worktree", ...(x.branch ? { branch: x.branch } : { name: ticketSlug(x) }), ...(x.title.trim() && { label: x.title.slice(0, 100) }) });
+      // The approved prompt alone is sent: the ticket's text is untrusted (draftOf), the new agent reads it as data.
+      return api.create({ workspace: w.id, agent: p.agent, permission: from.permission, prompt: `${p.prompt.trim()}\n\n(Your ticket is ${x.key}: ticket_get reads it.)` }, check);
+    },
+    async read(p: Params<"session.read">): Promise<Result<"session.read">> {
+      chatCaller(p.token);
+      const s = peer(p.session);
+      const stat = await workspaceDiff({ id: s.workspace.id }).then((d) => d.stat.map(({ path, added, removed, from }) => ({ path, added, removed, ...(from && { from }) })), () => []);
+      return { id: s.id, title: s.title, status: s.status, result: db.lastEvent(s.id, "assistant_text")?.text ?? null, stat, turns: db.turns(s.id), costUsd: db.cost(s.id) };
     },
     // Nothing reaches the receiving agent here: the message waits for its user (deliver).
     message(p: Params<"session.message">) {

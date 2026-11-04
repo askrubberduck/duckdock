@@ -14,7 +14,7 @@
 import { tmpdir } from "node:os";
 import { AGENTS, DECIDE_VERDICTS, FACTORY_DEFAULTS as DEFAULTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryRole, type FactoryKind, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft } from "../protocol.ts";
 import { wilson } from "../stats.ts";
-import { acceptanceOf, type TicketView } from "../tickets.ts";
+import { acceptanceOf, draftOf, type TicketView } from "../tickets.ts";
 import { type Db, titleOf } from "./db.ts";
 import { backendOf, decide as watchAsk, word } from "./decide.ts";
 import { gh } from "./gh.ts";
@@ -1909,6 +1909,34 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       })();
       autopass(must(from.project, key));
       return { key };
+    },
+    // A dispatcher chat's ticket for the gate (protocol.ts factory.submit): proposed as a builder's proposal is, under
+    // the ticket's own key, its text the prompt; then the owner's rules (autopass). Never queued here by the agent's word.
+    // ponytail: a key the line has had is refused, not run again (enqueue's factory_runs move); the user enqueues it.
+    async submit(p: Params<"factory.submit">): Promise<Result<"factory.submit">> {
+      const id = sessions.caller(p.token), s = db.get(id)!;
+      if (db.sessionOpts(id).factory) throw new Error("factory_enqueue: a factory line's chat has no dispatcher tools");
+      const project = s.workspace.projectId, proj = db.project(project)!;
+      if (!proj.git) throw new Error(`factory_enqueue: project ${proj.name} is not a git repo`);
+      if (!config(project)) throw new Error(`factory_enqueue: project ${proj.name} has no factory settings ([factory] in its settings)`);
+      if (typeof p.key !== "string" || !KEY.test(p.key)) throw new Error("factory_enqueue: key must be a ticket key, like ENG-123");
+      const key = p.key.toUpperCase(), kind = kindOf(project, p.kind ?? "code", "factory_enqueue: kind");
+      const blockers = await blockersOf(project, key, p.after);
+      const v = await ticketOf(project, key);
+      if (!v) throw new Error(`factory_enqueue: ${key} is no ticket of this repo's tracker`);
+      cycleOf(project, key, blockers);
+      const old = get(project, key);
+      if (old) throw new Error(`factory_enqueue: ${key} has been on the line (${old.state}); the user enqueues it again`);
+      const prompt = draftOf(v), same = sameAs(project, prompt);
+      if (same) throw new Error(`factory_enqueue: the same task is ${same.key} (${same.state})`);
+      const now = Date.now();
+      raw.transaction(() => {
+        raw.query("INSERT INTO factory_items (project, key, state, prompt, run, source, kind, done, blocked_by, blocked, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, ?, ?, ?, ?, ?)")
+          .run(project, key, prompt, kind.kind, kind.done, blockers.length ? JSON.stringify(blockers) : null, blockers.length ? 1 : 0, now, now);
+        log({ project, key, run: 1 }, null, "proposed", `from chat ${s.title}`);
+      })();
+      autopass(must(project, key));
+      return { key, state: must(project, key).state };
     },
     // A document kind's builder hands in its result: only a working item's own chat. The text is untrusted: stored to
     // be judged and read, never run. The latest one of the stint is what its turn's end judges.
