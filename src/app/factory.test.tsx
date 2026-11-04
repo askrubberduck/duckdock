@@ -28,22 +28,25 @@ test("the line on the mock: rows by state; Drop a PR; halt all, resume each; a t
   while (m.find((e) => e.type === "button" && e.props.children === "Resume")) await m.press("Resume"); // each halted project's strip
   expect(html(m.v.el)).not.toContain(">halted<");
 
-  // pre: the form loaded ENG-142's text for the human to read; Enqueue puts it on the line
+  // pre: the form loaded ENG-142's text for the human to read, read only, with its link; Enqueue puts it on the line
   const form = () => m.v.extra;
-  const prompt = all(form()).find((e) => e.type === "textarea")!;
-  expect(prompt.props.value).toContain("Users who sign in from a deep link");
+  expect(all(form()).some((e) => e.type === "textarea")).toBe(false);
+  expect(all(form()).find((e) => e.type === "pre")!.props.children).toContain("Users who sign in from a deep link");
+  expect(all(form()).find((e) => e.type === "a")!.props.href).toBe("https://linear.app/acme/issue/eng-142");
   await act(async () => all(form()).find((e) => e.type === "form")!.props.onSubmit({ preventDefault() {} }));
   await m.settle();
   const on = (await mock.call("local", "factory.list", { project: "p1" })).items.find((i) => i.key === "ENG-142");
-  // its host gone: the form keeps the project picked and enqueues nothing, never another project in its place
-  const type = async (tag: string, value: string) => { await act(async () => all(form()).find((e) => e.type === tag)!.props.onChange({ target: { value } })); await m.settle(); };
-  await type("input", "ENG-151"), await type("textarea", "fix it");
-  const warned = () => html(form()).includes("the inspector will only judge the task as a whole");
-  expect(warned()).toBe(true); // no criteria of its own
-  await type("textarea", "fix it\n\n## Acceptance criteria\n- it is fixed");
-  expect(warned()).toBe(false);
+  // a ticket with no Kind line: shown so, nothing to enqueue; another key: nothing till it is loaded
+  const type = async (value: string) => { await act(async () => all(form()).find((e) => e.props["aria-label"] === "Ticket key")!.props.onChange({ target: { value } })); await m.settle(); };
   const submit = () => all(form()).find((e) => e.type === "button" && e.props.type === "submit")!.props.disabled;
+  await type("ENG-137");
+  expect(submit()).toBe(true);
+  await m.press("Load ticket", form());
+  expect([html(form()).includes("No “Kind: &lt;name&gt;” line"), submit()]).toEqual([true, true]);
+  await type("ENG-151");
+  await m.press("Load ticket", form());
   expect(submit()).toBe(false);
+  // its host gone: the form keeps the project picked and enqueues nothing, never another project in its place
   state.hosts = state.hosts.map((h) => (h.name === "local" ? { ...h, connected: false } : h));
   await act(async () => m.v.redraw());
   await m.settle();
@@ -138,7 +141,7 @@ test("set up or not: a set-up line with nothing on it shows, a bare project offe
   none.done();
 });
 
-test("an epic loads with its open tickets: the checked ones go on the line at once, each with its own text", async () => {
+test("an epic loads with its open tickets, each text under its row; Enqueue puts each on the line, read as its own", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const client = { tickets: mockTickets(), call: mock.call } as never;
@@ -150,20 +153,17 @@ test("an epic loads with its open tickets: the checked ones go on the line at on
   const s = await testRender(<Host />, { width: 20, height: 2 });
   const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
   await settle();
-  const boxes = () => all(form).filter((e) => e.type === "input" && e.props.type === "checkbox");
-  expect(boxes().length).toBe(2);
+  expect(all(form).filter((e) => e.props["data-kid"]).map((e) => e.props["data-kid"])).toEqual(["ENG-142", "ENG-151"]);
   expect(all(form).filter((e) => e.type === "pre").map((e) => e.props.children)).toEqual([expect.stringContaining("ENG-142: Fix the login redirect loop"), expect.stringContaining("ENG-151: ")]);
-  await act(async () => boxes()[1]!.props.onChange({ target: { checked: false } }));
-  await settle();
-  const btn = all(form).find((e) => e.type === "button" && String([e.props.children].flat().join("")).startsWith("Enqueue 1"))!;
-  await act(async () => btn.props.onClick());
+  expect(all(form).find((e) => e.type === "button" && e.props.type === "submit")!.props.children).toBe("Enqueue 2 tickets");
+  await act(async () => all(form).find((e) => e.type === "form")!.props.onSubmit({ preventDefault() {} }));
   await settle();
   const items = (await mock.call("local", "factory.list", { project: "p1" })).items;
-  expect([items.some((i) => i.key === "ENG-142" && i.prompt.includes("deep link")), items.some((i) => i.key === "ENG-151"), finished]).toEqual([true, false, 1]);
+  expect([items.some((i) => i.key === "ENG-142" && i.prompt.includes("deep link")), items.some((i) => i.key === "ENG-151"), items.some((i) => i.key === "ENG-150"), finished]).toEqual([true, true, false, 1]);
   s.renderer.destroy();
 });
 
-test("links: an epic's tickets go on with their blockers and the epic as parent, a single one with its After keys; a blocked row names its open blockers in red", async () => {
+test("links: an epic's tickets go on with their blockers and the epic as parent, their tickets' links; a blocked row names its open blockers in red", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const client = { tickets: mockTickets(), call: mock.call } as never;
@@ -177,25 +177,16 @@ test("links: an epic's tickets go on with their blockers and the epic as parent,
   const s = await testRender(<Host />, { width: 20, height: 2 });
   const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
   await settle();
-  const kidsBtn = all(form).find((e) => e.type === "button" && String([e.props.children].flat().join("")).startsWith("Enqueue 2"))!;
-  await act(async () => kidsBtn.props.onClick());
+  await act(async () => all(form).find((e) => e.type === "form")!.props.onSubmit({ preventDefault() {} }));
   await settle();
   const items = async () => (await mock.call("local", "factory.list", { project: "p1" })).items;
   expect((await items()).filter((i) => i.key === "ENG-142" || i.key === "ENG-151").map((i) => [i.key, i.blockedBy, i.parent])).toEqual([["ENG-142", [], "ENG-150"], ["ENG-151", ["ENG-142"], "ENG-150"]]);
-  const field = (label: string) => all(form).find((e) => e.props["aria-label"] === label)!;
-  await act(async () => field("Ticket key").props.onChange({ target: { value: "ENG-170" } }));
-  await act(async () => field("Prompt").props.onChange({ target: { value: "fix it" } }));
-  await act(async () => field("After").props.onChange({ target: { value: "eng-160, ENG-151" } }));
-  await settle();
-  await act(async () => all(form).find((e) => e.type === "form")!.props.onSubmit({ preventDefault() {} }));
-  await settle();
-  expect((await items()).find((i) => i.key === "ENG-170")?.blockedBy).toEqual(["ENG-160", "ENG-151"]);
+  expect(all(form).some((e) => e.props["aria-label"] === "After")).toBe(false); // no blockers of the form's own
   await act(async () => void (await Bun.sleep(3100))); // the screen's next poll
   await settle();
   const why = (k: string) => renderToStaticMarkup(all(el).find((e) => e.props["data-key"] === k)!).match(/<span class="fac-why ([a-z]*)">([^<]*)</)!.slice(1).join(" ");
   expect(why("ENG-165")).toBe("blocked ⛔ waits on ENG-160");
   expect(why("ENG-142")).toBe(" queued · position 2"); // unblocked: behind ENG-162 alone (the gate's are not queued yet)
-  expect(why("ENG-170")).toBe("blocked ⛔ waits on ENG-160 · ENG-151"); // both still open
   expect(renderToStaticMarkup(all(el).find((e) => e.props["data-key"] === "ENG-151")!)).toContain("sub of ENG-150");
   s.renderer.destroy();
 }, 15_000);
@@ -222,14 +213,14 @@ test("the project switched while an epic loads: the late answer for the old one 
   release();
   for (let i = 0; i < 50; i++) await null;
   await settle();
-  expect(all(form).some((e) => e.type === "input" && e.props.type === "checkbox")).toBe(false);
-  const kidsBtn = all(form).find((e) => e.type === "button" && String([e.props.children].flat().join("")).startsWith("Enqueue 2"));
-  if (kidsBtn) await act(async () => kidsBtn.props.onClick()), await settle();
+  expect(all(form).some((e) => e.props["data-kid"])).toBe(false);
+  await act(async () => all(form).find((e) => e.type === "form")!.props.onSubmit({ preventDefault() {} }));
+  await settle();
   expect(sent).toEqual([]);
   s.renderer.destroy();
 });
 
-test("the project switched while an epic's tickets go on the line: one refused does not bring its row back under the new project", async () => {
+test("the project switched while an epic's tickets go on the line: one skipped does not bring its row back under the new project", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();
   let release = () => {};
@@ -239,8 +230,7 @@ test("the project switched while an epic's tickets go on the line: one refused d
     if (m !== "factory.enqueue") return mock.call(h, m as never, a as never);
     sent.push(`${h}/${a.project}/${a.key}`);
     await held;
-    if (a.key === "ENG-151") throw new Error("already on the line");
-    return mock.call(h, m as never, a as never);
+    return { items: [], skipped: [{ key: "ENG-151", reason: "ENG-151 is already on the line (queued)" }] };
   };
   const client = { tickets: mockTickets(), call } as never;
   let form: ReactNode;
@@ -250,15 +240,16 @@ test("the project switched while an epic's tickets go on the line: one refused d
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
   const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
-  const kidsBtn = () => all(form).find((e) => e.type === "button" && String([e.props.children].flat().join("")).startsWith("Enqueue "));
+  const kidsBtn = () => all(form).find((e) => e.type === "button" && String([e.props.children].flat().join("")).startsWith("Enqueue 2"));
   await settle();
-  await act(async () => void kidsBtn()!.props.onClick());
+  expect(kidsBtn()).toBeDefined();
+  await act(async () => void all(form).find((e) => e.type === "form")!.props.onSubmit({ preventDefault() {} }));
   await act(async () => all(form).find((e) => e.type === "select")!.props.onChange({ target: { value: "server-1/p2" } }));
   release();
   await settle();
-  expect(all(form).some((e) => e.type === "input" && e.props.type === "checkbox")).toBe(false);
+  expect(all(form).some((e) => e.props["data-kid"])).toBe(false);
   expect(kidsBtn()).toBeUndefined();
-  expect(sent).toEqual(["local/p1/ENG-142", "local/p1/ENG-151"]);
+  expect(sent).toEqual(["local/p1/ENG-150"]); // one call: hostd puts each child on
   s.renderer.destroy();
 });
 
@@ -273,27 +264,26 @@ test("the outcomes line: no kept yet, no dollars per kept (never $0.00)", async 
   m.done();
 });
 
-test("kinds and the router: the form lists the project's own kinds and enqueues one; each project shows its router line", async () => {
+test("kinds and the router: the form has no kind of its own (the ticket's Kind line); each project shows its router line", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const sent: any[] = [];
   const opus = { agent: "claude", model: "opus", k: 4, n: 5, lo: 0.38, hi: 0.96, usdPerOk: 1.25 };
   const route = { project: "p1", days: 30, minN: 5, auto: true, kinds: [{ kind: "code", models: [{ agent: "codex", model: null, k: 1, n: 2, lo: 0.09, hi: 0.91, usdPerOk: null }], best: null },
     { kind: "security-review", models: [opus], best: opus }] };
-  const call = (h: string, m: string, a: any) => (m === "factory.enqueue" ? (sent.push(a), Promise.resolve({})) : m === "factory.route" ? Promise.resolve(h === "local" ? [route] : []) : mock.call(h, m as never, a as never));
+  const call = (h: string, m: string, a: any) => (m === "factory.enqueue" ? (sent.push(a), Promise.resolve({ items: [], skipped: [] })) : m === "factory.route" ? Promise.resolve(h === "local" ? [route] : []) : mock.call(h, m as never, a as never));
   const client = { tickets: mockTickets(), call } as never;
   const lists = { local: { configured: { p1: { wip: 1, kinds: { "security-review": { done: "document" } } } } } } as never;
   const m = await mount(client, { extra: () => EnqueueForm({ client, lists, setUp() {}, done() {} }) });
   const form = () => m.v.extra;
-  const kind = () => all(form()).find((e) => e.props["aria-label"] === "Kind")!;
-  expect(all(kind().props.children).map((o) => o.props.value)).toEqual(["code", "research", "analytics", "experiment", "plan", "security-review"]);
+  expect(all(form()).some((e) => e.props["aria-label"] === "Kind")).toBe(false);
   const change = async (f: (e: ReactElement<any>) => boolean, value: string) => { await act(async () => all(form()).find(f)!.props.onChange({ target: { value } })); await m.settle(); };
-  await change((e) => e.props["aria-label"] === "Kind", "security-review");
-  await change((e) => e.type === "input", "ENG-171");
-  await change((e) => e.type === "textarea", "audit the login");
+  await change((e) => e.props["aria-label"] === "Ticket key", "ENG-142");
+  await change((e) => e.props["aria-label"] === "Builder model", "opus");
+  await m.press("Load ticket", form());
   await act(async () => all(form()).find((e) => e.type === "form")!.props.onSubmit({ preventDefault() {} }));
   await m.settle();
-  expect(sent).toEqual([{ project: "p1", key: "ENG-171", prompt: "audit the login", kind: "security-review" }]);
+  expect(sent).toEqual([{ project: "p1", key: "ENG-142", model: "opus" }]); // the factory's how: the human's model, never the ticket's
   expect(html(m.find((e) => e.props["data-route"] !== undefined)!)).toContain(
     "router, 30 days · auto: code: codex default 1/2 (9–91%) — → no best yet (n &lt; 5) · security-review: claude opus 4/5 (38–96%) $1.25 → claude opus");
   m.done();

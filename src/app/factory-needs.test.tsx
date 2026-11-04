@@ -88,11 +88,11 @@ test("the Gate: a proposal with its source, its text and why it waits; Put on th
   m.done();
 });
 
-test("Needs you: a delivered document, rendered as markdown; Accept and Reject (with the note) call factory.accept; a kind chip and select", async () => {
+test("Needs you: a delivered document, rendered as markdown; Accept and Reject (with the note) call factory.accept; a kind chip; the form's kind is the ticket's", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const sent: [string, any][] = [];
-  const call = (h: string, m: string, a: any) => (m === "factory.accept" || m === "factory.enqueue" ? (sent.push([m, a]), Promise.resolve({})) : mock.call(h, m as never, a as never));
+  const call = (h: string, m: string, a: any) => (m === "factory.accept" || m === "factory.enqueue" ? (sent.push([m, a]), Promise.resolve(m === "factory.enqueue" ? { items: [], skipped: [] } : {})) : mock.call(h, m as never, a as never));
   const client = { tickets: mockTickets(), call } as never;
   const m = await mount(client, { fv: "needs", extra: () => EnqueueForm({ client, lists: {}, setUp() {}, done() {} }) });
   await m.pick("need:ENG-164");
@@ -108,15 +108,16 @@ test("Needs you: a delivered document, rendered as markdown; Accept and Reject (
   expect(sent).toEqual([["factory.accept", { project: "p1", key: "ENG-164", verdict: "accept" }], ["factory.accept", { project: "p1", key: "ENG-164", verdict: "reject", note: "cite the profile" }]]);
   await m.view("line");
   expect(html(m.card("ENG-164"))).toContain("fac-kind");
-  // the form's kind goes with the enqueue
+  // the form has no kind of its own: the ticket's Kind line shows, its key alone goes
   const form = () => m.v.extra;
   const change = async (f: (e: ReactElement<any>) => boolean, value: string) => { await act(async () => all(form()).find(f)!.props.onChange({ target: { value } })); await m.settle(); };
-  await change((e) => e.props["aria-label"] === "Kind", "research");
-  await change((e) => e.type === "input", "ENG-170");
-  await change((e) => e.type === "textarea", "why slow?");
+  expect(all(form()).some((e) => e.props["aria-label"] === "Kind")).toBe(false);
+  await change((e) => e.props["aria-label"] === "Ticket key", "ENG-142");
+  await m.press("Load ticket", form());
+  expect(html(form())).toContain(`<div class="dim small">Kind: code</div>`);
   await act(async () => all(form()).find((e) => e.type === "form")!.props.onSubmit({ preventDefault() {} }));
   await m.settle();
-  expect(sent.at(-1)).toEqual(["factory.enqueue", { project: "p1", key: "ENG-170", prompt: "why slow?", kind: "research" }]);
+  expect(sent.at(-1)).toEqual(["factory.enqueue", { project: "p1", key: "ENG-142" }]);
   m.done();
 });
 

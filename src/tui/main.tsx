@@ -1396,8 +1396,9 @@ function App({ client }: { client: Client }) {
   // /factory: every connected host's line (factory.list, again every 3 s while open), by project: its andon, then its
   // items. A waiting item asks the human: queue again or drop; a running one: stop; a proposed or deferred one (the gate;
   // its text an agent's, shown to read): go or kill; a delivered document: accept or reject (the document is read in
-  // its chat, or the app); any with a chat opens it. A document kind shows after the $. Enqueueing, which needs the
-  // ticket's text read first, is the app's form or `duckdock factory enqueue`. A builder's open question shows as
+  // its chat, or the app); a queued one shows its ticket's text read only, with its link; any with a chat opens it. A
+  // document kind shows after the $. Enqueueing, which needs the ticket read first, is the app's form or `duckdock
+  // factory enqueue <project> <KEY>`. A builder's open question shows as
   // "asks <to>", its choice showing it as its chat does; one to the human is answered from its chat's prompt (o), in the
   // app or by `duckdock factory answer`. A builder's dispute of a
   // criterion: keep or drop it, in the running item's choice; a document a role accepted under role+report: seen.
@@ -1480,6 +1481,8 @@ function App({ client }: { client: Client }) {
             : running ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${why || t(`factory.state.${i.state}`)}`, ...(i.asking && !i.dispute && { ask: i.asking }), ...facts, ...(i.dispute && { dispute: i.dispute }),
               hint: `${scroll}${i.dispute ? `k ${t("factory.keep")} · d ${t("factory.dropCriterion")} · ` : ""}s ${t("factory.stop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { ...(i.dispute && { k: dispute("keep"), d: dispute("drop") }), s: () => run(call(host, "factory.stop", { project: id, key: i.key })), ...(open && { o: open }) } })
+            // queued: its ticket's text as the line read it (read only: its kind, criteria and blockers are the ticket's), its link
+            : i.state === "queued" ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.url ?? t(`factory.state.${i.state}`)}`, doc: i.prompt, hint: `↑↓ ${t("factory.scroll")}${open ? ` · o ${t("tui.k.open")}` : ""}`, opts: { ...(open && { o: open }) } })
             : !waiting && !pr ? open : () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.reason ?? t(`factory.state.${i.state}`)}`, ...facts,
               hint: `${scroll}${waiting ? `q ${t("factory.requeue")} · ` : ""}${toPr ? `p ${t("factory.toPr")} · ` : ""}d ${t("factory.drop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { ...(waiting && { q: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "queued" })) }), ...(toPr && { p: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "pr" })) }), d: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "dropped" })), ...(open && { o: open }) } }) };

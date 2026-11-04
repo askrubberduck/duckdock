@@ -1826,7 +1826,6 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (p.agent !== undefined && !AGENTS.includes(p.agent)) throw new Error(`agent must be one of ${AGENTS.join(", ")}`);
       if (p.model !== undefined && (typeof p.model !== "string" || !p.model.trim() || p.model.length > 200)) throw new Error("model must be 1 to 200 characters");
       const pick = p.agent ?? (p.model !== undefined ? config(proj.id)!.agent ?? "claude" : null); // the human's builder: over the kind's and the router's
-      if (p.parent !== undefined && (typeof p.parent !== "string" || !KEY.test(p.parent))) throw new Error("parent must be a ticket key, like ENG-123");
       const key = p.key.toUpperCase();
       const read = async (k: string) => (await ticketOf(proj.id, k)) ?? Promise.reject(new Error(`${k} is no ticket of this repo's mapped tracker here (is the repo mapped, and in relay a duckdock client connected?)`));
       const v = await read(key);
