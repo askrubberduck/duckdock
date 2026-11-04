@@ -1813,4 +1813,7 @@ export const en = {
   "pair.pairAgain": "Pair again",
   "pair.tailTitle": "Not your tailnet login",
   "pair.tailNote": "Pairing takes the Mac owner's Tailscale login. This browser came without it (a guest or tagged node).",
+  "pair.offTitle": "The Mac is away",
+  "pair.offNote": "duckdock on the Mac doesn't answer: it may be asleep, or serve --remote is off. Try again once it is up.",
+  "pair.retry": "Try again",
 } as const;

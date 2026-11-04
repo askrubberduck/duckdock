@@ -1420,7 +1420,8 @@ function App({ client }: { client: Client }) {
   // /devices: serve --remote's paired devices (devices.ts, on this machine, as `duckdock remote`): pair one (a name, then
   // its code and the address as text), and each device with its last seen; enter on one asks to revoke it.
   function devicesItems(): Item[] {
-    const list = remoteDevices().list();
+    let list: ReturnType<Devices["list"]>;
+    try { list = remoteDevices().list(); } catch (e) { return [{ left: String((e as Error)?.message ?? e), right: "", fg: C.err }]; } // remote.db unreadable: say so, not crash the render
     const pair = (name: string) => {
       const code = remoteDevices().issue(name.trim().slice(0, 64) || "device"), { origin, login } = node();
       setPop({ k: "choose", at: Date.now(), title: t("devices.add"), hint: t("tui.devicesClose"), opts: {},

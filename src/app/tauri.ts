@@ -3,6 +3,8 @@ import { notify } from "../client/store.ts";
 import { t } from "../i18n/index.ts";
 
 export const tauri = (globalThis as any).__TAURI_INTERNALS__ as { invoke: (cmd: string, args?: unknown) => Promise<unknown> } | undefined;
+// Served by serve --remote to a paired device (https over the tailnet); the webview and dev pages are not.
+export const isRemote = !tauri && (globalThis as any).location?.protocol === "https:";
 // A shell call whose failure nobody needs to hear of: a desktop notification, the Dock badge.
 export const invoke = (cmd: string, args: unknown) => void tauri?.invoke(cmd, args).catch(() => {});
 

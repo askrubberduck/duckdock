@@ -35,8 +35,8 @@ export const offline = () => Object.assign(new Error(t("bar.offline")), { offlin
 export const wsLimits = { retryMs: 250 }; // the reconnect backoff's start
 
 // remote: serve --remote's socket, a paired device's (its token as the subprotocol); revoked: its device was revoked,
-// no more retries.
-export function createWsClient(url: string, remote?: { token: string; revoked: () => void }) {
+// no more retries; paired: whether the token still pairs, asked when a connection attempt fails.
+export function createWsClient(url: string, remote?: { token: string; revoked: () => void; paired: () => Promise<boolean> }) {
   let sock: WebSocket | null = null;
   let hosts: HostState[] = [];
   let id = 0;
@@ -89,7 +89,12 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
       ws.onmessage = onMessage;
       ws.onopen = () => ((sock = ws), (upAt = Date.now()), res());
       ws.onclose = (e) => {
-        if (sock !== ws) return rej(new Error(`cannot connect to ${url}`));
+        if (sock !== ws) {
+          // A refused upgrade reaches the page as a bare 1006, the same as the Mac being away: a device revoked while its
+          // socket was down (a suspended PWA) asks whether it still pairs, else it would retry into a 403 forever.
+          if (remote) void remote.paired().then((ok) => !ok && !stopped && ((stopped = true), remote.revoked()), () => {});
+          return rej(new Error(`cannot connect to ${url}`));
+        }
         sock = null;
         for (const p of pending.values()) p.rej(offline());
         pending.clear();

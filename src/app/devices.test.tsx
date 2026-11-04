@@ -4,7 +4,7 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 import type { Device } from "../serve/devices.ts";
 import { t } from "../i18n/index.ts";
 import { DevicesPage, pairUrl, Qr } from "./devices.tsx";
-import { Pair, remoteBoot, TOKEN, type Who } from "./pair.tsx";
+import { Pair, remoteBoot, stillPairs, TOKEN, type Who } from "./pair.tsx";
 import { qr } from "./qr.ts";
 
 // As settings-form.test: the pages' hooks in OpenTUI's test renderer, their trees read without a DOM.
@@ -66,10 +66,20 @@ test("Settings › Devices: a code with its address, countdown and QR; the paire
   await act(async () => p.find(button(t("devices.newCode")))[0]!.props.onClick());
   await p.settle();
   expect(text(p.find(by("badge err"))[0]!.props.children)).toBe(t("devices.expired"));
+  // An expired code is not polled for: the list is asked no more.
+  const lists = () => calls;
+  let calls = 0;
+  api.list = async () => (calls++, devs);
+  await act(() => Bun.sleep(2200));
+  expect(lists()).toBe(0);
 
-  // The phone used it: the list (polled while a code waits) shows the device, and the code goes.
+  // The phone used a live one: the list (polled while a code waits) shows the device, and the code goes.
+  expires = 5 * 60_000;
+  await act(async () => p.find(button(t("devices.newCode")))[0]!.props.onClick());
+  await p.settle();
   devs = [...devs, { id: "d3", name: "iPhone", login: "me@x", created: Date.now(), seen: null }];
   await act(() => Bun.sleep(2200));
+  expect(lists()).toBeGreaterThan(0);
   await p.settle();
   expect(rows().length).toBe(3);
   expect(p.find(by("mono pair-code"))).toEqual([]);
@@ -114,6 +124,20 @@ test("the phone's pairing screen: code entry, a refused code, paired; revoked an
   await p.settle();
   expect([title(p), input().props.value]).toEqual([t("pair.title"), ""]);
 
+  // serve --remote down (tailscale serve answers 502), or no network: the Mac is away, not a bad code.
+  for (const away of [async () => new Response("bad gateway", { status: 502 }), async () => { throw new TypeError("Load failed"); }]) {
+    const o = await host(() => Pair({ who: WHO, init: "code", post: away, open: () => void opened++ }));
+    await act(async () => o.find((e) => e.props.name === "pair-code")[0]!.props.onChange({ target: { value: "KX7PM3QD" } }));
+    await o.settle();
+    await act(async () => o.find(button(t("pair.pair")))[0]!.props.onClick());
+    await o.settle();
+    expect(title(o)).toBe(t("pair.offTitle"));
+    await act(async () => o.find(button(t("pair.retry")))[0]!.props.onClick());
+    o.done();
+  }
+  expect(opened).toBe(2);
+  opened = 0;
+
   answer = Response.json({ device: "d1", token: "f".repeat(64), name: "iPhone" });
   await act(async () => input().props.onChange({ target: { value: "ABCDEFGH" } }));
   await p.settle();
@@ -141,9 +165,13 @@ test("remoteBoot: a token that pairs starts the app; one that no longer does, no
   const replaced: string[] = [];
   (globalThis as any).location = { hash: "", pathname: "/", search: "" };
   (globalThis as any).history = { replaceState: (_: unknown, __: string, url: string) => void replaced.push(url) };
-  let who: Who | null = WHO;
+  let who: Who | null | "502" | "down" = WHO;
   const asked: (string | undefined)[] = [];
-  globalThis.fetch = (async (_: string, init?: RequestInit) => (asked.push((init?.headers as Record<string, string>)?.Authorization), who ? Response.json(who) : new Response("forbidden", { status: 403 }))) as typeof fetch;
+  globalThis.fetch = (async (_: string, init?: RequestInit) => {
+    asked.push((init?.headers as Record<string, string>)?.Authorization);
+    if (who === "down") throw new TypeError("Load failed");
+    return who === "502" ? new Response("bad gateway", { status: 502 }) : who ? Response.json(who) : new Response("forbidden", { status: 403 });
+  }) as typeof fetch;
   const boot = async (revoked = false) => {
     let shown: ReactElement<any> | undefined, started: string | undefined;
     await remoteBoot((el) => void (shown = el as ReactElement<any>), (tok) => void (started = tok), revoked);
@@ -165,6 +193,25 @@ test("remoteBoot: a token that pairs starts the app; one that no longer does, no
   expect((await boot()).init).toBe("foreign");
   who = { ...WHO, owner: false };
   expect((await boot()).init).toBe("foreign");
+  // The Mac away (serve --remote down: 502; no network): offline, never "foreign"; a token goes on to the app, which says offline.
+  for (const away of ["502", "down"] as const) {
+    who = away;
+    expect((await boot()).init).toBe("offline");
+    store.set(TOKEN, "tok");
+    expect((await boot()).started).toBe("tok");
+    store.delete(TOKEN);
+  }
+  // ws.ts's question after a failed connect: only a server that says no stops it.
+  who = { ...WHO, paired: true };
+  expect(await stillPairs("tok")).toBe(true);
+  who = WHO;
+  expect(await stillPairs("tok")).toBe(false);
+  who = null;
+  expect(await stillPairs("tok")).toBe(false);
+  who = "502";
+  expect(await stillPairs("tok")).toBe(true);
+  who = "down";
+  expect(await stillPairs("tok")).toBe(true);
   who = WHO;
   (globalThis as any).location.hash = "#pair=KX7PM3QD";
   expect(await boot()).toEqual({ init: "code", code: "KX7PM3QD", started: undefined });

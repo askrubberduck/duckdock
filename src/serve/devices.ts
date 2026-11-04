@@ -80,20 +80,26 @@ export type Devices = ReturnType<typeof openDevices>;
 export function tailscale(...args: string[]): { ok: boolean; out: string } {
   const bin = ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"].find((b) => Bun.which(b, { PATH: process.env.PATH ?? "" }));
   if (!bin) return { ok: false, out: "tailscale not found" };
-  const r = Bun.spawnSync([bin, ...args], { stdout: "pipe", stderr: "pipe" });
+  // Synchronous on the callers' event loop (Settings › Devices, the TUI): a wedged tailscaled must not hold it.
+  const r = Bun.spawnSync([bin, ...args], { stdout: "pipe", stderr: "pipe", timeout: 3000 });
   return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() };
 }
+// tailscale's answer: kept once it names both, else asked again at most every 5 s.
+let asked: { at: number; origin?: string; login?: string } | undefined;
 // This node as serve --remote needs it, the prefs' first, else tailscale's (mock: never asked): origin, the one page
 // origin it lets in (https://<MagicDNS name>); login, the node owner's, the one that may pair. Either is absent while
 // tailscale is down or logged out.
 export function node(): { origin?: string; login?: string } {
   const r = readRemote();
-  let origin = r.origin?.replace(/\/+$/, ""), login = r.login;
+  const origin = r.origin?.replace(/\/+$/, ""), login = r.login;
   if ((origin && login) || process.env.DUCKDOCK_MOCK) return { origin, login };
-  try {
-    const st = JSON.parse(tailscale("status", "--json").out), name = st?.Self?.DNSName, owner = st?.User?.[String(st?.Self?.UserID)]?.LoginName;
-    if (!origin && typeof name === "string" && name) origin = `https://${name.replace(/\.$/, "")}`;
-    if (!login && typeof owner === "string" && owner) login = owner;
-  } catch {}
-  return { origin, login };
+  if (!asked || (!(asked.origin && asked.login) && Date.now() - asked.at > 5000)) {
+    asked = { at: Date.now() };
+    try {
+      const st = JSON.parse(tailscale("status", "--json").out), name = st?.Self?.DNSName, owner = st?.User?.[String(st?.Self?.UserID)]?.LoginName;
+      if (typeof name === "string" && name) asked.origin = `https://${name.replace(/\.$/, "")}`;
+      if (typeof owner === "string" && owner) asked.login = owner;
+    } catch {}
+  }
+  return { origin: origin ?? asked.origin, login: login ?? asked.login };
 }

@@ -115,6 +115,23 @@ test("ws client: a socket accepted then closed at once counts as a failed attemp
   expect(opens).toBeLessThanOrEqual(3); // at 0, 25 and 75 ms (25, 50 apart) in 150 ms; without the backoff ~6
 });
 
+test("ws client (remote): an upgrade refused (a device revoked while its socket was down) stops once /pair says no", async () => {
+  const refusing = Bun.serve({ port: 0, fetch: () => new Response("forbidden", { status: 403 }) }); // what the page sees: 1006
+  const url = `ws://127.0.0.1:${refusing.port}/ws`;
+  let pairs = true, revoked = 0, asked = 0;
+  const c = createWsClient(url, { token: "tok", revoked: () => void revoked++, paired: async () => (asked++, pairs) });
+  clients.push(c);
+  await c.ready.catch(() => void c.reconnect()); // as main.tsx: keep retrying
+  await until(() => asked >= 2, 5000, "the question again"); // the Mac away, the token fine: it keeps trying
+  expect(revoked).toBe(0);
+  pairs = false;
+  await until(() => revoked, 5000, "the stop");
+  const n = asked;
+  await Bun.sleep(600);
+  expect([revoked, asked]).toEqual([1, n]); // stopped: no more tries, revoked once
+  refusing.stop(true);
+});
+
 test("serve ignores non-object frames and bad pty input", async () => {
   const ws = new WebSocket(s.url);
   await new Promise((r) => (ws.onopen = r));

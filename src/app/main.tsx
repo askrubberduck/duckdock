@@ -32,7 +32,7 @@ import { useSlash } from "./slash.tsx";
 import { lastPref, prefs, setPrefs, Settings, type Prefs, type SettingsTab, useLoad } from "./settings.tsx";
 import { reopen, useLastOpen } from "../client/last.ts";
 import { ALT, approvalKey, imeKey, isMod, kbd, keyOf, MAC, MOD, SHIFT } from "./keys.ts";
-import { copy, endpoint, invoke, tauri } from "./tauri.ts";
+import { copy, endpoint, invoke, isRemote, tauri } from "./tauri.ts";
 import { notices, shown as shownNotices } from "./notices.ts";
 import { Term } from "./term.tsx";
 import { addToHost, currentHost, everywhere, groups, groupWss, landing, liveKey, needsYou, prune, placeOf, urgentChat, waitingOf, type Group, type Place, type UserGroup } from "../client/sidebar.ts";
@@ -43,7 +43,7 @@ import { Icon } from "./ui/icons.tsx";
 import { Boundary, ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
 import { AddHost, AddProject, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, Labs, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, PlanBadge, planKey, type PlanPick, type Row, run, sshReason, tilde, useHostSettings, usePlanDefault, type WsParams } from "./modals.tsx";
 import { Report } from "./report.tsx";
-import { remoteBoot } from "./pair.tsx";
+import { remoteBoot, stillPairs } from "./pair.tsx";
 import { Work } from "./work.tsx";
 import { type Enqueue, Factory, type FactoryCounts, type FactoryView } from "./factory.tsx";
 import { workCards } from "../client/work.ts";
@@ -1540,8 +1540,8 @@ const boot = (client: ReturnType<typeof createWsClient>) => {
 // Served by serve --remote over the tailnet (https; the desktop's webview and dev pages are not): a paired device's
 // socket on this origin, else the pairing screen (pair.tsx).
 const remote = (revoked = false) => void remoteBoot((el) => root.render(el), (token) =>
-  boot(createWsClient(`wss://${location.host}/ws`, { token, revoked: () => remote(true) })), revoked);
-if (!tauri && location.protocol === "https:") remote();
+  boot(createWsClient(`wss://${location.host}/ws`, { token, revoked: () => remote(true), paired: () => stillPairs(token) })), revoked);
+if (isRemote) remote();
 else endpoint().then(
   ({ port, token }) => boot(createWsClient(`ws://127.0.0.1:${port}/?token=${token}`)),
   (e) => root.render(<div className="pad err">{t("err.serve", { err: String(e?.message ?? e) })}</div>),

@@ -10,16 +10,21 @@ import { Icon } from "./ui/icons.tsx";
 export const TOKEN = "duckdock.device";
 export type Who = { node: string | null; login: string; owner: boolean; paired: boolean };
 // code: type it; done: paired; error: the code was refused; revoked: the token no longer pairs; foreign: this login
-// (or none: a guest, a tagged node) may not pair.
-export type PairState = "code" | "done" | "error" | "revoked" | "foreign";
+// (or none: a guest, a tagged node) may not pair; offline: the Mac does not answer (asleep, serve --remote down).
+export type PairState = "code" | "done" | "error" | "revoked" | "foreign" | "offline";
 const ALPHABET = /[^A-HJKMNP-Z2-9]/g; // devices.ts's: no 0/O, 1/I/L
 export const typed = (s: string) => s.toUpperCase().replace(ALPHABET, "").slice(0, 8);
 
-// null: refused (no tailnet login came with the request); a network failure throws.
+// null: refused (403: no tailnet login came with the request); anything else that fails throws (tailscale serve
+// answers 502 while serve --remote is down).
 export async function who(token?: string | null): Promise<Who | null> {
   const r = await fetch("/pair", { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-  return r.ok ? r.json() : null;
+  if (r.status === 403) return null;
+  if (!r.ok) throw new Error(`GET /pair: ${r.status}`);
+  return r.json();
 }
+// ws.ts's question after a failed connect: false only when the server says this token no longer pairs here.
+export const stillPairs = (token: string) => who(token).then((w) => !!w?.paired, () => true);
 
 // The remote app's start: a token that still pairs goes on to the app (start); else the pairing screen. A code in the
 // fragment (the Mac's QR) is taken and dropped from the address. revoked: the app's socket was closed by a revoke (ws.ts).
@@ -29,7 +34,7 @@ export async function remoteBoot(render: (el: ReactNode) => void, start: (token:
   if (revoked) localStorage.removeItem(TOKEN);
   const token = localStorage.getItem(TOKEN);
   let w: Who | null;
-  try { w = await who(token); } catch { return token ? start(token) : render(<Pair who={null} init="foreign" />); } // the Mac is away: the app says offline
+  try { w = await who(token); } catch { return token ? start(token) : render(<Pair who={null} init="offline" />); } // the Mac is away: the app says offline
   if (token && w?.paired) return start(token);
   if (token && w) localStorage.removeItem(TOKEN);
   render(<Pair who={w} init={!w?.owner ? "foreign" : token || revoked ? "revoked" : "code"} code={code} />);
@@ -40,7 +45,7 @@ export function Pair({ who: w, init, code: initCode = "", post = (code) => fetch
   init: PairState;
   code?: string;
   post?: (code: string) => Promise<Response>;
-  open?: () => void; // done: on to the app
+  open?: () => void; // done: on to the app; offline: try again
 }) {
   const [st, setSt] = useState(init);
   const [code, setCode] = useState(typed(initCode));
@@ -50,13 +55,13 @@ export function Pair({ who: w, init, code: initCode = "", post = (code) => fetch
     setBusy(true);
     try {
       const r = await post(code);
-      if (!r.ok) return setSt("error");
+      if (!r.ok) return setSt(r.status === 403 ? "error" : "offline"); // 403: the code was spent; else it never got there
       const p = (await r.json()) as { token: string; name: string };
       localStorage.setItem(TOKEN, p.token);
       setName(p.name);
       setSt("done");
     } catch {
-      setSt("error");
+      setSt("offline");
     } finally {
       setBusy(false);
     }
@@ -99,6 +104,7 @@ export function Pair({ who: w, init, code: initCode = "", post = (code) => fetch
         </>}
         {st === "revoked" && hero("key", t("pair.revTitle"), t("pair.revNote"))}
         {st === "foreign" && hero("key", t("pair.tailTitle"), t("pair.tailNote"))}
+        {st === "offline" && hero("x", t("pair.offTitle"), t("pair.offNote"))}
       </main>
       <div className="pair-dock">
         {st === "code" && <><div className="dim small">{t("pair.hint")}</div>
@@ -106,6 +112,7 @@ export function Pair({ who: w, init, code: initCode = "", post = (code) => fetch
         {st === "done" && <button className="primary" onClick={open}>{t("pair.open")}</button>}
         {st === "error" && <button className="primary" onClick={() => (setCode(""), setSt("code"))}>{t("pair.again")}</button>}
         {st === "revoked" && <button className="primary" onClick={() => (setCode(""), setSt("code"))}>{t("pair.pairAgain")}</button>}
+        {st === "offline" && <button className="primary" onClick={open}>{t("pair.retry")}</button>}
       </div>
     </div>
   );

@@ -32,11 +32,14 @@ export function DevicesPage({ api }: { api: DevicesApi }) {
   const [del, setDel] = useState<Device | null>(null);
   const s = useSave();
   const issue = () => s.go(() => api.pair(name).then((c) => (setNow(Date.now()), setCode({ ...c, at: Date.now() }))));
-  // While a code waits: the countdown, and the list again so the phone that used it shows (and the code goes).
+  // While a code waits: the countdown, and the list again so the phone that used it shows (and the code goes). Both
+  // stop once it expires.
   useEffect(() => {
     if (!code) return;
-    const tick = setInterval(() => setNow(Date.now()), 1000), poll = setInterval(() => void reload(), 2000);
-    return () => (clearInterval(tick), clearInterval(poll));
+    const stop = () => (clearInterval(tick), clearInterval(poll));
+    const tick = setInterval(() => (setNow(Date.now()), Date.now() >= code.expires && stop()), 1000);
+    const poll = setInterval(() => void reload(), 2000);
+    return stop;
   }, [code]);
   useEffect(() => void (code && list?.some((d) => d.created >= code.at) && setCode(null)), [list]);
   const left = code ? code.expires - now : 0;

@@ -1813,4 +1813,7 @@ export const ru: Record<keyof typeof en, string> = {
   "pair.pairAgain": "Привязать заново",
   "pair.tailTitle": "Не ваш логин tailnet",
   "pair.tailNote": "Привязка принимает только логин Tailscale владельца Mac. Этот браузер пришёл без него (гость или tagged-узел).",
+  "pair.offTitle": "Mac не отвечает",
+  "pair.offNote": "duckdock на Mac не отвечает: он спит или serve --remote выключен. Попробуйте снова, когда он поднимется.",
+  "pair.retry": "Попробовать снова",
 };

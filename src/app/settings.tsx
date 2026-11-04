@@ -28,6 +28,7 @@ import { Confirm, ConfirmDialog, Empty, IconButton, Switch } from "./ui/ui.tsx";
 import { kbd, keyChar } from "./keys.ts";
 import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from "./hostform.tsx";
 import { DevicesPage } from "./devices.tsx";
+import { isRemote } from "./tauri.ts";
 
 export interface Prefs {
   fontSize: number;
@@ -912,6 +913,8 @@ export function ConnectionPage({ client, host }: { client: WsClient; host: strin
 const APP_PAGES = ["general", "appearance", "notifications", "models", "editor", "trackers", "devices"] as const;
 const HOST_PAGES = ["connection", "agents", "env", "git", "advanced"] as const;
 type PageK = (typeof APP_PAGES)[number] | (typeof HOST_PAGES)[number];
+// A paired phone pairs and revokes no device (serve --remote refuses devices.*): no Devices there.
+const appPages = APP_PAGES.filter((k) => k !== "devices" || !isRemote);
 // The deep-link vocabulary main.tsx uses: a page, or a project's.
 export type SettingsTab = PageK | "project";
 const ICON = { general: "settings", appearance: "sparkles", notifications: "bell", models: "listChecks", editor: "pencil", trackers: "plug", devices: "phone", connection: "plug", agents: "terminal", env: "key", git: "file", advanced: "wrench" } as const;
@@ -1011,7 +1014,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
   useEffect(() => void (gone && dirty && notify(t("settings.lost"), "error")), [gone]); // its page unmounted with the draft
   // Every page of every host, for search; a pick switches the host.
   const all: { page: Page; host: string; agent?: AgentKind; path: string; terms: string }[] = [
-    ...APP_PAGES.map((k) => ({ page: { k } as Page, host, path: pageTitle(k), terms: TERMS[k]().join(" ") })),
+    ...appPages.map((k) => ({ page: { k } as Page, host, path: pageTitle(k), terms: TERMS[k]().join(" ") })),
     ...state.hosts.flatMap((x) => [
       ...AGENTS.map((a) => ({ page: { k: "agents" } as Page, host: x.name, agent: a, path: `${x.name} › ${pageTitle("agents")} › ${a}`, terms: TERMS.agents().join(" ") })),
       ...HOST_PAGES.filter((k) => k !== "agents" && (k !== "connection" || x.name !== "local")).map((k) => ({ page: { k } as Page, host: x.name, path: `${x.name} › ${pageTitle(k)}`, terms: TERMS[k]().join(" ") })),
@@ -1045,7 +1048,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
         ) : (
           <>
             <div className="nav-group">{t("settings.group.personal")}</div>
-            {APP_PAGES.map(item)}
+            {appPages.map(item)}
             <div className="nav-group">{t("settings.group.hosts")}</div>
             {state.hosts.map((x) => [
               <button key={x.name} className="ghost nav-item nav-host" aria-expanded={open.has(x.name)} onClick={() => toggle(x.name)}>
