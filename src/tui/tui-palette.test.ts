@@ -102,8 +102,7 @@ test.skipIf(!Bun.which("tmux"))("review: tab tab y in one burst leaves the promp
   burst("Tab", "Tab", "y");
   await Bun.sleep(1500);
   // Still waiting: its prompt (the y typed into the composer brings it back) or, from a list, the ask line.
-  const s = screen();
-  expect(s.includes("1 yes") || s.includes("clean build dir: Claude wants to run: rm -rf build")).toBe(true);
+  expect(screen()).toMatch(/1 yes|clean build dir: Claude wants to run: rm -rf build/); // a miss shows the screen
 }, 30_000);
 
 test.skipIf(!Bun.which("tmux"))("review: esc, typing, esc keeps the draft; only two esc in a row clear it", async () => {

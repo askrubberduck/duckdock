@@ -43,7 +43,11 @@ switch (cmd) {
     await (await import("./client/factory-cli.ts")).main(rest);
     break;
   case "serve":
-    await (await import("./serve/main.ts")).main();
+    if (rest[0] === "--remote") await (await import("./serve/remote.ts")).main();
+    else await (await import("./serve/main.ts")).main();
+    break;
+  case "remote":
+    await (await import("./serve/remote-cli.ts")).main(rest);
     break;
   case "state": // hidden: `state selftest` for the release matrix
     await (await import("./client/state.ts")).main(rest);
@@ -55,6 +59,6 @@ switch (cmd) {
     await import("./tui/main.tsx");
     break;
   default:
-    console.error("usage: duckdock [hostd [--bridge] | host add|rm <ssh-alias> | usage | factory | serve | mcp | --version]");
+    console.error("usage: duckdock [hostd [--bridge] | host add|rm <ssh-alias> | usage | factory | serve [--remote] | remote | mcp | --version]");
     process.exit(2);
 }

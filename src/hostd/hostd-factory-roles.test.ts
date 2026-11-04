@@ -140,7 +140,7 @@ test("4: four questions an attempt, one open at a time; factory_ask from a role,
   // the tools: factory_ask in a builder's chat, factory_answer in a role's, and neither lists the chat tools
   const { listed } = await import("../mcp.ts");
   const names = (...f: boolean[]) => listed(true, true, ...f).map((t) => t.name).filter((n) => n.startsWith("factory") || n.startsWith("session"));
-  expect([names(false, true), names(true), names(false, false, false, true), names()]).toEqual([["factory_propose", "factory_ask", "factory_dispute"], ["factory_verdict"], ["factory_answer", "factory_accept_verdict"], ["session_list", "session_message"]]);
+  expect([names(false, true), names(true), names(false, false, false, true), names()]).toEqual([["factory_propose", "factory_ask", "factory_dispute"], ["factory_verdict"], ["factory_answer", "factory_accept_verdict"], ["session_list", "session_message", "session_read", "session_start", "factory_enqueue"]]);
   expect((await reasons()).filter((x) => x.startsWith("asked "))).toHaveLength(3);
 }, 40_000);
 

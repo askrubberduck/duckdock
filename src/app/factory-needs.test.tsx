@@ -4,7 +4,7 @@ import { act, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { state } from "../client/store.ts";
-import { QuestionCard } from "./chat.tsx";
+import { LineQuestion, QuestionCard } from "./chat.tsx";
 import { Decisions, EnqueueForm, Lessons } from "./factory.tsx";
 import { all, html, key, label, mount } from "./factory-harness.tsx";
 
@@ -135,11 +135,9 @@ test("a builder's question to the human waits in Needs you with an answer field 
   expect(h).toContain("Should the export keep the v1 CSV columns");
   expect(h).toContain("untrusted text");
   expect(h).toContain("architect gave no answer");
-  const button = () => all(need()!).find((e) => e.type === "button" && e.props.children === "Answer")!;
-  expect(button().props.disabled).toBe(true);
-  await act(async () => all(need()!).find((e) => e.type === "input")!.props.onChange({ target: { value: "Drop legacy_id." } }));
-  await m.settle();
-  await act(async () => button().props.onClick());
+  expect(h).toContain("line-q"); // the chat's card (line-ask.test: its field sends the text)
+  const card = all(need()!).find((e) => e.type === LineQuestion)!;
+  await act(async () => card.props.answer("Drop legacy_id."));
   await m.settle();
   expect(sent).toEqual([["factory.answer", { project: "p1", key: "ENG-166", text: "Drop legacy_id." }]]);
   expect(need()).toBeUndefined(); // answered: it needs the human no more
@@ -147,6 +145,34 @@ test("a builder's question to the human waits in Needs you with an answer field 
   expect(m.log()).toContain("asked architect: Keep the old /login route");
   expect(m.log()).toContain("answered by architect after 3m: Keep it one release");
   expect(m.log()).toContain("answered by human after");
+  m.done();
+});
+
+test("a refused answer: the card's send fails (its text stays), the error shown", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const call = (h: string, m: string, a: any) => (m === "factory.answer" ? Promise.reject(new Error("ENG-166 asks the human nothing now")) : mock.call(h, m as never, a as never));
+  const m = await mount({ tickets: mockTickets(), call } as never, { fv: "needs" });
+  await m.pick("need:ENG-166");
+  const card = all(m.find((e) => e.props["data-need"] === "ENG-166")!).find((e) => e.type === LineQuestion)!;
+  await act(async () => expect(card.props.answer("Drop legacy_id.")).rejects.toThrow("asks the human nothing now"));
+  await m.settle();
+  expect(html(m.v.el)).toContain("asks the human nothing now");
+  m.done();
+});
+
+test("answered, not yet with the builder (its turn still runs): Needs you shows the answer sent, no field", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const call = (h: string, m: string, a: any) => m === "factory.list"
+    ? Promise.resolve(mock.call(h, m as never, a as never)).then((r: any) => ({ ...r, items: r.items.map((i: any) => (i.key === "ENG-166" ? { ...i, asking: { ...i.asking, answered: true } } : i)) }))
+    : mock.call(h, m as never, a as never);
+  const m = await mount({ tickets: mockTickets(), call } as never, { fv: "needs" });
+  await m.pick("need:ENG-166");
+  const card = all(m.find((e) => e.props["data-need"] === "ENG-166")!).find((e) => e.type === LineQuestion)!;
+  expect(card.props).toMatchObject({ sent: true, live: false, answer: undefined });
+  expect(html(card)).toContain("answer sent");
+  expect(html(card)).not.toContain("<input");
   m.done();
 });
 

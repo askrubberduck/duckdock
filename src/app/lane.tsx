@@ -44,7 +44,7 @@ const needText = (n: Need) =>
   : n.k === "watch" ? n.note : n.k === "dispute" ? t("lane.need.dispute", { id: n.criterion }) : t(`lane.need.${n.k}`);
 // the needs-you answer in the feed, or the builder's own question card
 export const focusAnswer = () => {
-  const el = document.querySelector<HTMLElement>(".lane-need input, .lane-need button, .q-card input, .q-card button");
+  const el = document.querySelector<HTMLElement>(".lane-need input, .lane-need button, .q-card textarea, .q-card input, .q-card button");
   el?.scrollIntoView({ block: "nearest" });
   el?.focus();
 };
@@ -202,7 +202,8 @@ export function laneFeed(lane: Lane, events: SessionEvent[]) {
   const seq = briefOf(lane, events), u = events.find((e) => e.seq === seq);
   return {
     head: lane.task ? <TaskCard task={lane.task} item={lane.item} /> : undefined,
-    cards: [...lane.cards.map((c, n) => ({ ts: c.ts, key: `lane-${n}-${c.k}`, node: <EventCard c={c} /> })), { ts: Infinity, key: "lane-need", node: <NeedCard key={lane.pin.need?.k} lane={lane} /> }],
+    cards: [...lane.cards.map((c, n) => ({ ts: c.ts, key: `lane-${n}-${c.k}`, node: <EventCard c={c} /> })), // the builder's own chat answers its question in the question's card (chat.tsx LineQuestion): no second one
+      ...(lane.mine && lane.pin.need?.k === "answer" ? [] : [{ ts: Infinity, key: "lane-need", node: <NeedCard key={lane.pin.need?.k} lane={lane} /> }])],
     ...(u?.type === "user" && { brief: { seq: u.seq, node: <Brief text={u.text} /> } }),
   };
 }

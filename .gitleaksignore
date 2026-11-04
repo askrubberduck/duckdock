@@ -3,3 +3,4 @@
 51b728c056a09a732e338dca40906ae59e6387d2:src/serve/serve.test.ts:generic-api-key:314
 a62db50dcf8fb85ffcd566613b1a3ba09cde2628:src/hostd/hostd.test.ts:generic-api-key:2431
 3d6a96e5fd60215c6e03a5f92aa953b8e9c98977:src/serve/serve.test.ts:generic-api-key:50
+48174b6fd236ef4ee8d2ba5cc6cf2b4c7386c03e:src/serve/remote.test.ts:generic-api-key:43

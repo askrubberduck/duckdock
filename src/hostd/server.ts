@@ -21,6 +21,7 @@ import { eventBytes, fit, HEAVY, limits } from "./limits.ts";
 import { createSessions, listDirs } from "./sessions.ts";
 import { type Broadcast, createSettings, usesSecret } from "./settings.ts";
 import { createTrackers } from "./trackers.ts";
+import type { TicketView } from "../tickets.ts";
 import { settlePending, usageByBranch, usageReport } from "./usage.ts";
 import { createScanner } from "./usage-scan.ts";
 import { resolveAccount } from "./accounts.ts";
@@ -674,6 +675,9 @@ export async function startServer(
     "tracker.call": trackers.call,
     "session.peers": sessions.peers,
     "session.message": sessions.message,
+    "session.start": (p) => sessions.start(p, (key) => trackers.call({ token: p.token, op: "get", args: { key } }) as Promise<TicketView | null>, line!.busy, checkModel),
+    "session.read": sessions.read,
+    "factory.submit": line.submit,
     "factory.enqueue": line.enqueue,
     "factory.list": line.list,
     "factory.halt": line.halt,

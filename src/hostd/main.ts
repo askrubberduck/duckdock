@@ -39,6 +39,7 @@ export async function main(args: string[]) {
   // A test's hostd (src/test-setup.ts sets the test process's pid) stops with that process, however it ended: a killed
   // run skips the tests' cleanup, and this one runs detached, in its own session.
   const testPid = Number(process.env.DUCKDOCK_TEST_PID);
+  delete process.env.DUCKDOCK_TEST_PID; // as DUCKDOCK_BUILD: not for what this hostd spawns
   if (testPid) {
     const watch = setInterval(() => {
       try {

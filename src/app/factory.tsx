@@ -30,7 +30,7 @@ import { acceptanceOf, draftOf, type Ticket, type TicketView } from "../tickets.
 import { needOf } from "../client/lane.ts";
 import { FACTORY_KINDS, MAX_LESSON, WATCH_MODEL, type FactoryDecision, type FactoryItem, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactoryRoute, type FactoryRouteModel, type FactorySettings, type FactoryState, type Result, type Session } from "../protocol.ts";
 import { kindName, t } from "../i18n/index.ts";
-import { QuestionCard } from "./chat.tsx";
+import { LineQuestion, QuestionCard } from "./chat.tsx";
 import { links, Markdown } from "./markdown.tsx";
 import { kbd, letter } from "./keys.ts";
 import { msg } from "./settings.tsx";
@@ -137,7 +137,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, setUp, 
   type P = (typeof projects)[number];
   const candidates = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ host: h.name, p })));
   const chatOf = (host: string, i: FactoryItem, id = i.session) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id);
-  const needs = projects.flatMap((p) => p.items.filter((i) => !!needOf(i)).map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })));
+  const needs = projects.flatMap((p) => p.items.filter((i) => !!needOf(i) || (i.asking?.to === "human" && i.asking.answered && !i.asking.product)) /* answered, on its way: shown sent */.map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })));
   const ruling = projects.flatMap((p) => p.decisions.filter((d) => d.pending).map((d) => ({ p, d })));
   const lost = projects.filter((p) => p.admission?.lost);
   const proposed = projects.flatMap((p) => (lists[p.host]?.lessons ?? []).filter((l) => l.project === p.id).map((l) => ({ p, l })));
@@ -197,13 +197,13 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, setUp, 
             })}
           </div>
         </>}
-        {i.asking?.to === "human" && !i.asking.product && !i.asking.answered && <>
-          <div className="fac-quote"><span className="fac-untrusted">{t("factory.question")}{i.asking.unanswered ? ` ${t("factory.unanswered", { role: i.asking.unanswered })}.` : ""}</span><pre>{i.asking.question}</pre></div>
-          <div className="fac-acts">
-            <input aria-label={t("factory.answerField")} placeholder={t("factory.answerField")} {...note(k)} />
-            <button className="sm primary" disabled={!notes[k]?.trim()} onClick={prim(() => notes[k]?.trim() && act(client.call(p.host, "factory.answer", { project: p.id, key: i.key, text: notes[k]! }).then(clear(k))))}>{t("factory.answer")}</button>
-          </div>
-        </>}
+        {i.asking?.to === "human" && !i.asking.product && <LineQuestion key={`${k}/${i.asking.ts}`} to="human" question={i.asking.question} unanswered={i.asking.unanswered}
+          live={!i.asking.answered} sent={i.asking.answered} prim={prim}
+          answer={i.asking.answered ? undefined : (text) => { // the card's the call itself (refused: its text stays), the error shown aside
+            const a = client.call(p.host, "factory.answer", { project: p.id, key: i.key, text });
+            void act(a);
+            return a;
+          }} />}
         {i.verdict && <Verdict v={i.verdict} by={chatOf(p.host, i, i.inspector)} open />}
         {i.ask && i.session && <QuestionCard key={`${i.session}/${i.ask.id}`} q={{ type: "question", id: i.ask.id, questions: i.ask.questions, session: i.session, seq: 0, ts: i.ask.ts }}
           answer={(answers) => act(client.call(p.host, "session.answer", { session: i.session!, id: i.ask!.id, answers }))} />}
