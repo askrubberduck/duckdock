@@ -182,11 +182,11 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
   ));
   const prLine = (p: PullRequest) => <div className="r"><PrBadge pr={p} /><span className="grow">{p.title}</span>{p.checks && <span className="badge">{t(`pr.checks.${p.checks}`)}</span>}
     <button className="link" onClick={() => links.open(p.url)}>{t("pr.openOnGh")} <Icon name="arrowUpRight" size={12} /></button></div>;
-  const label = (s: Station) => s.kind === "run" ? t("lane.st.run", { n: s.run ?? 1 }) : s.kind === "ws" ? s.ws!.ws.branch ?? s.ws!.ws.name : t(`lane.st.${s.kind}`);
+  const label = (s: Station) => s.kind === "run" ? t("page.st.run", { n: s.run ?? 1 }) : s.kind === "ws" ? s.ws!.ws.branch ?? s.ws!.ws.name : t(`page.st.${s.kind}`);
   const detail = (s: Station): string => {
-    if (s.folded) return s.folded.map((x) => `${x.mark === "x" ? "✗" : "✓"} ${t(`lane.st.${x.kind}`)}`).join(" · ");
-    if (s.kind === "run" && s.item) return [s.ws && s.ws.sessions.find((x) => x.id === s.item!.session)?.agent, tn("lane.turns", s.item.turns), `$${s.item.costUsd.toFixed(2)}`].filter(Boolean).join(" · ");
-    if (s.kind === "inspect" && s.verdict) return t("lane.verdict", { k: s.verdict.criteria.filter((x) => x.pass).length, n: s.verdict.criteria.length });
+    if (s.folded) return s.folded.map((x) => `${x.mark === "x" ? "✗" : "✓"} ${t(`page.st.${x.kind}`)}`).join(" · ");
+    if (s.kind === "run" && s.item) return [s.ws && s.ws.sessions.find((x) => x.id === s.item!.session)?.agent, tn("page.turns", s.item.turns), `$${s.item.costUsd.toFixed(2)}`].filter(Boolean).join(" · ");
+    if (s.kind === "inspect" && s.verdict) return t("page.verdict", { k: s.verdict.criteria.filter((x) => x.pass).length, n: s.verdict.criteria.length });
     if (s.kind === "review" && s.pr?.review) return t(`pr.review.${s.pr.review}`);
     if (s.kind === "merge" && s.reason && /^[0-9a-f]{40}$/.test(s.reason)) return s.reason.slice(0, 12);
     if (s.kind === "ws") return s.ws!.host.name;
@@ -194,7 +194,7 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
     return s.reason && !/^https:\/\//.test(s.reason) ? s.reason : "";
   };
   const plan = (p: TodoItem[]) => { const d = p.filter((x) => x.status === "done").length, now = p.find((x) => x.status === "active"); return (
-    <><div className="r"><span className="lab">{t("lane.plan")}</span><span className="prog"><i style={{ width: `${(100 * d) / p.length}%` }} /></span><span>{d}/{p.length}</span></div>
+    <><div className="r"><span className="lab">{t("page.plan")}</span><span className="prog"><i style={{ width: `${(100 * d) / p.length}%` }} /></span><span>{d}/{p.length}</span></div>
       {now && <div className="r">▸ {now.text}</div>}</>
   ); };
 
@@ -219,18 +219,18 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
           <div className="wi-sum">
             <Pips p={pips} />
             {i && <span>{t(`factory.state.${i.state}`)}</span>}
-            {crits.length > 0 && <span>{t("lane.criteria")} <b data-criteria>{passed}/{crits.length}</b></span>}
+            {crits.length > 0 && <span>{t("page.criteria")} <b data-criteria>{passed}/{crits.length}</b></span>}
             <span>{t("work.spent")} <b>{usd(c)}</b></span>
             <span>{t("work.turns")} <b>{c.turns ?? i?.turns ?? "—"}</b></span>
-            <span>{t("lane.runs")} <b>{runsOf(i, log)}</b></span>
-            {review && <span>{t("lane.review")} <b>{t(`pr.review.${review}`)}</b></span>}
+            <span>{t("page.runs")} <b>{runsOf(i, log)}</b></span>
+            {review && <span>{t("page.review")} <b>{t(`pr.review.${review}`)}</b></span>}
           </div>
           <div className="wi-acts">{acts}</div>
         </div>
         {i && need && <div className="needs" data-need={need}>
-          <span className="tag need">{t("lane.needsYou")}</span>
+          <span className="tag need">{t("page.needsYou")}</span>
           <div className="w">
-            <b>{t(`lane.need.${need}`)}</b>
+            <b>{t(`page.need.${need}`)}</b>
             {need === "asking" ? <pre>{i.asking!.question}</pre> : need === "dispute" ? <span>{t("factory.dispute", { id: i.dispute!.criterion, text: i.dispute!.text })}</span>
               : need === "ask" ? <span>{i.ask!.questions[0]?.text}</span> : need === "watch" ? <span>{i.watch}</span> : need === "waiting" && i.reason ? <span>{i.reason}</span> : null}
           </div>
@@ -248,20 +248,20 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
           <span className="lab">{t("ticket.blockedBy")}</span>
           {bl.list.map((b) => (
             <button key={b.key} className={`bchip ${b.open ? "open" : "done"}`} data-blocker={b.key} data-open={b.open} onClick={() => setItem(b.key)}>
-              <b className="mono">{b.key}</b><span className="s">{b.open ? b.ticket?.state ?? t("lane.open") : `✓ ${b.ticket?.state ?? t("lane.done")}`}</span>{b.ticket && <span className="t">{b.ticket.title}</span>}
+              <b className="mono">{b.key}</b><span className="s">{b.open ? b.ticket?.state ?? t("page.open") : `✓ ${b.ticket?.state ?? t("page.done")}`}</span>{b.ticket && <span className="t">{b.ticket.title}</span>}
             </button>
           ))}
-          {bl.holds && <span className="dim">· {t(`lane.holds.${bl.holds}`, { keys: bl.list.filter((b) => b.open).map((b) => b.key).join(", ") })}</span>}
+          {bl.holds && <span className="dim">· {t(`page.holds.${bl.holds}`, { keys: bl.list.filter((b) => b.open).map((b) => b.key).join(", ") })}</span>}
         </div>}
         <div className="wi-grid">
           <div className="sec wi-rail">
-            <h4>{t("lane.execution")}</h4>
+            <h4>{t("page.execution")}</h4>
             {!rail.length && <div className="dim small">{t("work.noWorkspaces")}</div>}
             <ul className="lane">
               {rail.map((s, j) => (
                 <li key={j} className={s.mark} data-station={s.kind} data-mark={s.mark} data-run={s.run}>
                   <span className="n" />
-                  <div className="ev"><b>{label(s)}</b><span className="dim">{detail(s)}</span>{s.kind === "run" && s.item && need && <span className="tag need">{t("lane.needsYou")}</span>}<span className="tm">{when(s.ts)}</span></div>
+                  <div className="ev"><b>{label(s)}</b><span className="dim">{detail(s)}</span>{s.kind === "run" && s.item && need && <span className="tag need">{t("page.needsYou")}</span>}<span className="tm">{when(s.ts)}</span></div>
                   {!s.folded && (s.ws || s.plan || (s.pr && s.kind === "pr") || (s.verdict && !s.verdict.pass)) && <div className="evd">
                     {s.plan && plan(s.plan)}
                     {s.verdict && !s.verdict.pass && s.verdict.criteria.filter((x) => !x.pass).map((x) => <div key={x.id} className="r">✗ {x.text}</div>)}
@@ -273,38 +273,38 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
             </ul>
           </div>
           <div className="sec wi-task">
-            <h4>{t("lane.task")}</h4>
+            <h4>{t("page.task")}</h4>
             {err ? <Err e={err} retry={reload} /> : v ? <>
               <div className={`wi-desc${more ? " open" : ""}`}><Markdown text={v.body.trim() || t("ticket.noBody")} /></div>
-              {(v.body.split("\n").length > 6 || v.body.length > 480) && <button className="link small" onClick={() => setMore(!more)}>{t(more ? "lane.less" : "lane.more")}</button>}
+              {(v.body.split("\n").length > 6 || v.body.length > 480) && <button className="link small" onClick={() => setMore(!more)}>{t(more ? "page.less" : "page.more")}</button>}
             </> : tracked ? <div className="dim small">{t("common.loading")}</div> : null}
             {crits.length > 0 && <>
-              <h4>{t("lane.criteriaTitle")}{i?.verdict && <span className="dim"> · {t("lane.verdictsFrom", { run: i.verdict.run, round: i.verdict.round })}</span>}</h4>
+              <h4>{t("page.criteriaTitle")}{i?.verdict && <span className="dim"> · {t("page.verdictsFrom", { run: i.verdict.run, round: i.verdict.round })}</span>}</h4>
               <ul className="crit">
                 {crits.map((x, j) => (
                   <li key={j} data-crit={x.mark}>
                     <span className={`m ${x.mark}`}>{x.mark === "pass" ? "✓" : x.mark === "fail" ? "✗" : "○"}</span>
                     <span>{x.text}{x.mark === "fail" && x.evidence && <span className="why">{x.evidence}</span>}</span>
-                    {x.mark !== "none" && inspector ? <button className="link small" title={x.evidence} onClick={() => openChat(host, inspector)}>{t("lane.evidence")} <Icon name="arrowUpRight" size={12} /></button> : <span className="dim small">{x.mark === "none" ? t("lane.notYet") : ""}</span>}
+                    {x.mark !== "none" && inspector ? <button className="link small" title={x.evidence} onClick={() => openChat(host, inspector)}>{t("page.evidence")} <Icon name="arrowUpRight" size={12} /></button> : <span className="dim small">{x.mark === "none" ? t("page.notYet") : ""}</span>}
                   </li>
                 ))}
               </ul>
             </>}
             {(v?.children?.length || checks.length) ? <>
-              <h4>{t("lane.subtasks")}{v?.children?.length ? <span className="dim"> · {t("lane.nDone", { k: v.children.filter((x) => x.category === "done").length, n: v.children.length })}</span> : null}</h4>
+              <h4>{t("page.subtasks")}{v?.children?.length ? <span className="dim"> · {t("page.nDone", { k: v.children.filter((x) => x.category === "done").length, n: v.children.length })}</span> : null}</h4>
               {v?.children?.map((x) => { const o = onLine(x.key)?.i; return (
                 <button key={x.key} className="ghost sub" data-sub={x.key} onClick={() => setItem(x.key)}>
                   <b className="mono">{x.key}</b><span className="t">{x.title}</span><Pips p={pagePips(o, x)} /><span className="badge">{o ? t(`factory.state.${o.state}`) : x.state}</span>
                 </button>
               ); })}
               {checks.length > 0 && <>
-                <div className="sub" data-checklist={`${checks.filter((x) => x.done).length}/${checks.length}`}><span className="lab">{t("lane.checklist")}</span><span className="grow" />
+                <div className="sub" data-checklist={`${checks.filter((x) => x.done).length}/${checks.length}`}><span className="lab">{t("page.checklist")}</span><span className="grow" />
                   <span className="prog"><i style={{ width: `${(100 * checks.filter((x) => x.done).length) / checks.length}%` }} /></span><span className="dim">{checks.filter((x) => x.done).length}/{checks.length}</span></div>
                 <ul className="chk">{checks.map((x, j) => <li key={j} className={x.done ? "d" : ""}>{x.done ? "☑" : "☐"} {x.text}</li>)}</ul>
               </>}
             </> : null}
             {(v?.blocks?.length || v?.related?.length) ? <>
-              <h4>{t("lane.links")}</h4>
+              <h4>{t("page.links")}</h4>
               <div className="links">
                 {v.blocks?.length ? <><span>{t("ticket.blocks")}</span>{v.blocks.map(chip2)}</> : null}
                 {v.related?.length ? <><span>{t("ticket.related")}</span>{v.related.map(chip2)}</> : null}
@@ -322,4 +322,4 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
 }
 
 // The stage pips: in · build · check · inspect · review · PR · merge · release.
-export const Pips = ({ p }: { p: Pip[] }) => <span className="pips" title={STAGES.map((s) => t(`lane.stage.${s}`)).join(" · ")} data-pips={p.map((x) => x || "-").join("")}>{p.map((x, j) => <i key={j} className={x} />)}</span>;
+export const Pips = ({ p }: { p: Pip[] }) => <span className="pips" title={STAGES.map((s) => t(`page.stage.${s}`)).join(" · ")} data-pips={p.map((x) => x || "-").join("")}>{p.map((x, j) => <i key={j} className={x} />)}</span>;

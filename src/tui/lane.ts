@@ -43,53 +43,53 @@ export function laneLines(d: LaneData, cols: number): Line[] {
   const bl = blockersOf(v, i), rail = railOf(c, i, log), need = i && needOf(i), review = c.prs.find((p) => p.review)?.review;
   const head: Line[] = [
     [[`‹ ${t("work.title")} › ${x.key} `, "text"], [x.title, "text"], [`   ${[i && kindName(i.kind), x.tracker, x.assignee ?? t("ticket.unassigned"), v.priority && `${t("ticket.priority")} ${v.priority}`, v.parent && `${t("ticket.parent")} ${v.parent}`].filter(Boolean).join(" · ")}`, "dim"]],
-    [...pips(pagePips(i, x)), [`  ${[i ? t(`factory.state.${i.state}`) : x.state, crits.length && `${t("lane.criteria")} ${passed}/${crits.length}`, d.usd, tn("lane.turns", c.turns ?? i?.turns ?? 0),
-      `${t("lane.runs")} ${runsOf(i, log)}`].filter(Boolean).join(" · ")}`], ...(review ? [[` · ${t("lane.review")} `] as Seg, [t(`pr.review.${review}`), review === "approved" ? "ok" : review === "changes" ? "err" : "warn"] as Seg] : [])],
+    [...pips(pagePips(i, x)), [`  ${[i ? t(`factory.state.${i.state}`) : x.state, crits.length && `${t("page.criteria")} ${passed}/${crits.length}`, d.usd, tn("page.turns", c.turns ?? i?.turns ?? 0),
+      `${t("page.runs")} ${runsOf(i, log)}`].filter(Boolean).join(" · ")}`], ...(review ? [[` · ${t("page.review")} `] as Seg, [t(`pr.review.${review}`), review === "approved" ? "ok" : review === "changes" ? "err" : "warn"] as Seg] : [])],
   ];
   if (i && need) {
     const what = need === "asking" ? i.asking!.question : need === "dispute" ? i.dispute!.criterion : need === "ask" ? i.ask!.questions[0]?.text ?? "" : need === "watch" ? i.watch ?? "" : need === "waiting" ? i.reason ?? "" : "";
     const keys = NEED_KEYS[need].map(([k, w]) => `${k} ${t(w as "factory.keep")}`).join(" · ");
-    head.push([[`▌${t("lane.needsYou")}  `, "warn"], [`${t(`lane.need.${need}`)}${what ? `: ${what.replace(/\s+/g, " ")}` : ""}`, "warn"], [`   ${keys}`, "dim"]]);
+    head.push([[`▌${t("page.needsYou")}  `, "warn"], [`${t(`page.need.${need}`)}${what ? `: ${what.replace(/\s+/g, " ")}` : ""}`, "warn"], [`   ${keys}`, "dim"]]);
   }
-  if (bl.list.length) head.push([...bl.list.flatMap((b): Seg[] => b.open ? [[`⛔ ${b.key} ${b.ticket?.state ?? t("lane.open")}`, "err"], [` ${b.ticket?.title ?? ""}   `]] : [[`✓ ${b.key} ${b.ticket?.state ?? t("lane.done")}   `, "dim"]]),
-    ...(bl.holds ? [[t(`lane.holds.${bl.holds}`, { keys: bl.list.filter((b) => b.open).map((b) => b.key).join(", ") }), "dim"] as Seg] : [])]);
+  if (bl.list.length) head.push([...bl.list.flatMap((b): Seg[] => b.open ? [[`⛔ ${b.key} ${b.ticket?.state ?? t("page.open")}`, "err"], [` ${b.ticket?.title ?? ""}   `]] : [[`✓ ${b.key} ${b.ticket?.state ?? t("page.done")}   `, "dim"]]),
+    ...(bl.holds ? [[t(`page.holds.${bl.holds}`, { keys: bl.list.filter((b) => b.open).map((b) => b.key).join(", ") }), "dim"] as Seg] : [])]);
 
-  const task: Line[] = [[[t("lane.task").toUpperCase(), "dim"]]];
+  const task: Line[] = [[[t("page.task").toUpperCase(), "dim"]]];
   const body = v.body.split("\n").map((l) => l.trim()).filter(Boolean);
-  task.push(...body.slice(0, 6).map((l): Line => [[l]]), ...(body.length > 6 ? [[[`+${t("lane.more")}`, "dim"]] as Line] : []), ...(!body.length ? [[[t("ticket.noBody"), "dim"]] as Line] : []));
-  if (crits.length) task.push([], [[t("lane.criteriaTitle").toUpperCase(), "dim"]], ...crits.flatMap((y): Line[] => [
+  task.push(...body.slice(0, 6).map((l): Line => [[l]]), ...(body.length > 6 ? [[[`+${t("page.more")}`, "dim"]] as Line] : []), ...(!body.length ? [[[t("ticket.noBody"), "dim"]] as Line] : []));
+  if (crits.length) task.push([], [[t("page.criteriaTitle").toUpperCase(), "dim"]], ...crits.flatMap((y): Line[] => [
     [[` ${y.mark === "pass" ? "✓" : y.mark === "fail" ? "✗" : "○"} `, y.mark === "pass" ? "ok" : y.mark === "fail" ? "err" : "dim"], [y.text]],
     ...(y.mark === "fail" && y.evidence ? [[[`   ${y.evidence.replace(/\s+/g, " ")}`, "err"]] as Line] : []),
   ]));
   const checks = checklistOf(v.body);
-  if (v.children?.length || checks.length) task.push([], [[t("lane.subtasks").toUpperCase(), "dim"]],
+  if (v.children?.length || checks.length) task.push([], [[t("page.subtasks").toUpperCase(), "dim"]],
     ...(v.children ?? []).map((k): Line => { const o = d.kids(k.key); return [[` ${k.key} `], [`${k.title} `], ...pips(pagePips(o, k)), [` ${o ? t(`factory.state.${o.state}`) : k.state}`, "dim"]]; }),
-    ...(checks.length ? [[[` ${t("lane.checklist")} ${checks.filter((y) => y.done).length}/${checks.length}`]] as Line, ...checks.map((y): Line => [[`  ${y.done ? "☑" : "☐"} ${y.text}`, y.done ? "dim" : "text"]])] : []));
-  if (v.blocks?.length || v.related?.length) task.push([], [[t("lane.links").toUpperCase(), "dim"]],
+    ...(checks.length ? [[[` ${t("page.checklist")} ${checks.filter((y) => y.done).length}/${checks.length}`]] as Line, ...checks.map((y): Line => [[`  ${y.done ? "☑" : "☐"} ${y.text}`, y.done ? "dim" : "text"]])] : []));
+  if (v.blocks?.length || v.related?.length) task.push([], [[t("page.links").toUpperCase(), "dim"]],
     ...(v.blocks?.length ? [[[` ${t("ticket.blocks")} `, "dim"], [v.blocks.map((y) => y.key).join(", ")]] as Line] : []),
     ...(v.related?.length ? [[[` ${t("ticket.related")} `, "dim"], [v.related.map((y) => y.key).join(", ")]] as Line] : []));
   // the last comments, a line each (the tracker's text: shown, never run)
   if (v.comments.length) task.push([], [[`${t("ticket.comments").toUpperCase()} (${v.comments.length})`, "dim"]],
     ...v.comments.slice(-3).map((y): Line => [[` ${y.author} `, "dim"], [y.body.replace(/\s+/g, " ")]]));
 
-  const exec: Line[] = [[[t("lane.execution").toUpperCase(), "dim"]]];
+  const exec: Line[] = [[[t("page.execution").toUpperCase(), "dim"]]];
   const ahead = rail.filter((s) => s.mark === "f");
   for (const s of rail.filter((y) => y.mark !== "f")) {
-    const label = s.kind === "run" ? t("lane.st.run", { n: s.run ?? 1 }) : s.kind === "ws" ? s.ws!.ws.branch ?? s.ws!.ws.name : t(`lane.st.${s.kind}`);
-    const detail = s.folded ? s.folded.map((y) => `${y.mark === "x" ? "✗" : "✓"} ${t(`lane.st.${y.kind}`)}`).join(" · ")
-      : s.kind === "run" && s.item ? [tn("lane.turns", s.item.turns), `$${s.item.costUsd.toFixed(2)}`].join(" · ")
-      : s.kind === "inspect" && s.verdict ? t("lane.verdict", { k: s.verdict.criteria.filter((y) => y.pass).length, n: s.verdict.criteria.length })
+    const label = s.kind === "run" ? t("page.st.run", { n: s.run ?? 1 }) : s.kind === "ws" ? s.ws!.ws.branch ?? s.ws!.ws.name : t(`page.st.${s.kind}`);
+    const detail = s.folded ? s.folded.map((y) => `${y.mark === "x" ? "✗" : "✓"} ${t(`page.st.${y.kind}`)}`).join(" · ")
+      : s.kind === "run" && s.item ? [tn("page.turns", s.item.turns), `$${s.item.costUsd.toFixed(2)}`].join(" · ")
+      : s.kind === "inspect" && s.verdict ? t("page.verdict", { k: s.verdict.criteria.filter((y) => y.pass).length, n: s.verdict.criteria.length })
       : (s.kind === "pr" || s.kind === "review") && s.pr ? `#${s.pr.number}${s.pr.review ? ` ${t(`pr.review.${s.pr.review}`)}` : ""}${s.kind === "pr" && s.pr.checks ? ` · ${t(`pr.checks.${s.pr.checks}`)}` : ""}`
       : s.kind === "merge" && s.reason && /^[0-9a-f]{40}$/.test(s.reason) ? s.reason.slice(0, 12)
       : s.kind === "ws" ? s.ws!.host.name : s.reason && !/^https:\/\//.test(s.reason) ? s.reason : "";
-    exec.push([MARK[s.mark], [` ${label.padEnd(10)} `, "text"], [detail, s.mark === "x" ? "err" : "dim"], ...(s.kind === "run" && s.item && need ? [[`  ${t("lane.needsYou")}`, "warn"] as Seg] : []), [`  ${when(s.ts)}`, "dim"]]);
+    exec.push([MARK[s.mark], [` ${label.padEnd(10)} `, "text"], [detail, s.mark === "x" ? "err" : "dim"], ...(s.kind === "run" && s.item && need ? [[`  ${t("page.needsYou")}`, "warn"] as Seg] : []), [`  ${when(s.ts)}`, "dim"]]);
     if (s.plan) {
       const k = s.plan.filter((y) => y.status === "done").length, n = s.plan.length, now = s.plan.find((y) => y.status === "active");
-      exec.push([[`   ${t("lane.plan")} ${"▰".repeat(Math.round((5 * k) / n))}${"▱".repeat(5 - Math.round((5 * k) / n))} ${k}/${n}${now ? ` ${now.text}` : ""}`, "dim"]]);
+      exec.push([[`   ${t("page.plan")} ${"▰".repeat(Math.round((5 * k) / n))}${"▱".repeat(5 - Math.round((5 * k) / n))} ${k}/${n}${now ? ` ${now.text}` : ""}`, "dim"]]);
     }
     if (s.verdict && !s.verdict.pass) exec.push(...s.verdict.criteria.filter((y) => !y.pass).map((y): Line => [["   └ ", "dim"], [`✗ ${y.text}`, "err"]]));
   }
-  exec.push(...ahead.map((s): Line => [MARK.f, [` ${t(`lane.st.${s.kind}`)}`, "dim"]])); // one a line, as the stations behind
+  exec.push(...ahead.map((s): Line => [MARK.f, [` ${t(`page.st.${s.kind}`)}`, "dim"]])); // one a line, as the stations behind
 
   const w = cols - 2, out = [...head.map((l) => fit(l, w)), []];
   if (cols < WIDE) return [...out, ...exec.map((l) => fit(l, w)), [], ...task.map((l) => fit(l, w))];
