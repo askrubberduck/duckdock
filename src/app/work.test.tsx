@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { key, select, state } from "../client/store.ts";
 import { Pips, Work } from "./work.tsx";
+import { LineQuestion } from "./chat.tsx";
 import { setLinks } from "./models.tsx";
 import { item, log, view } from "../client/lane-fixture.ts";
 
@@ -139,16 +140,15 @@ test("the ticket page: blockers, criteria verdicts, the rail in time order; the 
   expect(by("data-criteria")[0]!.props.children).toEqual([3, "/", 5]);
   // subtasks with their pips, the checklist's progress
   expect(by("data-sub").map((e) => e.props["data-sub"])).toEqual(["DD-41", "DD-42"]);
-  expect(all(el).filter((e) => e.type === Pips).map((e) => e.props.p.map((x: string) => x || "-").join(""))).toEqual(["dc-x----", "dc------", "dddddddd"]);
+  expect(all(el).filter((e) => e.type === Pips).map((e) => e.props.ps.map((x: string) => x || "-").join(""))).toEqual(["dc-x----", "dc------", "dddddddd"]);
   expect(by("data-checklist")[0]!.props["data-checklist"]).toBe("2/3");
   // the rail: in time order, run 1 folded, what is ahead dashed; before the task in the markup (a narrow window)
   expect(by("data-station").map((e) => `${e.props["data-station"]}:${e.props["data-mark"]}`)).toEqual(["in:d", "run:x", "run:c", "check:d", "inspect:x", "check:f", "inspect:f", "review:f", "pr:f", "merge:f", "release:f"]);
   expect(html().indexOf("wi-rail")).toBeLessThan(html().indexOf("wi-task"));
   // needs you: the builder's question, answered in place; gone on the next read
   expect(by("data-need").map((e) => e.props["data-need"])).toEqual(["asking"]);
-  await act(async () => all(el).find((e) => e.type === "input")!.props.onChange({ target: { value: "fork it" } }));
-  await frame();
-  await act(async () => all(el).find((e) => e.type === "button" && e.props.children === "Answer")!.props.onClick());
+  // the question's own card (chat.tsx LineQuestion, as Needs you's): its answer in place
+  await act(async () => all(el).find((e) => e.type === LineQuestion)!.props.answer("fork it"));
   await frame();
   expect(answered).toEqual([{ project: "p1", key: "DD-29", text: "fork it" }]);
   expect(by("data-need")).toEqual([]);

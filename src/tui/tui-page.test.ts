@@ -18,7 +18,7 @@ test.skipIf(!Bun.which("tmux"))("the ticket page: the needs-you bar answered in 
   await keys("Enter");
   await until("the line", (s) => s.includes("ENG-166"));
   // one row at a time, each move seen before the next (a burst overshoots under load)
-  const picked = (s: string) => /› ((?:ENG|FP)-\d+|── )/.exec(s)?.[1];
+  const picked = (s: string) => /› (?:[^\s─] )?((?:ENG|FP)-\d+|── )/.exec(s)?.[1]; // past its state pip
   for (let n = 0; n < 30 && picked(screen()) !== "ENG-166"; n++) {
     const was = picked(screen());
     await keys("Down");

@@ -7,7 +7,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { chatMark, loadTickets, marksOf, notify, state } from "../client/store.ts";
 import { groups, type Group } from "../client/sidebar.ts";
 import { COLUMNS, matches, workCards, type Card, type WorkWs } from "../client/work.ts";
-import { blockersOf, checklistOf, critsOf, needOf, pagePips, railOf, runsOf, STAGES, type Pip, type Station } from "../client/lane.ts";
+import { blockersOf, checklistOf, critsOf, needOf, pagePips, railOf, runsOf, type Station } from "../client/lane.ts";
+import { CRITERION_LOOK, spent } from "../client/look.ts";
 import type { HostState } from "../client/types.ts";
 import type { FactoryItem, Project, PullRequest, Result, Session, TodoItem } from "../protocol.ts";
 import type { RepoMap, Ticket } from "../tickets.ts";
@@ -22,7 +23,9 @@ import { Empty, IconButton, Stat } from "./ui/ui.tsx";
 import type { Client } from "./modals.tsx";
 import type { Enqueue } from "./factory.tsx";
 import { lab } from "./models.tsx";
-import { TicketNeed } from "./lane.tsx";
+import { Pips, TicketNeed } from "./lane.tsx";
+import { AskCard, Dispute, LineQuestion, StatePip, Verdict } from "./chat.tsx";
+export { Pips };
 
 // As the usage report writes it: ≈ estimated from the price table, + some turns without a price.
 const usd = (c: Card) => (c.costUsd === undefined ? "—" : `${c.estimated ? "≈" : ""}$${c.costUsd.toFixed(2)}${c.unpriced ? "+" : ""}`);
@@ -147,7 +150,6 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
   const [lists, setLists] = useState<Record<string, Result<"factory.list">>>({});
   const [tick, setTick] = useState(0);
   const [more, setMore] = useState(false);
-  const [text, setText] = useState("");
   useEffect(() => {
     if (!lab("factory")) return;
     let live = true, timer: Timer | undefined;
@@ -155,7 +157,7 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
       .then(() => void (live && (timer = setTimeout(() => setTick((n) => n + 1), 3000))));
     return () => void ((live = false), clearTimeout(timer));
   }, [tick, up.join()]);
-  const act = (p: Promise<unknown>) => void p.then(() => (setText(""), setTick((n) => n + 1)), (e) => notify(msg(e), "error"));
+  const act = (p: Promise<unknown>) => void p.then(() => setTick((n) => n + 1), (e) => notify(msg(e), "error"));
 
   // The key's item: in one of the card's projects first, then the latest.
   const mine = (host: string, i: FactoryItem) => c.projects.some((g) => g.on.some(({ h, p }) => h.name === host && p.id === i.project));
@@ -185,7 +187,7 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
   const label = (s: Station) => s.kind === "run" ? t("page.st.run", { n: s.run ?? 1 }) : s.kind === "ws" ? s.ws!.ws.branch ?? s.ws!.ws.name : t(`page.st.${s.kind}`);
   const detail = (s: Station): string => {
     if (s.folded) return s.folded.map((x) => `${x.mark === "x" ? "✗" : "✓"} ${t(`page.st.${x.kind}`)}`).join(" · ");
-    if (s.kind === "run" && s.item) return [s.ws && s.ws.sessions.find((x) => x.id === s.item!.session)?.agent, tn("page.turns", s.item.turns), `$${s.item.costUsd.toFixed(2)}`].filter(Boolean).join(" · ");
+    if (s.kind === "run" && s.item) return [s.ws && s.ws.sessions.find((x) => x.id === s.item!.session)?.agent, spent(s.item.turns, s.item.costUsd)].filter(Boolean).join(" · ");
     if (s.kind === "inspect" && s.verdict) return t("page.verdict", { k: s.verdict.criteria.filter((x) => x.pass).length, n: s.verdict.criteria.length });
     if (s.kind === "review" && s.pr?.review) return t(`pr.review.${s.pr.review}`);
     if (s.kind === "merge" && s.reason && /^[0-9a-f]{40}$/.test(s.reason)) return s.reason.slice(0, 12);
@@ -217,8 +219,8 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
           </div>
           <h1>{v?.ticket.title ?? title}</h1>
           <div className="wi-sum">
-            <Pips p={pips} />
-            {i && <span>{t(`factory.state.${i.state}`)}</span>}
+            <Pips ps={pips} />
+            {i && <StatePip state={i.state} />}
             {crits.length > 0 && <span>{t("page.criteria")} <b data-criteria>{passed}/{crits.length}</b></span>}
             <span>{t("work.spent")} <b>{usd(c)}</b></span>
             <span>{t("work.turns")} <b>{c.turns ?? i?.turns ?? "—"}</b></span>
@@ -230,17 +232,19 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
         {i && need && <div className="needs" data-need={need}>
           <span className="tag need">{t("page.needsYou")}</span>
           <div className="w">
-            <b>{t(`page.need.${need}`)}</b>
-            {need === "asking" ? <pre>{i.asking!.question}</pre> : need === "dispute" ? <span>{t("factory.dispute", { id: i.dispute!.criterion, text: i.dispute!.text })}</span>
-              : need === "ask" ? <span>{i.ask!.questions[0]?.text}</span> : need === "watch" ? <span>{i.watch}</span> : need === "waiting" && i.reason ? <span>{i.reason}</span> : null}
+            {need === "asking" ? <LineQuestion key={i.asking!.ts} to="human" question={i.asking!.question} unanswered={i.asking!.unanswered} live
+              answer={(x) => { const a = client.call(host, "factory.answer", { project: i.project, key: i.key, text: x }); act(a); return a; }} />
+            : need === "dispute" ? <Dispute criterion={i.dispute!.criterion} text={i.dispute!.text} why={i.dispute!.why} evidence={i.dispute!.evidence} live
+              foot={(["drop", "keep"] as const).map((x) => <button key={x} className={x === "keep" ? "sm primary" : "sm"} onClick={() => act(client.call(host, "factory.dispute", { project: i.project, key: i.key, verdict: x }))}>{t(x === "keep" ? "factory.keep" : "factory.dropCriterion")}</button>)} />
+            : <AskCard head={t(`page.need.${need}`)} foot={<>
+              {need === "delivered" && (["reject", "accept"] as const).map((x) => <button key={x} className={x === "accept" ? "sm primary" : "sm"} onClick={() => act(client.call(host, "factory.accept", { project: i.project, key: i.key, verdict: x }))}>{t(`factory.${x}`)}</button>)}
+              {need === "report" && <button className="sm primary" onClick={() => act(client.call(host, "factory.accept", { project: i.project, key: i.key, verdict: "seen" }))}>{t("factory.seen")}</button>}
+              {need === "waiting" && (["dropped", "queued"] as const).map((x) => <button key={x} className={x === "queued" ? "sm primary" : "sm"} onClick={() => act(client.call(host, "factory.resolve", { project: i.project, key: i.key, to: x }))}>{t(x === "queued" ? "factory.requeue" : "factory.drop")}</button>)}
+              {(need === "ask" || need === "watch") && chatOf(i.session) && <button className="sm primary" onClick={() => openChat(host, chatOf(i.session)!)}>{t("work.openChat")}</button>}
+            </>}>
+              {need === "ask" ? <span>{i.ask!.questions[0]?.text}</span> : need === "watch" ? <span>{i.watch}</span> : need === "waiting" && i.reason ? <span>{i.reason}</span> : null}
+            </AskCard>}
           </div>
-          {need === "asking" && <><input aria-label={t("factory.answerField")} placeholder={t("factory.answerField")} value={text} onChange={(e) => setText(e.target.value)} />
-            <button className="sm primary" disabled={!text.trim()} onClick={() => act(client.call(host, "factory.answer", { project: i.project, key: i.key, text }))}>{t("factory.answer")}</button></>}
-          {need === "dispute" && (["drop", "keep"] as const).map((x) => <button key={x} className={x === "keep" ? "sm primary" : "sm"} onClick={() => act(client.call(host, "factory.dispute", { project: i.project, key: i.key, verdict: x }))}>{t(x === "keep" ? "factory.keep" : "factory.dropCriterion")}</button>)}
-          {need === "delivered" && (["reject", "accept"] as const).map((x) => <button key={x} className={x === "accept" ? "sm primary" : "sm"} onClick={() => act(client.call(host, "factory.accept", { project: i.project, key: i.key, verdict: x }))}>{t(`factory.${x}`)}</button>)}
-          {need === "report" && <button className="sm primary" onClick={() => act(client.call(host, "factory.accept", { project: i.project, key: i.key, verdict: "seen" }))}>{t("factory.seen")}</button>}
-          {need === "waiting" && (["dropped", "queued"] as const).map((x) => <button key={x} className={x === "queued" ? "sm primary" : "sm"} onClick={() => act(client.call(host, "factory.resolve", { project: i.project, key: i.key, to: x }))}>{t(x === "queued" ? "factory.requeue" : "factory.drop")}</button>)}
-          {(need === "ask" || need === "watch") && chatOf(i.session) && <button className="sm primary" onClick={() => openChat(host, chatOf(i.session)!)}>{t("work.openChat")}</button>}
         </div>}
         {/* no need of the item's own: the chat's (an approval, a question), the card its chat pins (lane.tsx) */}
         {!need && firstChat?.w.host.connected && <TicketNeed client={client} host={firstChat.w.host.name} s={firstChat.s} />}
@@ -264,7 +268,7 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
                   <div className="ev"><b>{label(s)}</b><span className="dim">{detail(s)}</span>{s.kind === "run" && s.item && need && <span className="tag need">{t("page.needsYou")}</span>}<span className="tm">{when(s.ts)}</span></div>
                   {!s.folded && (s.ws || s.plan || (s.pr && s.kind === "pr") || (s.verdict && !s.verdict.pass)) && <div className="evd">
                     {s.plan && plan(s.plan)}
-                    {s.verdict && !s.verdict.pass && s.verdict.criteria.filter((x) => !x.pass).map((x) => <div key={x.id} className="r">✗ {x.text}</div>)}
+                    {s.verdict && !s.verdict.pass && <Verdict criteria={s.verdict.criteria} notes={s.verdict.notes} open />}
                     {s.ws && chats(s.ws)}
                     {s.pr && s.kind === "pr" && prLine(s.pr)}
                   </div>}
@@ -283,7 +287,7 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
               <ul className="crit">
                 {crits.map((x, j) => (
                   <li key={j} data-crit={x.mark}>
-                    <span className={`m ${x.mark}`}>{x.mark === "pass" ? "✓" : x.mark === "fail" ? "✗" : "○"}</span>
+                    <span className={`m ${x.mark}`}>{x.mark === "none" ? "○" : CRITERION_LOOK[x.mark].glyph}</span>
                     <span>{x.text}{x.mark === "fail" && x.evidence && <span className="why">{x.evidence}</span>}</span>
                     {x.mark !== "none" && inspector ? <button className="link small" title={x.evidence} onClick={() => openChat(host, inspector)}>{t("page.evidence")} <Icon name="arrowUpRight" size={12} /></button> : <span className="dim small">{x.mark === "none" ? t("page.notYet") : ""}</span>}
                   </li>
@@ -294,7 +298,7 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
               <h4>{t("page.subtasks")}{v?.children?.length ? <span className="dim"> · {t("page.nDone", { k: v.children.filter((x) => x.category === "done").length, n: v.children.length })}</span> : null}</h4>
               {v?.children?.map((x) => { const o = onLine(x.key)?.i; return (
                 <button key={x.key} className="ghost sub" data-sub={x.key} onClick={() => setItem(x.key)}>
-                  <b className="mono">{x.key}</b><span className="t">{x.title}</span><Pips p={pagePips(o, x)} /><span className="badge">{o ? t(`factory.state.${o.state}`) : x.state}</span>
+                  <b className="mono">{x.key}</b><span className="t">{x.title}</span><Pips ps={pagePips(o, x)} />{o ? <StatePip state={o.state} /> : <span className="badge">{x.state}</span>}
                 </button>
               ); })}
               {checks.length > 0 && <>
@@ -320,6 +324,3 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
     </section>
   );
 }
-
-// The stage pips: in · build · check · inspect · review · PR · merge · release.
-export const Pips = ({ p }: { p: Pip[] }) => <span className="pips" title={STAGES.map((s) => t(`page.stage.${s}`)).join(" · ")} data-pips={p.map((x) => x || "-").join("")}>{p.map((x, j) => <i key={j} className={x} />)}</span>;
