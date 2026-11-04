@@ -4,11 +4,21 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { key, select, state } from "../client/store.ts";
-import { Work } from "./work.tsx";
+import { Pips, Work } from "./work.tsx";
+import { setLinks } from "./models.tsx";
+import { item, log, view } from "../client/lane-fixture.ts";
 
 // The board's hooks run in OpenTUI's test renderer (as strip.test's); its tree is read, and its rows pressed, without a
 // DOM. document: MenuButton's popover listeners only.
 (globalThis as any).document ??= { addEventListener() {}, removeEventListener() {} };
+
+// The item's page is a component of its own (its hooks): rendered by Probe, its tree kept as the board's is.
+function Probe({ f, p, keep }: { f: (p: object) => ReactNode; p: object; keep: (x: ReactNode) => void }) {
+  keep(f(p));
+  return <text>page</text>;
+}
+const page = (w: ReactNode, keep: (x: ReactNode) => void) =>
+  isValidElement(w) && typeof w.type === "function" ? <Probe f={w.type as never} p={w.props as object} keep={keep} /> : (keep(w), <text>work</text>);
 
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out));
@@ -22,13 +32,12 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   state.prs.set("local/p1", await mock.call("local", "pr.list", { project: "p1" }));
   const listed = await mockTickets().list();
   for (const h of state.hosts) for (const p of h.projects) if (p.origin) state.tickets.set(p.origin, listed);
-  const client = { tickets: { config: async () => ({ repos: {} }) }, call: mock.call } as never;
+  const client = { tickets: { config: async () => ({ repos: {} }), view: mockTickets().view }, call: mock.call } as never;
 
   let el: ReactNode;
   function Host() {
     const [item, setItem] = useState<string>();
-    el = Work({ client, item, setItem, close() {}, openChat: (h, s) => select(key(h, s.id)), start() {}, factory() {} });
-    return <text>work</text>;
+    return page(Work({ client, item, setItem, close() {}, openChat: (h, s) => select(key(h, s.id)), start() {}, factory() {} }), (x) => (el = x));
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
   const frame = () => act(async () => { await Bun.sleep(0); await s.renderOnce(); });
@@ -54,14 +63,14 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   expect(rows.length).toBe(2);
   await act(async () => rows[1]!.props.onClick());
   expect(state.selected).toBe("local/f00e");
-  expect(all(el).find((e) => e.props.k)?.props.k).toBe("ENG-142"); // the item's ticket block
+  expect(all(el).find((e) => e.props["data-item"])?.props["data-item"]).toBe("ENG-142");
 
   // ENG-137 is done: no listing has it, its page still reads the ticket by the card's key
   await act(async () => all(el).find((e) => e.props.icon === "arrowLeft")!.props.onClick());
   await frame();
   await act(async () => all(el).find((e) => e.props.className === "wcard-open" && e.props.children === "Harden the session cookie flags")!.props.onClick());
   await frame();
-  expect(all(el).find((e) => e.props.k)?.props.k).toBe("ENG-137");
+  expect(all(el).find((e) => e.props["data-item"])?.props["data-item"]).toBe("ENG-137");
   s.renderer.destroy();
 });
 
@@ -96,4 +105,57 @@ test("a mapped project is in the filter with no cards; picking it shows its scop
   expect(saved).toEqual([{ repos: { [k]: { tracker: "jira", project: "WKS", scope: "all" } } }]);
   expect(listed).toEqual(["git@github.com:me/legacy.git"]);
   s.renderer.destroy();
+});
+
+test("the ticket page: blockers, criteria verdicts, the rail in time order; the needs-you banner until answered", async () => {
+  setLinks({ labs: ["factory"] });
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  state.prs.clear(), state.tickets.clear();
+  state.tickets.set("x", { tickets: [], fetchedAt: 0 }); // a tracker set up
+  let it = item();
+  const answered: unknown[] = [], opened: string[] = [];
+  const list = () => ({ items: [it], log, halted: [], paused: [], decisions: [], configured: {}, admission: {}, lessons: [] });
+  const client = { tickets: { config: async () => ({ repos: {} }), view: async () => view },
+    call: async (h: string, m: string, p: any) => (m === "factory.list" ? list() : m === "factory.answer" ? (answered.push(p), (it = item({ asking: null }))) : (mock.call as any)(h, m, p)) } as never;
+  let el: ReactNode;
+  function Host() {
+    const [k, setK] = useState<string | undefined>("DD-29");
+    return page(Work({ client, item: k, setItem: (x) => (x && opened.push(x), setK(x)), close() {}, openChat() {}, start() {}, factory() {} }), (x) => (el = x));
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const frame = () => act(async () => { await Bun.sleep(20); await s.renderOnce(); });
+  await frame();
+  const html = () => renderToStaticMarkup(el as ReactElement);
+  const by = (k: string) => all(el).filter((e) => e.props[k] !== undefined);
+
+  // blocked by: DD-27 open (red, its status and title), DD-28 done; a click opens the blocker's page
+  expect(by("data-blocker").map((e) => [e.props["data-blocker"], e.props["data-open"], e.props.className])).toEqual([["DD-27", true, "bchip open"], ["DD-28", false, "bchip done"]]);
+  expect(html()).toContain("In Progress</span><span class=\"t\">pr.test.ts over 5 s per test");
+  expect(html()).toContain("the merge waits until DD-27 is done");
+  // criteria: the latest verdict each, the failed one with its reason
+  expect(by("data-crit").map((e) => e.props["data-crit"])).toEqual(["pass", "pass", "fail", "none", "pass"]);
+  expect(html()).toContain("no test fails on the old code");
+  expect(by("data-criteria")[0]!.props.children).toEqual([3, "/", 5]);
+  // subtasks with their pips, the checklist's progress
+  expect(by("data-sub").map((e) => e.props["data-sub"])).toEqual(["DD-41", "DD-42"]);
+  expect(all(el).filter((e) => e.type === Pips).map((e) => e.props.p.map((x: string) => x || "-").join(""))).toEqual(["dc-x----", "dc------", "dddddddd"]);
+  expect(by("data-checklist")[0]!.props["data-checklist"]).toBe("2/3");
+  // the rail: in time order, run 1 folded, what is ahead dashed; before the task in the markup (a narrow window)
+  expect(by("data-station").map((e) => `${e.props["data-station"]}:${e.props["data-mark"]}`)).toEqual(["in:d", "run:x", "run:c", "check:d", "inspect:x", "check:f", "inspect:f", "review:f", "pr:f", "merge:f", "release:f"]);
+  expect(html().indexOf("wi-rail")).toBeLessThan(html().indexOf("wi-task"));
+  // needs you: the builder's question, answered in place; gone on the next read
+  expect(by("data-need").map((e) => e.props["data-need"])).toEqual(["asking"]);
+  await act(async () => all(el).find((e) => e.type === "input")!.props.onChange({ target: { value: "fork it" } }));
+  await frame();
+  await act(async () => all(el).find((e) => e.type === "button" && e.props.children === "Answer")!.props.onClick());
+  await frame();
+  expect(answered).toEqual([{ project: "p1", key: "DD-29", text: "fork it" }]);
+  expect(by("data-need")).toEqual([]);
+  await act(async () => by("data-blocker")[0]!.props.onClick());
+  await frame();
+  expect(opened).toEqual(["DD-27"]);
+  expect(by("data-item")[0]!.props["data-item"]).toBe("DD-27"); // a key no card has: its page all the same
+  s.renderer.destroy();
+  setLinks({ labs: [] });
 });

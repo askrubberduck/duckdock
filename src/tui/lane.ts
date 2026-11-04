@@ -1,0 +1,97 @@
+// The TUI's ticket page (main.tsx showTicket): the app's blocks in its order (work.tsx Item) as coloured lines. Header,
+// needs-you bar, blockers; then task | execution side by side, or under 100 columns one column, execution first.
+import { kindName, locale, t, tn } from "../i18n/index.ts";
+import { blockersOf, checklistOf, critsOf, needOf, pagePips, railOf, runsOf, type Need, type Pip, type Station } from "../client/lane.ts";
+import type { Card } from "../client/work.ts";
+import type { FactoryItem, FactoryLog } from "../protocol.ts";
+import type { TicketView } from "../tickets.ts";
+
+export type Tone = "text" | "dim" | "ok" | "err" | "warn" | "accent";
+export type Seg = [string, Tone?];
+export type Line = Seg[];
+// c: the key's card (work.ts), a bare one off the board; i, log: its factory item and its host's journal; kids: a
+// child's item on the line; usd: the card's spend as the board writes it.
+export interface LaneData { v: TicketView; c: Pick<Card, "key" | "workspaces" | "prs" | "turns">; i?: FactoryItem; log: FactoryLog[]; kids: (key: string) => FactoryItem | undefined; usd: string }
+export const WIDE = 100;
+
+const PIP: Record<Pip, Seg> = { d: ["●", "ok"], c: ["◉", "accent"], x: ["●", "err"], h: ["◐", "accent"], "": ["○", "dim"] };
+const MARK: Record<Station["mark"], Seg> = { d: ["●", "ok"], c: ["◉", "accent"], x: ["●", "err"], h: ["◐", "accent"], f: ["○", "dim"] };
+// cut to w columns (… at the cut), padded to w with pad
+export function fit(l: Line, w: number, pad = false): Line {
+  const out: Line = [];
+  let n = 0;
+  for (const [s, tone] of l) {
+    if (n >= w) break;
+    const room = w - n, cut = s.length > room ? `${s.slice(0, Math.max(0, room - 1))}…` : s;
+    out.push([cut, tone]);
+    n += cut.length;
+  }
+  return pad && n < w ? [...out, [" ".repeat(w - n)]] : out;
+}
+const pips = (p: Pip[]): Line => p.map((x) => PIP[x]);
+const when = (ms?: number) => (ms ? new Date(ms).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
+
+// The needs-you bar's keys, by need (main.tsx binds them).
+export const NEED_KEYS: Record<Need, string[]> = { asking: [], dispute: ["k", "x"], ask: ["c"], delivered: ["a", "r"], report: ["n"], waiting: ["q", "d"], watch: ["c"] };
+const KEY_WORD: Record<string, string> = { k: "factory.keep", x: "factory.dropCriterion", c: "work.openChat", a: "factory.accept", r: "factory.reject", n: "factory.seen", q: "factory.requeue", d: "factory.drop" };
+
+export function laneLines(d: LaneData, cols: number): Line[] {
+  const { v, c, i, log } = d, x = v.ticket;
+  const crits = critsOf(v.body || i?.prompt || "", i?.verdict), passed = crits.filter((y) => y.mark === "pass").length;
+  const bl = blockersOf(v, i), rail = railOf(c, i, log), need = i && needOf(i), review = c.prs.find((p) => p.review)?.review;
+  const head: Line[] = [
+    [[`‹ ${t("work.title")} › ${x.key} `, "text"], [x.title, "text"], [`   ${[i && kindName(i.kind), x.tracker, x.assignee ?? t("ticket.unassigned"), v.priority && `${t("ticket.priority")} ${v.priority}`, v.parent && `${t("ticket.parent")} ${v.parent}`].filter(Boolean).join(" · ")}`, "dim"]],
+    [...pips(pagePips(i, x)), [`  ${[i ? t(`factory.state.${i.state}`) : x.state, crits.length && `${t("lane.criteria")} ${passed}/${crits.length}`, d.usd, tn("lane.turns", c.turns ?? i?.turns ?? 0),
+      `${t("lane.runs")} ${runsOf(i, log)}`].filter(Boolean).join(" · ")}`], ...(review ? [[` · ${t("lane.review")} `] as Seg, [t(`pr.review.${review}`), review === "approved" ? "ok" : review === "changes" ? "err" : "warn"] as Seg] : [])],
+  ];
+  if (i && need) {
+    const what = need === "asking" ? i.asking!.question : need === "dispute" ? i.dispute!.criterion : need === "ask" ? i.ask!.questions[0]?.text ?? "" : need === "watch" ? i.watch ?? "" : need === "waiting" ? i.reason ?? "" : "";
+    const keys = NEED_KEYS[need].map((k) => `${k} ${t(KEY_WORD[k] as "factory.keep")}`).join(" · ") || t("lane.answerInApp");
+    head.push([[`▌${t("lane.needsYou")}  `, "warn"], [`${t(`lane.need.${need}`)}${what ? `: ${what.replace(/\s+/g, " ")}` : ""}`, "warn"], [`   ${keys}`, "dim"]]);
+  }
+  if (bl.list.length) head.push([...bl.list.flatMap((b): Seg[] => b.open ? [[`⛔ ${b.key} ${b.ticket?.state ?? t("lane.open")}`, "err"], [` ${b.ticket?.title ?? ""}   `]] : [[`✓ ${b.key} ${b.ticket?.state ?? t("lane.done")}   `, "dim"]]),
+    ...(bl.holds ? [[t(`lane.holds.${bl.holds}`, { keys: bl.list.filter((b) => b.open).map((b) => b.key).join(", ") }), "dim"] as Seg] : [])]);
+
+  const task: Line[] = [[[t("lane.task").toUpperCase(), "dim"]]];
+  const body = v.body.split("\n").map((l) => l.trim()).filter(Boolean);
+  task.push(...body.slice(0, 6).map((l): Line => [[l]]), ...(body.length > 6 ? [[[`+${t("lane.more")}`, "dim"]] as Line] : []), ...(!body.length ? [[[t("ticket.noBody"), "dim"]] as Line] : []));
+  if (crits.length) task.push([], [[t("lane.criteriaTitle").toUpperCase(), "dim"]], ...crits.flatMap((y): Line[] => [
+    [[` ${y.mark === "pass" ? "✓" : y.mark === "fail" ? "✗" : "○"} `, y.mark === "pass" ? "ok" : y.mark === "fail" ? "err" : "dim"], [y.text]],
+    ...(y.mark === "fail" && y.evidence ? [[[`   ${y.evidence.replace(/\s+/g, " ")}`, "err"]] as Line] : []),
+  ]));
+  const checks = checklistOf(v.body);
+  if (v.children?.length || checks.length) task.push([], [[t("lane.subtasks").toUpperCase(), "dim"]],
+    ...(v.children ?? []).map((k): Line => { const o = d.kids(k.key); return [[` ${k.key} `], [`${k.title} `], ...pips(pagePips(o, k)), [` ${o ? t(`factory.state.${o.state}`) : k.state}`, "dim"]]; }),
+    ...(checks.length ? [[[` ${t("lane.checklist")} ${checks.filter((y) => y.done).length}/${checks.length}`]] as Line, ...checks.map((y): Line => [[`  ${y.done ? "☑" : "☐"} ${y.text}`, y.done ? "dim" : "text"]])] : []));
+  if (v.blocks?.length || v.related?.length) task.push([], [[t("lane.links").toUpperCase(), "dim"]],
+    ...(v.blocks?.length ? [[[` ${t("ticket.blocks")} `, "dim"], [v.blocks.map((y) => y.key).join(", ")]] as Line] : []),
+    ...(v.related?.length ? [[[` ${t("ticket.related")} `, "dim"], [v.related.map((y) => y.key).join(", ")]] as Line] : []));
+  // the last comments, a line each (the tracker's text: shown, never run)
+  if (v.comments.length) task.push([], [[`${t("ticket.comments").toUpperCase()} (${v.comments.length})`, "dim"]],
+    ...v.comments.slice(-3).map((y): Line => [[` ${y.author} `, "dim"], [y.body.replace(/\s+/g, " ")]]));
+
+  const exec: Line[] = [[[t("lane.execution").toUpperCase(), "dim"]]];
+  const ahead = rail.filter((s) => s.mark === "f");
+  for (const s of rail.filter((y) => y.mark !== "f")) {
+    const label = s.kind === "run" ? t("lane.st.run", { n: s.run ?? 1 }) : s.kind === "ws" ? s.ws!.ws.branch ?? s.ws!.ws.name : t(`lane.st.${s.kind}`);
+    const detail = s.folded ? s.folded.map((y) => `${y.mark === "x" ? "✗" : "✓"} ${t(`lane.st.${y.kind}`)}`).join(" · ")
+      : s.kind === "run" && s.item ? [tn("lane.turns", s.item.turns), `$${s.item.costUsd.toFixed(2)}`].join(" · ")
+      : s.kind === "inspect" && s.verdict ? t("lane.verdict", { k: s.verdict.criteria.filter((y) => y.pass).length, n: s.verdict.criteria.length })
+      : (s.kind === "pr" || s.kind === "review") && s.pr ? `#${s.pr.number}${s.pr.review ? ` ${t(`pr.review.${s.pr.review}`)}` : ""}${s.kind === "pr" && s.pr.checks ? ` · ${t(`pr.checks.${s.pr.checks}`)}` : ""}`
+      : s.kind === "merge" && s.reason && /^[0-9a-f]{40}$/.test(s.reason) ? s.reason.slice(0, 12)
+      : s.kind === "ws" ? s.ws!.host.name : s.reason && !/^https:\/\//.test(s.reason) ? s.reason : "";
+    exec.push([MARK[s.mark], [` ${label.padEnd(10)} `, "text"], [detail, s.mark === "x" ? "err" : "dim"], ...(s.kind === "run" && s.item && need ? [[`  ${t("lane.needsYou")}`, "warn"] as Seg] : []), [`  ${when(s.ts)}`, "dim"]]);
+    if (s.plan) {
+      const k = s.plan.filter((y) => y.status === "done").length, n = s.plan.length, now = s.plan.find((y) => y.status === "active");
+      exec.push([[`   ${t("lane.plan")} ${"▰".repeat(Math.round((5 * k) / n))}${"▱".repeat(5 - Math.round((5 * k) / n))} ${k}/${n}${now ? ` ${now.text}` : ""}`, "dim"]]);
+    }
+    if (s.verdict && !s.verdict.pass) exec.push(...s.verdict.criteria.filter((y) => !y.pass).map((y): Line => [["   └ ", "dim"], [`✗ ${y.text}`, "err"]]));
+  }
+  if (ahead.length) exec.push([MARK.f, [` ${ahead.map((s) => t(`lane.st.${s.kind}`)).join(" · ")}`, "dim"]]);
+
+  const w = cols - 2, out = [...head.map((l) => fit(l, w)), []];
+  if (cols < WIDE) return [...out, ...exec.map((l) => fit(l, w)), [], ...task.map((l) => fit(l, w))];
+  const lw = Math.floor((w - 3) * 0.45), rw = w - 3 - lw;
+  for (let j = 0; j < Math.max(task.length, exec.length); j++) out.push([...fit(task[j] ?? [], lw, true), ["   "], ...fit(exec[j] ?? [], rw)]);
+  return out;
+}
