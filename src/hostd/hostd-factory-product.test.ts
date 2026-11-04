@@ -130,7 +130,7 @@ test("2: the watch blocks a decision against the journal (kill FP-1: a duplicate
 }, 30_000);
 
 test("3: three blocks in a row pause the project's autopass (rules and the product); the human's enqueue and go still work; resume lifts it", async () => {
-  const { c, p, propose, pm, decide, item, list, reasons, reach, a } = await product({ wip: 2 });
+  const { c, p, propose, pm, decide, item, list, reasons, reach, a } = await product({ wip: 3 }); // ENG-1, then FP-1 and ENG-2 alike: with 2, which of those two starts is a race (FP-1 is filed first)
   says = () => ({ answer: "no", reason: "against the goal" });
   for (const [n, t] of ["a", "b", "c"].entries()) {
     await propose(t);
@@ -145,9 +145,10 @@ test("3: three blocks in a row pause the project's autopass (rules and the produ
   expect(await c.call<FactoryItem>("factory.gate", { project: p.id, key: "FP-1", verdict: "go" })).toMatchObject({ state: "queued", reason: "by the user" });
   await c.call("factory.enqueue", { project: p.id, key: "ENG-2", prompt: "ENG-2: other" });
   await reach("ENG-2", "working");
+  await reach("FP-1", "working");
   // paused: a rule lets nothing go, and the product's verdict waits for the human
-  await c.call("settings.setLocal", { project: p.id, patch: { factory: { stallTurns: 10, inspector: false, wip: 2, product: { role: "pm" }, watch: { model: WATCH }, auto: [{ from: "agent" }] } } });
-  const t2 = await until(() => a.tokens[1] ?? null, 10_000, "ENG-2's builder");
+  await c.call("settings.setLocal", { project: p.id, patch: { factory: { stallTurns: 10, inspector: false, wip: 3, product: { role: "pm" }, watch: { model: WATCH }, auto: [{ from: "agent" }] } } });
+  const t2 = await until(() => a.tokens[1] ?? null, 10_000, "a second builder"); // FP-1's or ENG-2's
   const k = (await propose("d", t2)).key;
   expect((await item(k)).reason).toBe("autopass paused");
   const n = bodies.length;
