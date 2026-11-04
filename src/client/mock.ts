@@ -307,7 +307,7 @@ export function createMockClient(): Client {
   };
   {
     const at = Date.now() - 40 * 60_000, item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
-      ({ project: "p1", key, state, kind: "code", result: null, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: 1, watch: null, ask: null, asking: null, dispute: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, blockedBy: [], blocked: false, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null, createdAt: at, updatedAt: at, ...o });
+      ({ project: "p1", key, state, kind: "code", result: null, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: 1, watch: null, ask: null, asking: null, dispute: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, parent: null, blockedBy: [], blocked: false, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null, createdAt: at, updatedAt: at, ...o });
     // An inspection: the task's criteria and the two fixed ones, one failed.
     const verdict = (round: number, pass: boolean): FactoryVerdict => ({ run: 1, round, sha: "9e1c2b7a", pass, notes: pass ? "" : "Fine apart from the export's speed.", ts: at, criteria: [
       { id: "c1", text: "the export writes the v1 CSV columns", pass: true, evidence: "bun test src/export.test.ts: 12 pass" },
@@ -334,7 +334,7 @@ export function createMockClient(): Client {
       item("FP-2", "proposed", { source: "agent", spawnedFrom: "ENG-163", reason: "product suggests go", prompt: "Extract the cookie parser\n\nThe store needs it as a module." }),
       item("FP-3", "proposed", { source: "agent", spawnedFrom: "ENG-166", reason: "product go blocked by the watch (journal): a dupe", prompt: "Cache the session lookup\n\nLogins look up the session twice." }),
       // its second inspection under way; the first one's verdict stands meanwhile
-      item("ENG-169", "inspecting", { turns: 7, costUsd: 1.6, attempts: 1, inspector: "b004", verdict: verdict(1, false) }));
+      item("ENG-169", "inspecting", { parent: "ENG-150", turns: 7, costUsd: 1.6, attempts: 1, inspector: "b004", verdict: verdict(1, false) }));
     for (const i of fItems) fLog.push({ project: "p1", key: i.key, run: 1, ts: at, from: null, to: i.state, reason: i.reason });
     const dec = (o: Partial<FactoryDecision> & Pick<FactoryDecision, "key" | "subject" | "outcome">): FactoryDecision =>
       ({ id: 0, project: "p1", run: 1, matter: "", verdict: null, reason: null, text: null, by: "product:pm", watch: null, pending: false, watchUsd: 0, ts: at, updatedAt: at, revises: null, ...o });
@@ -982,7 +982,7 @@ export function createMockClient(): Client {
       if (!handlers["settings.get"](host, { project: p.project }).effective.factory) throw new Error("this project has no factory settings");
       const old = fItems.find((i) => i.key === p.key);
       if (old && !["merged", "kept", "escaped", "closed", "dropped", "accepted"].includes(old.state)) throw new Error(`${p.key} is on the line already`);
-      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", kind: p.kind ?? "code", result: null, prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: (old?.run ?? 0) + 1, watch: null, ask: null, asking: null, dispute: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, blockedBy: p.blockedBy ?? [], blocked: !!p.blockedBy?.length, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null, createdAt: Date.now(), updatedAt: Date.now() };
+      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", kind: p.kind ?? "code", result: null, prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: (old?.run ?? 0) + 1, watch: null, ask: null, asking: null, dispute: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, parent: p.parent ?? null, blockedBy: p.blockedBy ?? [], blocked: !!p.blockedBy?.length, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null, createdAt: Date.now(), updatedAt: Date.now() };
       fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i);
       fLog.push({ project: p.project, key: p.key, run: i.run, ts: Date.now(), from: null, to: "queued", reason: null });
       return i;

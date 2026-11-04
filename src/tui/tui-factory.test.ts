@@ -9,7 +9,8 @@ mkdirSync(join(home, "duckdock-mock"), { recursive: true });
 writeFileSync(join(home, "duckdock-mock", "prefs.json"), JSON.stringify({ labs: ["factory"] }));
 const launch = () => start(tuiCmd(`TMPDIR=${home}`));
 
-// The demo's line (mock: local's demo project): /factory lists it by project; its waiting item asks the human.
+// The demo's line (mock: local's demo project): /factory lists its queue by project, the app's rows in its order (lane.ts):
+// key, pips, title, where it stands, $; its waiting item asks the human.
 test.skipIf(!Bun.which("tmux"))("/factory: the line by project; a waiting item queued again", async () => {
   launch();
   await until("the workspaces", (s) => s.includes("Request logging"));
@@ -17,8 +18,9 @@ test.skipIf(!Bun.which("tmux"))("/factory: the line by project; a waiting item q
   tmux("send-keys", "-t", "tui", "-l", "factory");
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
-  await until("the line", (s) => /── demo · local[^─]* ──\s+Halt/.test(s) && /ENG-161\s+needs you\s+12 \$3\.10 4\/5\s+no commits after 2 retries/.test(s) && /ENG-169\s+inspecting\s+7 \$1\.60 4\/5/.test(s) && s.includes("ENG-160") && s.includes("draft PR") && /ENG-158#2\s+merged/.test(s));
-  await keys("Down", "Down", "Enter"); // past the project's row and ENG-160
+  await until("the line", (s) => /── demo · local[^─]* ──\s+Halt/.test(s) && /› ── demo[^\n]*\n[^\n]*ENG-161\s+●◉○✕○○○○ fix.*needs you: no commits after 2 retries\s+\$3\.10/.test(s) && /ENG-169\s+●●●◉○○○○ .*inspector reading/.test(s)
+    && /ENG-160\s+●●●●●◉○○ .*PR open/.test(s) && /ENG-158#2\s+●●●●●●●◐ .*held · /.test(s) && /ENG-157\s+●{8} .*held ✓/.test(s));
+  await keys("Down", "Enter"); // past the project's row: needs you first
   await until("its question", (s) => s.includes("ENG-161: no commits after 2 retries") && s.includes("q Queue again · p To PR · d Drop"));
   await Bun.sleep(700); // a letter right after it opened is ignored
   await keys("q");
@@ -26,10 +28,10 @@ test.skipIf(!Bun.which("tmux"))("/factory: the line by project; a waiting item q
   tmux("send-keys", "-t", "tui", "-l", "factory");
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
-  await until("queued", (s) => /ENG-161\s+queued\s+12 \$3\.10 4\/5\s+by the user/.test(s));
+  await until("queued", (s) => /ENG-161 .*queued · position \d\s+\$3\.10/.test(s));
   // a running item shows its question; s stops it
-  await until("its ask", (s) => /ENG-163\s+working\s+3 .*\? Keep the old \/login/.test(s));
-  await keys("Down", "Down", "Down", "Down", "Down", "Enter");
+  await until("its ask", (s) => /› ── demo[^\n]*\n[^\n]*ENG-163 .*needs you: asks you/.test(s));
+  await keys("Down", "Enter"); // the first row now
   await until("its stop", (s) => s.includes("ENG-163: ? Keep the old") && s.includes("s Stop"));
   await Bun.sleep(700);
   await keys("s");
@@ -37,7 +39,7 @@ test.skipIf(!Bun.which("tmux"))("/factory: the line by project; a waiting item q
   tmux("send-keys", "-t", "tui", "-l", "factory");
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
-  await until("stopped", (s) => /ENG-163\s+needs you\s+3 .*stopped by the user/.test(s));
+  await until("stopped", (s) => /ENG-163 .*stopped by the user/.test(s));
 }, 30_000);
 
 // The gate: a proposal's row shows its source and why it waits; g on it lets it go.
@@ -51,13 +53,13 @@ test.skipIf(!Bun.which("tmux"))("/factory: a proposed item's row; g lets it go",
     await keys("Enter");
   };
   await open();
-  await until("the proposal", (s) => /FP-1\s+proposed\s+0 \$0\.00\s+from ENG-163 · no auto rule matches/.test(s));
-  await keys("Down", "Down", "Down", "Down", "Down", "Down", "Down", "Enter"); // past the project's row and six items
+  await until("the proposal", (s) => /FP-1\s+◉○{7} .*at the gate · no auto rule matches/.test(s));
+  await keys(...Array(9).fill("Down"), "Enter"); // past the project's row, six needing you, one running and one queued
   await until("its verdicts", (s) => s.includes("FP-1: Extract the session store") && s.includes("g Go · k Kill"));
   await Bun.sleep(700); // a letter right after it opened is ignored
   await keys("g");
   await open();
-  await until("queued", (s) => /FP-1\s+queued\s+0 \$0\.00/.test(s));
+  await until("queued", (s) => /FP-1\s+●○{7} .*queued · position \d/.test(s));
 }, 30_000);
 
 // A delivered document: its row shows its kind; enter shows the whole document; a accepts it.
@@ -71,16 +73,16 @@ test.skipIf(!Bun.which("tmux"))("/factory: a delivered research item's row; a ac
     await keys("Enter");
   };
   await open();
-  await until("the document", (s) => /ENG-164\s+delivered\s+2 \$0\.90 research/.test(s));
-  await keys("Down", "Down", "Down", "Down", "Down", "Down", "Down", "Down", "Enter"); // past the project's row and seven items
+  await until("the document", (s) => s.includes("needs you: Document delivered"));
+  await keys("Down", "Down", "Down", "Enter"); // past the project's row and two needing you
   await until("its document and verdicts", (s) => s.includes("ENG-164: Document delivered") && s.includes("Cache the lookup per request.") && s.includes("p95 login: 840 ms") && s.includes("a Accept · r Reject"));
   await Bun.sleep(700); // a letter right after it opened is ignored
   await keys("a");
   await open();
-  await until("accepted", (s) => /ENG-164\s+accepted\s+2 \$0\.90 research/.test(s));
+  await until("accepted", (s) => /ENG-164\s+●{8} .*accepted\s+\$0\.90/.test(s));
 }, 30_000);
 
-// Links: a waiting item's row says what it waits for (its reason); one whose blockers cleared, what it came after.
+// Links: a blocked item's row names its open blockers; one whose blockers cleared is queued.
 test.skipIf(!Bun.which("tmux"))("/factory: a blocked item's row, and one after its blocker", async () => {
   launch();
   await until("the workspaces", (s) => s.includes("Request logging"));
@@ -88,7 +90,7 @@ test.skipIf(!Bun.which("tmux"))("/factory: a blocked item's row, and one after i
   tmux("send-keys", "-t", "tui", "-l", "factory");
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
-  await until("the links", (s) => /ENG-162\s+queued\s+0 \$0\.00\s+after ENG-157/.test(s) && /ENG-165\s+queued\s+0 \$0\.00\s+waits for ENG-160 \(pr\)/.test(s));
+  await until("the links", (s) => /ENG-162\s+●○{7} .*queued · position 1/.test(s) && /ENG-165\s+○{8} .*⛔ waits on ENG-160/.test(s));
 }, 30_000);
 
 // A builder's question: its row says whom it asks.
@@ -99,7 +101,7 @@ test.skipIf(!Bun.which("tmux"))("/factory: an asking item's row", async () => {
   tmux("send-keys", "-t", "tui", "-l", "factory");
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
-  await until("the asking row", (s) => /ENG-166\s+working\s+4 \$0\.80\s+asks you/.test(s));
+  await until("the asking row", (s) => /ENG-166\s+●◉○{6} .*needs you: asks you/.test(s));
 }, 30_000);
 
 // A builder's dispute and a role's acceptance under role+report: each row says so.
@@ -110,9 +112,9 @@ test.skipIf(!Bun.which("tmux"))("/factory: a disputing item's row and a role-acc
   tmux("send-keys", "-t", "tui", "-l", "factory");
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
-  await until("the dispute and report rows", (s) => /ENG-167\s+working\s+5 \$1\.10\s+disputes c2/.test(s) && /ENG-168\s+accepted\s+3 \$0\.70 plan\s+accepted by architect/.test(s));
+  await until("the dispute and report rows", (s) => /ENG-167 .*needs you: disputes c2/.test(s) && /ENG-168 .*needs you: Accepted by architect/.test(s));
   // the dispute's choice: its criterion, the builder's why and the inspector's evidence, before keep or drop
-  await keys(...Array(11).fill("Down"), "Enter"); // past the project's row and ten items
+  await keys(...Array(5).fill("Down"), "Enter"); // past the project's row and four needing you
   await until("the dispute's facts", (s) => s.includes("The builder disputes c2") && s.includes("the export runs under 1 s for 10k rows") && s.includes("untrusted")
     && s.includes("speed is another ticket") && s.includes("timed 1.8 s on the fixture") && s.includes("k Keep · d Drop the criterion"));
 }, 30_000);
@@ -128,13 +130,13 @@ test.skipIf(!Bun.which("tmux"))("/factory: a proposal's row with the product's d
     await keys("Enter");
   };
   await open();
-  await until("the decisions", (s) => /FP-2\s+proposed\s+0 \$0\.00\s+from ENG-163 · product suggests go/.test(s) && s.includes("product go blocked by the watch (journal)"));
-  await keys(...Array(13).fill("Down"), "Enter"); // past the project's row and twelve items
+  await until("the decisions", (s) => /FP-2 .*at the gate · product suggests go/.test(s) && s.includes("product go blocked by the watch (journal)"));
+  await keys(...Array(10).fill("Down"), "Enter"); // past the project's row, eight ahead in the queue and FP-1
   await until("its verdicts", (s) => s.includes("FP-2: Extract the cookie parser") && s.includes("y Confirm · n No · g Go · k Kill"));
   await Bun.sleep(700); // a letter right after it opened is ignored
   await keys("y");
   await open();
-  await until("confirmed", (s) => s.includes("by the user (product:pm)")); // a go as the human's own
+  await until("confirmed", (s) => /FP-2\s+●○{7} .*queued · position \d/.test(s)); // a go as the human's own
 }, 30_000);
 
 // The watch's admission on the project's row: admitted k/n (the demo's 9/10 eval).
@@ -145,7 +147,7 @@ test.skipIf(!Bun.which("tmux"))("/factory: the project's row shows its watch's a
   tmux("send-keys", "-t", "tui", "-l", "factory");
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
-  await until("the admission", (s) => /── demo · local · watch admitted 9\/10 ──\s+Halt/.test(s));
+  await until("the admission", (s) => /── demo · local · wip 4 \/ 1 · watch admitted 9\/10 ──\s+Halt/.test(s));
 }, 30_000);
 
 // Its lab turned off elsewhere (the app writes the same prefs file): the open line, and a popup it opened, close.
@@ -157,7 +159,7 @@ test.skipIf(!Bun.which("tmux"))("/factory closes once its lab is turned off else
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
   await until("the line", (s) => /── demo · local[^─]* ──\s+Halt/.test(s));
-  await keys("Down", "Down", "Enter");
+  await keys("Down", "Enter");
   await until("its question", (s) => s.includes("q Queue again · p To PR · d Drop"));
   writeFileSync(join(home, "duckdock-mock", "prefs.json"), JSON.stringify({ labs: [] }));
   try {

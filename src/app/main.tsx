@@ -1439,7 +1439,7 @@ function App({ client }: { client: Client }) {
         <Boundary key="work" className="work" close={() => setOverlay(null)}><Work client={client} item={overlay.item} setItem={(item) => setOverlay({ k: "work", item })} close={() => setOverlay(null)} openChat={pickChat}
           start={(host, project, ticket) => setOverlay({ k: "workspace", host, project, ticket })} factory={(pre) => openFactory(undefined, pre)} /></Boundary>
       )}
-      {overlay?.k === "factory" && lab("factory") && <Boundary key="factory" className="work" close={() => setOverlay(null)}><Factory client={client} pre={overlay.pre} fv={overlay.fv} go={(fv) => openFactory(fv)} close={() => setOverlay(null)} openChat={pickChat} setUp={facSetUp} onCounts={setFacN} /></Boundary>}
+      {overlay?.k === "factory" && lab("factory") && <Boundary key="factory" className="work" close={() => setOverlay(null)}><Factory client={client} pre={overlay.pre} fv={overlay.fv} go={(fv) => openFactory(fv)} close={() => setOverlay(null)} openChat={pickChat} openTicket={(item) => setOverlay({ k: "work", item })} setUp={facSetUp} onCounts={setFacN} /></Boundary>}
       {overlay?.k === "report" && <Boundary key="report" className="work" close={() => setOverlay(null)}><Report client={client} close={() => setOverlay(null)} /></Boundary>}
 
       <footer className="statusbar" inert={behind}>

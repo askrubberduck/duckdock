@@ -806,36 +806,35 @@ details.plan:not([open]) > summary::after { content: " ▸"; }
 .fac-strip .mark { width: 8px; height: 8px; border-radius: 2px; background: var(--accent); }
 .fac-body { flex: 1; min-height: 0; overflow: auto; }
 .fac-body > .sec, .fac-body > .err, .fac-body > .empty-note { margin: var(--sp-4); }
-/* Line: projects by stage, every column in view at 1280 px */
-.fac-conv { display: grid; grid-template-columns: 140px repeat(6, minmax(0, 1fr)); border-bottom: 1px solid var(--border); }
-.fac-conv > div { min-width: 0; padding: var(--sp-2); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-.fac-conv > div:nth-child(7n) { border-right: 0; }
-.fac-conv > .hd { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; justify-content: space-between; align-items: center; background: var(--bg); font: 500 var(--text-2xs)/1 var(--font-mono); color: var(--fg-muted); }
-.fac-conv > .hd b { color: var(--fg); font-weight: 500; }
-.fac-pj { display: flex; flex-direction: column; gap: var(--sp-0-5); }
-.fac-pj.stopped { box-shadow: inset 3px 0 0 var(--accent); }
-.fac-pj > b { font-size: var(--text-sm); }
-.fac-badges { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
-.fac-card { display: grid; gap: var(--sp-1); min-width: 0; padding: 7px 9px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); }
-.fac-card + .fac-card { margin-top: var(--sp-1-5); }
-.fac-card.need { border-color: var(--accent); }
-.fac-card.wait { border-style: dashed; }
-.fac-open { display: grid; gap: var(--sp-1); min-width: 0; min-height: 0; padding: 0; border: 0; background: none; text-align: left; font-weight: 400; color: var(--fg); }
-.fac-open .h, .fac-ii .h { display: flex; align-items: center; gap: var(--sp-1-5); min-width: 0; font: 500 var(--text-xs)/1.2 var(--font-mono); color: var(--fg-muted); white-space: nowrap; }
-.fac-open .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); line-height: var(--lh-sm); }
-.fac-open, .fac-ii { justify-content: normal; }
-.fac-card .f .link { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
-.fac-card .f { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); min-width: 0; }
-.fac-tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 5px; border-radius: var(--r-sm); background: var(--surface-3); font: 500 var(--text-2xs)/1.2 var(--font-mono); color: var(--fg-muted); }
-.fac-tag.need { background: var(--accent-soft); color: var(--accent-text); }
+/* Line: the queue, one row per ticket (lane.ts), a header per project */
+.fac-queue { border-bottom: 1px solid var(--border); }
+.fac-qh { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); }
+.fac-qh.stopped { box-shadow: inset 3px 0 0 var(--accent); }
+.fac-qh .grow { flex: 1; }
+.fac-q { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.fac-q th { text-align: left; font: 500 var(--text-2xs)/1 var(--font-mono); color: var(--fg-muted); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); }
+.fac-q td { padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); vertical-align: middle; font-size: var(--text-sm); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fac-q tr.need td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.fac-q tr.blocked td { color: var(--fg-muted); }
+.fac-q td.fac-ans { white-space: normal; background: var(--surface-1); }
+.fac-open { min-height: 0; padding: 0; border: 0; background: none; text-align: left; font-weight: 400; color: var(--fg); max-width: 100%; overflow: hidden; text-overflow: ellipsis; justify-content: normal; }
+.fac-why { font-size: var(--text-xs); color: var(--fg-muted); }
+.fac-why.need { color: var(--accent-text); } .fac-why.blocked { color: var(--err); }
+/* the stage pips, the ticket page's: done, current, failed, held, ahead */
+.pips { display: inline-flex; gap: 3px; align-items: center; }
+.pips i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--border-strong); display: inline-block; }
+.pips i.d { background: var(--ok); border-color: var(--ok); }
+.pips i.c { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.pips i.x { background: var(--err); border-color: var(--err); }
+.pips i.h { background: var(--accent-soft); border-color: var(--accent); }
+.fac-ii .h { display: flex; align-items: center; gap: var(--sp-1-5); min-width: 0; font: 500 var(--text-xs)/1.2 var(--font-mono); color: var(--fg-muted); white-space: nowrap; }
+.fac-ii { justify-content: normal; }
 .fac-verdict { flex-basis: 100%; min-width: 0; font-size: var(--text-xs); }
 .fac-verdict summary { cursor: pointer; font-family: var(--font-mono); color: var(--fg-muted); }
 .fac-verdict[data-pass="false"] summary { color: var(--err); }
 .fac-verdict ul { margin: var(--sp-1) 0 0; padding: 0; list-style: none; display: grid; gap: var(--sp-1); }
 .fac-verdict li[data-pass="false"] b { color: var(--err); }
 .fac-verdict pre { margin: 2px 0 0 var(--sp-3); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg-muted); font: var(--text-2xs)/1.3 var(--font-mono); }
-.fac-work { display: inline-flex; align-items: center; gap: 5px; font-size: var(--text-xs); color: var(--ok); }
-.fac-work::before { content: ""; width: 7px; height: 7px; border-radius: var(--r-full); background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
 /* Needs you: the list and the picked entry; the Gate: its proposals, the page and why it is here */
 .fac-inbox { display: grid; grid-template-columns: 340px minmax(0, 1fr); flex: 1; min-height: 0; }
 .fac-ilist { overflow: auto; border-right: 1px solid var(--border); }
