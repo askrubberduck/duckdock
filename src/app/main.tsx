@@ -43,6 +43,7 @@ import { Icon } from "./ui/icons.tsx";
 import { Boundary, ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
 import { AddHost, AddProject, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, Labs, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, PlanBadge, planKey, type PlanPick, type Row, run, sshReason, tilde, useHostSettings, usePlanDefault, type WsParams } from "./modals.tsx";
 import { Report } from "./report.tsx";
+import { remoteBoot } from "./pair.tsx";
 import { Work } from "./work.tsx";
 import { type Enqueue, Factory, type FactoryCounts, type FactoryView } from "./factory.tsx";
 import { workCards } from "../client/work.ts";
@@ -1525,18 +1526,23 @@ const onResize = (f: () => void) => (addEventListener("resize", f), () => remove
 
 
 const root = createRoot(document.getElementById("root")!);
-endpoint().then(
-  ({ port, token }) => {
-    const client = createWsClient(`ws://127.0.0.1:${port}/?token=${token}`);
-    client.ready.catch(() => client.reconnect()); // serve not up yet: keep retrying
-    void startShared(client).then((seen) => connect(client, seen)); // the seen seqs from serve's state.db
-    addEventListener("pagehide", flushSeen); // also fires on close and reload
-    // Hidden, the window keeps its events (approval notifications; tauri.conf.json throttles, never suspends) but no
-    // spinner or pulse runs.
-    const hidden = () => document.documentElement.toggleAttribute("data-hidden", document.hidden);
-    document.addEventListener("visibilitychange", hidden);
-    syncLoadout(client);
-    root.render(<Boundary><App client={client} /></Boundary>);
-  },
+const boot = (client: ReturnType<typeof createWsClient>) => {
+  client.ready.catch(() => client.reconnect()); // serve not up yet: keep retrying
+  void startShared(client).then((seen) => connect(client, seen)); // the seen seqs from serve's state.db
+  addEventListener("pagehide", flushSeen); // also fires on close and reload
+  // Hidden, the window keeps its events (approval notifications; tauri.conf.json throttles, never suspends) but no
+  // spinner or pulse runs.
+  const hidden = () => document.documentElement.toggleAttribute("data-hidden", document.hidden);
+  document.addEventListener("visibilitychange", hidden);
+  syncLoadout(client);
+  root.render(<Boundary><App client={client} /></Boundary>);
+};
+// Served by serve --remote over the tailnet (https; the desktop's webview and dev pages are not): a paired device's
+// socket on this origin, else the pairing screen (pair.tsx).
+const remote = (revoked = false) => void remoteBoot((el) => root.render(el), (token) =>
+  boot(createWsClient(`wss://${location.host}/ws`, { token, revoked: () => remote(true) })), revoked);
+if (!tauri && location.protocol === "https:") remote();
+else endpoint().then(
+  ({ port, token }) => boot(createWsClient(`ws://127.0.0.1:${port}/?token=${token}`)),
   (e) => root.render(<div className="pad err">{t("err.serve", { err: String(e?.message ?? e) })}</div>),
 );

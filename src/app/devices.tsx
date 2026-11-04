@@ -1,0 +1,84 @@
+/** @jsxImportSource react */
+// Settings › Devices: the phones that open duckdock over the tailnet (serve --remote, devices.ts), on serve's machine.
+// Add a device: a one-time code (one try, five minutes) with the node's address and a QR of both; the phone types or
+// scans it. Then the paired devices, last seen, each revocable (its sockets close at once). The phone's side: pair.tsx.
+import { useEffect, useState } from "react";
+import type { Device } from "../serve/devices.ts";
+import type { Issued } from "../serve/wire.ts";
+import { ago } from "../client/store.ts";
+import { t } from "../i18n/index.ts";
+import { qr } from "./qr.ts";
+import { Err, Sec, useLoad, useSave } from "./settings.tsx";
+import { ConfirmDialog, Empty } from "./ui/ui.tsx";
+
+export type DevicesApi = { pair: (name: string) => Promise<Issued>; list: () => Promise<Device[]>; revoke: (device: string) => Promise<unknown> };
+
+// What the QR carries: the address, the code in the fragment (never sent to the server; pair.tsx reads it).
+export const pairUrl = (origin: string, code: string) => `${origin}/#pair=${code}`;
+const mmss = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+
+export function Qr({ text }: { text: string }) {
+  const m = qr(text);
+  if (!m) return null;
+  const d = m.flatMap((r, y) => r.flatMap((on, x) => (on ? [`M${x} ${y}h1v1h-1z`] : []))).join("");
+  return <svg className="qr" viewBox={`-4 -4 ${m.length + 8} ${m.length + 8}`} shapeRendering="crispEdges" role="img" aria-label={t("devices.qr")}><path d={d} /></svg>;
+}
+
+export function DevicesPage({ api }: { api: DevicesApi }) {
+  const [list, err, reload] = useLoad(() => api.list(), []);
+  const [code, setCode] = useState<(Issued & { at: number }) | null>(null);
+  const [name, setName] = useState("iPhone");
+  const [now, setNow] = useState(Date.now());
+  const [del, setDel] = useState<Device | null>(null);
+  const s = useSave();
+  const issue = () => s.go(() => api.pair(name).then((c) => (setNow(Date.now()), setCode({ ...c, at: Date.now() }))));
+  // While a code waits: the countdown, and the list again so the phone that used it shows (and the code goes).
+  useEffect(() => {
+    if (!code) return;
+    const tick = setInterval(() => setNow(Date.now()), 1000), poll = setInterval(() => void reload(), 2000);
+    return () => (clearInterval(tick), clearInterval(poll));
+  }, [code]);
+  useEffect(() => void (code && list?.some((d) => d.created >= code.at) && setCode(null)), [list]);
+  const left = code ? code.expires - now : 0;
+  return (
+    <>
+      <p className="dim">{t("devices.intro")}</p>
+      <Sec id="pair" title={t("devices.add")} className={code ? "pair-card on" : "pair-card"}>
+        {code ? (
+          <div className="pair">
+            {code.origin && <Qr text={pairUrl(code.origin, code.code)} />}
+            <div className="pair-text">
+              <p className="dim small">{t("devices.step")}</p>
+              <div className="dim small mono">{t("devices.address")}</div>
+              <div className="mono pair-addr">{code.origin ?? t("devices.noAddress")}</div>
+              <div className="dim small mono">{t("devices.code")}</div>
+              <div className="mono pair-code" aria-label={t("devices.code")}>{code.code.slice(0, 4)}-{code.code.slice(4)}</div>
+              <span className={`badge ${left > 0 ? "warn" : "err"}`}>{left > 0 ? t("devices.left", { left: mmss(left) }) : t("devices.expired")}</span>
+              {code.login && <div className="dim small">{t("devices.login", { login: code.login })}</div>}
+            </div>
+          </div>
+        ) : <p className="dim small">{t("devices.step")}</p>}
+        <div className="row-actions">
+          <label className="dim small">{t("devices.name")} <input name="device-name" value={name} maxLength={64} onChange={(e) => setName(e.target.value)} /></label>
+          <button className={code ? "" : "primary"} disabled={s.busy} onClick={() => void issue()}>{t(code ? "devices.newCode" : "devices.pair")}</button>
+        </div>
+        <Err e={s.err} />
+      </Sec>
+      <Sec id="paired" title={t("devices.paired")}>
+        <Err e={err} retry={reload} />
+        {list && !list.length && <Empty>{t("devices.none")}</Empty>}
+        {list?.map((d) => (
+          <div key={d.id} className="secret-row device-row">
+            <div className="grow">
+              <b>{d.name}</b>
+              <div className="dim small">{d.login} · {d.seen ? t("devices.seen", { ago: ago(Date.now() - d.seen) }) : t("devices.never")}</div>
+            </div>
+            <button className="danger" onClick={() => setDel(d)}>{t("devices.revoke")}</button>
+          </div>
+        ))}
+        {del && <ConfirmDialog text={t("devices.revokeQ", { name: del.name })} label={t("devices.revoke")} close={() => setDel(null)}
+          act={() => s.go(() => api.revoke(del.id).then(reload))} />}
+      </Sec>
+    </>
+  );
+}
