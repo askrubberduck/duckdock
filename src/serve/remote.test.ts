@@ -132,6 +132,13 @@ test("allowlist: hostd methods and serve ops off it are refused, rights never ra
   await refused({ op: "call", host: "local", method: "session.shell", params: {} });
   await refused({ op: "call", host: "local", method: "session.message", params: {} }); // an agent's
   await refused({ op: "pty.open", host: "local", argv: ["sh"], cols: 80, rows: 24 });
+  // Terminal frames carry no id: each answered with a refusal frame, journaled.
+  for (const m of [{ op: "pty.input", pty: 1, data: "ls\n" }, { op: "pty.resize", pty: 1, cols: 80, rows: 24 }, { op: "pty.close", pty: 1 }]) {
+    c.ws.send(JSON.stringify(m));
+    const f = await until(() => c.frames.find((f) => f.type === "refused" && f.op === m.op), 10_000, `refused ${m.op}`);
+    expect(f.error).toStartWith("refused:");
+    expect(devices.actions(1)[0]!.op).toBe(m.op);
+  }
   await refused({ op: "host.add", alias: "x" });
   await refused({ op: "trackers.set", patch: {} });
   await refused({ op: "url.open", url: "https://example.com" });

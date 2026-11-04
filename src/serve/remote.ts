@@ -247,8 +247,15 @@ export async function main() {
         if (!devices.valid(device)) return ws.close(REVOKED.code, REVOKED.reason);
         let m: ToServe;
         try { m = JSON.parse(String(raw)); } catch { return; }
-        if (!m || typeof m !== "object" || !("id" in m)) return; // pty.input/resize/close: no pty here
+        if (!m || typeof m !== "object") return;
         seen(device);
+        if (!("id" in m)) {
+          // pty.input/resize/close (or anything else without an id): no pty here. Refused aloud, journaled without its data.
+          const op = String((m as { op?: unknown }).op);
+          devices.log(device, op, {}, true);
+          if (ws.readyState === 1) ws.send(JSON.stringify({ type: "refused", op, error: refused(op).message } satisfies FromServe));
+          return;
+        }
         const r: FromServe = await handle(m, ws).then((result) => ({ id: m.id, result }), (e) => ({ id: m.id, error: String(e?.message ?? e) }));
         devices.log(device, m.op === "call" ? String(m.method) : m.op, m.op === "call" ? { host: m.host, ...(m.params as object) } : m, "error" in r && r.error.startsWith("refused:"));
         if (ws.readyState === 1) ws.send(JSON.stringify(r));
