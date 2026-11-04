@@ -28,6 +28,19 @@ export const lineAskOf = (name: string, input: unknown) => {
   const x = /^(mcp__duckdock__|duckdock\.)factory_ask$/.test(name) && input && typeof input === "object" ? input as { to?: unknown; question?: unknown } : undefined;
   return x && typeof x.question === "string" ? { to: typeof x.to === "string" ? x.to : "human", question: x.question } : undefined;
 };
+// An inspector's factory_verdict call: each criterion's id, pass and evidence, and its notes (the agent's: untrusted).
+export const verdictCallOf = (name: string, input: unknown) => {
+  const x = /^(mcp__duckdock__|duckdock\.)factory_verdict$/.test(name) && input && typeof input === "object" ? input as { criteria?: unknown; notes?: unknown } : undefined;
+  const cs = Array.isArray(x?.criteria) ? (x.criteria as { id?: unknown; pass?: unknown; evidence?: unknown }[]) : undefined;
+  return cs?.every((c) => c && typeof c.id === "string" && typeof c.pass === "boolean")
+    ? { criteria: cs.map((c) => ({ id: c.id as string, pass: c.pass as boolean, evidence: typeof c.evidence === "string" ? c.evidence : "" })), notes: typeof x!.notes === "string" ? x!.notes : "" }
+    : undefined;
+};
+// A builder's factory_dispute call: the criterion's id and why (the agent's: untrusted).
+export const disputeCallOf = (name: string, input: unknown) => {
+  const x = /^(mcp__duckdock__|duckdock\.)factory_dispute$/.test(name) && input && typeof input === "object" ? input as { criterion?: unknown; why?: unknown } : undefined;
+  return x && typeof x.criterion === "string" && typeof x.why === "string" ? { criterion: x.criterion, why: x.why } : undefined;
+};
 // A chat's open factory_ask, if it asks: its latest call not refused (an error result: one was open already).
 // One with no result yet only when none succeeded.
 export const lineCall = (events: SessionEvent[]) => {

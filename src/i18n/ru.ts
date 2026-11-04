@@ -28,6 +28,7 @@ export const ru: Record<keyof typeof en, string> = {
   "count.chats": "{n} чат|{n} чата|{n} чатов",
   "count.files": "{n} файл|{n} файла|{n} файлов",
   "count.lines": "+{n} строка|+{n} строки|+{n} строк",
+  "count.turns": "{n} ход|{n} хода|{n} ходов",
   "count.toolUses": "{n} вызов инструмента|{n} вызова инструментов|{n} вызовов инструментов",
 
   "notify.approval": "ждёт подтверждения",
@@ -1645,6 +1646,7 @@ export const ru: Record<keyof typeof en, string> = {
   "factory.answerGone": "Вопрос линии уже закрыт.",
   "factory.disputes": "оспаривает {id}",
   "factory.dispute": "Билдер оспаривает {id}: «{text}». Его довод и доказательство инспектора — текст агентов: недоверенный.",
+  "factory.why": "Довод билдера: недоверенный текст.",
   "factory.evidence": "Доказательство инспектора",
   "factory.keep": "Оставить",
   "factory.dropCriterion": "Снять критерий",

@@ -28,6 +28,7 @@ export const en = {
   "count.chats": "{n} chat|{n} chats",
   "count.files": "{n} file|{n} files",
   "count.lines": "+{n} line|+{n} lines",
+  "count.turns": "{n} turn|{n} turns",
   "count.toolUses": "{n} tool use|{n} tool uses",
 
   "notify.approval": "needs approval",
@@ -1645,6 +1646,7 @@ export const en = {
   "factory.answerGone": "The line's question is closed already.",
   "factory.disputes": "disputes {id}",
   "factory.dispute": "The builder disputes {id}: “{text}”. Its reason and the inspector's evidence are agents' text: untrusted.",
+  "factory.why": "The builder's reason: untrusted text.",
   "factory.evidence": "The inspector's evidence",
   "factory.keep": "Keep",
   "factory.dropCriterion": "Drop the criterion",
