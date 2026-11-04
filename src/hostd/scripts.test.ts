@@ -403,15 +403,16 @@ test("a restarted hostd kills script groups its predecessor left running", async
     await call("project.setTrust", { project: p.id, mode: "trusted" });
     const w = await call("workspace.create", { project: p.id, mode: "worktree" });
     await call("script.run", { workspace: w.id });
-    for (let i = 0; i < 500 && !existsSync(pidFile); i++) await Bun.sleep(10);
-    const child = Number(readFileSync(pidFile, "utf8"));
+    // The file's text, not the file: sh creates it before echo writes the pid, and "" reads as pid 0.
+    const child = Number(await until(() => existsSync(pidFile) && readFileSync(pidFile, "utf8").trim(), 5000, "the script's pid"));
     expect(alive(child)).toBe(true);
     c.close();
     proc.kill("SIGKILL"); // no stopAll
     await proc.exited;
     await Bun.sleep(100);
     expect(alive(child)).toBe(true); // survived its hostd
-    await hostd(home);
+    // The reap runs in the background of a start; a stop waits for it, so its SIGKILL has gone out by then.
+    await (await start(home)).stop();
     for (let i = 0; i < 100 && alive(child); i++) await Bun.sleep(10);
     expect(alive(child)).toBe(false);
   } finally {
