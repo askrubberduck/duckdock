@@ -1390,15 +1390,15 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   // base branch, the nearer of its local and origin copies (a local main's unpushed commits are not the workspace's);
   // null on the base branch itself or outside git.
   async function ownBase(w: Workspace, b?: string | null, base?: Base | null) {
-    if (b === undefined) b = await checkedOut(w.dir);
-    if (base === undefined) base = await baseOf(w);
+    [b, base] = await Promise.all([b === undefined ? checkedOut(w.dir) : b, base === undefined ? baseOf(w) : base]);
     if (!base || b === base.name) return null;
     return tryGit(w.dir, ["merge-base", "HEAD", ...[base.local, base.origin].filter((r) => r !== null)]);
   }
 
   // workspace.diff's base: a branch is where HEAD left it (origin's copy first: what its PR shows), else the own base.
-  async function diffBase(w: Workspace, base: unknown) {
-    if (base === undefined) return (await ownBase(w)) ?? head(w.dir);
+  // own: ownBase(w) when the caller has it already.
+  async function diffBase(w: Workspace, base: unknown, own?: string | null) {
+    if (base === undefined) return (own === undefined ? await ownBase(w) : own) ?? head(w.dir);
     const b = await checkBranch(w.repoPath, base);
     for (const r of [`refs/remotes/origin/${b}`, `refs/heads/${b}`]) {
       if (await hasRef(w.dir, r)) {
@@ -1458,8 +1458,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const specs = ok.slice(i, i + 200).map((x) => `:(literal)${x}`);
       // "<mode> <type> <object>\t<path>" and "<mode> <object> <stage>\t<path>": exact paths only (a directory is
       // one tree entry, unrecursed; -t keeps it when a path under it is asked too; a case alias does not match).
-      for (const l of (await git(dir, ["ls-tree", "-t", "-z", base, "--", ...specs])).split("\0")) if (l) inBase.set(l.slice(l.indexOf("\t") + 1), l.split(" ")[1]!);
-      for (const l of (await git(dir, ["ls-files", "-z", "-s", "--", ...specs])).split("\0")) if (l) inIndex.set(l.slice(l.indexOf("\t") + 1), l.split(" ")[0]!);
+      const [tree, index] = await Promise.all([git(dir, ["ls-tree", "-t", "-z", base, "--", ...specs]), git(dir, ["ls-files", "-z", "-s", "--", ...specs])]);
+      for (const l of tree.split("\0")) if (l) inBase.set(l.slice(l.indexOf("\t") + 1), l.split(" ")[1]!);
+      for (const l of index.split("\0")) if (l) inIndex.set(l.slice(l.indexOf("\t") + 1), l.split(" ")[0]!);
     }
     for (const x of ok) {
       const b = inBase.get(x), m = inIndex.get(x);
@@ -1486,13 +1487,14 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     }
     return out;
   }
-  const diffAt = async (dir: string, base: string): Promise<DiffAt> =>
-    ({ base, head: await head(dir), branch: (await tryGit(dir, ["symbolic-ref", "-q", "HEAD"]))?.replace(/^refs\/heads\//, "") ?? null });
+  const diffAt = async (dir: string, base: string): Promise<DiffAt> => {
+    const [h, ref] = await Promise.all([head(dir), tryGit(dir, ["symbolic-ref", "-q", "HEAD"])]);
+    return { base, head: h, branch: ref?.replace(/^refs\/heads\//, "") ?? null };
+  };
 
   // A branch view: the diff, what it was taken against, and per file whether workspace.revert takes it.
   async function branchDiff(dir: string, base: string | null) {
-    const at = base ? await diffAt(dir, base) : null;
-    const d = await diffWorking(dir, base, join(home, "tmp"));
+    const [at, d] = await Promise.all([base ? diffAt(dir, base) : null, diffWorking(dir, base, join(home, "tmp"))]);
     if (!at) return d;
     const why = await revertBlock(dir, at.base, d.stat.flatMap((x) => (x.from ? [x.path, x.from] : [x.path])));
     return { ...d, at, stat: d.stat.map((x) => ({ ...x, revertable: !why.get(x.path) && (!x.from || !why.get(x.from)) })) };
@@ -1504,15 +1506,15 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if ([p.base, p.commit, p.uncommitted, p.turn, p.pr].filter((x) => x !== undefined).length > 1) throw new Error("one of base, commit, uncommitted, turn and pr at most");
     if (p.sessionId !== undefined && must(p.sessionId).workspace.id !== w.id) throw new Error(`session ${p.sessionId} is not in workspace ${w.id}`);
     const dir = dirOf(w), own = await ownBase(w);
-    const commits = await commitsOf(dir, own, own ? 50 : 20);
+    const commitsP = commitsOf(dir, own, own ? 50 : 20); // never rejects (tryGit); runs alongside the diff
     if (p.uncommitted !== undefined) {
       if (p.uncommitted !== true) throw new Error("uncommitted must be true");
-      return { ...(await diffWorking(dir, await head(dir), join(home, "tmp"))), commits };
+      return { ...(await diffWorking(dir, await head(dir), join(home, "tmp"))), commits: await commitsP };
     }
     if (p.commit !== undefined) {
       const c = typeof p.commit === "string" && /^[0-9a-f]{4,64}$/.test(p.commit) ? await tryGit(dir, ["rev-parse", "-q", "--verify", `${p.commit}^{commit}`]) : null;
       if (!c || (await tryGit(dir, ["merge-base", "--is-ancestor", c, "HEAD"])) === null) throw new Error(`no commit ${JSON.stringify(p.commit)} on this branch`);
-      return { ...(await diffCommit(dir, c)), commits };
+      return { ...(await diffCommit(dir, c)), commits: await commitsP };
     }
     if (p.pr !== undefined) {
       if (typeof p.pr !== "number" || !Number.isInteger(p.pr) || p.pr < 1) throw new Error("pr must be a positive integer");
@@ -1522,12 +1524,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       });
       const from = await tryGit(dir, ["merge-base", m.head, `${m.merge}^1`]);
       if (!from) throw new Error(`PR #${p.pr}: its head and merge commit share no history here`);
-      return { ...(await diffRange(dir, from, m.head)), commits };
+      return { ...(await diffRange(dir, from, m.head)), commits: await commitsP };
     }
-    if (p.turn === undefined) return { ...(await branchDiff(dir, await diffBase(w, p.base))), commits };
+    if (p.turn === undefined) return { ...(await branchDiff(dir, await diffBase(w, p.base, own))), commits: await commitsP };
     if (!Number.isInteger(p.turn)) throw new Error("turn must be an integer");
     if (!p.sessionId) throw new Error(`a turn diff needs a session of workspace ${w.id}`);
-    return { ...(await diffRefs(dir, ref(p.sessionId, p.turn, "start"), ref(p.sessionId, p.turn, "end"))), commits };
+    return { ...(await diffRefs(dir, ref(p.sessionId, p.turn, "start"), ref(p.sessionId, p.turn, "end"))), commits: await commitsP };
   }
 
   // hostd restarted: nothing is running any more.
@@ -2269,18 +2271,20 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         holdsHome(w);
         const why = busyWhy(w.id);
         if (why) throw new Error(why);
-        if (await gitBusy(dir)) throw new Error(`a merge or rebase is under way in ${w.dir}; finish or abort it first`);
-        const base = await diffBase(w, p.base);
+        // Reads that don't depend on each other run together (each is a git spawn); their errors keep this order.
+        const busy = gitBusy(dir), baseP = diffBase(w, p.base);
+        baseP.catch(() => {});
+        if (await busy) throw new Error(`a merge or rebase is under way in ${w.dir}; finish or abort it first`);
+        const base = await baseP;
         if (!base) throw new Error(`workspace ${w.name} has no base to revert to`);
-        const now = await diffAt(dir, base);
+        const [now, blocks] = await Promise.all([diffAt(dir, base), revertBlock(dir, base, paths)]);
         if (now.base !== at.base || now.head !== at.head || now.branch !== at.branch) throw new Error("the changes list is out of date; refresh");
-        const blocks = await revertBlock(dir, base, paths);
         const no = paths.map((x) => blocks.get(x)).find(Boolean);
         if (no) throw new Error(no);
-        const name = `revert-${w.id}-${Date.now()}`, cp = await checkpoint(dir, name, join(home, "tmp"));
+        const name = `revert-${w.id}-${Date.now()}`, specs = paths.map((x) => `:(literal)${x}`);
+        const [cp, ls] = await Promise.all([checkpoint(dir, name, join(home, "tmp")), git(dir, ["ls-files", "-z", "-s", "--", ...specs])]);
         if (!cp) throw new Error("could not save a checkpoint first; nothing reverted");
-        const specs = paths.map((x) => `:(literal)${x}`);
-        const staged = (await git(dir, ["ls-files", "-z", "-s", "--", ...specs])).split("\0").filter(Boolean);
+        const staged = ls.split("\0").filter(Boolean);
         try {
           await git(dir, ["restore", `--source=${base}`, "--staged", "--worktree", "--", ...specs]);
         } catch (e) {

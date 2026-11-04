@@ -618,8 +618,10 @@ test("workspace.revert: tracked paths only, through git restore (written, or rem
   expect(readFileSync(outside, "utf8")).toBe("keep\n"); // the link went, not what it pointed at
   expect((await git(w.dir, ["for-each-ref", "--format=%(refname)", `refs/duckdock-checkpoints/revert-${w.id}-*`])).trim().split("\n")).toHaveLength(4);
 
-  // Untracked or ignored: never touched (a checkpoint would not hold an ignored one).
-  for (const path of ["new.txt", "private.txt", ".gitignore"]) await expect(revert(call, w.id, path)).rejects.toThrow(`${path} is not tracked by git`);
+  // Untracked or ignored: never touched (a checkpoint would not hold an ignored one). Refusals change nothing: one
+  // diff's at serves them all (each diff is a dozen git spawns).
+  let at = (await call<Result<"workspace.diff">>("workspace.diff", { id: w.id })).at;
+  for (const path of ["new.txt", "private.txt", ".gitignore"]) await expect(call("workspace.revert", { id: w.id, path, at })).rejects.toThrow(`${path} is not tracked by git`);
   expect(["new.txt", "private.txt"].map((f) => existsSync(join(w.dir, f)))).toEqual([true, true]);
   // A directory where the base has a file.
   rmSync(join(w.dir, "a.txt"));
@@ -632,8 +634,9 @@ test("workspace.revert: tracked paths only, through git restore (written, or rem
   expect(await revert(call, w.id, "a.txt", "main")).toEqual({}); // main has no a.txt
   expect(existsSync(join(w.dir, "a.txt"))).toBe(false);
 
+  at = (await call<Result<"workspace.diff">>("workspace.diff", { id: w.id })).at;
   for (const path of ["../keep.txt", outside, ".git/config", ".GIT", ".Git/HEAD", ".git.", ".g\u200cit", "", "x/../../y", "./README.md"]) {
-    await expect(revert(call, w.id, path)).rejects.toThrow("path must be relative to the workspace, outside .git");
+    await expect(call("workspace.revert", { id: w.id, path, at })).rejects.toThrow("path must be relative to the workspace, outside .git");
   }
   expect(existsSync(join(w.dir, ".git"))).toBe(true);
 
