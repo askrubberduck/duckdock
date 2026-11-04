@@ -17,7 +17,7 @@ import type { Client } from "./modals.tsx";
 import { msg, useLoad } from "./settings.tsx";
 import { Icon } from "./ui/icons.tsx";
 
-type Act = (method: "factory.resolve" | "factory.answer" | "factory.dispute" | "factory.accept", p: Record<string, string>) => void;
+type Act = (method: "factory.resolve" | "factory.answer" | "factory.dispute" | "factory.accept", p: Record<string, string>) => Promise<unknown>;
 
 export type Lane = LaneData & { act: Act; subtasks: Ticket[] }; // subtasks: the tracker's children of the ticket
 
@@ -32,8 +32,9 @@ export function useLane(client: Client, host: string, s: Session | undefined, op
   const [reviews] = usePolled(i && d0.mine && hasPr(i, d0.log) ? () => client.call(host, "factory.reviews", { project: i.project, key: i.key }) : undefined, `${dep}/${i?.run}`);
   const d = s && (reviews?.length ? chatLane(s, fl, ticket, opts.title, reviews) : d0);
   if (!d) return null;
-  const act: Act = (method, p) => void client.call(host, method, { project: d.item!.project, key: d.item!.key, ...p } as never)
-    .then(bump, (e: Error) => notify(msg(e), "error"));
+  // the call itself, re-read after it; refused, said and thrown on (the question's card keeps its text)
+  const act: Act = (method, p) => client.call(host, method, { project: d.item!.project, key: d.item!.key, ...p } as never)
+    .then(bump, (e: Error) => { notify(msg(e), "error"); throw e; });
   return { ...d, act, subtasks: view?.children ?? [] };
 }
 
@@ -133,21 +134,22 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
   const i = lane.item, n = lane.pin.need;
   if (!i || !n || n.k === "ask" || n.k === "watch") return null; // ask: the chat's own question card answers it
   const note: Record<string, string> = text.trim() ? { note: text } : {};
+  const fire: Act = (m, p) => lane.act(m, p).catch(() => {}); // a button's: its refusal is said already
   const field = (label: string) => <input aria-label={label} placeholder={label} value={text} onChange={(e) => setText(e.target.value)} />;
   const foot = <>
         {n.k === "resolve" && <>
-          {i.kind === "code" && <button className="sm primary" onClick={() => lane.act("factory.resolve", { to: "pr" })}>{t("factory.toPr")}</button>}
-          <button className={i.kind === "code" ? "sm" : "sm primary"} onClick={() => lane.act("factory.resolve", { to: "queued" })}>{t("factory.requeue")}</button>
-          <button className="sm" onClick={() => lane.act("factory.resolve", { to: "dropped" })}>{t("factory.drop")}</button>
+          {i.kind === "code" && <button className="sm primary" onClick={() => fire("factory.resolve", { to: "pr" })}>{t("factory.toPr")}</button>}
+          <button className={i.kind === "code" ? "sm" : "sm primary"} onClick={() => fire("factory.resolve", { to: "queued" })}>{t("factory.requeue")}</button>
+          <button className="sm" onClick={() => fire("factory.resolve", { to: "dropped" })}>{t("factory.drop")}</button>
         </>}
-        {n.k === "answer" && compact && <>{field(t("factory.answerField"))}<button className="sm primary" disabled={!text.trim()} onClick={() => lane.act("factory.answer", { text })}>{t("factory.answer")}</button></>}
+        {n.k === "answer" && compact && <>{field(t("factory.answerField"))}<button className="sm primary" disabled={!text.trim()} onClick={() => fire("factory.answer", { text })}>{t("factory.answer")}</button></>}
         {n.k === "dispute" && <>{field(t("factory.disputeNote"))}
-          <button className="sm primary" onClick={() => lane.act("factory.dispute", { verdict: "keep", ...note })}>{t("factory.keep")}</button>
-          <button className="sm" onClick={() => lane.act("factory.dispute", { verdict: "drop", ...note })}>{t("factory.dropCriterion")}</button></>}
+          <button className="sm primary" onClick={() => fire("factory.dispute", { verdict: "keep", ...note })}>{t("factory.keep")}</button>
+          <button className="sm" onClick={() => fire("factory.dispute", { verdict: "drop", ...note })}>{t("factory.dropCriterion")}</button></>}
         {n.k === "accept" && <>{field(t("factory.rejectNote"))}
-          <button className="sm primary" onClick={() => lane.act("factory.accept", { verdict: "accept", ...note })}>{t("factory.accept")}</button>
-          <button className="sm" onClick={() => lane.act("factory.accept", { verdict: "reject", ...note })}>{t("factory.reject")}</button></>}
-        {n.k === "seen" && <button className="sm primary" onClick={() => lane.act("factory.accept", { verdict: "seen" })}>{t("factory.seen")}</button>}
+          <button className="sm primary" onClick={() => fire("factory.accept", { verdict: "accept", ...note })}>{t("factory.accept")}</button>
+          <button className="sm" onClick={() => fire("factory.accept", { verdict: "reject", ...note })}>{t("factory.reject")}</button></>}
+        {n.k === "seen" && <button className="sm primary" onClick={() => fire("factory.accept", { verdict: "seen" })}>{t("factory.seen")}</button>}
   </>;
   return (
     <div className={`lane-need${compact ? " compact" : ""}`} data-need={n.k}>

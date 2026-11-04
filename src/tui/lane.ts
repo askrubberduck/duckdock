@@ -1,8 +1,9 @@
 // The TUI's ticket page (main.tsx showTicket): the app's blocks in its order (work.tsx Item) as coloured lines. Header,
 // needs-you bar, blockers; then task | execution side by side, or under 100 columns one column, execution first.
-import { kindName, locale, t, tn } from "../i18n/index.ts";
+import { kindName, locale, t } from "../i18n/index.ts";
 import { blockersOf, checklistOf, critsOf, needOf, pagePips, railOf, runsOf, type Need, type Pip, type Station } from "../client/lane.ts";
 import type { Card } from "../client/work.ts";
+import { spent } from "../client/look.ts";
 import type { FactoryItem, FactoryLog } from "../protocol.ts";
 import type { TicketView } from "../tickets.ts";
 
@@ -10,8 +11,8 @@ export type Tone = "text" | "dim" | "ok" | "err" | "warn" | "accent";
 export type Seg = [string, Tone?];
 export type Line = Seg[];
 // c: the key's card (work.ts), a bare one off the board; i, log: its factory item and its host's journal; kids: a
-// child's item on the line; usd: the card's spend as the board writes it.
-export interface LaneData { v: TicketView; c: Pick<Card, "key" | "workspaces" | "prs" | "turns">; i?: FactoryItem; log: FactoryLog[]; kids: (key: string) => FactoryItem | undefined; usd: string }
+// child's item on the line; cost: the card's spend, else its item's.
+export interface LaneData { v: TicketView; c: Pick<Card, "key" | "workspaces" | "prs" | "turns">; i?: FactoryItem; log: FactoryLog[]; kids: (key: string) => FactoryItem | undefined; cost?: number }
 export const WIDE = 100;
 
 const PIP: Record<Pip, Seg> = { d: ["●", "ok"], c: ["◉", "accent"], x: ["●", "err"], h: ["◐", "accent"], "": ["○", "dim"] };
@@ -43,7 +44,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
   const bl = blockersOf(v, i), rail = railOf(c, i, log), need = i && needOf(i), review = c.prs.find((p) => p.review)?.review;
   const head: Line[] = [
     [[`‹ ${t("work.title")} › ${x.key} `, "text"], [x.title, "text"], [`   ${[i && kindName(i.kind), x.tracker, x.assignee ?? t("ticket.unassigned"), v.priority && `${t("ticket.priority")} ${v.priority}`, v.parent && `${t("ticket.parent")} ${v.parent}`].filter(Boolean).join(" · ")}`, "dim"]],
-    [...pips(pagePips(i, x)), [`  ${[i ? t(`factory.state.${i.state}`) : x.state, crits.length && `${t("page.criteria")} ${passed}/${crits.length}`, d.usd, tn("page.turns", c.turns ?? i?.turns ?? 0),
+    [...pips(pagePips(i, x)), [`  ${[i ? t(`factory.state.${i.state}`) : x.state, crits.length && `${t("page.criteria")} ${passed}/${crits.length}`, spent(c.turns ?? i?.turns ?? 0, d.cost ?? 0, true),
       `${t("page.runs")} ${runsOf(i, log)}`].filter(Boolean).join(" · ")}`], ...(review ? [[` · ${t("page.review")} `] as Seg, [t(`pr.review.${review}`), review === "approved" ? "ok" : review === "changes" ? "err" : "warn"] as Seg] : [])],
   ];
   if (i && need) {
@@ -77,7 +78,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
   for (const s of rail.filter((y) => y.mark !== "f")) {
     const label = s.kind === "run" ? t("page.st.run", { n: s.run ?? 1 }) : s.kind === "ws" ? s.ws!.ws.branch ?? s.ws!.ws.name : t(`page.st.${s.kind}`);
     const detail = s.folded ? s.folded.map((y) => `${y.mark === "x" ? "✗" : "✓"} ${t(`page.st.${y.kind}`)}`).join(" · ")
-      : s.kind === "run" && s.item ? [tn("page.turns", s.item.turns), `$${s.item.costUsd.toFixed(2)}`].join(" · ")
+      : s.kind === "run" && s.item ? spent(s.item.turns, s.item.costUsd, true)
       : s.kind === "inspect" && s.verdict ? t("page.verdict", { k: s.verdict.criteria.filter((y) => y.pass).length, n: s.verdict.criteria.length })
       : (s.kind === "pr" || s.kind === "review") && s.pr ? `#${s.pr.number}${s.pr.review ? ` ${t(`pr.review.${s.pr.review}`)}` : ""}${s.kind === "pr" && s.pr.checks ? ` · ${t(`pr.checks.${s.pr.checks}`)}` : ""}`
       : s.kind === "merge" && s.reason && /^[0-9a-f]{40}$/.test(s.reason) ? s.reason.slice(0, 12)

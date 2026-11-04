@@ -73,8 +73,6 @@ const watchLine = (d: FactoryDecision) => d.watch && t("factory.watchSaid", { an
 export type FactoryView = "line" | "needs" | "gate" | "decisions";
 // What the sidebar shows under Factory: the counts and the first set-up project (its settings).
 export interface FactoryCounts { needs: number; gate: number; first?: { host: string; id: string } }
-// The ticket page's stage pips (lane.ts), the same for the same item.
-export const ItemPips = ({ i }: { i: FactoryItem }) => <Pips ps={pipsOf(i)} />;
 const GATE_KEYS: Record<string, "kill" | "defer" | "clarify" | "research"> = { k: "kill", d: "defer", c: "clarify", r: "research" };
 
 export function Factory({ client, pre, fv = "line", go, close, openChat, openTicket, setUp, onCounts }: {
@@ -225,7 +223,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
       <tr className={s.tone} data-key={i.key} data-state={i.state} data-lane={laneOf(i)}>
         <td className="mono">{i.key}{i.run > 1 ? <span className="dim">#{i.run}</span> : null}</td>
         <td>{i.kind !== "code" && <><Kind i={i} /> </>}{opens ? <button className="fac-open" onClick={opens}>{titleOf(i)}</button> : titleOf(i)}{i.parent && <span className="dim"> · {t("factory.lane.sub", { key: i.parent })}</span>}</td>
-        <td><ItemPips i={i} /></td>
+        <td><Pips ps={pipsOf(i)} /></td>
         <td title={s.text}><StatePip state={i.state} /> <span className={`fac-why ${s.tone}`}>{s.text}</span>{link && <button className="link small" title={link} onClick={() => links.open(link)}> <Icon name="arrowUpRight" size={12} /></button>}</td>
         <td>{i.turns || i.costUsd ? <Spent turns={i.turns} cost={i.costUsd} /> : <span className="spent">—</span>}</td>
         <td>

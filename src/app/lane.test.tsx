@@ -44,17 +44,34 @@ test("answering needs-you from the chat's card clears it in the chat and in the 
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const sent: unknown[] = [];
-  const call = (h: string, m: string, p: any) => (m !== "factory.list" && sent.push([m, p]), (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p));
+  let refused = false;
+  const call = (h: string, m: string, p: any) => {
+    if (m === "factory.answer" && !refused) return (refused = true, sent.push(["refused"]), Promise.reject(new Error("the line's question is closed"))); // the first: refused
+    return (m !== "factory.list" && sent.push([m, p]), (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p));
+  };
   const client = { tickets: mockTickets(), call } as never;
   const s = state.hosts.find((h) => h.name === "local")!.sessions.find((x) => x.id === "f00e")!;
   const m = await mount(client, s);
   expect(m.v.lane!.pin.need?.k).toBe("answer");
-  // the question's own card (chat.tsx LineQuestion, as Needs you's): its answer goes as the Factory's does
+  // the question's own card (chat.tsx LineQuestion, as Needs you's), its field and button: refused, the text stays
   const card = all(m.v.need).find((e) => e.type === LineQuestion)!;
-  expect(card.props.question).toBe(m.v.lane!.pin.need!.k === "answer" && m.v.lane!.pin.need!.question);
-  await act(async () => card.props.answer("Drop legacy_id."));
+  let qel: ReactNode;
+  function Q() { qel = LineQuestion(card.props); return <text>q</text>; }
+  const q = await testRender(<Q />, { width: 20, height: 2 });
+  const qsettle = () => act(async () => { await Bun.sleep(30); await q.renderOnce(); });
+  const field = () => all(qel).find((e) => e.type === "input")!, button = () => all(qel).find((e) => e.type === "button")!;
+  await act(async () => field().props.onChange({ target: { value: "Drop legacy_id." } }));
+  await qsettle();
+  await act(async () => button().props.onClick());
+  await qsettle();
+  expect(sent).toEqual([["refused"]]);
+  expect(field().props.value).toBe("Drop legacy_id.");
+  await act(async () => button().props.onClick());
+  await qsettle();
   await m.settle();
-  expect(sent).toEqual([["factory.answer", { project: "p1", key: "ENG-166", text: "Drop legacy_id." }]]);
+  expect(sent).toEqual([["refused"], ["factory.answer", { project: "p1", key: "ENG-166", text: "Drop legacy_id." }]]);
+  expect(field().props.value).toBe("");
+  q.renderer.destroy();
   expect(m.v.lane!.pin.need).toBeNull(); // re-read after the answer: the pin's banner is gone
   expect(m.v.need).toBeNull();
   // the Factory's Needs you lists by the same needOf, from the same hostd

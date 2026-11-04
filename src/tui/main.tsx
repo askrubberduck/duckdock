@@ -1710,7 +1710,7 @@ function App({ client }: { client: Client }) {
     const f = lists.flatMap(({ h, r }) => r.items.filter((i) => i.key === k).map((i) => ({ h, i, log: r.log }))).sort((a, b) => b.i.updatedAt - a.i.updatedAt)[0];
     const i = f?.i, host = f?.h ?? "", again = () => showTicket(k, origin, start);
     const lane: LaneData = { v, c, i, log: f?.log ?? [], kids: (key) => lists.flatMap((x) => x.r.items).find((y) => y.key === key),
-      usd: "costUsd" in c && c.costUsd !== undefined ? `$${c.costUsd.toFixed(2)}` : i ? `$${i.costUsd.toFixed(2)}` : "" };
+      cost: "costUsd" in c && c.costUsd !== undefined ? c.costUsd : i?.costUsd };
     const chat = i && state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session);
     const blocker = blockersOf(v, i).list.find((b) => b.open);
     const go = (p: Promise<unknown>) => p.then(again);

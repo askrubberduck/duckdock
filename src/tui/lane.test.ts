@@ -3,7 +3,7 @@ import { laneLines, type LaneData, type Line } from "./lane.ts";
 import { item, log, view } from "../client/lane-fixture.ts";
 
 const text = (l: Line) => l.map(([s]) => s).join("");
-const data = (o: Partial<LaneData> = {}): LaneData => ({ v: view, c: { key: "DD-29", workspaces: [], prs: [] }, i: item(), log, kids: () => undefined, usd: "$3.40", ...o });
+const data = (o: Partial<LaneData> = {}): LaneData => ({ v: view, c: { key: "DD-29", workspaces: [], prs: [] }, i: item(), log, kids: () => undefined, cost: 3.4, ...o });
 
 test("the blockers line: the open one red with its status and title, the done one dim with ✓, and what it holds", () => {
   const b = laneLines(data(), 140).find((l) => text(l).includes("DD-27"))!;
