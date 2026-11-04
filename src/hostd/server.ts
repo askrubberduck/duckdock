@@ -689,6 +689,7 @@ export async function startServer(
     "factory.submit": line.submit,
     "factory.enqueue": line.enqueue,
     "factory.list": line.list,
+    "factory.ready": line.ready,
     "factory.halt": line.halt,
     "factory.resolve": line.resolve,
     "factory.stop": line.stopItem,

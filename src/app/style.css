@@ -842,6 +842,11 @@ details.plan:not([open]) > summary::after { content: " ▸"; }
 .fac-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
 .fac-acts input { flex: 1; min-width: 200px; }
 .fac-doc { max-height: 360px; overflow: auto; }
+.fac-ready { display: grid; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-1); }
+.fac-ready .fac-lab { margin: var(--sp-1) 0 0; text-transform: uppercase; }
+.fac-dor { display: grid; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; font-size: var(--text-xs); }
+.fac-dor li { display: grid; grid-template-columns: 16px minmax(180px, auto) 1fr; gap: var(--sp-2); }
+.fac-dor li b { color: var(--ok); } .fac-dor li[data-ok="false"] b, .fac-dor li[data-ok="false"] .dim { color: var(--err); } .fac-dor li[data-fact="judgment"] b { color: var(--warn); }
 .fac-kids { display: grid; gap: var(--sp-1); justify-items: start; }
 .fac-kids pre { margin: var(--sp-1) 0 0 var(--sp-5); max-height: 240px; overflow: auto; white-space: pre-wrap; font-family: var(--font-mono); }
 .badge.fac-halted { background: var(--warn-soft); }

@@ -199,3 +199,28 @@ test.skipIf(!Bun.which("tmux"))("/factory: a queued item shows its ticket's text
   await keys("Down", "Down", "Down", "Down", "Down", "Down", "Down", "Down", "Enter"); // past the project's row and the seven that need you or run
   await until("its ticket", (s) => s.includes("ENG-162: https://linear.app/acme/issue/eng-162") && s.includes("ENG-162: fix it") && s.includes("scroll"));
 }, 30_000);
+
+// f on a ticket: its readiness card, as the app's; p puts a ready one on the line by key, a red one has no p.
+test.skipIf(!Bun.which("tmux"))("a ticket's f: the readiness card; p puts it on the line, a red fact offers no p", async () => {
+  launch();
+  await until("the workspaces", (s) => s.includes("Request logging"));
+  await keys("Tab", "T"); // the workspace panel's T
+  await until("the tickets list", (s) => s.includes("ENG-151 Rate-limit the webhook endpoint"));
+  await keys("Down", "Right"); // ENG-151: blocked by ENG-142
+  await until("the ticket", (s) => s.includes("ENG-151 · Todo") && s.includes("f To the line"));
+  await Bun.sleep(700);
+  await keys("f");
+  await until("its red card", (s) => s.includes("✗ Blockers closed — open: ENG-142 In Progress") && s.includes("Fix in the ticket") && !s.includes("p put on the line"));
+  await keys("Escape"); // f picked: the ticket's popups closed, the card alone
+  await until("the card closed", (s) => !s.includes("Fix in the ticket"));
+  await keys("T");
+  await until("the tickets list", (s) => s.includes("ENG-142 Fix the login redirect loop"));
+  await keys("Right");
+  await until("the ticket", (s) => s.includes("ENG-142 · In Progress"));
+  await Bun.sleep(700);
+  await keys("f");
+  await until("its card", (s) => s.includes("✓ Acceptance criteria listed — 1 in the description") && s.includes("read again at every run start") && s.includes("p put on the line"));
+  await Bun.sleep(700);
+  await keys("p");
+  await until("queued", (s) => s.includes("✓ ENG-142 · queued"));
+}, 30_000);

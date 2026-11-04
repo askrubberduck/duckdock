@@ -771,6 +771,22 @@ export const MAX_LESSON = 500, MAX_LESSONS = 15; // a lesson's characters; activ
 // stands), open. url: the review on GitHub, where the reviewer's conversation is.
 export interface ReviewFinding { path: string; line: number | null; text: string; status: "open" | "fixed" | "declined"; url: string | null }
 export interface FactoryReview { round: number; reviewer: string; sha: string | null; verdict: "approve" | "changes" | "comment"; ts: number; changed: string[] | null; findings: ReviewFinding[]; url: string | null }
+// A readiness fact (factory.ready): criteria (a list under the description's "Acceptance criteria" heading; detail: how
+// many), kind (its "Kind: <name>" line names a kind of the project; detail: the name, "" none), blockers (each blocked-by
+// link's ticket done or canceled; detail: the open ones, "KEY state" comma-separated; enqueue takes it, it waits),
+// line (the ticket open, no item of its key on the line; detail: its state on the line, "report", or "ticket <state>").
+// detail is data: the client words it.
+export interface FactoryFact { id: "criteria" | "kind" | "blockers" | "line"; ok: boolean; detail: string }
+// brief: the prompt the builder gets (tickets.ts draftOf; tracker text, untrusted; read again at the run's first start).
+// protected: the paths the brief names that a protected glob matches. ready: every fact ok.
+export interface FactoryReadyRow { key: string; title: string; url: string; kind: FactoryKind | null; brief: string; facts: FactoryFact[]; ready: boolean; protected: string[] }
+// line: the factory's settings, not the ticket's: the builder a new chat of the first row's kind gets (route: the
+// router picks), the inspector (false: none), limits, wip and the items queued now, gate: the product role that decides
+// first at the gate (null: the human), halted.
+export interface FactoryReady {
+  key: string; title: string; epic: boolean; rows: FactoryReadyRow[];
+  line: { agent: AgentKind; model: string | null; route: boolean; inspector: AgentKind | false; maxTurns: number; maxUsd: number; wip: number; queued: number; gate: string | null; halted: boolean };
+}
 export interface FactoryLog { project: string; key: string; run: number; ts: number; from: FactoryState | null; to: FactoryState; reason: string | null }
 export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string };
 export type SettingsSource = "duckdock" | "conductor" | "conductor.json" | null;
@@ -1174,6 +1190,9 @@ export interface Methods {
   // refused, with why. Each item keeps its ticket's parent (FactoryItem.parent). acceptor: only "human" (an item's trust is only lowered). agent, model: the human's builder for
   // the run, over the kind's and the router's (model alone: the project's agent). Never read from the ticket.
   "factory.enqueue": [{ project: string; key: string; acceptor?: "human"; agent?: AgentKind; model?: string }, { items: FactoryItem[]; skipped: { key: string; reason: string }[] }];
+  // The readiness card for a key (FactoryReady): its facts as enqueue checks them, read from the mapped tracker now
+  // (none, or unreadable: refused). An epic (a ticket with children): a row for each open child, the epic itself none.
+  "factory.ready": [{ project: string; key: string }, FactoryReady];
   "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; paused: string[]; decisions: FactoryDecision[]; configured: Record<string, FactorySettings>; admission: Record<string, FactoryAdmission>; lessons: FactoryLesson[] }]; // configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
   "factory.halt": [{ project: string; on: boolean }, {}];
   // The review rounds on the PR of the item's current run (FactoryReview), from GitHub (cached a minute); none: no PR.
@@ -1297,7 +1316,7 @@ export const AGENT_METHODS: readonly Method[] = ["session.peers", "session.messa
 export const REMOTE_METHODS: readonly Method[] = [
   "host.info", "host.status", "project.list", "project.branches", "workspace.list", "workspace.status", "workspace.diff",
   "workspace.files", "workspace.read", "workspace.history", "session.list", "session.events", "session.commands",
-  "agent.models", "agent.commands", "agent.usage", "usage.report", "pr.list", "pr.view", "factory.list", "factory.metrics",
+  "agent.models", "agent.commands", "agent.usage", "usage.report", "pr.list", "pr.view", "factory.list", "factory.ready", "factory.metrics",
   "factory.route", "factory.decisions", "factory.lessons", "script.list", "script.log", "blob.read", "settings.get",
   "session.create", "session.send", "session.image", "blob.write", "session.interrupt", "session.approve", "session.answer",
   "session.deliver", "session.rename", "session.compact",

@@ -32,6 +32,7 @@ import { CHECK_ROLE, MARK_LOOK, scriptState, spent } from "../client/look.ts";
 import { headOf, laneOf, laneOrder, pipText, standing, titleOf } from "../client/lane.ts";
 import { createTickets, decomposeDraft, draftOf, keyOf as ticketKey, slugOf, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
 import { reopen, useLastOpen } from "../client/last.ts";
+import { readyDoc } from "../client/ready.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
 import { clipImage, clipText, copyText, openUrl, fileImage, freeN, imagePaths, kept, tag, tagBefore, type Pic, type TuiImage } from "./clip.ts";
 import { listing, listingOptions, listings } from "./listing.ts";
@@ -116,6 +117,7 @@ const wsId = (host: string, id: string) => `w:${host}/${id}`;
 const LOAD_DELAY = 150;
 const SEE_DELAY = 1500;
 const NONE: SessionEvent[] = [];
+const DONE_STATES: string[] = ["merged", "kept", "escaped", "closed", "dropped", "accepted"]; // off the line: a key free for a new run
 const COMPOSER_MAX = 6;
 // The rows a multi-line input's text takes, wrapped. (virtualLineCount stops at the rows already shown.)
 const textRows = (ta: TextareaRenderable) => Math.min(COMPOSER_MAX, Math.max(1, ta.editorView.getTotalVirtualLineCount()));
@@ -1410,8 +1412,8 @@ function App({ client }: { client: Client }) {
   // items. A waiting item asks the human: queue again or drop; a running one: stop; a proposed or deferred one (the gate;
   // its text an agent's, shown to read): go or kill; a delivered document: accept or reject (the document is read in
   // its chat, or the app); a queued one shows its ticket's text read only, with its link; any with a chat opens it. A
-  // document kind shows after the $. Enqueueing, which needs the ticket read first, is the app's form or `duckdock
-  // factory enqueue <project> <KEY>`. A builder's open question shows as
+  // document kind shows after the $. Enqueueing goes through the readiness card: f on a ticket's page (toLine), the
+  // app's, or `duckdock factory enqueue <project> <KEY>`. A builder's open question shows as
   // "asks <to>", its choice showing it as its chat does; one to the human is answered from its chat's prompt (o), in the
   // app or by `duckdock factory answer`. A builder's dispute of a
   // criterion: keep or drop it, in the running item's choice; a document a role accepted under role+report: seen.
@@ -1484,7 +1486,7 @@ function App({ client }: { client: Client }) {
           // popup's inner width less the mark and pip): those are never cut away behind it, the title may be.
           const st = standing(i, items, c), sp = spent(i.turns, i.costUsd, true);
           const left = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} ${titleOf(i)}${i.parent ? ` · ${t("factory.lane.sub", { key: i.parent })}` : ""}`;
-          return { id: `${host}/${id}/${i.key}`, view: () => run(showTicket(i.key, findProject(host, id)?.origin ?? undefined)), glyph: statePip(i.state), left, right: `${cut(st.text, Math.max(8, Math.min(cols - 4, 100) - 4 - 5 - Math.min(width(left), 20) - width(sp) - 2))}  ${sp}`,
+          return { id: `${host}/${id}/${i.key}`, view: () => run(showTicket(i.key, findProject(host, id)?.origin ?? undefined, undefined, { host, project: id })), glyph: statePip(i.state), left, right: `${cut(st.text, Math.max(8, Math.min(cols - 4, 100) - 4 - 5 - Math.min(width(left), 20) - width(sp) - 2))}  ${sp}`,
             fg: st.tone === "need" ? C.accentText : st.tone === "blocked" ? C.err : laneOf(i) === "done" ? C.dim : undefined,
             run: delivered ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.delivered")}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · a ${t("factory.accept")} · r ${t("factory.reject")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { a: accept("accept"), r: accept("reject"), ...(open && { o: open }) } })
@@ -1586,7 +1588,7 @@ function App({ client }: { client: Client }) {
     ticketView: () => {
       const k = at?.w && ticketKey(at.w.branch);
       if (!k) return at?.w ? void notify(t("ticket.none")) : false;
-      run(showTicket(k, at!.p.origin ?? undefined));
+      run(showTicket(k, at!.p.origin ?? undefined, undefined, { host: at!.h.name, project: at!.p.id }));
     },
     tabPrev: () => tabStep(-1),
     tabNext: () => tabStep(1),
@@ -1729,24 +1731,39 @@ function App({ client }: { client: Client }) {
     if (!p || !tl) return [{ left: "…", right: "", fg: C.dim }];
     const note = tl.unset ? [{ left: t("modal.noTrackers"), right: "", fg: C.dim }] : tl.error ? [{ left: tl.error, right: "", fg: C.err }] : [];
     return [...note, ...tl.tickets.map((x) => ({ left: `${x.key} ${x.title}`, right: x.state, run: () => run(fromTicket(host, p, x)), add: () => (setPop(null), run(fromTicket(host, p, x, true))),
-      view: () => run(showTicket(x.key, p.origin ?? undefined, () => run(fromTicket(host, p, x)))) }))];
+      view: () => run(showTicket(x.key, p.origin ?? undefined, () => run(fromTicket(host, p, x)), { host, project: p.id })) }))];
   };
   // →/t: a ticket's page (lane.ts), a popup over the one it was opened from (esc back): its factory item read from
   // every connected host's line. o opens it in the browser, s (start: the T list's) as enter there, b the first open
-  // blocker's page, c the item's chat; the needs-you bar's keys answer it in place, and the page is read again.
+  // blocker's page, c the item's chat, f (the factory's lab on; line: the project it is read in) its readiness card; the
+  // needs-you bar's keys answer it in place, and the page is read again.
   type Lists = { h: string; r: Result<"factory.list"> }[];
   const factoryLists = () => Promise.all(connectedHosts().map((h) => call(h, "factory.list", {}).then((r) => ({ h, r }), () => null))).then((ls) => ls.filter((x) => x !== null));
-  async function showTicket(k: string, origin?: string, start?: () => unknown) {
+  type Line = { host: string; project: string };
+  async function showTicket(k: string, origin?: string, start?: () => unknown, line?: Line) {
     const up = popRef.current ?? undefined;
     const [v, lists] = await Promise.all([tickets.view(k, origin), factoryLists()]);
     if (popRef.current !== (up ?? null)) return; // another popup since
-    setPop(lanePop(k, origin, start, up, v, lists, Date.now()));
+    setPop(lanePop(k, origin, start, up, v, lists, Date.now(), line));
+  }
+  // f on a ticket: the readiness card (factory.ready), the app's as markdown; p puts the ready ones on the line by key
+  // alone, none ready: no p.
+  async function toLine(line: Line, k: string) {
+    const up = popRef.current ?? undefined, r = await call(line.host, "factory.ready", { project: line.project, key: k });
+    if (popRef.current !== (up ?? null)) return;
+    const ready = r.rows.filter((x) => x.ready), put = async () => {
+      for (const x of ready) await call(line.host, "factory.enqueue", { project: line.project, key: x.key });
+      notify(`✓ ${ready.map((x) => x.key).join(", ")} · ${t("factory.state.queued")}`);
+    };
+    setPop({ k: "choose", at: Date.now(), up, title: t("factory.enqueue"), text: `${r.key} ${r.title}`, note: t("factory.ready.settings"), doc: readyDoc(r, `${findProject(line.host, line.project)?.name ?? line.project} · ${line.host}`),
+      hint: `↑↓ ${t("factory.scroll")}${ready.length ? ` · p ${r.epic ? t("factory.ready.putAll", { n: ready.length }) : t("factory.ready.put")}` : ""}`, opts: ready.length ? { p: () => run(put()) } : {} });
   }
   // The page over these lists; relist: the same page over newer ones (read again every 3 s while it is open).
-  function lanePop(k: string, origin: string | undefined, start: (() => unknown) | undefined, up: Pop | undefined, v: TicketView, lists: Lists, at: number): Pop {
+  function lanePop(k: string, origin: string | undefined, start: (() => unknown) | undefined, up: Pop | undefined, v: TicketView, lists: Lists, at: number, line?: Line): Pop {
     const c = workCards(state.hosts, state.prs, state.tickets).find((x) => x.key === k) ?? { key: k, workspaces: [], prs: [] };
     const f = lists.flatMap(({ h, r }) => r.items.filter((i) => i.key === k).map((i) => ({ h, i, log: r.log }))).sort((a, b) => b.i.updatedAt - a.i.updatedAt)[0];
-    const i = f?.i, host = f?.h ?? "", again = () => showTicket(k, origin, start);
+    const i = f?.i, host = f?.h ?? "", again = () => showTicket(k, origin, start, line);
+    const toLineKey = line && readLabs().includes("factory") && (!i || DONE_STATES.includes(i.state)) ? () => run(toLine(line, k)) : undefined; // off the line: free to go on
     const lane: LaneData = { v, c, i, log: f?.log ?? [], kids: (key) => lists.flatMap((x) => x.r.items).find((y) => y.key === key),
       cost: "costUsd" in c && c.costUsd !== undefined ? c.costUsd : i?.costUsd };
     const chat = i && state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session);
@@ -1763,9 +1780,9 @@ function App({ client }: { client: Client }) {
       ...(need === "waiting" && { q: () => go(call(host, "factory.resolve", { ...q, to: "queued" })), d: () => go(call(host, "factory.resolve", { ...q, to: "dropped" })) }),
     };
     return { k: "choose", at, up, title: k, text: t("tui.ticketTitle", { key: k, state: v.ticket.state }), note: t("tui.ticketNote"), doc: "", lane,
-      relist: (ls: Lists) => lanePop(k, origin, start, up, v, ls, at),
-      hint: [`↑↓ ${t("factory.scroll")}`, `o ${t("tui.k.open")}`, start && `s ${t("tui.ticketStart")}`, blocker && `b ${blocker.key}`, chat && `c ${t("work.openChat")}`].filter(Boolean).join(" · "),
-      opts: { o: () => openLink(v.ticket.url), ...(start && { s: start }), ...(blocker && { b: () => showTicket(blocker.key, origin) }), ...(chat && { c: () => tabTo(key(host, chat.id)) }), ...answers } };
+      relist: (ls: Lists) => lanePop(k, origin, start, up, v, ls, at, line),
+      hint: [`↑↓ ${t("factory.scroll")}`, `o ${t("tui.k.open")}`, start && `s ${t("tui.ticketStart")}`, blocker && `b ${blocker.key}`, chat && `c ${t("work.openChat")}`, toLineKey && `f ${t("factory.toLine")}`].filter(Boolean).join(" · "),
+      opts: { o: () => openLink(v.ticket.url), ...(start && { s: start }), ...(blocker && { b: () => showTicket(blocker.key, origin, undefined, line) }), ...(toLineKey && { f: toLineKey }), ...(chat && { c: () => tabTo(key(host, chat.id)) }), ...answers } };
   }
   // An open ticket page follows its line: answered anywhere (here, the app, the CLI), its needs-you goes.
   useEffect(() => {
