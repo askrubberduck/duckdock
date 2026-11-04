@@ -27,6 +27,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ago, state } from "../client/store.ts";
 import { acceptanceOf, draftOf, type Ticket, type TicketView } from "../tickets.ts";
+import { needOf } from "../client/lane.ts";
 import { FACTORY_KINDS, MAX_LESSON, WATCH_MODEL, type FactoryDecision, type FactoryItem, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactoryRoute, type FactoryRouteModel, type FactorySettings, type FactoryState, type Result, type Session } from "../protocol.ts";
 import { kindName, t } from "../i18n/index.ts";
 import { QuestionCard } from "./chat.tsx";
@@ -136,7 +137,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, setUp, 
   type P = (typeof projects)[number];
   const candidates = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ host: h.name, p })));
   const chatOf = (host: string, i: FactoryItem, id = i.session) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id);
-  const needs = projects.flatMap((p) => p.items.filter((i) => i.state === "waiting-human" || (i.state === "delivered" && i.acceptor === "human") || i.report || (i.dispute && !i.dispute.product) || i.ask || (i.asking?.to === "human" && !i.asking.product) || i.watch).map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })));
+  const needs = projects.flatMap((p) => p.items.filter((i) => !!needOf(i)).map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })));
   const ruling = projects.flatMap((p) => p.decisions.filter((d) => d.pending).map((d) => ({ p, d })));
   const lost = projects.filter((p) => p.admission?.lost);
   const proposed = projects.flatMap((p) => (lists[p.host]?.lessons ?? []).filter((l) => l.project === p.id).map((l) => ({ p, l })));

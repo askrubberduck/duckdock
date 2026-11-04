@@ -26,6 +26,7 @@ import { LinkHost, links } from "./markdown.tsx";
 import { type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem } from "./ui/menu.tsx";
 import { scriptDone, Side, useDock, useScripts } from "./dock.tsx";
 import { Panel, type PanelTab } from "./panel.tsx";
+import { laneFeed, LanePin, LaneSide, useLane } from "./lane.tsx";
 import { commentBlock, type Confirm, fileItems, type LineRange, useChanges } from "./changes.tsx";
 import { useSlash } from "./slash.tsx";
 import { lastPref, prefs, setPrefs, Settings, type Prefs, type SettingsTab, useLoad } from "./settings.tsx";
@@ -413,6 +414,9 @@ function App({ client }: { client: Client }) {
   usePoll([...new Set(state.hosts.flatMap((h) => (h.connected ? h.projects.flatMap((p) => (p.origin ? [p.origin] : [])) : [])))], (o) => void loadTickets(client.tickets.list, o));
   const tl = project?.origin ? state.tickets.get(project.origin) : undefined;
   const curTicket = ticketKey(wsRow?.ws.branch);
+  // the chat's ticket lane (lane.tsx): its pin, task card, this run's cards and needs-you
+  const lane = useLane(client, cur?.host.name ?? "", cur?.host.connected ? cur.session : undefined,
+    { origin: project?.origin ?? undefined, tracker: !!tl && !tl.unset, title: tl?.tickets.find((x) => x.key === curTicket)?.title });
   const prsOf = (host: string, projectId: string) => state.prs.get(key(host, projectId))?.prs ?? [];
   const prFor = (host: string, w: Workspace) => prOf(prsOf(host, w.projectId), w.branch, w.createdAt);
   // In place: a dirty tree asks first, then saves it to a checkpoint (force). A PR another workspace has opens that one.
@@ -438,10 +442,11 @@ function App({ client }: { client: Client }) {
     flashWs(key(host, w.id));
     return w;
   }
-  // The ticket as a workspace's new-chat draft, unless one is typed there: never sent by itself (untrusted text).
+  // The ticket as a workspace's new-chat draft, unless one is typed there: never sent by itself (untrusted text). Agents
+  // that read tickets (ticket_get) get its key and title only: the chat's task card shows the ticket, not a pasted copy.
   const fillTicket = (host: string, p: Project, w: Workspace, x: Ticket, breakdown: boolean) =>
-    client.tickets.view(x.key, p.origin ?? undefined).catch(() => ({ ticket: x, body: "", comments: [] }))
-      .then((v) => setDraft(`new:${key(host, w.id)}`, (was) => was || (breakdown ? decomposeDraft(v) : draftOf(v))));
+    Promise.all([client.tickets.view(x.key, p.origin ?? undefined).catch(() => ({ ticket: x, body: "", comments: [] })), client.tickets.config().then((c) => c.agents, () => "off")])
+      .then(([v, agents]) => setDraft(`new:${key(host, w.id)}`, (was) => was || (breakdown ? decomposeDraft(v) : agents === "off" ? draftOf(v) : t("lane.startDraft", { key: x.key, title: x.title }))));
   // hostd refuses a busy workspace (an agent turn, approval, task or shell) unless forced: go(false), then that asks again.
   const unlessBusy = (go: (force: boolean) => Promise<unknown>, text: string, label: string) =>
     go(false).catch((e: Error) => {
@@ -1351,6 +1356,7 @@ function App({ client }: { client: Client }) {
             <button className="sm" onClick={() => run(client.lostText(x.id).then((r) => r.text !== null && copy(r.text)))}>{t("lost.copy")}</button>
             <button className="sm" onClick={() => dismissLost(x.id)}>{t("lost.dismiss")}</button></div>
         ))}
+        {view === "chat" && !composing && cur && lane && <LanePin pin={lane.pin} open={() => showPanel("ticket")} />}
         {view === "chat" && (composing ? (
           <div className="compose">
             <div className="empty-chat">
@@ -1361,7 +1367,7 @@ function App({ client }: { client: Client }) {
           </div>
         ) : cur ? (
           <Boundary key={cur.key}>
-            <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Deliver.Provider value={{ keyed: held?.id, act: (id, deliver) => void run(call(cur.host.name, "session.deliver", { session: cur.session.id, id, deliver })) }}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
+            <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Deliver.Provider value={{ keyed: held?.id, act: (id, deliver) => void run(call(cur.host.name, "session.deliver", { session: cur.session.id, id, deliver })) }}><Chat key={cur.key} k={cur.key} lane={lane ? laneFeed(lane, events) : undefined} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
               link={chatLink} from={cur.session.handoffFrom} fork={forkAt(cur)} retry={retry || undefined} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"} /></Deliver.Provider></OpenEvent.Provider></LinkHost.Provider>
             {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} plan={planAct} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}
             {quest && <QuestionCard key={`${cur.key}/${quest.id}`} q={quest} answer={(answers) => cur.host.connected && run(call(cur.host.name, "session.answer", { session: cur.session.id, id: quest.id, answers }))} />}</HostDown.Provider>
@@ -1427,7 +1433,8 @@ function App({ client }: { client: Client }) {
             fix: cur && wsRow.host.connected ? (text) => call(cur.host.name, "session.send", { session: cur.session.id, text }) : undefined,
           }}
           ticket={curTicket && tl && !tl.unset ? { key: curTicket, view: () => client.tickets.view(curTicket, project?.origin ?? undefined) } : undefined}
-          work={curTicket ? { key: curTicket, open: () => setOverlay({ k: "work", item: curTicket }) } : undefined} /></Boundary>
+          work={curTicket ? { key: curTicket, open: () => setOverlay({ k: "work", item: curTicket }) } : undefined}
+          lane={lane && <LaneSide lane={lane} page={curTicket ? () => setOverlay({ k: "work", item: curTicket }) : undefined} />} /></Boundary>
       )} />
 
       {overlay?.k === "work" && (

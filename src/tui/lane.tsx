@@ -1,0 +1,68 @@
+// The ticket lane in a TUI chat (DD-41, client/lane.ts): the pin as an inverted line under the title, the task box
+// first in the transcript, this run's events one line each, the plan line above the prompt. ^a answers the needs-you
+// (main.tsx laneAnswer).
+import type { ReactNode } from "react";
+import { type Card, type LaneData, type Need, type Pip, pipText } from "../client/lane.ts";
+import { fmtTime } from "../client/look.ts";
+import { TODO_GLYPH, todoCount } from "../client/steps.ts";
+import { t } from "../i18n/index.ts";
+import type { TodoItem } from "../protocol.ts";
+import { cut } from "./keys.ts";
+import { C } from "./views.tsx";
+
+const PIP_FG: Record<Pip, string> = { done: C.ok, cur: C.accent, fail: C.err, held: C.accent, "": C.dim };
+export const needText = (n: Need) =>
+  n.k === "resolve" ? (n.paths ? t("lane.need.paths", { paths: n.paths }) : n.why || t("factory.state.waiting-human"))
+  : n.k === "watch" ? n.note : n.k === "dispute" ? t("lane.need.dispute", { id: n.criterion }) : t(`lane.need.${n.k}`);
+
+export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
+  const p = lane.pin, need = p.need && `${t("lane.needs", { what: needText(p.need) })}${p.need.k === "watch" ? "" : "  ^a"} `;
+  const left = ` ${p.key} ${cut(p.title, Math.max(8, width - 40 - (need?.length ?? 0)))}  `;
+  return (
+    <text height={1} flexShrink={0} wrapMode="none" bg={C.userBg} fg={C.bright}>
+      <b>{left}</b>
+      {p.pips?.map((x, n) => <span key={n} fg={PIP_FG[x]}>{pipText([x])}</span>)}
+      {p.criteria && <span fg={C.text}>{`  ${p.criteria.pass}/${p.criteria.n}`}</span>}
+      {p.blockers.map((b) => <span key={b} fg={C.err}>{`  ⛔${b}`}</span>)}
+      {need && <span fg={C.accentText}>{`   ${need}`}</span>}
+    </text>
+  );
+}
+
+const mark = (pass?: boolean) => (pass === undefined ? <span fg={C.dim}>○</span> : pass ? <span fg={C.ok}>✓</span> : <span fg={C.err}>✗</span>);
+export function TaskBox({ lane, width }: { lane: LaneData; width: number }) {
+  const k = lane.task!;
+  return (
+    <box border borderColor={C.dim} title={cut(`${t("lane.task")} · ${t("lane.read", { key: k.key, at: fmtTime(k.read) })}`, width - 4)} flexDirection="column" flexShrink={0} paddingLeft={1} paddingRight={1}>
+      <text fg={C.bright} wrapMode="none"><b>{cut(k.title, width - 4)}</b></text>
+      {k.criteria.map((c) => <text key={c.text} wrapMode="none" fg={C.text}>{mark(c.pass)} {cut(c.text, width - 6)}</text>)}
+      {k.left.length > 0 && lane.item && <text fg={C.dim}>{t("lane.left", { run: lane.item.run - 1, what: k.left.join("; ") })}</text>}
+    </box>
+  );
+}
+
+const cardText = (c: Card): [ReactNode, string] => {
+  switch (c.k) {
+    case "check": return [<span fg={C.err}>✗</span>, `${t("lane.card.check")} · ${c.why}`];
+    case "inspect": {
+      const v = c.v, failed = v?.criteria.filter((x) => !x.pass).map((x) => x.text) ?? [];
+      return [mark(c.pass), [t("lane.card.inspect"), v && t("lane.criteria", { pass: v.criteria.length - failed.length, n: v.criteria.length }), v?.sha?.slice(0, 7), failed.join("; ") || c.why].filter(Boolean).join(" · ")];
+    }
+    case "parked": return [<span fg={C.accent}>▌</span>, c.paths ? `${t("lane.need.paths", { paths: c.paths })}` : `${t("lane.card.parked")} · ${c.why}`];
+    case "pr": return [<span fg={C.accent}>⇡</span>, `${t("lane.card.pr")}${c.url ? ` ${c.url}` : ""}`];
+    case "merged": return [<span fg={C.ok}>✓</span>, `${t("lane.card.merged")}${c.sha ? ` ${c.sha.slice(0, 7)}` : ""}`];
+    case "closed": return [<span fg={C.err}>✗</span>, t("lane.card.closed")];
+    default: return [<span fg={C.ok}>✓</span>, t(`lane.card.${c.k}`)];
+  }
+};
+export function CardLine({ c, width }: { c: Card; width: number }) {
+  const [glyph, text] = cardText(c), at = fmtTime(c.ts);
+  return <text height={1} flexShrink={0} wrapMode="none" fg={C.text}>{glyph} {cut(text, width - at.length - 4)}<span fg={C.dim}>{` ${at}`}</span></text>;
+}
+
+// plan ▰▰▰▱▱ 3/5 the item in progress
+export function PlanLine({ items, width }: { items: TodoItem[]; width: number }) {
+  const { done } = todoCount(items), now = items.find((x) => x.status === "active") ?? items.find((x) => x.status === "pending");
+  const bar = "▰".repeat(done) + "▱".repeat(items.length - done);
+  return <text height={1} flexShrink={0} wrapMode="none" fg={C.dim}>{cut(`${t("lane.plan")} ${bar.length > 20 ? "" : `${bar} `}${done}/${items.length}${now ? ` ${TODO_GLYPH[now.status]} ${now.text}` : ""}`, width)}</text>;
+}
