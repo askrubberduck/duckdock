@@ -16,7 +16,7 @@ const { prIs } = fakeGh();
 async function rig(mode: Mode = "commit", factory: object = {}) {
   const l = await line(mode, factory);
   // key's ticket, blocked by blockedBy's (keys: open tickets)
-  const enqueue = (key: string, blockedBy?: (string | Partial<Ticket>)[], kind?: string) => l.enqueue(key, "x", { ...(blockedBy && { blockedBy }), ...(kind && { kind }) });
+  const enqueue = (key: string, blockedBy?: (string | Partial<Ticket>)[], kind?: string, parent?: string) => l.enqueue(key, "x", { ...(blockedBy && { blockedBy }), ...(kind && { kind }), ...(parent && { parent }) });
   const why = (key: string, reason: string) => until(async () => ((await l.item(key)).reason === reason ? l.item(key) : null), 10_000, `${key}: ${reason}`);
   const left = (key: string) => until(async () => ((await l.item(key)).state !== "queued" ? l.item(key) : null), 10_000, `${key} started`);
   const cleared = async (key: string, what: string) => expect((await l.list()).log.some((x) => x.key === key && x.reason === `blockers cleared: ${what}`)).toBe(true);
@@ -26,7 +26,7 @@ async function rig(mode: Mode = "commit", factory: object = {}) {
 test("1: a code blocker merged but its commit not in origin/main holds its dependent; the commit in main starts it", async () => {
   const { enqueue, reach, list, why, left, cleared, src, item } = await rig();
   expect(await enqueue("ENG-1")).toMatchObject({ parent: null });
-  expect(await enqueue("ENG-2", ["ENG-1"], { parent: "eng-9" })).toMatchObject({ state: "queued", blockedBy: ["ENG-1"], blocked: true, parent: "ENG-9" }); // its epic, as the form loaded it
+  expect(await enqueue("ENG-2", ["ENG-1"], undefined, "eng-9")).toMatchObject({ state: "queued", blockedBy: ["ENG-1"], blocked: true, parent: "ENG-9" }); // its epic, as its ticket names it
   await reach("ENG-1", "pr");
   await why("ENG-2", "waits for ENG-1 (pr)");
   const sha = (await list()).log.find((x) => x.key === "ENG-1" && x.to === "claimed")!.reason!; // its candidate, pushed to its branch only

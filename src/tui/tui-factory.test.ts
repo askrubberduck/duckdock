@@ -195,7 +195,7 @@ test.skipIf(!Bun.which("tmux"))("/factory: a queued item shows its ticket's text
   tmux("send-keys", "-t", "tui", "-l", "factory");
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
-  await until("the line", (s) => /ENG-162\s+queued/.test(s));
-  await keys("Down", "Down", "Down", "Enter"); // past the project's row, ENG-160 and ENG-161
+  await until("the line", (s) => /ENG-162 .*queued · position 1/.test(s));
+  await keys("Down", "Down", "Down", "Down", "Down", "Down", "Down", "Down", "Enter"); // past the project's row and the seven that need you or run
   await until("its ticket", (s) => s.includes("ENG-162: https://linear.app/acme/issue/eng-162") && s.includes("ENG-162: fix it") && s.includes("scroll"));
 }, 30_000);

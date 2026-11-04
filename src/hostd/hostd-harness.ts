@@ -333,7 +333,7 @@ export function agent(mode: Mode) {
 // tickets), its updatedAt moved on each put. get answers with it (a key never put: as put with no more, or with
 // strict null, no ticket here), or fails with fail while set; create answers by create, else null; any other op null.
 // asks: every ask, in order.
-type TicketOpts = { title?: string; kind?: string | null; criteria?: null; category?: Ticket["category"]; state?: string; blockedBy?: (string | Partial<Ticket>)[]; children?: (string | Partial<Ticket>)[]; comments?: TicketComment[] };
+type TicketOpts = { title?: string; parent?: string; kind?: string | null; criteria?: null; category?: Ticket["category"]; state?: string; blockedBy?: (string | Partial<Ticket>)[]; children?: (string | Partial<Ticket>)[]; comments?: TicketComment[] };
 const ticketOf = (key: string, t: Partial<Ticket> = {}): Ticket => ({ key, title: "do it", url: `https://tracker.test/${key}`, tracker: "linear", state: "Todo", category: "todo", updatedAt: "2026-01-01T00:00:00.000Z", ...t });
 export async function tracker(c: Client) {
   let n = 0;
@@ -345,7 +345,7 @@ export async function tracker(c: Client) {
       const at = new Date(Date.UTC(2026, 0, 1, 0, 0, ++n)).toISOString();
       views.set(key, { ticket: ticketOf(key, { ...(o.title && { title: o.title }), ...(o.category && { category: o.category, state: o.state ?? o.category }), updatedAt: at }),
         body: `${/^Kind:/m.test(body) || o.kind === null ? "" : `Kind: ${o.kind ?? "code"}\n\n`}${body}${/acceptance criteria/i.test(body) || o.criteria === null ? "" : "\n\n## Acceptance criteria\n- ok"}`, comments: o.comments ?? [],
-        ...(o.blockedBy && { blockedBy: rel(o.blockedBy) }), ...(o.children && { children: rel(o.children) }), fetchedAt: Date.now() });
+        ...(o.parent && { parent: o.parent }), ...(o.blockedBy && { blockedBy: rel(o.blockedBy) }), ...(o.children && { children: rel(o.children) }), fetchedAt: Date.now() });
     },
   };
   c.on((m) => {
