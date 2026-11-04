@@ -3,7 +3,7 @@ import { tuiHarness } from "./tui-harness.ts";
 
 const { until, keys, onPr42 } = tuiHarness();
 
-// T lists the project's tickets; → reads one (meta, description, comments), esc goes back to the list. t on a branch
+// T lists the project's tickets; → reads one (its page: meta, description, comments), esc goes back to the list. t on a branch
 // that names no ticket says so.
 test.skipIf(!Bun.which("tmux"))("→ in the tickets list reads the ticket; t without a ticket key says so", async () => {
   await onPr42("t");

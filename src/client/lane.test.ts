@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { FactoryItem, FactoryState } from "../protocol.ts";
-import { laneOf, laneOrder, pipsOf, pipText, standing } from "./lane.ts";
+import { blockersOf, checklistOf, critsOf, laneOf, laneOrder, needOf, pagePips, pipsOf, pipText, railOf, runsOf, standing } from "./lane.ts";
+import { item as pageItem, log, view } from "./lane-fixture.ts";
 
 const now = 1_000_000_000;
 const item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem => ({ project: "p", key, state, kind: "code", result: null, prompt: `${key}: do ${key}`, attempts: 0, turns: 0, costUsd: 0,
@@ -53,4 +54,54 @@ test("the stage pips: done up to its station, current there, failed in red, held
   expect(p(item("a", "kept"))).toBe("dddddddd");
   expect(p(item("a", "escaped"))).toBe("dddddddx");
   expect(pipText(item("a", "pr"))).toBe("●●●●●◉○○");
+});
+
+// The ticket page's model.
+
+const card = { key: "DD-29", workspaces: [], prs: [] };
+
+test("blockers: the open one open, the done one not; started, an open one holds the merge", () => {
+  const b = blockersOf(view, pageItem());
+  expect(b.list.map((x) => [x.key, x.open, x.ticket?.state])).toEqual([["DD-27", true, "In Progress"], ["DD-28", false, "Done"]]);
+  expect(b.holds).toBe("merge");
+  expect(blockersOf(view, pageItem({ state: "queued", blocked: true })).holds).toBe("start");
+  expect(blockersOf({ blockedBy: [view.blockedBy![1]!] }).holds).toBeUndefined();
+});
+
+test("criteria: the ticket's with the latest verdict (✓, ✗ with its evidence, ○ not judged), then the line's own", () => {
+  expect(critsOf(view.body, pageItem().verdict).map((c) => [c.text, c.mark, c.mark === "fail" ? c.evidence : undefined])).toEqual([
+    ["Two consecutive full runs green", "pass", undefined], ["No timeout raised above 5 s", "pass", undefined],
+    ["A regression test reproduces the leak", "fail", "no test fails on the old code"], ["CI green on the inspected sha", "none", undefined],
+    ["tests and checks are not weakened (no stubs, skips, return true)", "pass", undefined],
+  ]);
+  expect(critsOf(view.body).every((c) => c.mark === "none")).toBe(true);
+});
+
+test("the description's checklist leaves its criteria out", () => {
+  expect(checklistOf(view.body)).toEqual([{ text: "tui-palette esc hint", done: true }, { text: "new-chat form click", done: true }, { text: "factory inspect", done: false }]);
+});
+
+test("a ticket off the line: its pips by its category", () => {
+  expect(pagePips(undefined, view.children![1]).every((p) => p === "d")).toBe(true);
+  expect(pagePips(undefined, view.children![0]).join(",")).toBe("d,c,,,,,,");
+  expect(pagePips(pageItem()).join(",")).toBe("d,c,,x,,,,"); // on the line: the item's
+});
+
+test("the rail in time order: in, the earlier run folded, the current run open, its check and failed inspection, then what is ahead dashed", () => {
+  const r = railOf(card, pageItem(), log);
+  expect(r.map((s) => `${s.kind}${s.run ?? ""}:${s.mark}`)).toEqual(["in1:d", "run1:x", "run2:c", "check2:d", "inspect2:x", "check:f", "inspect:f", "review:f", "pr:f", "merge:f", "release:f"]);
+  expect(r[1]!.folded!.map((s) => `${s.kind}:${s.mark}`)).toEqual(["check:d", "inspect:x"]);
+  expect(r[4]!.verdict?.round).toBe(1);
+  expect(r.filter((s) => s.ts).map((s) => s.ts)).toEqual(r.filter((s) => s.ts).map((s) => s.ts).sort((a, b) => a! - b!));
+  expect(runsOf(pageItem(), log)).toBe(2);
+  // its PR in review: the PR and its review on the rail, merge and release ahead
+  const pr = { number: 7, title: "x", url: "https://github.com/me/x/pull/7", author: "me", head: "dd-29", base: "main", state: "open" as const, draft: false, crossRepo: false, review: "changes" as const, checks: "pass" as const, mergeable: "clean" as const, updatedAt: "" } as never;
+  const r2 = railOf({ ...card, prs: [pr] }, pageItem({ state: "pr", asking: null }), [...log, { ...log[0]!, run: 2, ts: log.at(-1)!.ts + 1, from: "inspecting", to: "pr", reason: "https://github.com/me/x/pull/7" }]);
+  expect(r2.slice(-4).map((s) => `${s.kind}:${s.mark}`)).toEqual(["pr:c", "review:x", "merge:f", "release:f"]);
+});
+
+test("needs you: one per item, gone once answered", () => {
+  expect(needOf(pageItem())).toBe("asking");
+  expect(needOf(pageItem({ asking: null }))).toBeUndefined();
+  expect(needOf(pageItem({ asking: null, state: "waiting-human" }))).toBe("waiting");
 });

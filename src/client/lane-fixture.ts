@@ -1,0 +1,40 @@
+// A ticket on the line for the lane tests (client, app, TUI): DD-29, run 1 dropped after a failed inspection, run 2
+// working after another, its builder asking the human; blocked by DD-27 (open) and DD-28 (done).
+import type { FactoryItem, FactoryLog, FactoryState } from "../protocol.ts";
+import type { Category, Ticket, TicketView } from "../tickets.ts";
+
+const T0 = Date.UTC(2026, 10, 3, 11, 0);
+export const tk = (key: string, title: string, state: string, category: Category): Ticket =>
+  ({ key, title, url: `https://example.atlassian.net/browse/${key}`, tracker: "jira", state, category, updatedAt: new Date(T0).toISOString() });
+
+export const view: TicketView = {
+  ticket: tk("DD-29", "Flakes under load", "In Progress", "started"),
+  body: ["Four tests fail on timing under a full run.", "", "- [x] tui-palette esc hint", "- [x] new-chat form click", "- [ ] factory inspect", "",
+    "## Acceptance criteria", "- [ ] Two consecutive full runs green", "- [ ] No timeout raised above 5 s", "- [ ] A regression test reproduces the leak", "- [ ] CI green on the inspected sha"].join("\n"),
+  comments: [], parent: "DD-25", fetchedAt: T0,
+  blockedBy: [tk("DD-27", "pr.test.ts over 5 s per test", "In Progress", "started"), tk("DD-28", "test hostds outlive a killed run", "Done", "done")],
+  children: [tk("DD-41", "Split pr.test.ts by fixture", "In Progress", "started"), tk("DD-42", "Harness waits on events", "Done", "done")],
+  blocks: [tk("DD-38", "Merge and release by rule", "To Do", "todo")], related: [tk("DD-26", "Red main", "Done", "done")],
+};
+
+const row = (run: number, m: number, from: FactoryState | null, to: FactoryState, reason: string | null = null): FactoryLog => ({ project: "p1", key: "DD-29", run, ts: T0 + m * 60_000, from, to, reason });
+export const log: FactoryLog[] = [
+  row(1, 0, null, "queued"), row(1, 2, "queued", "working"), row(1, 30, "working", "claimed"), row(1, 31, "claimed", "inspecting"),
+  row(1, 40, "inspecting", "working", "inspection failed c3"), row(1, 45, "working", "dropped", "by the user"),
+  row(2, 60, null, "queued"), row(2, 62, "queued", "working"), row(2, 80, "working", "claimed"), row(2, 81, "claimed", "inspecting"),
+  row(2, 90, "inspecting", "working", "inspection failed c3"), row(2, 91, "working", "working", "asks human"),
+];
+
+export const item = (o: Partial<FactoryItem> = {}): FactoryItem => ({
+  project: "p1", key: "DD-29", state: "working", kind: "code", result: null, prompt: `DD-29: Flakes under load\n\n${view.body}`, attempts: 1, turns: 12, costUsd: 1.3,
+  workspace: null, session: null, inspector: null, reason: null, watch: null, ask: null, waitUntil: null, dispute: null, heldUntil: null, run: 2,
+  verdict: { run: 2, round: 1, sha: "a1b2c3d", pass: false, ts: T0 + 90 * 60_000, notes: "", criteria: [
+    { id: "c1", text: "[ ] Two consecutive full runs green", pass: true, evidence: "two logs" },
+    { id: "c2", text: "[ ] No timeout raised above 5 s", pass: true, evidence: "diff" },
+    { id: "c3", text: "[ ] A regression test reproduces the leak", pass: false, evidence: "no test fails on the old code" },
+    { id: "c5", text: "tests and checks are not weakened (no stubs, skips, return true)", pass: true, evidence: "none skipped" },
+  ] },
+  asking: { to: "human", question: "Fork the harness or patch bun?", ts: T0 + 91 * 60_000 },
+  source: "human", spawnedFrom: null, parent: null, blockedBy: ["DD-27", "DD-28"], blocked: false, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null,
+  createdAt: T0, updatedAt: T0 + 91 * 60_000, ...o,
+});

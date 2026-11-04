@@ -1,19 +1,20 @@
 /** @jsxImportSource react */
 // The Work screen (overlay "work"): every work item of every host on one board, its five columns derived (work.ts), and
-// an item's page: its ticket, workspaces and chats (a click opens the chat), PRs, $ and turns. Start work opens New
+// an item's page (Item): the ticket's one place, its workspaces, chats, PRs and $ on its execution rail. Start work opens New
 // workspace for the item's project, asking which one first when that is not settled; To factory opens the Factory
 // screen's enqueue form on it. A mapped project's filter carries its tickets' scope (tickets.ts RepoMap).
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { chatMark, loadTickets, marksOf, notify, state } from "../client/store.ts";
 import { groups, type Group } from "../client/sidebar.ts";
-import { COLUMNS, matches, workCards, type Card } from "../client/work.ts";
+import { COLUMNS, matches, workCards, type Card, type WorkWs } from "../client/work.ts";
+import { blockersOf, checklistOf, critsOf, needOf, pagePips, railOf, runsOf, STAGES, type Pip, type Station } from "../client/lane.ts";
 import type { HostState } from "../client/types.ts";
-import type { Project, Session } from "../protocol.ts";
+import type { FactoryItem, Project, PullRequest, Result, Session, TodoItem } from "../protocol.ts";
 import type { RepoMap, Ticket } from "../tickets.ts";
-import { t, tn } from "../i18n/index.ts";
-import { links } from "./markdown.tsx";
+import { kindName, locale, t, tn } from "../i18n/index.ts";
+import { links, Markdown } from "./markdown.tsx";
 import { MarkGlyph } from "./side.tsx";
-import { PrBadge, TicketBadge, TicketDetails } from "./panel.tsx";
+import { PrBadge, TicketBadge } from "./panel.tsx";
 import { Err, msg, useLoad } from "./settings.tsx";
 import { type MenuItems, MenuButton, Seg } from "./ui/menu.tsx";
 import { Icon } from "./ui/icons.tsx";
@@ -67,88 +68,16 @@ export function Work({ client, item, setItem, close, openChat, start, factory }:
     : c.key.includes(":") ? <span className="dim">{t(c.workspaces.length ? "work.noTicket" : "work.noWorkspace")}</span> : <b className="mono">{c.key}</b>;
   const title = (c: Card, w = c.workspaces[0]) => c.ticket?.title ?? c.prs[0]?.title ?? w?.ws.label ?? w?.sessions[0]?.title ?? w?.ws.name ?? c.key;
 
-  const open = item ? cards.find((c) => c.key === item) : undefined;
-  if (open) {
-    const c = open, chats = c.workspaces.flatMap((w) => w.sessions.map((s) => ({ h: w.host, s })));
-    const first = chats.find((x) => chatMark(x.h.name, x.s)) ?? chats[0];
-    return (
-      <section className="work" aria-label={t("work.title")}>
-        <div className="bar work-bar" data-tauri-drag-region>
-          <IconButton icon="arrowLeft" label={`${t("work.back")} (esc)`} onClick={() => setItem()} />
-          <span className="crumb"><span className="dim">{t("work.title")}</span> › <b>{c.ticket?.key ?? title(c)}</b></span>
-        </div>
-        <div className="wi-scroll">
-          <div className="wi-head">
-            <div className="wi-key">
-              {head(c)}
-              {c.ticket && <span>{c.ticket.assignee ?? t("ticket.unassigned")} · {c.ticket.tracker}</span>}
-              {projChip(c)}
-              {c.ticket && <button className="link" onClick={() => links.open(c.ticket!.url)}>{t("ticket.open")} <Icon name="arrowUpRight" size={12} /></button>}
-            </div>
-            <h1>{title(c)}</h1>
-            <div className="wi-acts">
-              {first && <button className="primary sm" onClick={() => openChat(first.h.name, first.s)}>{t("work.openChat")}</button>}
-              {startBtn(c, t(c.workspaces.length ? "work.startAnother" : "work.start"), c.workspaces.length ? "sm" : "primary sm")}
-              {c.prs[0] && <button className="sm" onClick={() => links.open(c.prs[0]!.url)}>{t("pr.openOnGh")} <Icon name="arrowUpRight" size={12} /></button>}
-              {c.ticket && lab("factory") && (() => {
-                const at = c.rule === "fixed" || c.rule === "suggested" ? c.projects[0]?.on.find(({ h, p }) => h.connected && p.git) : undefined;
-                return <button className="sm" onClick={() => factory({ host: at?.h.name ?? "", project: at?.p.id ?? "", key: c.key })}>{t("factory.toLine")}</button>;
-              })()}
-            </div>
-          </div>
-          {chats[0]?.h.connected && <TicketNeed client={client} host={chats[0].h.name} s={chats[0].s} />}
-          <div className="wi-grid">
-            <div className="sec">
-              {/* by the card's key, listed or not (done, reassigned); no tracker set up: nothing to read */}
-              {!c.key.includes(":") && [...state.tickets.values()].some((l) => !l.unset) && <ItemTicket client={client} k={c.key} origin={c.projects.flatMap((g) => g.on)[0]?.p.origin ?? undefined} />}
-              <h4>{t("work.workspaces")}</h4>
-              {!c.workspaces.length && <div className="dim small">{t("work.noWorkspaces")}</div>}
-              {c.workspaces.map(({ host: h, ws, sessions, pr }) => (
-                <div key={`${h.name}/${ws.id}`} className="wsb">
-                  <div className="wsb-h">
-                    <Icon name="gitBranch" size={12} /><b className="mono">{ws.branch ?? ws.name}</b><span className="dim">{h.name}</span>
-                    {ws.archivedAt && <span className="badge">{t("work.archived")}</span>}
-                    <span className="grow" />
-                    {pr && <PrBadge pr={pr} />}
-                    {ws.diff && (ws.diff.added || ws.diff.removed) ? <Stat add={ws.diff.added} del={ws.diff.removed} /> : null}
-                  </div>
-                  {sessions.map((s) => (
-                    <button key={s.id} className="ghost chat-row" onClick={() => openChat(h.name, s)}>
-                      <MarkGlyph m={chatMark(h.name, s)} released={s.status === "released"} />
-                      <span className="name">{s.title || s.id}</span>
-                      <span className="dim small">{s.agent} · {t(`status.${s.status}`)}</span>
-                      <Icon name="chevronRight" size={12} />
-                    </button>
-                  ))}
-                </div>
-              ))}
-            </div>
-            <div className="sec">
-              <div className="stats">
-                <div><b>{usd(c)}</b><span>{t("work.spent")}</span></div>
-                <div><b>{c.turns ?? "—"}</b><span>{t("work.turns")}</span></div>
-                <div><b>{c.workspaces.length}</b><span>{tn("work.nWs", c.workspaces.length)} · {tn("count.chats", chats.length)}</span></div>
-                <div><b>{t(`work.col.${c.column}`)}</b><span>{t("work.column")}</span></div>
-              </div>
-              <h4>{t("work.pr")}</h4>
-              {!c.prs.length && <div className="dim small">{t("work.noPr")}</div>}
-              {c.prs.map((p) => (
-                <div key={p.number} className="wi-pr">
-                  <div className="pr-line"><PrBadge pr={p} /><b className="grow">{p.title}</b></div>
-                  <div className="dim small mono">{p.head} → {p.base}</div>
-                  <div className="chips small">
-                    {p.checks && <span className="badge">{t(`pr.checks.${p.checks}`)}</span>}
-                    {p.review && <span className="badge">{t(`pr.review.${p.review}`)}</span>}
-                    <button className="sm" onClick={() => links.open(p.url)}>{t("pr.openOnGh")} <Icon name="arrowUpRight" size={12} /></button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-    );
-  }
+  // A key no card has (a blocker, an epic, a done ticket): its page all the same.
+  const open = item ? cards.find((c) => c.key === item) ?? (item.includes(":") ? undefined : { key: item, rule: "none", projects: [], workspaces: [], prs: [], column: "backlog" } satisfies Card) : undefined;
+  if (open) return <Item client={client} c={open} setItem={setItem} openChat={openChat} head={head(open)} title={title(open)} chip={projChip(open)}
+    acts={<>
+      {startBtn(open, t(open.workspaces.length ? "work.startAnother" : "work.start"), open.workspaces.length ? "sm" : "primary sm")}
+      {open.ticket && lab("factory") && (() => {
+        const at = open.rule === "fixed" || open.rule === "suggested" ? open.projects[0]?.on.find(({ h, p }) => h.connected && p.git) : undefined;
+        return <button className="sm" onClick={() => factory({ host: at?.h.name ?? "", project: at?.p.id ?? "", key: open.key })}>{t("factory.toLine")}</button>;
+      })()}
+    </>} />;
 
   return (
     <section className="work" aria-label={t("work.title")}>
@@ -204,13 +133,193 @@ export function Work({ client, item, setItem, close, openChat, start, factory }:
   );
 }
 
-// The item's ticket as the Ticket tab shows it, read when the page opens (tickets.ts caches the view).
-function ItemTicket({ client, k, origin }: { client: Client; k: string; origin?: string }) {
-  const [v, err, reload] = useLoad(() => client.tickets.view(k, origin), [k, origin]);
+// The item's page: what needs the human on top (one banner, its acts in place), the header (pips, criteria, $, turns,
+// runs, the last review), its blockers; then the task (the ticket: description folded, criteria with the latest
+// verdict, subtasks, links) and the execution rail (lane.ts), the rail first in a narrow window. The ticket is read
+// when the page opens (tickets.ts caches the view); every connected host's factory.list, polled while it is open.
+function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
+  client: Client; c: Card; setItem: (key?: string) => void; openChat: (host: string, s: Session) => void; head: ReactNode; title: string; chip: ReactNode; acts: ReactNode;
+}) {
+  const up = state.hosts.filter((h) => h.connected).map((h) => h.name);
+  const tracked = !c.key.includes(":") && [...state.tickets.values()].some((l) => !l.unset); // no tracker set up: nothing to read
+  const origin = c.projects.flatMap((g) => g.on)[0]?.p.origin ?? undefined;
+  const [v, err, reload] = useLoad(() => (tracked ? client.tickets.view(c.key, origin) : Promise.resolve(null)), [c.key, origin, tracked]);
+  const [lists, setLists] = useState<Record<string, Result<"factory.list">>>({});
+  const [tick, setTick] = useState(0);
+  const [more, setMore] = useState(false);
+  const [text, setText] = useState("");
+  useEffect(() => {
+    if (!lab("factory")) return;
+    let live = true, timer: Timer | undefined;
+    Promise.all(up.map((h) => client.call(h, "factory.list", {}).then((r) => live && setLists((m) => ({ ...m, [h]: r })), () => {})))
+      .then(() => void (live && (timer = setTimeout(() => setTick((n) => n + 1), 3000))));
+    return () => void ((live = false), clearTimeout(timer));
+  }, [tick, up.join()]);
+  const act = (p: Promise<unknown>) => void p.then(() => (setText(""), setTick((n) => n + 1)), (e) => notify(msg(e), "error"));
+
+  // The key's item: in one of the card's projects first, then the latest.
+  const mine = (host: string, i: FactoryItem) => c.projects.some((g) => g.on.some(({ h, p }) => h.name === host && p.id === i.project));
+  const onLine = (key: string) => Object.entries(lists).filter(([h]) => up.includes(h)).flatMap(([host, r]) => r.items.filter((i) => i.key === key).map((i) => ({ host, i, log: r.log })))
+    .sort((a, b) => Number(mine(b.host, b.i)) - Number(mine(a.host, a.i)) || b.i.updatedAt - a.i.updatedAt)[0];
+  const f = onLine(c.key), i = f?.i, host = f?.host ?? "";
+  const chatOf = (id: string | null) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id);
+  const log = f?.log ?? [];
+  const pips = pagePips(i, c.ticket ?? v?.ticket);
+  const crits = critsOf(v?.body ?? i?.prompt ?? "", i?.verdict), passed = crits.filter((x) => x.mark === "pass").length;
+  const bl = blockersOf(v ?? undefined, i), rail = railOf(c, i, log), need = i && needOf(i);
+  const checks = checklistOf(v?.body ?? ""), review = c.prs.find((p) => p.review)?.review;
+  const inspector = i && chatOf(i.inspector);
+  const firstChat = c.workspaces.flatMap((w) => w.sessions.map((s) => ({ w, s })))[0];
+  const when = (ms?: number) => (ms ? new Date(ms).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
+  const chip2 = (x: Ticket) => <button key={x.key} className="bchip" data-link={x.key} onClick={() => setItem(x.key)}><b className="mono">{x.key}</b><span className="t">{x.title}</span></button>;
+  const chats = (w: WorkWs) => w.sessions.map((s) => (
+    <button key={s.id} className="ghost chat-row" onClick={() => openChat(w.host.name, s)}>
+      <MarkGlyph m={chatMark(w.host.name, s)} released={s.status === "released"} />
+      <span className="name">{s.title || s.id}</span>
+      <span className="dim small">{s.agent} · {t(`status.${s.status}`)}</span>
+      <Icon name="chevronRight" size={12} />
+    </button>
+  ));
+  const prLine = (p: PullRequest) => <div className="r"><PrBadge pr={p} /><span className="grow">{p.title}</span>{p.checks && <span className="badge">{t(`pr.checks.${p.checks}`)}</span>}
+    <button className="link" onClick={() => links.open(p.url)}>{t("pr.openOnGh")} <Icon name="arrowUpRight" size={12} /></button></div>;
+  const label = (s: Station) => s.kind === "run" ? t("page.st.run", { n: s.run ?? 1 }) : s.kind === "ws" ? s.ws!.ws.branch ?? s.ws!.ws.name : t(`page.st.${s.kind}`);
+  const detail = (s: Station): string => {
+    if (s.folded) return s.folded.map((x) => `${x.mark === "x" ? "✗" : "✓"} ${t(`page.st.${x.kind}`)}`).join(" · ");
+    if (s.kind === "run" && s.item) return [s.ws && s.ws.sessions.find((x) => x.id === s.item!.session)?.agent, tn("page.turns", s.item.turns), `$${s.item.costUsd.toFixed(2)}`].filter(Boolean).join(" · ");
+    if (s.kind === "inspect" && s.verdict) return t("page.verdict", { k: s.verdict.criteria.filter((x) => x.pass).length, n: s.verdict.criteria.length });
+    if (s.kind === "review" && s.pr?.review) return t(`pr.review.${s.pr.review}`);
+    if (s.kind === "merge" && s.reason && /^[0-9a-f]{40}$/.test(s.reason)) return s.reason.slice(0, 12);
+    if (s.kind === "ws") return s.ws!.host.name;
+    if (s.mark === "f") return "";
+    return s.reason && !/^https:\/\//.test(s.reason) ? s.reason : "";
+  };
+  const plan = (p: TodoItem[]) => { const d = p.filter((x) => x.status === "done").length, now = p.find((x) => x.status === "active"); return (
+    <><div className="r"><span className="lab">{t("page.plan")}</span><span className="prog"><i style={{ width: `${(100 * d) / p.length}%` }} /></span><span>{d}/{p.length}</span></div>
+      {now && <div className="r">▸ {now.text}</div>}</>
+  ); };
+
   return (
-    <>
-      <h4>{t("work.ticket")}</h4>
-      {err ? <Err e={err} retry={reload} /> : v ? <div className="pr-view wi-ticket"><TicketDetails v={v} /></div> : <div className="dim small">{t("common.loading")}</div>}
-    </>
+    <section className="work" aria-label={t("work.title")} data-item={c.key}>
+      <div className="bar work-bar" data-tauri-drag-region>
+        <IconButton icon="arrowLeft" label={`${t("work.back")} (esc)`} onClick={() => setItem()} />
+        <span className="crumb"><span className="dim">{t("work.title")}</span> › <b>{c.ticket?.key ?? (c.key.includes(":") ? title : c.key)}</b></span>
+        <span className="grow" />
+        {(c.ticket ?? v?.ticket) && <button className="sm" onClick={() => links.open((c.ticket ?? v!.ticket).url)}>{t("ticket.open")} <Icon name="arrowUpRight" size={12} /></button>}
+      </div>
+      <div className="wi-scroll">
+        <div className="wi-head">
+          <div className="wi-key">
+            {head}
+            {i && <span className="fac-kind">{kindName(i.kind)}</span>}
+            {chip}
+            {v?.parent && <span>{t("ticket.parent")} <button className="link mono" onClick={() => setItem(v.parent)}>{v.parent}</button></span>}
+            {(c.ticket ?? v?.ticket) && <span>{(c.ticket ?? v!.ticket).assignee ?? t("ticket.unassigned")} · {(c.ticket ?? v!.ticket).tracker}</span>}
+          </div>
+          <h1>{v?.ticket.title ?? title}</h1>
+          <div className="wi-sum">
+            <Pips p={pips} />
+            {i && <span>{t(`factory.state.${i.state}`)}</span>}
+            {crits.length > 0 && <span>{t("page.criteria")} <b data-criteria>{passed}/{crits.length}</b></span>}
+            <span>{t("work.spent")} <b>{usd(c)}</b></span>
+            <span>{t("work.turns")} <b>{c.turns ?? i?.turns ?? "—"}</b></span>
+            <span>{t("page.runs")} <b>{runsOf(i, log)}</b></span>
+            {review && <span>{t("page.review")} <b>{t(`pr.review.${review}`)}</b></span>}
+          </div>
+          <div className="wi-acts">{acts}</div>
+        </div>
+        {i && need && <div className="needs" data-need={need}>
+          <span className="tag need">{t("page.needsYou")}</span>
+          <div className="w">
+            <b>{t(`page.need.${need}`)}</b>
+            {need === "asking" ? <pre>{i.asking!.question}</pre> : need === "dispute" ? <span>{t("factory.dispute", { id: i.dispute!.criterion, text: i.dispute!.text })}</span>
+              : need === "ask" ? <span>{i.ask!.questions[0]?.text}</span> : need === "watch" ? <span>{i.watch}</span> : need === "waiting" && i.reason ? <span>{i.reason}</span> : null}
+          </div>
+          {need === "asking" && <><input aria-label={t("factory.answerField")} placeholder={t("factory.answerField")} value={text} onChange={(e) => setText(e.target.value)} />
+            <button className="sm primary" disabled={!text.trim()} onClick={() => act(client.call(host, "factory.answer", { project: i.project, key: i.key, text }))}>{t("factory.answer")}</button></>}
+          {need === "dispute" && (["drop", "keep"] as const).map((x) => <button key={x} className={x === "keep" ? "sm primary" : "sm"} onClick={() => act(client.call(host, "factory.dispute", { project: i.project, key: i.key, verdict: x }))}>{t(x === "keep" ? "factory.keep" : "factory.dropCriterion")}</button>)}
+          {need === "delivered" && (["reject", "accept"] as const).map((x) => <button key={x} className={x === "accept" ? "sm primary" : "sm"} onClick={() => act(client.call(host, "factory.accept", { project: i.project, key: i.key, verdict: x }))}>{t(`factory.${x}`)}</button>)}
+          {need === "report" && <button className="sm primary" onClick={() => act(client.call(host, "factory.accept", { project: i.project, key: i.key, verdict: "seen" }))}>{t("factory.seen")}</button>}
+          {need === "waiting" && (["dropped", "queued"] as const).map((x) => <button key={x} className={x === "queued" ? "sm primary" : "sm"} onClick={() => act(client.call(host, "factory.resolve", { project: i.project, key: i.key, to: x }))}>{t(x === "queued" ? "factory.requeue" : "factory.drop")}</button>)}
+          {(need === "ask" || need === "watch") && chatOf(i.session) && <button className="sm primary" onClick={() => openChat(host, chatOf(i.session)!)}>{t("work.openChat")}</button>}
+        </div>}
+        {/* no need of the item's own: the chat's (an approval, a question), the card its chat pins (lane.tsx) */}
+        {!need && firstChat?.w.host.connected && <TicketNeed client={client} host={firstChat.w.host.name} s={firstChat.s} />}
+        {bl.list.length > 0 && <div className="blk" data-blockers>
+          <span className="lab">{t("ticket.blockedBy")}</span>
+          {bl.list.map((b) => (
+            <button key={b.key} className={`bchip ${b.open ? "open" : "done"}`} data-blocker={b.key} data-open={b.open} onClick={() => setItem(b.key)}>
+              <b className="mono">{b.key}</b><span className="s">{b.open ? b.ticket?.state ?? t("page.open") : `✓ ${b.ticket?.state ?? t("page.done")}`}</span>{b.ticket && <span className="t">{b.ticket.title}</span>}
+            </button>
+          ))}
+          {bl.holds && <span className="dim">· {t(`page.holds.${bl.holds}`, { keys: bl.list.filter((b) => b.open).map((b) => b.key).join(", ") })}</span>}
+        </div>}
+        <div className="wi-grid">
+          <div className="sec wi-rail">
+            <h4>{t("page.execution")}</h4>
+            {!rail.length && <div className="dim small">{t("work.noWorkspaces")}</div>}
+            <ul className="lane">
+              {rail.map((s, j) => (
+                <li key={j} className={s.mark} data-station={s.kind} data-mark={s.mark} data-run={s.run}>
+                  <span className="n" />
+                  <div className="ev"><b>{label(s)}</b><span className="dim">{detail(s)}</span>{s.kind === "run" && s.item && need && <span className="tag need">{t("page.needsYou")}</span>}<span className="tm">{when(s.ts)}</span></div>
+                  {!s.folded && (s.ws || s.plan || (s.pr && s.kind === "pr") || (s.verdict && !s.verdict.pass)) && <div className="evd">
+                    {s.plan && plan(s.plan)}
+                    {s.verdict && !s.verdict.pass && s.verdict.criteria.filter((x) => !x.pass).map((x) => <div key={x.id} className="r">✗ {x.text}</div>)}
+                    {s.ws && chats(s.ws)}
+                    {s.pr && s.kind === "pr" && prLine(s.pr)}
+                  </div>}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="sec wi-task">
+            <h4>{t("page.task")}</h4>
+            {err ? <Err e={err} retry={reload} /> : v ? <>
+              <div className={`wi-desc${more ? " open" : ""}`}><Markdown text={v.body.trim() || t("ticket.noBody")} /></div>
+              {(v.body.split("\n").length > 6 || v.body.length > 480) && <button className="link small" onClick={() => setMore(!more)}>{t(more ? "page.less" : "page.more")}</button>}
+            </> : tracked ? <div className="dim small">{t("common.loading")}</div> : null}
+            {crits.length > 0 && <>
+              <h4>{t("page.criteriaTitle")}{i?.verdict && <span className="dim"> · {t("page.verdictsFrom", { run: i.verdict.run, round: i.verdict.round })}</span>}</h4>
+              <ul className="crit">
+                {crits.map((x, j) => (
+                  <li key={j} data-crit={x.mark}>
+                    <span className={`m ${x.mark}`}>{x.mark === "pass" ? "✓" : x.mark === "fail" ? "✗" : "○"}</span>
+                    <span>{x.text}{x.mark === "fail" && x.evidence && <span className="why">{x.evidence}</span>}</span>
+                    {x.mark !== "none" && inspector ? <button className="link small" title={x.evidence} onClick={() => openChat(host, inspector)}>{t("page.evidence")} <Icon name="arrowUpRight" size={12} /></button> : <span className="dim small">{x.mark === "none" ? t("page.notYet") : ""}</span>}
+                  </li>
+                ))}
+              </ul>
+            </>}
+            {(v?.children?.length || checks.length) ? <>
+              <h4>{t("page.subtasks")}{v?.children?.length ? <span className="dim"> · {t("page.nDone", { k: v.children.filter((x) => x.category === "done").length, n: v.children.length })}</span> : null}</h4>
+              {v?.children?.map((x) => { const o = onLine(x.key)?.i; return (
+                <button key={x.key} className="ghost sub" data-sub={x.key} onClick={() => setItem(x.key)}>
+                  <b className="mono">{x.key}</b><span className="t">{x.title}</span><Pips p={pagePips(o, x)} /><span className="badge">{o ? t(`factory.state.${o.state}`) : x.state}</span>
+                </button>
+              ); })}
+              {checks.length > 0 && <>
+                <div className="sub" data-checklist={`${checks.filter((x) => x.done).length}/${checks.length}`}><span className="lab">{t("page.checklist")}</span><span className="grow" />
+                  <span className="prog"><i style={{ width: `${(100 * checks.filter((x) => x.done).length) / checks.length}%` }} /></span><span className="dim">{checks.filter((x) => x.done).length}/{checks.length}</span></div>
+                <ul className="chk">{checks.map((x, j) => <li key={j} className={x.done ? "d" : ""}>{x.done ? "☑" : "☐"} {x.text}</li>)}</ul>
+              </>}
+            </> : null}
+            {(v?.blocks?.length || v?.related?.length) ? <>
+              <h4>{t("page.links")}</h4>
+              <div className="links">
+                {v.blocks?.length ? <><span>{t("ticket.blocks")}</span>{v.blocks.map(chip2)}</> : null}
+                {v.related?.length ? <><span>{t("ticket.related")}</span>{v.related.map(chip2)}</> : null}
+              </div>
+            </> : null}
+            {v?.comments.length ? <details className="wi-comments">
+              <summary>{t("ticket.comments")} ({v.comments.length})</summary>
+              {v.comments.map((x, j) => <div key={j} className="small"><b>{x.author}</b> <span className="dim">{when(Date.parse(x.createdAt))}</span><Markdown text={x.body} /></div>)}
+            </details> : null}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
+
+// The stage pips: in · build · check · inspect · review · PR · merge · release.
+export const Pips = ({ p }: { p: Pip[] }) => <span className="pips" title={STAGES.map((s) => t(`page.stage.${s}`)).join(" · ")} data-pips={p.map((x) => x || "-").join("")}>{p.map((x, j) => <i key={j} className={x} />)}</span>;

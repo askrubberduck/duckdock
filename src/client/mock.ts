@@ -160,6 +160,8 @@ export const mockTickets = (): Tickets => ({
     // done: the listing has it no more (open tickets only), its merged PR's card still reads it
     if (key === "ENG-137") return { ticket: ticket("ENG-137", "Harden the session cookie flags", "Done", "done", 52), body: "Set `Secure`, `HttpOnly` and `SameSite=Lax` on the session cookie.", comments: [{ author: "Dana", body: "Shipped in #39.", createdAt: ago(50) }], fetchedAt: Date.now() };
     const x = MOCK_TICKETS.find((t) => t.key === key);
+    // a factory item's ticket the listing has not (another assignee's): its page reads it
+    if (!x && /^ENG-16\d$/.test(key)) return { ticket: ticket(key, "Export the audit log", "In Progress", "started", 20), body: "## Acceptance criteria\n- [ ] the export has every column", comments: [], fetchedAt: Date.now() };
     if (!x) throw new Error(`linear: no issue ${key}`);
     const body = `Users who sign in from a deep link land on \`/login\` again.\n\n- Repro: open \`/settings\` signed out\n- Expected: back to \`/settings\` after sign-in`;
     return { ticket: x, body, priority: x.priority === 2 ? "High" : "Medium", labels: ["auth", "web"], reporter: "Dana", createdAt: ago(72), comments: [{ author: "Dana", body: "Seen on Safari too.", createdAt: ago(30) }, { author: "Me", body: "Looks like the `next` param is dropped.", createdAt: ago(3) }], ...(key === "ENG-151" && { blockedBy: [MOCK_TICKETS[0]!] }), fetchedAt: Date.now() };
