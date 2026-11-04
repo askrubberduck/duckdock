@@ -26,6 +26,7 @@ import { LABS, lastFile, PREFS, readBell, readLabs, readLoadout, readOpenLinks, 
 import { openState } from "../client/state.ts";
 import { synced } from "./synced.ts";
 import { CHECK_ROLE, MARK_LOOK, scriptState } from "../client/look.ts";
+import { headOf, laneOf, laneOrder, pipText, standing, titleOf, usd } from "../client/lane.ts";
 import { createTickets, decomposeDraft, draftOf, keyOf as ticketKey, slugOf, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
 import { reopen, useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
@@ -1407,9 +1408,10 @@ function App({ client }: { client: Client }) {
         const halted = r.halted.includes(id), paused = (r.paused ?? []).includes(id), name = findProject(host, id)?.name ?? id, a = r.admission?.[id];
         // The watch's admission: admitted k/n, else shadow (each decision the human's), and lost to a weekly run.
         const adm = !a ? "" : ` · ${a.admitted ? t("factory.admitted", { agree: a.eval!.agree, n: a.eval!.n }) : `${t("factory.shadow")}${a.lost ? ` (${t("factory.lost")})` : ""}`}`;
-        const head: Item = { id: `${host}/${id}`, left: `── ${name} · ${host}${halted ? ` · ${t("factory.halted")}` : ""}${paused ? ` · ${t("factory.paused")}` : ""}${adm} ──`, right: t(halted ? "factory.resume" : "factory.halt"), fg: halted ? C.warn : C.text, keep: true,
+        const items = r.items.filter((i) => i.project === id), c = r.configured[id], hd = c && headOf(items, c);
+        const head: Item = { id: `${host}/${id}`, left: `── ${name} · ${host}${hd ? ` · ${hd.wip}` : ""}${halted ? ` · ${t("factory.halted")}` : ""}${paused ? ` · ${t("factory.paused")}` : ""}${adm} ──`, right: t(halted ? "factory.resume" : "factory.halt"), fg: halted ? C.warn : C.text, keep: true,
           run: () => run(call(host, "factory.halt", { project: id, on: !halted }).then(() => call(host, "factory.list", {})).then((x) => setFac((m) => ({ ...m, [host]: x })))) };
-        return [head, ...r.items.filter((i) => i.project === id).map((i): Item => {
+        return [head, ...laneOrder(items).map((i): Item => {
           const chat = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session);
           const open = chat ? () => tabTo(key(host, chat.id)) : undefined;
           const waiting = i.state === "waiting-human", pr = i.state === "pr", running = ["working", "claimed", "inspecting"].includes(i.state), gate = i.state === "proposed" || i.state === "deferred", delivered = i.state === "delivered";
@@ -1428,8 +1430,10 @@ function App({ client }: { client: Client }) {
           const verdict = (v: "go" | "kill") => () => run(call(host, "factory.gate", { project: id, key: i.key, verdict: v }));
           const accept = (v: "accept" | "reject" | "seen") => () => run(call(host, "factory.accept", { project: id, key: i.key, verdict: v }));
           const dispute = (v: "keep" | "drop") => () => run(call(host, "factory.dispute", { project: id, key: i.key, verdict: v }));
-          return { id: `${host}/${id}/${i.key}`, left: `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${t(`factory.state.${i.state}`).padEnd(10)} ${String(i.turns).padStart(3)} $${i.costUsd.toFixed(2)}${i.verdict ? ` ${i.verdict.criteria.filter((x) => x.pass).length}/${i.verdict.criteria.length}` : ""}${i.kind !== "code" ? ` ${kindName(i.kind)}` : ""}`, right: why,
-            fg: waiting || gate || delivered || i.dispute || i.report || i.ask || i.asking?.to === "human" || i.watch ? C.warn : i.state === "dropped" || i.state === "closed" || i.state === "kept" || i.state === "accepted" ? C.dim : i.state === "escaped" ? C.warn : undefined,
+          // The app's queue row: key, pips, title (sub of its parent), where it stands, $; the needs-you accent, the blocked red.
+          const st = standing(i, items, c);
+          return { id: `${host}/${id}/${i.key}`, left: `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} ${titleOf(i)}${i.parent ? ` · ${t("factory.lane.sub", { key: i.parent })}` : ""}`, right: `${st.text}  ${usd(i.costUsd)}`,
+            fg: st.tone === "need" ? C.accentText : st.tone === "blocked" ? C.err : laneOf(i) === "done" ? C.dim : undefined,
             run: delivered ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.delivered")}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · a ${t("factory.accept")} · r ${t("factory.reject")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { a: accept("accept"), r: accept("reject"), ...(open && { o: open }) } })
             : i.report ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.report", { role: role(i.acceptedBy ?? "") })}${i.reason ? ` (${i.reason})` : ""}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · s ${t("factory.seen")}`, opts: { s: accept("seen") } })

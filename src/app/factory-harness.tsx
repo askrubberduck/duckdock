@@ -16,14 +16,14 @@ export const label = (e: ReactElement<any>) => [e.props.children].flat()[0];
 
 // The Factory in a view (go switches it), and what extra renders beside it (the enqueue form); settled once.
 export type V = { el: ReactNode; extra: ReactNode; redraw: () => void };
-export async function mount(client: never, o: { fv?: FactoryView; pre?: Enqueue; setUp?: (h: string, p: string) => void; onCounts?: (n: FactoryCounts) => void; extra?: (v: V) => ReactNode } = {}) {
+export async function mount(client: never, o: { fv?: FactoryView; pre?: Enqueue; setUp?: (h: string, p: string) => void; openTicket?: (key: string) => void; onCounts?: (n: FactoryCounts) => void; extra?: (v: V) => ReactNode } = {}) {
   const v: V = { el: null, extra: null, redraw: () => {} };
   let go: (f: FactoryView) => void = () => {};
   function Host() {
     const [fv, setFv] = useState<FactoryView>(o.fv ?? "line");
     const [, bump] = useState(0); // state.hosts is no React state: redraw after changing it
     (go = setFv), (v.redraw = () => bump((n) => n + 1));
-    v.el = Factory({ client, fv, go: setFv, pre: o.pre, close() {}, openChat() {}, setUp: o.setUp ?? (() => {}), onCounts: o.onCounts });
+    v.el = Factory({ client, fv, go: setFv, pre: o.pre, close() {}, openChat() {}, openTicket: o.openTicket, setUp: o.setUp ?? (() => {}), onCounts: o.onCounts });
     if (o.extra) v.extra = o.extra(v);
     return <text>factory</text>;
   }

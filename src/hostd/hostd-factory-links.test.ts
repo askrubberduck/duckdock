@@ -45,8 +45,8 @@ async function rig(mode: Mode = "commit", factory: object = {}) {
 
 test("1: a code blocker merged but its commit not in origin/main holds its dependent; the commit in main starts it", async () => {
   const { enqueue, reach, list, why, left, cleared, src, item } = await rig();
-  await enqueue("ENG-1");
-  expect(await enqueue("ENG-2", ["ENG-1"])).toMatchObject({ state: "queued", blockedBy: ["ENG-1"], blocked: true });
+  expect(await enqueue("ENG-1")).toMatchObject({ parent: null });
+  expect(await enqueue("ENG-2", ["ENG-1"], { parent: "eng-9" })).toMatchObject({ state: "queued", blockedBy: ["ENG-1"], blocked: true, parent: "ENG-9" }); // its epic, as the form loaded it
   await reach("ENG-1", "pr");
   await why("ENG-2", "waits for ENG-1 (pr)");
   const sha = (await list()).log.find((x) => x.key === "ENG-1" && x.to === "claimed")!.reason!; // its candidate, pushed to its branch only
