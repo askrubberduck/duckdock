@@ -43,14 +43,14 @@ export function openDevices(dir = dirname(PREFS)) {
       return code;
     },
     // One attempt: any try uses up the pending code, right or wrong. login: the Tailscale login the device came with.
-    pair(code: string, login: string, now = Date.now()): { device: string; token: string } | undefined {
+    pair(code: string, login: string, now = Date.now()): { device: string; token: string; name: string } | undefined {
       return db.transaction(() => {
         const row = db.query<{ name: string; expires: number }, [string]>("SELECT name, expires FROM codes WHERE hash = ?").get(sha(normal(code)));
         db.run("DELETE FROM codes");
         if (!row || row.expires <= now || !login) return;
         const device = Buffer.from(random(6)).toString("hex"), token = Buffer.from(random(32)).toString("hex");
         db.run("INSERT INTO devices VALUES (?, ?, ?, ?, ?, NULL)", [device, row.name, login, sha(token), now]);
-        return { device, token };
+        return { device, token, name: row.name };
       }).immediate();
     },
     byToken: (token: string) => db.query<Device, [string]>("SELECT id, name, login, created, seen FROM devices WHERE token = ?").get(sha(token)) ?? undefined,

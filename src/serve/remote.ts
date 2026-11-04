@@ -17,10 +17,8 @@ import { delta, validOps } from "../client/journal.ts";
 import { type AgentKind, type Method, REMOTE_METHODS, VERSION } from "../protocol.ts";
 import { createTickets, trackersView } from "../tickets.ts";
 import { node, openDevices, tailscale } from "./devices.ts";
-import { type FromServe, REMOTE_OPS, type ToServe } from "./wire.ts";
+import { type FromServe, PROTOCOL, REMOTE_OPS, REVOKED, type ToServe } from "./wire.ts";
 
-export const PROTOCOL = "duckdock"; // Sec-WebSocket-Protocol: "duckdock, <device token>" (a browser can set no header)
-export const REVOKED = { code: 4003, reason: "this device was revoked" };
 const REPLACED = { code: 4002, reason: "this device connected again" };
 // The app's own session.create keys; no env. options: outputStyle only (claude's `agent` picks a definition that can
 // carry its own permissionMode).
@@ -193,6 +191,12 @@ export async function main() {
         const d = proto === PROTOCOL && token ? devices.byToken(token) : undefined;
         if (!d || d.login !== login) return deny();
         return srv.upgrade(req, { data: { device: d.id }, headers: { "Sec-WebSocket-Protocol": PROTOCOL } }) ? undefined : deny();
+      }
+      if (url.pathname === "/pair" && req.method === "GET") {
+        // The pairing screen's question (pair.tsx): this node, who asks, whether that login may pair, and whether the
+        // token it holds (Authorization: Bearer) is still a device of that login's. Readable by this origin only (no CORS).
+        const token = /^Bearer (\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1], d = token ? devices.byToken(token) : undefined;
+        return Response.json({ node: origin ? new URL(origin).hostname.split(".")[0] : null, login, owner: !!owner && login === owner, paired: !!d && d.login === login }, { headers });
       }
       if (url.pathname === "/pair") {
         // Only the node owner's login tries the code: a tailnet guest can't use it up.

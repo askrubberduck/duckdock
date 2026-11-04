@@ -10,6 +10,7 @@ import type { ClientUpdate } from "../client/types.ts";
 import { loginCmd } from "../client/native.ts";
 import { createWsClient, wsLimits } from "../client/ws.ts";
 import { BUSY } from "./wire.ts";
+import { CODE_MS, openDevices } from "./devices.ts";
 import { more, until } from "../test-hostd.ts";
 import { type SessionEvent, VERSION } from "../protocol.ts";
 
@@ -436,6 +437,27 @@ test("trackers: set lands in trackers.json (0600), get and set answer without se
     const l = await c.tickets.list("git@github.com:me/demo.git");
     expect(l.tickets.map((x) => x.key)).toContain("ENG-142");
     expect((await c.tickets.view("ENG-142")).ticket.title).toBe("Fix the login redirect loop");
+  } finally {
+    c.disconnect();
+  }
+});
+
+test("devices (Settings › Devices): a code, the paired list, revoke, in remote.db beside the prefs", async () => {
+  const c = await connect(s.url);
+  try {
+    const db = openDevices(join(home, "duckdock-mock"));
+    expect(await c.devices.list()).toEqual([]);
+    const at = Date.now(), a = await c.devices.pair("  iPhone  ");
+    expect(a.code).toMatch(/^[A-HJKMNP-Z2-9]{8}$/);
+    expect(a.expires).toBeGreaterThanOrEqual(at + CODE_MS);
+    expect(db.pair(a.code, "me@x")!.name).toBe("iPhone"); // as the phone would, through serve --remote
+    expect(db.pair((await c.devices.pair("")).code, "me@x")!.name).toBe("device");
+    const list = await c.devices.list(), d = list.find((x) => x.name === "iPhone"), e = list.find((x) => x.name === "device");
+    expect(d).toMatchObject({ login: "me@x", seen: null });
+    await expect(c.devices.revoke("nope")).rejects.toThrow("no device nope");
+    await c.devices.revoke(d!.id);
+    expect([(await c.devices.list()).map((x) => x.id), db.valid(d!.id)]).toEqual([[e!.id], false]);
+    db.close();
   } finally {
     c.disconnect();
   }

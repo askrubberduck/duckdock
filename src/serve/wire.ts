@@ -21,6 +21,13 @@ export const BUSY = { code: 4001, reason: "another duckdock window is connected 
 
 // `serve --remote` (remote.ts): a paired device's socket takes only these ops, and call only REMOTE_METHODS
 // (protocol.ts); anything else is answered {id, error: "refused: …"}, and frames without an id are dropped.
+// serve --remote's socket: the device token rides in Sec-WebSocket-Protocol ("duckdock, <token>": a browser can set no
+// header); a revoked device's socket is closed with REVOKED, and ws.ts stops there.
+export const PROTOCOL = "duckdock";
+export const REVOKED = { code: 4003, reason: "this device was revoked" };
+// devices.pair's answer: the code (shown once), when it expires, and this node's tailnet origin and owner (devices.ts node).
+export type Issued = { code: string; expires: number; origin?: string; login?: string };
+
 export const REMOTE_OPS: readonly ToServe["op"][] = ["call", "tickets.list", "ticket.view", "trackers.get", "state.apply", "state.lost", "host.reconnect"];
 
 export type ToServe =
@@ -63,6 +70,11 @@ export type ToServe =
   // id, {text} (null: dismissed).
   | { id: number; op: "state.apply"; by: string; from: number; ops: Op[] }
   | { id: number; op: "state.lost"; lost: number }
+  // serve --remote's paired devices (devices.ts), on serve's machine; never REMOTE_OPS: a device pairs or revokes none.
+  // pair: a new code, replacing any pending one (Issued); list: Device[]; revoke: {}, its sockets close within 250 ms.
+  | { id: number; op: "devices.pair"; name: string }
+  | { id: number; op: "devices.list" }
+  | { id: number; op: "devices.revoke"; device: string }
   | { op: "pty.input"; pty: number; data: string }
   | { op: "pty.resize"; pty: number; cols: number; rows: number }
   | { op: "pty.close"; pty: number };

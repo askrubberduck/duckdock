@@ -18,7 +18,8 @@ import { type Method, VERSION } from "../protocol.ts";
 import { createTickets, patchTrackers, trackersView } from "../tickets.ts";
 import { busy, openState, type Snapshot } from "../client/state.ts";
 import { delta, validOps } from "../client/journal.ts";
-import { BUSY, type FromServe, type ToServe } from "./wire.ts";
+import { CODE_MS, type Devices, node, openDevices } from "./devices.ts";
+import { BUSY, type FromServe, type Issued, type ToServe } from "./wire.ts";
 
 // Editor command template -> argv: whitespace-split words, placeholders replaced inside each word, so a
 // path with spaces stays one argument and nothing is ever parsed by a shell.
@@ -100,6 +101,8 @@ export async function main() {
     ptys.forEach(kill);
     ptys.clear();
   };
+  let devs: Devices | undefined; // remote.db, opened on first use: most never pair a device
+  const devices = () => (devs ??= openDevices());
   const known = (host: string) => {
     if (!client.hosts().some((h) => h.name === host)) throw new Error(`unknown host ${host}`);
   };
@@ -276,6 +279,15 @@ export async function main() {
       case "ticket.view":
         if (typeof m.key !== "string") throw new Error("key must be a string");
         return tickets.view(m.key, m.origin, m.refresh);
+      case "devices.pair": {
+        const now = Date.now(), name = typeof m.name === "string" && m.name.trim() ? m.name.trim().slice(0, 64) : "device";
+        return { code: devices().issue(name, now), expires: now + CODE_MS, ...node() } satisfies Issued;
+      }
+      case "devices.list":
+        return devices().list();
+      case "devices.revoke":
+        if (!devices().revoke(String(m.device))) throw new Error(`no device ${m.device}`);
+        return {};
       case "url.open": {
         const argv = urlArgv(m.url);
         if (m.pty !== undefined) {
