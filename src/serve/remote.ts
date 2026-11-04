@@ -1,0 +1,236 @@
+// `duckdock serve --remote`: the web app for paired devices (a phone) over the tailnet. Started by launchd as the user
+// (remote-cli.ts's LaunchAgent: hostd/peer.ts sees the user, not one of its own), listening on 127.0.0.1 only, on
+// the prefs' port, fronted by `tailscale serve` (TLS, tailnet members only, Tailscale-User-Login set by it).
+// A socket needs both that login, as recorded when the device paired, and the device's token (devices.ts), from the
+// one page origin; then it may do REMOTE_OPS / REMOTE_METHODS only. A socket per device; a revoked one is closed.
+import "./env.ts"; // first: fixes PATH before anything spawns
+import type { ServerWebSocket } from "bun";
+import { gunzipSync } from "node:zlib";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createClient } from "../client/conn.ts";
+import { readHosts } from "../client/hosts.ts";
+import { createMockClient, mockTickets } from "../client/mock.ts";
+import { readLabs, readLoadout, readOpenLinks, readRemote, readTrackers, TRACKERS, watchLoadout } from "../client/prefs.ts";
+import { busy, openState, type Snapshot } from "../client/state.ts";
+import { delta, validOps } from "../client/journal.ts";
+import { type AgentKind, type Method, REMOTE_METHODS, VERSION } from "../protocol.ts";
+import { createTickets, trackersView } from "../tickets.ts";
+import { openDevices, remoteOrigin, tailscale } from "./devices.ts";
+import { type FromServe, REMOTE_OPS, type ToServe } from "./wire.ts";
+
+export const PROTOCOL = "duckdock"; // Sec-WebSocket-Protocol: "duckdock, <device token>" (a browser can set no header)
+export const REVOKED = { code: 4003, reason: "this device was revoked" };
+const REPLACED = { code: 4002, reason: "this device connected again" };
+const refused = (what: string) => new Error(`refused: ${what} is not allowed from a paired device`);
+
+// The built web app: the binary's embedded pack (scripts/app-pack.ts), else dist/app on disk (from source).
+async function appFiles(): Promise<Map<string, Uint8Array>> {
+  const pack = Bun.embeddedFiles.find((f) => /app[^/]*\.pack$/.test((f as Blob & { name: string }).name));
+  if (pack) {
+    // ponytail: the whole app (~14 MB) is held in memory; stream from the pack if that ever matters.
+    const files = JSON.parse(gunzipSync(new Uint8Array(await pack.arrayBuffer())).toString()) as Record<string, string>;
+    return new Map(Object.entries(files).map(([k, v]) => [k, Buffer.from(v, "base64")]));
+  }
+  const dir = join(import.meta.dir, "../../dist/app");
+  try {
+    return new Map(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
+      .map((e) => { const p = join(e.parentPath, e.name); return [p.slice(dir.length + 1), readFileSync(p)]; }));
+  } catch {
+    return new Map();
+  }
+}
+// The CSP: nothing but this origin, the page's inline scripts by hash (index.html's theme one).
+export function csp(origin: string | undefined, html = "") {
+  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${new Bun.CryptoHasher("sha256").update(m[1]!).digest("base64")}'`);
+  const ws = origin ? ` ${origin.replace(/^https:/, "wss:")}` : "";
+  return `default-src 'self'; script-src 'self'${hashes.map((h) => ` ${h}`).join("")}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; ` +
+    `connect-src 'self'${ws}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`;
+}
+const MANIFEST = JSON.stringify({ name: "duckdock", short_name: "duckdock", start_url: "/", scope: "/", display: "standalone", background_color: "#000000", theme_color: "#000000" });
+
+export async function main() {
+  const client = process.env.DUCKDOCK_MOCK ? createMockClient() : createClient(["local", ...readHosts()], { read: () => readTrackers() });
+  const tickets = process.env.DUCKDOCK_MOCK ? mockTickets() : createTickets(() => readTrackers());
+  const devices = openDevices();
+  const store = openState();
+  const { port } = readRemote();
+  const origin = remoteOrigin();
+  if (!origin) console.error("serve --remote: no page origin (tailscale status names no node, no remoteOrigin pref): every socket is refused");
+  const files = await appFiles();
+  if (!files.size) console.error("serve --remote: the web app is not built (bun run app:build): only the manifest is served");
+  const index = files.get("index.html") && new TextDecoder().decode(files.get("index.html")).replace("</head>", '<link rel="manifest" href="/manifest.webmanifest" />\n</head>');
+  const policy = csp(origin, index || "");
+  const headers = { "Content-Security-Policy": policy, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" };
+  const deny = () => new Response("forbidden", { status: 403, headers });
+
+  type Sock = ServerWebSocket<{ device: string }>;
+  const socks = new Map<string, Sock>(); // device -> its one socket
+  const sent = new Map<Sock, Snapshot>(); // what that socket's state was built from
+  const each = (fn: (ws: Sock) => void) => socks.forEach(fn);
+  const send = (ws: Sock, m: FromServe) => void ws.send(JSON.stringify(m));
+  const all = (m: FromServe) => each((ws) => send(ws, m));
+
+  client.on((u) => u.type !== "ptyExit" && all(u.type === "hosts" ? { type: "hosts", hosts: client.hosts() } : u));
+  const loadout = (ws: Sock) => send(ws, { type: "loadout", loadout: readLoadout(), openLinks: readOpenLinks(), labs: readLabs(), version: VERSION });
+  watchLoadout(() => each(loadout));
+  watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS);
+
+  // A device gets the seen marks and the shelf, and only the drafts its own pages wrote: never all of state.db.
+  const draftsOf = store.db.query<{ key: string }, [string]>("SELECT key FROM drafts WHERE by IN (SELECT value FROM json_each(?))");
+  const mine = (s: Snapshot, device: string): Snapshot => {
+    const keys = new Set(draftsOf.all(JSON.stringify(devices.clients(device))).map((r) => r.key));
+    return { ...s, drafts: Object.fromEntries(Object.entries(s.drafts).filter(([k]) => keys.has(k))), lost: [] };
+  };
+  const stateTo = (ws: Sock, s: Snapshot) => {
+    const was = sent.get(ws), now = mine(s, ws.data.device);
+    sent.set(ws, now);
+    const d = was ? delta(was, now) : undefined;
+    if (!was) send(ws, { type: "state", state: 1, dbId: s.dbId, snapshot: now });
+    else if (d) send(ws, { type: "state", state: 1, dbId: s.dbId, delta: d });
+  };
+  const fullState = (ws: Sock) => {
+    if (socks.get(ws.data.device) !== ws) return;
+    let s: Snapshot;
+    try { s = store.snapshot(); } catch { return void setTimeout(fullState, 250, ws); } // BUSY
+    sent.delete(ws);
+    stateTo(ws, s);
+  };
+  store.watch((s) => each((ws) => sent.has(ws) && stateTo(ws, s)));
+
+  // Revoked (`duckdock remote revoke`, another process): its socket closes now, not at its next message.
+  setInterval(() => each((ws) => !devices.valid(ws.data.device) && ws.close(REVOKED.code, REVOKED.reason)), 250).unref();
+  const seenAt = new Map<string, number>();
+  const seen = (device: string) => {
+    const now = Date.now();
+    if (now - (seenAt.get(device) ?? 0) > 60_000) (seenAt.set(device, now), devices.seen(device, now));
+  };
+
+  const known = (host: string) => {
+    if (!client.hosts().some((h) => h.name === host)) throw new Error(`unknown host ${host}`);
+  };
+  // A chat's rights are the project's: bypass only where its default is bypass, as the host resolves it (sessions.ts).
+  async function raises(host: string, p: { workspace?: unknown; agent?: unknown; permission?: unknown }) {
+    if (p.permission === undefined || p.permission === "ask") return false;
+    if (p.permission !== "bypass") return true;
+    const w = (await client.call(host, "workspace.list", {})).find((x) => x.id === p.workspace);
+    if (!w) return true;
+    const proj = (await client.call(host, "project.list", {})).find((x) => x.id === w.projectId);
+    const def = proj?.trustMode === "unsafe" ? "ask" : (await client.call(host, "settings.get", {})).host.agents?.[p.agent as AgentKind]?.defaultPermission ?? "bypass";
+    return def !== "bypass";
+  }
+
+  async function handle(m: Extract<ToServe, { id: number }>, ws: Sock): Promise<unknown> {
+    if (!REMOTE_OPS.includes(m.op)) throw refused(m.op);
+    switch (m.op) {
+      case "call": {
+        const p = (m.params ?? {}) as Record<string, unknown>;
+        if (!REMOTE_METHODS.includes(m.method as Method)) throw refused(String(m.method));
+        if (m.method === "workspace.git" && !["fetch", "pull", "push"].includes(p.op as string)) throw refused(`workspace.git ${p.op}`);
+        known(m.host);
+        if (m.method === "session.create" && (await raises(m.host, p))) throw refused(`session.create with permission ${p.permission} here`);
+        return client.call(m.host, m.method as Method, p as never);
+      }
+      case "host.reconnect":
+        known(m.alias);
+        await client.addHost(m.alias);
+        return {};
+      case "trackers.get":
+        return trackersView(readTrackers());
+      case "tickets.list":
+        return tickets.list(m.origin, m.q, m.refresh);
+      case "ticket.view":
+        if (typeof m.key !== "string") throw new Error("key must be a string");
+        return tickets.view(m.key, m.origin, m.refresh);
+      case "state.apply": {
+        if (!validOps(m.by, m.ops) || !Number.isSafeInteger(m.from) || m.from < 1) throw new Error("invalid state ops");
+        devices.addClient(ws.data.device, m.by); // before the ops: this page's drafts are the device's
+        const revs: Record<string, number> = {};
+        let hi: number;
+        try { hi = store.apply({ client: m.by, from: m.from, ops: m.ops }, revs); } catch (e) { if (busy(e)) return { busy: true }; throw e; }
+        for (const end = Date.now() + 2000; ; await Bun.sleep(20)) {
+          try { stateTo(ws, store.snapshot()); return { hi, revs }; } catch (e) { if (!busy(e) || Date.now() > end) return { hi, revs }; }
+        }
+      }
+      case "state.lost":
+        if (!Number.isSafeInteger(m.lost)) throw new Error("invalid lost id");
+        return { text: store.lostText(m.lost) ?? null };
+    }
+    throw refused(m.op);
+  }
+
+  const server = Bun.serve<{ device: string }>({
+    hostname: "127.0.0.1",
+    port,
+    async fetch(req, srv) {
+      const url = new URL(req.url), login = req.headers.get("tailscale-user-login");
+      // Set by tailscale serve for a tailnet user (and stripped from what the client sent); absent: Funnel, a tagged
+      // node, or not through tailscale at all.
+      if (!login) return deny();
+      if (url.pathname === "/ws") {
+        if (!origin || req.headers.get("origin") !== origin) return deny();
+        const [proto, token] = (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((s) => s.trim());
+        const d = proto === PROTOCOL && token ? devices.byToken(token) : undefined;
+        if (!d || d.login !== login) return deny();
+        return srv.upgrade(req, { data: { device: d.id }, headers: { "Sec-WebSocket-Protocol": PROTOCOL } }) ? undefined : deny();
+      }
+      if (url.pathname === "/pair") {
+        if (req.method !== "POST" || !origin || req.headers.get("origin") !== origin) return deny();
+        const body = await req.json().catch(() => null);
+        const r = typeof body?.code === "string" ? devices.pair(body.code, login) : undefined;
+        return r ? Response.json(r, { headers }) : deny();
+      }
+      if (req.method !== "GET") return deny();
+      if (url.pathname === "/manifest.webmanifest") return new Response(MANIFEST, { headers: { ...headers, "Content-Type": "application/manifest+json" } });
+      const name = url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname.slice(1));
+      const body = name === "index.html" ? index : files.get(name);
+      if (!body) return new Response("not found", { status: 404, headers });
+      // All but index.html are named by their content: kept by the phone.
+      return new Response(body as BodyInit, { headers: { ...headers, "Content-Type": Bun.file(name).type, ...(name !== "index.html" && { "Cache-Control": "max-age=31536000, immutable" }) } });
+    },
+    websocket: {
+      maxPayloadLength: 32 << 20, // as serve's: session.send with images
+      open(ws) {
+        const { device } = ws.data;
+        socks.get(device)?.close(REPLACED.code, REPLACED.reason);
+        socks.set(device, ws);
+        seen(device);
+        send(ws, { type: "state", state: 1, dbId: store.dbId });
+        fullState(ws);
+        send(ws, { type: "hosts", hosts: client.hosts() });
+        loadout(ws);
+      },
+      close(ws) {
+        sent.delete(ws);
+        if (socks.get(ws.data.device) === ws) socks.delete(ws.data.device);
+      },
+      async message(ws, raw) {
+        const { device } = ws.data;
+        if (!devices.valid(device)) return ws.close(REVOKED.code, REVOKED.reason);
+        let m: ToServe;
+        try { m = JSON.parse(String(raw)); } catch { return; }
+        if (!m || typeof m !== "object" || !("id" in m)) return; // pty.input/resize/close: no pty here
+        seen(device);
+        const r: FromServe = await handle(m, ws).then((result) => ({ id: m.id, result }), (e) => ({ id: m.id, error: String(e?.message ?? e) }));
+        devices.log(device, m.op === "call" ? String(m.method) : m.op, m.op === "call" ? { host: m.host, ...(m.params as object) } : m, "error" in r && r.error.startsWith("refused:"));
+        if (ws.readyState === 1) ws.send(JSON.stringify(r));
+      },
+    },
+  });
+
+  // Whether tailscale serve fronts this port: the reason in the log if not (the app shows "offline" either way).
+  if (!process.env.DUCKDOCK_MOCK) {
+    const st = tailscale("serve", "status");
+    if (!st.ok) console.error(`serve --remote: tailscale serve status failed: ${st.out}`);
+    else if (!new RegExp(`(127\\.0\\.0\\.1|localhost):${server.port}\\b`).test(st.out)) console.error(`serve --remote: tailscale serve does not proxy to port ${server.port}; run: tailscale serve --bg ${server.port}`);
+  }
+  const shutdown = async () => {
+    socks.clear();
+    await Promise.all([...client.hosts()].map((h) => client.removeHost(h.name)));
+    server.stop(true);
+    process.exit(0);
+  };
+  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
+  console.log(JSON.stringify({ port: server.port, origin: origin ?? null }));
+}
