@@ -22,8 +22,9 @@ import { type FromServe, REMOTE_OPS, type ToServe } from "./wire.ts";
 export const PROTOCOL = "duckdock"; // Sec-WebSocket-Protocol: "duckdock, <device token>" (a browser can set no header)
 export const REVOKED = { code: 4003, reason: "this device was revoked" };
 const REPLACED = { code: 4002, reason: "this device connected again" };
-// The app's own session.create keys; no env, no options.
-const CREATE_KEYS = ["workspace", "agent", "permission", "prompt", "images", "model", "effort", "fast", "plan"];
+// The app's own session.create keys; no env. options: outputStyle only (claude's `agent` picks a definition that can
+// carry its own permissionMode).
+const CREATE_KEYS = ["workspace", "agent", "permission", "prompt", "images", "model", "effort", "fast", "plan", "options"];
 const refused = (what: string) => new Error(`refused: ${what} is not allowed from a paired device`);
 
 // The built web app: the binary's embedded pack (scripts/app-pack.ts), else dist/app on disk (from source).
@@ -142,6 +143,8 @@ export async function main() {
           // an option carrying its own permission mode).
           const extra = Object.keys(p).find((k) => !CREATE_KEYS.includes(k));
           if (extra) throw refused(`session.create with ${extra.slice(0, 64)}`);
+          const o = p.options;
+          if (o !== undefined && (typeof o !== "object" || o === null || Array.isArray(o) || Object.keys(o).some((k) => k !== "outputStyle"))) throw refused("session.create with options other than outputStyle");
           if (await raises(m.host, p)) throw refused(`session.create with permission ${String(p.permission).slice(0, 64)} here`);
         }
         return client.call(m.host, m.method as Method, p as never);

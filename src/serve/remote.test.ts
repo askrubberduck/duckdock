@@ -126,6 +126,8 @@ test("allowlist: hostd methods and serve ops off it are refused, rights never ra
   // Rights raised another way than permission: env, options, anything the app does not send.
   await refused({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", env: { NODE_OPTIONS: "--require /tmp/x.js" } } });
   await refused({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", options: { agent: "x" } } });
+  await refused({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", options: { outputStyle: "x", agent: "y" } } });
+  expect((await c.rpc({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", options: { outputStyle: "Explanatory" } } })).error ?? "").not.toStartWith("refused:");
   await refused({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", handoffFrom: "s1" } });
   expect((await c.rpc({ op: "call", host: "local", method: `x${"y".repeat(5000)}`, params: {} })).error).toStartWith("refused:");
   expect(devices.actions(1)[0]!.op.length).toBe(64); // a long name is cut in the journal
