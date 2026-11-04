@@ -4,6 +4,10 @@
 // than the fake old hostds' "dev-old", equal to the hostds their clients start.
 process.env.DUCKDOCK_BUILD ??= "1.test";
 
+// Every hostd process a test starts (a bridge's, detached) exits once this test process is gone (hostd/main.ts): a
+// killed run never reaches the tests' own cleanup. Its own pid, never a parent run's.
+process.env.DUCKDOCK_TEST_PID = String(process.pid);
+
 // Each hostd a test starts reads its login PATH through `$SHELL -lic`: the user's own zsh with its whole profile
 // (nvm and the like), per start. A test that cares passes its own SHELL.
 process.env.SHELL = "/bin/sh";

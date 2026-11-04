@@ -234,7 +234,7 @@ export function manual() {
 export function bridge(dir: string, env: Record<string, string | undefined>) {
   const home = ownHome(join(dir, "home"));
   const p = Bun.spawn([process.execPath, join(import.meta.dir, "../main.ts"), "hostd", "--bridge"], {
-    env: { HOME: process.env.HOME, DUCKDOCK_HOME: home, PATH: "/usr/bin:/bin", CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR, CODEX_HOME: process.env.CODEX_HOME, ...env },
+    env: { HOME: process.env.HOME, DUCKDOCK_HOME: home, PATH: "/usr/bin:/bin", CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR, CODEX_HOME: process.env.CODEX_HOME, DUCKDOCK_TEST_PID: process.env.DUCKDOCK_TEST_PID, ...env },
     stdin: "pipe", stdout: "pipe", stderr: "ignore",
   });
   const reader = p.stdout.getReader();
