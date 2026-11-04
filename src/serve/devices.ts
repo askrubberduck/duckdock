@@ -1,0 +1,99 @@
+// Paired devices of `serve --remote` (remote.ts), shared with `duckdock remote` (remote-cli.ts) through remote.db beside
+// the prefs: pairing codes, devices and their action journal. Codes and tokens are kept as sha256 only (both are
+// random, so no slow hash is needed); a token is shown once, to the device that paired.
+import { Database } from "bun:sqlite";
+import { chmodSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { PREFS, readRemote } from "../client/prefs.ts";
+
+export const CODE_MS = 5 * 60_000;
+export const JOURNAL = { ms: 90 * 24 * 3600_000, rows: 10_000 };
+const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L
+export interface Device { id: string; name: string; login: string; created: number; seen: number | null }
+// The params a journal row keeps: ids and modes, never a message's text, an image or a secret.
+const KEPT = ["host", "workspace", "session", "project", "agent", "permission", "op", "id", "key", "origin", "number", "item", "method"];
+
+const sha = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
+const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+const normal = (code: string) => code.toUpperCase().replace(/[^0-9A-Z]/g, "");
+
+export function openDevices(dir = dirname(PREFS)) {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = join(dir, "remote.db"), was = process.umask(0o077);
+  let db: Database;
+  try { db = new Database(file, { create: true, strict: true }); } finally { process.umask(was); }
+  chmodSync(file, 0o600);
+  db.run("PRAGMA busy_timeout = 2000");
+  db.transaction(() => {
+    db.run("CREATE TABLE IF NOT EXISTS codes (hash TEXT PRIMARY KEY, name TEXT NOT NULL, expires INTEGER NOT NULL)");
+    db.run("CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, login TEXT NOT NULL, token TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, seen INTEGER)");
+    db.run("CREATE TABLE IF NOT EXISTS actions (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, device TEXT NOT NULL, op TEXT NOT NULL, params TEXT NOT NULL, refused INTEGER NOT NULL)");
+    db.run("CREATE INDEX IF NOT EXISTS actions_at ON actions (at)");
+  }).immediate();
+
+  return {
+    // A new code replaces any earlier one: one pending at a time.
+    issue(name: string, now = Date.now()) {
+      let code = "";
+      while (code.length < 8) for (const b of random(16)) if (b < 248 && code.length < 8) code += ALPHABET[b % 31]; // 248 = 8 * 31: unbiased
+      db.transaction(() => {
+        db.run("DELETE FROM codes");
+        db.run("INSERT INTO codes VALUES (?, ?, ?)", [sha(code), name, now + CODE_MS]);
+      }).immediate();
+      return code;
+    },
+    // One attempt: any try uses up the pending code, right or wrong. login: the Tailscale login the device came with.
+    pair(code: string, login: string, now = Date.now()): { device: string; token: string } | undefined {
+      return db.transaction(() => {
+        const row = db.query<{ name: string; expires: number }, [string]>("SELECT name, expires FROM codes WHERE hash = ?").get(sha(normal(code)));
+        db.run("DELETE FROM codes");
+        if (!row || row.expires <= now || !login) return;
+        const device = Buffer.from(random(6)).toString("hex"), token = Buffer.from(random(32)).toString("hex");
+        db.run("INSERT INTO devices VALUES (?, ?, ?, ?, ?, NULL)", [device, row.name, login, sha(token), now]);
+        return { device, token };
+      }).immediate();
+    },
+    byToken: (token: string) => db.query<Device, [string]>("SELECT id, name, login, created, seen FROM devices WHERE token = ?").get(sha(token)) ?? undefined,
+    valid: (id: string) => !!db.query("SELECT 1 FROM devices WHERE id = ?").get(id),
+    seen: (id: string, now = Date.now()) => void db.run("UPDATE devices SET seen = ? WHERE id = ?", [now, id]),
+    list: () => db.query<Device, []>("SELECT id, name, login, created, seen FROM devices ORDER BY created").all(),
+    revoke: (id: string) => db.run("DELETE FROM devices WHERE id = ?", [id]).changes > 0,
+    log(device: string, op: string, params: unknown, refused: boolean, now = Date.now()) {
+      const kept = params && typeof params === "object"
+        ? Object.fromEntries(Object.entries(params).filter(([k, v]) => KEPT.includes(k) && (typeof v === "number" || typeof v === "boolean" || (typeof v === "string" && v.length <= 200))))
+        : {};
+      db.transaction(() => {
+        const id = db.run("INSERT INTO actions (at, device, op, params, refused) VALUES (?, ?, ?, ?, ?)", [now, device, op.slice(0, 64), JSON.stringify(kept), refused ? 1 : 0]).lastInsertRowid;
+        db.run("DELETE FROM actions WHERE id <= ? OR at < ?", [Number(id) - JOURNAL.rows, now - JOURNAL.ms]);
+      }).immediate();
+    },
+    actions: (limit = 50, device?: string) =>
+      db.query<{ at: number; device: string; op: string; params: string; refused: number }, [string | null, number]>(
+        "SELECT at, device, op, params, refused FROM actions WHERE ?1 IS NULL OR device = ?1 ORDER BY id DESC LIMIT ?2").all(device ?? null, limit),
+    count: () => db.query<{ n: number }, []>("SELECT count(*) AS n FROM actions").get()!.n,
+    close: () => db.close(),
+  };
+}
+export type Devices = ReturnType<typeof openDevices>;
+
+// The tailscale CLI (PATH, else the Mac app's), run read-only: status, never serve's setup.
+export function tailscale(...args: string[]): { ok: boolean; out: string } {
+  const bin = ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"].find((b) => Bun.which(b, { PATH: process.env.PATH ?? "" }));
+  if (!bin) return { ok: false, out: "tailscale not found" };
+  const r = Bun.spawnSync([bin, ...args], { stdout: "pipe", stderr: "pipe" });
+  return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() };
+}
+// This node as serve --remote needs it, the prefs' first, else tailscale's (mock: never asked): origin, the one page
+// origin it lets in (https://<MagicDNS name>); login, the node owner's, the one that may pair. Either is absent while
+// tailscale is down or logged out.
+export function node(): { origin?: string; login?: string } {
+  const r = readRemote();
+  let origin = r.origin?.replace(/\/+$/, ""), login = r.login;
+  if ((origin && login) || process.env.DUCKDOCK_MOCK) return { origin, login };
+  try {
+    const st = JSON.parse(tailscale("status", "--json").out), name = st?.Self?.DNSName, owner = st?.User?.[String(st?.Self?.UserID)]?.LoginName;
+    if (!origin && typeof name === "string" && name) origin = `https://${name.replace(/\.$/, "")}`;
+    if (!login && typeof owner === "string" && owner) login = owner;
+  } catch {}
+  return { origin, login };
+}
