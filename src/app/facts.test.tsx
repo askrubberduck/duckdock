@@ -24,7 +24,7 @@ const factory = async () => {
   return mount({ tickets: mockTickets(), call: mock.call } as never);
 };
 
-test("the verdict: in the inspector's chat (its factory_verdict) and on the Line card, one component, criteria marked alike", async () => {
+test("the verdict: in the inspector's chat (its factory_verdict) and in Needs you, one component, criteria marked alike", async () => {
   const c = chat(evs(...call("v1", "mcp__duckdock__factory_verdict", { criteria: [{ id: "c1", pass: true, evidence: "12 pass" }, { id: "c2", pass: false, evidence: "1.8 s" }], notes: "slow" })));
   expect(c).toContain('class="fac-verdict" data-verdict="1/2" data-pass="false" open=""');
   expect(c).toContain('<b class="ok">✓</b> c1<pre>12 pass</pre>');
@@ -40,8 +40,10 @@ test("the verdict: in the inspector's chat (its factory_verdict) and on the Line
   expect(asking).not.toContain("fac-verdict");
   expect(asking).toContain('<div class="ask" role="region"');
   const m = await factory();
-  const card = html(m.card("ENG-161"));
-  expect(card).toContain('class="fac-verdict" data-verdict="4/5" data-pass="false"');
+  await m.view("needs");
+  await m.pick("need:ENG-161");
+  const card = html(m.find((e) => e.props["data-need"] === "ENG-161")!);
+  expect(card).toContain('class="fac-verdict" data-verdict="4/5" data-pass="false" open=""');
   expect(card).toContain('<b class="err">✗</b> the export runs under 1 s for 10k rows');
   m.done();
 });
@@ -82,11 +84,11 @@ test("an approval request: the chat's tool approval and Needs you's document and
   m.done();
 });
 
-test("the state pip and cost and turns: look.ts's glyph, role and words on the Line card, the Gate and Needs you", async () => {
+test("the state pip and cost and turns: look.ts's glyph, role and words on the Line's queue row, the Gate and Needs you", async () => {
   const m = await factory();
   const card = html(m.card("ENG-161"));
   expect(card).toContain('<span class="badge fac-state warn" data-state="waiting-human">! needs you</span>');
-  expect(card).toContain('<span class="spent">12 turns · $3.10</span>');
+  expect(card).toContain('<span class="spent">12 turns · $3.10</span>'); // the queue row's $ column
   expect(html(m.card("ENG-158"))).toContain('<span class="badge fac-state gh-label gh-done" data-state="merged">✓ merged</span>');
   await m.view("gate");
   expect(html(m.v.el)).toContain('data-state="proposed">◇ proposed</span>');
